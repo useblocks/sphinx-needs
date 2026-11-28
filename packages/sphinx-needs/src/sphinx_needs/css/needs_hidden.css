@@ -33,7 +33,12 @@ div.needs_hidden > details.needs_hidden_details[open] > summary.needs_hidden_sum
 }
 
 /* opened, the card hangs from the summary */
+div.needs_hidden > details.needs_hidden_details[open] > div.need_container {
+    margin-top: 0;
+}
+
 div.needs_hidden > details.needs_hidden_details[open] > div.need_container > table.need.need.need {
+    margin-top: 0;
     margin-bottom: 0;
     border-top: none;
     border-top-left-radius: 0;
@@ -41,7 +46,8 @@ div.needs_hidden > details.needs_hidden_details[open] > div.need_container > tab
 }
 
 /* a link into the card (a part, a nested need, a label) opens it and lands on the
-   target: leave room above it, so that the card's header is not above the fold */
+   target: leave room above it for the summary, the card's head and its meta rows, so
+   that for a target near the top of the body the opened card's header is in view */
 div.needs_hidden > details.needs_hidden_details [id] {
-    scroll-margin-top: 8em;
+    scroll-margin-top: 12em;
 }
