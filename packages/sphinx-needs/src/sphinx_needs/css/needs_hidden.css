@@ -1,0 +1,47 @@
+/* A hidden need under needs_hidden_needs = "collapsed" (see _hidden_needs.py):
+
+   <div class="needs_hidden" id="NEED_ID">          the need's anchor, outside the disclosure
+     <details class="needs_hidden_details">
+       <summary class="needs_hidden_summary">...</summary>   the card's header line
+       <div class="need_container">...</div>       the card
+     </details>
+   </div>
+
+   Only installed in a project that sets the value. The colours and widths are the card's
+   own (need_core.css and the needs_css theme), so the summary reads as a card header.
+*/
+
+div.needs_hidden > details.needs_hidden_details {
+    margin-bottom: 10px;
+}
+
+div.needs_hidden > details.needs_hidden_details > summary.needs_hidden_summary {
+    display: list-item;
+    list-style: disclosure-closed inside;
+    cursor: pointer;
+    padding: 0.9375em 1.25em;
+    background: linear-gradient(var(--sn-color-need-bg-head), var(--sn-color-need-bg-head)),
+        var(--sn-color-need-bg);
+    border: var(--sn-width-need-border) solid var(--sn-color-need-border);
+    border-radius: var(--sn-width-need-border-radius);
+}
+
+div.needs_hidden > details.needs_hidden_details[open] > summary.needs_hidden_summary {
+    list-style-type: disclosure-open;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+/* opened, the card hangs from the summary */
+div.needs_hidden > details.needs_hidden_details[open] > div.need_container > table.need.need.need {
+    margin-bottom: 0;
+    border-top: none;
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+}
+
+/* a link into the card (a part, a nested need, a label) opens it and lands on the
+   target: leave room above it, so that the card's header is not above the fold */
+div.needs_hidden > details.needs_hidden_details [id] {
+    scroll-margin-top: 8em;
+}

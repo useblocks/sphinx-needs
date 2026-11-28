@@ -14,6 +14,7 @@ from requests_file import FileAdapter
 from sphinx.util.docutils import SphinxDirective
 
 import ub_needs_exchange as exchange
+from sphinx_needs._hidden_needs import collapsed as hidden_needs_collapsed
 from sphinx_needs._namespaced_ids import import_prefix, report_import_namespace
 from sphinx_needs._need_source import (
     NeedSourceHop,
@@ -440,7 +441,8 @@ class NeedimportDirective(SphinxDirective):
         A ``doctype`` that is empty, missing or not a ``str`` says nothing, and is the
         page's markup silently. One that the project does not parse is noted in
         ``fallbacks``, with the reason, for a record whose content is not blank and is
-        rendered: a hidden need's content is never parsed.
+        parsed: a hidden need's content is parsed only under ``needs_hidden_needs =
+        "collapsed"``.
         """
         doctype = record.get("doctype")
         if not isinstance(doctype, str) or not doctype:
@@ -460,7 +462,10 @@ class NeedimportDirective(SphinxDirective):
             return doctype
         content = record.get("content") or ""
         blank = isinstance(content, str) and not content.strip()
-        if not blank and not record.get("hide"):
+        parsed = not record.get("hide") or hidden_needs_collapsed(
+            NeedsSphinxConfig(self.env.config)
+        )
+        if not blank and parsed:
             fallbacks.setdefault(doctype, reason)
         return None
 

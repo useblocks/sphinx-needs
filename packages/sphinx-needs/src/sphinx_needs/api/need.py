@@ -17,6 +17,7 @@ from docutils.statemachine import StringList
 from sphinx.application import Sphinx
 from sphinx.environment import BuildEnvironment
 
+from sphinx_needs._hidden_needs import collapsed as hidden_needs_collapsed
 from sphinx_needs._jinja import render_template_string
 from sphinx_needs._namespaced_ids import (
     id_matched_by_patterns,
@@ -1951,11 +1952,14 @@ def _create_need_node(
     # replaced before any writer sees it, so the attribute reaches no output.
     node_need["docname"] = data["docname"]
 
-    if data["hide"]:
-        # still add node to doctree, so we can later compute its relative location in the document
-        # (see analyse_need_locations function)
-        # TODO this is problematic because it will not populate ``parts`` or ``arch`` of the need,
-        # nor will it find/add any child needs
+    # a hidden need's templates are not rendered, whichever way it is read
+    hidden = bool(data["hide"])
+    if hidden and not hidden_needs_collapsed(NeedsSphinxConfig(env.config)):
+        # ``needs_hidden_needs`` unset: the need is not read. Its node is still added to
+        # the doctree, as a placeholder that is removed once the need is located (see
+        # analyse_need_locations), so it has no ``parts`` from its content, no ``arch``,
+        # no stored node and no anchor, and no need written inside it is created.
+        # "collapsed" reads it in full, below, and draws it at write time.
         node_need["hidden"] = True
         return [node_need]
 
@@ -1969,7 +1973,7 @@ def _create_need_node(
     )
     removed = 0
 
-    if pre_content := data.get("pre_content"):
+    if not hidden and (pre_content := data.get("pre_content")):
         node = nodes.Element()
         with (
             _reset_rst_titles(state),
@@ -2057,7 +2061,7 @@ def _create_need_node(
 
     return_nodes.append(node_need)
 
-    if post_content := data.get("post_content"):
+    if not hidden and (post_content := data.get("post_content")):
         node = nodes.Element()
         with (
             _reset_rst_titles(state),

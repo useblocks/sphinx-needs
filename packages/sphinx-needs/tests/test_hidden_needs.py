@@ -232,15 +232,35 @@ IMP_RECORD = _records(
 COLLAPSED = 'needs_hidden_needs = "collapsed"\n'
 
 
-def project(conf_extra: str = "", *, buildername: str = "html") -> dict[str, Any]:
-    """The ``test_app`` parameters of the shared project, ``conf_extra`` appended."""
+#: references into the hidden body from the page holding it (the latex writer names a
+#: ``:need:`` reference from another page by that page, wherever the need is)
+SAME_PAGE_REFERENCES = """
+Here: :need:`HID_1.p1`, :need:`HID_KID`, :ref:`the label <hid-label>`.
+"""
+
+
+def project(
+    conf_extra: str = "", *, buildername: str = "html", index_extra: str = ""
+) -> dict[str, Any]:
+    """The ``test_app`` parameters of the shared project, ``conf_extra`` appended.
+
+    A builder other than html gets the project without its ``needextract``: the
+    extract draws the hidden need whole, with the need nested in it, and the text and
+    man writers end on a table in a table, as they do for a visible need.
+    """
+    other = OTHER if buildername == "html" else OTHER.split("Extract:")[0]
+    index = (
+        INDEX.replace(".. toctree::", f"{index_extra}\n.. toctree::")
+        if index_extra
+        else INDEX
+    )
     return {
         "buildername": buildername,
         "files": [
             (Path("conf.py"), CONF + conf_extra),
             (Path("hidden_needs_ext.py"), EXT),
-            (Path("index.rst"), INDEX),
-            (Path("other.rst"), OTHER),
+            (Path("index.rst"), index),
+            (Path("other.rst"), other),
             (Path("imp_inner.json"), IMP_INNER),
             (Path("imp_hidden.json"), IMP_HIDDEN),
             (Path("imp_record.json"), IMP_RECORD),
@@ -469,14 +489,18 @@ def test_collapsed_builds_a_hidden_need_holding_a_nested_need(
 def test_collapsed_text_writes_the_header_line_alone(test_app: SphinxTestApp):
     test_app.build()
     text = _page(test_app, "index.txt")
-    assert "Requirement: The hidden need HID_1" in text
-    assert "Requirement: Hidden by a needextend EXT_1" in text
-    assert "Holds part one" not in text
+    assert "Requirement: **The hidden need** HID_1" in text
+    assert "Requirement: **Hidden by a needextend** EXT_1" in text
+    # nothing of a body: its text, its part, the need nested in it
+    assert "inline and mentions" not in text
     assert "extend part" not in text
+    assert "Nested content." not in text
 
 
 @pytest.mark.parametrize(
-    "test_app", [project(COLLAPSED, buildername="latex")], indirect=True
+    "test_app",
+    [project(COLLAPSED, buildername="latex", index_extra=SAME_PAGE_REFERENCES)],
+    indirect=True,
 )
 def test_collapsed_latex_keeps_the_body_s_targets_at_the_header_line(
     test_app: SphinxTestApp,
@@ -487,7 +511,8 @@ def test_collapsed_latex_keeps_the_body_s_targets_at_the_header_line(
         for p in sorted(Path(test_app.outdir).glob("*.tex"))
     )
     assert "Nested content." not in tex
-    assert "part one" not in tex
+    assert "inline and mentions" not in tex
+    assert "A labelled paragraph." not in tex
     labels = set(re.findall(r"\\label\{\\detokenize\{([^}]*)\}\}", tex))
     for target in ("HID_1", "HID_1.p1", "HID_KID", "hid-label", "IMPIN_1", "IMPH_1.cp"):
         assert f"index:{target}" in labels, target
@@ -595,6 +620,53 @@ def test_collapsed_reports_a_markup_error_inside_a_hidden_need(
 def test_unset_reports_no_markup_error_inside_a_hidden_need(test_app: SphinxTestApp):
     test_app.build()
     assert build_warnings(test_app) == []
+
+
+def _doctype_project(conf_extra: str) -> dict[str, Any]:
+    """A hidden import whose record declares a doctype the project does not parse."""
+    record = {
+        "id": "IMP_MD",
+        "type": "req",
+        "title": "Hidden markdown",
+        "content": "Some *text*.",
+        "doctype": ".md",
+    }
+    return {
+        "buildername": "html",
+        "files": [
+            (
+                Path("conf.py"),
+                'extensions = ["sphinx_needs"]\n'
+                "needs_import_parse_by_doctype = True\n"
+                'needs_id_regex = r".*"\n' + conf_extra,
+            ),
+            (
+                Path("index.rst"),
+                "Doctype\n=======\n\n.. needimport:: md.json\n   :hide:\n",
+            ),
+            (Path("md.json"), _records({"IMP_MD": record})),
+        ],
+    }
+
+
+@pytest.mark.parametrize(
+    "test_app",
+    [_doctype_project(""), _doctype_project(COLLAPSED)],
+    indirect=True,
+    ids=["unset", "collapsed"],
+)
+def test_a_hidden_import_s_doctype_is_noted_where_its_content_is_parsed(
+    test_app: SphinxTestApp, request: pytest.FixtureRequest
+):
+    """The note that content was parsed as the page's markup is given for a hidden
+    record only where its content is parsed: under ``"collapsed"``."""
+    test_app.build()
+    noted = [w for w in build_warnings(test_app) if "needs.import_doctype" in w]
+    if request.node.callspec.id == "collapsed":
+        assert len(noted) == 1, noted
+        assert "'.md'" in noted[0]
+    else:
+        assert noted == []
 
 
 # --- R7: left as today ------------------------------------------------------------------

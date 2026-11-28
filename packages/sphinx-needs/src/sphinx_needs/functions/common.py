@@ -608,8 +608,8 @@ def links_from_content(
 
     need_node = SphinxNeedsData(app.env).get_need_node(source_need_id)
     if need_node is None:
-        # This can happen for external needs or hidden needs,
-        # which do not have a stored doctree node.
+        # This can happen for external needs, and for hidden needs while
+        # ``needs_hidden_needs`` is unset: neither has a stored doctree node.
         source_need = needs.get(source_need_id)
         if source_need is not None:
             location = (

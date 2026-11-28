@@ -29,6 +29,7 @@ from sphinx_needs._directive_name import (
     check_directive_name_config,
     register_need_directive,
 )
+from sphinx_needs._hidden_needs import check_config as check_hidden_needs_config
 from sphinx_needs._incremental import get_updated_docs, stash_purged_doc
 from sphinx_needs._needsfile_draft import check_json_format_config
 from sphinx_needs._wording import joined, title_hint
@@ -1961,6 +1962,7 @@ def check_configuration(app: Sphinx, config: Config) -> None:
     """
     needs_config = NeedsSphinxConfig(config)
     check_json_format_config(needs_config)
+    check_hidden_needs_config(needs_config)
     # a field declared on need types alone is checked as a field (a core field or a
     # link type a type's entry names is none: the entry narrows it, or is refused)
     fields = {

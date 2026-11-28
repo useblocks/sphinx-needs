@@ -127,7 +127,8 @@ def test_a_fragment_into_a_collapsed_need_ends_visible(
     assert where is not None, fragment
     assert where["visible"], (fragment, where)
     assert all(where["detailsOpen"]), (fragment, where)
-    assert 0 <= where["top"] < where["height"], (fragment, where)
+    # a browser may land a fraction of a pixel above the top
+    assert -1 <= where["top"] < where["height"], (fragment, where)
     if fragment == "HID_A":
         # the need's own anchor is outside its disclosure: nothing had to open
         assert where["detailsOpen"] == []
