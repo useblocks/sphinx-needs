@@ -114,7 +114,8 @@ def check_layout_names(app: Sphinx, needs: Mapping[str, NeedItem]) -> None:
     """Report each layout name that does not resolve: an unresolvable
     :ref:`needs_default_layout` (``clean`` is used in its place), and the ``layout``
     of each need :func:`_need_layout_checked` selects (the default is used in its
-    place), once each.
+    place), once each; no need's under ``needs_include_needs = False``, which draws
+    none.
 
     Called by the post-processing, once every value is resolved and every layout is
     known: those an extension adds before the documents are read as much as those of

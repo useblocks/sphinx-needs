@@ -166,21 +166,26 @@ Bug fixes
 - 🐛 **A need naming a layout that is not defined no longer ends the build** (:issue:`2324`): written on the need
   (:ref:`need_layout`), carried by a record :ref:`needimport` reads, given by a :ref:`needextract`'s ``:layout:``, or
   naming a card of :ref:`needs_card_layouts` that was skipped when it was compiled (an ``extends`` naming no
-  specification, regions no grid can draw), the name is reported as a warning of a new type,
-  ``needs.layout_unknown``, at the need, naming the need, the layout it names and the layout it is drawn with:
-  :ref:`needs_default_layout`, or ``clean`` when that one is not defined either. The need's own name is reported
-  once per build however often the need is drawn, also by a build that reads nothing, as a dead link is; a
-  needextract's ``:layout:`` is reported where the page is written. A hidden or an external need, which is not
-  drawn where it is written, is not reported. It ended the build with ``SphinxNeedLayoutException``, so a project
-  in which this warning appears did not build before; a ``-W`` build of it now fails on the warning, as on any
-  other. An error inside a layout's own lines (an unknown layout function or grid, an argument a function refuses)
-  still ends the build. (:pr:`0000`)
+  specification, regions no grid can draw), the name is reported as a warning of a new type, ``needs.layout_unknown``,
+  naming the need, the layout and the layout used instead: :ref:`needs_default_layout`, or ``clean`` when that one is
+  not defined either. The name a need carries is checked on the need, as a dead link is, and on the same builds (every
+  build that reads a document, and from Sphinx 8 one that reads nothing too): every need of the project that is not
+  hidden and not external, once, at the need where it has a location, however often it is drawn, also one no builder
+  writes (none under ``needs_include_needs = False``). A hidden or an external need is reported only if a view draws
+  it, while that page is written; a needextract's ``:layout:`` is reported while its page is written, at the need it
+  draws. A report made while a page is written is not repeated by a rebuild that writes nothing. Where the need was
+  drawn, the name ended the build with ``SphinxNeedLayoutException``: such a project did not build before, and a
+  ``-W`` build of it now fails on the warning, as on any other. Newly warned is a project in which such a need was
+  never drawn -- a layout defined in :file:`conf.py` only under a tag, say, and used by needs under ``.. only::`` of
+  that tag: it built without a word, and now gets one warning per such need, which fails a ``-W`` build. Define the
+  layout whatever the tag, or add ``"needs.layout_unknown"`` to ``suppress_warnings``. An error inside a layout's own
+  lines (an unknown layout function or grid, an argument a function refuses) still ends the build. (:pr:`0000`)
 
 - 🐛 **An unresolvable** :ref:`needs_default_layout` -- empty, or naming no layout (a skipped card of
-  :ref:`needs_card_layouts` among them) -- is one ``needs.config`` warning per build, and ``clean`` is used in its
-  place; it ended the build at the first need drawn with it. It is checked once every layout is known, so a layout
-  an extension adds before the documents are read resolves. A project whose every need names a layout of its own
-  built with such a value without a word, and now gets the warning. (:pr:`0000`)
+  :ref:`needs_card_layouts` among them) -- is one ``needs.config`` warning, on the builds that check the needs' layout
+  names, and ``clean`` is used in its place; it ended the build at the first need drawn with it. It is checked once
+  every layout is known, so a layout an extension adds before the documents are read resolves. A project whose every
+  need names a layout of its own built with such a value without a word, and now gets the warning. (:pr:`0000`)
 
 - 🐛 A card of :ref:`needs_card_layouts` with ``collapse = "open"`` draws the meta region's toggle, starting
   open whatever the need's ``:collapse:`` says, as ``"closed"`` draws it starting closed; it drew no toggle, so a
@@ -1789,8 +1794,8 @@ Breaking changes
     (``needs.import_need`` / ``needs.load_external_need``), and a :ref:`needimport`'ed need
     of a declared type with the layout ``github`` stops the build, as any unknown layout
     does (:ref:`needs_external_needs` drops the layout). Since 9.4.0 an unknown layout is
-    a ``needs.layout_unknown`` warning instead, and the need is drawn with the default
-    layout (:issue:`2324`).
+    a ``needs.layout_unknown`` warning instead, and the default layout is used in its
+    place (:issue:`2324`).
   - A built-in named in :ref:`needs_services` only by an extension's ``config-inited``
     handler above priority 12 (or at 12, connected after sphinx-needs) is no longer
     registered: the built-in services are decided by sphinx-needs' own handler at priority

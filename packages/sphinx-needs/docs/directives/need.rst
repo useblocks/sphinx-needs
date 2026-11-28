@@ -473,14 +473,21 @@ Please take a look into :ref:`layouts` for more information.
 
 A name that no layout defines -- a typo, a layout of another project that an imported need
 carries, or a card of :ref:`needs_card_layouts` that was skipped -- is reported as a
-``needs.layout_unknown`` warning at the need, once per build however often the need is
-drawn, and the need is drawn with :ref:`needs_default_layout` (or ``clean``, when that one is
-not defined either). A need that is not drawn where it is written (a hidden or an external
-need) is not reported.
+``needs.layout_unknown`` warning at the need, and :ref:`needs_default_layout` (or ``clean``,
+when that one is not defined either) is used in its place. The name is checked on the need,
+as a dead link is, and on the same builds: every need of the project that is not hidden and
+not external is reported once, however often it is drawn, also one no builder writes (inside
+an ``only`` whose expression is false, or on a page a builder leaves out). None is checked
+under :ref:`needs_include_needs` ``= False``, which draws no need. A hidden or an external
+need is reported only if a view draws it (a :ref:`needextract`), while that page is written.
 
 .. versionchanged:: 9.4.0
 
-   Such a name ended the build.
+   Such a name ended the build where the need was drawn. A need naming a layout that is not
+   defined and never drawn -- a layout defined in :file:`conf.py` only under a tag, say, and
+   used by needs under ``.. only::`` of that tag -- went unreported, and now gets one
+   warning, which fails a ``-W`` build. Define the layout whatever the tag, or add
+   ``"needs.layout_unknown"`` to ``suppress_warnings``.
 
 
 .. _need_style:

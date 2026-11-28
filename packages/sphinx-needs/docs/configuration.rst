@@ -3134,9 +3134,9 @@ Default value of ``needs_default_layout`` is ``clean``.
    needs_default_layout = 'my_own_layout'
 
 An empty value, or a name no layout defines (a card of :ref:`needs_card_layouts` that was
-skipped among them), is reported once per build as a ``needs.config`` warning, and ``clean``
-is used in its place. A need naming a layout that is not defined is drawn with this default
-(see :ref:`need_layout`).
+skipped among them), is reported as one ``needs.config`` warning, on the builds that check
+the needs' layout names (see :ref:`need_layout`), and ``clean`` is used in its place. This
+default is used in place of a layout a need names that is not defined.
 
 .. versionchanged:: 9.4.0
 
