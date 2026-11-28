@@ -432,6 +432,14 @@ def test_collapse_open_emits_a_button() -> None:
     assert compiled["layout"]["head"] == [CLEAN_HEAD]
 
 
+def test_a_headerless_card_keeps_its_meta_region() -> None:
+    """``header = false`` with the default meta region: the meta lines ``clean`` has,
+    no head and therefore no toggle, on the one grid drawing meta without a head."""
+    compiled, messages = compile_spec({"header": False})
+    assert messages == []
+    assert compiled == {"grid": "simple_headless", "layout": {"meta": CLEAN_META}}
+
+
 def test_collapse_button_requires_a_meta_region() -> None:
     """No meta row means no collapse button, whatever ``collapse`` says.
 
@@ -481,6 +489,7 @@ def test_at_most_one_collapse_button() -> None:
             "simple_side_right_partial",
             id="side-right-partial",
         ),
+        pytest.param({"header": False}, "simple_headless", id="meta-without-header"),
         pytest.param({"header": False, "meta": False}, "content", id="content"),
         pytest.param(
             {"header": False, "meta": False, "footer": ["id"]},
@@ -947,9 +956,16 @@ def test_dimension_grammar_accepts_its_edges(value: str) -> None:
             id="header-side-footer",
         ),
         pytest.param(
-            {"header": False},
-            "a card with a meta region but no header is not expressible",
-            id="meta-without-header",
+            {"header": False, "footer": ["id"]},
+            "a card with a meta region but no header, and a footer or a side region, "
+            "is not expressible",
+            id="meta-without-header-with-footer",
+        ),
+        pytest.param(
+            {"header": False, "side": {"elements": ["id"]}},
+            "a card with a meta region but no header, and a footer or a side region, "
+            "is not expressible",
+            id="meta-without-header-with-side",
         ),
         # --- object-form elements
         pytest.param(
@@ -1653,9 +1669,9 @@ Warnings
             id="impossible-grid",
         ),
         pytest.param(
-            {"header": False},
-            "a card with a meta region but no header",
-            id="meta-no-header",
+            {"header": False, "footer": ["id"]},
+            "a card with a meta region but no header, and a footer",
+            id="meta-no-header-footer",
         ),
         pytest.param(
             {"footer": ["field:no such field"]},

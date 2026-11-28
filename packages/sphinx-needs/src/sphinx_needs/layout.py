@@ -269,6 +269,10 @@ class LayoutHandler:
                     "footer": False,
                 },
             },
+            "simple_headless": {
+                "func": self._grid_simple_headless,
+                "configs": {"colwidths": [100]},
+            },
             "complex": self._grid_complex,
             "content": {
                 "func": self._grid_content,
@@ -1269,6 +1273,43 @@ class LayoutHandler:
             footer_entry += self.get_section("footer")
             footer_row += footer_entry
             self.node_tbody += footer_row
+        node_tgroup += self.node_tbody
+
+    def _grid_simple_headless(self, colwidths: list[int]) -> None:
+        """
+        The "simple" grid without its head row: the meta row, then the content.
+
+        .. code-block:: text
+
+            +---------+
+            | Meta    |
+            +---------+
+            | Content |
+            +---------+
+
+        :param colwidths: List of integer for column widths
+        """
+        node_tgroup = nodes.tgroup(cols=len(colwidths))
+        self.node_table += node_tgroup
+
+        for width in colwidths:
+            node_colspec = nodes.colspec(colwidth=width)
+            node_tgroup += node_colspec
+
+        # META row
+        meta_row = nodes.row(classes=["need", "meta"])
+        meta_entry = nodes.entry(classes=["need", "meta"])
+        meta_entry += self.get_section("meta")
+        meta_row += meta_entry
+
+        # CONTENT row
+        content_row = nodes.row(classes=["need", "content"])
+        content_entry = nodes.entry(classes=["need", "content"])
+        content_entry.insert(0, self.node.children)
+        content_row += content_entry
+
+        self.node_tbody += meta_row
+        self.node_tbody += content_row
         node_tgroup += self.node_tbody
 
     def _grid_complex(self) -> None:

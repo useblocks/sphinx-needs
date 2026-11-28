@@ -183,6 +183,7 @@ _GRID_SECTIONS: Final[dict[str, frozenset[str]]] = {
     "simple_side_right": frozenset({"head", "meta", "side"}),
     "simple_side_left_partial": frozenset({"head", "meta", "side"}),
     "simple_side_right_partial": frozenset({"head", "meta", "side"}),
+    "simple_headless": frozenset({"meta"}),
     "content": frozenset(),
     "content_footer": frozenset({"footer"}),
     "content_side_left": frozenset({"side"}),
@@ -718,11 +719,13 @@ def _select_grid(
         return "simple", spec
 
     if spec.meta is not None:
-        warn(
-            "a card with a meta region but no header is not expressible by the "
-            "needs_layouts grids, skipping."
-        )
-        return None
+        if spec.side is not None or has_footer:
+            warn(
+                "a card with a meta region but no header, and a footer or a side "
+                "region, is not expressible by the needs_layouts grids, skipping."
+            )
+            return None
+        return "simple_headless", spec
     if (side := spec.side) is None:
         return ("content_footer" if has_footer else "content"), spec
     if side.span == "partial":

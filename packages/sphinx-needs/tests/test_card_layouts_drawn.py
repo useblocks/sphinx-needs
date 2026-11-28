@@ -105,3 +105,31 @@ def test_a_cards_collapse_draws_a_toggle(
     assert toggle_state(table) == state
     # the meta row is drawn whatever the toggle's first state: the toggle hides it
     assert '<tr class="need meta' in table
+
+
+# -- R4: no header, a meta region -----------------------------------------------------
+
+
+def test_a_headerless_card_with_a_meta_region_is_drawn(
+    make_app: Any, sphinx_test_tempdir: Path
+) -> None:
+    """The meta row, then the content; no head row and no toggle."""
+    _, warnings, html = _build(
+        make_app,
+        sphinx_test_tempdir,
+        "needs_card_layouts = {'nohead_meta': {'header': False}}\n",
+        "Cards\n=====\n\n"
+        + need("REQ_001", "nohead_meta").replace(
+            "   :layout:", "   :status: open\n   :layout:"
+        ),
+    )
+    assert warnings == []
+    table = need_table(html, "REQ_001")
+    assert "needs_grid_simple_headless needs_layout_nohead_meta " in table_classes(
+        table
+    )
+    rows = re.findall(r'<tr class="([^"]*)"', table)
+    assert [row.split()[:2] for row in rows] == [["need", "meta"], ["need", "content"]]
+    assert '<span class="needs_data">open</span>' in table
+    assert "Body of REQ_001." in table
+    assert toggle_state(table) is None

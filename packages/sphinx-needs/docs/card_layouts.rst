@@ -332,6 +332,8 @@ Which :ref:`grid <grids>` a card compiles to follows from the regions it declare
    * - header + meta + side (``partial``)
      - :ref:`grid_simple_side_left_partial` /
        :ref:`grid_simple_side_right_partial`
+   * - meta, no header
+     - :ref:`grid_simple_headless`
    * - content only
      - :ref:`grid_content`
    * - content + footer
@@ -420,8 +422,14 @@ not extend. That leaves a small number of documented differences:
 
 Not every combination of regions has a grid
    A card with a header, a side region **and** a footer, or a card with a meta region but no
-   header, cannot be built from the available grids. Such a specification is reported and
-   skipped.
+   header **and** a footer or a side region, cannot be built from the available grids. Such
+   a specification is reported and skipped. A card with a meta region and no header is drawn
+   on :ref:`grid_simple_headless`, without a disclosure button, which lives in the header.
+
+   .. versionchanged:: 9.4.0
+
+      A card with a meta region and no header, and neither a footer nor a side region, is
+      drawn; it was skipped.
 
 A headerless side region is always full height
    There is no partial side grid for headerless cards, so ``span = "partial"`` is reported

@@ -725,6 +725,25 @@ simple_side_right_partial
    | content     |
    +-------------+
 
+.. _grid_simple_headless:
+
+simple_headless
++++++++++++++++
+
+.. versionadded:: 9.4.0
+
+The ``simple`` grid without its head row, which a :ref:`card layout <card_layouts>` with
+``header = false`` and a meta region is drawn on.
+
+.. table::
+   :class: needs_grid_example
+
+   +---------+
+   | meta    |
+   +---------+
+   | content |
+   +---------+
+
 Complex grids
 ~~~~~~~~~~~~~
 

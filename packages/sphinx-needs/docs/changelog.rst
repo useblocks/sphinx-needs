@@ -182,6 +182,11 @@ Bug fixes
   open whatever the need's ``:collapse:`` says, as ``"closed"`` draws it starting closed; it drew no toggle, so a
   reader could not close the meta region. ``"honour"`` and ``"closed"`` draw what they drew. (:pr:`0000`)
 
+- 🐛 A card of :ref:`needs_card_layouts` with ``header = false`` and a meta region (and neither a footer nor a side
+  region) is drawn, the meta region above the content, on a new grid, :ref:`grid_simple_headless`; it was skipped
+  as not expressible, and a need naming it ended the build. With a footer or a side region it is still skipped,
+  and a need naming it is now a ``needs.layout_unknown`` warning. No other grid changes. (:pr:`0000`)
+
 - 🐛 In the places below that take a need id, a :ref:`need part <need_part>`'s address ``ID.part`` reads as its need,
   as a link to a part already did.
 
