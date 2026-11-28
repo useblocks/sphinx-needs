@@ -32,6 +32,34 @@ div.needs_hidden > details.needs_hidden_details[open] > summary.needs_hidden_sum
     border-bottom-right-radius: 0;
 }
 
+/* opened, the header reads once: the card's own head row (with its link and its
+   collapse button) carries the type, the title and the id, and the summary keeps its
+   marker alone. The three texts stay in the summary, out of sight, so the control keeps
+   its name for a screen reader; font-size 0 takes the separators between them away,
+   and the marker gets its size back */
+div.needs_hidden > details.needs_hidden_details[open] > summary.needs_hidden_summary {
+    position: relative;
+    font-size: 0;
+    padding: 0.25rem 1.25rem;
+}
+
+div.needs_hidden > details.needs_hidden_details[open] > summary.needs_hidden_summary::marker {
+    font-size: 1rem;
+}
+
+div.needs_hidden > details.needs_hidden_details[open] > summary.needs_hidden_summary > * {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+}
+
 /* opened, the card hangs from the summary */
 div.needs_hidden > details.needs_hidden_details[open] > div.need_container {
     margin-top: 0;
