@@ -36,7 +36,8 @@ div.needs_hidden > details.needs_hidden_details[open] > summary.needs_hidden_sum
    collapse button) carries the type, the title and the id, and the summary keeps its
    marker alone. The three texts stay in the summary, out of sight, so the control keeps
    its name for a screen reader; font-size 0 takes the separators between them away,
-   and the marker gets its size back */
+   and the marker is given the root's size (a theme whose body text is another size
+   draws it that much smaller or larger than closed) */
 div.needs_hidden > details.needs_hidden_details[open] > summary.needs_hidden_summary {
     position: relative;
     font-size: 0;

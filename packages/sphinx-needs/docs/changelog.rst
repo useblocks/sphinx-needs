@@ -19,8 +19,9 @@ Improvements
   children of a hidden ``list2need`` item are that item's children. It is drawn, from its ``hide`` once every
   :ref:`needextend` is applied, as its card in a closed disclosure in a builder writing HTML, its anchor outside the
   disclosure and its header as the summary, and in every other builder, which has no disclosure, as a visible
-  need's card is drawn, so that builder writes what it writes with the ``hide`` taken off (and a ``gettext``
-  catalog holds the hidden text). A project that sets it can newly see needs that did not exist, a nested need
+  need's card is drawn, so that builder writes what it writes with the ``hide`` taken off, but for a hidden
+  need's templates, which stay unrendered, and for what reads ``hide`` itself (and a ``gettext`` catalog holds
+  the hidden text). A project that sets it can newly see needs that did not exist, a nested need
   refused for an id another need has, a markup error or a ``:need:`` reference to a missing need in hidden content
   reported for the first time, ``needs.views_include_parts`` and ``needs.needextract`` notices about what a hidden
   need now has, and a ``text`` or ``man`` build that ends where a hidden need holds a need nested in it, as it ends

@@ -87,25 +87,75 @@ WHERE = """(id) => {
 }"""
 
 
-@pytest.mark.jstest
-@pytest.mark.parametrize(
-    "test_app",
-    [
-        {
-            "buildername": "html",
-            "files": [
-                (
-                    Path("conf.py"),
-                    'extensions = ["sphinx_needs"]\n'
-                    'needs_id_regex = r".*"\n'
-                    'needs_hidden_needs = "collapsed"\n',
-                ),
-                (Path("index.rst"), INDEX),
-            ],
-        }
+#: a hidden need's disclosure: whether it is open, and how wide the browser draws the
+#: three texts of its summary (type, title, id)
+SUMMARY = """(id) => {
+  const details = document.getElementById(id).querySelector(':scope > details');
+  const summary = details.querySelector(':scope > summary');
+  return {open: details.open,
+          widths: [...summary.children].map(e => e.getBoundingClientRect().width)};
+}"""
+
+PROJECT = {
+    "buildername": "html",
+    "files": [
+        (
+            Path("conf.py"),
+            'extensions = ["sphinx_needs"]\n'
+            'needs_id_regex = r".*"\n'
+            'needs_hidden_needs = "collapsed"\n',
+        ),
+        (Path("index.rst"), INDEX),
     ],
-    indirect=True,
-)
+}
+
+
+@pytest.mark.jstest
+@pytest.mark.parametrize("test_app", [PROJECT], indirect=True)
+def test_an_opened_collapsed_need_reads_its_header_once(
+    test_app: SphinxTestApp, page: Page
+):
+    """Closed, the summary reads as the card's header: its three texts are drawn.
+    Opened, the card's own head row is the header and the summary keeps its marker
+    alone: the three texts are clipped to a pixel (kept for the control's name).
+    Opening one hidden need changes the summary of no other, one inside it included.
+    """
+    test_app.build()
+    page.goto(Path(test_app.outdir, "index.html").as_uri())
+
+    def summary(need_id: str, *, is_open: bool) -> list[float]:
+        found = page.evaluate(SUMMARY, need_id)
+        assert found["open"] is is_open, (need_id, found)
+        assert len(found["widths"]) == 3, (need_id, found)
+        return found["widths"]
+
+    def drawn(widths: list[float]) -> bool:
+        return all(width > 1 for width in widths)
+
+    def clipped(widths: list[float]) -> bool:
+        return all(width <= 1 for width in widths)
+
+    # closed: the header is the summary's
+    assert drawn(summary("HID_A", is_open=False))
+    assert drawn(summary("HID_OUT", is_open=False))
+
+    # opened: the texts are out of sight, and the hidden need inside, still closed,
+    # and the other hidden need keep theirs
+    page.locator("#HID_OUT > details > summary").click()
+    assert clipped(summary("HID_OUT", is_open=True))
+    assert drawn(summary("HID_IN", is_open=False))
+    assert drawn(summary("HID_A", is_open=False))
+
+    page.locator("#HID_IN > details > summary").click()
+    assert clipped(summary("HID_IN", is_open=True))
+
+    # closed again, the header is the summary's again
+    page.locator("#HID_OUT > details > summary").click()
+    assert drawn(summary("HID_OUT", is_open=False))
+
+
+@pytest.mark.jstest
+@pytest.mark.parametrize("test_app", [PROJECT], indirect=True)
 @pytest.mark.parametrize("fragment", FRAGMENTS)
 def test_a_fragment_into_a_collapsed_need_ends_visible(
     test_app: SphinxTestApp, page: Page, fragment: str

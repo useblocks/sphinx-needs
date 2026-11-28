@@ -311,7 +311,8 @@ Default: False
 hide
 ~~~~
 There is a **:hide:** option. If this is set to **True**, the need is hidden: with :ref:`needs_hidden_needs`
-unset it is not shown where it is written, and under ``"collapsed"`` it is shown there collapsed (see below).
+unset it is not shown where it is written, and under ``"collapsed"`` it is drawn there, closed in a builder
+writing HTML (see below).
 It is still a need of the project: every filter and view selects it, and it is in ``needs.json``.
 How a hidden need is read and drawn is :ref:`needs_hidden_needs`.
 
@@ -350,9 +351,9 @@ and is drawn from its ``hide`` once every :ref:`needextend` is applied:
   link to the need lands on the closed card, and a link to a part, a nested need or a label inside it opens it, in a
   browser that opens a ``<details>`` holding the target of a link;
 * in every other builder, which has no disclosure, its card as a visible need's card is written: what such a
-  builder writes for the project is what it writes for the same project with the ``hide`` taken off, so a
-  toctree, a footnote, a citation or a need inside the hidden need is written where it would be, and a
-  ``gettext`` catalog holds the hidden need's text.
+  builder writes for the project is what it writes for the same project with the ``hide`` taken off (but for
+  the need's templates and for what reads ``hide`` itself, below), so a toctree, a footnote, a citation or a need
+  inside the hidden need is written where it would be, and a ``gettext`` catalog holds the hidden need's text.
 
 A :ref:`needlist` links it, :ref:`needextract` draws its card whole where it extracts it, the children of a hidden
 :ref:`list2need` item are that item's children, and a need imported under :ref:`needimport`'s ``:hide:`` has the
@@ -371,9 +372,11 @@ A project that sets the value can newly see:
   which it cannot resolve (``needs.needextract``);
 * a ``text`` or ``man`` build that ends where a hidden need holds a need nested in it, or where a
   :ref:`needextract` draws such a need, as it ends for a visible need with a need nested in it (those writers draw
-  no table inside a table).
+  no table inside a table); and a ``latex`` build that ends where a :ref:`needextract` draws a hidden need holding
+  a ``toctree``, as it ends for a visible one.
 
-Left as they are, whatever the value: a hidden need's ``pre_template`` and ``post_template`` are not rendered, and
+Left as they are, whatever the value: a hidden need's ``pre_template`` and ``post_template`` are not rendered;
+``hide`` stays the need's data, so a filter or a table column that reads it finds it set; and
 :ref:`delete <need_delete>` still makes a need not exist at all.
 
 .. _need_collapse:

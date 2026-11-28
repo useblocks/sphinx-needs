@@ -1857,7 +1857,8 @@ How a need with :ref:`hide <need_hide>` set is read and drawn.
     in it, a label) opens it, in a browser that opens a ``<details>`` holding the target of a link;
   * in every other builder (``latex``, ``text``, ``man``, ``texinfo``, ``gettext``, and any other), which has no
     disclosure: its card, written as a visible need's card is. What such a builder writes for the project is
-    what it writes for the same project with the ``hide`` taken off.
+    what it writes for the same project with the ``hide`` taken off, but for a hidden need's templates, which
+    are not rendered, and for whatever reads ``hide`` itself (:ref:`need_hide`).
 
 Any other value is reported as ``needs.config`` (a value that is not a string gets Sphinx's own type warning
 too), and read as unset.
