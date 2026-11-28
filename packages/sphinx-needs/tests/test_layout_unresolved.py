@@ -136,6 +136,10 @@ def test_an_imported_record_naming_an_unknown_layout_is_a_warning(
         "[needs.layout_unknown]"
     ]
     assert "needs_layout_complete " in _table_classes(app, "IMP_01")
+    # what is drawn changes, what is stored does not
+    from sphinx_needs.data import SphinxNeedsData
+
+    assert SphinxNeedsData(app.env).get_needs_view()["IMP_01"]["layout"] == "theirs"
 
 
 # -- R1 (c): a card that was skipped ------------------------------------------------
@@ -258,15 +262,15 @@ def test_an_unresolvable_default_layout_is_one_configuration_warning(
     make_app: Any, sphinx_test_tempdir: Path, conf: str, warning: str
 ) -> None:
     """One warning for the project, none per need, and every need is drawn ``clean``."""
-    app, warnings = _build(
-        make_app,
-        sphinx_test_tempdir,
-        conf,
-        {"index.rst": INDEX.format(layout="complete")},
+    # two needs naming no layout: a warning per need would be two
+    index = INDEX.format(layout="complete") + (
+        "\n.. req:: Asks for nothing either\n   :id: REQ_03\n"
     )
+    app, warnings = _build(make_app, sphinx_test_tempdir, conf, {"index.rst": index})
     assert [w for w in warnings if "[needs.card_layout]" not in w] == [warning]
     assert "needs_layout_complete " in _table_classes(app, "REQ_01")
     assert "needs_layout_clean " in _table_classes(app, "REQ_02")
+    assert "needs_layout_clean " in _table_classes(app, "REQ_03")
 
 
 def test_a_need_naming_an_unknown_layout_under_an_unresolvable_default(

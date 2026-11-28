@@ -493,6 +493,8 @@ def test_the_builtin_layouts_draw_as_they_did(
         }
         drawn[name] = (grid, toggle_state(table), tokens)
     assert drawn == BUILTIN_DRAWN
+    # and the container each card's table sits in
+    assert html.count('<div class="need_container docutils container"') == len(names)
 
 
 def test_the_layout_language_does_not_change(
