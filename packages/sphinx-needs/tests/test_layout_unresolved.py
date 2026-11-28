@@ -396,16 +396,25 @@ def test_a_need_drawn_twice_is_reported_once(
 def test_a_rebuild_that_reads_nothing_reports_it_again(
     make_app: Any, sphinx_test_tempdir: Path
 ) -> None:
-    """Like a dead link, the name is reported on every build, also when nothing is
-    read or written: a ``-W`` rebuild fails as the first build does. So is an
-    unresolvable default."""
+    """The name is reported where a dead link is, so on the same builds: on every
+    build, also one that reads and writes nothing, where a ``-W`` rebuild fails as the
+    first build does. So is an unresolvable default. (Sphinx 7 runs no post-processing
+    on such a build, and reports neither the dead link nor these.)"""
+    import sphinx
+
+    index = INDEX.format(layout="nosuch").replace(
+        "   :id: REQ_02\n", "   :id: REQ_02\n   :links: NOPE\n"
+    )
     app, warnings = _build(
         make_app,
         sphinx_test_tempdir,
         "needs_default_layout = 'nosuch_default'\n",
-        {"index.rst": INDEX.format(layout="nosuch")},
+        {"index.rst": index},
     )
+    dead_link = [w for w in warnings if w.endswith("[needs.link_outgoing]")]
+    assert len(dead_link) == 1
     expected = [
+        *dead_link,
         "WARNING: needs_default_layout names the layout 'nosuch_default', which is "
         "not defined; the layout 'clean' is used instead. [needs.config]",
         _unknown("nosuch", "clean"),
@@ -413,8 +422,9 @@ def test_a_rebuild_that_reads_nothing_reports_it_again(
     assert warnings == expected
     srcdir = Path(app.srcdir)
     app.cleanup()
-    assert _rebuild(make_app, srcdir) == (expected, 0)
-    assert _rebuild(make_app, srcdir, warningiserror=True)[1] == 1
+    reported_again = sphinx.version_info >= (8,)
+    assert _rebuild(make_app, srcdir) == (expected if reported_again else [], 0)
+    assert _rebuild(make_app, srcdir, warningiserror=True)[1] == int(reported_again)
 
 
 @pytest.mark.parametrize("parallel", [1, 2], ids=["serial", "parallel"])
