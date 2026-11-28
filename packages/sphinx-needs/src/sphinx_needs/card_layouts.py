@@ -809,7 +809,9 @@ def _build_layout(spec: CardSpec) -> dict[str, list[str]]:
         head = _HEAD_LINE
         # a collapse button is only ever emitted when its target row exists,
         # and never more than once
-        if spec.meta is not None and spec.collapse != "open":
+        if spec.meta is not None:
+            # ``open`` emits the button ``honour`` does; that it starts open whatever
+            # the need says is read by the renderer from ``_NEEDS_CONFIG.open_cards``
             initial = "True" if spec.collapse == "closed" else "False"
             head += " " + _COLLAPSE_BUTTON.format(initial=initial) + " "
         layout["head"] = [head]
@@ -845,6 +847,22 @@ def compile_card_spec(
     :return: A ``{"grid": ..., "layout": ...}`` entry,
         or ``None`` if the specification must be skipped.
     """
+    compiled = _compile_card_spec(
+        name, spec, specs=specs, known_fields=known_fields, warn=warn
+    )
+    return None if compiled is None else compiled[0]
+
+
+def _compile_card_spec(
+    name: str,
+    spec: Mapping[str, Any],
+    /,
+    *,
+    specs: Mapping[str, Any] | None,
+    known_fields: Container[str],
+    warn: Callable[[str], None],
+) -> tuple[dict[str, Any], CardSpec] | None:
+    """:func:`compile_card_spec`, with the validated specification beside the entry."""
     if not isinstance(spec, dict):
         warn(f"specification must be a dict, got {spec!r}, skipping.")
         return None
@@ -872,7 +890,7 @@ def compile_card_spec(
             f"grid {grid!r}, skipping."
         )
         return None
-    return {"grid": grid, "layout": layout}
+    return {"grid": grid, "layout": layout}, parsed
 
 
 def compile_card_layouts(_app: Sphinx, config: Config) -> None:
@@ -887,6 +905,8 @@ def compile_card_layouts(_app: Sphinx, config: Config) -> None:
     :param config: The Sphinx configuration.
     """
     needs_config = NeedsSphinxConfig(config)
+    # a card of an earlier build of this process is no card of this one
+    _NEEDS_CONFIG.set_open_cards({})
     specs = needs_config.card_layouts
     if not specs:
         return
@@ -902,6 +922,7 @@ def compile_card_layouts(_app: Sphinx, config: Config) -> None:
     # a field declared on need types alone is a field once the schema is built
     known_fields = {*NeedsCoreFields, *_NEEDS_CONFIG.fields, *type_field_names(config)}
     generated: dict[str, dict[str, Any]] = {}
+    open_cards: dict[str, dict[str, Any]] = {}
     for name, spec in specs.items():
 
         def warn(message: str, name: str = name) -> None:
@@ -922,12 +943,16 @@ def compile_card_layouts(_app: Sphinx, config: Config) -> None:
             warn("name collides with an existing needs_layouts entry, skipping.")
             continue
         if (
-            compiled := compile_card_spec(
+            compiled := _compile_card_spec(
                 name, spec, specs=specs, known_fields=known_fields, warn=warn
             )
         ) is not None:
-            generated[name] = compiled
+            entry, parsed = compiled
+            generated[name] = entry
+            if parsed.collapse == "open":
+                open_cards[name] = entry
 
+    _NEEDS_CONFIG.set_open_cards(open_cards)
     if generated:
         # rebind, never mutate: the dict may still be the user's own conf.py object
         needs_config._layouts = {**needs_config._layouts, **generated}

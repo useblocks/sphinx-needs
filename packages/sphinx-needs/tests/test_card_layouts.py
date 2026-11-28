@@ -403,10 +403,19 @@ def test_meta_false_emits_no_meta_section() -> None:
 
 @pytest.mark.parametrize(
     ("collapse", "expected_initial"),
-    [("honour", "initial=False"), ("closed", "initial=True")],
+    [
+        ("honour", "initial=False"),
+        ("open", "initial=False"),
+        ("closed", "initial=True"),
+    ],
 )
 def test_collapse_button_initial(collapse: str, expected_initial: str) -> None:
-    """``honour`` starts expanded, ``closed`` starts collapsed."""
+    """``honour`` and ``open`` start expanded, ``closed`` starts collapsed.
+
+    ``open`` and ``honour`` emit the same button: what tells them apart is that
+    ``open`` starts expanded whatever the need's ``collapse`` says, which the
+    renderer reads from the card (``tests/test_card_layouts_drawn.py``).
+    """
     compiled, messages = compile_spec({"collapse": collapse})
     assert messages == []
     assert compiled is not None
@@ -415,14 +424,12 @@ def test_collapse_button_initial(collapse: str, expected_initial: str) -> None:
     assert expected_initial in head
 
 
-def test_collapse_open_emits_no_button() -> None:
-    """``open`` pins the meta region open by leaving out the toggle entirely."""
+def test_collapse_open_emits_a_button() -> None:
+    """``open`` draws the toggle, as ``honour`` and ``closed`` do."""
     compiled, messages = compile_spec({"collapse": "open"})
     assert messages == []
     assert compiled is not None
-    assert compiled["layout"]["head"] == [
-        '<<meta("type_name")>>: **<<meta("title")>>** <<meta_id()>>'
-    ]
+    assert compiled["layout"]["head"] == [CLEAN_HEAD]
 
 
 def test_collapse_button_requires_a_meta_region() -> None:

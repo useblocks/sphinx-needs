@@ -25,7 +25,7 @@ from docutils.utils import new_document
 from sphinx.application import Sphinx
 from sphinx.util.logging import getLogger
 
-from sphinx_needs.config import NeedsSphinxConfig
+from sphinx_needs.config import _NEEDS_CONFIG, NeedsSphinxConfig
 from sphinx_needs.data import NeedsCoreFields, SphinxNeedsData
 from sphinx_needs.debug import measure_time
 from sphinx_needs.defaults import LAYOUTS
@@ -1049,7 +1049,10 @@ class LayoutHandler:
 
         coll_container = nodes.inline(classes=["needs", "needs_collapse"])
 
-        is_collapsed = bool(self.need["collapse"] or initial)
+        # a card whose ``collapse`` is ``"open"`` starts open whatever the need says,
+        # as long as the layout of its name is the one the card compiled to
+        pinned_open = _NEEDS_CONFIG.open_cards.get(self.layout_name) == self.layout
+        is_collapsed = bool(initial or (not pinned_open and self.need["collapse"]))
 
         # docutils doesn't allow to add any html-attributes beside class and id to nodes.
         # So we misused "id" for this and use "__" (2x _) as separator for row-target names

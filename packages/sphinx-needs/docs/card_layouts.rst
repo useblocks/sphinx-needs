@@ -153,12 +153,17 @@ How the meta region's disclosure behaves. One of:
 ``"honour"``
    the need's own ``:collapse:`` option decides (default),
 ``"closed"``
-   the meta region starts collapsed,
+   the meta region starts collapsed, whatever the need's ``:collapse:`` says,
 ``"open"``
-   the meta region is shown with no toggle at all.
+   the meta region starts expanded, whatever the need's ``:collapse:`` says.
 
-The disclosure button is only emitted for a card that has both a header and a meta region,
-since there would otherwise be no row for it to toggle.
+Each of the three draws the disclosure button, which a reader can always use to open or
+close the meta region. The button is only emitted for a card that has both a header and a
+meta region, since there would otherwise be no row for it to toggle.
+
+.. versionchanged:: 9.4.0
+
+   ``"open"`` draws the button, starting expanded; it drew no button.
 
 .. _card_layouts_elements:
 
@@ -426,10 +431,6 @@ A headerless side region is always full height
    The link types are not yet known when card layouts are compiled, so a card with
    ``links = True`` and ``links_back = False`` is reported and rendered with back links.
    To drop link lines entirely, set ``links = False``.
-
-``collapse = "open"`` removes the toggle
-   The meta region is always shown, but there is no button to collapse it — the need's own
-   ``:collapse:`` option cannot be overridden by a layout, only left out.
 
 ``"stored"`` and ``"effective"`` render the same fields
    The renderer shows the fields a need actually carries, whichever tier is asked for. The

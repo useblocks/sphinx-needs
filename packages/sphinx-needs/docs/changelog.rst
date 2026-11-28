@@ -178,6 +178,10 @@ Bug fixes
   place; it ended the build at the first need drawn with it. A project whose every need names a layout of its own
   built with such a value without a word, and now gets the warning. (:pr:`0000`)
 
+- 🐛 A card of :ref:`needs_card_layouts` with ``collapse = "open"`` draws the meta region's toggle, starting
+  open whatever the need's ``:collapse:`` says, as ``"closed"`` draws it starting closed; it drew no toggle, so a
+  reader could not close the meta region. ``"honour"`` and ``"closed"`` draw what they drew. (:pr:`0000`)
+
 - 🐛 In the places below that take a need id, a :ref:`need part <need_part>`'s address ``ID.part`` reads as its need,
   as a link to a part already did.
 
