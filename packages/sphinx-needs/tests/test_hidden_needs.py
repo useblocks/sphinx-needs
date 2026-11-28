@@ -669,6 +669,44 @@ def test_a_hidden_import_s_doctype_is_noted_where_its_content_is_parsed(
         assert noted == []
 
 
+def _duplicate_project(conf_extra: str) -> dict[str, Any]:
+    """A need nested in a hidden need, with the id of a need written before it."""
+    return {
+        "buildername": "html",
+        "files": [
+            (Path("conf.py"), 'extensions = ["sphinx_needs"]\n' + conf_extra),
+            (
+                Path("index.rst"),
+                "Duplicate\n=========\n\n"
+                ".. req:: The visible one\n   :id: SAME_ONE\n\n   Visible.\n\n"
+                ".. req:: A hidden host\n   :id: HOST_ONE\n   :hide:\n\n"
+                "   .. req:: An old draft\n      :id: SAME_ONE\n\n      Draft.\n",
+            ),
+        ],
+    }
+
+
+@pytest.mark.parametrize(
+    "test_app",
+    [_duplicate_project(""), _duplicate_project(COLLAPSED)],
+    indirect=True,
+    ids=["unset", "collapsed"],
+)
+def test_a_duplicate_id_inside_a_hidden_need_is_refused_where_it_is_read(
+    test_app: SphinxTestApp, request: pytest.FixtureRequest
+):
+    test_app.build()
+    refused = [w for w in build_warnings(test_app) if "needs.create_need" in w]
+    if request.node.callspec.id == "collapsed":
+        assert len(refused) == 1, refused
+        assert "'SAME_ONE' already exists" in refused[0]
+    else:
+        assert refused == []
+    # the need kept is the visible one, either way
+    need = SphinxNeedsData(test_app.env).get_needs_view()["SAME_ONE"]
+    assert need["title"] == "The visible one"
+
+
 # --- R7: left as today ------------------------------------------------------------------
 
 

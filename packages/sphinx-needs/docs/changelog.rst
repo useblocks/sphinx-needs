@@ -10,6 +10,22 @@ Unreleased
 Improvements
 ............
 
+- ✨ **A hidden need, read in full**: :ref:`needs_hidden_needs` (``[needs] hidden_needs``) set to ``"collapsed"``
+  reads a need with :ref:`hide <need_hide>` set as a visible need is read, however ``hide`` was set (the option, a
+  field default or predicate, :ref:`needimport`'s ``:hide:``, a record's ``hide``, a :ref:`list2need` item, a need
+  another extension creates): it has the parts its content marks and its anchor, the needs written inside it exist
+  with it as their parent, a ``content_links`` rule and :ref:`links_from_content <links_content>` read its
+  references (no ``no stored node`` warning), :ref:`needlist` links it, :ref:`needextract` draws it, and the
+  children of a hidden ``list2need`` item are that item's children. It is drawn, from its ``hide`` once every
+  :ref:`needextend` is applied, as its card in a closed disclosure in a builder writing HTML, its anchor outside the
+  disclosure and its header as the summary, and as its header line in every other builder, the anchors of its body
+  kept at that line. A project that sets it can newly see needs that did not exist, a nested need refused for an id
+  another need has, a markup error or a ``:need:`` reference to a missing need in hidden content reported for the
+  first time, and a ``text`` or ``man`` build that ends where a needextract draws a hidden need with a need nested
+  in it (:ref:`need_hide` has the list). Unset, nothing changes: a hidden need is read and drawn as before. The new
+  configuration value makes every project's first build after upgrading re-read every document, once.
+  (:pr:`0000`)
+
 - ✨ A join can link :ref:`need parts <need_part>`: :ref:`links_from_match` takes ``include_parts``, and so does a
   derived ``links`` rule with :ref:`join <needs_derive_join>`, where it was refused (``needs.derive_invalid``). With
   it, the parts of every need are candidates too, each read as a part answers a filter: its own ``id`` and

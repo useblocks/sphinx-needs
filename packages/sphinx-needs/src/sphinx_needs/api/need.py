@@ -985,8 +985,9 @@ def add_need(
         mark, in the order given, shown after its content, each text taken on one line
         (each run of white space holding a line break, LF, VT, FF, CR, NEL, LS or PS,
         as one space), except a part whose id is not one word (it holds white space or
-        a control character), which it does not take; an external or a hidden need has
-        the given parts, as given.
+        a control character), which it does not take; an external need, or a hidden
+        need whose content is not read (``needs_hidden_needs`` unset), has the given
+        parts, as given.
 
         .. versionchanged:: 9.4.0 A need on a page keeps the given parts its content
            does not mark, where they were dropped with one ``needs.part`` warning.
@@ -1156,8 +1157,9 @@ def create_need(
         PS) is one space, every other character as given; where both give an id, the
         content's part is the part. A part id is one word: one holding white space or a
         control character is refused. The given parts a need on a page has are shown
-        after its content, each with its anchor ``NEED.part``. A hidden or an external
-        need has the given parts, as given.
+        after its content, each with its anchor ``NEED.part``. An external need, or a
+        hidden need whose content is not read (``needs_hidden_needs`` unset), has the
+        given parts, as given.
 
         .. versionadded:: 9.4.0
     :return: The need, as it is recorded in the project (the object, not a copy), and

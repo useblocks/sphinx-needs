@@ -1834,6 +1834,46 @@ dynamic function, :ref:`needextend`, :ref:`needs_warnings`, :ref:`needs_constrai
 the ``filter()`` of :ref:`needuml <needuml_jinja_filter>`, predicates and variants, which test needs alone. So the
 ``needs.json`` a build writes is the same whatever the value says. Changing it re-reads no document.
 
+.. _`needs_hidden_needs`:
+
+needs_hidden_needs
+~~~~~~~~~~~~~~~~~~
+
+.. versionadded:: 9.4.0
+
+How a need with :ref:`hide <need_hide>` set is read and drawn.
+
+* Unset (the default): a need hidden when it is created is not read, and is drawn nowhere. Its content is not
+  parsed, so it has none of the parts its content marks, no need written inside it exists, and it has no anchor
+  (:ref:`need_hide` lists what it loses). This is how every release before this one reads a hidden need.
+* ``"collapsed"``: a hidden need is read as a visible need is read, however ``hide`` was set (the ``:hide:``
+  option, a field default or predicate, :ref:`needimport`'s ``:hide:``, a record's ``hide``, a :ref:`list2need`
+  item, a need another extension creates). What is drawn is decided when a page is written, from the need's
+  ``hide`` once every :ref:`needextend` is applied:
+
+  * in a builder writing HTML (``html``, ``dirhtml``, ``singlehtml``, ``epub``): its card, inside a closed
+    disclosure whose summary is the card's header (type, title and id). The need's own anchor is outside the
+    disclosure, so a link to the need lands on it closed; a link to something inside it (a part, a need nested
+    in it, a label) opens it, in a browser that opens a ``<details>`` holding the target of a link;
+  * in every other builder (``latex``, ``text``, ``man``, ``texinfo``, and any other): its header line alone
+    (type, title and id); its body is not written. The anchors the body holds (its parts, the needs nested in
+    it, its labels) are kept at that line, so a reference into the body lands on it.
+
+Any other value is reported, once, as ``needs.config``, and read as unset.
+
+.. code-block:: python
+
+   needs_hidden_needs = "collapsed"
+
+or in ``ubproject.toml``:
+
+.. code-block:: toml
+
+   [needs]
+   hidden_needs = "collapsed"
+
+Setting the value, or changing it, re-reads every document.
+
 .. _`needs_uml_process_max_time`:
 
 needs_uml_process_max_time

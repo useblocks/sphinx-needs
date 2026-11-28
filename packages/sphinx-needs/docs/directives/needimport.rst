@@ -81,8 +81,8 @@ record's order, each with its key in ``parts`` as its id and its text on one lin
 of white space that holds a line break (LF, VT, FF, CR, NEL U+0085, LS U+2028 or PS U+2029)
 is one space, and every other character is kept. Where both give an id, the content's part
 is the part, with its text, and nothing is reported. A part whose id is not one word (it
-holds white space or a control character) is not taken; a ``:hide:`` import keeps it (see
-below). The back links a record gives a part are not read: this project computes its own.
+holds white space or a control character) is not taken; a ``:hide:`` import whose content
+is not read keeps it (see below). The back links a record gives a part are not read: this project computes its own.
 A part's key other than ``id``, ``content`` and the back links of a link type this project
 has is reported once for the need, naming each such part and its keys, as
 ``needs.unknown_part_keys``: for every part the record states, also one that is not taken
@@ -110,9 +110,10 @@ texts, in the file's order, which is by id, so its block can list them in anothe
 the writing project's.
 ``:id_prefix:`` and ``:namespace:`` change the need's id and never a part's, and
 :ref:`needs_import_restrict_content` does not change the parts a record states. A need
-imported with ``:hide:``, whose content is not read, has its record's parts alone, as the
-record gives them: a part whose id is not one word, and a text holding a line break,
-included.
+imported with ``:hide:``, whose content is not read (:ref:`needs_hidden_needs` unset), has
+its record's parts alone, as the record gives them: a part whose id is not one word, and a
+text holding a line break, included. Under ``needs_hidden_needs = "collapsed"`` its content
+is read, and it has its parts as a need imported without ``:hide:`` has them.
 
 .. versionchanged:: 9.4.0
 
@@ -240,7 +241,9 @@ hide
 ~~~~
 
 You can use the ``:hide:`` option to set the **hide** tag for all imported needs.
-So they are not rendered on the page.
+So they are not rendered on the page: with :ref:`needs_hidden_needs` unset they are not
+read either, and under ``"collapsed"`` they are read, and each is drawn collapsed
+(:ref:`need_hide`).
 
 collapse
 ~~~~~~~~
@@ -314,7 +317,8 @@ If this project cannot parse a ``doctype`` -- ``.md`` without myst-parser, or a 
 that is not in ``source_suffix`` -- the content of those needs is parsed in the page's
 markup and they are imported as before, and one ``needs.import_doctype`` warning per
 directive names that ``doctype`` (none if none of those needs has content, or all of them
-are hidden by their record or by ``:hide:``). Register the suffix, set
+are hidden by their record or by ``:hide:`` and their content is not read, with
+:ref:`needs_hidden_needs` unset). Register the suffix, set
 ``:parse_by_doctype: false``, or add ``"needs.import_doctype"`` to ``suppress_warnings``.
 
 What :ref:`api_content_markup` says content from another markup should not contain holds
