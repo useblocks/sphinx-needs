@@ -143,7 +143,7 @@ WarningSubTypeDescription: dict[WarningSubTypes, str] = {
     "import_need": "Failed to import a need",
     "import_restrict": "Raw markup removed from an imported need under needs_import_restrict_content",
     "layout": "Error occurred during layout rendering of a need",
-    "layout_unknown": "A need names a layout that is not defined; it is drawn with the default layout",
+    "layout_unknown": "A layout a need names, or a view asks for it, is not defined; the default layout is used instead",
     "link_condition_failed": "Link condition not satisfied by targeted need",
     "link_condition_invalid": "Link condition has invalid filter syntax",
     "link_outgoing": "Unknown outgoing link in standard need",

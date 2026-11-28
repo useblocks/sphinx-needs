@@ -87,9 +87,9 @@ def build_need_repr(
 def default_layout_name(
     needs_config: NeedsSphinxConfig, layouts: Mapping[str, object]
 ) -> str:
-    """The layout a need is drawn with when it names none, or names one that is not
-    defined: :ref:`needs_default_layout`, or ``clean`` when that one does not resolve
-    (which :func:`check_layout_names` reports once per build).
+    """The layout used for a need that names none, or names one that is not defined:
+    :ref:`needs_default_layout`, or ``clean`` when that one does not resolve (which
+    :func:`check_layout_names` reports).
 
     :param needs_config: The Sphinx-Needs configuration.
     :param layouts: The layouts of the build, by name.
@@ -98,17 +98,33 @@ def default_layout_name(
     return name if name and name in layouts else "clean"
 
 
-def check_layout_names(app: Sphinx, needs: Mapping[str, NeedItem]) -> None:
-    """Report each layout name that does not resolve, once per build: an unresolvable
-    :ref:`needs_default_layout` (``clean`` is used in its place), and the ``layout``
-    of each need that is drawn where it is written (the default is drawn in its place).
+def _need_layout_checked(need: NeedItem) -> bool:
+    """Whether :func:`check_layout_names` reports the need's own layout name when it
+    does not resolve: every need that is not external and whose resolved ``hide`` is
+    false, with or without a document, whether or not a builder writes it.
 
-    Called by the post-processing every build runs, also one that reads nothing, once
-    every value is resolved and every layout is known: those an extension adds before
-    the documents are read as much as those of the configuration. A need drawn more
-    than once is reported once; the drawing then falls back silently. Not checked: an
-    external need, a need whose ``hide`` is true, and a need of no document, none of
-    which is drawn where it is written.
+    A need drawn with a fallback layout is reported by exactly one of the two: by
+    :func:`check_layout_names` where this is true, by :class:`LayoutHandler`, which
+    draws it, where this is false.
+    """
+    return not need["is_external"] and not need["hide"]
+
+
+def check_layout_names(app: Sphinx, needs: Mapping[str, NeedItem]) -> None:
+    """Report each layout name that does not resolve: an unresolvable
+    :ref:`needs_default_layout` (``clean`` is used in its place), and the ``layout``
+    of each need :func:`_need_layout_checked` selects (the default is used in its
+    place), once each.
+
+    Called by the post-processing, once every value is resolved and every layout is
+    known: those an extension adds before the documents are read as much as those of
+    the configuration. That step runs on every build that reads a document, and from
+    Sphinx 8 on one that reads nothing too; on Sphinx 7 such a build runs no
+    post-processing, and reports neither these names nor a dead link. The name is
+    checked on the need, as a dead link is, whether or not a builder writes the need;
+    a need drawn more than once is reported once, and the drawing falls back silently
+    for it. A hidden or an external need is reported by the drawing instead, where a
+    view draws it.
     """
     needs_config = NeedsSphinxConfig(app.config)
     layouts = needs_config.layouts
@@ -127,19 +143,20 @@ def check_layout_names(app: Sphinx, needs: Mapping[str, NeedItem]) -> None:
             None,
         )
     if not needs_config.include_needs:
-        return  # no need is drawn
+        # the needs are collected (needs.json holds them), but no page and no view
+        # draws one, so no layout name of a need is used
+        return
     for need in needs.values():
         name = need["layout"]
-        if (
-            not name
-            or name in layouts
-            or need["is_external"]
-            or need["hide"]
-            or (docname := need["docname"]) is None
-        ):
+        if not name or name in layouts or not _need_layout_checked(need):
             continue
+        docname = need["docname"]
         warn_unknown_layout(
-            need, name, needs_config, layouts, (docname, need["lineno"])
+            need,
+            name,
+            needs_config,
+            layouts,
+            None if docname is None else (docname, need["lineno"]),
         )
 
 
@@ -148,22 +165,31 @@ def warn_unknown_layout(
     name: str,
     needs_config: NeedsSphinxConfig,
     layouts: Mapping[str, object],
-    location: tuple[str, int | None] | nodes.Node,
+    location: tuple[str, int | None] | nodes.Node | None,
+    *,
+    asked_by_view: bool = False,
 ) -> None:
-    """Report that ``need`` names the layout ``name``, which does not resolve, and the
-    layout it is drawn with instead (:func:`default_layout_name`)."""
+    """Report that the layout ``name`` does not resolve, and the layout used instead
+    (:func:`default_layout_name`): named by ``need`` itself, or, with
+    ``asked_by_view``, asked for it by the view that draws it."""
+    undefined = _why_undefined(needs_config, name)
+    used = _drawn_with(default_layout_name(needs_config, layouts), layouts)
     log_warning(
         LOGGER,
-        f"Need {need['id']!r} names the layout {name!r}, which is not "
-        f"defined{_why_undefined(needs_config, name)}; it is drawn with "
-        f"{_drawn_with(default_layout_name(needs_config, layouts), layouts)}.",
+        (
+            f"The layout {name!r} asked for need {need['id']!r} is not "
+            f"defined{undefined}; {used} is used instead."
+            if asked_by_view
+            else f"Need {need['id']!r} names the layout {name!r}, which is not "
+            f"defined{undefined}; {used} is used instead."
+        ),
         "layout_unknown",
         location=location,
     )
 
 
 def _drawn_with(name: str, layouts: Mapping[str, object]) -> str:
-    """The layout a warning says is drawn: ``clean`` is sphinx-needs' own when an
+    """The layout a warning says is used: ``clean`` is sphinx-needs' own when an
     extension removed it from the layouts."""
     return (
         f"the layout {name!r}" if name in layouts else f"the built-in layout {name!r}"
@@ -221,15 +247,22 @@ class LayoutHandler:
             # a name that does not resolve costs this need its layout, never the build;
             # an error inside a layout's own lines still raises below
             self.layout_name = default_layout_name(self.needs_config, available_layouts)
+            location = (need["docname"], need["lineno"]) if need["docname"] else node
             if layout:
-                # a view's ``:layout:`` is reported where the page is written; the
-                # need's own is reported once per build (check_layout_names)
+                # a view's ``:layout:`` is reported while its page is written
                 warn_unknown_layout(
                     need,
                     layout,
                     self.needs_config,
                     available_layouts,
-                    (need["docname"], need["lineno"]) if need["docname"] else node,
+                    location,
+                    asked_by_view=True,
+                )
+            elif asked and not _need_layout_checked(need):
+                # the need's own name, which check_layout_names does not report for
+                # this need: reported here, where a view draws it
+                warn_unknown_layout(
+                    need, asked, self.needs_config, available_layouts, location
                 )
         # ``clean`` is always among the layouts, but for an extension that rewrote
         # ``needs_layouts`` without it
