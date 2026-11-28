@@ -23,7 +23,7 @@ from sphinx.testing.util import SphinxTestApp
 from syrupy.extensions.json import JSONSnapshotExtension
 
 from sphinx_needs.data import SphinxNeedsData
-from sphinx_needs_testkit import build_warnings
+from sphinx_needs_testkit import build_warnings, create_src_files_in_tmpdir
 
 # --- the project ------------------------------------------------------------------
 
@@ -325,14 +325,23 @@ def test_unset_draws_no_hidden_need_and_loads_nothing_new(test_app: SphinxTestAp
 
 
 @pytest.mark.parametrize(
-    "test_app", [project('needs_hidden_needs = "omit"\n')], indirect=True
+    ("test_app", "value"),
+    [
+        (project(f"needs_hidden_needs = {value!r}\n"), value)
+        # "Collapsed": the value is read as written, not folded to lower case
+        for value in ("omit", "Collapsed")
+    ],
+    indirect=["test_app"],
+    ids=["omit", "Collapsed"],
 )
-def test_an_unknown_value_is_reported_and_read_as_unset(test_app: SphinxTestApp):
+def test_an_unknown_value_is_reported_and_read_as_unset(
+    test_app: SphinxTestApp, value: str
+):
     test_app.build()
     warnings = build_warnings(test_app)
     config = [w for w in warnings if "needs_hidden_needs" in w]
     assert len(config) == 1, warnings
-    assert "'omit'" in config[0]
+    assert repr(value) in config[0]
     assert "'collapsed'" in config[0]
     assert config[0].endswith("[needs.config]")
     # read as unset: the hidden need has no content part, nothing nested exists
@@ -409,12 +418,26 @@ def test_collapsed_draws_from_the_resolved_hide(test_app: SphinxTestApp):
 # --- R4: html ----------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("test_app", [project(COLLAPSED)], indirect=True)
+#: the builders writing HTML, and the page each writes for ``index``
+HTML_BUILDERS = {
+    "html": "index.html",
+    "dirhtml": "index.html",
+    "singlehtml": "index.html",
+    "epub": "index.xhtml",
+}
+
+
+@pytest.mark.parametrize(
+    "test_app",
+    [project(COLLAPSED, buildername=name) for name in HTML_BUILDERS],
+    indirect=True,
+    ids=list(HTML_BUILDERS),
+)
 def test_collapsed_html_is_a_closed_disclosure_with_the_anchor_outside(
     test_app: SphinxTestApp,
 ):
     test_app.build()
-    html = _page(test_app, "index.html")
+    html = _page(test_app, HTML_BUILDERS[test_app.builder.name])
     tree = _tree(html)
     for need_id in HIDDEN_WITH_CONTENT_PART:
         assert html.count(f'id="{need_id}"') == 1, need_id
@@ -435,8 +458,99 @@ def test_collapsed_html_is_a_closed_disclosure_with_the_anchor_outside(
     # the targets in the body are inside the disclosure
     for target in ("HID_1.p1", "HID_KID", "hid-label", "IMPIN_1"):
         assert "details" in tree.by_id(target).ancestor_tags(), target
-    # the stylesheet that draws it is on the page
+    # the stylesheet that draws it is on the page, and in the output
     assert "needs_hidden.css" in html
+    assert Path(
+        test_app.outdir, "_static", "sphinx-needs", "needs_hidden.css"
+    ).is_file()
+
+
+#: a title the summary, a hand-written piece of HTML, has to escape
+ESCAPED_TITLE = 'A <b>bold</b> & "quoted" title'
+
+
+def _escape_project() -> dict[str, Any]:
+    return {
+        "buildername": "html",
+        "files": [
+            (Path("conf.py"), 'extensions = ["sphinx_needs"]\n' + COLLAPSED),
+            (
+                Path("index.rst"),
+                "Escape\n======\n\n"
+                f".. req:: {ESCAPED_TITLE}\n   :id: HID_ESC\n   :hide:\n\n   Body.\n",
+            ),
+        ],
+    }
+
+
+@pytest.mark.parametrize("test_app", [_escape_project()], indirect=True)
+def test_collapsed_summary_escapes_its_texts(test_app: SphinxTestApp):
+    test_app.build()
+    summary = _tree(_page(test_app, "index.html")).by_id("HID_ESC").first("summary")
+    assert summary is not None
+    assert summary.first("b") is None
+    assert ESCAPED_TITLE in summary.text()
+    assert "HID_ESC" in summary.text()
+
+
+def _restricted_import_project() -> dict[str, Any]:
+    record = {
+        "id": "IMP_RAW",
+        "type": "req",
+        "title": "A restricted hidden import",
+        "content": "Holds :np:`(rp) a part`.\n\n.. raw:: html\n\n   <b>RAWHTML</b>\n",
+    }
+    return {
+        "buildername": "html",
+        "files": [
+            (
+                Path("conf.py"),
+                'extensions = ["sphinx_needs"]\n'
+                'needs_id_regex = r".*"\n'
+                "needs_import_restrict_content = True\n" + COLLAPSED,
+            ),
+            (
+                Path("index.rst"),
+                "Restricted\n==========\n\n.. needimport:: raw.json\n   :hide:\n",
+            ),
+            (Path("raw.json"), _records({"IMP_RAW": record})),
+        ],
+    }
+
+
+@pytest.mark.parametrize("test_app", [_restricted_import_project()], indirect=True)
+def test_collapsed_restricts_a_hidden_import_s_content(test_app: SphinxTestApp):
+    """A hidden import's content is now parsed, and parsed as any import's is."""
+    test_app.build()
+    assert "rp" in SphinxNeedsData(test_app.env).get_needs_view()["IMP_RAW"]["parts"]
+    assert "RAWHTML" not in _page(test_app, "index.html")
+    warnings = build_warnings(test_app)
+    assert any('"raw" directive disabled' in w for w in warnings), warnings
+
+
+def _arch_project() -> dict[str, Any]:
+    return {
+        "buildername": "html",
+        "files": [
+            (
+                Path("conf.py"),
+                'extensions = ["sphinx_needs", "sphinxcontrib.plantuml"]\n' + COLLAPSED,
+            ),
+            (
+                Path("index.rst"),
+                "Arch\n====\n\n"
+                ".. req:: A hidden need with a diagram\n   :id: HID_ARCH\n   :hide:\n\n"
+                "   .. needuml::\n\n      Alice -> Bob: Hi\n",
+            ),
+        ],
+    }
+
+
+@pytest.mark.parametrize("test_app", [_arch_project()], indirect=True)
+def test_collapsed_fills_a_hidden_need_s_arch(test_app: SphinxTestApp):
+    test_app.build()
+    arch = SphinxNeedsData(test_app.env).get_needs_view()["HID_ARCH"]["arch"]
+    assert "Alice -> Bob: Hi" in arch.get("diagram", ""), arch
 
 
 # --- R5: every other builder ---------------------------------------------------------
@@ -530,6 +644,185 @@ def test_collapsed_latex_keeps_the_body_s_targets_at_the_header_line(
         re.S,
     )
     assert header is not None
+
+
+# --- every other builder: the whole card, an equation ----------------------------------
+
+#: a hidden need whose body holds what Sphinx moves into or out of a need's body before
+#: it is drawn: a part, a label, the page's footnote first referenced there, a citation
+#: defined there and cited outside; for latex also a visible need nested in it and a
+#: toctree, whose documents latex inlines. No template: a hidden need's are not rendered.
+EQUATION_INDEX = """\
+Equation
+========
+
+The page cites [HCIT]_ and refers to :need:`HID_EQ.p1`, :ref:`the label <eq-label>`{refs}.
+
+.. req:: The hidden need
+   :id: HID_EQ
+   :hide:
+
+   Holds :np:`(p1) part one` and the page's footnote [#pf]_, first.
+
+   .. _eq-label:
+
+   A labelled paragraph of the hidden body.
+
+   .. [HCIT] A citation defined in the hidden body.
+{body}
+.. req:: Hidden by a needextend
+   :id: EXT_EQ
+
+   Holds :np:`(ep) extend part`.
+
+.. needextend:: EXT_EQ
+   :hide: true
+
+.. req:: A visible need
+   :id: VIS_EQ
+
+   Visible body.
+
+The page refers to its footnote [#pf]_ again.
+
+.. [#pf] The page's own footnote.
+"""
+
+EQUATION_LATEX_BODY = """
+   .. spec:: A visible need nested in it
+      :id: EQ_NEST
+
+      Nested body.
+
+   .. toctree::
+
+      sub
+"""
+
+EQUATION_SUB = """\
+Sub document
+============
+
+.. _sub-label:
+
+A sub document's body, inlined by latex.
+"""
+
+
+def equation_files(
+    buildername: str, conf_extra: str = "", *, hidden: bool = True
+) -> list[tuple[Path, str]]:
+    """The equation project for ``buildername``; ``hidden=False`` takes every ``hide``
+    off (the ``:hide:`` option and the needextend setting it)."""
+    latex = buildername == "latex"
+    index = EQUATION_INDEX.format(
+        refs=", :need:`EQ_NEST`, :ref:`sub-label`" if latex else "",
+        body=EQUATION_LATEX_BODY if latex else "",
+    )
+    if not hidden:
+        index = index.replace("   :hide:\n", "").replace(
+            ".. needextend:: EXT_EQ\n   :hide: true\n\n", ""
+        )
+        assert "hide" not in index
+    files = [
+        (Path("conf.py"), 'extensions = ["sphinx_needs"]\n' + conf_extra),
+        (Path("index.rst"), index),
+    ]
+    if latex:
+        files.append((Path("sub.rst"), EQUATION_SUB))
+    return files
+
+
+def _written(app: SphinxTestApp) -> dict[str, str]:
+    """Every file the build wrote that is text, by its path in the output directory."""
+    out = Path(app.outdir)
+    written = {}
+    for path in sorted(out.rglob("*")):
+        if path.is_file() and path.suffix in (".tex", ".txt", ".1", ".texi"):
+            written[path.relative_to(out).as_posix()] = path.read_text(encoding="utf-8")
+    return written
+
+
+def _build(
+    make_app: Any, tempdir: Path, files: list[tuple[Path, str]], buildername: str
+) -> SphinxTestApp:
+    app = make_app(
+        srcdir=create_src_files_in_tmpdir(files, tempdir), buildername=buildername
+    )
+    app.build()
+    return app
+
+
+@pytest.mark.parametrize("buildername", ["latex", "text"])
+def test_collapsed_other_builders_draw_a_hidden_need_as_a_visible_one(
+    buildername: str, make_app: Any, sphinx_test_tempdir: Path
+):
+    """The equation: under ``"collapsed"``, a builder writing no HTML writes for a
+    project with hidden needs what it writes for the same project with the ``hide``
+    taken off, so nothing Sphinx moved into or out of a hidden body is lost."""
+    hidden = _build(
+        make_app,
+        sphinx_test_tempdir,
+        equation_files(buildername, COLLAPSED),
+        buildername,
+    )
+    shown = _build(
+        make_app,
+        sphinx_test_tempdir,
+        equation_files(buildername, COLLAPSED, hidden=False),
+        buildername,
+    )
+    written = _written(hidden)
+    assert written, buildername
+    assert written == _written(shown)
+    assert build_warnings(hidden) == build_warnings(shown)
+    # and the hidden body is there, not merely equally absent
+    text = "\n".join(written.values())
+    for body in (
+        "A labelled paragraph of the hidden body.",
+        "A citation defined in the hidden body.",
+        "The page's own footnote.",
+        "extend part",
+    ):
+        assert body in text, body
+    if buildername == "latex":
+        assert "Nested body." in text
+        assert "inlined by latex." in text
+
+
+def _gettext_project() -> dict[str, Any]:
+    return {
+        "buildername": "gettext",
+        "files": [
+            (Path("conf.py"), 'extensions = ["sphinx_needs"]\n' + COLLAPSED),
+            (
+                Path("index.rst"),
+                "Catalog\n=======\n\n"
+                ".. req:: The hidden need\n   :id: HID_GT\n   :hide:\n\n"
+                "   A sentence only the hidden body holds.\n",
+            ),
+        ],
+    }
+
+
+@pytest.mark.parametrize("test_app", [_gettext_project()], indirect=True)
+def test_collapsed_gettext_extracts_a_hidden_need_s_body(test_app: SphinxTestApp):
+    """A hidden body is drawn, so it is extracted, and can be translated."""
+    test_app.build()
+    catalog = _page(test_app, "index.pot")
+    assert 'msgid "A sentence only the hidden body holds."' in catalog
+
+
+@pytest.mark.parametrize(
+    "test_app",
+    [{"buildername": "text", "files": equation_files("text")}],
+    indirect=True,
+)
+def test_unset_text_is_master(test_app: SphinxTestApp, snapshot):
+    """Unset, a builder writing no HTML writes what it wrote before the setting
+    existed (the snapshot was written by that code)."""
+    test_app.build()
+    assert _written(test_app) == snapshot
 
 
 # --- R6: what follows the full read ----------------------------------------------------
