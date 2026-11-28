@@ -2009,16 +2009,18 @@ needs_flow_link_types
 
 .. versionadded:: 0.3.11
 
-Defines the link_types to show in a :ref:`needflow` diagram:
-
 .. code-block:: python
 
    needs_flow_link_types = ['links', 'blocks', 'tests']
 
-You can define this setting on each specific ``needflow`` by using the :ref:`needflow` directive option :ref:`needflow_link_types`.
-See also :ref:`needflow_link_types` for more details.
-
 Default value: ``['links']``
+
+This setting does not change what a :ref:`needflow` draws, with either engine. A needflow
+without :ref:`needflow_link_types` draws every link type but the summary ones
+(``summary = true`` in :ref:`needs_links`), whatever this setting lists; the setting is read
+only when that set is empty -- when every link type is a summary -- and then leaves the
+summaries out as well, so the needflow draws no link. To choose the link types a needflow
+draws, give it :ref:`needflow_link_types`.
 
 .. _`needs_flow_configs`:
 
@@ -3155,7 +3157,7 @@ See :ref:`styles` for a list of default style names.
 
 .. code-block:: python
 
-   needs_default_layout = 'border_yellow'
+   needs_default_style = 'yellow_border'
 
 A combination of multiple styles is possible:
 

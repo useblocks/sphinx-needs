@@ -386,6 +386,17 @@ Bug fixes
   and so is a part in ``xml`` and ``pseudoxml``. Stored parts, ``needs.json``, filters and links do not change.
   (:pr:`2577`)
 
+Documentation
+.............
+
+- 📚 Three corrections: the example under :ref:`needs_default_style` set ``needs_default_layout`` to
+  ``'border_yellow'``, which is neither the option nor a style; it sets ``needs_default_style = 'yellow_border'``.
+  The class list under :ref:`layouts_styles` printed the style class as ``needs_style_needs_blue``; it is
+  ``needs_style_blue``, and the list now shows the line a build writes, ``needs_type_<type>`` included.
+  :ref:`needs_flow_link_types` and :ref:`needflow_link_types` taught the setting as choosing the link types a
+  needflow draws; it changes no diagram on either engine (a needflow without ``:link_types:`` draws every link
+  type but the summary ones), and the two pages now say so. The setting is not deprecated. (:pr:`0000`)
+
 Internal changes
 ................
 

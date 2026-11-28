@@ -341,7 +341,8 @@ In this case, the link_type **"link"** also contains the copies of the specified
 there will be two identical connections in the needflow.
 You can avoid this by not setting **"links**" in the ``link_type`` option.
 
-You can set this option globally via the configuration option :ref:`needs_flow_link_types`.
+Only this option chooses the link types a needflow draws: the configuration option
+:ref:`needs_flow_link_types` does not change a diagram.
 
 See also :ref:`needs_links` for more details about specific link types.
 

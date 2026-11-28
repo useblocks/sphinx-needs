@@ -600,17 +600,19 @@ HTML output
 For **html output** the used layout and style names are added as css-class to the need table object.
 Beside this also the used grid system is added::
 
-   <table class="need needs_grid_simple needs_layout_complex needs_style_blue docutils" id="SPEC_1">
+   <table class="need needs_grid_simple needs_layout_clean needs_style_blue needs_type_spec docutils align-default" id="SPEC_1">
 
-The above line contains the following css classes:
+The above line, written for a ``spec`` with ``:style: blue``, contains the following css
+classes of **Sphinx-Needs** (``docutils`` and ``align-default`` are Sphinx's own):
 
 * need: Each html table, which represents a ``need`` has the **need** class
 * needs_grid_simple: Used grid system of the layout
-* needs_layout_complex: Used layout
-* needs_style_needs_blue: Used style
+* needs_layout_clean: Used layout
+* needs_style_blue: Used style (one class per style, ``needs_style_none`` for none)
+* needs_type_spec: The need's type
 
 Please note, that the classes added by **Sphinx-Needs** always contain a prefix:
-``needs_grid_``, ``needs_layout_``, ``needs_style_``.
+``needs_grid_``, ``needs_layout_``, ``needs_style_``, ``needs_type_``.
 So if a user defined layout has the name ``specification_layout``, the related css class is
 ``needs_layout_specification_layout``
 
