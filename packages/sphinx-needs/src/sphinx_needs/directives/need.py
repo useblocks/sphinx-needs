@@ -391,7 +391,7 @@ def post_process_needs_data(app: Sphinx) -> None:
             need.sort_links()
         process_constraints(needs, needs_config)
         app.emit("needs-before-sealing", needs)
-        # once every value is final: a layout name is checked once per need and build
+        # once every value is final: each need's layout name is checked once
         check_layout_names(app, needs)
         # run a last check to ensure all needs are of the correct type
         # this is done as a back-compatibility check,
