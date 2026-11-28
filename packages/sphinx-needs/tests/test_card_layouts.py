@@ -412,9 +412,9 @@ def test_meta_false_emits_no_meta_section() -> None:
 def test_collapse_button_initial(collapse: str, expected_initial: str) -> None:
     """``honour`` and ``open`` start expanded, ``closed`` starts collapsed.
 
-    ``open`` and ``honour`` emit the same button: what tells them apart is that
-    ``open`` starts expanded whatever the need's ``collapse`` says, which the
-    renderer reads from the card (``tests/test_card_layouts_drawn.py``).
+    What tells ``open`` from ``honour`` is that it starts expanded whatever the need's
+    ``collapse`` says: its button says so with ``fixed=True``
+    (``test_an_open_and_a_honour_card_compile_apart``).
     """
     compiled, messages = compile_spec({"collapse": collapse})
     assert messages == []
@@ -425,11 +425,37 @@ def test_collapse_button_initial(collapse: str, expected_initial: str) -> None:
 
 
 def test_collapse_open_emits_a_button() -> None:
-    """``open`` draws the toggle, as ``honour`` and ``closed`` do."""
+    """``open`` draws the toggle, as ``honour`` and ``closed`` do, and fixes its first
+    state."""
     compiled, messages = compile_spec({"collapse": "open"})
     assert messages == []
     assert compiled is not None
-    assert compiled["layout"]["head"] == [CLEAN_HEAD]
+    assert compiled["layout"]["head"] == [
+        CLEAN_HEAD.replace("initial=False)", "initial=False, fixed=True)")
+    ]
+
+
+@pytest.mark.parametrize("collapse", ["honour", "closed"])
+def test_only_open_fixes_the_first_state(collapse: str) -> None:
+    """``honour`` and ``closed`` compile as they did: no ``fixed``."""
+    compiled, messages = compile_spec({"collapse": collapse})
+    assert messages == []
+    assert compiled is not None
+    assert "fixed" not in compiled["layout"]["head"][0]
+
+
+def test_an_open_and_a_honour_card_compile_apart() -> None:
+    """The compiled entry says what it draws: two cards that differ only in ``open``
+    and ``honour`` compile to two different entries, so anything reading the compiled
+    ``needs_layouts`` (a copy of an entry, another application) draws each as its
+    card says."""
+    opened, _ = compile_spec({"collapse": "open"})
+    honoured, _ = compile_spec({"collapse": "honour"})
+    assert opened is not None
+    assert honoured is not None
+    assert opened != honoured
+    assert opened["grid"] == honoured["grid"]
+    assert opened["layout"]["meta"] == honoured["layout"]["meta"]
 
 
 def test_a_headerless_card_keeps_its_meta_region() -> None:

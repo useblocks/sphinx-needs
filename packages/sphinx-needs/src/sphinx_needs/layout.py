@@ -25,7 +25,7 @@ from docutils.utils import new_document
 from sphinx.application import Sphinx
 from sphinx.util.logging import getLogger
 
-from sphinx_needs.config import _NEEDS_CONFIG, NeedsSphinxConfig
+from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import NeedsCoreFields, SphinxNeedsData
 from sphinx_needs.debug import measure_time
 from sphinx_needs.defaults import LAYOUTS
@@ -1078,6 +1078,7 @@ class LayoutHandler:
         collapsed: str = "Show",
         visible: str = "Close",
         initial: bool = False,
+        fixed: bool = False,
     ) -> nodes.inline | None:
         """
         To show icons instead of text on the button, use collapse_button() like this::
@@ -1091,6 +1092,8 @@ class LayoutHandler:
         :param collapsed: Text or image/icon string to show when target rows are collapsed
         :param visible: Text or image/icon string to show when target rows are visible
         :param initial: If True, initial status will hide rows after loading page.
+        :param fixed: If True, the initial status is ``initial`` whatever the need's
+            ``collapse`` says; otherwise a need with ``collapse`` true starts hidden.
         :return: docutils nodes
         """
         builder = self.app.builder
@@ -1100,10 +1103,7 @@ class LayoutHandler:
 
         coll_container = nodes.inline(classes=["needs", "needs_collapse"])
 
-        # a card whose ``collapse`` is ``"open"`` starts open whatever the need says,
-        # as long as the layout of its name is the one the card compiled to
-        pinned_open = _NEEDS_CONFIG.open_cards.get(self.layout_name) == self.layout
-        is_collapsed = bool(initial or (not pinned_open and self.need["collapse"]))
+        is_collapsed = bool(initial or (not fixed and self.need["collapse"]))
 
         # docutils doesn't allow to add any html-attributes beside class and id to nodes.
         # So we misused "id" for this and use "__" (2x _) as separator for row-target names

@@ -171,7 +171,6 @@ class _Config:
         self._layouts: dict[str, dict[str, Any]] = {}
         self._builtin_types: dict[str, NeedType] = {}
         self._builtin_layouts: dict[str, dict[str, Any]] = {}
-        self._open_cards: dict[str, dict[str, Any]] = {}
         self._builtin_services: list[str] = []
         self._type_narrowings: dict[str, TypeNarrowing] = {}
         self._type_entries: frozenset[str] | None = None
@@ -185,7 +184,6 @@ class _Config:
         self._layouts = {}
         self._builtin_types = {}
         self._builtin_layouts = {}
-        self._open_cards = {}
         self._builtin_services = []
         self._type_narrowings = {}
         self._type_entries = None
@@ -401,22 +399,6 @@ class _Config:
 
             raise NeedsApiConfigException(f"{name} already exists as need layout")
         self._layouts[name] = copy.deepcopy(layout)
-
-    @property
-    def open_cards(self) -> Mapping[str, dict[str, Any]]:
-        """The compiled cards of ``needs_card_layouts`` whose ``collapse`` is
-        ``"open"``, by name, each with the layout it compiled to.
-
-        Their toggle starts open whatever the need's ``collapse`` says, which no
-        ``needs_layouts`` entry can say: the renderer reads it here, for a layout of
-        the name that is still the compiled one. Set by ``compile_card_layouts`` on
-        every build.
-        """
-        return self._open_cards
-
-    def set_open_cards(self, cards: Mapping[str, dict[str, Any]]) -> None:
-        """Record the cards whose ``collapse`` is ``"open"`` (:attr:`open_cards`)."""
-        self._open_cards = dict(cards)
 
     @property
     def builtin_services(self) -> Sequence[str]:

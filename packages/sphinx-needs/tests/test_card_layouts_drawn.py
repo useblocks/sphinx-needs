@@ -107,6 +107,139 @@ def test_a_cards_collapse_draws_a_toggle(
     assert '<tr class="need meta' in table
 
 
+#: a card named ``card``, drawn ``open`` or ``honour``; the need collapsed, so the two
+#: draw apart
+_OPEN_CARD = "needs_card_layouts = {'card': {'collapse': 'open'}}\n"
+_HONOUR_CARD = "needs_card_layouts = {'card': {'collapse': 'honour'}}\n"
+_COLLAPSED = "Cards\n=====\n\n" + need("REQ_001", "card", "true")
+
+
+def _project(tmp: Path, conf: str, index: str = _COLLAPSED) -> Path:
+    return create_src_files_in_tmpdir(
+        [
+            (Path("conf.py"), "extensions = ['sphinx_needs']\n" + conf),
+            (Path("index.rst"), index),
+        ],
+        tmp,
+    )
+
+
+def _drawn(app: Any, need_id: str = "REQ_001") -> str | None:
+    html = Path(app.outdir, "index.html").read_text(encoding="utf-8")
+    return toggle_state(need_table(html, need_id))
+
+
+def test_open_and_honour_cards_of_one_name_built_in_turn(
+    make_app: Any, sphinx_test_tempdir: Path
+) -> None:
+    """Two projects built one after the other in one process, each with a card
+    ``card``: the first ``open``, the second ``honour``. Each draws as its own card
+    says, whatever the other one built."""
+    drawn = []
+    for conf in (_OPEN_CARD, _HONOUR_CARD, _OPEN_CARD):
+        app = make_app(srcdir=_project(sphinx_test_tempdir, conf), buildername="html")
+        app.build()
+        assert build_warnings(app) == []
+        drawn.append(_drawn(app))
+        app.cleanup()
+    assert drawn == ["open", "closed", "open"]
+
+
+def test_open_and_honour_cards_of_one_name_set_up_together(
+    make_app: Any, sphinx_test_tempdir: Path
+) -> None:
+    """Two applications set up before either is built, in one process: each draws its
+    own card."""
+    opened = make_app(
+        srcdir=_project(sphinx_test_tempdir, _OPEN_CARD), buildername="html"
+    )
+    honoured = make_app(
+        srcdir=_project(sphinx_test_tempdir, _HONOUR_CARD), buildername="html"
+    )
+    opened.build()
+    honoured.build()
+    assert (_drawn(opened), _drawn(honoured)) == ("open", "closed")
+
+
+#: an extension draws a second layout with the compiled entry of an ``open`` card
+_COPIED = (
+    _OPEN_CARD
+    + """
+def _copy(app):
+    from sphinx_needs.config import NeedsSphinxConfig
+
+    needs_config = NeedsSphinxConfig(app.config)
+    needs_config._layouts = {
+        **needs_config._layouts,
+        'copied': dict(needs_config.layouts['card']),
+    }
+
+def setup(app):
+    app.connect('builder-inited', _copy)
+"""
+)
+
+
+def test_a_copy_of_an_open_cards_entry_draws_open(
+    make_app: Any, sphinx_test_tempdir: Path
+) -> None:
+    """The compiled entry says ``open`` itself: a copy of it under another name draws
+    its toggle open, as the card does."""
+    index = _COLLAPSED + need("REQ_002", "copied", "true")
+    app = make_app(
+        srcdir=_project(sphinx_test_tempdir, _COPIED, index), buildername="html"
+    )
+    app.build()
+    assert build_warnings(app) == []
+    assert (_drawn(app, "REQ_001"), _drawn(app, "REQ_002")) == ("open", "open")
+
+
+#: hand-written layouts: ``fixed=True`` keeps the button's first state whatever the
+#: need's ``collapse`` says
+_FIXED = {
+    name: {
+        "grid": "simple",
+        "layout": {
+            "head": [f'<<meta_id()>> <<collapse_button("meta"{arguments})>>'],
+            "meta": ["<<meta_all(no_links=True)>>"],
+        },
+    }
+    for name, arguments in {
+        "fixed_open": ", initial=False, fixed=True",
+        "fixed_closed": ", initial=True, fixed=True",
+        "unfixed": "",
+    }.items()
+}
+
+
+@pytest.mark.parametrize(
+    ("layout", "collapse", "state"),
+    [
+        pytest.param("fixed_open", "true", "open", id="fixed-open-need-closed"),
+        pytest.param("fixed_open", "false", "open", id="fixed-open-need-open"),
+        pytest.param("fixed_closed", "false", "closed", id="fixed-closed-need-open"),
+        pytest.param("unfixed", "true", "closed", id="unfixed-need-closed"),
+        pytest.param("unfixed", "false", "open", id="unfixed-need-open"),
+    ],
+)
+def test_collapse_button_fixed_keeps_its_first_state(
+    make_app: Any, sphinx_test_tempdir: Path, layout: str, collapse: str, state: str
+) -> None:
+    """``collapse_button(..., fixed=True)`` in a ``needs_layouts`` entry starts as
+    ``initial`` says; without it the need's ``collapse`` still closes it."""
+    app = make_app(
+        srcdir=_project(
+            sphinx_test_tempdir,
+            f"needs_layouts = {_FIXED!r}\n",
+            "Cards\n=====\n\n" + need("REQ_001", layout, collapse),
+        ),
+        buildername="html",
+    )
+    app.build()
+    assert build_warnings(app) == []
+    assert _drawn(app) == state
+
+
 # -- R4: no header, a meta region -----------------------------------------------------
 
 
@@ -570,6 +703,8 @@ def test_the_layout_language_does_not_change(
             "prefix",
             "is_dynamic",
         ],
-        "collapse_button": ["target", "collapsed", "visible", "initial"],
+        # ``fixed``: the one parameter added since, which a card's ``collapse = "open"``
+        # compiles to
+        "collapse_button": ["target", "collapsed", "visible", "initial", "fixed"],
         "permalink": ["image_url", "image_height", "image_width", "text", "prefix"],
     }
