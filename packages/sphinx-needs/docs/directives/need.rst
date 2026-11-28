@@ -310,7 +310,8 @@ Default: False
 
 hide
 ~~~~
-There is a **:hide:** option. If this is set to **True**, the need is not shown where it is written.
+There is a **:hide:** option. If this is set to **True**, the need is hidden: with :ref:`needs_hidden_needs`
+unset it is not shown where it is written, and under ``"collapsed"`` it is shown there collapsed (see below).
 It is still a need of the project: every filter and view selects it, and it is in ``needs.json``.
 How a hidden need is read and drawn is :ref:`needs_hidden_needs`.
 
@@ -321,9 +322,9 @@ Allowed values (case-insensitive):
 
 Default: False
 
-**With** :ref:`needs_hidden_needs` **unset** (the default), a need hidden when it is created (by this option, a
-field default or predicate, :ref:`needimport`'s ``:hide:``, a record's ``hide``) is not read, and is drawn nowhere.
-So it loses:
+**With** :ref:`needs_hidden_needs` **unset** (the default), a need hidden when it is created (by this option
+set to true, a field default or predicate, :ref:`needimport`'s ``:hide:``, a record's ``hide``) is not read, and
+is drawn nowhere. So it loses:
 
 * the parts its content marks (:ref:`need_part`): a reference to one is reported as not found
   (``needs.link_ref``); it keeps the parts it is given;
@@ -337,7 +338,9 @@ So it loses:
   ``no stored node``).
 
 A :ref:`needlist` writes it as plain text, and :ref:`needextract` cannot draw it (``needs.needextract``). A need
-hidden by a :ref:`needextend` is read as a visible need is, and only its card is left out.
+whose ``hide`` is decided after it is created (by a :ref:`needextend`, or by a :ref:`dynamic function
+<dynamic_functions>` or a :ref:`variant <needs_variants>` in this option's value) is read as a visible need is, and
+only its card is left out.
 
 **With** ``needs_hidden_needs = "collapsed"``, a hidden need is read as a visible need is, however ``hide`` was set,
 and is drawn from its ``hide`` once every :ref:`needextend` is applied:
@@ -346,8 +349,10 @@ and is drawn from its ``hide`` once every :ref:`needextend` is applied:
   The summary is the card's header (type, title and id). The need's own anchor is outside the disclosure, so a
   link to the need lands on the closed card, and a link to a part, a nested need or a label inside it opens it, in a
   browser that opens a ``<details>`` holding the target of a link;
-* in every other builder, its header line (type, title and id), carrying the anchors of its body, so that a
-  reference into the body lands on that line; the body itself is not written.
+* in every other builder, which has no disclosure, its card as a visible need's card is written: what such a
+  builder writes for the project is what it writes for the same project with the ``hide`` taken off, so a
+  toctree, a footnote, a citation or a need inside the hidden need is written where it would be, and a
+  ``gettext`` catalog holds the hidden need's text.
 
 A :ref:`needlist` links it, :ref:`needextract` draws its card whole where it extracts it, the children of a hidden
 :ref:`list2need` item are that item's children, and a need imported under :ref:`needimport`'s ``:hide:`` has the
@@ -361,8 +366,12 @@ A project that sets the value can newly see:
   and is now refused (``needs.create_need``);
 * findings reported for the first time: a markup error in a hidden need's content, and a ``:need:`` reference in it
   to a need that does not exist, as the content of needs imported under ``:hide:`` may hold (``needs.link_ref``);
-* a ``text`` or ``man`` build that ends where a :ref:`needextract` draws a hidden need with a need nested in it, as
-  it ends for a visible need with a need nested in it (those writers draw no table inside a table).
+* notices about what a hidden need now has: a ``needs.views_include_parts`` notice from a view whose filter selects
+  the parts of a hidden need, and a :ref:`needextract` of a hidden need whose content holds a footnote reference,
+  which it cannot resolve (``needs.needextract``);
+* a ``text`` or ``man`` build that ends where a hidden need holds a need nested in it, or where a
+  :ref:`needextract` draws such a need, as it ends for a visible need with a need nested in it (those writers draw
+  no table inside a table).
 
 Left as they are, whatever the value: a hidden need's ``pre_template`` and ``post_template`` are not rendered, and
 :ref:`delete <need_delete>` still makes a need not exist at all.

@@ -488,16 +488,9 @@ def format_need_nodes(
             continue
 
         # the RESOLVED ``hide``: a needextend may have set it on a need read as visible
-        if need_data["hide"]:
-            if not collapsed:
-                remove_node_from_tree(node_need)
-                continue
-            if not html:
-                # the header line alone: the body is not written
-                node_need.parent.replace(
-                    node_need, draw_collapsed(app, node_need, need_data)
-                )
-                continue
+        if need_data["hide"] and not collapsed:
+            remove_node_from_tree(node_need)
+            continue
 
         find_and_replace_node_content(node_need, env, need_data)
         for index, attribute in enumerate(node_need.attributes["classes"]):
@@ -506,8 +499,11 @@ def format_need_nodes(
             )
 
         rendered_node = build_need_repr(node_need, need_data, app, docname=fromdocname)
-        if need_data["hide"]:
-            rendered_node = draw_collapsed(app, rendered_node, need_data)
+        if need_data["hide"] and html:
+            # only where the output has a disclosure: every other builder draws the
+            # card as it draws a visible need's, so nothing Sphinx moved into or out
+            # of the body (a toctree's documents, a footnote, a citation) is lost
+            rendered_node = draw_collapsed(rendered_node, need_data)
         node_need.parent.replace(node_need, rendered_node)
 
 

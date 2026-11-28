@@ -17,7 +17,7 @@
       
       The page refers to its footnote [1] again.
       
-      [1] The page's own footnote.
+      [1] The footnote of the page.
   
     ''',
   })

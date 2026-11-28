@@ -1546,11 +1546,12 @@ class NeedsSphinxConfig:
         default=None, metadata={"rebuild": "env", "types": (str, type(None))}
     )
     """How a need with ``hide`` set is read and drawn. Unset, a need hidden when it is
-    created is not read (its content is not parsed: no parts, no needs written inside
-    it, no anchor) and is drawn nowhere. ``"collapsed"`` reads it as a visible need is
-    read and draws it, from its resolved ``hide``, as a closed disclosure in an
-    HTML-format builder and as its header line in every other builder. Any other value
-    is reported (``needs.config``) and read as unset."""
+    created is not read (its content is not parsed: none of the parts its content
+    marks, no needs written inside it, no anchor) and is drawn nowhere. ``"collapsed"``
+    reads it as a visible need is read and, from its resolved ``hide``, draws its card
+    in a closed disclosure in an HTML-format builder, and as a visible need's card in
+    every other builder. Any other value is reported (``needs.config``) and read as
+    unset."""
     views_include_parts: bool | None = field(
         default=None, metadata={"rebuild": "html", "types": (bool, type(None))}
     )

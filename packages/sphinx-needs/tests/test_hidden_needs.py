@@ -1,11 +1,13 @@
 """``needs_hidden_needs``: how a need with ``hide`` set is read and drawn.
 
-Unset, a need hidden when it is created is not read (no parts, no stored node, nothing
-written inside it is created) and is drawn nowhere: that is every release so far, and the
-first test pins it as an equation, a snapshot of the whole project's data and warnings.
+Unset, a need hidden when it is created is not read (none of the parts its content marks,
+no stored node, nothing written inside it is created) and is drawn nowhere: that is what
+the code did before the setting existed, and the first tests pin it as equations,
+snapshots of the project's data and warnings, and of a text build, written by that code.
 ``"collapsed"`` reads such a need as a visible one is read, whichever way ``hide`` was
-decided, and draws it at write time from its resolved ``hide``: a closed disclosure in an
-HTML-format builder, its header line in every other one.
+decided, and draws it at write time from its resolved ``hide``: its card in a closed
+disclosure in an HTML-format builder, and in every other one its card as a visible need's
+(an equation too: the same project with the ``hide`` taken off).
 
 The projects are built inline, so each case's input sits next to what it asserts.
 """
@@ -232,34 +234,24 @@ IMP_RECORD = _records(
 COLLAPSED = 'needs_hidden_needs = "collapsed"\n'
 
 
-#: references into the hidden body from the page holding it (the latex writer names a
-#: ``:need:`` reference from another page by that page, wherever the need is)
-SAME_PAGE_REFERENCES = """
-Here: :need:`HID_1.p1`, :need:`HID_KID`, :ref:`the label <hid-label>`.
-"""
-
-
-def project(
-    conf_extra: str = "", *, buildername: str = "html", index_extra: str = ""
-) -> dict[str, Any]:
+def project(conf_extra: str = "", *, buildername: str = "html") -> dict[str, Any]:
     """The ``test_app`` parameters of the shared project, ``conf_extra`` appended.
 
-    A builder other than html gets the project without its ``needextract``: the
-    extract draws the hidden need whole, with the need nested in it, and the text and
-    man writers end on a table in a table, as they do for a visible need.
+    ``singlehtml`` gets the project without its ``needextract`` (on its one page the
+    extract's card carries the extracted need's id too), as does every builder writing
+    no HTML (``text`` and ``man`` end on the need nested in the extracted card).
     """
-    other = OTHER if buildername == "html" else OTHER.split("Extract:")[0]
-    index = (
-        INDEX.replace(".. toctree::", f"{index_extra}\n.. toctree::")
-        if index_extra
-        else INDEX
+    other = (
+        OTHER
+        if buildername in ("html", "dirhtml", "epub")
+        else OTHER.split("Extract:")[0]
     )
     return {
         "buildername": buildername,
         "files": [
             (Path("conf.py"), CONF + conf_extra),
             (Path("hidden_needs_ext.py"), EXT),
-            (Path("index.rst"), index),
+            (Path("index.rst"), INDEX),
             (Path("other.rst"), other),
             (Path("imp_inner.json"), IMP_INNER),
             (Path("imp_hidden.json"), IMP_HIDDEN),
@@ -553,99 +545,6 @@ def test_collapsed_fills_a_hidden_need_s_arch(test_app: SphinxTestApp):
     assert "Alice -> Bob: Hi" in arch.get("diagram", ""), arch
 
 
-# --- R5: every other builder ---------------------------------------------------------
-
-
-def _nested_project(buildername: str) -> dict[str, Any]:
-    """A hidden need holding a nested need, and nothing else that nests."""
-    return {
-        "buildername": buildername,
-        "files": [
-            (Path("conf.py"), 'extensions = ["sphinx_needs"]\n' + COLLAPSED),
-            (
-                Path("index.rst"),
-                "Nested\n======\n\n"
-                ".. req:: The hidden host\n   :id: HID_HOST\n   :hide:\n\n"
-                "   Host body.\n\n"
-                "   .. spec:: The nested need\n      :id: NESTED_KID\n\n"
-                "      Nested body.\n",
-            ),
-        ],
-    }
-
-
-@pytest.mark.parametrize(
-    "test_app",
-    [_nested_project("text"), _nested_project("man")],
-    indirect=True,
-    ids=["text", "man"],
-)
-def test_collapsed_builds_a_hidden_need_holding_a_nested_need(
-    test_app: SphinxTestApp,
-):
-    """Text and man end on a need's table nested in another's; the header line is no
-    table, so a hidden need holding a nested need builds."""
-    test_app.build()
-    assert build_warnings(test_app) == []
-    out = Path(test_app.outdir)
-    written = "\n".join(
-        p.read_text(encoding="utf-8")
-        for p in sorted(out.rglob("*"))
-        if p.is_file() and p.suffix in (".txt", ".1")
-    )
-    assert "HID_HOST" in written
-    assert "The hidden host" in written
-    assert "Host body." not in written
-    assert "Nested body." not in written
-    assert "NESTED_KID" in SphinxNeedsData(test_app.env).get_needs_view()
-
-
-@pytest.mark.parametrize(
-    "test_app", [project(COLLAPSED, buildername="text")], indirect=True
-)
-def test_collapsed_text_writes_the_header_line_alone(test_app: SphinxTestApp):
-    test_app.build()
-    text = _page(test_app, "index.txt")
-    assert "Requirement: **The hidden need** HID_1" in text
-    assert "Requirement: **Hidden by a needextend** EXT_1" in text
-    # nothing of a body: its text, its part, the need nested in it
-    assert "inline and mentions" not in text
-    assert "extend part" not in text
-    assert "Nested content." not in text
-
-
-@pytest.mark.parametrize(
-    "test_app",
-    [project(COLLAPSED, buildername="latex", index_extra=SAME_PAGE_REFERENCES)],
-    indirect=True,
-)
-def test_collapsed_latex_keeps_the_body_s_targets_at_the_header_line(
-    test_app: SphinxTestApp,
-):
-    test_app.build()
-    tex = "\n".join(
-        p.read_text(encoding="utf-8")
-        for p in sorted(Path(test_app.outdir).glob("*.tex"))
-    )
-    assert "Nested content." not in tex
-    assert "inline and mentions" not in tex
-    assert "A labelled paragraph." not in tex
-    labels = set(re.findall(r"\\label\{\\detokenize\{([^}]*)\}\}", tex))
-    for target in ("HID_1", "HID_1.p1", "HID_KID", "hid-label", "IMPIN_1", "IMPH_1.cp"):
-        assert f"index:{target}" in labels, target
-    # every reference into a hidden body lands on a label of the document
-    refs = set(re.findall(r"\\hyperref\[\\detokenize\{([^}]*)\}\]", tex))
-    for target in ("index:HID_1.p1", "index:HID_KID", "index:hid-label"):
-        assert target in refs, target
-    # the header line comes right after the labels: the type, the title, the id
-    header = re.search(
-        r"\\label\{\\detokenize\{index:HID_1\}\}.*?Requirement: .*?The hidden need.*?HID",
-        tex,
-        re.S,
-    )
-    assert header is not None
-
-
 # --- every other builder: the whole card, an equation ----------------------------------
 
 #: a hidden need whose body holds what Sphinx moves into or out of a need's body before
@@ -685,7 +584,7 @@ The page cites [HCIT]_ and refers to :need:`HID_EQ.p1`, :ref:`the label <eq-labe
 
 The page refers to its footnote [#pf]_ again.
 
-.. [#pf] The page's own footnote.
+.. [#pf] The footnote of the page.
 """
 
 EQUATION_LATEX_BODY = """
@@ -700,10 +599,10 @@ EQUATION_LATEX_BODY = """
 """
 
 EQUATION_SUB = """\
+.. _sub-label:
+
 Sub document
 ============
-
-.. _sub-label:
 
 A sub document's body, inlined by latex.
 """
@@ -713,7 +612,8 @@ def equation_files(
     buildername: str, conf_extra: str = "", *, hidden: bool = True
 ) -> list[tuple[Path, str]]:
     """The equation project for ``buildername``; ``hidden=False`` takes every ``hide``
-    off (the ``:hide:`` option and the needextend setting it)."""
+    off: the ``:hide:`` option goes, and the needextend sets it false (the directive
+    stays, as it writes a target of its own)."""
     latex = buildername == "latex"
     index = EQUATION_INDEX.format(
         refs=", :need:`EQ_NEST`, :ref:`sub-label`" if latex else "",
@@ -721,9 +621,10 @@ def equation_files(
     )
     if not hidden:
         index = index.replace("   :hide:\n", "").replace(
-            ".. needextend:: EXT_EQ\n   :hide: true\n\n", ""
+            "   :hide: true\n", "   :hide: false\n"
         )
-        assert "hide" not in index
+        assert ":hide:\n" not in index
+        assert "true" not in index
     files = [
         (Path("conf.py"), 'extensions = ["sphinx_needs"]\n' + conf_extra),
         (Path("index.rst"), index),
@@ -745,12 +646,16 @@ def _written(app: SphinxTestApp) -> dict[str, str]:
 
 def _build(
     make_app: Any, tempdir: Path, files: list[tuple[Path, str]], buildername: str
-) -> SphinxTestApp:
+) -> tuple[dict[str, str], list[str]]:
+    """What a build of ``files`` wrote, and its warnings; the application is cleaned
+    up, so that a second one in the same test registers its nodes afresh."""
     app = make_app(
         srcdir=create_src_files_in_tmpdir(files, tempdir), buildername=buildername
     )
     app.build()
-    return app
+    result = _written(app), build_warnings(app)
+    app.cleanup()
+    return result
 
 
 @pytest.mark.parametrize("buildername", ["latex", "text"])
@@ -760,7 +665,7 @@ def test_collapsed_other_builders_draw_a_hidden_need_as_a_visible_one(
     """The equation: under ``"collapsed"``, a builder writing no HTML writes for a
     project with hidden needs what it writes for the same project with the ``hide``
     taken off, so nothing Sphinx moved into or out of a hidden body is lost."""
-    hidden = _build(
+    written, warnings = _build(
         make_app,
         sphinx_test_tempdir,
         equation_files(buildername, COLLAPSED),
@@ -772,16 +677,14 @@ def test_collapsed_other_builders_draw_a_hidden_need_as_a_visible_one(
         equation_files(buildername, COLLAPSED, hidden=False),
         buildername,
     )
-    written = _written(hidden)
     assert written, buildername
-    assert written == _written(shown)
-    assert build_warnings(hidden) == build_warnings(shown)
+    assert (written, warnings) == shown
     # and the hidden body is there, not merely equally absent
     text = "\n".join(written.values())
     for body in (
         "A labelled paragraph of the hidden body.",
         "A citation defined in the hidden body.",
-        "The page's own footnote.",
+        "The footnote of the page.",
         "extend part",
     ):
         assert body in text, body

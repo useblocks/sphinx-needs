@@ -241,8 +241,8 @@ hide
 ~~~~
 
 You can use the ``:hide:`` option to set the **hide** tag for all imported needs.
-So they are not rendered on the page: with :ref:`needs_hidden_needs` unset they are not
-read either, and under ``"collapsed"`` they are read, and each is drawn collapsed
+With :ref:`needs_hidden_needs` unset they are neither read nor rendered on the page;
+under ``"collapsed"`` they are read, and each is drawn as a hidden need is
 (:ref:`need_hide`).
 
 collapse

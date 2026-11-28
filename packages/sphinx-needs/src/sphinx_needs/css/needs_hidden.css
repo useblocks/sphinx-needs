@@ -2,7 +2,7 @@
 
    <div class="needs_hidden" id="NEED_ID">          the need's anchor, outside the disclosure
      <details class="needs_hidden_details">
-       <summary class="needs_hidden_summary">...</summary>   the card's header line
+       <summary class="needs_hidden_summary">...</summary>   the card's type, title and id
        <div class="need_container">...</div>       the card
      </details>
    </div>
