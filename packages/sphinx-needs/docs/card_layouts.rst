@@ -164,9 +164,12 @@ How the meta region's disclosure behaves. One of:
 ``"open"``
    the meta region starts expanded, whatever the need's ``:collapse:`` says.
 
-Each of the three draws the disclosure button, which a reader can always use to open or
-close the meta region. The button is only emitted for a card that has both a header and a
-meta region, since there would otherwise be no row for it to toggle.
+In HTML, each of the three draws the disclosure button, which a reader can always use to
+open or close the meta region; ``"open"`` draws it with ``fixed=True`` (see
+:func:`collapse_button <sphinx_needs.layout.LayoutHandler.collapse_button>`). Output with
+no button, such as LaTeX, shows the meta region. The button is only emitted for a card
+that has both a header and a meta region, since there would otherwise be no row for it to
+toggle.
 
 .. versionchanged:: 9.4.0
 
@@ -473,9 +476,11 @@ Invalid specifications
 A specification that cannot be compiled is reported as a ``needs.card_layout`` warning and
 skipped. The build continues, and every other card still compiles. A card is also skipped,
 rather than used, when its name is already taken by a built-in layout or by a
-:ref:`needs_layouts` entry. A need naming a skipped card is reported where it is
-written, as a ``needs.layout_unknown`` warning that says the card was skipped, and is drawn
-with :ref:`needs_default_layout`.
+:ref:`needs_layouts` entry. A need naming a card skipped for its specification is
+reported at the need, once per build, as a ``needs.layout_unknown`` warning that says the
+card was skipped, and is drawn with :ref:`needs_default_layout` (or ``clean``, when that one
+is not defined either). A card skipped because its name is taken is not such a case: a need
+naming it gets the layout of that name, with no warning.
 
 To silence these warnings, add them to Sphinx's ``suppress_warnings``:
 

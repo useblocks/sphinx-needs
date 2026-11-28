@@ -473,8 +473,10 @@ Please take a look into :ref:`layouts` for more information.
 
 A name that no layout defines -- a typo, a layout of another project that an imported need
 carries, or a card of :ref:`needs_card_layouts` that was skipped -- is reported as a
-``needs.layout_unknown`` warning at the need, and the need is drawn with
-:ref:`needs_default_layout` (or ``clean``, when that one is not defined either).
+``needs.layout_unknown`` warning at the need, once per build however often the need is
+drawn, and the need is drawn with :ref:`needs_default_layout` (or ``clean``, when that one is
+not defined either). A need that is not drawn where it is written (a hidden or an external
+need) is not reported.
 
 .. versionchanged:: 9.4.0
 

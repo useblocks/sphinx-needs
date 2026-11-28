@@ -390,7 +390,11 @@ Available layout functions are:
 
 .. autofunction:: sphinx_needs.layout.LayoutHandler.permalink(image_url=None, image_height=None, image_width=None, text=None, prefix="")
 
-.. autofunction:: sphinx_needs.layout.LayoutHandler.collapse_button(target='meta', collapsed='Show', visible='Close', initial=False)
+.. autofunction:: sphinx_needs.layout.LayoutHandler.collapse_button(target='meta', collapsed='Show', visible='Close', initial=False, fixed=False)
+
+Since 9.4.0, ``fixed=True`` makes the button start as ``initial`` says whatever the need's
+``collapse`` says, which is what a :ref:`card layout <card_layouts>` with
+``collapse = "open"`` compiles to.
 
 .. _styles:
 

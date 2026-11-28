@@ -166,21 +166,28 @@ Bug fixes
 - 🐛 **A need naming a layout that is not defined no longer ends the build** (:issue:`2324`): written on the need
   (:ref:`need_layout`), carried by a record :ref:`needimport` reads, given by a :ref:`needextract`'s ``:layout:``, or
   naming a card of :ref:`needs_card_layouts` that was skipped when it was compiled (an ``extends`` naming no
-  specification, regions no grid can draw), the name is reported as one warning of a new type,
+  specification, regions no grid can draw), the name is reported as a warning of a new type,
   ``needs.layout_unknown``, at the need, naming the need, the layout it names and the layout it is drawn with:
-  :ref:`needs_default_layout`, or ``clean`` when that one is not defined either. It ended the build with
-  ``SphinxNeedLayoutException``, so a project in which this warning appears did not build before; a ``-W`` build of
-  it now fails on the warning, as on any other. An error inside a layout's own lines (an unknown layout function or
-  grid, an argument a function refuses) still ends the build. (:pr:`0000`)
+  :ref:`needs_default_layout`, or ``clean`` when that one is not defined either. The need's own name is reported
+  once per build however often the need is drawn, also by a build that reads nothing, as a dead link is; a
+  needextract's ``:layout:`` is reported where the page is written. A hidden or an external need, which is not
+  drawn where it is written, is not reported. It ended the build with ``SphinxNeedLayoutException``, so a project
+  in which this warning appears did not build before; a ``-W`` build of it now fails on the warning, as on any
+  other. An error inside a layout's own lines (an unknown layout function or grid, an argument a function refuses)
+  still ends the build. (:pr:`0000`)
 
 - 🐛 **An unresolvable** :ref:`needs_default_layout` -- empty, or naming no layout (a skipped card of
   :ref:`needs_card_layouts` among them) -- is one ``needs.config`` warning per build, and ``clean`` is used in its
-  place; it ended the build at the first need drawn with it. A project whose every need names a layout of its own
+  place; it ended the build at the first need drawn with it. It is checked once every layout is known, so a layout
+  an extension adds before the documents are read resolves. A project whose every need names a layout of its own
   built with such a value without a word, and now gets the warning. (:pr:`0000`)
 
 - 🐛 A card of :ref:`needs_card_layouts` with ``collapse = "open"`` draws the meta region's toggle, starting
   open whatever the need's ``:collapse:`` says, as ``"closed"`` draws it starting closed; it drew no toggle, so a
-  reader could not close the meta region. ``"honour"`` and ``"closed"`` draw what they drew. (:pr:`0000`)
+  reader could not close the meta region. The compiled layout says so with a new optional keyword of the
+  ``collapse_button`` layout function, ``fixed=True`` (the button starts as ``initial`` says, whatever the need's
+  ``:collapse:`` says), which a :ref:`needs_layouts` entry can use too. ``"honour"`` and ``"closed"`` compile and
+  draw as they did. (:pr:`0000`)
 
 - 🐛 A card of :ref:`needs_card_layouts` with ``header = false`` and a meta region (and neither a footer nor a side
   region) is drawn, the meta region above the content, on a new grid, :ref:`grid_simple_headless`; it was skipped
