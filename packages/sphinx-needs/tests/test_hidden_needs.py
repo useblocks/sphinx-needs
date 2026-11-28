@@ -1,0 +1,716 @@
+"""``needs_hidden_needs``: how a need with ``hide`` set is read and drawn.
+
+Unset, a need hidden when it is created is not read (no parts, no stored node, nothing
+written inside it is created) and is drawn nowhere: that is every release so far, and the
+first test pins it as an equation, a snapshot of the whole project's data and warnings.
+``"collapsed"`` reads such a need as a visible one is read, whichever way ``hide`` was
+decided, and draws it at write time from its resolved ``hide``: a closed disclosure in an
+HTML-format builder, its header line in every other one.
+
+The projects are built inline, so each case's input sits next to what it asserts.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from html.parser import HTMLParser
+from pathlib import Path
+from typing import Any
+
+import pytest
+from sphinx.testing.util import SphinxTestApp
+from syrupy.extensions.json import JSONSnapshotExtension
+
+from sphinx_needs.data import SphinxNeedsData
+from sphinx_needs_testkit import build_warnings
+
+# --- the project ------------------------------------------------------------------
+
+EXT = '''\
+"""A service returning a hidden need, and a directive creating one through the API."""
+
+from sphinx.util.docutils import SphinxDirective
+
+from sphinx_needs.api import NeedItemSource, create_need
+from sphinx_needs.data import SphinxNeedsData
+from sphinx_needs.services.base import BaseService
+
+
+class HiddenService(BaseService):
+    options = []
+
+    def __init__(self, app, name, config, **kwargs):
+        super().__init__()
+
+    def request(self, options):
+        return [
+            {
+                "id": "SVC_H",
+                "title": "A hidden service need",
+                "type": "req",
+                "content": "Holds :np:`(sp) service part`.",
+                "hide": True,
+            }
+        ]
+
+    def debug(self, options):
+        return {}
+
+
+def _register(app, env, docnames):
+    services = SphinxNeedsData(env).get_or_create_services()
+    if "hidden" not in services.services:
+        services.register("hidden", HiddenService)
+
+
+class ApiHidden(SphinxDirective):
+    def run(self):
+        _, need_nodes = create_need(
+            self.env.app,
+            self.state,
+            NeedItemSource.from_directive(self),
+            "req",
+            "A hidden API need",
+            id="API_H",
+            fields={"hide": True},
+            content="Holds :np:`(ap) api part`.",
+        )
+        return need_nodes
+
+
+def setup(app):
+    app.connect("env-before-read-docs", _register)
+    app.add_directive("api-hidden", ApiHidden)
+    return {"parallel_read_safe": True}
+'''
+
+CONF = """\
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+sys.modules.pop("hidden_needs_ext", None)
+extensions = ["sphinx_needs", "hidden_needs_ext"]
+needs_build_json = True
+needs_json_exclude_fields = []
+needs_id_regex = r".*"
+needs_fields = {"hide": {"predicates": [("status == 'secret'", True)]}}
+needs_links = {
+    "mentions": {"derive": {"kind": "content_links"}},
+    "relates": {},
+}
+"""
+
+INDEX = """\
+Hidden needs
+============
+
+.. req:: Visible target
+   :id: VIS_T
+
+   Target.
+
+.. req:: Visible reader
+   :id: VIS_RD
+   :relates: [[links_from_content('HID_1')]]
+
+   Reads the hidden need's content.
+
+.. req:: The hidden need
+   :id: HID_1
+   :hide:
+
+   Holds :np:`(p1) part one` inline and mentions :need:`VIS_T`.
+
+   .. spec:: Nested in hidden
+      :id: HID_KID
+
+      Nested content.
+
+   .. needimport:: imp_inner.json
+
+   .. _hid-label:
+
+   A labelled paragraph.
+
+.. req:: Hidden by a predicate
+   :id: PRED_1
+   :status: secret
+
+   Holds :np:`(pp) predicate part`.
+
+.. needimport:: imp_hidden.json
+   :hide:
+
+.. needimport:: imp_record.json
+
+.. req:: Hidden by a needextend
+   :id: EXT_1
+
+   Holds :np:`(ep) extend part`.
+
+.. needextend:: EXT_1
+   :hide: true
+
+.. list2need::
+   :types: req, spec, req
+
+   * (L_AAA) Item A
+
+     * (L_BBB) Item B ((hide="true"))
+
+       * (L_CCC) Item C
+
+.. needservice:: hidden
+
+.. api-hidden::
+
+.. toctree::
+
+   other
+"""
+
+OTHER = """\
+Other page
+==========
+
+References: :need:`HID_1`, :need:`HID_1.p1`, :need:`HID_KID`, :ref:`the label <hid-label>`,
+:need:`IMPH_1.cp`.
+
+List:
+
+.. needlist::
+   :filter: id in ["VIS_T", "HID_1", "EXT_1"]
+
+Extract:
+
+.. needextract::
+   :filter: id == "HID_1"
+"""
+
+
+def _records(needs: dict[str, dict[str, Any]]) -> str:
+    return json.dumps(
+        {"current_version": "1.0", "versions": {"1.0": {"needs": needs}}}, indent=1
+    )
+
+
+IMP_INNER = _records(
+    {
+        "IMPIN_1": {
+            "id": "IMPIN_1",
+            "type": "req",
+            "title": "Imported inside the hidden need",
+            "content": "Inner imported.",
+        }
+    }
+)
+IMP_HIDDEN = _records(
+    {
+        "IMPH_1": {
+            "id": "IMPH_1",
+            "type": "req",
+            "title": "Hidden import one",
+            "content": "Has :np:`(cp) content part` and :need:`VIS_T`.",
+            "parts": {"rp": {"id": "rp", "content": "record part"}},
+        }
+    }
+)
+IMP_RECORD = _records(
+    {
+        "IMPR_1": {
+            "id": "IMPR_1",
+            "type": "req",
+            "title": "A record hidden by its own hide",
+            "content": "Has :np:`(rcp) record content part`.",
+            "hide": True,
+        }
+    }
+)
+
+COLLAPSED = 'needs_hidden_needs = "collapsed"\n'
+
+
+def project(conf_extra: str = "", *, buildername: str = "html") -> dict[str, Any]:
+    """The ``test_app`` parameters of the shared project, ``conf_extra`` appended."""
+    return {
+        "buildername": buildername,
+        "files": [
+            (Path("conf.py"), CONF + conf_extra),
+            (Path("hidden_needs_ext.py"), EXT),
+            (Path("index.rst"), INDEX),
+            (Path("other.rst"), OTHER),
+            (Path("imp_inner.json"), IMP_INNER),
+            (Path("imp_hidden.json"), IMP_HIDDEN),
+            (Path("imp_record.json"), IMP_RECORD),
+        ],
+    }
+
+
+def _needs(app: SphinxTestApp) -> dict[str, Any]:
+    data = json.loads(Path(app.outdir, "needs.json").read_text(encoding="utf-8"))
+    return data["versions"][""]["needs"]
+
+
+def _page(app: SphinxTestApp, name: str) -> str:
+    return Path(app.outdir, name).read_text(encoding="utf-8")
+
+
+#: the hidden needs of the project, each with the part its content marks
+HIDDEN_WITH_CONTENT_PART = {
+    "HID_1": "p1",  # the option
+    "PRED_1": "pp",  # a field predicate
+    "IMPH_1": "cp",  # needimport :hide:
+    "IMPR_1": "rcp",  # a record's own hide
+    "SVC_H": "sp",  # a service record
+    "API_H": "ap",  # another extension, through create_need
+    "EXT_1": "ep",  # a needextend (read in full by every release)
+}
+
+
+# --- R2: unset is master -----------------------------------------------------------
+
+
+@pytest.fixture
+def snapshot_json(snapshot):
+    return snapshot.use_extension(JSONSnapshotExtension)
+
+
+@pytest.mark.parametrize("test_app", [project()], indirect=True)
+def test_unset_keeps_every_release_s_reading(test_app: SphinxTestApp, snapshot_json):
+    """The equation: unset, the project's data and its warnings are what they were
+    before the setting existed (the snapshot was written by that code)."""
+    test_app.build()
+    assert {
+        "needs": _needs(test_app),
+        "warnings": build_warnings(test_app),
+    } == snapshot_json
+
+
+@pytest.mark.parametrize("test_app", [project()], indirect=True)
+def test_unset_draws_no_hidden_need_and_loads_nothing_new(test_app: SphinxTestApp):
+    test_app.build()
+    index = _page(test_app, "index.html")
+    assert "needs_hidden" not in index
+    assert "<details" not in index
+    for need_id in HIDDEN_WITH_CONTENT_PART:
+        assert f'id="{need_id}"' not in index
+
+
+# --- R1: the value ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "test_app", [project('needs_hidden_needs = "omit"\n')], indirect=True
+)
+def test_an_unknown_value_is_reported_and_read_as_unset(test_app: SphinxTestApp):
+    test_app.build()
+    warnings = build_warnings(test_app)
+    config = [w for w in warnings if "needs_hidden_needs" in w]
+    assert len(config) == 1, warnings
+    assert "'omit'" in config[0]
+    assert "'collapsed'" in config[0]
+    assert config[0].endswith("[needs.config]")
+    # read as unset: the hidden need has no content part, nothing nested exists
+    needs = _needs(test_app)
+    assert needs["HID_1"]["parts"] == {}
+    assert "HID_KID" not in needs
+
+
+@pytest.mark.parametrize(
+    "test_app",
+    [
+        {
+            "buildername": "html",
+            "files": [
+                (
+                    Path("conf.py"),
+                    'extensions = ["sphinx_needs"]\n'
+                    'needs_from_toml = "ubproject.toml"\n',
+                ),
+                (Path("ubproject.toml"), '[needs]\nhidden_needs = "collapsed"\n'),
+                (
+                    Path("index.rst"),
+                    "Toml\n====\n\n.. req:: Hidden\n   :id: REQ_ONE\n   :hide:\n\n"
+                    "   Holds :np:`(p) a part`.\n",
+                ),
+            ],
+        }
+    ],
+    indirect=True,
+)
+def test_the_toml_key_sets_it(test_app: SphinxTestApp):
+    test_app.build()
+    assert build_warnings(test_app) == []
+    assert "p" in SphinxNeedsData(test_app.env).get_needs_view()["REQ_ONE"]["parts"]
+
+
+# --- R3: the full read --------------------------------------------------------------
+
+
+@pytest.mark.parametrize("test_app", [project(COLLAPSED)], indirect=True)
+def test_collapsed_reads_a_hidden_need_in_full_however_hide_was_decided(
+    test_app: SphinxTestApp,
+):
+    test_app.build()
+    needs = _needs(test_app)
+    data = SphinxNeedsData(test_app.env)
+    for need_id, part in HIDDEN_WITH_CONTENT_PART.items():
+        assert needs[need_id]["hide"] is True, need_id
+        assert part in needs[need_id]["parts"], need_id
+        assert data.get_need_node(need_id) is not None, need_id
+
+
+@pytest.mark.parametrize("test_app", [project(COLLAPSED)], indirect=True)
+def test_collapsed_creates_the_needs_written_inside_a_hidden_need(
+    test_app: SphinxTestApp,
+):
+    test_app.build()
+    needs = _needs(test_app)
+    assert needs["HID_KID"]["parent_needs"] == ["HID_1"]
+    assert needs["IMPIN_1"]["parent_needs"] == ["HID_1"]
+    assert needs["HID_KID"]["hide"] is False
+
+
+@pytest.mark.parametrize("test_app", [project(COLLAPSED)], indirect=True)
+def test_collapsed_draws_from_the_resolved_hide(test_app: SphinxTestApp):
+    """A need hidden by a needextend is drawn as one hidden when it is created."""
+    test_app.build()
+    tree = _tree(_page(test_app, "index.html"))
+    for need_id in ("HID_1", "EXT_1"):
+        anchor = tree.by_id(need_id)
+        assert "needs_hidden" in anchor.classes, need_id
+
+
+# --- R4: html ----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("test_app", [project(COLLAPSED)], indirect=True)
+def test_collapsed_html_is_a_closed_disclosure_with_the_anchor_outside(
+    test_app: SphinxTestApp,
+):
+    test_app.build()
+    html = _page(test_app, "index.html")
+    tree = _tree(html)
+    for need_id in HIDDEN_WITH_CONTENT_PART:
+        assert html.count(f'id="{need_id}"') == 1, need_id
+        anchor = tree.by_id(need_id)
+        assert "details" not in anchor.ancestor_tags(), need_id
+        details = anchor.first("details")
+        assert details is not None, need_id
+        assert "open" not in details.attrs, need_id
+        summary = details.first("summary")
+        assert summary is not None, need_id
+        assert need_id in summary.text(), need_id
+        # the summary is the card's header: its type and its title too
+        title = SphinxNeedsData(test_app.env).get_needs_view()[need_id]["title"]
+        assert title in summary.text(), need_id
+        assert "Requirement" in summary.text(), need_id
+        # the card is inside the disclosure
+        assert details.first("table") is not None, need_id
+    # the targets in the body are inside the disclosure
+    for target in ("HID_1.p1", "HID_KID", "hid-label", "IMPIN_1"):
+        assert "details" in tree.by_id(target).ancestor_tags(), target
+    # the stylesheet that draws it is on the page
+    assert "needs_hidden.css" in html
+
+
+# --- R5: every other builder ---------------------------------------------------------
+
+
+def _nested_project(buildername: str) -> dict[str, Any]:
+    """A hidden need holding a nested need, and nothing else that nests."""
+    return {
+        "buildername": buildername,
+        "files": [
+            (Path("conf.py"), 'extensions = ["sphinx_needs"]\n' + COLLAPSED),
+            (
+                Path("index.rst"),
+                "Nested\n======\n\n"
+                ".. req:: The hidden host\n   :id: HID_HOST\n   :hide:\n\n"
+                "   Host body.\n\n"
+                "   .. spec:: The nested need\n      :id: NESTED_KID\n\n"
+                "      Nested body.\n",
+            ),
+        ],
+    }
+
+
+@pytest.mark.parametrize(
+    "test_app",
+    [_nested_project("text"), _nested_project("man")],
+    indirect=True,
+    ids=["text", "man"],
+)
+def test_collapsed_builds_a_hidden_need_holding_a_nested_need(
+    test_app: SphinxTestApp,
+):
+    """Text and man end on a need's table nested in another's; the header line is no
+    table, so a hidden need holding a nested need builds."""
+    test_app.build()
+    assert build_warnings(test_app) == []
+    out = Path(test_app.outdir)
+    written = "\n".join(
+        p.read_text(encoding="utf-8")
+        for p in sorted(out.rglob("*"))
+        if p.is_file() and p.suffix in (".txt", ".1")
+    )
+    assert "HID_HOST" in written
+    assert "The hidden host" in written
+    assert "Host body." not in written
+    assert "Nested body." not in written
+    assert "NESTED_KID" in SphinxNeedsData(test_app.env).get_needs_view()
+
+
+@pytest.mark.parametrize(
+    "test_app", [project(COLLAPSED, buildername="text")], indirect=True
+)
+def test_collapsed_text_writes_the_header_line_alone(test_app: SphinxTestApp):
+    test_app.build()
+    text = _page(test_app, "index.txt")
+    assert "Requirement: The hidden need HID_1" in text
+    assert "Requirement: Hidden by a needextend EXT_1" in text
+    assert "Holds part one" not in text
+    assert "extend part" not in text
+
+
+@pytest.mark.parametrize(
+    "test_app", [project(COLLAPSED, buildername="latex")], indirect=True
+)
+def test_collapsed_latex_keeps_the_body_s_targets_at_the_header_line(
+    test_app: SphinxTestApp,
+):
+    test_app.build()
+    tex = "\n".join(
+        p.read_text(encoding="utf-8")
+        for p in sorted(Path(test_app.outdir).glob("*.tex"))
+    )
+    assert "Nested content." not in tex
+    assert "part one" not in tex
+    labels = set(re.findall(r"\\label\{\\detokenize\{([^}]*)\}\}", tex))
+    for target in ("HID_1", "HID_1.p1", "HID_KID", "hid-label", "IMPIN_1", "IMPH_1.cp"):
+        assert f"index:{target}" in labels, target
+    # every reference into a hidden body lands on a label of the document
+    refs = set(re.findall(r"\\hyperref\[\\detokenize\{([^}]*)\}\]", tex))
+    for target in ("index:HID_1.p1", "index:HID_KID", "index:hid-label"):
+        assert target in refs, target
+    # the header line comes right after the labels: the type, the title, the id
+    header = re.search(
+        r"\\label\{\\detokenize\{index:HID_1\}\}.*?Requirement: .*?The hidden need.*?HID",
+        tex,
+        re.S,
+    )
+    assert header is not None
+
+
+# --- R6: what follows the full read ----------------------------------------------------
+
+
+@pytest.mark.parametrize("test_app", [project(COLLAPSED)], indirect=True)
+def test_collapsed_needlist_links_a_hidden_need(test_app: SphinxTestApp):
+    test_app.build()
+    other = _page(test_app, "other.html")
+    assert re.search(
+        r'<a [^>]*href="index.html#HID_1"[^>]*>[^<]*HID_1: The hidden', other
+    )
+    assert re.search(r'<a [^>]*href="index.html#EXT_1"', other)
+
+
+@pytest.mark.parametrize("test_app", [project()], indirect=True)
+def test_unset_needlist_writes_a_hidden_need_as_plain_text(test_app: SphinxTestApp):
+    test_app.build()
+    other = _page(test_app, "other.html")
+    assert "HID_1: The hidden need" in other
+    assert 'href="index.html#HID_1"' not in other.split("List:")[1].split("Extract")[0]
+
+
+@pytest.mark.parametrize("test_app", [project(COLLAPSED)], indirect=True)
+def test_collapsed_list2need_nests_under_a_hidden_item(test_app: SphinxTestApp):
+    """The children of a hidden item are that item's children (#2416)."""
+    test_app.build()
+    needs = _needs(test_app)
+    assert needs["L_BBB"]["hide"] is True
+    assert needs["L_BBB"]["parent_needs"] == ["L_AAA"]
+    assert needs["L_CCC"]["parent_needs"] == ["L_BBB"]
+
+
+@pytest.mark.parametrize("test_app", [project(COLLAPSED)], indirect=True)
+def test_collapsed_content_links_read_a_hidden_need(test_app: SphinxTestApp):
+    """#2197, #2417: no ``no stored node`` warning, and the links exist."""
+    test_app.build()
+    warnings = build_warnings(test_app)
+    assert not [w for w in warnings if "no stored node" in w], warnings
+    needs = _needs(test_app)
+    assert needs["HID_1"]["mentions"] == ["VIS_T"]
+    assert "HID_1" in needs["VIS_T"]["mentions_back"]
+    assert needs["VIS_RD"]["relates"] == ["VIS_T"]
+
+
+@pytest.mark.parametrize("test_app", [project(COLLAPSED)], indirect=True)
+def test_collapsed_needextract_draws_a_hidden_need_whole(test_app: SphinxTestApp):
+    test_app.build()
+    warnings = build_warnings(test_app)
+    assert not [w for w in warnings if "needs.needextract" in w], warnings
+    other = _page(test_app, "other.html").split("Extract:")[1]
+    assert "part one" in other
+    assert "Nested content." in other
+    assert "<details" not in other
+
+
+@pytest.mark.parametrize("test_app", [project(COLLAPSED)], indirect=True)
+def test_collapsed_hidden_import_has_its_content_s_parts_and_its_record_s(
+    test_app: SphinxTestApp,
+):
+    test_app.build()
+    assert list(_needs(test_app)["IMPH_1"]["parts"]) == ["cp", "rp"]
+
+
+def _markup_error_project(conf_extra: str) -> dict[str, Any]:
+    return {
+        "buildername": "html",
+        "files": [
+            (Path("conf.py"), 'extensions = ["sphinx_needs"]\n' + conf_extra),
+            (
+                Path("index.rst"),
+                "Markup\n======\n\n.. req:: Hidden\n   :id: REQ_ONE\n   :hide:\n\n"
+                "   .. not-a-directive:: boom\n",
+            ),
+        ],
+    }
+
+
+@pytest.mark.parametrize("test_app", [_markup_error_project(COLLAPSED)], indirect=True)
+def test_collapsed_reports_a_markup_error_inside_a_hidden_need(
+    test_app: SphinxTestApp,
+):
+    test_app.build()
+    warnings = build_warnings(test_app)
+    assert any('Unknown directive type "not-a-directive"' in w for w in warnings), (
+        warnings
+    )
+
+
+@pytest.mark.parametrize("test_app", [_markup_error_project("")], indirect=True)
+def test_unset_reports_no_markup_error_inside_a_hidden_need(test_app: SphinxTestApp):
+    test_app.build()
+    assert build_warnings(test_app) == []
+
+
+# --- R7: left as today ------------------------------------------------------------------
+
+
+def _template_project(conf_extra: str) -> dict[str, Any]:
+    return {
+        "buildername": "html",
+        "files": [
+            (Path("conf.py"), 'extensions = ["sphinx_needs"]\n' + conf_extra),
+            (Path("needs_templates/pre.need"), "PRE-TEMPLATE-OF {{ id }}\n"),
+            (Path("needs_templates/post.need"), "POST-TEMPLATE-OF {{ id }}\n"),
+            (
+                Path("index.rst"),
+                "Templates\n=========\n\n"
+                ".. req:: Hidden\n   :id: REQ_HID\n   :hide:\n"
+                "   :pre_template: pre\n   :post_template: post\n\n   Body.\n\n"
+                ".. req:: Visible\n   :id: REQ_VIS\n"
+                "   :pre_template: pre\n   :post_template: post\n\n   Body.\n\n"
+                ".. req:: Deleted\n   :id: REQ_DEL\n   :delete: true\n\n"
+                "   .. req:: Nested in a deleted need\n      :id: REQ_DELKID\n",
+            ),
+        ],
+    }
+
+
+@pytest.mark.parametrize("test_app", [_template_project(COLLAPSED)], indirect=True)
+def test_collapsed_leaves_templates_and_delete_as_they_are(test_app: SphinxTestApp):
+    test_app.build()
+    assert build_warnings(test_app) == []
+    index = _page(test_app, "index.html")
+    assert "PRE-TEMPLATE-OF REQ_VIS" in index
+    assert "POST-TEMPLATE-OF REQ_VIS" in index
+    assert "TEMPLATE-OF REQ_HID" not in index
+    needs = SphinxNeedsData(test_app.env).get_needs_view()
+    assert "REQ_DEL" not in needs
+    assert "REQ_DELKID" not in needs
+
+
+# --- an html tree, enough to ask where an element is ------------------------------------
+
+_VOID = {
+    "area",
+    "base",
+    "br",
+    "col",
+    "embed",
+    "hr",
+    "img",
+    "input",
+    "link",
+    "meta",
+    "source",
+    "track",
+    "wbr",
+}
+
+
+class _Element:
+    def __init__(self, tag: str, attrs: dict[str, str], parent: _Element | None):
+        self.tag, self.attrs, self.parent = tag, attrs, parent
+        self.children: list[_Element | str] = []
+
+    @property
+    def classes(self) -> list[str]:
+        return self.attrs.get("class", "").split()
+
+    def ancestor_tags(self) -> list[str]:
+        tags, node = [], self.parent
+        while node is not None:
+            tags.append(node.tag)
+            node = node.parent
+        return tags
+
+    def iter(self):
+        for child in self.children:
+            if isinstance(child, _Element):
+                yield child
+                yield from child.iter()
+
+    def first(self, tag: str) -> _Element | None:
+        return next((e for e in self.iter() if e.tag == tag), None)
+
+    def text(self) -> str:
+        return "".join(c if isinstance(c, str) else c.text() for c in self.children)
+
+
+class _Tree(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.root = _Element("#root", {}, None)
+        self._current = self.root
+
+    def handle_starttag(self, tag, attrs):
+        element = _Element(tag, {k: v or "" for k, v in attrs}, self._current)
+        self._current.children.append(element)
+        if tag not in _VOID:
+            self._current = element
+
+    def handle_endtag(self, tag):
+        node = self._current
+        while node is not None and node.tag != tag:
+            node = node.parent
+        if node is not None and node.parent is not None:
+            self._current = node.parent
+
+    def handle_data(self, data):
+        self._current.children.append(data)
+
+    def by_id(self, element_id: str) -> _Element:
+        found = [e for e in self.root.iter() if e.attrs.get("id") == element_id]
+        assert len(found) == 1, (element_id, len(found))
+        return found[0]
+
+
+def _tree(html: str) -> _Tree:
+    tree = _Tree()
+    tree.feed(html)
+    return tree
