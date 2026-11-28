@@ -311,8 +311,8 @@ def setup(app):
 def test_a_default_layout_added_after_the_configuration_is_read_resolves(
     make_app: Any, sphinx_test_tempdir: Path
 ) -> None:
-    """The default is checked once every layout is known, before any document is
-    read: a layout an extension adds when the builder starts is not reported."""
+    """The default is checked once every layout is known: a layout an extension adds
+    when the builder starts is not reported."""
     app, warnings = _build(
         make_app,
         sphinx_test_tempdir,
@@ -321,3 +321,214 @@ def test_a_default_layout_added_after_the_configuration_is_read_resolves(
     )
     assert warnings == []
     assert "needs_layout_late " in _table_classes(app, "REQ_02")
+
+
+#: ``add_need_layout`` may be called "at a priority above 12, or later": here from an
+#: ``env-before-read-docs`` handler, which the project connects after sphinx-needs'
+LATER_LAYOUT = """
+needs_default_layout = 'later'
+
+def _later(app, env, docnames):
+    from sphinx_needs.api import add_need_layout
+
+    add_need_layout(
+        app, 'later', {'grid': 'simple', 'layout': {'head': ['LATER <<meta_id()>>']}}
+    )
+
+def setup(app):
+    app.connect('env-before-read-docs', _later)
+"""
+
+
+def test_a_default_layout_added_before_the_documents_are_read_resolves(
+    make_app: Any, sphinx_test_tempdir: Path
+) -> None:
+    """A layout added as the documents are about to be read is known when the default
+    is checked: no warning, and the needs are drawn with it."""
+    app, warnings = _build(
+        make_app,
+        sphinx_test_tempdir,
+        LATER_LAYOUT,
+        {"index.rst": INDEX.format(layout="clean")},
+    )
+    assert warnings == []
+    assert "needs_layout_later " in _table_classes(app, "REQ_02")
+    assert "LATER" in Path(app.outdir, "index.html").read_text(encoding="utf-8")
+
+
+# -- once per need, on every build ----------------------------------------------------
+
+
+def _rebuild(
+    make_app: Any, srcdir: Path, *, warningiserror: bool = False
+) -> tuple[list[str], int]:
+    """Build ``srcdir`` again, reading nothing: the warnings, and the status a
+    ``sphinx-build`` would exit with."""
+    app = make_app(
+        srcdir=srcdir, buildername="html", freshenv=False, warningiserror=warningiserror
+    )
+    try:
+        app.build()
+    except Exception as exc:  # Sphinx 7 raises on the first warning under -W
+        from sphinx.errors import SphinxWarning
+
+        assert isinstance(exc, SphinxWarning)
+        return [str(exc)], 1
+    finally:
+        app.cleanup()
+    assert "0 source files that are out of date" in app._status.getvalue()
+    return build_warnings(app), app.statuscode
+
+
+def test_a_need_drawn_twice_is_reported_once(
+    make_app: Any, sphinx_test_tempdir: Path
+) -> None:
+    """The need's own name is the need's fact: drawn on its page and again by a
+    needextract, it is reported once, at the need."""
+    index = INDEX.format(layout="nosuch") + "\n.. needextract:: REQ_01\n"
+    app, warnings = _build(make_app, sphinx_test_tempdir, "", {"index.rst": index})
+    assert warnings == [_unknown("nosuch", "clean")]
+    html = Path(app.outdir, "index.html").read_text(encoding="utf-8")
+    # both drawings fall back to the default, the second as silently as the first
+    assert html.count('<table class="need needs_grid_simple needs_layout_clean ') == 3
+
+
+def test_a_rebuild_that_reads_nothing_reports_it_again(
+    make_app: Any, sphinx_test_tempdir: Path
+) -> None:
+    """Like a dead link, the name is reported on every build, also when nothing is
+    read or written: a ``-W`` rebuild fails as the first build does. So is an
+    unresolvable default."""
+    app, warnings = _build(
+        make_app,
+        sphinx_test_tempdir,
+        "needs_default_layout = 'nosuch_default'\n",
+        {"index.rst": INDEX.format(layout="nosuch")},
+    )
+    expected = [
+        "WARNING: needs_default_layout names the layout 'nosuch_default', which is "
+        "not defined; the layout 'clean' is used instead. [needs.config]",
+        _unknown("nosuch", "clean"),
+    ]
+    assert warnings == expected
+    srcdir = Path(app.srcdir)
+    app.cleanup()
+    assert _rebuild(make_app, srcdir) == (expected, 0)
+    assert _rebuild(make_app, srcdir, warningiserror=True)[1] == 1
+
+
+@pytest.mark.parametrize("parallel", [1, 2], ids=["serial", "parallel"])
+def test_each_need_is_reported_once_whatever_the_build(
+    make_app: Any, sphinx_test_tempdir: Path, parallel: int
+) -> None:
+    """Three needs on three pages, one of them drawn again by a needextract: three
+    warnings, each at its need, in a parallel build as in a serial one."""
+    page = "{title}\n=====\n\n.. req:: {title}\n   :id: {id}\n   :layout: nosuch\n"
+    srcdir = create_src_files_in_tmpdir(
+        [
+            (Path("conf.py"), "extensions = ['sphinx_needs']\n"),
+            (
+                Path("index.rst"),
+                "Index\n=====\n\n.. toctree::\n\n   a\n   b\n   c\n",
+            ),
+            (Path("a.rst"), page.format(title="Pagea", id="REQ_A")),
+            (
+                Path("b.rst"),
+                page.format(title="Pageb", id="REQ_B") + "\n.. needextract:: REQ_A\n",
+            ),
+            (Path("c.rst"), page.format(title="Pagec", id="REQ_C")),
+        ],
+        sphinx_test_tempdir,
+    )
+    app = make_app(srcdir=srcdir, buildername="html", parallel=parallel)
+    app.build()
+    assert sorted(build_warnings(app)) == [
+        f"<srcdir>/{doc}.rst:4: WARNING: Need 'REQ_{doc.upper()}' names the layout "
+        "'nosuch', which is not defined; it is drawn with the layout 'clean'. "
+        "[needs.layout_unknown]"
+        for doc in ("a", "b", "c")
+    ]
+
+
+def test_a_hidden_need_naming_an_unknown_layout_is_not_reported(
+    make_app: Any, sphinx_test_tempdir: Path
+) -> None:
+    """A need whose resolved ``hide`` is true is not drawn: its name is not checked,
+    whether it hides itself or a needextend hides it."""
+    index = (
+        INDEX.format(layout="nosuch").replace(
+            "   :layout: nosuch\n", "   :layout: nosuch\n   :hide:\n"
+        )
+        + "\n.. req:: Hidden later\n   :id: REQ_03\n   :layout: nosuch\n"
+        + "\n.. needextend:: REQ_03\n   :hide: true\n"
+    )
+    app, warnings = _build(make_app, sphinx_test_tempdir, "", {"index.rst": index})
+    assert warnings == []
+    html = Path(app.outdir, "index.html").read_text(encoding="utf-8")
+    assert 'id="REQ_01"' not in html
+    assert 'id="REQ_03"' not in html
+
+
+def test_no_need_is_checked_where_no_need_is_drawn(
+    make_app: Any, sphinx_test_tempdir: Path
+) -> None:
+    """``needs_include_needs = False`` draws no need, so no need's name is checked."""
+    _, warnings = _build(
+        make_app,
+        sphinx_test_tempdir,
+        "needs_include_needs = False\n",
+        {"index.rst": INDEX.format(layout="nosuch")},
+    )
+    assert warnings == []
+
+
+#: an extension removes ``clean`` from the layouts
+NO_CLEAN = """
+def _drop(app):
+    app.config.needs_layouts = {
+        name: layout for name, layout in app.config.needs_layouts.items()
+        if name != 'clean'
+    }
+
+def setup(app):
+    app.connect('builder-inited', _drop)
+"""
+
+
+def test_the_builtin_clean_is_named_as_such_when_no_layout_clean_is_left(
+    make_app: Any, sphinx_test_tempdir: Path
+) -> None:
+    """Without a layout ``clean``, the warnings say sphinx-needs' own is drawn."""
+    app, warnings = _build(
+        make_app,
+        sphinx_test_tempdir,
+        NO_CLEAN,
+        {"index.rst": INDEX.format(layout="nosuch")},
+    )
+    assert warnings == [
+        "WARNING: needs_default_layout names the layout 'clean', which is not "
+        "defined; the built-in layout 'clean' is used instead. [needs.config]",
+        "<srcdir>/index.rst:4: WARNING: Need 'REQ_01' names the layout 'nosuch', "
+        "which is not defined; it is drawn with the built-in layout 'clean'. "
+        "[needs.layout_unknown]",
+    ]
+    assert "needs_layout_clean " in _table_classes(app, "REQ_01")
+
+
+def test_an_external_need_naming_an_unknown_layout_is_not_reported(
+    make_app: Any, sphinx_test_tempdir: Path
+) -> None:
+    """An external need is drawn by its own project, not here."""
+    external = json.loads(json.dumps(IMPORTED))
+    external["versions"]["1.0"]["needs"]["IMP_01"]["layout"] = "nosuch"
+    source = {"base_url": "http://example.org", "json_path": "ext.json"}
+    _, warnings = _build(
+        make_app,
+        sphinx_test_tempdir,
+        f"needs_external_needs = [{source!r}]\n",
+        {
+            "index.rst": INDEX.format(layout="clean"),
+            "ext.json": json.dumps(external),
+        },
+    )
+    assert warnings == []

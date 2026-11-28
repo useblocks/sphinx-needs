@@ -89,7 +89,7 @@ def default_layout_name(
 ) -> str:
     """The layout a need is drawn with when it names none, or names one that is not
     defined: :ref:`needs_default_layout`, or ``clean`` when that one does not resolve
-    (which ``check_default_layout`` reports once per build).
+    (which :func:`check_layout_names` reports once per build).
 
     :param needs_config: The Sphinx-Needs configuration.
     :param layouts: The layouts of the build, by name.
@@ -98,29 +98,75 @@ def default_layout_name(
     return name if name and name in layouts else "clean"
 
 
-def check_default_layout(app: Sphinx, _env: object, _docnames: object) -> None:
-    """Report a :ref:`needs_default_layout` that does not resolve, once per build:
-    ``clean`` is used in its place (:func:`default_layout_name`).
+def check_layout_names(app: Sphinx, needs: Mapping[str, NeedItem]) -> None:
+    """Report each layout name that does not resolve, once per build: an unresolvable
+    :ref:`needs_default_layout` (``clean`` is used in its place), and the ``layout``
+    of each need that is drawn where it is written (the default is drawn in its place).
 
-    Connected to ``env-before-read-docs``, where every layout is known: those an
-    extension adds or writes when the builder starts as much as those of the
-    configuration.
+    Called by the post-processing every build runs, also one that reads nothing, once
+    every value is resolved and every layout is known: those an extension adds before
+    the documents are read as much as those of the configuration. A need drawn more
+    than once is reported once; the drawing then falls back silently. Not checked: an
+    external need, a need whose ``hide`` is true, and a need of no document, none of
+    which is drawn where it is written.
     """
     needs_config = NeedsSphinxConfig(app.config)
-    name = needs_config.default_layout
-    if name and name in needs_config.layouts:
-        return
+    layouts = needs_config.layouts
+    default = needs_config.default_layout
+    if not (default and default in layouts):
+        log_warning(
+            LOGGER,
+            (
+                f"needs_default_layout names the layout {default!r}, which is not "
+                f"defined{_why_undefined(needs_config, default)}"
+                if default
+                else "needs_default_layout is empty"
+            )
+            + f"; {_drawn_with('clean', layouts)} is used instead.",
+            "config",
+            None,
+        )
+    if not needs_config.include_needs:
+        return  # no need is drawn
+    for need in needs.values():
+        name = need["layout"]
+        if (
+            not name
+            or name in layouts
+            or need["is_external"]
+            or need["hide"]
+            or (docname := need["docname"]) is None
+        ):
+            continue
+        warn_unknown_layout(
+            need, name, needs_config, layouts, (docname, need["lineno"])
+        )
+
+
+def warn_unknown_layout(
+    need: NeedItem,
+    name: str,
+    needs_config: NeedsSphinxConfig,
+    layouts: Mapping[str, object],
+    location: tuple[str, int | None] | nodes.Node,
+) -> None:
+    """Report that ``need`` names the layout ``name``, which does not resolve, and the
+    layout it is drawn with instead (:func:`default_layout_name`)."""
     log_warning(
         LOGGER,
-        (
-            f"needs_default_layout names the layout {name!r}, which is not "
-            f"defined{_why_undefined(needs_config, name)}"
-            if name
-            else "needs_default_layout is empty"
-        )
-        + "; the layout 'clean' is used instead.",
-        "config",
-        None,
+        f"Need {need['id']!r} names the layout {name!r}, which is not "
+        f"defined{_why_undefined(needs_config, name)}; it is drawn with "
+        f"{_drawn_with(default_layout_name(needs_config, layouts), layouts)}.",
+        "layout_unknown",
+        location=location,
+    )
+
+
+def _drawn_with(name: str, layouts: Mapping[str, object]) -> str:
+    """The layout a warning says is drawn: ``clean`` is sphinx-needs' own when an
+    extension removed it from the layouts."""
+    return (
+        f"the layout {name!r}" if name in layouts else f"the built-in layout {name!r}"
     )
 
 
@@ -169,21 +215,22 @@ class LayoutHandler:
 
         available_layouts = self.needs_config.layouts
         asked = layout or self.need["layout"]
-        self.layout_name = asked or default_layout_name(
-            self.needs_config, available_layouts
-        )
-        if asked and asked not in available_layouts:
-            # a name that does not resolve costs this need its layout, never the build
-            # (#2324); an error inside a layout's own lines still raises below
+        if asked and asked in available_layouts:
+            self.layout_name = asked
+        else:
+            # a name that does not resolve costs this need its layout, never the build;
+            # an error inside a layout's own lines still raises below
             self.layout_name = default_layout_name(self.needs_config, available_layouts)
-            log_warning(
-                LOGGER,
-                f"Need {need['id']!r} names the layout {asked!r}, which is not "
-                f"defined{_why_undefined(self.needs_config, asked)}; it is drawn "
-                f"with the layout {self.layout_name!r}.",
-                "layout_unknown",
-                location=(need["docname"], need["lineno"]) if need["docname"] else node,
-            )
+            if layout:
+                # a view's ``:layout:`` is reported where the page is written; the
+                # need's own is reported once per build (check_layout_names)
+                warn_unknown_layout(
+                    need,
+                    layout,
+                    self.needs_config,
+                    available_layouts,
+                    (need["docname"], need["lineno"]) if need["docname"] else node,
+                )
         # ``clean`` is always among the layouts, but for an extension that rewrote
         # ``needs_layouts`` without it
         self.layout = available_layouts.get(self.layout_name, LAYOUTS["clean"])
