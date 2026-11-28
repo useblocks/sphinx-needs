@@ -171,3 +171,403 @@ def test_a_side_region_without_a_position_is_drawn_right(
     cells = re.findall(r'<td class="([^"]*)"', first_row)
     side = next(i for i, c in enumerate(cells) if "side" in c.split())
     assert side == (0 if grid.endswith("left") else len(cells) - 1)
+
+
+# -- R6: what does not change ---------------------------------------------------------
+
+#: sha256 of ``json.dumps(LAYOUTS, sort_keys=True)``: sphinx-needs' own layouts, as
+#: they were before cards could be drawn open or without a header
+BUILTIN_LAYOUTS_SHA256 = (
+    "f8340d7efee9aae20406052f93714dcfe012f9471b31bf2ea4442f35f4b1b3c4"
+)
+
+
+def test_the_builtin_layouts_do_not_change() -> None:
+    import hashlib
+    import json
+
+    from sphinx_needs.defaults import LAYOUTS
+
+    digest = hashlib.sha256(json.dumps(LAYOUTS, sort_keys=True).encode()).hexdigest()
+    assert digest == BUILTIN_LAYOUTS_SHA256
+
+
+#: per built-in layout: the grid, the toggle and its first state, and every class
+#: token anywhere in the need's table
+BUILTIN_DRAWN: dict[str, tuple[str, str | None, set[str]]] = {
+    "clean": (
+        "simple",
+        "open",
+        {
+            "align-default",
+            "collapse_is_hidden",
+            "collapsed",
+            "content",
+            "docutils",
+            "feather",
+            "feather-arrow-down-circle",
+            "feather-arrow-right-circle",
+            "head",
+            "internal",
+            "line",
+            "line-block",
+            "meta",
+            "need",
+            "needs",
+            "needs-id",
+            "needs_collapse",
+            "needs_data",
+            "needs_grid_simple",
+            "needs_head",
+            "needs_label",
+            "needs_layout",
+            "needs_layout_clean",
+            "needs_meta",
+            "needs_style_none",
+            "needs_title",
+            "needs_type_name",
+            "needs_type_req",
+            "reference",
+            "row-even",
+            "row-odd",
+            "visible",
+        },
+    ),
+    "complete": (
+        "complex",
+        None,
+        {
+            "align-default",
+            "content",
+            "docutils",
+            "footer",
+            "footer_left",
+            "footer_right",
+            "head",
+            "head_center",
+            "head_left",
+            "head_right",
+            "internal",
+            "line",
+            "line-block",
+            "meta",
+            "need",
+            "needs-id",
+            "needs_data",
+            "needs_footer_left",
+            "needs_footer_right",
+            "needs_grid_complex",
+            "needs_head",
+            "needs_head_left",
+            "needs_head_right",
+            "needs_layout",
+            "needs_layout_complete",
+            "needs_meta_left",
+            "needs_meta_right",
+            "needs_style_none",
+            "needs_title",
+            "needs_type_name",
+            "needs_type_req",
+            "reference",
+            "row-even",
+            "row-odd",
+        },
+    ),
+    "debug": (
+        "simple",
+        "closed",
+        {
+            "align-default",
+            "collapse_is_hidden",
+            "collapsed",
+            "container",
+            "content",
+            "debug_off_layout_btn",
+            "debug_on_layout_btn",
+            "docutils",
+            "head",
+            "internal",
+            "line",
+            "line-block",
+            "meta",
+            "need",
+            "needs",
+            "needs-id",
+            "needs_arch",
+            "needs_collapse",
+            "needs_completion",
+            "needs_constraints",
+            "needs_constraints_error",
+            "needs_constraints_passed",
+            "needs_constraints_results",
+            "needs_content",
+            "needs_data",
+            "needs_data_container",
+            "needs_docname",
+            "needs_doctype",
+            "needs_duration",
+            "needs_external_css",
+            "needs_external_url",
+            "needs_grid_simple",
+            "needs_has_dead_links",
+            "needs_has_forbidden_dead_links",
+            "needs_head",
+            "needs_hide",
+            "needs_id",
+            "needs_id_complete",
+            "needs_id_parent",
+            "needs_is_external",
+            "needs_is_import",
+            "needs_is_modified",
+            "needs_is_need",
+            "needs_is_part",
+            "needs_jinja_content",
+            "needs_label",
+            "needs_layout",
+            "needs_layout_debug",
+            "needs_lineno",
+            "needs_lineno_content",
+            "needs_links",
+            "needs_links_back",
+            "needs_meta",
+            "needs_modifications",
+            "needs_parent_need",
+            "needs_parent_needs",
+            "needs_parent_needs_back",
+            "needs_parts",
+            "needs_post_content",
+            "needs_post_template",
+            "needs_pre_content",
+            "needs_pre_template",
+            "needs_section_name",
+            "needs_sections",
+            "needs_signature",
+            "needs_status",
+            "needs_style",
+            "needs_style_none",
+            "needs_tags",
+            "needs_template",
+            "needs_title",
+            "needs_type",
+            "needs_type_color",
+            "needs_type_name",
+            "needs_type_prefix",
+            "needs_type_req",
+            "needs_type_style",
+            "reference",
+            "row-even",
+            "row-odd",
+            "visible",
+        },
+    ),
+    "focus": (
+        "content",
+        None,
+        {
+            "align-default",
+            "content",
+            "docutils",
+            "need",
+            "needs_grid_content",
+            "needs_layout_focus",
+            "needs_style_none",
+            "needs_type_req",
+            "row-odd",
+        },
+    ),
+    "focus_f": (
+        "content_footer",
+        None,
+        {
+            "align-default",
+            "content",
+            "docutils",
+            "footer",
+            "internal",
+            "line",
+            "line-block",
+            "need",
+            "needs-id",
+            "needs_footer",
+            "needs_grid_content_footer",
+            "needs_layout_focus_f",
+            "needs_style_none",
+            "needs_type_req",
+            "reference",
+            "row-even",
+            "row-odd",
+        },
+    ),
+    "clean_l": (
+        "simple_side_left",
+        "open",
+        {
+            "align-default",
+            "collapse_is_hidden",
+            "collapsed",
+            "content",
+            "docutils",
+            "feather",
+            "feather-arrow-down-circle",
+            "feather-arrow-right-circle",
+            "head",
+            "internal",
+            "line",
+            "line-block",
+            "meta",
+            "need",
+            "needs",
+            "needs-id",
+            "needs_collapse",
+            "needs_data",
+            "needs_grid_simple_side_left",
+            "needs_head",
+            "needs_label",
+            "needs_layout",
+            "needs_layout_clean_l",
+            "needs_meta",
+            "needs_side",
+            "needs_style_none",
+            "needs_title",
+            "needs_type_name",
+            "needs_type_req",
+            "reference",
+            "row-even",
+            "row-odd",
+            "side",
+            "visible",
+        },
+    ),
+    "focus_r": (
+        "content_side_right",
+        None,
+        {
+            "align-default",
+            "content",
+            "docutils",
+            "internal",
+            "line",
+            "line-block",
+            "need",
+            "needs-id",
+            "needs_grid_content_side_right",
+            "needs_layout_focus_r",
+            "needs_side",
+            "needs_style_none",
+            "needs_type_req",
+            "reference",
+            "right",
+            "row-odd",
+            "side",
+        },
+    ),
+}
+
+
+def test_the_builtin_layouts_draw_as_they_did(
+    make_app: Any, sphinx_test_tempdir: Path
+) -> None:
+    """``complete`` draws no toggle, ``debug`` a closed one, ``focus`` the content
+    alone; every class on each card is the one it was."""
+    names = ["clean", "complete", "debug", "focus", "focus_f", "clean_l", "focus_r"]
+    _, warnings, html = _build(
+        make_app,
+        sphinx_test_tempdir,
+        "",
+        "Built-ins\n=========\n\n"
+        + "".join(need(f"REQ_{i:03}", name) for i, name in enumerate(names)),
+    )
+    assert warnings == []
+    drawn = {}
+    for i, name in enumerate(names):
+        table = need_table(html, f"REQ_{i:03}")
+        grid = next(
+            c[len("needs_grid_") :]
+            for c in table_classes(table).split()
+            if c.startswith("needs_grid_")
+        )
+        tokens = {
+            token
+            for attribute in re.findall(r'class="([^"]*)"', table)
+            for token in attribute.split()
+        }
+        drawn[name] = (grid, toggle_state(table), tokens)
+    assert drawn == BUILTIN_DRAWN
+
+
+def test_the_layout_language_does_not_change(
+    make_app: Any, sphinx_test_tempdir: Path
+) -> None:
+    """The layout functions and their parameters are the ones they were; the grids are
+    the thirteen they were and ``simple_headless``, which draws a card without a header
+    and with a meta region."""
+    import inspect
+
+    from docutils import nodes
+
+    from sphinx_needs.data import SphinxNeedsData
+    from sphinx_needs.layout import LayoutHandler
+
+    app, warnings, _ = _build(
+        make_app, sphinx_test_tempdir, "", "Lang\n====\n\n" + need("REQ_001", "clean")
+    )
+    assert warnings == []
+    handler = LayoutHandler(
+        app,
+        SphinxNeedsData(app.env).get_needs_view()["REQ_001"],
+        nodes.container(),
+    )
+    assert set(handler.grids) == {
+        "simple",
+        "simple_footer",
+        "simple_side_left",
+        "simple_side_right",
+        "simple_side_left_partial",
+        "simple_side_right_partial",
+        "complex",
+        "content",
+        "content_footer",
+        "content_side_left",
+        "content_side_right",
+        "content_footer_side_left",
+        "content_footer_side_right",
+        "simple_headless",
+    }
+    assert {
+        name: list(inspect.signature(function).parameters)
+        for name, function in handler.functions.items()
+    } == {
+        "meta": ["name", "prefix", "show_empty"],
+        "meta_all": [
+            "prefix",
+            "postfix",
+            "exclude",
+            "no_links",
+            "defaults",
+            "show_empty",
+        ],
+        "meta_links": ["name", "incoming"],
+        "meta_links_all": ["prefix", "postfix", "exclude"],
+        "meta_id": [],
+        "image": [
+            "url",
+            "height",
+            "width",
+            "align",
+            "no_link",
+            "prefix",
+            "is_external",
+            "img_class",
+        ],
+        "link": [
+            "url",
+            "text",
+            "image_url",
+            "image_height",
+            "image_width",
+            "prefix",
+            "is_dynamic",
+        ],
+        "collapse_button": ["target", "collapsed", "visible", "initial"],
+        "permalink": ["image_url", "image_height", "image_width", "text", "prefix"],
+    }
