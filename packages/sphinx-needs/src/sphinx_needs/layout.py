@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 import re
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from contextlib import suppress
 from functools import lru_cache
 from optparse import Values
@@ -28,6 +28,7 @@ from sphinx.util.logging import getLogger
 from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import NeedsCoreFields, SphinxNeedsData
 from sphinx_needs.debug import measure_time
+from sphinx_needs.defaults import LAYOUTS
 from sphinx_needs.errors import NoUri
 from sphinx_needs.logging import log_warning
 from sphinx_needs.need_item import NeedItem
@@ -83,6 +84,29 @@ def build_need_repr(
     return node_container
 
 
+def default_layout_name(
+    needs_config: NeedsSphinxConfig, layouts: Mapping[str, object]
+) -> str:
+    """The layout a need is drawn with when it names none, or names one that is not
+    defined: :ref:`needs_default_layout`, or ``clean`` when that one does not resolve
+    (which ``check_default_layout`` reports once per build).
+
+    :param needs_config: The Sphinx-Needs configuration.
+    :param layouts: The layouts of the build, by name.
+    """
+    name = needs_config.default_layout
+    return name if name and name in layouts else "clean"
+
+
+def _why_undefined(needs_config: NeedsSphinxConfig, name: str) -> str:
+    """Why a layout name does not resolve, where the configuration can say: a card of
+    ``needs_card_layouts`` of the name was skipped when it was compiled."""
+    cards = needs_config.card_layouts
+    if isinstance(cards, dict) and name in cards:
+        return " (its needs_card_layouts specification was skipped)"
+    return ""
+
+
 @lru_cache(1)
 def _generate_inline_parser() -> tuple[Values, Inliner]:
     doc_settings = OptionParser(components=(Parser,)).get_default_values()
@@ -117,17 +141,26 @@ class LayoutHandler:
         self.needs_config = NeedsSphinxConfig(app.config)
         self.needs_schema = SphinxNeedsData(app.env).get_schema()
 
-        self.layout_name = (
-            layout or self.need["layout"] or self.needs_config.default_layout
-        )
         available_layouts = self.needs_config.layouts
-        if self.layout_name not in available_layouts:
-            raise SphinxNeedLayoutException(
-                'Given layout "{}" is unknown for need {}. Registered layouts are: {}'.format(
-                    self.layout_name, need["id"], " ,".join(available_layouts)
-                )
+        asked = layout or self.need["layout"]
+        self.layout_name = asked or default_layout_name(
+            self.needs_config, available_layouts
+        )
+        if asked and asked not in available_layouts:
+            # a name that does not resolve costs this need its layout, never the build
+            # (#2324); an error inside a layout's own lines still raises below
+            self.layout_name = default_layout_name(self.needs_config, available_layouts)
+            log_warning(
+                LOGGER,
+                f"Need {need['id']!r} names the layout {asked!r}, which is not "
+                f"defined{_why_undefined(self.needs_config, asked)}; it is drawn "
+                f"with the layout {self.layout_name!r}.",
+                "layout_unknown",
+                location=(need["docname"], need["lineno"]) if need["docname"] else node,
             )
-        self.layout = available_layouts[self.layout_name]
+        # ``clean`` is always among the layouts, but for an extension that rewrote
+        # ``needs_layouts`` without it
+        self.layout = available_layouts.get(self.layout_name, LAYOUTS["clean"])
 
         self.node = node
 

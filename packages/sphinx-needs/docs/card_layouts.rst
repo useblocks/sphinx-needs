@@ -457,7 +457,9 @@ Invalid specifications
 A specification that cannot be compiled is reported as a ``needs.card_layout`` warning and
 skipped. The build continues, and every other card still compiles. A card is also skipped,
 rather than used, when its name is already taken by a built-in layout or by a
-:ref:`needs_layouts` entry.
+:ref:`needs_layouts` entry. A need naming a skipped card is reported where it is
+written, as a ``needs.layout_unknown`` warning that says the card was skipped, and is drawn
+with :ref:`needs_default_layout`.
 
 To silence these warnings, add them to Sphinx's ``suppress_warnings``:
 

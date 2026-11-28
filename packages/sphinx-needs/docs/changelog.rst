@@ -163,6 +163,16 @@ Improvements
 Bug fixes
 .........
 
+- 🐛 **A need naming a layout that is not defined no longer ends the build** (:issue:`2324`): written on the need
+  (:ref:`need_layout`), carried by a record :ref:`needimport` reads, given by a :ref:`needextract`'s ``:layout:``, or
+  naming a card of :ref:`needs_card_layouts` that was skipped when it was compiled (an ``extends`` naming no
+  specification, regions no grid can draw), the name is reported as one warning of a new type,
+  ``needs.layout_unknown``, at the need, naming the need, the layout it names and the layout it is drawn with:
+  :ref:`needs_default_layout`, or ``clean`` when that one is not defined either. It ended the build with
+  ``SphinxNeedLayoutException``, so a project in which this warning appears did not build before; a ``-W`` build of
+  it now fails on the warning, as on any other. An error inside a layout's own lines (an unknown layout function or
+  grid, an argument a function refuses) still ends the build. (:pr:`0000`)
+
 - 🐛 In the places below that take a need id, a :ref:`need part <need_part>`'s address ``ID.part`` reads as its need,
   as a link to a part already did.
 
@@ -1740,7 +1750,9 @@ Breaking changes
     :ref:`needimport`, a ``github`` layout); without it each is refused
     (``needs.import_need`` / ``needs.load_external_need``), and a :ref:`needimport`'ed need
     of a declared type with the layout ``github`` stops the build, as any unknown layout
-    does (:ref:`needs_external_needs` drops the layout).
+    does (:ref:`needs_external_needs` drops the layout). Since 9.4.0 an unknown layout is
+    a ``needs.layout_unknown`` warning instead, and the need is drawn with the default
+    layout (:issue:`2324`).
   - A built-in named in :ref:`needs_services` only by an extension's ``config-inited``
     handler above priority 12 (or at 12, connected after sphinx-needs) is no longer
     registered: the built-in services are decided by sphinx-needs' own handler at priority
