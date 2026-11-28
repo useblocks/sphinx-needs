@@ -658,7 +658,8 @@ def _build(
     return result
 
 
-@pytest.mark.parametrize("buildername", ["latex", "text"])
+#: man and texinfo get the text project (man, as text, ends on a need nested in a card)
+@pytest.mark.parametrize("buildername", ["latex", "text", "man", "texinfo"])
 def test_collapsed_other_builders_draw_a_hidden_need_as_a_visible_one(
     buildername: str, make_app: Any, sphinx_test_tempdir: Path
 ):
