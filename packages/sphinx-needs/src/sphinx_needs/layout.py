@@ -98,6 +98,32 @@ def default_layout_name(
     return name if name and name in layouts else "clean"
 
 
+def check_default_layout(app: Sphinx, _env: object, _docnames: object) -> None:
+    """Report a :ref:`needs_default_layout` that does not resolve, once per build:
+    ``clean`` is used in its place (:func:`default_layout_name`).
+
+    Connected to ``env-before-read-docs``, where every layout is known: those an
+    extension adds or writes when the builder starts as much as those of the
+    configuration.
+    """
+    needs_config = NeedsSphinxConfig(app.config)
+    name = needs_config.default_layout
+    if name and name in needs_config.layouts:
+        return
+    log_warning(
+        LOGGER,
+        (
+            f"needs_default_layout names the layout {name!r}, which is not "
+            f"defined{_why_undefined(needs_config, name)}"
+            if name
+            else "needs_default_layout is empty"
+        )
+        + "; the layout 'clean' is used instead.",
+        "config",
+        None,
+    )
+
+
 def _why_undefined(needs_config: NeedsSphinxConfig, name: str) -> str:
     """Why a layout name does not resolve, where the configuration can say: a card of
     ``needs_card_layouts`` of the name was skipped when it was compiled."""

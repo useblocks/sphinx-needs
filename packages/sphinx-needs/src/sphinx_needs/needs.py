@@ -183,6 +183,7 @@ from sphinx_needs.environment import (
 from sphinx_needs.exceptions import NeedsConfigException
 from sphinx_needs.external_needs import load_external_needs
 from sphinx_needs.functions import NEEDS_COMMON_FUNCTIONS
+from sphinx_needs.layout import check_default_layout
 from sphinx_needs.logging import WarningSubTypes, get_logger, log_warning
 from sphinx_needs.needs_schema import (
     BACK_LINKS_KEYWORDS,
@@ -467,6 +468,8 @@ def setup(app: Sphinx) -> dict[str, Any]:
     app.connect("config-inited", check_configuration, priority=600)  # runs late
 
     app.connect("env-before-read-docs", prepare_env)
+    # after builder-inited, where an extension may still add a layout: every one is known
+    app.connect("env-before-read-docs", check_default_layout)
     # after prepare_env, which registers the services, so that the list compared is the
     # complete one, the need types added from code included, on every build
     app.connect("env-before-read-docs", reread_on_need_types_change)

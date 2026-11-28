@@ -173,6 +173,11 @@ Bug fixes
   it now fails on the warning, as on any other. An error inside a layout's own lines (an unknown layout function or
   grid, an argument a function refuses) still ends the build. (:pr:`0000`)
 
+- 🐛 **An unresolvable** :ref:`needs_default_layout` -- empty, or naming no layout (a skipped card of
+  :ref:`needs_card_layouts` among them) -- is one ``needs.config`` warning per build, and ``clean`` is used in its
+  place; it ended the build at the first need drawn with it. A project whose every need names a layout of its own
+  built with such a value without a word, and now gets the warning. (:pr:`0000`)
+
 - 🐛 In the places below that take a need id, a :ref:`need part <need_part>`'s address ``ID.part`` reads as its need,
   as a link to a part already did.
 

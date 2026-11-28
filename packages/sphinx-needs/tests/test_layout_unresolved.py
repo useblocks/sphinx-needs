@@ -224,3 +224,96 @@ def test_an_error_inside_a_layout_still_ends_the_build(
             f"needs_layouts = {{'broken': {layout!r}}}\n",
             {"index.rst": INDEX.format(layout="broken")},
         )
+
+
+# -- R2: needs_default_layout -------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("conf", "warning"),
+    [
+        pytest.param(
+            "needs_default_layout = ''\n",
+            "WARNING: needs_default_layout is empty; the layout 'clean' is used "
+            "instead. [needs.config]",
+            id="empty",
+        ),
+        pytest.param(
+            "needs_default_layout = 'nosuch'\n",
+            "WARNING: needs_default_layout names the layout 'nosuch', which is not "
+            "defined; the layout 'clean' is used instead. [needs.config]",
+            id="unknown",
+        ),
+        pytest.param(
+            "needs_default_layout = 'skipped'\n"
+            "needs_card_layouts = {'skipped': {'extends': 'nosuch_base'}}\n",
+            "WARNING: needs_default_layout names the layout 'skipped', which is not "
+            "defined (its needs_card_layouts specification was skipped); the layout "
+            "'clean' is used instead. [needs.config]",
+            id="skipped-card",
+        ),
+    ],
+)
+def test_an_unresolvable_default_layout_is_one_configuration_warning(
+    make_app: Any, sphinx_test_tempdir: Path, conf: str, warning: str
+) -> None:
+    """One warning for the project, none per need, and every need is drawn ``clean``."""
+    app, warnings = _build(
+        make_app,
+        sphinx_test_tempdir,
+        conf,
+        {"index.rst": INDEX.format(layout="complete")},
+    )
+    assert [w for w in warnings if "[needs.card_layout]" not in w] == [warning]
+    assert "needs_layout_complete " in _table_classes(app, "REQ_01")
+    assert "needs_layout_clean " in _table_classes(app, "REQ_02")
+
+
+def test_a_need_naming_an_unknown_layout_under_an_unresolvable_default(
+    make_app: Any, sphinx_test_tempdir: Path
+) -> None:
+    """Neither name resolves: the project is told once, the need once, and ``clean``
+    draws it."""
+    app, warnings = _build(
+        make_app,
+        sphinx_test_tempdir,
+        "needs_default_layout = 'nosuch_default'\n",
+        {"index.rst": INDEX.format(layout="nosuch")},
+    )
+    assert warnings == [
+        "WARNING: needs_default_layout names the layout 'nosuch_default', which is "
+        "not defined; the layout 'clean' is used instead. [needs.config]",
+        _unknown("nosuch", "clean"),
+    ]
+    assert "needs_layout_clean " in _table_classes(app, "REQ_01")
+
+
+#: an old-style extension writes a layout into needs_layouts after every
+#: ``config-inited`` handler, and the project names it as its default
+LATE_LAYOUT = """
+needs_default_layout = 'late'
+
+def _late(app):
+    app.config.needs_layouts = {
+        **app.config.needs_layouts,
+        'late': {'grid': 'simple', 'layout': {'head': ['LATE <<meta_id()>>']}},
+    }
+
+def setup(app):
+    app.connect('builder-inited', _late)
+"""
+
+
+def test_a_default_layout_added_after_the_configuration_is_read_resolves(
+    make_app: Any, sphinx_test_tempdir: Path
+) -> None:
+    """The default is checked once every layout is known, before any document is
+    read: a layout an extension adds when the builder starts is not reported."""
+    app, warnings = _build(
+        make_app,
+        sphinx_test_tempdir,
+        LATE_LAYOUT,
+        {"index.rst": INDEX.format(layout="clean")},
+    )
+    assert warnings == []
+    assert "needs_layout_late " in _table_classes(app, "REQ_02")
