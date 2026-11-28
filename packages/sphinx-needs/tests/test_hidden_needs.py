@@ -304,7 +304,10 @@ def test_unset_keeps_every_release_s_reading(test_app: SphinxTestApp, snapshot_j
     test_app.build()
     assert {
         "needs": _needs(test_app),
-        "warnings": build_warnings(test_app),
+        # Sphinx 7 names no type on its own warnings
+        "warnings": [
+            w if w.endswith("]") else f"{w} [ref.ref]" for w in build_warnings(test_app)
+        ],
     } == snapshot_json
 
 
