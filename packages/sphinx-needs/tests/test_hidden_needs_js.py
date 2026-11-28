@@ -9,7 +9,7 @@ label, a need two disclosures deep) is revealed by the browser, which opens ever
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 from sphinx.testing.util import SphinxTestApp
@@ -87,12 +87,20 @@ WHERE = """(id) => {
 }"""
 
 
-#: a hidden need's disclosure: whether it is open, and how wide the browser draws the
-#: three texts of its summary (type, title, id)
+#: a hidden need's disclosure: whether it is open, how wide the browser draws the
+#: three texts of its summary (type, title, id), and how wide the separators between
+#: them (the summary's own text)
 SUMMARY = """(id) => {
   const details = document.getElementById(id).querySelector(':scope > details');
   const summary = details.querySelector(':scope > summary');
-  return {open: details.open,
+  let separators = 0;
+  for (const node of summary.childNodes) {
+    if (node.nodeType !== Node.TEXT_NODE) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    separators += range.getBoundingClientRect().width;
+  }
+  return {open: details.open, separators,
           widths: [...summary.children].map(e => e.getBoundingClientRect().width)};
 }"""
 
@@ -117,23 +125,24 @@ def test_an_opened_collapsed_need_reads_its_header_once(
 ):
     """Closed, the summary reads as the card's header: its three texts are drawn.
     Opened, the card's own head row is the header and the summary keeps its marker
-    alone: the three texts are clipped to a pixel (kept for the control's name).
+    alone: the three texts are clipped to a pixel (kept for the control's name) and
+    the separators between them take no room.
     Opening one hidden need changes the summary of no other, one inside it included.
     """
     test_app.build()
     page.goto(Path(test_app.outdir, "index.html").as_uri())
 
-    def summary(need_id: str, *, is_open: bool) -> list[float]:
+    def summary(need_id: str, *, is_open: bool) -> dict[str, Any]:
         found = page.evaluate(SUMMARY, need_id)
         assert found["open"] is is_open, (need_id, found)
         assert len(found["widths"]) == 3, (need_id, found)
-        return found["widths"]
+        return found
 
-    def drawn(widths: list[float]) -> bool:
-        return all(width > 1 for width in widths)
+    def drawn(found: dict[str, Any]) -> bool:
+        return all(width > 1 for width in found["widths"]) and found["separators"] > 1
 
-    def clipped(widths: list[float]) -> bool:
-        return all(width <= 1 for width in widths)
+    def clipped(found: dict[str, Any]) -> bool:
+        return all(width <= 1 for width in found["widths"]) and found["separators"] == 0
 
     # closed: the header is the summary's
     assert drawn(summary("HID_A", is_open=False))
