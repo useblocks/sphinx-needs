@@ -231,7 +231,7 @@ class SideSpec:
     """The validated ``side`` region of a card specification."""
 
     elements: tuple[ElementSpec, ...] = ()
-    position: SidePosition = "left"
+    position: SidePosition = "right"
     span: SideSpan = "full"
 
 
@@ -409,7 +409,7 @@ def _parse_side(
     parsed_elements = _parse_elements(elements, "side", warn)
     if parsed_elements is None:
         return None
-    position = value.get("position", "left")
+    position = value.get("position", "right")
     if position not in _SIDE_POSITIONS:
         warn(
             f"'side.position' must be one of "

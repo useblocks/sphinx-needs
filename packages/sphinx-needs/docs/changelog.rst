@@ -187,6 +187,12 @@ Bug fixes
   as not expressible, and a need naming it ended the build. With a footer or a side region it is still skipped,
   and a need naming it is now a ``needs.layout_unknown`` warning. No other grid changes. (:pr:`0000`)
 
+- 🐛 **Changed default**: a card of :ref:`needs_card_layouts` whose ``side`` region names no ``position`` draws it on
+  the right; it drew it on the left. A project with such a card sees its side column move: write
+  ``position = "left"`` to keep it where it was. A card extending one that names a position (``clean_l``, say) keeps
+  that position, and the built-in layouts (``clean_l``, ``clean_r``, ``focus_l``, ``focus_r``, ...) do not move.
+  (:pr:`0000`)
+
 - 🐛 In the places below that take a need id, a :ref:`need part <need_part>`'s address ``ID.part`` reads as its need,
   as a link to a part already did.
 

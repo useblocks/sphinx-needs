@@ -133,3 +133,41 @@ def test_a_headerless_card_with_a_meta_region_is_drawn(
     assert '<span class="needs_data">open</span>' in table
     assert "Body of REQ_001." in table
     assert toggle_state(table) is None
+
+
+# -- R5: which side a side region sits on ---------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("layout", "grid"),
+    [
+        pytest.param("side_nopos", "simple_side_right", id="card-no-position"),
+        pytest.param("side_left", "simple_side_left", id="card-left"),
+        pytest.param("clean_l", "simple_side_left", id="builtin-clean_l"),
+        pytest.param("clean_r", "simple_side_right", id="builtin-clean_r"),
+        pytest.param("focus_l", "content_side_left", id="builtin-focus_l"),
+        pytest.param("focus_r", "content_side_right", id="builtin-focus_r"),
+    ],
+)
+def test_a_side_region_without_a_position_is_drawn_right(
+    make_app: Any, sphinx_test_tempdir: Path, layout: str, grid: str
+) -> None:
+    """A card naming no ``position`` draws its side region right; ``position = "left"``
+    is the way back; the built-in layouts stay where they are."""
+    cards = {
+        "side_nopos": {"side": {"elements": ["id"]}},
+        "side_left": {"side": {"elements": ["id"], "position": "left"}},
+    }
+    _, warnings, html = _build(
+        make_app,
+        sphinx_test_tempdir,
+        f"needs_card_layouts = {cards!r}\n",
+        "Cards\n=====\n\n" + need("REQ_001", layout),
+    )
+    assert warnings == []
+    table = need_table(html, "REQ_001")
+    assert f"needs_grid_{grid} needs_layout_{layout} " in table_classes(table)
+    first_row = table[table.index("<tr") : table.index("</tr>")]
+    cells = re.findall(r'<td class="([^"]*)"', first_row)
+    side = next(i for i, c in enumerate(cells) if "side" in c.split())
+    assert side == (0 if grid.endswith("left") else len(cells) - 1)

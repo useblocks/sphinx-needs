@@ -489,6 +489,26 @@ def test_at_most_one_collapse_button() -> None:
             "simple_side_right_partial",
             id="side-right-partial",
         ),
+        pytest.param(
+            {"side": {"elements": ["id"]}},
+            "simple_side_right",
+            id="side-without-position-is-right",
+        ),
+        pytest.param(
+            {"side": {"elements": ["id"], "span": "partial"}},
+            "simple_side_right_partial",
+            id="partial-side-without-position-is-right",
+        ),
+        pytest.param(
+            {"header": False, "meta": False, "side": {"elements": ["id"]}},
+            "content_side_right",
+            id="headerless-side-without-position-is-right",
+        ),
+        pytest.param(
+            {"extends": "clean_l", "side": {"elements": ["id"]}},
+            "simple_side_left",
+            id="side-without-position-keeps-the-base-position",
+        ),
         pytest.param({"header": False}, "simple_headless", id="meta-without-header"),
         pytest.param({"header": False, "meta": False}, "content", id="content"),
         pytest.param(

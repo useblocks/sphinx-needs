@@ -130,7 +130,14 @@ the need:
    would otherwise inherit through ``extends``.
 
 ``position``
-   ``"left"`` or ``"right"``, ``"left"`` by default.
+   ``"left"`` or ``"right"``, ``"right"`` by default. A card extending another takes the
+   position of its base when it names none: ``{"extends": "clean_l", "side": {...}}`` stays
+   left.
+
+   .. versionchanged:: 9.4.0
+
+      The default is ``"right"``; it was ``"left"``. Write ``position = "left"`` to keep a
+      side region on the left.
 
 ``span``
    ``"full"`` (default) makes the side column reach down past the need's content;
