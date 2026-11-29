@@ -130,7 +130,14 @@ the need:
    would otherwise inherit through ``extends``.
 
 ``position``
-   ``"left"`` or ``"right"``, ``"left"`` by default.
+   ``"left"`` or ``"right"``, ``"right"`` by default. A card extending another takes the
+   position of its base when it names none: ``{"extends": "clean_l", "side": {...}}`` stays
+   left.
+
+   .. versionchanged:: 9.4.0
+
+      The default is ``"right"``; it was ``"left"``. Write ``position = "left"`` to keep a
+      side region on the left.
 
 ``span``
    ``"full"`` (default) makes the side column reach down past the need's content;
@@ -153,12 +160,20 @@ How the meta region's disclosure behaves. One of:
 ``"honour"``
    the need's own ``:collapse:`` option decides (default),
 ``"closed"``
-   the meta region starts collapsed,
+   the meta region starts collapsed, whatever the need's ``:collapse:`` says,
 ``"open"``
-   the meta region is shown with no toggle at all.
+   the meta region starts expanded, whatever the need's ``:collapse:`` says.
 
-The disclosure button is only emitted for a card that has both a header and a meta region,
-since there would otherwise be no row for it to toggle.
+In HTML, each of the three draws the disclosure button, which a reader can always use to
+open or close the meta region; ``"open"`` draws it with ``fixed=True`` (see
+:func:`collapse_button <sphinx_needs.layout.LayoutHandler.collapse_button>`). Output with
+no button, such as LaTeX, shows the meta region. The button is only emitted for a card
+that has both a header and a meta region, since there would otherwise be no row for it to
+toggle.
+
+.. versionchanged:: 9.4.0
+
+   ``"open"`` draws the button, starting expanded; it drew no button.
 
 .. _card_layouts_elements:
 
@@ -327,6 +342,8 @@ Which :ref:`grid <grids>` a card compiles to follows from the regions it declare
    * - header + meta + side (``partial``)
      - :ref:`grid_simple_side_left_partial` /
        :ref:`grid_simple_side_right_partial`
+   * - meta, no header
+     - :ref:`grid_simple_headless`
    * - content only
      - :ref:`grid_content`
    * - content + footer
@@ -415,8 +432,14 @@ not extend. That leaves a small number of documented differences:
 
 Not every combination of regions has a grid
    A card with a header, a side region **and** a footer, or a card with a meta region but no
-   header, cannot be built from the available grids. Such a specification is reported and
-   skipped.
+   header **and** a footer or a side region, cannot be built from the available grids. Such
+   a specification is reported and skipped. A card with a meta region and no header is drawn
+   on :ref:`grid_simple_headless`, without a disclosure button, which lives in the header.
+
+   .. versionchanged:: 9.4.0
+
+      A card with a meta region and no header, and neither a footer nor a side region, is
+      drawn; it was skipped.
 
 A headerless side region is always full height
    There is no partial side grid for headerless cards, so ``span = "partial"`` is reported
@@ -426,10 +449,6 @@ A headerless side region is always full height
    The link types are not yet known when card layouts are compiled, so a card with
    ``links = True`` and ``links_back = False`` is reported and rendered with back links.
    To drop link lines entirely, set ``links = False``.
-
-``collapse = "open"`` removes the toggle
-   The meta region is always shown, but there is no button to collapse it — the need's own
-   ``:collapse:`` option cannot be overridden by a layout, only left out.
 
 ``"stored"`` and ``"effective"`` render the same fields
    The renderer shows the fields a need actually carries, whichever tier is asked for. The
@@ -457,7 +476,12 @@ Invalid specifications
 A specification that cannot be compiled is reported as a ``needs.card_layout`` warning and
 skipped. The build continues, and every other card still compiles. A card is also skipped,
 rather than used, when its name is already taken by a built-in layout or by a
-:ref:`needs_layouts` entry.
+:ref:`needs_layouts` entry. A need naming a card skipped for its specification is
+reported by a ``needs.layout_unknown`` warning that says the card was skipped, as any need
+naming a layout that is not defined is (see :ref:`need_layout`), and
+:ref:`needs_default_layout` (or ``clean``, when that one is not defined either) is used in
+its place. A card skipped because its name is taken is not such a case: a need naming it
+gets the layout of that name, with no warning.
 
 To silence these warnings, add them to Sphinx's ``suppress_warnings``:
 

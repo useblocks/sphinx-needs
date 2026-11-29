@@ -30,7 +30,7 @@ from sphinx_needs.functions.functions import (
     find_and_replace_node_content,
     resolve_functions,
 )
-from sphinx_needs.layout import build_need_repr
+from sphinx_needs.layout import build_need_repr, check_layout_names
 from sphinx_needs.logging import WarningSubTypes, get_logger, log_warning
 from sphinx_needs.need_constraints import process_constraints
 from sphinx_needs.need_item import NeedItem, NeedItemSource, NeedLink
@@ -394,6 +394,8 @@ def post_process_needs_data(app: Sphinx) -> None:
             need.sort_links()
         process_constraints(needs, needs_config)
         app.emit("needs-before-sealing", needs)
+        # once every value is final: each need's layout name is checked once
+        check_layout_names(app, needs)
         # run a last check to ensure all needs are of the correct type
         # this is done as a back-compatibility check,
         # in case users are using sphinx-needs in an unexpected way that may previously work.
