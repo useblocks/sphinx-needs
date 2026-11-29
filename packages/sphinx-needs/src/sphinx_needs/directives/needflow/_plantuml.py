@@ -116,27 +116,18 @@ def get_need_node_rep_for_plantuml(
     node_link = calculate_link(app, need_info, fromdocname)
 
     look = presentation.look
-    node_colors = []
-    if fill := presentation.fill:
-        # We set # later, as the user may not have given a color and the node must get highlighted
-        node_colors.append(fill.replace("#", ""))
-
+    # the border, lowest first: the classes', the view's border color, its highlight
     if presentation.highlight:
-        node_colors.append("line:FF0000")
-    elif presentation.border_color:
-        # the whole color list is prefixed with a single "#" below
-        node_colors.append(f"line:{presentation.border_color}")
-    elif look.border:
-        node_colors.append(f"line:{look.border.lstrip('#')}")
-    if look.text:
-        node_colors.append(f"text:{look.text.lstrip('#')}")
+        line: str | None = "FF0000"
+    else:
+        line = presentation.border_color or look.border
+    color_suffix = plantuml_colours(presentation.fill, line, look.text)
 
     style = presentation.type_style
     if look.shape is not None:
         style = plantuml_shape_keyword(look.shape, container=_opens_block(need_info))
 
     # node representation for plantuml
-    color_suffix = f" #{';'.join(node_colors)}" if node_colors else ""
     # an empty `[[]]` is a PlantUML syntax error, so a need with no link has none
     need_node_code = '{style} "{node_text}" as {id}{link}{color_suffix}'.format(
         id=get_entity_name(entity_names, need_info["id_complete"]),
@@ -148,11 +139,30 @@ def get_need_node_rep_for_plantuml(
     return need_node_code
 
 
+def plantuml_colours(fill: str | None, line: str | None, text: str | None) -> str:
+    """The colour list of a PlantUML node, `` #<fill>;line:<line>;text:<text>``, each
+    part there when its colour is given, or ``""`` for none.
+
+    Every colour is written as its hex digits alone, the fill first: on the committed jar
+    a fill after ``line:``, or a ``#`` inside ``line:`` or ``text:``, loses the whole
+    diagram. The needflow nodes and ``flow()`` both write their colours here.
+    """
+    colours = []
+    if fill:
+        colours.append(fill.replace("#", ""))
+    if line:
+        colours.append(f"line:{line.lstrip('#')}")
+    if text:
+        colours.append(f"text:{text.lstrip('#')}")
+    return f" #{';'.join(colours)}" if colours else ""
+
+
 #: Each shape name of a stylesheet, the PlantUML keyword drawing it, and whether that
 #: keyword holds a ``{ ... }`` block (measured on the committed jar: ``usecase`` refuses
 #: one, and the whole diagram is lost). ``circle`` is drawn as an ellipse, ``rounded`` as
-#: a ``card``, ``document`` as an ``artifact``: PlantUML has no nearer keyword that holds
-#: a label. ``diamond`` has none at all (the keyword loses the diagram).
+#: a ``card`` (corners no rounder than a rectangle's), ``document`` as a ``file`` (a page
+#: with a folded corner): PlantUML has no nearer keyword that holds a label. ``diamond``
+#: has none at all (the keyword loses the diagram).
 _PLANTUML_SHAPES: dict[str, tuple[str, bool]] = {
     "rectangle": ("rectangle", True),
     "rounded": ("card", True),
@@ -161,7 +171,7 @@ _PLANTUML_SHAPES: dict[str, tuple[str, bool]] = {
     "diamond": ("rectangle", True),
     "hexagon": ("hexagon", True),
     "cylinder": ("database", True),
-    "document": ("artifact", True),
+    "document": ("file", True),
     "folder": ("folder", True),
     "box3d": ("node", True),
 }
@@ -170,8 +180,9 @@ _PLANTUML_SHAPES: dict[str, tuple[str, bool]] = {
 def plantuml_shape_keyword(shape: str, /, *, container: bool) -> str:
     """The PlantUML keyword drawing the stylesheet shape *shape*.
 
-    :param container: Whether the need is drawn with a ``{ ... }`` block; a keyword that
-        cannot hold one is drawn as ``rectangle`` instead, silently.
+    :param container: Whether the need may be drawn with a ``{ ... }`` block (a needflow
+        need with parts or child needs; every ``flow()``, whose template may write one);
+        a keyword that cannot hold one is drawn as ``rectangle`` instead, silently.
     """
     keyword, holds_block = _PLANTUML_SHAPES[shape]
     if shape == "diamond":

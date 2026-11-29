@@ -20,6 +20,7 @@ from sphinx_needs.debug import measure_time
 from sphinx_needs.diagrams_common import calculate_link, set_plantuml_paths
 from sphinx_needs.directives.needflow._plantuml import (
     make_entity_name,
+    plantuml_colours,
     plantuml_shape_keyword,
 )
 from sphinx_needs.filter_common import filter_needs_view
@@ -494,18 +495,14 @@ class JinjaFunctions:
 
         # the need's classes over its type: fill, border, text, shape (no view here)
         look = resolve_node_look(need_info["style"], self.needs_config.styles)
-        colors = []
-        if fill := look.fill or need_info["type_color"]:
-            colors.append(fill.replace("#", ""))
-        if look.border:
-            colors.append(f"line:{look.border.lstrip('#')}")
-        if look.text:
-            colors.append(f"text:{look.text.lstrip('#')}")
-        color_suffix = f" #{';'.join(colors)}" if colors else ""
+        color_suffix = plantuml_colours(
+            look.fill or need_info["type_color"], look.border, look.text
+        )
         style = need_info["type_style"]
         if look.shape is not None:
-            # flow() opens no block; one its template writes after it is the template's
-            style = plantuml_shape_keyword(look.shape, container=False)
+            # the template may write a block after flow(), which cannot know: a class
+            # shape is drawn as for a need that holds one
+            style = plantuml_shape_keyword(look.shape, container=True)
         # an empty `[[]]` is a PlantUML syntax error, so a need with no link has none
         need_uml = '{style} "{node_text}" as {id}{link}{color_suffix}'.format(
             id=make_entity_name(need_id),

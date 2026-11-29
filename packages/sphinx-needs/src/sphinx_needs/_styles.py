@@ -23,6 +23,12 @@ from sphinx_needs.logging import get_logger, log_warning
 
 LOGGER = get_logger(__name__)
 
+#: The blanks trimmed from both ends of a colour, a shape name and a class token, and
+#: nothing else: space, tab, line feed, carriage return, form feed, vertical tab. Python's
+#: own ``str.strip()`` trims more (a no-break space, U+001C to U+001F, ...), which a
+#: second implementation of the contract would not.
+BLANKS = " \t\n\r\f\v"
+
 #: A class name, compared with case.
 _CLASS_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*")
 
@@ -71,7 +77,8 @@ class NodeLook:
     when no class sets it."""
 
     fill: str | None = None
-    """The fill colour, as written with its blanks trimmed (``#rgb`` or ``#rrggbb``)."""
+    """The fill colour, as written with its :data:`BLANKS` trimmed (``#rgb`` or
+    ``#rrggbb``)."""
     text: str | None = None
     """The text colour, as :attr:`fill`."""
     border: str | None = None
@@ -142,11 +149,16 @@ class StyleFinding:
                 )
 
 
+def _trim(text: str) -> str:
+    """*text* without the :data:`BLANKS` at either end."""
+    return text.strip(BLANKS)
+
+
 def _read_value(prop: str, value: object) -> str | None:
     """The usable spelling of *value* for the property *prop*, or ``None``."""
     if not isinstance(value, str):
         return None
-    value = value.strip()
+    value = _trim(value)
     if prop == "shape":
         value = value.lower()
         return value if value in SHAPES else None
@@ -213,20 +225,24 @@ def read_stylesheet(
 
 def validate_styles(styles: object) -> None:
     """Report every problem of a ``needs_styles`` value, each one ``needs.config``
-    warning with no location: it is read once, as the configuration is."""
+    warning with no location.
+
+    Called once per build, at ``config-inited``; two problems of the same text (an entry
+    under the number ``3`` and one under the string ``"3"``) are two warnings.
+    """
     for finding in read_stylesheet(styles)[1]:
-        log_warning(LOGGER, finding.message, "config", None, once=True)
+        log_warning(LOGGER, finding.message, "config", None)
 
 
 def class_list(style: object) -> list[str]:
-    """The classes a ``style`` value names: split on ``,``, each token trimmed, an empty
-    token dropped, a token that is no class name ignored, a repeated class kept where it
-    first stands."""
+    """The classes a ``style`` value names: split on ``,``, each token trimmed of
+    :data:`BLANKS`, an empty token dropped, a token that is no class name ignored, a
+    repeated class kept where it first stands."""
     if not isinstance(style, str):
         return []
     classes: list[str] = []
     for token in style.split(","):
-        token = token.strip()
+        token = _trim(token)
         if _CLASS_NAME.fullmatch(token) and token not in classes:
             classes.append(token)
     return classes
