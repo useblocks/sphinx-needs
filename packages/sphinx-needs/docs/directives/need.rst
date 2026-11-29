@@ -539,7 +539,8 @@ as a dead link is, and on the same builds: every need of the project that is not
 not external is reported once, however often it is drawn, also one no builder writes (inside
 an ``only`` whose expression is false, or on a page a builder leaves out). None is checked
 under :ref:`needs_include_needs` ``= False``, which draws no need. A hidden or an external
-need is reported only if a view draws it (a :ref:`needextract`), while that page is written.
+need is reported only where it is drawn, while that page is written: by a view (a :ref:`needextract`), or,
+for a hidden need under :ref:`needs_hidden_needs` ``= "collapsed"``, where it is written.
 
 .. versionchanged:: 9.4.0
 

@@ -490,6 +490,31 @@ def test_a_hidden_need_naming_an_unknown_layout_is_not_reported(
     assert 'id="REQ_03"' not in html
 
 
+def test_a_hidden_need_drawn_collapsed_is_reported_by_the_drawing(
+    make_app: Any, sphinx_test_tempdir: Path
+) -> None:
+    """Under ``needs_hidden_needs = "collapsed"`` a hidden need is drawn where it is
+    written, so its unknown layout is reported there, once, by the drawing: the
+    post-processing still does not check a hidden need, and no need drawn with a
+    fallback goes unreported."""
+    index = INDEX.format(layout="nosuch").replace(
+        "   :layout: nosuch\n", "   :layout: nosuch\n   :hide:\n"
+    )
+    app, warnings = _build(
+        make_app,
+        sphinx_test_tempdir,
+        "needs_hidden_needs = 'collapsed'\n",
+        {"index.rst": index},
+    )
+    assert warnings == [
+        "<srcdir>/index.rst:4: WARNING: Need 'REQ_01' names the layout 'nosuch', "
+        "which is not defined; the layout 'clean' is used instead. "
+        "[needs.layout_unknown]"
+    ]
+    html = Path(app.outdir, "index.html").read_text(encoding="utf-8")
+    assert 'id="REQ_01"' in html
+
+
 # -- reported by exactly one: the post-processing, or the view that draws it ----------
 
 #: a page drawing REQ_1 again, by a needextract with no ``:layout:``

@@ -198,8 +198,8 @@ Bug fixes
   not defined either. The name a need carries is checked on the need, as a dead link is, and on the same builds (every
   build that reads or writes a page, and from Sphinx 8 one that does neither too): every need of the project that is not
   hidden and not external, once, at the need where it has a location, however often it is drawn, also one no builder
-  writes (none under ``needs_include_needs = False``). A hidden or an external need is reported only if a view draws
-  it, while that page is written; a needextract's ``:layout:`` is reported while its page is written, at the need it
+  writes (none under ``needs_include_needs = False``). A hidden or an external need is reported only where it is
+  drawn (by a view, or a hidden need drawn collapsed under :ref:`needs_hidden_needs`), while that page is written; a needextract's ``:layout:`` is reported while its page is written, at the need it
   draws. A report made while a page is written is made again only by a build that writes that page. Where the need was
   drawn, the name ended the build with ``SphinxNeedLayoutException``: such a project did not build before, and a
   ``-W`` build of it now fails on the warning, as on any other. Newly warned is a project in which such a need was
