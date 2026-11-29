@@ -25,7 +25,7 @@ Improvements
   ``needs.config`` warning, the entry's usable properties kept. The built-in styles carry no node look, so a
   project that writes no entry draws what it drew. Not in this release: a class's look on a need's page, a
   table row or an edge, in a legend, in :ref:`needsequence` or :ref:`needgantt`, the colour of
-  ``:highlight:``, and a border's width or line style. (:pr:`0000`)
+  ``:highlight:``, and a border's width or line style. (:pr:`2599`)
 - ✨ **A hidden need, read in full**: :ref:`needs_hidden_needs` (``[needs] hidden_needs``) set to ``"collapsed"``
   reads a need with :ref:`hide <need_hide>` set as a visible need is read, however ``hide`` was set (the option, a
   field default or predicate, :ref:`needimport`'s ``:hide:``, a record's ``hide``, a :ref:`list2need` item, a need
