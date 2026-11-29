@@ -64,7 +64,7 @@ CONF = f"""\
 extensions = ["sphinx_needs", "sphinxcontrib.plantuml"]
 needs_id_regex = ".*"
 needs_types = [
-    {{"directive": "bb", "title": "BB", "prefix": "BB_", "color": "#BFD8D2", "style": "node"}},
+    {{"directive": "bb", "title": "BB", "prefix": "BB_", "color": "#BFD8D2", "style": "agent"}},
     {{"directive": "nc", "title": "NC", "prefix": "NC_", "color": "", "style": "rectangle"}},
 ]
 needs_diagram_template = "{{{{id}}}}"
@@ -412,7 +412,7 @@ def test_graphviz_shape(cells: Build, shape: str) -> None:
 
 def test_graphviz_cluster_takes_fill_text_and_border(cells: Build) -> None:
     assert dot(cells, "cells/graphviz")["cluster_PARTS"] == {
-        "shape": "node",
+        "shape": "agent",
         "style": "filled",
         "fillcolor": "#FFDDDD",
         "fontcolor": "#0000AA",
@@ -423,11 +423,11 @@ def test_graphviz_cluster_takes_fill_text_and_border(cells: Build) -> None:
 def test_graphviz_cluster_ignores_the_class_shape(cells: Build) -> None:
     drawn = dot(cells, "cells/graphviz")
     assert drawn["cluster_NOBLOCK"] == {
-        "shape": "node",
+        "shape": "agent",
         "style": "filled",
         "fillcolor": "#BFD8D2",
     }
-    assert drawn["cluster_PARTS"]["shape"] == "node"
+    assert drawn["cluster_PARTS"]["shape"] == "agent"
 
 
 def test_graphviz_part_takes_its_needs_fill_text_and_border_not_its_shape(
@@ -449,17 +449,17 @@ def test_graphviz_part_takes_its_needs_fill_text_and_border_not_its_shape(
 
 def test_order_the_class_fill_is_above_the_types_colour(cells: Build) -> None:
     assert puml(cells, "cells/plantuml")["TYPE_FILL"] == PumlNode(
-        "node", "#FFDDDD", False
+        "agent", "#FFDDDD", False
     )
     assert dot(cells, "cells/graphviz")["TYPE_FILL"]["fillcolor"] == "#FFDDDD"
 
 
 def test_order_a_class_text_keeps_the_types_colour(cells: Build) -> None:
     assert puml(cells, "cells/plantuml")["TYPE_TEXT"] == PumlNode(
-        "node", "#BFD8D2;text:0000AA", False
+        "agent", "#BFD8D2;text:0000AA", False
     )
     assert dot(cells, "cells/graphviz")["TYPE_TEXT"] == {
-        "shape": "box3d",
+        "shape": "box",
         "style": "filled",
         "fillcolor": "#BFD8D2",
         "fontcolor": "#0000AA",
@@ -468,9 +468,9 @@ def test_order_a_class_text_keeps_the_types_colour(cells: Build) -> None:
 
 def test_order_the_class_shape_is_above_the_types_style(cells: Build) -> None:
     assert puml(cells, "cells/plantuml")["S_CYLINDER"].keyword == "database"
-    assert puml(cells, "cells/plantuml")["PLAIN"].keyword == "node"
+    assert puml(cells, "cells/plantuml")["PLAIN"].keyword == "agent"
     assert dot(cells, "cells/graphviz")["S_CYLINDER"]["shape"] == "cylinder"
-    assert dot(cells, "cells/graphviz")["PLAIN"]["shape"] == "box3d"
+    assert dot(cells, "cells/graphviz")["PLAIN"]["shape"] == "box"
 
 
 def test_order_a_class_border_is_below_border_color(cells: Build) -> None:
@@ -511,7 +511,7 @@ def test_order_a_repeated_class_counts_once(cells: Build) -> None:
 
 def test_a_builtin_class_without_an_entry_draws_as_before(cells: Build) -> None:
     drawn = puml(cells, "cells/plantuml")
-    assert drawn["BUILTIN"] == drawn["PLAIN"] == PumlNode("node", "#BFD8D2", False)
+    assert drawn["BUILTIN"] == drawn["PLAIN"] == PumlNode("agent", "#BFD8D2", False)
     graph = dot(cells, "cells/graphviz")
     assert graph["BUILTIN"] == graph["PLAIN"]
 
@@ -527,7 +527,7 @@ def test_a_builtin_class_without_an_entry_draws_as_before(cells: Build) -> None:
         ("UT", PumlNode("rectangle", "#text:0000AA", False)),
         ("UB", PumlNode("rectangle", "#line:CC0000", False)),
         ("US", PumlNode("database", "#BFD8D2", False)),
-        ("UTYPE", PumlNode("node", "#BFD8D2", False)),
+        ("UTYPE", PumlNode("agent", "#BFD8D2", False)),
     ],
     ids=["fill", "text", "border", "shape", "type"],
 )
