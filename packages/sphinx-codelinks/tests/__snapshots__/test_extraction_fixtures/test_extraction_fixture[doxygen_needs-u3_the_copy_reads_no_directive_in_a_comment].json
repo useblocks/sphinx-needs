@@ -1,0 +1,98 @@
+[
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 3
+      },
+      "end": {
+        "row": 0,
+        "column": 35
+      }
+    },
+    "block": "entity",
+    "title": "Filter",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void filter(int p)",
+    "signature": "(int)",
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_F"
+        ],
+        "row": 0
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "function_definition",
+      "start": 2,
+      "end": 15,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "filter",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "filter"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 15,
+        "column": 3
+      },
+      "end": {
+        "row": 15,
+        "column": 17
+      }
+    },
+    "block": "entity",
+    "title": "After",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void after(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 17,
+      "end": 17,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "after",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "after"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

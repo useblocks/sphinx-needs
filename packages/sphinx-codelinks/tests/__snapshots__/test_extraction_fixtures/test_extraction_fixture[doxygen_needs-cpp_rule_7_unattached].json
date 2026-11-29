@@ -1,0 +1,46 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 5,
+        "column": 4
+      },
+      "end": {
+        "row": 5,
+        "column": 16
+      }
+    },
+    "block": "entity",
+    "title": "Plain start",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "void plain_start(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 7,
+      "end": 7,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "plain_start",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "plain_start"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

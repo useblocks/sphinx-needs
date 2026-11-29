@@ -1,0 +1,154 @@
+{
+  "needs": [
+    {
+      "id": "GRP_BMS_CELL_PROTECTION",
+      "type": "swgroup",
+      "title": "Cell Protection",
+      "content": "",
+      "links": {},
+      "tags": [
+        "group"
+      ],
+      "origin": "group",
+      "site": {
+        "path": "include/bms_cell_protection.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": null
+    },
+    {
+      "id": "GRP_BMS_CONTACTOR",
+      "type": "swgroup",
+      "title": "High-Voltage Contactor Actuator",
+      "content": "Drives the two coil channels of the main contactor.",
+      "links": {
+        "member_of": [
+          "GRP_BMS_CELL_PROTECTION"
+        ],
+        "satisfies": [
+          "ARCH_CONTACTOR_ACTUATOR"
+        ]
+      },
+      "tags": [
+        "group"
+      ],
+      "origin": "group",
+      "site": {
+        "path": "include/bms_contactor.h",
+        "row": 3,
+        "column": 3
+      },
+      "entity": null
+    },
+    {
+      "id": "DD_BMS_CONTACTOR_OPEN",
+      "type": "dd",
+      "title": "De-energise both coil channels within 10 ms of the open command",
+      "content": ".. code-block:: cpp\n\n   uint32_t bms_contactor_open(uint32_t now_ms);\n\nBoth channels are written in the same call, so the measured reaction\nis the call itself.\n\n.. rubric:: Parameters\n\n- ``now_ms`` (in): Current time in milliseconds.\n\n.. rubric:: Returns\n\nTime at which the coils were released, in ms.",
+      "links": {
+        "member_of": [
+          "GRP_BMS_CONTACTOR"
+        ],
+        "satisfies": [
+          "SWREQ_CONTACTOR_DEENERGISE"
+        ]
+      },
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "include/bms_contactor.h",
+        "row": 11,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 21,
+        "end": 21,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "bms_contactor_open",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "bms_contactor_open"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "UNIT_BMS_CONTACTOR_OPEN",
+      "type": "unit",
+      "title": "bms_contactor_open",
+      "content": ".. code-block:: c\n\n   uint32_t bms_contactor_open(uint32_t now_ms)",
+      "links": {
+        "implements": [
+          "DD_BMS_CONTACTOR_OPEN"
+        ]
+      },
+      "tags": [
+        "function",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "src/bms_contactor.c",
+        "row": 7,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 8,
+        "end": 12,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "bms_contactor_open",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "bms_contactor_open"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    },
+    {
+      "id": "DD_TOOL_PRINT",
+      "type": "dd",
+      "title": "Prints the state",
+      "content": ".. code-block:: c\n\n   void tool_print(void)",
+      "links": {},
+      "tags": [
+        "function",
+        "definition"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "zzz/tool.c",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 2,
+        "end": 2,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "tool_print",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "tool_print"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

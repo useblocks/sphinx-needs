@@ -1,0 +1,37 @@
+{
+  "needs": [
+    {
+      "id": "UNIT_HELPER",
+      "type": "unit",
+      "title": "Helps alone",
+      "content": ".. code-block:: c\n\n   void helper(void)",
+      "links": {},
+      "tags": [
+        "function",
+        "definition"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "src/impl.c",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 2,
+        "end": 2,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "helper",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "helper"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

@@ -1,0 +1,31 @@
+{
+  "needs": [
+    {
+      "id": "GRP_NET",
+      "type": "swgroup",
+      "title": "Networking",
+      "content": "The body of a.\n\nThe stack.\n\nThe rest of c.",
+      "links": {
+        "member_of": [
+          "GRP_TOP",
+          "GRP_INFRA"
+        ],
+        "satisfies": [
+          "REQ_A",
+          "REQ_B"
+        ]
+      },
+      "tags": [
+        "group"
+      ],
+      "origin": "group",
+      "site": {
+        "path": "b.h",
+        "row": 1,
+        "column": 3
+      },
+      "entity": null
+    }
+  ],
+  "findings": []
+}

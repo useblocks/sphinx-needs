@@ -1,0 +1,54 @@
+[
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 3
+      },
+      "end": {
+        "row": 0,
+        "column": 55
+      }
+    },
+    "block": "entity",
+    "title": "ALTCP_TLS session handle",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "struct altcp_tls_session",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_TLS"
+        ],
+        "row": 0
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 2,
+      "end": 6,
+      "language": "c",
+      "entity_kind": "struct",
+      "qualified_name": "altcp_tls_session",
+      "semantic": [
+        {
+          "kind": "struct",
+          "name": "altcp_tls_session"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "struct_specifier"
+  }
+]

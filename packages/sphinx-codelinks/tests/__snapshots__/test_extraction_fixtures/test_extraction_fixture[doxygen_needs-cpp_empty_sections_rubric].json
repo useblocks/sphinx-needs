@@ -1,0 +1,46 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 3
+      },
+      "end": {
+        "row": 3,
+        "column": 10
+      }
+    },
+    "block": "entity",
+    "title": "Empty sections",
+    "title_from": "brief",
+    "body": ".. rubric:: Note\n\n.. rubric:: Returns",
+    "declaration": "int empty(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 6,
+      "end": 6,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "empty",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "empty"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

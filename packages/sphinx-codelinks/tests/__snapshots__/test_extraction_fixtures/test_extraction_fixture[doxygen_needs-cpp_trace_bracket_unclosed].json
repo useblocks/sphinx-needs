@@ -1,0 +1,70 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 3
+      },
+      "end": {
+        "row": 9,
+        "column": 11
+      }
+    },
+    "block": "entity",
+    "title": "Sends a frame",
+    "title_from": "brief",
+    "body": "The function body text.\n\n.. rubric:: Parameters\n\n- ``a``: The a.",
+    "declaration": "void send(int a);",
+    "signature": "(int)",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_1",
+          "REQ_2"
+        ],
+        "row": 2
+      },
+      {
+        "command": "verifies",
+        "ids": [
+          "TEST_1"
+        ],
+        "row": 6
+      },
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_3",
+          "REQ_4"
+        ],
+        "row": 8
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 12,
+      "end": 12,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "send",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "send"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

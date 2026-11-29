@@ -1,0 +1,143 @@
+{
+  "needs": [
+    {
+      "id": "DD_OPEN",
+      "type": "dd",
+      "title": "Open",
+      "content": ".. code-block:: cpp\n\n   void open(void);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "include/api.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 2,
+        "end": 2,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "open",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "open"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_LOG_IT",
+      "type": "dd",
+      "title": "Log",
+      "content": ".. code-block:: cpp\n\n   void log_it(void);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "include/api.h",
+        "row": 2,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 4,
+        "end": 4,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "log_it",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "log_it"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "UNIT_LOG_IT",
+      "type": "unit",
+      "title": "log_it",
+      "content": ".. code-block:: c\n\n   void log_it(void)",
+      "links": {
+        "implements": [
+          "DD_LOG_IT"
+        ]
+      },
+      "tags": [
+        "function",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "src/log.c",
+        "row": 0,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 1,
+        "end": 1,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "log_it",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "log_it"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    },
+    {
+      "id": "SUNIT_SAFE_OPEN",
+      "type": "sunit",
+      "title": "open",
+      "content": ".. code-block:: c\n\n   void open(void)",
+      "links": {
+        "implements": [
+          "DD_OPEN"
+        ]
+      },
+      "tags": [
+        "function",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "src/safety/open.c",
+        "row": 0,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 1,
+        "end": 1,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "open",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "open"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    }
+  ],
+  "findings": []
+}

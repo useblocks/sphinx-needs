@@ -1,0 +1,101 @@
+{
+  "needs": [
+    {
+      "id": "DD_F__A__INT",
+      "type": "dd",
+      "title": "Takes an int",
+      "content": ".. code-block:: cpp\n\n   void f(int value);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "a.hpp",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 2,
+        "end": 2,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "f",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "f"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_F__A__DOUBLE",
+      "type": "dd",
+      "title": "Takes a double",
+      "content": ".. code-block:: cpp\n\n   void f(double value);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "a.hpp",
+        "row": 2,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 4,
+        "end": 4,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "f",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "f"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_F__B",
+      "type": "dd",
+      "title": "Takes an int too",
+      "content": ".. code-block:: cpp\n\n   void f(int value);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "b.hpp",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 2,
+        "end": 2,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "f",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "f"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

@@ -1,0 +1,23 @@
+[
+  {
+    "file_path": "case.h",
+    "lineno": 1,
+    "msg": "'@fn' documents an entity named elsewhere, which is not read; write the comment above the entity",
+    "type": "doxygen-block",
+    "sub_type": "doxygen_unsupported_block"
+  },
+  {
+    "file_path": "case.h",
+    "lineno": 4,
+    "msg": "'@page' documents an entity named elsewhere, which is not read; write the comment above the entity",
+    "type": "doxygen-block",
+    "sub_type": "doxygen_unsupported_block"
+  },
+  {
+    "file_path": "case.h",
+    "lineno": 8,
+    "msg": "'@class' documents an entity named elsewhere, which is not read; write the comment above the entity",
+    "type": "doxygen-block",
+    "sub_type": "doxygen_unsupported_block"
+  }
+]

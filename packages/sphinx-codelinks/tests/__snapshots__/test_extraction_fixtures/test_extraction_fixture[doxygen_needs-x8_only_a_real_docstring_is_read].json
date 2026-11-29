@@ -1,0 +1,94 @@
+[
+  {
+    "filepath": "case.py",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 9
+      },
+      "end": {
+        "row": 1,
+        "column": 28
+      }
+    },
+    "block": "entity",
+    "title": "The class K",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "class K",
+    "signature": null,
+    "definition": true,
+    "linkage": null,
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "class_definition",
+      "start": 1,
+      "end": 10,
+      "language": "python",
+      "entity_kind": "class",
+      "qualified_name": "K",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "K"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "class_definition"
+  },
+  {
+    "filepath": "case.py",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 4,
+        "column": 13
+      },
+      "end": {
+        "row": 4,
+        "column": 29
+      }
+    },
+    "block": "entity",
+    "title": "Method m",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "def m(self)",
+    "signature": null,
+    "definition": true,
+    "linkage": null,
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "function_definition",
+      "start": 4,
+      "end": 8,
+      "language": "python",
+      "entity_kind": "method",
+      "qualified_name": "K.m",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "K"
+        },
+        {
+          "kind": "method",
+          "name": "m"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "function_definition"
+  }
+]

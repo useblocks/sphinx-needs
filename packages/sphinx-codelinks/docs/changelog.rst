@@ -49,10 +49,154 @@ New and Improved
   comment followed by code on its line is read into that expression, with the code after it,
   so a declaration there is no entity, where the older core kept it. Put such a comment on a
   line of its own.
+- ✨ Needs from Doxygen comments (:ref:`doxygen_needs`): with the new ``get_doxygen_needs``
+  switch and its ``[analyse.doxygen_needs]`` table -- ubCode's keys, defaults, rules and
+  messages (:ref:`doxygen_needs_config`), so one ``ubproject.toml`` configures both -- the
+  ``src-trace`` directive creates a need for every documented entity and file of C and C++,
+  C#, Python (``"""!`` docstrings and ``##`` comments) and VHDL (``--!``) sources, one per
+  Doxygen group (``groups``), and, in C and C++, one per function definition that implements
+  a documented declaration (``implementation``), documented or not, without running Doxygen.
+  A need's title is its ``@brief`` (else the first sentence, else the name), its content the
+  entity's declaration as a code block and the comment converted to reStructuredText, its ID
+  derived from the name (``{prefix}{name}``, upper case; a destructor's ends in ``_DTOR``),
+  told apart from a colliding one by file, parameter types (then with ``*``, ``&`` and
+  ``&&`` spelled out, so ``put(int)`` and ``put(int*)`` part; C# overloads by theirs too),
+  kind, extension or directory, never by an ordinal, or pinned with ``@need_id``. A comment
+  holding ``@file`` and several ``@defgroup`` (lwIP's style) is one need per command; a
+  comment after code on its line documents the entity after it, as Doxygen reads it; one
+  entity documented in separate branches of a file's conditionals (two branches of one
+  ``#if``, or branches of two) is one need; a ``friend`` is documented as
+  the function it declares, and a defaulted or deleted definition outside its class
+  (``X::~X() = default;``) implements its declaration. The declaration shown leaves out the
+  comments written inside it, a VHDL entity's stops before its ``is``, a code example's tabs
+  become spaces, and only a body's first statement is a Python docstring. In C and C++ a
+  documented macro, typedef (``typedef struct {…} name;`` is the struct ``name``) or variable
+  is a need of kind ``macro``, ``typedef`` or ``variable``, and a documented struct, union,
+  class or enum lists its documented data members or enumerators in its content (a member of
+  an anonymous struct or union in the nearest documented one, by its path, ``b.ISR``), a
+  member's trace commands linking the parent's need; a ``///<`` comment goes on in the
+  ``///<`` lines right below it. Conditional code the parser cannot digest (braces split
+  across ``#if`` branches, an ``#ifdef`` in a class head or an initializer list) is read
+  again by one branch, its ``#if`` lines found as the compiler finds them (never in a
+  comment or a literal), and a declaration head with macros in it (``class MYLIB_API Widget
+  {…}``, ``class API ALIGNED(8) Foo : public Base {…}``, a macro line above a ``class``,
+  ``DEPRECATED("x") void f(void);``, a decorator macro in a class body), recognised from
+  its code as written, without the macros and without the insides of function bodies, so
+  its comments and definitions make needs and pair. The copy's reading of a comment or a
+  definition is taken where it differs from the file's and is sound -- its code holds no
+  parse error and its parse nests it as deep in braces as its text -- so methods are named
+  in their classes and struct members listed in their struct where the file's parse read
+  them in the wrong scope, and no definition after an ``#if`` in a constructor's
+  initializer list is lost; where neither reading is sound, the file's stays and
+  ``codelinks.doxygen_doubtful`` says so (:ref:`doxygen_needs_recovery`). One entity
+  documented in separate ``#if`` branches takes every branch's trace commands and groups.
+  A trace command's ID list ends
+  before a word that starts with ``@`` or ``\``, so a mistyped second command is warned
+  instead of read as an ID, and text after a list on its row starts a paragraph of the
+  content, never joining the title; a ``///<`` after a macro's value, which the parser reads as
+  part of the value, warns ``codelinks.doxygen_unattached``. Configured trace commands (``@satisfies [REQ_1, REQ_2]``) become typed
+  links, membership of an ``@ingroup`` or ``@{ … @}`` region a link to the group's need, and
+  a definition's pairing a link to the declaration's need, and with ``scope_link`` each
+  member's need a link to its class's need (:ref:`doxygen_needs_scope_link`); every need carries tags that say
+  what it is (its kind, ``declaration`` or ``definition``, ``implementation``; ``tags =
+  false`` leaves them out), so ``"declaration" in tags and not implements_back`` lists the
+  declarations nothing implements yet (:ref:`doxygen_needs_tags`). The needs are planned from all of a project's
+  files at once, so no ID depends on how the directives slice the project, and each
+  directive creates those of the files it traces (a ``:file:`` that ``source_discover`` does
+  not find makes none, and says so); an edit, a new or a deleted file anywhere in the
+  project updates the needs on the next build. ``rules`` choose the type of the needs made
+  from comments -- by file, by kind, and by Doxygen group (``groups``, nested groups
+  included; with ``kinds = ["group"]`` the groups' own needs too,
+  :ref:`doxygen_needs_group_types`) -- and a rule with ``skip = true`` makes none (a rule
+  without ``files`` selects every file, so ``[{ kinds = ["function"], type = "dd" }, { skip
+  = true }]`` keeps only functions; :ref:`doxygen_needs_skip`); a rule naming the kind ``implementation`` types,
+  gives fields to or skips the implementation needs of the files and groups it selects, and no rule without
+  ``kinds`` touches them. ``fields`` tables (``[analyse.doxygen_needs]``, a rule's, ``groups``',
+  ``implementation``'s) give the planned needs fields as text, such as ``asil = "D"`` for one group's design and
+  units, ``status``, or ``tags`` added to the kind tags (:ref:`doxygen_needs_fields`); a field the needs
+  configuration does not declare as text is warned about and left out. ``rules[].files`` and
+  ``implementation.files`` are ``.gitignore`` lines: ``source/`` selects every file below a
+  ``source`` directory, and a list that selects no file of the project warns. A need that is not created (an undeclared type,
+  an ID nothing tells apart) takes the implementation and membership links to it along, so
+  the warning that refused it is the only message, never a dead link besides it. A mistake
+  in the table (a misspelt key, a missing ``type``, a value of the wrong type) is a
+  ``codelinks.config`` warning at the key's full path, naming the close key and the valid
+  ones (the nearest kind for an unknown kind; a glob entry that selects nothing, such as
+  ``""`` or ``"#x"``, is one too), and the project is not traced while the rest of the
+  build goes on; a ``doxygen_needs`` table while ``get_doxygen_needs`` is not set warns once
+  that it is not read.
+  A reference marker's soft link stays selectable beside the typed link,
+  or instead of it (:ref:`doxygen_needs_trace`). Under ``[preprocessor]`` only the comments
+  of the branches the preprocessor compiles become needs (:ref:`preprocessor_doxygen`). New
+  warnings: ``codelinks.doxygen_unattached`` and ten more about the comments, at their
+  source lines (among them a comment before code that could not be parsed, a trace list
+  missing its ``]``, a misspelt trace command such as ``@satisfy``, and a one-line need
+  written in a Doxygen comment);
+  ``codelinks.doxygen_duplicate_id`` (IDs nothing tells apart, whose needs are not created),
+  ``codelinks.doxygen_duplicate_group``, ``codelinks.doxygen_glob_unmatched`` and
+  ``codelinks.doxygen_group_unmatched`` (a rule's group name no comment of the project defines or names in an
+  ``@ingroup``, with the close group), once per project; ``codelinks.doxygen_unknown_type``, ``codelinks.doxygen_need``,
+  ``codelinks.doxygen_markup`` and ``codelinks.doxygen_undiscovered`` when a need cannot be
+  created as planned. A title is plain text, never a dynamic function (``[[nodiscard]]``
+  stays as written); ``@copydoc`` is a see-also; C# XML documentation reads as the Doxygen
+  commands that mean the same (``<param>``, ``<returns>``, ``<see cref>``, …); a list after a
+  ``@param`` stays in its description. With the switch on, a one-line need written inside a
+  Doxygen comment is no longer read, since its lines are Doxygen commands: move such a marker
+  to a plain comment. Known
+  limits: members get no need of their own (those of an undocumented class are listed
+  nowhere), and C# fields, Python module variables and VHDL signals none at all; a
+  definition whose parameter types are qualified otherwise than its declaration's is not
+  paired; derived IDs follow how the code is read, so a version that reads it better can
+  rename them (pin needs you link to with ``@need_id``); a structural command used as prose
+  (``@requirement``) takes its comment away from the entity; one entity documented in
+  separate branches takes the first comment's title and text; two documented Python or VHDL entities of one name in one file
+  collide (give each ``@need_id``); conditional code is read by the branch with the most
+  lines (never an ``#if 0`` beside another branch, always an ``#if 1``), and code the parser
+  cannot read for another reason (macros where the grammar expects code outside a function
+  body, a macro line before a ``struct``, a macro after a class's name) is not recovered;
+  source files that are not UTF-8 are skipped; a comment the file's parse
+  reads cleanly but wrongly keeps that reading; an ``@addtogroup`` comment's own ``@brief``
+  is not part of the group's need; Sphinx-Needs' default ID rule refuses IDs under five
+  characters (``DD_F``). ``codelinks analyse`` lists the comments it read
+  (``"type": "doxygen-block"``) and, with ``implementation``, the definitions
+  (``"type": "code-definition"``). The first build after upgrading reads every document again
+  (:need:`FE_DOXYGEN_NEEDS`) (the twin of useblocks/ubcode#4630).
+- 👌 A marker before a C++ ``friend`` declaration or definition is attached to the function
+  it declares, named in its namespace (``ns::swap``), as Doxygen documents a friend, where it
+  was attached to the class around it; a marker before a friend class still is
+  (:ref:`attachment`) (the twin of useblocks/ubcode#4630).
+- ✨ A reference marker's need IDs are read as Doxygen writes them (:ref:`need_id_lists`):
+  brackets separate them, as commas and whitespace do (``\satisfies [REQ_1, REQ_2]`` names
+  both needs, where it named ``[REQ_1`` and ``REQ_2]``); a ``(short description)`` after an
+  ID is no ID (``\satisfies REQ_2 (stops it)`` names ``REQ_2`` alone, where ``(stops`` and
+  ``it)`` warned as unknown needs); and braces right after the marker hold the IDs, as a
+  Doxygen alias's arguments do (``@implements{REQ_1,REQ_2}``), where braces after a space are
+  left out like a description. A reference still spans the whole text after its marker
+  (:need:`FE_LNK`) (the twin of useblocks/ubcode#4630).
+- 👌 A file with many comments at its top level (a header without an include guard, a
+  Python module) is analysed in time proportional to its length: deciding whether a comment
+  is one of the file's header comments read every top-level item of the file again for each
+  comment, so a header of 800 documented functions without an include guard took 7.3 s
+  where it now takes 0.6 s. What is extracted does not change.
 
 Fixes
 .....
 
+- 🐛 ``get_oneline_needs = false`` is honoured (#1889): the ``src-trace`` directive and
+  ``codelinks analyse`` read no one-line needs of a project that sets it, where both read
+  them whatever the key said (:ref:`get_oneline_needs`). This is a behaviour change for a
+  configuration that sets ``false`` and still relies on its one-line needs: remove the key or
+  set it to ``true``. A configuration that leaves the key out reads one-line needs as before.
+  A project with one-line needs off and nothing else on now traces nothing, without a
+  warning. In a project whose Doxygen comments are traced by the soft link alone
+  (``get_doxygen_needs = false``), ``false`` keeps a Doxygen line holding a comma
+  (``@param[in] t Time, in ms.``) from being read as a malformed one-line need
+  (``codelinks.oneline``) (the twin of useblocks/ubcode#4630).
+- 🐛 ``comment_type = "csharp"``, ubCode's spelling of C#, is read as ``cs``, where it
+  stopped the build with Sphinx's crash banner (the twin of useblocks/ubcode#4630).
+- 🐛 A block comment's line whose ``*`` leader is followed by a tab (``*\tText``) loses its
+  leader, as one followed by a space does: such a multi-line need was not read, and its
+  Doxygen comment turned into a bullet list (the twin of useblocks/ubcode#4630).
 - 🐛 A source file is decoded as UTF-8 whole, where only its first 2048 bytes were checked:
   a UTF-8 file whose 2048th byte starts a multi-byte character (an ``ü`` near the 2 KiB mark)
   was taken for a binary file and skipped without a word, and a byte that is not UTF-8 after

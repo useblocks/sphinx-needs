@@ -1,0 +1,54 @@
+[
+  {
+    "filepath": "case.py",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 2,
+        "column": 3
+      },
+      "end": {
+        "row": 4,
+        "column": 21
+      }
+    },
+    "block": "entity",
+    "title": "Lists the cells",
+    "title_from": "sentence",
+    "body": "Reads the directory once.",
+    "declaration": "def list_cells()",
+    "signature": null,
+    "definition": true,
+    "linkage": null,
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_LIST"
+        ],
+        "row": 4
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "function_definition",
+      "start": 6,
+      "end": 7,
+      "language": "python",
+      "entity_kind": "function",
+      "qualified_name": "list_cells",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "list_cells"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "function_definition"
+  }
+]

@@ -318,7 +318,7 @@ Specifies the comment syntax style used in the source code files. This determine
 
 **Type:** ``str``
 **Default:** ``"cpp"``
-**Supported values:** ``"cpp"``, ``"python"``, ``"cs"``, ``"ts"``, ``"yaml"``, ``"rust"``, ``"go"``, ``"jsonc"``, ``"bash"``, ``"powershell"``, ``"vhdl"``, ``"swift"``
+**Supported values:** ``"cpp"``, ``"python"``, ``"cs"``, ``"ts"``, ``"yaml"``, ``"rust"``, ``"go"``, ``"jsonc"``, ``"bash"``, ``"powershell"``, ``"vhdl"``, ``"swift"``; ``"csharp"`` is read as ``"cs"``, ubCode's spelling of it, so one ``ubproject.toml`` serves both tools
 
 .. code-block:: toml
 
@@ -526,18 +526,22 @@ Enables the extraction of need IDs from source code comments. When enabled, **So
    [codelinks.projects.my_project.analyse]
    get_need_id_refs = true
 
+.. _`get_oneline_needs`:
+
 get_oneline_needs
 ^^^^^^^^^^^^^^^^^
 
 Enables the extraction of one-line needs directly from source code comments. When enabled, **SourceAnalyse** will parse comments for simplified :ref:`one-line patterns <oneline>` that represent needs, allowing them to be processed without requiring full RST syntax.
 
 **Type:** ``bool``
-**Default:** ``False``
+**Default:** ``True`` (``False`` for a ``SourceAnalyseConfig`` built in Python)
 
 .. code-block:: toml
 
    [codelinks.projects.my_project.analyse]
    get_oneline_needs = false
+
+``false`` is honoured by the ``src-trace`` directive and by ``codelinks analyse`` alike: no comment of the project is read for one-line needs (earlier releases read them whatever the key said). A project with one-line needs off and no other extractor on traces nothing, and warns of nothing. Where Doxygen comments and one-line needs live in the same files and :ref:`get_doxygen_needs` is off, the start sequence matters: with the default ``@``, a Doxygen line holding the field separator (``@param a, b``) is read as a one-line need, so set this key to ``false`` when the project writes no one-line needs, or choose a start sequence no Doxygen command starts with (``start_sequence = "@@"``, see :ref:`codelinks_doxygen`).
 
 .. _`get_multiline_needs`:
 
@@ -555,6 +559,40 @@ Enables the extraction of :ref:`multi-line needs <multiline_needs>` from source 
    get_multiline_needs = true
 
 It replaces ``get_rst`` and the ``@rst`` … ``@endrst`` blocks, which were extracted but never rendered. A configuration that still sets ``get_rst = true`` or ``[analyse.marked_rst]`` is refused with a message naming the replacement (``codelinks analyse`` exits with it; a Sphinx build stops at configuration time); ``get_rst = false`` alone asks for nothing: it is ignored, with one warning per project, naming it, that it is no longer read and can be removed (``codelinks.config`` in a Sphinx build, at configuration time; ``codelinks analyse`` warns for each project it analyses).
+
+.. _`get_doxygen_needs`:
+
+get_doxygen_needs
+^^^^^^^^^^^^^^^^^
+
+Switches on the needs made from Doxygen comments, as :ref:`analyse.doxygen_needs <doxygen_needs_config>` configures
+them. A ``doxygen_needs`` table is not read while this key is off: when the table is there and the key is not set at
+all, a Sphinx build warns once per project (``codelinks.config``, naming the project and this key), and so does
+``codelinks analyse``; ``get_doxygen_needs = false`` keeps the table unread without the warning.
+
+**Type:** ``bool``
+**Default:** ``False``
+
+.. code-block:: toml
+
+   [codelinks.projects.my_project.analyse]
+   get_doxygen_needs = true
+
+Each documented entity, file and group of the project, and each C or C++ definition of a documented declaration,
+becomes a need that the ``src-trace`` directive creates (see :ref:`doxygen_needs`). The Doxygen comments of ``cpp``,
+``cs``, ``python`` (``"""!`` docstrings and ``##`` comments) and ``vhdl`` (``--!``) files are read (under
+:ref:`[preprocessor] <preprocessor_config>` only those in the branches the preprocessor compiles, see
+:ref:`preprocessor_doxygen`); what is wrong in them is reported at its source line, by a Sphinx build as
+``codelinks.doxygen_unattached``, ``codelinks.doxygen_unsupported_block``, ``codelinks.doxygen_empty_trace``,
+``codelinks.doxygen_need_id``, ``codelinks.doxygen_group_name``, ``codelinks.doxygen_region``,
+``codelinks.doxygen_unterminated``, ``codelinks.doxygen_unclosed_list``, ``codelinks.doxygen_unknown_command`` or
+``codelinks.doxygen_oneline_ignored`` and by ``codelinks analyse`` on the console. A one-line need written inside a
+Doxygen comment is no longer read, since its lines are Doxygen commands: with :ref:`get_oneline_needs
+<get_oneline_needs>` on, each such line warns ``codelinks.doxygen_oneline_ignored``; move the marker to a plain
+comment.
+Need-ID references are read in them as before. ``codelinks analyse`` lists the comments it read
+(``"type": "doxygen-block"``) and, with ``implementation`` set, the C and C++ function definitions
+(``"type": "code-definition"``); it creates no need.
 
 .. _`git_root`:
 
@@ -674,7 +712,9 @@ Configuration for Sphinx-Needs ID reference extraction.
   A table takes exactly the two keys, ``marker`` a non-empty string and ``field`` a string; anything else is a configuration error.
   A table's non-empty ``field`` is checked as :ref:`ref_url_field` is (not a URL field, not a link type or its back links) when URLs are on, and every field a marker can write is registered as a list of strings.
   A marker text may be listed once only, whichever form each entry takes.
-  How a marker is found on a line is described in :ref:`need_id_refs_matching`.
+  How a marker is found on a line is described in :ref:`need_id_refs_matching`, and how the ids after it are read
+  (separated by commas, spaces or brackets; a ``(short description)`` left out; braces right after the marker holding
+  them, as a Doxygen alias's arguments do) in :ref:`need_id_lists`.
 
 .. _`multiline_needs_config`:
 
@@ -702,6 +742,182 @@ Configuration for :ref:`multi-line need <multiline_needs>` extraction.
 - ``markups`` (``dict[str, str]``) - Markup tag → the ``doctype`` suffix the need's body is parsed with. A table given here replaces the default one, so list ``rst`` and ``md`` too when you add a tag (``myst = ".md"``, say). A suffix must not be empty; beyond that the suffixes are not checked here: whether a parser exists for one is decided when the need is rendered
 
 When ``get_multiline_needs`` is on, both words take part in the check that no two markers of a project are the same (as the one-line style's and the ``@need-ids:`` markers do); with it off they are no markers of the project, and a ``@need`` reference marker, say, stays valid. The check is for equality: the default one-line start ``@`` is a prefix of ``@need``, and what keeps the two apart is that :ref:`a block's lines are never read as one-line needs <multiline_needs>`.
+
+.. _`doxygen_needs_config`:
+
+analyse.doxygen_needs
+^^^^^^^^^^^^^^^^^^^^^
+
+How needs are made from Doxygen comments while :ref:`get_doxygen_needs` is on: a need for each documented entity and
+file, and, when configured, for each Doxygen group and each C or C++ function definition that implements a documented
+declaration. The same keys, defaults and checks as ubCode's. :ref:`doxygen_needs` shows them at work.
+
+**Type:** ``dict``
+**Default:** See below
+
+.. code-block:: toml
+
+   [codelinks.projects.firmware.analyse.doxygen_needs]
+   type = "dd"
+   id_template = "{prefix}{name}"
+   id_case = "upper"
+   declaration = true
+   trace_commands = ["satisfies", { command = "verifies", link = "tests" }]
+   fields = { asil = "QM" }
+   rules = [
+       { groups = ["bms_supervisor"], fields = { asil = "D" } },
+       { kinds = ["implementation"], groups = ["bms_supervisor"], fields = { asil = "D" } },
+   ]
+
+   [codelinks.projects.firmware.analyse.doxygen_needs.groups]
+   type = "swgroup"
+   link = "member_of"
+
+   [codelinks.projects.firmware.analyse.doxygen_needs.implementation]
+   type = "unit"
+   link = "implements"
+   files = ["src/"]
+   fields = { asil = "QM" }
+
+The example makes ``asil`` a field of every need (``[needs.fields.asil]`` declares it): ``D`` for the design of the
+``bms_supervisor`` group and the units implementing it, ``QM`` for the rest. That is the worked ASIL case: a field,
+not a second need type, so a filter asks ``asil == "D"`` and keeps naming one type.
+
+**Configuration fields:**
+
+- ``type`` (``str``) - The need type of a documented entity's or file's need when no rule in ``rules`` gives one.
+  Required while ``get_doxygen_needs`` is on.
+- ``id_template`` (``str``, default ``"{prefix}{name}"``) - The ID of such a need, a template (see below) of
+  ``{prefix}``, ``{name}``, ``{file}`` and ``{path}``. It must use ``{name}``, and outside its placeholders may hold
+  only ASCII letters, digits, ``_`` and ``-``.
+- ``id_case`` (``str``, default ``"upper"``) - The case of every derived ID: ``upper``, ``lower``, or ``keep`` (as
+  the template and the code spell it).
+- ``declaration`` (``bool``, default ``true``) - Whether an entity need's content starts with the entity's
+  declaration, as a code block.
+- ``trace_commands`` (``list[str | table]``, default ``[]``) - The commands whose need IDs become links of the
+  comment's need: ``"satisfies"`` reads ``@satisfies REQ_1`` (or ``\satisfies REQ_1``) as a ``satisfies`` link to
+  ``REQ_1``, and ``{ command = "verifies", link = "tests" }`` reads ``@verifies`` as a ``tests`` link. A command is
+  written without ``@`` or ``\`` (an ASCII letter, then ASCII letters, digits or ``_``), is listed once, and cannot be
+  a Doxygen command that is read for its own meaning, such as ``brief``, ``param`` or ``ingroup``. Its IDs are read
+  as a reference marker's are (:ref:`need_id_lists`).
+- ``fields`` (``table``, default ``{}``) - Need fields every entity's and file's need gets, each a field name mapped to
+  its text, unless the first rule that selects the need gives another value (:ref:`doxygen_needs_fields`). A name is
+  ``status``, ``tags`` (its value split at ``,`` and ``;``, added after the kind tags), or a field the needs
+  configuration declares (``[needs.fields]``, ``needs_extra_options``) with no schema ``type`` or the type
+  ``string``; ``id``, ``title``, ``type`` and ``content`` are refused, and a link type, an undeclared field or one
+  declared as other than text is warned about and left out. A value is text as written, never a dynamic function.
+- ``rules`` (``list[table]``, default ``[]``) - Rules for the needs made from comments, and, for a rule whose
+  ``kinds`` names ``group`` or ``implementation``, for the groups' needs or the implementation needs: the first rule
+  whose ``files``, ``kinds`` and ``groups`` all match decides. Its need takes the rule's ``type`` and
+  ``id_template``, and for a key the rule leaves out, or when no rule matches, the table's (``groups``' for a group's
+  need, ``implementation``'s for an implementation need); its ``fields`` are merged over that table's key by key; a
+  rule with ``skip`` makes no need of it (:ref:`doxygen_needs_skip`). A rule's keys:
+
+  - ``files`` (``list[str]``, at least one; unset, every file) - globs read as the lines of a ``.gitignore`` file
+    against a file's path relative to ``src_dir``: a pattern without ``/`` (but a trailing one) matches at any depth,
+    a leading ``/`` anchors at ``src_dir``, ``*`` stops at ``/``, ``!`` leaves out what it matches, and a pattern that
+    matches a directory selects everything below it (``src/``, ``source``, ``drivers/source/``). A file's own
+    matching pattern decides before its directories', the last one that matches; so write ``["src/**",
+    "!src/gen/**"]`` to leave a directory out of ``src/**`` (``!src/gen/`` does not, since ``src/**`` matches the
+    files themselves). A group's need is selected by the file of the comment it is made from, an implementation need
+    by the file of its definition. ubCode reads them the same way (``source_discover.include`` keeps its own reading).
+    A list that selects no file of the project warns ``codelinks.doxygen_glob_unmatched`` once per build;
+  - ``kinds`` (``list[str]``, at least one; unset, every kind but ``group`` and ``implementation``) - the kinds it
+    selects (``function``,
+    ``method``, ``constructor``, ``destructor``, ``operator``, ``class``, ``struct``, ``union``, ``enum``,
+    ``interface``, ``trait``, ``impl``, ``record``, ``namespace``, ``module``, ``type``, ``macro``, ``typedef``,
+    ``variable``, ``property``, ``event``, ``indexer``, ``delegate``, ``test``, ``key``, ``item``; in C and C++ a
+    documented ``#define`` is a ``macro``, a ``typedef`` or ``using`` alias a ``typedef``, a global or namespace
+    variable a ``variable``, and ``typedef struct {…} name;`` the ``struct`` ``name``), ``file`` for the need of a file's own
+    documentation (``@file``), ``group`` for a group's need, and ``implementation`` for an implementation need: only
+    a rule that names ``group`` or ``implementation`` selects one, so a catch-all rule leaves those needs alone;
+  - ``groups`` (``list[str]``, at least one, each one word; unset, whatever the groups) - Doxygen groups by name:
+    the rule selects a comment whose entity or file is a member of one of them (by ``@ingroup``, else by the region
+    it stands in), directly or through a group nested in one, a group's need of one of these names or of a group
+    nested in one, and an implementation need when a declaration it implements is such a comment (see
+    :ref:`doxygen_needs_group_types`). A name that no comment of the project defines or names in an ``@ingroup``
+    warns ``codelinks.doxygen_group_unmatched`` once per build;
+  - ``type`` and ``id_template`` - what the rule gives, with the rules of the table's keys (a rule that names the
+    kind ``group`` takes only ``{prefix}`` and ``{name}`` in its ``id_template``, as ``groups.id_template``);
+  - ``fields`` (``table``; unset, the table's alone) - need fields the rule gives its needs, merged key by key over
+    the table's ``fields`` (``groups.fields`` for a group's need, ``implementation.fields`` for an implementation
+    need), with the rules of the table's ``fields``;
+  - ``skip`` (``bool``, default ``false``) - make no need of the comments the rule selects: ``{ kinds = ["file"],
+    skip = true }`` leaves every ``@file`` comment out, and ``[{ kinds = ["function"], type = "dd" }, { skip = true
+    }]`` keeps only functions. A skipped comment's trace commands make no link (a reference marker's soft link stays),
+    a definition that implements only skipped declarations gets no implementation need, and a skipped comment on a
+    definition documents nothing. A rule naming ``implementation`` that skips makes no implementation need, and the
+    definition's comment makes none either. A rule that skips gives no ``type``, ``id_template`` or ``fields``.
+
+- ``tags`` (``bool``, default ``true``) - Whether each need made from the comments carries tags that say what it is:
+  its kind (``function``, ``class``, …, ``file``, ``group``), for a function, method, constructor, destructor or
+  operator also ``declaration`` or ``definition`` (whether its entity has a body), and for an implementation need
+  its definition's kind, ``definition`` and ``implementation``. They are the need's ``tags``: a project ``tags``
+  default does not apply to such a need, and a project that constrains ``tags`` to its own words has to allow them,
+  or set this key to ``false`` (see :ref:`doxygen_needs_tags`).
+- ``groups`` (table; absent, groups make no needs) - Each Doxygen group (``@defgroup``, ``@addtogroup``,
+  ``@weakgroup``) becomes a need, and each member of a group (an entity, a file or a subgroup) links to it:
+  ``type`` (required) is the group need's type, ``link`` (required) the link type from a member to its group, and
+  ``id_template`` (default ``"{prefix}{name}"``) the group need's ID, a template of ``{prefix}`` and ``{name}`` only,
+  and ``fields`` (default ``{}``) the need fields of every group's need, with the rules of the table's ``fields``.
+  A comment's groups are those its ``@ingroup`` commands name, else the group whose region it stands in, as Doxygen
+  decides: a region runs from a ``@{`` (or ``\{``) to its ``@}`` (or ``\}``) in the same file, and is the group's
+  when the ``@{`` is in the group's own comment, or is the first ``@{`` after a group comment without one, with no
+  comment documenting an entity or the file between them; the ``@{`` and ``@}`` may stand in Doxygen comments, or in
+  plain comments holding nothing else
+  (``//@{``, ``/*@}*/``). Regions nest, and a comment stands in the innermost; a group comment stands in the region
+  around it, never in its own. A ``@name`` comment's ``@{`` opens a member group, which adds no group, so the
+  comments in it keep the region around it. A ``@}`` that closes no region, and a ``@{`` still open at the end of
+  the file, warn ``codelinks.doxygen_region`` at their line.
+- ``implementation`` (table; absent, definitions make no needs) - Each C or C++ function definition that implements a
+  documented declaration becomes a need linking to the declaration's need, whether the definition is documented or
+  not; read only with ``comment_type = "cpp"``. ``type`` (required) is its need type, ``link`` (required) the link
+  type to each declaration need it implements, ``id_template`` (default ``"{prefix}{name}"``) its ID, ``title``
+  (default ``"{name}"``) the title of a definition that is not documented, a template of ``{name}``, ``{file}`` and
+  ``{title}``, ``files`` (default ``["**"]``) the globs of the files whose definitions may implement, read as
+  ``rules[].files`` is (``.gitignore`` lines: ``source/`` selects every file below a ``source`` directory), and
+  ``fields`` (default ``{}``) the need fields of every implementation need, with the rules of the table's ``fields``.
+  A rule that names the kind ``implementation`` can give some of them another ``type``, ``id_template`` or
+  ``fields``, or ``skip`` them.
+- ``scope_link`` (``str``; absent, no such links) - The link type from the need of each documented entity to the need
+  of the nearest documented class, struct, union or interface around it, found by its qualified name, so a class need
+  lists its methods and nested types through the back link; never to a namespace, and never from an implementation,
+  file or group need (see :ref:`doxygen_needs_scope_link`).
+
+**Templates.** A placeholder is a ``{``, then text holding no brace, then a ``}``; every other character, a brace
+included, is the template's own text. ``{prefix}`` is the need type's ``prefix``; ``{name}`` the entity's qualified
+name, a file need's path, a group's name, or an implementation need's definition's qualified name; ``{file}`` the
+file's name without its last extension; ``{path}`` the file's path relative to ``src_dir``; ``{title}`` the title of
+the first declaration need an implementation need implements. To use another prefix than the type's, write it as the
+template's text: ``id_template = "SWDD_{name}"``.
+
+**Checks.** While ``get_doxygen_needs`` is on, each of these is a finding, in the order of the keys: a value of the
+wrong type; ``type`` unset; a need type, link type (``scope_link`` among them), rule ``files`` or ``kinds``,
+``implementation.files`` or a trace command's ``link`` that is empty; a template using a placeholder its key does not take, an ID template without
+``{name}`` or with other text than ASCII letters, digits, ``_`` and ``-``; a trace command that is no command name, a
+reserved Doxygen command, or listed more than once; a kind that is none of those listed (the finding names the kind at
+most two edits away, when there is one, an edit being one character inserted, deleted or replaced, or two adjacent
+characters swapped: ``functions`` and ``fucntoin`` give ``function``); a rule's ``groups`` empty,
+or naming a group name that is not one word; a ``fields`` table that holds an empty name or sets ``id``, ``title``,
+``type`` or ``content``, and a rule that skips and gives ``fields``; a glob entry that selects nothing -- one that is
+empty or only whitespace, one that starts with ``#`` (a ``.gitignore`` comment; write ``\#`` for a pattern that starts
+with ``#``), or a bare ``!`` -- since a list of only such lines would select every file; a glob that does not compile; a
+rule with ``skip = true`` that gives a ``type`` or an ``id_template``. Whether the switch is on or off, a key a table
+does not know (the finding names the closest key and every valid one), a required key missing, or a nested table or list
+of another shape is a finding too. A Sphinx build warns of each finding as ``codelinks.config`` at the key's full path,
+``codelinks.projects.<name>.analyse.doxygen_needs.<key>``, and goes on without the project: its ``src-trace`` directives
+create nothing, each with one warning that says so. ``codelinks analyse`` exits with the findings. And a Sphinx build
+warns (``codelinks.config``, naming the project) of a need type of the table that is not a declared need type (its needs
+are not created, the links to them are dropped, and each directive says how many), of a link type that is not a declared
+link type (those links are left out of the needs), of a declared type's ``prefix`` that a template uses as ``{prefix}``
+though it holds other characters than ASCII letters, digits, ``_`` and ``-``, and of a ``fields`` key that is a link
+type (or its back links), a field the needs configuration does not declare, or one it declares with a schema type other
+than ``string`` (each is left out of the needs). Both a build and ``codelinks analyse`` warn when the project's
+``comment_type`` has no Doxygen comments (only ``cpp``, ``cs``, ``python`` and ``vhdl`` have them), and of
+``implementation`` with a ``comment_type`` other than ``cpp``. Once the project's files are known, a build warns once
+per project, ``codelinks.doxygen_glob_unmatched``, of each ``rules[].files`` or ``implementation.files`` that selects
+none of them, and ``codelinks.doxygen_group_unmatched`` of each name of a rule's ``groups`` that no comment of the
+project defines or names in an ``@ingroup``.
 
 .. _`preprocessor_config`:
 

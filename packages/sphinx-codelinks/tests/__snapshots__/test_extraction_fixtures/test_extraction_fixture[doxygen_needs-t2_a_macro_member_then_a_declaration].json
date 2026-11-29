@@ -1,0 +1,98 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 3,
+        "column": 3
+      },
+      "end": {
+        "row": 3,
+        "column": 29
+      }
+    },
+    "block": "entity",
+    "title": "Main packet buffer struct",
+    "title_from": "sentence",
+    "body": ".. rubric:: Members\n\n- ``struct pbuf *next``: next pbuf in chain\n- ``unsigned short len``: length of this buffer",
+    "declaration": "struct pbuf",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 5,
+      "end": 12,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "pbuf",
+      "semantic": [
+        {
+          "kind": "struct",
+          "name": "pbuf"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "struct_specifier"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 12,
+        "column": 3
+      },
+      "end": {
+        "row": 12,
+        "column": 49
+      }
+    },
+    "block": "entity",
+    "title": "A free function after it",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "void pbuf_free(struct pbuf *p);",
+    "signature": "(pbuf*)",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_FREE"
+        ],
+        "row": 12
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "field_declaration",
+      "start": 14,
+      "end": 14,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "pbuf_free",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "pbuf_free"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "field_declaration"
+  }
+]

@@ -1,0 +1,98 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 3,
+        "column": 7
+      },
+      "end": {
+        "row": 3,
+        "column": 27
+      }
+    },
+    "block": "entity",
+    "title": "Friend swap",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void swap(Widget &a, Widget &b);",
+    "signature": "(Widget&, Widget&)",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 5,
+      "end": 5,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "ui::swap",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ui"
+        },
+        {
+          "kind": "function",
+          "name": "swap"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 5,
+        "column": 7
+      },
+      "end": {
+        "row": 5,
+        "column": 38
+      }
+    },
+    "block": "entity",
+    "title": "Hidden friend equality",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "bool operator==(const Widget &a, const Widget &b)",
+    "signature": "(const Widget&, const Widget&)",
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "function_definition",
+      "start": 7,
+      "end": 7,
+      "language": "cpp",
+      "entity_kind": "operator",
+      "qualified_name": "ui::operator==",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ui"
+        },
+        {
+          "kind": "operator",
+          "name": "operator=="
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "function_definition"
+  }
+]

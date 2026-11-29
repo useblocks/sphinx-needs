@@ -1,0 +1,50 @@
+{
+  "needs": [
+    {
+      "id": "DD_CHECK",
+      "type": "dd",
+      "title": "Check",
+      "content": ".. code-block:: cpp\n\n   void check(void);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "include/sup.h",
+        "row": 1,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 3,
+        "end": 3,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "check",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "check"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "code": "doxygen_group_unmatched",
+      "path": "",
+      "row": 0,
+      "msg": "`doxygen_needs.rules[0].groups` names `bms_spuervsiro`, which is no Doxygen group of the project"
+    },
+    {
+      "code": "doxygen_group_unmatched",
+      "path": "",
+      "row": 0,
+      "msg": "`doxygen_needs.rules[0].groups` names `bms_supervsiro`, which is no Doxygen group of the project; did you mean `bms_supervisor`?"
+    }
+  ]
+}

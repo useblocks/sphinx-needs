@@ -1,0 +1,134 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 3
+      },
+      "end": {
+        "row": 0,
+        "column": 20
+      }
+    },
+    "block": "entity",
+    "title": "A struct",
+    "title_from": "brief",
+    "body": ".. rubric:: Members\n\n- ``int a``: Field a\n- ``e.X``: Enumerator X\n- ``e.Y``: Enumerator Y",
+    "declaration": "struct S",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 2,
+      "end": 7,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "S",
+      "semantic": [
+        {
+          "kind": "struct",
+          "name": "S"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "struct_specifier"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 7,
+        "column": 3
+      },
+      "end": {
+        "row": 7,
+        "column": 19
+      }
+    },
+    "block": "entity",
+    "title": "An enum",
+    "title_from": "brief",
+    "body": ".. rubric:: Enumerators\n\n- ``E1``: First\n- ``E2``: Second",
+    "declaration": "enum E",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "enum_specifier",
+      "start": 9,
+      "end": 12,
+      "language": "cpp",
+      "entity_kind": "enum",
+      "qualified_name": "E",
+      "semantic": [
+        {
+          "kind": "enum",
+          "name": "E"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "enum_specifier"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 12,
+        "column": 3
+      },
+      "end": {
+        "row": 12,
+        "column": 28
+      }
+    },
+    "block": "entity",
+    "title": "A typedef'd enum",
+    "title_from": "brief",
+    "body": ".. rubric:: Enumerators\n\n- ``T1``: First\n- ``T2``: Second",
+    "declaration": "typedef enum { ... } t_e;",
+    "signature": null,
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "type_definition",
+      "start": 14,
+      "end": 16,
+      "language": "cpp",
+      "entity_kind": "enum",
+      "qualified_name": "t_e",
+      "semantic": [
+        {
+          "kind": "enum",
+          "name": "t_e"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "type_definition"
+  }
+]

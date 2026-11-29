@@ -1,0 +1,32 @@
+[
+  {
+    "filepath": "case.py",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 5
+      },
+      "end": {
+        "row": 0,
+        "column": 16
+      }
+    },
+    "block": "file",
+    "title": "The module",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": null,
+    "signature": null,
+    "definition": false,
+    "linkage": null,
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": null,
+    "type": "doxygen-block",
+    "tagged_scope_type": null
+  }
+]

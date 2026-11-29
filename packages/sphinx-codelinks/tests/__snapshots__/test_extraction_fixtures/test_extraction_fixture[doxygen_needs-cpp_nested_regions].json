@@ -1,0 +1,158 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 3
+      },
+      "end": {
+        "row": 0,
+        "column": 39
+      }
+    },
+    "block": "group",
+    "title": "Battery management",
+    "title_from": "group",
+    "body": "",
+    "declaration": null,
+    "signature": null,
+    "definition": false,
+    "linkage": null,
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": {
+      "command": "defgroup",
+      "name": "bms",
+      "title": "Battery management"
+    },
+    "region_group": null,
+    "scope": null,
+    "type": "doxygen-block",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 2,
+        "column": 3
+      },
+      "end": {
+        "row": 2,
+        "column": 32
+      }
+    },
+    "block": "group",
+    "title": "Cells",
+    "title_from": "group",
+    "body": "",
+    "declaration": null,
+    "signature": null,
+    "definition": false,
+    "linkage": null,
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": {
+      "command": "defgroup",
+      "name": "bms_cells",
+      "title": "Cells"
+    },
+    "region_group": "bms",
+    "scope": null,
+    "type": "doxygen-block",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 4,
+        "column": 3
+      },
+      "end": {
+        "row": 4,
+        "column": 19
+      }
+    },
+    "block": "entity",
+    "title": "Reads one cell",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "void cell_read(int index);",
+    "signature": "(int)",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": "bms_cells",
+    "scope": {
+      "kind": "declaration",
+      "start": 6,
+      "end": 6,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "cell_read",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "cell_read"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 9,
+        "column": 3
+      },
+      "end": {
+        "row": 9,
+        "column": 22
+      }
+    },
+    "block": "entity",
+    "title": "Resets the system",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "void bms_reset(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": "bms",
+    "scope": {
+      "kind": "declaration",
+      "start": 11,
+      "end": 11,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "bms_reset",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "bms_reset"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

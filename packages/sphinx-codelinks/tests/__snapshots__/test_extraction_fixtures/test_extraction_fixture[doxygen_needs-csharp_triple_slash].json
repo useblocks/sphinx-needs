@@ -1,0 +1,110 @@
+[
+  {
+    "filepath": "case.cs",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 3
+      },
+      "end": {
+        "row": 0,
+        "column": 35
+      }
+    },
+    "block": "entity",
+    "title": "A widget",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "public class Widget",
+    "signature": null,
+    "definition": true,
+    "linkage": null,
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_WIDGET"
+        ],
+        "row": 0
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "class_declaration",
+      "start": 2,
+      "end": 7,
+      "language": "csharp",
+      "entity_kind": "class",
+      "qualified_name": "Widget",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Widget"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "class_declaration"
+  },
+  {
+    "filepath": "case.cs",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 3,
+        "column": 8
+      },
+      "end": {
+        "row": 4,
+        "column": 27
+      }
+    },
+    "block": "entity",
+    "title": "Draws the widget",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "public void Draw()",
+    "signature": "()",
+    "definition": true,
+    "linkage": null,
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_DRAW"
+        ],
+        "row": 4
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "method_declaration",
+      "start": 6,
+      "end": 6,
+      "language": "csharp",
+      "entity_kind": "method",
+      "qualified_name": "Widget.Draw",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Widget"
+        },
+        {
+          "kind": "method",
+          "name": "Draw"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "method_declaration"
+  }
+]

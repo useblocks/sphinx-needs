@@ -1,0 +1,90 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 4
+      },
+      "end": {
+        "row": 1,
+        "column": 29
+      }
+    },
+    "block": "entity",
+    "title": "The unit, in millimetres",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "#define UNIT \"mm\"",
+    "signature": null,
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "preproc_def",
+      "start": 3,
+      "end": 3,
+      "language": "cpp",
+      "entity_kind": "macro",
+      "qualified_name": "UNIT",
+      "semantic": [
+        {
+          "kind": "macro",
+          "name": "UNIT"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "preproc_def"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 10,
+        "column": 4
+      },
+      "end": {
+        "row": 10,
+        "column": 20
+      }
+    },
+    "block": "entity",
+    "title": "The unit, again",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "#define UNIT \"m\"",
+    "signature": null,
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "preproc_def",
+      "start": 12,
+      "end": 12,
+      "language": "cpp",
+      "entity_kind": "macro",
+      "qualified_name": "UNIT",
+      "semantic": [
+        {
+          "kind": "macro",
+          "name": "UNIT"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "preproc_def"
+  }
+]

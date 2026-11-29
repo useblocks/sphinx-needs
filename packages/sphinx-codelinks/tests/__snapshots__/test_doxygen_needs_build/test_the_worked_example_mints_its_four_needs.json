@@ -1,0 +1,52 @@
+{
+  "DD_BMS_CONTACTOR_OPEN": {
+    "type": "dd",
+    "title": "De-energise both coil channels within 10 ms of the open command",
+    "links": {
+      "satisfies": [
+        "SWREQ_CONTACTOR_DEENERGISE"
+      ],
+      "member_of": [
+        "GRP_BMS_CONTACTOR"
+      ]
+    },
+    "content": ".. code-block:: cpp\n\n   uint32_t bms_contactor_open(uint32_t now_ms);\n\nBoth channels are written in the same call, so the measured reaction\nis the call itself.\n\n.. rubric:: Parameters\n\n- ``now_ms`` (in): Current time in milliseconds.\n\n.. rubric:: Returns\n\nTime at which the coils were released, in ms.",
+    "docname": "arms/firmware",
+    "local-url": "../firmware/include/bms_contactor.h#L12"
+  },
+  "GRP_BMS_CELL_PROTECTION": {
+    "type": "swgroup",
+    "title": "Cell Protection",
+    "links": {},
+    "content": "",
+    "docname": "arms/firmware",
+    "local-url": "../firmware/include/bms_cell_protection.h#L1"
+  },
+  "GRP_BMS_CONTACTOR": {
+    "type": "swgroup",
+    "title": "High-Voltage Contactor Actuator",
+    "links": {
+      "satisfies": [
+        "ARCH_CONTACTOR_ACTUATOR"
+      ],
+      "member_of": [
+        "GRP_BMS_CELL_PROTECTION"
+      ]
+    },
+    "content": "Drives the two coil channels of the main contactor.",
+    "docname": "arms/firmware",
+    "local-url": "../firmware/include/bms_contactor.h#L4"
+  },
+  "UNIT_BMS_CONTACTOR_OPEN": {
+    "type": "unit",
+    "title": "bms_contactor_open",
+    "links": {
+      "implements": [
+        "DD_BMS_CONTACTOR_OPEN"
+      ]
+    },
+    "content": ".. code-block:: c\n\n   uint32_t bms_contactor_open(uint32_t now_ms)",
+    "docname": "arms/firmware",
+    "local-url": "../firmware/src/bms_contactor.c#L8"
+  }
+}

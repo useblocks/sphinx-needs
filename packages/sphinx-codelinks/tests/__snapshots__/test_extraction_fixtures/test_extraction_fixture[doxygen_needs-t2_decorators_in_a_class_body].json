@@ -1,0 +1,306 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 3
+      },
+      "end": {
+        "row": 1,
+        "column": 12
+      }
+    },
+    "block": "entity",
+    "title": "A timer",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "class Timer",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "class_specifier",
+      "start": 3,
+      "end": 16,
+      "language": "cpp",
+      "entity_kind": "class",
+      "qualified_name": "lib::Timer",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "lib"
+        },
+        {
+          "kind": "class",
+          "name": "Timer"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "class_specifier"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 4,
+        "column": 7
+      },
+      "end": {
+        "row": 4,
+        "column": 17
+      }
+    },
+    "block": "entity",
+    "title": "Start it",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "void start();",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "field_declaration",
+      "start": 6,
+      "end": 6,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "lib::Timer::start",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "lib"
+        },
+        {
+          "kind": "class",
+          "name": "Timer"
+        },
+        {
+          "kind": "method",
+          "name": "start"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "field_declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 6,
+        "column": 7
+      },
+      "end": {
+        "row": 6,
+        "column": 32
+      }
+    },
+    "block": "entity",
+    "title": "Read it in milliseconds",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "int read_ms() const;",
+    "signature": "() const",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "field_declaration",
+      "start": 9,
+      "end": 9,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "lib::Timer::read_ms",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "lib"
+        },
+        {
+          "kind": "class",
+          "name": "Timer"
+        },
+        {
+          "kind": "method",
+          "name": "read_ms"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "field_declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 9,
+        "column": 7
+      },
+      "end": {
+        "row": 9,
+        "column": 23
+      }
+    },
+    "block": "entity",
+    "title": "Create a value",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "static Timer create();",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "field_declaration",
+      "start": 12,
+      "end": 12,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "lib::Timer::create",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "lib"
+        },
+        {
+          "kind": "class",
+          "name": "Timer"
+        },
+        {
+          "kind": "method",
+          "name": "create"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "field_declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 13,
+        "column": 7
+      },
+      "end": {
+        "row": 13,
+        "column": 18
+      }
+    },
+    "block": "entity",
+    "title": "The ticks",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "long ticks();",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "field_declaration",
+      "start": 15,
+      "end": 15,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "lib::Timer::ticks",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "lib"
+        },
+        {
+          "kind": "class",
+          "name": "Timer"
+        },
+        {
+          "kind": "method",
+          "name": "ticks"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "field_declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 16,
+        "column": 3
+      },
+      "end": {
+        "row": 16,
+        "column": 16
+      }
+    },
+    "block": "entity",
+    "title": "A list item",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "struct item",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 18,
+      "end": 21,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "lib::item",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "lib"
+        },
+        {
+          "kind": "struct",
+          "name": "item"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "struct_specifier"
+  }
+]

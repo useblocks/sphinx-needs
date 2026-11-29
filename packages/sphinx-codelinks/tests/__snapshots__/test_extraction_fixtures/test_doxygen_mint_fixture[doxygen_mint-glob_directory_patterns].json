@@ -1,0 +1,113 @@
+{
+  "needs": [
+    {
+      "id": "DD_DRV_OPEN",
+      "type": "dd",
+      "title": "Opens the device",
+      "content": ".. code-block:: cpp\n\n   int drv_open(int id);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "drivers/include/drv.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 2,
+        "end": 2,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "drv_open",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "drv_open"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "UNIT_DRV_OPEN",
+      "type": "unit",
+      "title": "drv_open",
+      "content": ".. code-block:: c\n\n   int drv_open(int id)",
+      "links": {
+        "implements": [
+          "DD_DRV_OPEN"
+        ]
+      },
+      "tags": [
+        "function",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "drivers/source/drv.c",
+        "row": 2,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 3,
+        "end": 3,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "drv_open",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "drv_open"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    },
+    {
+      "id": "SRC_DRV_HELPER__DRV",
+      "type": "srcdoc",
+      "title": "A documented helper",
+      "content": ".. code-block:: c\n\n   static int drv_helper(void)",
+      "links": {},
+      "tags": [
+        "function",
+        "definition"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "drivers/source/drv.c",
+        "row": 4,
+        "column": 3
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 6,
+        "end": 6,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "drv_helper",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "drv_helper"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "code": "doxygen_glob_unmatched",
+      "path": "",
+      "row": 0,
+      "msg": "`doxygen_needs.rules[1].files` selects none of the project's files (its patterns are matched like .gitignore lines against each file's path below src_dir)"
+    }
+  ]
+}

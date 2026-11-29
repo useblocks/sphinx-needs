@@ -1,0 +1,124 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 3
+      },
+      "end": {
+        "row": 0,
+        "column": 33
+      }
+    },
+    "block": "group",
+    "title": "Faults",
+    "title_from": "group",
+    "body": "",
+    "declaration": null,
+    "signature": null,
+    "definition": false,
+    "linkage": null,
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": {
+      "command": "defgroup",
+      "name": "bms_fault",
+      "title": "Faults"
+    },
+    "region_group": null,
+    "scope": null,
+    "type": "doxygen-block",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 2,
+        "column": 3
+      },
+      "end": {
+        "row": 2,
+        "column": 20
+      }
+    },
+    "block": "entity",
+    "title": "Latches a fault",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "void fault_latch(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": "bms_fault",
+    "scope": {
+      "kind": "declaration",
+      "start": 4,
+      "end": 4,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "fault_latch",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "fault_latch"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 7,
+        "column": 3
+      },
+      "end": {
+        "row": 7,
+        "column": 21
+      }
+    },
+    "block": "entity",
+    "title": "After the region",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "void fault_after(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 9,
+      "end": 9,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "fault_after",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "fault_after"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

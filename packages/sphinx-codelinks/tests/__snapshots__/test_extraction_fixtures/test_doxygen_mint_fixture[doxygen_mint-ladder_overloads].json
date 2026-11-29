@@ -1,0 +1,165 @@
+{
+  "needs": [
+    {
+      "id": "DD_RESET",
+      "type": "dd",
+      "title": "Resets everything",
+      "content": ".. code-block:: cpp\n\n   void reset();",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "api.hpp",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 2,
+        "end": 2,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "reset",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "reset"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_RESET__INT",
+      "type": "dd",
+      "title": "Resets one channel",
+      "content": ".. code-block:: cpp\n\n   void reset(int channel);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "api.hpp",
+        "row": 2,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 4,
+        "end": 4,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "reset",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "reset"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_RESET__DOUBLE",
+      "type": "dd",
+      "title": "Resets to a level",
+      "content": ".. code-block:: cpp\n\n   void reset(double level);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "api.hpp",
+        "row": 4,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 6,
+        "end": 6,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "reset",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "reset"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_LOG__CONST_CHAR",
+      "type": "dd",
+      "title": "Logs a text",
+      "content": ".. code-block:: cpp\n\n   void log(const char *text);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "api.hpp",
+        "row": 6,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 8,
+        "end": 8,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "log",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "log"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_LOG__CHAR",
+      "type": "dd",
+      "title": "Logs a mutable text",
+      "content": ".. code-block:: cpp\n\n   void log(char *text);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "api.hpp",
+        "row": 8,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 10,
+        "end": 10,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "log",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "log"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

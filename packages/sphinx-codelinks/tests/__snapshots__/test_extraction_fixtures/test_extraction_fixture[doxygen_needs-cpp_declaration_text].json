@@ -1,0 +1,90 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 4
+      },
+      "end": {
+        "row": 0,
+        "column": 22
+      }
+    },
+    "block": "entity",
+    "title": "Spread over lines",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "int spread(int a, int b, int c);",
+    "signature": "(int, int, int)",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 2,
+      "end": 4,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "spread",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "spread"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 4,
+        "column": 4
+      },
+      "end": {
+        "row": 4,
+        "column": 13
+      }
+    },
+    "block": "entity",
+    "title": "Too long",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "int too_long(int parameter_number_one_with_a_long_name, int parameter_number_two_with_a_long_name, int parameter_number_three_with_a_long_name, int parameter_number_four_with_a_long_name, int parameter_number_five_with_a_long_name, int parameter_number_six_with_a_long_name, int parameter_number_seven_with_a_long_name, int parameter_number_eight_with_a_long_name, int parameter_number_nine_with_a_long_name);",
+    "signature": "(int, int, int, int, int, int, int, int, int)",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 6,
+      "end": 6,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "too_long",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "too_long"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

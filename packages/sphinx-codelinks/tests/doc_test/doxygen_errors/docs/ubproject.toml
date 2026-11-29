@@ -1,0 +1,43 @@
+[[needs.types]]
+directive = "dd"
+title = "Detailed design"
+prefix = "DD_"
+
+[[needs.types]]
+directive = "swgroup"
+title = "Software group"
+prefix = "GRP_"
+
+[[needs.types]]
+directive = "req"
+title = "Requirement"
+prefix = "REQ_"
+
+[needs.links.satisfies]
+outgoing = "satisfies"
+incoming = "satisfied_by"
+
+[needs.links.member_of]
+outgoing = "member_of"
+incoming = "contains"
+
+[codelinks]
+set_local_url = false
+set_remote_url = false
+
+[codelinks.projects.io.source_discover]
+src_dir = "../io"
+comment_type = "cpp"
+
+[codelinks.projects.io.analyse]
+get_need_id_refs = false
+get_doxygen_needs = true
+
+[codelinks.projects.io.analyse.doxygen_needs]
+type = "dd"
+trace_commands = ["satisfies", { command = "verifies", link = "tests" }]
+rules = [{ files = ["src/**"], type = "unit" }]
+
+[codelinks.projects.io.analyse.doxygen_needs.groups]
+type = "swgroup"
+link = "member_of"

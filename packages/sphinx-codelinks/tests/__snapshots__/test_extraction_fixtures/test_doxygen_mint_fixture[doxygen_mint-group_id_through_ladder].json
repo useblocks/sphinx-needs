@@ -1,0 +1,58 @@
+{
+  "needs": [
+    {
+      "id": "DD_INIT__GROUP",
+      "type": "swgroup",
+      "title": "Initialisation",
+      "content": "",
+      "links": {},
+      "tags": [
+        "group"
+      ],
+      "origin": "group",
+      "site": {
+        "path": "init.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": null
+    },
+    {
+      "id": "DD_INIT__FUNCTION",
+      "type": "dd",
+      "title": "Initialises",
+      "content": ".. code-block:: cpp\n\n   void init(void);",
+      "links": {
+        "member_of": [
+          "DD_INIT__GROUP"
+        ]
+      },
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "init.h",
+        "row": 1,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 3,
+        "end": 3,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "init",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "init"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

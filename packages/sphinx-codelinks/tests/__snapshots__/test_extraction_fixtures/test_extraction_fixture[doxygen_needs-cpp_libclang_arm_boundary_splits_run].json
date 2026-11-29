@@ -1,0 +1,46 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 6,
+        "column": 4
+      },
+      "end": {
+        "row": 7,
+        "column": 20
+      }
+    },
+    "block": "entity",
+    "title": "Starts the pump, again",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void pump_start(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": "DD_PUMP",
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 9,
+      "end": 9,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "pump_start",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "pump_start"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

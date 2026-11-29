@@ -1,0 +1,83 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 3
+      },
+      "end": {
+        "row": 4,
+        "column": 13
+      }
+    },
+    "block": "entity",
+    "title": "Referenced",
+    "title_from": "brief",
+    "body": "Text before.\nMore text.",
+    "declaration": "void referenced(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 7,
+      "end": 7,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "referenced",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "referenced"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 3,
+        "column": 27
+      },
+      "end": {
+        "row": 3,
+        "column": 39
+      }
+    },
+    "tagged_scope": "void referenced(void);",
+    "scope": {
+      "kind": "declaration",
+      "start": 7,
+      "end": 7,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "referenced",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "referenced"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "need_ids": [
+      "REQ_1",
+      "REQ_2"
+    ],
+    "marker": "@need-ids:",
+    "type": "need-id-refs",
+    "tagged_scope_type": "declaration"
+  }
+]

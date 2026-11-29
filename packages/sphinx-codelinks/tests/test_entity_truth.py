@@ -46,10 +46,16 @@ def _truth_cases() -> list[Any]:
 def _marker_id(item: dict[str, Any]) -> str:
     if item["type"] == "need-id-refs":
         return str(item["need_ids"][0])
+    if item["type"] == "doxygen-block":
+        # a Doxygen block names its need only by its ID command
+        return str(item["need_id"])
     return str(item["need"]["id"])
 
 
 def _scope(item: dict[str, Any]) -> dict[str, Any] | None:
+    """The entity a record is attached to: a multi-line need carries it in its
+    ``source``; every other record, a Doxygen block included, as its own ``scope``
+    (``None`` for a Doxygen file or group block)."""
     if item["type"] == "multiline-need":
         return item["source"]["scope"]
     return item["scope"]

@@ -1,0 +1,111 @@
+{
+  "needs": [
+    {
+      "id": "DD_F",
+      "type": "dd",
+      "title": "Does f",
+      "content": ".. code-block:: cpp\n\n   void f(void);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "inc/f.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 2,
+        "end": 2,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "f",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "f"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "UNIT_F__A",
+      "type": "unit",
+      "title": "f",
+      "content": ".. code-block:: c\n\n   void f(void)",
+      "links": {
+        "implements": [
+          "DD_F"
+        ]
+      },
+      "tags": [
+        "function",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "src/a.c",
+        "row": 0,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 1,
+        "end": 1,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "f",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "f"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    },
+    {
+      "id": "UNIT_F__B",
+      "type": "unit",
+      "title": "f",
+      "content": ".. code-block:: c\n\n   void f(void)",
+      "links": {
+        "implements": [
+          "DD_F"
+        ]
+      },
+      "tags": [
+        "function",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "src/b.c",
+        "row": 0,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 1,
+        "end": 1,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "f",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "f"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    }
+  ],
+  "findings": []
+}

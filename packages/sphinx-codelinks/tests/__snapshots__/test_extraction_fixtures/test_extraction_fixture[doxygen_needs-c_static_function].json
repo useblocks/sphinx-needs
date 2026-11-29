@@ -1,0 +1,46 @@
+[
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 3
+      },
+      "end": {
+        "row": 4,
+        "column": 11
+      }
+    },
+    "block": "entity",
+    "title": "Drives the coils",
+    "title_from": "brief",
+    "body": ".. code-block:: c\n\n   drive_coils(0U);",
+    "declaration": "static void drive_coils(uint8_t level)",
+    "signature": "(uint8_t)",
+    "definition": true,
+    "linkage": "internal",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "function_definition",
+      "start": 7,
+      "end": 10,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "drive_coils",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "drive_coils"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "function_definition"
+  }
+]

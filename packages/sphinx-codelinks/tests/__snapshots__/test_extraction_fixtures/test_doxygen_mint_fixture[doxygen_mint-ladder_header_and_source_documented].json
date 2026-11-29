@@ -1,0 +1,69 @@
+{
+  "needs": [
+    {
+      "id": "DD_F__H",
+      "type": "dd",
+      "title": "Declares f",
+      "content": ".. code-block:: cpp\n\n   void f(void);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "inc/f.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 2,
+        "end": 2,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "f",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "f"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_F__C",
+      "type": "dd",
+      "title": "Defines f",
+      "content": ".. code-block:: c\n\n   void f(void)",
+      "links": {},
+      "tags": [
+        "function",
+        "definition"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "src/f.c",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 2,
+        "end": 2,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "f",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "f"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

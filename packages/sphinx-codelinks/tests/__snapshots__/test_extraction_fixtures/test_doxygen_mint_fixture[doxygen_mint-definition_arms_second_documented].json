@@ -1,0 +1,106 @@
+{
+  "needs": [
+    {
+      "id": "DD_H__API",
+      "type": "dd",
+      "title": "Does h",
+      "content": ".. code-block:: cpp\n\n   void h(void);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "inc/api.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 2,
+        "end": 2,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "h",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "h"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "UNIT_H",
+      "type": "unit",
+      "title": "h",
+      "content": ".. code-block:: c\n\n   void h(void)",
+      "links": {
+        "implements": [
+          "DD_H__API"
+        ]
+      },
+      "tags": [
+        "function",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "src/h.c",
+        "row": 1,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 2,
+        "end": 2,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "h",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "h"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    },
+    {
+      "id": "DD_H__H",
+      "type": "dd",
+      "title": "The slow h",
+      "content": ".. code-block:: c\n\n   void h(void)",
+      "links": {},
+      "tags": [
+        "function",
+        "definition"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "src/h.c",
+        "row": 3,
+        "column": 3
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 5,
+        "end": 5,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "h",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "h"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

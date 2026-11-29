@@ -1,0 +1,77 @@
+{
+  "needs": [
+    {
+      "id": "DD_CANGATEWAY_SEND__FRAME",
+      "type": "dd",
+      "title": "Send a frame",
+      "content": ".. code-block:: csharp\n\n   public void Send(Frame frame)",
+      "links": {},
+      "tags": [
+        "method",
+        "definition"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "CanGateway.cs",
+        "row": 2,
+        "column": 8
+      },
+      "entity": {
+        "kind": "method_declaration",
+        "start": 4,
+        "end": 4,
+        "language": "csharp",
+        "entity_kind": "method",
+        "qualified_name": "CanGateway.Send",
+        "semantic": [
+          {
+            "kind": "class",
+            "name": "CanGateway"
+          },
+          {
+            "kind": "method",
+            "name": "Send"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_CANGATEWAY_SEND__FRAME_INT",
+      "type": "dd",
+      "title": "Send a frame, or time out",
+      "content": ".. code-block:: csharp\n\n   public void Send(Frame frame, int timeoutMs)",
+      "links": {},
+      "tags": [
+        "method",
+        "definition"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "CanGateway.cs",
+        "row": 5,
+        "column": 8
+      },
+      "entity": {
+        "kind": "method_declaration",
+        "start": 7,
+        "end": 7,
+        "language": "csharp",
+        "entity_kind": "method",
+        "qualified_name": "CanGateway.Send",
+        "semantic": [
+          {
+            "kind": "class",
+            "name": "CanGateway"
+          },
+          {
+            "kind": "method",
+            "name": "Send"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

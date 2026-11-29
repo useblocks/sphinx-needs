@@ -1,0 +1,124 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 3
+      },
+      "end": {
+        "row": 0,
+        "column": 35
+      }
+    },
+    "block": "group",
+    "title": "Balancing",
+    "title_from": "group",
+    "body": "",
+    "declaration": null,
+    "signature": null,
+    "definition": false,
+    "linkage": null,
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": {
+      "command": "defgroup",
+      "name": "bms_balance",
+      "title": "Balancing"
+    },
+    "region_group": null,
+    "scope": null,
+    "type": "doxygen-block",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 3,
+        "column": 3
+      },
+      "end": {
+        "row": 3,
+        "column": 21
+      }
+    },
+    "block": "entity",
+    "title": "Starts balancing",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "void balance_start(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": "bms_balance",
+    "scope": {
+      "kind": "declaration",
+      "start": 5,
+      "end": 5,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "balance_start",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "balance_start"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 9,
+        "column": 3
+      },
+      "end": {
+        "row": 9,
+        "column": 21
+      }
+    },
+    "block": "entity",
+    "title": "After the region",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "void balance_after(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 11,
+      "end": 11,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "balance_after",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "balance_after"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

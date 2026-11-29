@@ -1,0 +1,143 @@
+{
+  "needs": [
+    {
+      "id": "DD_F",
+      "type": "dd",
+      "title": "Does f",
+      "content": ".. code-block:: cpp\n\n   void f(void);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "inc/api.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 2,
+        "end": 2,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "f",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "f"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_G",
+      "type": "dd",
+      "title": "Does g",
+      "content": ".. code-block:: cpp\n\n   void g(int value);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "inc/api.h",
+        "row": 2,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 4,
+        "end": 4,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "g",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "g"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "UNIT_F",
+      "type": "unit",
+      "title": "f",
+      "content": ".. code-block:: c\n\n   void f(void)",
+      "links": {
+        "implements": [
+          "DD_F"
+        ]
+      },
+      "tags": [
+        "function",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "src/f.c",
+        "row": 1,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 2,
+        "end": 2,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "f",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "f"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    },
+    {
+      "id": "UNIT_G",
+      "type": "unit",
+      "title": "g",
+      "content": ".. code-block:: cpp\n\n   void g(int value)",
+      "links": {
+        "implements": [
+          "DD_G"
+        ]
+      },
+      "tags": [
+        "function",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "src/g.cpp",
+        "row": 3,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 4,
+        "end": 4,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "g",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "g"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    }
+  ],
+  "findings": []
+}

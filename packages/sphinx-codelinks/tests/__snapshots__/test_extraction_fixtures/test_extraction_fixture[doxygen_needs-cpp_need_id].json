@@ -1,0 +1,222 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 4
+      },
+      "end": {
+        "row": 0,
+        "column": 35
+      }
+    },
+    "block": "entity",
+    "title": "Plain",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void plain(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": "DD_PLAIN",
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 2,
+      "end": 2,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "plain",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "plain"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 2,
+        "column": 4
+      },
+      "end": {
+        "row": 2,
+        "column": 38
+      }
+    },
+    "block": "entity",
+    "title": "Braced",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void braced(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": "DD_BRACED",
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 4,
+      "end": 4,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "braced",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "braced"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 4,
+        "column": 4
+      },
+      "end": {
+        "row": 4,
+        "column": 28
+      }
+    },
+    "block": "entity",
+    "title": "Missing",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void missing(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 6,
+      "end": 6,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "missing",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "missing"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 6,
+        "column": 4
+      },
+      "end": {
+        "row": 6,
+        "column": 44
+      }
+    },
+    "block": "entity",
+    "title": "Two words",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void two(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": "DD_ONE",
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 8,
+      "end": 8,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "two",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "two"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 8,
+        "column": 4
+      },
+      "end": {
+        "row": 9,
+        "column": 22
+      }
+    },
+    "block": "entity",
+    "title": "Twice",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void twice(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": "DD_FIRST",
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 11,
+      "end": 11,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "twice",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "twice"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

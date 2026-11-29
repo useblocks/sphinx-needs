@@ -1,0 +1,106 @@
+[
+  {
+    "filepath": "case.cs",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 2,
+        "column": 8
+      },
+      "end": {
+        "row": 11,
+        "column": 24
+      }
+    },
+    "block": "entity",
+    "title": "Creates a gateway on the given channel",
+    "title_from": "sentence",
+    "body": "The gateway buffers at most ``MaxQueue`` frames;\n``null`` data is refused.\n\n.. rubric:: Parameters\n\n- ``channel``: CAN channel index, 0 or 1.\n\n.. rubric:: Exceptions\n\n- ``ArgumentOutOfRangeException``: If ``channel`` is not 0 or 1.",
+    "declaration": "public CanGateway(int channel)",
+    "signature": "(int)",
+    "definition": true,
+    "linkage": null,
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_A"
+        ],
+        "row": 11
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "constructor_declaration",
+      "start": 13,
+      "end": 13,
+      "language": "csharp",
+      "entity_kind": "constructor",
+      "qualified_name": "CanGateway.CanGateway",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "CanGateway"
+        },
+        {
+          "kind": "constructor",
+          "name": "CanGateway"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "constructor_declaration"
+  },
+  {
+    "filepath": "case.cs",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 14,
+        "column": 8
+      },
+      "end": {
+        "row": 21,
+        "column": 18
+      }
+    },
+    "block": "entity",
+    "title": "Sends one frame",
+    "title_from": "sentence",
+    "body": ".. rubric:: Template parameters\n\n- ``T``: The payload type.\n\n.. rubric:: Returns\n\n``true`` if the frame was queued.\n\n.. code-block:: csharp\n\n   gateway.Send(1, data);",
+    "declaration": "public bool Send<T>(int id, T data)",
+    "signature": "(int, T)",
+    "definition": true,
+    "linkage": null,
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "method_declaration",
+      "start": 23,
+      "end": 23,
+      "language": "csharp",
+      "entity_kind": "method",
+      "qualified_name": "CanGateway.Send",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "CanGateway"
+        },
+        {
+          "kind": "method",
+          "name": "Send"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "method_declaration"
+  }
+]

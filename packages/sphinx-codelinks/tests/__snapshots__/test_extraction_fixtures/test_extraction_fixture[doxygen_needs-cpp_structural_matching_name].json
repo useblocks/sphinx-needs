@@ -1,0 +1,106 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 3
+      },
+      "end": {
+        "row": 1,
+        "column": 62
+      }
+    },
+    "block": "entity",
+    "title": "A point in the plane",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "struct Point",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "SWREQ_POINT"
+        ],
+        "row": 1
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 3,
+      "end": 3,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "geo::Point",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "geo"
+        },
+        {
+          "kind": "struct",
+          "name": "Point"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "struct_specifier"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 3,
+        "column": 3
+      },
+      "end": {
+        "row": 3,
+        "column": 30
+      }
+    },
+    "block": "entity",
+    "title": "A shape",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "class Shape",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "class_specifier",
+      "start": 5,
+      "end": 5,
+      "language": "cpp",
+      "entity_kind": "class",
+      "qualified_name": "geo::Shape",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "geo"
+        },
+        {
+          "kind": "class",
+          "name": "Shape"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "class_specifier"
+  }
+]

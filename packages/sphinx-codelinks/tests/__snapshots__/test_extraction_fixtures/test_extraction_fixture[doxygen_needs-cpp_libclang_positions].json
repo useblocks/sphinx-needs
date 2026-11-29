@@ -1,0 +1,90 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 5
+      },
+      "end": {
+        "row": 1,
+        "column": 21
+      }
+    },
+    "block": "entity",
+    "title": "Opens the valve",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void valve_open(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": "DD_VALVE",
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 3,
+      "end": 3,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "valve_open",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "valve_open"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 3,
+        "column": 45
+      },
+      "end": {
+        "row": 3,
+        "column": 80
+      }
+    },
+    "block": "entity",
+    "title": "Labels the valve",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "void label(const char *text = \"Gr\u00f6\u00dfe\");",
+    "signature": "(const char*)",
+    "definition": false,
+    "linkage": "external",
+    "need_id": "DD_LABEL",
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 4,
+      "end": 4,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "label",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "label"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

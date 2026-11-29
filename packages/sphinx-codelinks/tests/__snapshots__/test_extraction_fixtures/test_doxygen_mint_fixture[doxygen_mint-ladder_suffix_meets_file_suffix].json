@@ -1,0 +1,101 @@
+{
+  "needs": [
+    {
+      "id": "DD_INIT__A",
+      "type": "dd",
+      "title": "Initialises a alone",
+      "content": ".. code-block:: c\n\n   static void init(void)",
+      "links": {},
+      "tags": [
+        "function",
+        "definition"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "a.c",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 2,
+        "end": 2,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "init",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "init"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_INIT__A__H",
+      "type": "dd",
+      "title": "Initialises, as a declares it",
+      "content": ".. code-block:: cpp\n\n   void init(void);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "a.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 2,
+        "end": 2,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "init",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "init"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_INIT__B",
+      "type": "dd",
+      "title": "Initialises, as b declares it",
+      "content": ".. code-block:: cpp\n\n   void init(void);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "b.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 2,
+        "end": 2,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "init",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "init"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

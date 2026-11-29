@@ -1,0 +1,42 @@
+{
+  "needs": [
+    {
+      "id": "DD_F",
+      "type": "dd",
+      "title": "Elsewhere",
+      "content": ".. code-block:: cpp\n\n   void f(void);",
+      "links": {
+        "member_of": [
+          "GRP_NOWHERE",
+          "GRP_IO_BUS"
+        ]
+      },
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "api.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 2,
+        "end": 2,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "f",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "f"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

@@ -1,0 +1,50 @@
+{
+  "needs": [
+    {
+      "id": "DD_INIT",
+      "type": "dd",
+      "title": "Initialises",
+      "content": ".. code-block:: cpp\n\n   void init(void);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "api.h",
+        "row": 4,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 6,
+        "end": 6,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "init",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "init"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "code": "doxygen_duplicate_id",
+      "path": "api.h",
+      "row": 0,
+      "msg": "Doxygen need ID 'DD_RESET' is derived for 2 entities (api.h:1, api.h:3); this one is not created, and the implementation and membership links to it are dropped; give each one '@need_id'"
+    },
+    {
+      "code": "doxygen_duplicate_id",
+      "path": "api.h",
+      "row": 2,
+      "msg": "Doxygen need ID 'DD_RESET' is derived for 2 entities (api.h:1, api.h:3); this one is not created, and the implementation and membership links to it are dropped; give each one '@need_id'"
+    }
+  ]
+}

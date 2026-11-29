@@ -1,0 +1,169 @@
+{
+  "needs": [
+    {
+      "id": "UNIT_INIT__A",
+      "type": "unit",
+      "title": "Initialises a",
+      "content": ".. code-block:: c\n\n   static void init(void)",
+      "links": {},
+      "tags": [
+        "function",
+        "definition"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "drv/a.c",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 2,
+        "end": 2,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "init",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "init"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "UNIT_INIT__B",
+      "type": "unit",
+      "title": "Initialises b",
+      "content": ".. code-block:: c\n\n   static void init(void)",
+      "links": {},
+      "tags": [
+        "function",
+        "definition"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "drv/b.c",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 2,
+        "end": 2,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "init",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "init"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_F_A",
+      "type": "dd",
+      "title": "The public helper",
+      "content": ".. code-block:: cpp\n\n   void f_a(void);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "inc/m.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 2,
+        "end": 2,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "f_a",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "f_a"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_F__A",
+      "type": "dd",
+      "title": "A local helper",
+      "content": ".. code-block:: c\n\n   static void f(void)",
+      "links": {},
+      "tags": [
+        "function",
+        "definition"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "src/a.c",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 2,
+        "end": 2,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "f",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "f"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_ANONYMOUS_NAMESPACE_HIDDEN__W",
+      "type": "dd",
+      "title": "Hidden",
+      "content": ".. code-block:: cpp\n\n   void hidden()",
+      "links": {},
+      "tags": [
+        "function",
+        "definition"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "src/w.cpp",
+        "row": 1,
+        "column": 3
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 3,
+        "end": 3,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "(anonymous namespace)::hidden",
+        "semantic": [
+          {
+            "kind": "namespace",
+            "name": "(anonymous namespace)"
+          },
+          {
+            "kind": "function",
+            "name": "hidden"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

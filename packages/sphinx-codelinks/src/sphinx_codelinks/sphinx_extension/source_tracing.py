@@ -19,7 +19,12 @@ from sphinx_codelinks.config import (
     CodeLinksConfigType,
     CodeLinksProjectConfigType,
     check_configuration,
+    declared_field_entries,
     declared_link_types,
+    declared_need_fields,
+    doxygen_config_findings,
+    doxygen_needs_warnings,
+    doxygen_switch_unset_hint,
     generate_project_configs,
     get_rst_ignored_warning,
     is_back_link_name,
@@ -32,6 +37,11 @@ from sphinx_codelinks.sphinx_extension import debug
 from sphinx_codelinks.sphinx_extension.directives.src_trace import (
     SourceTracing,
     SourceTracingDirective,
+)
+from sphinx_codelinks.sphinx_extension.doxygen_mint import (
+    declared_need_types,
+    report_plan_findings,
+    reset_plans,
 )
 from sphinx_codelinks.sphinx_extension.html_wrapper import html_wrapper
 from sphinx_codelinks.sphinx_extension.need_id_refs import need_id_refs_store
@@ -136,6 +146,9 @@ def setup(app: Sphinx) -> dict[str, Any]:
     # the documents whose needs' references changed are written
     # (early, before an env-updated handler of another extension resolves the needs)
     app.connect("env-updated", find_affected_documents, priority=100)
+    # the Doxygen plans' findings, each once per project, after the workers' records
+    # are merged
+    app.connect("env-updated", report_plan_findings)
     # after every need is collected and before needextend is applied: a user's
     # needextend of the references field wins
     app.connect("needs-before-post-processing", attach_on_post_processing)
@@ -176,8 +189,19 @@ def setup(app: Sphinx) -> dict[str, Any]:
         # contributes to the headers it includes; 11: a header no entry includes leaves
         # out only the arms its `[preprocessor]` table decides (useblocks/ubcode#4866,
         # slice 2), so the records an environment at 10 holds for an unchanged such
-        # header lack the arms read now
-        "env_version": 11,
+        # header lack the arms read now; 12: a reference marker's ids are read by the
+        # ID-list grammar (brackets separate them, a `(description)` is none, braces
+        # right after the marker hold an alias's arguments; useblocks/ubcode#4630), so
+        # the references an environment at 11 holds were split on commas and
+        # whitespace alone, and the analyse configuration carries the Doxygen-needs
+        # keys (an older pickled one has none), with which a Doxygen comment is read for
+        # Doxygen blocks and no longer for one-line needs, and a directive of a project
+        # with them on creates the needs planned from the Doxygen comments of the whole
+        # project, records its findings and the whole project's scope (`ScopeRecord.
+        # findings`; an environment at 11 holds neither) and depends on every file of it;
+        # and an explicit `get_oneline_needs = false` is honoured (#1889), so the one-line
+        # needs an environment at 11 holds for such a project were read in spite of it
+        "env_version": 12,
         "parallel_read_safe": True,
         "parallel_write_safe": True,
     }
@@ -452,18 +476,7 @@ def update_sn_extra_options(_app: Sphinx, config: _SphinxConfig) -> None:
 
 def _user_declared_fields(config: _SphinxConfig) -> set[str]:
     """The field names a user declares in ``needs_fields`` / ``needs_extra_options``."""
-    names: set[str] = set()
-    needs_fields = getattr(config, "needs_fields", None)
-    if isinstance(needs_fields, dict):
-        names.update(str(name) for name in needs_fields)
-    extra_options = getattr(config, "needs_extra_options", None)
-    if isinstance(extra_options, list | tuple):
-        for option in extra_options:
-            if isinstance(option, str):
-                names.add(option)
-            elif isinstance(option, dict) and isinstance(option.get("name"), str):
-                names.add(option["name"])
-    return names
+    return set(declared_field_entries(config))
 
 
 def update_sn_types(app: Sphinx, _config: _SphinxConfig) -> None:
@@ -485,6 +498,8 @@ def prepare_env(
     note_documents_to_read(env, docnames)
     # each builtin-header warning once per build, across every analysis it makes
     reset_builtin_header_warnings(env)
+    # each project's Doxygen plan once per build (and per process under -j N)
+    reset_plans(env)
 
     # Set time measurement flag
     if src_trace_sphinx_config.debug_measurement:
@@ -497,15 +512,34 @@ def prepare_env(
 
 
 def check_sphinx_configuration(app: Sphinx, _config: _SphinxConfig) -> None:
+    """Check the configuration (``config-inited``).
+
+    An error of the configuration stops the build, but a finding of a project's
+    ``[analyse.doxygen_needs]`` table: that is a ``codelinks.config`` warning at its key
+    path (:func:`~sphinx_codelinks.config.doxygen_config_findings`), and the project is
+    not traced (its ``src-trace`` directives warn and create nothing) while the rest of
+    the build goes on.
+    """
     config = CodeLinksConfig.from_sphinx(app.config)
-    errors = check_configuration(config, declared_link_types(app.config))
+    link_types = declared_link_types(app.config)
+    errors = check_configuration(config, link_types)
     if errors:
         raise Exception("\n".join(errors))
     for warning in remote_url_pattern_warnings(config):
         logger.warning(warning, type="codelinks", subtype="remote_url_pattern")
     if isinstance(config.projects, dict):
+        need_types = declared_need_types(app.config)
+        need_fields = declared_need_fields(app.config)
         for name, project_config in config.projects.items():
             if (ignored := get_rst_ignored_warning(name, project_config)) is not None:
                 logger.warning(ignored, type="codelinks", subtype="config")
+            if (unset := doxygen_switch_unset_hint(name, project_config)) is not None:
+                logger.warning(unset, type="codelinks", subtype="config")
+            for finding in doxygen_config_findings(name, project_config):
+                logger.warning(finding, type="codelinks", subtype="config")
+            for warning in doxygen_needs_warnings(
+                name, project_config, need_types, link_types, need_fields
+            ):
+                logger.warning(warning, type="codelinks", subtype="config")
     for warning in git_root_warnings(app.confdir, config):
         logger.warning(warning, type="codelinks", subtype="git_root")

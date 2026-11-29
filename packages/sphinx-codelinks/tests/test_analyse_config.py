@@ -338,12 +338,38 @@ def test_convert_analyse_config_reads_the_multiline_needs_table() -> None:
 
 
 def test_multiline_needs_are_not_forced_on() -> None:
-    """Unlike ``get_oneline_needs`` (#1889), nothing switches the extraction on."""
+    """Unlike ``get_oneline_needs``, which a section that leaves it out reads as on,
+    nothing switches the extraction on."""
     projects: dict = {"p": {"source_discover": {"src_dir": "."}, "analyse": {}}}
 
     generate_project_configs(projects)
 
     assert projects["p"]["analyse_config"].get_multiline_needs is False
+
+
+@pytest.mark.parametrize(
+    ("analyse", "expected"),
+    [
+        pytest.param(None, True, id="no_section"),
+        pytest.param({}, True, id="unset"),
+        pytest.param({"get_oneline_needs": True}, True, id="true"),
+        pytest.param({"get_oneline_needs": False}, False, id="false"),
+    ],
+)
+def test_the_one_line_switch_is_read_as_written(
+    analyse: dict | None, expected: bool
+) -> None:
+    """``get_oneline_needs`` reads as written, ``false`` included (#1889, where it was
+    forced on for every project); left out, it is on, as it always was for a project of a
+    configuration file. The CLI and a build both read projects through this."""
+    project: dict = {"source_discover": {"src_dir": "."}}
+    if analyse is not None:
+        project["analyse"] = analyse
+    projects: dict = {"p": project}
+
+    generate_project_configs(projects)
+
+    assert projects["p"]["analyse_config"].get_oneline_needs is expected
 
 
 def test_convert_multiline_needs_config_rejects_an_unknown_key() -> None:

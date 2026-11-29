@@ -1,0 +1,46 @@
+[
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 3
+      },
+      "end": {
+        "row": 1,
+        "column": 35
+      }
+    },
+    "block": "entity",
+    "title": "Allocate from the pools",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void *mem_malloc(unsigned size)",
+    "signature": "(unsigned int)",
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "function_definition",
+      "start": 3,
+      "end": 6,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "mem_malloc",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "mem_malloc"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "function_definition"
+  }
+]

@@ -1,0 +1,186 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 4
+      },
+      "end": {
+        "row": 0,
+        "column": 56
+      }
+    },
+    "block": "entity",
+    "title": "Deprecated-macro function",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void old_function(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_OLD"
+        ],
+        "row": 0
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 2,
+      "end": 2,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "old_function",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "old_function"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 2,
+        "column": 4
+      },
+      "end": {
+        "row": 2,
+        "column": 47
+      }
+    },
+    "block": "entity",
+    "title": "Call-like decorator before a struct",
+    "title_from": "brief",
+    "body": ".. rubric:: Members\n\n- ``int a``: A",
+    "declaration": "struct Aligned",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 4,
+      "end": 6,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "Aligned",
+      "semantic": [
+        {
+          "kind": "struct",
+          "name": "Aligned"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "struct_specifier"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 7,
+        "column": 4
+      },
+      "end": {
+        "row": 7,
+        "column": 32
+      }
+    },
+    "block": "entity",
+    "title": "After a registration",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void after_registration(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 9,
+      "end": 9,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "after_registration",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "after_registration"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 9,
+        "column": 4
+      },
+      "end": {
+        "row": 9,
+        "column": 39
+      }
+    },
+    "block": "entity",
+    "title": "A call statement is no head",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void setup(void)",
+    "signature": "()",
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "function_definition",
+      "start": 11,
+      "end": 14,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "setup",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "setup"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "function_definition"
+  }
+]

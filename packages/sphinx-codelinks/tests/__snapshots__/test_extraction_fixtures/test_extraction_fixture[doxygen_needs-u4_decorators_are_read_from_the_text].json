@@ -1,0 +1,418 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 4
+      },
+      "end": {
+        "row": 0,
+        "column": 34
+      }
+    },
+    "block": "entity",
+    "title": "Short name, base class",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "class Foo : public Base",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "class_specifier",
+      "start": 2,
+      "end": 5,
+      "language": "cpp",
+      "entity_kind": "class",
+      "qualified_name": "Foo",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Foo"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "class_specifier"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 2,
+        "column": 8
+      },
+      "end": {
+        "row": 2,
+        "column": 21
+      }
+    },
+    "block": "entity",
+    "title": "Inner",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void inner();",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "field_declaration",
+      "start": 4,
+      "end": 4,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "Foo::inner",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Foo"
+        },
+        {
+          "kind": "method",
+          "name": "inner"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "field_declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 5,
+        "column": 4
+      },
+      "end": {
+        "row": 5,
+        "column": 35
+      }
+    },
+    "block": "entity",
+    "title": "Longer name, base class",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "class Fooo : public Base",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "class_specifier",
+      "start": 7,
+      "end": 10,
+      "language": "cpp",
+      "entity_kind": "class",
+      "qualified_name": "Fooo",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Fooo"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "class_specifier"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 7,
+        "column": 8
+      },
+      "end": {
+        "row": 7,
+        "column": 21
+      }
+    },
+    "block": "entity",
+    "title": "Inner",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void inner();",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "field_declaration",
+      "start": 9,
+      "end": 9,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "Fooo::inner",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Fooo"
+        },
+        {
+          "kind": "method",
+          "name": "inner"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "field_declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 10,
+        "column": 4
+      },
+      "end": {
+        "row": 10,
+        "column": 29
+      }
+    },
+    "block": "entity",
+    "title": "Short name, final",
+    "title_from": "brief",
+    "body": ".. rubric:: Members\n\n- ``int f``: F",
+    "declaration": "class Fin final",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "class_specifier",
+      "start": 12,
+      "end": 14,
+      "language": "cpp",
+      "entity_kind": "class",
+      "qualified_name": "Fin",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Fin"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "class_specifier"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 14,
+        "column": 4
+      },
+      "end": {
+        "row": 14,
+        "column": 28
+      }
+    },
+    "block": "entity",
+    "title": "Long name, final",
+    "title_from": "brief",
+    "body": ".. rubric:: Members\n\n- ``int f``: F",
+    "declaration": "class Finxxxxxx final",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "class_specifier",
+      "start": 16,
+      "end": 18,
+      "language": "cpp",
+      "entity_kind": "class",
+      "qualified_name": "Finxxxxxx",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Finxxxxxx"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "class_specifier"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 18,
+        "column": 4
+      },
+      "end": {
+        "row": 18,
+        "column": 26
+      }
+    },
+    "block": "entity",
+    "title": "Two decorators",
+    "title_from": "brief",
+    "body": ".. rubric:: Members\n\n- ``int x``: X",
+    "declaration": "struct Point",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_X"
+        ],
+        "row": 20
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 20,
+      "end": 22,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "Point",
+      "semantic": [
+        {
+          "kind": "struct",
+          "name": "Point"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "struct_specifier"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 23,
+        "column": 4
+      },
+      "end": {
+        "row": 23,
+        "column": 42
+      }
+    },
+    "block": "entity",
+    "title": "A macro line, then the comment",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "class Holder",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "class_specifier",
+      "start": 25,
+      "end": 28,
+      "language": "cpp",
+      "entity_kind": "class",
+      "qualified_name": "Holder",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Holder"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "class_specifier"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 25,
+        "column": 8
+      },
+      "end": {
+        "row": 25,
+        "column": 23
+      }
+    },
+    "block": "entity",
+    "title": "Hold it",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void hold();",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "field_declaration",
+      "start": 27,
+      "end": 27,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "Holder::hold",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Holder"
+        },
+        {
+          "kind": "method",
+          "name": "hold"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "field_declaration"
+  }
+]

@@ -1,0 +1,61 @@
+{
+  "needs": [
+    {
+      "id": "GRP_API",
+      "type": "swgroup",
+      "title": "The API",
+      "content": "",
+      "links": {},
+      "tags": [
+        "group"
+      ],
+      "origin": "group",
+      "site": {
+        "path": "api.hpp",
+        "row": 4,
+        "column": 3
+      },
+      "entity": null
+    },
+    {
+      "id": "DD_START",
+      "type": "dd",
+      "title": "Starts the filter",
+      "content": ".. code-block:: cpp\n\n   void start(Filter &filter);",
+      "links": {
+        "member_of": [
+          "GRP_API"
+        ],
+        "satisfies": [
+          "REQ_START"
+        ]
+      },
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "api.hpp",
+        "row": 20,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 24,
+        "end": 24,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "start",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "start"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

@@ -1,0 +1,36 @@
+[
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 0
+      },
+      "end": {
+        "row": 0,
+        "column": 39
+      }
+    },
+    "signature": "(int, int)",
+    "linkage": "external",
+    "declaration": "int add(int a, int b)",
+    "scope": {
+      "kind": "function_definition",
+      "start": 1,
+      "end": 1,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "add",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "add"
+        }
+      ],
+      "mechanism": "definition"
+    },
+    "type": "code-definition",
+    "tagged_scope_type": "function_definition"
+  }
+]

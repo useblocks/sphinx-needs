@@ -1,0 +1,194 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 2,
+        "column": 3
+      },
+      "end": {
+        "row": 2,
+        "column": 45
+      }
+    },
+    "block": "entity",
+    "title": "Reset the device",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void reset(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_1"
+        ],
+        "row": 2
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 4,
+      "end": 4,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "reset",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "reset"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 5,
+        "column": 0
+      },
+      "end": {
+        "row": 8,
+        "column": 9
+      }
+    },
+    "block": "entity",
+    "title": "Usage example, without leaders:",
+    "title_from": "sentence",
+    "body": ".. code-block:: cpp\n\n   #else",
+    "declaration": "void example(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 11,
+      "end": 11,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "example",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "example"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 14,
+        "column": 3
+      },
+      "end": {
+        "row": 14,
+        "column": 62
+      }
+    },
+    "block": "entity",
+    "title": "Reset the device again by mistake",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void reset(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_2"
+        ],
+        "row": 14
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 16,
+      "end": 16,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "reset",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "reset"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 17,
+        "column": 3
+      },
+      "end": {
+        "row": 17,
+        "column": 16
+      }
+    },
+    "block": "entity",
+    "title": "Fast",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void fast(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 19,
+      "end": 19,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "fast",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "fast"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

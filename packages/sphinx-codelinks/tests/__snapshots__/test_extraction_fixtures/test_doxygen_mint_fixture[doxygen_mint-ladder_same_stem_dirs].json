@@ -1,0 +1,101 @@
+{
+  "needs": [
+    {
+      "id": "DD_CLAMP__X",
+      "type": "dd",
+      "title": "Clamps",
+      "content": ".. code-block:: cpp\n\n   int clamp(int value);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "x/util.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 2,
+        "end": 2,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "clamp",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "clamp"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_CLAMP__Y",
+      "type": "dd",
+      "title": "Clamps too",
+      "content": ".. code-block:: cpp\n\n   int clamp(int value);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "y/util.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 2,
+        "end": 2,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "clamp",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "clamp"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_CLAMP__Z_DEEP",
+      "type": "dd",
+      "title": "Clamps deeply",
+      "content": ".. code-block:: cpp\n\n   int clamp(int value);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "z/deep/util.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 2,
+        "end": 2,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "clamp",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "clamp"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

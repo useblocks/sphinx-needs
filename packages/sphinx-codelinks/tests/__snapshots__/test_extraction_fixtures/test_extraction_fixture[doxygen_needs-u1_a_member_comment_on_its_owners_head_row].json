@@ -1,0 +1,234 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 3
+      },
+      "end": {
+        "row": 0,
+        "column": 19
+      }
+    },
+    "block": "entity",
+    "title": "Colours",
+    "title_from": "brief",
+    "body": ".. rubric:: Enumerators\n\n- ``RED``: Red\n- ``GREEN``: Green",
+    "declaration": "enum colour",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_RED"
+        ],
+        "row": 1
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "enum_specifier",
+      "start": 2,
+      "end": 4,
+      "language": "cpp",
+      "entity_kind": "enum",
+      "qualified_name": "colour",
+      "semantic": [
+        {
+          "kind": "enum",
+          "name": "colour"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "enum_specifier"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 4,
+        "column": 3
+      },
+      "end": {
+        "row": 4,
+        "column": 19
+      }
+    },
+    "block": "entity",
+    "title": "A point",
+    "title_from": "brief",
+    "body": ".. rubric:: Members\n\n- ``int x``: X coordinate\n- ``int y``: Y coordinate",
+    "declaration": "struct point",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 6,
+      "end": 8,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "point",
+      "semantic": [
+        {
+          "kind": "struct",
+          "name": "point"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "struct_specifier"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 8,
+        "column": 3
+      },
+      "end": {
+        "row": 8,
+        "column": 20
+      }
+    },
+    "block": "entity",
+    "title": "One line",
+    "title_from": "brief",
+    "body": ".. rubric:: Members\n\n- ``int b``: B only",
+    "declaration": "struct pt",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 10,
+      "end": 11,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "pt",
+      "semantic": [
+        {
+          "kind": "struct",
+          "name": "pt"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "struct_specifier"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 11,
+        "column": 3
+      },
+      "end": {
+        "row": 11,
+        "column": 19
+      }
+    },
+    "block": "entity",
+    "title": "A class",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "class Box",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "class_specifier",
+      "start": 13,
+      "end": 14,
+      "language": "cpp",
+      "entity_kind": "class",
+      "qualified_name": "Box",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Box"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "class_specifier"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 12,
+        "column": 38
+      },
+      "end": {
+        "row": 12,
+        "column": 52
+      }
+    },
+    "block": "entity",
+    "title": "Opens the box",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "void open();",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "field_declaration",
+      "start": 13,
+      "end": 13,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "Box::open",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Box"
+        },
+        {
+          "kind": "method",
+          "name": "open"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "field_declaration"
+  }
+]

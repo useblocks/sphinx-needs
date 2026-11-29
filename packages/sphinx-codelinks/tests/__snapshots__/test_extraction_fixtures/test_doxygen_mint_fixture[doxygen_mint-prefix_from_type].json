@@ -1,0 +1,69 @@
+{
+  "needs": [
+    {
+      "id": "DD_START",
+      "type": "dd",
+      "title": "Starts",
+      "content": ".. code-block:: cpp\n\n   void start(void);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "api.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 2,
+        "end": 2,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "start",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "start"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "STOP",
+      "type": "undeclared",
+      "title": "Stops",
+      "content": ".. code-block:: cpp\n\n   void stop(void);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "other/api.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 2,
+        "end": 2,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "stop",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "stop"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

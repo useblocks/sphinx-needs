@@ -328,8 +328,8 @@ def parse_source(
     """
     if comment_type != CommentType.cpp or not cpp_macros.applies(src_path):
         return parser.parse(src_string), None
-    tree, macros = cpp_macros.parse(parser, src_string)
-    return tree, CppNames(src_string, tree.root_node, macros)
+    tree, macros, parse_text = cpp_macros.parse_with_text(parser, src_string)
+    return tree, CppNames(src_string, tree.root_node, macros, parse_text)
 
 
 def captured_comments(tree: Tree, query: Query) -> list[TreeSitterNode] | None:
@@ -616,21 +616,29 @@ def _is_file_header(node: TreeSitterNode) -> bool:
     parent = node.parent
     if parent is None or parent.parent is not None:
         return False
-    siblings = parent.children
+    # The children are read one by one up to the first item, never listed whole: a file
+    # of many top-level comments would otherwise pay for every child once per comment.
+    count = parent.child_count
     index = 0
     # @A Swift shebang line comes before the file header, IMPL_SWIFT_10, impl, [FE_SWIFT]
-    if siblings and siblings[0].type == "shebang_line":
+    first = parent.child(0) if count else None
+    if first is not None and first.type == "shebang_line":
         index = 1
     in_block = False
     last_comment: TreeSitterNode | None = None
-    while index < len(siblings) and siblings[index].type in COMMENT_TYPES:
-        if siblings[index].id == node.id:
+    following: TreeSitterNode | None = None
+    while index < count:
+        sibling = parent.child(index)
+        if sibling is None or sibling.type not in COMMENT_TYPES:
+            following = sibling
+            break
+        if sibling.id == node.id:
             in_block = True
-        last_comment = siblings[index]
+        last_comment = sibling
         index += 1
-    if not in_block or last_comment is None or index >= len(siblings):
+    if not in_block or last_comment is None or following is None:
         return in_block
-    return siblings[index].start_point.row - _last_row(last_comment) > 1
+    return following.start_point.row - _last_row(last_comment) > 1
 
 
 def _last_row(comment: TreeSitterNode) -> int:
@@ -1091,43 +1099,130 @@ def associate(
         if documented is not None:
             return Association(documented, declared)
     is_doc = is_doc_comment(node, comment_type, text=written)
-
-    def enclosing(trailing: bool = False) -> Association | None:
-        scope = find_enclosing_scope(node, comment_type)
-        if scope is None:
-            return None
-        if _in_head_of(node, scope, comment_type):
-            return Association(scope, declared if is_doc else "leading")
-        if trailing and scope.start_point.row == node.start_point.row:
-            return Association(scope, declared if is_doc else "trailing")
-        return Association(scope, "enclosing")
-
     if _code_before_on_row(node):
         entity = _entity_on_row(node, comment_type)
         if entity is None:
-            return enclosing(trailing=True)
+            return _enclosing(node, comment_type, is_doc, trailing=True)
         return Association(entity, declared if is_doc else "trailing")
     if _is_file_header(node) and (
         not is_doc or documents_file(_doc_block_text(node, comment_type, written))
     ):
         return None
+    return _next_or_enclosing(node, comment_type, is_doc)
+
+
+def associate_following(
+    node: TreeSitterNode,
+    comment_type: CommentType = CommentType.cpp,
+    *,
+    text: bytes | None = None,
+) -> Association | Unattached | None:
+    """Where a documentation block whose first comment ``node`` has code before it on
+    its row is placed, as Doxygen reads a comment that is no member comment: by
+    :func:`associate`'s rules 6 to 8, rule 4 (the code before it) passed over. So
+    ``void a(void); /** b */`` then ``void b(void);`` documents ``b``, and a comment
+    after a class's or a namespace's ``{`` documents the first entity inside. Only the
+    Doxygen pass asks it; every other comment is placed by :func:`associate`.
+
+    :param node: The comment node.
+    :param comment_type: The language of the file ``node`` was parsed from.
+    :param text: The comment's text as the file writes it; ``node.text`` when not given.
+    """
+    written = (node.text or b"") if text is None else text
+    return _next_or_enclosing(
+        node, comment_type, is_doc_comment(node, comment_type, text=written)
+    )
+
+
+def _next_or_enclosing(
+    node: TreeSitterNode, comment_type: CommentType, is_doc: bool
+) -> Association | Unattached | None:
+    """:func:`associate`'s rules 6 to 8 for the comment ``node``: the entity right after
+    it; else, directly above a preprocessor conditional's line, nothing; else the
+    enclosing entity."""
     entity = find_next_scope(node, comment_type)
-    if entity is None:
-        if (
-            comment_type == CommentType.cpp
-            and not in_function_body(node)
-            and _directly_above_a_conditional(node)
-        ):
-            return Unattached.above_conditional
-        # @Swift rule 7: a marker above an #if among declarations, IMPL_SWIFT_11, impl, [FE_SWIFT]
-        if (
-            comment_type == CommentType.swift
-            and _swift_among_declarations(node)
-            and _directly_above_a_conditional(node, _SWIFT_CONDITIONAL_DIRECTIVES)
-        ):
-            return Unattached.above_conditional
-        return enclosing()
-    return Association(entity, declared if is_doc else "leading")
+    if entity is not None:
+        return Association(entity, "doc_comment" if is_doc else "leading")
+    if (
+        comment_type == CommentType.cpp
+        and not in_function_body(node)
+        and _directly_above_a_conditional(node)
+    ):
+        return Unattached.above_conditional
+    # @Swift rule 7: a marker above an #if among declarations, IMPL_SWIFT_11, impl, [FE_SWIFT]
+    if (
+        comment_type == CommentType.swift
+        and _swift_among_declarations(node)
+        and _directly_above_a_conditional(node, _SWIFT_CONDITIONAL_DIRECTIVES)
+    ):
+        return Unattached.above_conditional
+    return _enclosing(node, comment_type, is_doc)
+
+
+def _enclosing(
+    node: TreeSitterNode,
+    comment_type: CommentType,
+    is_doc: bool,
+    *,
+    trailing: bool = False,
+) -> Association | None:
+    """:func:`associate`'s enclosing entity of the comment ``node``: led from its head,
+    trailing when ``trailing`` and the entity starts on the comment's row, else
+    enclosing."""
+    scope = find_enclosing_scope(node, comment_type)
+    if scope is None:
+        return None
+    if _in_head_of(node, scope, comment_type):
+        return Association(scope, "doc_comment" if is_doc else "leading")
+    if trailing and scope.start_point.row == node.start_point.row:
+        return Association(scope, "doc_comment" if is_doc else "trailing")
+    return Association(scope, "enclosing")
+
+
+def placed_on_file(
+    node: TreeSitterNode,
+    comment_type: CommentType = CommentType.cpp,
+    text: bytes | None = None,
+) -> bool:
+    """Whether a comment :func:`associate` attaches to no entity (it answers ``None``)
+    is on the file rather than on nothing: a Python module's docstring (the module's
+    first statement), a Rust inner doc comment outside every entity, or, by rule 5, a
+    comment among the file's header comments (a documentation comment only when it says
+    it documents the file).
+
+    :param node: The comment node, or a Python docstring's ``expression_statement``.
+    :param comment_type: The language of the file ``node`` was parsed from.
+    :param text: The comment's text as the file writes it; ``node.text`` when not given.
+    """
+    if comment_type in (CommentType.yaml, CommentType.jsonc):
+        return False
+    written = (node.text or b"") if text is None else text
+    if node.type == CommentCategory.docstring:
+        module = node.parent
+        return (
+            module is not None and module.type == "module" and is_first_statement(node)
+        )
+    if _is_inner_doc(written, comment_type):
+        return find_enclosing_scope(node, comment_type) is None
+    if _code_before_on_row(node) or not _is_file_header(node):
+        return False
+    return not is_doc_comment(node, comment_type, text=written) or documents_file(
+        _doc_block_text(node, comment_type, written)
+    )
+
+
+def is_first_statement(node: TreeSitterNode) -> bool:
+    """Whether ``node`` is the first named child of its parent that is no comment: a
+    Python docstring that is the first statement of its module, class or function body,
+    the only one that documents it."""
+    parent = node.parent
+    if parent is None:
+        return False
+    first = next(
+        (child for child in parent.named_children if child.type not in COMMENT_TYPES),
+        None,
+    )
+    return first is not None and first.id == node.id
 
 
 def find_associated_scope(

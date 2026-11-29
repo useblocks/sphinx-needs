@@ -1,0 +1,58 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 4
+      },
+      "end": {
+        "row": 2,
+        "column": 26
+      }
+    },
+    "block": "entity",
+    "title": "bms::drive",
+    "title_from": "name",
+    "body": ".. rubric:: Parameters\n\n- ``level``: The coil level.",
+    "declaration": "void drive(int level);",
+    "signature": "(int)",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "SWREQ_DRIVE"
+        ],
+        "row": 2
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 4,
+      "end": 4,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "bms::drive",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "bms"
+        },
+        {
+          "kind": "function",
+          "name": "drive"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

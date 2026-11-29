@@ -1,0 +1,222 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 3
+      },
+      "end": {
+        "row": 0,
+        "column": 18
+      }
+    },
+    "block": "entity",
+    "title": "Colour",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "enum class Colour : int",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "enum_specifier",
+      "start": 2,
+      "end": 2,
+      "language": "cpp",
+      "entity_kind": "enum",
+      "qualified_name": "Colour",
+      "semantic": [
+        {
+          "kind": "enum",
+          "name": "Colour"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "enum_specifier"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 2,
+        "column": 3
+      },
+      "end": {
+        "row": 2,
+        "column": 25
+      }
+    },
+    "block": "entity",
+    "title": "A point value",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "struct point origin = { ... };",
+    "signature": null,
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 4,
+      "end": 4,
+      "language": "cpp",
+      "entity_kind": "variable",
+      "qualified_name": "origin",
+      "semantic": [
+        {
+          "kind": "variable",
+          "name": "origin"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 4,
+        "column": 3
+      },
+      "end": {
+        "row": 4,
+        "column": 26
+      }
+    },
+    "block": "entity",
+    "title": "A braced point",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "struct point corner { ... };",
+    "signature": null,
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 6,
+      "end": 6,
+      "language": "cpp",
+      "entity_kind": "variable",
+      "qualified_name": "corner",
+      "semantic": [
+        {
+          "kind": "variable",
+          "name": "corner"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 6,
+        "column": 3
+      },
+      "end": {
+        "row": 6,
+        "column": 38
+      }
+    },
+    "block": "entity",
+    "title": "A variable of a class type",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "class A B { ... };",
+    "signature": null,
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 8,
+      "end": 8,
+      "language": "cpp",
+      "entity_kind": "variable",
+      "qualified_name": "B",
+      "semantic": [
+        {
+          "kind": "variable",
+          "name": "B"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 11,
+        "column": 3
+      },
+      "end": {
+        "row": 11,
+        "column": 25
+      }
+    },
+    "block": "entity",
+    "title": "A plain class",
+    "title_from": "brief",
+    "body": ".. rubric:: Members\n\n- ``int p``: P",
+    "declaration": "class Plain final : public Base",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "class_specifier",
+      "start": 13,
+      "end": 15,
+      "language": "cpp",
+      "entity_kind": "class",
+      "qualified_name": "Plain",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Plain"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "class_specifier"
+  }
+]

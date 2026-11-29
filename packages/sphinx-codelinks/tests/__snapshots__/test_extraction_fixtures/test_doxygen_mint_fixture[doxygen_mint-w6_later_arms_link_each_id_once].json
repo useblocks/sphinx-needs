@@ -1,0 +1,63 @@
+{
+  "needs": [
+    {
+      "id": "GRP_GRP_B",
+      "type": "swgroup",
+      "title": "Variant B",
+      "content": "",
+      "links": {},
+      "tags": [
+        "group"
+      ],
+      "origin": "group",
+      "site": {
+        "path": "cfg.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": null
+    },
+    {
+      "id": "DD_CONFIGURE",
+      "type": "dd",
+      "title": "Configure for A",
+      "content": ".. code-block:: cpp\n\n   void configure(int level);",
+      "links": {
+        "member_of": [
+          "GRP_GRP_B"
+        ],
+        "satisfies": [
+          "REQ_A",
+          "REQ_B",
+          "REQ_C"
+        ]
+      },
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "cfg.h",
+        "row": 2,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 4,
+        "end": 4,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "configure",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "configure"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

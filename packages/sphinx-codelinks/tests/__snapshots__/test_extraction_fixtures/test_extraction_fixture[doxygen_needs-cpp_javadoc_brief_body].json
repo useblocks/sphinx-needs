@@ -1,0 +1,98 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 3,
+        "column": 3
+      },
+      "end": {
+        "row": 6,
+        "column": 54
+      }
+    },
+    "block": "group",
+    "title": "High-Voltage Contactor Actuator",
+    "title_from": "group",
+    "body": "Drives the two coil channels of the main contactor.",
+    "declaration": null,
+    "signature": null,
+    "definition": false,
+    "linkage": null,
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "ARCH_CONTACTOR_ACTUATOR"
+        ],
+        "row": 5
+      }
+    ],
+    "ingroup": [
+      "bms_cell_protection"
+    ],
+    "group": {
+      "command": "defgroup",
+      "name": "bms_contactor",
+      "title": "High-Voltage Contactor Actuator"
+    },
+    "region_group": null,
+    "scope": null,
+    "type": "doxygen-block",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 10,
+        "column": 3
+      },
+      "end": {
+        "row": 17,
+        "column": 40
+      }
+    },
+    "block": "entity",
+    "title": "De-energise both coil channels within 10 ms of the open command",
+    "title_from": "brief",
+    "body": "Both channels are written in the same call, so the measured reaction\nis the call itself.\n\n.. rubric:: Parameters\n\n- ``now_ms`` (in): Current time in milliseconds.\n\n.. rubric:: Returns\n\nTime at which the coils were released, in ms.",
+    "declaration": "uint32_t bms_contactor_open(uint32_t now_ms);",
+    "signature": "(uint32_t)",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "SWREQ_CONTACTOR_DEENERGISE"
+        ],
+        "row": 17
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 20,
+      "end": 20,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "bms_contactor_open",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "bms_contactor_open"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

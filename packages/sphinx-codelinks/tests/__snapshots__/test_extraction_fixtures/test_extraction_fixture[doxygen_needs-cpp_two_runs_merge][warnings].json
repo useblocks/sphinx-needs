@@ -1,0 +1,9 @@
+[
+  {
+    "file_path": "case.h",
+    "lineno": 3,
+    "msg": "'@need_id' is given more than once; the first one is read",
+    "type": "doxygen-block",
+    "sub_type": "doxygen_need_id"
+  }
+]

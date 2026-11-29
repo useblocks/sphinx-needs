@@ -1,0 +1,77 @@
+{
+  "needs": [
+    {
+      "id": "DD_WIDGET_WIDGET",
+      "type": "dd",
+      "title": "Builds a widget",
+      "content": ".. code-block:: cpp\n\n   Widget();",
+      "links": {},
+      "tags": [
+        "constructor",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "widget.hpp",
+        "row": 2,
+        "column": 5
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 4,
+        "end": 4,
+        "language": "cpp",
+        "entity_kind": "constructor",
+        "qualified_name": "Widget::Widget",
+        "semantic": [
+          {
+            "kind": "class",
+            "name": "Widget"
+          },
+          {
+            "kind": "constructor",
+            "name": "Widget"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_WIDGET_WIDGET_DTOR",
+      "type": "dd",
+      "title": "Destroys a widget",
+      "content": ".. code-block:: cpp\n\n   ~Widget();",
+      "links": {},
+      "tags": [
+        "destructor",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "widget.hpp",
+        "row": 4,
+        "column": 5
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 6,
+        "end": 6,
+        "language": "cpp",
+        "entity_kind": "destructor",
+        "qualified_name": "Widget::~Widget",
+        "semantic": [
+          {
+            "kind": "class",
+            "name": "Widget"
+          },
+          {
+            "kind": "destructor",
+            "name": "~Widget"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

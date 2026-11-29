@@ -1,0 +1,46 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 3
+      },
+      "end": {
+        "row": 0,
+        "column": 28
+      }
+    },
+    "block": "entity",
+    "title": "Labels the frame",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void label_frame(int id, const char *text = \"a b c d e\");",
+    "signature": "(int, const char*)",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 2,
+      "end": 2,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "label_frame",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "label_frame"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

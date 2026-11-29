@@ -1,0 +1,34 @@
+{
+  "needs": [
+    {
+      "id": "GRP_CORE",
+      "type": "swgroup",
+      "title": "Core",
+      "content": "The first body.\n\nThe second body.",
+      "links": {
+        "satisfies": [
+          "REQ_1",
+          "REQ_2"
+        ]
+      },
+      "tags": [
+        "group"
+      ],
+      "origin": "group",
+      "site": {
+        "path": "a.h",
+        "row": 1,
+        "column": 3
+      },
+      "entity": null
+    }
+  ],
+  "findings": [
+    {
+      "code": "doxygen_duplicate_group",
+      "path": "b.h",
+      "row": 1,
+      "msg": "group 'core' is already defined at a.h:2; this definition's documentation is added to it"
+    }
+  ]
+}

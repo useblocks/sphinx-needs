@@ -64,6 +64,7 @@ Contents
    components/directive
    components/oneline
    components/analyse
+   components/doxygen
    components/discover
    components/write
    components/features

@@ -1,0 +1,136 @@
+{
+  "needs": [
+    {
+      "id": "GRP_BMS_SUPERVISOR",
+      "type": "swgroup",
+      "title": "Supervisor",
+      "content": "",
+      "links": {},
+      "tags": [
+        "group"
+      ],
+      "origin": "group",
+      "site": {
+        "path": "include/sup.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": null
+    },
+    {
+      "id": "DD_CHECK",
+      "type": "dd",
+      "title": "Check the cells",
+      "content": ".. code-block:: cpp\n\n   void check(void);",
+      "links": {
+        "member_of": [
+          "GRP_BMS_SUPERVISOR"
+        ]
+      },
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "fields": {
+        "asil": "D",
+        "owner": "platform",
+        "status": "draft"
+      },
+      "origin": "doxygen",
+      "site": {
+        "path": "include/sup.h",
+        "row": 1,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 3,
+        "end": 3,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "check",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "check"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_REPORT",
+      "type": "dd",
+      "title": "Report a fault",
+      "content": ".. code-block:: cpp\n\n   void report(void);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "fields": {
+        "asil": "QM",
+        "owner": "platform",
+        "status": "draft"
+      },
+      "origin": "doxygen",
+      "site": {
+        "path": "include/sup.h",
+        "row": 3,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 5,
+        "end": 5,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "report",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "report"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_LIMIT",
+      "type": "dd",
+      "title": "The limit",
+      "content": ".. code-block:: cpp\n\n   #define LIMIT 4",
+      "links": {},
+      "tags": [
+        "macro"
+      ],
+      "fields": {
+        "asil": "QM",
+        "owner": "config",
+        "status": "approved"
+      },
+      "origin": "doxygen",
+      "site": {
+        "path": "include/sup.h",
+        "row": 5,
+        "column": 3
+      },
+      "entity": {
+        "kind": "preproc_def",
+        "start": 7,
+        "end": 7,
+        "language": "cpp",
+        "entity_kind": "macro",
+        "qualified_name": "LIMIT",
+        "semantic": [
+          {
+            "kind": "macro",
+            "name": "LIMIT"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

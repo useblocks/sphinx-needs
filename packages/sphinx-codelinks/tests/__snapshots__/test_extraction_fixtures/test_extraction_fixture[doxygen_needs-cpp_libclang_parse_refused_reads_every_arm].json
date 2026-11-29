@@ -1,0 +1,134 @@
+[
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 3
+      },
+      "end": {
+        "row": 1,
+        "column": 47
+      }
+    },
+    "block": "entity",
+    "title": "Runs on Xtensa",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void run_xtensa(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": "UNIT_XTENSA",
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 3,
+      "end": 3,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "run_xtensa",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "run_xtensa"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 4,
+        "column": 3
+      },
+      "end": {
+        "row": 4,
+        "column": 46
+      }
+    },
+    "block": "entity",
+    "title": "Runs elsewhere",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void run_other(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": "UNIT_OTHER",
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 6,
+      "end": 6,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "run_other",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "run_other"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 8,
+        "column": 3
+      },
+      "end": {
+        "row": 8,
+        "column": 46
+      }
+    },
+    "block": "entity",
+    "title": "Never compiled",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void run_never(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": "UNIT_NEVER",
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 10,
+      "end": 10,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "run_never",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "run_never"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

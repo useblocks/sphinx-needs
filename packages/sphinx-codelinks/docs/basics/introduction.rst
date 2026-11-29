@@ -26,6 +26,10 @@ Source markers can be special comments or language-specific constructs like docs
 - **Need ID references**: Link code to existing need items without creating new ones, perfect for tracing implementations to requirements.
 - :ref:`Multi-line needs <multiline_needs>`: Write a whole need in a comment -- its options and a body in reStructuredText or Markdown -- right next to your code (extracted by ``codelinks analyse`` and rendered by the :ref:`directive`).
 
+And it reads the Doxygen comments a project already writes: the :ref:`directive` creates :ref:`needs from them
+<doxygen_needs>` -- one per documented entity, file and group, and, in C and C++, one per definition of a documented
+declaration -- with their trace commands as links.
+
 When used in a Sphinx context, a new :ref:`directive` creates items at the location where it is placed (for a subset
 of the analyzed files/folders).
 

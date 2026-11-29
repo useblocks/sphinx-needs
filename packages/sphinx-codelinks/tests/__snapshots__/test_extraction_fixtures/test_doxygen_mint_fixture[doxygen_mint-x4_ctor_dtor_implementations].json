@@ -1,0 +1,159 @@
+{
+  "needs": [
+    {
+      "id": "UNIT_MOTOR_MOTOR",
+      "type": "unit",
+      "title": "Motor::Motor",
+      "content": ".. code-block:: cpp\n\n   Motor::Motor()",
+      "links": {
+        "implements": [
+          "DD_MOTOR_MOTOR"
+        ]
+      },
+      "tags": [
+        "constructor",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "motor.cpp",
+        "row": 1,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 2,
+        "end": 2,
+        "language": "cpp",
+        "entity_kind": "constructor",
+        "qualified_name": "Motor::Motor",
+        "semantic": [
+          {
+            "kind": "class",
+            "name": "Motor"
+          },
+          {
+            "kind": "constructor",
+            "name": "Motor"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    },
+    {
+      "id": "UNIT_MOTOR_MOTOR_DTOR",
+      "type": "unit",
+      "title": "Motor::~Motor",
+      "content": ".. code-block:: cpp\n\n   Motor::~Motor()",
+      "links": {
+        "implements": [
+          "DD_MOTOR_MOTOR_DTOR"
+        ]
+      },
+      "tags": [
+        "destructor",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "motor.cpp",
+        "row": 2,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 3,
+        "end": 3,
+        "language": "cpp",
+        "entity_kind": "destructor",
+        "qualified_name": "Motor::~Motor",
+        "semantic": [
+          {
+            "kind": "class",
+            "name": "Motor"
+          },
+          {
+            "kind": "destructor",
+            "name": "~Motor"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    },
+    {
+      "id": "DD_MOTOR_MOTOR",
+      "type": "dd",
+      "title": "Make it",
+      "content": ".. code-block:: cpp\n\n   Motor();",
+      "links": {},
+      "tags": [
+        "constructor",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "motor.hpp",
+        "row": 2,
+        "column": 7
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 4,
+        "end": 4,
+        "language": "cpp",
+        "entity_kind": "constructor",
+        "qualified_name": "Motor::Motor",
+        "semantic": [
+          {
+            "kind": "class",
+            "name": "Motor"
+          },
+          {
+            "kind": "constructor",
+            "name": "Motor"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_MOTOR_MOTOR_DTOR",
+      "type": "dd",
+      "title": "Drop it",
+      "content": ".. code-block:: cpp\n\n   ~Motor();",
+      "links": {},
+      "tags": [
+        "destructor",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "motor.hpp",
+        "row": 4,
+        "column": 7
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 6,
+        "end": 6,
+        "language": "cpp",
+        "entity_kind": "destructor",
+        "qualified_name": "Motor::~Motor",
+        "semantic": [
+          {
+            "kind": "class",
+            "name": "Motor"
+          },
+          {
+            "kind": "destructor",
+            "name": "~Motor"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

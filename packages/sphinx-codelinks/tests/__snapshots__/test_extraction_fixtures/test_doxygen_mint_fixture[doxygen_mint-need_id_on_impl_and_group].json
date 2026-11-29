@@ -1,0 +1,95 @@
+{
+  "needs": [
+    {
+      "id": "SWUNIT_DRV_START",
+      "type": "unit",
+      "title": "Starts every driver in order",
+      "content": ".. code-block:: c\n\n   void drv_start(void)",
+      "links": {
+        "implements": [
+          "DD_DRV_START"
+        ]
+      },
+      "tags": [
+        "function",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "drv.c",
+        "row": 4,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 5,
+        "end": 5,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "drv_start",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "drv_start"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "SWGRP_DRIVERS",
+      "type": "swgroup",
+      "title": "Drivers",
+      "content": "",
+      "links": {},
+      "tags": [
+        "group"
+      ],
+      "origin": "group",
+      "site": {
+        "path": "drv.h",
+        "row": 1,
+        "column": 3
+      },
+      "entity": null
+    },
+    {
+      "id": "DD_DRV_START",
+      "type": "dd",
+      "title": "Starts the drivers",
+      "content": ".. code-block:: cpp\n\n   void drv_start(void);",
+      "links": {
+        "member_of": [
+          "SWGRP_DRIVERS"
+        ]
+      },
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "drv.h",
+        "row": 5,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 7,
+        "end": 7,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "drv_start",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "drv_start"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

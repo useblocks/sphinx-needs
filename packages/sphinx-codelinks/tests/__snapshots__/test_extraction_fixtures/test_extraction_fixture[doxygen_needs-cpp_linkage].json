@@ -1,0 +1,142 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 4
+      },
+      "end": {
+        "row": 0,
+        "column": 15
+      }
+    },
+    "block": "entity",
+    "title": "File-local",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "static void helper(void)",
+    "signature": "()",
+    "definition": true,
+    "linkage": "internal",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "function_definition",
+      "start": 2,
+      "end": 2,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "helper",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "helper"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 3,
+        "column": 4
+      },
+      "end": {
+        "row": 3,
+        "column": 20
+      }
+    },
+    "block": "entity",
+    "title": "Also file-local",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "void hidden(void)",
+    "signature": "()",
+    "definition": true,
+    "linkage": "internal",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "function_definition",
+      "start": 5,
+      "end": 5,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "(anonymous namespace)::hidden",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "(anonymous namespace)"
+        },
+        {
+          "kind": "function",
+          "name": "hidden"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 7,
+        "column": 8
+      },
+      "end": {
+        "row": 7,
+        "column": 33
+      }
+    },
+    "block": "entity",
+    "title": "A static member function",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "static void create(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "field_declaration",
+      "start": 9,
+      "end": 9,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "Driver::create",
+      "semantic": [
+        {
+          "kind": "struct",
+          "name": "Driver"
+        },
+        {
+          "kind": "method",
+          "name": "create"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "field_declaration"
+  }
+]

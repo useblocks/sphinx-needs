@@ -1,0 +1,110 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 3,
+        "column": 3
+      },
+      "end": {
+        "row": 3,
+        "column": 34
+      }
+    },
+    "block": "entity",
+    "title": "A serializer",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "class adl_serializer",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_A"
+        ],
+        "row": 3
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "class_specifier",
+      "start": 5,
+      "end": 8,
+      "language": "cpp",
+      "entity_kind": "class",
+      "qualified_name": "lib::adl_serializer",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "lib"
+        },
+        {
+          "kind": "class",
+          "name": "adl_serializer"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "class_specifier"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 5,
+        "column": 7
+      },
+      "end": {
+        "row": 5,
+        "column": 19
+      }
+    },
+    "block": "entity",
+    "title": "Convert it",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "void to_json();",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "field_declaration",
+      "start": 7,
+      "end": 7,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "lib::adl_serializer::to_json",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "lib"
+        },
+        {
+          "kind": "class",
+          "name": "adl_serializer"
+        },
+        {
+          "kind": "method",
+          "name": "to_json"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "field_declaration"
+  }
+]

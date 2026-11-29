@@ -1,0 +1,337 @@
+{
+  "needs": [
+    {
+      "id": "DD_UI_WIDGET_WIDGET",
+      "type": "dd",
+      "title": "Builds it",
+      "content": ".. code-block:: cpp\n\n   Widget();",
+      "links": {},
+      "tags": [
+        "constructor",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "inc/widget.hpp",
+        "row": 3,
+        "column": 5
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 5,
+        "end": 5,
+        "language": "cpp",
+        "entity_kind": "constructor",
+        "qualified_name": "ui::Widget::Widget",
+        "semantic": [
+          {
+            "kind": "namespace",
+            "name": "ui"
+          },
+          {
+            "kind": "class",
+            "name": "Widget"
+          },
+          {
+            "kind": "constructor",
+            "name": "Widget"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_UI_WIDGET_DRAW",
+      "type": "dd",
+      "title": "Draws it",
+      "content": ".. code-block:: cpp\n\n   void draw() const;",
+      "links": {},
+      "tags": [
+        "method",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "inc/widget.hpp",
+        "row": 5,
+        "column": 5
+      },
+      "entity": {
+        "kind": "field_declaration",
+        "start": 7,
+        "end": 7,
+        "language": "cpp",
+        "entity_kind": "method",
+        "qualified_name": "ui::Widget::draw",
+        "semantic": [
+          {
+            "kind": "namespace",
+            "name": "ui"
+          },
+          {
+            "kind": "class",
+            "name": "Widget"
+          },
+          {
+            "kind": "method",
+            "name": "draw"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_UI_WIDGET_OPERATOR_EQ_EQ",
+      "type": "dd",
+      "title": "Compares it",
+      "content": ".. code-block:: cpp\n\n   bool operator==(const Widget &other) const;",
+      "links": {},
+      "tags": [
+        "operator",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "inc/widget.hpp",
+        "row": 7,
+        "column": 5
+      },
+      "entity": {
+        "kind": "field_declaration",
+        "start": 9,
+        "end": 9,
+        "language": "cpp",
+        "entity_kind": "operator",
+        "qualified_name": "ui::Widget::operator==",
+        "semantic": [
+          {
+            "kind": "namespace",
+            "name": "ui"
+          },
+          {
+            "kind": "class",
+            "name": "Widget"
+          },
+          {
+            "kind": "operator",
+            "name": "operator=="
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_UI_MAKE",
+      "type": "dd",
+      "title": "Makes one",
+      "content": ".. code-block:: cpp\n\n   Widget make();",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "inc/widget.hpp",
+        "row": 10,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 12,
+        "end": 12,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "ui::make",
+        "semantic": [
+          {
+            "kind": "namespace",
+            "name": "ui"
+          },
+          {
+            "kind": "function",
+            "name": "make"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "UNIT_UI_WIDGET_WIDGET",
+      "type": "unit",
+      "title": "ui::Widget::Widget",
+      "content": ".. code-block:: cpp\n\n   Widget::Widget()",
+      "links": {
+        "implements": [
+          "DD_UI_WIDGET_WIDGET"
+        ]
+      },
+      "tags": [
+        "constructor",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "src/widget.cpp",
+        "row": 2,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 3,
+        "end": 3,
+        "language": "cpp",
+        "entity_kind": "constructor",
+        "qualified_name": "ui::Widget::Widget",
+        "semantic": [
+          {
+            "kind": "namespace",
+            "name": "ui"
+          },
+          {
+            "kind": "class",
+            "name": "Widget"
+          },
+          {
+            "kind": "constructor",
+            "name": "Widget"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    },
+    {
+      "id": "UNIT_UI_WIDGET_DRAW",
+      "type": "unit",
+      "title": "ui::Widget::draw",
+      "content": ".. code-block:: cpp\n\n   void Widget::draw() const",
+      "links": {
+        "implements": [
+          "DD_UI_WIDGET_DRAW"
+        ]
+      },
+      "tags": [
+        "method",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "src/widget.cpp",
+        "row": 3,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 4,
+        "end": 4,
+        "language": "cpp",
+        "entity_kind": "method",
+        "qualified_name": "ui::Widget::draw",
+        "semantic": [
+          {
+            "kind": "namespace",
+            "name": "ui"
+          },
+          {
+            "kind": "class",
+            "name": "Widget"
+          },
+          {
+            "kind": "method",
+            "name": "draw"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    },
+    {
+      "id": "UNIT_UI_WIDGET_OPERATOR_EQ_EQ",
+      "type": "unit",
+      "title": "ui::Widget::operator==",
+      "content": ".. code-block:: cpp\n\n   bool Widget::operator==(const Widget &other) const",
+      "links": {
+        "implements": [
+          "DD_UI_WIDGET_OPERATOR_EQ_EQ"
+        ]
+      },
+      "tags": [
+        "operator",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "src/widget.cpp",
+        "row": 4,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 5,
+        "end": 5,
+        "language": "cpp",
+        "entity_kind": "operator",
+        "qualified_name": "ui::Widget::operator==",
+        "semantic": [
+          {
+            "kind": "namespace",
+            "name": "ui"
+          },
+          {
+            "kind": "scope",
+            "name": "Widget"
+          },
+          {
+            "kind": "operator",
+            "name": "operator=="
+          }
+        ],
+        "mechanism": "definition"
+      }
+    },
+    {
+      "id": "UNIT_UI_MAKE",
+      "type": "unit",
+      "title": "ui::make",
+      "content": ".. code-block:: cpp\n\n   ui::Widget ui::make()",
+      "links": {
+        "implements": [
+          "DD_UI_MAKE"
+        ]
+      },
+      "tags": [
+        "method",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "src/widget.cpp",
+        "row": 6,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 7,
+        "end": 7,
+        "language": "cpp",
+        "entity_kind": "method",
+        "qualified_name": "ui::make",
+        "semantic": [
+          {
+            "kind": "class",
+            "name": "ui"
+          },
+          {
+            "kind": "method",
+            "name": "make"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    }
+  ],
+  "findings": []
+}

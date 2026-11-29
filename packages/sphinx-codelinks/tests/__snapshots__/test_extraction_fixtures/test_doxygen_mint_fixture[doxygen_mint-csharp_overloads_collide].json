@@ -1,0 +1,160 @@
+{
+  "needs": [
+    {
+      "id": "DD_SHAPES_CIRCLE",
+      "type": "dd",
+      "title": "A circle",
+      "content": ".. code-block:: csharp\n\n   public class Circle",
+      "links": {},
+      "tags": [
+        "class"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "Shapes/Circle.cs",
+        "row": 2,
+        "column": 8
+      },
+      "entity": {
+        "kind": "class_declaration",
+        "start": 4,
+        "end": 14,
+        "language": "csharp",
+        "entity_kind": "class",
+        "qualified_name": "Shapes.Circle",
+        "semantic": [
+          {
+            "kind": "namespace",
+            "name": "Shapes"
+          },
+          {
+            "kind": "class",
+            "name": "Circle"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_SHAPES_CIRCLE_AREA",
+      "type": "dd",
+      "title": "The area",
+      "content": ".. code-block:: csharp\n\n   public double Area()",
+      "links": {},
+      "tags": [
+        "method",
+        "definition"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "Shapes/Circle.cs",
+        "row": 5,
+        "column": 12
+      },
+      "entity": {
+        "kind": "method_declaration",
+        "start": 7,
+        "end": 7,
+        "language": "csharp",
+        "entity_kind": "method",
+        "qualified_name": "Shapes.Circle.Area",
+        "semantic": [
+          {
+            "kind": "namespace",
+            "name": "Shapes"
+          },
+          {
+            "kind": "class",
+            "name": "Circle"
+          },
+          {
+            "kind": "method",
+            "name": "Area"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_SHAPES_CIRCLE_SCALE__DOUBLE",
+      "type": "dd",
+      "title": "Scales by a factor",
+      "content": ".. code-block:: csharp\n\n   public void Scale(double factor)",
+      "links": {},
+      "tags": [
+        "method",
+        "definition"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "Shapes/Circle.cs",
+        "row": 8,
+        "column": 12
+      },
+      "entity": {
+        "kind": "method_declaration",
+        "start": 10,
+        "end": 10,
+        "language": "csharp",
+        "entity_kind": "method",
+        "qualified_name": "Shapes.Circle.Scale",
+        "semantic": [
+          {
+            "kind": "namespace",
+            "name": "Shapes"
+          },
+          {
+            "kind": "class",
+            "name": "Circle"
+          },
+          {
+            "kind": "method",
+            "name": "Scale"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_SHAPES_CIRCLE_SCALE__DOUBLE_DOUBLE",
+      "type": "dd",
+      "title": "Scales by two factors",
+      "content": ".. code-block:: csharp\n\n   public void Scale(double x, double y)",
+      "links": {},
+      "tags": [
+        "method",
+        "definition"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "Shapes/Circle.cs",
+        "row": 11,
+        "column": 12
+      },
+      "entity": {
+        "kind": "method_declaration",
+        "start": 13,
+        "end": 13,
+        "language": "csharp",
+        "entity_kind": "method",
+        "qualified_name": "Shapes.Circle.Scale",
+        "semantic": [
+          {
+            "kind": "namespace",
+            "name": "Shapes"
+          },
+          {
+            "kind": "class",
+            "name": "Circle"
+          },
+          {
+            "kind": "method",
+            "name": "Scale"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

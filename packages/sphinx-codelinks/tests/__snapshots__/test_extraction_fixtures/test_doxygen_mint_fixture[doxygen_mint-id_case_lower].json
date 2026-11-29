@@ -1,0 +1,133 @@
+{
+  "needs": [
+    {
+      "id": "dd_helper__sensor",
+      "type": "dd",
+      "title": "Helps",
+      "content": ".. code-block:: c\n\n   static void Helper(void)",
+      "links": {},
+      "tags": [
+        "function",
+        "definition"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "Sensor.c",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 2,
+        "end": 2,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "Helper",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "Helper"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "dd_readcell",
+      "type": "dd",
+      "title": "Reads the cell",
+      "content": ".. code-block:: cpp\n\n   int ReadCell(void);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "Sensor.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 2,
+        "end": 2,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "ReadCell",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "ReadCell"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "dd_readcell__int",
+      "type": "dd",
+      "title": "Reads one cell",
+      "content": ".. code-block:: cpp\n\n   int ReadCell(int index);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "Sensor.h",
+        "row": 2,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 4,
+        "end": 4,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "ReadCell",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "ReadCell"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "Keep_ME",
+      "type": "dd",
+      "title": "Kept as written",
+      "content": ".. code-block:: cpp\n\n   void keep(void);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "Sensor.h",
+        "row": 4,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 6,
+        "end": 6,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "keep",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "keep"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

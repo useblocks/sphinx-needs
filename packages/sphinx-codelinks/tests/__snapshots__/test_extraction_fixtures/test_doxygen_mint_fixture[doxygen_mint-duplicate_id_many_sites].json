@@ -1,0 +1,47 @@
+{
+  "needs": [],
+  "findings": [
+    {
+      "code": "doxygen_duplicate_id",
+      "path": "names.h",
+      "row": 0,
+      "msg": "Doxygen need ID 'DD_X_Y' is derived for 7 entities (names.h:1, names.h:3, names.h:5, names.h:7, names.h:9, and 2 more); this one is not created, and the implementation and membership links to it are dropped; give each one '@need_id'"
+    },
+    {
+      "code": "doxygen_duplicate_id",
+      "path": "names.h",
+      "row": 2,
+      "msg": "Doxygen need ID 'DD_X_Y' is derived for 7 entities (names.h:1, names.h:3, names.h:5, names.h:7, names.h:9, and 2 more); this one is not created, and the implementation and membership links to it are dropped; give each one '@need_id'"
+    },
+    {
+      "code": "doxygen_duplicate_id",
+      "path": "names.h",
+      "row": 4,
+      "msg": "Doxygen need ID 'DD_X_Y' is derived for 7 entities (names.h:1, names.h:3, names.h:5, names.h:7, names.h:9, and 2 more); this one is not created, and the implementation and membership links to it are dropped; give each one '@need_id'"
+    },
+    {
+      "code": "doxygen_duplicate_id",
+      "path": "names.h",
+      "row": 6,
+      "msg": "Doxygen need ID 'DD_X_Y' is derived for 7 entities (names.h:1, names.h:3, names.h:5, names.h:7, names.h:9, and 2 more); this one is not created, and the implementation and membership links to it are dropped; give each one '@need_id'"
+    },
+    {
+      "code": "doxygen_duplicate_id",
+      "path": "names.h",
+      "row": 8,
+      "msg": "Doxygen need ID 'DD_X_Y' is derived for 7 entities (names.h:1, names.h:3, names.h:5, names.h:7, names.h:9, and 2 more); this one is not created, and the implementation and membership links to it are dropped; give each one '@need_id'"
+    },
+    {
+      "code": "doxygen_duplicate_id",
+      "path": "names.h",
+      "row": 10,
+      "msg": "Doxygen need ID 'DD_X_Y' is derived for 7 entities (names.h:1, names.h:3, names.h:5, names.h:7, names.h:9, and 2 more); this one is not created, and the implementation and membership links to it are dropped; give each one '@need_id'"
+    },
+    {
+      "code": "doxygen_duplicate_id",
+      "path": "names.h",
+      "row": 12,
+      "msg": "Doxygen need ID 'DD_X_Y' is derived for 7 entities (names.h:1, names.h:3, names.h:5, names.h:7, names.h:9, and 2 more); this one is not created, and the implementation and membership links to it are dropped; give each one '@need_id'"
+    }
+  ]
+}

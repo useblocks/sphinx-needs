@@ -1,0 +1,106 @@
+{
+  "needs": [
+    {
+      "id": "DD_S",
+      "type": "dd",
+      "title": "Takes s",
+      "content": ".. code-block:: cpp\n\n   void s(int value);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "inc/api.hpp",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 2,
+        "end": 2,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "s",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "s"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_T",
+      "type": "dd",
+      "title": "Takes t",
+      "content": ".. code-block:: cpp\n\n   void t(int value);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "inc/api.hpp",
+        "row": 2,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 4,
+        "end": 4,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "t",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "t"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "UNIT_T",
+      "type": "unit",
+      "title": "t",
+      "content": ".. code-block:: cpp\n\n   void t(int value)",
+      "links": {
+        "implements": [
+          "DD_T"
+        ]
+      },
+      "tags": [
+        "function",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "src/t.cpp",
+        "row": 0,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 1,
+        "end": 1,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "t",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "t"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    }
+  ],
+  "findings": []
+}

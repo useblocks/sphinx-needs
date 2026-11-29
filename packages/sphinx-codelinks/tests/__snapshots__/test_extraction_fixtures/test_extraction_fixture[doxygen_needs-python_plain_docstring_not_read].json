@@ -1,0 +1,40 @@
+[
+  {
+    "filepath": "case.py",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 8
+      },
+      "end": {
+        "row": 1,
+        "column": 40
+      }
+    },
+    "tagged_scope": "def plain():\n    \"\"\"@Plain function, IMPL_PLAIN, impl\"\"\"\n    return 0",
+    "scope": {
+      "kind": "function_definition",
+      "start": 1,
+      "end": 3,
+      "language": "python",
+      "entity_kind": "function",
+      "qualified_name": "plain",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "plain"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "need": {
+      "title": "Plain function",
+      "id": "IMPL_PLAIN",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "function_definition"
+  }
+]

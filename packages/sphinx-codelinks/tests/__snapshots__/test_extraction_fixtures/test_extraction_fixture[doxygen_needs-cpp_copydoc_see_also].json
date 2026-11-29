@@ -1,0 +1,90 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 3
+      },
+      "end": {
+        "row": 1,
+        "column": 68
+      }
+    },
+    "block": "entity",
+    "title": "Stop at once, from any context",
+    "title_from": "brief",
+    "body": ".. seealso::\n\n   ``motor_ctrl_stop()``",
+    "declaration": "void motor_ctrl_emergency_stop(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 4,
+      "end": 4,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "motor_ctrl_emergency_stop",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "motor_ctrl_emergency_stop"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 6,
+        "column": 3
+      },
+      "end": {
+        "row": 7,
+        "column": 31
+      }
+    },
+    "block": "entity",
+    "title": "motor_ctrl_halt",
+    "title_from": "name",
+    "body": ".. seealso::\n\n   ``motor_ctrl_stop()``\n\nThen more.\n\n.. seealso::\n\n   ``motor_ctrl_stop``",
+    "declaration": "void motor_ctrl_halt(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 10,
+      "end": 10,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "motor_ctrl_halt",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "motor_ctrl_halt"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

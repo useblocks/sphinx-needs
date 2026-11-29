@@ -578,6 +578,8 @@ Features
    * Create bidirectional links between code and documentation
    * Avoid duplication of traceability information
    * Support for multiple links from a single code location
+   * ID lists read as Doxygen writes them: in brackets, with a ``(short description)``,
+     or as a brace alias's arguments (see :ref:`need_id_lists`)
    * Automatic validation of link targets
    * Integration with Sphinx-Needs link visualization
 
@@ -621,6 +623,70 @@ Features
 
    .. fault:: An extracted multi-line need's content or fields are malformed
       :id: FAULT_MULTILINE_NEEDS_3
+
+.. feature:: Derive needs from Doxygen comments
+   :id: FE_DOXYGEN_NEEDS
+
+   Make needs from the Doxygen comments a project already writes, without running
+   Doxygen and without marker comments: one need per documented entity and file, one per
+   Doxygen group, and, for C and C++, one per function definition that implements a
+   documented declaration. Trace commands such as ``@satisfies REQ_1`` become typed links on
+   those needs. The same feature as ubCode's, held to a shared test corpus
+   (see :ref:`doxygen_needs`).
+
+   * The ``get_doxygen_needs`` switch and its ``[analyse.doxygen_needs]`` table, with
+     ubCode's keys, defaults, rules and messages (:ref:`doxygen_needs_config`)
+   * One grammar reads the need IDs of a reference marker and of a trace command: commas,
+     whitespace and brackets separate them, a ``(short description)`` is no ID, braces right
+     after the command hold an alias's arguments, and a list left open in brackets continues
+     on the lines below (:ref:`need_id_lists`)
+   * The Doxygen comments of C and C++, C#, Python and VHDL files: which comments form a
+     block, a comment split at its section commands (``@file``, ``@defgroup``, …), what each
+     documents (an entity, the file or a group; after code on its line, the entity after
+     it), the blocks on one entity merged (in sibling branches of one ``#if`` too), their
+     commands, title and body converted to reStructuredText with the prose escaped, and the
+     warnings about them at their source lines (a comment before code the parser could not
+     read among them); a one-line need is no longer read inside a Doxygen comment, need-ID
+     references still are
+   * Under ``[preprocessor]``, only the Doxygen comments of the branches the preprocessor
+     compiles, read from the file as written (:ref:`preprocessor_doxygen`)
+   * Groups: the group each comment's ``@ingroup`` or ``@{ … @}`` region names, regions nested,
+     member groups (``@name``), plain ``//@{`` comments
+   * The needs planned for a whole project at once: types by rule, IDs derived from the names
+     without ordinals (told apart by file, parameter types, kind, extension or directory; the
+     IDs nothing tells apart reported, not created), titles, contents, links; C and C++
+     definitions paired with the documented declarations they implement, by name and
+     parameter types
+   * The ``src-trace`` directive creates the planned needs of the files it traces, each with
+     its URL fields, source page and code location; every file of the project is a
+     dependency of its documents, so an edit, a new or a deleted file anywhere in the
+     project updates every need and link on the next build; the plan's findings are reported
+     once per project; the soft link of a reference marker stays selectable beside the typed
+     link (:ref:`doxygen_needs_trace`)
+
+   .. fault:: A valid Doxygen-needs configuration is refused, or an invalid one accepted
+      :id: FAULT_DOXYGEN_NEEDS_1
+
+   .. fault:: The IDs after a reference marker or a trace command are read wrongly
+      :id: FAULT_DOXYGEN_NEEDS_2
+
+   .. fault:: A Doxygen comment is read as documenting the wrong entity, or a one-line need is read inside one
+      :id: FAULT_DOXYGEN_NEEDS_3
+
+   .. fault:: Under ``[preprocessor]``, a Doxygen comment in a branch the preprocessor skips is read, or one in a branch it compiles is not
+      :id: FAULT_DOXYGEN_NEEDS_4
+
+   .. fault:: A Doxygen comment is recorded in the wrong group region, or a region that closes nothing or stays open is not warned about
+      :id: FAULT_DOXYGEN_NEEDS_5
+
+   .. fault:: A planned need gets the wrong ID, type, title, content or links, a definition pairs with the wrong declaration, or two needs get one ID unreported
+      :id: FAULT_DOXYGEN_NEEDS_6
+
+   .. fault:: A planned need is created by a directive that does not trace its file, twice, or not at all
+      :id: FAULT_DOXYGEN_NEEDS_7
+
+   .. fault:: After an edit, a new or a deleted file, an incremental build keeps a stale Doxygen need, ID or link
+      :id: FAULT_DOXYGEN_NEEDS_8
 
 .. feature:: Analyze marked content via CLI interface
    :id: FE_CLI_ANALYZE

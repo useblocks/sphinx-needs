@@ -1,5 +1,5 @@
 import os
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Mapping, Sequence
 from pathlib import Path, PurePath, PurePosixPath
 from typing import Any, ClassVar, Literal
 
@@ -10,7 +10,8 @@ from sphinx.util import logging
 from sphinx.util.docutils import SphinxDirective
 
 from sphinx_codelinks.analyse.analyse import SourceAnalyse
-from sphinx_codelinks.analyse.entity import scope_language
+from sphinx_codelinks.analyse.doxygen_plan import PlannedNeed
+from sphinx_codelinks.analyse.entity import CodeScope, scope_language
 from sphinx_codelinks.analyse.models import (
     MarkedContentType,
     MultilineNeed,
@@ -21,14 +22,29 @@ from sphinx_codelinks.analyse.references import _relative_posix
 from sphinx_codelinks.config import (
     CodeLinksConfig,
     CodeLinksProjectConfigType,
+    doxygen_needs_refused,
     locate_src_dir,
     need_id_refs_marker_fields,
 )
 from sphinx_codelinks.source_discover.config import CommentType
 from sphinx_codelinks.sphinx_extension.debug import measure_time
+from sphinx_codelinks.sphinx_extension.doxygen_mint import (
+    REFUSED,
+    UNCLAIMED_MARKUP,
+    UNDISCOVERED,
+    UNKNOWN_TYPE,
+    ProjectPlan,
+    declared_need_types,
+    finding_locations,
+    project_plan,
+    undiscovered_reason,
+    unknown_type_message,
+    unknown_types,
+)
 from sphinx_codelinks.sphinx_extension.need_id_refs import need_id_refs_store
 from sphinx_codelinks.sphinx_extension.project_analysis import (
     SourcePage,
+    UrlContext,
     collect_need_id_refs,
     fill_remote_url,
     prepare_analyse_config,
@@ -87,6 +103,11 @@ fields: a multi-line need takes these, and those fields, and nothing else."""
 
 RECORD_KEYS: frozenset[str] = frozenset({"type", "title", "content", "doctype"})
 """The keys a multi-line need's record sets itself, never from an option."""
+
+ONELINE_NEED = "one-line need"
+MULTILINE_NEED = "multi-line need"
+DOXYGEN_NEED = "Doxygen need"
+"""What the warnings about a need call it, by the kind of comment it is made from."""
 
 
 def _code_physical(
@@ -155,7 +176,45 @@ def code_hop(
         end = int(marker.source["end"]["line"])
     else:
         start = end = marker.source_map["start"]["row"] + 1
-    scope = marker.scope
+    return _hop(start, end, marker.scope, filepath, srcdir, comment_type)
+
+
+def doxygen_hop(
+    need: PlannedNeed,
+    filepath: Path,
+    srcdir: str | os.PathLike[str],
+    comment_type: CommentType,
+) -> NeedSourceHop:
+    """The ``code`` hop of a need made from a Doxygen comment, as :func:`code_hop` gives
+    a marker's: the lines of the record it is made from (its comment's, or an
+    implementation need's definition's, ``source_map``), and the entity it documents or
+    implements (``entity``; ``None`` for a group or file need).
+
+    :param need: The planned need.
+    :param filepath: Its site file, absolute.
+    :param srcdir: The Sphinx source directory.
+    :param comment_type: The project's comment type.
+    """
+    return _hop(
+        need.source_map["start"]["row"] + 1,
+        need.source_map["end"]["row"] + 1,
+        need.entity,
+        filepath,
+        srcdir,
+        comment_type,
+    )
+
+
+def _hop(
+    start: int,
+    end: int,
+    scope: CodeScope | None,
+    filepath: Path,
+    srcdir: str | os.PathLike[str],
+    comment_type: CommentType,
+) -> NeedSourceHop:
+    """A ``code`` hop: the file and 1-based lines, the entity's names and kinds, the
+    language (see :func:`code_hop`)."""
     parts = scope["semantic"] if scope is not None else None
     qualified_name = scope["qualified_name"] if scope is not None else None
     return NeedSourceHop(
@@ -206,7 +265,12 @@ def generate_str_link_name(oneline_need: Marker, target_filepath: Path) -> str:
 
     POSIX on every platform: the value becomes the link's href.
     """
-    return f"{target_filepath.as_posix()}#L{_line_span(oneline_need)}"
+    return _local_url(target_filepath, _line_span(oneline_need))
+
+
+def _local_url(target_filepath: Path, line: str) -> str:
+    """The local URL field's value at ``line`` (a line, or ``first-Llast``)."""
+    return f"{target_filepath.as_posix()}#L{line}"
 
 
 def generate_remote_url(
@@ -222,12 +286,23 @@ def generate_remote_url(
     outside a git repository), POSIX on every platform as a URL path is; ``{line}`` the
     marker's line.
     """
+    return _remote_url(
+        target_filepath, dirs, remote_url_pattern, commit, _line_span(oneline_need)
+    )
+
+
+def _remote_url(
+    target_filepath: Path,
+    dirs: dict[str, Path],
+    remote_url_pattern: str,
+    commit: str | None,
+    line: str,
+) -> str:
+    """The remote URL field's value at ``line`` (see :func:`generate_remote_url`)."""
     remote_path = dirs["remote_src_dir"] / target_filepath.relative_to(
         dirs["target_dir"]
     )
-    return fill_remote_url(
-        remote_url_pattern, commit, remote_path, _line_span(oneline_need)
-    )
+    return fill_remote_url(remote_url_pattern, commit, remote_path, line)
 
 
 #: the marker field names ``add_need`` took as its own keywords and ``create_need``
@@ -380,7 +455,8 @@ def report_oneline_warnings(src_analyse: SourceAnalyse, root: Path) -> None:
     for multi-line needs (as for every other warning about them in the build); the
     kind leads the message. A marker attached to no entity because it stands directly
     above a preprocessor conditional is ``codelinks.marker_above_conditional``,
-    whatever kind of marker it is.
+    whatever kind of marker it is. A warning about a Doxygen comment is its own kind,
+    ``codelinks.doxygen_unattached`` and its six siblings.
 
     :param src_analyse: An analysis that has run.
     :param root: The root the locations are relative to, as for the other warnings at a
@@ -391,6 +467,8 @@ def report_oneline_warnings(src_analyse: SourceAnalyse, root: Path) -> None:
             subtype = WarningSubTypeEnum.marker_above_conditional.value
         elif warning.type == MarkedContentType.multiline_need:
             subtype = "multiline_need"
+        elif warning.type == MarkedContentType.doxygen_block:
+            subtype = warning.sub_type
         else:
             subtype = "oneline"
         logger.warning(
@@ -400,6 +478,10 @@ def report_oneline_warnings(src_analyse: SourceAnalyse, root: Path) -> None:
             location=f"{_relative_posix(Path(warning.file_path), root)}:"
             f"{warning.lineno}",
         )
+
+
+def _plural(count: int, noun: str) -> str:
+    return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
 
 
 def validate_option(options: dict[str, str]) -> None:
@@ -451,6 +533,17 @@ class SourceTracingDirective(SphinxDirective):
         src_trace_conf: CodeLinksProjectConfigType = src_trace_sphinx_config.projects[
             project
         ]
+        if doxygen_needs_refused(src_trace_conf):
+            # its findings were warned at configuration time, each at its key
+            logger.warning(
+                f"src-trace: project {project!r} is not traced: its "
+                "[analyse.doxygen_needs] configuration has errors, each reported as a "
+                "codelinks.config warning",
+                location=self.get_location(),
+                type="codelinks",
+                subtype="config",
+            )
+            return []
         src_discover_config = src_trace_conf["source_discover_config"]
         src_dir = locate_src_dir(
             self.env.app.confdir, src_trace_sphinx_config, src_discover_config
@@ -521,6 +614,16 @@ class SourceTracingDirective(SphinxDirective):
         report_oneline_warnings(
             src_analyse, src_analyse.git_root or src_analyse.analyse_config.src_dir
         )
+        doxygen = self.doxygen_plan(
+            project,
+            src_trace_sphinx_config,
+            src_trace_conf,
+            src_dir,
+            kind,
+            target,
+            source_files,
+            src_analyse,
+        )
 
         # The fields' string links are registered once, at config-inited
         # (``sphinx_extension/string_links.py``): written here, at read time, they
@@ -543,18 +646,45 @@ class SourceTracingDirective(SphinxDirective):
             )
             source_pages_store(self.env).setdefault(self.env.docname, []).extend(pages)
 
+        if (
+            doxygen is not None
+            and kind == "file"
+            and source_files
+            and source_files[0] not in doxygen.universe
+        ):
+            # a ``:file:`` is the file as written, which discovery may leave out: the
+            # plan is the universe's, so its comments make no needs
+            logger.warning(
+                f"{UNDISCOVERED}: src-trace: {target} is not one of the files "
+                f"source_discover finds for project {project!r} "
+                f"({undiscovered_reason(source_files[0], src_dir, src_discover_config)}),"
+                " so its Doxygen comments make no needs",
+                location=self.get_location(),
+                type="codelinks",
+                subtype=UNDISCOVERED,
+            )
+
         # render needs from the source files
+        planned = (
+            doxygen.plan.sited_in(
+                {_relative_posix(path, src_dir) for path in source_files}
+            )
+            if doxygen is not None
+            else []
+        )
         rendered_needs = self.render_needs(
             src_analyse,
             context.local_url_field,
             context.remote_url_field,
             context.dirs,
             context.remote_url_pattern,
+            planned,
         )
         skipped = self._deferred
-        src_analyse.log_summary(
-            f", {len(skipped)} skipped (already defined)" if skipped else ""
-        )
+        summary = f", {len(skipped)} skipped (already defined)" if skipped else ""
+        if doxygen is not None:
+            summary += f", {_plural(self._doxygen_created, 'Doxygen need')}"
+        src_analyse.log_summary(summary)
         # record the scope, and the needs another document owns: its change re-reads
         # this one (``rediscovery.find_outdated_scopes``)
         deferred = tuple(
@@ -564,21 +694,77 @@ class SourceTracingDirective(SphinxDirective):
                 if owner != self.env.docname
             )
         )
-        scope_store(self.env).setdefault(self.env.docname, []).append(
+        scopes = scope_store(self.env).setdefault(self.env.docname, [])
+        scopes.append(
             ScopeRecord(
                 project=project,
                 kind=kind,
                 target=target,
                 fingerprint=found,
                 deferred=deferred,
+                findings=()
+                if doxygen is None
+                else finding_locations(
+                    doxygen.plan,
+                    src_dir,
+                    src_analyse.git_root or src_analyse.analyse_config.src_dir,
+                ),
             )
         )
+        if doxygen is not None and doxygen.fingerprint != found:
+            # the whole project's scope: a file added anywhere in it can change the
+            # Doxygen needs this directive creates (``rediscovery.find_outdated_scopes``)
+            scopes.append(
+                ScopeRecord(
+                    project=project,
+                    kind="directory",
+                    target="./",
+                    fingerprint=doxygen.fingerprint,
+                )
+            )
 
         # for post-processing of need links
         # https://github.com/useblocks/sphinx-needs/issues/1210
         add_doc(self.env, self.env.docname)
 
         return rendered_needs
+
+    def doxygen_plan(
+        self,
+        project: str,
+        codelinks_config: CodeLinksConfig,
+        project_config: CodeLinksProjectConfigType,
+        src_dir: Path,
+        kind: ScopeKind,
+        target: str,
+        source_files: list[Path],
+        src_analyse: SourceAnalyse,
+    ) -> ProjectPlan | None:
+        """The Doxygen plan of the project, when ``get_doxygen_needs`` is on, with every
+        file its analysis read outside the universe noted as a dependency of this
+        document: the plan reads the whole project, so an edit anywhere in it can change
+        this directive's needs. The universe's own files are not noted one by one: the
+        scope record of the whole project (:meth:`run`), or the directive's own when its
+        scope is the project, holds each one's modification time and size, and
+        ``rediscovery.find_outdated_scopes`` reads the document again when one changes.
+
+        A directive whose scope is the whole project lends its own analysis to the plan
+        (:func:`~sphinx_codelinks.sphinx_extension.doxygen_mint.project_plan`).
+        """
+        if not src_analyse.analyse_config.get_doxygen_needs:
+            return None
+        whole = kind == "directory" and (src_dir / target).resolve() == src_dir
+        doxygen = project_plan(
+            self.env.app,
+            codelinks_config,
+            project,
+            project_config,
+            src_dir,
+            whole=(source_files, src_analyse) if whole else None,
+        )
+        for path in doxygen.dependencies:
+            self.env.note_dependency(str(path))
+        return doxygen
 
     def scope(self) -> tuple[ScopeKind, str]:
         """The directive's scope: ``:file:``, else ``:directory:``, else the project's
@@ -589,14 +775,19 @@ class SourceTracingDirective(SphinxDirective):
 
     def defined_elsewhere(
         self,
-        oneline_need: Marker,
+        kind: str,
         need_id: str | None,
         filepath: Path,
         root: Path,
+        line: int,
     ) -> bool:
-        """Whether a need with this marker's id exists already; if so, warn once at the
-        marker's line (a multi-line need's open line) and remember the owner, for
+        """Whether a need with this id exists already; if so, warn once at ``line`` of
+        ``filepath`` (a one-line need's line, a multi-line need's open line, a Doxygen
+        need's first comment line or definition line) and remember the owner, for
         :meth:`run`.
+
+        ``kind`` names the need in the warning: ``one-line need``, ``multi-line need``
+        or ``Doxygen need``.
 
         ``need_id`` is the one sphinx-needs will use: written in the marker, or generated
         by Sphinx-Needs (:func:`would_be_id`). The first owner keeps an id -- another
@@ -621,24 +812,23 @@ class SourceTracingDirective(SphinxDirective):
             else "by an external need"
         )
         # two markers of this document's own scopes generating one id is a title
-        # collision, not an overlap: the cure differs
-        cure = (
-            "give the markers distinct ids"
-            if owner == self.env.docname
-            else "narrow one directive's scope"
-        )
-        kind = (
-            "multi-line need"
-            if isinstance(oneline_need, MultilineNeed)
-            else "one-line need"
-        )
+        # collision, not an overlap: the cure differs. A Doxygen need's id is the
+        # plan's, so in one document it is two directives minting one site, or a
+        # comment's `@need_id` meeting another need's id
+        if owner != self.env.docname:
+            cure = "narrow one directive's scope"
+        elif kind == DOXYGEN_NEED:
+            cure = (
+                "narrow one directive's scope, or give the comment a distinct need_id"
+            )
+        else:
+            cure = "give the markers distinct ids"
         logger.warning(
             f"{kind} {need_id!r} is already defined {where}: not created again "
             f"by the src-trace directive in {self.env.docname!r} ({cure})",
             type="codelinks",
             subtype="duplicate_need",
-            location=f"{_relative_posix(filepath, root)}:"
-            f"{oneline_need.source_map['start']['row'] + 1}",
+            location=f"{_relative_posix(filepath, root)}:{line}",
         )
         self._deferred.append((need_id, owner if isinstance(owner, str) else ""))
         return True
@@ -686,14 +876,66 @@ class SourceTracingDirective(SphinxDirective):
                 subtype="multiline_need",
                 location=location(line),
             )
-        open_line = mneed.source_map["start"]["row"] + 1
+        content_start = mneed.source.get("content_start")
+        return self._ingest_record(
+            record,
+            filepath,
+            location,
+            kind=MULTILINE_NEED,
+            subtype="multiline_need",
+            open_line=mneed.source_map["start"]["row"] + 1,
+            content_line=int(content_start["line"]) if content_start else None,
+            need_id=need_id,
+            project_template=project_template,
+            hop=hop,
+        )
+
+    def _ingest_record(
+        self,
+        record: dict[str, Any],
+        filepath: Path,
+        location: Callable[[int], str],
+        *,
+        kind: str,
+        subtype: str,
+        open_line: int,
+        content_line: int | None,
+        need_id: str | None,
+        project_template: bool,
+        hop: NeedSourceHop,
+        literal: bool = False,
+        markup_subtype: str | None = None,
+    ) -> list[nodes.Node] | None:
+        """Create one need from its record, through ``ingest_need_record``: a
+        multi-line need's (:meth:`ingest_multiline`) or a Doxygen need's
+        (:meth:`render_needs`).
+
+        :param record: The record, its URL fields added; it holds only keys the project
+            knows.
+        :param filepath: The analysed file.
+        :param location: The warning location of a line of the source file.
+        :param kind: What the warnings call the need.
+        :param subtype: The warnings' subtype.
+        :param open_line: The line a refusal is warned at.
+        :param content_line: The source line of the content's first line, the anchor of
+            a message about it; ``None`` anchors it at this directive.
+        :param need_id: The id the need gets.
+        :param project_template: Whether the project gives needs a template.
+        :param hop: The need's ``code`` hop.
+        :param literal: Whether the record's values are taken as they are: a string is
+            then never read for a ``[[…]]`` dynamic function or a ``<<…>>`` variant
+            (``allow_type_coercion=False``), as a Doxygen need's title, made from prose,
+            must not be.
+        :param markup_subtype: The subtype of the warning that the content was parsed as
+            the page's markup; ``subtype`` when not given.
+        :return: The need's nodes, or ``None`` when Sphinx-Needs refuses the need.
+        """
         doctype = record.get("doctype")
         markup = doctype if isinstance(doctype, str) and doctype else None
         if record.get("template") or project_template:
             # a template is a file of the project, written in the page's markup
             markup = None
-        content_start = mneed.source.get("content_start")
-        # :func:`multiline_record` keeps only keys the project knows, so the keys
+        # the record holds only keys the project knows, so the keys
         # ``ingest_need_record`` drops as unknown to it are none: a sink, not read
         unknown: set[str] = set()
 
@@ -705,10 +947,11 @@ class SourceTracingDirective(SphinxDirective):
                 need_source=self._need_source(hop),
                 content_markup=markup,
                 content_source=(
-                    (os.path.abspath(filepath), int(content_start["line"]))
-                    if markup is not None and content_start
+                    (os.path.abspath(filepath), content_line)
+                    if markup is not None and content_line is not None
                     else None
                 ),
+                allow_type_coercion=not literal,
                 unknown_keys=unknown,
             )
             return created
@@ -730,24 +973,39 @@ class SourceTracingDirective(SphinxDirective):
                     if again.type != "content_markup":
                         raise
                     created = ingest(None)
-                self._warn_unclaimed(markup, err.message, record, need_id)
+                self._warn_unclaimed(
+                    markup,
+                    err.message,
+                    record,
+                    need_id,
+                    kind,
+                    subtype if markup_subtype is None else markup_subtype,
+                )
                 return created
         except InvalidNeedException as err:
             logger.warning(
-                f"{err.type}: multi-line need could not be created: {err.message}",
+                f"{err.type}: {kind} could not be created: {err.message}",
                 type="codelinks",
-                subtype="multiline_need",
+                subtype=subtype,
                 location=location(open_line),
             )
             return None
 
     def _warn_unclaimed(
-        self, markup: str, reason: str, record: Mapping[str, Any], need_id: str | None
+        self,
+        markup: str,
+        reason: str,
+        record: Mapping[str, Any],
+        need_id: str | None,
+        kind: str = MULTILINE_NEED,
+        subtype: str = "multiline_need",
     ) -> None:
-        """Warn, once per directive and markup, that a need's content was parsed as
-        the page's markup because no parser claims its own -- unless the need is hidden
-        or its content blank, when nothing was parsed."""
-        if markup in self._unclaimed or not str(record.get("content", "")).strip():
+        """Warn, once per directive, kind of need and markup, that a need's content was
+        parsed as the page's markup because no parser claims its own -- unless the need
+        is hidden or its content blank, when nothing was parsed."""
+        if (kind, markup) in self._unclaimed or not str(
+            record.get("content", "")
+        ).strip():
             return
         need = (
             SphinxNeedsData(self.env).get_needs_mutable().get(need_id)
@@ -756,17 +1014,28 @@ class SourceTracingDirective(SphinxDirective):
         )
         if need is not None and need["hide"]:
             return
-        self._unclaimed.add(markup)
+        self._unclaimed.add((kind, markup))
         reason = reason.removeprefix("Content markup ").removesuffix(
             "; only reStructuredText and MyST parsers are supported."
         )
+        if kind == DOXYGEN_NEED:
+            message = (
+                f"Doxygen needs are written in reStructuredText ({markup!r}), which this "
+                f"project cannot parse content in: {reason}. Their content was parsed as "
+                f"this page's markup instead. Add {markup!r} to source_suffix with the "
+                "reStructuredText parser."
+            )
+        else:
+            message = (
+                f"Multi-line needs declare doctype {markup!r}, which this project cannot "
+                f"parse content in: {reason}. Their content was parsed as this page's "
+                "markup instead. Add the suffix to source_suffix with a reStructuredText "
+                "or MyST parser, or map the markup to a suffix it parses."
+            )
         logger.warning(
-            f"Multi-line needs declare doctype {markup!r}, which this project cannot "
-            f"parse content in: {reason}. Their content was parsed as this page's markup "
-            "instead. Add the suffix to source_suffix with a reStructuredText or MyST "
-            "parser, or map the markup to a suffix it parses.",
+            message,
             type="codelinks",
-            subtype="multiline_need",
+            subtype=subtype,
             location=self.get_location(),
         )
 
@@ -777,6 +1046,7 @@ class SourceTracingDirective(SphinxDirective):
         remote_url_field: str | None,
         dirs: dict[str, Path],
         remote_url_pattern: str | None = None,
+        planned: Sequence[PlannedNeed] = (),
     ) -> list[nodes.Node]:
         """Render the needs from the virtual docs; a need whose id is defined already
         is skipped (:meth:`defined_elsewhere`).
@@ -784,7 +1054,8 @@ class SourceTracingDirective(SphinxDirective):
         One-line and multi-line needs are one list, in the order of their first line
         (a multi-line need's open line) across the analysed files, as the analysis
         sorts one-line needs: so of two markers with one id, whatever their kinds, the
-        earlier keeps it.
+        earlier keeps it. The planned Doxygen needs follow, in the plan's order
+        (:meth:`render_doxygen_needs`).
 
         With local URLs, each file a need is created from is recorded as a
         :class:`SourcePage` for this document -- copied and paged by every HTML build,
@@ -792,6 +1063,7 @@ class SourceTracingDirective(SphinxDirective):
         """
         rendered_needs: list[nodes.Node] = []
         self._deferred: list[tuple[str, str]] = []
+        self._doxygen_created = 0
         anchors: dict[str, tuple[str, list[tuple[int, str, str]]]] = {}
         root = src_analyse.git_root or src_analyse.analyse_config.src_dir
         multiline_needs = src_analyse.multiline_needs
@@ -804,10 +1076,10 @@ class SourceTracingDirective(SphinxDirective):
             ),
         )
         # the markups whose content was parsed as the page's, warned once each
-        self._unclaimed: set[str] = set()
+        self._unclaimed: set[tuple[str, str]] = set()
         fields: frozenset[str] = frozenset()
         project_template = False
-        if multiline_needs:
+        if multiline_needs or planned:
             schema = SphinxNeedsData(self.env).get_schema()
             fields = frozenset(
                 [*schema.iter_extra_field_names(), *schema.iter_link_field_names()]
@@ -842,7 +1114,9 @@ class SourceTracingDirective(SphinxDirective):
                 if record is None
                 else would_be_id(self.env.app, record, route="record")
             )
-            if self.defined_elsewhere(marker, need_id, filepath, root):
+            kind = MULTILINE_NEED if isinstance(marker, MultilineNeed) else ONELINE_NEED
+            line = marker.source_map["start"]["row"] + 1
+            if self.defined_elsewhere(kind, need_id, filepath, root, line):
                 continue
             target_filepath = dirs["target_dir"] / filepath.relative_to(dirs["src_dir"])
             # the copy's path relative to the output directory, POSIX
@@ -963,9 +1237,150 @@ class SourceTracingDirective(SphinxDirective):
                     (line, self.env.docname, need_id)
                 )
 
+        if planned:
+            rendered_needs.extend(
+                self.render_doxygen_needs(
+                    planned,
+                    src_analyse,
+                    UrlContext(
+                        dirs, local_url_field, remote_url_field, remote_url_pattern
+                    ),
+                    anchors,
+                    project_template=project_template,
+                )
+            )
         if anchors:
             source_pages_store(self.env).setdefault(self.env.docname, []).extend(
                 SourcePage(source, target, tuple(found))
                 for target, (source, found) in anchors.items()
             )
         return rendered_needs
+
+    # @Create the planned Doxygen needs a src-trace discovered, IMPL_DOXYGEN_MINT_1, impl, [FE_DOXYGEN_NEEDS]
+    def render_doxygen_needs(
+        self,
+        planned: Sequence[PlannedNeed],
+        src_analyse: SourceAnalyse,
+        context: UrlContext,
+        anchors: dict[str, tuple[str, list[tuple[int, str, str]]]],
+        *,
+        project_template: bool,
+    ) -> list[nodes.Node]:
+        """Create the planned Doxygen needs whose site file this directive discovered,
+        in the plan's order, each as a multi-line need is created (a record, through
+        ``ingest_need_record``).
+
+        - A need of a type the build does not declare is not created; one
+          ``codelinks.doxygen_unknown_type`` warning per type at this directive says how
+          many were not (the plan left the links to them out).
+        - A need whose id is defined already is skipped (:meth:`defined_elsewhere`).
+        - Its record: the plan's type, title, id, fields, tags and content (reStructuredText,
+          parsed as reStructuredText whatever the page's markup, anchored so that the
+          body starts at the comment's first line: :attr:`PlannedNeed.content_row`), the
+          links of each link type the build declares (those of another are dropped: the
+          configuration warned of them), and the URL fields at its site's line. Every
+          value is taken as it is, so a ``[[…]]`` in a title made of prose is never a
+          dynamic function. A need Sphinx-Needs refuses is warned
+          ``codelinks.doxygen_need``, its reason's type leading; content the project
+          cannot parse as reStructuredText is parsed as the page's markup and warned
+          ``codelinks.doxygen_markup``, once per directive.
+        - Its ``code`` hop is the record's lines and its entity (:func:`doxygen_hop`).
+
+        :param planned: The planned needs sited in this directive's files.
+        :param src_analyse: This directive's analysis, for the root and the revision.
+        :param context: The project's URL rules.
+        :param anchors: The source-page anchors of this directive, added to.
+        :param project_template: Whether the project gives needs a template.
+        """
+        rendered: list[nodes.Node] = []
+        self._doxygen_created = 0
+        src_dir = src_analyse.analyse_config.src_dir
+        root = src_analyse.git_root or src_dir
+        dirs = context.dirs
+        types = declared_need_types(self.env.config)
+        for need_type, count in unknown_types(planned, types).items():
+            logger.warning(
+                f"{UNKNOWN_TYPE}: {unknown_type_message(need_type, count)}",
+                type="codelinks",
+                subtype=UNKNOWN_TYPE,
+                location=self.get_location(),
+            )
+        link_names = frozenset(
+            SphinxNeedsData(self.env).get_schema().iter_link_field_names()
+        )
+        for need in planned:
+            if need.type not in types:
+                continue
+            filepath = src_dir / need.site.path
+            line = need.site.row + 1
+
+            def location(at: int, filepath: Path = filepath) -> str:
+                return f"{_relative_posix(filepath, root)}:{at}"
+
+            if self.defined_elsewhere(DOXYGEN_NEED, need.id, filepath, root, line):
+                continue
+            record: dict[str, Any] = {
+                "type": need.type,
+                "title": need.title,
+                "id": need.id,
+                "content": need.content,
+                "doctype": need.doctype,
+            }
+            # the ``fields`` tables' fields, each one the project declares (the plan
+            # left the others out, as the configuration warned), set as written
+            record.update(need.fields)
+            if need.tags:
+                # what the need is, and the ``fields`` tables' tags; a project's default
+                # for ``tags`` applies only to a need that carries none
+                record["tags"] = list(need.tags)
+            # an undeclared link type is dropped, as the configuration warned
+            record.update(
+                (link, list(ids))
+                for link, ids in need.links.items()
+                if link in link_names
+            )
+            target_filepath = dirs["target_dir"] / filepath.relative_to(dirs["src_dir"])
+            target = target_filepath.relative_to(dirs["out_dir"]).as_posix()
+            if context.local_url_field:
+                record[context.local_url_field] = _local_url(
+                    from_document(self.env.docname, target), str(line)
+                )
+            if context.remote_url_field and context.remote_url_pattern is not None:
+                record[context.remote_url_field] = _remote_url(
+                    target_filepath,
+                    dirs,
+                    context.remote_url_pattern,
+                    src_analyse.git_commit_rev,
+                    str(line),
+                )
+            created = self._ingest_record(
+                record,
+                filepath,
+                location,
+                kind=DOXYGEN_NEED,
+                subtype=REFUSED,
+                open_line=line,
+                content_line=(
+                    need.site.row if need.content_row is None else need.content_row
+                )
+                + 1,
+                need_id=need.id,
+                project_template=project_template,
+                hop=doxygen_hop(
+                    need,
+                    filepath,
+                    self.env.srcdir,
+                    src_analyse.analyse_config.comment_type,
+                ),
+                literal=True,
+                markup_subtype=UNCLAIMED_MARKUP,
+            )
+            if created is None:
+                continue
+            rendered.extend(created)
+            self._doxygen_created += 1
+            if context.local_url_field:
+                anchors.setdefault(target, (str(filepath), []))[1].append(
+                    (line, self.env.docname, need.id)
+                )
+        return rendered

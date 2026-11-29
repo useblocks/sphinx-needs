@@ -1,0 +1,35 @@
+[[needs.types]]
+directive = "dd"
+title = "Detailed design"
+prefix = "DD_"
+
+[[needs.types]]
+directive = "unit"
+title = "Software unit"
+prefix = "UNIT_"
+
+[needs.links.implements]
+outgoing = "implements"
+incoming = "implemented_by"
+
+[codelinks]
+set_local_url = false
+set_remote_url = false
+
+[codelinks.projects.firmware.source_discover]
+src_dir = "../firmware"
+comment_type = "cpp"
+
+[codelinks.projects.firmware.analyse]
+get_need_id_refs = false
+get_doxygen_needs = true
+
+[codelinks.projects.firmware.analyse.preprocessor]
+defines = ["VARIANT_A"]
+
+[codelinks.projects.firmware.analyse.doxygen_needs]
+type = "dd"
+
+[codelinks.projects.firmware.analyse.doxygen_needs.implementation]
+type = "unit"
+link = "implements"

@@ -1,0 +1,380 @@
+{
+  "needs": [
+    {
+      "id": "UNIT_MBED_I2C_I2C__INT_INT",
+      "type": "unit",
+      "title": "mbed::I2C::I2C",
+      "content": ".. code-block:: cpp\n\n   I2C::I2C(int sda, int scl)",
+      "links": {
+        "implements": [
+          "DD_MBED_I2C_I2C__INT_INT"
+        ]
+      },
+      "tags": [
+        "constructor",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "i2c.cpp",
+        "row": 6,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 7,
+        "end": 13,
+        "language": "cpp",
+        "entity_kind": "constructor",
+        "qualified_name": "mbed::I2C::I2C",
+        "semantic": [
+          {
+            "kind": "namespace",
+            "name": "mbed"
+          },
+          {
+            "kind": "class",
+            "name": "I2C"
+          },
+          {
+            "kind": "constructor",
+            "name": "I2C"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    },
+    {
+      "id": "UNIT_MBED_I2C_I2C__CONST_INT",
+      "type": "unit",
+      "title": "mbed::I2C::I2C",
+      "content": ".. code-block:: cpp\n\n   I2C::I2C(const int *map)",
+      "links": {
+        "implements": [
+          "DD_MBED_I2C_I2C__CONST_INT"
+        ]
+      },
+      "tags": [
+        "constructor",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "i2c.cpp",
+        "row": 14,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 15,
+        "end": 21,
+        "language": "cpp",
+        "entity_kind": "constructor",
+        "qualified_name": "mbed::I2C::I2C",
+        "semantic": [
+          {
+            "kind": "namespace",
+            "name": "mbed"
+          },
+          {
+            "kind": "class",
+            "name": "I2C"
+          },
+          {
+            "kind": "constructor",
+            "name": "I2C"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    },
+    {
+      "id": "UNIT_MBED_I2C_FREQUENCY",
+      "type": "unit",
+      "title": "mbed::I2C::frequency",
+      "content": ".. code-block:: cpp\n\n   void I2C::frequency(int hz)",
+      "links": {
+        "implements": [
+          "DD_MBED_I2C_FREQUENCY"
+        ]
+      },
+      "tags": [
+        "method",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "i2c.cpp",
+        "row": 22,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 23,
+        "end": 26,
+        "language": "cpp",
+        "entity_kind": "method",
+        "qualified_name": "mbed::I2C::frequency",
+        "semantic": [
+          {
+            "kind": "namespace",
+            "name": "mbed"
+          },
+          {
+            "kind": "class",
+            "name": "I2C"
+          },
+          {
+            "kind": "method",
+            "name": "frequency"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    },
+    {
+      "id": "UNIT_MBED_I2C_READ",
+      "type": "unit",
+      "title": "mbed::I2C::read",
+      "content": ".. code-block:: cpp\n\n   int I2C::read(int ack)",
+      "links": {
+        "implements": [
+          "DD_MBED_I2C_READ"
+        ]
+      },
+      "tags": [
+        "method",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "i2c.cpp",
+        "row": 27,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 28,
+        "end": 31,
+        "language": "cpp",
+        "entity_kind": "method",
+        "qualified_name": "mbed::I2C::read",
+        "semantic": [
+          {
+            "kind": "namespace",
+            "name": "mbed"
+          },
+          {
+            "kind": "class",
+            "name": "I2C"
+          },
+          {
+            "kind": "method",
+            "name": "read"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    },
+    {
+      "id": "DD_MBED_I2C",
+      "type": "dd",
+      "title": "An I2C master",
+      "content": ".. code-block:: cpp\n\n   class I2C",
+      "links": {},
+      "tags": [
+        "class"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "i2c.h",
+        "row": 1,
+        "column": 3
+      },
+      "entity": {
+        "kind": "class_specifier",
+        "start": 3,
+        "end": 13,
+        "language": "cpp",
+        "entity_kind": "class",
+        "qualified_name": "mbed::I2C",
+        "semantic": [
+          {
+            "kind": "namespace",
+            "name": "mbed"
+          },
+          {
+            "kind": "class",
+            "name": "I2C"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_MBED_I2C_I2C__INT_INT",
+      "type": "dd",
+      "title": "Create it from pins",
+      "content": ".. code-block:: cpp\n\n   I2C(int sda, int scl);",
+      "links": {},
+      "tags": [
+        "constructor",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "i2c.h",
+        "row": 4,
+        "column": 7
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 6,
+        "end": 6,
+        "language": "cpp",
+        "entity_kind": "constructor",
+        "qualified_name": "mbed::I2C::I2C",
+        "semantic": [
+          {
+            "kind": "namespace",
+            "name": "mbed"
+          },
+          {
+            "kind": "class",
+            "name": "I2C"
+          },
+          {
+            "kind": "constructor",
+            "name": "I2C"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_MBED_I2C_I2C__CONST_INT",
+      "type": "dd",
+      "title": "Create it from a pin map",
+      "content": ".. code-block:: cpp\n\n   I2C(const int *map);",
+      "links": {},
+      "tags": [
+        "constructor",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "i2c.h",
+        "row": 6,
+        "column": 7
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 8,
+        "end": 8,
+        "language": "cpp",
+        "entity_kind": "constructor",
+        "qualified_name": "mbed::I2C::I2C",
+        "semantic": [
+          {
+            "kind": "namespace",
+            "name": "mbed"
+          },
+          {
+            "kind": "class",
+            "name": "I2C"
+          },
+          {
+            "kind": "constructor",
+            "name": "I2C"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_MBED_I2C_FREQUENCY",
+      "type": "dd",
+      "title": "Set the frequency",
+      "content": ".. code-block:: cpp\n\n   void frequency(int hz);",
+      "links": {},
+      "tags": [
+        "method",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "i2c.h",
+        "row": 8,
+        "column": 7
+      },
+      "entity": {
+        "kind": "field_declaration",
+        "start": 10,
+        "end": 10,
+        "language": "cpp",
+        "entity_kind": "method",
+        "qualified_name": "mbed::I2C::frequency",
+        "semantic": [
+          {
+            "kind": "namespace",
+            "name": "mbed"
+          },
+          {
+            "kind": "class",
+            "name": "I2C"
+          },
+          {
+            "kind": "method",
+            "name": "frequency"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_MBED_I2C_READ",
+      "type": "dd",
+      "title": "Read a byte",
+      "content": ".. code-block:: cpp\n\n   int read(int ack);",
+      "links": {},
+      "tags": [
+        "method",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "i2c.h",
+        "row": 10,
+        "column": 7
+      },
+      "entity": {
+        "kind": "field_declaration",
+        "start": 12,
+        "end": 12,
+        "language": "cpp",
+        "entity_kind": "method",
+        "qualified_name": "mbed::I2C::read",
+        "semantic": [
+          {
+            "kind": "namespace",
+            "name": "mbed"
+          },
+          {
+            "kind": "class",
+            "name": "I2C"
+          },
+          {
+            "kind": "method",
+            "name": "read"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

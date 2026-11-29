@@ -4,10 +4,10 @@
 # wires it into NeedIdRefsConfig); the default marker is ``@need-ids:``. These
 # cases set ``extract: [need_refs]`` so only reference extraction runs (the
 # default one-line start is also ``@``, so running the one-line parser here would
-# add unrelated noise). A marker with no id after it is no reference. The whitespace
-# that separates ids is each tool's own (Python's ``str.split``, Rust's
-# ``char::is_whitespace``), which differ on U+001C to U+001F: a documented non-goal,
-# with no shared case.
+# add unrelated noise). A marker with no id after it is no reference. The ids are read
+# by the ID-list grammar, whose cases close this file. The whitespace that separates
+# ids is each tool's own (Python's ``str.split``, Rust's ``char::is_whitespace``),
+# which differ on U+001C to U+001F: a documented non-goal, with no shared case.
 
 default_marker:
   # Default ``@need-ids:`` marker -> three need_refs (REQ_1, REQ_2, REQ_3).
@@ -271,3 +271,83 @@ swift_marker:
     func stop() {}
     /* @need-ids: REQ_4 */
     func reset() {}
+
+# A marker's ids are read by the ID-list grammar (``analyse/id_list.py``, ubCode's
+# ``markers::id_list``): brackets separate the ids, a ``(short description)`` and braces
+# after a space are dropped, and braces right after the marker hold an alias's arguments.
+# A record still spans the whole text after its marker, whatever ids it holds.
+
+brackets:
+  # A list in brackets: the brackets separate the ids, as commas and whitespace do.
+  lang: cpp
+  config:
+    need_id_markers: ["\\satisfies"]
+  extract: [need_refs]
+  source: |
+    /// \satisfies [REQ_1, REQ_2]
+    void f() {}
+
+brackets_two_markers:
+  # Two markers on one line, each with a list in brackets: each list ends at the next
+  # marker, and each record spans its own list.
+  lang: cpp
+  config:
+    need_id_markers: ["\\satisfies", "\\verifies"]
+  extract: [need_refs]
+  source: |
+    /// \satisfies [REQ_1, REQ_2] \verifies [REQ_3]
+    void f() {}
+
+description_parens:
+  # Doxygen's optional (short description) after an id is no id.
+  lang: cpp
+  config:
+    need_id_markers: ["\\satisfies"]
+  extract: [need_refs]
+  source: |
+    /// \satisfies REQ_1 (stops the motor), REQ_2 (logs it)
+    void f() {}
+
+brace_alias:
+  # Braces right after the marker hold an alias's arguments (``@implements{A,B}``);
+  # nothing after the closing brace is read.
+  lang: cpp
+  config:
+    need_id_markers: ["@implements"]
+  extract: [need_refs]
+  source: |
+    /// @implements{REQ_1,REQ_2} REQ_3
+    void f() {}
+
+brace_after_space_is_text:
+  # Braces after a space are dropped as a description is (a JSDoc type), and the ids
+  # after them are read.
+  lang: cpp
+  config:
+    need_id_markers: ["@implements"]
+  extract: [need_refs]
+  source: |
+    /// @implements {REQ_1} REQ_2
+    void f() {}
+
+unclosed_paren:
+  # A description that is not closed runs to the end of the text: nothing after its
+  # ``(`` is read.
+  lang: cpp
+  config:
+    need_id_markers: ["\\satisfies"]
+  extract: [need_refs]
+  source: |
+    /// \satisfies REQ_1 (stops REQ_2
+    void f() {}
+
+block_closer_after_ids:
+  # A one-line block comment's closing ``*/`` leaves the text before the list is read,
+  # so it is no id of an alias left open.
+  lang: cpp
+  config:
+    need_id_markers: ["\\satisfies"]
+  extract: [need_refs]
+  source: |
+    /* \satisfies{REQ_1, REQ_2 */
+    void f() {}

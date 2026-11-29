@@ -1,0 +1,156 @@
+{
+  "needs": [
+    {
+      "id": "UNIT_VALVE_OPEN",
+      "type": "unit",
+      "title": "Opens the valve fast",
+      "content": ".. code-block:: c\n\n   void valve_open(void)\n\nBoth coils first.",
+      "links": {
+        "implements": [
+          "DD_VALVE_OPEN"
+        ],
+        "member_of": [
+          "GRP_VALVES"
+        ],
+        "satisfies": [
+          "REQ_B"
+        ]
+      },
+      "tags": [
+        "function",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "valve.c",
+        "row": 7,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 8,
+        "end": 8,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "valve_open",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "valve_open"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "UNIT_VALVE_CLOSE",
+      "type": "unit",
+      "title": "valve_close",
+      "content": ".. code-block:: c\n\n   void valve_close(void)",
+      "links": {
+        "implements": [
+          "DD_VALVE_CLOSE"
+        ],
+        "satisfies": [
+          "REQ_C"
+        ]
+      },
+      "tags": [
+        "function",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "valve.c",
+        "row": 10,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 11,
+        "end": 11,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "valve_close",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "valve_close"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_VALVE_OPEN",
+      "type": "dd",
+      "title": "Opens the valve",
+      "content": ".. code-block:: cpp\n\n   void valve_open(void);",
+      "links": {
+        "satisfies": [
+          "REQ_A"
+        ]
+      },
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "valve.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 2,
+        "end": 2,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "valve_open",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "valve_open"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_VALVE_CLOSE",
+      "type": "dd",
+      "title": "Closes the valve",
+      "content": ".. code-block:: cpp\n\n   void valve_close(void);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "valve.h",
+        "row": 2,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 4,
+        "end": 4,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "valve_close",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "valve_close"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

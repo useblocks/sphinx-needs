@@ -1,0 +1,172 @@
+{
+  "needs": [
+    {
+      "id": "GRP_OUTER",
+      "type": "swgroup",
+      "title": "Outer",
+      "content": "",
+      "links": {},
+      "tags": [
+        "group"
+      ],
+      "origin": "group",
+      "site": {
+        "path": "groups.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": null
+    },
+    {
+      "id": "GRP_INNER",
+      "type": "swgroup",
+      "title": "Inner",
+      "content": "",
+      "links": {
+        "member_of": [
+          "GRP_OUTER"
+        ]
+      },
+      "tags": [
+        "group"
+      ],
+      "origin": "group",
+      "site": {
+        "path": "groups.h",
+        "row": 2,
+        "column": 3
+      },
+      "entity": null
+    },
+    {
+      "id": "DD_F",
+      "type": "dd",
+      "title": "In inner",
+      "content": ".. code-block:: cpp\n\n   void f(void);",
+      "links": {
+        "member_of": [
+          "GRP_INNER"
+        ]
+      },
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "groups.h",
+        "row": 3,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 5,
+        "end": 5,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "f",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "f"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "GRP_SIDE",
+      "type": "swgroup",
+      "title": "Side",
+      "content": "",
+      "links": {
+        "member_of": [
+          "GRP_OTHER"
+        ]
+      },
+      "tags": [
+        "group"
+      ],
+      "origin": "group",
+      "site": {
+        "path": "groups.h",
+        "row": 7,
+        "column": 3
+      },
+      "entity": null
+    },
+    {
+      "id": "DD_G",
+      "type": "dd",
+      "title": "In outer",
+      "content": ".. code-block:: cpp\n\n   void g(void);",
+      "links": {
+        "member_of": [
+          "GRP_OUTER"
+        ]
+      },
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "groups.h",
+        "row": 9,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 11,
+        "end": 11,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "g",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "g"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_H",
+      "type": "dd",
+      "title": "In other, by name",
+      "content": ".. code-block:: cpp\n\n   void h(void);",
+      "links": {
+        "member_of": [
+          "GRP_OTHER"
+        ]
+      },
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "groups.h",
+        "row": 11,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 13,
+        "end": 13,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "h",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "h"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

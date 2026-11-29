@@ -1,0 +1,36 @@
+# The tests set both switches: get_doxygen_needs and get_need_id_refs.
+[[needs.types]]
+directive = "dd"
+title = "Detailed design"
+prefix = "DD_"
+
+[[needs.types]]
+directive = "req"
+title = "Requirement"
+prefix = "REQ_"
+
+[needs.links.satisfies]
+outgoing = "satisfies"
+incoming = "satisfied_by"
+
+[codelinks]
+set_local_url = false
+set_remote_url = true
+
+[codelinks.projects.motor]
+remote_url_pattern = "https://github.com/example/demo/blob/{commit}/{path}#L{line}"
+
+[codelinks.projects.motor.source_discover]
+src_dir = "../src"
+comment_type = "cpp"
+
+[codelinks.projects.motor.analyse]
+get_doxygen_needs = false
+get_need_id_refs = false
+
+[codelinks.projects.motor.analyse.need_id_refs]
+markers = ["@satisfies"]
+
+[codelinks.projects.motor.analyse.doxygen_needs]
+type = "dd"
+trace_commands = ["satisfies"]

@@ -1,0 +1,191 @@
+{
+  "needs": [
+    {
+      "id": "DD_LIMIT__A",
+      "type": "dd",
+      "title": "The limit of a",
+      "content": ".. code-block:: cpp\n\n   #define LIMIT 1",
+      "links": {},
+      "tags": [
+        "macro"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "a.h",
+        "row": 0,
+        "column": 4
+      },
+      "entity": {
+        "kind": "preproc_def",
+        "start": 2,
+        "end": 2,
+        "language": "cpp",
+        "entity_kind": "macro",
+        "qualified_name": "LIMIT",
+        "semantic": [
+          {
+            "kind": "macro",
+            "name": "LIMIT"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_LIMIT__B",
+      "type": "dd",
+      "title": "The limit of b",
+      "content": ".. code-block:: cpp\n\n   #define LIMIT 2",
+      "links": {},
+      "tags": [
+        "macro"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "b.h",
+        "row": 0,
+        "column": 4
+      },
+      "entity": {
+        "kind": "preproc_def",
+        "start": 2,
+        "end": 2,
+        "language": "cpp",
+        "entity_kind": "macro",
+        "qualified_name": "LIMIT",
+        "semantic": [
+          {
+            "kind": "macro",
+            "name": "LIMIT"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_UNIT",
+      "type": "dd",
+      "title": "The unit",
+      "content": ".. code-block:: cpp\n\n   #define UNIT \"mm\"",
+      "links": {},
+      "tags": [
+        "macro"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "b.h",
+        "row": 3,
+        "column": 4
+      },
+      "entity": {
+        "kind": "preproc_def",
+        "start": 5,
+        "end": 5,
+        "language": "cpp",
+        "entity_kind": "macro",
+        "qualified_name": "UNIT",
+        "semantic": [
+          {
+            "kind": "macro",
+            "name": "UNIT"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_STATE__C",
+      "type": "dd",
+      "title": "The state of c",
+      "content": ".. code-block:: c\n\n   static int state;",
+      "links": {},
+      "tags": [
+        "variable"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "c.c",
+        "row": 0,
+        "column": 4
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 2,
+        "end": 2,
+        "language": "c",
+        "entity_kind": "variable",
+        "qualified_name": "state",
+        "semantic": [
+          {
+            "kind": "variable",
+            "name": "state"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_SPEED__VARIABLE",
+      "type": "dd",
+      "title": "The speed",
+      "content": ".. code-block:: c\n\n   int speed;",
+      "links": {},
+      "tags": [
+        "variable"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "c.c",
+        "row": 2,
+        "column": 4
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 4,
+        "end": 4,
+        "language": "c",
+        "entity_kind": "variable",
+        "qualified_name": "speed",
+        "semantic": [
+          {
+            "kind": "variable",
+            "name": "speed"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_SPEED__MACRO",
+      "type": "dd",
+      "title": "The speed, by another name",
+      "content": ".. code-block:: c\n\n   #define speed speed_value",
+      "links": {},
+      "tags": [
+        "macro"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "c.c",
+        "row": 4,
+        "column": 4
+      },
+      "entity": {
+        "kind": "preproc_def",
+        "start": 6,
+        "end": 6,
+        "language": "c",
+        "entity_kind": "macro",
+        "qualified_name": "speed",
+        "semantic": [
+          {
+            "kind": "macro",
+            "name": "speed"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

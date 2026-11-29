@@ -1,0 +1,87 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 3
+      },
+      "end": {
+        "row": 8,
+        "column": 47
+      }
+    },
+    "block": "entity",
+    "title": "Traced every way",
+    "title_from": "brief",
+    "body": "Text with ``@satisfies REQ_X`` in a code span.",
+    "declaration": "void traced(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_A",
+          "REQ_B",
+          "REQ_C"
+        ],
+        "row": 3
+      },
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_D",
+          "REQ_E"
+        ],
+        "row": 4
+      },
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_F",
+          "REQ_G"
+        ],
+        "row": 5
+      },
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_H",
+          "REQ_I"
+        ],
+        "row": 6
+      },
+      {
+        "command": "verifies",
+        "ids": [
+          "TC_1"
+        ],
+        "row": 7
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 11,
+      "end": 11,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "traced",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "traced"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

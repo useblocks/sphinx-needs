@@ -1,0 +1,214 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 3
+      },
+      "end": {
+        "row": 1,
+        "column": 20
+      }
+    },
+    "block": "entity",
+    "title": "A digital input",
+    "title_from": "sentence",
+    "body": ".. rubric:: Members\n\n- ``gpio_t gpio``: The pin",
+    "declaration": "class DigitalIn final : public interface::DigitalIn",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "class_specifier",
+      "start": 3,
+      "end": 25,
+      "language": "cpp",
+      "entity_kind": "class",
+      "qualified_name": "mbed::DigitalIn",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "mbed"
+        },
+        {
+          "kind": "class",
+          "name": "DigitalIn"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "class_specifier"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 8,
+        "column": 7
+      },
+      "end": {
+        "row": 8,
+        "column": 43
+      }
+    },
+    "block": "entity",
+    "title": "Read the input",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "int read()",
+    "signature": "()",
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_READ"
+        ],
+        "row": 8
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "function_definition",
+      "start": 10,
+      "end": 13,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "mbed::DigitalIn::read",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "mbed"
+        },
+        {
+          "kind": "class",
+          "name": "DigitalIn"
+        },
+        {
+          "kind": "method",
+          "name": "read"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 13,
+        "column": 7
+      },
+      "end": {
+        "row": 13,
+        "column": 21
+      }
+    },
+    "block": "entity",
+    "title": "Set the mode",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "void mode(PinMode pull);",
+    "signature": "(PinMode)",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "field_declaration",
+      "start": 15,
+      "end": 15,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "mbed::DigitalIn::mode",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "mbed"
+        },
+        {
+          "kind": "class",
+          "name": "DigitalIn"
+        },
+        {
+          "kind": "method",
+          "name": "mode"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "field_declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 15,
+        "column": 7
+      },
+      "end": {
+        "row": 15,
+        "column": 34
+      }
+    },
+    "block": "entity",
+    "title": "Return the output setting",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "int is_connected()",
+    "signature": "()",
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "function_definition",
+      "start": 17,
+      "end": 20,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "mbed::DigitalIn::is_connected",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "mbed"
+        },
+        {
+          "kind": "class",
+          "name": "DigitalIn"
+        },
+        {
+          "kind": "method",
+          "name": "is_connected"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "function_definition"
+  }
+]

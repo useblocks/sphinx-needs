@@ -12,6 +12,8 @@ from sphinx_codelinks.config import (
     CodeLinksConfigType,
     CodeLinksProjectConfigType,
     anchor_preproc_paths,
+    doxygen_needs_warnings,
+    doxygen_switch_unset_hint,
     generate_project_configs,
     get_rst_ignored_warning,
     git_root_problem,
@@ -136,6 +138,8 @@ def analyse(  # for CLI, so it needs the branches
             continue
         if (ignored := get_rst_ignored_warning(project, _config)) is not None:
             analysis_logger.warning(ignored, subtype="config")
+        if (unset := doxygen_switch_unset_hint(project, _config)) is not None:
+            analysis_logger.warning(unset, subtype="config")
         # Get source_discover configuration
         src_discover_config = _config["source_discover_config"]
 
@@ -184,6 +188,9 @@ def analyse(  # for CLI, so it needs the branches
         errors.extend(analyse_errors)
         if errors:
             raise typer.BadParameter(f"{linesep.join(errors)}")
+        # no needs configuration here: only what the comment type reads of the table
+        for warning in doxygen_needs_warnings(project, _config):
+            analysis_logger.warning(warning, subtype="config")
 
         specifed_project_configs[project] = {"analyse_config": analyse_config}
 

@@ -1,0 +1,9 @@
+[
+  {
+    "file_path": "case.h",
+    "lineno": 12,
+    "msg": "'@satisfeis' is no known command, so it is read as text; did you mean the trace command '@satisfies'?",
+    "type": "doxygen-block",
+    "sub_type": "doxygen_unknown_command"
+  }
+]

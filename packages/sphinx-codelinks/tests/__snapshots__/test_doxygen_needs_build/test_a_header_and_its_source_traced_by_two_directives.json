@@ -1,0 +1,87 @@
+{
+  "DD_MOTOR_BRAKE": {
+    "type": "dd",
+    "title": "Brake with regeneration",
+    "links": {
+      "member_of": [
+        "GRP_MOTOR"
+      ]
+    },
+    "content": ".. code-block:: cpp\n\n   void motor_brake(void);\n\nFeeds the braking energy back into the battery.",
+    "docname": "design"
+  },
+  "DD_MOTOR_SET_SPEED": {
+    "type": "dd",
+    "title": "Set the target speed",
+    "links": {
+      "satisfies": [
+        "REQ_SPEED"
+      ],
+      "member_of": [
+        "GRP_MOTOR_SPEED"
+      ]
+    },
+    "content": ".. code-block:: cpp\n\n   void motor_set_speed(int rpm);\n\n.. rubric:: Parameters\n\n- ``rpm``: Revolutions per minute; negative values reverse.",
+    "docname": "design"
+  },
+  "DD_MOTOR_STOP_PINNED": {
+    "type": "dd",
+    "title": "Stop the motor at once",
+    "links": {
+      "satisfies": [
+        "REQ_STOP",
+        "REQ_STOP_TIME"
+      ],
+      "member_of": [
+        "GRP_MOTOR"
+      ]
+    },
+    "content": ".. code-block:: cpp\n\n   void motor_stop(void);\n\n.. warning::\n\n   Releases the brake only after the coils are off.",
+    "docname": "design"
+  },
+  "GRP_MOTOR": {
+    "type": "swgroup",
+    "title": "Motor control",
+    "links": {
+      "satisfies": [
+        "REQ_SPEED",
+        "REQ_STOP"
+      ]
+    },
+    "content": "The motor's speed loop and its stop paths.",
+    "docname": "design"
+  },
+  "GRP_MOTOR_SPEED": {
+    "type": "swgroup",
+    "title": "Speed loop",
+    "links": {
+      "member_of": [
+        "GRP_MOTOR"
+      ]
+    },
+    "content": "",
+    "docname": "design"
+  },
+  "UNIT_MOTOR_SET_SPEED": {
+    "type": "unit",
+    "title": "motor_set_speed",
+    "links": {
+      "implements": [
+        "DD_MOTOR_SET_SPEED"
+      ]
+    },
+    "content": ".. code-block:: c\n\n   void motor_set_speed(int rpm)",
+    "docname": "units"
+  },
+  "UNIT_MOTOR_STOP": {
+    "type": "unit",
+    "title": "Opens both coil channels, then releases the brake",
+    "links": {
+      "implements": [
+        "DD_MOTOR_STOP_PINNED"
+      ]
+    },
+    "content": ".. code-block:: c\n\n   void motor_stop(void)",
+    "docname": "units"
+  }
+}

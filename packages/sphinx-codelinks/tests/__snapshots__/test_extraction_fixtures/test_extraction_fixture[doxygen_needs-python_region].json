@@ -1,0 +1,168 @@
+[
+  {
+    "filepath": "case.py",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 2,
+        "column": 3
+      },
+      "end": {
+        "row": 3,
+        "column": 4
+      }
+    },
+    "block": "group",
+    "title": "Monitor",
+    "title_from": "group",
+    "body": "",
+    "declaration": null,
+    "signature": null,
+    "definition": false,
+    "linkage": null,
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": {
+      "command": "defgroup",
+      "name": "monitor",
+      "title": "Monitor"
+    },
+    "region_group": null,
+    "scope": null,
+    "type": "doxygen-block",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.py",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 5,
+        "column": 3
+      },
+      "end": {
+        "row": 5,
+        "column": 27
+      }
+    },
+    "block": "entity",
+    "title": "Reads the cell voltages",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "def read_cells()",
+    "signature": null,
+    "definition": true,
+    "linkage": null,
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": "monitor",
+    "scope": {
+      "kind": "function_definition",
+      "start": 7,
+      "end": 8,
+      "language": "python",
+      "entity_kind": "function",
+      "qualified_name": "read_cells",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "read_cells"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.py",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 10,
+        "column": 9
+      },
+      "end": {
+        "row": 10,
+        "column": 32
+      }
+    },
+    "block": "entity",
+    "title": "Reads the temperatures",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "def read_temps()",
+    "signature": null,
+    "definition": true,
+    "linkage": null,
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": "monitor",
+    "scope": {
+      "kind": "function_definition",
+      "start": 10,
+      "end": 11,
+      "language": "python",
+      "entity_kind": "function",
+      "qualified_name": "read_temps",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "read_temps"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.py",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 14,
+        "column": 3
+      },
+      "end": {
+        "row": 14,
+        "column": 22
+      }
+    },
+    "block": "entity",
+    "title": "Outside the region",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "def outside()",
+    "signature": null,
+    "definition": true,
+    "linkage": null,
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "function_definition",
+      "start": 16,
+      "end": 17,
+      "language": "python",
+      "entity_kind": "function",
+      "qualified_name": "outside",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "outside"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "function_definition"
+  }
+]

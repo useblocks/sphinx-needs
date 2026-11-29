@@ -1,0 +1,16 @@
+[
+  {
+    "file_path": "case.h",
+    "lineno": 6,
+    "msg": "the code around this comment reads as `next` or as `pbuf::next`, and neither reading is certain: it is read as `next`",
+    "type": "doxygen-block",
+    "sub_type": "doxygen_doubtful"
+  },
+  {
+    "file_path": "case.h",
+    "lineno": 8,
+    "msg": "the code around this comment reads as `pbuf_rom` or as `pbuf::pbuf_rom`, and neither reading is certain: it is read as `pbuf_rom`",
+    "type": "doxygen-block",
+    "sub_type": "doxygen_doubtful"
+  }
+]

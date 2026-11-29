@@ -1,0 +1,106 @@
+{
+  "needs": [
+    {
+      "id": "DD_OPEN",
+      "type": "dd",
+      "title": "Open",
+      "content": ".. code-block:: cpp\n\n   void open(void);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "include/api.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 2,
+        "end": 2,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "open",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "open"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "UNIT_OPEN",
+      "type": "unit",
+      "title": "Opens, as the header says",
+      "content": ".. code-block:: c\n\n   void open(void)",
+      "links": {
+        "implements": [
+          "DD_OPEN"
+        ]
+      },
+      "tags": [
+        "function",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "src/open.c",
+        "row": 1,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 2,
+        "end": 2,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "open",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "open"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "HLP_HELPER__OPEN",
+      "type": "helper",
+      "title": "A local helper",
+      "content": ".. code-block:: c\n\n   static void helper(void)",
+      "links": {},
+      "tags": [
+        "function",
+        "definition"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "src/open.c",
+        "row": 2,
+        "column": 3
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 4,
+        "end": 4,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "helper",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "helper"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

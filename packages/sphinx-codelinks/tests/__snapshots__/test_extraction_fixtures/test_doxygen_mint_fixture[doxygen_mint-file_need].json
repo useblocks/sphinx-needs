@@ -1,0 +1,39 @@
+{
+  "needs": [
+    {
+      "id": "DOC_SRC_DRV_ADC_H",
+      "type": "doc",
+      "title": "The ADC driver",
+      "content": "Reads the channels.",
+      "links": {},
+      "tags": [
+        "file"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "src/drv/adc.h",
+        "row": 1,
+        "column": 3
+      },
+      "entity": null
+    },
+    {
+      "id": "DD_UTIL_H",
+      "type": "dd",
+      "title": "util.h",
+      "content": "",
+      "links": {},
+      "tags": [
+        "file"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "util.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": null
+    }
+  ],
+  "findings": []
+}

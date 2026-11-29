@@ -1,0 +1,143 @@
+{
+  "needs": [
+    {
+      "id": "DD_MEASURE",
+      "type": "dd",
+      "title": "Measures",
+      "content": ".. code-block:: cpp\n\n   uint8_t measure(uint8_t channel);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "inc/m.h",
+        "row": 1,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 3,
+        "end": 3,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "measure",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "measure"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "UNIT_MEASURE",
+      "type": "unit",
+      "title": "measure",
+      "content": ".. code-block:: c\n\n   unsigned char measure(int channel)",
+      "links": {
+        "implements": [
+          "DD_MEASURE"
+        ]
+      },
+      "tags": [
+        "function",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "src/m.c",
+        "row": 0,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 1,
+        "end": 1,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "measure",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "measure"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    },
+    {
+      "id": "DD_PING",
+      "type": "dd",
+      "title": "Pings, as C declares it",
+      "content": ".. code-block:: c\n\n   int ping(int count);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "src/p.c",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 2,
+        "end": 2,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "ping",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "ping"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "UNIT_PING",
+      "type": "unit",
+      "title": "ping",
+      "content": ".. code-block:: cpp\n\n   int ping(long count)",
+      "links": {
+        "implements": [
+          "DD_PING"
+        ]
+      },
+      "tags": [
+        "function",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "src/p.cpp",
+        "row": 0,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 1,
+        "end": 1,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "ping",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "ping"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    }
+  ],
+  "findings": []
+}

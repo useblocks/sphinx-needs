@@ -1,0 +1,137 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 3
+      },
+      "end": {
+        "row": 1,
+        "column": 44
+      }
+    },
+    "block": "entity",
+    "title": "Configure for A",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void configure(int level);",
+    "signature": "(int)",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_A"
+        ],
+        "row": 1
+      },
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_B_ONLY",
+          "REQ_A"
+        ],
+        "row": 6
+      },
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_C"
+        ],
+        "row": 12
+      }
+    ],
+    "ingroup": [
+      "grp_b"
+    ],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 3,
+      "end": 3,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "configure",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "configure"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 16,
+        "column": 3
+      },
+      "end": {
+        "row": 16,
+        "column": 26
+      }
+    },
+    "block": "entity",
+    "title": "Settings for A",
+    "title_from": "brief",
+    "body": ".. rubric:: Members\n\n- ``int level``: Level",
+    "declaration": "struct settings",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_LEVEL_A"
+        ],
+        "row": 18
+      },
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_SETTINGS"
+        ],
+        "row": 21
+      },
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_LEVEL_B"
+        ],
+        "row": 23
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 18,
+      "end": 20,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "settings",
+      "semantic": [
+        {
+          "kind": "struct",
+          "name": "settings"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "struct_specifier"
+  }
+]

@@ -1,23 +1,31 @@
+import difflib
+import re
 from collections import deque
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from dataclasses import MISSING, dataclass, field, fields, replace
-from enum import Enum
+from enum import Enum, StrEnum
 from pathlib import Path
-from typing import Any, Literal, TypedDict, cast
+from typing import Any, Literal, Required, TypedDict, TypeVar, cast, get_args
 
 from jsonschema import ValidationError, validate
 from sphinx.application import Sphinx
 from sphinx.config import Config as _SphinxConfig
 
+from sphinx_codelinks.analyse.entity import EntityKind
 from sphinx_codelinks.source_discover.config import (
     CommentType,
     SourceDiscoverConfig,
     SourceDiscoverSectionConfigType,
 )
-from sphinx_codelinks.source_discover.source_discover import SourceDiscover
+from sphinx_codelinks.source_discover.source_discover import (
+    SourceDiscover,
+    glob_problem,
+)
 from ub_project import anchor, load_toml, select_table
 
 UNIX_NEWLINE = "\n"
+
+_T = TypeVar("_T")
 
 
 COMMENT_MARKERS = {
@@ -245,6 +253,1116 @@ class MultilineNeedsConfig:
                 f"({', '.join(repr(tag) for tag in sorted(self.markups))})."
             )
         return errors
+
+
+# Needs from Doxygen comments: ``get_doxygen_needs`` and ``[analyse.doxygen_needs]``.
+# The keys, their defaults and their checks are ubCode's (``ubc_config::codelinks::
+# doxygen``), rule for rule and message for message, so one ``ubproject.toml`` means the
+# same to both tools. The command vocabulary is here, as it is in ubCode's
+# configuration crate, because the trace-command check refuses its names.
+
+DOXYGEN_COMMENT_TYPES: tuple[CommentType, ...] = (
+    CommentType.cpp,
+    CommentType.cs,
+    CommentType.python,
+    CommentType.vhdl,
+)
+"""The comment types whose comments hold Doxygen documentation."""
+
+DOXYGEN_RULE_KINDS: tuple[str, ...] = (
+    *get_args(EntityKind),
+    "file",
+    "group",
+    "implementation",
+)
+"""The kinds a rule's ``kinds`` may name: every entity kind a comment can document
+(:data:`~sphinx_codelinks.analyse.entity.EntityKind`), then ``file``, for the need of a
+file's own documentation, ``group``, for a group's need, and ``implementation``, for an
+implementation need (only a rule that names ``group`` or ``implementation`` selects
+one)."""
+
+DOXYGEN_UNSELECTED_KINDS: tuple[str, ...] = ("group", "implementation")
+"""The kinds a rule without ``kinds`` does not select: only a rule that names one of
+them selects its needs, so no rule written before them changes those needs."""
+
+DOXYGEN_PLANNED_FIELDS: tuple[str, ...] = ("id", "title", "type", "content")
+"""The need fields a ``fields`` table cannot set: the plan gives each need its own."""
+
+DOXYGEN_ALWAYS_FIELDS: tuple[str, ...] = ("status", "tags")
+"""The need fields a ``fields`` table may set whatever the needs configuration
+declares (``tags`` adds to the kind tags, :func:`field_tags`)."""
+
+_TAG_SEPARATORS = re.compile(r"[,;]")
+
+
+def field_tags(value: str) -> list[str]:
+    """The tags a ``fields`` table's ``tags`` value gives: the value split at each ``,``
+    and ``;``, each part without the spaces, tabs, carriage returns and line feeds
+    around it, the empty parts left out (``"safety, asil_d"`` is ``safety`` and
+    ``asil_d``)."""
+    parts = (part.strip(" \t\r\n") for part in _TAG_SEPARATORS.split(value))
+    return [part for part in parts if part]
+
+
+def usable_field(name: str, declared: Mapping[str, str | None]) -> bool:
+    """Whether a ``fields`` table's key ``name`` reaches the needs: ``status`` and
+    ``tags`` always; any other only when the needs configuration declares it as a need
+    field (``declared``: each declared field that is no link type, mapped to its schema
+    ``type``, ``None`` when it gives none) with no schema type or the type ``string``,
+    since a ``fields`` table gives text."""
+    if name in DOXYGEN_ALWAYS_FIELDS:
+        return True
+    return name in declared and declared[name] in (None, "string")
+
+
+NEAREST_KIND_DISTANCE = 2
+"""How many single-character edits apart an unknown kind may be from the kind a
+finding suggests for it (:func:`nearest_kind`)."""
+
+
+def edit_distance(a: str, b: str) -> int:
+    """The edit distance of ``a`` and ``b`` under the optimal string alignment rule, by
+    characters (ubCode's ``ubc_common::levenshtein_distance``): an insertion, a
+    deletion, a substitution of one character, and a transposition of two adjacent
+    characters each cost one edit, and no substring is edited twice (``ca`` to ``abc``
+    is 3)."""
+    if a == b:
+        return 0
+    if not a or not b:
+        return len(a) + len(b)
+    two_above: list[int] = []
+    above = list(range(len(a) + 1))
+    for index_b, char_b in enumerate(b):
+        current = [index_b + 1]
+        for index_a, char_a in enumerate(a):
+            best = min(
+                above[index_a] + (char_a != char_b),
+                above[index_a + 1] + 1,
+                current[index_a] + 1,
+            )
+            if (
+                index_a > 0
+                and index_b > 0
+                and char_a == b[index_b - 1]
+                and a[index_a - 1] == char_b
+            ):
+                best = min(best, two_above[index_a - 1] + 1)
+            current.append(best)
+        two_above, above = above, current
+    return above[-1]
+
+
+def nearest_kind(name: str) -> str | None:
+    """The kind of :data:`DOXYGEN_RULE_KINDS` an unknown kind ``name`` is nearest, if
+    any: the one the fewest edits apart (:func:`edit_distance`), at most
+    :data:`NEAREST_KIND_DISTANCE`, the first listed of several; compared as written."""
+    best: tuple[int, str] | None = None
+    for kind in DOXYGEN_RULE_KINDS:
+        distance = edit_distance(name, kind)
+        if distance <= NEAREST_KIND_DISTANCE and (best is None or distance < best[0]):
+            best = (distance, kind)
+    return best[1] if best is not None else None
+
+
+DOXYGEN_REMOVED_COMMANDS: tuple[str, ...] = (
+    "need_id",
+    "defgroup",
+    "addtogroup",
+    "weakgroup",
+    "ingroup",
+    "name",
+    "file",
+    "package",
+    "cond",
+    "endcond",
+    "if",
+    "ifnot",
+    "elseif",
+    "else",
+    "endif",
+)
+"""The named commands that leave a block's body with their arguments, besides the
+configured trace commands (the symbol commands ``{`` and ``}`` after the sigil belong to
+this set too, and are no names)."""
+
+DOXYGEN_BLOCK_COMMANDS: tuple[str, ...] = (
+    "brief",
+    "short",
+    "details",
+    "param",
+    "tparam",
+    "retval",
+    "throw",
+    "throws",
+    "exception",
+    "return",
+    "returns",
+    "result",
+    "see",
+    "sa",
+    "note",
+    "warning",
+    "attention",
+    "important",
+    "remark",
+    "remarks",
+    "pre",
+    "post",
+    "invariant",
+    "since",
+    "deprecated",
+    "todo",
+    "bug",
+    "test",
+    "par",
+    "author",
+    "authors",
+    "version",
+    "date",
+    "copyright",
+    "li",
+    "arg",
+    "code",
+    "verbatim",
+    "dot",
+    "msc",
+    "startuml",
+    "mermaid",
+    "htmlonly",
+    "latexonly",
+    "xmlonly",
+    "rtfonly",
+    "manonly",
+    "docbookonly",
+    "internal",
+    "copydoc",
+    "copybrief",
+    "copydetails",
+)
+"""The named commands that start an element of a block's body (the symbol commands
+``f[`` and ``f{`` after the sigil belong to this set too)."""
+
+DOXYGEN_END_COMMANDS: tuple[str, ...] = (
+    "endcode",
+    "endverbatim",
+    "enddot",
+    "endmsc",
+    "enduml",
+    "endmermaid",
+    "endhtmlonly",
+    "endlatexonly",
+    "endxmlonly",
+    "endrtfonly",
+    "endmanonly",
+    "enddocbookonly",
+    "endinternal",
+)
+"""The named commands that close a region of a block's body (the symbol commands ``f]``
+and ``f}`` after the sigil belong to this set too)."""
+
+DOXYGEN_INLINE_COMMANDS: tuple[str, ...] = (
+    "a",
+    "e",
+    "em",
+    "b",
+    "c",
+    "p",
+    "ref",
+    "link",
+    "endlink",
+    "n",
+)
+"""The named commands that mark up text inside a line (the symbol command ``f$`` after
+the sigil belongs to this set too)."""
+
+DOXYGEN_STRUCTURAL_COMMANDS: tuple[str, ...] = (
+    "fn",
+    "var",
+    "def",
+    "typedef",
+    "class",
+    "struct",
+    "union",
+    "enum",
+    "namespace",
+    "interface",
+    "protocol",
+    "category",
+    "property",
+    "concept",
+    "module",
+    "page",
+    "mainpage",
+    "subpage",
+    "dir",
+    "example",
+    "requirement",
+)
+"""The commands that document an entity named elsewhere than where the comment stands,
+or a page."""
+
+_RESERVED_COMMANDS = frozenset(
+    DOXYGEN_REMOVED_COMMANDS
+    + DOXYGEN_BLOCK_COMMANDS
+    + DOXYGEN_END_COMMANDS
+    + DOXYGEN_INLINE_COMMANDS
+    + DOXYGEN_STRUCTURAL_COMMANDS
+)
+
+
+def is_reserved_command(name: str) -> bool:
+    """Whether ``name`` is a reserved command, which no trace command may be: a command
+    of the five sets, each read for its own meaning. A name in another case is not."""
+    return name in _RESERVED_COMMANDS
+
+
+DOXYGEN_ID_PLACEHOLDERS: tuple[str, ...] = ("prefix", "name", "file", "path")
+"""The placeholders of an entity, file or implementation need's ID template."""
+
+DOXYGEN_GROUP_ID_PLACEHOLDERS: tuple[str, ...] = ("prefix", "name")
+"""The placeholders of a group need's ID template: a group belongs to no file."""
+
+DOXYGEN_TITLE_PLACEHOLDERS: tuple[str, ...] = ("name", "file", "title")
+"""The placeholders of an implementation need's title template."""
+
+DEFAULT_DOXYGEN_ID_TEMPLATE = "{prefix}{name}"
+"""The default of every ID template."""
+
+_PLACEHOLDER = re.compile(r"\{([^{}]*)\}")
+"""A template's placeholder: a ``{``, text holding no brace, then a ``}``."""
+
+_ID_TEXT = re.compile(r"[A-Za-z0-9_-]*")
+"""What an ID template's literal text may hold."""
+
+_COMMAND_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
+"""What a trace command's name is: an ASCII letter, then ASCII letters, digits or ``_``."""
+
+_DOXYGEN_TABLE = "doxygen_needs"
+"""The key path of the table, relative to ``analyse``."""
+
+
+@dataclass(frozen=True)
+class TemplatePiece:
+    """One piece of a template: literal text, or a placeholder's name."""
+
+    text: str
+    """The literal text, or the placeholder's name without its braces."""
+    placeholder: bool
+    """Whether the piece is a placeholder."""
+
+
+def template_pieces(template: str) -> list[TemplatePiece]:
+    """The pieces of ``template``, in order.
+
+    A placeholder is a ``{``, then text holding no ``{`` or ``}``, then a ``}``; every
+    other character, a brace included, is literal text (``{{name}}`` is the literal
+    ``{``, the placeholder ``name`` and the literal ``}``).
+    """
+    pieces: list[TemplatePiece] = []
+    at = 0
+    for match in _PLACEHOLDER.finditer(template):
+        if at < match.start():
+            pieces.append(
+                TemplatePiece(template[at : match.start()], placeholder=False)
+            )
+        pieces.append(TemplatePiece(match.group(1), placeholder=True))
+        at = match.end()
+    if at < len(template):
+        pieces.append(TemplatePiece(template[at:], placeholder=False))
+    return pieces
+
+
+def _uses_placeholder(template: str, name: str) -> bool:
+    return TemplatePiece(name, placeholder=True) in template_pieces(template)
+
+
+def _template_errors(
+    path: str, template: str, allowed: tuple[str, ...], *, is_id: bool
+) -> list[str]:
+    """The errors of the template at ``path``: each placeholder it may not use, once
+    per name; and, for an ID template, a missing ``{name}`` and literal text that is no
+    ID text."""
+    listed = ", ".join(f"`{{{name}}}`" for name in allowed)
+    pieces = template_pieces(template)
+    errors: list[str] = []
+    reported: set[str] = set()
+    for piece in pieces:
+        if (
+            piece.placeholder
+            and piece.text not in allowed
+            and piece.text not in reported
+        ):
+            reported.add(piece.text)
+            errors.append(
+                f"`{path}` uses `{{{piece.text}}}`, which is not one of {listed}"
+            )
+    if is_id:
+        if TemplatePiece("name", placeholder=True) not in pieces:
+            errors.append(f"`{path}` must use `{{name}}`")
+        if not all(
+            piece.placeholder or _ID_TEXT.fullmatch(piece.text) for piece in pieces
+        ):
+            errors.append(
+                f"`{path}` may hold only ASCII letters, digits, `_` and `-` outside "
+                "its placeholders"
+            )
+    return errors
+
+
+def _empty_error(path: str) -> str:
+    return f"`{path}` must not be empty"
+
+
+def _no_pattern(glob: str) -> str | None:
+    """Why the entry ``glob`` is a line that selects nothing, or ``None`` when it is a
+    pattern: one starting with ``#`` is a comment; one that is empty once its trailing
+    whitespace is removed (unless it ends in ``\\ ``) is empty; one that is then ``!``
+    negates nothing. Such a line compiles to no pattern, so a list holding only such
+    lines would select every file."""
+    if glob.startswith("#"):
+        return "a comment (write `\\#` for a pattern that starts with `#`)"
+    line = glob if glob.endswith("\\ ") else glob.rstrip()
+    if not line:
+        return "empty"
+    if line == "!":
+        return "a `!` that negates nothing"
+    return None
+
+
+def _field_table_errors(path: str, table: Mapping[str, str]) -> list[str]:
+    """An error for each name of the ``fields`` table at ``path`` that cannot be set,
+    in code-point order: an empty name, and a field the plan gives each need itself
+    (:data:`DOXYGEN_PLANNED_FIELDS`)."""
+    planned = ", ".join(f"`{name}`" for name in DOXYGEN_PLANNED_FIELDS[:-1])
+    errors = []
+    for name in sorted(table):
+        if not name:
+            errors.append(f"`{path}` holds an empty field name")
+        elif name in DOXYGEN_PLANNED_FIELDS:
+            errors.append(
+                f"`{path}` sets `{name}`, which codelinks sets itself; a field table "
+                f"cannot set {planned} or `{DOXYGEN_PLANNED_FIELDS[-1]}`"
+            )
+    return errors
+
+
+def _glob_errors(path: str, globs: list[str]) -> list[str]:
+    """An error for an empty list of globs at ``path``, one per entry that is no
+    pattern (:func:`_no_pattern`), and one per glob that does not compile, with the glob
+    library's reason."""
+    errors = [] if globs else [_empty_error(path)]
+    for glob in globs:
+        if (why := _no_pattern(glob)) is not None:
+            errors.append(
+                f"`{path}` holds `{glob}`, which selects nothing: it is {why}"
+            )
+        elif (reason := glob_problem(glob)) is not None:
+            errors.append(
+                f"`{path}` holds `{glob}`, which is not a valid glob: {reason}"
+            )
+    return errors
+
+
+@dataclass(frozen=True)
+class DoxygenConfigFinding:
+    """One mistake in ``[analyse.doxygen_needs]``: the key it is at, and what is wrong.
+
+    Each finding refuses the codelinks project: a Sphinx build warns it as
+    ``codelinks.config`` at ``codelinks.projects.<name>.analyse.<path>``
+    (:func:`doxygen_config_findings`) and traces nothing of the project; ``codelinks
+    analyse`` refuses the configuration.
+    """
+
+    path: str
+    """The key's path below ``analyse``, a list entry by its 0-based index
+    (``doxygen_needs.rules[0].type``)."""
+    message: str
+    """What is wrong, naming the key (the same text in ubCode)."""
+
+
+def _findings(path: str, messages: list[str]) -> list[DoxygenConfigFinding]:
+    return [DoxygenConfigFinding(path, message) for message in messages]
+
+
+def _field_schema_errors(instance: Any, path: str) -> list[DoxygenConfigFinding]:
+    """The schema errors of each field of the dataclass ``instance`` that declares a
+    ``metadata["schema"]``, each at its field's key path, ``<path>.<field>``."""
+    errors = []
+    for item in fields(instance):
+        schema = item.metadata.get("schema")
+        if schema is None:
+            continue
+        try:
+            validate(instance=getattr(instance, item.name), schema=schema)
+        except ValidationError as error:
+            errors.append(
+                DoxygenConfigFinding(
+                    f"{path}.{item.name}",
+                    f"Schema validation error in field '{path}.{item.name}': "
+                    f"{error.message}",
+                )
+            )
+    return errors
+
+
+class DoxygenIdCase(StrEnum):
+    """The case of a derived need ID."""
+
+    upper = "upper"
+    """Upper case."""
+    lower = "lower"
+    """Lower case."""
+    keep = "keep"
+    """As the template and the code spell it."""
+
+
+_ID_CASES: list[str] = [case.value for case in DoxygenIdCase]
+
+
+class DoxygenTraceCommandType(TypedDict):
+    """A trace command given as a table: its name and the link type of its IDs."""
+
+    command: str
+    link: str
+
+
+class DoxygenRuleType(TypedDict, total=False):
+    files: list[str]
+    kinds: list[str]
+    groups: list[str]
+    type: str
+    id_template: str
+    skip: bool
+    fields: dict[str, str]
+
+
+class DoxygenGroupsConfigType(TypedDict, total=False):
+    type: Required[str]
+    link: Required[str]
+    id_template: str
+    fields: dict[str, str]
+
+
+class DoxygenImplementationConfigType(TypedDict, total=False):
+    type: Required[str]
+    link: Required[str]
+    id_template: str
+    title: str
+    files: list[str]
+    fields: dict[str, str]
+
+
+class DoxygenNeedsConfigType(TypedDict, total=False):
+    """The ``[analyse.doxygen_needs]`` table as a TOML file holds it."""
+
+    type: str
+    id_template: str
+    id_case: str
+    declaration: bool
+    trace_commands: list[str | DoxygenTraceCommandType]
+    rules: list[DoxygenRuleType]
+    groups: DoxygenGroupsConfigType
+    implementation: DoxygenImplementationConfigType
+    scope_link: str
+    tags: bool
+    fields: dict[str, str]
+
+
+_STRING = {"type": "string"}
+_STRINGS = {"type": "array", "items": {"type": "string"}}
+_FIELDS = {"type": "object", "additionalProperties": _STRING}
+"""A ``fields`` table: need field names mapped to text."""
+
+
+@dataclass(frozen=True)
+class DoxygenTraceCommand:
+    """A trace command and the link type its IDs become. A command given by its name
+    alone (``"satisfies"``) is this pair with the name for both."""
+
+    command: str = field(metadata={"schema": _STRING})
+    """The command's name, without ``@`` or ``\\``."""
+    link: str = field(metadata={"schema": _STRING})
+    """The link type the command's IDs become."""
+
+
+@dataclass(frozen=True)
+class DoxygenRule:
+    """A rule for the needs of some comments (the first that matches wins): the type and
+    ID template it gives, or, with ``skip``, no need at all."""
+
+    files: list[str] | None = field(
+        default=None,
+        metadata={"schema": {"type": ["array", "null"], "items": _STRING}},
+    )
+    """The files the rule selects: globs read as the lines of a ``.gitignore`` file
+    against a file's path relative to ``src_dir`` (:class:`~sphinx_codelinks.
+    source_discover.source_discover.GitignoreGlobs`: a pattern that matches a directory
+    selects everything below it). At least one. ``None``: every file. A group's need is
+    selected by the file of the comment it is made from."""
+    kinds: list[str] | None = field(
+        default=None,
+        metadata={"schema": {"type": ["array", "null"], "items": _STRING}},
+    )
+    """The kinds the rule selects (:data:`DOXYGEN_RULE_KINDS`; in C and C++ ``macro``,
+    ``typedef`` and ``variable`` for a documented ``#define``, typedef or alias and
+    variable): ``file`` for the need of a file's own documentation, ``group`` for a
+    group's need. ``None``: every kind but ``group``, so only a rule that names ``group``
+    selects a group's need."""
+    groups: list[str] | None = field(
+        default=None,
+        metadata={"schema": {"type": ["array", "null"], "items": _STRING}},
+    )
+    """The Doxygen groups the rule selects by name: a comment whose entity or file is a
+    member of one of them, directly or through groups nested in it, and a group's need
+    of one of these names or of a group nested in one of them. At least one. ``None``:
+    whatever the groups."""
+    type: str | None = field(
+        default=None, metadata={"schema": {"type": ["string", "null"]}}
+    )
+    """The need type the rule gives. ``None``: the table's."""
+    id_template: str | None = field(
+        default=None, metadata={"schema": {"type": ["string", "null"]}}
+    )
+    """The ID template the rule gives. ``None``: the table's."""
+    skip: bool = field(default=False, metadata={"schema": {"type": "boolean"}})
+    """Whether a comment the rule selects makes no need: it is then, for the needs and
+    their links, as if it were a plain comment; an implementation need it selects is
+    not made. Such a rule gives no ``type``, ``id_template`` or ``fields``."""
+    fields: dict[str, str] | None = field(
+        default=None,
+        metadata={
+            "schema": {"type": ["object", "null"], "additionalProperties": _STRING}
+        },
+    )
+    """Need fields the rule gives its needs, merged key by key over the table's
+    (``groups``' for a group's need, ``implementation``'s for an implementation need).
+    ``None``: the table's alone."""
+
+
+@dataclass(frozen=True)
+class DoxygenGroupsConfig:
+    """Doxygen groups as needs, and membership as links."""
+
+    type: str = field(metadata={"schema": _STRING})
+    """The need type of a group's need."""
+    link: str = field(metadata={"schema": _STRING})
+    """The link type from a member (an entity, a file or a subgroup) to its group."""
+    id_template: str = field(
+        default=DEFAULT_DOXYGEN_ID_TEMPLATE, metadata={"schema": _STRING}
+    )
+    """The ID of a group's need: a template of ``{prefix}`` and ``{name}``."""
+    fields: dict[str, str] = field(default_factory=dict, metadata={"schema": _FIELDS})
+    """Need fields every group's need gets, unless a rule that selects it gives
+    another value."""
+
+
+@dataclass(frozen=True)
+class DoxygenImplementationConfig:
+    """Needs for the C and C++ function definitions that implement documented
+    declarations."""
+
+    type: str = field(metadata={"schema": _STRING})
+    """The need type of an implementation need."""
+    link: str = field(metadata={"schema": _STRING})
+    """The link type from an implementation need to each declaration need it
+    implements."""
+    id_template: str = field(
+        default=DEFAULT_DOXYGEN_ID_TEMPLATE, metadata={"schema": _STRING}
+    )
+    """The ID of an implementation need, a template of the table's placeholders."""
+    title: str = field(default="{name}", metadata={"schema": _STRING})
+    """The title of an implementation need whose definition is not documented: a
+    template of ``{name}``, ``{file}`` and ``{title}``."""
+    files: list[str] = field(
+        default_factory=lambda: ["**"], metadata={"schema": _STRINGS}
+    )
+    """The files whose function definitions may implement a declaration, as globs."""
+    fields: dict[str, str] = field(default_factory=dict, metadata={"schema": _FIELDS})
+    """Need fields every implementation need gets, unless a rule that selects it gives
+    another value."""
+
+
+@dataclass
+class DoxygenNeedsConfig:
+    """How needs are made from Doxygen comments (``[analyse.doxygen_needs]``).
+
+    Read and checked while ``get_doxygen_needs`` is on, when the Doxygen pass reads the
+    comments (:mod:`~sphinx_codelinks.analyse.doxygen`) and the ``src-trace`` directive
+    creates the needs planned from them (:mod:`~sphinx_codelinks.sphinx_extension.doxygen_mint`).
+    The nested tables are built by :func:`convert_doxygen_needs_config`.
+    """
+
+    type: str | None = field(
+        default=None, metadata={"schema": {"type": ["string", "null"]}}
+    )
+    """The need type of a documented entity's or file's need when no rule gives one.
+    Required when ``get_doxygen_needs`` is on."""
+    id_template: str = field(
+        default=DEFAULT_DOXYGEN_ID_TEMPLATE, metadata={"schema": _STRING}
+    )
+    """The ID of such a need: a template of :data:`DOXYGEN_ID_PLACEHOLDERS`."""
+    id_case: DoxygenIdCase = field(
+        default=DoxygenIdCase.upper,
+        metadata={"schema": {"type": "string", "enum": _ID_CASES}},
+    )
+    """The case of every derived ID."""
+    declaration: bool = field(default=True, metadata={"schema": {"type": "boolean"}})
+    """Whether an entity need's content starts with the entity's declaration."""
+    trace_commands: list[DoxygenTraceCommand] = field(default_factory=list)
+    """The commands whose IDs become links, in the order written."""
+    rules: list[DoxygenRule] = field(default_factory=list)
+    """The typing rules, in the order written."""
+    groups: DoxygenGroupsConfig | None = None
+    """Groups as needs, when configured."""
+    implementation: DoxygenImplementationConfig | None = None
+    """Implementation needs, when configured."""
+    scope_link: str | None = field(
+        default=None, metadata={"schema": {"type": ["string", "null"]}}
+    )
+    """The link type from an entity's need to the need of the nearest documented class,
+    struct, union or interface around the entity, so the class need lists its members'
+    needs through the back link; unset: no such links."""
+    tags: bool = field(default=True, metadata={"schema": {"type": "boolean"}})
+    """Whether every need made from the comments carries tags that say what it is: its
+    entity kind (``function``, ``class``, …, ``file``, ``group``), for a function-like
+    entity ``declaration`` or ``definition``, and for an implementation need
+    ``implementation``."""
+    fields: dict[str, str] = field(default_factory=dict, metadata={"schema": _FIELDS})
+    """Need fields every entity's and file's need gets, unless a rule that selects it
+    gives another value."""
+    structure_findings: tuple[DoxygenConfigFinding, ...] = ()
+    """What reading the table found wrong with its structure
+    (:func:`convert_doxygen_needs_config`): a key a table does not know, a required key
+    missing, a value of another shape. Such a key is left out of the other fields."""
+
+    def __post_init__(self) -> None:
+        # a valid spelling becomes the enum member; any other value is kept for the
+        # schema check to report, as an unknown comment_type is
+        if self.id_case in _ID_CASES:
+            self.id_case = DoxygenIdCase(self.id_case)
+
+    def check_schema(self) -> list[str]:
+        """The type errors of every key of the table, nested tables included."""
+        return [finding.message for finding in self._schema_findings()]
+
+    def _schema_findings(self) -> list[DoxygenConfigFinding]:
+        errors = _field_schema_errors(self, _DOXYGEN_TABLE)
+        for index, trace in enumerate(self.trace_commands):
+            errors += _field_schema_errors(
+                trace, f"{_DOXYGEN_TABLE}.trace_commands[{index}]"
+            )
+        for index, rule in enumerate(self.rules):
+            errors += _field_schema_errors(rule, f"{_DOXYGEN_TABLE}.rules[{index}]")
+        if self.groups is not None:
+            errors += _field_schema_errors(self.groups, f"{_DOXYGEN_TABLE}.groups")
+        if self.implementation is not None:
+            errors += _field_schema_errors(
+                self.implementation, f"{_DOXYGEN_TABLE}.implementation"
+            )
+        return errors
+
+    def findings(self, *, on: bool = True) -> list[DoxygenConfigFinding]:
+        """The table's findings, each fatal for the codelinks project.
+
+        Those of its structure (:attr:`structure_findings`) whether or not
+        ``get_doxygen_needs`` is ``on``: every codelinks table refuses a key it does not
+        know. When the structure is right and the switch ``on``, the type errors
+        (:meth:`check_schema`), and when every type is right, the rules of
+        :meth:`check_fields_configuration`.
+        """
+        if self.structure_findings:
+            return list(self.structure_findings)
+        if not on:
+            return []
+        return self._schema_findings() or self._rule_findings()
+
+    # @Doxygen needs configuration and its checks, IMPL_DOXYGEN_CONFIG_1, impl, [FE_DOXYGEN_NEEDS]
+    def check_fields_configuration(self) -> list[str]:
+        """The table's errors, fatal for the project while ``get_doxygen_needs`` is on.
+
+        The structure's first (:attr:`structure_findings`), then the type errors
+        (:meth:`check_schema`); when there are none, the rules, in the order of the
+        keys: ``type`` unset; a key that must not be empty empty (every need type and
+        link type, a rule's ``files`` and ``kinds``, ``implementation.files``); a
+        template with a placeholder its key does not take, an ID template without
+        ``{name}`` or with literal text other than ``[A-Za-z0-9_-]``; a trace command
+        that is no command name, is reserved (:func:`is_reserved_command`) or is listed
+        twice; a rule's kind that is none of :data:`DOXYGEN_RULE_KINDS`; a glob that
+        does not compile; a rule that skips and gives a ``type`` or an ``id_template``.
+        Each with its key path: :meth:`findings`.
+        """
+        return [finding.message for finding in self.findings()]
+
+    def _rule_findings(self) -> list[DoxygenConfigFinding]:
+        table = _DOXYGEN_TABLE
+        errors: list[DoxygenConfigFinding] = []
+        if self.type is None:
+            errors.append(
+                DoxygenConfigFinding(
+                    f"{table}.type",
+                    f"`{table}.type` is required when `get_doxygen_needs` is on",
+                )
+            )
+        elif not self.type:
+            errors += _findings(f"{table}.type", [_empty_error(f"{table}.type")])
+        path = f"{table}.id_template"
+        errors += _findings(
+            path,
+            _template_errors(
+                path, self.id_template, DOXYGEN_ID_PLACEHOLDERS, is_id=True
+            ),
+        )
+        errors += _findings(f"{table}.trace_commands", self._trace_command_errors())
+        for index, rule in enumerate(self.rules):
+            base = f"{table}.rules[{index}]"
+            if rule.files is not None:
+                errors += _findings(
+                    f"{base}.files", _glob_errors(f"{base}.files", rule.files)
+                )
+            if rule.kinds is not None:
+                path = f"{base}.kinds"
+                if not rule.kinds:
+                    errors += _findings(path, [_empty_error(path)])
+                errors += _findings(
+                    path,
+                    [
+                        f"`{path}` names `{kind}`, which is no entity kind"
+                        + (
+                            f"; did you mean `{nearest}`?"
+                            if (nearest := nearest_kind(kind)) is not None
+                            else ""
+                        )
+                        for kind in rule.kinds
+                        if kind not in DOXYGEN_RULE_KINDS
+                    ],
+                )
+            if rule.groups is not None:
+                path = f"{base}.groups"
+                if not rule.groups:
+                    errors += _findings(path, [_empty_error(path)])
+                errors += _findings(
+                    path,
+                    [
+                        f"`{path}` names `{name}`, which is no group name: a group "
+                        "name is one word"
+                        for name in rule.groups
+                        if not name or any(char.isspace() for char in name)
+                    ],
+                )
+            if rule.type is not None and not rule.type:
+                errors += _findings(f"{base}.type", [_empty_error(f"{base}.type")])
+            if rule.id_template is not None:
+                path = f"{base}.id_template"
+                # a group belongs to no file: a rule that selects groups' needs takes
+                # the placeholders of ``groups.id_template``
+                allowed = (
+                    DOXYGEN_GROUP_ID_PLACEHOLDERS
+                    if rule.kinds is not None and "group" in rule.kinds
+                    else DOXYGEN_ID_PLACEHOLDERS
+                )
+                errors += _findings(
+                    path,
+                    _template_errors(path, rule.id_template, allowed, is_id=True),
+                )
+            if rule.skip and (rule.type is not None or rule.id_template is not None):
+                path = f"{base}.skip"
+                errors.append(
+                    DoxygenConfigFinding(
+                        path,
+                        f"`{path}` is true, so the rule must not give `type` or "
+                        "`id_template`: it makes no need",
+                    )
+                )
+            if rule.fields is not None:
+                path = f"{base}.fields"
+                errors += _findings(path, _field_table_errors(path, rule.fields))
+                if rule.skip:
+                    errors.append(
+                        DoxygenConfigFinding(
+                            f"{base}.skip",
+                            f"`{base}.skip` is true, so the rule must not give "
+                            "`fields`: it makes no need",
+                        )
+                    )
+        if self.groups is not None:
+            base = f"{table}.groups"
+            for key, value in (("type", self.groups.type), ("link", self.groups.link)):
+                if not value:
+                    errors += _findings(
+                        f"{base}.{key}", [_empty_error(f"{base}.{key}")]
+                    )
+            path = f"{base}.id_template"
+            errors += _findings(
+                path,
+                _template_errors(
+                    path,
+                    self.groups.id_template,
+                    DOXYGEN_GROUP_ID_PLACEHOLDERS,
+                    is_id=True,
+                ),
+            )
+            path = f"{base}.fields"
+            errors += _findings(path, _field_table_errors(path, self.groups.fields))
+        if self.scope_link is not None and not self.scope_link:
+            path = f"{table}.scope_link"
+            errors += _findings(path, [_empty_error(path)])
+        if self.implementation is not None:
+            implementation = self.implementation
+            base = f"{table}.implementation"
+            for key, value in (
+                ("type", implementation.type),
+                ("link", implementation.link),
+            ):
+                if not value:
+                    errors += _findings(
+                        f"{base}.{key}", [_empty_error(f"{base}.{key}")]
+                    )
+            path = f"{base}.id_template"
+            errors += _findings(
+                path,
+                _template_errors(
+                    path,
+                    implementation.id_template,
+                    DOXYGEN_ID_PLACEHOLDERS,
+                    is_id=True,
+                ),
+            )
+            path = f"{base}.title"
+            errors += _findings(
+                path,
+                _template_errors(
+                    path,
+                    implementation.title,
+                    DOXYGEN_TITLE_PLACEHOLDERS,
+                    is_id=False,
+                ),
+            )
+            errors += _findings(
+                f"{base}.files", _glob_errors(f"{base}.files", implementation.files)
+            )
+            path = f"{base}.fields"
+            errors += _findings(path, _field_table_errors(path, implementation.fields))
+        path = f"{table}.fields"
+        errors += _findings(path, _field_table_errors(path, self.fields))
+        return errors
+
+    def _trace_command_errors(self) -> list[str]:
+        """A name that is not an ASCII letter followed by ASCII letters, digits or
+        ``_``; a reserved name; a name listed twice (once, whatever its links); an
+        empty link type."""
+        errors: list[str] = []
+        seen: set[str] = set()
+        repeated: set[str] = set()
+        for trace in self.trace_commands:
+            command = trace.command
+            if not _COMMAND_NAME.fullmatch(command):
+                errors.append(
+                    f"trace command `{command}` must be an ASCII letter followed by "
+                    "ASCII letters, digits or `_`, written without `@` or `\\`"
+                )
+            elif is_reserved_command(command):
+                errors.append(
+                    f"trace command `{command}` is a Doxygen command that is read for "
+                    "its own meaning, so it cannot be a trace command"
+                )
+            if command in seen and command not in repeated:
+                repeated.add(command)
+                errors.append(f"trace command `{command}` is listed more than once")
+            seen.add(command)
+            if not trace.link:
+                errors.append(f"trace command `{command}` has an empty `link`")
+        return errors
+
+    def comment_type_warnings(self, comment_type: str) -> list[str]:
+        """The warnings the project's ``comment_type`` gives while ``get_doxygen_needs``
+        is on: a language with no Doxygen comments, where nothing is read; and
+        ``implementation`` outside C and C++, where it is ignored."""
+        warnings = []
+        if comment_type not in DOXYGEN_COMMENT_TYPES:
+            readable = ", ".join(f"`{kind.value}`" for kind in DOXYGEN_COMMENT_TYPES)
+            warnings.append(
+                f"`get_doxygen_needs` is on, but comment_type `{comment_type}` has no "
+                f"Doxygen comments, so nothing is read (Doxygen comments are read for "
+                f"{readable})"
+            )
+        if self.implementation is not None and comment_type != CommentType.cpp:
+            warnings.append(
+                f"`{_DOXYGEN_TABLE}.implementation` is ignored: only comment_type "
+                "`cpp` pairs declarations with definitions, and this project's is "
+                f"`{comment_type}`"
+            )
+        return warnings
+
+    def cross_validate(
+        self,
+        need_types: Mapping[str, str],
+        link_types: Collection[str],
+        declared_fields: Mapping[str, str | None] | None = None,
+    ) -> list[str]:
+        """The warnings of the table against the needs configuration.
+
+        :param need_types: Each declared need type, mapped to its ``prefix``.
+        :param link_types: The declared link types.
+        :param declared_fields: Each declared need field that is no link type, mapped
+            to its schema ``type`` (:func:`declared_need_fields`); ``None``: none.
+        :return: A need type not declared, whose needs are not created; a link type not
+            declared, whose links are dropped; a declared type's prefix a template
+            uses as ``{prefix}`` that holds a character other than ``[A-Za-z0-9_-]``,
+            once per template and type; and a ``fields`` key that does not reach the
+            needs (:meth:`field_warnings`).
+        """
+        warnings = [
+            f"need type `{need_type}` of `{path}` is not declared in [needs.types]; "
+            "its Doxygen needs are not created"
+            for path, need_type in self._need_types()
+            if need_type not in need_types
+        ]
+        warnings += [
+            f"link type `{link}` of `{path}` is not declared in [needs.links]; those "
+            "links are dropped"
+            for path, link in self._link_types()
+            if link not in link_types
+        ]
+        reported: set[tuple[str, str]] = set()
+        for path, need_type, template in self._id_templates():
+            prefix = need_types.get(need_type)
+            if (
+                prefix is None
+                or (path, need_type) in reported
+                or not _uses_placeholder(template, "prefix")
+                or _ID_TEXT.fullmatch(prefix)
+            ):
+                continue
+            reported.add((path, need_type))
+            warnings.append(
+                f"`{path}` uses `{{prefix}}`, but the prefix `{prefix}` of need type "
+                f"`{need_type}` holds characters other than ASCII letters, digits, `_` "
+                "and `-`; write the prefix in the template instead"
+            )
+        return warnings + self.field_warnings(declared_fields or {}, link_types)
+
+    def field_warnings(
+        self, declared_fields: Mapping[str, str | None], link_types: Collection[str]
+    ) -> list[str]:
+        """A warning for each ``fields`` key that does not reach the needs
+        (:func:`usable_field`), table by table in the order of the keys
+        (:meth:`_field_tables`), each table's names in code-point order: a link type or a link type's back links, whose links come
+        from trace commands; a field the needs configuration does not declare; a
+        declared field whose schema type is not ``string``. Each such key is dropped.
+        A name the table check refuses (:data:`DOXYGEN_PLANNED_FIELDS`, an empty one)
+        is not repeated here."""
+        warnings = []
+        for path, table in self._field_tables():
+            for name in sorted(table):
+                if not name or name in DOXYGEN_PLANNED_FIELDS:
+                    continue
+                if name in link_types or is_back_link_name(name, link_types):
+                    warnings.append(
+                        f"field `{name}` of `{path}` is a link type; a Doxygen need's "
+                        "links come from its trace commands, so it is dropped"
+                    )
+                elif name in DOXYGEN_ALWAYS_FIELDS:
+                    continue
+                elif name not in declared_fields:
+                    warnings.append(
+                        f"field `{name}` of `{path}` is not declared in "
+                        "[needs.fields]; it is dropped"
+                    )
+                elif not usable_field(name, declared_fields):
+                    warnings.append(
+                        f"field `{name}` of `{path}` is declared with the type "
+                        f"`{declared_fields[name]}`, but a field table gives text; it "
+                        "is dropped"
+                    )
+        return warnings
+
+    def _field_tables(self) -> list[tuple[str, Mapping[str, str]]]:
+        """Every ``fields`` table, with its key path, in the order of the keys: each
+        rule's, ``groups``', ``implementation``'s, then the table's own (its last
+        key)."""
+        table = _DOXYGEN_TABLE
+        tables: list[tuple[str, Mapping[str, str]]] = [
+            (f"{table}.rules[{index}].fields", rule.fields)
+            for index, rule in enumerate(self.rules)
+            if rule.fields is not None
+        ]
+        if self.groups is not None:
+            tables.append((f"{table}.groups.fields", self.groups.fields))
+        if self.implementation is not None:
+            tables.append(
+                (f"{table}.implementation.fields", self.implementation.fields)
+            )
+        tables.append((f"{table}.fields", self.fields))
+        return tables
+
+    def _need_types(self) -> list[tuple[str, str]]:
+        """Every need type the table names, with its key path."""
+        table = _DOXYGEN_TABLE
+        need_types = [] if self.type is None else [(f"{table}.type", self.type)]
+        need_types += [
+            (f"{table}.rules[{index}].type", rule.type)
+            for index, rule in enumerate(self.rules)
+            if rule.type is not None
+        ]
+        if self.groups is not None:
+            need_types.append((f"{table}.groups.type", self.groups.type))
+        if self.implementation is not None:
+            need_types.append(
+                (f"{table}.implementation.type", self.implementation.type)
+            )
+        return need_types
+
+    def _link_types(self) -> list[tuple[str, str]]:
+        """Every link type the table names, with its key path."""
+        table = _DOXYGEN_TABLE
+        link_types = [
+            (f"{table}.trace_commands", trace.link) for trace in self.trace_commands
+        ]
+        if self.groups is not None:
+            link_types.append((f"{table}.groups.link", self.groups.link))
+        if self.implementation is not None:
+            link_types.append(
+                (f"{table}.implementation.link", self.implementation.link)
+            )
+        if self.scope_link:
+            link_types.append((f"{table}.scope_link", self.scope_link))
+        return link_types
+
+    def _id_templates(self) -> list[tuple[str, str, str]]:
+        """Every ID template with the need type whose ``prefix`` fills it, keyed by the
+        template's path: the table's; each rule's that gives a type or a template, the
+        other taken from the table; ``groups``'; ``implementation``'s."""
+        table = _DOXYGEN_TABLE
+        templates: list[tuple[str, str, str]] = []
+        if self.type is not None:
+            templates.append((f"{table}.id_template", self.type, self.id_template))
+        for index, rule in enumerate(self.rules):
+            need_type = rule.type if rule.type is not None else self.type
+            if need_type is None:
+                continue
+            if rule.id_template is not None:
+                templates.append(
+                    (f"{table}.rules[{index}].id_template", need_type, rule.id_template)
+                )
+            elif rule.type is not None:
+                templates.append((f"{table}.id_template", need_type, self.id_template))
+        if self.groups is not None:
+            templates.append(
+                (
+                    f"{table}.groups.id_template",
+                    self.groups.type,
+                    self.groups.id_template,
+                )
+            )
+        if self.implementation is not None:
+            templates.append(
+                (
+                    f"{table}.implementation.id_template",
+                    self.implementation.type,
+                    self.implementation.id_template,
+                )
+            )
+        return templates
 
 
 @dataclass
@@ -532,10 +1650,12 @@ class AnalyseSectionConfigType(TypedDict, total=False):
     get_need_id_refs: bool
     get_oneline_needs: bool
     get_multiline_needs: bool
+    get_doxygen_needs: bool
     outdir: str
     git_root: str
     need_id_refs: NeedIdRefsConfigType
     multiline_needs: MultilineNeedsConfigType
+    doxygen_needs: DoxygenNeedsConfigType
     oneline_comment_style: OneLineCommentStyleType
     preprocessor: dict[str, object]
 
@@ -549,9 +1669,11 @@ class SourceAnalyseConfigType(TypedDict, total=False):
     get_need_id_refs: bool
     get_oneline_needs: bool
     get_multiline_needs: bool
+    get_doxygen_needs: bool
     git_root: Path | None
     need_id_refs_config: NeedIdRefsConfig
     multiline_needs_config: MultilineNeedsConfig
+    doxygen_needs_config: DoxygenNeedsConfig
     oneline_comment_style: OneLineCommentStyle
     preprocessor: PreprocessorConfig | None
 
@@ -588,12 +1710,18 @@ class SourceAnalyseConfig:
     get_oneline_needs: bool = field(
         default=False, metadata={"schema": {"type": "boolean"}}
     )
-    """Whether to extract oneline needs from comments"""
+    """Whether to extract oneline needs from comments. Read from a configuration file
+    (:func:`generate_project_configs`), it is ``True`` unless the file sets it."""
 
     get_multiline_needs: bool = field(
         default=False, metadata={"schema": {"type": "boolean"}}
     )
     """Whether to extract multi-line needs (``@need`` … ``@endneed``) from comments"""
+
+    get_doxygen_needs: bool = field(
+        default=False, metadata={"schema": {"type": "boolean"}}
+    )
+    """Whether to make needs from Doxygen comments, as ``doxygen_needs_config`` says."""
 
     git_root: Path | None = field(
         default=None, metadata={"schema": {"type": ["string", "null"]}}
@@ -608,6 +1736,10 @@ class SourceAnalyseConfig:
         default_factory=MultilineNeedsConfig
     )
     """Configuration for extracting multi-line needs from comments."""
+
+    doxygen_needs_config: DoxygenNeedsConfig = field(default_factory=DoxygenNeedsConfig)
+    """Configuration of the needs made from Doxygen comments (``[analyse.doxygen_needs]``),
+    checked while ``get_doxygen_needs`` is on."""
 
     oneline_comment_style: OneLineCommentStyle = field(
         default_factory=OneLineCommentStyle
@@ -689,7 +1821,13 @@ class SourceAnalyseConfig:
                 markers.add(marker)
         return list(errors)
 
-    def check_fields_configuration(self) -> list[str]:
+    def check_fields_configuration(self, *, doxygen: bool = True) -> list[str]:
+        """The configuration's errors, each extractor's under its heading.
+
+        :param doxygen: Whether the ``[analyse.doxygen_needs]`` table's are among them
+            (:meth:`DoxygenNeedsConfig.findings`). A Sphinx build reports those apart,
+            as warnings that refuse only the project (:func:`doxygen_config_findings`).
+        """
         errors: deque[str] = deque()
         if self.get_need_id_refs:
             need_id_refs_errors = self.need_id_refs_config.check_schema()
@@ -708,6 +1846,16 @@ class SourceAnalyseConfig:
             if multiline_errors:
                 errors.appendleft("MultilineNeeds configuration errors:")
                 errors.extend(multiline_errors)
+        if doxygen:
+            doxygen_errors = [
+                finding.message
+                for finding in self.doxygen_needs_config.findings(
+                    on=bool(self.get_doxygen_needs)
+                )
+            ]
+            if doxygen_errors:
+                errors.appendleft("DoxygenNeeds configuration errors:")
+                errors.extend(doxygen_errors)
         analyse_errors = self.check_markers_mutually_exclusive() + self.check_schema()
         if analyse_errors:
             errors.appendleft("analyse configuration errors:")
@@ -1016,7 +2164,9 @@ def check_project_configuration(
         )
         analyse_errors = []
         if analyse_config:
-            analyse_errors = analyse_config.check_fields_configuration()
+            # the Doxygen table's findings refuse the project alone, as warnings
+            # (``doxygen_config_findings``), not the build
+            analyse_errors = analyse_config.check_fields_configuration(doxygen=False)
 
         # validate src-trace config
         if config.set_remote_url and "remote_url_pattern" not in project_config:
@@ -1206,6 +2356,50 @@ def reference_field_problem(
     return None
 
 
+def declared_field_entries(sphinx_config: _SphinxConfig) -> dict[str, str | None]:
+    """Each field name a user declares in ``needs_fields`` (a key) or
+    ``needs_extra_options`` (a name, or a table's ``name``), mapped to its schema
+    ``type`` when the declaration gives one as text, else ``None``; a later declaration
+    of a name replaces an earlier one, ``needs_fields`` read last. Read from the
+    configuration values, so complete once ``needs_from_toml`` has been loaded."""
+    declared: dict[str, str | None] = {}
+    extra_options = getattr(sphinx_config, "needs_extra_options", None)
+    if isinstance(extra_options, list | tuple):
+        for option in extra_options:
+            if isinstance(option, str):
+                declared[option] = None
+            elif isinstance(option, dict) and isinstance(option.get("name"), str):
+                declared[option["name"]] = _schema_type(option.get("schema"))
+    needs_fields = getattr(sphinx_config, "needs_fields", None)
+    if isinstance(needs_fields, dict):
+        for name, params in needs_fields.items():
+            declared[str(name)] = _schema_type(
+                params.get("schema") if isinstance(params, dict) else None
+            )
+    return declared
+
+
+def _schema_type(schema: object) -> str | None:
+    """A field schema's ``type``, when it is text."""
+    if isinstance(schema, dict) and isinstance(schema.get("type"), str):
+        return schema["type"]
+    return None
+
+
+def declared_need_fields(sphinx_config: _SphinxConfig) -> dict[str, str | None]:
+    """The need fields a Sphinx configuration declares, each mapped to its schema type
+    (:func:`declared_field_entries`), but a name that is a link type or a link type's
+    back links (:func:`declared_link_types`): Sphinx-Needs makes no field of it. What a
+    ``fields`` table of ``[analyse.doxygen_needs]`` may set beside ``status`` and
+    ``tags`` (:func:`usable_field`)."""
+    link_types = declared_link_types(sphinx_config)
+    return {
+        name: schema_type
+        for name, schema_type in declared_field_entries(sphinx_config).items()
+        if name not in link_types and not is_back_link_name(name, link_types)
+    }
+
+
 def is_back_link_name(field_name: str, link_types: Collection[str]) -> bool:
     """Whether ``field_name`` is the back links of one of ``link_types``
     (``<link type>_back``, as Sphinx-Needs names them), core or declared."""
@@ -1222,13 +2416,16 @@ def need_id_refs_marker_fields(
     ``ref_url_field``. A marker whose field is ``""``, not a string, or one of the URL
     fields attaches nothing and is left out -- the last two are configuration errors
     reported by :func:`check_project_configuration`, as is a field naming a link type.
-    An empty mapping: the project attaches no reference.
+    An empty mapping: the project attaches no reference, as a project the findings of
+    its ``[analyse.doxygen_needs]`` table refuse (:func:`doxygen_needs_refused`) does.
     """
     if not (config.set_remote_url or config.set_local_url):
         return {}
     analyse_config = project_config.get("analyse_config")
     if analyse_config is None or not analyse_config.get_need_id_refs:
         return {}
+    if doxygen_needs_refused(project_config):
+        return {}  # a refused project traces nothing
     refs_config = analyse_config.need_id_refs_config
     ref_url_field = project_config.get("ref_url_field", DEFAULT_REF_URL_FIELD)
     url_fields = _url_fields(config)
@@ -1391,6 +2588,35 @@ def get_rst_ignored_warning(name: str, project_config: Any) -> str | None:
     return None
 
 
+DOXYGEN_SWITCH_UNSET = (
+    "analyse: the [analyse.doxygen_needs] table is not read while "
+    "'get_doxygen_needs' is unset, so no Doxygen comment becomes a need; set "
+    "get_doxygen_needs = true to read it (or false to keep it unread)"
+)
+"""The hint for an ``[analyse.doxygen_needs]`` table whose switch is unset."""
+
+
+def doxygen_switch_unset_hint(name: str, project_config: Any) -> str | None:
+    """The hint for a project whose ``[analyse]`` section holds a ``doxygen_needs``
+    table but does not set ``get_doxygen_needs`` (an explicit ``false`` is no mistake),
+    else ``None``.
+
+    It names the project, as :func:`get_rst_ignored_warning` does; the rest is
+    :data:`DOXYGEN_SWITCH_UNSET`. Called once per project where a configuration is
+    loaded -- a Sphinx build's ``config-inited``, the CLI before it analyses.
+    """
+    if not isinstance(project_config, dict):
+        return None
+    section = project_config.get("analyse")
+    if (
+        isinstance(section, dict)
+        and "doxygen_needs" in section
+        and "get_doxygen_needs" not in section
+    ):
+        return f"Project {name!r}: {DOXYGEN_SWITCH_UNSET}"
+    return None
+
+
 def convert_analyse_config(
     config_dict: AnalyseSectionConfigType | None,
     src_discover: SourceDiscover | None = None,
@@ -1403,6 +2629,7 @@ def convert_analyse_config(
                 "oneline_comment_style",
                 "need_id_refs",
                 "multiline_needs",
+                "doxygen_needs",
                 "preprocessor",
                 # tolerated (``check_removed_analyse_keys``) and ignored
                 "get_rst",
@@ -1438,6 +2665,9 @@ def convert_analyse_config(
 
         analyse_config_dict["need_id_refs_config"] = need_id_refs_config
         analyse_config_dict["multiline_needs_config"] = multiline_needs_config
+        analyse_config_dict["doxygen_needs_config"] = convert_doxygen_needs_config(
+            config_dict.get("doxygen_needs")
+        )
         analyse_config_dict["oneline_comment_style"] = oneline_comment_style
 
         preprocessor_dict = config_dict.get("preprocessor")
@@ -1517,6 +2747,213 @@ def convert_multiline_needs_config(
         raise TypeError(f"Invalid multiline_needs configuration: {e}") from e
 
 
+def _unknown_key(where: str, key: str, keys: list[str]) -> DoxygenConfigFinding:
+    """The finding of a key the table at ``where`` does not know, naming the closest of
+    its ``keys`` when one is close, then every one of them."""
+    close = difflib.get_close_matches(key, keys, n=1)
+    hint = f"; did you mean `{close[0]}`?" if close else "."
+    listed = ", ".join(f"`{name}`" for name in keys)
+    return DoxygenConfigFinding(
+        f"{where}.{key}", f"`{where}` has no key `{key}`{hint} Its keys are {listed}"
+    )
+
+
+def _read_table(
+    cls: type[_T], where: str, value: object, findings: list[DoxygenConfigFinding]
+) -> _T | None:
+    """The dataclass ``cls`` built from the table ``value`` at ``where``, or ``None``
+    when ``value`` is no table or lacks a required key; a key the table does not know
+    is left out. Each mistake is added to ``findings``."""
+    if not isinstance(value, dict):
+        findings.append(DoxygenConfigFinding(where, f"`{where}` must be a table"))
+        return None
+    keys = [item.name for item in fields(cls) if item.name != "structure_findings"]  # ty: ignore[invalid-argument-type]
+    known: dict[str, Any] = {}
+    for key, item in value.items():
+        if key in keys:
+            known[key] = item
+        else:
+            findings.append(_unknown_key(where, str(key), keys))
+    missing = [
+        item.name
+        for item in fields(cls)  # ty: ignore[invalid-argument-type]
+        if item.default is MISSING
+        and item.default_factory is MISSING
+        and item.name not in known
+    ]
+    findings.extend(
+        DoxygenConfigFinding(f"{where}.{name}", f"`{where}.{name}` is required")
+        for name in missing
+    )
+    return None if missing else cls(**known)
+
+
+def _read_list(
+    where: str, value: object, findings: list[DoxygenConfigFinding]
+) -> list[Any]:
+    """``value``, the list at ``where``; an empty one, with a finding, when it is no
+    list."""
+    if isinstance(value, list):
+        return value
+    findings.append(DoxygenConfigFinding(where, f"`{where}` must be a list"))
+    return []
+
+
+def _read_trace_commands(
+    value: object, findings: list[DoxygenConfigFinding]
+) -> list[DoxygenTraceCommand]:
+    """The trace commands of ``trace_commands``: a name, whose link type is the name,
+    or a ``{ command, link }`` table; an entry of neither shape is left out, with a
+    finding."""
+    where = f"{_DOXYGEN_TABLE}.trace_commands"
+    commands = []
+    for index, entry in enumerate(_read_list(where, value, findings)):
+        at = f"{where}[{index}]"
+        if isinstance(entry, str):
+            commands.append(DoxygenTraceCommand(command=entry, link=entry))
+        elif isinstance(entry, dict):
+            command = _read_table(DoxygenTraceCommand, at, entry, findings)
+            if command is not None:
+                commands.append(command)
+        else:
+            findings.append(
+                DoxygenConfigFinding(
+                    at,
+                    f"`{at}` must be a command name, or a `{{ command, link }}` table",
+                )
+            )
+    return commands
+
+
+def convert_doxygen_needs_config(
+    config_dict: DoxygenNeedsConfigType | None,
+) -> DoxygenNeedsConfig:
+    """The ``[analyse.doxygen_needs]`` table as a :class:`DoxygenNeedsConfig`.
+
+    The structure is read here, whether or not ``get_doxygen_needs`` is on, as every
+    other table's keys are: a key the table or a nested table does not know, a required
+    key missing, or a nested table or list of another shape is a finding of the table
+    (:attr:`DoxygenNeedsConfig.structure_findings`, each at its key path), and the key
+    it concerns is left out. Nothing is raised: the findings refuse the project where
+    they are reported (:meth:`DoxygenNeedsConfig.findings`). The values are checked by
+    :meth:`DoxygenNeedsConfig.check_fields_configuration`.
+    """
+    if config_dict is None:
+        return DoxygenNeedsConfig()
+    table = _DOXYGEN_TABLE
+    findings: list[DoxygenConfigFinding] = []
+    if not isinstance(config_dict, dict):
+        findings.append(DoxygenConfigFinding(table, f"`{table}` must be a table"))
+        return DoxygenNeedsConfig(structure_findings=tuple(findings))
+    keys = [
+        item.name
+        for item in fields(DoxygenNeedsConfig)
+        if item.name != "structure_findings"
+    ]
+    known: dict[str, Any] = {}
+    for key, value in config_dict.items():
+        if key not in keys:
+            findings.append(_unknown_key(table, str(key), keys))
+        elif key == "trace_commands":
+            known[key] = _read_trace_commands(value, findings)
+        elif key == "rules":
+            rules = (
+                _read_table(DoxygenRule, f"{table}.rules[{index}]", entry, findings)
+                for index, entry in enumerate(
+                    _read_list(f"{table}.rules", value, findings)
+                )
+            )
+            known[key] = [rule for rule in rules if rule is not None]
+        elif key == "groups":
+            known[key] = _read_table(
+                DoxygenGroupsConfig, f"{table}.groups", value, findings
+            )
+        elif key == "implementation":
+            known[key] = _read_table(
+                DoxygenImplementationConfig, f"{table}.implementation", value, findings
+            )
+        else:
+            known[key] = value
+    return DoxygenNeedsConfig(**known, structure_findings=tuple(findings))
+
+
+def _analyse_config(project_config: object) -> SourceAnalyseConfig | None:
+    if not isinstance(project_config, dict):
+        return None
+    analyse_config = project_config.get("analyse_config")
+    return analyse_config if isinstance(analyse_config, SourceAnalyseConfig) else None
+
+
+def doxygen_config_findings(name: str, project_config: object) -> list[str]:
+    """The findings of a project's ``[analyse.doxygen_needs]`` table
+    (:meth:`DoxygenNeedsConfig.findings`), each as
+    ``codelinks.projects.<name>.analyse.<path>: <message>``: the warnings a Sphinx build
+    gives (``codelinks.config``) for a project it then does not trace.
+
+    :param name: The project's name.
+    :param project_config: The project's configuration, its ``analyse_config`` built.
+    """
+    analyse_config = _analyse_config(project_config)
+    if analyse_config is None:
+        return []
+    return [
+        f"codelinks.projects.{name}.analyse.{finding.path}: {finding.message}"
+        for finding in analyse_config.doxygen_needs_config.findings(
+            on=bool(analyse_config.get_doxygen_needs)
+        )
+    ]
+
+
+def doxygen_needs_refused(project_config: object) -> bool:
+    """Whether the findings of a project's ``[analyse.doxygen_needs]`` table refuse it:
+    a Sphinx build then traces nothing of it, and its ``src-trace`` directives say so."""
+    analyse_config = _analyse_config(project_config)
+    return analyse_config is not None and bool(
+        analyse_config.doxygen_needs_config.findings(
+            on=bool(analyse_config.get_doxygen_needs)
+        )
+    )
+
+
+def doxygen_needs_warnings(
+    name: str,
+    project_config: CodeLinksProjectConfigType,
+    need_types: Mapping[str, str] | None = None,
+    link_types: Collection[str] | None = None,
+    declared_fields: Mapping[str, str | None] | None = None,
+) -> list[str]:
+    """The warnings of a project's Doxygen-needs configuration, each naming the project
+    (as :func:`get_rst_ignored_warning`), or none while ``get_doxygen_needs`` is off.
+
+    What the project's ``comment_type`` reads of the table
+    (:meth:`DoxygenNeedsConfig.comment_type_warnings`); then, given the needs
+    configuration, the checks against it (:meth:`DoxygenNeedsConfig.cross_validate`):
+    a Sphinx build gives it, ``codelinks analyse`` has none. Called once per project
+    where a configuration is loaded, after its errors were checked.
+
+    :param name: The project's name.
+    :param project_config: The project's configuration, its ``analyse_config`` built.
+    :param need_types: Each declared need type, mapped to its ``prefix``.
+    :param link_types: The declared link types.
+    :param declared_fields: The declared need fields (:func:`declared_need_fields`).
+    """
+    analyse_config = project_config.get("analyse_config")
+    if analyse_config is None or not analyse_config.get_doxygen_needs:
+        return []
+    if doxygen_needs_refused(project_config):
+        return []  # its findings are reported instead
+    doxygen = analyse_config.doxygen_needs_config
+    comment_type = analyse_config.comment_type
+    warnings = doxygen.comment_type_warnings(
+        comment_type.value
+        if isinstance(comment_type, CommentType)
+        else str(comment_type)
+    )
+    if need_types is not None and link_types is not None:
+        warnings += doxygen.cross_validate(need_types, link_types, declared_fields)
+    return [f"Project {name!r}: {warning}" for warning in warnings]
+
+
 def generate_project_configs(
     project_configs: dict[str, CodeLinksProjectConfigType],
 ) -> None:
@@ -1535,7 +2972,13 @@ def generate_project_configs(
             AnalyseSectionConfigType, project_config.get("analyse")
         )
         analyse_config = convert_analyse_config(analyse_section_config)
-        analyse_config.get_oneline_needs = True  # force to get oneline_need
+        # one-line needs are read unless the section switches them off (#1889): the
+        # dataclass' default is ``False``, a configuration file's ``True``
+        if not (
+            isinstance(analyse_section_config, dict)
+            and "get_oneline_needs" in analyse_section_config
+        ):
+            analyse_config.get_oneline_needs = True
         # Copy comment_type from source_discover_config to analyse_config
         try:
             analyse_config.comment_type = CommentType(

@@ -1,0 +1,104 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 2,
+        "column": 0
+      },
+      "end": {
+        "row": 2,
+        "column": 14
+      }
+    },
+    "signature": "()",
+    "linkage": "external",
+    "declaration": "void tick()",
+    "scope": {
+      "kind": "function_definition",
+      "start": 3,
+      "end": 3,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "tick",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "tick"
+        }
+      ],
+      "mechanism": "definition"
+    },
+    "type": "code-definition",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 4,
+        "column": 0
+      },
+      "end": {
+        "row": 4,
+        "column": 15
+      }
+    },
+    "signature": "()",
+    "linkage": "external",
+    "declaration": "void tick()",
+    "scope": {
+      "kind": "function_definition",
+      "start": 5,
+      "end": 5,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "tick",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "tick"
+        }
+      ],
+      "mechanism": "definition"
+    },
+    "type": "code-definition",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 8,
+        "column": 0
+      },
+      "end": {
+        "row": 8,
+        "column": 15
+      }
+    },
+    "signature": "()",
+    "linkage": "external",
+    "declaration": "void never()",
+    "scope": {
+      "kind": "function_definition",
+      "start": 9,
+      "end": 9,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "never",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "never"
+        }
+      ],
+      "mechanism": "definition"
+    },
+    "type": "code-definition",
+    "tagged_scope_type": "function_definition"
+  }
+]

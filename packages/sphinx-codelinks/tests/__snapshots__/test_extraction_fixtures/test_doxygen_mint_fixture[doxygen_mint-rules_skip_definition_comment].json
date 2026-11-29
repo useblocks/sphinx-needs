@@ -1,0 +1,74 @@
+{
+  "needs": [
+    {
+      "id": "DD_VALVE_OPEN",
+      "type": "dd",
+      "title": "Opens the valve",
+      "content": ".. code-block:: cpp\n\n   void valve_open(void);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "include/valve.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 2,
+        "end": 2,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "valve_open",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "valve_open"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "UNIT_VALVE_OPEN",
+      "type": "unit",
+      "title": "valve_open",
+      "content": ".. code-block:: c\n\n   void valve_open(void)",
+      "links": {
+        "implements": [
+          "DD_VALVE_OPEN"
+        ]
+      },
+      "tags": [
+        "function",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "src/valve.c",
+        "row": 16,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 17,
+        "end": 20,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "valve_open",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "valve_open"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    }
+  ],
+  "findings": []
+}

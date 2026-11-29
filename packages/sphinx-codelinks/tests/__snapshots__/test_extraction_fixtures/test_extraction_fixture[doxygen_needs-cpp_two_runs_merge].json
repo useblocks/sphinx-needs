@@ -1,0 +1,54 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 4
+      },
+      "end": {
+        "row": 2,
+        "column": 63
+      }
+    },
+    "block": "entity",
+    "title": "Arms the watchdog",
+    "title_from": "sentence",
+    "body": "It must be fed every 50 ms.",
+    "declaration": "void wdg_arm(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": "DD_WDG_ARM",
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "SWREQ_WDG"
+        ],
+        "row": 2
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 3,
+      "end": 3,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "wdg_arm",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "wdg_arm"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

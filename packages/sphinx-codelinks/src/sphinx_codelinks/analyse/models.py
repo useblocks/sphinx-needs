@@ -1,17 +1,27 @@
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
-from typing import Any, TypedDict
+from typing import TYPE_CHECKING, Any, TypedDict
 
 from tree_sitter import Node as TreeSitterNode
 
 from sphinx_codelinks.analyse.entity import CodeScope, CppNames
+
+if TYPE_CHECKING:
+    from sphinx_codelinks.analyse.cpp_lexer import BraceDepth
+    from sphinx_codelinks.analyse.doxygen import MisreadHead
 
 
 class MarkedContentType(str, Enum):  # noqa: UP042  # StrEnum changes str(member), which reaches CLI warnings and error messages
     need = "need"
     need_id_refs = "need-id-refs"
     multiline_need = "multiline-need"
+    doxygen_block = "doxygen-block"
+    """A Doxygen comment block that documents an entity, the file or a group."""
+    code_definition = "code-definition"
+    """A C or C++ function definition a documented declaration may pair with, recorded
+    only while ``doxygen_needs.implementation`` is configured."""
 
 
 class WarningSubTypeEnum(str, Enum):  # noqa: UP042  # StrEnum changes str(member), which reaches CLI warnings and error messages
@@ -49,6 +59,33 @@ class WarningSubTypeEnum(str, Enum):  # noqa: UP042  # StrEnum changes str(membe
     """A C or C++ marker directly above a preprocessor conditional's line, outside a
     function's body, or a Swift marker directly above an ``#if`` line among
     declarations, which is attached to no entity."""
+    doxygen_unattached = "doxygen_unattached"
+    """A Doxygen comment holding a trace, group or ID command documents nothing that
+    becomes a need."""
+    doxygen_unsupported_block = "doxygen_unsupported_block"
+    """A Doxygen structural command documents an entity named elsewhere."""
+    doxygen_empty_trace = "doxygen_empty_trace"
+    """A trace command names no need ID."""
+    doxygen_need_id = "doxygen_need_id"
+    """The ID command names no ID, more than one, or comes twice."""
+    doxygen_group_name = "doxygen_group_name"
+    """A group command names no group."""
+    doxygen_region = "doxygen_region"
+    """A group region closes none, or stays open to the end of the file."""
+    doxygen_unterminated = "doxygen_unterminated"
+    """A verbatim region of a Doxygen comment has no end."""
+    doxygen_unparsed = "doxygen_unparsed"
+    """A Doxygen comment documents nothing because the code after it could not be
+    parsed."""
+    doxygen_unclosed_list = "doxygen_unclosed_list"
+    """A trace command's ID list continued past its line ends without its ``]``."""
+    doxygen_unknown_command = "doxygen_unknown_command"
+    """An unknown command in a Doxygen comment resembles a configured trace command."""
+    doxygen_oneline_ignored = "doxygen_oneline_ignored"
+    """A line of a Doxygen comment holds a one-line need, which is not read there."""
+    doxygen_doubtful = "doxygen_doubtful"
+    """The file's parse and its recovery copy read the code after a Doxygen comment as
+    two different things, and neither reading is sound."""
 
 
 class SourceComment:
@@ -80,6 +117,14 @@ class SourceFile:
         self.cpp_names: CppNames | None = None
         """What the whole C++ file decides about the names of its entities, for a C++
         file the analysis parsed (``utils.parse_source``)."""
+        self.misread_heads: Sequence[MisreadHead] = ()
+        """The class, struct and union heads with decorator macros a C or C++ file's
+        parse misreads (``doxygen.misread_heads``), while Doxygen needs are on; for a
+        recovery copy's parse, those it still misreads."""
+        self.brace_depth: BraceDepth | None = None
+        """For a C or C++ file with a recovery copy, and for the copy's parse, the
+        lexical brace depth of its text (``cpp_lexer.BraceDepth``), which the Doxygen
+        pass judges a parse's reading by; ``None`` otherwise."""
 
     def node_text(self, node: TreeSitterNode) -> bytes:
         """The text of ``node`` as the file writes it.
@@ -189,3 +234,135 @@ class MultilineNeed(Metadata):
     type: MarkedContentType = field(
         init=False, default=MarkedContentType.multiline_need
     )
+
+
+class DoxygenTrace(TypedDict):
+    """A trace command of a Doxygen block that names IDs."""
+
+    command: str
+    """The command as configured, without its sigil."""
+    ids: list[str]
+    row: int
+    """The 0-based row of the command."""
+
+
+class DoxygenGroup(TypedDict):
+    """A Doxygen group block's first group command."""
+
+    command: str
+    """``defgroup``, ``addtogroup`` or ``weakgroup``."""
+    name: str | None
+    title: str | None
+
+
+@dataclass
+class DoxygenBlock(Metadata):
+    """A Doxygen comment block that documents an entity, the file or a group:
+    everything the need made from it takes from the file it is in.
+
+    Plain JSON data apart from the ``Metadata`` fields every record shares. ``to_dict``
+    writes no ``tagged_scope`` (a need per documented entity would otherwise carry every
+    entity's whole text): ``scope`` names the entity. ``source_map`` spans the block's
+    lines, from its first (after the comment's prefix and the Doxygen markers) to one
+    past the last character of its last line that holds one.
+    """
+
+    block: str
+    """What the block documents: ``entity``, ``file`` or ``group``."""
+    title: str
+    """The need's title: plain text, never markup."""
+    title_from: str
+    """The title rule that gave it: ``group``, ``brief``, ``sentence`` or ``name``."""
+    body: str
+    """The rest of the block as reStructuredText, ``""`` when nothing is left."""
+    declaration: str | None
+    """The entity's declaration on one line; ``None`` for a file or group block, or
+    when it is longer than 500 characters."""
+    signature: str | None
+    """A C or C++ function's normalised parameter types, ``None`` otherwise."""
+    definition: bool
+    """Whether the entity's node has a body."""
+    linkage: str | None
+    """A C or C++ entity's linkage, ``external`` or ``internal``; ``None`` in every other
+    language."""
+    need_id: str | None
+    traces: list[DoxygenTrace]
+    """The trace commands that name IDs, in source order."""
+    ingroup: list[str]
+    """The group names of every ``ingroup`` command, in source order, repeats kept."""
+    group: DoxygenGroup | None
+    region_group: str | None
+    """The group of the innermost module region the block stands in (the region of a
+    group between its opening and closing tokens; a member region is passed over), on
+    every record kind; ``None`` outside every module region, or in that of a group
+    command naming no group. A block's own opening token does not hold it, so a group
+    block's is the group around it."""
+    type: MarkedContentType = field(init=False, default=MarkedContentType.doxygen_block)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "filepath": str(self.filepath),
+            "remote_url": self.remote_url,
+            "source_map": self.source_map,
+            "block": self.block,
+            "title": self.title,
+            "title_from": self.title_from,
+            "body": self.body,
+            "declaration": self.declaration,
+            "signature": self.signature,
+            "definition": self.definition,
+            "linkage": self.linkage,
+            "need_id": self.need_id,
+            "traces": self.traces,
+            "ingroup": self.ingroup,
+            "group": self.group,
+            "region_group": self.region_group,
+            "scope": self.scope,
+            "type": self.type.value,
+        }
+
+
+@dataclass
+class CodeDefinition:
+    """A C or C++ function definition (a ``function_definition`` with a body), named:
+    what an implementation need is made from when it implements a documented
+    declaration. Recorded for the files ``doxygen_needs.implementation.files`` matches,
+    only while ``implementation`` is configured, whether or not a comment documents it.
+
+    Plain JSON data apart from ``tagged_scope``, which ``to_dict`` does not write: the
+    entity is ``scope``, its ``mechanism`` ``definition`` (no comment attached it). A
+    block documenting the same definition carries the same ``scope`` but for its
+    ``mechanism``, which is how the plan finds it.
+    """
+
+    filepath: Path
+    remote_url: str | None
+    source_map: SourceMap
+    """The definition node's span: its first character to one past its last (0-based
+    rows, columns in characters)."""
+    tagged_scope: TreeSitterNode
+    """The definition node."""
+    signature: str | None
+    """The normalised parameter types (:func:`~sphinx_codelinks.analyse.entity.
+    cpp_signature`)."""
+    linkage: str
+    """``external``, or ``internal`` for a ``static`` function outside any class body
+    and for one in an unnamed namespace."""
+    declaration: str | None
+    """The definition's head on one line, ``None`` past 500 characters."""
+    scope: CodeScope
+    type: MarkedContentType = field(
+        init=False, default=MarkedContentType.code_definition
+    )
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "filepath": str(self.filepath),
+            "remote_url": self.remote_url,
+            "source_map": self.source_map,
+            "signature": self.signature,
+            "linkage": self.linkage,
+            "declaration": self.declaration,
+            "scope": self.scope,
+            "type": self.type.value,
+        }

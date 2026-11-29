@@ -1,0 +1,67 @@
+{
+  "needs": [
+    {
+      "id": "DD_MEM_INIT",
+      "type": "dd",
+      "title": "With the C library",
+      "content": ".. code-block:: c\n\n   void mem_init(void)",
+      "links": {
+        "satisfies": [
+          "REQ_A",
+          "REQ_B"
+        ]
+      },
+      "tags": [
+        "function",
+        "definition"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "mem.c",
+        "row": 1,
+        "column": 3
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 3,
+        "end": 3,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "mem_init",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "mem_init"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "code": "doxygen_duplicate_id",
+      "path": "mem.c",
+      "row": 9,
+      "msg": "Doxygen need ID 'DD_TWICE' is derived for 2 entities (mem.c:10, mem.c:12); this one is not created, and the implementation and membership links to it are dropped; give each one '@need_id'"
+    },
+    {
+      "code": "doxygen_duplicate_id",
+      "path": "mem.c",
+      "row": 11,
+      "msg": "Doxygen need ID 'DD_TWICE' is derived for 2 entities (mem.c:10, mem.c:12); this one is not created, and the implementation and membership links to it are dropped; give each one '@need_id'"
+    },
+    {
+      "code": "doxygen_duplicate_id",
+      "path": "mem.c",
+      "row": 14,
+      "msg": "Doxygen need ID 'DD_OUTSIDE' is derived for 2 entities (mem.c:15, mem.c:18); this one is not created, and the implementation and membership links to it are dropped; give each one '@need_id'"
+    },
+    {
+      "code": "doxygen_duplicate_id",
+      "path": "mem.c",
+      "row": 17,
+      "msg": "Doxygen need ID 'DD_OUTSIDE' is derived for 2 entities (mem.c:15, mem.c:18); this one is not created, and the implementation and membership links to it are dropped; give each one '@need_id'"
+    }
+  ]
+}

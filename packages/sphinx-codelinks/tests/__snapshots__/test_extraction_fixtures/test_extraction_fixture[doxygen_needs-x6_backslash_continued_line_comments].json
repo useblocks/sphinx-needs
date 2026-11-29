@@ -1,0 +1,90 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 3
+      },
+      "end": {
+        "row": 6,
+        "column": 12
+      }
+    },
+    "block": "entity",
+    "title": "The handler macro",
+    "title_from": "brief",
+    "body": ".. code-block:: cpp\n\n   #define HANDLER(name) \\\n       void name(void)",
+    "declaration": "void handler(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 8,
+      "end": 8,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "handler",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "handler"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 9,
+        "column": 4
+      },
+      "end": {
+        "row": 11,
+        "column": 13
+      }
+    },
+    "block": "entity",
+    "title": "Note",
+    "title_from": "brief",
+    "body": ".. note::\n\n   Note text \\\\\n   \\.. raw:: html",
+    "declaration": "void noted(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 13,
+      "end": 13,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "noted",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "noted"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

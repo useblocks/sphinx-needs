@@ -1,0 +1,94 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 4
+      },
+      "end": {
+        "row": 0,
+        "column": 15
+      }
+    },
+    "block": "entity",
+    "title": "The larger",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "template <typename T> T larger(T a, T b)",
+    "signature": "(T, T)",
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "function_definition",
+      "start": 3,
+      "end": 3,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "larger",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "larger"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 9,
+        "column": 4
+      },
+      "end": {
+        "row": 9,
+        "column": 19
+      }
+    },
+    "block": "entity",
+    "title": "Starts at zero",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "Counter::Counter()",
+    "signature": "()",
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "function_definition",
+      "start": 11,
+      "end": 11,
+      "language": "cpp",
+      "entity_kind": "constructor",
+      "qualified_name": "Counter::Counter",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Counter"
+        },
+        {
+          "kind": "constructor",
+          "name": "Counter"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "function_definition"
+  }
+]

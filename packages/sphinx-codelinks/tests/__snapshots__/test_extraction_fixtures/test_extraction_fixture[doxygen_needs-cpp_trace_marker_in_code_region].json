@@ -1,0 +1,126 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 3
+      },
+      "end": {
+        "row": 6,
+        "column": 21
+      }
+    },
+    "block": "entity",
+    "title": "Logs the event",
+    "title_from": "brief",
+    "body": ".. code-block:: cpp\n\n   log_event();",
+    "declaration": "void log_event(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_LOG"
+        ],
+        "row": 6
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 9,
+      "end": 9,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "log_event",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "log_event"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 3,
+        "column": 20
+      },
+      "end": {
+        "row": 3,
+        "column": 31
+      }
+    },
+    "tagged_scope": "void log_event(void);",
+    "scope": {
+      "kind": "declaration",
+      "start": 9,
+      "end": 9,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "log_event",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "log_event"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "need_ids": [
+      "REQ_IN_CODE"
+    ],
+    "marker": "@satisfies",
+    "type": "need-id-refs",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 6,
+        "column": 14
+      },
+      "end": {
+        "row": 6,
+        "column": 21
+      }
+    },
+    "tagged_scope": "void log_event(void);",
+    "scope": {
+      "kind": "declaration",
+      "start": 9,
+      "end": 9,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "log_event",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "log_event"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "need_ids": [
+      "REQ_LOG"
+    ],
+    "marker": "@satisfies",
+    "type": "need-id-refs",
+    "tagged_scope_type": "declaration"
+  }
+]

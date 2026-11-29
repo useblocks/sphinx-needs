@@ -1,0 +1,162 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 3
+      },
+      "end": {
+        "row": 1,
+        "column": 12
+      }
+    },
+    "block": "entity",
+    "title": "A value",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "class value",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "class_specifier",
+      "start": 3,
+      "end": 19,
+      "language": "cpp",
+      "entity_kind": "class",
+      "qualified_name": "lib::value",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "lib"
+        },
+        {
+          "kind": "class",
+          "name": "value"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "class_specifier"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 4,
+        "column": 7
+      },
+      "end": {
+        "row": 4,
+        "column": 17
+      }
+    },
+    "block": "entity",
+    "title": "Check it",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "void check() const noexcept",
+    "signature": "() const",
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "function_definition",
+      "start": 6,
+      "end": 16,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "lib::value::check",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "lib"
+        },
+        {
+          "kind": "class",
+          "name": "value"
+        },
+        {
+          "kind": "method",
+          "name": "check"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 16,
+        "column": 7
+      },
+      "end": {
+        "row": 16,
+        "column": 36
+      }
+    },
+    "block": "entity",
+    "title": "Read it",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "int get() const;",
+    "signature": "() const",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_READ"
+        ],
+        "row": 16
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "field_declaration",
+      "start": 18,
+      "end": 18,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "lib::value::get",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "lib"
+        },
+        {
+          "kind": "class",
+          "name": "value"
+        },
+        {
+          "kind": "method",
+          "name": "get"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "field_declaration"
+  }
+]

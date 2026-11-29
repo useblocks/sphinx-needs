@@ -1,0 +1,46 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 3
+      },
+      "end": {
+        "row": 6,
+        "column": 11
+      }
+    },
+    "block": "entity",
+    "title": "Packs the frame",
+    "title_from": "brief",
+    "body": "Header bytes first then the payload and the checksum.\n\n.. code-block:: cpp\n\n   pack(a); pack(b); pack(c);",
+    "declaration": "void pack_frame(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 9,
+      "end": 9,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "pack_frame",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "pack_frame"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

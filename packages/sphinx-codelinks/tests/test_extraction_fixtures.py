@@ -4,6 +4,10 @@ Each case in ``tests/data/extraction/*.yaml`` supplies an input (``lang`` +
 ``config`` + ``source``); the extractor is run on it and its output is compared
 to two committed JSON snapshots. See ``tests/data/extraction/README.md``.
 
+The cases of ``doxygen_mint.yaml`` (``extract: [doxygen_mint]``) are the Doxygen plan's
+instead: a case's ``files`` are analysed together as a project's universe, and the plan
+made of their records is compared to one committed snapshot (:func:`_mint`).
+
 The YAML files ubCode's ``sync_codelinks_expected.py`` names in
 ``SHARED_FIXTURES`` are copied byte for byte
 into ubCode, which takes their snapshots as the expected output of its parity
@@ -18,13 +22,16 @@ import pytest
 import yaml
 
 from sphinx_codelinks.analyse.analyse import SourceAnalyse
+from sphinx_codelinks.analyse.doxygen_plan import plan, universe_files
 from sphinx_codelinks.analyse.utils import init_tree_sitter
 from sphinx_codelinks.config import (
+    DoxygenNeedsConfig,
     MultilineNeedsConfig,
     NeedIdRefsConfig,
     OneLineCommentStyle,
     PreprocessorConfig,
     SourceAnalyseConfig,
+    convert_doxygen_needs_config,
 )
 from sphinx_codelinks.source_discover.config import CommentType
 
@@ -55,13 +62,31 @@ LANG_MAP: dict[str, tuple[CommentType, str]] = {
 }
 
 
-def _load_cases() -> list:
+MINT = "doxygen_mint"
+"""The ``extract`` entry of a Doxygen plan case."""
+
+
+def _is_mint(case: dict) -> bool:
+    return MINT in case.get("extract", ())
+
+
+def _all_cases() -> list:
     cases = []
     for path in sorted(FIXTURE_DIR.glob("*.yaml")):
         data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
         for name, case in data.items():
             cases.append(pytest.param(case, id=f"{path.stem}-{name}"))
     return cases
+
+
+def _load_cases() -> list:
+    """The extraction cases: every case but the Doxygen plan's."""
+    return [param for param in _all_cases() if not _is_mint(param.values[0])]
+
+
+def _load_mint_cases() -> list:
+    """The Doxygen plan's cases (``extract: [doxygen_mint]``)."""
+    return [param for param in _all_cases() if _is_mint(param.values[0])]
 
 
 def _build_oneline_style(config) -> OneLineCommentStyle:
@@ -81,6 +106,15 @@ def _build_multiline_config(config) -> MultilineNeedsConfig:
     if not isinstance(config, dict) or "multiline_needs" not in config:
         return MultilineNeedsConfig()
     return MultilineNeedsConfig(**config["multiline_needs"])
+
+
+def _build_doxygen_config(config) -> DoxygenNeedsConfig:
+    """The ``doxygen_needs`` table of a case, written as ``ubproject.toml`` writes it
+    (only its ``trace_commands`` matter to the extraction); the table's defaults, which
+    configure no trace command, when the case gives none."""
+    if not isinstance(config, dict) or "doxygen_needs" not in config:
+        return DoxygenNeedsConfig()
+    return convert_doxygen_needs_config(config["doxygen_needs"])
 
 
 # Snapshot contract (the README has the detail). The marked content is
@@ -237,9 +271,11 @@ def _extract(case: dict, root: Path, source: str) -> tuple[list[dict], list[dict
     markers = config.get("need_id_markers") if isinstance(config, dict) else None
     refs_config = NeedIdRefsConfig(markers=markers) if markers else NeedIdRefsConfig()
 
-    # Which extractors to run. Defaults to all; a fixture narrows this (e.g. a
-    # need-refs case sets ``extract: [need_refs]``) so unrelated markers — like
-    # ``@need-ids:`` matching the ``@`` one-line start — don't add noise.
+    # Which extractors to run. Defaults to the first three; a fixture narrows this
+    # (e.g. a need-refs case sets ``extract: [need_refs]``) so unrelated markers — like
+    # ``@need-ids:`` matching the ``@`` one-line start — don't add noise. The Doxygen
+    # pass (``get_doxygen_needs``) runs only when a case lists ``doxygen``; a reference
+    # marker then leaves a block's body only when ``need_refs`` is listed too.
     extract = case.get("extract", ["oneline", "need_refs", "multiline"])
 
     # Engine selection. The default tree-sitter path sees every comment; the
@@ -267,8 +303,10 @@ def _extract(case: dict, root: Path, source: str) -> tuple[list[dict], list[dict
         get_oneline_needs="oneline" in extract,
         get_need_id_refs="need_refs" in extract,
         get_multiline_needs="multiline" in extract,
+        get_doxygen_needs="doxygen" in extract,
         oneline_comment_style=style,
         multiline_needs_config=_build_multiline_config(config),
+        doxygen_needs_config=_build_doxygen_config(config),
         need_id_refs_config=refs_config,
         preprocessor=preprocessor,
     )
@@ -334,3 +372,76 @@ def test_the_swift_cases_are_the_ones_listed() -> None:
         stem = str(param.id).split("-", 1)[0]
         counts[stem] = counts.get(stem, 0) + 1
     assert counts == SWIFT_CASES_PER_FILE
+
+
+# The Doxygen plan's cases. A case has no ``source``: each entry of its ``files`` (a path
+# relative to ``src_dir`` mapped to the file's text, written as exact bytes) is a file
+# of the project's universe, and every one of them is analysed, together, with the
+# Doxygen pass on and every other extractor off, by the tree-sitter engine, in the
+# case's ``lang`` (its comment type: ``cpp`` for C and C++ files whatever their
+# extension). ``config.doxygen_needs`` is the table as ``ubproject.toml`` writes it, and
+# ``config.needs_types`` maps each declared need type to its prefix. The snapshot is the
+# plan made of the records: ``{"needs": [...], "findings": [...]}``
+# (``Plan.to_dict``). The universe is analysed and planned a second time with its files
+# in the reverse order, and the plan must be the same: discovery order changes nothing.
+
+
+def _mint(case: dict, root: Path, *, reverse: bool = False) -> dict:
+    """The plan of a Doxygen plan case's universe, written under ``root``."""
+    comment_type, _ = LANG_MAP[case["lang"]]
+    config = case.get("config") or {}
+    table = convert_doxygen_needs_config(config["doxygen_needs"])
+    paths = []
+    for relative, text in case["files"].items():
+        path = root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        _write_exact(path, text)
+        paths.append(path)
+    cfg = SourceAnalyseConfig(
+        src_files=sorted(paths, reverse=reverse),
+        src_dir=root,
+        comment_type=comment_type,
+        get_oneline_needs=False,
+        get_need_id_refs=False,
+        get_multiline_needs=False,
+        get_doxygen_needs=True,
+        doxygen_needs_config=table,
+    )
+    analyse = SourceAnalyse(cfg)
+    analyse.git_remote_url = None
+    analyse.git_commit_rev = None
+    analyse.run(log_summary=False)
+    universe = universe_files(analyse.doxygen_blocks, analyse.definitions, root, paths)
+    if reverse:
+        universe.reverse()
+    return plan(
+        universe,
+        table,
+        config.get("needs_types", {}),
+        config.get("needs_fields", {}),
+    ).to_dict()
+
+
+@pytest.mark.parametrize("case", _load_mint_cases())
+def test_doxygen_mint_fixture(case: dict, tmp_path: Path, snapshot_extraction) -> None:
+    """The plan of the case's universe is its snapshot, whatever order its files are
+    discovered in."""
+    forward, backward = tmp_path / "forward", tmp_path / "backward"
+    forward.mkdir()
+    backward.mkdir()
+    planned = _mint(case, forward)
+    assert _mint(case, backward, reverse=True) == planned
+    assert snapshot_extraction == planned
+
+
+def test_the_plan_cases_are_in_their_own_file() -> None:
+    """Every case of ``doxygen_mint.yaml`` is a plan case, with ``files`` and no
+    ``source``, and no other file holds one: the two harness paths cannot swap a case."""
+    for param in _all_cases():
+        case = param.values[0]
+        in_mint_file = str(param.id).startswith(f"{MINT}-")
+        assert _is_mint(case) == in_mint_file, param.id
+        if in_mint_file:
+            assert case["extract"] == [MINT], param.id
+            assert "source" not in case, param.id
+            assert case["files"], param.id

@@ -1,0 +1,146 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 4
+      },
+      "end": {
+        "row": 0,
+        "column": 22
+      }
+    },
+    "block": "entity",
+    "title": "Two macros",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "class Twice",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "class_specifier",
+      "start": 2,
+      "end": 6,
+      "language": "cpp",
+      "entity_kind": "class",
+      "qualified_name": "Twice",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Twice"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "class_specifier"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 3,
+        "column": 8
+      },
+      "end": {
+        "row": 3,
+        "column": 36
+      }
+    },
+    "block": "entity",
+    "title": "Go",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void go();",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_GO"
+        ],
+        "row": 3
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "field_declaration",
+      "start": 5,
+      "end": 5,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "Twice::go",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Twice"
+        },
+        {
+          "kind": "method",
+          "name": "go"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "field_declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 6,
+        "column": 4
+      },
+      "end": {
+        "row": 6,
+        "column": 38
+      }
+    },
+    "block": "entity",
+    "title": "A variable of a class type",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "class A B { ... };",
+    "signature": null,
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 8,
+      "end": 8,
+      "language": "cpp",
+      "entity_kind": "variable",
+      "qualified_name": "B",
+      "semantic": [
+        {
+          "kind": "variable",
+          "name": "B"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

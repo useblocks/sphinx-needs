@@ -1,0 +1,286 @@
+[
+  {
+    "filepath": "case.cs",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 4
+      },
+      "end": {
+        "row": 0,
+        "column": 35
+      }
+    },
+    "block": "entity",
+    "title": "The gateway",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "public class CanGateway",
+    "signature": null,
+    "definition": true,
+    "linkage": null,
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "class_declaration",
+      "start": 2,
+      "end": 18,
+      "language": "csharp",
+      "entity_kind": "class",
+      "qualified_name": "CanGateway",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "CanGateway"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "class_declaration"
+  },
+  {
+    "filepath": "case.cs",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 3,
+        "column": 8
+      },
+      "end": {
+        "row": 3,
+        "column": 40
+      }
+    },
+    "block": "entity",
+    "title": "Send a frame",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "public void Send(Frame frame)",
+    "signature": "(Frame)",
+    "definition": true,
+    "linkage": null,
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "method_declaration",
+      "start": 5,
+      "end": 5,
+      "language": "csharp",
+      "entity_kind": "method",
+      "qualified_name": "CanGateway.Send",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "CanGateway"
+        },
+        {
+          "kind": "method",
+          "name": "Send"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "method_declaration"
+  },
+  {
+    "filepath": "case.cs",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 6,
+        "column": 8
+      },
+      "end": {
+        "row": 6,
+        "column": 53
+      }
+    },
+    "block": "entity",
+    "title": "Send a frame, or time out",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "public void Send(ref Frame frame, int timeoutMs = 10)",
+    "signature": "(ref Frame, int)",
+    "definition": true,
+    "linkage": null,
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "method_declaration",
+      "start": 8,
+      "end": 8,
+      "language": "csharp",
+      "entity_kind": "method",
+      "qualified_name": "CanGateway.Send",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "CanGateway"
+        },
+        {
+          "kind": "method",
+          "name": "Send"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "method_declaration"
+  },
+  {
+    "filepath": "case.cs",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 9,
+        "column": 8
+      },
+      "end": {
+        "row": 9,
+        "column": 40
+      }
+    },
+    "block": "entity",
+    "title": "Send several",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "public void SendAll(params Frame[] frames, [NotNull] Dictionary<string, int> tags)",
+    "signature": "(params Frame[], Dictionary<string, int>)",
+    "definition": true,
+    "linkage": null,
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "method_declaration",
+      "start": 11,
+      "end": 11,
+      "language": "csharp",
+      "entity_kind": "method",
+      "qualified_name": "CanGateway.SendAll",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "CanGateway"
+        },
+        {
+          "kind": "method",
+          "name": "SendAll"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "method_declaration"
+  },
+  {
+    "filepath": "case.cs",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 12,
+        "column": 8
+      },
+      "end": {
+        "row": 12,
+        "column": 36
+      }
+    },
+    "block": "entity",
+    "title": "Make one",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "public CanGateway()",
+    "signature": "()",
+    "definition": true,
+    "linkage": null,
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "constructor_declaration",
+      "start": 14,
+      "end": 14,
+      "language": "csharp",
+      "entity_kind": "constructor",
+      "qualified_name": "CanGateway.CanGateway",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "CanGateway"
+        },
+        {
+          "kind": "constructor",
+          "name": "CanGateway"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "constructor_declaration"
+  },
+  {
+    "filepath": "case.cs",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 15,
+        "column": 8
+      },
+      "end": {
+        "row": 15,
+        "column": 40
+      }
+    },
+    "block": "entity",
+    "title": "The bus name",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "public string Name { get; set; }",
+    "signature": null,
+    "definition": false,
+    "linkage": null,
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "property_declaration",
+      "start": 17,
+      "end": 17,
+      "language": "csharp",
+      "entity_kind": "property",
+      "qualified_name": "CanGateway.Name",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "CanGateway"
+        },
+        {
+          "kind": "property",
+          "name": "Name"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "property_declaration"
+  }
+]

@@ -1,0 +1,106 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 3
+      },
+      "end": {
+        "row": 3,
+        "column": 24
+      }
+    },
+    "block": "entity",
+    "title": "Opens the contactor",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void contactor_open(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": "DD_OPEN",
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "SWREQ_OPEN"
+        ],
+        "row": 3
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 6,
+      "end": 6,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "contactor_open",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "contactor_open"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 9,
+        "column": 3
+      },
+      "end": {
+        "row": 11,
+        "column": 27
+      }
+    },
+    "block": "entity",
+    "title": "Closes the contactor on variant A",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void contactor_close_a(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": "DD_CLOSE_A",
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "SWREQ_CLOSE_A"
+        ],
+        "row": 11
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 14,
+      "end": 14,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "contactor_close_a",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "contactor_close_a"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

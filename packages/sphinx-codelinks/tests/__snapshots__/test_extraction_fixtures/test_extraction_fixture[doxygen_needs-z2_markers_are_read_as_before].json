@@ -1,0 +1,116 @@
+[
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 3
+      },
+      "end": {
+        "row": 1,
+        "column": 28
+      }
+    },
+    "block": "entity",
+    "title": "Close the socket",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void sock_close(struct sock *s)",
+    "signature": "(sock*)",
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "function_definition",
+      "start": 3,
+      "end": 13,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "sock_close",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "sock_close"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 4,
+        "column": 6
+      },
+      "end": {
+        "row": 4,
+        "column": 45
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "Close it",
+      "id": "IMPL_CLOSE",
+      "type": "impl",
+      "links": [
+        "REQ_CLOSE"
+      ]
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 14,
+        "column": 3
+      },
+      "end": {
+        "row": 14,
+        "column": 32
+      }
+    },
+    "block": "entity",
+    "title": "Shut the socket down",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void sock_shutdown(struct sock *s)",
+    "signature": "(sock*)",
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "function_definition",
+      "start": 16,
+      "end": 25,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "sock_shutdown",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "sock_shutdown"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "function_definition"
+  }
+]

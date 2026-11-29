@@ -1,0 +1,98 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 3
+      },
+      "end": {
+        "row": 0,
+        "column": 29
+      }
+    },
+    "block": "entity",
+    "title": "The IPSR register",
+    "title_from": "brief",
+    "body": ".. rubric:: Members\n\n- ``b.ISR``: bit: 0..\n\n  8  Exception number\n\n- ``b._reserved0``: bit: 9..31 Reserved\n- ``struct { ... } b``: Structure used for bit access\n- ``uint32_t w``: Type used for word access",
+    "declaration": "typedef union { ... } IPSR_Type;",
+    "signature": null,
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_ISR"
+        ],
+        "row": 5
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "type_definition",
+      "start": 2,
+      "end": 10,
+      "language": "cpp",
+      "entity_kind": "union",
+      "qualified_name": "IPSR_Type",
+      "semantic": [
+        {
+          "kind": "union",
+          "name": "IPSR_Type"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "type_definition"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 10,
+        "column": 3
+      },
+      "end": {
+        "row": 10,
+        "column": 19
+      }
+    },
+    "block": "entity",
+    "title": "A value",
+    "title_from": "brief",
+    "body": ".. rubric:: Members\n\n- ``int kind``: The kind\n- ``int i``: As an integer\n- ``float f``: As a float",
+    "declaration": "struct value",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 12,
+      "end": 18,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "value",
+      "semantic": [
+        {
+          "kind": "struct",
+          "name": "value"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "struct_specifier"
+  }
+]

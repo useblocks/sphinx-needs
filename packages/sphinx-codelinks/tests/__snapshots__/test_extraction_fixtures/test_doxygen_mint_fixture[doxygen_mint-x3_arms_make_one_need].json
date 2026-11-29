@@ -1,0 +1,87 @@
+{
+  "needs": [
+    {
+      "id": "DD_MEM_MALLOC",
+      "type": "dd",
+      "title": "Allocate from the pools",
+      "content": ".. code-block:: cpp\n\n   void *mem_malloc(unsigned size);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "include/mem.h",
+        "row": 1,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 3,
+        "end": 3,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "mem_malloc",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "mem_malloc"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "UNIT_MEM_MALLOC",
+      "type": "unit",
+      "title": "mem_malloc",
+      "content": ".. code-block:: c\n\n   void *mem_malloc(unsigned size)",
+      "links": {
+        "implements": [
+          "DD_MEM_MALLOC"
+        ]
+      },
+      "tags": [
+        "function",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "src/mem.c",
+        "row": 1,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 2,
+        "end": 5,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "mem_malloc",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "mem_malloc"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "code": "doxygen_duplicate_id",
+      "path": "include/mem.h",
+      "row": 7,
+      "msg": "Doxygen need ID 'DD_MEM_FREE' is derived for 2 entities (include/mem.h:8, include/mem.h:10); this one is not created, and the implementation and membership links to it are dropped; give each one '@need_id'"
+    },
+    {
+      "code": "doxygen_duplicate_id",
+      "path": "include/mem.h",
+      "row": 9,
+      "msg": "Doxygen need ID 'DD_MEM_FREE' is derived for 2 entities (include/mem.h:8, include/mem.h:10); this one is not created, and the implementation and membership links to it are dropped; give each one '@need_id'"
+    }
+  ]
+}

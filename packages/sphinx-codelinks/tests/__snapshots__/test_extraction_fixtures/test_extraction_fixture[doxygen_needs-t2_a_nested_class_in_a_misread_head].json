@@ -1,0 +1,166 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 3
+      },
+      "end": {
+        "row": 1,
+        "column": 20
+      }
+    },
+    "block": "entity",
+    "title": "The outer class",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "class Outer",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "class_specifier",
+      "start": 3,
+      "end": 11,
+      "language": "cpp",
+      "entity_kind": "class",
+      "qualified_name": "lib::Outer",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "lib"
+        },
+        {
+          "kind": "class",
+          "name": "Outer"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "class_specifier"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 4,
+        "column": 7
+      },
+      "end": {
+        "row": 4,
+        "column": 24
+      }
+    },
+    "block": "entity",
+    "title": "The inner class",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "class Inner",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "class_specifier",
+      "start": 6,
+      "end": 10,
+      "language": "cpp",
+      "entity_kind": "class",
+      "qualified_name": "lib::Outer::Inner",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "lib"
+        },
+        {
+          "kind": "class",
+          "name": "Outer"
+        },
+        {
+          "kind": "class",
+          "name": "Inner"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "class_specifier"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 7,
+        "column": 11
+      },
+      "end": {
+        "row": 7,
+        "column": 38
+      }
+    },
+    "block": "entity",
+    "title": "Run it",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "void run();",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_RUN"
+        ],
+        "row": 7
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "field_declaration",
+      "start": 9,
+      "end": 9,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "lib::Outer::Inner::run",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "lib"
+        },
+        {
+          "kind": "class",
+          "name": "Outer"
+        },
+        {
+          "kind": "class",
+          "name": "Inner"
+        },
+        {
+          "kind": "method",
+          "name": "run"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "field_declaration"
+  }
+]

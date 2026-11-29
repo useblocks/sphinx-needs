@@ -1,4 +1,5 @@
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from sphinx_codelinks.analyse.models import WarningSubTypeEnum
@@ -20,6 +21,68 @@ def _is_alphanumeric(char: str) -> bool:
     character newer than the older of two tables can be classed differently.
     """
     return char.isalnum()
+
+
+def _is_word_char(char: str) -> bool:
+    """A word character, for a reference marker's boundary: alphanumeric (see
+    :func:`_is_alphanumeric`) or ``_``."""
+    return _is_alphanumeric(char) or char == "_"
+
+
+def _find_marker(line: str, marker: str, start: int) -> int:
+    """The index of the first match of ``marker`` in ``line`` at or after ``start``.
+
+    A marker whose last character is a word character matches only where the
+    character after it is not one (or the line ends): ``\\verifies`` does not match
+    ``\\verifiesall``. No condition applies before the match. ``-1`` when none.
+    """
+    word_final = _is_word_char(marker[-1])
+    idx = line.find(marker, start)
+    while idx != -1:
+        after = idx + len(marker)
+        if not (word_final and after < len(line) and _is_word_char(line[after])):
+            return idx
+        idx = line.find(marker, idx + 1)
+    return -1
+
+
+def find_marker_matches(
+    line: str, markers: Iterable[str], *, first_only: bool = False
+) -> list[tuple[str, int, int]]:
+    """The reference-marker matches of one line, left to right: ``(marker, start, end)``.
+
+    The line is scanned from left to right. At each index, among the markers that
+    match there (see :func:`_find_marker`), the LONGEST wins, and the scan resumes at
+    the end of that match, so matches never overlap. The same marker can match more
+    than once. An empty marker never matches.
+
+    :param line: One line of a comment.
+    :param markers: The configured reference markers.
+    :param first_only: Stop after the first match.
+    """
+    candidates = [marker for marker in markers if marker]
+    matches: list[tuple[str, int, int]] = []
+    pos = 0
+    while candidates:
+        best: tuple[int, str] | None = None
+        for marker in candidates:
+            idx = _find_marker(line, marker, pos)
+            if idx == -1:
+                continue
+            if (
+                best is None
+                or idx < best[0]
+                or (idx == best[0] and len(marker) > len(best[1]))
+            ):
+                best = (idx, marker)
+        if best is None:
+            break
+        idx, marker = best
+        matches.append((marker, idx, idx + len(marker)))
+        if first_only:
+            break
+        pos = idx + len(marker)
+    return matches
 
 
 # Tags of Python docstring conventions (Epydoc, Doxygen, Sphinx field names)

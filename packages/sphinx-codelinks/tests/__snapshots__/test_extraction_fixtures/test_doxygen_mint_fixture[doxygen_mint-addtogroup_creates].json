@@ -1,0 +1,94 @@
+{
+  "needs": [
+    {
+      "id": "GRP_IO",
+      "type": "swgroup",
+      "title": "Input and output",
+      "content": "The reading half.\n\nThe writing half.",
+      "links": {},
+      "tags": [
+        "group"
+      ],
+      "origin": "group",
+      "site": {
+        "path": "a.h",
+        "row": 1,
+        "column": 3
+      },
+      "entity": null
+    },
+    {
+      "id": "DD_IO_READ",
+      "type": "dd",
+      "title": "Reads",
+      "content": ".. code-block:: cpp\n\n   void io_read(void);",
+      "links": {
+        "member_of": [
+          "GRP_IO"
+        ]
+      },
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "a.h",
+        "row": 5,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 7,
+        "end": 7,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "io_read",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "io_read"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_IO_WRITE",
+      "type": "dd",
+      "title": "Writes",
+      "content": ".. code-block:: cpp\n\n   void io_write(void);",
+      "links": {
+        "member_of": [
+          "GRP_IO"
+        ]
+      },
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "b.h",
+        "row": 5,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 7,
+        "end": 7,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "io_write",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "io_write"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

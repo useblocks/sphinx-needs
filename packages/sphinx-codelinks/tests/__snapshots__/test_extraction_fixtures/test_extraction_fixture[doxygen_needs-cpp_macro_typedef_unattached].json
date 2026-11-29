@@ -1,0 +1,144 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 4
+      },
+      "end": {
+        "row": 0,
+        "column": 35
+      }
+    },
+    "block": "entity",
+    "title": "The limit",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "#define LIMIT 10",
+    "signature": null,
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_LIMIT"
+        ],
+        "row": 0
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "preproc_def",
+      "start": 2,
+      "end": 2,
+      "language": "cpp",
+      "entity_kind": "macro",
+      "qualified_name": "LIMIT",
+      "semantic": [
+        {
+          "kind": "macro",
+          "name": "LIMIT"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "preproc_def"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 2,
+        "column": 4
+      },
+      "end": {
+        "row": 2,
+        "column": 30
+      }
+    },
+    "block": "entity",
+    "title": "A handle",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "typedef int handle_t;",
+    "signature": null,
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [
+      "handles"
+    ],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "type_definition",
+      "start": 4,
+      "end": 4,
+      "language": "cpp",
+      "entity_kind": "typedef",
+      "qualified_name": "handle_t",
+      "semantic": [
+        {
+          "kind": "typedef",
+          "name": "handle_t"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "type_definition"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 4,
+        "column": 4
+      },
+      "end": {
+        "row": 4,
+        "column": 32
+      }
+    },
+    "block": "entity",
+    "title": "The state",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "static int state;",
+    "signature": null,
+    "definition": false,
+    "linkage": "internal",
+    "need_id": "DD_STATE",
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 6,
+      "end": 6,
+      "language": "cpp",
+      "entity_kind": "variable",
+      "qualified_name": "state",
+      "semantic": [
+        {
+          "kind": "variable",
+          "name": "state"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

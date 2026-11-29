@@ -1,0 +1,9 @@
+[
+  {
+    "file_path": "case.h",
+    "lineno": 10,
+    "msg": "the code after this comment could not be parsed, so the comment makes no need",
+    "type": "doxygen-block",
+    "sub_type": "doxygen_unparsed"
+  }
+]
