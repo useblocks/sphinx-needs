@@ -169,23 +169,27 @@ Bug fixes
   specification, regions no grid can draw), the name is reported as a warning of a new type, ``needs.layout_unknown``,
   naming the need, the layout and the layout used instead: :ref:`needs_default_layout`, or ``clean`` when that one is
   not defined either. The name a need carries is checked on the need, as a dead link is, and on the same builds (every
-  build that reads a document, and from Sphinx 8 one that reads nothing too): every need of the project that is not
+  build that reads or writes a page, and from Sphinx 8 one that does neither too): every need of the project that is not
   hidden and not external, once, at the need where it has a location, however often it is drawn, also one no builder
   writes (none under ``needs_include_needs = False``). A hidden or an external need is reported only if a view draws
   it, while that page is written; a needextract's ``:layout:`` is reported while its page is written, at the need it
-  draws. A report made while a page is written is not repeated by a rebuild that writes nothing. Where the need was
+  draws. A report made while a page is written is made again only by a build that writes that page. Where the need was
   drawn, the name ended the build with ``SphinxNeedLayoutException``: such a project did not build before, and a
   ``-W`` build of it now fails on the warning, as on any other. Newly warned is a project in which such a need was
-  never drawn -- a layout defined in :file:`conf.py` only under a tag, say, and used by needs under ``.. only::`` of
-  that tag: it built without a word, and now gets one warning per such need, which fails a ``-W`` build. Define the
-  layout whatever the tag, or add ``"needs.layout_unknown"`` to ``suppress_warnings``. An error inside a layout's own
-  lines (an unknown layout function or grid, an argument a function refuses) still ends the build. (:pr:`0000`)
+  never drawn: one built only with the ``needs`` builder, which draws no need, or one that defines a layout in
+  :file:`conf.py` only under a tag and uses it in needs under ``.. only::`` of that tag. It built without a word, and
+  now gets one warning per such need, which fails a ``-W`` build. Define the layout, or add
+  ``"needs.layout_unknown"`` to ``suppress_warnings``, which silences every such name, also of a need that is drawn.
+  An error inside a layout's own lines (an unknown layout function or grid, an argument a function refuses) still ends
+  the build. (:pr:`0000`)
 
 - 🐛 **An unresolvable** :ref:`needs_default_layout` -- empty, or naming no layout (a skipped card of
   :ref:`needs_card_layouts` among them) -- is one ``needs.config`` warning, on the builds that check the needs' layout
-  names, and ``clean`` is used in its place; it ended the build at the first need drawn with it. It is checked once
-  every layout is known, so a layout an extension adds before the documents are read resolves. A project whose every
-  need names a layout of its own built with such a value without a word, and now gets the warning. (:pr:`0000`)
+  names, and ``clean`` is used in its place; it ended the build at the first need drawn with it. It is checked with
+  those names, when the needs are post-processed, so a layout an extension adds before the documents are read
+  resolves; one that ``add_need_layout`` adds after that step (from a ``doctree-resolved`` handler, say) is drawn, but
+  reported as not defined. A project whose every need names a layout of its own built with such a value without a
+  word, and now gets the warning. (:pr:`0000`)
 
 - 🐛 A card of :ref:`needs_card_layouts` with ``collapse = "open"`` draws the meta region's toggle, starting
   open whatever the need's ``:collapse:`` says, as ``"closed"`` draws it starting closed; it drew no toggle, so a

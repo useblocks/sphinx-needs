@@ -117,11 +117,13 @@ def check_layout_names(app: Sphinx, needs: Mapping[str, NeedItem]) -> None:
     place), once each; no need's under ``needs_include_needs = False``, which draws
     none.
 
-    Called by the post-processing, once every value is resolved and every layout is
-    known: those an extension adds before the documents are read as much as those of
-    the configuration. That step runs on every build that reads a document, and from
-    Sphinx 8 on one that reads nothing too; on Sphinx 7 such a build runs no
-    post-processing, and reports neither these names nor a dead link. The name is
+    Called by the post-processing, once every value is resolved, with the layouts
+    known by then: those of the configuration and those an extension added before
+    (one added after it, from a ``doctree-resolved`` handler, say, is drawn and
+    reported as not defined). That step runs on every build that reads or writes a
+    page, and from Sphinx 8 on one that does neither too; on Sphinx 7 a build with no
+    target out of date runs no post-processing, and reports neither these names nor a
+    dead link. The name is
     checked on the need, as a dead link is, whether or not a builder writes the need;
     a need drawn more than once is reported once, and the drawing falls back silently
     for it. A hidden or an external need is reported by the drawing instead, where a

@@ -269,8 +269,10 @@ def test_an_error_inside_a_layout_still_ends_the_build(
 def test_an_unresolvable_default_layout_is_one_configuration_warning(
     make_app: Any, sphinx_test_tempdir: Path, conf: str, warning: str
 ) -> None:
-    """One warning for the project, none per need, and every need is drawn ``clean``."""
-    # two needs naming no layout: a warning per need would be two
+    """One warning for the project, none per need, and a need naming no layout is
+    drawn ``clean``."""
+    # REQ_02 and REQ_03 name no layout: a warning per need would be two; REQ_01
+    # names ``complete`` and keeps it
     index = INDEX.format(layout="complete") + (
         "\n.. req:: Asks for nothing either\n   :id: REQ_03\n"
     )
@@ -694,7 +696,7 @@ def setup(app):
 def test_the_builtin_clean_is_named_as_such_when_no_layout_clean_is_left(
     make_app: Any, sphinx_test_tempdir: Path
 ) -> None:
-    """Without a layout ``clean``, the warnings say sphinx-needs' own is drawn."""
+    """Without a layout ``clean``, the warnings say sphinx-needs' own is used."""
     app, warnings = _build(
         make_app,
         sphinx_test_tempdir,
@@ -728,3 +730,78 @@ def test_an_external_need_naming_an_unknown_layout_is_not_reported(
         },
     )
     assert warnings == []
+
+
+#: an extension adds an external need through the API, with a layout the record of a
+#: ``needs_external_needs`` source would not keep
+EXTERNAL_BY_API = """
+from sphinx_needs.api import add_external_need
+
+def _add(app, needs):
+    {before}add_external_need(
+        app, 'req', 'X', id='{need_id}', external_url='http://example.org',
+        layout='nosuch',
+    )
+
+def setup(app):
+    app.connect('needs-before-post-processing', _add)
+"""
+
+#: a visible need REQ_1 of a known layout, below the toctree of ``TOC``
+VISIBLE_NEED = ".. req:: A\n   :id: REQ_1\n   :layout: clean\n\n   Body A.\n"
+
+
+def test_an_external_need_an_extension_adds_is_not_checked(
+    make_app: Any, sphinx_test_tempdir: Path
+) -> None:
+    """The check leaves an external need alone, whatever layout it carries: its own
+    project draws it, and no view here can (a needextract refuses it)."""
+    _, warnings = _build(
+        make_app,
+        sphinx_test_tempdir,
+        EXTERNAL_BY_API.format(before="", need_id="REQ_X"),
+        {
+            "index.rst": TOC + VISIBLE_NEED,
+            "b.rst": "Page b\n======\n\n.. needextract:: REQ_X\n",
+        },
+    )
+    assert _layout_warnings(warnings) == []
+    assert any(w.endswith("[needs.needextract]") for w in warnings), warnings
+
+
+def test_an_external_need_a_view_draws_is_reported_by_the_drawing(
+    make_app: Any, sphinx_test_tempdir: Path
+) -> None:
+    """The one predicate, from its external side: where an extension puts an external
+    need in a drawn need's place, the view that draws it with the fallback layout
+    reports it, as the check does not."""
+    app, warnings = _build(
+        make_app,
+        sphinx_test_tempdir,
+        EXTERNAL_BY_API.format(before="del needs['REQ_1']\n    ", need_id="REQ_1"),
+        {"index.rst": TOC + VISIBLE_NEED, "b.rst": EXTRACT_PAGE},
+    )
+    assert _layout_warnings(warnings) == [_need_unknown(location="<srcdir>/b.rst:4: ")]
+    assert "needs_layout_clean " in _table_classes(app, "REQ_1", "b.html")
+
+
+def test_a_needextract_naming_a_skipped_card_says_why(
+    make_app: Any, sphinx_test_tempdir: Path
+) -> None:
+    """A view's ``:layout:`` naming a card that was skipped when it was compiled: the
+    warning carries the reason, as the need's own does."""
+    app, warnings = _build(
+        make_app,
+        sphinx_test_tempdir,
+        "needs_card_layouts = {'skipcard': {'extends': 'nosuch_base'}}\n",
+        {
+            "index.rst": TOC + ".. req:: A\n   :id: REQ_1\n\n   Body.\n",
+            "b.rst": EXTRACT_PAGE + "   :layout: skipcard\n",
+        },
+    )
+    assert _layout_warnings(warnings) == [
+        "<srcdir>/index.rst:8: WARNING: The layout 'skipcard' asked for need 'REQ_1' "
+        "is not defined (its needs_card_layouts specification was skipped); the "
+        "layout 'clean' is used instead. [needs.layout_unknown]"
+    ]
+    assert "needs_layout_clean " in _table_classes(app, "REQ_1", "b.html")
