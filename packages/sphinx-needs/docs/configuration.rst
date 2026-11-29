@@ -2127,6 +2127,132 @@ For example ``my_config1,my_config2`` would be the same as ``my_config3``:
        }
    }
 
+.. _`needs_styles`:
+
+needs_styles
+~~~~~~~~~~~~
+
+.. versionadded:: 9.4.0
+
+What a style class means in a diagram.
+A need's :ref:`style <need_style>` names classes, separated by commas;
+an entry of ``needs_styles`` gives a class a ``node`` look,
+which :ref:`needflow` draws on both engines,
+and ``flow()`` draws in :ref:`needuml` and :ref:`needarch` (:ref:`needuml_jinja_flow`).
+
+.. code-block:: toml
+
+   # ubproject.toml
+   [needs.styles.database]
+   node = { shape = "cylinder" }
+
+   [needs.styles.open_req]
+   node = { fill = "#ffdddd", border = "#cc0000", text = "#660000" }
+
+.. code-block:: python
+
+   # conf.py
+   needs_styles = {
+       "database": {"node": {"shape": "cylinder"}},
+       "open_req": {"node": {"fill": "#ffdddd", "border": "#cc0000", "text": "#660000"}},
+   }
+
+Default value: ``{}``.
+
+A need with ``:style: database`` is then drawn as a cylinder, and one with ``:style: open_req, database`` as a
+cylinder filled light red, outlined and lettered dark red.
+The need's ``style`` counts wherever it came from: the option, a field default or a need type's default, a
+predicate, a :ref:`needextend`, a variant, or the ``:style:`` of a :ref:`needimport`.
+The classes of a ``style`` are its comma-separated names, each trimmed; a name written twice counts where it first
+stands, and a token that is no class name (``a b``, ``9x``) is ignored.
+Property by property, the **last** class of the list that sets a property wins: ``:style: a, b`` takes ``b``'s fill
+where both set one, and ``a``'s text where only ``a`` sets it.
+A class with no entry gives nothing, so a class used only by your CSS changes no diagram.
+The :ref:`built-in styles <styles>` (``red``, ``green_bar``, ...) carry no node look:
+a need with ``:style: red`` is drawn as it was, unless ``needs_styles`` has an entry ``red``,
+which then applies as any other.
+How each property is weighed against the need type's ``color`` and ``style`` and against a needflow's
+``:border_color:`` and ``:highlight:`` is in :ref:`needflow_styles`.
+
+The ``node`` look takes four properties, each optional:
+
+``fill``, ``text``, ``border``
+   The fill, the text colour and the border colour, each a **colour**: ``#`` and three or six hex digits, in either
+   case (``#f00``, ``#FF0000``), blanks around it trimmed.
+   Nothing else is a colour here: not a hex without its ``#``, which Graphviz draws black;
+   not four or eight digits (an alpha), and on four PlantUML draws no diagram at all;
+   not a colour name, and not a colour function.
+``shape``
+   One of ten names, matched ignoring case:
+
+   .. list-table::
+      :header-rows: 1
+
+      - * shape
+        * PlantUML
+        * Graphviz
+        * PlantUML, a need drawn with its parts or child needs inside it
+      - * ``rectangle``
+        * ``rectangle``
+        * ``rectangle``
+        * ``rectangle``
+      - * ``rounded``
+        * ``card``
+        * ``box``, rounded
+        * ``card``
+      - * ``circle``
+        * ``usecase`` (an ellipse)
+        * ``circle``
+        * ``rectangle``
+      - * ``ellipse``
+        * ``usecase``
+        * ``ellipse``
+        * ``rectangle``
+      - * ``diamond``
+        * ``rectangle``, with one ``needs.needflow`` warning for the project
+        * ``diamond``
+        * ``rectangle``
+      - * ``hexagon``
+        * ``hexagon``
+        * ``hexagon``
+        * ``hexagon``
+      - * ``cylinder``
+        * ``database``
+        * ``cylinder``
+        * ``database``
+      - * ``document``
+        * ``artifact`` (a folded corner)
+        * ``note`` (a folded corner)
+        * ``artifact``
+      - * ``folder``
+        * ``folder``
+        * ``folder``
+        * ``folder``
+      - * ``box3d``
+        * ``node``
+        * ``box3d``
+        * ``node``
+
+   PlantUML has no diamond, and draws no diagram at all when a ``usecase`` holds a block, so such a need is drawn
+   as a rectangle there. Graphviz draws a need holding others as a cluster, a rectangle, with its fill, text and
+   border but not its shape. A :ref:`need part <need_part>` drawn inside its need takes the need's fill, text and
+   border, and is a rectangle on both engines.
+   The keywords of a need type's ``style`` (``database``, ``node``, ...) are not shape names.
+
+The entries are read once, as the configuration is: each problem is a ``needs.config`` warning naming the class,
+the target, the property and the value, and saying what is accepted.
+A property whose value cannot be used is unset, and the entry's other properties are kept;
+so is an unknown property (``border_width``).
+A target other than ``node`` (``card``, ``row``, ``edge``) is reported and ignored: this version draws node
+looks alone.
+An entry whose name is no class name (a letter or ``_``, then letters, digits, ``_`` or ``-``), or that is no
+mapping, is reported and ignored, and a ``needs_styles`` that is no mapping is reported and read as empty.
+A project that writes no entry is told nothing and draws what it drew.
+
+Not drawn by this version: the look of a need on its page, of a :ref:`needtable` row, of an edge;
+a class in a legend; :ref:`needsequence` participants and :ref:`needgantt` bars; the colour of a needflow's
+:ref:`needflow_highlight`, which stays red; and a border's width or line style.
+
 .. _`needs_report_template`:
 
 needs_report_template

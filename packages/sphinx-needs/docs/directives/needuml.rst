@@ -190,6 +190,24 @@ A need part's address (``ID.part``) as ``id`` reads as the part's need.
 
 This functions represents each Need the same way.
 
+.. versionchanged:: 9.4.0
+   ``flow()`` draws the node look of the need's :ref:`style classes <needs_styles>`:
+   their ``fill`` above the need type's ``color``, their ``text`` and ``border``, and their ``shape`` above the
+   need type's ``style``, the last class of the need's list winning each property.
+   With no view around it, no ``:border_color:`` or ``:highlight:`` applies.
+   So one need type can draw a database as a cylinder and a service as a box:
+
+   .. syntax-example::
+
+      .. needuml::
+
+         {{flow("STYLE_EX_STORE")}}
+         {{flow("STYLE_EX_SERVICE")}}
+         STYLE_EX_SERVICE --> STYLE_EX_STORE
+
+   ``STYLE_EX_STORE`` (``:style: datastore``) and ``STYLE_EX_SERVICE`` are the two needs of the example in
+   :ref:`needflow_styles`.
+
 .. versionchanged:: 1.0.3
    In the past the returned plantuml representation string ends with a
    newline. Now it is up to the author of the Jinja template to write

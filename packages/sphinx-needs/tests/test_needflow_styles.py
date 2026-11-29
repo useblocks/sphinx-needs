@@ -70,6 +70,7 @@ needs_types = [
 needs_diagram_template = "{{{{id}}}}"
 needs_views_include_parts = True
 needs_styles = {STYLES!r}
+needs_graphviz_styles = {{"dashed": {{"node": {{"style": "dashed"}}}}}}
 """
 
 
@@ -103,6 +104,12 @@ CELL_NEEDS = (
     )
     + _need("bb", "NOBLOCK", "sh_circle", "It has :np:`(a) one part`.")
     + _need("bb", "DIABLOCK", "sh_diamond", "It has :np:`(a) one part`.")
+    + _need(
+        "bb",
+        "CHILDBLOCK",
+        "sh_circle",
+        ".. nc:: CHILDBLOCK_KID\n      :id: CHILDBLOCK_KID",
+    )
 )
 
 
@@ -140,12 +147,14 @@ UML = (
 CELLS = {
     "conf.py": CONF,
     "index.rst": "Index\n=====\n\n.. toctree::\n\n   cells\n   bordered\n"
-    "   highlighted\n   twice\n   uml\n",
+    "   highlighted\n   twice\n   dashed\n   uml\n",
     "cells.rst": "Cells\n=====\n\n" + CELL_NEEDS + _flows(),
     "bordered.rst": "Bordered\n========\n\n" + _flows(":border_color: 00FF00"),
     "highlighted.rst": "Highlighted\n===========\n\n"
     + _flows(':border_color: 00FF00\n:highlight: id == "FTB"'),
     "twice.rst": "Twice\n=====\n\n" + _flows(),
+    "dashed.rst": "Dashed\n======\n\n.. container:: graphviz\n\n   .. needflow::\n"
+    '      :engine: graphviz\n      :config: dashed\n      :filter: docname == "cells"\n',
     "uml.rst": UML,
 }
 
@@ -365,6 +374,15 @@ def test_plantuml_container_whose_shape_cannot_hold_a_block_is_a_rectangle(
     assert drawn["S_CIRCLE"].keyword == "usecase"
 
 
+def test_plantuml_container_of_child_needs_whose_shape_cannot_hold_a_block(
+    cells: Build,
+) -> None:
+    """A need holding a child need, and no part, opens a block too."""
+    drawn = puml(cells, "cells/plantuml")
+    assert drawn["CHILDBLOCK"] == PumlNode("rectangle", "#BFD8D2", True)
+    assert drawn["CHILDBLOCK_KID"] == PumlNode("rectangle", "", False)
+
+
 # --- Graphviz needflow ---------------------------------------------------------------
 
 
@@ -442,6 +460,18 @@ def test_graphviz_part_takes_its_needs_fill_text_and_border_not_its_shape(
             "fontcolor": "#0000AA",
             "color": "#CC0000",
         }, part
+
+
+def test_graphviz_a_configured_node_style_is_kept_beside_the_shapes_and_the_fill(
+    cells: Build,
+) -> None:
+    """A style on a node replaces the configured one, so it is merged with it."""
+    drawn = dot(cells, "dashed/graphviz")
+    assert drawn["S_ROUNDED"]["style"] == "dashed,rounded,filled"
+    assert drawn["F"]["style"] == "dashed,filled"
+    # no fill and no rounded shape: no style on the node, the configured one applies
+    assert "style" not in drawn["T"]
+    assert "style" not in drawn["B"]
 
 
 # --- the order -----------------------------------------------------------------------
