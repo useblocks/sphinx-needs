@@ -160,6 +160,12 @@ Improvements
   ``needimport`` read a "2a1" file reads it again: the first build after upgrading reads every document again.
   See :ref:`needs_builder_format_draft`. (:pr:`2594`)
 
+- ⬆️ ``jsonschema-rs`` is allowed up to 0.63 (``>=0.37.1,<0.64``; it was capped below 0.59) **(changed output)**
+
+  A link schema's ``minContains`` or ``maxContains`` violation now says how many links matched: where it said
+  ``None of ["SPEC_1"] are valid under the given schema``, which was untrue whenever some links matched, it says
+  ``["SPEC_1"] has less than 2 items valid under the given schema`` (or ``has more than 1 item``).
+
 Bug fixes
 .........
 
