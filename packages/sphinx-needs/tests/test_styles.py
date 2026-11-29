@@ -65,8 +65,21 @@ def test_a_style_that_is_no_string_has_no_classes() -> None:
 #: feed, vertical tab.
 BLANKS = (" ", "\t", "\n", "\r", "\f", "\v")
 
-#: Characters that are no blank here, though Python's ``str.strip`` trims each.
-NOT_BLANKS = ("\u00a0", "\x1c", "\x1d", "\x1e", "\x1f", "\x85", "\u2003", "\u3000")
+#: Characters that are no blank here: eight that Python's ``str.strip`` trims, and two
+#: it does not (a byte-order mark, a zero-width space), so that no other trimming
+#: routine passes either.
+NOT_BLANKS = (
+    "\u00a0",
+    "\x1c",
+    "\x1d",
+    "\x1e",
+    "\x1f",
+    "\x85",
+    "\u2003",
+    "\u3000",
+    "\ufeff",
+    "\u200b",
+)
 
 
 @pytest.mark.parametrize("blank", BLANKS, ids=[f"U+{ord(c):04X}" for c in BLANKS])
@@ -486,6 +499,18 @@ def test_two_problems_of_equal_text_are_two_warnings(tmp_path: Path) -> None:
     """An entry under the number ``3`` and one under the string ``"3"`` (``conf.py``
     alone can write both) are two problems with the same text: two warnings."""
     app = _build(tmp_path, "needs_styles = {3: {}, '3': {}}\n")
+    try:
+        mine = [w for w in build_warnings(app) if w.endswith("[needs.config]")]
+        assert len(mine) == 2, mine
+        assert mine[0] == mine[1]
+    finally:
+        app.cleanup()
+
+
+def test_two_unknown_properties_of_equal_text_are_two_warnings(tmp_path: Path) -> None:
+    """The same holds for a problem of any kind: a property under the number ``1`` and
+    one under the string ``"1"`` are two unknown properties with the same text."""
+    app = _build(tmp_path, "needs_styles = {'a': {'node': {1: '#fff', '1': '#fff'}}}\n")
     try:
         mine = [w for w in build_warnings(app) if w.endswith("[needs.config]")]
         assert len(mine) == 2, mine

@@ -24,8 +24,8 @@ Improvements
   ``:border_color:`` and ``:highlight:`` (:ref:`needflow_styles`). A problem of an entry is one
   ``needs.config`` warning, the entry's usable properties kept. The built-in styles carry no node look, so a
   project that writes no entry draws what it drew. Not in this release: a class's look on a need's page, a
-  table row or an edge, in a legend, in :ref:`needsequence` or :ref:`needgantt`, and the colour of
-  ``:highlight:``. (:pr:`0000`)
+  table row or an edge, in a legend, in :ref:`needsequence` or :ref:`needgantt`, the colour of
+  ``:highlight:``, and a border's width or line style. (:pr:`0000`)
 
 - ✨ A join can link :ref:`need parts <need_part>`: :ref:`links_from_match` takes ``include_parts``, and so does a
   derived ``links`` rule with :ref:`join <needs_derive_join>`, where it was refused (``needs.derive_invalid``). With

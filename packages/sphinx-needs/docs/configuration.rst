@@ -2161,11 +2161,13 @@ Default value: ``{}``.
 
 A need with ``:style: database`` is then drawn as a cylinder, and one with ``:style: open_req, database`` as a
 cylinder filled light red, outlined and lettered dark red.
-The need's ``style`` counts wherever it came from: the option, a field default or a need type's default, a
-predicate, the ``:style:`` of a :ref:`needextend`, a variant where ``style`` is a variant option
-(:ref:`needs_variant_options`), or the ``:style:`` of a :ref:`needimport`.
+The need's ``style`` counts wherever its value came from, for example: the option, a field default or a need
+type's default, a predicate, a dynamic function, the ``:style:`` of a :ref:`needextend`, a variant where ``style``
+is a variant option (:ref:`needs_variant_options`), an imported record's own ``style`` or the ``:style:`` of the
+:ref:`needimport` that brings it in.
 A failed constraint's style is part of the need's ``style`` too (:ref:`needs_constraint_failed_options`):
-appended last, or replacing it under ``force_style``, so its class is read like any other and, appended, wins.
+appended last, or replacing it under ``force_style``, so its class is read like any other and, appended, wins
+unless the list names it earlier.
 The classes of a ``style`` are its comma-separated names, each trimmed of blanks; a name written twice counts where
 it first stands, and a token that is no class name (``a b``, ``9x``) is ignored.
 A blank is one of six characters: space, tab, line feed, carriage return, form feed, vertical tab.
@@ -2207,7 +2209,7 @@ The ``node`` look takes four properties, each optional:
       - * ``rounded``
         * ``card``: a rectangle, its corners no rounder than a ``rectangle``'s
         * ``box``, rounded
-        * ``card``: a rectangle, a rule under its label
+        * ``card``: a rectangle, a rule under its label when something is drawn inside
       - * ``circle``
         * ``usecase`` (an ellipse)
         * ``circle``
@@ -2264,8 +2266,8 @@ A project that writes no entry is told nothing and draws what it drew.
 Not drawn by this version: the look of a need on its page, of a :ref:`needtable` row, of an edge;
 a class in a legend; :ref:`needsequence` participants and :ref:`needgantt` bars; the colour of a needflow's
 :ref:`needflow_highlight`, which stays red; and a border's width or line style.
-And a :ref:`needextend`'s ``:+style:`` joins with a blank today (``before`` and ``plus`` give ``before plus``), so
-the result names no class at all, not even one the need had.
+And a :ref:`needextend`'s ``:+style:`` joins with a blank today, so the need's last class and the appended one
+merge into one token that names no class (``before`` and ``plus`` give ``before plus``).
 
 .. _`needs_report_template`:
 

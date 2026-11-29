@@ -151,6 +151,7 @@ UML_NEEDS = (
     + _need("bb", "US", "sh_cylinder")
     + _need("bb", "UTYPE", None)
     + _need("bb", "UFTB", "fill, text, border")
+    + _need("bb", "UBC", "border")
     + "".join(_need("bb", f"U_{shape.upper()}", f"sh_{shape}") for shape in SHAPES)
 )
 FLOW_IDS = (
@@ -160,6 +161,7 @@ FLOW_IDS = (
     "US",
     "UTYPE",
     "UFTB",
+    "UBC",
     *(f"U_{shape.upper()}" for shape in SHAPES),
 )
 FLOW_CALLS = "".join(f'{{{{flow("{need_id}")}}}}\n' for need_id in FLOW_IDS)
@@ -602,8 +604,18 @@ def test_a_builtin_class_without_an_entry_draws_as_before(cells: Build) -> None:
         ("UTYPE", PumlNode("agent", "#BFD8D2", False)),
         # the class fill above the type's colour, then the border, then the text
         ("UFTB", PumlNode("agent", "#FFDDDD;line:CC0000;text:0000AA", False)),
+        # a class that sets a border alone keeps the type's colour as the fill
+        ("UBC", PumlNode("agent", "#BFD8D2;line:CC0000", False)),
     ],
-    ids=["fill", "text", "border", "shape", "type", "fill-border-text-on-a-colour"],
+    ids=[
+        "fill",
+        "text",
+        "border",
+        "shape",
+        "type",
+        "fill-border-text-on-a-colour",
+        "border-on-a-colour",
+    ],
 )
 def test_flow(cells: Build, where: str, need_id: str, expected: PumlNode) -> None:
     assert puml(cells, f"uml/{where}")[need_id] == expected
