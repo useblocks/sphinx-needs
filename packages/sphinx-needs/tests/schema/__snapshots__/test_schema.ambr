@@ -3890,7 +3890,7 @@
     Field:          links
     Need path:      IMPL_1
     Schema path:    links > schema > properties > links > maxContains
-    Schema message: None of ["SPEC_1","SPEC_2"] are valid under the given schema [sn_schema_violation.link_fail]
+    Schema message: ["SPEC_1","SPEC_2"] has more than 1 item valid under the given schema [sn_schema_violation.link_fail]
   '''
 # ---
 # name: test_schemas[schema/fixtures/links-max_contains_error].1
@@ -3906,7 +3906,7 @@
             'need_path': 'IMPL_1',
             'schema_path': 'links > schema > properties > links > maxContains',
             'severity': 'violation',
-            'validation_msg': 'None of ["SPEC_1","SPEC_2"] are valid under the given schema',
+            'validation_msg': '["SPEC_1","SPEC_2"] has more than 1 item valid under the given schema',
           }),
           'log_lvl': 'error',
           'subtype': 'link_fail',
@@ -3998,7 +3998,7 @@
     Field:          links
     Need path:      SPEC_1
     Schema path:    links > schema > properties > links > minContains
-    Schema message: None of [] are valid under the given schema [sn_schema_violation.link_fail]
+    Schema message: [] has less than 1 item valid under the given schema [sn_schema_violation.link_fail]
   '''
 # ---
 # name: test_schemas[schema/fixtures/links-min_contains].1
@@ -4014,7 +4014,7 @@
             'need_path': 'SPEC_1',
             'schema_path': 'links > schema > properties > links > minContains',
             'severity': 'violation',
-            'validation_msg': 'None of [] are valid under the given schema',
+            'validation_msg': '[] has less than 1 item valid under the given schema',
           }),
           'log_lvl': 'error',
           'subtype': 'link_fail',
@@ -4031,13 +4031,13 @@
     Field:          links
     Need path:      SPEC_1
     Schema path:    links > schema > properties > links > minContains
-    Schema message: None of [] are valid under the given schema [sn_schema_violation.link_fail]
+    Schema message: [] has less than 2 items valid under the given schema [sn_schema_violation.link_fail]
   ERROR: Need 'IMPL_1' has schema violations:
     Severity:       violation
     Field:          links
     Need path:      IMPL_1
     Schema path:    links > schema > properties > links > minContains
-    Schema message: None of ["SPEC_1"] are valid under the given schema [sn_schema_violation.link_fail]
+    Schema message: ["SPEC_1"] has less than 2 items valid under the given schema [sn_schema_violation.link_fail]
   '''
 # ---
 # name: test_schemas[schema/fixtures/links-min_contains_error].1
@@ -4053,7 +4053,7 @@
             'need_path': 'IMPL_1',
             'schema_path': 'links > schema > properties > links > minContains',
             'severity': 'violation',
-            'validation_msg': 'None of ["SPEC_1"] are valid under the given schema',
+            'validation_msg': '["SPEC_1"] has less than 2 items valid under the given schema',
           }),
           'log_lvl': 'error',
           'subtype': 'link_fail',
@@ -4069,7 +4069,7 @@
             'need_path': 'SPEC_1',
             'schema_path': 'links > schema > properties > links > minContains',
             'severity': 'violation',
-            'validation_msg': 'None of [] are valid under the given schema',
+            'validation_msg': '[] has less than 2 items valid under the given schema',
           }),
           'log_lvl': 'error',
           'subtype': 'link_fail',
