@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795951285138,
+  "lastUpdate": 1795955312913,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -32004,6 +32004,48 @@ window.BENCHMARK_DATA = {
             "value": 194.362708,
             "unit": "MB",
             "extra": "Commit: 80ca3f3f00a730e281c88350b1b83144257671f8\nBranch: master\nTime: 2026-11-29T12:19:57+01:00\nCPU: AMD EPYC 9V74 80-Core Processor"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "92376397f5c9f30c0c197fb589e282645acccdcb",
+          "message": "🐛 Card layouts: a need whose layout cannot be drawn no longer ends the build (#2598)",
+          "timestamp": "2026-11-29T13:27:11+01:00",
+          "tree_id": "8af9b751d8396376978bb05caca311b6d46c5884",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/92376397f5c9f30c0c197fb589e282645acccdcb"
+        },
+        "date": 1795955312631,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.053866343999999344,
+            "unit": "s",
+            "extra": "Commit: 92376397f5c9f30c0c197fb589e282645acccdcb\nBranch: master\nTime: 2026-11-29T13:27:11+01:00\nCPU: Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 10.434613910000024,
+            "unit": "s",
+            "extra": "Commit: 92376397f5c9f30c0c197fb589e282645acccdcb\nBranch: master\nTime: 2026-11-29T13:27:11+01:00\nCPU: Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 193.975646,
+            "unit": "MB",
+            "extra": "Commit: 92376397f5c9f30c0c197fb589e282645acccdcb\nBranch: master\nTime: 2026-11-29T13:27:11+01:00\nCPU: Intel(R) Xeon(R) 6975P-C"
           }
         ]
       }
