@@ -208,7 +208,7 @@ Bug fixes
   now gets one warning per such need, which fails a ``-W`` build. Define the layout, or add
   ``"needs.layout_unknown"`` to ``suppress_warnings``, which silences every such name, also of a need that is drawn.
   An error inside a layout's own lines (an unknown layout function or grid, an argument a function refuses) still ends
-  the build. (:pr:`0000`)
+  the build. (:pr:`2598`)
 
 - 🐛 **An unresolvable** :ref:`needs_default_layout` -- empty, or naming no layout (a skipped card of
   :ref:`needs_card_layouts` among them) -- is one ``needs.config`` warning, on the builds that check the needs' layout
@@ -216,25 +216,25 @@ Bug fixes
   those names, when the needs are post-processed, so a layout an extension adds before the documents are read
   resolves; one that ``add_need_layout`` adds after that step (from a ``doctree-resolved`` handler, say) is drawn, but
   reported as not defined. A project whose every need names a layout of its own built with such a value without a
-  word, and now gets the warning. (:pr:`0000`)
+  word, and now gets the warning. (:pr:`2598`)
 
 - 🐛 A card of :ref:`needs_card_layouts` with ``collapse = "open"`` draws the meta region's toggle, starting
   open whatever the need's ``:collapse:`` says, as ``"closed"`` draws it starting closed; it drew no toggle, so a
   reader could not close the meta region. The compiled layout says so with a new optional keyword of the
   ``collapse_button`` layout function, ``fixed=True`` (the button starts as ``initial`` says, whatever the need's
   ``:collapse:`` says), which a :ref:`needs_layouts` entry can use too. ``"honour"`` and ``"closed"`` compile and
-  draw as they did. (:pr:`0000`)
+  draw as they did. (:pr:`2598`)
 
 - 🐛 A card of :ref:`needs_card_layouts` with ``header = false`` and a meta region (and neither a footer nor a side
   region) is drawn, the meta region above the content, on a new grid, :ref:`grid_simple_headless`; it was skipped
   as not expressible, and a need naming it ended the build. With a footer or a side region it is still skipped,
-  and a need naming it is now a ``needs.layout_unknown`` warning. No other grid changes. (:pr:`0000`)
+  and a need naming it is now a ``needs.layout_unknown`` warning. No other grid changes. (:pr:`2598`)
 
 - 🐛 **Changed default**: a card of :ref:`needs_card_layouts` whose ``side`` region names no ``position`` draws it on
   the right; it drew it on the left. A project with such a card sees its side column move: write
   ``position = "left"`` to keep it where it was. A card extending one that names a position (``clean_l``, say) keeps
   that position, and the built-in layouts (``clean_l``, ``clean_r``, ``focus_l``, ``focus_r``, ...) do not move.
-  (:pr:`0000`)
+  (:pr:`2598`)
 
 - 🐛 In the places below that take a need id, a :ref:`need part <need_part>`'s address ``ID.part`` reads as its need,
   as a link to a part already did.
@@ -438,7 +438,7 @@ Documentation
   ``needs_style_blue``, and the list now shows the line a build writes, ``needs_type_<type>`` included.
   :ref:`needs_flow_link_types` and :ref:`needflow_link_types` taught the setting as choosing the link types a
   needflow draws; it changes no diagram on either engine (a needflow without ``:link_types:`` draws every link
-  type but the summary ones), and the two pages now say so. The setting is not deprecated. (:pr:`0000`)
+  type but the summary ones), and the two pages now say so. The setting is not deprecated. (:pr:`2598`)
 
 Internal changes
 ................
