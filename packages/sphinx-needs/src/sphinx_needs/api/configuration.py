@@ -241,7 +241,11 @@ def add_need_layout(app: Sphinx, name: str, layout: dict[str, Any]) -> None:
     Call it from a ``config-inited`` handler at a priority above 12, as
     :func:`add_need_type`, or later: before priority 10, the layouts and card layouts
     of a :ref:`needs_from_toml` file are not read yet, and one of their names would
-    replace the added layout without a warning.
+    replace the added layout without a warning. Call it before the needs are
+    post-processed, which happens when the writing starts, or earlier when an extension
+    asks for the needs' data (an ``env-updated`` handler is in time in a build of
+    sphinx-needs alone): :ref:`needs_default_layout` and the layout names of the needs
+    are checked then, and a layout added after it is drawn, but reported as not defined.
 
     **Usage**::
 

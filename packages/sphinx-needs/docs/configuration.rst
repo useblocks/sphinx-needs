@@ -1834,6 +1834,48 @@ dynamic function, :ref:`needextend`, :ref:`needs_warnings`, :ref:`needs_constrai
 the ``filter()`` of :ref:`needuml <needuml_jinja_filter>`, predicates and variants, which test needs alone. So the
 ``needs.json`` a build writes is the same whatever the value says. Changing it re-reads no document.
 
+.. _`needs_hidden_needs`:
+
+needs_hidden_needs
+~~~~~~~~~~~~~~~~~~
+
+.. versionadded:: 9.4.0
+
+How a need with :ref:`hide <need_hide>` set is read and drawn.
+
+* Unset (the default): a need hidden when it is created is not read, and is drawn nowhere. Its content is not
+  parsed, so it has none of the parts its content marks, no need written inside it exists, and it has no anchor
+  (:ref:`need_hide` lists what it loses).
+* ``"collapsed"``: a hidden need is read as a visible need is read, however ``hide`` was set (the ``:hide:``
+  option, a field default or predicate, :ref:`needimport`'s ``:hide:``, a record's ``hide``, a :ref:`list2need`
+  item, a need another extension creates). What is drawn is decided when a page is written, from the need's
+  ``hide`` once every :ref:`needextend` is applied:
+
+  * in a builder writing HTML (``html``, ``dirhtml``, ``singlehtml``, ``epub``): its card, inside a closed
+    disclosure whose summary is the card's header (type, title and id). The need's own anchor is outside the
+    disclosure, so a link to the need lands on it closed; a link to something inside it (a part, a need nested
+    in it, a label) opens it, in a browser that opens a ``<details>`` holding the target of a link;
+  * in every other builder (``latex``, ``text``, ``man``, ``texinfo``, ``gettext``, and any other), which has no
+    disclosure: its card, written as a visible need's card is. What such a builder writes for the project is
+    what it writes for the same project with the ``hide`` taken off, but for a hidden need's templates, which
+    are not rendered, and for whatever reads ``hide`` itself (:ref:`need_hide`).
+
+Any other value is reported as ``needs.config`` (a value that is not a string gets Sphinx's own type warning
+too), and read as unset.
+
+.. code-block:: python
+
+   needs_hidden_needs = "collapsed"
+
+or in ``ubproject.toml``:
+
+.. code-block:: toml
+
+   [needs]
+   hidden_needs = "collapsed"
+
+Setting the value, or changing it, re-reads every document.
+
 .. _`needs_uml_process_max_time`:
 
 needs_uml_process_max_time
@@ -2009,16 +2051,18 @@ needs_flow_link_types
 
 .. versionadded:: 0.3.11
 
-Defines the link_types to show in a :ref:`needflow` diagram:
-
 .. code-block:: python
 
    needs_flow_link_types = ['links', 'blocks', 'tests']
 
-You can define this setting on each specific ``needflow`` by using the :ref:`needflow` directive option :ref:`needflow_link_types`.
-See also :ref:`needflow_link_types` for more details.
-
 Default value: ``['links']``
+
+This setting does not change what a :ref:`needflow` draws, with either engine. A needflow
+without :ref:`needflow_link_types` draws every link type but the summary ones
+(``summary = true`` in :ref:`needs_links`), whatever this setting lists; the setting is read
+only when that set is empty -- when every link type is a summary -- and then leaves the
+summaries out as well, so the needflow draws no link. To choose the link types a needflow
+draws, give it :ref:`needflow_link_types`.
 
 .. _`needs_flow_configs`:
 
@@ -3273,6 +3317,16 @@ Default value of ``needs_default_layout`` is ``clean``.
 
    needs_default_layout = 'my_own_layout'
 
+An empty value, or a name no layout defines (a card of :ref:`needs_card_layouts` that was
+skipped among them), is reported as one ``needs.config`` warning, on the builds that check
+the needs' layout names (see :ref:`need_layout`), and ``clean`` is used in its place. This
+default is used in place of a layout a need names that is not defined.
+
+.. versionchanged:: 9.4.0
+
+   Such a value ended the build at the first need drawn with it, and went unreported in a
+   project whose every need names a layout of its own.
+
 .. _`needs_default_style`:
 
 needs_default_style
@@ -3287,7 +3341,7 @@ See :ref:`styles` for a list of default style names.
 
 .. code-block:: python
 
-   needs_default_layout = 'border_yellow'
+   needs_default_style = 'yellow_border'
 
 A combination of multiple styles is possible:
 

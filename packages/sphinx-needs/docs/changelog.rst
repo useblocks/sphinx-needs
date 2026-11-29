@@ -26,6 +26,25 @@ Improvements
   project that writes no entry draws what it drew. Not in this release: a class's look on a need's page, a
   table row or an edge, in a legend, in :ref:`needsequence` or :ref:`needgantt`, the colour of
   ``:highlight:``, and a border's width or line style. (:pr:`0000`)
+- ✨ **A hidden need, read in full**: :ref:`needs_hidden_needs` (``[needs] hidden_needs``) set to ``"collapsed"``
+  reads a need with :ref:`hide <need_hide>` set as a visible need is read, however ``hide`` was set (the option, a
+  field default or predicate, :ref:`needimport`'s ``:hide:``, a record's ``hide``, a :ref:`list2need` item, a need
+  another extension creates): it has the parts its content marks and its anchor, the needs written inside it exist
+  with it as their parent, a ``content_links`` rule and :ref:`links_from_content <links_content>` read its
+  references (no ``no stored node`` warning), :ref:`needlist` links it, :ref:`needextract` draws it, and the
+  children of a hidden ``list2need`` item are that item's children. It is drawn, from its ``hide`` once every
+  :ref:`needextend` is applied, as its card in a closed disclosure in a builder writing HTML, its anchor outside the
+  disclosure and its header as the summary, and in every other builder, which has no disclosure, as a visible
+  need's card is drawn, so that builder writes what it writes with the ``hide`` taken off, but for a hidden
+  need's templates, which stay unrendered, and for what reads ``hide`` itself (and a ``gettext`` catalog holds
+  the hidden text). A project that sets it can newly see needs that did not exist, a nested need
+  refused for an id another need has, a markup error or a ``:need:`` reference to a missing need in hidden content
+  reported for the first time, ``needs.views_include_parts`` and ``needs.needextract`` notices about what a hidden
+  need now has, and a ``text`` or ``man`` build that ends where a hidden need holds a need nested in it, as it ends
+  for a visible need (:ref:`need_hide` has the list). Unset, nothing changes: a hidden need is read and drawn as
+  before. The new configuration value makes every project's first build after upgrading re-read every document,
+  once.
+  (:pr:`2597`)
 
 - ✨ A join can link :ref:`need parts <need_part>`: :ref:`links_from_match` takes ``include_parts``, and so does a
   derived ``links`` rule with :ref:`join <needs_derive_join>`, where it was refused (``needs.derive_invalid``). With
@@ -177,8 +196,61 @@ Improvements
   ``needimport`` read a "2a1" file reads it again: the first build after upgrading reads every document again.
   See :ref:`needs_builder_format_draft`. (:pr:`2594`)
 
+- ⬆️ ``jsonschema-rs`` is allowed up to 0.63 (``>=0.37.1,<0.64``; it was capped below 0.59)
+  **(changed output)** (:pr:`2596`)
+
+  A link schema's ``minContains`` or ``maxContains`` violation now says how many links matched: where it said
+  ``None of ["SPEC_1"] are valid under the given schema``, which was untrue whenever some links matched, it says
+  ``["SPEC_1"] has less than 2 items valid under the given schema`` (or ``has more than 1 item``).
+
 Bug fixes
 .........
+
+- 🐛 **A need naming a layout that is not defined no longer ends the build** (:issue:`2324`): written on the need
+  (:ref:`need_layout`), carried by a record :ref:`needimport` reads, given by a :ref:`needextract`'s ``:layout:``, or
+  naming a card of :ref:`needs_card_layouts` that was skipped when it was compiled (an ``extends`` naming no
+  specification, regions no grid can draw), the name is reported as a warning of a new type, ``needs.layout_unknown``,
+  naming the need, the layout and the layout used instead: :ref:`needs_default_layout`, or ``clean`` when that one is
+  not defined either. The name a need carries is checked on the need, as a dead link is, and on the same builds (every
+  build that reads or writes a page, and from Sphinx 8 one that does neither too): every need of the project that is not
+  hidden and not external, once, at the need where it has a location, however often it is drawn, also one no builder
+  writes (none under ``needs_include_needs = False``). A hidden or an external need is reported only where it is
+  drawn (by a view, or a hidden need drawn collapsed under :ref:`needs_hidden_needs`), while that page is written; a needextract's ``:layout:`` is reported while its page is written, at the need it
+  draws. A report made while a page is written is made again only by a build that writes that page. Where the need was
+  drawn, the name ended the build with ``SphinxNeedLayoutException``: such a project did not build before, and a
+  ``-W`` build of it now fails on the warning, as on any other. Newly warned is a project in which such a need was
+  never drawn: one built only with the ``needs`` builder, which draws no need, or one that defines a layout in
+  :file:`conf.py` only under a tag and uses it in needs under ``.. only::`` of that tag. It built without a word, and
+  now gets one warning per such need, which fails a ``-W`` build. Define the layout, or add
+  ``"needs.layout_unknown"`` to ``suppress_warnings``, which silences every such name, also of a need that is drawn.
+  An error inside a layout's own lines (an unknown layout function or grid, an argument a function refuses) still ends
+  the build. (:pr:`2598`)
+
+- 🐛 **An unresolvable** :ref:`needs_default_layout` -- empty, or naming no layout (a skipped card of
+  :ref:`needs_card_layouts` among them) -- is one ``needs.config`` warning, on the builds that check the needs' layout
+  names, and ``clean`` is used in its place; it ended the build at the first need drawn with it. It is checked with
+  those names, when the needs are post-processed, so a layout an extension adds before the documents are read
+  resolves; one that ``add_need_layout`` adds after that step (from a ``doctree-resolved`` handler, say) is drawn, but
+  reported as not defined. A project whose every need names a layout of its own built with such a value without a
+  word, and now gets the warning. (:pr:`2598`)
+
+- 🐛 A card of :ref:`needs_card_layouts` with ``collapse = "open"`` draws the meta region's toggle, starting
+  open whatever the need's ``:collapse:`` says, as ``"closed"`` draws it starting closed; it drew no toggle, so a
+  reader could not close the meta region. The compiled layout says so with a new optional keyword of the
+  ``collapse_button`` layout function, ``fixed=True`` (the button starts as ``initial`` says, whatever the need's
+  ``:collapse:`` says), which a :ref:`needs_layouts` entry can use too. ``"honour"`` and ``"closed"`` compile and
+  draw as they did. (:pr:`2598`)
+
+- 🐛 A card of :ref:`needs_card_layouts` with ``header = false`` and a meta region (and neither a footer nor a side
+  region) is drawn, the meta region above the content, on a new grid, :ref:`grid_simple_headless`; it was skipped
+  as not expressible, and a need naming it ended the build. With a footer or a side region it is still skipped,
+  and a need naming it is now a ``needs.layout_unknown`` warning. No other grid changes. (:pr:`2598`)
+
+- 🐛 **Changed default**: a card of :ref:`needs_card_layouts` whose ``side`` region names no ``position`` draws it on
+  the right; it drew it on the left. A project with such a card sees its side column move: write
+  ``position = "left"`` to keep it where it was. A card extending one that names a position (``clean_l``, say) keeps
+  that position, and the built-in layouts (``clean_l``, ``clean_r``, ``focus_l``, ``focus_r``, ...) do not move.
+  (:pr:`2598`)
 
 - 🐛 In the places below that take a need id, a :ref:`need part <need_part>`'s address ``ID.part`` reads as its need,
   as a link to a part already did.
@@ -372,6 +444,17 @@ Bug fixes
   ``dirhtml``, ``singlehtml`` and ``epub`` is written byte for byte as before, its id on the ``need-part`` span,
   and so is a part in ``xml`` and ``pseudoxml``. Stored parts, ``needs.json``, filters and links do not change.
   (:pr:`2577`)
+
+Documentation
+.............
+
+- 📚 Three corrections: the example under :ref:`needs_default_style` set ``needs_default_layout`` to
+  ``'border_yellow'``, which is neither the option nor a style; it sets ``needs_default_style = 'yellow_border'``.
+  The class list under :ref:`layouts_styles` printed the style class as ``needs_style_needs_blue``; it is
+  ``needs_style_blue``, and the list now shows the line a build writes, ``needs_type_<type>`` included.
+  :ref:`needs_flow_link_types` and :ref:`needflow_link_types` taught the setting as choosing the link types a
+  needflow draws; it changes no diagram on either engine (a needflow without ``:link_types:`` draws every link
+  type but the summary ones), and the two pages now say so. The setting is not deprecated. (:pr:`2598`)
 
 Internal changes
 ................
@@ -1757,7 +1840,9 @@ Breaking changes
     :ref:`needimport`, a ``github`` layout); without it each is refused
     (``needs.import_need`` / ``needs.load_external_need``), and a :ref:`needimport`'ed need
     of a declared type with the layout ``github`` stops the build, as any unknown layout
-    does (:ref:`needs_external_needs` drops the layout).
+    does (:ref:`needs_external_needs` drops the layout). Since 9.4.0 an unknown layout is
+    a ``needs.layout_unknown`` warning instead, and the default layout is used in its
+    place (:issue:`2324`).
   - A built-in named in :ref:`needs_services` only by an extension's ``config-inited``
     handler above priority 12 (or at 12, connected after sphinx-needs) is no longer
     registered: the built-in services are decided by sphinx-needs' own handler at priority
