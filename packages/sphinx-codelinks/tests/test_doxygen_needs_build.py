@@ -39,6 +39,9 @@ from .test_rediscovery import _status, _touch_later
 _MakeApp = Callable[..., SphinxTestApp]
 
 FIXTURES = Path(__file__).parent / "doc_test"
+#: where a warning at the worked example's ``src-trace`` points: Sphinx prints a
+#: document's path with the OS's separators after ``<srcdir>/``
+FIRMWARE_RST = f"<srcdir>/{Path('arms', 'firmware.rst')}"
 REMOTE = "https://github.com/example/demo/blob/{commit}/{path}#L{line}"
 LINK_TYPES = ("satisfies", "implements", "member_of")
 
@@ -415,7 +418,7 @@ def test_a_source_traced_without_its_header_links_to_a_missing_need(
     assert list(_minted(app)) == ["UNIT_BMS_CONTACTOR_OPEN"]
     # Sphinx-Needs writes its warning type itself on every Sphinx
     assert build_warnings(app) == [
-        "<srcdir>/arms/firmware.rst:4: WARNING: Need 'UNIT_BMS_CONTACTOR_OPEN' has "
+        f"{FIRMWARE_RST}:4: WARNING: Need 'UNIT_BMS_CONTACTOR_OPEN' has "
         "unknown outgoing link 'DD_BMS_CONTACTOR_OPEN' in field 'implements' "
         "[needs.link_outgoing]"
     ]
@@ -760,14 +763,14 @@ def test_a_need_of_an_undeclared_type_takes_its_links_along(
         "WARNING: Project 'firmware': need type `grp` of `doxygen_needs.groups.type` "
         "is not declared in [needs.types]; its Doxygen needs are not created" + config,
         _warning(
-            "<srcdir>/arms/firmware.rst:4",
+            f"{FIRMWARE_RST}:4",
             "doxygen_unknown_type",
             "doxygen_unknown_type: need type 'grp' is not declared in [needs.types]; "
             "its 2 Doxygen needs are not created, and the implementation and "
             "membership links to them are dropped",
         ),
         _warning(
-            "<srcdir>/arms/firmware.rst:4",
+            f"{FIRMWARE_RST}:4",
             "doxygen_unknown_type",
             "doxygen_unknown_type: need type 'design' is not declared in "
             "[needs.types]; its 1 Doxygen need is not created, and the implementation "
@@ -961,7 +964,7 @@ def test_a_configuration_mistake_is_warned_and_the_project_not_traced(
     config = " [codelinks.config]" if _SHOWS_WARNING_TYPES else ""
     assert build_warnings(app) == [
         *(f"WARNING: {finding}{config}" for finding in findings),
-        _warning("<srcdir>/arms/firmware.rst:4", "config", _NOT_TRACED),
+        _warning(f"{FIRMWARE_RST}:4", "config", _NOT_TRACED),
     ]
     assert sorted(_json(app)["needs"]) == [
         "ARCH_CONTACTOR_ACTUATOR",

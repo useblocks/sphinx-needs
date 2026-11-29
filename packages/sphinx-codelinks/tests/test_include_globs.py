@@ -156,9 +156,19 @@ def tree(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return root
 
 
-def _selected(patterns: tuple[str, ...]) -> set[str]:
+def _on_disk(root: Path) -> list[str]:
+    """The files the tree holds, as the file system names them: on a case-insensitive
+    one (Windows, macOS by default) ``SRC/a.c`` is written into the directory ``src``
+    made before it, so the walk can only list ``src/a.c``, and the patterns are matched
+    against the names the walk can see."""
+    return sorted(
+        path.relative_to(root).as_posix() for path in root.rglob("*") if path.is_file()
+    )
+
+
+def _selected(patterns: tuple[str, ...], files: list[str]) -> set[str]:
     globs = IncludeGlobs(patterns)
-    return {path for path in FILES if globs.selects(path)}
+    return {path for path in files if globs.selects(path)}
 
 
 @pytest.mark.parametrize("patterns", CURATED, ids=[" ".join(p) for p in CURATED])
@@ -169,7 +179,7 @@ def test_curated_patterns_select_what_the_walk_lists(
     order, directory-only patterns, a negated directory that is not walked, comments,
     escapes, classes and nested alternatives."""
     assert all(glob_problem(pattern) is None for pattern in patterns)
-    assert _selected(patterns) == _walk(tree, patterns)
+    assert _selected(patterns, _on_disk(tree)) == _walk(tree, patterns)
 
 
 _PIECES = (
@@ -223,10 +233,11 @@ def _random_patterns(seed: int) -> list[tuple[str, ...]]:
 def test_random_patterns_select_what_the_walk_lists(tree: Path) -> None:
     """A seeded sample of 400 pattern lists drawn from the syntax's pieces: every list
     selects what the walk lists."""
+    files = _on_disk(tree)
     differences = {
-        patterns: (sorted(_selected(patterns)), sorted(_walk(tree, patterns)))
+        patterns: (sorted(_selected(patterns, files)), sorted(_walk(tree, patterns)))
         for patterns in _random_patterns(4630)
-        if _selected(patterns) != _walk(tree, patterns)
+        if _selected(patterns, files) != _walk(tree, patterns)
     }
     assert not differences, "\n".join(
         f"{patterns!r}: matched {got}, walked {walked}"
@@ -237,6 +248,15 @@ def test_random_patterns_select_what_the_walk_lists(tree: Path) -> None:
 def test_no_pattern_selects_every_file() -> None:
     """An empty list selects every file, as an empty ``include`` walks every file."""
     assert all(IncludeGlobs([]).selects(path) for path in FILES)
+
+
+def test_the_patterns_match_case_sensitively() -> None:
+    """A pattern matches a name as written, as the walk's overrides do on every
+    platform: ``src/**`` does not select ``SRC/a.c``, which only a case-sensitive file
+    system can hold beside ``src/a.c``, so the walk above shows it on Linux alone."""
+    assert not IncludeGlobs(["src/**"]).selects("SRC/a.c")
+    assert IncludeGlobs(["SRC/**"]).selects("SRC/a.c")
+    assert not GitignoreGlobs(["src/"]).selects("SRC/a.c")
 
 
 # The two Doxygen keys read the same lines as ``.gitignore`` lines (``GitignoreGlobs``):
