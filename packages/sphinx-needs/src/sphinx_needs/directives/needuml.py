@@ -504,7 +504,7 @@ class JinjaFunctions:
         color_suffix = f" #{';'.join(colors)}" if colors else ""
         style = need_info["type_style"]
         if look.shape is not None:
-            # flow() draws a need alone, never with a block
+            # flow() opens no block; one its template writes after it is the template's
             style = plantuml_shape_keyword(look.shape, container=False)
         # an empty `[[]]` is a PlantUML syntax error, so a need with no link has none
         need_uml = '{style} "{node_text}" as {id}{link}{color_suffix}'.format(

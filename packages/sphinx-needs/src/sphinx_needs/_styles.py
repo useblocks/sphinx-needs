@@ -49,6 +49,9 @@ NODE_PROPERTIES: tuple[str, ...] = ("fill", "text", "border", "shape")
 #: The one target this version reads.
 _NODE = "node"
 
+#: An entry without a ``node`` target (a ``node`` of ``None`` is a node that is no mapping).
+_ABSENT = object()
+
 _COLOUR_ACCEPTED = "'#' and three or six hex digits, such as '#f00' or '#ff0000'"
 
 FindingKind = Literal[
@@ -159,13 +162,13 @@ def _read_entry(
         if findings is not None:
             findings.append(StyleFinding("entry_type", name, value=entry))
         return NodeLook()
-    node: object = None
+    node: object = _ABSENT
     for target, value in entry.items():
         if target == _NODE:
             node = value
         elif findings is not None:
             findings.append(StyleFinding("target_unknown", name, str(target)))
-    if node is None:
+    if node is _ABSENT:
         return NodeLook()
     if not isinstance(node, Mapping):
         if findings is not None:

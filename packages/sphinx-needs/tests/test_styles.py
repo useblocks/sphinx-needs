@@ -271,6 +271,11 @@ def test_an_unknown_target_is_reported_and_ignored_the_node_kept() -> None:
 
 def test_a_node_target_that_is_no_mapping_is_reported() -> None:
     assert _kinds({"a": {"node": "cylinder"}}) == [("target_type", "a", "node", None)]
+    assert _kinds({"a": {"node": None}}) == [("target_type", "a", "node", None)]
+
+
+def test_an_entry_without_a_node_target_gives_nothing_and_is_not_reported() -> None:
+    assert read_stylesheet({"a": {}}) == ({"a": NodeLook()}, [])
 
 
 def test_an_unknown_property_is_reported_the_others_kept() -> None:
