@@ -10,6 +10,26 @@ Unreleased
 Improvements
 ............
 
+- ✨ **A hidden need, read in full**: :ref:`needs_hidden_needs` (``[needs] hidden_needs``) set to ``"collapsed"``
+  reads a need with :ref:`hide <need_hide>` set as a visible need is read, however ``hide`` was set (the option, a
+  field default or predicate, :ref:`needimport`'s ``:hide:``, a record's ``hide``, a :ref:`list2need` item, a need
+  another extension creates): it has the parts its content marks and its anchor, the needs written inside it exist
+  with it as their parent, a ``content_links`` rule and :ref:`links_from_content <links_content>` read its
+  references (no ``no stored node`` warning), :ref:`needlist` links it, :ref:`needextract` draws it, and the
+  children of a hidden ``list2need`` item are that item's children. It is drawn, from its ``hide`` once every
+  :ref:`needextend` is applied, as its card in a closed disclosure in a builder writing HTML, its anchor outside the
+  disclosure and its header as the summary, and in every other builder, which has no disclosure, as a visible
+  need's card is drawn, so that builder writes what it writes with the ``hide`` taken off, but for a hidden
+  need's templates, which stay unrendered, and for what reads ``hide`` itself (and a ``gettext`` catalog holds
+  the hidden text). A project that sets it can newly see needs that did not exist, a nested need
+  refused for an id another need has, a markup error or a ``:need:`` reference to a missing need in hidden content
+  reported for the first time, ``needs.views_include_parts`` and ``needs.needextract`` notices about what a hidden
+  need now has, and a ``text`` or ``man`` build that ends where a hidden need holds a need nested in it, as it ends
+  for a visible need (:ref:`need_hide` has the list). Unset, nothing changes: a hidden need is read and drawn as
+  before. The new configuration value makes every project's first build after upgrading re-read every document,
+  once.
+  (:pr:`2597`)
+
 - ✨ A join can link :ref:`need parts <need_part>`: :ref:`links_from_match` takes ``include_parts``, and so does a
   derived ``links`` rule with :ref:`join <needs_derive_join>`, where it was refused (``needs.derive_invalid``). With
   it, the parts of every need are candidates too, each read as a part answers a filter: its own ``id`` and
@@ -159,6 +179,13 @@ Improvements
   ``needs.json`` of format 1, until it sets ``"2a2"``. ``ENV_DATA_VERSION`` is 35, was 34, so that a page whose
   ``needimport`` read a "2a1" file reads it again: the first build after upgrading reads every document again.
   See :ref:`needs_builder_format_draft`. (:pr:`2594`)
+
+- ⬆️ ``jsonschema-rs`` is allowed up to 0.63 (``>=0.37.1,<0.64``; it was capped below 0.59)
+  **(changed output)** (:pr:`2596`)
+
+  A link schema's ``minContains`` or ``maxContains`` violation now says how many links matched: where it said
+  ``None of ["SPEC_1"] are valid under the given schema``, which was untrue whenever some links matched, it says
+  ``["SPEC_1"] has less than 2 items valid under the given schema`` (or ``has more than 1 item``).
 
 Bug fixes
 .........

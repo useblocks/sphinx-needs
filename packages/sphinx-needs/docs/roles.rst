@@ -138,8 +138,9 @@ as a part in the content is shown, with the class ``need-part-stated`` beside ``
 part's stored text, which is on one line. html, singlehtml, epub, LaTeX and texinfo anchor each line; text and man,
 which write no anchors, print its text and its id after the need's content (text in the need's cell, which it
 writes on one line; man with no blank line before the first). A link or a ``:need:`` reference to a stated part
-lands on its line. A need with no stated part has no block. A hidden need, whose content is not read, has the
-parts it is given alone, their texts as given, and shows nothing, and an external need
+lands on its line. A need with no stated part has no block. A hidden need whose content is not read
+(:ref:`needs_hidden_needs` unset) has the parts it is given alone, their texts as given, and shows nothing (one
+whose content is read, under ``"collapsed"``, has its parts as a need on a page has them), and an external need
 (:ref:`needs_external_needs`) has the parts its record states, as given.
 
 A need's parts are stored in order, its content's then its stated ones, and the block, needextract, a needtable's
