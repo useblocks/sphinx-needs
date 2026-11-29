@@ -251,33 +251,49 @@ def _render_node(
     if _link := calc_link(need):
         params.extend([("href", _quote(_link)), ("target", _quote("_top"))])
 
-    # shape
+    look = presentation.look
+    # shape; a style the shape needs besides (``rounded``)
+    shape_style = ""
     if need["is_need"]:
-        if presentation.type_style not in _plantuml_shapes:
-            log_warning(
-                LOGGER,
-                f"Unknown node style {presentation.type_style!r} for graphviz engine",
-                "needflow",
-                None,
-                once=True,
+        if look.shape is not None:
+            shape, shape_style = _graphviz_shapes[look.shape]
+        else:
+            if presentation.type_style not in _plantuml_shapes:
+                log_warning(
+                    LOGGER,
+                    f"Unknown node style {presentation.type_style!r} for graphviz engine",
+                    "needflow",
+                    None,
+                    once=True,
+                )
+            shape = _plantuml_shapes.get(
+                presentation.type_style, presentation.type_style
             )
-        shape = _plantuml_shapes.get(presentation.type_style, presentation.type_style)
         params.append(("shape", _quote(shape)))
     else:
         params.append(("shape", "rectangle"))
 
-    # fill color
-    if presentation.type_color:
+    # fill color, the shape's style and the configured node style merged with it, as a
+    # style on the node replaces the configured one
+    fill = presentation.fill
+    if fill or shape_style:
         style = node.attributes["graphviz_style"].get("node", {}).get("style", "")
-        new_style = style + ",filled" if style else "filled"
+        new_style = ",".join(
+            part for part in (style, shape_style, "filled" if fill else "") if part
+        )
         params.append(("style", _quote(new_style)))
-        params.append(("fillcolor", _quote(presentation.type_color)))
+    if fill:
+        params.append(("fillcolor", _quote(fill)))
+    if look.text:
+        params.append(("fontcolor", _quote(look.text)))
 
     # outline color
     if presentation.highlight:
         params.append(("color", "red"))
     elif presentation.border_color:
         params.append(("color", _quote("#" + presentation.border_color)))
+    elif look.border:
+        params.append(("color", _quote(look.border)))
 
     id = _quote(need["id_complete"])
     param_str = ", ".join(f"{key}={value}" for key, value in params)
@@ -312,22 +328,27 @@ def _render_subgraph(
     if _link := calc_link(need):
         params.extend([("href", _quote(_link)), ("target", _quote("_top"))])
 
-    # shape
+    # shape; dot draws every cluster as a rectangle, so a class shape is not written
     if need["is_need"]:
         params.append(("shape", _quote(presentation.type_style)))
     else:
         params.append(("shape", "rectangle"))
 
+    look = presentation.look
     # fill color
-    if presentation.type_color:
+    if fill := presentation.fill:
         params.append(("style", "filled"))
-        params.append(("fillcolor", _quote(presentation.type_color)))
+        params.append(("fillcolor", _quote(fill)))
+    if look.text:
+        params.append(("fontcolor", _quote(look.text)))
 
     # outline color
     if presentation.highlight:
         params.append(("color", "red"))
     elif presentation.border_color:
         params.append(("color", _quote("#" + presentation.border_color)))
+    elif look.border:
+        params.append(("color", _quote(look.border)))
 
     # we need to create an invisible node to allow links to the subgraph
     id = _quote(need["id_complete"])
@@ -494,6 +515,22 @@ def _style_params_from_link_type(
 
     return params
 
+
+#: Each shape name of a stylesheet, the dot shape drawing it, and the style it needs
+#: besides: ``box`` alone has square corners (measured on dot 14.1.1), ``rounded``
+#: draws them round. ``document`` is drawn as a ``note`` (a folded corner).
+_graphviz_shapes: dict[str, tuple[str, str]] = {
+    "rectangle": ("rectangle", ""),
+    "rounded": ("box", "rounded"),
+    "circle": ("circle", ""),
+    "ellipse": ("ellipse", ""),
+    "diamond": ("diamond", ""),
+    "hexagon": ("hexagon", ""),
+    "cylinder": ("cylinder", ""),
+    "document": ("note", ""),
+    "folder": ("folder", ""),
+    "box3d": ("box3d", ""),
+}
 
 # in plantuml guide, see: 8.7 "Nestable elements"
 # we try to match most to https://graphviz.org/doc/info/shapes.html

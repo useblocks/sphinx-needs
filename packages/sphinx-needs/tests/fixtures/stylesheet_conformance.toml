@@ -54,7 +54,8 @@
 #     `value_unusable`; `class`, `target` and `property` are the names the finding is at,
 #     as written. Compared by kind and place, never by message text. Each finding is one
 #     configuration warning of the project, at no document; `[]` says there is none, and
-#     no other warning is made by a case
+#     no other warning is made by a case (but a host's own check of a value's type, such
+#     as Sphinx's for a `styles` that is no table, which is no finding of this contract)
 
 [[case]]
 name = "class-list-two-classes"

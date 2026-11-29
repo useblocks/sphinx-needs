@@ -31,6 +31,7 @@ from sphinx_needs._directive_name import (
 )
 from sphinx_needs._incremental import get_updated_docs, stash_purged_doc
 from sphinx_needs._needsfile_draft import check_json_format_config
+from sphinx_needs._styles import validate_styles
 from sphinx_needs._wording import joined, title_hint
 from sphinx_needs.api import get_needs_view
 from sphinx_needs.builder import (
@@ -1961,6 +1962,8 @@ def check_configuration(app: Sphinx, config: Config) -> None:
     """
     needs_config = NeedsSphinxConfig(config)
     check_json_format_config(needs_config)
+    # read once, as the configuration is: a project with no diagram is told too
+    validate_styles(needs_config.styles)
     # a field declared on need types alone is checked as a field (a core field or a
     # link type a type's entry names is none: the entry narrows it, or is refused)
     fields = {

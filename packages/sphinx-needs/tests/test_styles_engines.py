@@ -134,14 +134,16 @@ def _check(
     fills = {
         _norm(c)
         for c in re.findall(
-            r'<(?:rect|path|polygon|ellipse)[^>]*\bfill="(#[0-9A-Fa-f]{3,6})"', body
+            r'<(?:\w+:)?(?:rect|path|polygon|ellipse)[^>]*\bfill="(#[0-9A-Fa-f]{3,6})"',
+            body,
         )
     }
     strokes = {_norm(c) for c in re.findall(r'stroke(?::|=")(#[0-9A-Fa-f]{3,6})', body)}
     texts = {
         _norm(c)
         for c in re.findall(
-            rf'<text[^>]*\bfill="(#[0-9A-Fa-f]{{3,6}})"[^>]*>{re.escape(label)}<', body
+            rf'<(?:\w+:)?text[^>]*\bfill="(#[0-9A-Fa-f]{{3,6}})"[^>]*>{re.escape(label)}<',
+            body,
         )
     }
     if fill and fill not in fills:
@@ -167,8 +169,9 @@ def _graphviz_groups(svg: str) -> dict[str, str]:
     return {
         match["title"]: match["body"]
         for match in re.finditer(
-            r'<g id="(?:node|clust)\d+" class="(?:node|cluster)">\s*'
-            r"<title>(?P<title>[^<]*)</title>(?P<body>.*?)</g>",
+            # the SVG sphinx-needs writes may carry a namespace prefix (``ns0:g``)
+            r'<(?:\w+:)?g id="(?:node|clust)\d+" class="(?:node|cluster)">\s*'
+            r"<(?:\w+:)?title>(?P<title>[^<]*)</(?:\w+:)?title>(?P<body>.*?)</(?:\w+:)?g>",
             svg,
             re.S,
         )
@@ -227,7 +230,7 @@ def test_plantuml_draws_every_row(test_app: Any) -> None:
 def test_graphviz_draws_every_row(test_app: Any) -> None:
     test_app.build()
     assert build_warnings(test_app) == []
-    groups = _graphviz_groups(_svg(test_app, "graphviz"))
+    groups = _graphviz_groups(_svg(test_app, "needflow"))
     problems = {}
     for need_id, _style, colours, container in ROWS:
         title = f"cluster_{need_id}" if container else need_id
@@ -239,7 +242,7 @@ def test_graphviz_draws_every_row(test_app: Any) -> None:
                 problems[part] = found
         elif need_id.startswith("ROUNDED_"):
             # rounded corners are drawn as curves, a box's square ones as a polygon
-            if not re.search(r'<path[^>]*d="M[^"]*C', groups.get(title, "")):
+            if not re.search(r'<(?:\w+:)?path[^>]*d="M[^"]*C', groups.get(title, "")):
                 problems[title] = ["not rounded"]
     assert problems == {}
 

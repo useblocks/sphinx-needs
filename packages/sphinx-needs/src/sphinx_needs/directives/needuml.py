@@ -13,11 +13,15 @@ from sphinx.util.docutils import SphinxDirective
 
 from sphinx_needs._jinja import render_template_string
 from sphinx_needs._part_address import need_at
+from sphinx_needs._styles import resolve_node_look
 from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import SphinxNeedsData
 from sphinx_needs.debug import measure_time
 from sphinx_needs.diagrams_common import calculate_link, set_plantuml_paths
-from sphinx_needs.directives.needflow._plantuml import make_entity_name
+from sphinx_needs.directives.needflow._plantuml import (
+    make_entity_name,
+    plantuml_shape_keyword,
+)
 from sphinx_needs.filter_common import filter_needs_view
 from sphinx_needs.logging import log_warning
 from sphinx_needs.need_item import NeedItem, NeedPartItem
@@ -488,18 +492,27 @@ class JinjaFunctions:
             new_env=True,
         )
 
-        color_suffix = (
-            f" #{need_info['type_color'].replace('#', '')}"
-            if need_info["type_color"]
-            else ""
-        )
+        # the need's classes over its type: fill, border, text, shape (no view here)
+        look = resolve_node_look(need_info["style"], self.needs_config.styles)
+        colors = []
+        if fill := look.fill or need_info["type_color"]:
+            colors.append(fill.replace("#", ""))
+        if look.border:
+            colors.append(f"line:{look.border.lstrip('#')}")
+        if look.text:
+            colors.append(f"text:{look.text.lstrip('#')}")
+        color_suffix = f" #{';'.join(colors)}" if colors else ""
+        style = need_info["type_style"]
+        if look.shape is not None:
+            # flow() draws a need alone, never with a block
+            style = plantuml_shape_keyword(look.shape, container=False)
         # an empty `[[]]` is a PlantUML syntax error, so a need with no link has none
         need_uml = '{style} "{node_text}" as {id}{link}{color_suffix}'.format(
             id=make_entity_name(need_id),
             node_text=node_text,
             link=f" [[{link}]]" if link else "",
             color_suffix=color_suffix,
-            style=need_info["type_style"],
+            style=style,
         )
 
         return need_uml

@@ -220,8 +220,8 @@ def cells(tmp_path_factory: pytest.TempPathFactory) -> Build:
 
 
 _PUML_NODE = re.compile(
-    r'^(?P<keyword>\S+) "(?P<text>[^"]*)" as (?P<entity>\S+)'
-    r"(?: \[\[[^\]]*\]\])?(?: (?P<colours>#\S+))?(?P<block> \{)?$"
+    r'^(?P<keyword>\S+) "(?P<text>[^"]*)" as (?P<entity>[^\s{\[]+)'
+    r"(?: \[\[[^\]]*\]\])?(?: (?P<colours>#[^\s{]+))?(?P<block> ?\{)?$"
 )
 
 
@@ -745,6 +745,7 @@ def test_the_equation_an_unmatched_stylesheet_draws_what_none_does(
 
 EDIT_CONF = """\
 extensions = ["sphinx_needs", "sphinxcontrib.plantuml"]
+needs_id_regex = ".*"
 needs_diagram_template = "{{{{id}}}}"
 needs_styles = {{"alert": {{"node": {{"fill": "{fill}"}}}}}}
 """

@@ -17,6 +17,7 @@ from sphinx_needs.diagrams_common import (
 from sphinx_needs.directives.needflow._directive import NeedflowPlantuml
 from sphinx_needs.directives.utils import no_needs_found_paragraph, report_max_items
 from sphinx_needs.logging import get_logger, log_warning
+from sphinx_needs.need_item import NeedItem, NeedPartItem
 from sphinx_needs.utils import remove_node_from_tree
 
 from ._model import (
@@ -114,16 +115,25 @@ def get_need_node_rep_for_plantuml(
 
     node_link = calculate_link(app, need_info, fromdocname)
 
+    look = presentation.look
     node_colors = []
-    if presentation.type_color:
+    if fill := presentation.fill:
         # We set # later, as the user may not have given a color and the node must get highlighted
-        node_colors.append(presentation.type_color.replace("#", ""))
+        node_colors.append(fill.replace("#", ""))
 
     if presentation.highlight:
         node_colors.append("line:FF0000")
     elif presentation.border_color:
         # the whole color list is prefixed with a single "#" below
         node_colors.append(f"line:{presentation.border_color}")
+    elif look.border:
+        node_colors.append(f"line:{look.border.lstrip('#')}")
+    if look.text:
+        node_colors.append(f"text:{look.text.lstrip('#')}")
+
+    style = presentation.type_style
+    if look.shape is not None:
+        style = plantuml_shape_keyword(look.shape, container=_opens_block(need_info))
 
     # node representation for plantuml
     color_suffix = f" #{';'.join(node_colors)}" if node_colors else ""
@@ -133,9 +143,52 @@ def get_need_node_rep_for_plantuml(
         node_text=node_text,
         link=f" [[{node_link}]]" if node_link else "",
         color_suffix=color_suffix,
-        style=presentation.type_style,
+        style=style,
     )
     return need_node_code
+
+
+#: Each shape name of a stylesheet, the PlantUML keyword drawing it, and whether that
+#: keyword holds a ``{ ... }`` block (measured on the committed jar: ``usecase`` refuses
+#: one, and the whole diagram is lost). ``circle`` is drawn as an ellipse, ``rounded`` as
+#: a ``card``, ``document`` as an ``artifact``: PlantUML has no nearer keyword that holds
+#: a label. ``diamond`` has none at all (the keyword loses the diagram).
+_PLANTUML_SHAPES: dict[str, tuple[str, bool]] = {
+    "rectangle": ("rectangle", True),
+    "rounded": ("card", True),
+    "circle": ("usecase", False),
+    "ellipse": ("usecase", False),
+    "diamond": ("rectangle", True),
+    "hexagon": ("hexagon", True),
+    "cylinder": ("database", True),
+    "document": ("artifact", True),
+    "folder": ("folder", True),
+    "box3d": ("node", True),
+}
+
+
+def plantuml_shape_keyword(shape: str, /, *, container: bool) -> str:
+    """The PlantUML keyword drawing the stylesheet shape *shape*.
+
+    :param container: Whether the need is drawn with a ``{ ... }`` block; a keyword that
+        cannot hold one is drawn as ``rectangle`` instead, silently.
+    """
+    keyword, holds_block = _PLANTUML_SHAPES[shape]
+    if shape == "diamond":
+        log_warning(
+            logger,
+            "the shape 'diamond' of a style class is drawn as a rectangle by "
+            "PlantUML, which has no diamond node",
+            "needflow",
+            location=None,
+            once=True,
+        )
+    return keyword if holds_block or not container else "rectangle"
+
+
+def _opens_block(need: NeedItem | NeedPartItem) -> bool:
+    """Whether :func:`walk_curr_need_tree` draws a ``{ ... }`` block for *need*."""
+    return bool(need["is_need"] and (need["parts"] or need["parent_needs_back"]))
 
 
 def walk_curr_need_tree(

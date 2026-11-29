@@ -25,8 +25,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from sphinx_needs._styles import NodeLook, read_stylesheet, resolve_node_look
 
+from sphinx_needs._styles import NodeLook, read_stylesheet, resolve_node_look
 from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs_testkit import build_warnings
 from sphinx_needs_testkit.conformance import case_files, params
@@ -37,7 +37,7 @@ CORPUS_PATH = Path(__file__).parent / "fixtures" / "stylesheet_conformance.toml"
 #:
 #: Raising it is the normal consequence of adding a case; lowering it needs a reason in
 #: the commit message, and ubCode's vendored copy has to follow either way.
-EXPECTED_CASE_COUNT = 25
+EXPECTED_CASE_COUNT = 26
 
 #: The kinds of finding of the reading.
 KINDS = frozenset(
@@ -61,6 +61,10 @@ needs_build_json = True
 
 #: The title the runner puts above every case's ``source``.
 TITLE = "Case\n====\n\n"
+
+#: Sphinx's own warning about a confval of a type other than its default's, which a
+#: ``styles`` that is no table also gets: Sphinx's, not a finding of the contract.
+SPHINX_TYPE_CHECK = re.compile(r"WARNING: The config value `needs_styles' has type ")
 
 #: The properties of a node look, in the order a look lists them.
 PROPERTIES = ("fill", "text", "border", "shape")
@@ -157,7 +161,8 @@ def test_case(test_app: Any, case: dict[str, Any]) -> None:
             f"findings {sorted(found_places.elements(), key=str)}, expected "
             f"{sorted(expected_places.elements(), key=str)}"
         )
-    warnings = build_warnings(app)
+    # Sphinx's own check of a confval's type is Sphinx's, and no finding of the contract
+    warnings = [w for w in build_warnings(app) if not SPHINX_TYPE_CHECK.match(w)]
     reported = [f"WARNING: {f.message} [needs.config]" for f in findings]
     if sorted(warnings) != sorted(reported):
         problems.append(f"warnings {warnings}, expected {reported}")

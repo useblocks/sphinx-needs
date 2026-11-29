@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 from sphinx.testing.util import SphinxTestApp
+
 from sphinx_needs._styles import (
     SHAPES,
     NodeLook,
@@ -22,7 +23,6 @@ from sphinx_needs._styles import (
     read_stylesheet,
     resolve_node_look,
 )
-
 from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs_testkit import build_warnings
 
@@ -395,7 +395,7 @@ def test_the_load_reports_each_problem_once_without_a_location(tmp_path: Path) -
         "'a': {'node': {'fill': 'red', 'text': '#00A'}, 'card': {}},"
         "'9x': {},"
         "}\n",
-        index=".. req:: R\n   :id: R_1\n   :style: a\n",
+        index=".. req:: R\n   :id: REQ_001\n   :style: a\n",
     )
     try:
         warnings = build_warnings(app)
@@ -415,15 +415,21 @@ def test_the_load_reports_each_problem_once_without_a_location(tmp_path: Path) -
 def test_a_stylesheet_that_is_no_mapping_is_reported_once(tmp_path: Path) -> None:
     app = _build(tmp_path, "needs_styles = ['a']\n")
     try:
-        mine = [w for w in build_warnings(app) if "needs_styles" in w]
-        assert len(mine) == 1, mine
-        assert "[needs.config]" in mine[0]
+        warnings = build_warnings(app)
+        mine = [w for w in warnings if w.endswith("[needs.config]")]
+        assert len(mine) == 1, warnings
+        assert "'needs_styles'" in mine[0]
+        # Sphinx's own check of a confval's type says it too, as for every dict value
+        assert [w for w in warnings if w not in mine] == [
+            "WARNING: The config value `needs_styles' has type `list', "
+            "defaults to `dict'."
+        ]
     finally:
         app.cleanup()
 
 
 def test_a_project_without_a_stylesheet_hears_nothing(tmp_path: Path) -> None:
-    app = _build(tmp_path, "", index=".. req:: R\n   :id: R_1\n   :style: red\n")
+    app = _build(tmp_path, "", index=".. req:: R\n   :id: REQ_001\n   :style: red\n")
     try:
         assert build_warnings(app) == []
     finally:
