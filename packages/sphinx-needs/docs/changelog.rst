@@ -28,7 +28,7 @@ Improvements
   for a visible need (:ref:`need_hide` has the list). Unset, nothing changes: a hidden need is read and drawn as
   before. The new configuration value makes every project's first build after upgrading re-read every document,
   once.
-  (:pr:`0000`)
+  (:pr:`2597`)
 
 - ✨ A join can link :ref:`need parts <need_part>`: :ref:`links_from_match` takes ``include_parts``, and so does a
   derived ``links`` rule with :ref:`join <needs_derive_join>`, where it was refused (``needs.derive_invalid``). With
