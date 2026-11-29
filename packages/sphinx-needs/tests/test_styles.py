@@ -59,6 +59,61 @@ def test_a_style_that_is_no_string_has_no_classes() -> None:
     assert class_list(["a"]) == []
 
 
+# --- what a blank is -----------------------------------------------------------------
+
+#: The six characters trimmed as blanks: space, tab, line feed, carriage return, form
+#: feed, vertical tab.
+BLANKS = (" ", "\t", "\n", "\r", "\f", "\v")
+
+#: Characters that are no blank here, though Python's ``str.strip`` trims each.
+NOT_BLANKS = ("\u00a0", "\x1c", "\x1d", "\x1e", "\x1f", "\x85", "\u2003", "\u3000")
+
+
+@pytest.mark.parametrize("blank", BLANKS, ids=[f"U+{ord(c):04X}" for c in BLANKS])
+def test_a_blank_is_trimmed_around_a_colour_a_shape_and_a_class(blank: str) -> None:
+    looks, findings = read_stylesheet(
+        {
+            "a": {
+                "node": {
+                    "fill": f"{blank}#FFF{blank}",
+                    "shape": f"{blank}Folder{blank}",
+                }
+            }
+        }
+    )
+    assert findings == []
+    assert looks["a"] == NodeLook(fill="#FFF", shape="folder")
+    assert class_list(f"{blank}a{blank},{blank}b{blank}") == ["a", "b"]
+
+
+@pytest.mark.parametrize(
+    "char", NOT_BLANKS, ids=[f"U+{ord(c):04X}" for c in NOT_BLANKS]
+)
+def test_no_other_character_is_a_blank(char: str) -> None:
+    """Beside a colour or a shape name it makes the value unusable; beside a class token
+    it makes the token no class name, ignored as ``a b`` is."""
+    looks, findings = read_stylesheet(
+        {
+            "a": {
+                "node": {
+                    "fill": f"{char}#FFF",
+                    "text": f"#FFF{char}",
+                    "border": "#000",
+                    "shape": f"folder{char}",
+                }
+            }
+        }
+    )
+    assert looks["a"] == NodeLook(border="#000")
+    assert [(f.kind, f.property) for f in findings] == [
+        ("value_unusable", "fill"),
+        ("value_unusable", "text"),
+        ("value_unusable", "shape"),
+    ]
+    assert class_list(f"a,{char}b") == ["a"]
+    assert class_list(f"b{char}, a") == ["a"]
+
+
 # --- the resolution ------------------------------------------------------------------
 
 SHEET = {
@@ -254,6 +309,15 @@ def test_an_entry_under_no_class_name_is_reported_and_ignored(name: Any) -> None
     assert [(f.kind, f.class_name) for f in findings] == [("class_name", str(name))]
 
 
+def test_a_class_name_may_start_with_an_underscore() -> None:
+    looks, findings = read_stylesheet({"_x": {"node": {"fill": "#FFF"}}})
+    assert findings == []
+    assert looks == {"_x": NodeLook(fill="#FFF")}
+    assert resolve_node_look("_x", {"_x": {"node": {"fill": "#FFF"}}}) == NodeLook(
+        fill="#FFF"
+    )
+
+
 def test_an_entry_that_is_no_mapping_is_reported_and_ignored() -> None:
     assert _kinds({"a": "x"}) == [("entry_type", "a", None, None)]
 
@@ -300,6 +364,7 @@ def test_an_unknown_property_is_reported_the_others_kept() -> None:
         ("text", "#GGGGGG"),
         ("border", "##FFF"),
         ("border", "# FFF"),
+        ("border", "#"),  # a hash alone
         ("border", ""),
         ("border", 0xFFFFFF),
         ("fill", None),
@@ -413,6 +478,18 @@ def test_the_load_reports_each_problem_once_without_a_location(tmp_path: Path) -
         assert any("'fill'" in w and "'red'" in w for w in mine)
         assert any("'9x'" in w for w in mine)
         assert NeedsSphinxConfig(app.config).styles["a"]["node"]["text"] == "#00A"
+    finally:
+        app.cleanup()
+
+
+def test_two_problems_of_equal_text_are_two_warnings(tmp_path: Path) -> None:
+    """An entry under the number ``3`` and one under the string ``"3"`` (``conf.py``
+    alone can write both) are two problems with the same text: two warnings."""
+    app = _build(tmp_path, "needs_styles = {3: {}, '3': {}}\n")
+    try:
+        mine = [w for w in build_warnings(app) if w.endswith("[needs.config]")]
+        assert len(mine) == 2, mine
+        assert mine[0] == mine[1]
     finally:
         app.cleanup()
 

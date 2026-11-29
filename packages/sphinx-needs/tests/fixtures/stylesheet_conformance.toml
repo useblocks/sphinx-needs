@@ -31,6 +31,14 @@
 #     need the case does not name there is not compared. The look is the classes' alone:
 #     a need type's `color` and `style`, and a view's `border_color` and `highlight`, are
 #     no part of it
+#   - a BLANK is one of six characters: space (U+0020), tab (U+0009), line feed
+#     (U+000A), carriage return (U+000D), form feed (U+000C), vertical tab (U+000B).
+#     Trimming removes blanks from both ends and nothing else: a no-break space (U+00A0),
+#     U+001C or any other character beside a colour or a shape name makes the value
+#     unusable, and beside a class token makes the token no class name. What a host's own
+#     reading strips before this rule applies (docutils around an option value, say) is
+#     the host's; `config` escapes such a character in a TOML string, so no case depends
+#     on it
 #   - the class list of a `style`: split at `,`, each token trimmed, an empty token
 #     dropped, a token that is no class name (`[A-Za-z_][A-Za-z0-9_-]*`, compared with
 #     case) ignored without a finding, a repeated class kept where it FIRST stands. A
@@ -745,3 +753,115 @@ findings = [
 ]
 [case.expect.looks]
 REQ_A = { text = "#0000AA", shape = "folder" }
+
+[[case]]
+name = "every-blank-around-a-colour-and-a-shape"
+why = "carriage return, form feed and vertical tab are blanks too, trimmed around a colour and a shape name"
+config = '''
+[needs.styles.a]
+node = { fill = "\r#abc\f", text = "\u000B#ABC\u000B", shape = "\fFolder\r" }
+'''
+source = '''
+.. req:: A
+   :id: REQ_A
+   :style: a
+'''
+[case.expect]
+findings = []
+[case.expect.looks]
+REQ_A = { fill = "#abc", text = "#ABC", shape = "folder" }
+
+[[case]]
+name = "refused-a-no-break-space-before-a-colour"
+why = "a no-break space is no blank, so a colour after one is unusable; the entry's other properties are kept"
+config = '''
+[needs.styles.a]
+node = { fill = "\u00A0#FFDDDD", text = "#0000AA" }
+'''
+source = '''
+.. req:: A
+   :id: REQ_A
+   :style: a
+'''
+[case.expect]
+findings = [{ kind = "value_unusable", class = "a", target = "node", property = "fill" }]
+[case.expect.looks]
+REQ_A = { text = "#0000AA" }
+
+[[case]]
+name = "refused-a-control-character-around-a-colour"
+why = "U+001C is no blank, so a colour between two is unusable; the shape is kept"
+config = '''
+[needs.styles.a]
+node = { border = "\u001C#CC0000\u001C", shape = "folder" }
+'''
+source = '''
+.. req:: A
+   :id: REQ_A
+   :style: a
+'''
+[case.expect]
+findings = [{ kind = "value_unusable", class = "a", target = "node", property = "border" }]
+[case.expect.looks]
+REQ_A = { shape = "folder" }
+
+[[case]]
+name = "class-list-a-no-break-space-inside-the-list"
+why = "a no-break space is no blank, so a token it begins is no class name and is ignored; the style is the field default, so the character stands inside the list as written"
+config = '''
+[needs.fields.style]
+default = "a,\u00A0b"
+
+[needs.styles.a]
+node = { fill = "#111111" }
+
+[needs.styles.b]
+node = { text = "#222222" }
+'''
+source = '''
+.. req:: A
+   :id: REQ_A
+
+.. req:: B
+   :id: REQ_B
+   :style: a, b
+'''
+[case.expect]
+findings = []
+[case.expect.looks]
+REQ_A = { fill = "#111111" }
+REQ_B = { fill = "#111111", text = "#222222" }
+
+[[case]]
+name = "refused-a-hash-alone"
+why = "a # without digits is no colour; the border is kept"
+config = '''
+[needs.styles.a]
+node = { fill = "#", border = "#CC0000" }
+'''
+source = '''
+.. req:: A
+   :id: REQ_A
+   :style: a
+'''
+[case.expect]
+findings = [{ kind = "value_unusable", class = "a", target = "node", property = "fill" }]
+[case.expect.looks]
+REQ_A = { border = "#CC0000" }
+
+[[case]]
+name = "a-class-name-starting-with-an-underscore"
+why = "a class name may start with an underscore"
+config = '''
+[needs.styles._private]
+node = { fill = "#111111" }
+'''
+source = '''
+.. req:: A
+   :id: REQ_A
+   :style: _private
+'''
+[case.expect]
+findings = []
+[case.expect.looks]
+REQ_A = { fill = "#111111" }

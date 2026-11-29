@@ -1,13 +1,17 @@
-"""The node looks of ``needs_styles``, drawn by the real engines, both ways.
+"""The node looks of ``needs_styles``, drawn by the real engines.
 
-Every row of the lowering is rendered: the ten shapes, each with a class fill, text
-colour and border alone and together, with and without a need type colour, on a plain
-node and on a need drawn as a container, by the committed PlantUML jar and by ``dot``,
-through a real build -- and each SVG is read back for the label and the colours asked
-for. Then the other direction, on the engines directly: each form the lowering avoids
-loses the PlantUML diagram (a ``diamond`` keyword, a block on ``usecase``, the fill
-written after ``line:``, a ``#`` inside ``line:``, four hex digits) or draws wrong on
-Graphviz (a bare hex is black; ``box`` without ``rounded`` has square corners).
+Every row renders on the real engine with its label and colours: the ten shapes, each
+with a class fill, text colour and border alone and together, with and without a need
+type colour, on a plain node and on a need drawn as a container, by the committed
+PlantUML jar and by ``dot``, through a real build, each SVG read back for the label and
+the colours asked for, and ``dot`` saying nothing on stderr (a shape it lacks is a box
+and a warning there). The shape written per row is pinned by
+``test_needflow_styles.py``. ``flow()`` of every class shape, wrapped in a block by its
+template, renders on the jar. And a hand-written list of the forms the lowering avoids,
+on the engines directly: each loses the PlantUML diagram (a ``diamond`` keyword, a
+block on ``usecase``, the fill written after ``line:``, a ``#`` inside ``line:``, four
+hex digits) or draws wrong on Graphviz (a bare hex is black; ``box`` without
+``rounded`` has square corners).
 """
 
 from __future__ import annotations
@@ -19,8 +23,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from docutils import nodes
 from sphinx.testing.util import SphinxTestApp
 
+from sphinx_needs.directives.needflow._directive import NeedflowGraphiz
 from sphinx_needs_testkit import build_warnings
 
 SHAPES = (
@@ -228,8 +234,21 @@ def test_plantuml_draws_every_row(test_app: Any) -> None:
     indirect=True,
 )
 def test_graphviz_draws_every_row(test_app: Any) -> None:
+    sources: list[str] = []
+
+    def collect(_app: Any, doctree: nodes.document, _docname: str) -> None:
+        sources.extend(n["resolved_content"] for n in doctree.findall(NeedflowGraphiz))
+
+    test_app.connect("doctree-resolved", collect, priority=900)
     test_app.build()
     assert build_warnings(test_app) == []
+    # Sphinx reads no stderr of a dot run that succeeds; a shape dot lacks is drawn as a
+    # box, and only said there
+    [source] = sources
+    said = subprocess.run(
+        ["dot", "-Tsvg"], input=source, capture_output=True, text=True, check=True
+    ).stderr
+    assert said == ""
     groups = _graphviz_groups(_svg(test_app, "needflow"))
     problems = {}
     for need_id, _style, colours, container in ROWS:
@@ -245,6 +264,57 @@ def test_graphviz_draws_every_row(test_app: Any) -> None:
             if not re.search(r'<(?:\w+:)?path[^>]*d="M[^"]*C', groups.get(title, "")):
                 problems[title] = ["not rounded"]
     assert problems == {}
+
+
+# --- flow() wrapped in a block by its template -------------------------------------
+
+
+def _wrapped_flow_project() -> list[tuple[Path, str]]:
+    """A need of each class shape; a needuml and a needarch wrapping ``flow()`` of the
+    ``circle`` one in ``{ ... }``, and a needuml wrapping ``flow()`` of each."""
+    needs = "".join(
+        f".. nc:: W_{shape.upper()}\n   :id: W_{shape.upper()}\n"
+        f"   :style: sh_{shape}, f, t, b\n\n"
+        for shape in SHAPES
+    )
+    every = "".join(
+        f'   {{{{flow("W_{shape.upper()}")}}}} {{\n'
+        f'   card "in" as IN_{shape.upper()}\n   }}\n'
+        for shape in SHAPES
+    )
+    index = (
+        "Wrapped\n=======\n\n"
+        + needs
+        + ".. needuml::\n\n"
+        + '   {{flow("W_CIRCLE")}} {\n   card "in" as IN_UML\n   }\n\n'
+        + ".. nc:: Holder\n   :id: HOLDER\n\n   .. needarch::\n\n"
+        + '      {{flow("W_CIRCLE")}} {\n      card "in" as IN_ARCH\n      }\n\n'
+        + ".. needuml::\n\n"
+        + every
+    )
+    return [(Path("conf.py"), _conf("plantuml")), (Path("index.rst"), index)]
+
+
+@pytest.mark.parametrize(
+    "test_app",
+    [{"buildername": "html", "files": _wrapped_flow_project(), "plantuml": True}],
+    indirect=True,
+)
+def test_plantuml_draws_flow_of_every_class_shape_wrapped_in_a_block(
+    test_app: Any,
+) -> None:
+    test_app.build()
+    warnings = build_warnings(test_app)
+    # the one thing said: PlantUML has no diamond
+    assert len(warnings) == 1 and "diamond" in warnings[0], warnings
+    svgs = sorted(Path(test_app.outdir, "_images").glob("plantuml*.svg"))
+    assert len(svgs) == 3, svgs
+    drawn: set[str] = set()
+    for svg in svgs:
+        drawn |= set(_plantuml_groups(svg.read_text(encoding="utf-8")))
+    expected = {"IN_UML", "IN_ARCH", "W_CIRCLE"}
+    expected |= {f"{kind}_{shape.upper()}" for kind in ("W", "IN") for shape in SHAPES}
+    assert expected - drawn == set()
 
 
 # --- the forms the lowering avoids ---------------------------------------------------

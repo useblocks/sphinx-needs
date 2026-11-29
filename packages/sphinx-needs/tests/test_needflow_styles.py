@@ -47,9 +47,25 @@ SHAPES = {
     "diamond": ("rectangle", "diamond"),
     "hexagon": ("hexagon", "hexagon"),
     "cylinder": ("database", "cylinder"),
-    "document": ("artifact", "note"),
+    "document": ("file", "note"),
     "folder": ("folder", "folder"),
     "box3d": ("node", "box3d"),
+}
+
+#: The PlantUML keyword of each shape on a need that may hold a block: a need drawn
+#: with a part inside it in a needflow, and every ``flow()``. A keyword that cannot
+#: hold one (``usecase``) is a ``rectangle`` there.
+CONTAINER = {
+    "rectangle": "rectangle",
+    "rounded": "card",
+    "circle": "rectangle",
+    "ellipse": "rectangle",
+    "diamond": "rectangle",
+    "hexagon": "hexagon",
+    "cylinder": "database",
+    "document": "file",
+    "folder": "folder",
+    "box3d": "node",
 }
 
 STYLES = {
@@ -110,6 +126,10 @@ CELL_NEEDS = (
         "sh_circle",
         ".. nc:: CHILDBLOCK_KID\n      :id: CHILDBLOCK_KID",
     )
+    + "".join(
+        _need("bb", f"C_{shape.upper()}", f"sh_{shape}", "It has :np:`(a) one part`.")
+        for shape in SHAPES
+    )
 )
 
 
@@ -130,10 +150,19 @@ UML_NEEDS = (
     + _need("nc", "UB", "border")
     + _need("bb", "US", "sh_cylinder")
     + _need("bb", "UTYPE", None)
+    + _need("bb", "UFTB", "fill, text, border")
+    + "".join(_need("bb", f"U_{shape.upper()}", f"sh_{shape}") for shape in SHAPES)
 )
-FLOW_CALLS = "".join(
-    f'{{{{flow("{need_id}")}}}}\n' for need_id in ("UF", "UT", "UB", "US", "UTYPE")
+FLOW_IDS = (
+    "UF",
+    "UT",
+    "UB",
+    "US",
+    "UTYPE",
+    "UFTB",
+    *(f"U_{shape.upper()}" for shape in SHAPES),
 )
+FLOW_CALLS = "".join(f'{{{{flow("{need_id}")}}}}\n' for need_id in FLOW_IDS)
 UML = (
     "Uml\n===\n\n"
     + UML_NEEDS
@@ -151,7 +180,7 @@ CELLS = {
     "cells.rst": "Cells\n=====\n\n" + CELL_NEEDS + _flows(),
     "bordered.rst": "Bordered\n========\n\n" + _flows(":border_color: 00FF00"),
     "highlighted.rst": "Highlighted\n===========\n\n"
-    + _flows(':border_color: 00FF00\n:highlight: id == "FTB"'),
+    + _flows(':border_color: 00FF00\n:highlight: id in ["FTB", "PARTS"]'),
     "twice.rst": "Twice\n=====\n\n" + _flows(),
     "dashed.rst": "Dashed\n======\n\n.. container:: graphviz\n\n   .. needflow::\n"
     '      :engine: graphviz\n      :config: dashed\n      :filter: docname == "cells"\n',
@@ -383,6 +412,15 @@ def test_plantuml_container_of_child_needs_whose_shape_cannot_hold_a_block(
     assert drawn["CHILDBLOCK_KID"] == PumlNode("rectangle", "", False)
 
 
+@pytest.mark.parametrize("shape", SHAPES)
+def test_plantuml_container_of_each_shape(cells: Build, shape: str) -> None:
+    """The keyword written for a need of each class shape drawn with a part inside it
+    (the table's container column)."""
+    assert puml(cells, "cells/plantuml")[f"C_{shape.upper()}"] == PumlNode(
+        CONTAINER[shape], "#BFD8D2", True
+    )
+
+
 # --- Graphviz needflow ---------------------------------------------------------------
 
 
@@ -510,6 +548,8 @@ def test_order_a_class_border_is_below_border_color(cells: Build) -> None:
         "rectangle", "#FFDDDD;line:00FF00;text:0000AA", False
     )
     assert dot(cells, "bordered/graphviz")["FTB"]["color"] == "#00FF00"
+    # and on a cluster: PARTS has a class border
+    assert dot(cells, "bordered/graphviz")["cluster_PARTS"]["color"] == "#00FF00"
 
 
 def test_order_border_color_is_below_highlight(cells: Build) -> None:
@@ -525,6 +565,8 @@ def test_order_border_color_is_below_highlight(cells: Build) -> None:
         "fontcolor": "#0000AA",
         "color": "red",
     }
+    # and on a cluster: PARTS has a class border, and is highlighted too
+    assert dot(cells, "highlighted/graphviz")["cluster_PARTS"]["color"] == "red"
 
 
 def test_order_the_last_class_wins(cells: Build) -> None:
@@ -558,11 +600,25 @@ def test_a_builtin_class_without_an_entry_draws_as_before(cells: Build) -> None:
         ("UB", PumlNode("rectangle", "#line:CC0000", False)),
         ("US", PumlNode("database", "#BFD8D2", False)),
         ("UTYPE", PumlNode("agent", "#BFD8D2", False)),
+        # the class fill above the type's colour, then the border, then the text
+        ("UFTB", PumlNode("agent", "#FFDDDD;line:CC0000;text:0000AA", False)),
     ],
-    ids=["fill", "text", "border", "shape", "type"],
+    ids=["fill", "text", "border", "shape", "type", "fill-border-text-on-a-colour"],
 )
 def test_flow(cells: Build, where: str, need_id: str, expected: PumlNode) -> None:
     assert puml(cells, f"uml/{where}")[need_id] == expected
+
+
+@pytest.mark.parametrize("where", ["needuml", "needarch"])
+@pytest.mark.parametrize("shape", SHAPES)
+def test_flow_draws_a_class_shape_as_a_need_that_may_hold_a_block(
+    cells: Build, where: str, shape: str
+) -> None:
+    """``flow()`` cannot know whether its template writes a block after it, so a
+    ``circle`` or ``ellipse`` is a ``rectangle`` there, as the container column says."""
+    assert puml(cells, f"uml/{where}")[f"U_{shape.upper()}"] == PumlNode(
+        CONTAINER[shape], "#BFD8D2", False
+    )
 
 
 # --- the routes by which ``style`` gets its value -------------------------------------

@@ -37,7 +37,7 @@ CORPUS_PATH = Path(__file__).parent / "fixtures" / "stylesheet_conformance.toml"
 #:
 #: Raising it is the normal consequence of adding a case; lowering it needs a reason in
 #: the commit message, and ubCode's vendored copy has to follow either way.
-EXPECTED_CASE_COUNT = 26
+EXPECTED_CASE_COUNT = 32
 
 #: The kinds of finding of the reading.
 KINDS = frozenset(
