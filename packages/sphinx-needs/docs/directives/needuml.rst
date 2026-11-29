@@ -195,8 +195,9 @@ This functions represents each Need the same way.
    their ``fill`` above the need type's ``color``, their ``text`` and ``border``, and their ``shape`` above the
    need type's ``style``, the last class of the need's list winning each property.
    With no view around it, no ``:border_color:`` or ``:highlight:`` applies.
-   ``flow()`` opens no block of its own, so a ``circle`` or ``ellipse`` class is drawn as ``usecase`` there,
-   which cannot hold a ``{ ... }`` block a template writes after it: PlantUML then draws no diagram.
+   ``flow()`` cannot know whether its template writes a ``{ ... }`` block after it, so it draws a class's shape
+   as for a need that holds one (the last column of the table in :ref:`needs_styles`): a ``circle`` or ``ellipse``
+   is a rectangle there, and so is a ``diamond``, with one ``needs.needflow`` warning for the project.
    So one need type can draw a database as a cylinder and a service as a box:
 
    .. syntax-example::

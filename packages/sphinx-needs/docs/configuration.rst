@@ -2162,9 +2162,17 @@ Default value: ``{}``.
 A need with ``:style: database`` is then drawn as a cylinder, and one with ``:style: open_req, database`` as a
 cylinder filled light red, outlined and lettered dark red.
 The need's ``style`` counts wherever it came from: the option, a field default or a need type's default, a
-predicate, a :ref:`needextend`, a variant, or the ``:style:`` of a :ref:`needimport`.
-The classes of a ``style`` are its comma-separated names, each trimmed; a name written twice counts where it first
-stands, and a token that is no class name (``a b``, ``9x``) is ignored.
+predicate, the ``:style:`` of a :ref:`needextend`, a variant where ``style`` is a variant option
+(:ref:`needs_variant_options`), or the ``:style:`` of a :ref:`needimport`.
+A failed constraint's style is part of the need's ``style`` too (:ref:`needs_constraint_failed_options`):
+appended last, or replacing it under ``force_style``, so its class is read like any other and, appended, wins.
+The classes of a ``style`` are its comma-separated names, each trimmed of blanks; a name written twice counts where
+it first stands, and a token that is no class name (``a b``, ``9x``) is ignored.
+A blank is one of six characters: space, tab, line feed, carriage return, form feed, vertical tab.
+Nothing else is trimmed: a no-break space beside a class name inside the list (``a,`` then a no-break space and
+``b``) makes that token no class name, ignored as ``a b`` is.
+The two ends of a ``:style:`` option or a field default are trimmed before the list is read, a no-break space
+included.
 Property by property, the **last** class of the list that sets a property wins: ``:style: a, b`` takes ``b``'s fill
 where both set one, and ``a``'s text where only ``a`` sets it.
 A class with no entry gives nothing, so a class used only by your CSS changes no diagram.
@@ -2178,12 +2186,12 @@ The ``node`` look takes four properties, each optional:
 
 ``fill``, ``text``, ``border``
    The fill, the text colour and the border colour, each a **colour**: ``#`` and three or six hex digits, in either
-   case (``#f00``, ``#FF0000``), blanks around it trimmed.
+   case (``#f00``, ``#FF0000``), blanks around it trimmed (a no-break space beside it makes it no colour).
    Nothing else is a colour here: not a hex without its ``#``, which Graphviz draws black;
    not four or eight digits (an alpha), and on four PlantUML draws no diagram at all;
    not a colour name, and not a colour function.
 ``shape``
-   One of ten names, matched ignoring case:
+   One of ten names, matched ignoring case and blanks around it:
 
    .. list-table::
       :header-rows: 1
@@ -2191,15 +2199,15 @@ The ``node`` look takes four properties, each optional:
       - * shape
         * PlantUML
         * Graphviz
-        * PlantUML, a need drawn with its parts or child needs inside it
+        * PlantUML, a need that has parts or child needs, and ``flow()``
       - * ``rectangle``
         * ``rectangle``
         * ``rectangle``
         * ``rectangle``
       - * ``rounded``
-        * ``card``
+        * ``card``: a rectangle, its corners no rounder than a ``rectangle``'s
         * ``box``, rounded
-        * ``card``
+        * ``card``: a rectangle, a rule under its label
       - * ``circle``
         * ``usecase`` (an ellipse)
         * ``circle``
@@ -2221,9 +2229,9 @@ The ``node`` look takes four properties, each optional:
         * ``cylinder``
         * ``database``
       - * ``document``
-        * ``artifact`` (a folded corner)
-        * ``note`` (a folded corner)
-        * ``artifact``
+        * ``file``: a page with a folded corner
+        * ``note``: a page with a folded corner
+        * ``file``
       - * ``folder``
         * ``folder``
         * ``folder``
@@ -2233,14 +2241,18 @@ The ``node`` look takes four properties, each optional:
         * ``box3d``
         * ``node``
 
-   PlantUML has no diamond, and draws no diagram at all when a ``usecase`` holds a block, so such a need is drawn
-   as a rectangle there. Graphviz draws a need holding others as a cluster, a rectangle, with its fill, text and
-   border but not its shape. A :ref:`need part <need_part>` drawn inside its need takes the need's fill, text and
-   border, and is a rectangle on both engines.
+   PlantUML has no diamond, and loses the whole diagram when a ``usecase`` holds a block.
+   Hence the last column: PlantUML opens a block for a need that has parts or child needs, even when none of them
+   is drawn, and a ``circle``, ``ellipse`` or ``diamond`` is a rectangle there.
+   ``flow()`` cannot know whether its template writes a block after it, so it draws a shape as that column says.
+   Graphviz draws a need as a cluster only when something is drawn inside it: a rectangle with the need's fill,
+   text and border but not its shape; otherwise the need is drawn with its shape.
+   A :ref:`need part <need_part>` drawn inside its need takes the need's fill, text and border, and is a rectangle
+   on both engines.
    The keywords of a need type's ``style`` (``database``, ``node``, ...) are not shape names.
 
-The entries are read once, as the configuration is: each problem is a ``needs.config`` warning naming the class,
-the target, the property and the value, and saying what is accepted.
+The entries are read once, as the configuration is: each problem is one ``needs.config`` warning naming the
+class, the target, the property and the value, and saying what is accepted.
 A property whose value cannot be used is unset, and the entry's other properties are kept;
 so is an unknown property (``border_width``).
 A target other than ``node`` (``card``, ``row``, ``edge``) is reported and ignored: this version draws node
@@ -2252,6 +2264,8 @@ A project that writes no entry is told nothing and draws what it drew.
 Not drawn by this version: the look of a need on its page, of a :ref:`needtable` row, of an edge;
 a class in a legend; :ref:`needsequence` participants and :ref:`needgantt` bars; the colour of a needflow's
 :ref:`needflow_highlight`, which stays red; and a border's width or line style.
+And a :ref:`needextend`'s ``:+style:`` joins with a blank today (``before`` and ``plus`` give ``before plus``), so
+the result names no class at all, not even one the need had.
 
 .. _`needs_report_template`:
 

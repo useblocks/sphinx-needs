@@ -15,12 +15,13 @@ Improvements
   :ref:`style <need_style>` names the class is drawn with it by :ref:`needflow`, on PlantUML and Graphviz, and by
   ``flow()`` in :ref:`needuml` and :ref:`needarch`. So one need type can draw its databases as cylinders
   (``[needs.styles.database] node = { shape = "cylinder" }`` and ``:style: database``), and a predicate of the
-  ``style`` field can outline the open requirements in each needflow and ``flow()``. A colour is ``#`` and three or six hex
-  digits; a shape is one of ten names (``rectangle``, ``rounded``, ``circle``, ``ellipse``, ``diamond``,
-  ``hexagon``, ``cylinder``, ``document``, ``folder``, ``box3d``), drawn by each engine as the table of
+  ``style`` field can give the open requirements an outline in a needflow and in ``flow()`` (a needflow's own
+  ``:border_color:`` and ``:highlight:`` are drawn above it). A colour is ``#`` and three or six hex digits; a
+  shape is one of ten names (``rectangle``, ``rounded``, ``circle``, ``ellipse``, ``diamond``, ``hexagon``,
+  ``cylinder``, ``document``, ``folder``, ``box3d``), drawn by each engine as the table of
   :ref:`needs_styles` says. Property by property the last class of the need's list wins; a class's fill is above
   the need type's ``color``, its shape above the type's ``style``, its border below a needflow's
-  ``:border_color:`` and ``:highlight:`` (:ref:`needflow_styles`). Each problem of an entry is one
+  ``:border_color:`` and ``:highlight:`` (:ref:`needflow_styles`). A problem of an entry is one
   ``needs.config`` warning, the entry's usable properties kept. The built-in styles carry no node look, so a
   project that writes no entry draws what it drew. Not in this release: a class's look on a need's page, a
   table row or an edge, in a legend, in :ref:`needsequence` or :ref:`needgantt`, and the colour of

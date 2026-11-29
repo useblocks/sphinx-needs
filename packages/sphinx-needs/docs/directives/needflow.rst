@@ -744,7 +744,8 @@ Style classes
 
 A need's :ref:`style <need_style>` names style classes, and :ref:`needs_styles` gives a class a node look:
 a ``fill``, a ``text`` colour, a ``border`` colour and a ``shape``.
-Both engines draw it on a need drawn alone, on a need drawn with its parts or child needs inside it, and on a part.
+Both engines draw its fill, text and border on a need drawn alone, on a need drawn with its parts or child needs
+inside it, and on a part; what shape each is drawn as is in the table of :ref:`needs_styles`.
 Property by property, the look is decided in this order, each later one above the earlier:
 
 .. list-table::
