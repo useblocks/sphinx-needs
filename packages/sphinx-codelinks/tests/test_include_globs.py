@@ -12,6 +12,7 @@ patterns and a seeded random sample of the glob syntax.
 
 from __future__ import annotations
 
+import os
 import random
 from pathlib import Path
 
@@ -20,6 +21,7 @@ from ignore import WalkBuilder
 from ignore.overrides import OverrideBuilder
 
 from sphinx_codelinks.source_discover.source_discover import (
+    BACKSLASH_SEPARATES,
     GitignoreGlobs,
     IncludeGlobs,
     glob_problem,
@@ -122,6 +124,13 @@ CURATED: tuple[tuple[str, ...], ...] = (
     ("source/",),
     ("source",),
     ("drivers/source/",),
+    # a ``\`` next to ``**``: a separator on Windows, an escape elsewhere, as the walk
+    # reads it on each platform (BACKSLASH_SEPARATES)
+    ("**\\**",),
+    ("**\\*.h",),
+    ("src/**\\a.c",),
+    ("x\\**",),
+    ("src/\\\\**",),
 )
 
 
@@ -248,6 +257,65 @@ def test_random_patterns_select_what_the_walk_lists(tree: Path) -> None:
 def test_no_pattern_selects_every_file() -> None:
     """An empty list selects every file, as an empty ``include`` walks every file."""
     assert all(IncludeGlobs([]).selects(path) for path in FILES)
+
+
+@pytest.mark.parametrize(
+    ("patterns", "windows", "elsewhere"),
+    [
+        pytest.param(
+            ("**\\**",),
+            set(FILES),
+            set(),
+            id="recursive_on_both_sides",
+        ),
+        pytest.param(
+            ("**\\*.h",),
+            {path for path in FILES if path.endswith(".h")},
+            set(),
+            id="a_leading_recursive_prefix",
+        ),
+        pytest.param(
+            ("src/**\\a.c",),
+            {"src/a.c", "src/x/a.c", "src/é/a.c"},
+            {"src/a.c"},
+            id="between_two_parts",
+        ),
+        pytest.param(
+            ("!lib", "**\\**"),
+            set(FILES),
+            set(),
+            id="the_windows_ci_case",
+        ),
+        pytest.param(("a\\ b.c",), {"a b.c"}, {"a b.c"}, id="an_escape_elsewhere"),
+        pytest.param(("\\#a.c",), {"#a.c"}, {"#a.c"}, id="a_leading_escape"),
+        pytest.param(("x\\**",), set(), set(), id="an_escaped_star_after_a_name"),
+    ],
+)
+def test_a_backslash_next_to_a_double_star_separates_on_windows(
+    patterns: tuple[str, ...], windows: set[str], elsewhere: set[str]
+) -> None:
+    """``globset`` asks ``std::path::is_separator`` whether a ``**`` stands between
+    separators, so on Windows a ``\\`` after ``**`` separates path parts as ``/`` does
+    (``**\\*.h`` is ``**/*.h``), while elsewhere it escapes the next character; every
+    other ``\\`` escapes on every platform. Both readings, whatever platform runs this;
+    the walk comparison above holds this platform's to the walk itself."""
+    for globs in (IncludeGlobs, GitignoreGlobs):
+        assert {
+            path
+            for path in FILES
+            if globs(patterns, backslash_separates=True).selects(path)
+        } == windows
+        assert {
+            path
+            for path in FILES
+            if globs(patterns, backslash_separates=False).selects(path)
+        } == elsewhere
+
+
+def test_this_platform_s_reading_is_the_default() -> None:
+    """The readers read a ``\\`` next to ``**`` as this platform's walk does."""
+    assert BACKSLASH_SEPARATES is (os.sep == "\\")
+    assert IncludeGlobs(["**\\*.h"]).selects("x/util.h") is BACKSLASH_SEPARATES
 
 
 def test_the_patterns_match_case_sensitively() -> None:

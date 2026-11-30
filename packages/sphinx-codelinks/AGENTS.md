@@ -60,7 +60,7 @@ src/sphinx_codelinks/   # Main source code
 │   └── preproc/        # the OPTIONAL libclang engine -- see below
 ├── source_discover/    # Source file discovery
 │   ├── config.py       # Discovery configuration
-│   └── source_discover.py # File discovery logic; `IncludeGlobs`, the include patterns matched in memory as the walk matches them (on a path's UTF-8 bytes, as `globset` does), and `GitignoreGlobs`, the two Doxygen glob keys' `.gitignore` reading (the file, else its nearest matched directory, decides)
+│   └── source_discover.py # File discovery logic; `IncludeGlobs`, the include patterns matched in memory as the walk matches them (on a path's UTF-8 bytes, as `globset` does; a `\` next to `**` a separator where the platform's is, `BACKSLASH_SEPARATES`, a parameter of both readers), and `GitignoreGlobs`, the two Doxygen glob keys' `.gitignore` reading (the file, else its nearest matched directory, decides)
 └── sphinx_extension/   # Sphinx extension components
     ├── source_tracing.py # Main Sphinx extension setup
     ├── html_wrapper.py  # HTML output wrapper for traced source

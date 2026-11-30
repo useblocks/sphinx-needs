@@ -821,6 +821,8 @@ not a second need type, so a filter asks ``asil == "D"`` and keeps naming one ty
     "!src/gen/**"]`` to leave a directory out of ``src/**`` (``!src/gen/`` does not, since ``src/**`` matches the
     files themselves). A group's need is selected by the file of the comment it is made from, an implementation need
     by the file of its definition. ubCode reads them the same way (``source_discover.include`` keeps its own reading).
+    A ``\`` escapes the next character, except that on Windows one right after ``**`` separates path parts, as the
+    glob library reads it there; write ``/`` between path parts.
     A list that selects no file of the project warns ``codelinks.doxygen_glob_unmatched`` once per build;
   - ``kinds`` (``list[str]``, at least one; unset, every kind but ``group`` and ``implementation``) - the kinds it
     selects (``function``,

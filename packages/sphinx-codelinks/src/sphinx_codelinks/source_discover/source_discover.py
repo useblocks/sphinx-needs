@@ -44,6 +44,18 @@ def glob_problem(pattern: str) -> str | None:
 # ``?.c`` does not select ``é.c``) and the override's verdict, a directory included.
 # ``tests/test_include_globs.py`` holds it to the walk. The two Doxygen keys read the
 # same lines with ``.gitignore``'s own verdict instead (:class:`GitignoreGlobs`).
+#
+# ``globset`` reads one thing by platform: where ``\`` is a path separator (Windows,
+# ``std::path::is_separator``), a ``\`` next to ``**`` counts as one when it decides
+# whether the ``**`` stands between separators, so ``**\*.h`` is ``**/*.h`` there and
+# ``**`` then an escaped ``*`` elsewhere; every other ``\`` escapes the next character
+# on every platform (the ``ignore`` crate builds each line with ``backslash_escape``).
+# :data:`BACKSLASH_SEPARATES` is this platform's reading, and each reader takes the
+# reading as a parameter, so either is tested on any platform.
+
+BACKSLASH_SEPARATES = os.sep == "\\"
+"""Whether ``\`` is a path separator on this platform, as ``globset`` reads it next to
+``**``: on Windows."""
 
 
 @dataclass(frozen=True)
@@ -69,8 +81,11 @@ def _class_member(char: str) -> str:
     return _byte_literal(char).decode("ascii")
 
 
-def _glob_tokens(glob: str) -> list[_GlobToken]:
-    """The tokens of ``glob`` (one :func:`glob_problem` accepts)."""
+def _glob_tokens(glob: str, backslash_separates: bool = False) -> list[_GlobToken]:
+    """The tokens of ``glob`` (one :func:`glob_problem` accepts); with
+    ``backslash_separates``, a ``\`` next to ``**`` is a separator, as ``/`` is
+    (:data:`BACKSLASH_SEPARATES`)."""
+    separators = ("/", "\\") if backslash_separates else ("/",)
     branches: list[list[_GlobToken]] = [[]]
     open_at: list[int] = []
     at = 0
@@ -91,13 +106,13 @@ def _glob_tokens(glob: str) -> list[_GlobToken]:
                 at += 1
                 following = glob[at] if at < len(glob) else None
                 if not branches[-1]:
-                    if following is not None and following != "/":
+                    if following is not None and following not in separators:
                         push("zero_or_more")
                         push("zero_or_more")
                     else:
                         push("recursive_prefix")
                         at += 1
-                elif previous != "/" and (
+                elif previous not in separators and (
                     len(branches) <= 1 or previous not in (",", "{")
                 ):
                     push("zero_or_more")
@@ -107,7 +122,7 @@ def _glob_tokens(glob: str) -> list[_GlobToken]:
                         following in (",", "}") and len(branches) >= 2
                     ):
                         suffix = True
-                    elif following == "/":
+                    elif following in separators:
                         at += 1
                         suffix = False
                     else:
@@ -209,10 +224,10 @@ def _tokens_regex(tokens: Iterable[_GlobToken]) -> bytes:
     return b"".join(regex)
 
 
-def _glob_regex(glob: str) -> bytes:
+def _glob_regex(glob: str, backslash_separates: bool = False) -> bytes:
     """The regular expression ``globset`` matches a whole path's bytes against for
-    ``glob``."""
-    tokens = _glob_tokens(glob)
+    ``glob`` (:func:`_glob_tokens`)."""
+    tokens = _glob_tokens(glob, backslash_separates)
     if len(tokens) == 1 and tokens[0].kind == "recursive_prefix":
         return b".*"
     return _tokens_regex(tokens)
@@ -224,7 +239,9 @@ def _path_bytes(path: str) -> bytes:
     return path.encode("utf-8", "surrogateescape")
 
 
-def _include_glob(pattern: str) -> tuple[re.Pattern[bytes], bool, bool] | None:
+def _include_glob(
+    pattern: str, backslash_separates: bool = False
+) -> tuple[re.Pattern[bytes], bool, bool] | None:
     """``pattern`` compiled as an ``include`` pattern is: the regular expression a path
     must match whole, whether the pattern is negated, and whether it matches directories
     only; ``None`` for a pattern that compiles to nothing (a ``#`` comment, or
@@ -234,7 +251,9 @@ def _include_glob(pattern: str) -> tuple[re.Pattern[bytes], bool, bool] | None:
     it (``\\!`` and ``\\#`` are those characters); a leading ``/`` anchors it at the root,
     as any ``/`` in it but a trailing one does, which makes it match directories only;
     an unanchored pattern matches at any depth (``**/`` is put in front), and one ending
-    in ``/**`` matches only below its directory.
+    in ``/**`` matches only below its directory. With ``backslash_separates``, a ``\``
+    next to ``**`` separates path parts in the glob (:func:`_glob_tokens`), but never
+    anchors the line or makes it match directories only, as in the ``ignore`` crate.
     """
     if pattern.startswith("#"):
         return None
@@ -263,7 +282,11 @@ def _include_glob(pattern: str) -> tuple[re.Pattern[bytes], bool, bool] | None:
         glob = f"**/{glob}"
     if glob.endswith("/**"):
         glob = f"{glob}/*"
-    return re.compile(_glob_regex(glob), re.DOTALL), negated, only_dir
+    return (
+        re.compile(_glob_regex(glob, backslash_separates), re.DOTALL),
+        negated,
+        only_dir,
+    )
 
 
 # @Match include patterns in memory as the discovery walk does, IMPL_INCLUDE_GLOBS_1, impl, [FE_DOXYGEN_NEEDS, FE_DISCOVERY]
@@ -280,11 +303,21 @@ class IncludeGlobs:
     a ``!`` pattern matches is not walked, so nothing below it is selected.
 
     :param patterns: The patterns, each one :func:`glob_problem` accepts.
+    :param backslash_separates: Whether a ``\`` next to ``**`` separates path parts,
+        as the walk reads it on Windows; by default this platform's reading
+        (:data:`BACKSLASH_SEPARATES`).
     """
 
-    def __init__(self, patterns: Iterable[str]) -> None:
+    def __init__(
+        self,
+        patterns: Iterable[str],
+        *,
+        backslash_separates: bool = BACKSLASH_SEPARATES,
+    ) -> None:
         self._globs = [
-            glob for pattern in patterns if (glob := _include_glob(pattern)) is not None
+            glob
+            for pattern in patterns
+            if (glob := _include_glob(pattern, backslash_separates)) is not None
         ]
         self._selecting = any(not negated for _, negated, _ in self._globs)
 

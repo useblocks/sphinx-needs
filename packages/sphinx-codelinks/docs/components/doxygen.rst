@@ -1153,7 +1153,9 @@ that does not exist is Sphinx-Needs' ``needs.link_outgoing``.
   ``src_dir``, a pattern that matches a directory selects everything below it (``drivers/source/``), ``!`` leaves
   out what it matches (``["src/**", "!src/test/**"]``), and a file's own last matching pattern decides before its
   directories'. ubCode reads these two keys the same way; ``source_discover.include`` keeps its own reading, where a
-  directory pattern selects no file.
+  directory pattern selects no file. A ``\`` escapes the next character, but on Windows one right after ``**``
+  separates path parts, as ``/`` does (``**\*.h`` reads as ``**/*.h`` there, and as no file elsewhere), since the glob
+  library reads it so on Windows, in ``source_discover.include`` too: write ``/`` between path parts.
 - ``\ref``, ``\image``, ``\include``, ``\snippet`` and the other commands that read elsewhere are not resolved, and
   ``\copydoc`` and its kind are a see-also, not a copy; Markdown emphasis, headings and tables, lists nested deeper
   than an item's list, and HTML outside C#, stay text; Doxygen's ``ALIASES`` are not read, except a trace command's
