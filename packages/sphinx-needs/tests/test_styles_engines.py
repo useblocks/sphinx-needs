@@ -259,10 +259,11 @@ def test_graphviz_draws_every_row(test_app: Any) -> None:
             part = f"{need_id}.p"
             if found := _check(groups.get(part, ""), "p", colours):
                 problems[part] = found
-        elif need_id.startswith("ROUNDED_"):
+        elif need_id.startswith("ROUNDED_") and not re.search(
+            r'<(?:\w+:)?path[^>]*d="M[^"]*C', groups.get(title, "")
+        ):
             # rounded corners are drawn as curves, a box's square ones as a polygon
-            if not re.search(r'<(?:\w+:)?path[^>]*d="M[^"]*C', groups.get(title, "")):
-                problems[title] = ["not rounded"]
+            problems[title] = ["not rounded"]
     assert problems == {}
 
 
