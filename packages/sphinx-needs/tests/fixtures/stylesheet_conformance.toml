@@ -1,0 +1,867 @@
+# Conformance corpus for THE STYLESHEET: what a style class means for a diagram node
+# (`[needs.styles.<class>] node = { fill, text, border, shape }`), which classes a need's
+# `style` names, how the classes combine into the look of the need's node, and what the
+# reading of the stylesheet reports. Engine-free: how each tool then draws the look on
+# PlantUML, Graphviz or Mermaid is each tool's own, pinned by its own tests.
+#
+# Repository of record: useblocks/sphinx-needs (public)
+# Canonical path:       packages/sphinx-needs/tests/fixtures/stylesheet_conformance.toml
+#
+# THIS copy is CANONICAL. ubCode is to vendor it byte-for-byte, with a provenance block
+# (this path, and the commit it was taken from) prepended and nothing else changed, and to
+# run it against its own engine. The corpus travels public -> private, so vendoring with a
+# recorded source commit is the sync mechanism.
+#
+# Do not reformat this file. `.gitattributes` pins its line endings, and the taplo hook
+# excludes it: every `config = '''...'''` and `source = '''...'''` body below is the INPUT
+# of a case, and a colour is compared character for character, so a formatter touching one
+# silently changes what the case tests. A change here is a change to the contract, and
+# owes ubCode a re-vendor.
+#
+# Rules for every runner:
+#   - a case is one project. `config` is its `ubproject.toml` (the `[needs]` table only);
+#     `source` is the body of its one reStructuredText document, `index.rst`, under a title
+#     the runner adds: `Case`, `====` and a blank line. The need types are the default
+#     ones (`req`, `spec`, `impl`, `test`), and every need id satisfies the default id
+#     regex (`^[A-Z0-9_]{5,}`)
+#   - `looks.<ID>` is the look of the need's node its classes give, read off the need's
+#     `style` as the tool stores it: a table of the properties set (`fill`, `text`,
+#     `border`, `shape`), a property left out being unset; `{}` says the classes set
+#     nothing. A colour is as written with its blanks trimmed, a shape name lowercased. A
+#     need the case does not name there is not compared. The look is the classes' alone:
+#     a need type's `color` and `style`, and a view's `border_color` and `highlight`, are
+#     no part of it
+#   - a BLANK is one of six characters: space (U+0020), tab (U+0009), line feed
+#     (U+000A), carriage return (U+000D), form feed (U+000C), vertical tab (U+000B).
+#     Trimming removes blanks from both ends and nothing else: a no-break space (U+00A0),
+#     U+001C or any other character beside a colour or a shape name makes the value
+#     unusable, and beside a class token makes the token no class name. What a host's own
+#     reading strips before this rule applies (docutils around an option value, say) is
+#     the host's; `config` escapes such a character in a TOML string, so no case depends
+#     on it
+#   - the class list of a `style`: split at `,`, each token trimmed, an empty token
+#     dropped, a token that is no class name (`[A-Za-z_][A-Za-z0-9_-]*`, compared with
+#     case) ignored without a finding, a repeated class kept where it FIRST stands. A
+#     class with no entry contributes nothing, without a finding. Property by property,
+#     the LAST class of the list that sets the property wins. The twenty built-in style
+#     names (`red`, `green_bar`, ...) have no node look; an entry of such a name applies
+#     as any other
+#   - an entry is read as this: a class name failing the grammar is reported and the
+#     entry ignored; an entry that is no table is reported and ignored; of its targets
+#     only `node` is read, any other target reported and ignored; a `node` that is no
+#     table is reported and ignored; of its properties, `fill`, `text` and `border` take a
+#     colour, which after trimming blanks is `#` and three or six hex digits in either case
+#     and nothing else, and `shape` takes one of `rectangle rounded circle ellipse diamond
+#     hexagon cylinder document folder box3d`, matched ignoring case after trimming; an
+#     unknown property or an unusable value is reported and that property unset, the
+#     entry's other properties kept. A `styles` that is no table is reported once and
+#     read as empty
+#   - `findings` is the MULTISET of the reading's findings, each `{ kind, class, target,
+#     property }`, a key left out being no such place: `kind` is `styles_type`,
+#     `class_name`, `entry_type`, `target_unknown`, `target_type`, `property_unknown` or
+#     `value_unusable`; `class`, `target` and `property` are the names the finding is at,
+#     as written. Compared by kind and place, never by message text. Each finding is one
+#     configuration warning of the project, at no document; `[]` says there is none, and
+#     no other warning is made by a case (but a host's own check of a value's type, such
+#     as Sphinx's for a `styles` that is no table, which is no finding of this contract)
+
+[[case]]
+name = "class-list-two-classes"
+why = "a style naming two classes takes what each sets"
+config = '''
+[needs.styles.fill]
+node = { fill = "#FFDDDD" }
+
+[needs.styles.db]
+node = { shape = "cylinder" }
+'''
+source = '''
+.. req:: A
+   :id: REQ_A
+   :style: fill, db
+'''
+[case.expect]
+findings = []
+[case.expect.looks]
+REQ_A = { fill = "#FFDDDD", shape = "cylinder" }
+
+[[case]]
+name = "class-list-blanks-and-empty-tokens"
+why = "tokens are trimmed and an empty token is dropped"
+config = '''
+[needs.styles.a]
+node = { fill = "#111111" }
+
+[needs.styles.b]
+node = { text = "#222222" }
+'''
+source = '''
+.. req:: A
+   :id: REQ_A
+   :style: a ,, b,
+
+.. req:: B
+   :id: REQ_B
+   :style: ,b ,  ,a
+'''
+[case.expect]
+findings = []
+[case.expect.looks]
+REQ_A = { fill = "#111111", text = "#222222" }
+REQ_B = { fill = "#111111", text = "#222222" }
+
+[[case]]
+name = "class-list-a-token-that-is-no-class-name"
+why = "a token failing the class-name grammar is ignored, with no finding; a blank inside a token makes it no class name"
+config = '''
+[needs.styles.a]
+node = { fill = "#111111" }
+
+[needs.styles.c]
+node = { text = "#333333" }
+'''
+source = '''
+.. req:: A
+   :id: REQ_A
+   :style: a c
+
+.. req:: B
+   :id: REQ_B
+   :style: 9a, -a, a;c, c
+
+.. req:: C
+   :id: REQ_C
+   :style: a b, a
+'''
+[case.expect]
+findings = []
+[case.expect.looks]
+REQ_A = {}
+REQ_B = { text = "#333333" }
+REQ_C = { fill = "#111111" }
+
+[[case]]
+name = "class-list-a-repeated-class"
+why = "a repeated class stands where it first stands, so a class between its two mentions is the later"
+config = '''
+[needs.styles.a]
+node = { fill = "#111111" }
+
+[needs.styles.b]
+node = { fill = "#222222" }
+'''
+source = '''
+.. req:: A
+   :id: REQ_A
+   :style: a, b, a
+
+.. req:: B
+   :id: REQ_B
+   :style: b, a, b
+'''
+[case.expect]
+findings = []
+[case.expect.looks]
+REQ_A = { fill = "#222222" }
+REQ_B = { fill = "#111111" }
+
+[[case]]
+name = "last-class-wins-property-by-property"
+why = "the last class of the list setting a property wins that property alone"
+config = '''
+[needs.styles.a]
+node = { fill = "#111111", text = "#AAAAAA", shape = "hexagon" }
+
+[needs.styles.b]
+node = { fill = "#222222", border = "#BBBBBB" }
+'''
+source = '''
+.. req:: A
+   :id: REQ_A
+   :style: a, b
+
+.. req:: B
+   :id: REQ_B
+   :style: b, a
+'''
+[case.expect]
+findings = []
+[case.expect.looks]
+REQ_A = { fill = "#222222", text = "#AAAAAA", border = "#BBBBBB", shape = "hexagon" }
+REQ_B = { fill = "#111111", text = "#AAAAAA", border = "#BBBBBB", shape = "hexagon" }
+
+[[case]]
+name = "a-class-without-an-entry"
+why = "a class the stylesheet has no entry for contributes nothing, and is not reported"
+config = '''
+[needs.styles.a]
+node = { border = "#CC0000" }
+'''
+source = '''
+.. req:: A
+   :id: REQ_A
+   :style: ghost, a, phantom
+
+.. req:: B
+   :id: REQ_B
+   :style: ghost
+
+.. req:: C
+   :id: REQ_C
+'''
+[case.expect]
+findings = []
+[case.expect.looks]
+REQ_A = { border = "#CC0000" }
+REQ_B = {}
+REQ_C = {}
+
+[[case]]
+name = "a-builtin-name-without-an-entry"
+why = "the built-in style names carry no node look"
+config = '''
+[needs.styles.mine]
+node = { fill = "#FFDDDD" }
+'''
+source = '''
+.. req:: A
+   :id: REQ_A
+   :style: red
+
+.. req:: B
+   :id: REQ_B
+   :style: green_bar, blue_border, discreet, implemented, open
+
+.. req:: C
+   :id: REQ_C
+   :style: red, mine
+'''
+[case.expect]
+findings = []
+[case.expect.looks]
+REQ_A = {}
+REQ_B = {}
+REQ_C = { fill = "#FFDDDD" }
+
+[[case]]
+name = "a-builtin-name-with-an-entry"
+why = "an entry named like a built-in style applies as any other"
+config = '''
+[needs.styles.red]
+node = { border = "#FF0000" }
+'''
+source = '''
+.. req:: A
+   :id: REQ_A
+   :style: red
+
+.. req:: B
+   :id: REQ_B
+   :style: red_bar
+'''
+[case.expect]
+findings = []
+[case.expect.looks]
+REQ_A = { border = "#FF0000" }
+REQ_B = {}
+
+[[case]]
+name = "class-names-are-case-sensitive"
+why = "a class name is compared with case"
+config = '''
+[needs.styles.Db]
+node = { shape = "cylinder" }
+
+[needs.styles.a-b_C]
+node = { shape = "folder" }
+'''
+source = '''
+.. req:: A
+   :id: REQ_A
+   :style: Db
+
+.. req:: B
+   :id: REQ_B
+   :style: db
+
+.. req:: C
+   :id: REQ_C
+   :style: a-b_C
+
+.. req:: D
+   :id: REQ_D
+   :style: a-b_c
+'''
+[case.expect]
+findings = []
+[case.expect.looks]
+REQ_A = { shape = "cylinder" }
+REQ_B = {}
+REQ_C = { shape = "folder" }
+REQ_D = {}
+
+[[case]]
+name = "every-accepted-colour-spelling"
+why = "a colour is # and three or six hex digits in either case, blanks around it trimmed, kept as written"
+config = '''
+[needs.styles.short_lower]
+node = { fill = "#abc" }
+
+[needs.styles.short_upper]
+node = { text = "#ABC" }
+
+[needs.styles.mixed]
+node = { border = "#a1B2c3" }
+
+[needs.styles.padded]
+node = { fill = "  #FFDDDD  " }
+
+[needs.styles.tabbed]
+node = { text = "\t#00a\n" }
+'''
+source = '''
+.. req:: A
+   :id: REQ_A
+   :style: short_lower
+
+.. req:: B
+   :id: REQ_B
+   :style: short_upper
+
+.. req:: C
+   :id: REQ_C
+   :style: mixed
+
+.. req:: D
+   :id: REQ_D
+   :style: padded
+
+.. req:: E
+   :id: REQ_E
+   :style: tabbed
+'''
+[case.expect]
+findings = []
+[case.expect.looks]
+REQ_A = { fill = "#abc" }
+REQ_B = { text = "#ABC" }
+REQ_C = { border = "#a1B2c3" }
+REQ_D = { fill = "#FFDDDD" }
+REQ_E = { text = "#00a" }
+
+[[case]]
+name = "every-shape-name"
+why = "the ten shape names"
+config = '''
+[needs.styles.s1]
+node = { shape = "rectangle" }
+
+[needs.styles.s2]
+node = { shape = "rounded" }
+
+[needs.styles.s3]
+node = { shape = "circle" }
+
+[needs.styles.s4]
+node = { shape = "ellipse" }
+
+[needs.styles.s5]
+node = { shape = "diamond" }
+
+[needs.styles.s6]
+node = { shape = "hexagon" }
+
+[needs.styles.s7]
+node = { shape = "cylinder" }
+
+[needs.styles.s8]
+node = { shape = "document" }
+
+[needs.styles.s9]
+node = { shape = "folder" }
+
+[needs.styles.s10]
+node = { shape = "box3d" }
+'''
+source = '''
+.. req:: 1
+   :id: REQ_S1
+   :style: s1
+
+.. req:: 2
+   :id: REQ_S2
+   :style: s2
+
+.. req:: 3
+   :id: REQ_S3
+   :style: s3
+
+.. req:: 4
+   :id: REQ_S4
+   :style: s4
+
+.. req:: 5
+   :id: REQ_S5
+   :style: s5
+
+.. req:: 6
+   :id: REQ_S6
+   :style: s6
+
+.. req:: 7
+   :id: REQ_S7
+   :style: s7
+
+.. req:: 8
+   :id: REQ_S8
+   :style: s8
+
+.. req:: 9
+   :id: REQ_S9
+   :style: s9
+
+.. req:: 10
+   :id: REQ_S10
+   :style: s10
+'''
+[case.expect]
+findings = []
+[case.expect.looks]
+REQ_S1 = { shape = "rectangle" }
+REQ_S2 = { shape = "rounded" }
+REQ_S3 = { shape = "circle" }
+REQ_S4 = { shape = "ellipse" }
+REQ_S5 = { shape = "diamond" }
+REQ_S6 = { shape = "hexagon" }
+REQ_S7 = { shape = "cylinder" }
+REQ_S8 = { shape = "document" }
+REQ_S9 = { shape = "folder" }
+REQ_S10 = { shape = "box3d" }
+
+[[case]]
+name = "a-shape-name-ignores-case-and-blanks"
+why = "a shape name is matched ignoring case after trimming, and kept lowercased"
+config = '''
+[needs.styles.a]
+node = { shape = "Cylinder" }
+
+[needs.styles.b]
+node = { shape = " BOX3D " }
+'''
+source = '''
+.. req:: A
+   :id: REQ_A
+   :style: a
+
+.. req:: B
+   :id: REQ_B
+   :style: b
+'''
+[case.expect]
+findings = []
+[case.expect.looks]
+REQ_A = { shape = "cylinder" }
+REQ_B = { shape = "box3d" }
+
+[[case]]
+name = "refused-a-bare-hex"
+why = "a colour without its # is refused; the entry's other properties are kept"
+config = '''
+[needs.styles.a]
+node = { fill = "FFDDDD", text = "#0000AA" }
+'''
+source = '''
+.. req:: A
+   :id: REQ_A
+   :style: a
+'''
+[case.expect]
+findings = [{ kind = "value_unusable", class = "a", target = "node", property = "fill" }]
+[case.expect.looks]
+REQ_A = { text = "#0000AA" }
+
+[[case]]
+name = "refused-a-name-and-a-function"
+why = "a colour name or a colour function is refused, each its own finding; the shape is kept"
+config = '''
+[needs.styles.a]
+node = { fill = "red", border = "rgb(255,0,0)", shape = "folder" }
+'''
+source = '''
+.. req:: A
+   :id: REQ_A
+   :style: a
+'''
+[case.expect]
+findings = [
+  { kind = "value_unusable", class = "a", target = "node", property = "fill" },
+  { kind = "value_unusable", class = "a", target = "node", property = "border" },
+]
+[case.expect.looks]
+REQ_A = { shape = "folder" }
+
+[[case]]
+name = "refused-four-and-eight-digits"
+why = "a colour with an alpha, four or eight digits, is refused; so are five digits"
+config = '''
+[needs.styles.a]
+node = { fill = "#F008", text = "#FFDDDD80", border = "#CC000" }
+
+[needs.styles.b]
+node = { border = "#CC0000" }
+'''
+source = '''
+.. req:: A
+   :id: REQ_A
+   :style: b, a
+'''
+[case.expect]
+findings = [
+  { kind = "value_unusable", class = "a", target = "node", property = "fill" },
+  { kind = "value_unusable", class = "a", target = "node", property = "text" },
+  { kind = "value_unusable", class = "a", target = "node", property = "border" },
+]
+[case.expect.looks]
+REQ_A = { border = "#CC0000" }
+
+[[case]]
+name = "refused-a-keyword-for-a-shape"
+why = "a PlantUML keyword or a Graphviz shape is no shape name; the fill is kept"
+config = '''
+[needs.styles.a]
+node = { shape = "database", fill = "#FFDDDD" }
+
+[needs.styles.b]
+node = { shape = "box" }
+'''
+source = '''
+.. req:: A
+   :id: REQ_A
+   :style: a
+
+.. req:: B
+   :id: REQ_B
+   :style: b
+'''
+[case.expect]
+findings = [
+  { kind = "value_unusable", class = "a", target = "node", property = "shape" },
+  { kind = "value_unusable", class = "b", target = "node", property = "shape" },
+]
+[case.expect.looks]
+REQ_A = { fill = "#FFDDDD" }
+REQ_B = {}
+
+[[case]]
+name = "refused-a-value-that-is-no-string"
+why = "a number or a boolean is no colour and no shape name"
+config = '''
+[needs.styles.a]
+node = { fill = 16777215, shape = true, text = "#FFF" }
+'''
+source = '''
+.. req:: A
+   :id: REQ_A
+   :style: a
+'''
+[case.expect]
+findings = [
+  { kind = "value_unusable", class = "a", target = "node", property = "fill" },
+  { kind = "value_unusable", class = "a", target = "node", property = "shape" },
+]
+[case.expect.looks]
+REQ_A = { text = "#FFF" }
+
+[[case]]
+name = "refused-an-empty-value"
+why = "an empty or blank value is no colour and no shape name"
+config = '''
+[needs.styles.a]
+node = { fill = "", shape = "  ", border = "#000" }
+'''
+source = '''
+.. req:: A
+   :id: REQ_A
+   :style: a
+'''
+[case.expect]
+findings = [
+  { kind = "value_unusable", class = "a", target = "node", property = "fill" },
+  { kind = "value_unusable", class = "a", target = "node", property = "shape" },
+]
+[case.expect.looks]
+REQ_A = { border = "#000" }
+
+[[case]]
+name = "an-unknown-property"
+why = "a property the node target does not have is reported, the others kept; border width and line style are no properties of this version"
+config = '''
+[needs.styles.a]
+node = { fill = "#FFF", border_width = 2, border_style = "dashed" }
+'''
+source = '''
+.. req:: A
+   :id: REQ_A
+   :style: a
+'''
+[case.expect]
+findings = [
+  { kind = "property_unknown", class = "a", target = "node", property = "border_width" },
+  { kind = "property_unknown", class = "a", target = "node", property = "border_style" },
+]
+[case.expect.looks]
+REQ_A = { fill = "#FFF" }
+
+[[case]]
+name = "an-unknown-target"
+why = "a target other than node is reported and ignored, card included; the node is read"
+config = '''
+[needs.styles.a]
+node = { fill = "#FFF" }
+card = { fill = "#000" }
+edge = { line = "dashed" }
+'''
+source = '''
+.. req:: A
+   :id: REQ_A
+   :style: a
+'''
+[case.expect]
+findings = [
+  { kind = "target_unknown", class = "a", target = "card" },
+  { kind = "target_unknown", class = "a", target = "edge" },
+]
+[case.expect.looks]
+REQ_A = { fill = "#FFF" }
+
+[[case]]
+name = "a-node-that-is-no-table"
+why = "a node target that is no table is reported and gives nothing"
+config = '''
+[needs.styles.a]
+node = "cylinder"
+
+[needs.styles.b]
+node = { fill = "#FFF" }
+'''
+source = '''
+.. req:: A
+   :id: REQ_A
+   :style: b, a
+'''
+[case.expect]
+findings = [{ kind = "target_type", class = "a", target = "node" }]
+[case.expect.looks]
+REQ_A = { fill = "#FFF" }
+
+[[case]]
+name = "an-entry-that-is-no-table"
+why = "an entry that is no table is reported and ignored"
+config = '''
+[needs.styles]
+a = "cylinder"
+b = { node = { shape = "folder" } }
+'''
+source = '''
+.. req:: A
+   :id: REQ_A
+   :style: a, b
+'''
+[case.expect]
+findings = [{ kind = "entry_type", class = "a" }]
+[case.expect.looks]
+REQ_A = { shape = "folder" }
+
+[[case]]
+name = "an-entry-under-no-class-name"
+why = "an entry whose name is no class name is reported and ignored; no style token could name it"
+config = '''
+[needs.styles."9x"]
+node = { fill = "#FFF" }
+
+[needs.styles."a b"]
+node = { fill = "#000" }
+
+[needs.styles.ok]
+node = { text = "#00F" }
+'''
+source = '''
+.. req:: A
+   :id: REQ_A
+   :style: 9x, ok
+'''
+[case.expect]
+findings = [
+  { kind = "class_name", class = "9x" },
+  { kind = "class_name", class = "a b" },
+]
+[case.expect.looks]
+REQ_A = { text = "#00F" }
+
+[[case]]
+name = "a-stylesheet-that-is-no-table"
+why = "a styles value that is no table is reported once and read as empty"
+config = '''
+[needs]
+styles = ["a"]
+'''
+source = '''
+.. req:: A
+   :id: REQ_A
+   :style: a
+'''
+[case.expect]
+findings = [{ kind = "styles_type" }]
+[case.expect.looks]
+REQ_A = {}
+
+[[case]]
+name = "an-empty-stylesheet"
+why = "a stylesheet of no entries reports nothing and gives no look"
+config = '''
+[needs.styles]
+'''
+source = '''
+.. req:: A
+   :id: REQ_A
+   :style: red, a
+'''
+[case.expect]
+findings = []
+[case.expect.looks]
+REQ_A = {}
+
+[[case]]
+name = "every-problem-is-its-own-finding"
+why = "each problem of an entry is one finding, and what is usable is still read"
+config = '''
+[needs.styles.a]
+node = { fill = "blue", text = "#0000AA", border = "#CC00", shape = "Folder", glow = 1 }
+row = { fill = "#FFF" }
+'''
+source = '''
+.. req:: A
+   :id: REQ_A
+   :style: a
+'''
+[case.expect]
+findings = [
+  { kind = "target_unknown", class = "a", target = "row" },
+  { kind = "value_unusable", class = "a", target = "node", property = "fill" },
+  { kind = "value_unusable", class = "a", target = "node", property = "border" },
+  { kind = "property_unknown", class = "a", target = "node", property = "glow" },
+]
+[case.expect.looks]
+REQ_A = { text = "#0000AA", shape = "folder" }
+
+[[case]]
+name = "every-blank-around-a-colour-and-a-shape"
+why = "carriage return, form feed and vertical tab are blanks too, trimmed around a colour and a shape name"
+config = '''
+[needs.styles.a]
+node = { fill = "\r#abc\f", text = "\u000B#ABC\u000B", shape = "\fFolder\r" }
+'''
+source = '''
+.. req:: A
+   :id: REQ_A
+   :style: a
+'''
+[case.expect]
+findings = []
+[case.expect.looks]
+REQ_A = { fill = "#abc", text = "#ABC", shape = "folder" }
+
+[[case]]
+name = "refused-a-no-break-space-before-a-colour"
+why = "a no-break space is no blank, so a colour after one is unusable; the entry's other properties are kept"
+config = '''
+[needs.styles.a]
+node = { fill = "\u00A0#FFDDDD", text = "#0000AA" }
+'''
+source = '''
+.. req:: A
+   :id: REQ_A
+   :style: a
+'''
+[case.expect]
+findings = [{ kind = "value_unusable", class = "a", target = "node", property = "fill" }]
+[case.expect.looks]
+REQ_A = { text = "#0000AA" }
+
+[[case]]
+name = "refused-a-control-character-around-a-colour"
+why = "U+001C is no blank, so a colour between two is unusable; the shape is kept"
+config = '''
+[needs.styles.a]
+node = { border = "\u001C#CC0000\u001C", shape = "folder" }
+'''
+source = '''
+.. req:: A
+   :id: REQ_A
+   :style: a
+'''
+[case.expect]
+findings = [{ kind = "value_unusable", class = "a", target = "node", property = "border" }]
+[case.expect.looks]
+REQ_A = { shape = "folder" }
+
+[[case]]
+name = "class-list-a-no-break-space-inside-the-list"
+why = "a no-break space is no blank, so a token it begins is no class name and is ignored; the style is the field default, so the character stands inside the list as written"
+config = '''
+[needs.fields.style]
+default = "a,\u00A0b"
+
+[needs.styles.a]
+node = { fill = "#111111" }
+
+[needs.styles.b]
+node = { text = "#222222" }
+'''
+source = '''
+.. req:: A
+   :id: REQ_A
+
+.. req:: B
+   :id: REQ_B
+   :style: a, b
+'''
+[case.expect]
+findings = []
+[case.expect.looks]
+REQ_A = { fill = "#111111" }
+REQ_B = { fill = "#111111", text = "#222222" }
+
+[[case]]
+name = "refused-a-hash-alone"
+why = "a # without digits is no colour; the border is kept"
+config = '''
+[needs.styles.a]
+node = { fill = "#", border = "#CC0000" }
+'''
+source = '''
+.. req:: A
+   :id: REQ_A
+   :style: a
+'''
+[case.expect]
+findings = [{ kind = "value_unusable", class = "a", target = "node", property = "fill" }]
+[case.expect.looks]
+REQ_A = { border = "#CC0000" }
+
+[[case]]
+name = "a-class-name-starting-with-an-underscore"
+why = "a class name may start with an underscore"
+config = '''
+[needs.styles._private]
+node = { fill = "#111111" }
+'''
+source = '''
+.. req:: A
+   :id: REQ_A
+   :style: _private
+'''
+[case.expect]
+findings = []
+[case.expect.looks]
+REQ_A = { fill = "#111111" }

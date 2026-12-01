@@ -125,6 +125,17 @@ nullable = true
 description = "GitHub reference"
 nullable = true
 
+# the example of "Style classes" in directives/needflow.rst: a class's node look, and a
+# predicate giving the open needs of that example a class
+[needs.fields.style]
+predicates = [['"styles_example" in tags and status == "open"', "open_outline"]]
+
+[needs.styles.datastore]
+node = { shape = "cylinder" }
+
+[needs.styles.open_outline]
+node = { fill = "#fff0f0", border = "#cc0000", text = "#660000" }
+
 # The need types, one `[needs.types.<directive>]` table each, in the order of the
 # legends and of `needreport`. A few of them declare fields of their own needs alone
 # (`hours`, `amount`, `value`, `unit`): no `[needs.fields]` entry declares those, so a

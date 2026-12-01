@@ -440,6 +440,7 @@ def _config(**values: Any) -> NeedsSphinxConfig:
     config.filter_data = {}
     config.variant_data_proxy = None
     config.variants = {}
+    config.styles = {}
     for key, value in values.items():
         setattr(config, key, value)
     return config

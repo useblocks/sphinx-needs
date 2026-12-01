@@ -1595,6 +1595,14 @@ class NeedsSphinxConfig:
 
     .. versionadded:: 8.4.0
     """
+    styles: dict[str, dict[str, Any]] = field(
+        default_factory=dict, metadata={"rebuild": "html", "types": ()}
+    )
+    """What a style class means, by class name: its ``node`` look in a diagram
+    (``fill``, ``text``, ``border``, ``shape``), read by :mod:`sphinx_needs._styles`.
+
+    .. versionadded:: 9.4.0
+    """
     flow_show_legend: str = field(
         default="", metadata={"rebuild": "html", "types": (str,)}
     )

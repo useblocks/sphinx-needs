@@ -404,6 +404,12 @@ Styles handle mostly colors for background, border and co. for a need.
 Their definition is done in css files, so that **Sphinx-Needs** only cares about setting the correct class in HTML
 output. This also means that styles do not have any impact to the need design in PDFs and other output formats.
 
+A style class may also carry a node look for diagrams, written in :ref:`needs_styles`:
+a :ref:`needflow`, and ``flow()`` in a :ref:`needuml` or :ref:`needarch`, then draw the need's node with the class's
+fill, text colour, border colour or shape (:ref:`needflow_styles`).
+The default styles below carry no node look: in a diagram a need with one of them is drawn as without it,
+unless :ref:`needs_styles` has an entry of that name.
+
 Default styles are:
 
 .. list-table::
