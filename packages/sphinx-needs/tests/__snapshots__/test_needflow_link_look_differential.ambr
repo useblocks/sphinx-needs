@@ -1,0 +1,1212 @@
+# serializer version: 1
+# name: test_every_needflow_writes_the_source_it_wrote[doc_env_data_fingerprint]
+  dict({
+    'index': list([
+      '''
+        PLANTUML
+        @startuml
+        
+        node "<size:12>Requirement</size>\n**A requirement**\n<size:10>REQ_1</size>" as REQ_1 [[../index.html#REQ_1]]
+        @enduml
+  
+      ''',
+      '''
+        PLANTUML
+        @startuml
+        
+        node "<size:12>Requirement</size>\n**A requirement**\n<size:10>REQ_1</size>" as REQ_1 [[../index.html#REQ_1]]
+        @enduml
+  
+      ''',
+    ]),
+    'views': list([
+      '''
+        GRAPHVIZ
+        digraph needflow {
+        compound=true;
+        node [
+          margin="0.21,0.11";
+        ]
+        edge [
+          minlen="2";
+        ]
+        
+        // node definitions
+        "EXT_X1" [label=<<font point-size="12">Requirement</font><br align="left"/><b>external</b><br align="left"/><font point-size="10">EXT_X1</font><br align="left"/>>, tooltip="EXT_X1", href="http://example.org/remote/page.html#X1", target="_top", shape="box3d"];
+        subgraph "cluster_REQ_1" {
+          label=<<font point-size="12">Requirement</font><br align="center"/><b>A requirement</b><br align="center"/><font point-size="10">REQ_1</font><br align="center"/>>;
+          tooltip="REQ_1";
+          href="index.html#REQ_1";
+          target="_top";
+          shape="node";
+        
+          "REQ_1" [style=invis, width=0, height=0, label=""];
+          // parts:
+          "REQ_1.P1" [label=<<font point-size="12">Requirement (part)</font><br align="left"/><b>the first part</b><br align="left"/><font point-size="10">REQ_1.<b align="left">P1</b></font><br align="left"/>>, tooltip="REQ_1.P1", href="index.html#REQ_1.P1", target="_top", shape=rectangle];
+          "REQ_1.P2" [label=<<font point-size="12">Requirement (part)</font><br align="left"/><b>the second</b><br align="left"/><font point-size="10">REQ_1.<b align="left">P2</b></font><br align="left"/>>, tooltip="REQ_1.P2", href="index.html#REQ_1.P2", target="_top", shape=rectangle];
+        
+        };
+        "SPEC_1" [label=<<font point-size="12">Specification</font><br align="left"/><b>A specification</b><br align="left"/><font point-size="10">SPEC_1</font><br align="left"/>>, tooltip="SPEC_1", href="index.html#SPEC_1", target="_top", shape="box3d"];
+        "REQ_2" [label=<<font point-size="12">Requirement</font><br align="left"/><b>A requirement<br align="left"/>with variants</b><br align="left"/><font point-size="10">REQ_2</font><br align="left"/>>, tooltip="REQ_2", href="index.html#REQ_2", target="_top", shape="box3d"];
+        subgraph "cluster_REQ_L2N" {
+          label=<<font point-size="12">Requirement</font><br align="center"/><b>listed</b><br align="center"/><font point-size="10">REQ_L2N</font><br align="center"/>>;
+          tooltip="REQ_L2N";
+          href="index.html#REQ_L2N";
+          target="_top";
+          shape="node";
+        
+          "REQ_L2N" [style=invis, width=0, height=0, label=""];
+          // child needs:
+          "SPEC_L2N" [label=<<font point-size="12">Specification</font><br align="left"/><b>listed below it</b><br align="left"/><font point-size="10">SPEC_L2N</font><br align="left"/>>, tooltip="SPEC_L2N", href="index.html#SPEC_L2N", target="_top", shape="box3d"];
+        
+        };
+        "IMP_1" [label=<<font point-size="12">Requirement</font><br align="left"/><b>imported</b><br align="left"/><font point-size="10">IMP_1</font><br align="left"/>>, tooltip="IMP_1", href="index.html#IMP_1", target="_top", shape="box3d"];
+        "SPEC_ADD" [label=<<font point-size="12">Specification</font><br align="left"/><b>made through<br align="left"/>add_need</b><br align="left"/><font point-size="10">SPEC_ADD</font><br align="left"/>>, tooltip="SPEC_ADD", href="index.html#SPEC_ADD", target="_top", shape="box3d"];
+        "SPEC_CREATE" [label=<<font point-size="12">Specification</font><br align="left"/><b>made through<br align="left"/>create_need</b><br align="left"/><font point-size="10">SPEC_CREATE</font><br align="left"/>>, tooltip="SPEC_CREATE", href="index.html#SPEC_CREATE", target="_top", shape="box3d"];
+        "SVC_A" [label=<<font point-size="12">Requirement</font><br align="left"/><b>service need</b><br align="left"/><font point-size="10">SVC_A</font><br align="left"/>>, tooltip="SVC_A", href="index.html#SVC_A", target="_top", shape="box3d"];
+        "REQ_ARM" [label=<<font point-size="12">Requirement</font><br align="left"/><b>Only on arm</b><br align="left"/><font point-size="10">REQ_ARM</font><br align="left"/>>, tooltip="REQ_ARM", href="views.html#REQ_ARM", target="_top", shape="box3d"];
+        "REQ_OTHER" [label=<<font point-size="12">Requirement</font><br align="left"/><b>Otherwise</b><br align="left"/><font point-size="10">REQ_OTHER</font><br align="left"/>>, tooltip="REQ_OTHER", href="views.html#REQ_OTHER", target="_top", shape="box3d"];
+        
+        // edge definitions
+        "REQ_1" -> "REQ_2" [arrowhead=vee, ltail="cluster_REQ_1"];
+        "SPEC_1" -> "REQ_1.P1" [style="dotted", arrowhead=vee];
+        "SPEC_1" -> "REQ_1" [arrowhead=vee, lhead="cluster_REQ_1"];
+        "SPEC_CREATE" -> "REQ_1" [arrowhead=vee, lhead="cluster_REQ_1"];
+        }
+      ''',
+      '''
+        PLANTUML
+        @startuml
+        
+        ' Nodes definition 
+        
+        node "<size:12>Requirement</size>\n**external**\n<size:10>EXT_X1</size>" as EXT_X1 [[http://example.org/remote/page.html#X1]]
+        node "<size:12>Requirement</size>\n**A requirement**\n<size:10>REQ_1</size>" as REQ_1 [[../index.html#REQ_1]]{
+        'parts:
+        rectangle "<size:12>Requirement (part)</size>\n**the first part**\n<size:10>REQ_1.**P1**</size>" as REQ_1.P1 [[../index.html#REQ_1.P1]]
+        rectangle "<size:12>Requirement (part)</size>\n**the second**\n<size:10>REQ_1.**P2**</size>" as REQ_1.P2 [[../index.html#REQ_1.P2]]
+        }
+        node "<size:12>Specification</size>\n**A specification**\n<size:10>SPEC_1</size>" as SPEC_1 [[../index.html#SPEC_1]]
+        node "<size:12>Requirement</size>\n**A requirement**\n**with variants**\n<size:10>REQ_2</size>" as REQ_2 [[../index.html#REQ_2]]
+        node "<size:12>Requirement</size>\n**listed**\n<size:10>REQ_L2N</size>" as REQ_L2N [[../index.html#REQ_L2N]]{
+        'child needs:
+        node "<size:12>Specification</size>\n**listed below it**\n<size:10>SPEC_L2N</size>" as SPEC_L2N [[../index.html#SPEC_L2N]]
+        }
+        node "<size:12>Requirement</size>\n**imported**\n<size:10>IMP_1</size>" as IMP_1 [[../index.html#IMP_1]]
+        node "<size:12>Specification</size>\n**made through**\n**add_need**\n<size:10>SPEC_ADD</size>" as SPEC_ADD [[../index.html#SPEC_ADD]]
+        node "<size:12>Specification</size>\n**made through**\n**create_need**\n<size:10>SPEC_CREATE</size>" as SPEC_CREATE [[../index.html#SPEC_CREATE]]
+        node "<size:12>Requirement</size>\n**service need**\n<size:10>SVC_A</size>" as SVC_A [[../index.html#SVC_A]]
+        node "<size:12>Requirement</size>\n**Only on arm**\n<size:10>REQ_ARM</size>" as REQ_ARM [[../views.html#REQ_ARM]]
+        node "<size:12>Requirement</size>\n**Otherwise**\n<size:10>REQ_OTHER</size>" as REQ_OTHER [[../views.html#REQ_OTHER]]
+        
+        ' Connection definition 
+        
+        REQ_1 --> REQ_2
+        SPEC_1 -[dotted]-> REQ_1.P1
+        SPEC_1 --> REQ_1
+        SPEC_CREATE --> REQ_1
+        
+        @enduml
+      ''',
+      '''
+        PLANTUML
+        @startgantt
+        
+        ' Elements definition 
+        
+        [A specification] as [SPEC_1] lasts 2 days
+        
+        ' Element links definition 
+        
+        
+        ' Deactivated, as currently supported by plantuml beta only
+        ' Element completion definition 
+        
+        
+        
+        ' Element color definition 
+        
+        
+        
+        ' Constraints definition 
+        
+        
+        ' Constraints definition 
+        
+        [SPEC_1] starts at [REQ_1]'s end
+        
+        @endgantt
+      ''',
+    ]),
+  })
+# ---
+# name: test_every_needflow_writes_the_source_it_wrote[doc_filter_this_doc_diagrams]
+  dict({
+    'index': list([
+      '''
+        PLANTUML
+        @startuml
+        
+        ' Nodes definition 
+        
+        participant "Sender" as SENDER
+        
+        ' Connection definition 
+        
+        SENDER -> INDEX_RECV: Message
+        
+        @enduml
+      ''',
+      '''
+        PLANTUML
+        @startuml
+        
+        ' Nodes definition 
+        
+        node "<size:12>User Story</size>\n**Sender**\n<size:10>SENDER</size>" as SENDER [[../index.html#SENDER]] #BFD8D2;line:FF0000
+        node "<size:12>User Story</size>\n**Message**\n<size:10>MESSAGE</size>" as MESSAGE [[../index.html#MESSAGE]] #BFD8D2;line:FF0000
+        node "<size:12>User Story</size>\n**Index receiver**\n<size:10>INDEX_RECV</size>" as INDEX_RECV [[../index.html#INDEX_RECV]] #BFD8D2;line:FF0000
+        node "<size:12>User Story</size>\n**Page receiver**\n<size:10>PAGE_RECV</size>" as PAGE_RECV [[../page.html#PAGE_RECV]] #BFD8D2
+        
+        ' Connection definition 
+        
+        SENDER --> MESSAGE
+        MESSAGE --> INDEX_RECV
+        MESSAGE --> PAGE_RECV
+        
+        @enduml
+      ''',
+      '''
+        PLANTUML
+        @startgantt
+        
+        ' Elements definition 
+        
+        [Sender] as [SENDER] lasts 0 days
+        [Message] as [MESSAGE] lasts 0 days
+        [Index receiver] as [INDEX_RECV] lasts 0 days
+        [Page receiver] as [PAGE_RECV] lasts 1 days
+        
+        ' Element links definition 
+        
+        
+        ' Deactivated, as currently supported by plantuml beta only
+        ' Element completion definition 
+        
+        
+        
+        ' Element color definition 
+        
+        [SENDER] is colored in #BFD8D2
+        [MESSAGE] is colored in #BFD8D2
+        [INDEX_RECV] is colored in #BFD8D2
+        [PAGE_RECV] is colored in #BFD8D2
+        
+        
+        ' Constraints definition 
+        
+        
+        ' Constraints definition 
+        
+        [SENDER] happens at [MESSAGE]'s end
+        [MESSAGE] happens at [INDEX_RECV]'s end
+        [MESSAGE] happens at [PAGE_RECV]'s end
+        
+        @endgantt
+      ''',
+    ]),
+    'page': list([
+      '''
+        PLANTUML
+        @startuml
+        
+        ' Nodes definition 
+        
+        participant "Sender" as SENDER
+        
+        ' Connection definition 
+        
+        SENDER -> PAGE_RECV: Message
+        
+        @enduml
+      ''',
+      '''
+        PLANTUML
+        @startuml
+        
+        ' Nodes definition 
+        
+        node "<size:12>User Story</size>\n**Sender**\n<size:10>SENDER</size>" as SENDER [[../index.html#SENDER]] #BFD8D2
+        node "<size:12>User Story</size>\n**Message**\n<size:10>MESSAGE</size>" as MESSAGE [[../index.html#MESSAGE]] #BFD8D2
+        node "<size:12>User Story</size>\n**Index receiver**\n<size:10>INDEX_RECV</size>" as INDEX_RECV [[../index.html#INDEX_RECV]] #BFD8D2
+        node "<size:12>User Story</size>\n**Page receiver**\n<size:10>PAGE_RECV</size>" as PAGE_RECV [[../page.html#PAGE_RECV]] #BFD8D2;line:FF0000
+        
+        ' Connection definition 
+        
+        SENDER --> MESSAGE
+        MESSAGE --> INDEX_RECV
+        MESSAGE --> PAGE_RECV
+        
+        @enduml
+      ''',
+      '''
+        PLANTUML
+        @startgantt
+        
+        ' Elements definition 
+        
+        [Sender] as [SENDER] lasts 1 days
+        [Message] as [MESSAGE] lasts 1 days
+        [Index receiver] as [INDEX_RECV] lasts 1 days
+        [Page receiver] as [PAGE_RECV] lasts 0 days
+        
+        ' Element links definition 
+        
+        
+        ' Deactivated, as currently supported by plantuml beta only
+        ' Element completion definition 
+        
+        
+        
+        ' Element color definition 
+        
+        [SENDER] is colored in #BFD8D2
+        [MESSAGE] is colored in #BFD8D2
+        [INDEX_RECV] is colored in #BFD8D2
+        [PAGE_RECV] is colored in #BFD8D2
+        
+        
+        ' Constraints definition 
+        
+        
+        ' Constraints definition 
+        
+        [SENDER] starts at [MESSAGE]'s end
+        [MESSAGE] starts at [INDEX_RECV]'s end
+        [MESSAGE] starts at [PAGE_RECV]'s end
+        
+        @endgantt
+      ''',
+    ]),
+  })
+# ---
+# name: test_every_needflow_writes_the_source_it_wrote[doc_github_issue_1664]
+  dict({
+    'index': list([
+      '''
+        PLANTUML
+        @startuml
+        
+        ' Nodes definition 
+        
+        node "<size:12>Specification</size>\n**Test**\n<size:10>ID_SPC_1001</size>" as ID_SPC_1001 [[../index.html#ID_SPC_1001]]
+        
+        ' Connection definition 
+        
+        
+        @enduml
+      ''',
+    ]),
+    'legend': list([
+      '''
+        PLANTUML
+        @startuml
+        
+        ' Nodes definition 
+        
+        node "<size:12>Specification</size>\n**Legend test**\n<size:10>ID_SPC_1002</size>" as ID_SPC_1002 [[../legend.html#ID_SPC_1002]]
+        
+        ' Connection definition 
+        
+        
+        ' Legend definition
+        legend
+        |= Color |= Type |
+        | | Specification |
+        endlegend
+        
+        @enduml
+      ''',
+    ]),
+  })
+# ---
+# name: test_every_needflow_writes_the_source_it_wrote[doc_github_issue_61]
+  dict({
+    'index': list([
+      '''
+        PLANTUML
+        @startuml
+        
+        ' Nodes definition 
+        
+        node "<size:12>Requirement</size>\n**Log out (open)**\n<size:10>A-001</size>" as A_001 [[../index.html#A-001]] #BFD8D2
+        node "<size:12>Requirement</size>\n**Authenticate**\n**user**\n<size:10>A-002</size>" as A_002 [[../index.html#A-002]] #BFD8D2
+        
+        ' Connection definition 
+        
+        A_002 --> A_001
+        
+        @enduml
+      ''',
+    ]),
+  })
+# ---
+# name: test_every_needflow_writes_the_source_it_wrote[doc_links]
+  dict({
+    'index': list([
+      '''
+        PLANTUML
+        @startuml
+        
+        ' Nodes definition 
+        
+        node "<size:12>User Story</size>\n**My requirement**\n<size:10>REQ_001</size>" as REQ_001 [[../index.html#REQ_001]] #BFD8D2
+        node "<size:12>User Story</size>\n**My requirement**\n**2**\n<size:10>REQ_002</size>" as REQ_002 [[../index.html#REQ_002]] #BFD8D2
+        node "<size:12>User Story</size>\n**My requirement**\n**3**\n<size:10>REQ_003</size>" as REQ_003 [[../index.html#REQ_003]] #BFD8D2
+        node "<size:12>User Story</size>\n**My requirement**\n**4**\n<size:10>REQ_004</size>" as REQ_004 [[../index.html#REQ_004]] #BFD8D2
+        node "<size:12>User Story</size>\n**Req 5**\n<size:10>REQ_005</size>" as REQ_005 [[../index.html#REQ_005]] #BFD8D2{
+        'parts:
+        }
+        node "<size:12>Test Case</size>\n**Test of**\n**requirements**\n<size:10>TEST_001</size>" as TEST_001 [[../index.html#TEST_001]] #DCB239
+        node "<size:12>Test Case</size>\n**Test of**\n**requirements2**\n<size:10>TEST_002</size>" as TEST_002 [[../index.html#TEST_002]] #DCB239
+        node "<size:12>Test Case</size>\n**Test of**\n**requirements 5**\n<size:10>TEST_003</size>" as TEST_003 [[../index.html#TEST_003]] #DCB239
+        node "<size:12>Test Case</size>\n**Test of invalid**\n**need_part links**\n<size:10>TEST_004</size>" as TEST_004 [[../index.html#TEST_004]] #DCB239
+        
+        ' Connection definition 
+        
+        REQ_001 -[#black]-> REQ_002
+        REQ_001 -[#black]-> REQ_003
+        REQ_001 -[#black]-> REQ_004
+        REQ_001 -[bold,#AA0000]-> REQ_003
+        REQ_005 -[#black]-> REQ_001
+        REQ_005 -[bold,#AA0000]-> REQ_001
+        TEST_001 -[dashed,#00AA00]-> REQ_001
+        TEST_001 -[dashed,#00AA00]-> REQ_003
+        TEST_002 -[#black]-> TEST_001
+        TEST_002 -[dashed,#00AA00]-> REQ_001
+        
+        ' Legend definition
+        legend
+        |= Color |= Type |
+        |<back:#BFD8D2> #BFD8D2 </back>| User Story |
+        |<back:#FEDCD2> #FEDCD2 </back>| Specification |
+        |<back:#DF744A> #DF744A </back>| Implementation |
+        |<back:#DCB239> #DCB239 </back>| Test Case |
+        endlegend
+        
+        @enduml
+      ''',
+      '''
+        PLANTUML
+        @startuml
+        
+        ' Nodes definition 
+        
+        node "<size:12>User Story</size>\n**My requirement**\n<size:10>REQ_001</size>" as REQ_001 [[../index.html#REQ_001]] #BFD8D2
+        node "<size:12>User Story</size>\n**My requirement**\n**2**\n<size:10>REQ_002</size>" as REQ_002 [[../index.html#REQ_002]] #BFD8D2
+        node "<size:12>User Story</size>\n**My requirement**\n**3**\n<size:10>REQ_003</size>" as REQ_003 [[../index.html#REQ_003]] #BFD8D2
+        node "<size:12>User Story</size>\n**My requirement**\n**4**\n<size:10>REQ_004</size>" as REQ_004 [[../index.html#REQ_004]] #BFD8D2
+        node "<size:12>User Story</size>\n**Req 5**\n<size:10>REQ_005</size>" as REQ_005 [[../index.html#REQ_005]] #BFD8D2{
+        'parts:
+        }
+        node "<size:12>Test Case</size>\n**Test of**\n**requirements**\n<size:10>TEST_001</size>" as TEST_001 [[../index.html#TEST_001]] #DCB239
+        node "<size:12>Test Case</size>\n**Test of**\n**requirements2**\n<size:10>TEST_002</size>" as TEST_002 [[../index.html#TEST_002]] #DCB239
+        node "<size:12>Test Case</size>\n**Test of**\n**requirements 5**\n<size:10>TEST_003</size>" as TEST_003 [[../index.html#TEST_003]] #DCB239
+        node "<size:12>Test Case</size>\n**Test of invalid**\n**need_part links**\n<size:10>TEST_004</size>" as TEST_004 [[../index.html#TEST_004]] #DCB239
+        
+        ' Connection definition 
+        
+        REQ_001 -[#black]-> REQ_002: links\n
+        REQ_001 -[#black]-> REQ_003: links\n
+        REQ_001 -[#black]-> REQ_004: links\n
+        REQ_001 -[bold,#AA0000]-> REQ_003: blocks\n
+        REQ_005 -[#black]-> REQ_001: links\n
+        REQ_005 -[bold,#AA0000]-> REQ_001: blocks\n
+        TEST_001 -[dashed,#00AA00]-> REQ_001: tests\n
+        TEST_001 -[dashed,#00AA00]-> REQ_003: tests\n
+        TEST_002 -[#black]-> TEST_001: links\n
+        TEST_002 -[dashed,#00AA00]-> REQ_001: tests\n
+        
+        ' Legend definition
+        legend
+        |= Color |= Type |
+        |<back:#BFD8D2> #BFD8D2 </back>| User Story |
+        |<back:#FEDCD2> #FEDCD2 </back>| Specification |
+        |<back:#DF744A> #DF744A </back>| Implementation |
+        |<back:#DCB239> #DCB239 </back>| Test Case |
+        endlegend
+        
+        @enduml
+      ''',
+      '''
+        PLANTUML
+        @startuml
+        
+        ' Nodes definition 
+        
+        node "<size:12>User Story</size>\n**My requirement**\n<size:10>REQ_001</size>" as REQ_001 [[../index.html#REQ_001]] #BFD8D2
+        node "<size:12>User Story</size>\n**My requirement**\n**2**\n<size:10>REQ_002</size>" as REQ_002 [[../index.html#REQ_002]] #BFD8D2
+        node "<size:12>User Story</size>\n**My requirement**\n**3**\n<size:10>REQ_003</size>" as REQ_003 [[../index.html#REQ_003]] #BFD8D2
+        node "<size:12>User Story</size>\n**My requirement**\n**4**\n<size:10>REQ_004</size>" as REQ_004 [[../index.html#REQ_004]] #BFD8D2
+        node "<size:12>User Story</size>\n**Req 5**\n<size:10>REQ_005</size>" as REQ_005 [[../index.html#REQ_005]] #BFD8D2{
+        'parts:
+        }
+        node "<size:12>Test Case</size>\n**Test of**\n**requirements**\n<size:10>TEST_001</size>" as TEST_001 [[../index.html#TEST_001]] #DCB239
+        node "<size:12>Test Case</size>\n**Test of**\n**requirements2**\n<size:10>TEST_002</size>" as TEST_002 [[../index.html#TEST_002]] #DCB239
+        node "<size:12>Test Case</size>\n**Test of**\n**requirements 5**\n<size:10>TEST_003</size>" as TEST_003 [[../index.html#TEST_003]] #DCB239
+        node "<size:12>Test Case</size>\n**Test of invalid**\n**need_part links**\n<size:10>TEST_004</size>" as TEST_004 [[../index.html#TEST_004]] #DCB239
+        
+        ' Connection definition 
+        
+        REQ_001 -[bold,#AA0000]-> REQ_003: blocks\n
+        REQ_005 -[bold,#AA0000]-> REQ_001: blocks\n
+        TEST_001 -[dashed,#00AA00]-> REQ_001: tests\n
+        TEST_001 -[dashed,#00AA00]-> REQ_003: tests\n
+        TEST_002 -[dashed,#00AA00]-> REQ_001: tests\n
+        
+        ' Legend definition
+        legend
+        |= Color |= Type |
+        |<back:#BFD8D2> #BFD8D2 </back>| User Story |
+        |<back:#FEDCD2> #FEDCD2 </back>| Specification |
+        |<back:#DF744A> #DF744A </back>| Implementation |
+        |<back:#DCB239> #DCB239 </back>| Test Case |
+        endlegend
+        
+        @enduml
+      ''',
+    ]),
+  })
+# ---
+# name: test_every_needflow_writes_the_source_it_wrote[doc_measure_time]
+  dict({
+    'index': list([
+      '''
+        PLANTUML
+        @startuml
+        
+        ' Nodes definition 
+        
+        node "<size:12>User Story</size>\n**Test story 1**\n<size:10>ST_001</size>" as ST_001 [[../index.html#ST_001]] #BFD8D2
+        node "<size:12>User Story</size>\n**Test story 2**\n<size:10>ST_002</size>" as ST_002 [[../index.html#ST_002]] #BFD8D2
+        node "<size:12>User Story</size>\n**Test story 3**\n<size:10>ST_003</size>" as ST_003 [[../index.html#ST_003]] #BFD8D2
+        
+        ' Connection definition 
+        
+        
+        @enduml
+      ''',
+    ]),
+  })
+# ---
+# name: test_every_needflow_writes_the_source_it_wrote[doc_need_no_docname]
+  dict({
+    'index': list([
+      '''
+        PLANTUML
+        @startuml
+        
+        ' Nodes definition 
+        
+        node "<size:12>Requirement</size>\n**Need without a**\n**document**\n<size:10>R_NODOC</size>" as R_NODOC #BFD8D2
+        node "<size:12>Requirement</size>\n**Need in this**\n**document**\n<size:10>R_DOC</size>" as R_DOC [[../index.html#R_DOC]] #BFD8D2
+        
+        ' Connection definition 
+        
+        
+        @enduml
+      ''',
+      '''
+        PLANTUML
+        @startuml
+        
+        node "<size:12>Requirement</size>\n**Need without a**\n**document**\n<size:10>R_NODOC</size>" as R_NODOC #BFD8D2
+        node "<size:12>Requirement</size>\n**Need in this**\n**document**\n<size:10>R_DOC</size>" as R_DOC [[../index.html#R_DOC]] #BFD8D2
+        note "labelled status_of_nodoc" as N
+        @enduml
+  
+      ''',
+    ]),
+  })
+# ---
+# name: test_every_needflow_writes_the_source_it_wrote[doc_needflow]
+  dict({
+    'index': list([
+      '''
+        PLANTUML
+        @startuml
+        
+        ' Nodes definition 
+        
+        node "<size:12>Specification</size>\n**Command line**\n**interface**\n<size:10>SPEC_1</size>" as SPEC_1 [[../index.html#SPEC_1]] #FEDCD2
+        node "<size:12>Specification</size>\n**Spec_2**\n<size:10>SPEC_2</size>" as SPEC_2 [[../index.html#SPEC_2]] #FEDCD2
+        node "<size:12>User Story</size>\n**A story**\n<size:10>STORY_1</size>" as STORY_1 [[../index.html#STORY_1]] #BFD8D2{
+        'parts:
+        rectangle "<size:12>User Story (part)</size>\n**subspec 1**\n<size:10>STORY_1.**1**</size>" as STORY_1.1 [[../index.html#STORY_1.1]] #BFD8D2
+        rectangle "<size:12>User Story (part)</size>\n**subspec 2**\n<size:10>STORY_1.**2**</size>" as STORY_1.2 [[../index.html#STORY_1.2]] #BFD8D2
+        rectangle "<size:12>User Story (part)</size>\n**subspec Awesome**\n<size:10>STORY_1.**subspec**</size>" as STORY_1.subspec [[../index.html#STORY_1.subspec]] #BFD8D2
+        }
+        node "<size:12>User Story</size>\n**Another story**\n<size:10>STORY_2</size>" as STORY_2 [[../index.html#STORY_2]] #BFD8D2{
+        'parts:
+        rectangle "<size:12>User Story (part)</size>\n**subspec**\n<size:10>STORY_2.**another_one**</size>" as STORY_2.another_one [[../index.html#STORY_2.another_one]] #BFD8D2
+        }
+        
+        ' Connection definition 
+        
+        STORY_1 --> SPEC_1
+        STORY_1 --> SPEC_2
+        STORY_2 --> SPEC_1
+        STORY_2 --> SPEC_2
+        
+        @enduml
+      ''',
+    ]),
+    'needflow_with_root_id': list([
+      '''
+        PLANTUML
+        @startuml
+        
+        ' Nodes definition 
+        
+        node "<size:12>Specification</size>\n**Command line**\n**interface**\n<size:10>SPEC_1</size>" as SPEC_1 [[../index.html#SPEC_1]] #FEDCD2
+        node "<size:12>User Story</size>\n**Another story**\n<size:10>STORY_2</size>" as STORY_2 [[../index.html#STORY_2]] #BFD8D2{
+        'parts:
+        rectangle "<size:12>User Story (part)</size>\n**subspec**\n<size:10>STORY_2.**another_one**</size>" as STORY_2.another_one [[../index.html#STORY_2.another_one]] #BFD8D2
+        }
+        node "<size:12>User Story</size>\n**A story**\n<size:10>STORY_1</size>" as STORY_1 [[../index.html#STORY_1]] #BFD8D2{
+        'parts:
+        rectangle "<size:12>User Story (part)</size>\n**subspec 1**\n<size:10>STORY_1.**1**</size>" as STORY_1.1 [[../index.html#STORY_1.1]] #BFD8D2
+        rectangle "<size:12>User Story (part)</size>\n**subspec 2**\n<size:10>STORY_1.**2**</size>" as STORY_1.2 [[../index.html#STORY_1.2]] #BFD8D2
+        rectangle "<size:12>User Story (part)</size>\n**subspec Awesome**\n<size:10>STORY_1.**subspec**</size>" as STORY_1.subspec [[../index.html#STORY_1.subspec]] #BFD8D2
+        }
+        
+        ' Connection definition 
+        
+        STORY_2 --> SPEC_1
+        STORY_1 --> SPEC_1
+        
+        @enduml
+      ''',
+    ]),
+    'page': list([
+      '''
+        PLANTUML
+        @startuml
+        
+        ' Nodes definition 
+        
+        node "<size:12>Specification</size>\n**Command line**\n**interface**\n<size:10>SPEC_1</size>" as SPEC_1 [[../index.html#SPEC_1]] #FEDCD2
+        node "<size:12>Specification</size>\n**Spec_2**\n<size:10>SPEC_2</size>" as SPEC_2 [[../index.html#SPEC_2]] #FEDCD2
+        node "<size:12>User Story</size>\n**A story**\n<size:10>STORY_1</size>" as STORY_1 [[../index.html#STORY_1]] #BFD8D2{
+        'parts:
+        rectangle "<size:12>User Story (part)</size>\n**subspec 1**\n<size:10>STORY_1.**1**</size>" as STORY_1.1 [[../index.html#STORY_1.1]] #BFD8D2
+        rectangle "<size:12>User Story (part)</size>\n**subspec 2**\n<size:10>STORY_1.**2**</size>" as STORY_1.2 [[../index.html#STORY_1.2]] #BFD8D2
+        rectangle "<size:12>User Story (part)</size>\n**subspec Awesome**\n<size:10>STORY_1.**subspec**</size>" as STORY_1.subspec [[../index.html#STORY_1.subspec]] #BFD8D2
+        }
+        node "<size:12>User Story</size>\n**Another story**\n<size:10>STORY_2</size>" as STORY_2 [[../index.html#STORY_2]] #BFD8D2{
+        'parts:
+        rectangle "<size:12>User Story (part)</size>\n**subspec**\n<size:10>STORY_2.**another_one**</size>" as STORY_2.another_one [[../index.html#STORY_2.another_one]] #BFD8D2
+        }
+        
+        ' Connection definition 
+        
+        STORY_1 --> SPEC_1
+        STORY_1 --> SPEC_2
+        STORY_2 --> SPEC_1
+        STORY_2 --> SPEC_2
+        
+        @enduml
+      ''',
+    ]),
+  })
+# ---
+# name: test_every_needflow_writes_the_source_it_wrote[doc_needflow_incl_child_needs]
+  dict({
+    'grandy_and_child': list([
+      '''
+        PLANTUML
+        @startuml
+        
+        ' Nodes definition 
+        
+        node "<size:12>User Story</size>\n**A story**\n<size:10>STORY_1</size>" as STORY_1 [[../index.html#STORY_1]] #BFD8D2{
+        'parts:
+        'child needs:
+        }
+        node "<size:12>Specification</size>\n**A spec**\n<size:10>SPEC_1</size>" as SPEC_1 [[../index.html#SPEC_1]] #FEDCD2
+        node "<size:12>Specification</size>\n**A secound spec**\n<size:10>SPEC_2</size>" as SPEC_2 [[../index.html#SPEC_2]] #FEDCD2
+        
+        ' Connection definition 
+        
+        
+        @enduml
+      ''',
+    ]),
+    'index': list([
+      '''
+        PLANTUML
+        @startuml
+        
+        ' Nodes definition 
+        
+        node "<size:12>User Story</size>\n**A story**\n<size:10>STORY_1</size>" as STORY_1 [[../index.html#STORY_1]] #BFD8D2{
+        'parts:
+        rectangle "<size:12>User Story (part)</size>\n**substory 1**\n<size:10>STORY_1.**1**</size>" as STORY_1.1 [[../index.html#STORY_1.1]] #BFD8D2
+        rectangle "<size:12>User Story (part)</size>\n**substory 2**\n<size:10>STORY_1.**2**</size>" as STORY_1.2 [[../index.html#STORY_1.2]] #BFD8D2
+        'child needs:
+        node "<size:12>Specification</size>\n**Sibling child**\n**spec**\n<size:10>SPEC_3</size>" as SPEC_3 [[../index.html#SPEC_3]] #FEDCD2
+        node "<size:12>Specification</size>\n**Secound sibling**\n**child spec**\n<size:10>SPEC_4</size>" as SPEC_4 [[../index.html#SPEC_4]] #FEDCD2
+        node "<size:12>User Story</size>\n**A child story**\n<size:10>STORY_2</size>" as STORY_2 [[../index.html#STORY_2]] #BFD8D2{
+        'parts:
+        rectangle "<size:12>User Story (part)</size>\n**subsubstory 3**\n<size:10>STORY_2.**3**</size>" as STORY_2.3 [[../index.html#STORY_2.3]] #BFD8D2
+        'child needs:
+        node "<size:12>Specification</size>\n**A spec**\n<size:10>SPEC_1</size>" as SPEC_1 [[../index.html#SPEC_1]] #FEDCD2
+        node "<size:12>Specification</size>\n**A secound spec**\n<size:10>SPEC_2</size>" as SPEC_2 [[../index.html#SPEC_2]] #FEDCD2
+        }
+        }
+        node "<size:12>User Story</size>\n**Story3**\n<size:10>STORY_3</size>" as STORY_3 [[../index.html#STORY_3]] #BFD8D2{
+        'child needs:
+        node "<size:12>Specification</size>\n**Spec 5**\n<size:10>SPEC_5</size>" as SPEC_5 [[../index.html#SPEC_5]] #FEDCD2
+        }
+        
+        ' Connection definition 
+        
+        STORY_3 -[dotted]-> STORY_1.1: links outgoing\n
+        STORY_3 -[dotted]-> STORY_1.2: links outgoing\n
+        
+        ' Legend definition
+        legend
+        |= Color |= Type |
+        |<back:#BFD8D2> #BFD8D2 </back>| User Story |
+        |<back:#FEDCD2> #FEDCD2 </back>| Specification |
+        |<back:#DF744A> #DF744A </back>| Implementation |
+        |<back:#DCB239> #DCB239 </back>| Test Case |
+        endlegend
+        
+        @enduml
+      ''',
+    ]),
+    'single_child_need_filter': list([
+      '''
+        PLANTUML
+        @startuml
+        
+        ' Nodes definition 
+        
+        node "<size:12>Specification</size>\n**A spec**\n<size:10>SPEC_1</size>" as SPEC_1 [[../index.html#SPEC_1]] #FEDCD2
+        
+        ' Connection definition 
+        
+        
+        @enduml
+      ''',
+    ]),
+    'single_child_with_child_need_filter': list([
+      '''
+        PLANTUML
+        @startuml
+        
+        ' Nodes definition 
+        
+        node "<size:12>User Story</size>\n**A child story**\n<size:10>STORY_2</size>" as STORY_2 [[../index.html#STORY_2]] #BFD8D2{
+        'parts:
+        'child needs:
+        }
+        
+        ' Connection definition 
+        
+        
+        @enduml
+      ''',
+    ]),
+    'single_parent_need_filer': list([
+      '''
+        PLANTUML
+        @startuml
+        
+        ' Nodes definition 
+        
+        node "<size:12>User Story</size>\n**Story3**\n<size:10>STORY_3</size>" as STORY_3 [[../index.html#STORY_3]] #BFD8D2{
+        'child needs:
+        }
+        
+        ' Connection definition 
+        
+        
+        @enduml
+      ''',
+    ]),
+  })
+# ---
+# name: test_every_needflow_writes_the_source_it_wrote[doc_needpie]
+  dict({
+    'page': list([
+      '''
+        PLANTUML
+        @startuml
+        
+        ' Nodes definition 
+        
+        node "<size:12>Specification</size>\n**Spec 1**\n<size:10>SPEC_1</size>" as SPEC_1 [[../index.html#SPEC_1]] #FEDCD2
+        node "<size:12>Specification</size>\n**Spec 2**\n<size:10>SPEC_2</size>" as SPEC_2 [[../index.html#SPEC_2]] #FEDCD2
+        node "<size:12>Specification</size>\n**Spec 3**\n<size:10>SPEC_3</size>" as SPEC_3 [[../index.html#SPEC_3]] #FEDCD2
+        node "<size:12>Specification</size>\n**Spec 4**\n<size:10>SPEC_4</size>" as SPEC_4 [[../index.html#SPEC_4]] #FEDCD2
+        node "<size:12>Specification</size>\n**Spec 5**\n<size:10>SPEC_5</size>" as SPEC_5 [[../index.html#SPEC_5]] #FEDCD2
+        node "<size:12>Specification</size>\n**Spec 6**\n<size:10>SPEC_6</size>" as SPEC_6 [[../index.html#SPEC_6]] #FEDCD2
+        node "<size:12>Specification</size>\n**story 1**\n<size:10>STORY_1</size>" as STORY_1 [[../index.html#STORY_1]] #FEDCD2
+        node "<size:12>Specification</size>\n**story 2**\n<size:10>STORY_2</size>" as STORY_2 [[../index.html#STORY_2]] #FEDCD2
+        node "<size:12>Specification</size>\n**story 3**\n<size:10>STORY_3</size>" as STORY_3 [[../index.html#STORY_3]] #FEDCD2
+        
+        ' Connection definition 
+        
+        
+        @enduml
+      ''',
+    ]),
+  })
+# ---
+# name: test_every_needflow_writes_the_source_it_wrote[doc_needs_external_needs]
+  dict({
+    'index': list([
+      '''
+        PLANTUML
+        @startuml
+        
+        ' Nodes definition 
+        
+        node "<size:12>Implementation</size>\n**TEST_01**\n**DESCRIPTION**\n<size:10>EXT_TEST_01</size>" as EXT_TEST_01 [[http://my_company.com/docs/v1/index.html#TEST_01]] #DF744A
+        node "<size:12>Implementation</size>\n**TEST_02**\n**DESCRIPTION**\n<size:10>EXT_TEST_02</size>" as EXT_TEST_02 [[http://my_company.com/docs/v1/index.html#TEST_02]] #DF744A
+        node "<size:12>Implementation</size>\n**AAA**\n<size:10>EXT_TEST_03</size>" as EXT_TEST_03 [[http://my_company.com/docs/v1/subpage_a/subpage_b/subpage.html#TEST_03]] #DF744A
+        node "<size:12>Implementation</size>\n**TEST_01**\n**DESCRIPTION**\n<size:10>EXT_REL_PATH_TEST_01</size>" as EXT_REL_PATH_TEST_01 [[../../../_build/html/index.html#TEST_01]] #DF744A
+        node "<size:12>Implementation</size>\n**TEST_02**\n**DESCRIPTION**\n<size:10>EXT_REL_PATH_TEST_02</size>" as EXT_REL_PATH_TEST_02 [[../../../_build/html/index.html#TEST_02]] #DF744A
+        node "<size:12>Implementation</size>\n**AAA**\n<size:10>EXT_REL_PATH_TEST_03</size>" as EXT_REL_PATH_TEST_03 [[../../../_build/html/subpage_a/subpage_b/subpage.html#TEST_03]] #DF744A
+        
+        ' Connection definition 
+        
+        EXT_TEST_02 --> EXT_TEST_01
+        EXT_REL_PATH_TEST_02 --> EXT_REL_PATH_TEST_01
+        
+        @enduml
+      ''',
+    ]),
+    'subfolder_a/index': list([
+      '''
+        PLANTUML
+        @startuml
+        
+        ' Nodes definition 
+        
+        node "<size:12>Implementation</size>\n**TEST_01**\n**DESCRIPTION**\n<size:10>EXT_TEST_01</size>" as EXT_TEST_01 [[http://my_company.com/docs/v1/index.html#TEST_01]] #DF744A
+        node "<size:12>Implementation</size>\n**TEST_02**\n**DESCRIPTION**\n<size:10>EXT_TEST_02</size>" as EXT_TEST_02 [[http://my_company.com/docs/v1/index.html#TEST_02]] #DF744A
+        node "<size:12>Implementation</size>\n**AAA**\n<size:10>EXT_TEST_03</size>" as EXT_TEST_03 [[http://my_company.com/docs/v1/subpage_a/subpage_b/subpage.html#TEST_03]] #DF744A
+        node "<size:12>Implementation</size>\n**TEST_01**\n**DESCRIPTION**\n<size:10>EXT_REL_PATH_TEST_01</size>" as EXT_REL_PATH_TEST_01 [[../../../_build/html/index.html#TEST_01]] #DF744A
+        node "<size:12>Implementation</size>\n**TEST_02**\n**DESCRIPTION**\n<size:10>EXT_REL_PATH_TEST_02</size>" as EXT_REL_PATH_TEST_02 [[../../../_build/html/index.html#TEST_02]] #DF744A
+        node "<size:12>Implementation</size>\n**AAA**\n<size:10>EXT_REL_PATH_TEST_03</size>" as EXT_REL_PATH_TEST_03 [[../../../_build/html/subpage_a/subpage_b/subpage.html#TEST_03]] #DF744A
+        
+        ' Connection definition 
+        
+        EXT_TEST_02 --> EXT_TEST_01
+        EXT_REL_PATH_TEST_02 --> EXT_REL_PATH_TEST_01
+        
+        @enduml
+      ''',
+    ]),
+    'subfolder_b/subfolder_c/index': list([
+      '''
+        PLANTUML
+        @startuml
+        
+        ' Nodes definition 
+        
+        node "<size:12>Implementation</size>\n**TEST_01**\n**DESCRIPTION**\n<size:10>EXT_TEST_01</size>" as EXT_TEST_01 [[http://my_company.com/docs/v1/index.html#TEST_01]] #DF744A
+        node "<size:12>Implementation</size>\n**TEST_02**\n**DESCRIPTION**\n<size:10>EXT_TEST_02</size>" as EXT_TEST_02 [[http://my_company.com/docs/v1/index.html#TEST_02]] #DF744A
+        node "<size:12>Implementation</size>\n**AAA**\n<size:10>EXT_TEST_03</size>" as EXT_TEST_03 [[http://my_company.com/docs/v1/subpage_a/subpage_b/subpage.html#TEST_03]] #DF744A
+        node "<size:12>Implementation</size>\n**TEST_01**\n**DESCRIPTION**\n<size:10>EXT_REL_PATH_TEST_01</size>" as EXT_REL_PATH_TEST_01 [[../../../_build/html/index.html#TEST_01]] #DF744A
+        node "<size:12>Implementation</size>\n**TEST_02**\n**DESCRIPTION**\n<size:10>EXT_REL_PATH_TEST_02</size>" as EXT_REL_PATH_TEST_02 [[../../../_build/html/index.html#TEST_02]] #DF744A
+        node "<size:12>Implementation</size>\n**AAA**\n<size:10>EXT_REL_PATH_TEST_03</size>" as EXT_REL_PATH_TEST_03 [[../../../_build/html/subpage_a/subpage_b/subpage.html#TEST_03]] #DF744A
+        
+        ' Connection definition 
+        
+        EXT_TEST_02 --> EXT_TEST_01
+        EXT_REL_PATH_TEST_02 --> EXT_REL_PATH_TEST_01
+        
+        @enduml
+      ''',
+    ]),
+  })
+# ---
+# name: test_every_needflow_writes_the_source_it_wrote[doc_needs_external_needs_absolute_target_url]
+  dict({
+    'index': list([
+      '''
+        GRAPHVIZ
+        digraph needflow {
+        compound=true;
+        node [
+          margin="0.21,0.11";
+        ]
+        edge [
+          minlen="2";
+        ]
+        
+        // node definitions
+        "ABS_SITE_TEST_01" [label=<<font point-size="12">Implementation</font><br align="left"/><b>TEST_01 TITLE</b><br align="left"/><font point-size="10">ABS_SITE_TEST_01</font><br align="left"/>>, tooltip="ABS_SITE_TEST_01", href="https://github.com/o/r/blob/c/tests/test_x.py#L13", target="_top", shape="box3d", style="filled", fillcolor="#DF744A"];
+        "ABS_EMPTY_TEST_01" [label=<<font point-size="12">Implementation</font><br align="left"/><b>TEST_01 TITLE</b><br align="left"/><font point-size="10">ABS_EMPTY_TEST_01</font><br align="left"/>>, tooltip="ABS_EMPTY_TEST_01", href="https://github.com/o/r/blob/c/tests/test_x.py#L13", target="_top", shape="box3d", style="filled", fillcolor="#DF744A"];
+        "UPPER_SITE_TEST_01" [label=<<font point-size="12">Implementation</font><br align="left"/><b>TEST_01 TITLE</b><br align="left"/><font point-size="10">UPPER_SITE_TEST_01</font><br align="left"/>>, tooltip="UPPER_SITE_TEST_01", href="HTTPS://GitHub.com/o/r/TEST_01", target="_top", shape="box3d", style="filled", fillcolor="#DF744A"];
+        "UPPER_EMPTY_TEST_01" [label=<<font point-size="12">Implementation</font><br align="left"/><b>TEST_01 TITLE</b><br align="left"/><font point-size="10">UPPER_EMPTY_TEST_01</font><br align="left"/>>, tooltip="UPPER_EMPTY_TEST_01", href="HTTPS://GitHub.com/o/r/TEST_01", target="_top", shape="box3d", style="filled", fillcolor="#DF744A"];
+        "SCHEMEREL_SITE_TEST_01" [label=<<font point-size="12">Implementation</font><br align="left"/><b>TEST_01 TITLE</b><br align="left"/><font point-size="10">SCHEMEREL_SITE_TEST_01</font><br align="left"/>>, tooltip="SCHEMEREL_SITE_TEST_01", href="//cdn.example/x/TEST_01", target="_top", shape="box3d", style="filled", fillcolor="#DF744A"];
+        "SCHEMEREL_EMPTY_TEST_01" [label=<<font point-size="12">Implementation</font><br align="left"/><b>TEST_01 TITLE</b><br align="left"/><font point-size="10">SCHEMEREL_EMPTY_TEST_01</font><br align="left"/>>, tooltip="SCHEMEREL_EMPTY_TEST_01", href="//cdn.example/x/TEST_01", target="_top", shape="box3d", style="filled", fillcolor="#DF744A"];
+        "FILE_SITE_TEST_01" [label=<<font point-size="12">Implementation</font><br align="left"/><b>TEST_01 TITLE</b><br align="left"/><font point-size="10">FILE_SITE_TEST_01</font><br align="left"/>>, tooltip="FILE_SITE_TEST_01", href="file:///tmp/ext/TEST_01.html", target="_top", shape="box3d", style="filled", fillcolor="#DF744A"];
+        "FILE_EMPTY_TEST_01" [label=<<font point-size="12">Implementation</font><br align="left"/><b>TEST_01 TITLE</b><br align="left"/><font point-size="10">FILE_EMPTY_TEST_01</font><br align="left"/>>, tooltip="FILE_EMPTY_TEST_01", href="file:///tmp/ext/TEST_01.html", target="_top", shape="box3d", style="filled", fillcolor="#DF744A"];
+        "OPAQUE_SITE_TEST_01" [label=<<font point-size="12">Implementation</font><br align="left"/><b>TEST_01 TITLE</b><br align="left"/><font point-size="10">OPAQUE_SITE_TEST_01</font><br align="left"/>>, tooltip="OPAQUE_SITE_TEST_01", href="https://site.example/docs/impl:TEST_01", target="_top", shape="box3d", style="filled", fillcolor="#DF744A"];
+        "OPAQUE_EMPTY_TEST_01" [label=<<font point-size="12">Implementation</font><br align="left"/><b>TEST_01 TITLE</b><br align="left"/><font point-size="10">OPAQUE_EMPTY_TEST_01</font><br align="left"/>>, tooltip="OPAQUE_EMPTY_TEST_01", shape="box3d", style="filled", fillcolor="#DF744A"];
+        "SPACE_SITE_TEST_01" [label=<<font point-size="12">Implementation</font><br align="left"/><b>TEST_01 TITLE</b><br align="left"/><font point-size="10">SPACE_SITE_TEST_01</font><br align="left"/>>, tooltip="SPACE_SITE_TEST_01", href="https://site.example/docs/ https://github.com/o/r/blob/c/tests/test_x.py#L13", target="_top", shape="box3d", style="filled", fillcolor="#DF744A"];
+        "SPACE_EMPTY_TEST_01" [label=<<font point-size="12">Implementation</font><br align="left"/><b>TEST_01 TITLE</b><br align="left"/><font point-size="10">SPACE_EMPTY_TEST_01</font><br align="left"/>>, tooltip="SPACE_EMPTY_TEST_01", shape="box3d", style="filled", fillcolor="#DF744A"];
+        "REL_SITE_TEST_01" [label=<<font point-size="12">Implementation</font><br align="left"/><b>TEST_01 TITLE</b><br align="left"/><font point-size="10">REL_SITE_TEST_01</font><br align="left"/>>, tooltip="REL_SITE_TEST_01", href="https://site.example/docs/issue/TEST_01", target="_top", shape="box3d", style="filled", fillcolor="#DF744A"];
+        "REL_EMPTY_TEST_01" [label=<<font point-size="12">Implementation</font><br align="left"/><b>TEST_01 TITLE</b><br align="left"/><font point-size="10">REL_EMPTY_TEST_01</font><br align="left"/>>, tooltip="REL_EMPTY_TEST_01", shape="box3d", style="filled", fillcolor="#DF744A"];
+        
+        // edge definitions
+        }
+      ''',
+    ]),
+  })
+# ---
+# name: test_every_needflow_writes_the_source_it_wrote[doc_needs_filter_data]
+  dict({
+    'index': list([
+      '''
+        PLANTUML
+        @startuml
+        
+        ' Nodes definition 
+        
+        node "<size:12>Implementation</size>\n**impl1**\n<size:10>impl1</size>" as impl1 [[../filter_code_args.html#impl1]] #DF744A
+        node "<size:12>Implementation</size>\n**impl2**\n<size:10>impl2</size>" as impl2 [[../filter_code_args.html#impl2]] #DF744A
+        node "<size:12>Implementation</size>\n**impl3**\n<size:10>impl3</size>" as impl3 [[../filter_code_args.html#impl3]] #DF744A
+        node "<size:12>Implementation</size>\n**impl4**\n<size:10>impl4</size>" as impl4 [[../filter_code_args.html#impl4]] #DF744A
+        node "<size:12>User Story</size>\n**Story Example 1**\n<size:10>extern_filter_story_001</size>" as extern_filter_story_001 [[../index.html#extern_filter_story_001]] #BFD8D2
+        node "<size:12>Test Case</size>\n**Test Example 3**\n<size:10>extern_filter_test_003</size>" as extern_filter_test_003 [[../index.html#extern_filter_test_003]] #DCB239
+        
+        ' Connection definition 
+        
+        extern_filter_test_003 --> extern_filter_story_001
+        
+        @enduml
+      ''',
+    ]),
+  })
+# ---
+# name: test_every_needflow_writes_the_source_it_wrote[doc_ubcode_compat]
+  dict({
+    'index': list([
+      '''
+        PLANTUML
+        @startuml
+        
+        ' Nodes definition 
+        
+        node "<size:12>Requirement</size>\n**Requirement A**\n<size:10>REQ_A</size>" as REQ_A [[../index.html#REQ_A]] #BFD8D2
+        
+        ' Connection definition 
+        
+        
+        @enduml
+      ''',
+    ]),
+  })
+# ---
+# name: test_every_needflow_writes_the_source_it_wrote[external_doc]
+  dict({
+    'index': list([
+      '''
+        PLANTUML
+        @startuml
+        
+        ' Nodes definition 
+        
+        node "<size:12>Requirement</size>\n**TEST_02**\n**DESCRIPTION**\n<size:10>EXT_TEST_02</size>" as EXT_TEST_02 [[http://my_company.com/docs/v1/index.html#TEST_02]] #BFD8D2
+        node "<size:12>Requirement</size>\n**Test**\n**requirement 1**\n<size:10>REQ_1</size>" as REQ_1 [[../index.html#REQ_1]] #BFD8D2
+        node "<size:12>Specification</size>\n**Test**\n**specification 1**\n<size:10>SPEC_1</size>" as SPEC_1 [[../index.html#SPEC_1]] #FEDCD2
+        node "<size:12>Requirement</size>\n**Sub-Req**\n<size:10>SUB_002</size>" as SUB_002 [[../subfolder_a/subfolder_b/subpage.html#SUB_002]] #BFD8D2
+        
+        ' Connection definition 
+        
+        EXT_TEST_02 --> REQ_1
+        SPEC_1 --> REQ_1
+        
+        @enduml
+      ''',
+    ]),
+  })
+# ---
+# name: test_every_needflow_writes_the_source_it_wrote[filter_doc]
+  dict({
+    'filter_no_needs': list([
+      '''
+        PLANTUML
+        @startuml
+        
+        ' Nodes definition 
+        
+        node "<size:12>Requirement</size>\n**req_a_not**\n<size:10>RE_6DF99</size>" as RE_6DF99 [[../filter_all.html#RE_6DF99]] #BFD8D2
+        node "<size:12>Requirement</size>\n**req_c_not**\n<size:10>RE_1C453</size>" as RE_1C453 [[../filter_all.html#RE_1C453]] #BFD8D2
+        node "<size:12>Requirement</size>\n**req_d_found**\n<size:10>RE_6AC0E</size>" as RE_6AC0E [[../filter_all.html#RE_6AC0E]] #BFD8D2
+        node "<size:12>Requirement</size>\n**filter_warning_**\n**req_a**\n<size:10>FILTER_001</size>" as FILTER_001 [[../filter_no_needs.html#FILTER_001]] #BFD8D2
+        node "<size:12>Requirement</size>\n**req_a**\n<size:10>RE_B7F51</size>" as RE_B7F51 [[../filter_tags_or.html#RE_B7F51]] #BFD8D2
+        node "<size:12>Requirement</size>\n**req_c**\n<size:10>RE_8CE66</size>" as RE_8CE66 [[../filter_tags_or.html#RE_8CE66]] #BFD8D2
+        node "<size:12>Requirement</size>\n**req_a_1**\n<size:10>RE_BE409</size>" as RE_BE409 [[../index.html#RE_BE409]] #BFD8D2
+        node "<size:12>Requirement</size>\n**req_c_1**\n<size:10>RE_52884</size>" as RE_52884 [[../index.html#RE_52884]] #BFD8D2
+        
+        ' Connection definition 
+        
+        
+        @enduml
+      ''',
+      '''
+        PLANTUML
+        @startgantt
+        
+        ' Elements definition 
+        
+        [req_a_not] as [RE_6DF99] lasts 1 days
+        [req_c_not] as [RE_1C453] lasts 1 days
+        [req_d_found] as [RE_6AC0E] lasts 1 days
+        [filter_warning_req_a] as [FILTER_001] lasts 1 days
+        [req_a] as [RE_B7F51] lasts 1 days
+        [req_c] as [RE_8CE66] lasts 1 days
+        [req_a_1] as [RE_BE409] lasts 1 days
+        [req_c_1] as [RE_52884] lasts 1 days
+        
+        ' Element links definition 
+        
+        
+        ' Deactivated, as currently supported by plantuml beta only
+        ' Element completion definition 
+        
+        
+        
+        ' Element color definition 
+        
+        [RE_6DF99] is colored in #BFD8D2
+        [RE_1C453] is colored in #BFD8D2
+        [RE_6AC0E] is colored in #BFD8D2
+        [FILTER_001] is colored in #BFD8D2
+        [RE_B7F51] is colored in #BFD8D2
+        [RE_8CE66] is colored in #BFD8D2
+        [RE_BE409] is colored in #BFD8D2
+        [RE_52884] is colored in #BFD8D2
+        
+        
+        ' Constraints definition 
+        
+        
+        ' Constraints definition 
+        
+        
+        @endgantt
+      ''',
+      '''
+        PLANTUML
+        @startuml
+        
+        ' Nodes definition 
+        
+        participant "User A" as USER_A
+        
+        ' Connection definition 
+        
+        USER_A -> USER_B: Creates issue
+        
+        @enduml
+      ''',
+    ]),
+  })
+# ---
+# name: test_every_needflow_writes_the_source_it_wrote[plantuml_from_app_extension]
+  dict({
+    'index': list([
+      '''
+        PLANTUML
+        @startuml
+        
+        ' Config
+        
+        allowmixing
+        
+        
+        class "Test req 1" {
+        }
+        @enduml
+  
+      ''',
+      '''
+        PLANTUML
+        @startuml
+        
+        ' Nodes definition 
+        
+        node "<size:12>Requirement</size>\n**Test req 1**\n<size:10>REQ_1</size>" as REQ_1 [[../index.html#REQ_1]] #BFD8D2
+        node "<size:12>Requirement</size>\n**Message**\n<size:10>REQ_2</size>" as REQ_2 [[../index.html#REQ_2]] #BFD8D2
+        node "<size:12>Requirement</size>\n**Test req 3**\n<size:10>REQ_3</size>" as REQ_3 [[../index.html#REQ_3]] #BFD8D2
+        
+        ' Connection definition 
+        
+        REQ_2 --> REQ_1
+        REQ_3 --> REQ_2
+        
+        @enduml
+      ''',
+      '''
+        PLANTUML
+        @startgantt
+        
+        ' Elements definition 
+        
+        [Test req 1] as [REQ_1] lasts 5 days
+        [Message] as [REQ_2] lasts 3 days
+        [Test req 3] as [REQ_3] lasts 3 days
+        
+        ' Element links definition 
+        
+        
+        ' Deactivated, as currently supported by plantuml beta only
+        ' Element completion definition 
+        
+        
+        
+        ' Element color definition 
+        
+        [REQ_1] is colored in #BFD8D2
+        [REQ_2] is colored in #BFD8D2
+        [REQ_3] is colored in #BFD8D2
+        
+        
+        ' Constraints definition 
+        
+        
+        ' Constraints definition 
+        
+        [REQ_2] starts at [REQ_1]'s end
+        [REQ_3] starts at [REQ_2]'s end
+        
+        @endgantt
+      ''',
+      '''
+        PLANTUML
+        @startuml
+        
+        ' Nodes definition 
+        
+        participant "Test req 3" as REQ_3
+        
+        ' Connection definition 
+        
+        REQ_3 -> REQ_1: Message
+        
+        @enduml
+      ''',
+    ]),
+  })
+# ---
+# name: test_every_needflow_writes_the_source_it_wrote[plantuml_from_ext_list]
+  dict({
+    'index': list([
+      '''
+        PLANTUML
+        @startuml
+        
+        ' Config
+        
+        allowmixing
+        
+        
+        class "Test req 1" {
+        }
+        @enduml
+  
+      ''',
+      '''
+        PLANTUML
+        @startuml
+        
+        ' Nodes definition 
+        
+        node "<size:12>Requirement</size>\n**Test req 1**\n<size:10>REQ_1</size>" as REQ_1 [[../index.html#REQ_1]] #BFD8D2
+        node "<size:12>Requirement</size>\n**Message**\n<size:10>REQ_2</size>" as REQ_2 [[../index.html#REQ_2]] #BFD8D2
+        node "<size:12>Requirement</size>\n**Test req 3**\n<size:10>REQ_3</size>" as REQ_3 [[../index.html#REQ_3]] #BFD8D2
+        
+        ' Connection definition 
+        
+        REQ_2 --> REQ_1
+        REQ_3 --> REQ_2
+        
+        @enduml
+      ''',
+      '''
+        PLANTUML
+        @startgantt
+        
+        ' Elements definition 
+        
+        [Test req 1] as [REQ_1] lasts 5 days
+        [Message] as [REQ_2] lasts 3 days
+        [Test req 3] as [REQ_3] lasts 3 days
+        
+        ' Element links definition 
+        
+        
+        ' Deactivated, as currently supported by plantuml beta only
+        ' Element completion definition 
+        
+        
+        
+        ' Element color definition 
+        
+        [REQ_1] is colored in #BFD8D2
+        [REQ_2] is colored in #BFD8D2
+        [REQ_3] is colored in #BFD8D2
+        
+        
+        ' Constraints definition 
+        
+        
+        ' Constraints definition 
+        
+        [REQ_2] starts at [REQ_1]'s end
+        [REQ_3] starts at [REQ_2]'s end
+        
+        @endgantt
+      ''',
+      '''
+        PLANTUML
+        @startuml
+        
+        ' Nodes definition 
+        
+        participant "Test req 3" as REQ_3
+        
+        ' Connection definition 
+        
+        REQ_3 -> REQ_1: Message
+        
+        @enduml
+      ''',
+    ]),
+  })
+# ---
+# name: test_every_needflow_writes_the_source_it_wrote[plantuml_unconfigured]
+  dict({
+  })
+# ---
+# name: test_every_needflow_writes_the_source_it_wrote[title_from_content]
+  dict({
+  })
+# ---
+# name: test_every_needflow_writes_the_source_it_wrote[title_optional]
+  dict({
+  })
+# ---
+# name: test_every_needflow_writes_the_source_it_wrote[unicode_support]
+  dict({
+  })
+# ---
