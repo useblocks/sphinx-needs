@@ -246,6 +246,13 @@ ROWS: dict[str, tuple[dict[str, Any], tuple[str, str], tuple[str, str] | None]] 
         ("<-->", 'dir=both, arrowtail=vee, arrowhead=vee, style="solid"'),
         ("<.[dotted].>", 'style="dotted", dir=both, arrowtail=vee, arrowhead=vee'),
     ),
+    # the `.` is taken out of an edge to a need for the key `line`, never out of an
+    # edge to a part: its line stays the dot's
+    "dots_part_empty_line_solid": (
+        {"line": "solid", "style_part": "", "style_start": "<.", "style_end": ".>"},
+        ("<-->", 'dir=both, arrowtail=vee, arrowhead=vee, style="solid"'),
+        ("<..>", "dir=both, arrowtail=vee, arrowhead=vee"),
+    ),
     "dots_line_dashed": (
         {"line": "dashed", "style_start": "<.", "style_end": ".>"},
         ("<.[dashed].>", 'dir=both, arrowtail=vee, arrowhead=vee, style="dashed"'),

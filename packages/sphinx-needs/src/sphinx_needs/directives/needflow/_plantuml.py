@@ -6,7 +6,7 @@ from docutils import nodes
 from sphinx.application import Sphinx
 
 from sphinx_needs._jinja import render_template_string
-from sphinx_needs._link_look import displaced_style, ends_text, style_line
+from sphinx_needs._link_look import displaced_style, ends_line, style_line
 from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import NeedsFlowType, SphinxNeedsData
 from sphinx_needs.debug import measure_time
@@ -522,14 +522,14 @@ def render_connections(graph: NeedflowGraph, entity_names: Mapping[str, str]) ->
             if look.line_from == "key":
                 tokens.append(_PLANTUML_LINES[str(look.line)])
         # a `.` of the ends draws the line dashed, unless the brackets set a line
-        dot = "." in ends_text(display.style_start, display.style_end)
+        drawn = ends_line(display.style_start, display.style_end)
         start, end = display.style_start, display.style_end
         if look.arrow_from == "key":
             # the link type's arrow takes the place of `style_start` and `style_end`,
             # whatever they say (a direction, a length), and the line they drew stays
             start, end = _PLANTUML_ARROWS[str(look.arrow)]
-            if dot and line is None:
-                tokens.append("dashed")
+            if drawn is not None and line is None:
+                tokens.append(_PLANTUML_LINES[drawn])
         elif line == "solid" and isinstance(start, str) and isinstance(end, str):
             # nothing in the brackets makes a dotted arrow solid
             start, end = start.replace(".", "-"), end.replace(".", "-")

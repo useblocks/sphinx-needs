@@ -277,6 +277,11 @@ ROWS: dict[str, tuple[dict[str, Any], tuple[Any, ...], tuple[Any, ...]]] = {
         ("solid", "both", None),
         ("solid", "both", None),
     ),
+    "dots_part_empty_line_solid": (
+        {**DOTS, "style_part": "", "line": "solid"},
+        ("solid", "both", None),
+        ("solid", "both", None),
+    ),
     "dots_line_dashed": (
         {**DOTS, "line": "dashed"},
         ("dashed", "both", None),
@@ -326,6 +331,7 @@ PART_ROWS: dict[str, tuple[tuple[Any, ...], tuple[Any, ...]]] = {
     "dots_part_solid": (("solid", "both", None), ("solid", "both", None)),
     "dots_part_solid_arrow": (("solid", "diamond", None), ("solid", "diamond", None)),
     "dots_line_solid": (("dotted", "both", None), ("dotted", "both", None)),
+    "dots_part_empty_line_solid": (("dashed", "both", None), ("solid", "both", None)),
     "dots_line_dashed": (("dotted", "both", None), ("dotted", "both", None)),
     "dots_line_dotted": (("dotted", "both", None), ("dotted", "both", None)),
     "dots_line_thick": (("dotted", "both", None), ("dotted", "both", None)),
@@ -344,6 +350,7 @@ CONTROL_PAIRS: list[tuple[str, str, frozenset[str]]] = [
     ("dots_part_red_arrow", "dots_part_red", frozenset({"arrow"})),
     ("dots_part_solid_arrow", "dots_part_solid", frozenset({"arrow"})),
     ("dots_line_solid", "dots", frozenset({"line"})),
+    ("dots_part_empty_line_solid", "dots_part_empty", frozenset({"line"})),
     ("dots_line_dashed", "dots", frozenset({"line"})),
     ("dots_line_dotted", "dots", frozenset({"line"})),
     ("dots_line_thick", "dots", frozenset({"line"})),

@@ -93,6 +93,13 @@ def ends_text(start: object, end: object) -> str:
     )
 
 
+def ends_line(start: object, end: object) -> str | None:
+    """The line ``style_start`` followed by ``style_end`` says: ``dashed`` where it holds
+    a ``.`` (PlantUML draws a ``.`` of an arrow in the dash pattern of ``[dashed]``);
+    else ``None``."""
+    return "dashed" if "." in ends_text(start, end) else None
+
+
 def _word(value: object, words: tuple[str, ...]) -> str | None:
     """The word of *words* a value is, trimmed and case folded, or ``None``."""
     if not isinstance(value, str):
@@ -157,7 +164,7 @@ def read_link_look(
 
     - ``line``: the last token of ``style`` that is ``solid``, ``dashed``, ``dotted`` or
       ``bold`` (read as ``thick``), case folded (:func:`style_line`); else ``dashed``
-      when ``style_start`` followed by ``style_end`` holds a ``.``.
+      when ``style_start`` followed by ``style_end`` holds a ``.`` (:func:`ends_line`).
     - ``color``: the last token of ``style`` that is a usable colour.
     - ``arrow``: ``style_start`` followed by ``style_end``, trimmed, when not empty: its
       last character read by :data:`_HEADS`; then, when its first character is ``<``,
@@ -176,17 +183,17 @@ def read_link_look(
     color_from: Source | None = "key" if color is not None else None
 
     style = keys.get("style")
-    ends = ends_text(keys.get("style_start", ""), keys.get("style_end", ""))
+    start, end = keys.get("style_start", ""), keys.get("style_end", "")
     if line is None:
         if (line := style_line(style)) is not None:
             line_from = "style"
-        elif "." in ends:
-            line, line_from = "dashed", "ends"
+        elif (line := ends_line(start, end)) is not None:
+            line_from = "ends"
     if color is None:
         colours = [c for t in style_tokens(style) if (c := read_colour(t)) is not None]
         if colours:
             color, color_from = colours[-1], "style"
-    if arrow is None and (trimmed := ends.strip(BLANKS)):
+    if arrow is None and (trimmed := ends_text(start, end).strip(BLANKS)):
         head = _HEADS.get(trimmed[-1])
         if trimmed[0] == "<":
             head = "both" if head == "normal" else None
