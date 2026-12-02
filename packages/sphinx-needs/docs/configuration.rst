@@ -1708,6 +1708,8 @@ PlantUML refuses brackets written right after the source name, and the whole dia
 where ``style_start`` is empty and a ``style`` (or a :ref:`line or color <links_look>`) is written in brackets,
 the first character of ``style_end``, a ``-`` or a ``.``, is written before them,
 so ``style_start = ""`` and ``style_end = "->"`` beside ``style = "dotted"`` are ``-[dotted]>``.
+A ``style_end`` that starts with neither (``<->``) is written as it is, so beside an empty ``style_start``
+anything in brackets (a ``style``, a ``line``, a ``color``) still loses the diagram: write the ``<`` in ``style_start``.
 
 Use ``style_start`` and ``style_end`` like this:
 
