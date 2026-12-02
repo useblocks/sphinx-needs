@@ -6,10 +6,12 @@ arrow (``-[dashed,#AA0000]-0``), Graphviz in the edge's attributes. The older ke
 PlantUML verbatim, Graphviz through its translation -- except where one of the three keys
 takes the place of what they say: ``line`` of ``style``'s line words, ``color`` of its
 colour tokens, ``arrow`` of the head of the ``style_start`` / ``style_end`` pair, whose
-line (a ``.`` there) PlantUML keeps drawing. PlantUML refuses a ``solid`` in the brackets
-(the whole diagram is lost), so it is dropped there, and every line word with it where it
-is the last. A part edge takes the link type's ``arrow``, and keeps the line and colour
-``style_part`` and the ends drew.
+line (a ``.`` there) PlantUML keeps drawing, first in the brackets. PlantUML refuses a
+``solid`` in the brackets (the whole diagram is lost), so it is dropped there, and every
+line word with it where it is the last; and it refuses brackets right after the source
+name, so where ``style_start`` is empty the first character of ``style_end``, a ``-`` or
+a ``.``, is written before them. A part edge takes the link type's ``arrow``, and keeps
+the line and colour ``style_part`` and the ends drew.
 
 Each row is one link type of one project, its edge from ``S_<row>`` to ``T_<row>`` and its
 part edge from ``P_<row>`` to the part ``T_<row>.p``, and the pins are the exact text each

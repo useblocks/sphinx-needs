@@ -67,7 +67,9 @@
 #     `style_start` followed by `style_end` holds a `.` (PlantUML draws a `.` of an arrow
 #     in the dash pattern of `dashed`); else unset. `color` is the LAST token of `style`
 #     that is a usable colour (the grammar above). Of two line words or two colours,
-#     PlantUML and Graphviz draw the last. `arrow` is read from
+#     PlantUML and Graphviz draw the last; a colour token the reading does not accept
+#     (`#00AA00FF`, `#red`) written after a usable one is what both engines draw, and it
+#     is not read. `arrow` is read from
 #     `style_start` followed by `style_end`, trimmed: when that is empty, unset; else its
 #     LAST character reads `>` as `normal`, `o` as `diamond`, `0` (the digit zero) as
 #     `circle`, `-` or `.` as `none`, and any other character as unset; then, when its

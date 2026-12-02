@@ -799,9 +799,12 @@ a derived one, in the ``derive`` of a declaration not refused for another key),
 and derived if it gives a ``derive``.
 Beside such a ``copy`` or ``collect``, ``summary = false`` is refused in any declaration, the first included
 (``needs.derive_invalid``): the key is ignored and the declaration used, as on a :ref:`needs_links` entry.
-A value is compared as written (``DASHED`` is another value than ``dashed``), with one exception:
+A value is compared as written (``DASHED`` is another value than ``dashed``), an empty one too
+(a later need type writing ``line = ""`` beside a first ``dashed`` is refused), with one exception:
 a ``color`` of ``#000000``, the colour every link type had before a :ref:`needflow` drew it,
-agrees with a first declaration that gives no colour, and leaves the colour unset.
+with blanks around it or none, agrees with a first declaration that gives no colour or an empty one,
+and leaves the colour unset (before 9.4.0 such a ``#000000`` was refused where it had blanks around it,
+or the first declaration's ``color`` was empty).
 Every other declaration may repeat a value, and no more: one that gives another value -- of a key the first declaration leaves out too --
 or is derived where the link type is not (or the other way round), is one ``needs.type_conflict`` warning::
 
@@ -1611,21 +1614,28 @@ So the default ``-`` and ``->`` read as ``arrow = "normal"``, ``style_end = "-o"
 and ``style = "dashed,#00AA00"`` as ``line = "dashed"`` and ``color = "#00AA00"``.
 Of two line words or two colours, the last is read, as PlantUML and Graphviz draw the last:
 ``style = "dashed,dotted"`` is dotted.
+A colour token the reading does not accept (``#00AA00FF``, ``#red``) written after a usable one
+is what both engines draw; it is not read.
 This reading is pinned, engine-free, by the conformance corpus ``tests/fixtures/link_look_conformance.toml``,
 which other tools reading a Sphinx-Needs configuration share.
 
 A key that is set changes its own property, on either engine, and nothing else an engine drew:
 ``line`` takes the place of the line words of ``style``, ``color`` of its colours (the words starting with ``#``),
-``arrow`` of the heads of ``style_start`` and ``style_end``, a direction or a length they hold included.
+``arrow`` of the heads of ``style_start`` and ``style_end``.
+There is one exception: ``arrow`` takes the place of ``style_start`` and ``style_end`` whole, but for the line they drew,
+so a direction, a length or a colour written in them goes with them.
 So ``line = "dashed"`` beside ``style = "dotted,#AA0000"`` is drawn ``-[#AA0000,dashed]->`` on PlantUML,
 and ``arrow = "none"`` beside ``style_start = "<-"`` and ``style_end = "down-->"`` is ``--``.
+``line`` names the whole stroke: beside a ``thickness=N`` of ``style``, PlantUML draws it at its own width.
 The line ``style_start`` and ``style_end`` draw stays: a ``.`` there is a dashed line on PlantUML,
 so ``arrow = "diamond"`` beside ``style_start = "<."`` and ``style_end = ".>"`` is ``-[dashed]-o``
-where nothing else sets the line, on an edge to a need and on an edge to a part alike
+where nothing else sets the line, on an edge to a need and on an edge to a part alike,
+the ``dashed`` written first, before a ``thickness=N`` it would otherwise reset
 (Graphviz never drew that ``.``: it draws the line ``style`` gives, with ``arrow`` or without);
 and where an edge's line is ``solid`` (``line = "solid"``, or ``solid`` the last line word of its ``style``),
 PlantUML is given a ``.`` there as ``-``, as nothing in the brackets could make that arrow solid.
-Where nothing takes their place, they are written exactly as they were, but for a ``solid`` (:ref:`links_style`).
+Where nothing takes their place, they are written exactly as they were, but for a ``solid`` (:ref:`links_style`)
+and brackets after an empty ``style_start`` (:ref:`needflow_style_start`).
 
 A ``line``, ``arrow`` or ``color`` that is none of the values above, and not empty (``wavy``, ``bold``, ``red``,
 ``#00AA00FF``, a number), is one ``needs.config`` warning, with no location, and is unset, as if it were not written::
@@ -1693,6 +1703,11 @@ Here are some examples:
    - * Deeper level / longer line
      * ``--``
      * ``->``
+
+PlantUML refuses brackets written right after the source name, and the whole diagram is lost:
+where ``style_start`` is empty and a ``style`` (or a :ref:`line or color <links_look>`) is written in brackets,
+the first character of ``style_end``, a ``-`` or a ``.``, is written before them,
+so ``style_start = ""`` and ``style_end = "->"`` beside ``style = "dotted"`` are ``-[dotted]>``.
 
 Use ``style_start`` and ``style_end`` like this:
 

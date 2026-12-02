@@ -3941,11 +3941,14 @@ def _agrees(key: str, value: object, shape: object) -> bool:
     """Whether a declaration's *value* of the key *key* of a link type's shape agrees
     with the link type's *shape* value: as written, but for one value.
 
-    A ``color`` of ``#000000`` (blanks trimmed) agrees where the link type's colour is
-    unset, and leaves it unset. ``#000000`` was the colour every link type had before a
-    needflow drew it, and the documentation gave it as the default, so a later need type
-    repeating it beside a first that gives no colour agreed with it then; it is named
-    here so that it still does, and the project draws what it drew.
+    A ``color`` of ``#000000`` agrees where the link type's colour is unset, and leaves it
+    unset. ``#000000`` was the colour every link type had before a needflow drew it, and
+    the documentation gave it as the default, so a later need type repeating it beside a
+    first that gives no colour agreed with it then; it is named here so that it still
+    does, and the project draws what it drew. Two cases agree that did not then: the
+    later ``#000000`` is trimmed of blanks, and a first declaration whose ``color`` is
+    empty, or blanks alone, gives no colour (an empty value is unset); both were refused
+    before.
     """
     if value == shape:
         return True
