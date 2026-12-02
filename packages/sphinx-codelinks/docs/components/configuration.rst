@@ -775,3 +775,15 @@ limitations.
   the machine the analysis runs on; a triple the loaded libclang does not model is not
   used, and a file that would take it is read as written, every ``#if`` branch kept; see
   :ref:`preprocessor_target`.
+- ``sysroot`` (``str``) - The system root of the cross toolchain the build uses, where
+  its C library's headers are (the output of ``arm-none-eabi-gcc -print-sysroot``).
+  Relative paths resolve against the TOML config file. It is passed as ``--sysroot`` to
+  every parse read for a target other than the machine the analysis runs on (an entry's
+  ``--target`` or compiler's name, or ``target`` for a file no entry applies to and a
+  header no entry includes), unless the file's ``compile_commands.json`` entry names its
+  own system headers (``--sysroot``, ``-isysroot``, ``-nostdinc``,
+  ``--no-standard-includes``, ``-nostdlibinc``); an entry's ``-isystem`` directories are
+  still searched first. One sysroot serves every cross target of a project. If omitted or
+  empty (``""``), such a parse finds no C library for a bare-metal target
+  (``arm-none-eabi``) and, on a Linux machine, the machine's own ``/usr/include`` for a
+  Linux one (``aarch64-linux-gnu``); see :ref:`preprocessor_sysroot`.

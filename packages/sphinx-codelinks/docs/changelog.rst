@@ -9,6 +9,20 @@ Unreleased
 New and Improved
 ................
 
+- ✨ C/C++: a cross build's C library headers. The ``[analyse.preprocessor]`` table takes a
+  ``sysroot`` setting, the system root of the cross toolchain (``arm-none-eabi-gcc
+  -print-sysroot``); a relative path resolves against the TOML file. A GCC cross compiler
+  finds its C library itself and ``compile_commands.json`` does not say where, so the
+  libclang engine read a file for a bare-metal target (``arm-none-eabi``) with no
+  ``<stdio.h>``, and one for a Linux target (``aarch64-linux-gnu``) with the machine's own
+  ``/usr/include``, and an ``#if`` on what the C library defines (``__NEWLIB__``) could take
+  the branch the build does not compile. The setting is passed as ``--sysroot`` to each
+  parse read for a target other than the machine the analysis runs on, beside an entry's
+  own ``-isystem`` directories (still searched first), and never overrides an entry that
+  replaces or removes its system directories (``--sysroot``, ``-isysroot``, ``-nostdinc``,
+  ``--no-standard-includes``, ``-nostdlibinc``) (:ref:`preprocessor_sysroot`; the twin of
+  useblocks/ubcode#5207). Without the setting nothing changes; the environment version is
+  bumped all the same, so the first build after the upgrade reads every document again.
 - ✨ Swift: ``comment_type = "swift"`` discovers ``.swift`` files and reads markers from
   their ``//``, ``///``, ``/* */`` and ``/** */`` comments (a nested block comment is one
   comment), parsed with the ``tree-sitter-swift`` grammar, a new dependency (``>=0.7.4``).
