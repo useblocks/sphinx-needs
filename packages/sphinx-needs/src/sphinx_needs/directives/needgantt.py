@@ -254,6 +254,7 @@ def process_needgantt(
                 milestone_filter,
                 needs_config,
                 location=node,
+                needs=all_needs_dict.values(),
                 origin_docname=current_needgantt["docname"],
             )
 
