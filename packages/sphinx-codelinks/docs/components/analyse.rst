@@ -1312,7 +1312,9 @@ headers, a C++ file's too, but not a GNU toolchain's C++ standard headers (``<ve
 ``<cstdint>``): for C++, clang's bare-metal driver looks for libc++ under
 ``<sysroot>/include/c++/v1``, not for GCC's ``<sysroot>/include/c++/<version>``. Such a
 header is still not found, and an ``#if`` on what it defines is read as without it
-(measured with libclang 18.1.1). A header an entry includes is read in that entry's parse, so
+(measured with libclang 18.1.1). An entry that passes ``-stdlib=libstdc++`` finds
+``<vector>`` there, but not the per-target headers it includes (``<bits/c++config.h>``).
+A header an entry includes is read in that entry's parse, so
 with that entry's sysroot. One sysroot serves every cross target of a project: a database
 with two cross toolchains needs two codelinks projects, or entries with their own
 ``--sysroot``.

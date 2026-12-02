@@ -321,10 +321,12 @@ def test_the_hosts_triple_with_another_vendor_is_the_host() -> None:
     """The host check reads the machine, not the spelling: libclang's own triple on an
     x86-64 Linux machine is ``x86_64-unknown-linux-gnu``, and ``x86_64-pc-linux-gnu``
     (another vendor) is that machine, so it takes no sysroot; ``x86_64-linux-musl``
-    (another environment) is not."""
+    (another environment) is not. Asked only of a libclang whose own triple is that one:
+    a build with another vendor, or a musl machine, proves nothing here."""
     own = target._probe([])
     assert own is not None
-    assert target.triple_of(own) != "x86_64-pc-linux-gnu"
+    if target.triple_of(own) != "x86_64-unknown-linux-gnu":
+        pytest.skip(f"this libclang's own triple is {target.triple_of(own)}")
     assert target.host_by("x86_64-pc-linux-gnu")
     assert not target.host_by("x86_64-linux-musl")
 
