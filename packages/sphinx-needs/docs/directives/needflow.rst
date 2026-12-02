@@ -807,6 +807,26 @@ This documentation's own configuration gives the class ``datastore`` a cylinder,
       :engine: graphviz
       :tags: styles_example
 
+.. _needflow_link_look:
+
+How a link type is drawn
+------------------------
+
+.. versionadded:: 9.4.0
+
+Each edge is drawn as its link type says: its ``line`` (``solid``, ``dashed``, ``dotted``, ``thick``),
+its ``arrow`` (``normal``, ``none``, ``both``, ``circle``, ``diamond``) and its ``color`` (``#`` and three or six hex
+digits), keys of :ref:`needs_links` that both engines draw (:ref:`links_look`).
+A link type that sets none of them is drawn as its ``style``, ``style_start`` and ``style_end`` say,
+as before, and an edge to a need part in its ``style_part``.
+
+.. code-block:: toml
+
+   [needs.links.verifies]
+   line = "dashed"
+   arrow = "diamond"
+   color = "#00AA00"
+
 .. _needflow_need_parts:
 
 Need parts

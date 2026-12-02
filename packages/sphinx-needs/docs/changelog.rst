@@ -26,6 +26,24 @@ Improvements
   project that writes no entry draws what it drew. Not in this release: a class's look on a need's page, a
   table row or an edge, in a legend, in :ref:`needsequence` or :ref:`needgantt`, the colour of
   ``:highlight:``, and a border's width or line style. (:pr:`2599`)
+- ✨ **A link type says how its edges are drawn**: a link type (:ref:`needs_links`, ``[needs.links.<name>]``)
+  gains ``line`` (``solid``, ``dashed``, ``dotted``, ``thick``) and ``arrow`` (``normal``, ``none``, ``both``,
+  ``circle``, ``diamond``), and its ``color`` is drawn at last: :ref:`needflow` draws the three on PlantUML and on
+  Graphviz alike, ``arrow`` on the edges to need parts too, whose line and colour stay ``style_part``'s
+  (:ref:`links_look`). So ``[needs.links.verifies] line = "dashed"``, ``arrow = "diamond"``, ``color = "#00AA00"``
+  draws every verification as a dashed green line with a hollow diamond, on either engine. ``style``,
+  ``style_start`` and ``style_end`` are written as they were, and read as these values where a link type does not
+  set them; a key that is set takes the place of what they say of its own value alone (``line`` of the line word of
+  ``style``, ``color`` of its colour, ``arrow`` of ``style_start`` and ``style_end``). A colour is ``#`` and three or
+  six hex digits; a value of the three keys that is not usable is one ``needs.config`` warning and unset. A link
+  type's ``color`` was accepted whatever it held, so one that is no hex colour now fails a ``-W`` build: correct it,
+  or add ``needs.config`` to ``suppress_warnings``, which silences every warning about the configuration. The
+  built-in ``links`` and ``parent_needs`` lose their colours (``#000000``, ``#333333``), which no engine drew, so a
+  project naming no colour draws what it drew, and ``LinkDisplayConfig.color`` is empty by default. Fixed with it:
+  ``solid`` in a ``style`` or ``style_part`` (``"solid"``, ``"solid,#777777"``) lost the whole PlantUML diagram, and
+  is now drawn as the default line; and the documentation no longer teaches ``red`` and ``#red`` as colours (PlantUML
+  refuses the first, Graphviz draws the second black). The first build after upgrading reads every document again.
+  (:pr:`0000`)
 - ✨ **A hidden need, read in full**: :ref:`needs_hidden_needs` (``[needs] hidden_needs``) set to ``"collapsed"``
   reads a need with :ref:`hide <need_hide>` set as a visible need is read, however ``hide`` was set (the option, a
   field default or predicate, :ref:`needimport`'s ``:hide:``, a record's ``hide``, a :ref:`list2need` item, a need

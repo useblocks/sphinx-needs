@@ -609,10 +609,10 @@ and a declaration in ``links`` these, as :ref:`needs_links` takes them:
      - whether a link to no need is allowed: likewise
    * - ``summary``
      - whether the link type is a summary (:ref:`needs_derive_summary`): likewise
-   * - ``color``, ``style``, ``style_part``, ``style_start``, ``style_end``
-     - the links' color, and their line styles in a :ref:`needflow` (see :ref:`links_style`): likewise
+   * - ``color``, ``line``, ``arrow``, ``style``, ``style_part``, ``style_start``, ``style_end``
+     - how a :ref:`needflow` draws the links (see :ref:`links_look` and :ref:`links_style`): likewise
 
-A link type's ``incoming``, ``outgoing``, ``copy``, ``allow_dead_links``, ``summary``, ``color`` and ``style*`` are the same on every need type:
+A link type's ``incoming``, ``outgoing``, ``copy``, ``allow_dead_links``, ``summary``, ``color``, ``line``, ``arrow`` and ``style*`` are the same on every need type:
 the first declaration of a link type declared on need types alone without a declaring ancestor sets them,
 and its other declarations may repeat them (below).
 On any other link type a declaration giving them, even with the link type's own value, is one ``needs.config`` warning,
@@ -790,7 +790,7 @@ is refused on every entry, one ``needs.type_conflict`` warning each, and does no
    needs_types['spec'].links['x'] declares 'x', whose back links would be 'x_back', which is a field; the entry is ignored
 
 Every type that declares it agrees on its shape: whether it is derived, and the keys a :ref:`needs_links` entry gives a link type
-for every need type -- ``incoming``, ``outgoing``, ``copy``, ``allow_dead_links``, ``summary``, ``color``, ``style``, ``style_part``, ``style_start`` and ``style_end``.
+for every need type -- ``incoming``, ``outgoing``, ``copy``, ``allow_dead_links``, ``summary``, ``color``, ``line``, ``arrow``, ``style``, ``style_part``, ``style_start`` and ``style_end``.
 The first declaration of a type none of whose ancestors declares it, in the order the types are resolved (as for a field), sets them,
 an empty one too: the keys it gives, the defaults of a ``needs_links`` entry for the others
 (``incoming`` is ``"<name> incoming"``, ``outgoing`` the name, ``copy`` and ``allow_dead_links`` are ``false``,
@@ -1367,6 +1367,12 @@ Each configured link can define:
   A :ref:`derived <needs_derive>` link type takes none in this release: beside ``derive`` or ``derive_by_type`` it is reported (``needs.derive_invalid``) and ignored.
   A need type may narrow it for its needs, see :ref:`needs_types_fields`.
   *New in version 9.1.0.*
+- ``color`` (optional): The colour a :ref:`needflow` draws the link type's edges to needs in: ``#`` and three or six
+  hex digits, such as ``"#00AA00"``. Unset by default: the engine's own colour. See :ref:`links_look`.
+- ``line`` (optional): The line a :ref:`needflow` draws the link type's edges to needs with: ``solid``, ``dashed``,
+  ``dotted`` or ``thick``. See :ref:`links_look`.
+- ``arrow`` (optional): The heads a :ref:`needflow` draws on the link type's edges: ``normal``, ``none``, ``both``,
+  ``circle`` or ``diamond``. See :ref:`links_look`.
 - ``style`` (optional): A plantuml style description, e.g. "#FFCC00". Used for :ref:`needflow`. See :ref:`links_style`.
 - ``style_part`` (optional): Same as ``style``, for a link to a :ref:`need part <need_part>`: the edge to the part's
   node, or the edge to the part's need in a needflow that draws needs alone (:ref:`needflow_need_parts`).
@@ -1379,7 +1385,7 @@ Any other key in an entry, such as a misspelt ``target_types``, and a keyword th
 :ref:`needs_fields` entry, one ``needs.config`` warning per key
 (an ``option``, left from a :ref:`needs_extra_links` entry, is accepted where it repeats the entry's name, and reported where it gives another)::
 
-   needs_links['verifies'] has an unknown key 'target_type'; known keys are allow_dead_links, color, copy, default, derive, derive_by_type, description, incoming, outgoing, parse_conditions, parse_dynamic_functions, parse_variants, predicates, schema, style, style_end, style_part, style_start, target_types; the key is ignored
+   needs_links['verifies'] has an unknown key 'target_type'; known keys are allow_dead_links, arrow, color, copy, default, derive, derive_by_type, description, incoming, line, outgoing, parse_conditions, parse_dynamic_functions, parse_variants, predicates, schema, style, style_end, style_part, style_start, summary, target_types; the key is ignored
    needs_links['verifies'].schema has an unknown keyword 'uniqueItems'; known keywords of a link type's schema are contains, items, maxContains, maxItems, minContains, minItems, type; the keyword is ignored
 
 A need type may declare a link type anew for its needs, narrowing it: see :ref:`needs_types_fields`.
@@ -1491,6 +1497,131 @@ with ``allow_dead_links`` not set or set to ``False``.
 
 By default not allowed dead links will be shown in red , allowed ones in gray (see above example).
 
+.. _`links_look`:
+
+line / arrow / color
+++++++++++++++++++++
+
+.. versionadded:: 9.4.0
+
+How a :ref:`needflow` draws the edges of a link type, on PlantUML and on Graphviz alike:
+
+.. code-block:: toml
+
+   [needs.links.verifies]
+   line = "dashed"
+   arrow = "diamond"
+   color = "#00AA00"
+
+.. list-table::
+   :header-rows: 1
+   :widths: 10 40 50
+
+   - * key
+     * values
+     * unset
+   - * ``line``
+     * ``solid``, ``dashed``, ``dotted``, ``thick``
+     * what ``style`` says, else the engine's own line (solid)
+   - * ``arrow``
+     * ``normal``, ``none``, ``both``, ``circle``, ``diamond``
+     * what ``style_start`` and ``style_end`` say: by default a ``normal`` head at the target
+   - * ``color``
+     * ``#`` and three or six hex digits, in either case, such as ``#0A0`` or ``#00aa00``
+     * what ``style`` says, else the engine's own colour
+
+A word is read whatever its case, and a value with blanks (spaces, tabs, line breaks) around it as without them.
+``line`` and ``color`` draw the edges to needs; ``arrow`` draws every edge of the link type,
+an edge to a :ref:`need part <need_part>` included, whose line and colour are its ``style_part``'s.
+The built-in link types ``links`` and ``parent_needs`` have no colour of their own,
+so a link type that sets none is drawn in the engine's own colour, and ``#000000`` is a colour like any other: black.
+The same values hold for a link type declared in ``[needs.links.<name>]``, in :ref:`needs_extra_links`,
+or on need types alone (:ref:`needs_types_fields`), where they are the same on every need type.
+
+What each engine is given:
+
+.. list-table::
+   :header-rows: 1
+
+   - * value
+     * PlantUML
+     * Graphviz
+   - * ``line = "solid"``
+     * ``-->``
+     * ``style="solid"``
+   - * ``line = "dashed"``
+     * ``-[dashed]->``
+     * ``style="dashed"``
+   - * ``line = "dotted"``
+     * ``-[dotted]->``
+     * ``style="dotted"``
+   - * ``line = "thick"``
+     * ``-[bold]->``
+     * ``style="bold"``
+   - * ``arrow = "normal"``
+     * ``-->``: a head at the target
+     * ``arrowhead=vee``
+   - * ``arrow = "none"``
+     * ``--``: no head
+     * ``arrowhead=none``
+   - * ``arrow = "both"``
+     * ``<-->``: a head at each end
+     * ``dir=both, arrowtail=vee, arrowhead=vee``
+   - * ``arrow = "circle"``
+     * ``--0``: a hollow circle at the target
+     * ``arrowhead=odot``
+   - * ``arrow = "diamond"``
+     * ``--o``: a hollow diamond at the target
+     * ``arrowhead=odiamond``
+   - * ``color = "#00AA00"``
+     * ``-[#00AA00]->``: the line and its heads
+     * ``color="#00AA00"``
+
+Together, ``line = "dashed"``, ``arrow = "circle"`` and ``color = "#AA0000"`` are ``-[dashed,#AA0000]-0`` on PlantUML.
+
+**The keys that hold PlantUML syntax.**
+A link type's :ref:`style <links_style>`, :ref:`style_start and style_end <needflow_style_start>` are written as they
+are for PlantUML and translated for Graphviz, as before. They are also read as the three values above,
+where the link type does not set them:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 50 50
+
+   - * written
+     * read as
+   - * the first of ``solid``, ``dashed``, ``dotted`` and ``bold`` among the comma-separated words of ``style``
+     * that ``line``, ``bold`` as ``thick``
+   - * no such word, and a ``.`` in ``style_start`` or ``style_end``
+     * ``line = "dotted"``
+   - * the first word of ``style`` that is ``#`` and three or six hex digits
+     * that ``color``
+   - * ``style_start`` followed by ``style_end``, ending in ``>``, ``-`` or ``.``, ``o``, ``0`` (zero)
+     * ``arrow`` ``normal``, ``none``, ``diamond``, ``circle``; and ``normal`` is ``both`` when it starts with ``<``
+   - * ``style_part``
+     * nothing: it draws the edges to need parts, as before
+
+So the default ``-`` and ``->`` read as ``arrow = "normal"``, ``style_end = "-o"`` as ``arrow = "diamond"``,
+and ``style = "dashed,#00AA00"`` as ``line = "dashed"`` and ``color = "#00AA00"``.
+This reading is pinned, engine-free, by the conformance corpus ``tests/fixtures/link_look_conformance.toml``,
+which other tools reading a Sphinx-Needs configuration share.
+
+A key that is set takes the place of what those keys say of its value, and of nothing else:
+``line`` of the line word of ``style``, ``color`` of its colour (a word starting with ``#``),
+``arrow`` of the whole of ``style_start`` and ``style_end``, a direction or a length they hold included.
+So ``line = "dashed"`` beside ``style = "dotted,#AA0000"`` is drawn ``-[#AA0000,dashed]->`` on PlantUML,
+and ``arrow = "none"`` beside ``style_start = "<-"`` and ``style_end = "down-->"`` is ``--``.
+Where nothing takes their place, they are written exactly as they were.
+
+A ``line``, ``arrow`` or ``color`` that is none of the values above (``wavy``, ``bold``, ``red``, ``#00AA00FF``, an
+empty string, a number) is one ``needs.config`` warning, with no location, and is unset, as if it were not written::
+
+   the value 'wavy' of key 'line' of link type 'verifies' in 'needs_links' is not usable (accepted: one of solid, dashed, dotted, thick); the key is unset
+
+The ``color`` of a link type was accepted whatever it held before 9.4.0, and drawn by no engine;
+a build with ``-W`` whose ``color`` is not a hex colour now fails on that warning.
+Correct the value, or add ``needs.config`` to ``suppress_warnings``, which silences every warning about the configuration.
+
 .. _`links_style`:
 
 style / style_part
@@ -1498,16 +1629,21 @@ style / style_part
 
 The style string can contain the following comma separated information:
 
-* **color**: #ffcc00 or red
-* **line style**: dotted, dashed, bold
+* **color**: ``#`` and three or six hex digits, such as ``#ffcc00``.
+  A colour name is not one: PlantUML refuses ``red`` there, and the whole diagram is lost;
+  ``#red`` is drawn red by PlantUML and black by Graphviz.
+* **line style**: dotted, dashed, bold. A ``solid`` is drawn as the default line:
+  PlantUML refuses the word, so it is not written for PlantUML.
 
 Valid configuration examples are:
 
 * ``#ffcc00``
 * ``dashed``
-* ``dotted,#red``
+* ``dotted,#ff0000``
 
 An empty string uses the default plantuml settings.
+The line and colour of ``style`` are read as the link type's ``line`` and ``color``, which take their place where set
+(:ref:`links_look`).
 
 .. _`needflow_style_start`:
 
@@ -5034,6 +5170,8 @@ Each configured link should define:
 - ``allow_dead_links`` (optional): True/False. If True, dead links are allowed and do not throw a warning.
   See :ref:`allow_dead_links` for details. Default: False.
 - ``target_types`` (optional): The need types the links may point to, as for :ref:`needs_links`.
+- ``color``, ``line``, ``arrow`` (optional): How a :ref:`needflow` draws the link type's edges, as for
+  :ref:`needs_links`. See :ref:`links_look`.
 - ``style`` (optional): A plantuml style description, e.g. "#FFCC00". Used for :ref:`needflow`. See :ref:`links_style`.
 - ``style_part`` (optional): Same as ``style``, for a link to a :ref:`need part <need_part>`: the edge to the part's
   node, or the edge to the part's need in a needflow that draws needs alone (:ref:`needflow_need_parts`).
