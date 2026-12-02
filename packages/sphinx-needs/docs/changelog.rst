@@ -37,8 +37,8 @@ Improvements
   key that is set changes its own value alone (``line`` the line words of ``style``, ``color`` its colours), but for
   ``arrow``, which takes the place of ``style_start`` and ``style_end`` whole but for the line they drew, so a
   direction, a length or a colour written in them goes with them (on PlantUML a ``line`` or ``color`` is written in
-  the arrow's brackets, which PlantUML takes only after the line characters opening the arrow:
-  :ref:`needflow_style_start`). A colour is ``#`` and three or six hex digits; a
+  the arrow's brackets, and PlantUML loses the whole diagram where they come before the arrow's first line
+  character, among other places: :ref:`needflow_style_start`). A colour is ``#`` and three or six hex digits; a
   value of the three keys that is not usable is one ``needs.config`` warning and unset, and an empty one unset. A link
   type's ``color`` was accepted whatever it held, so one that is no hex colour now fails a ``-W`` build: correct it,
   or add ``needs.config`` to ``suppress_warnings``, which silences every warning about the configuration. The
@@ -233,13 +233,12 @@ Bug fixes
 .........
 
 - 🐛 **A link type's older keys no longer end the build, nor lose a PlantUML needflow where its brackets stood before
-  the arrow's line or held a blank** (:issue:`2607`): PlantUML takes an arrow's brackets only after the line
-  characters opening the arrow (``-``, ``.``, ``=``, ``~``), and a ``style``, ``style_part``, ``line`` or ``color``
-  written before them lost the whole diagram: beside an empty ``style_start`` and a ``style_end`` starting with ``<``,
-  a head (``o->``), a blank, ``=`` or ``~``, and beside a ``style_start`` of blanks alone or ending in a head (``<``,
-  ``o``, ``*``). Where ``style_start`` holds no line
-  character, the brackets are now written right after the first line character of the arrow (``<-[dotted]>``,
-  ``o-[dotted]>``, ``=[dotted]>``), drawn with the heads, the direction and the length the arrow has without them;
+  the arrow's line or held a blank** (:issue:`2607`): PlantUML loses the whole diagram where an arrow's brackets
+  come before its first line character (``-``, ``.``, ``=``, ``~``), and a ``style``, ``style_part``, ``line`` or
+  ``color`` was written there: beside an empty ``style_start`` and a ``style_end`` starting with ``<``, a head
+  (``o->``), a blank, ``=`` or ``~``, and beside a ``style_start`` of blanks alone or ending in a head (``<``, ``o``,
+  ``*``). Where ``style_start`` holds no line character, the brackets are now written right after the first line
+  character of the arrow (``<-[dotted]>``, ``o-[dotted]>``, ``=[dotted]>``), drawn with the heads, the direction and the length the arrow has without them;
   a ``style_start`` that holds one, and ends holding brackets of their own (``-[norank]->``), which PlantUML would
   draw otherwise, are written as before (:ref:`needflow_style_start`). A ``style`` or ``style_part``
   with a blank around a token or an empty piece (``dotted, #AA0000``, ``dotted,``) lost the PlantUML diagram too;

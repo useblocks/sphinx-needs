@@ -4,10 +4,9 @@ Three repairs of the text the engines are given, each proven by PAIRS drawn by t
 committed jar (and, for the third, by ``dot``): the same link type with and without the
 one key or value, read back from the SVG.
 
-- **Brackets where PlantUML takes none.** The jar takes an arrow's brackets only after the
-  first line character of the arrow (``-``, ``.``, ``=``, ``~``, or a direction word after
-  one); written anywhere before it -- after the source name, a blank or a head -- they
-  lose the whole diagram. Where ``style_start`` holds no line character, the brackets go
+- **Brackets where PlantUML takes none.** The jar loses the whole diagram where an arrow's
+  brackets come before its first line character (``-``, ``.``, ``=``, ``~``) -- after the
+  source name, a blank or a head -- and in some other places. Where ``style_start`` holds no line character, the brackets go
   right after the first line character of ``style_start`` followed by ``style_end``
   (:data:`CLASSES`). The pair test asserts that each such link type draws the same heads,
   direction and length with brackets as without them, on an edge to a need and to a part,
@@ -656,10 +655,13 @@ def test_every_arrow_that_moved_was_lost_on_master(
 
 
 #: Every arrow ``configuration.rst`` names for where PlantUML takes the brackets, and
-#: whether the jar draws it: the documentation's examples, each rendered as written.
+#: whether the jar draws it, each rendered as written; and the arrows that refuted the
+#: complete rules the documentation stated before (it names none now), kept so that no
+#: such rule is stated again: drawn though no head ends them (``-[dotted]-``,
+#: ``<-[dotted]-``), lost though they stand right after a direction word
+#: (``-up[dotted]0->``).
 DOCUMENTED_FORMS: dict[str, bool] = {
-    # taken: after the opening line characters, before line characters and a head, a
-    # head alone, a direction word or a `0`; after a direction word after them
+    # drawn: the moved forms, the way out, and the earlier rules' own examples
     "-[dotted]->": True,
     "<--[dotted]>": True,
     "=[dotted]>": True,
@@ -668,11 +670,14 @@ DOCUMENTED_FORMS: dict[str, bool] = {
     "-up[dotted]->": True,
     "-[dotted]>": True,
     "<-[dotted]>": True,
-    # lost: no line character before them; after a head, a `0` or a direction word
-    # that more line characters follow; before line characters a direction word or a
-    # `0` follows
+    # refuted the earlier rules
+    "-[dotted]-": True,
+    "<-[dotted]-": True,
+    "-up[dotted]0->": False,
+    # lost: before the first line character
     "[dotted]->": False,
     "<[dotted]->": False,
+    # lost: the rows left as they were
     "-0[dotted]->": False,
     "-left-[dotted]>": False,
     "-[dotted]-up->": False,
@@ -1111,13 +1116,30 @@ def _declared_project(keys: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _stored_keys(app: SphinxTestApp, name: str) -> dict[str, Any]:
+    """The seven keys of the look of the link type ``name`` as the build stores them."""
+    link = SphinxNeedsData(app.env).get_schema().get_link_field(name)
+    assert link is not None
+    return {key: getattr(link.display, key) for key in LOOK_KEYS}
+
+
 def _look_of(app: SphinxTestApp, name: str) -> tuple[Any, Any, Any]:
     """The look of the link type ``name`` as the build stores it, read by the reader
     the link-look corpus is held to."""
-    link = SphinxNeedsData(app.env).get_schema().get_link_field(name)
-    assert link is not None
-    look, _ = read_link_look({key: getattr(link.display, key) for key in LOOK_KEYS})
+    look, _ = read_link_look(_stored_keys(app, name))
     return look.line, look.arrow, look.color
+
+
+#: The keys a declaration naming none stores: the defaults of ``LinkDisplayConfig``.
+CONTROL_KEYS = {
+    "line": "",
+    "arrow": "",
+    "color": "",
+    "style": "",
+    "style_part": "dotted",
+    "style_start": "-",
+    "style_end": "->",
+}
 
 
 @pytest.mark.parametrize(
@@ -1140,11 +1162,14 @@ def test_a_need_type_declaring_a_look_key_that_is_no_string(
     """A need type's declaration of a link type (``needs_types``, ``links``) giving one
     of the seven keys of its look a value that is no string: one ``needs.config``
     warning naming the key, which is ignored, and no second one (the warning of the
-    other routes does not fire here); the look is the control's, a declaration naming
-    no key (no line, a normal arrow, no colour). ubCode pins the same cells."""
+    other routes does not fire here); the look, and every key stored, is the control's,
+    a declaration naming no key (no line, a normal arrow, no colour). ubCode pins the
+    same cells."""
     test_app.build()
     control = (None, "normal", None)
     assert _look_of(test_app, "t") == control
+    # the key is ignored, not stored as something else: every key as the control's
+    assert _stored_keys(test_app, "t") == CONTROL_KEYS
     if key is None:
         assert build_warnings(test_app) == []
         return

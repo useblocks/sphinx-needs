@@ -1625,7 +1625,7 @@ A key that is set changes its own property, on either engine, and nothing else a
 There is one exception: ``arrow`` takes the place of ``style_start`` and ``style_end`` whole, but for the line they drew,
 so a direction, a length or a colour written in them goes with them.
 And on PlantUML a ``line`` or a ``color`` is written in the arrow's brackets,
-which PlantUML takes only right after the line characters that open the arrow, or a direction word right after them
+and PlantUML loses the whole diagram where they come before the arrow's first line character, and in some other places
 (:ref:`needflow_style_start`).
 So ``line = "dashed"`` beside ``style = "dotted,#AA0000"`` is drawn ``-[#AA0000,dashed]->`` on PlantUML,
 and ``arrow = "none"`` beside ``style_start = "<-"`` and ``style_end = "down-->"`` is ``--``.
@@ -1716,14 +1716,9 @@ Here are some examples:
      * ``--``
      * ``->``
 
-PlantUML takes an arrow's brackets only where line characters (``-``, ``.``, ``=`` or ``~``) open the arrow before them,
-after any head, and what follows them is line characters ending in a head (``-[dotted]->``),
-a head alone (``<--[dotted]>``, ``=[dotted]>``), or a direction word or a ``0`` (``-[dotted]left->``, ``-[dotted]0->``);
-or right after a direction word that follows those opening line characters (``-up[dotted]->``).
-Written anywhere else they lose the whole diagram:
-with no line character before them, right after the source name, a blank or a head (``[dotted]->``, ``<[dotted]->``);
-after a head, a ``0`` or a direction word that more line characters follow (``-0[dotted]->``, ``-left-[dotted]>``);
-or before line characters that a direction word or a ``0`` follows (``-[dotted]-up->``, ``-[dotted]-0->``).
+PlantUML loses the whole diagram where an arrow's brackets come before its first line character
+(``-``, ``.``, ``=`` or ``~``): right after the source name, a blank or a head (``[dotted]->``, ``<[dotted]->``);
+and it loses it in some other places too, named below.
 So where ``style_start`` holds no line character
 and a ``style`` (or a :ref:`line or color <links_look>`) is written in brackets,
 they are written right after the first line character of ``style_start`` followed by ``style_end``:

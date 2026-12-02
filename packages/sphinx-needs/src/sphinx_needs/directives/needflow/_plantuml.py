@@ -561,10 +561,9 @@ def render_connections(graph: NeedflowGraph, entity_names: Mapping[str, str]) ->
             if start == "" and end[:1] in ("-", "."):
                 start, end = end[:1], end[1:]
         elif link_style and not any(c in _LINE_CHARACTERS for c in start):
-            # PlantUML takes the brackets after the line characters an arrow starts
-            # with, or after a direction word right after them, and nowhere else:
-            # written before them -- right after the source name, a blank or a head
-            # (`S [dotted]-> T`, `S <[dotted]-> T`) -- they lose the whole diagram. So
+            # PlantUML loses the whole diagram where the brackets come before an
+            # arrow's first line character -- right after the source name, a blank or
+            # a head (`S [dotted]-> T`, `S <[dotted]-> T`) -- among other places. So
             # where `style_start` holds no line character, they go right after the
             # first one of the whole arrow (`-[dotted]>`, `<-[dotted]>`, ` -[dotted]>`,
             # `=[dotted]>`). A start that holds one is written as it was, its brackets
