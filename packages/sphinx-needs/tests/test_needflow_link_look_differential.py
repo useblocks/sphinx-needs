@@ -12,6 +12,13 @@ write the same bytes on both engines. None of these projects sets ``line``, ``ar
 link type ``color``; ``doc_links`` and ``filter_doc`` set legacy keys (``style``,
 ``style_part``), and neither draws a ``solid``.
 
+The population is asserted: the projects whose pages name a needflow, and among them the
+ones whose build draws a diagram (the others name it in a text or load no PlantUML, and
+their empty snapshot fences nothing). It is thin on Graphviz: almost every diagram here is
+PlantUML's, and the Graphviz edges are of the default link type alone. The Graphviz
+translation of the older keys is held byte for byte by the rows of
+``test_needflow_link_look.py`` that set none of the three keys instead.
+
 Nothing is rendered: the sources are taken at ``doctree-resolved`` after every needflow is
 resolved, and the nodes replaced, so no renderer runs.
 """
@@ -51,10 +58,18 @@ def _projects() -> list[str]:
 
 PROJECTS = _projects()
 
+#: The projects whose pages name a needflow and whose build draws no diagram.
+DRAWS_NOTHING = frozenset(
+    {"plantuml_unconfigured", "title_from_content", "title_optional", "unicode_support"}
+)
+
 
 def test_the_population_is_the_one_measured() -> None:
-    """The projects this module builds: a project added or removed is a decision."""
+    """The projects this module builds, and the ones of them that draw: a project added
+    or removed is a decision."""
     assert len(PROJECTS) == 22, PROJECTS
+    assert set(PROJECTS) >= DRAWS_NOTHING
+    assert len(set(PROJECTS) - DRAWS_NOTHING) == 18
 
 
 def _collector(sources: dict[str, list[str]]) -> Any:
@@ -86,9 +101,10 @@ def _collector(sources: dict[str, list[str]]) -> Any:
     indirect=True,
 )
 def test_every_needflow_writes_the_source_it_wrote(
-    test_app: SphinxTestApp, snapshot: Any
+    test_app: SphinxTestApp, snapshot: Any, request: pytest.FixtureRequest
 ) -> None:
     sources: dict[str, list[str]] = {}
     test_app.connect("doctree-resolved", _collector(sources), priority=999)
     test_app.build()
+    assert bool(sources) == (request.node.callspec.id not in DRAWS_NOTHING)
     assert {doc: sources[doc] for doc in sorted(sources)} == snapshot

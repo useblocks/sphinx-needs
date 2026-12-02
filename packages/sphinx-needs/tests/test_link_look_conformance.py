@@ -5,7 +5,7 @@ diagram draws the edges of a link type: the three properties ``line``, ``arrow``
 ``color``, read from the keys of those names and from the older keys ``style``,
 ``style_start`` and ``style_end``. This repository is its repository of record and ubCode
 is to vendor it, so every case is a statement both tools are held to. Each case is one
-project, built with the ``needs`` builder, and three things are asserted:
+project, built with the ``needs`` builder. Asserted are:
 
 * every case's outcome -- the look of each named link type, resolved by
   :func:`~sphinx_needs._link_look.read_link_look` from the link type's keys as the build
@@ -14,7 +14,9 @@ project, built with the ``needs`` builder, and three things are asserted:
 * the number of cases, so that a trimmed corpus is a red test rather than quietly reduced
   coverage;
 * the shape of every case, so that a case without a complete expectation cannot pass by
-  saying nothing.
+  saying nothing;
+* that the header still names this copy canonical, at its path;
+* that the header defines a blank in the stylesheet corpus's own words.
 """
 
 from __future__ import annotations
@@ -37,7 +39,7 @@ CORPUS_PATH = Path(__file__).parent / "fixtures" / "link_look_conformance.toml"
 #:
 #: Raising it is the normal consequence of adding a case; lowering it needs a reason in
 #: the commit message, and ubCode's vendored copy has to follow either way.
-EXPECTED_CASE_COUNT = 32
+EXPECTED_CASE_COUNT = 35
 
 #: The kinds of finding of the reading.
 KINDS = frozenset({"value_unusable"})

@@ -4,10 +4,12 @@ A link type's ``line``, ``arrow`` and ``color`` are lowered by each engine: Plan
 arrow (``-[dashed,#AA0000]-0``), Graphviz in the edge's attributes. The older keys
 (``style``, ``style_part``, ``style_start``, ``style_end``) are written as they were --
 PlantUML verbatim, Graphviz through its translation -- except where one of the three keys
-takes the place of what they say: ``line`` of ``style``'s line word, ``color`` of its
-colour, ``arrow`` of the whole ``style_start`` / ``style_end`` pair. PlantUML refuses a
-``solid`` in the brackets (the whole diagram is lost), so it is dropped there. A part edge
-takes the link type's ``arrow``, and its line and colour from ``style_part`` alone.
+takes the place of what they say: ``line`` of ``style``'s line words, ``color`` of its
+colour tokens, ``arrow`` of the head of the ``style_start`` / ``style_end`` pair, whose
+line (a ``.`` there) PlantUML keeps drawing. PlantUML refuses a ``solid`` in the brackets
+(the whole diagram is lost), so it is dropped there, and every line word with it where it
+is the last. A part edge takes the link type's ``arrow``, and its line and colour from
+``style_part`` alone.
 
 Each row is one link type of one project, its edge from ``S_<row>`` to ``T_<row>`` and its
 part edge from ``P_<row>`` to the part ``T_<row>.p``, and the pins are the exact text each
@@ -27,6 +29,8 @@ from docutils import nodes
 from sphinx.testing.util import SphinxTestApp
 from sphinxcontrib.plantuml import plantuml
 
+from sphinx_needs.data import SphinxNeedsData
+from sphinx_needs.directives.needflow import _graphviz
 from sphinx_needs.directives.needflow._directive import NeedflowGraphiz
 from sphinx_needs_testkit import build_warnings
 
@@ -152,10 +156,120 @@ ROWS: dict[str, tuple[dict[str, Any], tuple[str, str], tuple[str, str] | None]] 
         ("--", "arrowhead=none"),
         ("-[dotted]-", 'style="dotted", arrowhead=none'),
     ),
+    # the arrow takes the place of a dotted pair, and the line the pair drew is kept:
+    # on PlantUML `dashed` (the dash pattern of a `.`), on Graphviz nothing (its
+    # translation never drew the `.`); the part edge keeps `style_part`'s line
     "prec_arrow_dot": (
         {"arrow": "diamond", "style_start": "<.", "style_end": ".>"},
+        ("-[dashed]-o", "arrowhead=odiamond"),
+        ("-[dotted]-o", 'style="dotted", arrowhead=odiamond'),
+    ),
+    "colour_takes_every_hash": (
+        {"color": "#00AA00", "style": "#red,dashed,#AA0000AA"},
+        ("-[dashed,#00AA00]->", 'style="dashed", arrowhead=vee, color="#00AA00"'),
+        None,
+    ),
+    # --- a key over a dotted pair of ends (`<.` and `.>`), each beside the row without
+    # the key (`legacy_both_dotted`, or the `*_kept` row): a line word in the brackets
+    # wins over a `.` on PlantUML, and nothing there makes it solid, so `line = "solid"`
+    # writes the `.` as `-`, on an edge to a need alone
+    "dots_bold_kept": (
+        {"style": "bold", "style_start": "<.", "style_end": ".>"},
+        ("<.[bold].>", 'style="bold", dir=both, arrowtail=vee, arrowhead=vee'),
+        ("<.[dotted].>", 'style="dotted", dir=both, arrowtail=vee, arrowhead=vee'),
+    ),
+    "dots_bold_arrow": (
+        {"style": "bold", "style_start": "<.", "style_end": ".>", "arrow": "diamond"},
+        ("-[bold]-o", 'style="bold", arrowhead=odiamond'),
+        ("-[dotted]-o", 'style="dotted", arrowhead=odiamond'),
+    ),
+    "dots_red_kept": (
+        {"style": "dashed,#AA0000", "style_start": "<.", "style_end": ".>"},
+        (
+            "<.[dashed,#AA0000].>",
+            'style="dashed", color="#AA0000", dir=both, arrowtail=vee, arrowhead=vee',
+        ),
+        ("<.[dotted].>", 'style="dotted", dir=both, arrowtail=vee, arrowhead=vee'),
+    ),
+    "dots_red_arrow": (
+        {
+            "style": "dashed,#AA0000",
+            "style_start": "<.",
+            "style_end": ".>",
+            "arrow": "diamond",
+        },
+        ("-[dashed,#AA0000]-o", 'style="dashed", color="#AA0000", arrowhead=odiamond'),
+        ("-[dotted]-o", 'style="dotted", arrowhead=odiamond'),
+    ),
+    "dots_part_empty_kept": (
+        {"style_part": "", "style_start": "<.", "style_end": ".>"},
+        ("<..>", "dir=both, arrowtail=vee, arrowhead=vee"),
+        ("<..>", "dir=both, arrowtail=vee, arrowhead=vee"),
+    ),
+    "dots_part_empty_arrow": (
+        {"style_part": "", "style_start": "<.", "style_end": ".>", "arrow": "diamond"},
+        ("-[dashed]-o", "arrowhead=odiamond"),
+        ("-[dashed]-o", "arrowhead=odiamond"),
+    ),
+    "dots_part_red_kept": (
+        {"style_part": "#AA0000", "style_start": "<.", "style_end": ".>"},
+        ("<..>", "dir=both, arrowtail=vee, arrowhead=vee"),
+        ("<.[#AA0000].>", 'color="#AA0000", dir=both, arrowtail=vee, arrowhead=vee'),
+    ),
+    "dots_part_red_arrow": (
+        {
+            "style_part": "#AA0000",
+            "style_start": "<.",
+            "style_end": ".>",
+            "arrow": "diamond",
+        },
+        ("-[dashed]-o", "arrowhead=odiamond"),
+        ("-[#AA0000,dashed]-o", 'color="#AA0000", arrowhead=odiamond'),
+    ),
+    "dots_part_solid": (
+        {"style_part": "solid", "style_start": "<.", "style_end": ".>"},
+        ("<..>", "dir=both, arrowtail=vee, arrowhead=vee"),
+        ("<-->", 'style="solid", dir=both, arrowtail=vee, arrowhead=vee'),
+    ),
+    "dots_part_solid_arrow": (
+        {
+            "style_part": "solid",
+            "style_start": "<.",
+            "style_end": ".>",
+            "arrow": "diamond",
+        },
+        ("-[dashed]-o", "arrowhead=odiamond"),
+        ("--o", 'style="solid", arrowhead=odiamond'),
+    ),
+    "dots_line_solid": (
+        {"line": "solid", "style_start": "<.", "style_end": ".>"},
+        ("<-->", 'dir=both, arrowtail=vee, arrowhead=vee, style="solid"'),
+        ("<.[dotted].>", 'style="dotted", dir=both, arrowtail=vee, arrowhead=vee'),
+    ),
+    "dots_line_dashed": (
+        {"line": "dashed", "style_start": "<.", "style_end": ".>"},
+        ("<.[dashed].>", 'dir=both, arrowtail=vee, arrowhead=vee, style="dashed"'),
+        ("<.[dotted].>", 'style="dotted", dir=both, arrowtail=vee, arrowhead=vee'),
+    ),
+    "dots_line_dotted": (
+        {"line": "dotted", "style_start": "<.", "style_end": ".>"},
+        ("<.[dotted].>", 'dir=both, arrowtail=vee, arrowhead=vee, style="dotted"'),
+        ("<.[dotted].>", 'style="dotted", dir=both, arrowtail=vee, arrowhead=vee'),
+    ),
+    "dots_line_thick": (
+        {"line": "thick", "style_start": "<.", "style_end": ".>"},
+        ("<.[bold].>", 'dir=both, arrowtail=vee, arrowhead=vee, style="bold"'),
+        ("<.[dotted].>", 'style="dotted", dir=both, arrowtail=vee, arrowhead=vee'),
+    ),
+    "dots_line_arrow": (
+        {"line": "dotted", "arrow": "diamond", "style_start": "<.", "style_end": ".>"},
         ("-[dotted]-o", 'style="dotted", arrowhead=odiamond'),
         ("-[dotted]-o", 'style="dotted", arrowhead=odiamond'),
+    ),
+    "dots_style_solid": (
+        {"style": "solid", "style_start": "<.", "style_end": ".>"},
+        ("<-->", 'style="solid", dir=both, arrowtail=vee, arrowhead=vee'),
+        ("<.[dotted].>", 'style="dotted", dir=both, arrowtail=vee, arrowhead=vee'),
     ),
     "prec_part": (
         {
@@ -167,7 +281,10 @@ ROWS: dict[str, tuple[dict[str, Any], tuple[str, str], tuple[str, str] | None]] 
         ("-[bold,#0000FF]->", 'arrowhead=vee, style="bold", color="#0000FF"'),
         ("-[dashed,#AA0000]->", 'style="dashed", color="#AA0000", arrowhead=vee'),
     ),
-    # --- a compound with blanks is not rebuilt unless something takes its place
+    # --- a compound with blanks is not rebuilt unless something takes its place. The
+    # jar refuses a blank inside the brackets, and loses the whole diagram, on master and
+    # here alike (`test_link_look_engines.JAR_FORMS`): these two pin text that is not
+    # rebuilt, not a diagram that draws
     "blank_kept": (
         {"style": "dotted, #AA0000"},
         ("-[dotted, #AA0000]->", 'style="dotted", color="#AA0000", arrowhead=vee'),
@@ -263,6 +380,30 @@ ROWS: dict[str, tuple[dict[str, Any], tuple[str, str], tuple[str, str] | None]] 
         ("-[#00AA00]->", 'style="solid", color="#00AA00", arrowhead=vee'),
         None,
     ),
+    # in any case, with blanks (Graphviz reads a line word in its own case, as before)
+    "solid_upper": ({"style": "SOLID"}, ("-->", "arrowhead=vee"), None),
+    "solid_blanks": (
+        {"style": " solid "},
+        ("-->", 'style="solid", arrowhead=vee'),
+        None,
+    ),
+    "solid_part_mixed": (
+        {"style_part": "Solid,#777777"},
+        ("-->", "arrowhead=vee"),
+        ("-[#777777]->", 'color="#777777", arrowhead=vee'),
+    ),
+    # where `solid` is the last line word, no line word is written for PlantUML: the
+    # last is drawn, by the jar and by dot alike
+    "solid_last": (
+        {"style": "dashed,solid", "style_part": "dotted,solid"},
+        ("-->", 'style="dashed", style="solid", arrowhead=vee'),
+        ("-->", 'style="dotted", style="solid", arrowhead=vee'),
+    ),
+    "solid_first": (
+        {"style": "solid,dashed", "style_part": "solid,dotted"},
+        ("-[dashed]->", 'style="solid", style="dashed", arrowhead=vee'),
+        ("-[dotted]->", 'style="solid", style="dotted", arrowhead=vee'),
+    ),
 }
 
 #: The rows whose PlantUML or Graphviz text the three keys, or the `solid` repair,
@@ -271,7 +412,14 @@ CHANGED = {
     name
     for name, (keys, _, _) in ROWS.items()
     if {"line", "arrow", "color"} & set(keys)
-} | {"solid", "solid_part", "solid_colour"}
+    or "solid" in (str(keys.get("style", "")) + str(keys.get("style_part", ""))).lower()
+}
+
+#: The warnings the rows make: Graphviz reads a line word in its own case (as before).
+ROW_WARNINGS = [
+    "WARNING: Unknown link style 'SOLID' for graphviz engine [needs.needflow]",
+    "WARNING: Unknown link style 'Solid' for graphviz engine [needs.needflow]",
+]
 
 
 def _conf(links: dict[str, dict[str, Any]], extra: str = "") -> str:
@@ -402,15 +550,20 @@ def test_the_older_keys_alone_write_what_they_wrote(test_app: SphinxTestApp) -> 
     """Every row that sets none of the three keys and no ``solid``: as before."""
     sources = capture(test_app)
     test_app.build()
-    assert _problems(sources, set(ROWS) - CHANGED) == []
+    problems = _problems(sources, set(ROWS) - CHANGED)
+    assert problems == [], "\n".join(problems)
 
 
 @pytest.mark.parametrize("test_app", SHOW_PARTS, indirect=True)
 def test_the_three_keys_and_the_repair_are_written(test_app: SphinxTestApp) -> None:
     sources = capture(test_app)
+    # the translation of the older keys warns once, and is cached, per process
+    _graphviz._style_params.cache_clear()
+    _graphviz._arrow_params.cache_clear()
     test_app.build()
-    assert _problems(sources, CHANGED) == []
-    assert build_warnings(test_app) == []
+    problems = _problems(sources, CHANGED)
+    assert problems == [], "\n".join(problems)
+    assert sorted(build_warnings(test_app)) == ROW_WARNINGS
 
 
 def test_the_rows_changed_are_the_ones_named() -> None:
@@ -419,8 +572,80 @@ def test_the_rows_changed_are_the_ones_named() -> None:
         name
         for name, (keys, _, _) in ROWS.items()
         if not ({"line", "arrow", "color"} & set(keys))
-        and "solid" not in str(keys.get("style", "")) + str(keys.get("style_part", ""))
+        and "solid"
+        not in (str(keys.get("style", "")) + str(keys.get("style_part", ""))).lower()
     } == set(ROWS) - CHANGED
+    assert {"solid_upper", "solid_part_mixed", "dots_part_solid"} <= CHANGED
+
+
+# --- an older key that is no string --------------------------------------------------
+
+_NO_STRING_INDEX = """\
+No string
+=========
+
+.. req:: A
+   :id: A_1
+   :n_style: B_1
+   :n_part: B_1
+
+.. req:: P
+   :id: P_1
+   :n_style: B_1.p
+   :n_part: B_1.p
+
+.. req:: B
+   :id: B_1
+
+   :np:`(p) a part`
+
+.. container:: plantuml
+
+   .. needflow::
+      :engine: plantuml
+"""
+
+
+@pytest.mark.parametrize(
+    "test_app",
+    [
+        pytest.param(
+            {
+                "buildername": "html",
+                "files": [
+                    (
+                        Path("conf.py"),
+                        _conf({"n_style": {"style": 3}, "n_part": {"style_part": 3}}),
+                    ),
+                    (Path("index.rst"), _NO_STRING_INDEX + options),
+                ],
+            },
+            id=name,
+        )
+        for name, options in (
+            ("parts-in-the-flow", ""),
+            ("show-parts", "      :show_parts:\n"),
+        )
+    ],
+    indirect=True,
+)
+def test_an_older_key_that_is_no_string_is_written_as_before(
+    test_app: SphinxTestApp,
+) -> None:
+    """A ``style`` or ``style_part`` that is no string is written as it was (its
+    ``str()``), with no warning; Graphviz could not translate one before, and still
+    cannot (not pinned here)."""
+    sources = capture(test_app)
+    test_app.build()
+    assert build_warnings(test_app) == []
+    # as master wrote them: two edges of each source, one of each link type
+    edges = re.findall(r"^([AP]_1) (\S+) (\S+)$", sources["plantuml"], re.M)
+    assert sorted(edges) == [
+        ("A_1", "-->", "B_1"),
+        ("A_1", "-[3]->", "B_1"),
+        ("P_1", "-[3]->", "B_1.p"),
+        ("P_1", "-[dotted]->", "B_1.p"),
+    ]
 
 
 # --- a value that is not usable --------------------------------------------------------
@@ -442,11 +667,6 @@ UNUSABLE: dict[str, tuple[dict[str, Any], list[str], tuple[str, str]]] = {
         ["'bold' of key 'line'", _LINES],
         ("-->", "arrowhead=vee"),
     ),
-    "bad_line_empty": (
-        {"line": ""},
-        ["'' of key 'line'", _LINES],
-        ("-->", "arrowhead=vee"),
-    ),
     "bad_line_int": (
         {"line": 3},
         ["3 of key 'line'", _LINES],
@@ -461,11 +681,6 @@ UNUSABLE: dict[str, tuple[dict[str, Any], list[str], tuple[str, str]]] = {
         {"arrow": "open", "style_end": "-o"},
         ["'open' of key 'arrow'", _ARROWS],
         ("--o", "arrowhead=odiamond"),
-    ),
-    "bad_arrow_empty": (
-        {"arrow": ""},
-        ["'' of key 'arrow'", _ARROWS],
-        ("-->", "arrowhead=vee"),
     ),
     "bad_arrow_list": (
         {"arrow": ["none"]},
@@ -487,11 +702,6 @@ UNUSABLE: dict[str, tuple[dict[str, Any], list[str], tuple[str, str]]] = {
         ["'#red' of key 'color'", _COLOUR],
         ("-->", "arrowhead=vee"),
     ),
-    "bad_colour_empty": (
-        {"color": ""},
-        ["'' of key 'color'", _COLOUR],
-        ("-->", "arrowhead=vee"),
-    ),
     "bad_colour_bool": (
         {"color": True},
         ["True of key 'color'", _COLOUR],
@@ -505,6 +715,24 @@ UNUSABLE: dict[str, tuple[dict[str, Any], list[str], tuple[str, str]]] = {
 }
 
 
+#: Each link type with an empty value, or one of blanks alone: unset, with no warning,
+#: and what is then written: as for a link type that does not write the key.
+EMPTY: dict[str, tuple[dict[str, Any], tuple[str, str]]] = {
+    "empty_line": (
+        {"line": "", "style": "dashed"},
+        ("-[dashed]->", 'style="dashed", arrowhead=vee'),
+    ),
+    "blank_line": ({"line": " \t\n\r\f\v"}, ("-->", "arrowhead=vee")),
+    "empty_arrow": ({"arrow": "", "style_end": "-"}, ("--", "arrowhead=none")),
+    "blank_arrow": ({"arrow": "\v"}, ("-->", "arrowhead=vee")),
+    "empty_colour": (
+        {"color": "", "style": "#AA0000"},
+        ("-[#AA0000]->", 'color="#AA0000", arrowhead=vee'),
+    ),
+    "blank_colour": ({"color": " "}, ("-->", "arrowhead=vee")),
+}
+
+
 def _warning(name: str, value_key: str, accepted: str, source: str) -> str:
     return (
         f"WARNING: the value {value_key} of link type {name!r} in {source!r} is not "
@@ -513,13 +741,15 @@ def _warning(name: str, value_key: str, accepted: str, source: str) -> str:
 
 
 def _unusable_project() -> dict[str, Any]:
-    links = {name: keys for name, (keys, _, _) in UNUSABLE.items()}
+    links = {name: keys for name, (keys, _, _) in UNUSABLE.items()} | {
+        name: keys for name, (keys, _) in EMPTY.items()
+    }
     extra = (
         "needs_extra_links = [\n"
         '    {"option": "bad_extra", "color": "#0000FF80", "line": "Dashed"},\n'
         "]\n"
     )
-    rows = [*UNUSABLE, "bad_extra"]
+    rows = [*UNUSABLE, *EMPTY, "bad_extra"]
     return {
         "buildername": "html",
         "files": [
@@ -554,12 +784,30 @@ def test_an_unusable_value_is_one_warning_and_unset(test_app: SphinxTestApp) -> 
             found[0][(f"S_{name}", f"T_{name}")],
             found[1][(f"S_{name}", f"T_{name}")],
         )
-        for name in [*UNUSABLE, "bad_extra"]
+        for name in [*UNUSABLE, *EMPTY, "bad_extra"]
     }
     assert drawn == {
         **{name: written for name, (_, _, written) in UNUSABLE.items()},
+        **{name: written for name, (_, written) in EMPTY.items()},
         "bad_extra": ("-[dashed]->", 'arrowhead=vee, style="dashed"'),
     }
+    # a value that is not usable, or empty, is not stored in the link type's display:
+    # code reading the display sees the key unset
+    schema = SphinxNeedsData(test_app.env).get_schema()
+    stored = {}
+    for name, keys in [
+        *((n, k) for n, (k, _, _) in UNUSABLE.items()),
+        *((n, k) for n, (k, _) in EMPTY.items()),
+        ("bad_extra", {"color": "#0000FF80"}),
+    ]:
+        link = schema.get_link_field(name)
+        assert link is not None, name
+        for key in {"line", "arrow", "color"} & set(keys):
+            stored[(name, key)] = getattr(link.display, key)
+    assert set(stored.values()) == {""}, stored
+    extra_link = schema.get_link_field("bad_extra")
+    assert extra_link is not None
+    assert extra_link.display.line == "Dashed"
 
 
 # --- a need type's declaration of a link type ----------------------------------------
@@ -658,6 +906,116 @@ def test_a_need_type_declaration_carries_the_keys(test_app: SphinxTestApp) -> No
         'style="dashed", color="#00AA00", arrowhead=odiamond'
     )
     assert found[1][("I_1", "I_2")] == 'arrowhead=vee, color="#123456"'
+
+
+#: A link type need types alone declare, each its first declaration and a later one:
+#: the colour ``#000000`` was the default a link type was given before it was drawn.
+_BLACK_TYPES = """\
+needs_types = [
+    {"directive": "req", "title": "Req", "prefix": "R_", "links": {
+        "black_later": {},
+        "black_later_blanks": {},
+        "black_first": {"color": "#000000"},
+        "short_black_later": {},
+        "red_later": {},
+    }},
+    {"directive": "spec", "title": "Spec", "prefix": "S_", "links": {
+        "black_later": {"color": "#000000"},
+        "black_later_blanks": {"color": " #000000\\t"},
+        "black_first": {},
+        "short_black_later": {"color": "#000"},
+        "red_later": {"color": "#AA0000"},
+    }},
+]
+"""
+
+_BLACK_INDEX = """\
+Black
+=====
+
+.. req:: R
+   :id: R_1
+   :black_later: S_1
+   :black_later_blanks: S_1
+   :black_first: S_1
+   :short_black_later: S_1
+   :red_later: S_1
+
+.. spec:: S
+   :id: S_1
+   :black_later: R_1
+   :black_later_blanks: R_1
+   :black_first: R_1
+   :short_black_later: R_1
+   :red_later: R_1
+
+.. container:: plantuml
+
+   .. needflow::
+      :engine: plantuml
+
+.. container:: graphviz
+
+   .. needflow::
+      :engine: graphviz
+"""
+
+
+def _refused_colour(name: str, colour: str) -> list[str]:
+    return [
+        f"WARNING: needs_types['spec'].links[{name!r}] cannot be declared with color "
+        f"{colour!r}: its color is '' on every need type, as need type 'req' declares "
+        "it; the entry is ignored [needs.type_conflict]",
+        f"WARNING: Link type {name!r} is not declared on need type 'spec' and cannot be "
+        f"set in need 'S_1'; the value 'R_1' is ignored [needs.undeclared_for_type]",
+    ]
+
+
+@pytest.mark.parametrize(
+    "test_app",
+    [
+        {
+            "buildername": "html",
+            "files": [
+                (
+                    Path("conf.py"),
+                    'extensions = ["sphinx_needs", "sphinxcontrib.plantuml"]\n'
+                    'needs_id_regex = ".*"\n' + _BLACK_TYPES,
+                ),
+                (Path("index.rst"), _BLACK_INDEX),
+            ],
+        }
+    ],
+    indirect=True,
+)
+def test_a_later_declaration_may_repeat_the_former_default_colour(
+    test_app: SphinxTestApp,
+) -> None:
+    """A later need type's ``color = "#000000"`` (the former default, blanks trimmed)
+    agrees with a first declaration that gives no colour, and leaves the colour unset:
+    the link is kept, and drawn as it was. Any other colour there is refused, as before;
+    a first ``#000000`` is a colour, and drawn black."""
+    sources = capture(test_app)
+    test_app.build()
+    warnings = [
+        re.sub(r"^.*?index\.rst:\d+: ", "", w) for w in build_warnings(test_app)
+    ]
+    assert sorted(warnings) == sorted(
+        _refused_colour("short_black_later", "#000")
+        + _refused_colour("red_later", "#AA0000")
+    )
+    data = SphinxNeedsData(test_app.env).get_needs_view()
+    for name in ("black_later", "black_later_blanks", "black_first"):
+        assert data["S_1"][name] == ["R_1"], name
+        assert data["R_1"][name] == ["S_1"], name
+    # the two kept links of spec to req drawn as they were, the first black one black
+    plantuml_text = sources["plantuml"]
+    assert plantuml_text.count("S_1 --> R_1") == 2
+    assert plantuml_text.count("S_1 -[#000000]-> R_1") == 1
+    assert plantuml_text.count("R_1 -[#000000]-> S_1") == 1
+    graphviz_text = sources["graphviz"]
+    assert graphviz_text.count('"S_1" -> "R_1" [arrowhead=vee];') == 2
+    assert graphviz_text.count('"S_1" -> "R_1" [arrowhead=vee, color="#000000"];') == 1
 
 
 # --- an external and an imported need at either end ----------------------------------
@@ -780,6 +1138,33 @@ def test_an_external_or_imported_end_is_drawn_by_the_reading_project(
 
 # --- needs.json carries no look ------------------------------------------------------
 
+#: The rows of the project, the ones without ``line`` and ``arrow`` when the digest was
+#: taken: named, so that a row added later does not change the project.
+NEEDS_JSON_ROWS = (
+    "base",
+    "color_six",
+    "color_three",
+    "color_trimmed",
+    "color_black",
+    "prec_color",
+    "blank_kept",
+    "legacy_dashed",
+    "legacy_colour",
+    "legacy_bold_colour",
+    "legacy_end_o",
+    "legacy_end_dash",
+    "legacy_reverse",
+    "legacy_both_dotted",
+    "legacy_longer",
+    "legacy_down",
+    "legacy_part_black",
+    "legacy_part_red",
+    "legacy_part_green",
+    "solid",
+    "solid_part",
+    "solid_colour",
+)
+
 #: The length and sha256 of the project's ``needs.json``, less its ``creator``.
 NEEDS_JSON_DIGEST = (
     142077,
@@ -796,21 +1181,11 @@ NEEDS_JSON_DIGEST = (
                 (
                     Path("conf.py"),
                     _conf(
-                        {
-                            name: keys
-                            for name, (keys, _, _) in ROWS.items()
-                            if not ({"line", "arrow"} & set(keys))
-                        },
+                        {name: ROWS[name][0] for name in NEEDS_JSON_ROWS},
                         "needs_reproducible_json = True\n",
                     ),
                 ),
-                (
-                    Path("index.rst"),
-                    "Json\n====\n\n"
-                    + _needs(
-                        [n for n in ROWS if not ({"line", "arrow"} & set(ROWS[n][0]))]
-                    ),
-                ),
+                (Path("index.rst"), "Json\n====\n\n" + _needs(list(NEEDS_JSON_ROWS))),
             ],
         }
     ],

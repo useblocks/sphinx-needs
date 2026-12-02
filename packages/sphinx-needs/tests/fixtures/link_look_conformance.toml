@@ -54,16 +54,20 @@
 #     and case folded, is one of `normal none both circle diamond`; the key `color` when
 #     it is a string that, trimmed, is `#` and three or six hex digits in either case and
 #     nothing else (the colour of the stylesheet corpus,
-#     `packages/sphinx-needs/tests/fixtures/stylesheet_conformance.toml`). Any other value
-#     -- another word, an empty string, a colour name, `#red`, eight hex digits, a value
-#     that is no string -- is unusable: one finding, the key unset, and the older keys
-#     then read as for a link type that does not write it
+#     `packages/sphinx-needs/tests/fixtures/stylesheet_conformance.toml`). A value that is
+#     a string which, trimmed, is empty (an empty string, or blanks alone) is unset with NO
+#     finding, as if the key were not written. Any other value -- another word, a colour
+#     name, `#red`, eight hex digits, a value that is no string -- is unusable: one
+#     finding, the key unset, and the older keys then read as for a link type that does
+#     not write it
 #   - a TOKEN of `style`: the value split at every `,`, each piece trimmed. A `style` that
 #     is no string has no token
-#   - the older keys, read: `line` is the first token of `style` that, case folded, is
-#     `solid`, `dashed`, `dotted` or `bold` (read as `thick`); else `dotted` when
-#     `style_start` followed by `style_end` holds a `.`; else unset. `color` is the first
-#     token of `style` that is a usable colour (the grammar above). `arrow` is read from
+#   - the older keys, read: `line` is the LAST token of `style` that, case folded, is
+#     `solid`, `dashed`, `dotted` or `bold` (read as `thick`); else `dashed` when
+#     `style_start` followed by `style_end` holds a `.` (PlantUML draws a `.` of an arrow
+#     in the dash pattern of `dashed`); else unset. `color` is the LAST token of `style`
+#     that is a usable colour (the grammar above). Of two line words or two colours,
+#     PlantUML and Graphviz draw the last. `arrow` is read from
 #     `style_start` followed by `style_end`, trimmed: when that is empty, unset; else its
 #     LAST character reads `>` as `normal`, `o` as `diamond`, `0` (the digit zero) as
 #     `circle`, `-` or `.` as `none`, and any other character as unset; then, when its
@@ -275,7 +279,7 @@ part = { arrow = "both" }
 
 [[case]]
 name = "style-line-words"
-why = "the first line word of style is the line; bold reads as thick; case is folded"
+why = "the last line word of style is the line; bold reads as thick; case is folded"
 config = '''
 [needs.links.s_dashed]
 style = "dashed"
@@ -292,7 +296,7 @@ style = "bold"
 [needs.links.s_upper]
 style = "DOTTED"
 
-[needs.links.s_first]
+[needs.links.s_last]
 style = "dashed,dotted"
 
 [needs.links.s_thick_word]
@@ -315,8 +319,8 @@ part = { arrow = "normal" }
 [case.expect.looks.s_upper]
 edge = { line = "dotted", arrow = "normal" }
 part = { arrow = "normal" }
-[case.expect.looks.s_first]
-edge = { line = "dashed", arrow = "normal" }
+[case.expect.looks.s_last]
+edge = { line = "dotted", arrow = "normal" }
 part = { arrow = "normal" }
 [case.expect.looks.s_thick_word]
 edge = { arrow = "normal" }
@@ -324,7 +328,7 @@ part = { arrow = "normal" }
 
 [[case]]
 name = "style-colour-tokens"
-why = "the first colour token of style is the colour; a colour name, #red and eight digits are not read"
+why = "the last colour token of style is the colour; a colour name, #red and eight digits are not read"
 config = '''
 [needs.links.s_six]
 style = "#00AA00"
@@ -365,7 +369,7 @@ part = { arrow = "normal" }
 edge = { line = "dashed", arrow = "normal", color = "#00AA00" }
 part = { arrow = "normal" }
 [case.expect.looks.s_two_colours]
-edge = { arrow = "normal", color = "#123456" }
+edge = { arrow = "normal", color = "#654321" }
 part = { arrow = "normal" }
 [case.expect.looks.s_name]
 edge = { arrow = "normal" }
@@ -375,6 +379,67 @@ edge = { arrow = "normal" }
 part = { arrow = "normal" }
 [case.expect.looks.s_eight]
 edge = { arrow = "normal" }
+part = { arrow = "normal" }
+
+[[case]]
+name = "style-the-last-of-two-words"
+why = "of two line words and of two colours of style, in either order, the last is read"
+config = '''
+[needs.links.dashed_dotted]
+style = "dashed,dotted"
+
+[needs.links.dotted_dashed]
+style = "dotted,dashed"
+
+[needs.links.dotted_bold]
+style = "dotted,bold"
+
+[needs.links.bold_dotted]
+style = "bold,dotted"
+
+[needs.links.dashed_solid]
+style = "dashed,solid"
+
+[needs.links.solid_dashed]
+style = "solid,dashed"
+
+[needs.links.red_green]
+style = "#AA0000,#00AA00"
+
+[needs.links.green_red]
+style = "#00AA00,#AA0000"
+
+[needs.links.mixed]
+style = "#AA0000,dashed,#00AA00,bold"
+'''
+[case.expect]
+findings = []
+[case.expect.looks.dashed_dotted]
+edge = { line = "dotted", arrow = "normal" }
+part = { arrow = "normal" }
+[case.expect.looks.dotted_dashed]
+edge = { line = "dashed", arrow = "normal" }
+part = { arrow = "normal" }
+[case.expect.looks.dotted_bold]
+edge = { line = "thick", arrow = "normal" }
+part = { arrow = "normal" }
+[case.expect.looks.bold_dotted]
+edge = { line = "dotted", arrow = "normal" }
+part = { arrow = "normal" }
+[case.expect.looks.dashed_solid]
+edge = { line = "solid", arrow = "normal" }
+part = { arrow = "normal" }
+[case.expect.looks.solid_dashed]
+edge = { line = "dashed", arrow = "normal" }
+part = { arrow = "normal" }
+[case.expect.looks.red_green]
+edge = { arrow = "normal", color = "#00AA00" }
+part = { arrow = "normal" }
+[case.expect.looks.green_red]
+edge = { arrow = "normal", color = "#AA0000" }
+part = { arrow = "normal" }
+[case.expect.looks.mixed]
+edge = { line = "thick", arrow = "normal", color = "#00AA00" }
 part = { arrow = "normal" }
 
 [[case]]
@@ -492,11 +557,14 @@ edge = {}
 part = {}
 
 [[case]]
-name = "dotted-from-the-ends"
-why = "a dot in style_start or style_end reads as a dotted line when style has no line word"
+name = "dashed-from-the-ends"
+why = "a dot in style_start, in style_end or in both reads as a dashed line when style has no line word; a last dot reads as no head"
 config = '''
 [needs.links.dot_start]
 style_start = "."
+
+[needs.links.dot_end]
+style_end = ".>"
 
 [needs.links.dot_both]
 style_start = "<."
@@ -504,19 +572,35 @@ style_end = ".>"
 
 [needs.links.dot_but_style]
 style_start = "."
-style = "dashed"
+style = "dotted"
+
+[needs.links.dot_last]
+style_end = "-."
+
+[needs.links.dot_last_after_lt]
+style_start = "<"
+style_end = "-."
 '''
 [case.expect]
 findings = []
 [case.expect.looks.dot_start]
-edge = { line = "dotted", arrow = "normal" }
-part = { arrow = "normal" }
-[case.expect.looks.dot_both]
-edge = { line = "dotted", arrow = "both" }
-part = { arrow = "both" }
-[case.expect.looks.dot_but_style]
 edge = { line = "dashed", arrow = "normal" }
 part = { arrow = "normal" }
+[case.expect.looks.dot_end]
+edge = { line = "dashed", arrow = "normal" }
+part = { arrow = "normal" }
+[case.expect.looks.dot_both]
+edge = { line = "dashed", arrow = "both" }
+part = { arrow = "both" }
+[case.expect.looks.dot_but_style]
+edge = { line = "dotted", arrow = "normal" }
+part = { arrow = "normal" }
+[case.expect.looks.dot_last]
+edge = { line = "dashed", arrow = "none" }
+part = { arrow = "none" }
+[case.expect.looks.dot_last_after_lt]
+edge = { line = "dashed" }
+part = {}
 
 [[case]]
 name = "arrow-from-the-ends"
@@ -709,7 +793,7 @@ part = { arrow = "normal" }
 
 [[case]]
 name = "precedence-an-arrow-over-the-ends"
-why = "arrow takes the place of the head start and end read; a dot they hold still reads as a dotted line"
+why = "arrow takes the place of the head start and end read; a dot they hold still reads as a dashed line"
 config = '''
 [needs.links.pa]
 arrow = "none"
@@ -727,7 +811,7 @@ findings = []
 edge = { arrow = "none" }
 part = { arrow = "none" }
 [case.expect.looks.pa_dot]
-edge = { line = "dotted", arrow = "diamond" }
+edge = { line = "dashed", arrow = "diamond" }
 part = { arrow = "diamond" }
 
 [[case]]
@@ -747,6 +831,92 @@ edge = { arrow = "circle", color = "#0000FF" }
 part = { arrow = "circle" }
 
 [[case]]
+name = "an-empty-value-is-unset"
+why = "a value of the three keys that is empty or blanks alone is unset with no finding, and the older keys then read as for a link type that does not write it"
+config = '''
+[needs.links.empty_line]
+line = ""
+style_start = "."
+
+[needs.links.empty_arrow]
+arrow = ""
+style_end = "-"
+
+[needs.links.empty_color]
+color = ""
+style = "dotted,#0A0"
+
+[needs.links.space]
+line = " "
+arrow = " "
+color = " "
+
+[needs.links.tab]
+line = "\t"
+arrow = "\t"
+color = "\t"
+
+[needs.links.line_feed]
+line = "\n"
+arrow = "\n"
+color = "\n"
+
+[needs.links.carriage_return]
+line = "\r"
+arrow = "\r"
+color = "\r"
+
+[needs.links.form_feed]
+line = "\f"
+arrow = "\f"
+color = "\f"
+
+[needs.links.vertical_tab]
+line = "\u000B"
+arrow = "\u000B"
+color = "\u000B"
+
+[needs.links.every_blank]
+line = " \t\n\r\f\u000B"
+arrow = "\u000B\f\r\n\t "
+color = "\n \u000B\t\r\f"
+style = "bold"
+style_end = "-o"
+'''
+[case.expect]
+findings = []
+[case.expect.looks.empty_line]
+edge = { line = "dashed", arrow = "normal" }
+part = { arrow = "normal" }
+[case.expect.looks.empty_arrow]
+edge = { arrow = "none" }
+part = { arrow = "none" }
+[case.expect.looks.empty_color]
+edge = { line = "dotted", arrow = "normal", color = "#0A0" }
+part = { arrow = "normal" }
+[case.expect.looks.space]
+edge = { arrow = "normal" }
+part = { arrow = "normal" }
+[case.expect.looks.tab]
+edge = { arrow = "normal" }
+part = { arrow = "normal" }
+[case.expect.looks.line_feed]
+edge = { arrow = "normal" }
+part = { arrow = "normal" }
+[case.expect.looks.carriage_return]
+edge = { arrow = "normal" }
+part = { arrow = "normal" }
+[case.expect.looks.form_feed]
+edge = { arrow = "normal" }
+part = { arrow = "normal" }
+[case.expect.looks.vertical_tab]
+edge = { arrow = "normal" }
+part = { arrow = "normal" }
+[case.expect.looks.every_blank]
+edge = { line = "thick", arrow = "diamond" }
+part = { arrow = "diamond" }
+
+[[case]]
 name = "refused-a-line-that-is-no-line-word"
 why = "an unusable line is unset with one finding, and style's line word then applies"
 config = '''
@@ -756,25 +926,17 @@ style = "dashed"
 
 [needs.links.bad_bold]
 line = "bold"
-
-[needs.links.bad_empty]
-line = ""
-style_start = "."
 '''
 [case.expect]
 findings = [
   { kind = "value_unusable", link = "bad_wavy", key = "line" },
   { kind = "value_unusable", link = "bad_bold", key = "line" },
-  { kind = "value_unusable", link = "bad_empty", key = "line" },
 ]
 [case.expect.looks.bad_wavy]
 edge = { line = "dashed", arrow = "normal" }
 part = { arrow = "normal" }
 [case.expect.looks.bad_bold]
 edge = { arrow = "normal" }
-part = { arrow = "normal" }
-[case.expect.looks.bad_empty]
-edge = { line = "dotted", arrow = "normal" }
 part = { arrow = "normal" }
 
 [[case]]
@@ -787,16 +949,11 @@ style_end = "-o"
 
 [needs.links.bad_cross]
 arrow = "cross"
-
-[needs.links.bad_empty]
-arrow = ""
-style_end = "-"
 '''
 [case.expect]
 findings = [
   { kind = "value_unusable", link = "bad_open", key = "arrow" },
   { kind = "value_unusable", link = "bad_cross", key = "arrow" },
-  { kind = "value_unusable", link = "bad_empty", key = "arrow" },
 ]
 [case.expect.looks.bad_open]
 edge = { arrow = "diamond" }
@@ -804,13 +961,10 @@ part = { arrow = "diamond" }
 [case.expect.looks.bad_cross]
 edge = { arrow = "normal" }
 part = { arrow = "normal" }
-[case.expect.looks.bad_empty]
-edge = { arrow = "none" }
-part = { arrow = "none" }
 
 [[case]]
 name = "refused-a-colour-that-is-no-hex-colour"
-why = "eight digits, a colour name, #red, a bare hex, a hash alone and an empty string are unusable; style's colour then applies"
+why = "eight digits, a colour name, #red, a bare hex and a hash alone are unusable; style's colour then applies"
 config = '''
 [needs.links.bad_eight]
 color = "#00AA00FF"
@@ -827,10 +981,6 @@ color = "00AA00"
 
 [needs.links.bad_hash]
 color = "#"
-
-[needs.links.bad_empty]
-color = ""
-style = "dotted,#0A0"
 '''
 [case.expect]
 findings = [
@@ -839,7 +989,6 @@ findings = [
   { kind = "value_unusable", link = "bad_hash_name", key = "color" },
   { kind = "value_unusable", link = "bad_bare", key = "color" },
   { kind = "value_unusable", link = "bad_hash", key = "color" },
-  { kind = "value_unusable", link = "bad_empty", key = "color" },
 ]
 [case.expect.looks.bad_eight]
 edge = { arrow = "normal", color = "#AA0000" }
@@ -855,9 +1004,6 @@ edge = { arrow = "normal" }
 part = { arrow = "normal" }
 [case.expect.looks.bad_hash]
 edge = { arrow = "normal" }
-part = { arrow = "normal" }
-[case.expect.looks.bad_empty]
-edge = { line = "dotted", arrow = "normal", color = "#0A0" }
 part = { arrow = "normal" }
 
 [[case]]
@@ -1065,3 +1211,28 @@ findings = [
 [case.expect.looks.traces]
 edge = { line = "dashed", arrow = "normal" }
 part = { arrow = "normal" }
+
+[[case]]
+name = "a-need-type-declaration-leaving-a-key-out"
+why = "a later declaration that leaves out a key the first gives agrees with it: the first declaration's keys are the link type's"
+config = '''
+[needs.types.req]
+title = "Requirement"
+prefix = "R_"
+
+[needs.types.req.links.traces]
+line = "dashed"
+arrow = "circle"
+
+[needs.types.spec]
+title = "Specification"
+prefix = "S_"
+
+[needs.types.spec.links.traces]
+arrow = "circle"
+'''
+[case.expect]
+findings = []
+[case.expect.looks.traces]
+edge = { line = "dashed", arrow = "circle" }
+part = { arrow = "circle" }

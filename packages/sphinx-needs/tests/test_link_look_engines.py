@@ -2,13 +2,26 @@
 
 Every row is one link type whose edge is drawn, through a real build, by the committed
 PlantUML jar and by ``dot``; each SVG is read back and the edge's drawing is LOOKED AT:
-its line (the dash pattern and width of its path), its colour (the path's stroke) and its
-heads (a filled arrowhead, a hollow diamond or a hollow circle, at each end). The text each
-engine is given is pinned by ``test_needflow_link_look.py``; this module pins that the
-text draws what the documentation says. The older keys' heads are drawn too, as
-``style_start`` / ``style_end`` are read as an ``arrow`` (``-o`` is a hollow DIAMOND on
-the jar, ``-0`` a hollow circle). And the one spelling the jar refuses: ``solid`` in the
-brackets loses the whole diagram, which is why it is no longer written.
+its line (the dash pattern and width of its path), its colour (the path's stroke, and
+the stroke and fill of each head, which must agree with it) and its heads (a filled
+arrowhead, a hollow diamond or a hollow circle, at each end). The rows of
+:data:`PART_ROWS` draw an edge to a need part too, and every build is made with parts as
+nodes of their own and with ``:show_parts:``. The text each engine is given is pinned by
+``test_needflow_link_look.py``; this module pins that the text draws what the
+documentation says, and that a key changes its own property and nothing else an engine
+drew (:data:`CONTROL_PAIRS`). The older keys' heads are drawn too, as ``style_start`` /
+``style_end`` are read as an ``arrow`` (``-o`` is a hollow DIAMOND on the jar, ``-0`` a
+hollow circle).
+
+The arrows the jar is given by hand (:data:`JAR_FORMS`) pin the facts the reading and
+the lowering stand on: a ``.`` of the arrow is drawn in the dash pattern of
+``[dashed]``; of two line words or two colours in the brackets, the last is drawn; a line
+word in the brackets wins over a ``.``, and nothing in them makes a dotted arrow solid;
+and the spellings the jar refuses, losing the whole diagram: ``solid``, and a blank or an
+empty piece inside the brackets.
+
+It needs both tools, ``java`` with the committed jar and graphviz's ``dot``, and asserts
+rather than skips without them.
 """
 
 from __future__ import annotations
@@ -24,11 +37,15 @@ import pytest
 from docutils import nodes
 from sphinx.testing.util import SphinxTestApp
 
+from sphinx_needs.directives.needflow import _graphviz
 from sphinx_needs.directives.needflow._directive import NeedflowGraphiz
 from sphinx_needs_testkit import build_warnings
 
-#: Each row: the link type's keys, then what the jar and dot draw, each as
-#: ``(line, arrow, colour)``, a colour ``None`` being the engine's own.
+#: A dotted pair of ends, ``<..>``: on the jar a dashed line with a head at each end.
+DOTS = {"style_start": "<.", "style_end": ".>"}
+
+#: Each row: the link type's keys, then what the jar and dot draw on its edge to a need,
+#: each as ``(line, arrow, colour)``, a colour ``None`` being the engine's own.
 ROWS: dict[str, tuple[dict[str, Any], tuple[Any, ...], tuple[Any, ...]]] = {
     "line_solid": (
         {"line": "solid"},
@@ -77,6 +94,16 @@ ROWS: dict[str, tuple[dict[str, Any], tuple[Any, ...], tuple[Any, ...]]] = {
         ("solid", "normal", "00AA00"),
         ("solid", "normal", "00AA00"),
     ),
+    "color_both": (
+        {"color": "#0000FF", "arrow": "both"},
+        ("solid", "both", "0000FF"),
+        ("solid", "both", "0000FF"),
+    ),
+    "color_diamond": (
+        {"color": "#0000FF", "arrow": "diamond"},
+        ("solid", "diamond", "0000FF"),
+        ("solid", "diamond", "0000FF"),
+    ),
     "all3": (
         {"line": "dashed", "arrow": "circle", "color": "#AA0000"},
         ("dashed", "circle", "AA0000"),
@@ -107,7 +134,7 @@ ROWS: dict[str, tuple[dict[str, Any], tuple[Any, ...], tuple[Any, ...]]] = {
         ("solid", "normal", None),
     ),
     # the jar draws a `.` of the arrow in the dash pattern of `[dashed]`, which the
-    # reading calls dotted; dot: today's translation reads the heads of `<..>`, not its
+    # reading calls dashed; dot: today's translation reads the heads of `<..>`, not its
     # dots
     "f3_both_dotted": (
         {"style_start": "<.", "style_end": ".>"},
@@ -124,19 +151,214 @@ ROWS: dict[str, tuple[dict[str, Any], tuple[Any, ...], tuple[Any, ...]]] = {
         ("solid", "both", None),
         ("solid", "both", None),
     ),
-    # --- the repaired spelling
+    # --- of two line words or two colours of `style`, both engines draw the last
+    "last_dashed_dotted": (
+        {"style": "dashed,dotted"},
+        ("dotted", "normal", None),
+        ("dotted", "normal", None),
+    ),
+    "last_dotted_dashed": (
+        {"style": "dotted,dashed"},
+        ("dashed", "normal", None),
+        ("dashed", "normal", None),
+    ),
+    "last_dotted_bold": (
+        {"style": "dotted,bold"},
+        ("thick", "normal", None),
+        ("thick", "normal", None),
+    ),
+    "last_bold_dotted": (
+        {"style": "bold,dotted"},
+        ("dotted", "normal", None),
+        ("dotted", "normal", None),
+    ),
+    "last_colours": (
+        {"style": "#AA0000,#00AA00"},
+        ("solid", "normal", "00AA00"),
+        ("solid", "normal", "00AA00"),
+    ),
+    "last_colours_turned": (
+        {"style": "#00AA00,#AA0000"},
+        ("solid", "normal", "AA0000"),
+        ("solid", "normal", "AA0000"),
+    ),
+    # --- the repaired spelling: `solid` is not written for the jar, and where it is
+    # the last line word no line word is (dot draws the last of them)
     "solid": ({"style": "solid"}, ("solid", "normal", None), ("solid", "normal", None)),
     "solid_colour": (
         {"style": "solid,#777777"},
         ("solid", "normal", "777777"),
         ("solid", "normal", "777777"),
     ),
+    "solid_upper": (
+        {"style": "SOLID"},
+        ("solid", "normal", None),
+        ("solid", "normal", None),
+    ),
+    "solid_blanks": (
+        {"style": " solid "},
+        ("solid", "normal", None),
+        ("solid", "normal", None),
+    ),
+    "solid_last": (
+        {"style": "dashed,solid"},
+        ("solid", "normal", None),
+        ("solid", "normal", None),
+    ),
+    "solid_first": (
+        {"style": "solid,dashed"},
+        ("dashed", "normal", None),
+        ("dashed", "normal", None),
+    ),
+    "solid_last_bold": (
+        {"style": "bold,solid"},
+        ("solid", "normal", None),
+        ("solid", "normal", None),
+    ),
+    # --- a key over a dotted pair of ends, each beside its control (CONTROL_PAIRS)
+    "dots": (DOTS, ("dashed", "both", None), ("solid", "both", None)),
+    "dots_arrow": (
+        {**DOTS, "arrow": "diamond"},
+        ("dashed", "diamond", None),
+        ("solid", "diamond", None),
+    ),
+    "dots_bold": (
+        {**DOTS, "style": "bold"},
+        ("thick", "both", None),
+        ("thick", "both", None),
+    ),
+    "dots_bold_arrow": (
+        {**DOTS, "style": "bold", "arrow": "diamond"},
+        ("thick", "diamond", None),
+        ("thick", "diamond", None),
+    ),
+    "dots_red": (
+        {**DOTS, "style": "dashed,#AA0000"},
+        ("dashed", "both", "AA0000"),
+        ("dashed", "both", "AA0000"),
+    ),
+    "dots_red_arrow": (
+        {**DOTS, "style": "dashed,#AA0000", "arrow": "diamond"},
+        ("dashed", "diamond", "AA0000"),
+        ("dashed", "diamond", "AA0000"),
+    ),
+    "dots_part_empty": (
+        {**DOTS, "style_part": ""},
+        ("dashed", "both", None),
+        ("solid", "both", None),
+    ),
+    "dots_part_empty_arrow": (
+        {**DOTS, "style_part": "", "arrow": "diamond"},
+        ("dashed", "diamond", None),
+        ("solid", "diamond", None),
+    ),
+    "dots_part_red": (
+        {**DOTS, "style_part": "#AA0000"},
+        ("dashed", "both", None),
+        ("solid", "both", None),
+    ),
+    "dots_part_red_arrow": (
+        {**DOTS, "style_part": "#AA0000", "arrow": "diamond"},
+        ("dashed", "diamond", None),
+        ("solid", "diamond", None),
+    ),
+    "dots_part_solid": (
+        {**DOTS, "style_part": "solid"},
+        ("dashed", "both", None),
+        ("solid", "both", None),
+    ),
+    "dots_part_solid_arrow": (
+        {**DOTS, "style_part": "solid", "arrow": "diamond"},
+        ("dashed", "diamond", None),
+        ("solid", "diamond", None),
+    ),
+    "dots_line_solid": (
+        {**DOTS, "line": "solid"},
+        ("solid", "both", None),
+        ("solid", "both", None),
+    ),
+    "dots_line_dashed": (
+        {**DOTS, "line": "dashed"},
+        ("dashed", "both", None),
+        ("dashed", "both", None),
+    ),
+    "dots_line_dotted": (
+        {**DOTS, "line": "dotted"},
+        ("dotted", "both", None),
+        ("dotted", "both", None),
+    ),
+    "dots_line_thick": (
+        {**DOTS, "line": "thick"},
+        ("thick", "both", None),
+        ("thick", "both", None),
+    ),
+    "dots_line_arrow": (
+        {**DOTS, "line": "dotted", "arrow": "diamond"},
+        ("dotted", "diamond", None),
+        ("dotted", "diamond", None),
+    ),
+    # a `solid` style over the dots: the dots are written `-` for the jar
+    "dots_style_solid": (
+        {**DOTS, "style": "solid"},
+        ("solid", "both", None),
+        ("solid", "both", None),
+    ),
 }
 
-#: The one warning the rows make, dot's translation lacking ``-0`` (as before).
-GRAPHVIZ_WARNINGS = [
-    "WARNING: Unknown link start/end style '-0' for graphviz engine [needs.needflow]"
+#: The rows that draw an edge to a need part too, and what the jar and dot draw on it.
+#: A part edge takes the link type's arrow, and its line and colour from ``style_part``
+#: (``dotted`` by default) alone.
+PART_ROWS: dict[str, tuple[tuple[Any, ...], tuple[Any, ...]]] = {
+    "all3": (("dotted", "circle", None), ("dotted", "circle", None)),
+    "dots": (("dotted", "both", None), ("dotted", "both", None)),
+    "dots_arrow": (("dotted", "diamond", None), ("dotted", "diamond", None)),
+    "dots_bold": (("dotted", "both", None), ("dotted", "both", None)),
+    "dots_bold_arrow": (("dotted", "diamond", None), ("dotted", "diamond", None)),
+    "dots_red": (("dotted", "both", None), ("dotted", "both", None)),
+    "dots_red_arrow": (("dotted", "diamond", None), ("dotted", "diamond", None)),
+    "dots_part_empty": (("dashed", "both", None), ("solid", "both", None)),
+    "dots_part_empty_arrow": (("dashed", "diamond", None), ("solid", "diamond", None)),
+    "dots_part_red": (("dashed", "both", "AA0000"), ("solid", "both", "AA0000")),
+    "dots_part_red_arrow": (
+        ("dashed", "diamond", "AA0000"),
+        ("solid", "diamond", "AA0000"),
+    ),
+    "dots_part_solid": (("solid", "both", None), ("solid", "both", None)),
+    "dots_part_solid_arrow": (("solid", "diamond", None), ("solid", "diamond", None)),
+    "dots_line_solid": (("dotted", "both", None), ("dotted", "both", None)),
+    "dots_line_dashed": (("dotted", "both", None), ("dotted", "both", None)),
+    "dots_line_dotted": (("dotted", "both", None), ("dotted", "both", None)),
+    "dots_line_thick": (("dotted", "both", None), ("dotted", "both", None)),
+    "dots_line_arrow": (("dotted", "diamond", None), ("dotted", "diamond", None)),
+    "dots_style_solid": (("dotted", "both", None), ("dotted", "both", None)),
+}
+
+#: Each row that sets a key, the row that differs from it only by that key, and the key:
+#: whatever the key does not name is drawn the same on both (on an edge to a need part,
+#: ``line`` and ``color`` name nothing).
+CONTROL_PAIRS: list[tuple[str, str, frozenset[str]]] = [
+    ("dots_arrow", "dots", frozenset({"arrow"})),
+    ("dots_bold_arrow", "dots_bold", frozenset({"arrow"})),
+    ("dots_red_arrow", "dots_red", frozenset({"arrow"})),
+    ("dots_part_empty_arrow", "dots_part_empty", frozenset({"arrow"})),
+    ("dots_part_red_arrow", "dots_part_red", frozenset({"arrow"})),
+    ("dots_part_solid_arrow", "dots_part_solid", frozenset({"arrow"})),
+    ("dots_line_solid", "dots", frozenset({"line"})),
+    ("dots_line_dashed", "dots", frozenset({"line"})),
+    ("dots_line_dotted", "dots", frozenset({"line"})),
+    ("dots_line_thick", "dots", frozenset({"line"})),
+    ("dots_line_arrow", "dots", frozenset({"line", "arrow"})),
 ]
+
+#: The warnings the rows make, dot's translation lacking ``-0`` and reading a line word
+#: in its own case (as before).
+GRAPHVIZ_WARNINGS = [
+    "WARNING: Unknown link start/end style '-0' for graphviz engine [needs.needflow]",
+    "WARNING: Unknown link style 'SOLID' for graphviz engine [needs.needflow]",
+]
+
+#: The two ways a needflow draws a part: as a node of its own, and inside its need.
+SHOW_PARTS = {"parts-in-the-flow": "", "show-parts": "   :show_parts:\n"}
 
 
 def _conf() -> str:
@@ -145,13 +367,14 @@ def _conf() -> str:
         'extensions = ["sphinx_needs", "sphinxcontrib.plantuml"]\n'
         f"needs_links = {links!r}\n"
         'needs_id_regex = ".*"\n'
+        "needs_views_include_parts = True\n"
         'needs_diagram_template = "{{id}}"\n'
         'plantuml_output_format = "svg"\n'
         'graphviz_output_format = "svg"\n'
     )
 
 
-def _index(engine: str) -> str:
+def _index(engine: str, options: str) -> str:
     lines = ["Engine", "======", ""]
     for name in ROWS:
         lines += [
@@ -159,18 +382,28 @@ def _index(engine: str) -> str:
             f"   :id: S_{name}",
             f"   :{name}: T_{name}",
             "",
-            f".. req:: T_{name}",
-            f"   :id: T_{name}",
-            "",
         ]
-    lines += [".. needflow::", f"   :engine: {engine}", ""]
+        if name in PART_ROWS:
+            lines += [
+                f".. req:: P_{name}",
+                f"   :id: P_{name}",
+                f"   :{name}: T_{name}.p",
+                "",
+            ]
+        lines += [f".. req:: T_{name}", f"   :id: T_{name}", ""]
+        if name in PART_ROWS:
+            lines += ["   :np:`(p) a part`", ""]
+    lines += [".. needflow::", f"   :engine: {engine}", options]
     return "\n".join(lines)
 
 
-def _project(engine: str) -> dict[str, Any]:
+def _project(engine: str, options: str) -> dict[str, Any]:
     return {
         "buildername": "html",
-        "files": [(Path("conf.py"), _conf()), (Path("index.rst"), _index(engine))],
+        "files": [
+            (Path("conf.py"), _conf()),
+            (Path("index.rst"), _index(engine, options)),
+        ],
         "plantuml": engine == "plantuml",
     }
 
@@ -185,11 +418,14 @@ def _points(text: str) -> list[tuple[float, float]]:
     return list(zip(numbers[::2], numbers[1::2], strict=True))
 
 
-def _head(element: str) -> str:
+def _hollow(fill: str | None) -> bool:
+    return fill is None or fill.lower() in ("none", "#fff", "#ffffff", "white")
+
+
+def _head(element: str, fill: str | None) -> str:
     """What one head element of an edge draws: ``normal`` (a filled arrowhead),
     ``diamond`` (a hollow rhombus) or ``circle`` (a hollow circle)."""
-    fill = re.search(r'\bfill="([^"]*)"', element)
-    hollow = fill is None or fill[1].lower() in ("none", "#fff", "#ffffff", "white")
+    hollow = _hollow(fill)
     if re.match(r"<(?:\w+:)?ellipse\b", element):
         return "circle" if hollow else "filled circle"
     points = re.search(r'\bpoints="([^"]*)"', element)
@@ -214,6 +450,17 @@ def _arrow(heads: list[str]) -> str:
     return "+".join(heads)
 
 
+def _colour(line: str, heads: list[tuple[str, str | None]], own: bool) -> Any:
+    """The colour of an edge: its line's, which every head's stroke, and a filled head's
+    fill, must be drawn in too; ``None`` for the engine's own (*own*)."""
+    seen = {_norm(stroke) for stroke, _ in heads} | {
+        _norm(fill) for _, fill in heads if not _hollow(fill)
+    }
+    if seen - {_norm(line)}:
+        return f"line {_norm(line)}, heads {sorted(seen)}"
+    return None if own else _norm(line)
+
+
 def _look_plantuml(group: str) -> tuple[Any, ...]:
     path = re.search(r"<path [^>]*style=\"([^\"]*)\"", group)
     assert path is not None, group
@@ -226,11 +473,16 @@ def _look_plantuml(group: str) -> tuple[Any, ...]:
         if dash
         else ("thick" if style.get("stroke-width") == "2" else "solid")
     )
-    colour = _norm(style["stroke"])
-    heads = [
-        _head(match[0]) for match in re.finditer(r"<(?:polygon|ellipse) [^>]*/>", group)
-    ]
-    return (line, _arrow(heads), None if colour == "181818" else colour)
+    heads = []
+    paints = []
+    for match in re.finditer(r"<(?:polygon|ellipse) [^>]*/>", group):
+        fill = re.search(r'\bfill="([^"]*)"', match[0])
+        stroke = re.search(r"stroke:([^;\"]*)", match[0])
+        assert stroke is not None, match[0]
+        heads.append(_head(match[0], fill and fill[1]))
+        paints.append((stroke[1], fill and fill[1]))
+    stroke = style["stroke"]
+    return (line, _arrow(heads), _colour(stroke, paints, _norm(stroke) == "181818"))
 
 
 def _look_graphviz(group: str) -> tuple[Any, ...]:
@@ -243,12 +495,22 @@ def _look_graphviz(group: str) -> tuple[Any, ...]:
         if dash
         else ("thick" if attrs.get("stroke-width") == "2" else "solid")
     )
+    heads = []
+    paints = []
+    for match in re.finditer(r"<(?:\w+:)?(?:polygon|ellipse) [^>]*/>", group):
+        fill = re.search(r'\bfill="([^"]*)"', match[0])
+        stroke = re.search(r'\bstroke="([^"]*)"', match[0])
+        heads.append(_head(match[0], fill and fill[1]))
+        paints.append(
+            (_named(stroke[1] if stroke else "black"), fill and _named(fill[1]))
+        )
     stroke = attrs.get("stroke", "black")
-    heads = [
-        _head(match[0])
-        for match in re.finditer(r"<(?:\w+:)?(?:polygon|ellipse) [^>]*/>", group)
-    ]
-    return (line, _arrow(heads), None if stroke == "black" else _norm(stroke))
+    return (line, _arrow(heads), _colour(_named(stroke), paints, stroke == "black"))
+
+
+def _named(colour: str) -> str:
+    """dot's own colour, which it writes by name."""
+    return "#000000" if colour == "black" else colour
 
 
 def _svg(app: SphinxTestApp, prefix: str) -> str:
@@ -278,21 +540,70 @@ def _graphviz_edges(svg: str) -> dict[str, str]:
     }
 
 
-@pytest.mark.parametrize("test_app", [_project("plantuml")], indirect=True)
+def _drawn(edges: dict[str, str], look: Any) -> dict[str, Any]:
+    """Each row's drawing, by ``S_<row>`` (the edge to a need) and ``P_<row>`` (to a
+    part)."""
+    drawn = {}
+    for name in ROWS:
+        for end in ("S", "P") if name in PART_ROWS else ("S",):
+            key = f"{end}_{name}"
+            drawn[key] = look(edges[key]) if key in edges else None
+    return drawn
+
+
+def _expected(engine: int) -> dict[str, Any]:
+    expected = {}
+    for name, (_, *need) in ROWS.items():
+        expected[f"S_{name}"] = need[engine]
+        if name in PART_ROWS:
+            expected[f"P_{name}"] = PART_ROWS[name][engine]
+    return expected
+
+
+def _differing(drawn: dict[str, Any], expected: dict[str, Any]) -> dict[str, Any]:
+    """Each edge drawn otherwise than expected: what was drawn, and what was expected."""
+    assert set(drawn) == set(expected)
+    return {
+        key: (drawn[key], expected[key])
+        for key in expected
+        if drawn[key] != expected[key]
+    }
+
+
+def _broken_pairs(drawn: dict[str, Any]) -> list[str]:
+    """Each control pair whose drawings differ in a property the key does not name."""
+    broken = []
+    for row, control, keys in CONTROL_PAIRS:
+        for end in ("S", "P"):
+            if f"{end}_{row}" not in drawn:
+                continue
+            named = keys if end == "S" else keys & {"arrow"}
+            for index, prop in enumerate(("line", "arrow", "color")):
+                one, other = drawn[f"{end}_{row}"], drawn[f"{end}_{control}"]
+                if prop not in named and (one[index] != other[index]):
+                    broken.append(f"{end}_{row} vs {end}_{control}: {prop}")
+    return broken
+
+
+@pytest.mark.parametrize(
+    "test_app",
+    [pytest.param(_project("plantuml", o), id=i) for i, o in SHOW_PARTS.items()],
+    indirect=True,
+)
 def test_the_jar_draws_every_row(test_app: SphinxTestApp) -> None:
     test_app.build()
     assert build_warnings(test_app) == []
-    edges = _plantuml_edges(_svg(test_app, "plantuml"))
-    drawn = {
-        name: _look_plantuml(edges.get(f"S_{name}", ""))
-        if f"S_{name}" in edges
-        else None
-        for name in ROWS
-    }
-    assert drawn == {name: jar for name, (_, jar, _) in ROWS.items()}
+    drawn = _drawn(_plantuml_edges(_svg(test_app, "plantuml")), _look_plantuml)
+    differing = _differing(drawn, _expected(0))
+    assert differing == {}, "\n".join(f"{k}: {v}" for k, v in differing.items())
+    assert _broken_pairs(drawn) == []
 
 
-@pytest.mark.parametrize("test_app", [_project("graphviz")], indirect=True)
+@pytest.mark.parametrize(
+    "test_app",
+    [pytest.param(_project("graphviz", o), id=i) for i, o in SHOW_PARTS.items()],
+    indirect=True,
+)
 def test_dot_draws_every_row(test_app: SphinxTestApp) -> None:
     sources: list[str] = []
 
@@ -300,6 +611,10 @@ def test_dot_draws_every_row(test_app: SphinxTestApp) -> None:
         sources.extend(n["resolved_content"] for n in doctree.findall(NeedflowGraphiz))
 
     test_app.connect("doctree-resolved", collect, priority=900)
+    # the translation of the older keys is cached, and warns once, per process: a
+    # second build in this worker would otherwise make none of its warnings
+    _graphviz._style_params.cache_clear()
+    _graphviz._arrow_params.cache_clear()
     test_app.build()
     assert build_warnings(test_app) == GRAPHVIZ_WARNINGS
     # Sphinx reads no stderr of a dot run that succeeds
@@ -308,35 +623,72 @@ def test_dot_draws_every_row(test_app: SphinxTestApp) -> None:
         ["dot", "-Tsvg"], input=source, capture_output=True, text=True, check=True
     ).stderr
     assert said == ""
-    edges = _graphviz_edges(_svg(test_app, "needflow"))
-    drawn = {
-        name: _look_graphviz(edges[f"S_{name}"]) if f"S_{name}" in edges else None
-        for name in ROWS
-    }
-    assert drawn == {name: dot for name, (_, _, dot) in ROWS.items()}
+    drawn = _drawn(_graphviz_edges(_svg(test_app, "needflow")), _look_graphviz)
+    differing = _differing(drawn, _expected(1))
+    assert differing == {}, "\n".join(f"{k}: {v}" for k, v in differing.items())
+    assert _broken_pairs(drawn) == []
 
 
-# --- the spelling the jar refuses --------------------------------------------------
+def test_the_control_pairs_differ_by_their_key_alone() -> None:
+    """Each pair of :data:`CONTROL_PAIRS` writes the same keys but the one it names."""
+    for row, control, keys in CONTROL_PAIRS:
+        one, other = ROWS[row][0], ROWS[control][0]
+        assert {k: v for k, v in one.items() if k not in keys} == other, row
+        assert keys <= set(one), row
 
-#: Each arrow the jar is given, and whether it draws the diagram: ``solid`` in the
-#: brackets, in any case and with blanks, loses it; the same arrow without it draws.
-SOLID_FORMS = {
-    "-[solid]->": False,
-    "-[SOLID]->": False,
-    "-[ solid ]->": False,
-    "-[solid,#777777]->": False,
-    "-[Solid,#777777]->": False,
-    "-->": True,
-    "-[#777777]->": True,
-    "-[dashed]->": True,
+
+# --- what the jar draws for an arrow written by hand ---------------------------------
+
+#: Each arrow the jar is given, and what it draws, as ``(line, arrow, colour)``; ``None``
+#: where the jar refuses the arrow, losing the whole diagram.
+JAR_FORMS: dict[str, tuple[Any, ...] | None] = {
+    # a `.` of the arrow is drawn in the dash pattern of `[dashed]`, not `[dotted]`
+    "-->": ("solid", "normal", None),
+    "-[dashed]->": ("dashed", "normal", None),
+    "-[dotted]->": ("dotted", "normal", None),
+    ".>": ("dashed", "normal", None),
+    "..>": ("dashed", "normal", None),
+    "<..>": ("dashed", "both", None),
+    "-.>": ("dashed", "normal", None),
+    ".->": ("dashed", "normal", None),
+    "-.": ("dashed", "none", None),
+    # of two line words or two colours in the brackets, the last is drawn
+    "-[dashed,dotted]->": ("dotted", "normal", None),
+    "-[dotted,dashed]->": ("dashed", "normal", None),
+    "-[dotted,bold]->": ("thick", "normal", None),
+    "-[bold,dotted]->": ("dotted", "normal", None),
+    "-[#AA0000,#00AA00]->": ("solid", "normal", "00AA00"),
+    "-[#00AA00,#AA0000]->": ("solid", "normal", "AA0000"),
+    # a line word in the brackets wins over a `.`; nothing there makes it solid
+    ".[dotted].>": ("dotted", "normal", None),
+    ".[bold].>": ("thick", "normal", None),
+    ".[dashed].>": ("dashed", "normal", None),
+    ".[plain].>": ("dashed", "normal", None),
+    "<.[dotted].>": ("dotted", "both", None),
+    "<.[bold].>": ("thick", "both", None),
+    # `solid`, in any case, with blanks and in any place, loses the diagram
+    "-[solid]->": None,
+    "-[SOLID]->": None,
+    "-[ solid ]->": None,
+    "-[solid,#777777]->": None,
+    "-[Solid,#777777]->": None,
+    "-[dashed,solid]->": None,
+    "-[solid,dashed]->": None,
+    "-[bold,solid]->": None,
+    "-[#777777]->": ("solid", "normal", "777777"),
+    # so does a blank or an empty piece inside the brackets
+    "-[dotted, #AA0000]->": None,
+    "-[dotted, #AA0000]-": None,
+    "-[dashed,]->": None,
+    "-[dotted,#AA0000]->": ("dotted", "normal", "AA0000"),
 }
 
 
-def test_the_jar_loses_the_diagram_on_solid(
-    tmp_path: Path, plantuml_command: str
-) -> None:
+def _jar(tmp_path: Path, command: str, arrows: list[str]) -> list[str | None]:
+    """Each arrow drawn by the jar, alone in a diagram from ``A`` to ``B``: the SVG's
+    drawing of the link, or ``None`` where the diagram is lost."""
     files = []
-    for index, arrow in enumerate(SOLID_FORMS):
+    for index, arrow in enumerate(arrows):
         path = tmp_path / f"form{index}.puml"
         path.write_text(
             f'@startuml\nrectangle "A" as A\nrectangle "B" as B\nA {arrow} B\n@enduml\n',
@@ -344,16 +696,23 @@ def test_the_jar_loses_the_diagram_on_solid(
         )
         files.append(path)
     subprocess.run(
-        [*shlex.split(plantuml_command), "-tsvg", *map(str, files)],
+        [*shlex.split(command), "-tsvg", *map(str, files)],
         capture_output=True,
         check=False,
     )
+    return [
+        _plantuml_edges(path.with_suffix(".svg").read_text(encoding="utf-8")).get("A")
+        for path in files
+    ]
+
+
+def test_the_jar_draws_each_form(tmp_path: Path, plantuml_command: str) -> None:
+    drawings = _jar(tmp_path, plantuml_command, list(JAR_FORMS))
     drawn = {
-        arrow: "<!--link A to B-->"
-        in path.with_suffix(".svg").read_text(encoding="utf-8")
-        for arrow, path in zip(SOLID_FORMS, files, strict=True)
+        arrow: None if drawing is None else _look_plantuml(drawing)
+        for arrow, drawing in zip(JAR_FORMS, drawings, strict=True)
     }
-    assert drawn == SOLID_FORMS
+    assert drawn == JAR_FORMS
 
 
 # --- a colour name in `style`, which the documentation no longer teaches -------------
@@ -363,22 +722,10 @@ def test_the_jar_loses_a_colour_name_and_draws_hash_red(
     tmp_path: Path, plantuml_command: str
 ) -> None:
     """``red`` in the brackets loses the whole diagram; ``#red`` is drawn red."""
-    files = []
-    for index, arrow in enumerate(("-[red]->", "-[dotted,#red]->")):
-        path = tmp_path / f"name{index}.puml"
-        path.write_text(
-            f'@startuml\nrectangle "A" as A\nrectangle "B" as B\nA {arrow} B\n@enduml\n',
-            encoding="utf-8",
-        )
-        files.append(path)
-    subprocess.run(
-        [*shlex.split(plantuml_command), "-tsvg", *map(str, files)],
-        capture_output=True,
-        check=False,
-    )
-    lost, red = (path.with_suffix(".svg").read_text(encoding="utf-8") for path in files)
-    assert "<!--link A to B-->" not in lost
-    assert _look_plantuml(_plantuml_edges(red)["A"]) == ("dotted", "normal", "FF0000")
+    lost, red = _jar(tmp_path, plantuml_command, ["-[red]->", "-[dotted,#red]->"])
+    assert lost is None
+    assert red is not None
+    assert _look_plantuml(red) == ("dotted", "normal", "FF0000")
 
 
 def test_dot_draws_hash_red_black(tmp_path: Path) -> None:
