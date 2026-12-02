@@ -306,8 +306,8 @@ ROWS: dict[str, tuple[dict[str, Any], tuple[Any, ...], tuple[Any, ...]]] = {
 }
 
 #: The rows that draw an edge to a need part too, and what the jar and dot draw on it.
-#: A part edge takes the link type's arrow, and its line and colour from ``style_part``
-#: (``dotted`` by default) alone.
+#: A part edge takes the link type's arrow, and keeps the line and colour ``style_part``
+#: (``dotted`` by default) and the ends drew.
 PART_ROWS: dict[str, tuple[tuple[Any, ...], tuple[Any, ...]]] = {
     "all3": (("dotted", "circle", None), ("dotted", "circle", None)),
     "dots": (("dotted", "both", None), ("dotted", "both", None)),

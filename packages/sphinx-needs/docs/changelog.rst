@@ -29,19 +29,21 @@ Improvements
 - ✨ **A link type says how its edges are drawn**: a link type (:ref:`needs_links`, ``[needs.links.<name>]``)
   gains ``line`` (``solid``, ``dashed``, ``dotted``, ``thick``) and ``arrow`` (``normal``, ``none``, ``both``,
   ``circle``, ``diamond``), and its ``color`` is drawn at last: :ref:`needflow` draws the three on PlantUML and on
-  Graphviz alike, ``arrow`` on the edges to need parts too, whose line and colour stay ``style_part``'s
+  Graphviz alike, ``arrow`` on the edges to need parts too, whose line and colour stay as they were drawn
   (:ref:`links_look`). So ``[needs.links.verifies] line = "dashed"``, ``arrow = "diamond"``, ``color = "#00AA00"``
   draws every verification as a dashed green line with a hollow diamond, on either engine. ``style``,
   ``style_start`` and ``style_end`` are written as they were, and read as these values where a link type does not
-  set them; a key that is set takes the place of what they say of its own value alone (``line`` of the line word of
-  ``style``, ``color`` of its colour, ``arrow`` of ``style_start`` and ``style_end``). A colour is ``#`` and three or
-  six hex digits; a value of the three keys that is not usable is one ``needs.config`` warning and unset. A link
+  set them, as the engines draw them (the last of two line words or colours, a ``.`` of the ends as ``dashed``); a
+  key that is set changes its own value alone (``line`` the line words of ``style``, ``color`` its colours, ``arrow``
+  the heads of ``style_start`` and ``style_end``, whose line stays). A colour is ``#`` and three or six hex digits; a
+  value of the three keys that is not usable is one ``needs.config`` warning and unset, and an empty one unset. A link
   type's ``color`` was accepted whatever it held, so one that is no hex colour now fails a ``-W`` build: correct it,
   or add ``needs.config`` to ``suppress_warnings``, which silences every warning about the configuration. The
   built-in ``links`` and ``parent_needs`` lose their colours (``#000000``, ``#333333``), which no engine drew, so a
   project naming no colour draws what it drew, and ``LinkDisplayConfig.color`` is empty by default. Fixed with it:
-  ``solid`` in a ``style`` or ``style_part`` (``"solid"``, ``"solid,#777777"``) lost the whole PlantUML diagram, and
-  is now drawn as the default line; and the documentation no longer teaches ``red`` and ``#red`` as colours (PlantUML
+  ``solid`` in a ``style`` or ``style_part`` (``"solid"``, ``"solid,#777777"``) lost the whole PlantUML diagram; it
+  is no longer written for PlantUML, nor, where it is the last line word, any line word, so the line is drawn solid as
+  Graphviz draws it; and the documentation no longer teaches ``red`` and ``#red`` as colours (PlantUML
   refuses the first, Graphviz draws the second black). The first build after upgrading reads every document again.
   (:pr:`0000`)
 - ✨ **A hidden need, read in full**: :ref:`needs_hidden_needs` (``[needs] hidden_needs``) set to ``"collapsed"``

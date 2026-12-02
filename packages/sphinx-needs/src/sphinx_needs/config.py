@@ -633,8 +633,8 @@ class NeedLinksConfig(TypedDict, total=False):
     """Used for needflow. Default: '->'"""
     line: str
     """The line a needflow draws the link type's edges to needs with: ``solid``,
-    ``dashed``, ``dotted`` or ``thick``. Unset by default: what ``style`` says, else the
-    engine's own line."""
+    ``dashed``, ``dotted`` or ``thick``. Unset by default: what ``style``, ``style_start``
+    and ``style_end`` say, else the engine's own line."""
     arrow: str
     """The heads a needflow draws on the link type's edges, to needs and to need parts:
     ``normal``, ``none``, ``both``, ``circle`` or ``diamond``. Unset by default: what

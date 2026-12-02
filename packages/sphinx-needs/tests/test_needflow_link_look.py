@@ -8,8 +8,8 @@ takes the place of what they say: ``line`` of ``style``'s line words, ``color`` 
 colour tokens, ``arrow`` of the head of the ``style_start`` / ``style_end`` pair, whose
 line (a ``.`` there) PlantUML keeps drawing. PlantUML refuses a ``solid`` in the brackets
 (the whole diagram is lost), so it is dropped there, and every line word with it where it
-is the last. A part edge takes the link type's ``arrow``, and its line and colour from
-``style_part`` alone.
+is the last. A part edge takes the link type's ``arrow``, and keeps the line and colour
+``style_part`` and the ends drew.
 
 Each row is one link type of one project, its edge from ``S_<row>`` to ``T_<row>`` and its
 part edge from ``P_<row>`` to the part ``T_<row>.p``, and the pins are the exact text each

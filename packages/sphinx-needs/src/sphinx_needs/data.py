@@ -272,8 +272,9 @@ Version 36 appends ``line`` and ``arrow`` to
 schema stores, and changes what its ``color`` means: a needflow draws it, and the built-in
 link types ``links`` and ``parent_needs`` no longer hold ``#000000`` and ``#333333``. A
 slotted dataclass pickles its fields by position, so a display pickled by version 35 would
-be loaded into the new shape without the two fields, and its built-in ``#000000`` would be
-drawn as a colour the configuration no longer gives.
+be loaded into the new shape without the two fields, and the fingerprint fence requires the
+bump; the first build re-reads every document either way, the merged ``needs_links``
+having changed.
 
 See https://www.sphinx-doc.org/en/master/extdev/index.html#extension-metadata
 """

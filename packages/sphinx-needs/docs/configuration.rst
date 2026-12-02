@@ -799,6 +799,9 @@ a derived one, in the ``derive`` of a declaration not refused for another key),
 and derived if it gives a ``derive``.
 Beside such a ``copy`` or ``collect``, ``summary = false`` is refused in any declaration, the first included
 (``needs.derive_invalid``): the key is ignored and the declaration used, as on a :ref:`needs_links` entry.
+A value is compared as written (``DASHED`` is another value than ``dashed``), with one exception:
+a ``color`` of ``#000000``, the colour every link type had before a :ref:`needflow` drew it,
+agrees with a first declaration that gives no colour, and leaves the colour unset.
 Every other declaration may repeat a value, and no more: one that gives another value -- of a key the first declaration leaves out too --
 or is derived where the link type is not (or the other way round), is one ``needs.type_conflict`` warning::
 
@@ -1522,7 +1525,7 @@ How a :ref:`needflow` draws the edges of a link type, on PlantUML and on Graphvi
      * unset
    - * ``line``
      * ``solid``, ``dashed``, ``dotted``, ``thick``
-     * what ``style`` says, else the engine's own line (solid)
+     * what ``style``, ``style_start`` and ``style_end`` say (below), else the engine's own line
    - * ``arrow``
      * ``normal``, ``none``, ``both``, ``circle``, ``diamond``
      * what ``style_start`` and ``style_end`` say: by default a ``normal`` head at the target
@@ -1531,10 +1534,12 @@ How a :ref:`needflow` draws the edges of a link type, on PlantUML and on Graphvi
      * what ``style`` says, else the engine's own colour
 
 A word is read whatever its case, and a value with blanks (spaces, tabs, line breaks) around it as without them.
-``line`` and ``color`` draw the edges to needs; ``arrow`` draws every edge of the link type,
-an edge to a :ref:`need part <need_part>` included, whose line and colour are its ``style_part``'s.
+An empty value, or one of blanks alone, is unset, with no warning.
+``line`` and ``color`` draw the edges to needs; ``arrow`` draws the heads of every edge of the link type,
+an edge to a :ref:`need part <need_part>` included, whose line and colour stay what ``style_part`` and the ends draw.
 The built-in link types ``links`` and ``parent_needs`` have no colour of their own,
-so a link type that sets none is drawn in the engine's own colour, and ``#000000`` is a colour like any other: black.
+so a link type that sets no colour, in ``color`` or in ``style``, is drawn in the engine's own colour,
+and ``#000000`` is a colour like any other: black.
 The same values hold for a link type declared in ``[needs.links.<name>]``, in :ref:`needs_extra_links`,
 or on need types alone (:ref:`needs_types_fields`), where they are the same on every need type.
 
@@ -1590,31 +1595,40 @@ where the link type does not set them:
 
    - * written
      * read as
-   - * the first of ``solid``, ``dashed``, ``dotted`` and ``bold`` among the comma-separated words of ``style``
+   - * the last of ``solid``, ``dashed``, ``dotted`` and ``bold`` among the comma-separated words of ``style``
      * that ``line``, ``bold`` as ``thick``
    - * no such word, and a ``.`` in ``style_start`` or ``style_end``
-     * ``line = "dotted"``
-   - * the first word of ``style`` that is ``#`` and three or six hex digits
+     * ``line = "dashed"``: PlantUML draws a ``.`` of an arrow in the dash pattern of ``dashed``
+   - * the last word of ``style`` that is ``#`` and three or six hex digits
      * that ``color``
    - * ``style_start`` followed by ``style_end``, ending in ``>``, ``-`` or ``.``, ``o``, ``0`` (zero)
-     * ``arrow`` ``normal``, ``none``, ``diamond``, ``circle``; and ``normal`` is ``both`` when it starts with ``<``
+     * ``arrow`` ``normal``, ``none``, ``diamond``, ``circle``; when it starts with ``<``, ``normal`` is ``both``
+       and any other head is read as nothing
    - * ``style_part``
      * nothing: it draws the edges to need parts, as before
 
 So the default ``-`` and ``->`` read as ``arrow = "normal"``, ``style_end = "-o"`` as ``arrow = "diamond"``,
 and ``style = "dashed,#00AA00"`` as ``line = "dashed"`` and ``color = "#00AA00"``.
+Of two line words or two colours, the last is read, as PlantUML and Graphviz draw the last:
+``style = "dashed,dotted"`` is dotted.
 This reading is pinned, engine-free, by the conformance corpus ``tests/fixtures/link_look_conformance.toml``,
 which other tools reading a Sphinx-Needs configuration share.
 
-A key that is set takes the place of what those keys say of its value, and of nothing else:
-``line`` of the line word of ``style``, ``color`` of its colour (a word starting with ``#``),
-``arrow`` of the whole of ``style_start`` and ``style_end``, a direction or a length they hold included.
+A key that is set changes its own property, on either engine, and nothing else an engine drew:
+``line`` takes the place of the line words of ``style``, ``color`` of its colours (the words starting with ``#``),
+``arrow`` of the heads of ``style_start`` and ``style_end``, a direction or a length they hold included.
 So ``line = "dashed"`` beside ``style = "dotted,#AA0000"`` is drawn ``-[#AA0000,dashed]->`` on PlantUML,
 and ``arrow = "none"`` beside ``style_start = "<-"`` and ``style_end = "down-->"`` is ``--``.
-Where nothing takes their place, they are written exactly as they were.
+The line ``style_start`` and ``style_end`` draw stays: a ``.`` there is a dashed line on PlantUML,
+so ``arrow = "diamond"`` beside ``style_start = "<."`` and ``style_end = ".>"`` is ``-[dashed]-o``
+where nothing else sets the line, on an edge to a need and on an edge to a part alike
+(Graphviz never drew that ``.``: it draws the line ``style`` gives, with ``arrow`` or without);
+and where an edge's line is ``solid`` (``line = "solid"``, or ``solid`` the last line word of its ``style``),
+PlantUML is given a ``.`` there as ``-``, as nothing in the brackets could make that arrow solid.
+Where nothing takes their place, they are written exactly as they were, but for a ``solid`` (:ref:`links_style`).
 
-A ``line``, ``arrow`` or ``color`` that is none of the values above (``wavy``, ``bold``, ``red``, ``#00AA00FF``, an
-empty string, a number) is one ``needs.config`` warning, with no location, and is unset, as if it were not written::
+A ``line``, ``arrow`` or ``color`` that is none of the values above, and not empty (``wavy``, ``bold``, ``red``,
+``#00AA00FF``, a number), is one ``needs.config`` warning, with no location, and is unset, as if it were not written::
 
    the value 'wavy' of key 'line' of link type 'verifies' in 'needs_links' is not usable (accepted: one of solid, dashed, dotted, thick); the key is unset
 
@@ -1633,7 +1647,12 @@ The style string can contain the following comma separated information:
   A colour name is not one: PlantUML refuses ``red`` there, and the whole diagram is lost;
   ``#red`` is drawn red by PlantUML and black by Graphviz.
 * **line style**: dotted, dashed, bold. A ``solid`` is drawn as the default line:
-  PlantUML refuses the word, so it is not written for PlantUML.
+  PlantUML refuses the word, so it is not written for PlantUML,
+  and where it is the last line word no line word is, so that the line drawn is the last word's.
+
+Of two line words or two colours, PlantUML and Graphviz draw the last.
+PlantUML refuses a blank or an empty piece inside the value (``dotted, #AA0000``, ``dashed,``),
+and the whole diagram is lost.
 
 Valid configuration examples are:
 
