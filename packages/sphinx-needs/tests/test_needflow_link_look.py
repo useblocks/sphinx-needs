@@ -224,7 +224,7 @@ ROWS: dict[str, tuple[dict[str, Any], tuple[str, str], tuple[str, str] | None]] 
             "arrow": "diamond",
         },
         ("-[dashed]-o", "arrowhead=odiamond"),
-        ("-[#AA0000,dashed]-o", 'color="#AA0000", arrowhead=odiamond'),
+        ("-[dashed,#AA0000]-o", 'color="#AA0000", arrowhead=odiamond'),
     ),
     "dots_part_solid": (
         {"style_part": "solid", "style_start": "<.", "style_end": ".>"},
@@ -277,6 +277,83 @@ ROWS: dict[str, tuple[dict[str, Any], tuple[str, str], tuple[str, str] | None]] 
         {"style": "solid", "style_start": "<.", "style_end": ".>"},
         ("<-->", 'style="solid", dir=both, arrowtail=vee, arrowhead=vee'),
         ("<.[dotted].>", 'style="dotted", dir=both, arrowtail=vee, arrowhead=vee'),
+    ),
+    # every dot of the ends is written `-`, not the first of each
+    "solid_two_dots": (
+        {"style": "solid", "style_end": "..>"},
+        ("--->", 'style="solid", arrowhead=vee'),
+        ("-[dotted]..>", 'style="dotted", arrowhead=vee'),
+    ),
+    # a `.` in `style_start` alone is the pair's line too, kept under `arrow`
+    "dot_start_arrow": (
+        {"style_start": ".", "style_part": "", "arrow": "diamond"},
+        ("-[dashed]-o", "arrowhead=odiamond"),
+        ("-[dashed]-o", "arrowhead=odiamond"),
+    ),
+    # the kept `dashed` goes first in the brackets: the jar resets a `thickness=N` that
+    # a later line word follows
+    "dots_thick3_kept": (
+        {"style": "thickness=3", "style_start": "<.", "style_end": ".>"},
+        ("<.[thickness=3].>", "dir=both, arrowtail=vee, arrowhead=vee"),
+        ("<.[dotted].>", 'style="dotted", dir=both, arrowtail=vee, arrowhead=vee'),
+    ),
+    "dots_thick3_arrow": (
+        {
+            "style": "thickness=3",
+            "style_start": "<.",
+            "style_end": ".>",
+            "arrow": "diamond",
+        },
+        ("-[dashed,thickness=3]-o", "arrowhead=odiamond"),
+        ("-[dotted]-o", 'style="dotted", arrowhead=odiamond'),
+    ),
+    "dots_part_thick3_kept": (
+        {"style_part": "thickness=3", "style_start": "<.", "style_end": ".>"},
+        ("<..>", "dir=both, arrowtail=vee, arrowhead=vee"),
+        ("<.[thickness=3].>", "dir=both, arrowtail=vee, arrowhead=vee"),
+    ),
+    "dots_part_thick3_arrow": (
+        {
+            "style_part": "thickness=3",
+            "style_start": "<.",
+            "style_end": ".>",
+            "arrow": "diamond",
+        },
+        ("-[dashed]-o", "arrowhead=odiamond"),
+        ("-[dashed,thickness=3]-o", "arrowhead=odiamond"),
+    ),
+    # --- an empty `style_start`: brackets are never written right after the source
+    # name (PlantUML refuses them, and loses the whole diagram), so the first character
+    # of `style_end`, a `-` or a `.`, is written before them; another end as it was
+    "one_style": (
+        {"style": "dotted", "style_start": ""},
+        ("-[dotted]>", 'style="dotted", arrowhead=vee'),
+        ("-[dotted]>", 'style="dotted", arrowhead=vee'),
+    ),
+    "one_line": (
+        {"line": "dotted", "style_start": "", "style_part": ""},
+        ("-[dotted]>", 'arrowhead=vee, style="dotted"'),
+        ("->", "arrowhead=vee"),
+    ),
+    "one_color": (
+        {"color": "#0000FF", "style_start": "", "style_part": ""},
+        ("-[#0000FF]>", 'arrowhead=vee, color="#0000FF"'),
+        ("->", "arrowhead=vee"),
+    ),
+    "one_dot_line": (
+        {"line": "dotted", "style_start": "", "style_end": ".>", "style_part": ""},
+        (".[dotted]>", 'style="dotted"'),
+        (".>", ""),
+    ),
+    "one_o_color": (
+        {"color": "#0000FF", "style_start": "", "style_end": "-o", "style_part": ""},
+        ("-[#0000FF]o", 'arrowhead=odiamond, color="#0000FF"'),
+        ("-o", "arrowhead=odiamond"),
+    ),
+    "one_lt_line": (
+        {"line": "dotted", "style_start": "", "style_end": "<->", "style_part": ""},
+        ("[dotted]<->", 'dir=both, arrowtail=vee, arrowhead=vee, style="dotted"'),
+        ("<->", "dir=both, arrowtail=vee, arrowhead=vee"),
     ),
     "prec_part": (
         {
@@ -399,6 +476,12 @@ ROWS: dict[str, tuple[dict[str, Any], tuple[str, str], tuple[str, str] | None]] 
         ("-->", "arrowhead=vee"),
         ("-[#777777]->", 'color="#777777", arrowhead=vee'),
     ),
+    # a `solid` in any case that is not the last line word is dropped too
+    "solid_upper_first": (
+        {"style": "SOLID,dashed", "style_part": "SOLID,dashed"},
+        ("-[dashed]->", 'style="dashed", arrowhead=vee'),
+        ("-[dashed]->", 'style="dashed", arrowhead=vee'),
+    ),
     # where `solid` is the last line word, no line word is written for PlantUML: the
     # last is drawn, by the jar and by dot alike
     "solid_last": (
@@ -413,19 +496,23 @@ ROWS: dict[str, tuple[dict[str, Any], tuple[str, str], tuple[str, str] | None]] 
     ),
 }
 
-#: The rows whose PlantUML or Graphviz text the three keys, or the `solid` repair,
-#: changed: every other row wrote the same before.
+#: The rows whose PlantUML or Graphviz text the three keys, the `solid` repair, or the
+#: repair of an empty `style_start` changed: every other row wrote the same before.
 CHANGED = {
     name
     for name, (keys, _, _) in ROWS.items()
     if {"line", "arrow", "color"} & set(keys)
     or "solid" in (str(keys.get("style", "")) + str(keys.get("style_part", ""))).lower()
+    or keys.get("style_start") == ""
 }
 
-#: The warnings the rows make: Graphviz reads a line word in its own case (as before).
+#: The warnings the rows make: Graphviz reads a line word in its own case, and knows no
+#: ``thickness=N`` and no ``.`` start or end (as before).
 ROW_WARNINGS = [
+    "WARNING: Unknown link start/end style '.>' for graphviz engine [needs.needflow]",
     "WARNING: Unknown link style 'SOLID' for graphviz engine [needs.needflow]",
     "WARNING: Unknown link style 'Solid' for graphviz engine [needs.needflow]",
+    "WARNING: Unknown link style 'thickness=3' for graphviz engine [needs.needflow]",
 ]
 
 
@@ -581,8 +668,14 @@ def test_the_rows_changed_are_the_ones_named() -> None:
         if not ({"line", "arrow", "color"} & set(keys))
         and "solid"
         not in (str(keys.get("style", "")) + str(keys.get("style_part", ""))).lower()
+        and keys.get("style_start") != ""
     } == set(ROWS) - CHANGED
-    assert {"solid_upper", "solid_part_mixed", "dots_part_solid"} <= CHANGED
+    assert {
+        "solid_upper",
+        "solid_part_mixed",
+        "dots_part_solid",
+        "one_style",
+    } <= CHANGED
 
 
 # --- an older key that is no string --------------------------------------------------
@@ -613,8 +706,19 @@ No string
 """
 
 
+#: Each value that is no string, and the brackets it is written in, as before: its
+#: ``str()``, or nothing where it is falsy.
+_NO_STRING: dict[str, tuple[Any, str]] = {
+    "3": (3, "-[3]->"),
+    "0": (0, "-->"),
+    "False": (False, "-->"),
+    "[]": ([], "-->"),
+    "None": (None, "-->"),
+}
+
+
 @pytest.mark.parametrize(
-    "test_app",
+    ("test_app", "written"),
     [
         pytest.param(
             {
@@ -622,37 +726,46 @@ No string
                 "files": [
                     (
                         Path("conf.py"),
-                        _conf({"n_style": {"style": 3}, "n_part": {"style_part": 3}}),
+                        _conf(
+                            {
+                                "n_style": {"style": value},
+                                "n_part": {"style_part": value},
+                            }
+                        ),
                     ),
                     (Path("index.rst"), _NO_STRING_INDEX + options),
                 ],
             },
-            id=name,
+            written,
+            id=f"{name}-{value_id}",
         )
         for name, options in (
             ("parts-in-the-flow", ""),
             ("show-parts", "      :show_parts:\n"),
         )
+        for value_id, (value, written) in _NO_STRING.items()
     ],
-    indirect=True,
+    indirect=["test_app"],
 )
 def test_an_older_key_that_is_no_string_is_written_as_before(
-    test_app: SphinxTestApp,
+    test_app: SphinxTestApp, written: str
 ) -> None:
     """A ``style`` or ``style_part`` that is no string is written as it was (its
-    ``str()``), with no warning; Graphviz could not translate one before, and still
-    cannot (not pinned here)."""
+    ``str()``, or nothing where it is falsy), with no warning; Graphviz could not
+    translate one before, and still cannot (not pinned here)."""
     sources = capture(test_app)
     test_app.build()
     assert build_warnings(test_app) == []
     # as master wrote them: two edges of each source, one of each link type
     edges = re.findall(r"^([AP]_1) (\S+) (\S+)$", sources["plantuml"], re.M)
-    assert sorted(edges) == [
-        ("A_1", "-->", "B_1"),
-        ("A_1", "-[3]->", "B_1"),
-        ("P_1", "-[3]->", "B_1.p"),
-        ("P_1", "-[dotted]->", "B_1.p"),
-    ]
+    assert sorted(edges) == sorted(
+        [
+            ("A_1", "-->", "B_1"),
+            ("A_1", written, "B_1"),
+            ("P_1", written, "B_1.p"),
+            ("P_1", "-[dotted]->", "B_1.p"),
+        ]
+    )
 
 
 # --- a value that is not usable --------------------------------------------------------
@@ -926,6 +1039,9 @@ needs_types = [
         "short_black_later": {},
         "red_later": {},
         "case_later": {"line": "dashed"},
+        "red_first_black_later": {"color": "#AA0000"},
+        "style_black_later": {},
+        "line_black_later": {},
     }},
     {"directive": "spec", "title": "Spec", "prefix": "S_", "links": {
         "black_later": {"color": "#000000"},
@@ -934,6 +1050,9 @@ needs_types = [
         "short_black_later": {"color": "#000"},
         "red_later": {"color": "#AA0000"},
         "case_later": {"line": "DASHED"},
+        "red_first_black_later": {"color": "#000000"},
+        "style_black_later": {"style": "#000000"},
+        "line_black_later": {"line": "#000000"},
     }},
 ]
 """
@@ -950,6 +1069,9 @@ Black
    :short_black_later: S_1
    :red_later: S_1
    :case_later: S_1
+   :red_first_black_later: S_1
+   :style_black_later: S_1
+   :line_black_later: S_1
 
 .. spec:: S
    :id: S_1
@@ -959,6 +1081,9 @@ Black
    :short_black_later: R_1
    :red_later: R_1
    :case_later: R_1
+   :red_first_black_later: R_1
+   :style_black_later: R_1
+   :line_black_later: R_1
 
 .. container:: plantuml
 
@@ -1007,7 +1132,9 @@ def test_a_later_declaration_may_repeat_the_former_default_colour(
     """A later need type's ``color = "#000000"`` (the former default, blanks trimmed)
     agrees with a first declaration that gives no colour, and leaves the colour unset:
     the link is kept, and drawn as it was. Any other colour there is refused, as before;
-    a first ``#000000`` is a colour, and drawn black."""
+    a first ``#000000`` is a colour, and drawn black. The acceptance is ``color``'s
+    alone, and only where the first gives no colour: a later ``#000000`` beside a first
+    ``#AA0000`` is refused, and so is a later ``style`` or ``line`` of ``#000000``."""
     sources = capture(test_app)
     test_app.build()
     warnings = [
@@ -1018,6 +1145,9 @@ def test_a_later_declaration_may_repeat_the_former_default_colour(
         + _refused_colour("red_later", "#AA0000")
         # any other value is compared as written: another case is another value
         + _refused_colour("case_later", "DASHED", "line", "dashed")
+        + _refused_colour("red_first_black_later", "#000000", own="#AA0000")
+        + _refused_colour("style_black_later", "#000000", "style")
+        + _refused_colour("line_black_later", "#000000", "line")
     )
     data = SphinxNeedsData(test_app.env).get_needs_view()
     for name in ("black_later", "black_later_blanks", "black_first"):
@@ -1031,6 +1161,77 @@ def test_a_later_declaration_may_repeat_the_former_default_colour(
     graphviz_text = sources["graphviz"]
     assert graphviz_text.count('"S_1" -> "R_1" [arrowhead=vee];') == 2
     assert graphviz_text.count('"S_1" -> "R_1" [arrowhead=vee, color="#000000"];') == 1
+
+
+#: A link type need types alone declare, derived: the first declaration a ``union``,
+#: a later one a ``copy`` (which makes it a summary) beside ``color = "#000000"``.
+_PATH_TYPES = """\
+needs_links = {"satisfies": {}}
+needs_types = [
+    {"directive": "req", "title": "Req", "prefix": "R_"},
+    {"directive": "a", "title": "A", "prefix": "A_", "links": {
+        "lm": {"derive": {"kind": "union", "fields": ["satisfies"]}},
+    }},
+    {"directive": "b", "title": "B", "prefix": "B_", "links": {
+        "lm": {
+            "color": "#000000",
+            "summary": True,
+            "derive": {"kind": "copy", "field": "id", "over": "satisfies"},
+        },
+    }},
+]
+"""
+
+_PATH_INDEX = """\
+Path
+====
+
+.. req:: R
+   :id: REQ_1
+
+.. a:: A
+   :id: A_001
+   :satisfies: REQ_1
+
+.. b:: B
+   :id: B_001
+   :satisfies: REQ_1
+"""
+
+
+@pytest.mark.parametrize(
+    "test_app",
+    [
+        {
+            "buildername": "html",
+            "files": [
+                (
+                    Path("conf.py"),
+                    'extensions = ["sphinx_needs"]\n'
+                    'needs_id_regex = ".*"\n' + _PATH_TYPES,
+                ),
+                (Path("index.rst"), _PATH_INDEX),
+            ],
+        }
+    ],
+    indirect=True,
+)
+def test_a_path_rule_beside_the_former_default_colour_computes(
+    test_app: SphinxTestApp,
+) -> None:
+    """Whether a ``copy`` makes a link type need types alone declare a summary is read
+    with the same agreement: its declaration's ``color = "#000000"`` agrees with a first
+    that gives no colour, so the link type is a summary, the declaration's
+    ``summary = true`` agrees with it, and its rule computes the links, as before."""
+    test_app.build()
+    assert build_warnings(test_app) == []
+    data = SphinxNeedsData(test_app.env)
+    link = data.get_schema().get_link_field("lm")
+    assert link is not None
+    assert link.summary is True
+    needs = data.get_needs_view()
+    assert needs["A_001"]["lm"] == ["REQ_1"]
+    assert needs["B_001"]["lm"] == ["REQ_1"]
 
 
 # --- an external and an imported need at either end ----------------------------------

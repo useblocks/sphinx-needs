@@ -9,16 +9,17 @@ arrowhead, a hollow diamond or a hollow circle, at each end). The rows of
 nodes of their own and with ``:show_parts:``. The text each engine is given is pinned by
 ``test_needflow_link_look.py``; this module pins that the text draws what the
 documentation says, and that a key changes its own property and nothing else an engine
-drew (:data:`CONTROL_PAIRS`). The older keys' heads are drawn too, as ``style_start`` /
-``style_end`` are read as an ``arrow`` (``-o`` is a hollow DIAMOND on the jar, ``-0`` a
-hollow circle).
+drew, the width of its stroke included (:data:`CONTROL_PAIRS`). The older keys' heads
+are drawn too, as ``style_start`` / ``style_end`` are read as an ``arrow`` (``-o`` is a
+hollow DIAMOND on the jar, ``-0`` a hollow circle).
 
 The arrows the jar is given by hand (:data:`JAR_FORMS`) pin the facts the reading and
 the lowering stand on: a ``.`` of the arrow is drawn in the dash pattern of
 ``[dashed]``; of two line words or two colours in the brackets, the last is drawn; a line
 word in the brackets wins over a ``.``, and nothing in them makes a dotted arrow solid;
-and the spellings the jar refuses, losing the whole diagram: ``solid``, and a blank or an
-empty piece inside the brackets.
+a line word after ``thickness=N`` draws the line at the width of 1; and the spellings the
+jar refuses, losing the whole diagram: ``solid``, a blank or an empty piece inside the
+brackets, and brackets written right after the source name.
 
 It needs both tools, ``java`` with the committed jar and graphviz's ``dot``, and asserts
 rather than skips without them.
@@ -308,6 +309,115 @@ ROWS: dict[str, tuple[dict[str, Any], tuple[Any, ...], tuple[Any, ...]]] = {
         ("solid", "both", None),
         ("solid", "both", None),
     ),
+    # every dot of the ends, not the first of each, is written `-` for a solid line
+    "solid_two_dots": (
+        {"style": "solid", "style_end": "..>"},
+        ("solid", "normal", None),
+        ("solid", "normal", None),
+    ),
+    # a `.` in `style_start` alone is read as the pair's line too
+    "dot_start": (
+        {"style_start": ".", "style_part": ""},
+        ("dashed", "normal", None),
+        ("solid", "normal", None),
+    ),
+    "dot_start_arrow": (
+        {"style_start": ".", "style_part": "", "arrow": "diamond"},
+        ("dashed", "diamond", None),
+        ("solid", "diamond", None),
+    ),
+    # a `solid` that is not the last line word is dropped in any case
+    "solid_upper_first": (
+        {"style": "SOLID,dashed", "style_part": "SOLID,dashed"},
+        ("dashed", "normal", None),
+        ("dashed", "normal", None),
+    ),
+    # --- a `style_start` that is empty: brackets are never written right after the
+    # source name (the jar refuses them, and loses the whole diagram), so the first
+    # character of `style_end` is written before them
+    "one": (
+        {"style_start": "", "style_part": ""},
+        ("solid", "normal", None),
+        ("solid", "normal", None),
+    ),
+    "one_line": (
+        {"style_start": "", "style_part": "", "line": "dotted"},
+        ("dotted", "normal", None),
+        ("dotted", "normal", None),
+    ),
+    "one_color": (
+        {"style_start": "", "style_part": "", "color": "#0000FF"},
+        ("solid", "normal", "0000FF"),
+        ("solid", "normal", "0000FF"),
+    ),
+    "one_solid": (
+        {"style_start": "", "style_part": "solid"},
+        ("solid", "normal", None),
+        ("solid", "normal", None),
+    ),
+    "one_solid_line": (
+        {"style_start": "", "style_part": "solid", "line": "dotted"},
+        ("dotted", "normal", None),
+        ("dotted", "normal", None),
+    ),
+    "one_solid_color": (
+        {"style_start": "", "style_part": "solid", "color": "#0000FF"},
+        ("solid", "normal", "0000FF"),
+        ("solid", "normal", "0000FF"),
+    ),
+    "one_dsolid": (
+        {"style_start": "", "style_part": "dashed,solid"},
+        ("solid", "normal", None),
+        ("solid", "normal", None),
+    ),
+    "one_dsolid_line": (
+        {"style_start": "", "style_part": "dashed,solid", "line": "dotted"},
+        ("dotted", "normal", None),
+        ("dotted", "normal", None),
+    ),
+    "one_dsolid_color": (
+        {"style_start": "", "style_part": "dashed,solid", "color": "#0000FF"},
+        ("solid", "normal", "0000FF"),
+        ("solid", "normal", "0000FF"),
+    ),
+    "one_dot": (
+        {"style_start": "", "style_end": ".>", "style_part": ""},
+        ("dashed", "normal", None),
+        ("solid", "normal", None),
+    ),
+    "one_dot_line": (
+        {"style_start": "", "style_end": ".>", "style_part": "", "line": "dotted"},
+        ("dotted", "normal", None),
+        ("dotted", "normal", None),
+    ),
+    # the older keys alone, lost before on the jar
+    "one_style": (
+        {"style_start": "", "style": "dotted"},
+        ("dotted", "normal", None),
+        ("dotted", "normal", None),
+    ),
+    # --- `arrow` over a dotted pair beside a stroke width: the kept `dashed` goes
+    # first in the brackets, as the jar resets a width a later line word follows
+    "thick3": (
+        {**DOTS, "style": "thickness=3"},
+        ("dashed width 3", "both", None),
+        ("solid", "both", None),
+    ),
+    "thick3_arrow": (
+        {**DOTS, "style": "thickness=3", "arrow": "diamond"},
+        ("dashed width 3", "diamond", None),
+        ("solid", "diamond", None),
+    ),
+    "part_thick3": (
+        {**DOTS, "style_part": "thickness=3"},
+        ("dashed", "both", None),
+        ("solid", "both", None),
+    ),
+    "part_thick3_arrow": (
+        {**DOTS, "style_part": "thickness=3", "arrow": "diamond"},
+        ("dashed", "diamond", None),
+        ("solid", "diamond", None),
+    ),
 }
 
 #: The rows that draw an edge to a need part too, and what the jar and dot draw on it.
@@ -337,6 +447,28 @@ PART_ROWS: dict[str, tuple[tuple[Any, ...], tuple[Any, ...]]] = {
     "dots_line_thick": (("dotted", "both", None), ("dotted", "both", None)),
     "dots_line_arrow": (("dotted", "diamond", None), ("dotted", "diamond", None)),
     "dots_style_solid": (("dotted", "both", None), ("dotted", "both", None)),
+    "dot_start": (("dashed", "normal", None), ("solid", "normal", None)),
+    "dot_start_arrow": (("dashed", "diamond", None), ("solid", "diamond", None)),
+    "solid_upper_first": (("dashed", "normal", None), ("dashed", "normal", None)),
+    "one": (("solid", "normal", None), ("solid", "normal", None)),
+    "one_line": (("solid", "normal", None), ("solid", "normal", None)),
+    "one_color": (("solid", "normal", None), ("solid", "normal", None)),
+    "one_solid": (("solid", "normal", None), ("solid", "normal", None)),
+    "one_solid_line": (("solid", "normal", None), ("solid", "normal", None)),
+    "one_solid_color": (("solid", "normal", None), ("solid", "normal", None)),
+    "one_dsolid": (("solid", "normal", None), ("solid", "normal", None)),
+    "one_dsolid_line": (("solid", "normal", None), ("solid", "normal", None)),
+    "one_dsolid_color": (("solid", "normal", None), ("solid", "normal", None)),
+    "one_dot": (("dashed", "normal", None), ("solid", "normal", None)),
+    "one_dot_line": (("dashed", "normal", None), ("solid", "normal", None)),
+    "one_style": (("dotted", "normal", None), ("dotted", "normal", None)),
+    "thick3": (("dotted", "both", None), ("dotted", "both", None)),
+    "thick3_arrow": (("dotted", "diamond", None), ("dotted", "diamond", None)),
+    "part_thick3": (("dashed width 3", "both", None), ("solid", "both", None)),
+    "part_thick3_arrow": (
+        ("dashed width 3", "diamond", None),
+        ("solid", "diamond", None),
+    ),
 }
 
 #: Each row that sets a key, the row that differs from it only by that key, and the key:
@@ -355,13 +487,25 @@ CONTROL_PAIRS: list[tuple[str, str, frozenset[str]]] = [
     ("dots_line_dotted", "dots", frozenset({"line"})),
     ("dots_line_thick", "dots", frozenset({"line"})),
     ("dots_line_arrow", "dots", frozenset({"line", "arrow"})),
+    ("dot_start_arrow", "dot_start", frozenset({"arrow"})),
+    ("one_line", "one", frozenset({"line"})),
+    ("one_color", "one", frozenset({"color"})),
+    ("one_solid_line", "one_solid", frozenset({"line"})),
+    ("one_solid_color", "one_solid", frozenset({"color"})),
+    ("one_dsolid_line", "one_dsolid", frozenset({"line"})),
+    ("one_dsolid_color", "one_dsolid", frozenset({"color"})),
+    ("one_dot_line", "one_dot", frozenset({"line"})),
+    ("thick3_arrow", "thick3", frozenset({"arrow"})),
+    ("part_thick3_arrow", "part_thick3", frozenset({"arrow"})),
 ]
 
-#: The warnings the rows make, dot's translation lacking ``-0`` and reading a line word
-#: in its own case (as before).
+#: The warnings the rows make, dot's translation lacking ``-0`` and a ``.`` start or end,
+#: reading a line word in its own case, and no ``thickness=N`` (as before).
 GRAPHVIZ_WARNINGS = [
     "WARNING: Unknown link start/end style '-0' for graphviz engine [needs.needflow]",
     "WARNING: Unknown link style 'SOLID' for graphviz engine [needs.needflow]",
+    "WARNING: Unknown link start/end style '.>' for graphviz engine [needs.needflow]",
+    "WARNING: Unknown link style 'thickness=3' for graphviz engine [needs.needflow]",
 ]
 
 #: The two ways a needflow draws a part: as a node of its own, and inside its need.
@@ -475,11 +619,15 @@ def _look_plantuml(group: str) -> tuple[Any, ...]:
         item.split(":", 1) for item in path[1].strip(";").split(";") if ":" in item
     )
     dash = style.get("stroke-dasharray")
+    width = style.get("stroke-width", "1")
     line = (
         {"7,7": "dashed", "1,3": "dotted"}.get(dash, dash)
         if dash
-        else ("thick" if style.get("stroke-width") == "2" else "solid")
+        else ("thick" if width == "2" else "solid")
     )
+    if width != ("2" if line == "thick" else "1"):
+        # a stroke of another width (`thickness=3`): the line, and its width
+        line = f"{line} width {width}"
     heads = []
     paints = []
     for match in re.finditer(r"<(?:polygon|ellipse) [^>]*/>", group):
@@ -712,6 +860,28 @@ JAR_FORMS: dict[str, tuple[Any, ...] | None] = {
     "-[dotted, #AA0000]-": None,
     "-[dashed,]->": None,
     "-[dotted,#AA0000]->": ("dotted", "normal", "AA0000"),
+    # brackets right after the source name lose the diagram (an empty `style_start`);
+    # with the first character of the end before them, each is drawn
+    "[dotted]->": None,
+    "-[dotted]>": ("dotted", "normal", None),
+    "[#0000FF]->": None,
+    "-[#0000FF]>": ("solid", "normal", "0000FF"),
+    "[dashed]->": None,
+    "-[dashed]>": ("dashed", "normal", None),
+    "[dotted].>": None,
+    ".[dotted]>": ("dotted", "normal", None),
+    "[dotted]-->": None,
+    "[dotted]-o": None,
+    "-[dotted]o": ("dotted", "diamond", None),
+    "[#0000FF]-o": None,
+    "-[#0000FF]o": ("solid", "diamond", "0000FF"),
+    # an end that starts with neither `-` nor `.` is written as it was: lost
+    "<->": ("solid", "both", None),
+    "[dotted]<->": None,
+    # a line word after `thickness=N` draws the line at width 1, before it at N
+    "-[thickness=3,dashed]-o": ("dashed", "diamond", None),
+    "-[dashed,thickness=3]-o": ("dashed width 3", "diamond", None),
+    "-[thickness=3]->": ("solid width 3", "normal", None),
 }
 
 

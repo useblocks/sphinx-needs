@@ -1035,6 +1035,51 @@ edge = { arrow = "normal" }
 part = { arrow = "normal" }
 
 [[case]]
+name = "refused-a-falsy-value-that-is-no-string"
+why = "a value that is no string is unusable where it is falsy too (zero, false, an empty array): one finding each and the key unset, never read as an empty value"
+config = '''
+[needs.links.falsy_zero]
+line = 0
+arrow = 0
+color = 0
+style = "dotted,#0A0"
+style_end = "-"
+
+[needs.links.falsy_false]
+line = false
+arrow = false
+color = false
+
+[needs.links.falsy_empty_array]
+line = []
+arrow = []
+color = []
+style = "bold"
+style_end = "-o"
+'''
+[case.expect]
+findings = [
+  { kind = "value_unusable", link = "falsy_zero", key = "line" },
+  { kind = "value_unusable", link = "falsy_zero", key = "arrow" },
+  { kind = "value_unusable", link = "falsy_zero", key = "color" },
+  { kind = "value_unusable", link = "falsy_false", key = "line" },
+  { kind = "value_unusable", link = "falsy_false", key = "arrow" },
+  { kind = "value_unusable", link = "falsy_false", key = "color" },
+  { kind = "value_unusable", link = "falsy_empty_array", key = "line" },
+  { kind = "value_unusable", link = "falsy_empty_array", key = "arrow" },
+  { kind = "value_unusable", link = "falsy_empty_array", key = "color" },
+]
+[case.expect.looks.falsy_zero]
+edge = { line = "dotted", arrow = "none", color = "#0A0" }
+part = { arrow = "none" }
+[case.expect.looks.falsy_false]
+edge = { arrow = "normal" }
+part = { arrow = "normal" }
+[case.expect.looks.falsy_empty_array]
+edge = { line = "thick", arrow = "diamond" }
+part = { arrow = "diamond" }
+
+[[case]]
 name = "every-blank-around-each-key"
 why = "every blank at both ends of a value is trimmed"
 config = '''
