@@ -1677,6 +1677,9 @@ Valid configuration examples are:
 * ``dotted,#ff0000``
 
 An empty string uses the default plantuml settings.
+A value that is not a string (a number, ``None``, a list) is a ``needs.config`` warning and has no token:
+it gives no line and no colour, and Graphviz draws the default line;
+PlantUML writes one that is not empty in the brackets as before (``-[3]->``), which loses the diagram.
 The line and colour of ``style`` are read as the link type's ``line`` and ``color``, which take their place where set
 (:ref:`links_look`).
 
@@ -1726,6 +1729,7 @@ and ``style_start = "-left-"`` and ``style_end = ">"`` are ``-left-[dotted]>``.
 Write the head or the direction word in ``style_end`` instead:
 ``style_start = "-"`` and ``style_end = "0->"`` are ``-[dotted]0->``, drawn as ``-0->`` is.
 A pair with no line character at all (``>``, ``<``) loses the diagram with brackets and without them.
+A ``style_start`` or ``style_end`` that is not a string is a ``needs.config`` warning, and is read as an empty string.
 
 Use ``style_start`` and ``style_end`` like this:
 

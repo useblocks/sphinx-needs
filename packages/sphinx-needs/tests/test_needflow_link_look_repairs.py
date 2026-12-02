@@ -17,7 +17,9 @@ one key or value, read back from the SVG.
   its empty pieces left out, and drawn exactly as its trimmed spelling (:data:`SPELLINGS`).
 - **A value that is no string.** It ends no build, on either engine; it is drawn as the
   reader reads it (:data:`NO_STRING`), but for a truthy ``style`` or ``style_part`` on
-  PlantUML, whose ``str()`` in the brackets is written as before.
+  PlantUML, whose ``str()`` in the brackets is written as before; and it is one
+  ``needs.config`` warning per link type and key, on every route but a need type's
+  declaration, which says it in its own words (:data:`ROUTES`).
 
 And against ``master``'s emitter, copied here (:func:`_master_render_connections`): every
 edge whose text moved was lost on the jar before, so no diagram ``master`` drew is drawn
@@ -728,6 +730,22 @@ def _no_string_project() -> dict[str, Any]:
     return {"buildername": "html", "files": files}
 
 
+def _no_string_warning(
+    key: str, value: Any, link: str, where: str = "needs_links"
+) -> str:
+    """The ``needs.config`` warning on the value of an older key that is no string."""
+    read = (
+        "it has no token"
+        if key in ("style", "style_part")
+        else "it is read as an empty string"
+    )
+    return (
+        f"WARNING: the value {value!r} of key {key!r} of link type {link!r} in "
+        f"{where!r} is not a string (got {type(value).__name__}); {read} "
+        "[needs.config]"
+    )
+
+
 _GRAPHVIZ_EDGE = re.compile(
     r'^"(?P<source>[SP]_[^"]+)" -> "[^"]+" \[(?P<params>.*)\];$', re.M
 )
@@ -754,8 +772,9 @@ def test_a_value_that_is_no_string_ends_no_build(
     a need and to a part, on both engines: the build ends, the edge is written as the
     reader reads the value (no token; an empty end), but for a ``style`` or
     ``style_part`` on PlantUML, written as master wrote it (its ``str()``, or nothing
-    where it is falsy); and the one warning is Graphviz's existing word on a start and
-    an end that are both empty."""
+    where it is falsy). The warnings are one ``needs.config`` warning per link type and
+    key that is no string (none for the rows given an empty string, the controls), and
+    Graphviz's existing word on a start and an end that are both empty."""
     sources = _capture(test_app, monkeypatch)
     dot_sources: dict[str, str] = {}
 
@@ -768,9 +787,20 @@ def test_a_value_that_is_no_string_ends_no_build(
     _graphviz._style_params.cache_clear()
     _graphviz._arrow_params.cache_clear()
     test_app.build()
-    assert build_warnings(test_app) == [
-        "WARNING: Unknown link start/end style '' for graphviz engine [needs.needflow]"
-    ]
+    assert sorted(build_warnings(test_app)) == sorted(
+        [
+            *(
+                _no_string_warning(key, value, name)
+                for name, keys in NO_STRING_LINKS.items()
+                for key, value in keys.items()
+                if not isinstance(value, str)
+            ),
+            "WARNING: Unknown link start/end style '' for graphviz engine "
+            "[needs.needflow]",
+        ]
+    )
+    # one per link type and key: every row that is no string, and both ends of nbx
+    assert len(build_warnings(test_app)) == 4 * len(NO_STRING) + 2 + 1
     puml = {doc: _edges(text) for doc, (text, _) in sources.items()}
     master = {doc: _edges(text) for doc, (_, text) in sources.items()}
     dot = {doc: _graphviz_edges(text) for doc, text in dot_sources.items()}
@@ -812,3 +842,91 @@ def test_a_value_that_is_no_string_ends_no_build(
                 one = _signature(svg, f"{end}_n{k}{v}", f"T_n{k}{v}{part}")
                 other = _signature(svg, f"{end}_n{k}r", f"T_n{k}r{part}")
                 assert one is not None and one == other, (k, v, end)
+
+
+#: The control: each older key given a string, which is said nothing of.
+_STRINGS = {
+    "style": "dotted",
+    "style_part": "dashed",
+    "style_start": "<-",
+    "style_end": "->",
+}
+
+_NEED_TYPE = {"directive": "req", "title": "Requirement", "prefix": "R_"}
+
+#: Each route a link type is configured by: its ``conf.py`` lines, its
+#: ``ubproject.toml`` (or none), and the name the warning gives the configuration (none
+#: for a need type's declaration, which says it in its own words).
+ROUTES: dict[str, tuple[str, str | None, str | None]] = {
+    "needs_links": (
+        f"needs_links = {{'t': {{'style_start': 3}}, 's': {_STRINGS!r}}}\n",
+        None,
+        "needs_links",
+    ),
+    "needs_extra_links": (
+        "needs_extra_links = [{'option': 't', 'style_start': 3}, "
+        f"{{'option': 's', **{_STRINGS!r}}}]\n",
+        None,
+        "needs_extra_links",
+    ),
+    "toml-links": (
+        'needs_from_toml = "ubproject.toml"\n',
+        "[needs.links.t]\nstyle_start = 3\n[needs.links.s]\n"
+        + "".join(f'{k} = "{v}"\n' for k, v in _STRINGS.items()),
+        "needs_links",
+    ),
+    "toml-extra-links": (
+        'needs_from_toml = "ubproject.toml"\n',
+        '[[needs.extra_links]]\noption = "t"\nstyle_start = 3\n'
+        '[[needs.extra_links]]\noption = "s"\n'
+        + "".join(f'{k} = "{v}"\n' for k, v in _STRINGS.items()),
+        "needs_extra_links",
+    ),
+    "needs_types": (
+        "needs_types = ["
+        f"{{**{_NEED_TYPE!r}, 'links': {{'t': {{'style_start': 3}}, 's': {_STRINGS!r}}}}}"
+        "]\n",
+        None,
+        None,
+    ),
+}
+
+
+def _route_project(conf: str, toml: str | None) -> dict[str, Any]:
+    files = [
+        (Path("conf.py"), 'extensions = ["sphinx_needs"]\n' + conf),
+        (Path("index.rst"), "Routes\n======\n\n.. req:: A\n   :id: R_001\n"),
+    ]
+    if toml is not None:
+        files.append((Path("ubproject.toml"), toml))
+    return {"buildername": "html", "files": files}
+
+
+@pytest.mark.parametrize(
+    ("test_app", "where"),
+    [
+        pytest.param(_route_project(conf, toml), where, id=route)
+        for route, (conf, toml, where) in ROUTES.items()
+    ],
+    indirect=["test_app"],
+)
+def test_a_value_that_is_no_string_is_said_once_on_each_route(
+    test_app: SphinxTestApp, where: str | None
+) -> None:
+    """On each route a link type's older keys are written by, a value that is no string
+    is one ``needs.config`` warning, and a string none (the link type ``s``); on a need
+    type's declaration it is that route's own finding, and not this one."""
+    test_app.build()
+    warnings = [
+        w
+        for w in build_warnings(test_app)
+        if "[needs.deprecated]" not in w  # the host's word on needs_extra_links
+    ]
+    said = [
+        w for w in warnings if w.startswith("WARNING: the value 3 of key 'style_start'")
+    ]
+    if where is None:
+        assert said == []
+        assert len([w for w in warnings if "'style_start'" in w]) == 1, warnings
+    else:
+        assert warnings == [_no_string_warning("style_start", 3, "t", where)]

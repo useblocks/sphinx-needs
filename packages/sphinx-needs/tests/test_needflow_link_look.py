@@ -743,7 +743,7 @@ _NO_STRING: dict[str, tuple[Any, str]] = {
 
 
 @pytest.mark.parametrize(
-    ("test_app", "written"),
+    ("test_app", "value", "written"),
     [
         pytest.param(
             {
@@ -761,6 +761,7 @@ _NO_STRING: dict[str, tuple[Any, str]] = {
                     (Path("index.rst"), _NO_STRING_INDEX + options),
                 ],
             },
+            value,
             written,
             id=f"{name}-{value_id}",
         )
@@ -773,14 +774,20 @@ _NO_STRING: dict[str, tuple[Any, str]] = {
     indirect=["test_app"],
 )
 def test_an_older_key_that_is_no_string_is_written_as_before(
-    test_app: SphinxTestApp, written: str
+    test_app: SphinxTestApp, value: Any, written: str
 ) -> None:
     """A ``style`` or ``style_part`` that is no string is written as it was (its
-    ``str()``, or nothing where it is falsy), with no warning; Graphviz could not
-    translate one before, and still cannot (not pinned here)."""
+    ``str()``, or nothing where it is falsy), and said once per link type and key, a
+    ``needs.config`` warning; Graphviz could not translate one before, and still cannot
+    (not pinned here)."""
     sources = capture(test_app)
     test_app.build()
-    assert build_warnings(test_app) == []
+    assert sorted(build_warnings(test_app)) == sorted(
+        f"WARNING: the value {value!r} of key {key!r} of link type {link!r} in "
+        f"'needs_links' is not a string (got {type(value).__name__}); it has no token "
+        "[needs.config]"
+        for link, key in (("n_style", "style"), ("n_part", "style_part"))
+    )
     # as master wrote them: two edges of each source, one of each link type
     edges = re.findall(r"^([AP]_1) (\S+) (\S+)$", sources["plantuml"], re.M)
     assert sorted(edges) == sorted(

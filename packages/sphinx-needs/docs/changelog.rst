@@ -246,8 +246,11 @@ Bug fixes
   the build with a Python exception, on either engine: it is drawn as the link type's look reads it, a ``style`` with
   no token and a ``style_start`` or ``style_end`` as empty, but for a ``style`` or ``style_part`` that is truthy on
   PlantUML, written in the brackets as before; on Graphviz, a ``style_start`` and a ``style_end`` that are both
-  empty or no string get the existing ``Unknown link start/end style ''`` warning, where the build ended. Every
-  arrow whose text changed lost its diagram, or the build, before. (:pr:`2609`)
+  empty or no string get the existing ``Unknown link start/end style ''`` warning, where the build ended. Such a
+  value is now also said, once per link type and key, as a new ``needs.config`` warning, in ``needs_links``,
+  ``needs_extra_links`` and their ``ubproject.toml`` tables (a need type's ``links`` already reported it): a ``-W``
+  build of such a project now fails on it; write the value as a string, or add ``needs.config`` to
+  ``suppress_warnings``. Every arrow whose text changed lost its diagram, or the build, before. (:pr:`2609`)
 
 - 🐛 **A need naming a layout that is not defined no longer ends the build** (:issue:`2324`): written on the need
   (:ref:`need_layout`), carried by a record :ref:`needimport` reads, given by a :ref:`needextract`'s ``:layout:``, or
