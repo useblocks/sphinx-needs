@@ -16,7 +16,7 @@ from sphinx.ext.graphviz import (
 )
 from sphinx.util.logging import getLogger
 
-from sphinx_needs._link_look import displaced_style, lowered_line
+from sphinx_needs._link_look import displaced_style
 from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import SphinxNeedsData
 from sphinx_needs.debug import measure_time
@@ -445,7 +445,8 @@ def _render_edge(
 
     # the older keys through their translation, less what the link type's line and
     # color take the place of (an edge to a need alone) and the whole start and end
-    # where its arrow is set; then the line, the colour and the arrow lowered
+    # where its arrow is set; then the line, the colour and the arrow lowered. No line
+    # is read from the start and end: the translation never drew their `.`
     look = edge.look
     params.extend(
         _style_params(
@@ -459,8 +460,8 @@ def _render_edge(
             )
         )
     if not edge.is_part:
-        if (line := lowered_line(look)) is not None:
-            params.append(("style", _quote(_graphviz_lines[line])))
+        if look.line_from == "key":
+            params.append(("style", _quote(_graphviz_lines[str(look.line)])))
         if look.color_from == "key":
             params.append(("color", _quote(str(look.color))))
     if look.arrow_from == "key":

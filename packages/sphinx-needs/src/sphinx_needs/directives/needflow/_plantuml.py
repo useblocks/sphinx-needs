@@ -6,7 +6,7 @@ from docutils import nodes
 from sphinx.application import Sphinx
 
 from sphinx_needs._jinja import render_template_string
-from sphinx_needs._link_look import displaced_style, lowered_line
+from sphinx_needs._link_look import displaced_style, ends_text, style_line
 from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import NeedsFlowType, SphinxNeedsData
 from sphinx_needs.debug import measure_time
@@ -506,27 +506,51 @@ def render_connections(graph: NeedflowGraph, entity_names: Mapping[str, str]) ->
         # line and the colour lowered. An empty style is no brackets at all, `-[]->`
         # being a syntax error
         look = edge.look
-        tokens = [displaced_style(edge.style, look, part=edge.is_part, drop_solid=True)]
-        if not edge.is_part:
-            if (line := lowered_line(look)) is not None:
-                tokens.append(_PLANTUML_LINES[line])
-            if look.color_from == "key":
-                tokens.append(str(look.color))
+        display = edge.link_type.display
+        tokens = [
+            _as_written(
+                displaced_style(edge.style, look, part=edge.is_part, drop_solid=True)
+            )
+        ]
+        # the line the brackets set: on an edge to a need the key's, else the last
+        # line word of `style` (as the look reads it); on an edge to a part, the last
+        # line word of `style_part`
+        if edge.is_part:
+            line = style_line(edge.style)
+        else:
+            line = look.line if look.line_from in ("key", "style") else None
+            if look.line_from == "key":
+                tokens.append(_PLANTUML_LINES[str(look.line)])
+        # a `.` of the ends draws the line dashed, unless the brackets set a line
+        dot = "." in ends_text(display.style_start, display.style_end)
+        start, end = display.style_start, display.style_end
+        if look.arrow_from == "key":
+            # the link type's arrow takes the place of `style_start` and `style_end`,
+            # whatever they say (a direction, a length), and the line they drew stays
+            start, end = _PLANTUML_ARROWS[str(look.arrow)]
+            if dot and line is None:
+                tokens.append("dashed")
+        elif line == "solid" and isinstance(start, str) and isinstance(end, str):
+            # nothing in the brackets makes a dotted arrow solid
+            start, end = start.replace(".", "-"), end.replace(".", "-")
+        if not edge.is_part and look.color_from == "key":
+            tokens.append(str(look.color))
         style = ",".join(token for token in tokens if token)
         link_style = f"[{style}]" if style else ""
 
         source = get_entity_name(entity_names, edge.source_id)
         target = get_entity_name(entity_names, edge.target_id)
-        # the link type's arrow takes the place of `style_start` and `style_end`,
-        # whatever they say (a direction, a length)
-        start, end = (
-            _PLANTUML_ARROWS[str(look.arrow)]
-            if look.arrow_from == "key"
-            else (edge.link_type.display.style_start, edge.link_type.display.style_end)
-        )
         arrow = start + link_style + end
         puml_connections += f"{source} {arrow} {target}{comment}\n"
     return puml_connections
+
+
+def _as_written(style: object) -> str:
+    """A ``style`` value as the brackets take it: a value that is no string as it was
+    always written, its ``str()``, or nothing where it is falsy."""
+    if isinstance(style, str):
+        return style
+    return str(style) if style else ""
 
 
 #: Each line of a link type, as PlantUML writes it in the arrow's brackets (its own line

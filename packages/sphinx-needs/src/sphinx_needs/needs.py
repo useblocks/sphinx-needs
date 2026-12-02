@@ -32,9 +32,9 @@ from sphinx_needs._directive_name import (
 from sphinx_needs._hidden_needs import check_config as check_hidden_needs_config
 from sphinx_needs._incremental import get_updated_docs, stash_purged_doc
 from sphinx_needs._link_look import PROPERTIES as LINK_LOOK_PROPERTIES
-from sphinx_needs._link_look import read_link_look
+from sphinx_needs._link_look import is_empty, read_link_look
 from sphinx_needs._needsfile_draft import check_json_format_config
-from sphinx_needs._styles import validate_styles
+from sphinx_needs._styles import BLANKS, validate_styles
 from sphinx_needs._wording import joined, title_hint
 from sphinx_needs.api import get_needs_view
 from sphinx_needs.builder import (
@@ -2751,7 +2751,7 @@ def create_schema(app: Sphinx, env: BuildEnvironment, _docnames: list[str]) -> N
                 if key in link:
                     display_kwargs[key] = link[key]
             # a value of line, arrow or color that is not usable is one finding, and
-            # unset: the older keys then draw what they drew
+            # unset: the older keys then draw what they drew; an empty one is unset
             look_keys = {k: v for k, v in link.items() if k in LINK_LOOK_PROPERTIES}
             unusable = set()
             for finding in read_link_look(look_keys)[1]:
@@ -2761,7 +2761,11 @@ def create_schema(app: Sphinx, env: BuildEnvironment, _docnames: list[str]) -> N
                 unusable.add(finding.key)
             for key, value in look_keys.items():
                 # a usable value is a string, kept as written
-                if key not in unusable and isinstance(value, str):
+                if (
+                    key not in unusable
+                    and isinstance(value, str)
+                    and not is_empty(value)
+                ):
                     display_kwargs[key] = value
             display_config = LinkDisplayConfig(**display_kwargs)
             derive = None
@@ -3876,7 +3880,9 @@ def _type_local_links(
             other = [
                 k
                 for k in NEED_TYPE_LINK_SHAPE_KEYS
-                if k in keys and keys[k] != shape[k] and not (beside and k == "summary")
+                if k in keys
+                and not _agrees(k, keys[k], shape[k])
+                and not (beside and k == "summary")
             ]
             if other:
                 key = other[0]
@@ -3923,11 +3929,31 @@ def _computes_paths(
         and isinstance(kind := rule.get("kind"), str)
         and kind in PATH_KINDS
         and all(
-            keys[k] == shape[k]
+            _agrees(k, keys[k], shape[k])
             for k in NEED_TYPE_LINK_SHAPE_KEYS
             if k != "summary" and k in keys
         )
         for _, keys in declarations
+    )
+
+
+def _agrees(key: str, value: object, shape: object) -> bool:
+    """Whether a declaration's *value* of the key *key* of a link type's shape agrees
+    with the link type's *shape* value: as written, but for one value.
+
+    A ``color`` of ``#000000`` (blanks trimmed) agrees where the link type's colour is
+    unset, and leaves it unset. ``#000000`` was the colour every link type had before a
+    needflow drew it, and the documentation gave it as the default, so a later need type
+    repeating it beside a first that gives no colour agreed with it then; it is named
+    here so that it still does, and the project draws what it drew.
+    """
+    if value == shape:
+        return True
+    return (
+        key == "color"
+        and is_empty(shape)
+        and isinstance(value, str)
+        and value.strip(BLANKS) == "#000000"
     )
 
 
