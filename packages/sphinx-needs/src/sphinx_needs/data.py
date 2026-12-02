@@ -42,7 +42,7 @@ if TYPE_CHECKING:
 
 LOGGER = getLogger(__name__)
 
-ENV_DATA_VERSION: Final = 35
+ENV_DATA_VERSION: Final = 36
 """Version of the data stored in the environment.
 
 Bumped whenever the shape of that data changes, so that Sphinx re-reads instead of
@@ -266,6 +266,14 @@ A needimport's file is read when its page is, and the shape is unchanged, so wit
 bump an upgraded build would keep, on the pages whose sources and files did not change,
 the needs of a ``"2a1"`` file it no longer reads, no need of a ``"2a2"`` file, and the
 live link.
+
+Version 36 appends ``line`` and ``arrow`` to
+:class:`~sphinx_needs.needs_schema.LinkDisplayConfig`, the display of every link type the
+schema stores, and changes what its ``color`` means: a needflow draws it, and the built-in
+link types ``links`` and ``parent_needs`` no longer hold ``#000000`` and ``#333333``. A
+slotted dataclass pickles its fields by position, so a display pickled by version 35 would
+be loaded into the new shape without the two fields, and its built-in ``#000000`` would be
+drawn as a colour the configuration no longer gives.
 
 See https://www.sphinx-doc.org/en/master/extdev/index.html#extension-metadata
 """

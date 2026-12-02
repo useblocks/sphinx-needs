@@ -614,8 +614,10 @@
       description='Link field',
       directive_option=True,
       display=LinkDisplayConfig(
-        color='#000000',
+        arrow='',
+        color='',
         incoming='links incoming',
+        line='',
         outgoing='links outgoing',
         style='',
         style_end='->',
@@ -652,8 +654,10 @@
       description='Link field',
       directive_option=True,
       display=LinkDisplayConfig(
-        color='#333333',
+        arrow='',
+        color='',
         incoming='child needs',
+        line='',
         outgoing='parent needs',
         style='',
         style_end='->',
