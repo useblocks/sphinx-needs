@@ -44,7 +44,14 @@ from docutils import nodes
 from sphinx.testing.util import SphinxTestApp
 from sphinxcontrib.plantuml import plantuml
 
-from sphinx_needs._link_look import displaced_style, ends_line, style_line, style_tokens
+from sphinx_needs._link_look import (
+    displaced_style,
+    ends_line,
+    read_link_look,
+    style_line,
+    style_tokens,
+)
+from sphinx_needs.data import SphinxNeedsData
 from sphinx_needs.directives.needflow import _graphviz, _plantuml
 from sphinx_needs.directives.needflow._directive import NeedflowGraphiz
 from sphinx_needs.directives.needflow._model import NeedflowGraph
@@ -1080,3 +1087,70 @@ def test_a_value_that_is_no_string_is_said_once_on_each_route(
         assert len([w for w in warnings if "'style_start'" in w]) == 1, warnings
     else:
         assert warnings == [_no_string_warning("style_start", 3, "t", where)]
+
+
+#: The keys of a link type's look, and the values a need type's declaration gives each.
+LOOK_KEYS = ("line", "arrow", "color", *OLDER_KEYS)
+NOT_STRINGS: dict[str, Any] = {"0": 0, "3": 3, "True": True, "[]": [], "{}": {}}
+
+
+def _declared_project(keys: dict[str, Any]) -> dict[str, Any]:
+    need_type = {**_NEED_TYPE, "links": {"t": keys}}
+    return {
+        "buildername": "html",
+        "files": [
+            (
+                Path("conf.py"),
+                f'extensions = ["sphinx_needs"]\nneeds_types = [{need_type!r}]\n',
+            ),
+            (
+                Path("index.rst"),
+                "Declared\n========\n\n.. req:: A\n   :id: R_001\n",
+            ),
+        ],
+    }
+
+
+def _look_of(app: SphinxTestApp, name: str) -> tuple[Any, Any, Any]:
+    """The look of the link type ``name`` as the build stores it, read by the reader
+    the link-look corpus is held to."""
+    link = SphinxNeedsData(app.env).get_schema().get_link_field(name)
+    assert link is not None
+    look, _ = read_link_look({key: getattr(link.display, key) for key in LOOK_KEYS})
+    return look.line, look.arrow, look.color
+
+
+@pytest.mark.parametrize(
+    ("test_app", "key", "value"),
+    [
+        pytest.param(_declared_project({}), None, None, id="control"),
+        *(
+            pytest.param(
+                _declared_project({key: value}), key, value, id=f"{key}-{value_id}"
+            )
+            for key in LOOK_KEYS
+            for value_id, value in NOT_STRINGS.items()
+        ),
+    ],
+    indirect=["test_app"],
+)
+def test_a_need_type_declaring_a_look_key_that_is_no_string(
+    test_app: SphinxTestApp, key: str | None, value: Any
+) -> None:
+    """A need type's declaration of a link type (``needs_types``, ``links``) giving one
+    of the seven keys of its look a value that is no string: one ``needs.config``
+    warning naming the key, which is ignored, and no second one (the warning of the
+    other routes does not fire here); the look is the control's, a declaration naming
+    no key (no line, a normal arrow, no colour). ubCode pins the same cells."""
+    test_app.build()
+    control = (None, "normal", None)
+    assert _look_of(test_app, "t") == control
+    if key is None:
+        assert build_warnings(test_app) == []
+        return
+    # the existing finding's own words, `an 'arrow'` among them
+    article = "an" if key[0] in "aeiou" else "a"
+    assert build_warnings(test_app) == [
+        f"WARNING: needs_types entry 1 ('req').links['t'] has {article} {key!r} that is not a "
+        f"string (got {type(value).__name__}); the key is ignored [needs.config]"
+    ]
