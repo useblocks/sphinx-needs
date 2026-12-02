@@ -250,6 +250,18 @@ SPELLINGS_KEPT: list[str] = [
 #: ``style_start``. Not drawn by the pair test; their text is pinned as master's.
 LEFT_LOST: list[tuple[str, str]] = [("-0", "->"), ("-left-", ">")]
 
+#: Ends beside a start with no line character whose ``style_end`` holds a second line
+#: character before a direction word or a ``0``: the brackets move after the first line
+#: character (``<-[dotted]-up->``) and the jar still loses them, as it lost master's,
+#: though it draws the control. Their own document, ``v``; not drawn by the pair test.
+SECOND_LINE: list[tuple[str, str]] = [
+    ("<", "--up->"),
+    ("", "<--up->"),
+    ("o", "--down->"),
+    ("<", "--0->"),
+    ("", "<..up..>"),
+]
+
 #: Ends whose control the jar loses too: written as before.
 LOST_CONTROLS: list[tuple[str, str]] = [
     ("", ">"),
@@ -309,6 +321,14 @@ def _links() -> dict[str, dict[str, Any]]:
                 "style_part": "",
                 **VARIANTS[variant][0],
             }
+    for index, (start, end) in enumerate(SECOND_LINE):
+        for variant in ("cc", "ss", "ll", "pp"):
+            links[f"v{index}{variant}"] = {
+                "style_start": start,
+                "style_end": end,
+                "style_part": "",
+                **VARIANTS[variant][0],
+            }
     for index, (start, end) in enumerate(OWN_BRACKETS):
         for variant in ("cc", "ss", "ll", "pp"):
             links[f"w{index}{variant}"] = {
@@ -325,7 +345,7 @@ def _links() -> dict[str, dict[str, Any]]:
 
 LINKS = _links()
 
-#: The documents a needflow is drawn for and its edges must draw; ``w``, ``y`` and ``z``
+#: The documents a needflow is drawn for and its edges must draw; ``v``, ``w``, ``y`` and ``z``
 #: hold rows written as master wrote them, most of which the jar loses.
 DRAWN = [*CLASSES, "h"]
 
@@ -634,8 +654,28 @@ def test_every_arrow_that_moved_was_lost_on_master(
         for index in range(len(LEFT_LOST), len(LEFT_LOST) + len(LOST_CONTROLS))
     }
     assert {source[2:] for source in moved} <= {
-        name for name in LINKS if name[0] in "abcdefh" or name[:2] in lost_controls
+        name for name in LINKS if name[0] in "abcdefhv" or name[:2] in lost_controls
     }
+    # SECOND_LINE: every edge given brackets (`ss`, `ll` to a need, `pp` to a part)
+    # moved and is lost; the control (`cc`) is drawn
+    second = {
+        source: arrow
+        for text, _ in sources.values()
+        for source, arrow in _edges(text).items()
+        if source[2] == "v"
+    }
+    bracketed = {
+        source: arrow
+        for source, arrow in second.items()
+        if (source[0], source[-2:]) in {("S", "ss"), ("S", "ll"), ("P", "pp")}
+    }
+    controls = {s: a for s, a in second.items() if s.endswith("cc")}
+    assert len(bracketed) == 3 * len(SECOND_LINE)
+    assert bracketed.keys() <= moved.keys()
+    lost = _jar(tmp_path, plantuml_command, sorted(set(bracketed.values())))
+    assert all(drawing is None for drawing in lost), bracketed
+    drawn = _jar(tmp_path, plantuml_command, sorted(set(controls.values())))
+    assert all(drawing is not None for drawing in drawn), controls
     named = {
         f"{end}_{code}{index}{variant}"
         for code, (_, ends) in CLASSES.items()
@@ -677,6 +717,14 @@ DOCUMENTED_FORMS: dict[str, bool] = {
     # lost: before the first line character
     "[dotted]->": False,
     "<[dotted]->": False,
+    # SECOND_LINE: still lost, the controls drawn, and the way out (`0` has none)
+    "<-[dotted]-up->": False,
+    "<--up->": True,
+    "<--up[dotted]->": True,
+    "<--0[dotted]->": False,
+    "<--0->": True,
+    "<.[dotted].up..>": False,
+    "<..up..>": True,
     # lost: the rows left as they were
     "-0[dotted]->": False,
     "-left-[dotted]>": False,
@@ -719,6 +767,34 @@ def test_the_documented_forms_are_drawn_as_the_documentation_says(
     assert _plantuml._without_refused_blanks("dotted, \xa0#AA0000") == (
         "dotted,\xa0#AA0000"
     )
+
+
+def test_the_way_out_of_second_line_draws_as_its_control(
+    tmp_path: Path, plantuml_command: str
+) -> None:
+    """The documented way out for :data:`SECOND_LINE`, the direction word written in
+    ``style_start`` so that the brackets follow it: each drawn alone with the heads, the
+    direction and the length of its control. (In one diagram with many others the
+    jar's layout may place such a pair a few points apart, so they are drawn alone.)"""
+    pairs = [
+        ("<--up->", "<--up[dotted]->"),
+        ("<..up..>", "<..up[dotted]..>"),
+        ("o--r->", "o--r[dotted]->"),
+    ]
+    sources = {
+        f"{kind}{index}": (
+            f'@startuml\nrectangle "A" as A\nrectangle "B" as B\nA {arrow} B\n@enduml\n'
+        )
+        for index, pair in enumerate(pairs)
+        for kind, arrow in zip(("c", "w"), pair, strict=True)
+    }
+    svgs = _render(tmp_path, plantuml_command, sources)
+    for index, pair in enumerate(pairs):
+        control = _signature(svgs[f"c{index}"], "A", "B")
+        way_out = _signature(svgs[f"w{index}"], "A", "B")
+        assert control is not None and way_out is not None, pair
+        assert way_out["line"].startswith("dotted"), pair
+        assert {**way_out, "line": None} == {**control, "line": None}, pair
 
 
 def _own_bracket_drawing(svg: str) -> tuple[bool, str | None, str | None] | None:

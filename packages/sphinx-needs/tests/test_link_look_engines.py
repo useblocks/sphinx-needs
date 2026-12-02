@@ -678,14 +678,14 @@ def _plantuml_edges(svg: str) -> dict[str, str]:
 
     The jar writes ``<!--link S to T-->`` for most links, but ``<!--reverse link ...-->``
     for one whose head is at its source or that points up or left (``S <- T``,
-    ``S -left-> T``), naming the two ends in either order: such a link is found under
-    each of its two names, so that a source finds it whatever the jar wrote."""
+    ``S -left-> T``), and ``<!--link T to S-->`` for one with a head at each end that
+    points up (``S <-up-> T``), naming the two ends in either order: every link is found
+    under each of its two names, so that a source finds it whatever the jar wrote."""
     edges: dict[str, str] = {}
-    for match in re.finditer(r"<!--(reverse )?link (\S+) to (\S+)-->", svg):
+    for match in re.finditer(r"<!--(?:reverse )?link (\S+) to (\S+)-->", svg):
         drawing = svg[match.end() :].split("<!--", 1)[0]
+        edges.setdefault(match[1], drawing)
         edges.setdefault(match[2], drawing)
-        if match[1]:
-            edges.setdefault(match[3], drawing)
     return edges
 
 
