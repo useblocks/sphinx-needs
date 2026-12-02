@@ -148,6 +148,10 @@ CLASSES: dict[str, tuple[str, list[tuple[str, str]]]] = {
             ("=", ">"),
             ("<-", "down-->"),
             ("-", "-o"),
+            # the documented way out for the rows left as they were (LEFT_LOST): the
+            # head or the direction word written in `style_end`
+            ("-", "0->"),
+            ("-", "left->"),
         ],
     ),
 }
