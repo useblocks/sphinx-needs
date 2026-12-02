@@ -674,12 +674,19 @@ def _svg(app: SphinxTestApp, prefix: str) -> str:
 
 
 def _plantuml_edges(svg: str) -> dict[str, str]:
-    """Each link's drawing in a PlantUML SVG, by its source entity."""
-    parts = re.split(r"<!--link (\S+) to \S+-->", svg)
-    return {
-        parts[index]: parts[index + 1].split("<!--")[0]
-        for index in range(1, len(parts) - 1, 2)
-    }
+    """Each link's drawing in a PlantUML SVG, by its source entity.
+
+    The jar writes ``<!--link S to T-->`` for most links, but ``<!--reverse link ...-->``
+    for one whose head is at its source or that points up or left (``S <- T``,
+    ``S -left-> T``), naming the two ends in either order: such a link is found under
+    each of its two names, so that a source finds it whatever the jar wrote."""
+    edges: dict[str, str] = {}
+    for match in re.finditer(r"<!--(reverse )?link (\S+) to (\S+)-->", svg):
+        drawing = svg[match.end() :].split("<!--", 1)[0]
+        edges.setdefault(match[2], drawing)
+        if match[1]:
+            edges.setdefault(match[3], drawing)
+    return edges
 
 
 def _graphviz_edges(svg: str) -> dict[str, str]:
