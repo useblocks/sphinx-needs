@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796163744415,
+  "lastUpdate": 1796210286002,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -32172,6 +32172,48 @@ window.BENCHMARK_DATA = {
             "value": 194.631366,
             "unit": "MB",
             "extra": "Commit: 1a94fdca821fc284309402367b1d2a866248573c\nBranch: master\nTime: 2026-12-01T23:20:33+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b4546df8a207686596d1343d4fbb1b282d52d0ba",
+          "message": "✨ A link type says how its edges are drawn: line, arrow and color (#2605)",
+          "timestamp": "2026-12-02T12:16:46+01:00",
+          "tree_id": "d9ab34314e7ac363ec574f9cfb3d7b84032ca696",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/b4546df8a207686596d1343d4fbb1b282d52d0ba"
+        },
+        "date": 1796210285710,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.050804026000037084,
+            "unit": "s",
+            "extra": "Commit: b4546df8a207686596d1343d4fbb1b282d52d0ba\nBranch: master\nTime: 2026-12-02T12:16:46+01:00\nCPU: Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 9.444999561999964,
+            "unit": "s",
+            "extra": "Commit: b4546df8a207686596d1343d4fbb1b282d52d0ba\nBranch: master\nTime: 2026-12-02T12:16:46+01:00\nCPU: Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 194.725679,
+            "unit": "MB",
+            "extra": "Commit: b4546df8a207686596d1343d4fbb1b282d52d0ba\nBranch: master\nTime: 2026-12-02T12:16:46+01:00\nCPU: Intel(R) Xeon(R) 6975P-C"
           }
         ]
       }
