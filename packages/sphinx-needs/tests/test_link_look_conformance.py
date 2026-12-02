@@ -82,10 +82,15 @@ HOST_DEPRECATION = (
 #: this contract). A value of the older keys is never a finding"), so it is let through
 #: as the deprecation is; the look it leaves is still the case's.
 HOST_FORM = re.compile(
-    r"^WARNING: the value .* of key '(?:style|style_part|style_start|style_end)' of "
-    r"link type '[^']*' in '(?:needs_links|needs_extra_links)' is not a string "
-    r"\(got \w+\); (?:it has no token|it is read as an empty string) "
-    r"\[needs\.config\]$",
+    r"^WARNING: the value .* of key '(?:"
+    r"(?:style|style_part|style_start|style_end)' of link type '[^']*' in "
+    r"'(?:needs_links|needs_extra_links)' is not a string \(got \w+\); it is read as "
+    r"an empty string"
+    r"|(?:style|style_part)' of link type '[^']*' in "
+    r"'(?:needs_links|needs_extra_links)' is not a string \(got \w+\); it gives no "
+    r"line and no colour, and a PlantUML needflow is given its text in the arrow's "
+    r"brackets, as before"
+    r") \[needs\.config\]$",
     re.DOTALL,
 )
 

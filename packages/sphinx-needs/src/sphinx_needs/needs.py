@@ -931,12 +931,14 @@ def _type_name(value: object) -> str:
 
 def _older_key_not_a_string(key: str, value: object, link: str, where: str) -> str:
     """The warning for a ``style``, ``style_part``, ``style_start`` or ``style_end`` of
-    the link type *link* of the configuration *where* that is no string, and how the
-    link type's look reads it: a ``style`` (``style_part``) has no token, a start or an
-    end is read as empty."""
+    the link type *link* of the configuration *where* that is no string, and how it is
+    drawn: a start or an end, and a ``style`` (``style_part``) that is falsy, as an
+    empty string on either engine; any other ``style`` gives no line and no colour, and
+    PlantUML is still given its text in the brackets."""
     read = (
-        "it has no token"
-        if key in ("style", "style_part")
+        "it gives no line and no colour, and a PlantUML needflow is given its text "
+        "in the arrow's brackets, as before"
+        if key in ("style", "style_part") and value
         else "it is read as an empty string"
     )
     return (
@@ -2767,8 +2769,9 @@ def create_schema(app: Sphinx, env: BuildEnvironment, _docnames: list[str]) -> N
                 if key in link:
                     display_kwargs[key] = link[key]
                     # a value that is no string is drawn as the look reads it, and
-                    # said once; a need type's declaration has said it already (and
-                    # ignored the key)
+                    # said once; not for a need type's declaration, which says it in
+                    # its own words: today that route's shape check drops the key
+                    # before it reaches here, so the condition states the intent
                     if config_source != "needs_types" and not isinstance(
                         link[key], str
                     ):

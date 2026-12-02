@@ -784,8 +784,14 @@ def test_an_older_key_that_is_no_string_is_written_as_before(
     test_app.build()
     assert sorted(build_warnings(test_app)) == sorted(
         f"WARNING: the value {value!r} of key {key!r} of link type {link!r} in "
-        f"'needs_links' is not a string (got {type(value).__name__}); it has no token "
-        "[needs.config]"
+        f"'needs_links' is not a string (got {type(value).__name__}); "
+        + (
+            "it gives no line and no colour, and a PlantUML needflow is given its "
+            "text in the arrow's brackets, as before"
+            if value
+            else "it is read as an empty string"
+        )
+        + " [needs.config]"
         for link, key in (("n_style", "style"), ("n_part", "style_part"))
     )
     # as master wrote them: two edges of each source, one of each link type

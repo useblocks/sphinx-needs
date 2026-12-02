@@ -552,17 +552,26 @@ def render_connections(graph: NeedflowGraph, entity_names: Mapping[str, str]) ->
             tokens.append(str(look.color))
         style = ",".join(token for token in tokens if token)
         link_style = f"[{style}]" if style else ""
-        if link_style and not any(c in _LINE_CHARACTERS for c in start):
-            # PlantUML takes the brackets only after the arrow's first line character
-            # (or a direction word after it): written before it -- right after the
-            # source name, a blank or a head (`S [dotted]-> T`, `S <[dotted]-> T`) --
-            # they lose the whole diagram. So where `style_start` holds no line
-            # character, they go right after the first one of the whole arrow
-            # (`-[dotted]>`, `<-[dotted]>`, ` -[dotted]>`, `=[dotted]>`). A start that
-            # holds one is written as it was, its brackets after it: measured on the
-            # jar, moving them there instead rewrites arrows it draws (`-up[dotted]->`)
-            # and draws others otherwise (`-[hidden][dotted]->`). An arrow with no line
-            # character at all is written as it was
+        if link_style and "[" in start + end:
+            # ends holding a bracket group of their own (`-[hidden]->`, `-[norank]->`,
+            # `-[#0000FF]->`): PlantUML keeps only the first of two groups, so brackets
+            # moved in front of theirs would draw a hidden link, lose the layout or the
+            # colour. Written as before: an empty start takes the end's first line
+            # character (`-[dotted][hidden]->`), anything else is left where it is
+            if start == "" and end[:1] in ("-", "."):
+                start, end = end[:1], end[1:]
+        elif link_style and not any(c in _LINE_CHARACTERS for c in start):
+            # PlantUML takes the brackets after the line characters an arrow starts
+            # with, or after a direction word right after them, and nowhere else:
+            # written before them -- right after the source name, a blank or a head
+            # (`S [dotted]-> T`, `S <[dotted]-> T`) -- they lose the whole diagram. So
+            # where `style_start` holds no line character, they go right after the
+            # first one of the whole arrow (`-[dotted]>`, `<-[dotted]>`, ` -[dotted]>`,
+            # `=[dotted]>`). A start that holds one is written as it was, its brackets
+            # after it: measured on the jar, moving them there instead rewrites arrows
+            # it draws (`-up[dotted]->`) and draws others otherwise
+            # (`-[hidden][dotted]->`). An arrow with no line character at all is
+            # written as it was
             whole = start + end
             first = next(
                 (i for i, c in enumerate(whole) if c in _LINE_CHARACTERS), None

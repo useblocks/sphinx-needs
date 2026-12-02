@@ -253,6 +253,22 @@ LOST_CONTROLS: list[tuple[str, str]] = [
 ]
 
 
+#: Ends holding a bracket group of their own beside a start with no line character:
+#: written as master wrote them, as PlantUML keeps only the first of two groups, so the
+#: brackets moved in front of theirs would draw them otherwise (the hidden link drawn,
+#: the layout or the colour lost). Their own document, ``w``; not drawn by the pair test.
+OWN_BRACKETS: list[tuple[str, str]] = [
+    ("<", "-[hidden]->"),
+    ("<", "-[norank]->"),
+    ("<", "-[#0000FF]->"),
+    ("o", "-[norank]->"),
+    (" ", "-[hidden]->"),
+    ("", "<-[norank]->"),
+    # master's own repair of an empty start, kept: drawn, the link visible
+    ("", "-[hidden]->"),
+]
+
+
 def _trimmed(spelling: str) -> str:
     return ",".join(token for token in style_tokens(spelling) if token)
 
@@ -287,6 +303,14 @@ def _links() -> dict[str, dict[str, Any]]:
                 "style_part": "",
                 **VARIANTS[variant][0],
             }
+    for index, (start, end) in enumerate(OWN_BRACKETS):
+        for variant in ("cc", "ss", "ll", "pp"):
+            links[f"w{index}{variant}"] = {
+                "style_start": start,
+                "style_end": end,
+                "style_part": "",
+                **VARIANTS[variant][0],
+            }
     for index, spelling in enumerate(SPELLINGS_KEPT):
         links[f"y{index}n"] = {"style": spelling, "style_part": spelling}
         links[f"y{index}l"] = {"style": spelling, "style_part": "", "line": "thick"}
@@ -295,8 +319,8 @@ def _links() -> dict[str, dict[str, Any]]:
 
 LINKS = _links()
 
-#: The documents a needflow is drawn for and its edges must draw; ``y`` and ``z`` hold
-#: the rows the jar loses, at master and here alike.
+#: The documents a needflow is drawn for and its edges must draw; ``w``, ``y`` and ``z``
+#: hold rows written as master wrote them, most of which the jar loses.
 DRAWN = [*CLASSES, "h"]
 
 
@@ -624,23 +648,143 @@ def test_every_arrow_that_moved_was_lost_on_master(
     assert named <= set(moved), sorted(named - set(moved))
 
 
-def test_the_rows_left_as_they_were_are_lost_beside_a_drawn_control(
+#: Every arrow ``configuration.rst`` names for where PlantUML takes the brackets, and
+#: whether the jar draws it: the documentation's examples, each rendered as written.
+DOCUMENTED_FORMS: dict[str, bool] = {
+    # taken: after the opening line characters, before line characters and a head, a
+    # head alone, a direction word or a `0`; after a direction word after them
+    "-[dotted]->": True,
+    "<--[dotted]>": True,
+    "=[dotted]>": True,
+    "-[dotted]left->": True,
+    "-[dotted]0->": True,
+    "-up[dotted]->": True,
+    "-[dotted]>": True,
+    "<-[dotted]>": True,
+    # lost: no line character before them; after a head, a `0` or a direction word
+    # that more line characters follow; before line characters a direction word or a
+    # `0` follows
+    "[dotted]->": False,
+    "<[dotted]->": False,
+    "-0[dotted]->": False,
+    "-left-[dotted]>": False,
+    "-[dotted]-up->": False,
+    "-[dotted]-0->": False,
+    "-[dotted]-left->": False,
+    # the controls of the rows still lost, and of the way out
+    "-0->": True,
+    "-left->": True,
+    "--up->": True,
+    "--0->": True,
+    "--left->": True,
+    # no line character at all, with brackets and without
+    ">": False,
+    "<": False,
+    "[dotted]>": False,
+    # ends with brackets of their own, as written
+    "<[dotted]-[norank]->": False,
+    # a style that is no string, as PlantUML is given it
+    "-[3]->": False,
+    "-[True]->": False,
+    "-[['dashed']]->": False,
+    # a no-break space, kept, with the blank trimmed
+    "-[dotted,\xa0#AA0000]->": False,
+    "-[dotted,#AA0000]->": True,
+}
+
+
+def test_the_documented_forms_are_drawn_as_the_documentation_says(
     tmp_path: Path, plantuml_command: str
 ) -> None:
-    """The documented limit: brackets after a head or a direction word that follows a
-    line character of ``style_start`` stay where they are, and the jar loses them,
-    though it draws the same ends without brackets; a no-break space in ``style`` is
-    no blank, and stays lost."""
-    forms = [
-        "-0->",
-        "-0[dotted]->",
-        "-left->",
-        "-left-[dotted]>",
-        "-[dotted,\xa0#AA0000]->",
-        "-[dotted,#AA0000]->",
-    ]
+    """Each arrow the documentation names, drawn or lost as it says; among them the
+    documented limit, brackets after a head or a direction word that follows a line
+    character of ``style_start`` (or before line characters and one), which stay where
+    they are and are lost though the jar draws the same ends without brackets; and a
+    no-break space in ``style``, no blank, kept where a blank beside it is trimmed."""
+    forms = list(DOCUMENTED_FORMS)
     drawn = [d is not None for d in _jar(tmp_path, plantuml_command, forms)]
-    assert drawn == [True, False, True, False, False, True]
+    assert dict(zip(forms, drawn, strict=True)) == DOCUMENTED_FORMS
+    assert _plantuml._without_refused_blanks("dotted, \xa0#AA0000") == (
+        "dotted,\xa0#AA0000"
+    )
+
+
+def _own_bracket_drawing(svg: str) -> tuple[bool, str | None, str | None] | None:
+    """How the jar drew ``A`` to ``B`` beside ``A -> C``: ``None`` where the diagram is
+    lost, else whether the link is drawn at all (a hidden one is not), its stroke, and
+    where ``B`` stands."""
+    if "link A to B" not in svg:
+        return None
+    link = re.search(
+        r'<g class="link" data-entity-1="ent0001" data-entity-2="ent0002".*?'
+        r'<path [^>]*style="stroke:(#[0-9A-Fa-f]+)',
+        svg,
+        re.DOTALL,
+    )
+    where = re.search(r'x="([0-9.]+)" y="([0-9.]+)"[^>]*>B</text>', svg)
+    return (
+        link is not None,
+        link[1] if link else None,
+        f"{where[1]},{where[2]}" if where else None,
+    )
+
+
+def test_ends_with_brackets_of_their_own_are_written_as_before(
+    tmp_path: Path, plantuml_command: str
+) -> None:
+    """Each row of :data:`OWN_BRACKETS` beside a start with no line character: the
+    control is drawn; the brackets moved after the first line character would be drawn
+    otherwise than it (the hidden link drawn, ``norank``'s layout lost, the colour
+    lost), so they are written as master wrote them, which the jar loses -- but for
+    master's own repair of an empty start, drawn and visible as before."""
+    forms: list[str] = []
+    for start, end in OWN_BRACKETS:
+        whole = start + end
+        first = next(i for i, c in enumerate(whole) if c in "-.=~")
+        moved = f"{whole[: first + 1]}[dotted]{whole[first + 1 :]}"
+        written = (
+            f"{end[:1]}[dotted]{end[1:]}"
+            if start == "" and end[:1] in "-."
+            else f"{start}[dotted]{end}"
+        )
+        forms += [whole, written, moved]
+    files = []
+    for index, arrow in enumerate(forms):
+        path = tmp_path / f"own{index}.puml"
+        path.write_text(
+            '@startuml\nrectangle "A" as A\nrectangle "B" as B\nrectangle "C" as C\n'
+            f"A {arrow} B\nA -> C\n@enduml\n",
+            encoding="utf-8",
+        )
+        files.append(path)
+    subprocess.run(
+        [*shlex.split(plantuml_command), "-tsvg", *map(str, files)],
+        capture_output=True,
+        check=False,
+    )
+    drawn = [
+        _own_bracket_drawing(path.with_suffix(".svg").read_text(encoding="utf-8"))
+        for path in files
+    ]
+    problems = []
+    for index, (start, end) in enumerate(OWN_BRACKETS):
+        control, written, moved = drawn[3 * index : 3 * index + 3]
+        name = f"{start!r} + {end!r}"
+        if control is None or moved is None:
+            problems.append(f"{name}: control {control}, moved {moved} not drawn")
+            continue
+        # a hidden link is not drawn; a colour of its own is the stroke; `norank`
+        # stands B elsewhere: the moved form draws each otherwise
+        if moved == control:
+            problems.append(f"{name}: moved drawn as the control {control}")
+        if start == "" and end == "-[hidden]->":
+            if written is None or not written[0]:
+                problems.append(f"{name}: master's repair {written}, not drawn")
+        elif written is not None:
+            problems.append(f"{name}: as written {forms[3 * index + 1]} is drawn")
+    assert problems == [], "\n".join(problems)
+    hidden = drawn[0]
+    assert hidden is not None and hidden[0] is False
 
 
 # --- A3: a value that is no string ---------------------------------------------------
@@ -735,8 +879,9 @@ def _no_string_warning(
 ) -> str:
     """The ``needs.config`` warning on the value of an older key that is no string."""
     read = (
-        "it has no token"
-        if key in ("style", "style_part")
+        "it gives no line and no colour, and a PlantUML needflow is given its text "
+        "in the arrow's brackets, as before"
+        if key in ("style", "style_part") and value
         else "it is read as an empty string"
     )
     return (
@@ -819,6 +964,11 @@ def test_a_value_that_is_no_string_ends_no_build(
                         f"plantuml {key}={value!r} {end}: {puml[doc][row]}"
                     )
     assert differing == [], "\n".join(differing)
+    # a truthy style that is no string, given to PlantUML as before: each is lost
+    truthy = sorted(
+        {puml["styles"][f"S_n0{v}"] for v, value in enumerate(NO_STRING) if value}
+    )
+    assert all(d is None for d in _jar(tmp_path, plantuml_command, truthy)), truthy
     # both ends that are no string, or empty: as empty ends, no arrow attributes
     # (master wrote the empty pair so, and ended the build on the other; the jar loses
     # both, with brackets or without them)
