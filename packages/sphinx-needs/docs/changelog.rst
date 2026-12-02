@@ -50,7 +50,7 @@ Improvements
   them; and the
   documentation no longer teaches ``red`` and ``#red`` as colours (PlantUML refuses the first, Graphviz draws the
   second black). The first build after upgrading reads every document again.
-  (:pr:`0000`)
+  (:pr:`2605`)
 - ✨ **A hidden need, read in full**: :ref:`needs_hidden_needs` (``[needs] hidden_needs``) set to ``"collapsed"``
   reads a need with :ref:`hide <need_hide>` set as a visible need is read, however ``hide`` was set (the option, a
   field default or predicate, :ref:`needimport`'s ``:hide:``, a record's ``hide``, a :ref:`list2need` item, a need
