@@ -1743,7 +1743,8 @@ Write the direction word or the ``0`` at the very start of ``style_end``, with n
 ``"-"`` and ``"left->"`` are ``-[dotted]left->``, drawn as ``-left->`` is,
 and ``"-"`` and ``"0->"`` are ``-[dotted]0->``, drawn as ``-0->`` is.
 Where ``style_start`` holds no line character, the diagram is still lost
-for a ``style_end`` with a second line character before a direction word or a ``0``:
+for a ``style_end`` with a second line character before a direction word,
+or before a ``0`` with more of the arrow after it:
 ``style_start = "<"`` and ``style_end = "--up->"`` are ``<-[dotted]-up->``.
 Write the direction word in ``style_start`` instead:
 ``"<--up"`` and ``"->"`` are ``<--up[dotted]->``, drawn as ``<--up->`` is;

@@ -240,7 +240,8 @@ Bug fixes
   Where ``style_start`` holds no line character, the brackets are now written right after the first line character
   of the arrow (``<-[dotted]>``, ``o-[dotted]>``, ``=[dotted]>``),
   drawn with the heads, the direction and the length the arrow has without them,
-  but for a ``style_end`` with a second line character before a direction word or a ``0``
+  but for a ``style_end`` with a second line character before a direction word,
+  or before a ``0`` with more of the arrow after it
   (``<`` and ``--up->`` are ``<-[dotted]-up->``), which is still lost;
   a ``style_start`` that holds one, and ends holding brackets of their own (``-[norank]->``),
   which PlantUML would draw otherwise, are written as before (:ref:`needflow_style_start`).
@@ -248,7 +249,8 @@ Bug fixes
   lost the PlantUML diagram too; it is given to PlantUML trimmed of blanks, its empty pieces left out
   (:ref:`links_style`).
   And a ``style``, ``style_part``, ``style_start`` or ``style_end`` that is no string (a number, ``None``, a list)
-  in ``needs_links`` or ``needs_extra_links`` ended the build with a Python exception, on either engine:
+  in ``needs_links`` or ``needs_extra_links`` ended the build with a Python exception on Graphviz,
+  and a ``style_start`` or ``style_end`` on PlantUML too:
   it is drawn as the link type's look reads it, a ``style`` with no line and no colour
   and a ``style_start`` or ``style_end`` as empty,
   but for a ``style`` or ``style_part`` that is truthy on PlantUML, written in the brackets as before;

@@ -680,7 +680,11 @@ def _plantuml_edges(svg: str) -> dict[str, str]:
     for one whose head is at its source or that points up or left (``S <- T``,
     ``S -left-> T``), and ``<!--link T to S-->`` for one with a head at each end that
     points up (``S <-up-> T``), naming the two ends in either order: every link is found
-    under each of its two names, so that a source finds it whatever the jar wrote."""
+    under each of its two names, so that a source finds it whatever the jar wrote.
+
+    So each name looked up must be an end of one link only in the SVG: a name at the end
+    of two links is given the first one's drawing (the callers draw one link per diagram,
+    or name every source once)."""
     edges: dict[str, str] = {}
     for match in re.finditer(r"<!--(?:reverse )?link (\S+) to (\S+)-->", svg):
         drawing = svg[match.end() :].split("<!--", 1)[0]
