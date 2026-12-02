@@ -601,9 +601,13 @@ def test_the_jar_draws_every_row(test_app: SphinxTestApp) -> None:
     test_app.build()
     assert build_warnings(test_app) == []
     drawn = _drawn(_plantuml_edges(_svg(test_app, "plantuml")), _look_plantuml)
+    # each edge as expected, and (asserted beside it, as it is what a key may change)
+    # every control pair drawn the same in what its key does not name
     differing = _differing(drawn, _expected(0))
-    assert differing == {}, "\n".join(f"{k}: {v}" for k, v in differing.items())
-    assert _broken_pairs(drawn) == []
+    broken = _broken_pairs(drawn)
+    assert (differing, broken) == ({}, []), "\n".join(
+        [f"{k}: {v}" for k, v in differing.items()] + broken
+    )
 
 
 @pytest.mark.parametrize(
@@ -631,9 +635,29 @@ def test_dot_draws_every_row(test_app: SphinxTestApp) -> None:
     ).stderr
     assert said == ""
     drawn = _drawn(_graphviz_edges(_svg(test_app, "needflow")), _look_graphviz)
+    # each edge as expected, and (asserted beside it, as it is what a key may change)
+    # every control pair drawn the same in what its key does not name
     differing = _differing(drawn, _expected(1))
-    assert differing == {}, "\n".join(f"{k}: {v}" for k, v in differing.items())
-    assert _broken_pairs(drawn) == []
+    broken = _broken_pairs(drawn)
+    assert (differing, broken) == ({}, []), "\n".join(
+        [f"{k}: {v}" for k, v in differing.items()] + broken
+    )
+
+
+def test_a_head_in_another_colour_than_its_line_is_seen() -> None:
+    """The reading of a drawing tells a head that is not in its line's colour (a
+    positive control of :func:`_colour`, on each engine's SVG)."""
+    jar = (
+        '<path d="M0,0 L9,9" style="stroke:#0A0;stroke-width:1;" fill="none"/>'
+        '<polygon points="1,1,2,2,3,1,1,1" fill="#181818" '
+        'style="stroke:#181818;stroke-width:1;"/>'
+    )
+    assert _look_plantuml(jar)[2] == "line 00AA00, heads ['181818']"
+    dot = (
+        '<path fill="none" stroke="#00aa00" d="M0,0C1,1 2,2 3,3" />'
+        '<polygon fill="black" stroke="black" points="1,1 2,2 3,1 1,1" />'
+    )
+    assert _look_graphviz(dot)[2] == "line 00AA00, heads ['000000']"
 
 
 def test_the_control_pairs_differ_by_their_key_alone() -> None:

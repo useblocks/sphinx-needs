@@ -925,6 +925,7 @@ needs_types = [
         "black_first": {"color": "#000000"},
         "short_black_later": {},
         "red_later": {},
+        "case_later": {"line": "dashed"},
     }},
     {"directive": "spec", "title": "Spec", "prefix": "S_", "links": {
         "black_later": {"color": "#000000"},
@@ -932,6 +933,7 @@ needs_types = [
         "black_first": {},
         "short_black_later": {"color": "#000"},
         "red_later": {"color": "#AA0000"},
+        "case_later": {"line": "DASHED"},
     }},
 ]
 """
@@ -947,6 +949,7 @@ Black
    :black_first: S_1
    :short_black_later: S_1
    :red_later: S_1
+   :case_later: S_1
 
 .. spec:: S
    :id: S_1
@@ -955,6 +958,7 @@ Black
    :black_first: R_1
    :short_black_later: R_1
    :red_later: R_1
+   :case_later: R_1
 
 .. container:: plantuml
 
@@ -968,11 +972,13 @@ Black
 """
 
 
-def _refused_colour(name: str, colour: str) -> list[str]:
+def _refused_colour(
+    name: str, colour: str, key: str = "color", own: str = ""
+) -> list[str]:
     return [
-        f"WARNING: needs_types['spec'].links[{name!r}] cannot be declared with color "
-        f"{colour!r}: its color is '' on every need type, as need type 'req' declares "
-        "it; the entry is ignored [needs.type_conflict]",
+        f"WARNING: needs_types['spec'].links[{name!r}] cannot be declared with {key} "
+        f"{colour!r}: its {key} is {own!r} on every need type, as need type 'req' "
+        "declares it; the entry is ignored [needs.type_conflict]",
         f"WARNING: Link type {name!r} is not declared on need type 'spec' and cannot be "
         f"set in need 'S_1'; the value 'R_1' is ignored [needs.undeclared_for_type]",
     ]
@@ -1010,6 +1016,8 @@ def test_a_later_declaration_may_repeat_the_former_default_colour(
     assert sorted(warnings) == sorted(
         _refused_colour("short_black_later", "#000")
         + _refused_colour("red_later", "#AA0000")
+        # any other value is compared as written: another case is another value
+        + _refused_colour("case_later", "DASHED", "line", "dashed")
     )
     data = SphinxNeedsData(test_app.env).get_needs_view()
     for name in ("black_later", "black_later_blanks", "black_first"):
