@@ -232,26 +232,34 @@ Improvements
 Bug fixes
 .........
 
-- 🐛 **A link type's older keys no longer end the build, nor lose a PlantUML needflow where its brackets stood before
-  the arrow's line or held a blank** (:issue:`2607`): PlantUML loses the whole diagram where an arrow's brackets
-  come before its first line character (``-``, ``.``, ``=``, ``~``), and a ``style``, ``style_part``, ``line`` or
-  ``color`` was written there: beside an empty ``style_start`` and a ``style_end`` starting with ``<``, a head
-  (``o->``), a blank, ``=`` or ``~``, and beside a ``style_start`` of blanks alone or ending in a head (``<``, ``o``,
-  ``*``). Where ``style_start`` holds no line character, the brackets are now written right after the first line
-  character of the arrow (``<-[dotted]>``, ``o-[dotted]>``, ``=[dotted]>``), drawn with the heads, the direction and the length the arrow has without them;
-  a ``style_start`` that holds one, and ends holding brackets of their own (``-[norank]->``), which PlantUML would
-  draw otherwise, are written as before (:ref:`needflow_style_start`). A ``style`` or ``style_part``
-  with a blank around a token or an empty piece (``dotted, #AA0000``, ``dotted,``) lost the PlantUML diagram too;
-  it is given to PlantUML trimmed, its empty pieces left out, as Graphviz already read it (:ref:`links_style`). And a
-  ``style``, ``style_part``, ``style_start`` or ``style_end`` that is no string (a number, ``None``, a list) ended
-  the build with a Python exception, on either engine: it is drawn as the link type's look reads it, a ``style`` with
-  no line and no colour and a ``style_start`` or ``style_end`` as empty, but for a ``style`` or ``style_part`` that is
-  truthy on PlantUML, written in the brackets as before; on Graphviz, a ``style_start`` and a ``style_end`` that are both
-  empty or no string get the existing ``Unknown link start/end style ''`` warning, where the build ended. Such a
-  value is now also said, once per link type and key, as a new ``needs.config`` warning, in ``needs_links``,
-  ``needs_extra_links`` and their ``ubproject.toml`` tables (a need type's ``links`` already reported it): a ``-W``
-  build of such a project now fails on it; write the value as a string, or add ``needs.config`` to
-  ``suppress_warnings``. Every arrow whose text changed lost its diagram, or the build, before. (:pr:`2609`)
+- 🐛 **A link type's older keys no longer end the build, and lose a PlantUML needflow in fewer places**
+  (:issue:`2607`): PlantUML loses the whole diagram where an arrow's brackets come before its first line character
+  (``-``, ``.``, ``=``, ``~``), and a ``style``, ``style_part``, ``line`` or ``color`` was written there:
+  beside an empty ``style_start`` and a ``style_end`` starting with ``<``, a head (``o->``), a blank, ``=`` or ``~``,
+  and beside a ``style_start`` of blanks alone or ending in a head (``<``, ``o``, ``*``).
+  Where ``style_start`` holds no line character, the brackets are now written right after the first line character
+  of the arrow (``<-[dotted]>``, ``o-[dotted]>``, ``=[dotted]>``),
+  drawn with the heads, the direction and the length the arrow has without them,
+  but for a ``style_end`` with a second line character before a direction word or a ``0``
+  (``<`` and ``--up->`` are ``<-[dotted]-up->``), which is still lost;
+  a ``style_start`` that holds one, and ends holding brackets of their own (``-[norank]->``),
+  which PlantUML would draw otherwise, are written as before (:ref:`needflow_style_start`).
+  A ``style`` or ``style_part`` with a blank around a token or an empty piece (``dotted, #AA0000``, ``dotted,``)
+  lost the PlantUML diagram too; it is given to PlantUML trimmed of blanks, its empty pieces left out
+  (:ref:`links_style`).
+  And a ``style``, ``style_part``, ``style_start`` or ``style_end`` that is no string (a number, ``None``, a list)
+  in ``needs_links`` or ``needs_extra_links`` ended the build with a Python exception, on either engine:
+  it is drawn as the link type's look reads it, a ``style`` with no line and no colour
+  and a ``style_start`` or ``style_end`` as empty,
+  but for a ``style`` or ``style_part`` that is truthy on PlantUML, written in the brackets as before;
+  on Graphviz, a ``style_start`` and a ``style_end`` that are both empty or no string
+  get the existing ``Unknown link start/end style ''`` warning, where the build ended.
+  Such a value is now also said, once per link type and key, as a new ``needs.config`` warning,
+  in ``needs_links``, ``needs_extra_links`` and their ``ubproject.toml`` tables
+  (a need type's ``links`` already reported it, and ignores the key):
+  a ``-W`` build of such a project now fails on it;
+  write the value as a string, or add ``needs.config`` to ``suppress_warnings``.
+  Every arrow whose text changed lost its diagram, or the build, before. (:pr:`2609`)
 
 - 🐛 **A need naming a layout that is not defined no longer ends the build** (:issue:`2324`): written on the need
   (:ref:`need_layout`), carried by a record :ref:`needimport` reads, given by a :ref:`needextract`'s ``:layout:``, or

@@ -1640,7 +1640,7 @@ and where an edge's line is ``solid`` (``line = "solid"``, or ``solid`` the last
 PlantUML is given a ``.`` there as ``-``, as nothing in the brackets could make that arrow solid.
 Where nothing takes their place, they are written exactly as they were,
 but for a ``solid`` and a blank or an empty piece in ``style`` (:ref:`links_style`),
-and brackets written where PlantUML takes none (:ref:`needflow_style_start`).
+and some brackets written where PlantUML takes none (:ref:`needflow_style_start`).
 
 A ``line``, ``arrow`` or ``color`` that is none of the values above, and not empty (``wavy``, ``bold``, ``red``,
 ``#00AA00FF``, a number), is one ``needs.config`` warning, with no location, and is unset, as if it were not written::
@@ -1678,11 +1678,14 @@ Valid configuration examples are:
 * ``dotted,#ff0000``
 
 An empty string uses the default plantuml settings.
-A value that is not a string (a number, ``None``, a list) is a ``needs.config`` warning, and gives no line and no colour:
+A value that is not a string (a number, ``None``, a list) in :ref:`needs_links` or ``needs_extra_links``
+(or their ``ubproject.toml`` tables) is a ``needs.config`` warning, and gives no line and no colour:
 Graphviz draws the default line;
 PlantUML is given nothing for ``0``, ``False``, ``None`` and an empty list or mapping, as for an empty string,
 and the text of any other in the brackets, as before (``-[3]->``, ``-[True]->``, ``-[['dashed']]->``),
 each of which loses the diagram.
+A need type's declaration of the link type (the ``links`` of a ``needs_types`` entry) ignores such a key instead,
+with its own ``needs.config`` warning, and the key's default stands.
 The line and colour of ``style`` are read as the link type's ``line`` and ``color``, which take their place where set
 (:ref:`links_look`).
 
@@ -1739,8 +1742,16 @@ and for the default ``"-"`` with ``"-up->"``, ``"-0->"`` or ``"-left->"``
 Write the direction word or the ``0`` at the very start of ``style_end``, with no line character before it:
 ``"-"`` and ``"left->"`` are ``-[dotted]left->``, drawn as ``-left->`` is,
 and ``"-"`` and ``"0->"`` are ``-[dotted]0->``, drawn as ``-0->`` is.
+Where ``style_start`` holds no line character, the diagram is still lost
+for a ``style_end`` with a second line character before a direction word or a ``0``:
+``style_start = "<"`` and ``style_end = "--up->"`` are ``<-[dotted]-up->``.
+Write the direction word in ``style_start`` instead:
+``"<--up"`` and ``"->"`` are ``<--up[dotted]->``, drawn as ``<--up->`` is;
+a ``0`` has no such way out (``"<--0"`` and ``"->"`` are ``<--0[dotted]->``, which is lost).
 A pair with no line character at all (``>``, ``<``) loses the diagram with brackets and without them.
-A ``style_start`` or ``style_end`` that is not a string is a ``needs.config`` warning, and is read as an empty string.
+A ``style_start`` or ``style_end`` that is not a string, in :ref:`needs_links` or ``needs_extra_links``
+(or their ``ubproject.toml`` tables), is a ``needs.config`` warning, and is read as an empty string;
+a need type's declaration of the link type ignores it, with its own warning, and the default stands.
 
 Use ``style_start`` and ``style_end`` like this:
 

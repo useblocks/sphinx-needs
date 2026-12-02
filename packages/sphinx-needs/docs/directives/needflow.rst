@@ -819,7 +819,7 @@ its ``arrow`` (``normal``, ``none``, ``both``, ``circle``, ``diamond``) and its 
 digits), keys of :ref:`needs_links` that both engines draw (:ref:`links_look`).
 A link type that sets none of them is drawn as its ``style``, ``style_start`` and ``style_end`` say,
 as before (but for a ``solid`` and a blank or an empty piece in ``style``, :ref:`links_style`,
-and brackets written where PlantUML takes none, :ref:`needflow_style_start`),
+and some brackets written where PlantUML takes none, :ref:`needflow_style_start`),
 and an edge to a need part in its ``style_part``.
 
 .. code-block:: toml
