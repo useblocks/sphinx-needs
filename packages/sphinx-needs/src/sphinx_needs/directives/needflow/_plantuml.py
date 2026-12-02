@@ -526,10 +526,12 @@ def render_connections(graph: NeedflowGraph, entity_names: Mapping[str, str]) ->
         start, end = display.style_start, display.style_end
         if look.arrow_from == "key":
             # the link type's arrow takes the place of `style_start` and `style_end`,
-            # whatever they say (a direction, a length), and the line they drew stays
+            # whatever they say (a direction, a length), and the line they drew stays:
+            # first in the brackets, as PlantUML resets a `thickness=N` that a later
+            # line word follows (it is added where they hold no line word)
             start, end = _PLANTUML_ARROWS[str(look.arrow)]
             if drawn is not None and line is None:
-                tokens.append(_PLANTUML_LINES[drawn])
+                tokens.insert(0, _PLANTUML_LINES[drawn])
         elif line == "solid" and isinstance(start, str) and isinstance(end, str):
             # nothing in the brackets makes a dotted arrow solid
             start, end = start.replace(".", "-"), end.replace(".", "-")
@@ -537,6 +539,15 @@ def render_connections(graph: NeedflowGraph, entity_names: Mapping[str, str]) ->
             tokens.append(str(look.color))
         style = ",".join(token for token in tokens if token)
         link_style = f"[{style}]" if style else ""
+        if (
+            link_style
+            and start == ""
+            and isinstance(end, str)
+            and end[:1] in ("-", ".")
+        ):
+            # PlantUML refuses brackets right after the source name (`S [dotted]-> T`),
+            # and loses the whole diagram: the end's first character goes before them
+            start, end = end[:1], end[1:]
 
         source = get_entity_name(entity_names, edge.source_id)
         target = get_entity_name(entity_names, edge.target_id)
