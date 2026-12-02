@@ -130,7 +130,15 @@ CLASSES: dict[str, tuple[str, list[tuple[str, str]]]] = {
     ),
     "e": (
         "a start ending in a head",
-        [("<", "->"), ("o", "->"), ("*", ".>"), ("x", "->"), ("<|", "->")],
+        [
+            ("<", "->"),
+            ("o", "->"),
+            ("*", ".>"),
+            ("x", "->"),
+            ("<|", "->"),
+            # the brackets go after the FIRST line character, not the last
+            ("<", "-up->"),
+        ],
     ),
     "f": (
         "an end starting = or ~",
@@ -148,6 +156,8 @@ CLASSES: dict[str, tuple[str, list[tuple[str, str]]]] = {
             ("=", ">"),
             ("<-", "down-->"),
             ("-", "-o"),
+            # the earlier repair of an empty start, after the FIRST line character
+            ("", "-left->"),
             # the documented way out for the rows left as they were (LEFT_LOST): the
             # head or the direction word written in `style_end`
             ("-", "0->"),
