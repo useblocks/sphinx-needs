@@ -36,7 +36,8 @@ Improvements
   set them, as the engines draw them (the last of two line words or colours, a ``.`` of the ends as ``dashed``); a
   key that is set changes its own value alone (``line`` the line words of ``style``, ``color`` its colours), but for
   ``arrow``, which takes the place of ``style_start`` and ``style_end`` whole but for the line they drew, so a
-  direction, a length or a colour written in them goes with them. A colour is ``#`` and three or six hex digits; a
+  direction, a length or a colour written in them goes with them (on PlantUML a ``line`` or ``color`` is written in
+  the arrow's brackets, which need a ``-`` or ``.`` before them: :ref:`needflow_style_start`). A colour is ``#`` and three or six hex digits; a
   value of the three keys that is not usable is one ``needs.config`` warning and unset, and an empty one unset. A link
   type's ``color`` was accepted whatever it held, so one that is no hex colour now fails a ``-W`` build: correct it,
   or add ``needs.config`` to ``suppress_warnings``, which silences every warning about the configuration. The
@@ -44,8 +45,9 @@ Improvements
   project naming no colour draws what it drew, and ``LinkDisplayConfig.color`` is empty by default. Fixed with it:
   ``solid`` in a ``style`` or ``style_part`` (``"solid"``, ``"solid,#777777"``) lost the whole PlantUML diagram; it
   is no longer written for PlantUML, nor, where it is the last line word, any line word, so the line is drawn solid, as
-  Graphviz draws a lower-case ``solid``; so did a ``style`` beside an empty ``style_start``, its brackets written
-  right after the source name: the first ``-`` or ``.`` of ``style_end`` is now written before them; and the
+  Graphviz draws a lower-case ``solid``; a ``style`` beside an empty ``style_start`` lost the diagram too, its
+  brackets written right after the source name: the first ``-`` or ``.`` of ``style_end`` is now written before
+  them; and the
   documentation no longer teaches ``red`` and ``#red`` as colours (PlantUML refuses the first, Graphviz draws the
   second black). The first build after upgrading reads every document again.
   (:pr:`0000`)

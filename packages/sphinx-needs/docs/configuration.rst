@@ -1624,9 +1624,12 @@ A key that is set changes its own property, on either engine, and nothing else a
 ``arrow`` of the heads of ``style_start`` and ``style_end``.
 There is one exception: ``arrow`` takes the place of ``style_start`` and ``style_end`` whole, but for the line they drew,
 so a direction, a length or a colour written in them goes with them.
+And on PlantUML a ``line`` or a ``color`` is written in the arrow's brackets,
+which PlantUML takes only right after a ``-`` or a ``.`` (:ref:`needflow_style_start`).
 So ``line = "dashed"`` beside ``style = "dotted,#AA0000"`` is drawn ``-[#AA0000,dashed]->`` on PlantUML,
 and ``arrow = "none"`` beside ``style_start = "<-"`` and ``style_end = "down-->"`` is ``--``.
-``line`` names the whole stroke: beside a ``thickness=N`` of ``style``, PlantUML draws it at its own width.
+``line`` names the whole stroke: beside a ``thickness=N`` of ``style``, PlantUML draws a ``dashed``, ``dotted`` or
+``thick`` line at that word's own width (``solid`` writes no word, so the width stays).
 The line ``style_start`` and ``style_end`` draw stays: a ``.`` there is a dashed line on PlantUML,
 so ``arrow = "diamond"`` beside ``style_start = "<."`` and ``style_end = ".>"`` is ``-[dashed]-o``
 where nothing else sets the line, on an edge to a need and on an edge to a part alike,
@@ -1708,8 +1711,11 @@ PlantUML refuses brackets written right after the source name, and the whole dia
 where ``style_start`` is empty and a ``style`` (or a :ref:`line or color <links_look>`) is written in brackets,
 the first character of ``style_end``, a ``-`` or a ``.``, is written before them,
 so ``style_start = ""`` and ``style_end = "->"`` beside ``style = "dotted"`` are ``-[dotted]>``.
-A ``style_end`` that starts with neither (``<->``) is written as it is, so beside an empty ``style_start``
-anything in brackets (a ``style``, a ``line``, a ``color``) still loses the diagram: write the ``<`` in ``style_start``.
+PlantUML takes brackets only right after a ``-`` or a ``.``, so anything written in them
+(a ``style``, a ``line``, a ``color``) still loses the diagram where ``style_start`` does not end in one
+and nothing above applies: a ``style_start`` that is only a head (``<``, ``o``) or only blanks,
+and an empty ``style_start`` beside a ``style_end`` that starts with neither a ``-`` nor a ``.`` (``<->``).
+End ``style_start`` with the ``-`` or the ``.``: ``style_start = "<-"`` and ``style_end = ">"`` are ``<-[dotted]>``.
 
 Use ``style_start`` and ``style_end`` like this:
 
