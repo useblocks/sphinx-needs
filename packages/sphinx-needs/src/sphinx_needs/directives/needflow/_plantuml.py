@@ -6,6 +6,7 @@ from docutils import nodes
 from sphinx.application import Sphinx
 
 from sphinx_needs._jinja import render_template_string
+from sphinx_needs._link_look import displaced_style, ends_line, style_line
 from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import NeedsFlowType, SphinxNeedsData
 from sphinx_needs.debug import measure_time
@@ -499,17 +500,80 @@ def render_connections(graph: NeedflowGraph, entity_names: Mapping[str, str]) ->
         else:
             comment = ""
 
-        # a part edge has a style of its own (`style_part`); an empty style is no
-        # brackets at all, `-[]->` being a syntax error
-        link_style = f"[{edge.style}]" if edge.style else ""
+        # a part edge has a style of its own (`style_part`), written as it is but for
+        # what the link type's line and color take the place of (an edge to a need
+        # alone) and `solid`, which PlantUML refuses with the whole diagram; then the
+        # line and the colour lowered. An empty style is no brackets at all, `-[]->`
+        # being a syntax error
+        look = edge.look
+        display = edge.link_type.display
+        tokens = [
+            _as_written(
+                displaced_style(edge.style, look, part=edge.is_part, drop_solid=True)
+            )
+        ]
+        # the line the brackets set: on an edge to a need the key's, else the last
+        # line word of `style` (as the look reads it); on an edge to a part, the last
+        # line word of `style_part`
+        if edge.is_part:
+            line = style_line(edge.style)
+        else:
+            line = look.line if look.line_from in ("key", "style") else None
+            if look.line_from == "key":
+                tokens.append(_PLANTUML_LINES[str(look.line)])
+        # a `.` of the ends draws the line dashed, unless the brackets set a line
+        drawn = ends_line(display.style_start, display.style_end)
+        start, end = display.style_start, display.style_end
+        if look.arrow_from == "key":
+            # the link type's arrow takes the place of `style_start` and `style_end`,
+            # whatever they say (a direction, a length), and the line they drew stays:
+            # first in the brackets, as PlantUML resets a `thickness=N` that a later
+            # line word follows (it is added where they hold no line word)
+            start, end = _PLANTUML_ARROWS[str(look.arrow)]
+            if drawn is not None and line is None:
+                tokens.insert(0, _PLANTUML_LINES[drawn])
+        elif line == "solid" and isinstance(start, str) and isinstance(end, str):
+            # nothing in the brackets makes a dotted arrow solid
+            start, end = start.replace(".", "-"), end.replace(".", "-")
+        if not edge.is_part and look.color_from == "key":
+            tokens.append(str(look.color))
+        style = ",".join(token for token in tokens if token)
+        link_style = f"[{style}]" if style else ""
+        if (
+            link_style
+            and start == ""
+            and isinstance(end, str)
+            and end[:1] in ("-", ".")
+        ):
+            # PlantUML refuses brackets right after the source name (`S [dotted]-> T`),
+            # and loses the whole diagram: the end's first character goes before them
+            start, end = end[:1], end[1:]
 
         source = get_entity_name(entity_names, edge.source_id)
         target = get_entity_name(entity_names, edge.target_id)
-        arrow = (
-            edge.link_type.display.style_start
-            + link_style
-            + edge.link_type.display.style_end
-        )
-        # TODO also use link_type.display.color?
+        arrow = start + link_style + end
         puml_connections += f"{source} {arrow} {target}{comment}\n"
     return puml_connections
+
+
+def _as_written(style: object) -> str:
+    """A ``style`` value as the brackets take it: a value that is no string as it was
+    always written, its ``str()``, or nothing where it is falsy."""
+    if isinstance(style, str):
+        return style
+    return str(style) if style else ""
+
+
+#: Each line of a link type, as PlantUML writes it in the arrow's brackets (its own line
+#: is solid, and ``solid`` there loses the diagram).
+_PLANTUML_LINES = {"solid": "", "dashed": "dashed", "dotted": "dotted", "thick": "bold"}
+
+#: Each arrow of a link type, as the start and end of a PlantUML arrow: ``-0`` is a
+#: hollow circle, ``-o`` a hollow diamond (measured on the jar).
+_PLANTUML_ARROWS = {
+    "normal": ("-", "->"),
+    "none": ("-", "-"),
+    "both": ("<-", "->"),
+    "circle": ("-", "-0"),
+    "diamond": ("-", "-o"),
+}

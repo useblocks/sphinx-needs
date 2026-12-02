@@ -35,6 +35,7 @@ from typing import Literal
 from docutils import nodes
 from sphinx.application import Sphinx
 
+from sphinx_needs._link_look import LinkLook, read_link_look
 from sphinx_needs._part_address import need_and_part_at, need_at
 from sphinx_needs._styles import NodeLook, resolve_node_look
 from sphinx_needs.config import NeedsSphinxConfig, NeedType
@@ -49,7 +50,7 @@ from sphinx_needs.filter_common import (
 )
 from sphinx_needs.logging import get_logger, log_warning
 from sphinx_needs.need_item import NeedItem, NeedLink, NeedPartData, NeedPartItem
-from sphinx_needs.needs_schema import FieldsSchema, LinkShape
+from sphinx_needs.needs_schema import FieldsSchema, LinkDisplayConfig, LinkShape
 from sphinx_needs.variants import match_variants
 from sphinx_needs.views import NeedsView
 
@@ -246,6 +247,17 @@ class GraphNode:
     """
 
 
+def link_look(display: LinkDisplayConfig) -> LinkLook:
+    """The look of a link type's edges, read from its display keys as stored: each key
+    it does not write holds its default. A value that is not usable was reported, and
+    left out, where the link type was read."""
+    keys = {
+        key: getattr(display, key)
+        for key in ("line", "arrow", "color", "style", "style_start", "style_end")
+    }
+    return read_link_look(keys)[0]
+
+
 @dataclass(frozen=True)
 class GraphEdge:
     """A single link between two needs of the result."""
@@ -288,6 +300,12 @@ class GraphEdge:
             if self.is_part
             else self.link_type.display.style
         )
+
+    @property
+    def look(self) -> LinkLook:
+        """The look of the link type's edges (:func:`link_look`); on a part edge its
+        ``arrow`` alone applies, its line and colour being :attr:`style`'s."""
+        return link_look(self.link_type.display)
 
     def label(self, labels: LinkLabels) -> str | None:
         """The text to write on this edge: what the diagram labels its edges with, then

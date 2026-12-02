@@ -26,6 +26,31 @@ Improvements
   project that writes no entry draws what it drew. Not in this release: a class's look on a need's page, a
   table row or an edge, in a legend, in :ref:`needsequence` or :ref:`needgantt`, the colour of
   ``:highlight:``, and a border's width or line style. (:pr:`2599`)
+- ✨ **A link type says how its edges are drawn**: a link type (:ref:`needs_links`, ``[needs.links.<name>]``)
+  gains ``line`` (``solid``, ``dashed``, ``dotted``, ``thick``) and ``arrow`` (``normal``, ``none``, ``both``,
+  ``circle``, ``diamond``), and its ``color`` is drawn at last: :ref:`needflow` draws the three on PlantUML and on
+  Graphviz alike, ``arrow`` on the edges to need parts too, whose line and colour stay as they were drawn
+  (:ref:`links_look`). So ``[needs.links.verifies] line = "dashed"``, ``arrow = "diamond"``, ``color = "#00AA00"``
+  draws every verification as a dashed green line with a hollow diamond, on either engine. ``style``,
+  ``style_start`` and ``style_end`` are written as they were, and read as these values where a link type does not
+  set them, as the engines draw them (the last of two line words or colours, a ``.`` of the ends as ``dashed``); a
+  key that is set changes its own value alone (``line`` the line words of ``style``, ``color`` its colours), but for
+  ``arrow``, which takes the place of ``style_start`` and ``style_end`` whole but for the line they drew, so a
+  direction, a length or a colour written in them goes with them (on PlantUML a ``line`` or ``color`` is written in
+  the arrow's brackets, which need a ``-`` or ``.`` before them: :ref:`needflow_style_start`). A colour is ``#`` and three or six hex digits; a
+  value of the three keys that is not usable is one ``needs.config`` warning and unset, and an empty one unset. A link
+  type's ``color`` was accepted whatever it held, so one that is no hex colour now fails a ``-W`` build: correct it,
+  or add ``needs.config`` to ``suppress_warnings``, which silences every warning about the configuration. The
+  built-in ``links`` and ``parent_needs`` lose their colours (``#000000``, ``#333333``), which no engine drew, so a
+  project naming no colour draws what it drew, and ``LinkDisplayConfig.color`` is empty by default. Fixed with it:
+  ``solid`` in a ``style`` or ``style_part`` (``"solid"``, ``"solid,#777777"``) lost the whole PlantUML diagram; it
+  is no longer written for PlantUML, nor, where it is the last line word, any line word, so the line is drawn solid, as
+  Graphviz draws a lower-case ``solid``; a ``style`` beside an empty ``style_start`` lost the diagram too, its
+  brackets written right after the source name: the first ``-`` or ``.`` of ``style_end`` is now written before
+  them; and the
+  documentation no longer teaches ``red`` and ``#red`` as colours (PlantUML refuses the first, Graphviz draws the
+  second black). The first build after upgrading reads every document again.
+  (:pr:`2605`)
 - ✨ **A hidden need, read in full**: :ref:`needs_hidden_needs` (``[needs] hidden_needs``) set to ``"collapsed"``
   reads a need with :ref:`hide <need_hide>` set as a visible need is read, however ``hide`` was set (the option, a
   field default or predicate, :ref:`needimport`'s ``:hide:``, a record's ``hide``, a :ref:`list2need` item, a need

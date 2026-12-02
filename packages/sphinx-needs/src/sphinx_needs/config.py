@@ -620,15 +620,25 @@ class NeedLinksConfig(TypedDict, total=False):
     ``links`` and this link type instead, and read it where the copies were read.
     """
     color: str
-    """Used for needflow. Default: #000000"""
+    """The colour a needflow draws the link type's edges to needs in: ``#`` and three or
+    six hex digits. Unset by default: the engine's own colour."""
     style: str
-    """Used for needflow. Default: solid"""
+    """Used for needflow, as PlantUML syntax; read as ``line`` and ``color`` where they
+    are not set. Default: empty"""
     style_part: str
     """Used for needflow. Default: '[dotted]'"""
     style_start: str
     """Used for needflow. Default: '-'"""
     style_end: str
     """Used for needflow. Default: '->'"""
+    line: str
+    """The line a needflow draws the link type's edges to needs with: ``solid``,
+    ``dashed``, ``dotted`` or ``thick``. Unset by default: what ``style``, ``style_start``
+    and ``style_end`` say, else the engine's own line."""
+    arrow: str
+    """The heads a needflow draws on the link type's edges, to needs and to need parts:
+    ``normal``, ``none``, ``both``, ``circle`` or ``diamond``. Unset by default: what
+    ``style_start`` and ``style_end`` say."""
     allow_dead_links: bool
     """If True, add a 'forbidden' class to dead links"""
     summary: NotRequired[bool]
@@ -811,6 +821,8 @@ class NeedTypeLinkDeclaration(TypedDict, total=False):
     style_part: str
     style_start: str
     style_end: str
+    line: str
+    arrow: str
 
 
 class NeedTypeBackLinksDeclaration(TypedDict, total=False):

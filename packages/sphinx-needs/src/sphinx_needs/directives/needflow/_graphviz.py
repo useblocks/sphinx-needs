@@ -16,6 +16,7 @@ from sphinx.ext.graphviz import (
 )
 from sphinx.util.logging import getLogger
 
+from sphinx_needs._link_look import displaced_style
 from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import SphinxNeedsData
 from sphinx_needs.debug import measure_time
@@ -442,14 +443,29 @@ def _render_edge(
     if (label := edge.label(link_labels)) is not None:
         params.append(("label", _quote(label)))
 
+    # the older keys through their translation, less what the link type's line and
+    # color take the place of (an edge to a need alone) and the whole start and end
+    # where its arrow is set; then the line, the colour and the arrow lowered. No line
+    # is read from the start and end: the translation never drew their `.`
+    look = edge.look
     params.extend(
-        # TODO also use link_type.display.color?
-        _style_params_from_link_type(
-            edge.style,
-            edge.link_type.display.style_start,
-            edge.link_type.display.style_end,
+        _style_params(
+            displaced_style(edge.style, look, part=edge.is_part, drop_solid=False)
         )
     )
+    if look.arrow_from != "key":
+        params.extend(
+            _arrow_params(
+                edge.link_type.display.style_start, edge.link_type.display.style_end
+            )
+        )
+    if not edge.is_part:
+        if look.line_from == "key":
+            params.append(("style", _quote(_graphviz_lines[str(look.line)])))
+        if look.color_from == "key":
+            params.append(("color", _quote(str(look.color))))
+    if look.arrow_from == "key":
+        params.extend(_graphviz_arrows[str(look.arrow)])
 
     start_id = _quote(edge.source_id)
     if (ltail := cluster_ids[edge.source_id]) is not None and not _part_of(
@@ -475,9 +491,8 @@ def _part_of(node: GraphNode, need_id: str, /) -> bool:
 
 
 @cache
-def _style_params_from_link_type(
-    styles: str, style_start: str, style_end: str
-) -> list[tuple[str, str]]:
+def _style_params(styles: str) -> list[tuple[str, str]]:
+    """The attributes a ``style`` (or ``style_part``) value is translated to."""
     params: list[tuple[str, str]] = []
 
     for style in styles.split(","):
@@ -496,7 +511,13 @@ def _style_params_from_link_type(
                 None,
                 once=True,
             )
+    return params
 
+
+@cache
+def _arrow_params(style_start: str, style_end: str) -> list[tuple[str, str]]:
+    """The attributes ``style_start`` and ``style_end`` are translated to."""
+    params: list[tuple[str, str]] = []
     # convert plantuml arrow start/end style to graphviz style.
     plantuml_arrow_ends = style_start + style_end
     # we are going to cheat a bit here and only look at the start and end characters
@@ -515,6 +536,24 @@ def _style_params_from_link_type(
 
     return params
 
+
+#: Each line of a link type, as dot draws it.
+_graphviz_lines = {
+    "solid": "solid",
+    "dashed": "dashed",
+    "dotted": "dotted",
+    "thick": "bold",
+}
+
+#: Each arrow of a link type, as dot draws it: a hollow circle is ``odot``, a hollow
+#: diamond ``odiamond``; ``vee`` is the head today's translation draws for ``->``.
+_graphviz_arrows: dict[str, tuple[tuple[str, str], ...]] = {
+    "normal": (("arrowhead", "vee"),),
+    "none": (("arrowhead", "none"),),
+    "both": (("dir", "both"), ("arrowtail", "vee"), ("arrowhead", "vee")),
+    "circle": (("arrowhead", "odot"),),
+    "diamond": (("arrowhead", "odiamond"),),
+}
 
 #: Each shape name of a stylesheet, the dot shape drawing it, and the style it needs
 #: besides: ``box`` alone has square corners (measured on dot 14.1.1), ``rounded``

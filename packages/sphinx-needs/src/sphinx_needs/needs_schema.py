@@ -773,8 +773,8 @@ class LinkDisplayConfig:
     """Title for incoming links (e.g., 'links incoming')."""
     outgoing: str
     """Title for outgoing links (e.g., 'links outgoing')."""
-    color: str = "#000000"
-    """Color used for needflow diagrams."""
+    color: str = ""
+    """Color used for needflow diagrams, as written; empty is unset."""
     style: str = ""
     """Line style used for needflow diagrams."""
     style_part: str = "dotted"
@@ -783,6 +783,10 @@ class LinkDisplayConfig:
     """Arrow start style for needflow diagrams."""
     style_end: str = "->"
     """Arrow end style for needflow diagrams."""
+    line: str = ""
+    """The line of needflow edges to needs, as written; empty is unset."""
+    arrow: str = ""
+    """The heads of needflow edges, as written; empty is unset."""
 
 
 @dataclass(frozen=True, kw_only=True, slots=True)

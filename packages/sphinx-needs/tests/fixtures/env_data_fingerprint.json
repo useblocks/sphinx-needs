@@ -1,5 +1,5 @@
 {
-  "ENV_DATA_VERSION": 35,
+  "ENV_DATA_VERSION": 36,
   "env": {
     "_need_all_needextend": "dict[str, NeedsExtendType]",
     "_needs_all_docs": "dict[str, list[str]]",
@@ -671,7 +671,9 @@
         "style: str",
         "style_part: str",
         "style_start: str",
-        "style_end: str"
+        "style_end: str",
+        "line: str",
+        "arrow: str"
       ]
     },
     "sphinx_needs.needs_schema.LinkSchema": {
