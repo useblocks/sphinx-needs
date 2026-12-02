@@ -447,16 +447,19 @@ def _render_edge(
     # color take the place of (an edge to a need alone) and the whole start and end
     # where its arrow is set; then the line, the colour and the arrow lowered. No line
     # is read from the start and end: the translation never drew their `.`
+    # A value of the older keys that is no string is read as the look reads it: a
+    # `style` with no token, an empty start or end
     look = edge.look
-    params.extend(
-        _style_params(
-            displaced_style(edge.style, look, part=edge.is_part, drop_solid=False)
-        )
-    )
+    style = displaced_style(edge.style, look, part=edge.is_part, drop_solid=False)
+    params.extend(_style_params(style if isinstance(style, str) else ""))
     if look.arrow_from != "key":
+        display = edge.link_type.display
         params.extend(
             _arrow_params(
-                edge.link_type.display.style_start, edge.link_type.display.style_end
+                *(
+                    value if isinstance(value, str) else ""
+                    for value in (display.style_start, display.style_end)
+                )
             )
         )
     if not edge.is_part:
@@ -522,7 +525,8 @@ def _arrow_params(style_start: str, style_end: str) -> list[tuple[str, str]]:
     plantuml_arrow_ends = style_start + style_end
     # we are going to cheat a bit here and only look at the start and end characters
     # this means we ignore things like the direction of the arrow, e.g. `-up->`
-    plantuml_arrow_ends = plantuml_arrow_ends[0] + plantuml_arrow_ends[-1]
+    # (both empty, it is empty: no head the translation knows)
+    plantuml_arrow_ends = plantuml_arrow_ends[:1] + plantuml_arrow_ends[-1:]
     if (arrow_style := _plantuml_arrow_style.get(plantuml_arrow_ends)) is None:
         log_warning(
             LOGGER,

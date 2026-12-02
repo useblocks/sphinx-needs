@@ -1,0 +1,786 @@
+"""No value of a link type's older keys costs a needflow its diagram or its build.
+
+Three repairs of the text the engines are given, each proven by PAIRS drawn by the
+committed jar (and, for the third, by ``dot``): the same link type with and without the
+one key or value, read back from the SVG.
+
+- **Brackets where PlantUML takes none.** The jar takes an arrow's brackets only after the
+  first line character of the arrow (``-``, ``.``, ``=``, ``~``, or a direction word after
+  one); written anywhere before it -- after the source name, a blank or a head -- they
+  lose the whole diagram. Where ``style_start`` holds no line character, the brackets go
+  right after the first line character of ``style_start`` followed by ``style_end``
+  (:data:`CLASSES`). The pair test asserts that each such link type draws the same heads,
+  direction and length with brackets as without them, on an edge to a need and to a part,
+  with and without ``:show_parts:``.
+- **Blanks and empty pieces in a ``style``.** The jar refuses a blank around a token, or an
+  empty piece, inside the brackets; such a value is given trimmed of the reader's blanks,
+  its empty pieces left out, and drawn exactly as its trimmed spelling (:data:`SPELLINGS`).
+- **A value that is no string.** It ends no build, on either engine; it is drawn as the
+  reader reads it (:data:`NO_STRING`), but for a truthy ``style`` or ``style_part`` on
+  PlantUML, whose ``str()`` in the brackets is written as before.
+
+And against ``master``'s emitter, copied here (:func:`_master_render_connections`): every
+edge whose text moved was lost on the jar before, so no diagram ``master`` drew is drawn
+otherwise or lost.
+
+It needs both tools, ``java`` with the committed jar and graphviz's ``dot``.
+"""
+
+from __future__ import annotations
+
+import datetime
+import math
+import re
+import shlex
+import subprocess
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+
+import pytest
+from docutils import nodes
+from sphinx.testing.util import SphinxTestApp
+from sphinxcontrib.plantuml import plantuml
+
+from sphinx_needs._link_look import displaced_style, ends_line, style_line, style_tokens
+from sphinx_needs.directives.needflow import _graphviz, _plantuml
+from sphinx_needs.directives.needflow._directive import NeedflowGraphiz
+from sphinx_needs.directives.needflow._model import NeedflowGraph
+from sphinx_needs.directives.needflow._plantuml import (
+    _PLANTUML_ARROWS,
+    _PLANTUML_LINES,
+    _as_written,
+    get_entity_name,
+)
+from sphinx_needs_testkit import build_warnings
+from tests.test_link_look_engines import _head, _jar, _look_plantuml, _points
+
+# --- master's emitter, copied ---------------------------------------------------------
+
+
+def _master_render_connections(
+    graph: NeedflowGraph, entity_names: Mapping[str, str]
+) -> str:
+    """``render_connections`` as ``master`` (b4546df8) wrote it, copied verbatim but for
+    this docstring and its comments: the text every row is compared with."""
+    puml_connections = ""
+    for edge in graph.edges:
+        if (label := edge.label(graph.link_labels)) is not None:
+            comment = f": {label}\\n"
+        else:
+            comment = ""
+        look = edge.look
+        display = edge.link_type.display
+        tokens = [
+            _as_written(
+                displaced_style(edge.style, look, part=edge.is_part, drop_solid=True)
+            )
+        ]
+        if edge.is_part:
+            line = style_line(edge.style)
+        else:
+            line = look.line if look.line_from in ("key", "style") else None
+            if look.line_from == "key":
+                tokens.append(_PLANTUML_LINES[str(look.line)])
+        drawn = ends_line(display.style_start, display.style_end)
+        start, end = display.style_start, display.style_end
+        if look.arrow_from == "key":
+            start, end = _PLANTUML_ARROWS[str(look.arrow)]
+            if drawn is not None and line is None:
+                tokens.insert(0, _PLANTUML_LINES[drawn])
+        elif line == "solid" and isinstance(start, str) and isinstance(end, str):
+            start, end = start.replace(".", "-"), end.replace(".", "-")
+        if not edge.is_part and look.color_from == "key":
+            tokens.append(str(look.color))
+        style = ",".join(token for token in tokens if token)
+        link_style = f"[{style}]" if style else ""
+        if (
+            link_style
+            and start == ""
+            and isinstance(end, str)
+            and end[:1] in ("-", ".")
+        ):
+            start, end = end[:1], end[1:]
+        source = get_entity_name(entity_names, edge.source_id)
+        target = get_entity_name(entity_names, edge.target_id)
+        arrow = start + link_style + end
+        puml_connections += f"{source} {arrow} {target}{comment}\n"
+    return puml_connections
+
+
+# --- the rows -----------------------------------------------------------------------
+
+#: Each class of ``style_start`` / ``style_end`` whose brackets master wrote where the
+#: jar takes none, by a one-letter code: every pair of ends draws on the jar without
+#: brackets (the control). ``kept`` is the class whose brackets already stand after a
+#: line character: written as before.
+CLASSES: dict[str, tuple[str, list[tuple[str, str]]]] = {
+    "a": ("empty start, end starting <", [("", "<->"), ("", "<.>"), ("", "<-->")]),
+    "b": (
+        "empty start, end starting with a head",
+        [("", "o->"), ("", "*->"), ("", "x->"), ("", "o.>")],
+    ),
+    "c": (
+        "empty start, end starting with a blank",
+        [("", " ->"), ("", "  ->"), ("", "\t->"), ("", " .>")],
+    ),
+    "d": (
+        "a start of blanks alone",
+        [(" ", "->"), ("  ", "-->"), ("\t", ".>"), (" ", "-o")],
+    ),
+    "e": (
+        "a start ending in a head",
+        [("<", "->"), ("o", "->"), ("*", ".>"), ("x", "->"), ("<|", "->")],
+    ),
+    "f": (
+        "an end starting = or ~",
+        [("", "=>"), ("", "~>"), ("<", "=>"), ("o", "=>")],
+    ),
+    "g": (
+        "kept: brackets already after a line character",
+        [
+            ("-", "->"),
+            ("<-", "->"),
+            (".", ".>"),
+            ("", "->"),
+            ("", ".>"),
+            ("-up", "->"),
+            ("=", ">"),
+            ("<-", "down-->"),
+            ("-", "-o"),
+        ],
+    ),
+}
+
+#: Each variant of a class's ends: the keys it adds to the control's, and the line and
+#: colour it draws on the edge to a need and on the edge to a part, ``None`` where it
+#: draws the control's. Every other property of the drawing is the control's.
+VARIANTS: dict[str, tuple[dict[str, Any], tuple[Any, Any], tuple[Any, Any]]] = {
+    "cc": ({}, (None, None), (None, None)),
+    "ss": ({"style": "dotted"}, ("dotted", None), (None, None)),
+    "rr": ({"style": "dashed,#AA0000"}, ("dashed", "AA0000"), (None, None)),
+    "ll": ({"line": "thick"}, ("thick", None), (None, None)),
+    "kk": ({"color": "#00AA00"}, (None, "00AA00"), (None, None)),
+    "lk": ({"line": "dotted", "color": "#0000FF"}, ("dotted", "0000FF"), (None, None)),
+    "pp": ({"style_part": "dotted"}, (None, None), ("dotted", None)),
+    "pr": ({"style_part": "bold,#AA0000"}, (None, None), ("thick", "AA0000")),
+}
+
+#: The spellings of a ``style`` with a blank around a token or an empty piece, which the
+#: jar refuses inside the brackets, each beside the trimmed spelling it is drawn as.
+SPELLINGS: list[str] = [
+    " dashed ",
+    "dashed ",
+    " dashed",
+    "\tdashed",
+    "dashed\t",
+    "dotted, #AA0000",
+    "dotted ,#AA0000",
+    "dotted , #AA0000",
+    "dotted,,#AA0000",
+    ",dotted",
+    "dotted,",
+    ",",
+    " ",
+    "  ",
+    "dotted,\t#AA0000",
+    "dotted,\n#AA0000",
+    "#AA0000, dotted",
+    " #AA0000 ",
+    "bold, dotted",
+    "dashed,,",
+    " , ",
+    "dotted, thickness=3",
+    "dotted, ,#AA0000",
+    "dotted,\r#AA0000",
+    "dotted,\f#AA0000",
+    "dotted,\v#AA0000",
+]
+
+#: The spellings written as before: none has a blank around a token or an empty piece
+#: (a no-break space is not one of the reader's blanks; those four were lost on master
+#: and stay lost).
+SPELLINGS_KEPT: list[str] = [
+    "dotted",
+    "dotted,#AA0000",
+    "dotted,\xa0#AA0000",
+    "\xa0dotted",
+    "dotted\xa0",
+    "dotted,#AA0000\xa0",
+]
+
+#: Ends whose brackets stay where master wrote them, though the jar takes none there,
+#: each beside its control: a head or a direction word after a line character of
+#: ``style_start``. Not drawn by the pair test; their text is pinned as master's.
+LEFT_LOST: list[tuple[str, str]] = [("-0", "->"), ("-left-", ">")]
+
+#: Ends whose control the jar loses too: written as before.
+LOST_CONTROLS: list[tuple[str, str]] = [
+    ("", ">"),
+    ("", ""),
+    ("", "down->"),
+    (" ", "down->"),
+]
+
+
+def _trimmed(spelling: str) -> str:
+    return ",".join(token for token in style_tokens(spelling) if token)
+
+
+def _links() -> dict[str, dict[str, Any]]:
+    """Every link type of the project, by row name; a row's first letter is its
+    document (its class), and the two rows of a pair have names of one length."""
+    links: dict[str, dict[str, Any]] = {}
+    for code, (_, ends) in CLASSES.items():
+        for index, (start, end) in enumerate(ends):
+            for variant, (keys, _, _) in VARIANTS.items():
+                links[f"{code}{index}{variant}"] = {
+                    "style_start": start,
+                    "style_end": end,
+                    "style_part": "",
+                    **keys,
+                }
+    for index, spelling in enumerate(SPELLINGS):
+        for mark, value in (("s", spelling), ("t", _trimmed(spelling))):
+            links[f"h{index:02d}{mark}n"] = {"style": value, "style_part": value}
+            links[f"h{index:02d}{mark}l"] = {
+                "style": value,
+                "style_part": "",
+                "line": "thick",
+            }
+    lost = [*LEFT_LOST, *LOST_CONTROLS]
+    for index, (start, end) in enumerate(lost):
+        for variant in ("cc", "ss", "ll", "pp"):
+            links[f"z{index}{variant}"] = {
+                "style_start": start,
+                "style_end": end,
+                "style_part": "",
+                **VARIANTS[variant][0],
+            }
+    for index, spelling in enumerate(SPELLINGS_KEPT):
+        links[f"y{index}n"] = {"style": spelling, "style_part": spelling}
+        links[f"y{index}l"] = {"style": spelling, "style_part": "", "line": "thick"}
+    return links
+
+
+LINKS = _links()
+
+#: The documents a needflow is drawn for and its edges must draw; ``y`` and ``z`` hold
+#: the rows the jar loses, at master and here alike.
+DRAWN = [*CLASSES, "h"]
+
+
+def _document(code: str, options: str) -> str:
+    lines = [code, "=" * len(code), ""]
+    for name in (name for name in LINKS if name[0] == code):
+        lines += [
+            f".. req:: S {name}",
+            f"   :id: S_{name}",
+            f"   :{name}: T_{name}",
+            "",
+            f".. req:: P {name}",
+            f"   :id: P_{name}",
+            f"   :{name}: T_{name}.p",
+            "",
+            f".. req:: T {name}",
+            f"   :id: T_{name}",
+            "",
+            "   :np:`(p) a part`",
+            "",
+        ]
+    lines += [
+        ".. needflow::",
+        "   :engine: plantuml",
+        f'   :filter: docname == "{code}"',
+        options,
+    ]
+    return "\n".join(lines)
+
+
+def _project(options: str) -> dict[str, Any]:
+    codes = sorted({name[0] for name in LINKS})
+    index = "Repairs\n=======\n\n.. toctree::\n\n" + "".join(
+        f"   {code}\n" for code in codes
+    )
+    return {
+        "buildername": "html",
+        "files": [
+            (
+                Path("conf.py"),
+                'extensions = ["sphinx_needs", "sphinxcontrib.plantuml"]\n'
+                f"needs_links = {LINKS!r}\n"
+                'needs_id_regex = ".*"\n'
+                "needs_views_include_parts = True\n",
+            ),
+            (Path("index.rst"), index),
+            *((Path(f"{code}.rst"), _document(code, options)) for code in codes),
+        ],
+    }
+
+
+#: The two ways a needflow draws a part: as a node of its own, and inside its need.
+SHOW_PARTS = [
+    pytest.param(_project(""), id="parts-in-the-flow"),
+    pytest.param(_project("   :show_parts:\n"), id="show-parts"),
+]
+
+
+# --- reading the text and the drawing -----------------------------------------------
+
+
+def _capture(
+    app: SphinxTestApp, monkeypatch: pytest.MonkeyPatch
+) -> dict[str, tuple[str, str]]:
+    """The PlantUML source of each document's needflow, and the connections master's
+    emitter writes for the same graph, by document."""
+    pairs: list[tuple[str, str]] = []
+    tip = _plantuml.render_connections
+
+    def both(graph: NeedflowGraph, entity_names: Mapping[str, str]) -> str:
+        try:
+            master = _master_render_connections(graph, entity_names)
+        except TypeError as error:
+            # master ends the build here (a start or end that is no string)
+            master = f"raised {error!r}"
+        pairs.append((tip(graph, entity_names), master))
+        return pairs[-1][0]
+
+    monkeypatch.setattr(_plantuml, "render_connections", both)
+    sources: dict[str, tuple[str, str]] = {}
+
+    def collect(_app: Any, doctree: nodes.document, docname: str) -> None:
+        for node in doctree.findall(plantuml):
+            [master] = [m for t, m in pairs if t and t in node["uml"]]
+            sources[docname] = (node["uml"], master)
+
+    app.connect("doctree-resolved", collect, priority=999)
+    return sources
+
+
+#: A connection: its brackets may hold a line break (a ``style`` master wrote as it was).
+_EDGE = re.compile(
+    r"^(?P<source>[SP]_\S+) (?P<arrow>[^\[\n]*(?:\[[^\]]*\][^\n]*)?) (?P<target>T_\S+)$",
+    re.M,
+)
+
+
+def _edges(text: str) -> dict[str, str]:
+    """Each connection's arrow, by its source entity (each source has one link)."""
+    text = text.split("' Connection definition", 1)[-1]
+    return {m["source"]: m["arrow"] for m in _EDGE.finditer(text)}
+
+
+def _render(tmp_path: Path, command: str, sources: Mapping[str, str]) -> dict[str, str]:
+    """Each source drawn by the jar: its SVG, by the source's key."""
+    files = {}
+    for key, source in sources.items():
+        path = tmp_path / f"{key}.puml"
+        path.write_text(source, encoding="utf-8")
+        files[key] = path
+    subprocess.run(
+        [*shlex.split(command), "-tsvg", *map(str, files.values())],
+        capture_output=True,
+        check=False,
+    )
+    return {
+        key: path.with_suffix(".svg").read_text(encoding="utf-8")
+        for key, path in files.items()
+    }
+
+
+_LINK = re.compile(r"<!--(reverse )?link (\S+) to (\S+)-->")
+
+
+def _box(svg: str, name: str) -> tuple[float, float, float, float]:
+    """The bounding box of an entity's (or a cluster's) outline."""
+    match = re.search(
+        rf"<!--(?:entity|cluster) {re.escape(name)}-->(.*?)(?:<!--|$)", svg, re.S
+    )
+    assert match is not None, name
+    shape = re.search(
+        r'<polygon points="([^"]*)"|<rect x="([^"]*)" y="([^"]*)" width="([^"]*)" height="([^"]*)"',
+        match[1],
+    )
+    assert shape is not None, name
+    if shape[1] is not None:
+        points = _points(shape[1])
+        xs, ys = [x for x, _ in points], [y for _, y in points]
+        return (min(xs), min(ys), max(xs), max(ys))
+    x, y, w, h = (float(shape[i]) for i in range(2, 6))
+    return (x, y, x + w, y + h)
+
+
+def _distance(point: tuple[float, float], box: tuple[float, ...]) -> float:
+    dx = max(box[0] - point[0], 0, point[0] - box[2])
+    dy = max(box[1] - point[1], 0, point[1] - box[3])
+    return math.hypot(dx, dy)
+
+
+def _centre(box: tuple[float, ...]) -> tuple[float, float]:
+    return ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
+
+
+def _signature(svg: str, source: str, target: str) -> dict[str, Any] | None:
+    """What the jar drew for the link from *source* to *target*, or ``None`` where it
+    drew none: its line (dash pattern and width) and colour, each head and the end it
+    stands at, whether the jar wrote the link reversed, and where the target stands
+    from the source (the arrow's direction and length)."""
+    for match in _LINK.finditer(svg):
+        if {match[2], match[3]} == {source, target}:
+            break
+    else:
+        return None
+    group = svg[match.end() :].split("<!--", 1)[0]
+    line, _, colour = _look_plantuml(group)
+    boxes = {"source": _box(svg, source), "target": _box(svg, target)}
+    heads = []
+    for element in re.findall(r"<(?:polygon|ellipse|line|path) [^>]*/>", group)[1:]:
+        tag = re.match(r"<(\w+)", element)
+        assert tag is not None
+        if tag[1] in ("polygon", "ellipse"):
+            fill = re.search(r'\bfill="([^"]*)"', element)
+            kind = _head(element, fill and fill[1])
+        else:
+            kind = tag[1]
+        numbers = re.search(
+            r'points="([-\d.]+),([-\d.]+)|cx="([-\d.]+)" cy="([-\d.]+)"'
+            r'|x1="([-\d.]+)" y1="([-\d.]+)"|d="M([-\d.]+),([-\d.]+)',
+            element,
+        )
+        assert numbers is not None, element
+        x, y = (float(n) for n in numbers.groups() if n is not None)
+        end = min(boxes, key=lambda b: _distance((x, y), boxes[b]))
+        heads.append((kind, end))
+    (sx, sy), (tx, ty) = _centre(boxes["source"]), _centre(boxes["target"])
+    return {
+        "line": line,
+        "colour": colour,
+        "heads": sorted(heads),
+        "reversed": bool(match[1]),
+        "offset": (round(tx - sx), round(ty - sy)),
+    }
+
+
+# --- A1 and A2: drawn by pairs --------------------------------------------------------
+
+
+def _pairs() -> list[tuple[str, str, tuple[Any, Any], tuple[Any, Any]]]:
+    """Each row beside its control, and the line and colour the row draws on the edge
+    to a need and to a part (``None``: the control's)."""
+    pairs = []
+    for code, (_, ends) in CLASSES.items():
+        for index in range(len(ends)):
+            for variant, (_, need, part) in VARIANTS.items():
+                if variant != "cc":
+                    pairs.append(
+                        (f"{code}{index}{variant}", f"{code}{index}cc", need, part)
+                    )
+    for index in range(len(SPELLINGS)):
+        for kind in ("n", "l"):
+            pairs.append(
+                (
+                    f"h{index:02d}s{kind}",
+                    f"h{index:02d}t{kind}",
+                    (None, None),
+                    (None, None),
+                )
+            )
+    return pairs
+
+
+PAIRS = _pairs()
+
+
+@pytest.mark.parametrize("test_app", SHOW_PARTS, indirect=True)
+def test_each_row_draws_as_its_control_but_the_brackets(
+    test_app: SphinxTestApp,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    plantuml_command: str,
+) -> None:
+    """Every row of :data:`CLASSES` and :data:`SPELLINGS` is drawn, on an edge to a need
+    and to a part, with the heads, the direction and the length of its control; only
+    the line, its width and the colour the brackets say may differ. A spelling with
+    blanks is drawn exactly as its trimmed spelling."""
+    sources = _capture(test_app, monkeypatch)
+    test_app.build()
+    assert build_warnings(test_app) == []
+    svgs = _render(tmp_path, plantuml_command, {c: sources[c][0] for c in DRAWN})
+    drawn: dict[str, dict[str, Any] | None] = {}
+    for name in (name for name in LINKS if name[0] in DRAWN):
+        svg = svgs[name[0]]
+        drawn[f"S_{name}"] = _signature(svg, f"S_{name}", f"T_{name}")
+        drawn[f"P_{name}"] = _signature(svg, f"P_{name}", f"T_{name}.p")
+    lost = sorted(key for key, value in drawn.items() if value is None)
+    assert lost == []
+    problems = []
+    for row, control, *looks in PAIRS:
+        for end, (line, colour) in zip("SP", looks, strict=True):
+            one, other = drawn[f"{end}_{row}"], drawn[f"{end}_{control}"]
+            assert one is not None and other is not None
+            expected = {
+                **other,
+                "line": line or other["line"],
+                "colour": colour or other["colour"],
+            }
+            # the brackets may draw the line at another width (`=` is drawn bold)
+            seen = {**one, "line": one["line"].split(" width")[0]}
+            expected["line"] = expected["line"].split(" width")[0]
+            if seen != expected:
+                problems.append(f"{end}_{row} {one} vs {end}_{control} {other}")
+    assert problems == [], "\n".join(problems)
+    # a spelling with blanks is given as its trimmed spelling
+    edges = _edges(sources["h"][0])
+    for index in range(len(SPELLINGS)):
+        for kind in ("n", "l"):
+            row, control = f"h{index:02d}s{kind}", f"h{index:02d}t{kind}"
+            for end in "SP":
+                assert edges[f"{end}_{row}"] == edges[f"{end}_{control}"], (row, end)
+
+
+def _rows(code: str) -> set[str]:
+    return {name for name in LINKS if name[0] == code}
+
+
+@pytest.mark.parametrize("test_app", SHOW_PARTS, indirect=True)
+def test_every_arrow_that_moved_was_lost_on_master(
+    test_app: SphinxTestApp,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    plantuml_command: str,
+) -> None:
+    """Against master's emitter, over every row: an arrow is written as master wrote
+    it, or master's arrow is lost on the jar. So no diagram master drew is lost or
+    drawn otherwise (the pair test draws every row that moved)."""
+    sources = _capture(test_app, monkeypatch)
+    test_app.build()
+    moved: dict[str, str] = {}
+    for text, master in sources.values():
+        tip_edges, master_edges = _edges(text), _edges(master)
+        assert tip_edges.keys() == master_edges.keys()
+        moved |= {
+            source: master_edges[source]
+            for source, arrow in tip_edges.items()
+            if arrow != master_edges[source]
+        }
+    forms = sorted(set(moved.values()))
+    drawings = _jar(tmp_path, plantuml_command, forms)
+    assert [f for f, d in zip(forms, drawings, strict=True) if d is not None] == []
+    # what moved: every row of a class whose brackets stand on its edge, and every
+    # spelling with blanks; never a kept row nor a row left as it was. A row whose
+    # control the jar loses too may move (`down-[dotted]>`): lost either way
+    lost_controls = {
+        f"z{index}"
+        for index in range(len(LEFT_LOST), len(LEFT_LOST) + len(LOST_CONTROLS))
+    }
+    assert {source[2:] for source in moved} <= {
+        name for name in LINKS if name[0] in "abcdefh" or name[:2] in lost_controls
+    }
+    named = {
+        f"{end}_{code}{index}{variant}"
+        for code, (_, ends) in CLASSES.items()
+        if code != "g"
+        for index in range(len(ends))
+        for variant, end in (
+            ("ss", "S"),
+            ("rr", "S"),
+            ("ll", "S"),
+            ("kk", "S"),
+            ("lk", "S"),
+            ("pp", "P"),
+            ("pr", "P"),
+        )
+    } | {f"{end}_h{index:02d}sn" for index in range(len(SPELLINGS)) for end in "SP"}
+    assert named <= set(moved), sorted(named - set(moved))
+
+
+def test_the_rows_left_as_they_were_are_lost_beside_a_drawn_control(
+    tmp_path: Path, plantuml_command: str
+) -> None:
+    """The documented limit: brackets after a head or a direction word that follows a
+    line character of ``style_start`` stay where they are, and the jar loses them,
+    though it draws the same ends without brackets; a no-break space in ``style`` is
+    no blank, and stays lost."""
+    forms = [
+        "-0->",
+        "-0[dotted]->",
+        "-left->",
+        "-left-[dotted]>",
+        "-[dotted,\xa0#AA0000]->",
+        "-[dotted,#AA0000]->",
+    ]
+    drawn = [d is not None for d in _jar(tmp_path, plantuml_command, forms)]
+    assert drawn == [True, False, True, False, False, True]
+
+
+# --- A3: a value that is no string ---------------------------------------------------
+
+#: The values that are no string, each key of the four given each.
+NO_STRING: list[Any] = [
+    0,
+    3,
+    1.5,
+    True,
+    False,
+    None,
+    [],
+    ["dashed"],
+    {},
+    datetime.date(2026, 1, 1),
+]
+
+#: The four older keys, by the digit of their rows.
+OLDER_KEYS = ("style", "style_part", "style_start", "style_end")
+
+
+def _no_string_links() -> dict[str, dict[str, Any]]:
+    links: dict[str, dict[str, Any]] = {}
+    for k, key in enumerate(OLDER_KEYS):
+        for v, value in enumerate(NO_STRING):
+            links[f"n{k}{v}"] = {key: value}
+        # what the reader reads a value that is no string as: no token, an empty end
+        links[f"n{k}r"] = {key: ""}
+    links["nbx"] = {"style_start": None, "style_end": None}
+    links["nbe"] = {"style_start": "", "style_end": ""}
+    return links
+
+
+NO_STRING_LINKS = _no_string_links()
+
+#: Each document of the project and its rows: the ends, the styles, both ends.
+NO_STRING_DOCS = {
+    "ends": [n for n in NO_STRING_LINKS if n[1] in "23"],
+    "styles": [n for n in NO_STRING_LINKS if n[1] in "01"],
+    "both": ["nbx", "nbe"],
+}
+
+
+def _no_string_project() -> dict[str, Any]:
+    files: list[tuple[Path, str]] = [
+        (
+            Path("conf.py"),
+            "import datetime\n"
+            'extensions = ["sphinx_needs", "sphinxcontrib.plantuml"]\n'
+            f"needs_links = {NO_STRING_LINKS!r}\n"
+            'needs_id_regex = ".*"\n'
+            "needs_views_include_parts = True\n",
+        ),
+        (
+            Path("index.rst"),
+            "No string\n=========\n\n.. toctree::\n\n"
+            + "".join(f"   {doc}\n" for doc in NO_STRING_DOCS),
+        ),
+    ]
+    for doc, names in NO_STRING_DOCS.items():
+        lines = [doc, "=" * len(doc), ""]
+        for name in names:
+            lines += [
+                f".. req:: S {name}",
+                f"   :id: S_{name}",
+                f"   :{name}: T_{name}",
+                "",
+                f".. req:: P {name}",
+                f"   :id: P_{name}",
+                f"   :{name}: T_{name}.p",
+                "",
+                f".. req:: T {name}",
+                f"   :id: T_{name}",
+                "",
+                "   :np:`(p) a part`",
+                "",
+            ]
+        for engine in ("plantuml", "graphviz"):
+            lines += [
+                ".. needflow::",
+                f"   :engine: {engine}",
+                f'   :filter: docname == "{doc}"',
+                "",
+            ]
+        files.append((Path(f"{doc}.rst"), "\n".join(lines)))
+    return {"buildername": "html", "files": files}
+
+
+_GRAPHVIZ_EDGE = re.compile(
+    r'^"(?P<source>[SP]_[^"]+)" -> "[^"]+" \[(?P<params>.*)\];$', re.M
+)
+
+
+def _graphviz_edges(source: str) -> dict[str, str]:
+    """Each dot edge's attributes, less a cluster's ``ltail`` / ``lhead``, by source."""
+    return {
+        m["source"]: re.sub(
+            r"^, ", "", re.sub(r'(?:, )?(?:ltail|lhead)="[^"]*"', "", m["params"])
+        )
+        for m in _GRAPHVIZ_EDGE.finditer(source)
+    }
+
+
+@pytest.mark.parametrize("test_app", [_no_string_project()], indirect=True)
+def test_a_value_that_is_no_string_ends_no_build(
+    test_app: SphinxTestApp,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    plantuml_command: str,
+) -> None:
+    """Each of the four older keys given each value of :data:`NO_STRING`, on an edge to
+    a need and to a part, on both engines: the build ends, the edge is written as the
+    reader reads the value (no token; an empty end), but for a ``style`` or
+    ``style_part`` on PlantUML, written as master wrote it (its ``str()``, or nothing
+    where it is falsy); and the one warning is Graphviz's existing word on a start and
+    an end that are both empty."""
+    sources = _capture(test_app, monkeypatch)
+    dot_sources: dict[str, str] = {}
+
+    def collect(_app: Any, doctree: nodes.document, docname: str) -> None:
+        for node in doctree.findall(NeedflowGraphiz):
+            dot_sources[docname] = node["resolved_content"]
+
+    test_app.connect("doctree-resolved", collect, priority=999)
+    # the translation of the older keys is cached, and warns once, per process
+    _graphviz._style_params.cache_clear()
+    _graphviz._arrow_params.cache_clear()
+    test_app.build()
+    assert build_warnings(test_app) == [
+        "WARNING: Unknown link start/end style '' for graphviz engine [needs.needflow]"
+    ]
+    puml = {doc: _edges(text) for doc, (text, _) in sources.items()}
+    master = {doc: _edges(text) for doc, (_, text) in sources.items()}
+    dot = {doc: _graphviz_edges(text) for doc, text in dot_sources.items()}
+    differing = []
+    for k, key in enumerate(OLDER_KEYS):
+        doc = "styles" if k < 2 else "ends"
+        for v, value in enumerate(NO_STRING):
+            for end in "SP":
+                row, read = f"{end}_n{k}{v}", f"{end}_n{k}r"
+                if dot[doc][row] != dot[doc][read]:
+                    differing.append(f"graphviz {key}={value!r} {end}: {dot[doc][row]}")
+                # PlantUML: an end as the reader reads it; a style as master wrote it
+                want = puml[doc][read] if k >= 2 else master[doc][row]
+                if puml[doc][row] != want:
+                    differing.append(
+                        f"plantuml {key}={value!r} {end}: {puml[doc][row]}"
+                    )
+    assert differing == [], "\n".join(differing)
+    # both ends that are no string, or empty: as empty ends, no arrow attributes
+    # (master wrote the empty pair so, and ended the build on the other; the jar loses
+    # both, with brackets or without them)
+    assert puml["both"] == {
+        "S_nbx": "",
+        "P_nbx": "[dotted]",
+        "S_nbe": "",
+        "P_nbe": "[dotted]",
+    }
+    assert (dot["both"]["S_nbx"], dot["both"]["P_nbx"]) == ("", 'style="dotted"')
+    assert (dot["both"]["S_nbe"], dot["both"]["P_nbe"]) == ("", 'style="dotted"')
+    # dot draws every flow, and the jar the ends, each cell as its reading
+    for text in dot_sources.values():
+        subprocess.run(
+            ["dot", "-Tsvg"], input=text, text=True, check=True, capture_output=True
+        )
+    [svg] = _render(tmp_path, plantuml_command, {"ends": sources["ends"][0]}).values()
+    for k in (2, 3):
+        for v in range(len(NO_STRING)):
+            for end, part in (("S", ""), ("P", ".p")):
+                one = _signature(svg, f"{end}_n{k}{v}", f"T_n{k}{v}{part}")
+                other = _signature(svg, f"{end}_n{k}r", f"T_n{k}r{part}")
+                assert one is not None and one == other, (k, v, end)

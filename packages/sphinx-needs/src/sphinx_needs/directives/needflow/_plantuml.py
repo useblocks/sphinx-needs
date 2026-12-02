@@ -6,7 +6,12 @@ from docutils import nodes
 from sphinx.application import Sphinx
 
 from sphinx_needs._jinja import render_template_string
-from sphinx_needs._link_look import displaced_style, ends_line, style_line
+from sphinx_needs._link_look import (
+    displaced_style,
+    ends_line,
+    style_line,
+    style_tokens,
+)
 from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import NeedsFlowType, SphinxNeedsData
 from sphinx_needs.debug import measure_time
@@ -502,14 +507,18 @@ def render_connections(graph: NeedflowGraph, entity_names: Mapping[str, str]) ->
 
         # a part edge has a style of its own (`style_part`), written as it is but for
         # what the link type's line and color take the place of (an edge to a need
-        # alone) and `solid`, which PlantUML refuses with the whole diagram; then the
-        # line and the colour lowered. An empty style is no brackets at all, `-[]->`
-        # being a syntax error
+        # alone), `solid`, and a blank around a token or an empty piece, which PlantUML
+        # each refuses with the whole diagram; then the line and the colour lowered. An
+        # empty style is no brackets at all, `-[]->` being a syntax error
         look = edge.look
         display = edge.link_type.display
         tokens = [
             _as_written(
-                displaced_style(edge.style, look, part=edge.is_part, drop_solid=True)
+                _without_refused_blanks(
+                    displaced_style(
+                        edge.style, look, part=edge.is_part, drop_solid=True
+                    )
+                )
             )
         ]
         # the line the brackets set: on an edge to a need the key's, else the last
@@ -523,7 +532,11 @@ def render_connections(graph: NeedflowGraph, entity_names: Mapping[str, str]) ->
                 tokens.append(_PLANTUML_LINES[str(look.line)])
         # a `.` of the ends draws the line dashed, unless the brackets set a line
         drawn = ends_line(display.style_start, display.style_end)
-        start, end = display.style_start, display.style_end
+        # a start or end that is no string is read as empty, as the look reads it
+        start, end = (
+            value if isinstance(value, str) else ""
+            for value in (display.style_start, display.style_end)
+        )
         if look.arrow_from == "key":
             # the link type's arrow takes the place of `style_start` and `style_end`,
             # whatever they say (a direction, a length), and the line they drew stays:
@@ -532,28 +545,55 @@ def render_connections(graph: NeedflowGraph, entity_names: Mapping[str, str]) ->
             start, end = _PLANTUML_ARROWS[str(look.arrow)]
             if drawn is not None and line is None:
                 tokens.insert(0, _PLANTUML_LINES[drawn])
-        elif line == "solid" and isinstance(start, str) and isinstance(end, str):
+        elif line == "solid":
             # nothing in the brackets makes a dotted arrow solid
             start, end = start.replace(".", "-"), end.replace(".", "-")
         if not edge.is_part and look.color_from == "key":
             tokens.append(str(look.color))
         style = ",".join(token for token in tokens if token)
         link_style = f"[{style}]" if style else ""
-        if (
-            link_style
-            and start == ""
-            and isinstance(end, str)
-            and end[:1] in ("-", ".")
-        ):
-            # PlantUML refuses brackets right after the source name (`S [dotted]-> T`),
-            # and loses the whole diagram: the end's first character goes before them
-            start, end = end[:1], end[1:]
+        if link_style and not any(c in _LINE_CHARACTERS for c in start):
+            # PlantUML takes the brackets only after the arrow's first line character
+            # (or a direction word after it): written before it -- right after the
+            # source name, a blank or a head (`S [dotted]-> T`, `S <[dotted]-> T`) --
+            # they lose the whole diagram. So where `style_start` holds no line
+            # character, they go right after the first one of the whole arrow
+            # (`-[dotted]>`, `<-[dotted]>`, ` -[dotted]>`, `=[dotted]>`). A start that
+            # holds one is written as it was, its brackets after it: measured on the
+            # jar, moving them there instead rewrites arrows it draws (`-up[dotted]->`)
+            # and draws others otherwise (`-[hidden][dotted]->`). An arrow with no line
+            # character at all is written as it was
+            whole = start + end
+            first = next(
+                (i for i, c in enumerate(whole) if c in _LINE_CHARACTERS), None
+            )
+            if first is not None:
+                start, end = whole[: first + 1], whole[first + 1 :]
 
         source = get_entity_name(entity_names, edge.source_id)
         target = get_entity_name(entity_names, edge.target_id)
         arrow = start + link_style + end
         puml_connections += f"{source} {arrow} {target}{comment}\n"
     return puml_connections
+
+
+#: The characters of a PlantUML arrow's line: ``-``, ``.`` (drawn dashed), ``=`` (bold) and
+#: ``~`` (dotted), measured on the jar.
+_LINE_CHARACTERS = "-.=~"
+
+
+def _without_refused_blanks(style: object) -> object:
+    """A ``style`` value as PlantUML takes it in the brackets: where a token has a
+    blank at either end, or a piece is empty (each refused, with the whole diagram),
+    its tokens trimmed of the blanks the look reads (:func:`style_tokens`) and the
+    empty ones left out; any other value as it is, a value that is no string included.
+    """
+    if not isinstance(style, str):
+        return style
+    tokens = style_tokens(style)
+    if tokens == style.split(",") and all(tokens):
+        return style
+    return ",".join(token for token in tokens if token)
 
 
 def _as_written(style: object) -> str:
