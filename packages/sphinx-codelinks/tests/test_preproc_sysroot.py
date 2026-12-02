@@ -313,6 +313,22 @@ def test_the_loaded_libclang_says_which_triple_is_the_hosts() -> None:
     assert not target.host_by("arm-none-eabi")
 
 
+@pytest.mark.skipif(
+    not (sys.platform == "linux" and platform.machine() == "x86_64"),
+    reason="x86_64-pc-linux-gnu is the host's own triple on an x86-64 Linux machine only",
+)
+def test_the_hosts_triple_with_another_vendor_is_the_host() -> None:
+    """The host check reads the machine, not the spelling: libclang's own triple on an
+    x86-64 Linux machine is ``x86_64-unknown-linux-gnu``, and ``x86_64-pc-linux-gnu``
+    (another vendor) is that machine, so it takes no sysroot; ``x86_64-linux-musl``
+    (another environment) is not."""
+    own = target._probe([])
+    assert own is not None
+    assert target.triple_of(own) != "x86_64-pc-linux-gnu"
+    assert target.host_by("x86_64-pc-linux-gnu")
+    assert not target.host_by("x86_64-linux-musl")
+
+
 # --- a parse made again ----------------------------------------------------------------
 
 
@@ -626,6 +642,45 @@ def test_an_entrys_vendor_isystem_still_takes_the_setting(
     assert run.ids == {"IMPL_ALWAYS", "IMPL_NEWLIB"}
     assert run.warnings == []
     assert run.decisions["main.c"].sysroot.source is SysrootSource.setting
+
+
+#: a C++ source that names which headers its sysroot gave it: the C library's
+#: ``<stdio.h>``, and a GNU toolchain's C++ ``<vector>``
+CPP_MAIN = (
+    "#include <stdio.h>\n"
+    "#include <vector>\n"
+    "#ifdef __NEWLIB__\n// @newlib, IMPL_CPP_NEWLIB, impl\n"
+    "#else\n// @other, IMPL_CPP_OTHER, impl\n#endif\n"
+    "#ifdef _GLIBCXX_VECTOR\n// @vector, IMPL_CPP_VECTOR, impl\n"
+    "#else\n// @no vector, IMPL_CPP_NO_VECTOR, impl\n#endif\n"
+)
+
+
+def test_a_cross_cpp_entry_finds_the_c_library_but_no_gnu_cpp_headers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A measurement the docs state (libclang 18.1.1): a C++ entry for a bare-metal
+    target (``arm-none-eabi-g++``) given a GNU toolchain's sysroot finds its C library
+    (``include/stdio.h``) but not its C++ standard headers
+    (``include/c++/<version>/vector``): clang's bare-metal driver looks for libc++
+    under ``include/c++/v1``. So an ``#if`` on what ``<vector>`` defines is read as
+    without it. A libclang that finds it turns this red: then correct the docs
+    (:ref:`preprocessor_sysroot`)."""
+    root = tmp_path.resolve()
+    newlib = _fake_sysroot(root, "newlib", "__NEWLIB__")
+    (newlib / "include" / "c++" / "13.2.1").mkdir(parents=True)
+    (newlib / "include" / "c++" / "13.2.1" / "vector").write_text(
+        "#pragma once\n#define _GLIBCXX_VECTOR 1\n"
+    )
+    run = _run(
+        root,
+        monkeypatch,
+        {"main.cpp": CPP_MAIN},
+        [("main.cpp", ["arm-none-eabi-g++"])],
+        sysroot=newlib,
+    )
+    assert run.ids == {"IMPL_CPP_NEWLIB", "IMPL_CPP_NO_VECTOR"}
+    assert run.decisions["main.cpp"].sysroot.source is SysrootSource.setting
 
 
 def test_a_refused_target_drops_the_setting(
@@ -954,10 +1009,10 @@ def test_a_relative_sysroot_in_ubproject_toml_is_the_builds(
 def test_an_environment_pickled_at_env_version_11_is_read_again(
     tmp_path: Path, make_app: Callable[..., SphinxTestApp]
 ) -> None:
-    """An environment of ``env_version`` 11 holds unit records whose target decisions
-    carry no sysroot. Nothing in the sources or the configuration changed:
-    ``env_version`` 12 is what has the build discard it and read every document
-    again."""
+    """The extension declares ``env_version`` 12, and an environment pickled at 11 is
+    not loaded: the build discards it and reads every document again. (It proves the
+    bump takes effect, not that an environment at 11 would be read wrongly: its unit
+    records' target decisions carry no sysroot.)"""
     _project(tmp_path, **SYSROOT_PROJECT)
     app = _build(tmp_path, make_app)
     pickled = Path(app.doctreedir, "environment.pickle")

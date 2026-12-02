@@ -563,6 +563,9 @@ entry_vendor_isystem_takes_the_sysroot_libclang:
     #include <cmsis.h>
     #include <stdio.h>
     // @Always, IMPL_S3_ALWAYS, impl, [REQ]
+    #ifdef __CMSIS_GENERIC
+    // @cmsis, IMPL_S3_CMSIS, impl, [REQ]
+    #endif
     #ifdef __NEWLIB__
     // @newlib, IMPL_S3_NEWLIB, impl, [REQ]
     #else
@@ -570,8 +573,9 @@ entry_vendor_isystem_takes_the_sysroot_libclang:
     #endif
   # An entry's -isystem (CMake's SYSTEM include directories: CMSIS, a vendor SDK) adds a
   # directory before the implicit ones and removes none: GCC searches it, then its own
-  # C library. The setting is given beside it, so the parse does the same:
-  # IMPL_S3_ALWAYS, IMPL_S3_NEWLIB. (A stdio.h in the -isystem directory would still win.)
+  # C library. The setting is given beside it, so the parse does the same: the vendor
+  # directory's cmsis.h and newlib's stdio.h are both found: IMPL_S3_ALWAYS,
+  # IMPL_S3_CMSIS, IMPL_S3_NEWLIB. (A stdio.h in the -isystem directory would still win.)
 
 entry_own_sysroot_is_not_overridden_libclang:
   lang: c
