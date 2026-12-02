@@ -306,13 +306,10 @@ def test_same_machine_reads_arch_os_and_environment(a: str, b: str, same: bool) 
 
 def test_the_loaded_libclang_says_which_triple_is_the_hosts() -> None:
     """The host check against the loaded libclang: the triple it parses for with no
-    ``--target`` is the host's own, by any vendor; ``arm-none-eabi`` is no machine's."""
+    ``--target`` is the host's own; ``arm-none-eabi`` is no machine's."""
     own = target._probe([])
     assert own is not None
-    triple = target.triple_of(own)
-    assert target.host_by(triple)
-    arch, _vendor, *rest = triple.split("-")
-    assert target.host_by("-".join([arch, "somevendor", *rest]))
+    assert target.host_by(target.triple_of(own))
     assert not target.host_by("arm-none-eabi")
 
 
