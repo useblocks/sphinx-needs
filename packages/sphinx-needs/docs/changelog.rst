@@ -231,6 +231,8 @@ Improvements
 Bug fixes
 .........
 
+- 🐛 **needgantt's** ``:milestone_filter:`` **reads** ``needs``, as needflow's ``:highlight:`` and needsequence's
+  ``:filter:`` do, instead of warning that ``needs`` is not defined and marking no milestone. (:issue:`2544`)
 - 🐛 **A need naming a layout that is not defined no longer ends the build** (:issue:`2324`): written on the need
   (:ref:`need_layout`), carried by a record :ref:`needimport` reads, given by a :ref:`needextract`'s ``:layout:``, or
   naming a card of :ref:`needs_card_layouts` that was skipped when it was compiled (an ``extends`` naming no

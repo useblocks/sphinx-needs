@@ -629,3 +629,18 @@ def test_debug_filters_records_the_tier_and_why_eval(test_app):
     assert ["fallback_reason" in r for r in records] == [
         r["tier"] == "eval" for r in records
     ]
+
+
+@pytest.mark.parametrize(
+    "test_app",
+    [{"buildername": "html", "srcdir": "doc_test/doc_gantt_milestone_needs"}],
+    indirect=True,
+)
+def test_needgantt_milestone_filter_reads_needs(test_app):
+    """``:milestone_filter:`` reads ``needs`` as needflow's ``:highlight:`` does."""
+    app = test_app
+    sources = _capture_diagrams(app)
+    app.build()
+
+    assert not [w for w in build_warnings(app) if "needs.filter" in w]
+    assert _milestones(sources["index"][0]) == {"REQ_B"}
