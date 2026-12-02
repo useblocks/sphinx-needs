@@ -1307,7 +1307,12 @@ It is passed as ``--sysroot`` to a parse when both hold:
   setting is passed beside them, and a header in such a directory is still the one read.
 
 clang's bare-metal driver reads ``<sysroot>/include``, its Linux driver
-``<sysroot>/usr/include``. A header an entry includes is read in that entry's parse, so
+``<sysroot>/usr/include``. That gives a file read for a bare-metal target its C library's
+headers, a C++ file's too, but not a GNU toolchain's C++ standard headers (``<vector>``,
+``<cstdint>``): for C++, clang's bare-metal driver looks for libc++ under
+``<sysroot>/include/c++/v1``, not for GCC's ``<sysroot>/include/c++/<version>``. Such a
+header is still not found, and an ``#if`` on what it defines is read as without it
+(measured with libclang 18.1.1). A header an entry includes is read in that entry's parse, so
 with that entry's sysroot. One sysroot serves every cross target of a project: a database
 with two cross toolchains needs two codelinks projects, or entries with their own
 ``--sysroot``.
@@ -1319,7 +1324,8 @@ is read as written. One made again without the entry's ``-mcpu=``, ``-march=``,
 that lists a refused command's arguments does not list the ``--sysroot`` the engine
 passed. Without the setting, nothing is passed and every file is read as before.
 
-A ``sysroot`` that does not exist is passed all the same, and its headers are not found.
+A ``sysroot`` that does not exist is passed all the same, with no warning, and its headers
+are not found.
 
 .. _preprocessor_headers:
 

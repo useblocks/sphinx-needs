@@ -783,7 +783,10 @@ limitations.
   header no entry includes), unless the file's ``compile_commands.json`` entry names its
   own system headers (``--sysroot``, ``-isysroot``, ``-nostdinc``,
   ``--no-standard-includes``, ``-nostdlibinc``); an entry's ``-isystem`` directories are
-  still searched first. One sysroot serves every cross target of a project. If omitted or
-  empty (``""``), such a parse finds no C library for a bare-metal target
-  (``arm-none-eabi``) and, on a Linux machine, the machine's own ``/usr/include`` for a
-  Linux one (``aarch64-linux-gnu``); see :ref:`preprocessor_sysroot`.
+  still searched first. One sysroot serves every cross target of a project. It gives the
+  C library's headers; for a bare-metal target, a GNU toolchain's C++ standard headers
+  (``<vector>``, ``<cstdint>``) are still not found, and an ``#if`` on what they define is
+  read as without them. A directory that does not exist is passed all the same, with no
+  warning. If omitted or empty (``""``), such a parse finds no C library for a bare-metal
+  target (``arm-none-eabi``) and, on a Linux machine, the machine's own ``/usr/include``
+  for a Linux one (``aarch64-linux-gnu``); see :ref:`preprocessor_sysroot`.
