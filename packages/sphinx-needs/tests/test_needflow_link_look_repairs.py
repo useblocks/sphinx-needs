@@ -46,23 +46,37 @@ from sphinx_needs._link_look import displaced_style, ends_line, style_line, styl
 from sphinx_needs.directives.needflow import _graphviz, _plantuml
 from sphinx_needs.directives.needflow._directive import NeedflowGraphiz
 from sphinx_needs.directives.needflow._model import NeedflowGraph
-from sphinx_needs.directives.needflow._plantuml import (
-    _PLANTUML_ARROWS,
-    _PLANTUML_LINES,
-    _as_written,
-    get_entity_name,
-)
+from sphinx_needs.directives.needflow._plantuml import get_entity_name
 from sphinx_needs_testkit import build_warnings
 from tests.test_link_look_engines import _head, _jar, _look_plantuml, _points
 
 # --- master's emitter, copied ---------------------------------------------------------
+
+#: master's helpers of ``_plantuml.py``, copied with the emitter so that a change to the
+#: module's own cannot move what "master wrote" means (the look reader's helpers it
+#: calls, ``displaced_style``, ``style_line`` and ``ends_line``, this change leaves alone)
+_MASTER_LINES = {"solid": "", "dashed": "dashed", "dotted": "dotted", "thick": "bold"}
+_MASTER_ARROWS = {
+    "normal": ("-", "->"),
+    "none": ("-", "-"),
+    "both": ("<-", "->"),
+    "circle": ("-", "-0"),
+    "diamond": ("-", "-o"),
+}
+
+
+def _master_as_written(style: object) -> str:
+    if isinstance(style, str):
+        return style
+    return str(style) if style else ""
 
 
 def _master_render_connections(
     graph: NeedflowGraph, entity_names: Mapping[str, str]
 ) -> str:
     """``render_connections`` as ``master`` (b4546df8) wrote it, copied verbatim but for
-    this docstring and its comments: the text every row is compared with."""
+    this docstring, its comments and the names of its copied helpers: the text every
+    row is compared with."""
     puml_connections = ""
     for edge in graph.edges:
         if (label := edge.label(graph.link_labels)) is not None:
@@ -72,7 +86,7 @@ def _master_render_connections(
         look = edge.look
         display = edge.link_type.display
         tokens = [
-            _as_written(
+            _master_as_written(
                 displaced_style(edge.style, look, part=edge.is_part, drop_solid=True)
             )
         ]
@@ -81,13 +95,13 @@ def _master_render_connections(
         else:
             line = look.line if look.line_from in ("key", "style") else None
             if look.line_from == "key":
-                tokens.append(_PLANTUML_LINES[str(look.line)])
+                tokens.append(_MASTER_LINES[str(look.line)])
         drawn = ends_line(display.style_start, display.style_end)
         start, end = display.style_start, display.style_end
         if look.arrow_from == "key":
-            start, end = _PLANTUML_ARROWS[str(look.arrow)]
+            start, end = _MASTER_ARROWS[str(look.arrow)]
             if drawn is not None and line is None:
-                tokens.insert(0, _PLANTUML_LINES[drawn])
+                tokens.insert(0, _MASTER_LINES[drawn])
         elif line == "solid" and isinstance(start, str) and isinstance(end, str):
             start, end = start.replace(".", "-"), end.replace(".", "-")
         if not edge.is_part and look.color_from == "key":
