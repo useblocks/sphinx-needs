@@ -1625,7 +1625,8 @@ A key that is set changes its own property, on either engine, and nothing else a
 There is one exception: ``arrow`` takes the place of ``style_start`` and ``style_end`` whole, but for the line they drew,
 so a direction, a length or a colour written in them goes with them.
 And on PlantUML a ``line`` or a ``color`` is written in the arrow's brackets,
-which PlantUML takes only after the arrow's first line character (:ref:`needflow_style_start`).
+which PlantUML takes only right after the line characters that open the arrow, or a direction word right after them
+(:ref:`needflow_style_start`).
 So ``line = "dashed"`` beside ``style = "dotted,#AA0000"`` is drawn ``-[#AA0000,dashed]->`` on PlantUML,
 and ``arrow = "none"`` beside ``style_start = "<-"`` and ``style_end = "down-->"`` is ``--``.
 ``line`` names the whole stroke: beside a ``thickness=N`` of ``style``, PlantUML draws a ``dashed``, ``dotted`` or
@@ -1668,7 +1669,7 @@ Of two line words or two colours, PlantUML and Graphviz draw the last.
 PlantUML refuses a blank around a token or an empty piece inside its brackets, and loses the whole diagram,
 so such a value is given to PlantUML trimmed, its empty pieces left out:
 ``dotted, #AA0000`` is written ``-[dotted,#AA0000]->``, and ``dotted,`` is written ``-[dotted]->``.
-A no-break space is not a blank there: a value with one around a token is written as it is, and still loses the diagram.
+A no-break space is not a blank there: a value with one around a token keeps it, and still loses the diagram.
 
 Valid configuration examples are:
 
@@ -1677,9 +1678,11 @@ Valid configuration examples are:
 * ``dotted,#ff0000``
 
 An empty string uses the default plantuml settings.
-A value that is not a string (a number, ``None``, a list) is a ``needs.config`` warning and has no token:
-it gives no line and no colour, and Graphviz draws the default line;
-PlantUML writes one that is not empty in the brackets as before (``-[3]->``), which loses the diagram.
+A value that is not a string (a number, ``None``, a list) is a ``needs.config`` warning, and gives no line and no colour:
+Graphviz draws the default line;
+PlantUML is given nothing for ``0``, ``False``, ``None`` and an empty list or mapping, as for an empty string,
+and the text of any other in the brackets, as before (``-[3]->``, ``-[True]->``, ``-[['dashed']]->``),
+each of which loses the diagram.
 The line and colour of ``style`` are read as the link type's ``line`` and ``color``, which take their place where set
 (:ref:`links_look`).
 
@@ -1713,8 +1716,14 @@ Here are some examples:
      * ``--``
      * ``->``
 
-PlantUML takes an arrow's brackets only after the arrow's first line character (``-``, ``.``, ``=`` or ``~``),
-and loses the whole diagram where they are written before it: right after the source name, a blank or a head.
+PlantUML takes an arrow's brackets only where line characters (``-``, ``.``, ``=`` or ``~``) open the arrow before them,
+after any head, and what follows them is line characters ending in a head (``-[dotted]->``),
+a head alone (``<--[dotted]>``, ``=[dotted]>``), or a direction word or a ``0`` (``-[dotted]left->``, ``-[dotted]0->``);
+or right after a direction word that follows those opening line characters (``-up[dotted]->``).
+Written anywhere else they lose the whole diagram:
+with no line character before them, right after the source name, a blank or a head (``[dotted]->``, ``<[dotted]->``);
+after a head, a ``0`` or a direction word that more line characters follow (``-0[dotted]->``, ``-left-[dotted]>``);
+or before line characters that a direction word or a ``0`` follows (``-[dotted]-up->``, ``-[dotted]-0->``).
 So where ``style_start`` holds no line character
 and a ``style`` (or a :ref:`line or color <links_look>`) is written in brackets,
 they are written right after the first line character of ``style_start`` followed by ``style_end``:
@@ -1722,12 +1731,19 @@ they are written right after the first line character of ``style_start`` followe
 ``style_start = "<"`` and ``style_end = "->"`` are ``<-[dotted]>``,
 and so are ``style_start = ""`` and ``style_end = "<->"``,
 each drawn with the heads, the direction and the length it has without the brackets.
-Where ``style_start`` holds a line character, the brackets are written right after ``style_start``, as before,
-so they still lose the diagram where a head or a direction word follows that line character in ``style_start``:
-``style_start = "-0"`` and ``style_end = "->"`` are ``-0[dotted]->``,
-and ``style_start = "-left-"`` and ``style_end = ">"`` are ``-left-[dotted]>``.
-Write the head or the direction word in ``style_end`` instead:
-``style_start = "-"`` and ``style_end = "0->"`` are ``-[dotted]0->``, drawn as ``-0->`` is.
+But where ``style_start`` or ``style_end`` holds brackets of its own (``-[hidden]->``, ``-[norank]->``, ``-[#0000FF]->``),
+they are written as before, as PlantUML keeps only the first of two groups and the moved brackets would draw the hidden
+link, or lose the layout or the colour: ``style_start = "<"`` and ``style_end = "-[norank]->"`` are
+``<[dotted]-[norank]->``, which loses the diagram, and ``style_start = ""`` and ``style_end = "-[hidden]->"`` are
+``-[dotted][hidden]->``, drawn with the link visible.
+Where ``style_start`` holds a line character, the brackets are written right after it, as before,
+so the diagram is still lost for ``style_start = "-0"`` and ``style_end = "->"`` (``-0[dotted]->``),
+for ``"-left-"`` and ``">"`` (``-left-[dotted]>``),
+and for the default ``"-"`` with ``"-up->"``, ``"-0->"`` or ``"-left->"``
+(``-[dotted]-up->``, ``-[dotted]-0->``, ``-[dotted]-left->``).
+Write the direction word or the ``0`` at the very start of ``style_end``, with no line character before it:
+``"-"`` and ``"left->"`` are ``-[dotted]left->``, drawn as ``-left->`` is,
+and ``"-"`` and ``"0->"`` are ``-[dotted]0->``, drawn as ``-0->`` is.
 A pair with no line character at all (``>``, ``<``) loses the diagram with brackets and without them.
 A ``style_start`` or ``style_end`` that is not a string is a ``needs.config`` warning, and is read as an empty string.
 
