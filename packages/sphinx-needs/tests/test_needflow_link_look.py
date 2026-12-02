@@ -541,7 +541,10 @@ def test_an_unusable_value_is_one_warning_and_unset(test_app: SphinxTestApp) -> 
         + [
             _warning(
                 "bad_extra", "'#0000FF80' of key 'color'", _COLOUR, "needs_extra_links"
-            )
+            ),
+            # the form's own deprecation, as before
+            'WARNING: Config option "needs_extra_links" is deprecated. Please use '
+            '"needs_links" instead. [needs.deprecated]',
         ]
     )
     assert sorted(build_warnings(test_app)) == expected
@@ -584,11 +587,14 @@ Types
 .. req:: A
    :id: R_1
    :traces: S_1
-   :verifies: S_1
+   :verifies: S_2
 
 .. spec:: B
    :id: S_1
    :traces: R_1
+
+.. spec:: B2
+   :id: S_2
 
 .. impl:: C
    :id: I_1
@@ -634,7 +640,7 @@ def test_a_need_type_declaration_carries_the_keys(test_app: SphinxTestApp) -> No
     test_app.build()
     assert sorted(build_warnings(test_app)) == sorted(
         [
-            "WARNING: needs_types['impl'].links['checks'] has a 'line' that is not a "
+            "WARNING: needs_types entry 3 ('impl').links['checks'] has a 'line' that is not a "
             "string (got int); the key is ignored [needs.config]",
             _warning("checks", "'open' of key 'arrow'", _ARROWS, "needs_types"),
             "WARNING: needs_types['spec'].links['verifies'] cannot be declared with line "
@@ -646,6 +652,8 @@ def test_a_need_type_declaration_carries_the_keys(test_app: SphinxTestApp) -> No
     assert found[0][("R_1", "S_1")] == "-[dashed,#00AA00]-o"
     assert found[0][("S_1", "R_1")] == "-[dashed,#00AA00]-o"
     assert found[0][("I_1", "I_2")] == "-[#123456]->"
+    # the first declaration's line; the second, which disagrees, is refused
+    assert found[0][("R_1", "S_2")] == "-[dotted]->"
     assert found[1][("R_1", "S_1")].startswith(
         'style="dashed", color="#00AA00", arrowhead=odiamond'
     )

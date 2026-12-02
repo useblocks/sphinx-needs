@@ -66,6 +66,14 @@ FINDING = re.compile(
 )
 
 
+#: Sphinx-Needs' own deprecation of ``needs_extra_links``, which ``[[needs.extra_links]]``
+#: is read as: the host's, and no finding of the contract.
+HOST_DEPRECATION = (
+    'WARNING: Config option "needs_extra_links" is deprecated. Please use "needs_links" '
+    "instead. [needs.deprecated]"
+)
+
+
 def _corpus() -> list[dict[str, Any]]:
     with CORPUS_PATH.open("rb") as handle:
         return tomllib.load(handle)["case"]
@@ -174,7 +182,7 @@ def test_case(test_app: Any, case: dict[str, Any]) -> None:
     for warning in warnings:
         if match := FINDING.match(warning):
             found[("value_unusable", match["link"], match["key"])] += 1
-        else:
+        elif warning != HOST_DEPRECATION:
             other.append(warning)
     expected_places = Counter(_place(f) for f in expect["findings"])
     if found != expected_places:

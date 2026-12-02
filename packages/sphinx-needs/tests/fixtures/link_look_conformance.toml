@@ -77,8 +77,10 @@
 #     `kind` is `value_unusable`; `link` is the link type's name as written; `key` is
 #     `line`, `arrow` or `color`. Compared by kind and place, never by message text. Each
 #     finding is one configuration warning of the project, at no document; `[]` says
-#     there is none, and no other warning is made by a case. A value of the older keys is
-#     never a finding
+#     there is none, and no other warning is made by a case (but a host's own warning
+#     about the form of its configuration, such as the deprecation of
+#     `[[needs.extra_links]]` in Sphinx-Needs, which is no finding of this contract). A
+#     value of the older keys is never a finding
 
 [[case]]
 name = "built-in-link-types-have-no-colour"
@@ -430,10 +432,10 @@ name = "style-tokens-are-trimmed-of-blanks-alone"
 why = "a no-break space or U+001C at either end of a token makes it no word and no colour"
 config = '''
 [needs.links.nbsp_before_word]
-style = " dashed"
+style = "\u00A0dashed"
 
 [needs.links.nbsp_after_word]
-style = "dashed "
+style = "dashed\u00A0"
 
 [needs.links.ctrl_before_colour]
 style = "\u001C#AA0000"
@@ -622,10 +624,10 @@ style_start = " \t"
 style_end = "\n "
 
 [needs.links.t_nbsp_after]
-style_end = "-> "
+style_end = "->\u00A0"
 
 [needs.links.t_nbsp_before]
-style_start = " <"
+style_start = "\u00A0<"
 '''
 [case.expect]
 findings = []
@@ -906,13 +908,13 @@ name = "refused-a-no-break-space-before-a-value"
 why = "a no-break space before a word or a colour makes it unusable"
 config = '''
 [needs.links.nb_line]
-line = " dashed"
+line = "\u00A0dashed"
 
 [needs.links.nb_arrow]
-arrow = " none"
+arrow = "\u00A0none"
 
 [needs.links.nb_color]
-color = " #0A0"
+color = "\u00A0#0A0"
 '''
 [case.expect]
 findings = [
@@ -938,7 +940,7 @@ config = '''
 line = "dashed\u001C"
 
 [needs.links.ctrl_arrow]
-arrow = "none "
+arrow = "none\u00A0"
 
 [needs.links.ctrl_color]
 color = "#0A0\u001C"
@@ -964,10 +966,10 @@ name = "refused-a-word-folded-beyond-ascii"
 why = "the Kelvin sign is no k and a long s no s: case is folded in ASCII alone"
 config = '''
 [needs.links.kelvin]
-line = "thicK"
+line = "thic\u212A"
 
 [needs.links.long_s]
-arrow = "ſome"
+line = "da\u017Fhed"
 '''
 [case.expect]
 findings = [

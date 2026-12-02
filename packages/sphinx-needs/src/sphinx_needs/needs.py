@@ -31,6 +31,8 @@ from sphinx_needs._directive_name import (
 )
 from sphinx_needs._hidden_needs import check_config as check_hidden_needs_config
 from sphinx_needs._incremental import get_updated_docs, stash_purged_doc
+from sphinx_needs._link_look import PROPERTIES as LINK_LOOK_PROPERTIES
+from sphinx_needs._link_look import read_link_look
 from sphinx_needs._needsfile_draft import check_json_format_config
 from sphinx_needs._styles import validate_styles
 from sphinx_needs._wording import joined, title_hint
@@ -915,6 +917,8 @@ NEED_TYPE_LINK_SHAPE_KEYS = (
     "style_part",
     "style_start",
     "style_end",
+    "line",
+    "arrow",
 )
 
 #: The keys of an entry of a need type's ``links`` table, of a link type's declaration.
@@ -974,6 +978,8 @@ _SHAPES: Mapping[str, tuple[str, Callable[[object], bool]]] = {
     "style_part": ("a string", lambda v: isinstance(v, str)),
     "style_start": ("a string", lambda v: isinstance(v, str)),
     "style_end": ("a string", lambda v: isinstance(v, str)),
+    "line": ("a string", lambda v: isinstance(v, str)),
+    "arrow": ("a string", lambda v: isinstance(v, str)),
 }
 
 
@@ -1923,14 +1929,12 @@ def merge_default_configs(_app: Sphinx, config: Config) -> None:
             "outgoing": "links outgoing",
             "incoming": "links incoming",
             "copy": False,
-            "color": "#000000",
         }
     if "parent_needs" not in needs_config._links:
         needs_config._links["parent_needs"] = {
             "outgoing": "parent needs",
             "incoming": "child needs",
             "copy": False,
-            "color": "#333333",
         }
 
     # Ensure all links have outgoing and incoming defined, so that we can rely on it later on.
@@ -2743,9 +2747,22 @@ def create_schema(app: Sphinx, env: BuildEnvironment, _docnames: list[str]) -> N
                 "outgoing": link.get("outgoing", name),
             }
             # Only override optional fields if explicitly set in config
-            for key in ("color", "style", "style_part", "style_start", "style_end"):
+            for key in ("style", "style_part", "style_start", "style_end"):
                 if key in link:
                     display_kwargs[key] = link[key]
+            # a value of line, arrow or color that is not usable is one finding, and
+            # unset: the older keys then draw what they drew
+            look_keys = {k: v for k, v in link.items() if k in LINK_LOOK_PROPERTIES}
+            unusable = set()
+            for finding in read_link_look(look_keys)[1]:
+                log_warning(
+                    LOGGER, finding.message(name, config_source), "config", None
+                )
+                unusable.add(finding.key)
+            for key, value in look_keys.items():
+                # a usable value is a string, kept as written
+                if key not in unusable and isinstance(value, str):
+                    display_kwargs[key] = value
             display_config = LinkDisplayConfig(**display_kwargs)
             derive = None
             by_type = None

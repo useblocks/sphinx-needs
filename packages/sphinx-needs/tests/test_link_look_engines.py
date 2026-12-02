@@ -354,3 +354,47 @@ def test_the_jar_loses_the_diagram_on_solid(
         for arrow, path in zip(SOLID_FORMS, files, strict=True)
     }
     assert drawn == SOLID_FORMS
+
+
+# --- a colour name in `style`, which the documentation no longer teaches -------------
+
+
+def test_the_jar_loses_a_colour_name_and_draws_hash_red(
+    tmp_path: Path, plantuml_command: str
+) -> None:
+    """``red`` in the brackets loses the whole diagram; ``#red`` is drawn red."""
+    files = []
+    for index, arrow in enumerate(("-[red]->", "-[dotted,#red]->")):
+        path = tmp_path / f"name{index}.puml"
+        path.write_text(
+            f'@startuml\nrectangle "A" as A\nrectangle "B" as B\nA {arrow} B\n@enduml\n',
+            encoding="utf-8",
+        )
+        files.append(path)
+    subprocess.run(
+        [*shlex.split(plantuml_command), "-tsvg", *map(str, files)],
+        capture_output=True,
+        check=False,
+    )
+    lost, red = (path.with_suffix(".svg").read_text(encoding="utf-8") for path in files)
+    assert "<!--link A to B-->" not in lost
+    assert _look_plantuml(_plantuml_edges(red)["A"]) == ("dotted", "normal", "FF0000")
+
+
+def test_dot_draws_hash_red_black(tmp_path: Path) -> None:
+    """``#red`` is no colour to dot: the edge is black, and dot says so on stderr only."""
+    path = tmp_path / "red.dot"
+    path.write_text(
+        'digraph g {\n"A"; "B";\n"A" -> "B" [style="dotted", color="#red", '
+        "arrowhead=vee];\n}\n",
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        ["dot", "-Tsvg", str(path)], capture_output=True, text=True, check=True
+    )
+    assert _look_graphviz(_graphviz_edges(result.stdout)["A"]) == (
+        "dotted",
+        "normal",
+        "000000",
+    )
+    assert "#red" in result.stderr

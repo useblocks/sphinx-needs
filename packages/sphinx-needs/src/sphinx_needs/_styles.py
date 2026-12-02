@@ -58,7 +58,8 @@ _NODE = "node"
 #: An entry without a ``node`` target (a ``node`` of ``None`` is a node that is no mapping).
 _ABSENT = object()
 
-_COLOUR_ACCEPTED = "'#' and three or six hex digits, such as '#f00' or '#ff0000'"
+#: What a colour accepts, as a finding says it.
+COLOUR_ACCEPTED = "'#' and three or six hex digits, such as '#f00' or '#ff0000'"
 
 FindingKind = Literal[
     "styles_type",
@@ -141,7 +142,7 @@ class StyleFinding:
                 accepted = (
                     f"one of {', '.join(SHAPES)}"
                     if self.property == "shape"
-                    else _COLOUR_ACCEPTED
+                    else COLOUR_ACCEPTED
                 )
                 return (
                     f"the value {self.value!r} of {prop} is not usable "
@@ -154,15 +155,24 @@ def _trim(text: str) -> str:
     return text.strip(BLANKS)
 
 
-def _read_value(prop: str, value: object) -> str | None:
-    """The usable spelling of *value* for the property *prop*, or ``None``."""
+def read_colour(value: object) -> str | None:
+    """The usable spelling of a colour *value*: a string that, with its :data:`BLANKS`
+    trimmed, is ``#`` and three or six hex digits in either case; ``None`` for any other
+    value. A link type's ``color`` is read by this function too."""
     if not isinstance(value, str):
         return None
     value = _trim(value)
-    if prop == "shape":
-        value = value.lower()
-        return value if value in SHAPES else None
     return value if _COLOUR.fullmatch(value) else None
+
+
+def _read_value(prop: str, value: object) -> str | None:
+    """The usable spelling of *value* for the property *prop*, or ``None``."""
+    if prop != "shape":
+        return read_colour(value)
+    if not isinstance(value, str):
+        return None
+    value = _trim(value).lower()
+    return value if value in SHAPES else None
 
 
 def _read_entry(

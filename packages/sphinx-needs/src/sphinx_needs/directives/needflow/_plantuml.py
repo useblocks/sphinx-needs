@@ -6,6 +6,7 @@ from docutils import nodes
 from sphinx.application import Sphinx
 
 from sphinx_needs._jinja import render_template_string
+from sphinx_needs._link_look import displaced_style, lowered_line
 from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import NeedsFlowType, SphinxNeedsData
 from sphinx_needs.debug import measure_time
@@ -499,17 +500,45 @@ def render_connections(graph: NeedflowGraph, entity_names: Mapping[str, str]) ->
         else:
             comment = ""
 
-        # a part edge has a style of its own (`style_part`); an empty style is no
-        # brackets at all, `-[]->` being a syntax error
-        link_style = f"[{edge.style}]" if edge.style else ""
+        # a part edge has a style of its own (`style_part`), written as it is but for
+        # what the link type's line and color take the place of (an edge to a need
+        # alone) and `solid`, which PlantUML refuses with the whole diagram; then the
+        # line and the colour lowered. An empty style is no brackets at all, `-[]->`
+        # being a syntax error
+        look = edge.look
+        tokens = [displaced_style(edge.style, look, part=edge.is_part, drop_solid=True)]
+        if not edge.is_part:
+            if (line := lowered_line(look)) is not None:
+                tokens.append(_PLANTUML_LINES[line])
+            if look.color_from == "key":
+                tokens.append(str(look.color))
+        style = ",".join(token for token in tokens if token)
+        link_style = f"[{style}]" if style else ""
 
         source = get_entity_name(entity_names, edge.source_id)
         target = get_entity_name(entity_names, edge.target_id)
-        arrow = (
-            edge.link_type.display.style_start
-            + link_style
-            + edge.link_type.display.style_end
+        # the link type's arrow takes the place of `style_start` and `style_end`,
+        # whatever they say (a direction, a length)
+        start, end = (
+            _PLANTUML_ARROWS[str(look.arrow)]
+            if look.arrow_from == "key"
+            else (edge.link_type.display.style_start, edge.link_type.display.style_end)
         )
-        # TODO also use link_type.display.color?
+        arrow = start + link_style + end
         puml_connections += f"{source} {arrow} {target}{comment}\n"
     return puml_connections
+
+
+#: Each line of a link type, as PlantUML writes it in the arrow's brackets (its own line
+#: is solid, and ``solid`` there loses the diagram).
+_PLANTUML_LINES = {"solid": "", "dashed": "dashed", "dotted": "dotted", "thick": "bold"}
+
+#: Each arrow of a link type, as the start and end of a PlantUML arrow: ``-0`` is a
+#: hollow circle, ``-o`` a hollow diamond (measured on the jar).
+_PLANTUML_ARROWS = {
+    "normal": ("-", "->"),
+    "none": ("-", "-"),
+    "both": ("<-", "->"),
+    "circle": ("-", "-0"),
+    "diamond": ("-", "-o"),
+}
