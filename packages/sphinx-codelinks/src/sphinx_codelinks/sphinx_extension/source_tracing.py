@@ -176,8 +176,11 @@ def setup(app: Sphinx) -> dict[str, Any]:
         # contributes to the headers it includes; 11: a header no entry includes leaves
         # out only the arms its `[preprocessor]` table decides (useblocks/ubcode#4866,
         # slice 2), so the records an environment at 10 holds for an unchanged such
-        # header lack the arms read now
-        "env_version": 11,
+        # header lack the arms read now; 12: the target decision of each unit a header is
+        # read through carries the system headers its parse was given (the
+        # `[preprocessor] sysroot` setting, inserted for a cross target, or the entry's
+        # own), a field the unit records an environment at 11 holds lack
+        "env_version": 12,
         "parallel_read_safe": True,
         "parallel_write_safe": True,
     }
