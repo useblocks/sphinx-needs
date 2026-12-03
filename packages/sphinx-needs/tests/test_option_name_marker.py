@@ -37,7 +37,7 @@ from docutils.parsers.rst import Directive, directives
 from sphinx_needs import utils
 from sphinx_needs.directives.needflow._directive import NeedflowGraphiz
 from sphinx_needs.exceptions import NeedsConfigException
-from sphinx_needs_testkit import build_warnings
+from sphinx_needs_testkit import build_warnings, plantuml_conf
 
 # -- what docutils hands a directive ------------------------------------------------
 
@@ -781,3 +781,43 @@ def test_resolve_need_option_answers_as_the_directive_matches(
         "x__": "x__",
         "a__": None,
     }
+
+
+def test_both_engines_draw_the_link_type_a_(
+    make_app: Any, tmp_path: Path, request: pytest.FixtureRequest
+) -> None:
+    """One row, ``a_`` in ``needs_links``, drawn by both needflow engines: each SVG holds
+    an edge from each of the three sources (reStructuredText, escaped, MyST) to the
+    target. Before: no edge from reStructuredText, and the HTML build died on the card
+    before any SVG of the others was kept."""
+    _project(tmp_path, "needs_links", ("a_",), "a_")
+    conf = tmp_path / "conf.py"
+    conf.write_text(
+        conf.read_text(encoding="utf-8").replace(
+            '"myst_parser"]', '"myst_parser", "sphinxcontrib.plantuml"]'
+        )
+        + 'plantuml_output_format = "svg"\n',
+        encoding="utf-8",
+    )
+    index = tmp_path / "index.rst"
+    index.write_text(
+        index.read_text(encoding="utf-8").replace(
+            ".. needtable::", ".. needflow::\n   :engine: plantuml\n\n.. needtable::"
+        ),
+        encoding="utf-8",
+    )
+    app = make_app(
+        "html", srcdir=tmp_path, freshenv=True, confoverrides=plantuml_conf(request)
+    )
+    app.build()
+    assert build_warnings(app) == []
+    images = list(Path(app.outdir, "_images").glob("*.svg"))
+    dot = "".join(
+        p.read_text(encoding="utf-8") for p in images if "plantuml" not in p.name
+    )
+    jar = "".join(p.read_text(encoding="utf-8") for p in images if "plantuml" in p.name)
+    assert dot
+    assert jar
+    for source in SOURCES:
+        assert re.search(rf"<(?:ns0:)?title>{source}(?:-|&#45;)&gt;T</", dot), source
+        assert re.search(rf"link (?:{source} to T|T to {source})", jar), source
