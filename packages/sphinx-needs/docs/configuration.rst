@@ -1064,7 +1064,7 @@ and such a word before a punctuation mark loses it too (``:a_-b:`` arrives as ``
 A name docutils reads as no reference arrives as written: ``_a``, ``a_b``, ``a___``, ``a._`` or needextend's ``+a_``.
 So an option is also matched by the name reStructuredText hands over for a declared name:
 a field or link type declared ``a_`` is set by ``:a_:``, as by ``:a:``, on a need directive, a :ref:`needextend` or a :ref:`needservice`,
-and is ``a_`` in the :ref:`needs.json <needs_builder_format>`, its back links ``a__back``.
+and is ``a_`` in the :ref:`needs.json <needs_builder_format>` (a link type's back links are ``a__back``).
 MyST hands the name over as written, and so does reStructuredText for an escaped ``:a\_:``: both match ``a_`` exactly, as before.
 Two names reStructuredText hands over as one option cannot be told apart either, so they are the same configuration error:
 ``a`` and ``a_``, ``a_`` and ``a__``, a field ``status_`` and the core field ``status``,
