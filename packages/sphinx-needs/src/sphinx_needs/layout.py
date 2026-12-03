@@ -546,16 +546,22 @@ class LayoutHandler:
         source = prefix + label + postfix
         if INLINE_MARKUP_CHARACTERS.isdisjoint(label):
             return source
-        # a trial: what it reports is not shown (inline markup reports warnings, below
-        # severe), the label is then parsed again
-        reporter = self.dummy_doc.reporter
-        report_level, reporter.report_level = reporter.report_level, 4
-        try:
-            parsed, messages = self.inline_parser.parse(
-                source, 0, self.doc_memo, self.dummy_doc
-            )
-        finally:
-            reporter.report_level = report_level
+        # a trial, in a throwaway document: a name it registers (an inline target
+        # ``_`x```) must not be registered twice in the card's own, and what it reports
+        # is not shown (inline markup reports warnings, below severe); the label is then
+        # parsed again, in the card's document
+        trial = new_document("dummy", self.doc_settings)
+        trial.reporter.report_level = 4
+        memo = Struct(
+            document=trial,
+            reporter=trial.reporter,
+            language=self.doc_language,
+            title_styles=[],
+            section_level=0,
+            section_bubble_up_kludge=False,
+            inliner=None,
+        )
+        parsed, messages = self.inline_parser.parse(source, 0, memo, trial)
         if not messages and not any(
             _unresolved(node) for top in parsed for node in top.findall()
         ):
