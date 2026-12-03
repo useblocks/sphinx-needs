@@ -43,31 +43,39 @@ from sphinx_needs_testkit import build_warnings
 
 
 class _Probe(Directive):
-    """A directive that records the names of the options docutils hands it."""
+    """A directive that records, by its argument, the names of the options docutils
+    hands it."""
 
+    required_arguments = 1
     option_spec = type(
         "AnyOption",
         (dict,),
         {"__getitem__": lambda self, key: str, "__bool__": lambda self: True},
     )()
-    seen: list[list[str]] = []
+    seen: dict[int, list[str]] = {}
 
     def run(self) -> list[Any]:
-        _Probe.seen.append(list(self.options))
+        _Probe.seen[int(self.arguments[0])] = list(self.options)
         return []
 
 
 def _handed(names: list[str]) -> list[str | None]:
-    """The option name docutils hands a directive for each name, written as one
-    reStructuredText option of its own probe directive (``None`` if none arrives)."""
+    """The option name docutils hands a directive for each name, written as the one
+    reStructuredText option of a probe directive of its own (``None`` where none
+    arrives: the name is no field name, or no option)."""
     directives.register_directive("name-probe", _Probe)
-    _Probe.seen = []
-    source = "".join(f".. name-probe::\n   :{name}: x\n\n" for name in names)
+    _Probe.seen = {}
+    source = "".join(
+        f".. name-probe:: {index}\n   :{name}: x\n\n"
+        for index, name in enumerate(names)
+    )
     publish_doctree(
         source, settings_overrides={"warning_stream": io.StringIO(), "report_level": 5}
     )
-    assert len(_Probe.seen) == len(names)
-    return [seen[0] if seen else None for seen in _Probe.seen]
+    return [
+        seen[0] if (seen := _Probe.seen.get(index)) else None
+        for index in range(len(names))
+    ]
 
 
 #: names spelt from characters that take part in a reference name or in where one may
@@ -86,7 +94,10 @@ SWEEP = [
 
 def test_the_sweep_holds_the_names_the_issue_measured() -> None:
     """The sweep is not vacuous: it holds names docutils changes and names it keeps."""
-    for name in ("a_", "a__", "A_", "ä_", "1_", "a.b_", "-a_", "+a_", "a___", "a._"):
+    for name in ("a_", "a__", "A_", "ä_", "1_", "a.A_", "-a_", "+a_", "a___", "a._"):
+        assert name in SWEEP
+    # a reference before a punctuation mark: docutils hands ``a_-a`` over as ``a-a``
+    for name in ("a_-a", "a_.a", "a_/a", "a_:a"):
         assert name in SWEEP
 
 
@@ -106,6 +117,40 @@ def test_the_key_is_the_option_docutils_hands_over(chunk: int) -> None:
     assert wrong == []
 
 
+#: names holding the characters of other inline markup (emphasis, interpreted text,
+#: substitution references, escapes, footnote references), up to four long; a name
+#: ending in a backslash would escape the field marker's colon
+MARKUP_SWEEP = [
+    "".join(chars)
+    for length in range(1, 5)
+    for chars in itertools.product("a_*`|\\[]1", repeat=length)
+    if not "".join(chars).endswith("\\")
+]
+
+
+def test_the_key_is_the_option_docutils_hands_over_for_other_markup() -> None:
+    """The same for names holding other inline markup, wherever docutils hands an
+    option over at all (a name whose markup is unbalanced is no option: the directive
+    is refused before any directive sees it)."""
+    handed = _handed(MARKUP_SWEEP)
+    arrived = [
+        (name, got)
+        for name, got in zip(MARKUP_SWEEP, handed, strict=True)
+        if got is not None
+    ]
+    # not vacuous: names that change and names that do not both arrive
+    assert ("*a*", "a") in arrived
+    assert ("[1]_", "1") in arrived
+    assert ("a_", "a") in arrived
+    assert ("a1", "a1") in arrived
+    wrong = [
+        (name, utils.option_name_key(name), got)
+        for name, got in arrived
+        if utils.option_name_key(name) != got
+    ]
+    assert wrong == []
+
+
 @pytest.mark.parametrize(
     ("name", "key"),
     [
@@ -120,6 +165,13 @@ def test_the_key_is_the_option_docutils_hands_over(chunk: int) -> None:
         ("a.b_", "a.b"),
         ("a:b_", "a:b"),
         ("x-a_", "x-a"),
+        # a reference before a punctuation mark
+        ("a_-b", "a-b"),
+        ("a_.b", "a.b"),
+        ("a__/b", "a/b"),
+        # other inline markup
+        ("*a*", "a"),
+        ("[1]_", "1"),
         # needextend's ``-`` prefix: the reference starts after it
         ("-a_", "-a"),
         ("-a__", "-a"),
@@ -533,7 +585,7 @@ Probe
    :id: S_ADD
    :a_: T0
 
-.. req:: Removed from
+.. req:: Deleted from
    :id: S_DEL
    :a_: T0, T1
 
@@ -545,7 +597,7 @@ Probe
    :+a_: T1
 
 .. needextend:: S_DEL
-   :-a_: T0
+   :-a_:
 
 .. needextend:: S_SET
    :a_: T1
@@ -555,8 +607,8 @@ Probe
 def test_needextend_reaches_the_link_type_with_each_prefix(
     make_app: Any, tmp_path: Path
 ) -> None:
-    """``:+a_:`` (docutils keeps it), ``:-a_:`` (handed over as ``-a``) and ``:a_:``
-    (handed over as ``a``) each reach the link type ``a_``."""
+    """``:+a_:`` (docutils keeps it) adds, ``:-a_:`` (handed over as ``-a``) deletes and
+    ``:a_:`` (handed over as ``a``) replaces the links of the link type ``a_``."""
     (tmp_path / "conf.py").write_text(
         'extensions = ["sphinx_needs"]\n'
         'needs_id_regex = ".*"\n'
@@ -571,7 +623,7 @@ def test_needextend_reaches_the_link_type_with_each_prefix(
     needs = _needs(app)
     assert {s: needs[s]["a_"] for s in ("S_ADD", "S_DEL", "S_SET")} == {
         "S_ADD": ["T0", "T1"],
-        "S_DEL": ["T1"],
+        "S_DEL": [],
         "S_SET": ["T1"],
     }
 

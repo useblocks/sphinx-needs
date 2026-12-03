@@ -236,7 +236,7 @@ from sphinx_needs.services.github import (
     add_configured_github_services,
 )
 from sphinx_needs.string_links import compile_string_links
-from sphinx_needs.utils import node_match
+from sphinx_needs.utils import node_match, option_name_key
 from sphinx_needs.variant_data import VariantDataProxy
 from sphinx_needs.warnings import process_warnings
 from ub_project import (
@@ -2256,19 +2256,23 @@ def _type_link_names(needs_config: NeedsSphinxConfig) -> set[str]:
 
 
 def refuse_case_clashes(app: Sphinx) -> None:
-    """Refuse two names a directive option cannot tell apart: equal ignoring case.
+    """Refuse two names a directive option cannot tell apart: equal ignoring case, or
+    ignoring a trailing reference marker.
 
     A directive option matches the field, link type or directive option of its name
     ignoring case (``str.lower``, as docutils lowercases a reStructuredText option's
-    name, :func:`~sphinx_needs.utils.match_option_names`). So every name that shares the
+    name), and docutils hands a name it reads as a hyperlink reference over without the
+    marker (``:a_:`` arrives as ``a``): an option matches by the name docutils hands
+    over, :func:`~sphinx_needs.utils.option_name_key`
+    (:func:`~sphinx_needs.utils.match_option_names`). So every name that shares the
     options' namespace -- the core fields and link types, the options the directives read
     themselves, every registered field (a service's and an extension's too), the fields
-    and link types need types declare, every link type and its back links -- differs from
-    every other in more than case. Names spelt alike keep the handling they always had
-    (a ``needs_fields`` entry of a core field specialises it, and so on); names equal
-    ignoring case but spelt apart are this configuration error, all of them at once.
+    and link types need types declare, every link type and its back links -- has a key
+    of its own. Names spelt alike keep the handling they always had (a ``needs_fields``
+    entry of a core field specialises it, and so on); names with one key but spelt apart
+    are this configuration error, all of them at once.
 
-    :raises NeedsConfigException: Naming each set of names equal ignoring case.
+    :raises NeedsConfigException: Naming each set of names with one key.
     """
     needs_config = NeedsSphinxConfig(app.config)
     #: each name as spelt, with what declares it (the first that does)
@@ -2310,20 +2314,27 @@ def refuse_case_clashes(app: Sphinx) -> None:
         back = f"{name}_back"
         add(back, f"{back!r}, the back links of link type {name!r}")
 
-    by_lower: dict[str, list[str]] = {}
+    by_key: dict[str, list[str]] = {}
     for name in named:
-        by_lower.setdefault(name.lower(), []).append(name)
+        by_key.setdefault(option_name_key(name), []).append(name)
     clashes = [
         joined([named[name] for name in spellings])
-        for _, spellings in sorted(by_lower.items())
+        + (
+            " are equal ignoring case"
+            if len({name.lower() for name in spellings}) == 1
+            else f" {'both' if len(spellings) == 2 else 'all'} reach a directive as "
+            f"the option {key!r}"
+        )
+        for key, spellings in sorted(by_key.items())
         if len(spellings) > 1
     ]
     if clashes:
         raise NeedsConfigException(
-            "Names that differ only in case cannot be told apart by a directive option, "
-            "which matches a declared name ignoring case (reStructuredText lowercases "
-            "option names): "
-            + "; ".join(f"{clash} are equal ignoring case" for clash in clashes)
+            "Names that differ only in case, or in a trailing '_' or '__', cannot be "
+            "told apart by a directive option, which matches a declared name ignoring "
+            "case (reStructuredText lowercases option names, and hands a name it reads "
+            "as a reference, such as 'a_' or 'a__', over as 'a'): "
+            + "; ".join(clashes)
             + ". Rename all but one of each."
         )
 

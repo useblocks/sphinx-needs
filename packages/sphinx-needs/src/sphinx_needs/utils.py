@@ -69,22 +69,81 @@ class RepeatedOption:
     """The name both match."""
 
 
+#: the characters that start or end reStructuredText inline markup in a name; a name
+#: holding none of them is handed to a directive as written, only lowercased
+INLINE_MARKUP_CHARACTERS: Final = frozenset("_*`|\\")
+
+
+@lru_cache(maxsize=4096)
+def option_name_key(name: str) -> str:
+    """The option name docutils hands a directive for a reStructuredText option written
+    as ``name``: its text as inline markup, lowercased.
+
+    docutils parses an option's name as inline markup and lowercases its text. A name
+    such as ``a_`` (``a__``) is a named (anonymous) hyperlink reference whose text is
+    ``a``, so ``:a_:`` reaches a directive as the option ``a``; so does such a word
+    before a punctuation mark (``a_-b`` arrives as ``a-b``, ``-a_`` as ``-a``), while
+    ``a___``, ``a._`` or ``+a_`` are no reference and arrive as written. The text is
+    docutils' own inline parser's, so the key is exactly what docutils hands over, for
+    any markup a name may hold (``*a*`` arrives as ``a`` too).
+
+    :param name: An option's name, as declared or as written.
+    :return: The name a reStructuredText directive receives for it.
+    """
+    if INLINE_MARKUP_CHARACTERS.isdisjoint(name):
+        return name.lower()
+    return _inline_text(name).lower()
+
+
+def _inline_text(text: str) -> str:
+    """The text of ``text`` parsed as reStructuredText inline markup, as docutils parses
+    a field (and so a directive option) name; parsed in a throwaway document."""
+    from docutils.frontend import get_default_settings
+    from docutils.languages import get_language
+    from docutils.parsers.rst import Parser
+    from docutils.parsers.rst.states import Inliner, Struct
+    from docutils.utils import new_document
+
+    settings = get_default_settings(Parser)
+    # silent: docutils reports nothing for a field name's markup either
+    settings.report_level = settings.halt_level = 5
+    settings.warning_stream = False
+    document = new_document("<option name>", settings)
+    inliner = Inliner()
+    inliner.init_customizations(document.settings)
+    memo = Struct(
+        document=document,
+        reporter=document.reporter,
+        language=get_language(document.settings.language_code, document.reporter),
+        title_styles=[],
+        section_level=0,
+        section_bubble_up_kludge=False,
+        inliner=inliner,
+    )
+    parsed, _messages = inliner.parse(text, 0, memo, document)
+    return "".join(node.astext() for node in parsed)
+
+
 def match_option_names(
     options: dict[str, _OptionValue], names: Iterable[str]
 ) -> tuple[dict[str, _OptionValue], list[RepeatedOption]]:
-    """Key each directive option by the name it matches, ignoring case.
+    """Key each directive option by the name it matches, ignoring case and a trailing
+    reference marker.
 
-    docutils lowercases a reStructuredText option's name before a directive sees it;
-    myst-parser passes it on as written. So an option matches the name equal to it
-    ignoring case (``str.lower``, as docutils lowercases), and is keyed by that name as
-    it is declared: ``:owner:`` sets the field declared ``Owner``, MyST's ``:Status:``
-    the core field ``status``. An option equal to a name exactly matches it first, and
-    one matching no name keeps its own name (unknown, for the caller to report).
+    docutils lowercases a reStructuredText option's name before a directive sees it,
+    and hands a name it reads as a hyperlink reference over without the marker (``:a_:``
+    arrives as ``a``, :func:`option_name_key`); myst-parser passes it on as written. So
+    an option matches the name equal to it ignoring case (``str.lower``, as docutils
+    lowercases), else the name docutils hands over as it (its :func:`option_name_key`),
+    and is keyed by that name as it is declared: ``:owner:`` sets the field declared
+    ``Owner``, MyST's ``:Status:`` the core field ``status``, reStructuredText's ``:a_:``
+    the link type ``a_``. An option equal to a name exactly matches it first, and one
+    matching no name keeps its own name (unknown, for the caller to report).
 
-    Names equal ignoring case are a configuration error, so a match is unique. Two
-    options matching one name -- possible in MyST alone, docutils refuses a repeated
-    option -- keep the value of the one written exactly as the name, else of the first
-    written: the option that matched before names were compared ignoring case.
+    Names with one key are a configuration error, so a match is unique. Two options
+    matching one name -- possible in MyST alone, docutils refuses a repeated option --
+    keep the value of the one written exactly as the name, else of the first written:
+    the option that matched before names were compared ignoring case.
 
     :param options: The directive's options, by the name as written.
     :param names: The names its options may have.
@@ -93,11 +152,15 @@ def match_option_names(
     """
     declared = set(names)
     by_lower = {name.lower(): name for name in declared}
+    by_key = {option_name_key(name): name for name in declared}
     matched: dict[str, tuple[str, _OptionValue]] = {}
     repeated: list[RepeatedOption] = []
     for written, value in options.items():
+        folded = written.lower()
         name = (
-            written if written in declared else by_lower.get(written.lower(), written)
+            written
+            if written in declared
+            else by_lower.get(folded) or by_key.get(folded, written)
         )
         if (held := matched.get(name)) is None:
             matched[name] = (written, value)
@@ -113,7 +176,8 @@ def repeated_option_message(repeat: RepeatedOption) -> str:
     """The warning for an option ignored as a repeat of another (:func:`match_option_names`)."""
     return (
         f"Option '{repeat.written}' repeats option '{repeat.kept}' (option names are "
-        f"matched ignoring case, both to {repeat.name!r}); it is ignored"
+        f"matched ignoring case and a trailing reference marker, both to "
+        f"{repeat.name!r}); it is ignored"
     )
 
 

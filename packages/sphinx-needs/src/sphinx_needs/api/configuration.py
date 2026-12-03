@@ -58,9 +58,15 @@ def resolve_need_option(app: Sphinx, need_type: str, name: str) -> str | None:
     directive's own options, such as ``id``, ``status`` or ``hide``, and every field and
     link type of the project, including those another need type declares alone and
     derived fields): a name equal to one first, else a name equal to one ignoring case
-    (``str.lower``, as docutils lowercases a reStructuredText option), which is returned
-    as it is declared. So for a field declared ``Owner``, ``"owner"`` and ``"OWNER"``
-    both give ``"Owner"``.
+    (``str.lower``, as docutils lowercases a reStructuredText option), else the name
+    docutils hands a directive for one (an option ``:a_:`` arrives as ``a``,
+    :func:`~sphinx_needs.utils.option_name_key`), which is returned as it is declared.
+    So for a field declared ``Owner``, ``"owner"`` and ``"OWNER"`` both give
+    ``"Owner"``, and for a link type declared ``a_``, ``"a"`` gives ``"a_"``.
+
+    .. versionchanged:: 9.4.0
+       ``name`` also matches the name docutils hands a directive for a declared name
+       ending in a reference marker (``"a"`` for ``a_``).
 
     A match says the directive takes the option, not that ``need_type`` keeps a value
     for it: a field or link type declared on other need types alone is matched, and the
