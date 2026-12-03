@@ -2330,11 +2330,17 @@ def refuse_case_clashes(app: Sphinx) -> None:
     ]
     if clashes:
         raise NeedsConfigException(
-            "Names that differ only in case, or in markup reStructuredText reads in "
-            "an option's name (such as a trailing '_' or '__'), cannot be told apart "
-            "by a directive option, which matches a declared name ignoring case and "
-            "that markup (reStructuredText lowercases option names, and hands 'a_' or "
-            "'a__' over as 'a'): "
+            (
+                "Names that differ only in case cannot be told apart by a directive "
+                "option, which matches a declared name ignoring case (reStructuredText "
+                "lowercases option names): "
+                if all(clash.endswith(" are equal ignoring case") for clash in clashes)
+                else "Names that differ only in case, or in markup reStructuredText "
+                "reads in an option's name (such as a trailing '_' or '__'), cannot be "
+                "told apart by a directive option, which matches a declared name "
+                "ignoring case and that markup (reStructuredText lowercases option "
+                "names, and hands 'a_' or 'a__' over as 'a'): "
+            )
             + "; ".join(clashes)
             + ". Rename all but one of each."
         )
