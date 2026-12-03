@@ -2255,6 +2255,61 @@ def _type_link_names(needs_config: NeedsSphinxConfig) -> set[str]:
     }
 
 
+def warn_names_ending_in_underscore(app: Sphinx) -> None:
+    """Warn once for each field or link type whose name ends in ``_``.
+
+    docutils parses the name of a reStructuredText directive option as inline markup:
+    ``:a_:`` is a hyperlink reference whose text is ``a``, so it reaches a directive as
+    the option ``a``, and the field or link type ``a_`` is not set from it. Not every
+    such name is read as a reference (``a___``, ``a._`` are not), so the warning says
+    "may". The name is declared all the same, as before (sphinx-needs#2610).
+
+    The fields of ``needs_fields`` and ``needs_extra_options`` (an extension's or a
+    service's are their author's to name), the link types of ``needs_links`` and
+    ``needs_extra_links``, and the fields and link types of each ``needs_types`` entry
+    (an ``ubproject.toml`` table is read into these); a name declared on several of
+    them is named once, by the first.
+    """
+    needs_config = NeedsSphinxConfig(app.config)
+    #: each name, with the declaration that names it and whether it is a link type
+    named: dict[str, tuple[str, str]] = {}
+    for name, params in _NEEDS_CONFIG.fields.items():
+        if params.source in {"needs_fields", "needs_extra_options"}:
+            named.setdefault(name, (f"{params.source}[{name!r}]", "field"))
+    for name, entry in _global_link_entries(needs_config).items():
+        named.setdefault(name, (f"{entry}[{name!r}]", "link type"))
+    narrowings = [
+        (narrowing.named, narrowing.entry)
+        for narrowing in _NEEDS_CONFIG.type_narrowings.values()
+    ]
+    for declared, entry in [
+        *(
+            (f"needs_types[{entry.get('directive')!r}]", entry)
+            for entry in needs_config.types
+            if isinstance(entry, Mapping)
+        ),
+        *narrowings,
+    ]:
+        for table, kind in (("fields", "field"), ("links", "link type")):
+            if isinstance(names := entry.get(table), Mapping):
+                for name in names:
+                    if isinstance(name, str):
+                        named.setdefault(name, (f"{declared}.{table}[{name!r}]", kind))
+    for name, (declared, kind) in named.items():
+        if not name.endswith("_"):
+            continue
+        escaped = name.replace("_", "\\_")
+        log_warning(
+            LOGGER,
+            f"{declared} declares a {kind} whose name ends in '_': reStructuredText "
+            "may read such an option name as a reference (':x_:' reaches a directive "
+            f"as the option 'x'); rename it (':{escaped}:' and MyST set it as written, "
+            "but a need card showing it may then end the HTML build)",
+            "option_name_underscore",
+            None,
+        )
+
+
 def refuse_case_clashes(app: Sphinx) -> None:
     """Refuse two names a directive option cannot tell apart: equal ignoring case.
 
@@ -2333,6 +2388,7 @@ def create_schema(app: Sphinx, env: BuildEnvironment, _docnames: list[str]) -> N
     # before anything is built from them: every field is registered by now, a service's
     # too, so this sees every name
     refuse_case_clashes(app)
+    warn_names_ending_in_underscore(app)
     schema = FieldsSchema()
     report_unclaimed_narrowings()
     #: the ``derive`` findings, reported once the schema is complete
