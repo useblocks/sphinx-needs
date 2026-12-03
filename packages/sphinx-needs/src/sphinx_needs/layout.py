@@ -546,9 +546,15 @@ class LayoutHandler:
         source = prefix + label + postfix
         if INLINE_MARKUP_CHARACTERS.isdisjoint(label):
             return source
-        parsed, messages = self.inline_parser.parse(
-            source, 0, self.doc_memo, self.dummy_doc
-        )
+        # a trial: what it reports is not shown, the label is then parsed again
+        reporter = self.dummy_doc.reporter
+        report_level, reporter.report_level = reporter.report_level, 5
+        try:
+            parsed, messages = self.inline_parser.parse(
+                source, 0, self.doc_memo, self.dummy_doc
+            )
+        finally:
+            reporter.report_level = report_level
         if not messages and not any(
             _unresolved(node) for top in parsed for node in top.findall()
         ):

@@ -649,14 +649,16 @@ Probe
         ("a_", "a_ incoming"),
         ("see req_", "seen by `a b`_"),
         ("fix__", "[1]_ and [x]_"),
+        ("*blocks", "|blocked by"),
     ],
 )
 def test_a_card_label_read_as_a_reference_is_written_as_text(
     make_app: Any, tmp_path: Path, outgoing: str, incoming: str
 ) -> None:
     """A label holding a word docutils reads as a reference (the default label of a
-    link type ``a_``) is written as its text. Before: a dangling reference, and the
-    HTML build died (``References must have "refuri" or "refid" attribute``)."""
+    link type ``a_``), or markup left open, is written as its text. Before: a dangling
+    reference, and the HTML build died (``References must have "refuri" or "refid"
+    attribute``); markup left open ended it with ``SphinxNeedLayoutException``."""
     (tmp_path / "conf.py").write_text(
         'extensions = ["sphinx_needs"]\n'
         'needs_id_regex = ".*"\n'
