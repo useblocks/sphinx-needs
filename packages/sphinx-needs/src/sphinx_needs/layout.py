@@ -546,9 +546,10 @@ class LayoutHandler:
         source = prefix + label + postfix
         if INLINE_MARKUP_CHARACTERS.isdisjoint(label):
             return source
-        # a trial: what it reports is not shown, the label is then parsed again
+        # a trial: what it reports is not shown (inline markup reports warnings, below
+        # severe), the label is then parsed again
         reporter = self.dummy_doc.reporter
-        report_level, reporter.report_level = reporter.report_level, 5
+        report_level, reporter.report_level = reporter.report_level, 4
         try:
             parsed, messages = self.inline_parser.parse(
                 source, 0, self.doc_memo, self.dummy_doc
