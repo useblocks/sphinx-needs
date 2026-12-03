@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796329803533,
+  "lastUpdate": 1796334738832,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -32298,6 +32298,48 @@ window.BENCHMARK_DATA = {
             "value": 191.672112,
             "unit": "MB",
             "extra": "Commit: 8711225b24f08710a6fae09fa8b4c39a3d173b50\nBranch: master\nTime: 2026-12-03T21:28:11+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "84e8107562328f1ce6ff6b3649ee13534a281f4b",
+          "message": "🐛 Show an unresolved reference in a need card label as written (#2614)\n\nCloses #2613.\n\n## Why\n\nThe need card parses its labels as inline reStructuredText\n(`LayoutHandler._parse`).\nIt is drawn at `doctree-resolved`, after every transform that resolves\nreferences,\nand its parse document defines no target, footnote, citation or\nsubstitution.\nSo a word ending in `_` in a label (`see_`), and the default label of a\nfield or link type\nnamed `a_` (set through `:a\\_:`, MyST or `needimport`), left an\nunresolved reference\nthat the HTML writer refused, and the build ended:\n`AssertionError: References must have \"refuri\" or \"refid\" attribute`.\n\nMeasured on master, html builder: every unresolved inline reference ends\nthe build,\nin every caller of `_parse`. That covers a link type's\n`outgoing`/`incoming` label, the\n`meta_all` field-name label, a layout line, and the `prefix` of `meta`,\n`image` and `link`.\nThe constructs are `see_`, `` `a b`_ ``, `a__` (anonymous), `` `x <y_>`_\n``, `|sub|_`\n(AssertionError), `[1]_`, `[#]_`, `[*]_` (`KeyError: 'refid'`), `[CIT]_`\n(`KeyError: 'cit'`),\nand `|sub|` (`NotImplementedError: ... substitution_reference`).\n`latex` and `text` did not end the build, but they dropped the\nunderscore (`see:`).\n\n## What changes\n\nAfter the inline parse, `_parse` turns each `reference`,\n`footnote_reference`,\n`citation_reference` or `substitution_reference` that has no `refuri` or\n`refid` back into its\n`rawsource`, joined to the text around it, so `see_` shows `see_`. The\nanonymous and\nauto-numbered references carry no `refname`, so the test is the one the\nwriters assert on\n(`refuri`/`refid`), not `refname`.\nJoining the restored text to its neighbours keeps a `<<function()>>` in\na layout line in one\npiece, so `<<meta(\"a_\")>>` draws the field, as `<<meta(\"a\\_\")>>` always\ndid.\nA line with no unresolved reference is returned exactly as before.\nSo `**strong**`, roles and a reference with an embedded URI (which the\nparse resolves itself)\nare unchanged; the measured HTML for those controls is byte-identical.\n\nThe `needs.option_name_underscore` warning and the \"option names and\ncase\" section no longer\nsay that a card showing such a name may end the HTML build.\nThe #2612 changelog entry (Unreleased) says nothing about need cards and\nstays as it was.\nThere is a new changelog entry for this fix.\n\n## Tests\n\n`tests/test_card_label_references.py` (new, 53 in-process `make_app`\nhtml builds) covers:\n\n- the issue's two projects;\n- a link type `a_` set through MyST, with its default labels `a_:` and\n`a_ incoming:`;\n- each of the ten constructs in a link label (outgoing and incoming) and\nin a layout line;\n- each construct in the `prefix` of `meta`, `image` and `link`;\n- `<<meta(\"a_\")>>`;\n- `**strong**` and a role still drawn;\n- a URI reference still a link.\n\nEach test asserts the text as written and no warnings. All 53 fail on\nmaster\n(red commit `🧪 TEST`) and pass with the fix.\n`test_option_name_underscore.py`'s test that pinned the crash now pins\nthe card showing\n`a_:` / `a__:`.\nI also checked three mutations, each red and then reverted:\n\n- dropping the join turns 11 tests red;\n- testing `refname` instead of `refuri`/`refid` turns 16 red, every\n`a__`, `[#]_` and `[*]_` case;\n- ignoring `refuri` turns the URI test red.\n\n## ubCode\n\nubCode's html build does not have this failure, judging by the code; I\ndid not build it.\n`ubc_parser_ctrl::hydration::link_row_label` hands the card a link\ntype's\n`outgoing`/`incoming` title as a plain `String` that is never parsed as\nreStructuredText.\nSo `see_` is shown as written, and so is a label's `**strong**`, which\nSphinx draws strong.\nNo ubCode change is needed.",
+          "timestamp": "2026-12-03T22:50:26+01:00",
+          "tree_id": "d29d7753cbe221aae3ca5b9767ded315d460f539",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/84e8107562328f1ce6ff6b3649ee13534a281f4b"
+        },
+        "date": 1796334738133,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.07525291800000389,
+            "unit": "s",
+            "extra": "Commit: 84e8107562328f1ce6ff6b3649ee13534a281f4b\nBranch: master\nTime: 2026-12-03T22:50:26+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 15.570378153000007,
+            "unit": "s",
+            "extra": "Commit: 84e8107562328f1ce6ff6b3649ee13534a281f4b\nBranch: master\nTime: 2026-12-03T22:50:26+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 196.12074,
+            "unit": "MB",
+            "extra": "Commit: 84e8107562328f1ce6ff6b3649ee13534a281f4b\nBranch: master\nTime: 2026-12-03T22:50:26+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
           }
         ]
       }
