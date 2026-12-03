@@ -561,7 +561,14 @@ class LayoutHandler:
             section_bubble_up_kludge=False,
             inliner=None,
         )
-        parsed, messages = self.inline_parser.parse(source, 0, memo, trial)
+        try:
+            parsed, messages = self.inline_parser.parse(source, 0, memo, trial)
+        except AttributeError:
+            # a Sphinx role that reads the build environment (``:index:``, ``:pep:``,
+            # ``:rfc:``, ``:download:``), which a card's parse has not: 'Values' object
+            # has no attribute 'env'. The card's own parse would end the build the same
+            # way, so the label is written as its text
+            return prefix + _RST_SPECIAL.sub(r"\\\g<0>", label) + postfix
         if not messages and not any(
             _unresolved(node) for top in parsed for node in top.findall()
         ):
