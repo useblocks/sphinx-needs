@@ -59,8 +59,8 @@ def resolve_need_option(app: Sphinx, need_type: str, name: str) -> str | None:
     link type of the project, including those another need type declares alone and
     derived fields): a name equal to one first, else a name equal to one ignoring case
     (``str.lower``, as docutils lowercases a reStructuredText option), else the name
-    docutils hands a directive for one (an option ``:a_:`` arrives as ``a``,
-    :func:`~sphinx_needs.utils.option_name_key`), which is returned as it is declared.
+    docutils hands a directive for one (an option ``:a_:`` arrives as ``a``), which is
+    returned as it is declared.
     So for a field declared ``Owner``, ``"owner"`` and ``"OWNER"`` both give
     ``"Owner"``, and for a link type declared ``a_``, ``"a"`` gives ``"a_"``.
 
