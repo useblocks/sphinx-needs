@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796262343933,
+  "lastUpdate": 1796329803533,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -32256,6 +32256,48 @@ window.BENCHMARK_DATA = {
             "value": 191.518273,
             "unit": "MB",
             "extra": "Commit: 372569afdef7f5ed7337d0e91651968580c58a89\nBranch: master\nTime: 2026-12-03T02:44:02+01:00\nCPU: INTEL(R) XEON(R) PLATINUM 8573C"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8711225b24f08710a6fae09fa8b4c39a3d173b50",
+          "message": "⚠️ Warn once for a field or link type whose name ends in `_` (#2612)\n\nCloses #2610.\n\n## Why\n\ndocutils parses the name of a reStructuredText directive option as\ninline markup.\n`:a_:` is a named hyperlink reference (`:a__:` an anonymous one) whose\ntext is `a`, so it reaches the directive as the option `a`.\nA field or link type named `a_` is therefore not set from\nreStructuredText: the need gets `Unknown option 'a'`, or, where `a` is\ndeclared too, `a` is set instead (`:status_:` sets the core `status`).\nNot every name ending in `_` is read that way: `a___` and `a._` reach\nthe directive as written.\n\n## What changes\n\nEach field or link type whose name ends in `_` is now **one warning at\nconfiguration time**, of its own subtype `needs.option_name_underscore`,\nwith no location, naming its declaration:\n\n```\nWARNING: needs_links['a_'] declares a link type whose name ends in '_': reStructuredText may read such an option name as a reference (':x_:' reaches a directive as the option 'x'); rename it (':a\\_:' and MyST set it as written, but a need card showing it may then end the HTML build) [needs.option_name_underscore]\n```\n\nRoutes: `needs_fields`, `needs_extra_options`, `needs_links`,\n`needs_extra_links`, a need type's `fields` and `links` (an entry\nnarrowing a need type an extension adds included), and their\n`ubproject.toml` tables. A name declared on several of them is named\nonce; a field an extension or a service registers is not named (its\nauthor's to rename). Nothing else changes: the name is declared and\nworks exactly as before.\n\nEach claim in the text is measured by the tests: `:x_:` reaches a probe\ndirective as `x`; the escaped option and MyST set the field for `a_`,\n`a__`, `a_b_`, `a___`, `a._`; the plain option sets it for `a___` and\n`a._` only (hence \"may\"); and an HTML build with a need card showing\nsuch a field ends with `References must have \"refuri\" or \"refid\"\nattribute` (so the text does not recommend the escape without saying\nso).\n\n### ‼️ The new warning fails a `-W` build\n\nA project declaring such a name builds as before, but a `-W` build of it\nnow fails on this warning. The ways out: rename the field or link type,\nor add `\"needs.option_name_underscore\"` to `suppress_warnings`, which\nsilences these warnings alone.\n\n## Tests\n\n`tests/test_option_name_underscore.py` (red against master first): the\nwarning once per name on each of nine routes (conf.py and\nubproject.toml) with its exact text, and on an entry narrowing an\nextension's need type; one per name across routes; none for `_a`, `a_b`,\n`a-`, `a`, `ä`, `a_back`; suppression by the subtype alone; the\nsubtype's description; and the measurements above. Wrong versions, each\nred then reverted: the warning dropped for a need type's link types (2\nred), a warning for every name (16 red), the warning under another\nsubtype so `needs.option_name_underscore` cannot silence it (16 red).\n\nAlso, tests only: `test_dot_draws_every_row` checks `dot`'s version\nfirst and fails (not skips) on a `dot` older than graphviz 9.0.0, the\nfirst to read a three-digit colour such as `#0A0`, with a sentence\nnaming the version.\n\n## Seen, not fixed\n\n1. The need card parses a link type's labels and a field's name as\nreStructuredText. A label holding a word ending in `_` (the default\nlabel `a_` of a link type `a_`, or a field named `a_`) is a reference no\ncard defines, and the HTML build ends with `AssertionError: References\nmust have \"refuri\" or \"refid\" attribute`, whenever such a value is set:\nthrough MyST, `needimport`, or `:a\\_:`. Already on master; the warning\nsays so of its way out.\n2. Graphviz's `_style_params` (`directives/needflow/_graphviz.py`) trims\na style token with `str.strip()`, which strips a no-break space\n(U+00A0), while the link look trims blanks alone\n(`sphinx_needs._link_look.style_tokens`, as the corpus case\n`style-tokens-are-trimmed-of-blanks-alone` pins):\n`_style_params(\"\\u00a0dashed\")` gives `[('style', '\"dashed\"')]`,\n`style_line(\"\\u00a0dashed\")` gives `None`. With `needs_links = {\"links\":\n{\"style\": \"\\u00a0dashed\"}}` the Graphviz needflow draws the edge dashed,\nwhere the look reads a solid one.\n3. The PlantUML engine writes the same style as `A -[<U+00A0>dashed]->\nB`, and the jar refuses it, losing the whole diagram (`WARNING: error\nwhile running plantuml ... Syntax Error?`).\n\n## ubCode\n\nubCode reads an option's name as written, only lowercased\n(`parse_directive_options` in `ubc_parser_rst`), so it sets and draws\nevery such field and link type already, and needs no change.",
+          "timestamp": "2026-12-03T21:28:11+01:00",
+          "tree_id": "4bfb805d2873187e48e193e73257979da61468e7",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/8711225b24f08710a6fae09fa8b4c39a3d173b50"
+        },
+        "date": 1796329802745,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.0764599050000001,
+            "unit": "s",
+            "extra": "Commit: 8711225b24f08710a6fae09fa8b4c39a3d173b50\nBranch: master\nTime: 2026-12-03T21:28:11+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 15.202829431000012,
+            "unit": "s",
+            "extra": "Commit: 8711225b24f08710a6fae09fa8b4c39a3d173b50\nBranch: master\nTime: 2026-12-03T21:28:11+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 191.672112,
+            "unit": "MB",
+            "extra": "Commit: 8711225b24f08710a6fae09fa8b4c39a3d173b50\nBranch: master\nTime: 2026-12-03T21:28:11+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
           }
         ]
       }
