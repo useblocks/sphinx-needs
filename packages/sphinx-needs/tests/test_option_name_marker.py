@@ -668,7 +668,9 @@ Probe
         ("see req_", "seen by `a b`_"),
         ("fix__", "[1]_ and [x]_"),
         ("*blocks", "|blocked by"),
+        ("|sub| blocks", "[#]_ incoming"),
     ],
+    ids=["default", "named-and-phrase", "anonymous-footnote-citation", "open", "sub"],
 )
 def test_a_card_label_read_as_a_reference_is_written_as_text(
     make_app: Any, tmp_path: Path, outgoing: str, incoming: str
@@ -710,20 +712,30 @@ def test_a_card_label_read_as_a_reference_is_written_as_text(
             '<a class="reference external" href="https://example.org">docs</a>:',
             "my_label:",
         ),
+        (
+            "_`inl`",
+            "see _`t1` and _`t2`",
+            '<span class="target" id="inl">inl</span>:',
+            'see <span class="target" id="t1">t1</span> and '
+            '<span class="target" id="t2">t2</span>:',
+        ),
     ],
-    ids=["plain", "markup", "link-and-inner-underscore"],
+    ids=["plain", "markup", "link-and-inner-underscore", "inline-target"],
 )
 def test_a_card_label_read_as_no_reference_is_written_as_before(
     make_app: Any,
     tmp_path: Path,
+    capfd: pytest.CaptureFixture[str],
     outgoing: str,
     incoming: str,
     outgoing_html: str,
     incoming_html: str,
 ) -> None:
     """A label holding no word read as a dangling reference is parsed as
-    reStructuredText as before: its markup, and an external link, render as they
-    did."""
+    reStructuredText as before: its markup, an external link and an inline target
+    render as they did, the target with its own id (``inl``, not ``inl-1``) and no
+    ``Duplicate explicit target name`` printed: the parse that decides is a trial in a
+    document of its own."""
     (tmp_path / "conf.py").write_text(
         'extensions = ["sphinx_needs"]\n'
         'needs_id_regex = ".*"\n'
@@ -736,6 +748,7 @@ def test_a_card_label_read_as_no_reference_is_written_as_before(
     app.build()
     assert build_warnings(app) == []
     html = Path(app.outdir, "index.html").read_text(encoding="utf-8")
+    assert "Duplicate explicit target name" not in capfd.readouterr().err
     # each card line whole, as master wrote it
     assert (
         f'<div class="line">{outgoing_html} <span class="blocks"><span>'
@@ -821,3 +834,76 @@ def test_both_engines_draw_the_link_type_a_(
     for source in SOURCES:
         assert re.search(rf"<(?:ns0:)?title>{source}(?:-|&#45;)&gt;T</", dot), source
         assert re.search(rf"link (?:{source} to T|T to {source})", jar), source
+
+
+# -- a name the throwaway parse cannot read -------------------------------------------
+
+
+def test_a_name_in_backticks_under_a_default_role_keys_as_written(
+    make_app: Any, tmp_path: Path
+) -> None:
+    """A field named ```q``` is interpreted text, and under a Sphinx ``default_role``
+    keying it would call Sphinx's role, which needs a build environment the throwaway
+    parse has not: every needextend ended with ``AttributeError``. The key falls back
+    to the name lowercased, and the project builds, as before."""
+    (tmp_path / "conf.py").write_text(
+        'extensions = ["sphinx_needs"]\n'
+        'needs_id_regex = ".*"\n'
+        "needs_build_json = True\n"
+        'default_role = "any"\n'
+        'needs_fields = {"`q`": {"nullable": True}}\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "index.rst").write_text(
+        "Probe\n=====\n\n.. req:: A\n   :id: A\n\n"
+        ".. needextend:: A\n   :status: done\n",
+        encoding="utf-8",
+    )
+    app = make_app("html", srcdir=tmp_path, freshenv=True)
+    app.build()
+    assert build_warnings(app) == []
+    assert _needs(app)["A"]["status"] == "done"
+
+
+# -- the refusal's message -----------------------------------------------------------
+
+
+def _refusal(make_app: Any, tmp_path: Path, conf: str) -> str:
+    (tmp_path / "conf.py").write_text(
+        'extensions = ["sphinx_needs"]\n' + conf, encoding="utf-8"
+    )
+    (tmp_path / "index.rst").write_text("Probe\n=====\n", encoding="utf-8")
+    with pytest.raises(NeedsConfigException) as exc_info:
+        make_app("html", srcdir=tmp_path, freshenv=True).build()
+    return str(exc_info.value)
+
+
+def test_a_refusal_of_case_alone_reads_as_before(make_app: Any, tmp_path: Path) -> None:
+    """Names that differ in case alone are refused in master's words, byte for byte."""
+    assert _refusal(
+        make_app, tmp_path, 'needs_fields = {"Owner": {}, "owner": {}}\n'
+    ) == (
+        "Names that differ only in case cannot be told apart by a directive option, "
+        "which matches a declared name ignoring case (reStructuredText lowercases "
+        "option names): field 'Owner' (from needs_fields) and field 'owner' (from "
+        "needs_fields) are equal ignoring case. Rename all but one of each."
+    )
+
+
+def test_a_refusal_naming_markup_says_so(make_app: Any, tmp_path: Path) -> None:
+    """Where a set differs in markup, the preamble names the markup, and a set that
+    differs in case alone keeps its own words beside it."""
+    assert _refusal(
+        make_app,
+        tmp_path,
+        'needs_fields = {"Owner": {}, "owner": {}, "x": {}, "x_": {}}\n',
+    ) == (
+        "Names that differ only in case, or in markup reStructuredText reads in an "
+        "option's name (such as a trailing '_' or '__'), cannot be told apart by a "
+        "directive option, which matches a declared name ignoring case and that markup "
+        "(reStructuredText lowercases option names, and hands 'a_' or 'a__' over as "
+        "'a'): field 'Owner' (from needs_fields) and field 'owner' (from needs_fields) "
+        "are equal ignoring case; field 'x' (from needs_fields) and field 'x_' (from "
+        "needs_fields) both reach a directive as the option 'x'. Rename all but one of "
+        "each."
+    )
