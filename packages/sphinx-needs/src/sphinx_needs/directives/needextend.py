@@ -92,10 +92,9 @@ class NeedextendDirective(SphinxDirective):
         # where it is extended (_refused_on_type)
         needs_schema = SphinxNeedsData(self.env).get_schema().for_type(None)
 
-        # each option by the name it matches ignoring case and a trailing reference
-        # marker, as declared, its ``+`` or ``-`` kept: docutils lowercases a
-        # reStructuredText option's name (and hands ``:a_:`` over as ``a``, ``:-a_:`` as
-        # ``-a``), myst-parser keeps it
+        # each option by the name it matches ignoring case, as declared, its ``+`` or
+        # ``-`` kept: docutils lowercases a reStructuredText option's name, myst-parser
+        # keeps it
         field_names = [
             *needs_schema.iter_core_field_names(),
             *needs_schema.iter_extra_field_names(),

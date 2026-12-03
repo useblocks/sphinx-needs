@@ -305,10 +305,9 @@ class NeedserviceDirective(SphinxDirective):
         """
         link_keys = set(needs_schema.iter_link_field_names())
         extra_keys = set(needs_schema.iter_extra_field_names())
-        # each option by the name it matches ignoring case and a trailing reference
-        # marker, as declared, which is the name the service reads it by: docutils
-        # lowercases a reStructuredText option's name (and hands ``:a_:`` over as
-        # ``a``), myst-parser keeps it
+        # each option by the name it matches ignoring case, as declared, which is the
+        # name the service reads it by: docutils lowercases a reStructuredText option's
+        # name, myst-parser keeps it
         self.options, repeated = match_option_names(
             self.options, NEEDSERVICE_OPTIONS | extra_keys | link_keys
         )

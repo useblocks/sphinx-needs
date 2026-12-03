@@ -42,14 +42,14 @@ if TYPE_CHECKING:
 
 LOGGER = getLogger(__name__)
 
-ENV_DATA_VERSION: Final = 37
+ENV_DATA_VERSION: Final = 36
 """Version of the data stored in the environment.
 
 Bumped whenever the shape of that data changes, so that Sphinx re-reads instead of
 handing a pickled doctree to code that no longer understands it.
 ``tests/test_env_data_fingerprint.py`` fails when the shape changes without a bump. A
 change of what the stored values mean, or of what is rendered from them (versions 8, 10
-to 12, 15, 17, 19 to 25, 27, 29, 30, 32, 35 and 37), leaves the shape as it was, so that test
+to 12, 15, 17, 19 to 25, 27, 29, 30, 32 and 35), leaves the shape as it was, so that test
 cannot see it, and the bump is needed all the same.
 
 Version 7 adds the resolved needflow presentation options to :class:`NeedsFlowType`.
@@ -275,13 +275,6 @@ slotted dataclass pickles its fields by position, so a display pickled by versio
 be loaded into the new shape without the two fields, and the fingerprint fence requires the
 bump; the first build re-reads every document either way, the merged ``needs_links``
 having changed.
-
-Version 37 changes no stored shape: it changes what an unchanged document reads to. A
-reStructuredText option docutils hands over without a reference marker (``:a_:`` arrives
-as ``a``) now sets the field or link type declared ``a_``, where version 36 reported an
-unknown option ``a`` and kept no value, or set another name declared as ``a``. A need is
-read when its page is, so without the bump an upgraded build would keep, on the pages
-whose sources did not change, the needs without those values.
 
 See https://www.sphinx-doc.org/en/master/extdev/index.html#extension-metadata
 """

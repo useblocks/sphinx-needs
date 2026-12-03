@@ -118,9 +118,8 @@ class NeedDirective(SphinxDirective):
         link_keys = set(type_schema.iter_link_field_names())
         extra_keys = set(type_schema.iter_extra_field_names())
 
-        # each option by the name it matches ignoring case and a trailing reference
-        # marker, as declared: docutils lowercases a reStructuredText option's name (and
-        # hands ``:a_:`` over as ``a``), myst-parser keeps it
+        # each option by the name it matches ignoring case, as declared: docutils
+        # lowercases a reStructuredText option's name, myst-parser keeps it
         options, repeated = match_option_names(
             self.options, _need_option_names(type_schema)
         )
