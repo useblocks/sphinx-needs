@@ -14,6 +14,7 @@ from contextlib import suppress
 from functools import lru_cache
 from optparse import Values
 from pathlib import Path
+from typing import Final
 from urllib.parse import urlparse
 
 import requests
@@ -37,7 +38,7 @@ from sphinx_needs.string_links import (
     split_string_link_value,
     string_link_field_names,
 )
-from sphinx_needs.utils import match_string_link
+from sphinx_needs.utils import INLINE_MARKUP_CHARACTERS, match_string_link
 
 LOGGER = getLogger(__name__)
 
@@ -214,6 +215,27 @@ def _generate_inline_parser() -> tuple[Values, Inliner]:
     inline_parser = Inliner()
     inline_parser.init_customizations(doc_settings)
     return doc_settings, inline_parser
+
+
+#: the characters a label is escaped at to be written as its text: a backslash before
+#: each makes docutils read it as itself (a backslash before white space would delete it)
+_RST_SPECIAL: Final = re.compile(r"[^\w\s]|_")
+
+
+def _unresolved(node: nodes.Node) -> bool:
+    """A node the HTML writer cannot write unless a transform resolved it, which a card's
+    own inline parse never runs: a reference to a name (``a_``, ``a__``, ```a b`_``), a
+    footnote or citation reference, a substitution reference."""
+    if isinstance(
+        node,
+        nodes.footnote_reference
+        | nodes.citation_reference
+        | nodes.substitution_reference,
+    ):
+        return True
+    return isinstance(node, nodes.reference) and not (
+        "refuri" in node or "refid" in node
+    )
 
 
 class LayoutHandler:
@@ -503,6 +525,35 @@ class LayoutHandler:
         if message:
             raise SphinxNeedLayoutException(message)
         return result
+
+    def _label_source(self, prefix: str, label: str, postfix: str) -> str:
+        """The reStructuredText of a label between a layout's ``prefix`` and
+        ``postfix``: as given, unless the label would be parsed to markup the card cannot
+        write, then with the label escaped, so that it is written as its text.
+
+        A label is a name or a link type's ``outgoing`` / ``incoming``, which a project
+        writes as text more often than as markup: a word such as ``a_`` (the default
+        label of a link type ``a_``) is read as a reference to a target no card defines,
+        which the HTML writer refuses, failing the build. Such a label, or one whose
+        markup is unbalanced, is written as its text; any other is parsed as before, its
+        markup and an external link included.
+
+        :param prefix: reStructuredText before the label, as the layout gives it.
+        :param label: The label.
+        :param postfix: reStructuredText after it, as the layout gives it.
+        :return: The reStructuredText to parse.
+        """
+        source = prefix + label + postfix
+        if INLINE_MARKUP_CHARACTERS.isdisjoint(label):
+            return source
+        parsed, messages = self.inline_parser.parse(
+            source, 0, self.doc_memo, self.dummy_doc
+        )
+        if not messages and not any(
+            _unresolved(node) for top in parsed for node in top.findall()
+        ):
+            return source
+        return prefix + _RST_SPECIAL.sub(r"\\\g<0>", label) + postfix
 
     def _func_replace(self, section_nodes: list[nodes.Node]) -> list[nodes.Node]:
         """
@@ -837,7 +888,7 @@ class LayoutHandler:
                 continue
 
             data_line = nodes.line()
-            label = prefix + f"{data}:" + postfix + " "
+            label = self._label_source(prefix, f"{data}:", postfix + " ")
             result = self.meta(data, label, show_empty)
             if not (show_empty or result):
                 continue
@@ -892,7 +943,9 @@ class LayoutHandler:
             type_key = link.name
             if self.need[type_key] and type_key not in exclude:
                 outgoing_line = nodes.line()
-                outgoing_label = prefix + f"{link.display.outgoing}:" + postfix + " "
+                outgoing_label = self._label_source(
+                    prefix, f"{link.display.outgoing}:", postfix + " "
+                )
                 outgoing_line += self._parse(outgoing_label)
                 outgoing_line += self.meta_links(link.name, incoming=False)
                 data_container.append(outgoing_line)
@@ -900,7 +953,9 @@ class LayoutHandler:
             type_key = link.name + "_back"
             if self.need[type_key] and type_key not in exclude:
                 incoming_line = nodes.line()
-                incoming_label = prefix + f"{link.display.incoming}:" + postfix + " "
+                incoming_label = self._label_source(
+                    prefix, f"{link.display.incoming}:", postfix + " "
+                )
                 incoming_line += self._parse(incoming_label)
                 incoming_line += self.meta_links(link.name, incoming=True)
                 data_container.append(incoming_line)
