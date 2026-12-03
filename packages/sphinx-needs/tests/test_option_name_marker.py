@@ -669,14 +669,27 @@ Probe
         ("fix__", "[1]_ and [x]_"),
         ("*blocks", "|blocked by"),
         ("|sub| blocks", "[#]_ incoming"),
+        (":index:`blocks`", ":pep:`8`"),
+        (":rfc:`2324`", ":download:`f.txt`"),
     ],
-    ids=["default", "named-and-phrase", "anonymous-footnote-citation", "open", "sub"],
+    ids=[
+        "default",
+        "named-and-phrase",
+        "anonymous-footnote-citation",
+        "open",
+        "sub",
+        "env-roles-index-pep",
+        "env-roles-rfc-download",
+    ],
 )
 def test_a_card_label_read_as_a_reference_is_written_as_text(
     make_app: Any, tmp_path: Path, outgoing: str, incoming: str
 ) -> None:
     """A label holding a word docutils reads as a reference (the default label of a
-    link type ``a_``), or markup left open, is written as its text. Before: a dangling
+    link type ``a_``), markup left open, or a Sphinx role that reads the build
+    environment (``:index:``, ``:pep:``, ``:rfc:``, ``:download:``, which the card's
+    own parse has not: ``'Values' object has no attribute 'env'``), is written as its
+    text. Before: a dangling
     reference, and the HTML build died (``References must have "refuri" or "refid"
     attribute``); markup left open ended it with ``SphinxNeedLayoutException``."""
     (tmp_path / "conf.py").write_text(
@@ -907,3 +920,30 @@ def test_a_refusal_naming_markup_says_so(make_app: Any, tmp_path: Path) -> None:
         "needs_fields) both reach a directive as the option 'x'. Rename all but one of "
         "each."
     )
+
+
+def test_a_citation_label_is_written_as_text_even_where_the_page_defines_it(
+    make_app: Any, tmp_path: Path
+) -> None:
+    """A label ``[CIT]_`` is a citation reference, which the card's own parse cannot
+    resolve: it is written as the text ``[CIT]_``, also on a page that defines
+    ``.. [CIT]``, where master's HTML builder wrote a working citation link (and
+    master's build ended on the same label without the citation, or in singlehtml and
+    LaTeX). Kept deliberately: one rule for every builder."""
+    (tmp_path / "conf.py").write_text(
+        'extensions = ["sphinx_needs"]\n'
+        'needs_id_regex = ".*"\n'
+        "needs_links = {'blocks': {'outgoing': '[CIT]_', 'incoming': 'cited by'}}\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "index.rst").write_text(
+        LABEL_INDEX + "\nSee [CIT]_.\n\n.. [CIT] A citation.\n", encoding="utf-8"
+    )
+    app = make_app("html", srcdir=tmp_path, freshenv=True)
+    app.build()
+    assert build_warnings(app) == []
+    html = Path(app.outdir, "index.html").read_text(encoding="utf-8")
+    assert (
+        '<div class="line">[CIT]_: <span class="blocks"><span>'
+        '<a class="reference internal" href="#T" title="S">T</a></span></span></div>'
+    ) in html
