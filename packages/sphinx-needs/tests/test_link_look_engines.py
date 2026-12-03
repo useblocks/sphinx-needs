@@ -31,6 +31,7 @@ import math
 import re
 import shlex
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -809,6 +810,30 @@ def _require_dot_three_digit_colours() -> None:
     so that such a machine fails on this sentence and on nothing else."""
     version = _dot_version()
     assert version >= DOT_THREE_DIGIT_COLOURS, (
+        "this test needs graphviz 9.0.0 or newer, the first dot to read a three-digit "
+        f"colour such as #0A0; this dot is {'.'.join(map(str, version))}"
+    )
+
+
+@pytest.mark.parametrize(
+    ("version", "fails"), [((2, 43, 0), True), ((8, 1, 0), True), ((9, 0, 0), False)]
+)
+def test_the_dot_guard_fails_rather_than_skips(
+    monkeypatch: pytest.MonkeyPatch, version: tuple[int, ...], fails: bool
+) -> None:
+    """On a ``dot`` older than graphviz 9.0.0 the guard FAILS, with the sentence that
+    names the version needed: a skip would read as green on such a machine."""
+    monkeypatch.setattr(
+        sys.modules[__name__], "_dot_version", lambda said=None: version
+    )
+    if not fails:
+        _require_dot_three_digit_colours()
+        return
+    # BaseException: a skip (pytest's Skipped) is no AssertionError, and is caught here
+    with pytest.raises(BaseException) as raised:
+        _require_dot_three_digit_colours()
+    assert raised.type is AssertionError
+    assert str(raised.value).startswith(
         "this test needs graphviz 9.0.0 or newer, the first dot to read a three-digit "
         f"colour such as #0A0; this dot is {'.'.join(map(str, version))}"
     )
