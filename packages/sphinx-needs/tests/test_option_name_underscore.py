@@ -33,8 +33,7 @@ def _message(declared: str, kind: str, name: str) -> str:
         f"WARNING: {declared} declares a {kind} whose name ends in '_': "
         "reStructuredText may read such an option name as a reference (':x_:' "
         f"reaches a directive as the option 'x'); rename it (':{escaped}:' and MyST "
-        "set it as written, but a need card showing it may then end the HTML build) "
-        f"[{SUBTYPE}]"
+        f"set it as written) [{SUBTYPE}]"
     )
 
 
