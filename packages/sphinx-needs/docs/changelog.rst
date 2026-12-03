@@ -232,6 +232,16 @@ Improvements
 Bug fixes
 .........
 
+- 🐛 **A field or link type whose name ends in** ``_`` **is one warning** (:issue:`2610`): docutils reads a
+  reStructuredText option's name as inline markup and may read a name ending in ``_`` as a hyperlink reference, so
+  ``:a_:`` reaches the directive as the option ``a``, and a field or link type named ``a_`` is not set by it
+  (``Unknown option 'a'``, or, where ``a`` is declared too, ``a`` set instead). Each such name, from ``needs_fields``,
+  ``needs_extra_options``, ``needs_links``, ``needs_extra_links``, a need type's ``fields`` or ``links``, or their
+  :file:`ubproject.toml` tables, is now one ``needs.option_name_underscore`` warning naming its declaration; the name
+  is declared and works as before. **A** ``-W`` **build of a project declaring such a name now fails on it**: rename
+  the field or link type, or add ``"needs.option_name_underscore"`` to ``suppress_warnings``
+  (:ref:`option names and case <needs_option_name_case>`). (:pr:`2612`)
+
 - 🐛 **A link type's older keys no longer end the build, and lose a PlantUML needflow in fewer places**
   (:issue:`2607`): PlantUML loses the whole diagram where an arrow's brackets come before its first line character
   (``-``, ``.``, ``=``, ``~``), and a ``style``, ``style_part``, ``line`` or ``color`` was written there:

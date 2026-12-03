@@ -1057,6 +1057,14 @@ two link types, a link type or field and a link type's back links (``Tests_Back`
 or one of these and an option a directive reads itself (``Strict`` and needextend's ``strict``).
 Names spelt alike keep what they always did: an entry of a core field's own name specialises it.
 
+docutils also reads a reStructuredText option's name as inline markup, and may read a name ending in ``_`` as a hyperlink reference:
+``:a_:`` reaches a directive as the option ``a``, so a field or link type named ``a_`` is not set by it
+(``a___`` or ``a._`` are read as written).
+Each field or link type whose name ends in ``_`` is therefore one ``needs.option_name_underscore`` warning, naming its declaration;
+the name is declared all the same, and the escaped option ``:a\_:`` and MyST's ``:a_:`` set it,
+but a need card that shows it may then end the HTML build.
+Rename it, or add ``"needs.option_name_underscore"`` to ``suppress_warnings`` to silence these warnings alone.
+
 For example:
 
 .. code-block:: python
