@@ -1,6 +1,6 @@
 """A need card shows a reference its labels cannot resolve as it is written.
 
-The need card parses its labels as inline reStructuredText (``NeedLayout._parse``): the
+The need card parses its labels as inline reStructuredText (``LayoutHandler._parse``): the
 labels of ``meta_links_all``, the field names of ``meta_all``, the lines of a layout and
 the ``prefix`` of ``meta``, ``image`` and ``link``. A word ending in ``_`` there is a
 hyperlink reference, ``[1]_`` a footnote reference, ``|sub|`` a substitution reference;
