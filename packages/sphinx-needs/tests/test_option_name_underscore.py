@@ -146,6 +146,37 @@ def test_one_warning_per_name(make_app: Any, tmp_path: Path) -> None:
     ]
 
 
+def test_a_narrowing_of_an_extension_type_is_one_warning(
+    make_app: Any, tmp_path: Path
+) -> None:
+    """A bare ``needs_types`` entry narrowing the need type an extension adds names its
+    fields and link types too: they are the project's to rename."""
+    (tmp_path / "underscore_story_ext.py").write_text(
+        "from sphinx_needs.api import add_need_type\n"
+        "def _story(app, config):\n"
+        '    add_need_type(app, "story", "Story", "S_")\n'
+        "def setup(app):\n"
+        '    app.connect("config-inited", _story, priority=600)\n'
+        '    return {"parallel_read_safe": True}\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "conf.py").write_text(
+        "import os, sys\n"
+        "sys.path.insert(0, os.path.dirname(__file__))\n"
+        'extensions = ["sphinx_needs", "underscore_story_ext"]\n'
+        'needs_types = [dict(directive="story", fields={"n_": {"schema": {"type": "string"}}},'
+        ' links={"l_": {}})]\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "index.rst").write_text("Probe\n=====\n", encoding="utf-8")
+    app = make_app("html", srcdir=tmp_path, freshenv=True)
+    app.build()
+    assert _own(app) == [
+        _message("needs_types['story'].fields['n_']", "field", "n_"),
+        _message("needs_types['story'].links['l_']", "link type", "l_"),
+    ]
+
+
 @pytest.mark.parametrize("name", ["_a", "a_b", "a-", "a", "ä", "a_back"])
 def test_a_name_not_ending_in_an_underscore_is_no_warning(
     make_app: Any, tmp_path: Path, name: str

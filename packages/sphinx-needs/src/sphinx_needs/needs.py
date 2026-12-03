@@ -2278,18 +2278,12 @@ def warn_names_ending_in_underscore(app: Sphinx) -> None:
             named.setdefault(name, (f"{params.source}[{name!r}]", "field"))
     for name, entry in _global_link_entries(needs_config).items():
         named.setdefault(name, (f"{entry}[{name!r}]", "link type"))
-    narrowings = [
-        (narrowing.named, narrowing.entry)
-        for narrowing in _NEEDS_CONFIG.type_narrowings.values()
-    ]
-    for declared, entry in [
-        *(
-            (f"needs_types[{entry.get('directive')!r}]", entry)
-            for entry in needs_config.types
-            if isinstance(entry, Mapping)
-        ),
-        *narrowings,
-    ]:
+    # a bare entry narrowing an extension's need type is in ``needs_config.types`` once
+    # the extension has added it; one no extension claims is reported as ignored
+    for entry in needs_config.types:
+        if not isinstance(entry, Mapping):
+            continue
+        declared = f"needs_types[{entry.get('directive')!r}]"
         for table, kind in (("fields", "field"), ("links", "link type")):
             if isinstance(names := entry.get(table), Mapping):
                 for name in names:
