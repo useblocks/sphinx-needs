@@ -1061,8 +1061,8 @@ docutils also reads a reStructuredText option's name as inline markup, and may r
 ``:a_:`` reaches a directive as the option ``a``, so a field or link type named ``a_`` is not set by it
 (``a___`` or ``a._`` are read as written).
 Each field or link type whose name ends in ``_`` is therefore one ``needs.option_name_underscore`` warning, naming its declaration;
-the name is declared all the same, and the escaped option ``:a\_:`` and MyST's ``:a_:`` set it,
-but a need card that shows it may then end the HTML build.
+the name is declared all the same, the escaped option ``:a\_:`` and MyST's ``:a_:`` set it,
+and a need card shows it as written.
 Rename it, or add ``"needs.option_name_underscore"`` to ``suppress_warnings`` to silence these warnings alone.
 
 For example:

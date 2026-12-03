@@ -2297,8 +2297,7 @@ def warn_names_ending_in_underscore(app: Sphinx) -> None:
             LOGGER,
             f"{declared} declares a {kind} whose name ends in '_': reStructuredText "
             "may read such an option name as a reference (':x_:' reaches a directive "
-            f"as the option 'x'); rename it (':{escaped}:' and MyST set it as written, "
-            "but a need card showing it may then end the HTML build)",
+            f"as the option 'x'); rename it (':{escaped}:' and MyST set it as written)",
             "option_name_underscore",
             None,
         )

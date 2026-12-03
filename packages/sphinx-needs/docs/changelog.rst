@@ -232,6 +232,17 @@ Improvements
 Bug fixes
 .........
 
+- 🐛 **A word ending in** ``_`` **in a need card's label no longer ends the HTML build** (:issue:`2613`): the need
+  card parses its labels as inline reStructuredText -- a link type's ``outgoing`` and ``incoming`` labels (by
+  default its name and ``<name> incoming``), the field names
+  :func:`meta_all <sphinx_needs.layout.LayoutHandler.meta_all>` shows, the lines of a layout and the ``prefix``
+  of its ``meta``, ``image`` and ``link`` -- and a reference no card can resolve ended the build with
+  ``AssertionError: References must have "refuri" or "refid" attribute`` (or a ``KeyError`` or
+  ``NotImplementedError``): a word ending in ``_`` such as ``see_``, a field or link type named ``a_`` (set through
+  ``:a\_:``, MyST or :ref:`needimport`), and a footnote, citation or substitution reference (``[1]_``, ``[CIT]_``,
+  ``|sub|``). Each is now shown as written, ``see_``, and the build goes on; ``**strong**``, roles and a
+  reference with an embedded URI are drawn as before. (:pr:`2614`)
+
 - 🐛 **A field or link type whose name ends in** ``_`` **is one warning** (:issue:`2610`): docutils reads a
   reStructuredText option's name as inline markup and may read a name ending in ``_`` as a hyperlink reference, so
   ``:a_:`` reaches the directive as the option ``a``, and a field or link type named ``a_`` is not set by it
