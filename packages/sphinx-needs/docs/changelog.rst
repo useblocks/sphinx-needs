@@ -247,9 +247,12 @@ Bug fixes
   links of ``tests``. Rename all but one of them. The need card, which parses a link type's labels and a field's name
   as reStructuredText, wrote a label holding such a word (the default label ``a_`` of a link type ``a_``) as a
   reference no card defines, and the HTML build ended (``References must have "refuri" or "refid" attribute``),
-  in MyST, through :ref:`needimport` or an escaped ``:a\_:`` already; such a label, or one with markup left open
-  (``*x``, which ended the build with ``SphinxNeedLayoutException``), is now written as its text, and any other label
-  is written as before. ``ENV_DATA_VERSION`` is 37, was 36, as an unchanged document now
+  in MyST, through :ref:`needimport` or an escaped ``:a\_:`` already; such a label, one with markup left open
+  (``*x``, which ended the build with ``SphinxNeedLayoutException``), or one using a Sphinx role that reads the build
+  environment (``:index:``, ``:pep:``, ``:rfc:``, ``:download:``, which ended the build too), is now written as its
+  text, and any other label is written as before. A citation label such as ``[CIT]_`` is written as its text as well,
+  also on a page that defines ``.. [CIT]``, where the HTML builder linked it until now (on a page without the
+  citation, and with the singlehtml and LaTeX builders, the build ended). ``ENV_DATA_VERSION`` is 37, was 36, as an unchanged document now
   reads to other needs: the first build after upgrading reads every document again. (:pr:`2611`)
 
 - 🐛 **A link type's older keys no longer end the build, and lose a PlantUML needflow in fewer places**
