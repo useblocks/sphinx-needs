@@ -9,9 +9,11 @@ colour tokens, ``arrow`` of the head of the ``style_start`` / ``style_end`` pair
 line (a ``.`` there) PlantUML keeps drawing, first in the brackets. PlantUML refuses a
 ``solid`` in the brackets (the whole diagram is lost), so it is dropped there, and every
 line word with it where it is the last; and it refuses brackets right after the source
-name, so where ``style_start`` is empty the first character of ``style_end``, a ``-`` or
-a ``.``, is written before them. A part edge takes the link type's ``arrow``, and keeps
-the line and colour ``style_part`` and the ends drew.
+name, a blank or a head, so where ``style_start`` holds no line character (``-``, ``.``,
+``=``, ``~``) they are written right after the first line character of the arrow
+(``<-[dotted]>``). It refuses a blank around a token or an empty piece in the brackets,
+so such a value is written trimmed, its empty pieces left out. A part edge takes the
+link type's ``arrow``, and keeps the line and colour ``style_part`` and the ends drew.
 
 Each row is one link type of one project, its edge from ``S_<row>`` to ``T_<row>`` and its
 part edge from ``P_<row>`` to the part ``T_<row>.p``, and the pins are the exact text each
@@ -31,6 +33,7 @@ from docutils import nodes
 from sphinx.testing.util import SphinxTestApp
 from sphinxcontrib.plantuml import plantuml
 
+from sphinx_needs._link_look import style_tokens
 from sphinx_needs.data import SphinxNeedsData
 from sphinx_needs.directives.needflow import _graphviz
 from sphinx_needs.directives.needflow._directive import NeedflowGraphiz
@@ -325,8 +328,8 @@ ROWS: dict[str, tuple[dict[str, Any], tuple[str, str], tuple[str, str] | None]] 
         ("-[dashed,thickness=3]-o", "arrowhead=odiamond"),
     ),
     # --- an empty `style_start`: brackets are never written right after the source
-    # name (PlantUML refuses them, and loses the whole diagram), so the first character
-    # of `style_end`, a `-` or a `.`, is written before them; another end as it was
+    # name (PlantUML refuses them, and loses the whole diagram), so they go after the
+    # first line character of `style_end`
     "one_style": (
         {"style": "dotted", "style_start": ""},
         ("-[dotted]>", 'style="dotted", arrowhead=vee'),
@@ -352,9 +355,11 @@ ROWS: dict[str, tuple[dict[str, Any], tuple[str, str], tuple[str, str] | None]] 
         ("-[#0000FF]o", 'arrowhead=odiamond, color="#0000FF"'),
         ("-o", "arrowhead=odiamond"),
     ),
+    # master wrote `[dotted]<->`, which the jar loses with the whole diagram
+    # (`test_link_look_engines.JAR_FORMS`); `<-[dotted]>` is drawn as `<->` is, dotted
     "one_lt_line": (
         {"line": "dotted", "style_start": "", "style_end": "<->", "style_part": ""},
-        ("[dotted]<->", 'dir=both, arrowtail=vee, arrowhead=vee, style="dotted"'),
+        ("<-[dotted]>", 'dir=both, arrowtail=vee, arrowhead=vee, style="dotted"'),
         ("<->", "dir=both, arrowtail=vee, arrowhead=vee"),
     ),
     "prec_part": (
@@ -367,18 +372,18 @@ ROWS: dict[str, tuple[dict[str, Any], tuple[str, str], tuple[str, str] | None]] 
         ("-[bold,#0000FF]->", 'arrowhead=vee, style="bold", color="#0000FF"'),
         ("-[dashed,#AA0000]->", 'style="dashed", color="#AA0000", arrowhead=vee'),
     ),
-    # --- a compound with blanks is not rebuilt unless something takes its place. The
-    # jar refuses a blank inside the brackets, and loses the whole diagram, on master and
-    # here alike (`test_link_look_engines.JAR_FORMS`): these two pin text that is not
-    # rebuilt, not a diagram that draws
+    # --- a compound with blanks: the jar refuses a blank inside the brackets, and loses
+    # the whole diagram (`test_link_look_engines.JAR_FORMS`), so PlantUML is given its
+    # tokens trimmed. Master wrote `-[dotted, #AA0000]->` and `-[dotted, #AA0000]-`
+    # for these two, each lost on the jar; Graphviz trims them, as before
     "blank_kept": (
         {"style": "dotted, #AA0000"},
-        ("-[dotted, #AA0000]->", 'style="dotted", color="#AA0000", arrowhead=vee'),
+        ("-[dotted,#AA0000]->", 'style="dotted", color="#AA0000", arrowhead=vee'),
         None,
     ),
     "blank_kept_arrow": (
         {"style": "dotted, #AA0000", "arrow": "none"},
-        ("-[dotted, #AA0000]-", 'style="dotted", color="#AA0000", arrowhead=none'),
+        ("-[dotted,#AA0000]-", 'style="dotted", color="#AA0000", arrowhead=none'),
         ("-[dotted]-", 'style="dotted", arrowhead=none'),
     ),
     "blank_rebuilt": (
@@ -498,14 +503,30 @@ ROWS: dict[str, tuple[dict[str, Any], tuple[str, str], tuple[str, str] | None]] 
     ),
 }
 
+
+def _repaired(keys: dict[str, Any]) -> bool:
+    """Whether a row's PlantUML text is repaired, the jar losing master's: a
+    ``style_start`` that holds no line character, or a ``style`` / ``style_part``
+    with a blank around a token or an empty piece."""
+    start = keys.get("style_start", "-")
+    styles = [keys.get("style", ""), keys.get("style_part", "dotted")]
+    return (isinstance(start, str) and not any(c in "-.=~" for c in start)) or any(
+        isinstance(s, str)
+        and s != ""
+        and (s.split(",") != style_tokens(s) or not all(style_tokens(s)))
+        for s in styles
+    )
+
+
 #: The rows whose PlantUML or Graphviz text the three keys, the `solid` repair, or the
-#: repair of an empty `style_start` changed: every other row wrote the same before.
+#: repairs of brackets and blanks the jar refuses changed: every other row wrote the
+#: same before.
 CHANGED = {
     name
     for name, (keys, _, _) in ROWS.items()
     if {"line", "arrow", "color"} & set(keys)
     or "solid" in (str(keys.get("style", "")) + str(keys.get("style_part", ""))).lower()
-    or keys.get("style_start") == ""
+    or _repaired(keys)
 }
 
 #: The warnings the rows make: Graphviz reads a line word in its own case, and knows no
@@ -663,20 +684,22 @@ def test_the_three_keys_and_the_repair_are_written(test_app: SphinxTestApp) -> N
 
 
 def test_the_rows_changed_are_the_ones_named() -> None:
-    """Every row that sets none of the three keys and no ``solid`` is a row kept."""
+    """Every row that sets none of the three keys, no ``solid`` and nothing the
+    repairs of brackets and blanks rewrite is a row kept."""
     assert {
         name
         for name, (keys, _, _) in ROWS.items()
         if not ({"line", "arrow", "color"} & set(keys))
         and "solid"
         not in (str(keys.get("style", "")) + str(keys.get("style_part", ""))).lower()
-        and keys.get("style_start") != ""
+        and not _repaired(keys)
     } == set(ROWS) - CHANGED
     assert {
         "solid_upper",
         "solid_part_mixed",
         "dots_part_solid",
         "one_style",
+        "blank_kept",
     } <= CHANGED
 
 
@@ -720,7 +743,7 @@ _NO_STRING: dict[str, tuple[Any, str]] = {
 
 
 @pytest.mark.parametrize(
-    ("test_app", "written"),
+    ("test_app", "value", "written"),
     [
         pytest.param(
             {
@@ -738,6 +761,7 @@ _NO_STRING: dict[str, tuple[Any, str]] = {
                     (Path("index.rst"), _NO_STRING_INDEX + options),
                 ],
             },
+            value,
             written,
             id=f"{name}-{value_id}",
         )
@@ -750,14 +774,26 @@ _NO_STRING: dict[str, tuple[Any, str]] = {
     indirect=["test_app"],
 )
 def test_an_older_key_that_is_no_string_is_written_as_before(
-    test_app: SphinxTestApp, written: str
+    test_app: SphinxTestApp, value: Any, written: str
 ) -> None:
     """A ``style`` or ``style_part`` that is no string is written as it was (its
-    ``str()``, or nothing where it is falsy), with no warning; Graphviz could not
-    translate one before, and still cannot (not pinned here)."""
+    ``str()``, or nothing where it is falsy), and said once per link type and key, a
+    ``needs.config`` warning; Graphviz could not translate one before, and still cannot
+    (not pinned here)."""
     sources = capture(test_app)
     test_app.build()
-    assert build_warnings(test_app) == []
+    assert sorted(build_warnings(test_app)) == sorted(
+        f"WARNING: the value {value!r} of key {key!r} of link type {link!r} in "
+        f"'needs_links' is not a string (got {type(value).__name__}); "
+        + (
+            "it gives no line and no colour, and a PlantUML needflow is given its "
+            "text in the arrow's brackets, as before"
+            if value
+            else "it is read as an empty string"
+        )
+        + " [needs.config]"
+        for link, key in (("n_style", "style"), ("n_part", "style_part"))
+    )
     # as master wrote them: two edges of each source, one of each link type
     edges = re.findall(r"^([AP]_1) (\S+) (\S+)$", sources["plantuml"], re.M)
     assert sorted(edges) == sorted(

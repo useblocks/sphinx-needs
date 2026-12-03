@@ -1625,7 +1625,8 @@ A key that is set changes its own property, on either engine, and nothing else a
 There is one exception: ``arrow`` takes the place of ``style_start`` and ``style_end`` whole, but for the line they drew,
 so a direction, a length or a colour written in them goes with them.
 And on PlantUML a ``line`` or a ``color`` is written in the arrow's brackets,
-which PlantUML takes only right after a ``-`` or a ``.`` (:ref:`needflow_style_start`).
+and PlantUML loses the whole diagram where they come before the arrow's first line character, and in some other places
+(:ref:`needflow_style_start`).
 So ``line = "dashed"`` beside ``style = "dotted,#AA0000"`` is drawn ``-[#AA0000,dashed]->`` on PlantUML,
 and ``arrow = "none"`` beside ``style_start = "<-"`` and ``style_end = "down-->"`` is ``--``.
 ``line`` names the whole stroke: beside a ``thickness=N`` of ``style``, PlantUML draws a ``dashed``, ``dotted`` or
@@ -1637,8 +1638,9 @@ the ``dashed`` written first, before a ``thickness=N`` it would otherwise reset
 (Graphviz never drew that ``.``: it draws the line ``style`` gives, with ``arrow`` or without);
 and where an edge's line is ``solid`` (``line = "solid"``, or ``solid`` the last line word of its ``style``),
 PlantUML is given a ``.`` there as ``-``, as nothing in the brackets could make that arrow solid.
-Where nothing takes their place, they are written exactly as they were, but for a ``solid`` (:ref:`links_style`)
-and brackets after an empty ``style_start`` (:ref:`needflow_style_start`).
+Where nothing takes their place, they are written exactly as they were,
+but for a ``solid`` and a blank or an empty piece in ``style`` (:ref:`links_style`),
+and some brackets written where PlantUML takes none (:ref:`needflow_style_start`).
 
 A ``line``, ``arrow`` or ``color`` that is none of the values above, and not empty (``wavy``, ``bold``, ``red``,
 ``#00AA00FF``, a number), is one ``needs.config`` warning, with no location, and is unset, as if it were not written::
@@ -1664,8 +1666,10 @@ The style string can contain the following comma separated information:
   and where it is the last line word no line word is, so that the line drawn is the last word's.
 
 Of two line words or two colours, PlantUML and Graphviz draw the last.
-PlantUML refuses a blank or an empty piece inside the value (``dotted, #AA0000``, ``dashed,``),
-and the whole diagram is lost.
+PlantUML refuses a blank around a token or an empty piece inside its brackets, and loses the whole diagram,
+so such a value is given to PlantUML trimmed, its empty pieces left out:
+``dotted, #AA0000`` is written ``-[dotted,#AA0000]->``, and ``dotted,`` is written ``-[dotted]->``.
+A no-break space is not a blank there: a value with one around a token keeps it, and still loses the diagram.
 
 Valid configuration examples are:
 
@@ -1674,6 +1678,14 @@ Valid configuration examples are:
 * ``dotted,#ff0000``
 
 An empty string uses the default plantuml settings.
+A value that is not a string (a number, ``None``, a list) in :ref:`needs_links` or ``needs_extra_links``
+(or their ``ubproject.toml`` tables) is a ``needs.config`` warning, and gives no line and no colour:
+Graphviz draws the default line;
+PlantUML is given nothing for ``0``, ``False``, ``None`` and an empty list or mapping, as for an empty string,
+and the text of any other in the brackets, as before (``-[3]->``, ``-[True]->``, ``-[['dashed']]->``),
+each of which loses the diagram.
+A need type's declaration of the link type (the ``links`` of a ``needs_types`` entry) ignores such a key instead,
+with its own ``needs.config`` warning, and the key's default stands.
 The line and colour of ``style`` are read as the link type's ``line`` and ``color``, which take their place where set
 (:ref:`links_look`).
 
@@ -1707,15 +1719,40 @@ Here are some examples:
      * ``--``
      * ``->``
 
-PlantUML refuses brackets written right after the source name, and the whole diagram is lost:
-where ``style_start`` is empty and a ``style`` (or a :ref:`line or color <links_look>`) is written in brackets,
-the first character of ``style_end``, a ``-`` or a ``.``, is written before them,
-so ``style_start = ""`` and ``style_end = "->"`` beside ``style = "dotted"`` are ``-[dotted]>``.
-PlantUML takes brackets only right after a ``-`` or a ``.``, so anything written in them
-(a ``style``, a ``line``, a ``color``) still loses the diagram where ``style_start`` does not end in one
-and nothing above applies: a ``style_start`` that is only a head (``<``, ``o``) or only blanks,
-and an empty ``style_start`` beside a ``style_end`` that starts with neither a ``-`` nor a ``.`` (``<->``).
-End ``style_start`` with the ``-`` or the ``.``: ``style_start = "<-"`` and ``style_end = ">"`` are ``<-[dotted]>``.
+PlantUML loses the whole diagram where an arrow's brackets come before its first line character
+(``-``, ``.``, ``=`` or ``~``): right after the source name, a blank or a head (``[dotted]->``, ``<[dotted]->``);
+and it loses it in some other places too, named below.
+So where ``style_start`` holds no line character
+and a ``style`` (or a :ref:`line or color <links_look>`) is written in brackets,
+they are written right after the first line character of ``style_start`` followed by ``style_end``:
+``style_start = ""`` and ``style_end = "->"`` beside ``style = "dotted"`` are ``-[dotted]>``,
+``style_start = "<"`` and ``style_end = "->"`` are ``<-[dotted]>``,
+and so are ``style_start = ""`` and ``style_end = "<->"``,
+each drawn with the heads, the direction and the length it has without the brackets.
+But where ``style_start`` or ``style_end`` holds brackets of its own (``-[hidden]->``, ``-[norank]->``, ``-[#0000FF]->``),
+they are written as before, as PlantUML keeps only the first of two groups and the moved brackets would draw the hidden
+link, or lose the layout or the colour: ``style_start = "<"`` and ``style_end = "-[norank]->"`` are
+``<[dotted]-[norank]->``, which loses the diagram, and ``style_start = ""`` and ``style_end = "-[hidden]->"`` are
+``-[dotted][hidden]->``, drawn with the link visible.
+Where ``style_start`` holds a line character, the brackets are written right after it, as before,
+so the diagram is still lost for ``style_start = "-0"`` and ``style_end = "->"`` (``-0[dotted]->``),
+for ``"-left-"`` and ``">"`` (``-left-[dotted]>``),
+and for the default ``"-"`` with ``"-up->"``, ``"-0->"`` or ``"-left->"``
+(``-[dotted]-up->``, ``-[dotted]-0->``, ``-[dotted]-left->``).
+Write the direction word or the ``0`` at the very start of ``style_end``, with no line character before it:
+``"-"`` and ``"left->"`` are ``-[dotted]left->``, drawn as ``-left->`` is,
+and ``"-"`` and ``"0->"`` are ``-[dotted]0->``, drawn as ``-0->`` is.
+Where ``style_start`` holds no line character, the diagram is still lost
+for a ``style_end`` with a second line character before a direction word,
+or before a ``0`` with more of the arrow after it:
+``style_start = "<"`` and ``style_end = "--up->"`` are ``<-[dotted]-up->``.
+Write the direction word in ``style_start`` instead:
+``"<--up"`` and ``"->"`` are ``<--up[dotted]->``, drawn as ``<--up->`` is;
+a ``0`` has no such way out (``"<--0"`` and ``"->"`` are ``<--0[dotted]->``, which is lost).
+A pair with no line character at all (``>``, ``<``) loses the diagram with brackets and without them.
+A ``style_start`` or ``style_end`` that is not a string, in :ref:`needs_links` or ``needs_extra_links``
+(or their ``ubproject.toml`` tables), is a ``needs.config`` warning, and is read as an empty string;
+a need type's declaration of the link type ignores it, with its own warning, and the default stands.
 
 Use ``style_start`` and ``style_end`` like this:
 

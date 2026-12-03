@@ -818,8 +818,9 @@ Each edge is drawn as its link type says: its ``line`` (``solid``, ``dashed``, `
 its ``arrow`` (``normal``, ``none``, ``both``, ``circle``, ``diamond``) and its ``color`` (``#`` and three or six hex
 digits), keys of :ref:`needs_links` that both engines draw (:ref:`links_look`).
 A link type that sets none of them is drawn as its ``style``, ``style_start`` and ``style_end`` say,
-as before (but for a ``solid``, :ref:`links_style`, and brackets after an empty ``style_start``,
-:ref:`needflow_style_start`), and an edge to a need part in its ``style_part``.
+as before (but for a ``solid`` and a blank or an empty piece in ``style``, :ref:`links_style`,
+and some brackets written where PlantUML takes none, :ref:`needflow_style_start`),
+and an edge to a need part in its ``style_part``.
 
 .. code-block:: toml
 
