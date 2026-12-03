@@ -1057,6 +1057,21 @@ two link types, a link type or field and a link type's back links (``Tests_Back`
 or one of these and an option a directive reads itself (``Strict`` and needextend's ``strict``).
 Names spelt alike keep what they always did: an entry of a core field's own name specialises it.
 
+docutils also reads the name of a reStructuredText option as inline markup,
+and a name ending in ``_`` or ``__`` that it reads as a hyperlink reference reaches the directive without that ending:
+``:a_:`` and ``:a__:`` arrive as ``a``, ``:-a_:`` on a :ref:`needextend` as ``-a``,
+and such a word before a punctuation mark loses it too (``:a_-b:`` arrives as ``a-b``).
+A name docutils reads as no reference arrives as written: ``_a``, ``a_b``, ``a___``, ``a._`` or needextend's ``+a_``.
+So an option is also matched by the name reStructuredText hands over for a declared name:
+a field or link type declared ``a_`` is set by ``:a_:``, as by ``:a:``, on a need directive, a :ref:`needextend` or a :ref:`needservice`,
+and is ``a_`` in the :ref:`needs.json <needs_builder_format>`, its back links ``a__back``.
+MyST hands the name over as written, and so does reStructuredText for an escaped ``:a\_:``: both match ``a_`` exactly, as before.
+Two names reStructuredText hands over as one option cannot be told apart either, so they are the same configuration error:
+``a`` and ``a_``, ``a_`` and ``a__``, a field ``status_`` and the core field ``status``,
+a link type ``links_`` and the core link type ``links``,
+or ``tests_back_`` and the back links of the link type ``tests``.
+Rename all but one of them.
+
 For example:
 
 .. code-block:: python
@@ -1218,8 +1233,9 @@ needs_links
 .. versionadded:: 7.0.0
 
 Allows the definition of additional link types as a dictionary mapping link name to configuration.
-A link type's name is matched by a directive option ignoring case, as a field's is,
-and two names equal ignoring case are a configuration error (:ref:`option names and case <needs_option_name_case>`).
+A link type's name is matched by a directive option as a field's is, ignoring case and as reStructuredText hands it over
+(``:a_:`` arrives as ``a``), and two names a directive option cannot tell apart are a configuration error
+(:ref:`option names and case <needs_option_name_case>`).
 
 Each configured link can define:
 

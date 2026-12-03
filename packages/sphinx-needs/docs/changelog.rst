@@ -232,6 +232,25 @@ Improvements
 Bug fixes
 .........
 
+- 🐛 **A field or link type whose name ends in** ``_`` **is set from reStructuredText** (:issue:`2610`): docutils
+  reads the name of a reStructuredText option as inline markup, and hands ``:a_:`` (or ``:a__:``) to the directive
+  as the option ``a``, so a field or link type named ``a_`` was an unknown option ``a``, its value lost (no link, no
+  back link, no needflow edge), and silently another name where one was declared as ``a``: ``:status_:`` set the
+  ``status``, ``:links_:`` the core ``links``. An option is now matched by the name reStructuredText hands over for a
+  declared name, as it is matched ignoring case: ``:a_:`` sets ``a_`` on a need directive, a :ref:`needextend` (its
+  ``-`` too) and a :ref:`needservice`, and so does ``:a:``; MyST and an escaped ``:a\_:`` match exactly, as before
+  (:ref:`option names and case <needs_option_name_case>`).
+  **A project that declares two names one option cannot tell apart now fails to build** with a configuration error
+  naming them, as two names equal ignoring case already did: ``a`` and ``a_``, ``a_`` and ``a__``, ``status_`` (or
+  ``title_``, ``id_``, ...) beside the core field, ``links_`` beside the core link type, ``tests_back_`` beside the back
+  links of ``tests``. Rename all but one of them. The need card, which parses a link type's labels and a field's name
+  as reStructuredText, wrote a label holding such a word (the default label ``a_`` of a link type ``a_``) as a
+  reference no card defines, and the HTML build ended (``References must have "refuri" or "refid" attribute``),
+  in MyST, through :ref:`needimport` or an escaped ``:a\_:`` already; such a label, or one with markup left open
+  (``*x``, which ended the build with ``SphinxNeedLayoutException``), is now written as its text, and any other label
+  is written as before. ``ENV_DATA_VERSION`` is 37, was 36, as an unchanged document now
+  reads to other needs: the first build after upgrading reads every document again. (:pr:`2611`)
+
 - 🐛 **A link type's older keys no longer end the build, and lose a PlantUML needflow in fewer places**
   (:issue:`2607`): PlantUML loses the whole diagram where an arrow's brackets come before its first line character
   (``-``, ``.``, ``=``, ``~``), and a ``style``, ``style_part``, ``line`` or ``color`` was written there:

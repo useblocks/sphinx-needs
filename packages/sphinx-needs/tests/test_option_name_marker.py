@@ -151,6 +151,24 @@ def test_the_key_is_the_option_docutils_hands_over_for_other_markup() -> None:
     assert wrong == []
 
 
+def test_the_names_the_documentation_quotes_arrive_as_it_says() -> None:
+    """``docs/configuration.rst`` (option names and case) quotes what docutils hands a
+    directive for these names; each is measured here."""
+    quoted = {
+        "a_": "a",
+        "a__": "a",
+        "-a_": "-a",
+        "a_-b": "a-b",
+        "_a": "_a",
+        "a_b": "a_b",
+        "a___": "a___",
+        "a._": "a._",
+        "+a_": "+a_",
+        "a\\_": "a_",
+    }
+    assert dict(zip(quoted, _handed(list(quoted)), strict=True)) == quoted
+
+
 @pytest.mark.parametrize(
     ("name", "key"),
     [
