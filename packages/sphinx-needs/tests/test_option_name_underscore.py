@@ -311,12 +311,16 @@ def test_the_escaped_option_and_myst_set_the_field(
 
 
 @pytest.mark.parametrize("name", ["a_", "a__"])
-def test_a_need_card_showing_such_a_field_may_end_the_html_build(
+def test_a_need_card_shows_such_a_field_by_its_name(
     make_app: Any, tmp_path: Path, name: str
 ) -> None:
-    """What the warning says of its way out: the need card parses the field's name as
-    reStructuredText, reads ``a_:`` as a reference no card defines, and the HTML
-    writer refuses it (sphinx-needs#2610, not fixed here)."""
+    """The need card parses the field's name as reStructuredText and reads ``a_:`` as a
+    reference no card defines; it shows it as written, and the HTML build goes on
+    (sphinx-needs#2613; it used to end the build, sphinx-needs#2610)."""
     app = make_app("html", srcdir=_project(tmp_path, name), freshenv=True)
-    with pytest.raises(Exception, match="References must have"):
-        app.build()
+    app.build()
+    html = Path(app.outdir, "index.html").read_text(encoding="utf-8")
+    assert f"{name}: </span>" in html
+    assert [w for w in build_warnings(app) if "Unknown option" not in w] == [
+        _message(f"needs_fields[{name!r}]", "field", name)
+    ]
