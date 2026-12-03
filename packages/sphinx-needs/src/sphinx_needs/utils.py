@@ -85,14 +85,24 @@ def option_name_key(name: str) -> str:
     before a punctuation mark (``a_-b`` arrives as ``a-b``, ``-a_`` as ``-a``), while
     ``a___``, ``a._`` or ``+a_`` are no reference and arrive as written. The text is
     docutils' own inline parser's, so the key is exactly what docutils hands over, for
-    any markup a name may hold (``*a*`` arrives as ``a`` too).
+    any markup a name may hold (``*a*`` arrives as ``a`` too). It is parsed with
+    docutils' default settings, not a project's: a ``character_level_inline_markup``
+    setting, or a Sphinx ``default_role`` (whose role cannot run outside a document,
+    see below), may make a name holding ``*`` or backticks arrive otherwise.
 
     :param name: An option's name, as declared or as written.
     :return: The name a reStructuredText directive receives for it.
     """
     if INLINE_MARKUP_CHARACTERS.isdisjoint(name):
         return name.lower()
-    return _inline_text(name).lower()
+    try:
+        return _inline_text(name).lower()
+    except AttributeError:
+        # interpreted text (```q```) under a Sphinx ``default_role``: while documents are
+        # read, Sphinx's role is looked up, and it reads ``settings.env``, which the
+        # throwaway document has not ('Values' object has no attribute 'env'), whatever
+        # the role. The parse cannot run, so the name is taken as written, lowercased.
+        return name.lower()
 
 
 def _inline_text(text: str) -> str:
