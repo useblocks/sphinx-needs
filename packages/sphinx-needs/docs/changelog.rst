@@ -238,7 +238,8 @@ Bug fixes
   back link, no needflow edge), and silently another name where one was declared as ``a``: ``:status_:`` set the
   ``status``, ``:links_:`` the core ``links``. An option is now matched by the name reStructuredText hands over for a
   declared name, as it is matched ignoring case: ``:a_:`` sets ``a_`` on a need directive, a :ref:`needextend` (its
-  ``-`` too) and a :ref:`needservice`, and so does ``:a:``; MyST and an escaped ``:a\_:`` match exactly, as before
+  ``-`` too) and a :ref:`needservice`, and so does ``:a:``, in MyST too, where it was an unknown option (as
+  ``:OWNER:`` sets ``Owner``); MyST's ``:a_:`` and an escaped ``:a\_:`` match ``a_`` exactly, as before
   (:ref:`option names and case <needs_option_name_case>`).
   **A project that declares two names one option cannot tell apart now fails to build** with a configuration error
   naming them, as two names equal ignoring case already did: ``a`` and ``a_``, ``a_`` and ``a__``, ``status_`` (or

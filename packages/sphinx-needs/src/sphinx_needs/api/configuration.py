@@ -66,7 +66,9 @@ def resolve_need_option(app: Sphinx, need_type: str, name: str) -> str | None:
 
     .. versionchanged:: 9.4.0
        ``name`` also matches the name docutils hands a directive for a declared name
-       ending in a reference marker (``"a"`` for ``a_``).
+       ending in a reference marker (``"a"`` for ``a_``). ``name`` is taken as a
+       directive receives it, not as written in a source: ``:a__:`` arrives as
+       ``"a"``, which gives ``a_``, while ``"a__"`` itself gives ``None``.
 
     A match says the directive takes the option, not that ``need_type`` keeps a value
     for it: a field or link type declared on other need types alone is matched, and the
