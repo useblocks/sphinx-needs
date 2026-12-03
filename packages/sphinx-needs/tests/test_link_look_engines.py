@@ -769,12 +769,58 @@ def test_the_jar_draws_every_row(test_app: SphinxTestApp) -> None:
     )
 
 
+#: The first graphviz whose ``dot`` reads a three-digit colour such as ``#0A0`` (the
+#: ``color_three`` row; graphviz #2377, 9.0.0): an older one warns ``#0A0 is not a known
+#: color`` and draws it black.
+DOT_THREE_DIGIT_COLOURS = (9, 0, 0)
+
+
+def _dot_version(said: str | None = None) -> tuple[int, ...]:
+    """The version of the ``dot`` on ``PATH``, from what ``dot -V`` says (or ``said``)."""
+    if said is None:
+        said = subprocess.run(
+            ["dot", "-V"], capture_output=True, text=True, check=True
+        ).stderr
+    match = re.search(r"version (\d+)\.(\d+)\.(\d+)", said)
+    assert match, f"cannot read dot's version from {said!r}"
+    return tuple(int(part) for part in match.groups())
+
+
+@pytest.mark.parametrize(
+    ("said", "version", "enough"),
+    [
+        ("dot - graphviz version 2.43.0 (0)\n", (2, 43, 0), False),
+        ("dot - graphviz version 8.1.0 (20230707.0739)\n", (8, 1, 0), False),
+        ("dot - graphviz version 9.0.0 (20230911.1827)\n", (9, 0, 0), True),
+        ("dot - graphviz version 14.1.2 (20251231.1)\n", (14, 1, 2), True),
+    ],
+)
+def test_the_dot_guard_reads_the_version(
+    said: str, version: tuple[int, ...], enough: bool
+) -> None:
+    """The guard of :func:`test_dot_draws_every_row` reads ``dot -V`` as graphviz
+    writes it, and compares by number (``14`` is above ``9``)."""
+    assert _dot_version(said) == version
+    assert (_dot_version(said) >= DOT_THREE_DIGIT_COLOURS) is enough
+
+
+def _require_dot_three_digit_colours() -> None:
+    """Fail -- not skip -- on a ``dot`` too old for the rows, before anything is built,
+    so that such a machine fails on this sentence and on nothing else."""
+    version = _dot_version()
+    assert version >= DOT_THREE_DIGIT_COLOURS, (
+        "this test needs graphviz 9.0.0 or newer, the first dot to read a three-digit "
+        f"colour such as #0A0; this dot is {'.'.join(map(str, version))}"
+    )
+
+
 @pytest.mark.parametrize(
     "test_app",
     [pytest.param(_project("graphviz", o), id=i) for i, o in SHOW_PARTS.items()],
     indirect=True,
 )
 def test_dot_draws_every_row(test_app: SphinxTestApp) -> None:
+    _require_dot_three_digit_colours()
     sources: list[str] = []
 
     def collect(_app: Any, doctree: nodes.document, _docname: str) -> None:
