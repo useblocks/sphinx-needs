@@ -634,14 +634,14 @@ def test_a_non_path_confval_data_file_is_refused(make_app, tmp_path):
 def test_the_dash_d_removal_leaves_the_parsed_document_alone(
     make_app, tmp_path, monkeypatch
 ):
-    """The ``-D`` removal reads a copy; the parsed file itself is never modified."""
+    """The ``-D`` removal reads a copy; the parsed files themselves are never modified."""
     captured = []
     original = mount_extension.load_variant_sources_from_toml
 
     def capture(toml_path):
         spec = original(toml_path)
         if spec is not None:
-            captured.append((spec, copy.deepcopy(spec.document)))
+            captured.append((spec, copy.deepcopy(_documents(spec))))
         return spec
 
     monkeypatch.setattr(mount_extension, "load_variant_sources_from_toml", capture)
@@ -661,7 +661,12 @@ def test_the_dash_d_removal_leaves_the_parsed_document_alone(
     _build(make_app, confdir, confoverrides={"needs_variant_data_file": "empty.json"})
     assert captured, "the reader ran"
     for spec, before in captured:
-        assert spec.document == before
+        assert _documents(spec) == before
+
+
+def _documents(spec):
+    """The parsed document of every file of *spec*'s ``extend`` chain."""
+    return [file.data for file in spec.chain.files]
 
 
 def test_a_path_object_confval_data_file_is_accepted(make_app, tmp_path):

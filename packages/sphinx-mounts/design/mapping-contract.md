@@ -57,6 +57,16 @@ Rules:
 5. Nesting under `[source]` implies **no inheritance**.
    A mount does not read, default from, or otherwise consult any other `[source]` key.
    See §5 on why this matters for `include` / `exclude` specifically.
+6. A file whose top-level `extend` names a base is read with that base and every
+   file it extends, through ub-project's `load_project` and `merge` (its
+   `design/reading-contract.md` §11), and the rules above apply to the MERGED
+   document. The mounts array is one value, taken **whole** from the nearest
+   file that declares it, as ubCode takes `[[source.mounts]]`
+   (`Field::replace_unset`; ubCode's `extend_replaces_the_whole_mounts_list`).
+   The deprecated top-level `[[mounts]]`, which ubCode does not read, is merged
+   by the same default rule, whole from the nearest file; one spelling in a
+   file and the other in a file it extends is rule 1's error, naming both files.
+   A chain that cannot be followed is a `TomlConfigError`, as an invalid file is.
 
 Both spellings are identical in every other respect covered by this document —
 keys, anchoring, validation, precedence against `conf.py`, everything in §2
@@ -102,7 +112,7 @@ Two separate steps, in this order.
 
 | Declared in | Anchor |
 | --- | --- |
-| `ubproject.toml` (either location) | the directory containing **the TOML file** |
+| `ubproject.toml` (either location) | the directory containing **the TOML file that declares the array** — across an `extend` chain (§1 rule 6), the file it was taken from |
 | `conf.py` (legacy) | `confdir` |
 
 Anchoring to the TOML's own directory — not to `confdir` — makes the file
@@ -1050,8 +1060,9 @@ A second reader may take the same route or depend on sphinx-needs; it must not
 do both halfway.
 
 **Two anchors.** A relative data file declared in the TOML — `[variants]
-data_file` or `[needs] variant_data_file` — is **joined** to the TOML file's
-own directory by `ub-project` (the same anchor §3 gives mount paths, but not
+data_file` or `[needs] variant_data_file` — is **joined** to the directory of
+the file that declares it (across an `extend` chain, `read_project_variants`
+reads the variant data of the merged document) by `ub-project` (the same anchor §3 gives mount paths, but not
 resolved: `..` and symlink segments the user wrote are kept, and the reader's
 diagnostics name the joined path; the file opened is the same either way). One
 declared in `conf.py` or overridden with `-D` resolves against **confdir**.
@@ -1076,7 +1087,13 @@ path. The precedence is the sibling reader's:
 2. the deprecated `[project] srcdir`, when `dir` is unset — it still stands as
    the source root there, so a reader that ignores it anchors rule globs
    somewhere the other reader does not.
-3. otherwise, the directory containing the TOML file.
+3. otherwise, the directory containing the TOML file — across an `extend`
+   chain, the file the rule array was taken from, since ubCode anchors each
+   file's rule globs at that file's directory before it merges the chain.
+
+Across a chain, `dir` and `srcdir` are each taken from the nearest file that
+sets them (`[source]` and `[project]` merge key by key) and anchored at that
+file's directory; the rule array, like the mounts array, is taken whole.
 
 The host arm of the fold expresses a rule as an `exclude_patterns` entry, which
 Sphinx anchors at `srcdir`. So the layout must be an identity: the source root

@@ -58,9 +58,11 @@ from sphinx_mounts.variants import (
 from ub_project import (
     VARIANT_DATA_LOCATION,
     VARIANTS_UNKNOWN_KEY,
+    ProjectChain,
     ProjectConfigError,
+    ProjectFile,
     VariantsResult,
-    read_variants,
+    read_project_variants,
     resolve_variant_data,
 )
 
@@ -964,7 +966,7 @@ def _on_load_variants(app: Sphinx, config: Config) -> None:
     if not rules and not gates:
         return
     if rules:
-        _refuse_glob_dialects(rules, spec.toml_path)
+        _refuse_glob_dialects(rules, spec.rules_path)
         _guard_layout(app, config, spec, rules)
 
     variant_data = _resolve_variant_map(app, config, spec, gates)
@@ -1318,7 +1320,7 @@ def _guard_layout(
     named = "\n".join(f"  {rule.label}" for rule in rules)
     relative = _relative_hint(srcdir, spec.toml_path.parent)
     msg = (
-        f"sphinx-mounts: `{spec.toml_path}` declares "
+        f"sphinx-mounts: `{spec.rules_path}` declares "
         f"`[[source.variant_sources]]`, but the source root its globs are "
         f"anchored at ({spec.source_root}) is not Sphinx's source directory "
         f"({srcdir}), so no rule glob can be expressed as an "
@@ -1401,9 +1403,10 @@ def _resolve_variant_map(
     apart by the config alone — no import of sphinx-needs, no version gate:
 
     * **sphinx-needs absent** (its confvals are not registered — not
-      installed, or not in ``extensions``): ``ub_project.read_variants``
+      installed, or not in ``extensions``): ``ub_project.read_project_variants``
       reads ``[variants]``, or the legacy ``[needs] variant_data*``, from the
-      top level of the file this extension already reads, and its findings
+      top level of the file this extension already reads and of every file it
+      ``extend``\\ s, and its findings
       are reported here, since nothing else will. Its map is already merged.
     * **present, with a non-empty map**: ``needs_variant_data`` deep-merged
       over ``needs_variant_data_file``, exactly as before ``[variants]``
@@ -1425,8 +1428,9 @@ def _resolve_variant_map(
 
     **Two anchors, not one.** A relative data file declared in the TOML —
     ``[variants] data_file`` or ``[needs] variant_data_file`` — is joined to
-    the TOML's own directory by ``ub_project`` (sphinx-needs anchors its TOML
-    values there too); a ``needs_variant_data_file`` declared in ``conf.py``
+    the directory of the file of the ``extend`` chain that set it by
+    ``ub_project`` (sphinx-needs anchors its TOML values there too); a
+    ``needs_variant_data_file`` declared in ``conf.py``
     or with ``-D`` is absolutised against ``confdir``
     (:func:`_anchor_data_file`). Reading only one anchor means reading the
     wrong file for one of the two routes.
@@ -1462,13 +1466,13 @@ def _resolve_variant_map(
     if resolved:
         return resolved
     pointer = _needs_toml_pointer(app, config)
-    document = (
-        _without_overridden(spec.document, config)
+    chain = (
+        _without_overridden(spec.chain, config)
         if pointer == spec.toml_path
-        else spec.document
+        else spec.chain
     )
     toml = _read_toml_variants(
-        spec, present=True, document=document, pointed=pointer == spec.toml_path
+        spec, present=True, chain=chain, pointed=pointer == spec.toml_path
     )
     _guard_mispointed_needs(app, config, spec, gates, toml=toml, pointer=pointer)
     return resolved
@@ -1479,10 +1483,8 @@ def _resolve_variant_map(
 _VARIANT_KEY_PAIRS = (("data", "variant_data"), ("data_file", "variant_data_file"))
 
 
-def _without_overridden(
-    document: Mapping[str, Any], config: Config
-) -> Mapping[str, Any]:
-    """*document* without the variant keys ``-D`` overrode, as sphinx-needs reads it.
+def _without_overridden(chain: ProjectChain, config: Config) -> ProjectChain:
+    """*chain* without the variant keys ``-D`` overrode, as sphinx-needs reads it.
 
     This mirrors sphinx-needs' own rule for the file it is pointed at
     (``_load_variants_from_toml``): a key named in ``config.overrides`` — as the
@@ -1491,22 +1493,40 @@ def _without_overridden(
     ``[needs]``, before the read, whether or not Sphinx applied the override.
     It is applied only to the file sphinx-needs is pointed at, because that is
     the file sphinx-needs removed it from; a file sphinx-needs is not reading
-    keeps every declaration. The document is copied along the path, never
-    modified.
+    keeps every declaration. It is removed from every file of the ``extend``
+    chain, which is what removing it from the merged document means. Each
+    document is copied along the path, never modified.
     """
     overrides = getattr(config, "overrides", None)
     overridden = (
         {str(key) for key in overrides} if isinstance(overrides, dict) else set()
     )
+    removed = [
+        (table, name)
+        for key, legacy_key in _VARIANT_KEY_PAIRS
+        if legacy_key in overridden or f"needs_{legacy_key}" in overridden
+        for table, name in (("variants", key), ("needs", legacy_key))
+    ]
+    if not removed:
+        return chain
+    return ProjectChain(
+        tuple(
+            ProjectFile(file.path, _without_keys(file.data, removed))
+            for file in chain.files
+        )
+    )
+
+
+def _without_keys(
+    document: dict[str, object], removed: list[tuple[str, str]]
+) -> dict[str, object]:
+    """*document* without each ``(table, key)`` of *removed*, copied along the path."""
     result = document
-    for key, legacy_key in _VARIANT_KEY_PAIRS:
-        if legacy_key not in overridden and f"needs_{legacy_key}" not in overridden:
-            continue
-        for table, name in (("variants", key), ("needs", legacy_key)):
-            current = result.get(table)
-            if isinstance(current, Mapping) and name in current:
-                stripped = {k: v for k, v in current.items() if k != name}
-                result = {**result, table: stripped}
+    for table, name in removed:
+        current = result.get(table)
+        if isinstance(current, Mapping) and name in current:
+            stripped = {k: v for k, v in current.items() if k != name}
+            result = {**result, table: stripped}
     return result
 
 
@@ -1514,15 +1534,18 @@ def _read_toml_variants(
     spec: VariantSourcesConfig,
     *,
     present: bool,
-    document: Mapping[str, Any] | None = None,
+    chain: ProjectChain | None = None,
     pointed: bool = False,
 ) -> VariantsResult:
     """Read the file's variant data through ``ub_project``, top-level tables.
 
-    No ``needs_from_toml_table`` prefix: that is sphinx-needs' option, and
+    Read across the file's ``extend`` chain (``read_project_variants``): the
+    location is chosen on the merged document, and a relative data file is
+    anchored at the directory of the file that set it. No
+    ``needs_from_toml_table`` prefix: that is sphinx-needs' option, and
     this extension reads the file whole. Findings are reported only when
     sphinx-needs is absent (*present* false); when it is present they are
-    its to report, for the file it reads. *document* replaces the parsed file
+    its to report, for the file it reads. *chain* replaces the files read
     (the ``-D``-stripped copy, :func:`_without_overridden`). *pointed* says
     whether sphinx-needs is pointed at this file; when it is present and not,
     the refusal also names the one-line fix the guard would have named.
@@ -1530,9 +1553,7 @@ def _read_toml_variants(
     :raises VariantRuleError: If ``ub_project`` refuses the variant data.
     """
     try:
-        result = read_variants(
-            spec.document if document is None else document, spec.toml_path
-        )
+        result = read_project_variants(spec.chain if chain is None else chain)
     except (ProjectConfigError, ValueError) as exc:
         # ValueError: what `ub_project` lets through unwrapped — a data file
         # holding an integer beyond Python's conversion limit (#1995)
@@ -1722,8 +1743,9 @@ def _guard_mispointed_needs(
     )
     table = "`[variants]`" if toml.location == "variants" else "`[needs] variant_data`"
     declared, consequence = _declared_gating_keys(spec, gates)
+    named = _named_with_origin(spec, _variant_data_declared_in(spec, toml.location))
     msg = (
-        f"sphinx-mounts: `{spec.toml_path}` declares {table} "
+        f"sphinx-mounts: {named} declares {table} "
         f"and {declared}, but {where}, so it resolved an EMPTY variant map: "
         f"{consequence}, and the whole gated document set would silently "
         f"disappear.\n"
@@ -1741,6 +1763,7 @@ def _unread_variants_message(
 ) -> str:
     """The refusal of a ``[variants]`` table that sphinx-needs, pointed here, did not read."""
     declared, consequence = _declared_gating_keys(spec, gates)
+    declared_in = _variant_data_declared_in(spec, "variants")
     prefix = _needs_table_prefix(config)
     if prefix is not None:
         cause = (
@@ -1759,12 +1782,17 @@ def _unread_variants_message(
             "not when it could not load this file's `[needs]` table (its "
             "`needs.config` warning above says why)."
         )
+        if declared_in != spec.toml_path:
+            cause += (
+                f" The table is inherited from `{declared_in}` through `extend`, "
+                f"which a sphinx-needs that does not follow `extend` does not read."
+            )
         remedy = (
             "Upgrade sphinx-needs to 9.0.0 or later and fix any `[needs]` error "
             "it reports, or keep the two keys in `[needs]` until you can."
         )
     return (
-        f"sphinx-mounts: `{spec.toml_path}` declares variant data in "
+        f"sphinx-mounts: {_named_with_origin(spec, declared_in)} declares variant data in "
         f"`[variants]`, and sphinx-needs is pointed at this file, but it "
         f"resolved an EMPTY variant map where the file yields a non-empty "
         f"one. {cause} Because the file also declares {declared}, "
@@ -1772,6 +1800,31 @@ def _unread_variants_message(
         f"disappear.\n"
         f"{remedy} [mounts.variant_data_unreadable]"
     )
+
+
+def _variant_data_declared_in(spec: VariantSourcesConfig, location: str) -> Path:
+    """The nearest file of the chain that declares the variant data at *location*.
+
+    *location* is ``"variants"`` or ``"needs"`` (the legacy keys); the named
+    file when no file of the chain declares it.
+    """
+    table, keys = (
+        ("variants", ("data", "data_file"))
+        if location == "variants"
+        else ("needs", ("variant_data", "variant_data_file"))
+    )
+    found = {spec.chain.nearest((table, key)) for key in keys}
+    return next(
+        (file.path for file in spec.chain.files if file.path in found),
+        spec.toml_path,
+    )
+
+
+def _named_with_origin(spec: VariantSourcesConfig, declared_in: Path) -> str:
+    """The named file, and the file of its chain a value came from when it differs."""
+    if declared_in == spec.toml_path:
+        return f"`{spec.toml_path}`"
+    return f"`{spec.toml_path}` (through `extend`, in `{declared_in}`)"
 
 
 def _declared_gating_keys(

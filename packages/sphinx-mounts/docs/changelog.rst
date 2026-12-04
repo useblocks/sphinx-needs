@@ -3,6 +3,24 @@
 Changelog
 =========
 
+Unreleased
+----------
+
+A ``ubproject.toml`` that ``extend``\ s another is read with the file it inherits from, as
+ubCode reads it (`sphinx-needs#2469 <https://github.com/useblocks/sphinx-needs/issues/2469>`__).
+
+- ✨ The file ``sources_from_toml`` names is read with every file its top-level ``extend``
+  names, through ub-project, and merged by ubCode's rule: ``[[source.mounts]]`` and
+  ``[[source.variant_sources]]`` are each taken whole from the nearest file that declares
+  them, ``[source] dir`` and ``[project] srcdir`` key by key, and ``[variants]`` across the
+  chain. Mounts, rules and variant data kept in a shared base used to be silently ignored.
+- ✨ A relative path is resolved at the directory of the file that wrote it -- a mount's
+  ``dir`` and ``files``, ``[source] dir``, ``[project] srcdir`` and ``[variants] data_file``
+  -- and with no source root set, rule globs are anchored at the directory of the file that
+  declares the rules. Messages about a mount or a rule name that file.
+- A base that is missing or not valid TOML, or an ``extend`` cycle, stops the build with a
+  ``TomlConfigError`` naming the files, as a malformed ``ubproject.toml`` does.
+
 .. _`release:0.4.0`:
 
 0.4.0
