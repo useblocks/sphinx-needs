@@ -385,3 +385,32 @@ def test_a_symlinked_file_without_extend_anchors_as_before(make_app, tmp_path):
     assert app.config.needs_css == str((real / "own.css").resolve())
     assert app.config.needs_variant_data_file == str((real / "vd.json").resolve())
     assert app.config.needs_variant_data == {"edition": "real"}
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32", reason="creating a symlink needs a privilege there"
+)
+def test_a_named_path_through_a_symlink_and_a_parent_reads_as_before(
+    make_app, tmp_path
+):
+    """``lnk/../ubproject.toml``, ``lnk`` linking to ``other/sub``, is ``other``'s file
+    for the system, as it always was: no ``extend``, so nothing may change -- folded
+    lexically it would be ``conf``'s file instead."""
+    conf, other = tmp_path / "conf", tmp_path / "other"
+    files = {
+        conf / "conf.py": TOML_CONF.replace(
+            '"ubproject.toml"', '"lnk/../ubproject.toml"'
+        ),
+        conf / "index.rst": "Title\n=====\n",
+        conf / "ubproject.toml": "[needs]\nid_length = 7\n",
+        other / "ubproject.toml": '[needs]\nid_required = true\ncss = "own.css"\n',
+    }
+    for path, text in files.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    (other / "sub").mkdir()
+    (conf / "lnk").symlink_to(other / "sub", target_is_directory=True)
+    app = make_app(srcdir=conf, freshenv=True)
+    assert app.config.needs_id_required is True
+    assert app.config.needs_id_length != 7
+    assert app.config.needs_css == str((other / "own.css").resolve())

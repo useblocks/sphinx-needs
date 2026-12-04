@@ -4,6 +4,7 @@ import contextlib
 import dataclasses
 import difflib
 import json
+import os
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from copy import deepcopy
@@ -660,9 +661,10 @@ def load_config_from_toml(app: Sphinx, config: Config) -> None:
     toml_path = needs_config.from_toml_table
 
     if not toml_file.exists():
+        # named as ub-project names the file it reads: as written, `..` folded
         log_warning(
             LOGGER,
-            f"'needs_from_toml' file does not exist: {toml_file}",
+            f"'needs_from_toml' file does not exist: {os.path.normpath(named_file)}",
             "config",
             None,
         )
@@ -672,9 +674,9 @@ def load_config_from_toml(app: Sphinx, config: Config) -> None:
         # is a top-level key: not followed there (ub-project's contract, section 11.6)
         chain = load_project(named_file, follow=not toml_path)
     except Exception as e:
-        # not only ProjectConfigError: the TOML parser can also fail with a
-        # RecursionError, for example, which ``load_toml`` does not wrap; either way the
-        # file only warns -- and so does an `extend` chain it cannot follow
+        # every refusal is a ProjectConfigError; anything else is caught all the same,
+        # since an unreadable file only warns -- and so does an `extend` chain it cannot
+        # follow
         log_warning(
             LOGGER,
             f"Error loading 'needs_from_toml' file: {e}",
@@ -688,7 +690,7 @@ def load_config_from_toml(app: Sphinx, config: Config) -> None:
     ):
         log_warning(
             LOGGER,
-            f"'needs_from_toml' file {toml_file} has an `{EXTEND_KEY}` key, which is not "
+            f"'needs_from_toml' file {chain.path} has an `{EXTEND_KEY}` key, which is not "
             "followed under needs_from_toml_table: only the tables of this file are read",
             "config",
             None,
