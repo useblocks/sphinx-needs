@@ -11,6 +11,7 @@ be followed reported the way an unreadable file is.
 from __future__ import annotations
 
 import json
+import sys
 import textwrap
 from pathlib import Path
 
@@ -136,29 +137,63 @@ def test_each_needs_key_is_the_nearest_file_s_whole(build):
     assert [t["directive"] for t in app.config.needs_types] == ["story"]
 
 
-def test_a_path_set_in_the_base_is_resolved_at_the_base_s_directory(build, tmp_path):
-    """Not at the project file's: a relative ``css`` and ``variant_data_file`` set in a
-    base one directory up are resolved beside the base."""
-    app = build(
-        {
-            "ubproject.toml": """\
-                extend = "../shared/base.toml"
-                [needs]
-                id_required = false
-                """,
-            "../shared/base.toml": """\
-                [needs]
-                css = "custom.css"
-                variant_data_file = "vd.json"
-                """,
-            "../shared/custom.css": "",
-            "../shared/vd.json": '{"edition": "shared"}',
-            "index.rst": "Title\n=====\n",
-        }
-    )
+#: Every ``[needs]`` key that names a path, as the base sets it, and how to read the
+#: resolved value back from the configuration. (``[needs.schema]`` cannot set any of them
+#: today -- its loop looks the keys up without their ``schema_`` prefix -- so the
+#: ``schema_*`` keys are given in ``[needs]`` itself.)
+PATH_KEYS = [
+    pytest.param("css", '"custom.css"', "custom.css", lambda v: v, id="css"),
+    pytest.param("file", '"needs.json"', "needs.json", lambda v: v, id="file"),
+    pytest.param(
+        "template_folder", '"templates"', "templates", lambda v: v, id="template_folder"
+    ),
+    pytest.param(
+        "schema_debug_path", '"debug"', "debug", lambda v: v, id="schema_debug_path"
+    ),
+    pytest.param(
+        "schema_definitions_from_json",
+        '"schemas.json"',
+        "schemas.json",
+        lambda v: v,
+        id="schema_definitions_from_json",
+    ),
+    pytest.param(
+        "variant_data_file",
+        '"vd.json"',
+        "vd.json",
+        lambda v: v,
+        id="variant_data_file",
+    ),
+    pytest.param(
+        "external_needs",
+        '[{ json_path = "ext.json", base_url = "x" }]',
+        "ext.json",
+        lambda v: v[0]["json_path"],
+        id="external_needs.json_path",
+    ),
+]
+
+
+@pytest.mark.parametrize(("key", "toml_value", "name", "read"), PATH_KEYS)
+def test_a_path_set_in_the_base_is_resolved_at_the_base_s_directory(
+    make_app, tmp_path, key, toml_value, name, read
+):
+    """Not at the project file's: each path key set in a base one directory up is
+    resolved beside the base (the configuration is read when the application is made)."""
+    srcdir = tmp_path / "src"
     shared = tmp_path / "shared"
-    assert app.config.needs_css == str((shared / "custom.css").resolve())
-    assert app.config.needs_variant_data_file == str((shared / "vd.json").resolve())
+    for path, text in {
+        srcdir / "conf.py": TOML_CONF,
+        srcdir / "ubproject.toml": 'extend = "../shared/base.toml"\n',
+        srcdir / "index.rst": "Title\n=====\n",
+        shared / "base.toml": f"[needs]\n{key} = {toml_value}\n",
+        shared / "vd.json": '{"edition": "shared"}',
+        shared / "schemas.json": "{}",
+    }.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    app = make_app(srcdir=srcdir, freshenv=True)
+    assert read(app.config[f"needs_{key}"]) == str((shared / name).resolve())
 
 
 def test_a_path_the_child_sets_is_resolved_at_the_child_s_directory(build):
@@ -231,6 +266,38 @@ def test_extend_under_a_prefix_is_not_followed_and_warns(build, toml):
     assert app.config.needs_id_length != 9
 
 
+def test_extend_under_a_prefix_is_not_followed(build):
+    """Not followed at all: a base that does not exist is no error, only the warning."""
+    app = build(
+        {
+            "conf.py": TOML_CONF + 'needs_from_toml_table = ["tool"]\n',
+            "ubproject.toml": 'extend = "missing.toml"\n[tool.needs]\nid_required = true\n',
+            "index.rst": "Title\n=====\n",
+        }
+    )
+    assert build_warnings(app) == [
+        "WARNING: 'needs_from_toml' file <srcdir>/ubproject.toml has an `extend` key, "
+        "which is not followed under needs_from_toml_table: only the tables of this "
+        "file are read [needs.config]"
+    ]
+    assert app.config.needs_id_required is True
+
+
+def test_an_ignored_key_set_in_a_base_names_the_base(build):
+    app = build(
+        {
+            "ubproject.toml": 'extend = "base.toml"\n',
+            "base.toml": '[needs]\nfunctions = ["x"]\n',
+            "index.rst": "Title\n=====\n",
+        }
+    )
+    (warning,) = build_warnings(app)
+    assert warning.startswith(
+        "WARNING: 'needs_from_toml' file sets 'functions' (in <srcdir>/base.toml, "
+        "which it extends), which is ignored: "
+    ), warning
+
+
 def test_a_prefix_without_extend_does_not_warn(build):
     app = build(
         {
@@ -270,3 +337,51 @@ def test_a_chain_that_cannot_be_followed_warns_and_reads_nothing(build, files, t
     ), warning
     assert warning.endswith(" [needs.config]"), warning
     assert app.config.needs_id_required is False
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32", reason="creating a symlink needs a privilege there"
+)
+def test_a_symlinked_file_follows_extend_from_the_link_s_directory(make_app, tmp_path):
+    """As ubCode does: the base beside the LINK is read, not the one beside its target.
+    The named file's own relative paths stay at the target's directory, as before."""
+    real, link = tmp_path / "real", tmp_path / "link"
+    files = {
+        real / "docs" / "ubproject.toml": 'extend = "../base.toml"\n'
+        '[needs]\ncss = "own.css"\n',
+        real / "base.toml": '[needs]\nid_regex = "^REAL"\n',
+        link / "base.toml": '[needs]\nid_regex = "^LINK"\ntemplate_folder = "t"\n',
+        link / "docs" / "conf.py": TOML_CONF,
+        link / "docs" / "index.rst": "Title\n=====\n",
+    }
+    for path, text in files.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    (link / "docs" / "ubproject.toml").symlink_to(real / "docs" / "ubproject.toml")
+    app = make_app(srcdir=link / "docs", freshenv=True)
+    assert app.config.needs_id_regex == "^LINK"
+    assert app.config.needs_template_folder == str((link / "t").resolve())
+    assert app.config.needs_css == str((real / "docs" / "own.css").resolve())
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32", reason="creating a symlink needs a privilege there"
+)
+def test_a_symlinked_file_without_extend_anchors_as_before(make_app, tmp_path):
+    """No ``extend``: every relative path at the directory of the file linked to."""
+    real, srcdir = tmp_path / "real", tmp_path / "src"
+    files = {
+        real / "ubproject.toml": '[needs]\ncss = "own.css"\n'
+        '[variants]\ndata_file = "vd.json"\n',
+        real / "vd.json": '{"edition": "real"}',
+        srcdir / "conf.py": TOML_CONF,
+        srcdir / "index.rst": "Title\n=====\n",
+    }
+    for path, text in files.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    (srcdir / "ubproject.toml").symlink_to(real / "ubproject.toml")
+    app = make_app(srcdir=srcdir, freshenv=True)
+    assert app.config.needs_css == str((real / "own.css").resolve())
+    assert app.config.needs_variant_data_file == str((real / "vd.json").resolve())
+    assert app.config.needs_variant_data == {"edition": "real"}

@@ -149,6 +149,11 @@ each ``[needs]`` key is taken whole from the nearest file that sets it, so a pro
 rather than adding to them, and a key the project does not set is the base's;
 ``variant_data`` and ``[variants] data`` are merged key by key at every level, and the nearest ``data_file`` wins.
 A relative path is resolved at the directory of the file that sets it, the base's own directory for a path the base sets.
+For a :file:`ubproject.toml` that is a symlink, ``extend`` is followed from the directory of the link, as ubCode follows it,
+while a relative path the file itself sets is resolved, as before, at the directory of the file the link points to.
+Each file's keys are held to their types once merged, not file by file:
+a base's value of the wrong type that the project replaces is not reported, where ubCode refuses it
+(the ``variant_data`` and ``variant_data_file`` keys and the ``[variants]`` table excepted, which are checked in every file).
 A cycle, a missing or invalid base, and an ``extend`` that is not one path naming a file are each reported
 as an ``Error loading 'needs_from_toml' file`` warning (``needs.config``), and nothing of the file is read, as for an unreadable file.
 With :ref:`needs_from_toml_table <needs_from_toml>` set, ``extend`` is **not** followed,
@@ -231,6 +236,8 @@ A top-level ``[variants]`` is then someone else's table, and is not read.
 A ``variants`` key that is not a table, an inline table that is not valid variant data,
 a ``data_file`` that is not one non-empty path, or a data file that is missing
 or does not hold valid variant data fails the build, naming the toml file and the table.
+So does a ``variant_data`` that is not a table, or a ``variant_data_file`` that is not a string,
+in the ``[needs]`` table that ``[variants]`` makes ignored, as ubCode refuses it.
 Both warnings above can be suppressed on their own, see :ref:`config-warnings`.
 
 .. note::

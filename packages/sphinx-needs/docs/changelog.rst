@@ -18,6 +18,10 @@ Improvements
   error. A chain that cannot be followed (a cycle, a missing or invalid base) is one ``needs.config`` warning, as an unreadable
   file is; under :ref:`needs_from_toml_table <needs_from_toml>` ``extend`` is not followed, and is reported as a
   ``needs.config`` warning. Needs the next release of ub-project. (:issue:`2469`)
+- ‼️ **A wrong-typed variant key in the ignored location fails the build**: a ``[needs] variant_data`` that is not a
+  table, or a ``[needs] variant_data_file`` that is not a string, beside a ``[variants]`` table that is read is now a
+  configuration error naming the file and the key, as ubCode refuses it, where it was a ``needs.variant_data_location``
+  warning (:ref:`needs_from_toml_variants`). (:issue:`2469`)
 - ✨ **A style class can carry a diagram look**: :ref:`needs_styles` (``[needs.styles.<class>]`` in
   ``ubproject.toml``) gives a class a ``node`` look, ``{ fill, text, border, shape }``, and a need whose
   :ref:`style <need_style>` names the class is drawn with it by :ref:`needflow`, on PlantUML and Graphviz, and by
