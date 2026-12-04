@@ -563,7 +563,7 @@ class NeedsContent:
     pre_template: str | None = None
     post_template: str | None = None
 
-    dict_repr: NeedsContentInfoType = field(
+    dict_repr: NeedsContentInfoType = field(  # ty: ignore[no-matching-overload]
         init=False, default_factory=dict, repr=False
     )
 
@@ -1331,9 +1331,9 @@ class NeedItem:
     def __getitem__(self, key: str) -> Any:
         """Get an item by key."""
         if key in self._computed:
-            return self._computed[key]  # ty: ignore[invalid-key]
+            return self._computed[key]  # ty: ignore[non-literal-typed-dict-key]
         if key in self._core:
-            return self._core[key]  # ty: ignore[invalid-key]
+            return self._core[key]  # ty: ignore[non-literal-typed-dict-key]
         elif key in self._extras:
             return self._extras[key]
         elif key in self._links:
@@ -1344,9 +1344,9 @@ class NeedItem:
                 for li in self._backlinks[self._backlinks_keymap[key]]
             ]
         elif key in self._source.dict_repr:
-            return self._source.dict_repr[key]  # ty: ignore[invalid-key]
+            return self._source.dict_repr[key]  # ty: ignore[non-literal-typed-dict-key]
         elif key in self._content.dict_repr:
-            return self._content.dict_repr[key]  # ty: ignore[invalid-key]
+            return self._content.dict_repr[key]  # ty: ignore[non-literal-typed-dict-key]
         raise KeyError(key)
 
     def get(self, key: str, default: Any = None) -> Any:
@@ -1440,7 +1440,7 @@ class NeedItem:
         elif key in self._content.dict_repr:
             raise KeyError(f"Cannot modify content key {key!r} in NeedItem.")
         elif key in self._core:
-            self._core[key] = value  # ty: ignore[invalid-key]
+            self._core[key] = value  # ty: ignore[non-literal-typed-dict-key]
         elif key in self._extras:
             self._extras[key] = value
         elif key in self._links:

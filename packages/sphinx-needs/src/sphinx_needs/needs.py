@@ -5012,4 +5012,4 @@ def release_data_locks(app: Sphinx, _exception: Exception) -> None:
     such that this would be re-set.
     """
     SphinxNeedsData(app.env).needs_is_post_processed = False
-    app.env._needs_warnings_executed = False  # ty: ignore[unresolved-attribute]
+    app.env._needs_warnings_executed = False  # ty: ignore[missing-attribute]

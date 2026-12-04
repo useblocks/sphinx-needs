@@ -497,7 +497,7 @@ def tr_preparation(app: Sphinx, *args: object) -> None:
     # back the same way (see `test_common.py`). One narrow ignore for the
     # attachment; the rest of the function works on a typed mapping.
     types: dict[str, list[str]] = getattr(app, "tr_types", None) or {}
-    app.tr_types = types  # ty: ignore[unresolved-attribute]
+    app.tr_types = types  # ty: ignore[missing-attribute]
 
     # Collects the configured test-report node types
     types[app.config.tr_file[0]] = app.config.tr_file[1:]

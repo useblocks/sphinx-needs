@@ -42,7 +42,7 @@ class Needlist(nodes.General, nodes.Element):
             **kwargs: Unpack[NeedsListType],
         ) -> None: ...
 
-        attributes: NeedsListType  # ty: ignore[invalid-attribute-override]
+        attributes: NeedsListType  # ty: ignore[incompatible-attribute-override]
 
 
 class NeedlistDirective(FilterBase):

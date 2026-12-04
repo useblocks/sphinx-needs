@@ -47,7 +47,7 @@ def _get_index_data(env: BuildEnvironment) -> dict[str, Any]:
     """Retrieve or initialize the index string structure from the build environment."""
     if not hasattr(env, "ai_docs_index_data"):
         env.ai_docs_index_data = {}  # ty: ignore[invalid-assignment]
-    return env.ai_docs_index_data  # ty: ignore[unresolved-attribute]
+    return env.ai_docs_index_data  # ty: ignore[missing-attribute]
 
 
 # ---------------------------------------------------------------------------
