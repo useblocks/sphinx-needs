@@ -15,7 +15,7 @@ from sphinx_codelinks.source_discover.config import (
     SourceDiscoverSectionConfigType,
 )
 from sphinx_codelinks.source_discover.source_discover import SourceDiscover
-from ub_project import anchor, load_toml, select_table
+from ub_project import anchor, load_project, select_table
 
 UNIX_NEWLINE = "\n"
 
@@ -729,21 +729,59 @@ the field of its own references."""
 CODELINKS_TABLE: str = "codelinks"
 
 
-def load_codelinks_table(path: Path) -> dict[str, object] | None:
-    """Parse *path* and return its ``[codelinks]`` table, through ub-project.
+@dataclass(frozen=True, slots=True)
+class CodeLinksTable:
+    """A ``[codelinks]`` table, and the file of the ``extend`` chain it came from."""
 
-    The values are returned RAW: relative paths are anchored where they are used
-    (the Sphinx extension anchors at ``confdir / Path(config_from_toml).parent``,
+    data: dict[str, object]
+    """The table, its values RAW (see :func:`load_codelinks_table`)."""
+    named: Path
+    """The file that was read: the first of the chain, as ub-project normalised it."""
+    origin: Path
+    """The file that set the table: :attr:`named`, or a file it extends. Relative
+    paths in :attr:`data` are anchored at its directory."""
+
+    @property
+    def inherited(self) -> bool:
+        """Whether the table came from a file :attr:`named` extends."""
+        return self.origin != self.named
+
+
+def load_codelinks_table(path: Path) -> CodeLinksTable | None:
+    """Read *path* and every file it ``extend``\\ s, and return the ``[codelinks]``
+    table, through ub-project.
+
+    ubCode's rule for the table: it is taken WHOLE from the nearest file of the chain
+    that has one (ub-project's ``MERGE_RULES``), so a key only a farther file sets is
+    not inherited. Every file of the chain is held to ``codelinks`` being a table, as
+    ubCode reads every file before it merges any.
+
+    The values are returned RAW: relative paths are anchored where they are used, at
+    the directory of the table's :attr:`~CodeLinksTable.origin` (the Sphinx extension
+    anchors a table the named file sets at ``confdir / Path(config_from_toml).parent``,
     unresolved), never here.
 
     :param path: The TOML file.
-    :return: The table, or ``None`` when the file has no ``codelinks`` key.
-    :raises ub_project.ProjectConfigError: If the file cannot be read, is not UTF-8
-        or not valid TOML, or if ``codelinks`` is not a table.
-    :raises RecursionError: For a pathologically nested file, which ``load_toml``
-        does not wrap -- why both callers also catch ``Exception``.
+    :return: The table and its origin, or ``None`` when no file of the chain has a
+        ``codelinks`` key.
+    :raises ub_project.ProjectConfigError: If a file of the chain cannot be read, is
+        not UTF-8 or not valid TOML, if ``codelinks`` is not a table in one of them, or
+        if the chain cannot be followed (a cycle, a missing base, a bad ``extend``).
+    :raises RecursionError: For a pathologically nested file, which ub-project does
+        not wrap -- why both callers also catch ``Exception``.
     """
-    return select_table(load_toml(path), CODELINKS_TABLE, source=path)
+    chain = load_project(path)
+    for file in chain.files:
+        select_table(file.data, CODELINKS_TABLE, source=file.path)
+    merged = chain.merge()
+    table = select_table(merged.data, CODELINKS_TABLE)
+    if table is None:
+        return None
+    return CodeLinksTable(
+        data=table,
+        named=chain.path,
+        origin=merged.origin(CODELINKS_TABLE) or chain.path,
+    )
 
 
 class CodeLinksProjectConfigType(TypedDict, total=False):
@@ -881,6 +919,11 @@ class CodeLinksConfig:
     Any other value, ``./ubproject.toml`` included, is an explicit file and warns
     in both cases. A file that exists but cannot be read or parsed warns
     (``codelinks.config``) either way, as any configured file did at 1.4.0.
+
+    The file's ``extend`` is followed, and ``[codelinks]`` is taken whole from the
+    nearest file of the chain that has one; when that is a file the named one extends,
+    this value becomes that file's absolute path, the directory relative paths are
+    anchored at.
     """
 
     set_local_url: bool = field(
@@ -1074,7 +1117,9 @@ def config_base_dir(confdir: str | Path, config: CodeLinksConfig) -> Path:
 
     The configuration file's directory when ``src_trace_config_from_toml`` names one
     (itself anchored at ``confdir``), else ``confdir``: ``src_dir``, ``git_root`` and
-    the preprocessor paths all resolve against it.
+    the preprocessor paths all resolve against it. For a ``[codelinks]`` table inherited
+    through ``extend``, the TOML loader has set ``config_from_toml`` to the file the
+    table came from (``load_config_from_toml`` in ``sphinx_extension/source_tracing``).
     """
     base = Path(confdir)
     if config.config_from_toml:

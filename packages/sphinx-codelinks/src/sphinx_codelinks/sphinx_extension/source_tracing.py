@@ -328,6 +328,12 @@ def load_config_from_toml(app: Sphinx, config: _SphinxConfig) -> None:
     cases. A file that exists but cannot be read or parsed warns either way, as
     any configured file did at 1.4.0: it is broken for every tool that reads it.
 
+    The file's top-level ``extend`` is followed through ub-project, and ``[codelinks]``
+    is taken whole from the nearest file of the chain that has one (ubCode's rule). A
+    table inherited from a base replaces ``src_trace_config_from_toml`` with that
+    base's path, so the table's relative paths are anchored at the base's directory.
+    A chain that cannot be followed warns, as a file that cannot be parsed does.
+
     Every warning here is ``codelinks.config``, so ``suppress_warnings`` can
     silence them.
     """
@@ -350,9 +356,10 @@ def load_config_from_toml(app: Sphinx, config: _SphinxConfig) -> None:
             )
         return
     try:
-        toml_data = load_codelinks_table(toml_file)
+        table = load_codelinks_table(toml_file)
     except ProjectConfigError as error:
-        # ub-project's message names the file itself
+        # ub-project's message names the file itself -- for an `extend` chain it cannot
+        # follow, the base and the file that named it
         logger.warning(
             f"Failed to load source tracing configuration: {error}",
             type="codelinks",
@@ -369,7 +376,7 @@ def load_config_from_toml(app: Sphinx, config: _SphinxConfig) -> None:
             subtype="config",
         )
         return
-    if toml_data is None:
+    if table is None:
         if not default_file:
             logger.warning(
                 f"Source tracing configuration file {toml_file} has no [codelinks] table. Using configuration from conf.py.",
@@ -378,8 +385,15 @@ def load_config_from_toml(app: Sphinx, config: _SphinxConfig) -> None:
             )
         return
 
+    if table.inherited:
+        # the table came from a file the named one extends: its relative paths are
+        # anchored at THAT file's directory, which ``config_base_dir`` reads from this
+        # confval -- and, the confval being ``rebuild="env"``, a table that moves to
+        # another file of the chain re-reads the environment. Set before the table's own
+        # keys, so a ``config_from_toml`` inside the table still wins, as it does today.
+        config["src_trace_config_from_toml"] = str(table.origin)
     set_config_to_sphinx(
-        src_trace_config=cast(CodeLinksConfigType, toml_data), config=config
+        src_trace_config=cast(CodeLinksConfigType, table.data), config=config
     )
 
 

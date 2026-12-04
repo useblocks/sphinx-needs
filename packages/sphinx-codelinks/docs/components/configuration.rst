@@ -45,6 +45,30 @@ When using a TOML configuration file:
 
 .. caution:: Relative paths specified in the TOML file are resolved relative to the directory containing the TOML file, not the Sphinx project root.
 
+.. _`src_trace_config_extend`:
+
+**A file that extends another.** A top-level ``extend`` key names one base file, relative to the file that declares it,
+and the base may extend a further file, as in `ubCode <https://ubcode.useblocks.com/>`__:
+
+.. code-block:: toml
+
+   # ubproject.toml
+   extend = "../shared/ubproject.toml"   # the [codelinks] table lives there
+
+   [needs]
+   build_json = true
+
+**Sphinx-CodeLinks** and ``codelinks analyse`` read the whole chain, through `ub-project <https://pypi.org/project/ub-project/>`__,
+and take the ``[codelinks]`` table as ubCode does: **whole**, from the nearest file of the chain that has one.
+A file's ``[codelinks]`` therefore replaces its base's entirely -- a key or a project only the base sets is not inherited.
+The table's relative paths (``src_dir``, ``git_root`` and the preprocessor paths) are resolved at the directory of the file
+the table came from, the base's own directory for a table only the base has;
+for such a table :ref:`src_trace_config_from_toml` is set to that base's path.
+``outdir`` is unchanged: it is relative to the working directory of ``codelinks analyse``, wherever the table is.
+A cycle, a missing or invalid base, and an ``extend`` that is not one path naming a file
+are reported as a file that cannot be read is: a ``codelinks.config`` warning (the default file included) and nothing of the file is read,
+or a usage error of ``codelinks analyse``.
+
 .. _`set_local_url`:
 
 Global Options

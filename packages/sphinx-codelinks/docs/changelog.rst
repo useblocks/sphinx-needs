@@ -9,6 +9,14 @@ Unreleased
 New and Improved
 ................
 
+- ✨ ``[codelinks]`` follows ``extend``: a ``ubproject.toml`` (or any :ref:`src_trace_config_from_toml` file) whose top-level
+  ``extend`` names a base file is read with the base, and every file the base extends in turn, through ub-project, by the
+  Sphinx extension and ``codelinks analyse`` alike. The ``[codelinks]`` table is taken whole from the nearest file of the
+  chain that has one, as ubCode takes it, so a table kept in a shared base is used, and a project's own table replaces the
+  base's rather than adding to it. Its relative paths (``src_dir``, ``git_root``, the preprocessor paths) are resolved at the
+  directory of the file the table came from (:ref:`a file that extends another <src_trace_config_extend>`). A chain that cannot be followed (a cycle, a
+  missing or invalid base) is reported as an unreadable file is. Needs the next release of ub-project.
+  (`#2469 <https://github.com/useblocks/sphinx-needs/issues/2469>`__)
 - ✨ Swift: ``comment_type = "swift"`` discovers ``.swift`` files and reads markers from
   their ``//``, ``///``, ``/* */`` and ``/** */`` comments (a nested block comment is one
   comment), parsed with the ``tree-sitter-swift`` grammar, a new dependency (``>=0.7.4``).
