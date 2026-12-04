@@ -36,6 +36,9 @@ class VariantFunctionParsed:
     ) -> VariantFunctionParsed:
         """Parse a variant function string into expressions and final value.
 
+        An unbracketed condition is stripped of surrounding whitespace
+        (``<<v1 :a>>`` names ``v1``); a bracketed one is kept as written.
+
         :param text: The text to parse
         :param coerce_value: A function to coerce the value string into a
             specific type, e.g. int, bool, float.

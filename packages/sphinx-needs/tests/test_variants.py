@@ -242,6 +242,9 @@ def test_variant_default_item_holding_double_colons(test_app):
         ("v1 :a, b", (("v1", False, "a"),), "b"),
         ("v1  :a, b", (("v1", False, "a"),), "b"),
         ("v1\t:a, b", (("v1", False, "a"),), "b"),
+        # the whole of Python's whitespace set, as str.rstrip() strips it
+        ("v1\xa0:a, b", (("v1", False, "a"),), "b"),
+        ("v1\x1c:a, b", (("v1", False, "a"),), "b"),
         (" v1 :a, b", (("v1", False, "a"),), "b"),
         ("vfalse:a, v1 :b, c", (("vfalse", False, "a"), ("v1", False, "b")), "c"),
         ("vfalse:a; v1 :b; c", (("vfalse", False, "a"), ("v1", False, "b")), "c"),
@@ -249,6 +252,7 @@ def test_variant_default_item_holding_double_colons(test_app):
         ("a and b :yes, no", (("a and b", False, "yes"),), "no"),
         # a bracketed condition is taken as written, blanks and all
         ("[ v1 ]:a, b", ((" v1 ", True, "a"),), "b"),
+        # ... while an unbracketed arm after it is still stripped
         ("[v1 ]:a, v2 :b", (("v1 ", True, "a"), ("v2", False, "b")), None),
     ],
 )

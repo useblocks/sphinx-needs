@@ -239,6 +239,8 @@ Bug fixes
   dropped, as those before the condition and after the ``:`` already were, so ``<<v1 :a, b>>`` names the variant
   ``v1`` as ``<<v1:a, b>>`` does, in a field and in a needflow's ``:border_color:`` alike. A condition in brackets
   is taken as written: ``<<[ v1 ]:a, b>>`` reads as it did (:ref:`needs_variant_support`).
+  **Changed output**: where a need has a field named like the variant, ``<<safety :a, b>>`` resolved silently from
+  that field; the variant now decides, as it does without the blank.
 
 - 🐛 **A word ending in** ``_`` **in a need card's label no longer ends the HTML build** (:issue:`2613`): the need
   card parses its labels as inline reStructuredText -- a link type's ``outgoing`` and ``incoming`` labels (by
