@@ -133,6 +133,43 @@ class TestLoadProject:
         chain = load_project(tmp_path / "project" / "ubproject.toml")
         assert chain.files[1].path == base
 
+    def test_a_parent_segment_in_the_named_path_folds_when_it_is_the_same_file(
+        self, tmp_path: Path
+    ) -> None:
+        _write(tmp_path, {"a/ubproject.toml": "x = 1\n"})
+        (tmp_path / "a" / "b").mkdir()
+        chain = load_project(tmp_path / "a" / "b" / ".." / "ubproject.toml")
+        assert chain.path == tmp_path / "a" / "ubproject.toml"
+
+    @pytest.mark.skipif(
+        sys.platform == "win32", reason="creating a symlink needs a privilege there"
+    )
+    def test_a_named_path_through_a_symlink_and_a_parent_reads_what_the_system_reads(
+        self, tmp_path: Path
+    ) -> None:
+        """``conf/lnk/..`` is ``other`` for the system, where ``lnk`` links to
+        ``other/sub``: the file read, and the directory its ``extend`` is followed from,
+        are the system's -- folded lexically they would be ``conf/``'s, another file, and
+        a project without ``extend`` would read something else than it always did."""
+        _write(
+            tmp_path,
+            {
+                "conf/ubproject.toml": "id_length = 7\n",
+                "conf/base.toml": "from_ = 'conf'\n",
+                "other/ubproject.toml": 'extend = "base.toml"\nid_required = true\n',
+                "other/base.toml": "from_ = 'other'\n",
+            },
+        )
+        (tmp_path / "other" / "sub").mkdir()
+        (tmp_path / "conf" / "lnk").symlink_to(
+            tmp_path / "other" / "sub", target_is_directory=True
+        )
+        chain = load_project(tmp_path / "conf" / "lnk" / ".." / "ubproject.toml")
+        assert chain.path == tmp_path / "other" / "ubproject.toml"
+        assert chain.files[0].data["id_required"] is True
+        assert chain.files[1].path == tmp_path / "other" / "base.toml"
+        assert chain.merge().data == {"id_required": True, "from_": "other"}
+
     def test_a_tilde_is_not_expanded(self, tmp_path: Path) -> None:
         _write(
             tmp_path,
@@ -221,6 +258,38 @@ class TestRefusals:
     ) -> None:
         with pytest.raises(ProjectConfigError, match="cannot be read"):
             load_project(tmp_path / "a\0b.toml")
+
+    def test_a_nul_is_shown_escaped(self, tmp_path: Path) -> None:
+        _write(tmp_path, {"ubproject.toml": 'extend = "a\\u0000b"\n'})
+        with pytest.raises(ProjectConfigError) as caught:
+            load_project(tmp_path / "ubproject.toml")
+        assert "\0" not in str(caught.value)
+        assert "\\x00" in str(caught.value)
+
+    def test_deep_nesting_is_a_project_config_error(self, tmp_path: Path) -> None:
+        """Deeper than the parser can follow: refused, the base named."""
+        _write(
+            tmp_path,
+            {
+                "ubproject.toml": 'extend = "base.toml"\n',
+                "base.toml": "x = " + "[" * 5000 + "]" * 5000 + "\n",
+            },
+        )
+        with pytest.raises(ProjectConfigError, match="nested too deeply") as caught:
+            load_project(tmp_path / "ubproject.toml")
+        assert str(caught.value).startswith(str(tmp_path / "base.toml"))
+
+    def test_no_working_directory_is_a_project_config_error(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A relative path cannot be made absolute when the working directory is gone."""
+
+        def gone() -> str:
+            raise FileNotFoundError(2, "No such file or directory")
+
+        monkeypatch.setattr(os, "getcwd", gone)
+        with pytest.raises(ProjectConfigError, match="cannot resolve"):
+            load_project("ubproject.toml")
 
     def test_a_cycle_names_the_file_extended_again(self, tmp_path: Path) -> None:
         _write(
@@ -419,6 +488,12 @@ class TestMergeRules:
                 'extensions = ["foo", "baz"]',
                 {"bar": True, "foo": True, "baz": True},
                 id="array-over-array",
+            ),
+            pytest.param(
+                "extensions = []",
+                "[parse.extensions]\nfoo = false",
+                {"foo": False},
+                id="empty-array-over-table",
             ),
             pytest.param(
                 "[parse.extensions]\nfoo = { active = false }",
@@ -815,6 +890,10 @@ class TestCheckTypes:
             ("[1]", list, True),
             ("{ a = 1 }", dict, True),
             ('"x"', (list, dict), False),
+            ("1", float, True),
+            ("true", float, False),
+            ("1.5", float, True),
+            ("1.5", int, False),
         ],
     )
     def test_the_top_level_type_only(

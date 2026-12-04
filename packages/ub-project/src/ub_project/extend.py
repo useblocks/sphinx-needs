@@ -44,6 +44,7 @@ from ub_project.project import (
     load_toml,
     render_path,
     select_table,
+    shown,
     table_path,
 )
 
@@ -287,7 +288,8 @@ class ProjectChain:
         the wrong type is refused there even where a nearer file replaces it; this is that
         check for the keys a consumer reads. It requires nothing: an absent table or key
         is fine. Only the top-level type is checked -- a table, an array, a string, a
-        boolean, a number -- and every table on the way to *table* must be a table;
+        boolean, a number (``float`` admits an integer, as ubCode's ``f64`` does) -- and
+        every table on the way to *table* must be a table;
         whether a value is valid is the merged value's question.
 
         :param table: The table, dotted or as a sequence of keys (§4.1).
@@ -363,10 +365,13 @@ def check_types(
 
 
 def _is_a(value: object, expected: type | tuple[type, ...]) -> bool:
-    """``isinstance``, except that a ``bool`` is no ``int`` unless ``bool`` is listed."""
+    """``isinstance``, except that a ``bool`` is no ``int`` unless ``bool`` is listed, and
+    an ``int`` is a ``float`` -- as ubCode's typed parse reads an integer for an ``f64``."""
     kinds = expected if isinstance(expected, tuple) else (expected,)
     if isinstance(value, bool):
         return bool in kinds
+    if isinstance(value, int) and float in kinds:
+        return True
     return isinstance(value, kinds)
 
 
@@ -385,27 +390,39 @@ def _normalise(path: Path, source: str | os.PathLike[str]) -> Path:
     ubCode's ``canonicalize_path(.., false)``: the identity a cycle is detected on, and
     the directory a base's relative paths are anchored at.
 
-    :raises ProjectConfigError: If the path cannot be made absolute (no working
-        directory, a NUL in it), naming *source*.
+    :raises ProjectConfigError: If a relative path cannot be made absolute (the working
+        directory is gone), naming *source*.
     """
     try:
         return Path(os.path.normpath(os.path.abspath(path)))
-    except (OSError, ValueError) as error:
-        msg = f"{os.fspath(source)}: cannot resolve {os.fspath(path)!r}: {error}"
+    except OSError as error:
+        msg = f"{shown(source)}: cannot resolve {os.fspath(path)!r}: {error}"
         raise ProjectConfigError(msg) from error
 
 
-def _is_dir(path: Path, declaring: Path, value: str) -> bool:
-    """Whether *path* is a directory; a path the system refuses to look at is reported
-    as the base it would be, naming the file and value that named it."""
+def _named(path: str | os.PathLike[str]) -> Path:
+    """The name the NAMED file is read under: lexically normalised, as ubCode names it --
+    unless the lexical name is another file than the system reads at *path*.
+
+    ``a/link/../ubproject.toml`` is, for the system, the file beside ``link``'s TARGET,
+    and every reader read that file before it followed ``extend``; folded lexically it
+    would be ``a/ubproject.toml``, another file. Then the file keeps the system's
+    answer: its directory resolved, the file itself left where it is, so a project
+    without ``extend`` reads exactly the file it always read (reading contract, §11.1.4).
+    """
+    lexical = _normalise(Path(path), path)
+    # as written, made absolute: only a `..` can make the two names two files
+    literal = Path(path)
+    if ".." not in literal.parts:
+        return lexical
+    if not literal.is_absolute():
+        literal = Path(os.path.abspath(os.curdir)) / literal
     try:
-        return path.is_dir()
-    except (OSError, ValueError) as error:
-        msg = (
-            f"{path}: cannot be read: {error} "
-            f"(extended by {declaring}: `{EXTEND_KEY} = {value!r}`)"
-        )
-        raise ProjectConfigError(msg) from error
+        if os.path.samefile(lexical, literal):
+            return lexical
+    except (OSError, ValueError):
+        pass
+    return Path(os.path.realpath(literal.parent)) / literal.name
 
 
 def load_project(path: str | os.PathLike[str], *, follow: bool = True) -> ProjectChain:
@@ -422,7 +439,7 @@ def load_project(path: str | os.PathLike[str], *, follow: bool = True) -> Projec
         ``extend`` is not one non-empty path string, or names a directory; or if a file
         is reached a second time (a cycle, a file extending itself included).
     """
-    current = _normalise(Path(path), path)
+    current = _named(path)
     files = [ProjectFile(current, load_toml(current))]
     while follow:
         declaring = files[-1]
@@ -441,7 +458,9 @@ def load_project(path: str | os.PathLike[str], *, follow: bool = True) -> Projec
             chain = " -> ".join([*(str(file.path) for file in files), str(current)])
             msg = f"circular `{EXTEND_KEY}`: {current} is extended again ({chain})"
             raise ProjectConfigError(msg)
-        if _is_dir(current, declaring.path, value):
+        # `os.path.isdir` answers False for a path the system refuses (a NUL in it),
+        # which `load_toml` then refuses by name
+        if os.path.isdir(current):
             msg = (
                 f"{declaring.path}: `{EXTEND_KEY} = {value!r}` names a directory, "
                 f"{current}; it must name a file"

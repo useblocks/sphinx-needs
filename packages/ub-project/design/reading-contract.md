@@ -43,8 +43,10 @@ corpus and the tests change in the same commit. Every rule names the test that e
 4. Every hard failure is an `ProjectConfigError` whose message names the file (or the dotted
    path inside the data) and the rule broken. Nothing else is raised for a problem with
    the file's bytes, syntax or values. Nesting deeper than a few hundred levels is out of
-   contract; each reader has its own limit.
+   contract -- each reader has its own limit -- but past this package's it is still a
+   `ProjectConfigError`, as is a path holding a NUL.
    Enforced by: `tests/test_variants.py::TestRefusals`, `tests/test_project.py::TestLoadToml`,
+   `tests/test_project.py::test_loads_toml_refuses_what_load_toml_refuses`,
    `tests/test_variant_data.py::TestValidate::test_invalid_shapes_name_the_path_and_the_rule`.
 5. **Following `extend` is in scope** (§11): the chain of files, its refusals, ubCode's merge
    rule for each table the sphinx-needs family reads, and where each merged value came
@@ -417,27 +419,35 @@ e96caeec. Every `file:line` below is in that tree.
    `…::test_an_absolute_extend_is_followed`, `…::test_a_tilde_is_not_expanded`;
    corpus: `extend-is-relative-to-the-declaring-file`, `extend-absolute-path`,
    `extend-tilde-is-not-expanded`.
-3. Every file of the chain, the named one included, is made absolute and **normalised
-   lexically**: `..` is folded, and no symlink is resolved, so a base keeps the name it
-   was reached by. That name is the identity a cycle is detected on (11.2) and the
-   directory the base's own relative paths are anchored at (11.4). It is the one place
-   this package normalises a path (contrast §5.2), because ubCode does
-   (`canonicalize_path(.., false)`, `parsing.rs:50`, `:135-150`). (Out of contract:
-   ubCode keeps a `..` when the extended file is itself a symlink.) This package resolves
-   no path it is handed. **The rule for consumers:** pass the named file UNRESOLVED (made
-   absolute, a symlink kept), so that `extend` is followed from the link's directory, as
-   ubCode follows it -- one answer for every consumer in a build. A consumer that has
-   always anchored the named file's OWN relative paths at the resolved file's directory
-   keeps doing so by passing that directory as `named_directory` (`MergedProject.directory`
-   / `.anchor`, `read_project_variants`): only the named file's values move, a base's are
-   anchored at the base's lexical directory either way, and a project without `extend`
-   reads exactly as before.
+3. Every file of the chain is made absolute and **normalised lexically**: `..` is folded,
+   and no symlink is resolved, so a base keeps the name it was reached by. That name is
+   the identity a cycle is detected on (11.2) and the directory the base's own relative
+   paths are anchored at (11.4). It is the one place this package normalises a path
+   (contrast §5.2), because ubCode does (`canonicalize_path(.., false)`, `parsing.rs:50`,
+   `:135-150`). (Out of contract: ubCode keeps a `..` when the extended file is itself a
+   symlink.)
+   Enforced by: `tests/test_extend.py::TestLoadProject::test_a_parent_segment_is_folded_lexically`,
+   `…::test_a_symlink_is_not_resolved`; corpus: `extend-path-is-normalised-lexically`.
+4. **The named file** is named the same way, with one exception: when its path has a `..`
+   and the lexical name is not the file the system opens at that path (a `..` after a
+   symlink: `conf/link/../ubproject.toml`, `link` pointing elsewhere), it keeps the
+   system's file -- its directory resolved, the file itself left in place -- and its
+   `extend` is followed from there. A project without `extend` so reads exactly the file
+   it always read; ubCode would read the lexical one, so this case is **out of contract**.
+   Enforced by: `…::test_a_parent_segment_in_the_named_path_folds_when_it_is_the_same_file`,
+   `…::test_a_named_path_through_a_symlink_and_a_parent_reads_what_the_system_reads`.
+5. This package resolves no other path it is handed. **The rule for consumers:** pass the
+   named file UNRESOLVED (made absolute, a symlink kept), so that `extend` is followed
+   from the link's directory, as ubCode follows it -- one answer for every consumer in a
+   build. A consumer that has always anchored the named file's OWN relative paths at the
+   resolved file's directory keeps doing so by passing that directory as
+   `named_directory` (`MergedProject.directory` / `.anchor`, `read_project_variants`):
+   only the named file's values move, a base's are anchored at the base's lexical
+   directory either way, and a project without `extend` reads exactly as before.
    Enforced by: `tests/test_extend.py::TestNamedDirectory`,
    `tests/test_variants.py::test_the_named_file_s_data_file_may_anchor_elsewhere`.
-   Enforced by: `…::test_a_parent_segment_is_folded_lexically`,
-   `…::test_a_symlink_is_not_resolved`; corpus: `extend-path-is-normalised-lexically`.
-4. There is no depth limit. `load_project(path, follow=False)` reads *path* alone.
-   Enforced by: `…::test_there_is_no_depth_limit`,
+6. There is no depth limit. `load_project(path, follow=False)` reads *path* alone.
+   Enforced by: `tests/test_extend.py::TestLoadProject::test_there_is_no_depth_limit`,
    `…::test_follow_false_reads_the_named_file_alone`.
 
 ### 11.2 Refusals
@@ -448,7 +458,7 @@ Each is a `ProjectConfigError` -- never another exception -- and refuses the who
 | --- | --- | --- |
 | `extend` not a string (a list of bases included), or `""` | the declaring file and the value | a type error of that file (`top.rs:39`); `""` names the declaring directory, an I/O error |
 | `extend` naming a directory | the declaring file, the value and the directory | an I/O error reading it |
-| a base that is missing, unreadable, not UTF-8 or not valid TOML, or a path the system refuses (a NUL in it, which a TOML escape can write) | the base first, then the declaring file and its value | `ParseError::Io` / `Validation`, naming the base (`parsing.rs:95-104`) |
+| a base that is missing, unreadable, not UTF-8 or not valid TOML (nested too deeply included), or a path the system refuses (a NUL in it, which a TOML escape can write, shown escaped) | the base first, then the declaring file and its value | `ParseError::Io` / `Validation`, naming the base (`parsing.rs:95-104`) |
 | a file reached a second time, itself included | `` circular `extend`: <file> is extended again ``, then the chain | `ParseError::CircularExtend` (`parsing.rs:36-38`, `:211-212`) |
 
 Enforced by: `tests/test_extend.py::TestRefusals`; corpus: `extend-missing-base`,
@@ -538,7 +548,8 @@ child's and the base's value), `…::test_the_rules_are_one_declarative_table`.
    refused even where a nearer file replaces it. `check_types` is that check for the keys a
    consumer reads: in each file's OWN document, every table on the way to *table* must be
    a table and each listed key, where present, must have its top-level type (a table, an
-   array, a string, a boolean -- which is no integer unless listed -- or a number); it
+   array, a string, a boolean -- which is no integer unless listed -- or a number: `float`
+   admits an integer, as ubCode's `f64` does); it
    requires nothing, and the merged value's own validity stays the consumer's. A refusal
    names THE FILE, the table and the key (§7.2 spelling). Each consumer holds the keys it
    reads to it; `read_project_variants` holds the four variant keys (11.5).

@@ -23,7 +23,7 @@ ubCode reads it (`sphinx-needs#2469 <https://github.com/useblocks/sphinx-needs/i
 - **Variant data across the chain.** ``read_project_variants(chain)`` is ``read_variants``
   over the merged document: the location is chosen once, a base's data file is anchored at
   the base's directory, and every file is held to the types of the variant keys.
-  ``read_variants`` is unchanged.
+  ``read_variants`` keeps its signature; what it refuses changes as the next bullet says.
 - **Behaviour change: the location not read is held to its types.** A ``[needs]
   variant_data`` that is not a table, or a ``[needs] variant_data_file`` that is not a
   string, beside a ``[variants]`` table that is read is now a ``ProjectConfigError`` from
@@ -39,9 +39,15 @@ ubCode reads it (`sphinx-needs#2469 <https://github.com/useblocks/sphinx-needs/i
   values are anchored there, a base's at the base's directory. A consumer passes the named
   file unresolved, so that ``extend`` is followed from a symlink's own directory as in
   ubCode, and keeps anchoring the named file's paths where it always did.
-- **Every refusal is a ProjectConfigError.** ``load_toml`` also wraps a path the system
-  refuses (a NUL in it) and an integer past Python's conversion limit, which escaped as
-  ``ValueError``.
+- **Every refusal is a ProjectConfigError.** ``load_toml``, ``loads_toml`` and
+  ``load_project`` also wrap a path the system refuses (a NUL in it, shown escaped), an
+  integer past Python's conversion limit, which escaped as ``ValueError``, and nesting
+  deeper than the parser can follow, which escaped as ``RecursionError``.
+- **The named file is the one the system reads.** ``load_project`` names the file it is
+  given lexically, as ubCode does, unless a ``..`` after a symlink makes that another
+  file (``conf/link/../ubproject.toml``): then it keeps the file the system reads, so a
+  project without ``extend`` reads exactly what it always read.
+- **check_types reads an integer as a float**, as ubCode's typed parse does.
 - **The contract and the corpus.** The reading contract gains section 11; the conformance
   corpus gains 24 ``extend-*`` cases in its existing vocabulary and two refusals of a
   wrong-typed ``[needs]`` key beside ``[variants]``; every case is now read with its

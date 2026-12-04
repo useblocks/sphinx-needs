@@ -240,6 +240,12 @@ class TestLoadToml:
             load_toml(path)
         assert str(path) in str(info.value)
 
+    def test_deep_nesting_is_invalid_toml(self, tmp_path: Path) -> None:
+        path = _write(tmp_path, "x = " + "{ a = " * 3000 + "1" + " }" * 3000 + "\n")
+        with pytest.raises(ProjectConfigError, match="nested too deeply") as info:
+            load_toml(path)
+        assert isinstance(info.value.__cause__, RecursionError)
+
     def test_a_directory_is_not_readable_as_the_file(self, tmp_path: Path) -> None:
         path = tmp_path / DEFAULT_FILENAME
         path.mkdir()
@@ -470,3 +476,18 @@ class TestAnchor:
         assert anchored == link / "vd.json"
         assert anchored != anchored.resolve()
         assert anchored.resolve() == (real / "vd.json").resolve()
+
+
+@pytest.mark.parametrize(
+    ("text", "rule"),
+    [
+        ("x = " + "[" * 5000 + "]" * 5000 + "\n", "nested too deeply"),
+        ("x = " + "1" * 5000 + "\n", "invalid TOML"),
+    ],
+    ids=["deep", "integer-limit"],
+)
+def test_loads_toml_refuses_what_load_toml_refuses(text: str, rule: str) -> None:
+    """The text twin wraps the same two parser failures in a ``ProjectConfigError``."""
+    with pytest.raises(ProjectConfigError, match=rule) as info:
+        loads_toml(text, "the-source")
+    assert str(info.value).startswith("the-source: ")
