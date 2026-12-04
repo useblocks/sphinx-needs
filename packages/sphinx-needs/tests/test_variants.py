@@ -233,3 +233,161 @@ def test_variant_default_item_holding_double_colons(test_app):
     need = data["versions"][data["current_version"]]["needs"]["VARIANT_1"]
     assert need["vref"] == "SUPPLIER::REQ_2"
     assert need["vlinks"] == ["SUPPLIER::REQ_2"]
+
+
+@pytest.mark.parametrize(
+    "text,expected_exprs,expected_final_value",
+    [
+        # the blanks before the colon are not part of the condition
+        ("v1 :a, b", (("v1", False, "a"),), "b"),
+        ("v1  :a, b", (("v1", False, "a"),), "b"),
+        ("v1\t:a, b", (("v1", False, "a"),), "b"),
+        (" v1 :a, b", (("v1", False, "a"),), "b"),
+        ("vfalse:a, v1 :b, c", (("vfalse", False, "a"), ("v1", False, "b")), "c"),
+        ("vfalse:a; v1 :b; c", (("vfalse", False, "a"), ("v1", False, "b")), "c"),
+        # the blanks inside the condition are kept
+        ("a and b :yes, no", (("a and b", False, "yes"),), "no"),
+        # a bracketed condition is taken as written, blanks and all
+        ("[ v1 ]:a, b", ((" v1 ", True, "a"),), "b"),
+        ("[v1 ]:a, v2 :b", (("v1 ", True, "a"), ("v2", False, "b")), None),
+    ],
+)
+def test_parse_variants_strips_blanks_around_an_unbracketed_condition(
+    text, expected_exprs, expected_final_value
+):
+    """``<<v1 :a, b>>`` names the variant ``v1``, as ``<<v1:a, b>>`` does.
+
+    The blanks after the colon were already dropped (the value is stripped), and those
+    before the condition too; the ones between the condition and its colon were kept,
+    so the condition was ``"v1 "``, which no ``needs_variants`` key matches.
+    """
+    variant = VariantFunctionParsed.from_string(text, allow_semicolon=True)
+    assert variant.expressions == expected_exprs
+    assert variant.final_value == expected_final_value
+
+
+@pytest.mark.parametrize(
+    "option,context,variants,expected",
+    [
+        ("v1 :yes, no", {}, {"v1": "True"}, "yes"),
+        ("v1  :yes, no", {}, {"v1": "True"}, "yes"),
+        ("vfalse:a, v1 :b, c", {}, {"vfalse": "False", "v1": "True"}, "b"),
+        # a variant named like a field of the context is the variant, blank or not
+        ("safety :yes, no", {"safety": "on"}, {"safety": "False"}, "no"),
+        ("safety:yes, no", {"safety": "on"}, {"safety": "False"}, "no"),
+    ],
+)
+def test_match_variants_names_the_variant_before_a_blank(
+    option, context, variants, expected
+):
+    """A blank between an unbracketed condition and its colon does not hide the variant."""
+    assert match_variants(option, context, variants) == expected
+
+
+VARIANT_BLANK_CONF = """\
+extensions = ["sphinx_needs"]
+needs_fields = {
+    "vfield": {"nullable": True, "parse_variants": True},
+    "safety": {"nullable": True},
+}
+needs_variants = {"v1": "True", "vfalse": "False", "safety": "False"}
+needs_build_json = True
+"""
+
+VARIANT_BLANK_INDEX = """\
+Variant conditions followed by a blank
+======================================
+
+.. req:: Blank before the colon
+   :id: BLANK_ONE
+   :vfield: <<v1 :a, b>>
+
+.. req:: Two blanks before the colon
+   :id: BLANK_TWO
+   :vfield: <<v1  :a, b>>
+
+.. req:: Blank before the colon of the second arm
+   :id: BLANK_SECOND
+   :vfield: <<vfalse:a, v1 :b, c>>
+
+.. req:: A variant named like a field, with a blank
+   :id: SHADOW_BLANK
+   :safety: yes
+   :vfield: <<safety :a, b>>
+
+.. req:: A variant named like a field, without a blank
+   :id: SHADOW_PLAIN
+   :safety: yes
+   :vfield: <<safety:a, b>>
+"""
+
+
+@pytest.mark.parametrize(
+    "test_app",
+    [
+        {
+            "buildername": "html",
+            "files": [
+                (Path("conf.py"), VARIANT_BLANK_CONF),
+                (Path("index.rst"), VARIANT_BLANK_INDEX),
+            ],
+        }
+    ],
+    indirect=True,
+)
+def test_variant_condition_followed_by_a_blank(test_app):
+    """``<<v1 :a, b>>`` names the variant ``v1`` in a build, with no warning.
+
+    A variant shares its name with a field: the condition is the variant, as without
+    the blank, rather than the field's value.
+    """
+    app = test_app
+    app.build()
+
+    assert build_warnings(app) == []
+    data = json.loads(Path(app.outdir, "needs.json").read_text(encoding="utf-8"))
+    needs = data["versions"][data["current_version"]]["needs"]
+    assert {need_id: needs[need_id]["vfield"] for need_id in sorted(needs)} == {
+        "BLANK_ONE": "a",
+        "BLANK_SECOND": "b",
+        "BLANK_TWO": "a",
+        "SHADOW_BLANK": "b",
+        "SHADOW_PLAIN": "b",
+    }
+
+
+VARIANT_BRACKETED_BLANK_INDEX = """\
+A bracketed condition is taken as written
+=========================================
+
+.. req:: Blanks inside the brackets
+   :id: BRACKETED
+   :vfield: <<[ v1 ]:a, b>>
+"""
+
+
+@pytest.mark.parametrize(
+    "test_app",
+    [
+        {
+            "buildername": "html",
+            "files": [
+                (Path("conf.py"), VARIANT_BLANK_CONF),
+                (Path("index.rst"), VARIANT_BRACKETED_BLANK_INDEX),
+            ],
+        }
+    ],
+    indirect=True,
+)
+def test_variant_bracketed_condition_is_not_stripped(test_app):
+    """``<<[ v1 ]:a, b>>`` keeps the blanks inside its brackets.
+
+    The condition is `` v1 ``, as written, which names no variant (the key is ``v1``),
+    so it is evaluated as an expression, in which ``v1`` is an undefined name.
+    """
+    app = test_app
+    app.build()
+
+    warnings = build_warnings(app)
+    assert len(warnings) == 1, warnings
+    assert "name 'v1' is not defined" in warnings[0]

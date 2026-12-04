@@ -617,6 +617,8 @@ Rules for specifying variant definitions
   *unknown* will be used if none of the other variant definitions are True.
 * If you prefer your variant definitions to use rules instead of keys, then you should put your filter string
   inside square brackets like this: ``['name' in tags]:assigned``.
+* Blanks around a key are ignored, before its ``:`` as after it, so ``<<var_a :open>>`` is ``<<var_a:open>>``.
+  A rule inside square brackets is taken as written, blanks and all.
 * For multi-variant definitions, you can mix both rule and variant-named options like this:
   ``[author["test"][0:4] == 'me']:Me, var_a:Variant A, Unknown``
 

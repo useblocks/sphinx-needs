@@ -232,6 +232,14 @@ Improvements
 Bug fixes
 .........
 
+- 🐛 **A blank between a variant's name and its** ``:`` **is ignored**: ``<<v1 :a, b>>`` kept the blank in its
+  condition, ``"v1 "``, which names no :ref:`needs_variants` key, so the condition was evaluated as an expression and
+  the field failed with ``name 'v1' is not defined`` -- or, where the need has a field named like the variant, read
+  that field instead of the variant. The blanks between a condition written without brackets and its ``:`` are now
+  dropped, as those before the condition and after the ``:`` already were, so ``<<v1 :a, b>>`` names the variant
+  ``v1`` as ``<<v1:a, b>>`` does, in a field and in a needflow's ``:border_color:`` alike. A condition in brackets
+  is taken as written: ``<<[ v1 ]:a, b>>`` reads as it did (:ref:`needs_variant_support`).
+
 - 🐛 **A word ending in** ``_`` **in a need card's label no longer ends the HTML build** (:issue:`2613`): the need
   card parses its labels as inline reStructuredText -- a link type's ``outgoing`` and ``incoming`` labels (by
   default its name and ``<name> incoming``), the field names
