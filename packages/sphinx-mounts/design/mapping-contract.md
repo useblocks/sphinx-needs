@@ -1114,7 +1114,10 @@ Sphinx anchors at `srcdir`. So the layout must be an identity: the source root
 must BE `srcdir` — unless it is also a mount root, which is reached through the
 mount's own walk instead. Anything else is `mounts.variant_layout`, naming both
 directories and both remedies: move the TOML beside the source directory, or
-declare `[source] dir = "<srcdir relative to the TOML>"`.
+declare `[source] dir = "<srcdir relative to the TOML>"`. When the rules come
+from a base the project extends, the one remedy named is `[source] dir` in the
+project's OWN file (relative to it): a base is shared, and editing it would move
+every other project extending it.
 
 The message must also say that `[source] dir` is the sibling reader's
 **discovery** root, because the obvious fix for a TOML at a repository root is

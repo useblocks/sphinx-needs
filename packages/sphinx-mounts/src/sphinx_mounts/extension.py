@@ -1329,23 +1329,31 @@ def _guard_layout(
     if spec.source_root in _raw_mount_dirs(app, config):
         return
     named = "\n".join(f"  {rule.label}" for rule in rules)
-    # the hint is for the file that declares the rules: a `dir` written there is
-    # anchored at its directory (the named file's own: the one it resolves to)
-    rules_directory = (
-        spec.named_directory
-        if spec.rules_path == spec.toml_path
-        else spec.rules_path.parent
-    )
-    relative = _relative_hint(srcdir, rules_directory)
+    # The hint is always for the project's OWN file, the named one: a `dir` set
+    # there is anchored at its directory (the one it resolves to), and it wins
+    # over any base's. Rules inherited from a base are never fixed by editing the
+    # base: it is shared, and every other project extending it would move too.
+    relative = _relative_hint(srcdir, spec.named_directory)
+    if spec.rules_path == spec.toml_path:
+        remedy = (
+            f"Two ways out. Either move `{spec.toml_path.name}` beside the source "
+            f"directory, or declare that directory as the source root in the "
+            f"file you already have, `{spec.toml_path}` — "
+        )
+    else:
+        remedy = (
+            f"The rules come from `{spec.rules_path}`, which `{spec.toml_path}` "
+            f"extends; do not edit that shared file, since every project "
+            f"extending it would change too. Declare this project's source "
+            f"directory as its source root in its own file, `{spec.toml_path}` — "
+        )
     msg = (
         f"sphinx-mounts: `{spec.rules_path}` declares "
         f"`[[source.variant_sources]]`, but the source root its globs are "
         f"anchored at ({spec.source_root}) is not Sphinx's source directory "
         f"({srcdir}), so no rule glob can be expressed as an "
         f"`exclude_patterns` entry:\n{named}\n"
-        f"Two ways out. Either move `{spec.rules_path.name}` beside the source "
-        f"directory, or declare that directory as the source root in "
-        f"`{spec.rules_path}` — `[source] dir = {relative!r}` (a string, not an "
+        f"{remedy}`[source] dir = {relative!r}` (a string, not an "
         f"array). Note that `[source] dir` is also the DISCOVERY root for the "
         f"sibling tools reading this file, so choose a value that is right for "
         f"them too: widening it to the repository root would make them index "

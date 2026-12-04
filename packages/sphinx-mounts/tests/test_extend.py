@@ -43,7 +43,12 @@ from sphinx_mounts.config import (
     load_mounts_from_toml,
     load_variant_sources_from_toml,
 )
-from tests.test_variant_sources import _build, _pages, _stub_conf, make_project
+from tests.test_variant_sources import (
+    _build,
+    _pages,
+    _stub_conf,
+    make_project,
+)
 
 #: Both readers of the file: the mounts array, and the variant sources.
 _TOML_READERS = [
@@ -544,11 +549,42 @@ def test_a_build_with_rules_only_in_a_distant_base_is_refused(make_app, tmp_path
     message = str(info.value)
     assert f"`{base.resolve()}` declares `[[source.variant_sources]]`" in message
     assert "[mounts.variant_layout]" in message
-    # the fix is for the file the rules came from: a `dir` written THERE is
-    # anchored at the base's directory, from which the source directory is not
-    # `.` (as it is from the child's) but this absolute path
-    srcdir = confdir.resolve().as_posix()
-    assert f"source root in `{base.resolve()}` — `[source] dir = {srcdir!r}`" in message
+    # the fix is in the project's OWN file, never the shared base every other
+    # project extending it would move with: from the child, the source directory
+    # is `.`
+    child = confdir.resolve() / "ubproject.toml"
+    assert "do not edit that shared file" in message, message
+    assert f"in its own file, `{child}` — `[source] dir = '.'`" in message, message
+    assert f"source root in `{base.resolve()}`" not in message, message
+
+
+def test_rules_of_the_named_file_keep_the_hint_for_that_file(make_app, tmp_path):
+    """The named file's own rules, in a file that also extends a base: the two
+    remedies as before -- move the file, or set ``dir`` in it.
+
+    Its ``dir = "sub"`` anchors the rules away from ``srcdir`` (the directory
+    the file is in), so the hint from that file is ``.``.
+    """
+    confdir, _ = make_project(
+        tmp_path,
+        toml='extend = "../shared/deep/base.toml"\n\n'
+        '[source]\ndir = "sub"\n\n'
+        "[[source.variant_sources]]\n"
+        "if = \"var.edition == 'pro'\"\n"
+        'files = ["hostgated.rst"]\n',
+    )
+    _write(
+        tmp_path / "shared" / "deep" / "base.toml",
+        '[variants.data]\nedition = "basic"\n',
+    )
+    with pytest.raises(VariantRuleError) as info:
+        _build(make_app, confdir)
+    message = str(info.value)
+    named = confdir.resolve() / "ubproject.toml"
+    assert f"`{named}` declares `[[source.variant_sources]]`" in message, message
+    assert "Either move `ubproject.toml` beside the source directory" in message
+    assert f"file you already have, `{named}` — `[source] dir = '.'`" in message
+    assert "do not edit" not in message, message
 
 
 def test_a_dash_d_override_removes_the_key_from_every_file_of_the_chain(tmp_path):
@@ -776,3 +812,37 @@ def test_the_unread_variants_refusal_says_the_table_is_inherited(make_app, tmp_p
         f"The table is inherited from `{base.resolve()}` through `extend`, which a "
         "sphinx-needs that does not follow `extend` does not read."
     ) in message, message
+
+
+@_SYMLINKS
+def test_sphinx_needs_pointed_at_the_target_of_a_symlinked_file_points_here(
+    make_app, tmp_path
+):
+    """ "sphinx-needs is pointed at this file" compares RESOLVED files.
+
+    The file this extension reads is a symlink; sphinx-needs names its target.
+    One file: the refusal is the pointed one (sphinx-needs read the file and
+    still came back empty), not the "pointed elsewhere" one.
+    """
+    confdir, bundle = make_project(tmp_path, toml="")
+    real = _write(
+        tmp_path / "real" / "ubproject.toml",
+        f'[source]\ndir = "{confdir.resolve().as_posix()}"\n\n'
+        f'[[source.mounts]]\ndir = "{bundle.as_posix()}"\nmount_at = "mnt"\n\n'
+        "[[source.variant_sources]]\n"
+        "if = \"var.edition == 'pro'\"\n"
+        'files = ["hostgated.rst"]\n\n'
+        '[variants.data]\nedition = "pro"\n',
+    )
+    (confdir / "ubproject.toml").unlink()
+    (confdir / "ubproject.toml").symlink_to(real)
+    _stub_conf(
+        confdir,
+        "needs_stub_ext_symlink_pointer",
+        inline="{}",
+        file_ref="None",
+        from_toml=repr(str(real)),
+    )
+    message = _refused(make_app, confdir)
+    assert "and sphinx-needs is pointed at this file" in message, message
+    assert "instead" not in message, message
