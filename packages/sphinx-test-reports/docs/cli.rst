@@ -215,8 +215,8 @@ consumers of a project never work from different descriptions of it. By default
 the file is searched for in the working directory and its parents, stopping at
 the repository root (the directory holding ``.git``) or, outside a repository,
 at the directory holding ``pyproject.toml``. An absent default file is not an
-error. A found one is named on stderr: it may sit directories above the
-invocation, and the output depends on it.
+error. A found one is named on stderr, with the files it ``extend``\ s if any: it
+may sit directories above the invocation, and the output depends on them.
 
 .. code-block:: toml
 

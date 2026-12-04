@@ -352,9 +352,86 @@ class TestSymlinkedNamedFile:
         assert section["case_id_length"] == 2, "the base beside the link"
         assert section["rootdir"] == str(tmp_path / "link" / "docs")
 
+    def test_a_named_path_through_a_link_and_dot_dot_reads_what_it_always_read(
+        self, tmp_path
+    ):
+        # `conf/lnk/../ubproject.toml` with `lnk -> other/sub`: the system reads
+        # `other/ubproject.toml`, and so did this loader before `extend` was followed
+        # (measured at 0b089eb: other's `case_id_length`, `rootdir` joined onto the
+        # directory as given). Folding the `..` lexically would read conf's file.
+        _project(
+            tmp_path,
+            {
+                "conf/ubproject.toml": '[test_reports]\nrootdir = "C"\ncase_id_length = 1\n',
+                "other/ubproject.toml": '[test_reports]\nrootdir = "O"\ncase_id_length = 2\n',
+                "other/sub/keep.txt": "",
+            },
+        )
+        try:
+            (tmp_path / "conf" / "lnk").symlink_to(
+                tmp_path / "other" / "sub", target_is_directory=True
+            )
+        except OSError:  # Windows without the symlink privilege
+            pytest.skip("creating a symlink needs a privilege this account lacks")
+        named = tmp_path / "conf" / "lnk" / ".." / DEFAULT_TOML_FILENAME
+        section = load_project_config(named)
+        assert section["case_id_length"] == 2
+        assert section["rootdir"] == str(tmp_path / "conf" / "lnk" / ".." / "O")
+
 
 class TestMessages:
     """A message about a key names the file the key came from."""
+
+    @pytest.mark.parametrize("verbose", [False, True], ids=["discovered", "explicit"])
+    def test_the_converter_names_the_files_the_file_extends(
+        self, tmp_path, capsys, verbose
+    ):
+        # The converter names the file it reads (always when it found it, with -v
+        # when it was given); through `extend` the bases' keys shape the output
+        # too, so the line names them, nearest first -- and before what reading
+        # them reports.
+        (tmp_path / ".git").mkdir()
+        named = _project(
+            tmp_path,
+            {
+                "ubproject.toml": 'extend = "shared/base.toml"\n',
+                "shared/base.toml": (
+                    'extend = "root.toml"\n\n[test_reports.build.needs]\nproject = "p"\n'
+                ),
+                "shared/root.toml": "[test_reports]\nunmodelled = 1\n",
+            },
+        )
+        arguments = ["--config", str(named), "-v"] if verbose else []
+        previous = os.getcwd()
+        os.chdir(tmp_path)
+        try:
+            code = main(["build", "needs", PYTEST_XML, "-o", "needs.json", *arguments])
+        finally:
+            os.chdir(previous)
+        assert code == 0
+        err = capsys.readouterr().err
+        line = (
+            f"reading [test_reports] from {named}, extending "
+            f"{tmp_path / 'shared' / 'base.toml'}, {tmp_path / 'shared' / 'root.toml'}\n"
+        )
+        assert line in err
+        assert err.index(line) < err.index("unmodelled")
+
+    def test_the_converter_names_a_file_without_extend_as_before(
+        self, tmp_path, capsys
+    ):
+        (tmp_path / ".git").mkdir()
+        named = _project(
+            tmp_path, {"ubproject.toml": '[test_reports.build.needs]\nproject = "p"\n'}
+        )
+        previous = os.getcwd()
+        os.chdir(tmp_path)
+        try:
+            code = main(["build", "needs", PYTEST_XML, "-o", "needs.json"])
+        finally:
+            os.chdir(previous)
+        assert code == 0
+        assert f"reading [test_reports] from {named}\n" in capsys.readouterr().err
 
     def test_the_need_type_disagreement_names_the_file_of_need_type(self, tmp_path):
         # The named file holds the [build.needs] table too, so the file of the table

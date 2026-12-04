@@ -21,7 +21,8 @@ New and Improved
   wrong-typed value in a base is refused even where a nearer file replaces it), a message
   about a key names that key's file, and a cycle or a missing or invalid base is a
   ``TomlConfigError``. ``read_project_section`` is ``load_project_config`` with the file
-  each key came from. A project without ``extend`` is read, anchored and refused exactly as
+  each key came from and the files it extends, and the converter's ``reading [test_reports]
+  from`` line names those files too. A project without ``extend`` is read, anchored and refused exactly as
   before. A change to the ``[test_reports]`` model, matching ubCode's.
 
 .. _`release:2.0.0`:

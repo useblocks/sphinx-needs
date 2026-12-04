@@ -281,6 +281,10 @@ class ProjectSection:
     form the caller gave it, or the file of its ``extend`` chain the key is
     inherited from -- for a table folded from several files, the nearest that
     holds it. For a message about a key, such as the Sphinx bridge's."""
+    bases: tuple[Path, ...] = ()
+    """The files the named file extends, nearest first, as ub-project's chain
+    names them; empty for a file without ``extend``. For a message about the
+    whole section, such as the converter's ``reading ... from`` line."""
 
 
 class TomlConfigError(Exception):
@@ -350,7 +354,7 @@ def read_project_section(
     files = _Files(path, chain, merged)
     section = merged.data.get(SECTION)
     if section is None:
-        return ProjectSection({}, {})
+        return ProjectSection({}, {}, _bases(chain))
     if not isinstance(section, dict):
         msg = f"{files.of()}: [{SECTION}] must be a table, got {type(section).__name__}"
         raise TomlConfigError(msg)
@@ -360,7 +364,12 @@ def read_project_section(
     # module's words, naming its file; what is left is a value a nearer file
     # replaced, which only a check of each file on its own sees.
     _check_every_file(chain)
-    return ProjectSection(values, {key: files.of(key) for key in values})
+    return ProjectSection(values, {key: files.of(key) for key in values}, _bases(chain))
+
+
+def _bases(chain: ProjectChain) -> tuple[Path, ...]:
+    """The files *chain*'s named file extends, nearest first."""
+    return tuple(file.path for file in chain.files[1:])
 
 
 def _check_every_file(chain: ProjectChain) -> None:
