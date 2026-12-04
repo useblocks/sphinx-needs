@@ -1,0 +1,71 @@
+{
+  "needs": [
+    {
+      "id": "DD_OPEN",
+      "type": "dd",
+      "title": "Open the contactor",
+      "content": ".. code-block:: cpp\n\n   void open(void);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration",
+        "safety",
+        "asil_d"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "api.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 2,
+        "end": 2,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "open",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "open"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_LIMIT",
+      "type": "dd",
+      "title": "The limit",
+      "content": ".. code-block:: cpp\n\n   #define LIMIT 4",
+      "links": {},
+      "tags": [
+        "macro",
+        "config"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "api.h",
+        "row": 2,
+        "column": 3
+      },
+      "entity": {
+        "kind": "preproc_def",
+        "start": 4,
+        "end": 4,
+        "language": "cpp",
+        "entity_kind": "macro",
+        "qualified_name": "LIMIT",
+        "semantic": [
+          {
+            "kind": "macro",
+            "name": "LIMIT"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

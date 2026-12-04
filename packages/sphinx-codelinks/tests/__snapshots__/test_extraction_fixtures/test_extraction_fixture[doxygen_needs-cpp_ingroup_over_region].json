@@ -1,0 +1,127 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 3
+      },
+      "end": {
+        "row": 0,
+        "column": 30
+      }
+    },
+    "block": "group",
+    "title": "Core",
+    "title_from": "group",
+    "body": "",
+    "declaration": null,
+    "signature": null,
+    "definition": false,
+    "linkage": null,
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": {
+      "command": "defgroup",
+      "name": "bms_core",
+      "title": "Core"
+    },
+    "region_group": null,
+    "scope": null,
+    "type": "doxygen-block",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 3,
+        "column": 3
+      },
+      "end": {
+        "row": 4,
+        "column": 34
+      }
+    },
+    "block": "entity",
+    "title": "Arms the watchdog",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "void watchdog_arm(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [
+      "bms_safety",
+      "bms_timing"
+    ],
+    "group": null,
+    "region_group": "bms_core",
+    "scope": {
+      "kind": "declaration",
+      "start": 7,
+      "end": 7,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "watchdog_arm",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "watchdog_arm"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 8,
+        "column": 3
+      },
+      "end": {
+        "row": 8,
+        "column": 23
+      }
+    },
+    "block": "entity",
+    "title": "Feeds the watchdog",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "void watchdog_feed(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": "bms_core",
+    "scope": {
+      "kind": "declaration",
+      "start": 10,
+      "end": 10,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "watchdog_feed",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "watchdog_feed"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

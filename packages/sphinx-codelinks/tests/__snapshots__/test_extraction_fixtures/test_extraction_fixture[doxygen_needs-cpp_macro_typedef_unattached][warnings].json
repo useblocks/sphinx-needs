@@ -1,0 +1,9 @@
+[
+  {
+    "file_path": "case.h",
+    "lineno": 8,
+    "msg": "Doxygen comment documents no entity, file or group that becomes a need; its trace, group and ID commands are not read",
+    "type": "doxygen-block",
+    "sub_type": "doxygen_unattached"
+  }
+]

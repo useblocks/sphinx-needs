@@ -1,0 +1,159 @@
+{
+  "needs": [
+    {
+      "id": "UNIT_MOTOR__CONSTRUCTOR",
+      "type": "unit",
+      "title": "Motor::Motor",
+      "content": ".. code-block:: cpp\n\n   Motor::Motor()",
+      "links": {
+        "implements": [
+          "DD_MOTOR_MOTOR"
+        ]
+      },
+      "tags": [
+        "constructor",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "motor.cpp",
+        "row": 1,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 2,
+        "end": 2,
+        "language": "cpp",
+        "entity_kind": "constructor",
+        "qualified_name": "Motor::Motor",
+        "semantic": [
+          {
+            "kind": "class",
+            "name": "Motor"
+          },
+          {
+            "kind": "constructor",
+            "name": "Motor"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    },
+    {
+      "id": "UNIT_MOTOR__METHOD",
+      "type": "unit",
+      "title": "Motor::run",
+      "content": ".. code-block:: cpp\n\n   void Motor::run()",
+      "links": {
+        "implements": [
+          "DD_MOTOR_RUN"
+        ]
+      },
+      "tags": [
+        "method",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "motor.cpp",
+        "row": 2,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 3,
+        "end": 3,
+        "language": "cpp",
+        "entity_kind": "method",
+        "qualified_name": "Motor::run",
+        "semantic": [
+          {
+            "kind": "class",
+            "name": "Motor"
+          },
+          {
+            "kind": "method",
+            "name": "run"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    },
+    {
+      "id": "DD_MOTOR_MOTOR",
+      "type": "dd",
+      "title": "Make it",
+      "content": ".. code-block:: cpp\n\n   Motor();",
+      "links": {},
+      "tags": [
+        "constructor",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "motor.hpp",
+        "row": 2,
+        "column": 7
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 4,
+        "end": 4,
+        "language": "cpp",
+        "entity_kind": "constructor",
+        "qualified_name": "Motor::Motor",
+        "semantic": [
+          {
+            "kind": "class",
+            "name": "Motor"
+          },
+          {
+            "kind": "constructor",
+            "name": "Motor"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_MOTOR_RUN",
+      "type": "dd",
+      "title": "Run it",
+      "content": ".. code-block:: cpp\n\n   void run();",
+      "links": {},
+      "tags": [
+        "method",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "motor.hpp",
+        "row": 4,
+        "column": 7
+      },
+      "entity": {
+        "kind": "field_declaration",
+        "start": 6,
+        "end": 6,
+        "language": "cpp",
+        "entity_kind": "method",
+        "qualified_name": "Motor::run",
+        "semantic": [
+          {
+            "kind": "class",
+            "name": "Motor"
+          },
+          {
+            "kind": "method",
+            "name": "run"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

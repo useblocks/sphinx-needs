@@ -1,0 +1,61 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 3
+      },
+      "end": {
+        "row": 0,
+        "column": 54
+      }
+    },
+    "block": "entity",
+    "title": "A motor's configuration",
+    "title_from": "brief",
+    "body": ".. rubric:: Members\n\n- ``uint16_t max_rpm``: Maximum speed in rpm\n- ``uint8_t poles``: Number of pole pairs\n\n  Read from the motor's plate.\n\n- ``unsigned flag : 1``: A flag, on or off\n- ``union { ... } u``: The reading\n- ``int brake``: The brake channel\n- ``float gain``: The gain\n\n  In percent.",
+    "declaration": "struct motor_cfg",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_CFG"
+        ],
+        "row": 0
+      },
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_RPM"
+        ],
+        "row": 2
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 2,
+      "end": 17,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "motor_cfg",
+      "semantic": [
+        {
+          "kind": "struct",
+          "name": "motor_cfg"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "struct_specifier"
+  }
+]

@@ -1,0 +1,16 @@
+[
+  {
+    "file_path": "case.h",
+    "lineno": 1,
+    "msg": "'@defgroup' names no group",
+    "type": "doxygen-block",
+    "sub_type": "doxygen_group_name"
+  },
+  {
+    "file_path": "case.h",
+    "lineno": 3,
+    "msg": "'@ingroup' names no group",
+    "type": "doxygen-block",
+    "sub_type": "doxygen_group_name"
+  }
+]

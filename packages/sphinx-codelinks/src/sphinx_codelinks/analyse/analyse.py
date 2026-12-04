@@ -1,21 +1,32 @@
 import json
 import os
-from collections.abc import Generator, Iterable
+from collections.abc import Callable, Collection, Generator, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
 from tree_sitter import Node as TreeSitterNode
-from tree_sitter import Parser, Query
+from tree_sitter import Parser, Query, Tree
 
-from sphinx_codelinks.analyse import multiline_parser, utils
+from sphinx_codelinks.analyse import (
+    cpp_lexer,
+    doxygen,
+    id_list,
+    multiline_parser,
+    utils,
+)
+from sphinx_codelinks.analyse.doxygen_grammar import Syntax
+from sphinx_codelinks.analyse.doxygen_rst import Messages
 from sphinx_codelinks.analyse.entity import (
+    Association,
     CodeScope,
     code_scope,
     is_doc_comment,
     scope_language,
 )
 from sphinx_codelinks.analyse.models import (
+    CodeDefinition,
+    DoxygenBlock,
     MarkedContentType,
     MultilineNeed,
     NeedIdRefs,
@@ -30,6 +41,7 @@ from sphinx_codelinks.analyse.oneline_parser import (
     _is_alphanumeric,
     docstring_tag,
     doxygen_tag,
+    find_marker_matches,
     jsdoc_tag,
     oneline_parser,
     opens_powershell_literal,
@@ -44,6 +56,7 @@ from sphinx_codelinks.config import (
 )
 from sphinx_codelinks.logger import get_logger
 from sphinx_codelinks.source_discover.config import CommentType
+from sphinx_codelinks.source_discover.source_discover import GitignoreGlobs
 
 if TYPE_CHECKING:
     from sphinx_codelinks.analyse.preproc.headers import (
@@ -59,14 +72,18 @@ logger = get_logger(__name__)
 
 # The last key of the marked content's sort. Two entries can start at one position
 # only with overlapping markers (a need-id marker that ends with the one-line start
-# sequence), which the configuration check does not refuse. Such a tie is listed
-# references, then one-line needs, then multi-line needs: an explicit rank, because
-# the type names sort the other way round. Two references never tie: the marker
-# matches of a line do not overlap (``find_marker_matches``).
+# sequence), which the configuration check does not refuse, or when a reference or a
+# multi-line need starts a Doxygen block. Such a tie is listed references, then
+# one-line needs, then multi-line needs, then Doxygen blocks, then definitions: an
+# explicit rank, because the type names sort otherwise. Two
+# references never tie: the marker matches of a line do not overlap
+# (``find_marker_matches``).
 _KIND_RANK: dict[MarkedContentType, int] = {
     MarkedContentType.need_id_refs: 0,
     MarkedContentType.need: 1,
     MarkedContentType.multiline_need: 2,
+    MarkedContentType.doxygen_block: 3,
+    MarkedContentType.code_definition: 4,
 }
 
 # Where the arguments of a file whose every libclang parse was refused are set, as its
@@ -76,68 +93,6 @@ _TABLE = "the `[preprocessor]` table"
 _NO_INCLUDER = "preprocessor_no_includer"
 """The code of the note about the headers no entry includes, ubCode's finding's
 (:meth:`SourceAnalyse._note_undecided`)."""
-
-
-def _is_word_char(char: str) -> bool:
-    """A word character, for a reference marker's boundary: alphanumeric (see
-    :func:`_is_alphanumeric`) or ``_``."""
-    return _is_alphanumeric(char) or char == "_"
-
-
-def _find_marker(line: str, marker: str, start: int) -> int:
-    """The index of the first match of ``marker`` in ``line`` at or after ``start``.
-
-    A marker whose last character is a word character matches only where the
-    character after it is not one (or the line ends): ``\\verifies`` does not match
-    ``\\verifiesall``. No condition applies before the match. ``-1`` when none.
-    """
-    word_final = _is_word_char(marker[-1])
-    idx = line.find(marker, start)
-    while idx != -1:
-        after = idx + len(marker)
-        if not (word_final and after < len(line) and _is_word_char(line[after])):
-            return idx
-        idx = line.find(marker, idx + 1)
-    return -1
-
-
-def find_marker_matches(
-    line: str, markers: Iterable[str], *, first_only: bool = False
-) -> list[tuple[str, int, int]]:
-    """The reference-marker matches of one line, left to right: ``(marker, start, end)``.
-
-    The line is scanned from left to right. At each index, among the markers that
-    match there (see :func:`_find_marker`), the LONGEST wins, and the scan resumes at
-    the end of that match, so matches never overlap. The same marker can match more
-    than once. An empty marker never matches.
-
-    :param line: One line of a comment.
-    :param markers: The configured reference markers.
-    :param first_only: Stop after the first match.
-    """
-    candidates = [marker for marker in markers if marker]
-    matches: list[tuple[str, int, int]] = []
-    pos = 0
-    while candidates:
-        best: tuple[int, str] | None = None
-        for marker in candidates:
-            idx = _find_marker(line, marker, pos)
-            if idx == -1:
-                continue
-            if (
-                best is None
-                or idx < best[0]
-                or (idx == best[0] and len(marker) > len(best[1]))
-            ):
-                best = (idx, marker)
-        if best is None:
-            break
-        idx, marker = best
-        matches.append((marker, idx, idx + len(marker)))
-        if first_only:
-            break
-        pos = idx + len(marker)
-    return matches
 
 
 def _char_column(src: bytes, byte_offset: int) -> int:
@@ -317,6 +272,179 @@ class _Header:
     and the databases the analysis found apply."""
 
 
+def _start(comment: SourceComment) -> tuple[int, int]:
+    """Where ``comment`` starts: its 0-based row and its column, in characters, in the
+    file with its line breaks normalised (CRLF and a lone CR to LF). Both engines measure
+    a comment so, so the tree-sitter comment and the libclang comment of one comment
+    start alike."""
+    return comment.node.start_point.row, comment.column
+
+
+@dataclass(frozen=True)
+class _DoxygenSource:
+    """A C or C++ file the libclang engine read, as the Doxygen pass reads it under
+    ``[preprocessor]``: the file as written, parsed with tree-sitter, beside the
+    comments libclang kept of it."""
+
+    parsed: SourceFile
+    """The tree-sitter parse of the file as written: its comments, rows and names."""
+    tree: Tree
+    """That parse's tree, which the definitions are read from, a file without comments
+    included."""
+    kept: dict[tuple[int, int], SourceComment]
+    """Each comment libclang kept of the file, by where it starts (:func:`_start`);
+    empty when it kept none."""
+
+    def keeps(self, comment: SourceComment) -> bool:
+        """Whether libclang kept the comment of the parse ``comment`` is: one that starts
+        where it does."""
+        return _start(comment) in self.kept
+
+
+@dataclass(frozen=True)
+class _Recovered:
+    """A C or C++ file's recovery copy, as the Doxygen pass reads it where it keeps the
+    file's text (:func:`~sphinx_codelinks.analyse.doxygen.recovery_copy`): every
+    conditional group that breaks the file's parse read by one arm, parsed as the file
+    is."""
+
+    parsed: SourceFile
+    """The copy's parse: its comments, rows and names (read from the copy)."""
+    tree: Tree
+    """That parse's tree, which the file's definitions are read from."""
+    source: bytes
+    """The copy."""
+    comments: dict[int, SourceComment]
+    """The copy's comments, by their first byte (the file's, since the copy keeps every
+    offset)."""
+    heads: tuple[doxygen.MisreadHead, ...] = ()
+    """The file's misread heads (:func:`~sphinx_codelinks.analyse.doxygen.
+    misread_heads`), whose decorators the copy blanks."""
+    depth: cpp_lexer.BraceDepth | None = None
+    """The lexical brace depth of the file's own text, which its parse's readings are
+    judged by where the copy reads them otherwise."""
+
+
+def _recovered(
+    src_path: Path,
+    source: bytes,
+    tree: Tree,
+    parser: Parser,
+    query: Query,
+    kept: Collection[int] | None = None,
+    parse_text: bytes | None = None,
+) -> _Recovered | None:
+    """The recovery copy of the C or C++ file ``src_path`` (``source`` as written, its
+    parse ``tree``), parsed with ``parser`` as the file is (:func:`utils.parse_source`:
+    a C++ file's own namespace macros are read from the copy), its comments captured
+    with ``query``; ``None`` when the file is read as it is: its parse holds no error,
+    and it has no decorator macro
+    (:func:`~sphinx_codelinks.analyse.doxygen.decorator_spans`). Only such a file pays
+    for the scan and the second parse; the copy's reading of a comment or a definition
+    is taken where it is better or sound
+    (:func:`~sphinx_codelinks.analyse.doxygen.recovery_copy`).
+
+    :param kept: Under ``[preprocessor]``, the rows the comments libclang kept of the
+        file start on, which decide the arm a group is read by.
+    :param parse_text: The text the file's tree was parsed from
+        (:attr:`~sphinx_codelinks.analyse.entity.CppNames.parse_text`), when it is not
+        ``source``.
+    """
+    # the heads and decorators are read from the text the tree was parsed from, where
+    # an invocation of the file's own namespace macros is a block, never a macro line
+    parsed_text = parse_text if parse_text is not None else source
+    heads = doxygen.misread_heads(parsed_text)
+    decorators = doxygen.decorator_spans(
+        tree.root_node, heads, doxygen.member_decorators(parsed_text)
+    )
+    if not tree.root_node.has_error and not decorators:
+        return None
+    text = source.decode("utf-8", errors="replace")
+    copy = doxygen.recovery_copy(
+        source, tree.root_node, text.split(UNIX_NEWLINE), kept, decorators
+    )
+    if copy is None:
+        return None
+    recovered_tree, cpp_names = utils.parse_source(
+        copy.text, parser, CommentType.cpp, src_path
+    )
+    parsed = SourceFile(src_path.absolute())
+    parsed.cpp_names = cpp_names
+    parsed.lines = copy.text.decode("utf-8", errors="replace").split(UNIX_NEWLINE)
+    parsed.brace_depth = cpp_lexer.BraceDepth(
+        cpp_names.parse_text if cpp_names is not None else copy.text
+    )
+    parsed.misread_heads = tuple(
+        head
+        for head in heads
+        if not doxygen.head_recovered(recovered_tree.root_node, head)
+    )
+    comments = [
+        SourceComment(node, _char_column(copy.text, node.start_byte))
+        for node in utils.captured_comments(recovered_tree, query) or []
+    ]
+    parsed.add_comments(comments)
+    return _Recovered(
+        parsed,
+        recovered_tree,
+        copy.text,
+        {comment.node.start_byte: comment for comment in comments},
+        tuple(heads),
+        cpp_lexer.BraceDepth(parse_text if parse_text is not None else source),
+    )
+
+
+def _merged_definitions(
+    own: Sequence[CodeDefinition],
+    copied: Sequence[CodeDefinition],
+    copy_depth: cpp_lexer.BraceDepth | None = None,
+) -> list[CodeDefinition]:
+    """The definitions of a file with a recovery copy, one per place a definition
+    starts, ordered by it: where only one parse has one, that one; where both do, the
+    copy's when the file's holds an error, or when the two name different functions
+    (qualified name, kind or signature) and the copy's is sound
+    (:func:`~sphinx_codelinks.analyse.doxygen.sound`); else the file's."""
+
+    def start(definition: CodeDefinition) -> tuple[int, int]:
+        return (
+            definition.source_map["start"]["row"],
+            definition.source_map["start"]["column"],
+        )
+
+    def names(definition: CodeDefinition) -> tuple[str | None, str | None, str | None]:
+        scope = definition.scope
+        return (
+            None if scope is None else scope["qualified_name"],
+            None if scope is None else scope["entity_kind"],
+            definition.signature,
+        )
+
+    def sound(definition: CodeDefinition) -> bool:
+        node = definition.tagged_scope
+        return (
+            node is not None
+            and copy_depth is not None
+            and doxygen.sound(node, copy_depth)
+        )
+
+    by_start = {start(d): d for d in own}
+    for definition in copied:
+        mine = by_start.get(start(definition))
+        if (
+            mine is None
+            or _holds_error(mine)
+            or (names(mine) != names(definition) and sound(definition))
+        ):
+            by_start[start(definition)] = definition
+    return [by_start[key] for key in sorted(by_start)]
+
+
+def _holds_error(definition: CodeDefinition) -> bool:
+    """Whether a definition's node holds an error."""
+    node = definition.tagged_scope
+    return node is not None and node.has_error
+
+
 @dataclass(frozen=True)
 class _Unit:
     """A compilation-database entry, as a unit a header is read through."""
@@ -357,7 +485,56 @@ class SourceAnalyse:
         self.need_id_refs: list[NeedIdRefs] = []
         self.oneline_needs: list[OneLineNeed] = []
         self.multiline_needs: list[MultilineNeed] = []
-        self.all_marked_content: list[NeedIdRefs | OneLineNeed | MultilineNeed] = []
+        self.doxygen_blocks: list[DoxygenBlock] = []
+        """The Doxygen blocks that document an entity, the file or a group, read only
+        with ``get_doxygen_needs`` on."""
+        self.definitions: list[CodeDefinition] = []
+        """The C and C++ function definitions of the files
+        ``doxygen_needs.implementation.files`` matches, read only with
+        ``get_doxygen_needs`` on and ``implementation`` configured."""
+        self.all_marked_content: list[
+            NeedIdRefs | OneLineNeed | MultilineNeed | DoxygenBlock | CodeDefinition
+        ] = []
+        self._placements: dict[
+            int,
+            tuple[
+                Association | utils.Unattached | None,
+                TreeSitterNode | None,
+                CodeScope | None,
+                utils.Unattached | None,
+            ],
+        ] = {}
+        """Each comment's attachment, by ``id()``, made once whichever pass asks."""
+        self._libclang_engine = False
+        """Whether the files were read by the libclang engine, whose comments the
+        Doxygen pass does not read: it reads :attr:`_doxygen_sources` instead."""
+        self._doxygen_sources: list[_DoxygenSource] = []
+        """Under the libclang engine with ``get_doxygen_needs`` on, each file it read,
+        as the Doxygen pass reads it (:meth:`_parse_for_doxygen`)."""
+        self._definition_sources: list[tuple[SourceFile, Tree, bytes]] = []
+        """Each file whose definitions are read (:meth:`_reads_definitions_of`): its
+        tree-sitter parse, a file without comments included, and its text; its recovery
+        copy's when it has one."""
+        self._macro_comments: list[tuple[Path, list[tuple[int, str]]]] = []
+        """With ``get_doxygen_needs`` on, the member comments each C or C++ file's parse
+        reads as a macro's value (:func:`~sphinx_codelinks.analyse.doxygen.
+        macro_value_comments`), which the Doxygen pass warns about; files without
+        comments included."""
+        self._recovered: dict[int, _Recovered] = {}
+        """With ``get_doxygen_needs`` on, each C or C++ file's recovery copy, by
+        ``id()`` of the file the Doxygen pass reads (:func:`_recovered`), when it has
+        one: its blocks are placed through the copy's tree."""
+        implementation = analyse_config.doxygen_needs_config.implementation
+        self._implementation_files: GitignoreGlobs | None = (
+            GitignoreGlobs(implementation.files)
+            if analyse_config.get_doxygen_needs
+            and implementation is not None
+            and analyse_config.comment_type == CommentType.cpp
+            else None
+        )
+        """The files whose function definitions are read, while they are read at all:
+        with ``get_doxygen_needs`` on and ``implementation`` configured, in a C and C++
+        project."""
         # Use explicitly configured git_root if provided, otherwise auto-detect
         if self.analyse_config.git_root is not None:
             self.git_root: Path | None = self.analyse_config.git_root.resolve()
@@ -463,6 +640,33 @@ class SourceAnalyse:
             tree, cpp_names = utils.parse_source(
                 src_string, parser, comment_type, src_path
             )
+            src_file = SourceFile(src_path.absolute())
+            src_file.cpp_names = cpp_names
+            recovered = (
+                _recovered(
+                    src_path,
+                    src_string,
+                    tree,
+                    parser,
+                    query,
+                    parse_text=None if cpp_names is None else cpp_names.parse_text,
+                )
+                if self.analyse_config.get_doxygen_needs
+                and comment_type == CommentType.cpp
+                else None
+            )
+            if recovered is not None:
+                self._recovered[id(src_file)] = recovered
+                src_file.misread_heads = recovered.heads
+                src_file.brace_depth = recovered.depth
+            if (
+                self.analyse_config.get_doxygen_needs
+                and comment_type == CommentType.cpp
+            ):
+                self._note_macro_comments(src_path, tree)
+            if self._reads_definitions_of(src_path):
+                # a file without comments has definitions all the same
+                self._definition_sources.append((src_file, tree, src_string))
             comments: list[TreeSitterNode] | None = utils.captured_comments(tree, query)
             if not comments:
                 continue
@@ -470,11 +674,12 @@ class SourceAnalyse:
                 SourceComment(node, _char_column(src_string, node.start_byte))
                 for node in comments
             ]
-
-            src_file = SourceFile(src_path.absolute())
-            src_file.cpp_names = cpp_names
             src_file.add_comments(src_comments)
-            if self.analyse_config.get_multiline_needs:
+            if (
+                self.analyse_config.get_multiline_needs
+                or self.analyse_config.get_doxygen_needs
+            ):
+                # what precedes a comment on its row, and its column in characters
                 src_file.lines = src_string.decode("utf-8").split(UNIX_NEWLINE)
             self.src_files.append(src_file)
             self.src_comments.extend(src_comments)
@@ -1391,6 +1596,7 @@ class SourceAnalyse:
     def create_src_objects_libclang(self) -> None:
         from sphinx_codelinks.analyse.preproc import compile_db
 
+        self._libclang_engine = True
         src_files = self.analyse_config.src_files
         read: dict[int, list[LibclangComment]] = {}
         # the compiled sources the database has no entry for: read through the entry
@@ -1398,10 +1604,13 @@ class SourceAnalyse:
         waiting: list[_Waiting] = []
         # the headers no database lists: read through every entry that includes them
         headers: list[_Header] = []
+        # every file the engine reads, kept or skipped: the Doxygen pass parses each
+        readable: list[int] = []
         for position, src_path in enumerate(src_files):
             # libclang reads the file itself; the same rule decides whether it is read
             if self.read_source(src_path) is None:
                 continue
+            readable.append(position)
             resolved = self._resolve_preproc(src_path)
             if resolved is None:
                 database = self._compile_db_for(src_path)
@@ -1422,6 +1631,8 @@ class SourceAnalyse:
         read.update(self._read_through_includers(waiting))
         read.update(self._read_headers(headers))
 
+        # the file each position's comments went to, for the Doxygen pass
+        files: dict[int, SourceFile] = {}
         for position in sorted(read):
             src_path = src_files[position]
             comments = read[position]
@@ -1449,6 +1660,107 @@ class SourceAnalyse:
                 src_file.lines = text.split(UNIX_NEWLINE)
             self.src_files.append(src_file)
             self.src_comments.extend(src_comments)
+            files[position] = src_file
+        if self.analyse_config.get_doxygen_needs:
+            self._parse_for_doxygen(
+                [(src_files[position], files.get(position)) for position in readable]
+            )
+
+    # @Read the Doxygen comments of libclang-read files from their tree-sitter parse, IMPL_DOXYGEN_PREPROC_1, impl, [FE_DOXYGEN_NEEDS, FE_PREPROC]
+    def _parse_for_doxygen(self, files: list[tuple[Path, SourceFile | None]]) -> None:
+        """Parse each file the libclang engine read with tree-sitter, as written, for
+        the Doxygen pass, which reads its blocks and attaches them through that tree
+        whatever the marker engine; libclang's comments decide only which arms are read
+        (:meth:`extract_doxygen_blocks`). Every file is parsed: one libclang kept no
+        comment of (each of its comments in a skipped arm, or the file skipped, its
+        compilation-database entry missing) yields no block, but its definitions are
+        read. One tree-sitter parse per file, only with ``get_doxygen_needs`` on.
+
+        :param files: Each file the engine read, with the file its kept comments went
+            to (``None`` when it kept none).
+        """
+        parser, query = utils.init_tree_sitter(CommentType.cpp)
+        for src_path, read in files:
+            text = src_path.read_text(encoding="utf-8", errors="replace")
+            text = text.replace("\r\n", "\n").replace("\r", "\n")
+            source = text.encode("utf-8")
+            tree, cpp_names = utils.parse_source(
+                source, parser, CommentType.cpp, src_path
+            )
+            parsed = SourceFile(src_path.absolute())
+            parsed.cpp_names = cpp_names
+            parsed.lines = text.split(UNIX_NEWLINE)
+            parsed.add_comments(
+                [
+                    SourceComment(node, _char_column(source, node.start_byte))
+                    for node in utils.captured_comments(tree, query) or []
+                ]
+            )
+            kept = (
+                {_start(comment): comment for comment in read.src_comments}
+                if read is not None
+                else {}
+            )
+            self._doxygen_sources.append(_DoxygenSource(parsed, tree, kept))
+            recovered = _recovered(
+                src_path,
+                source,
+                tree,
+                parser,
+                query,
+                {row for row, _column in kept},
+                None if cpp_names is None else cpp_names.parse_text,
+            )
+            if recovered is not None:
+                self._recovered[id(parsed)] = recovered
+                parsed.misread_heads = recovered.heads
+                parsed.brace_depth = recovered.depth
+            self._note_macro_comments(src_path, tree)
+            if self._reads_definitions_of(src_path):
+                # every arm: the tree is the file as written (or its recovery copy)
+                self._definition_sources.append((parsed, tree, source))
+
+    def _note_macro_comments(self, src_path: Path, tree: Tree) -> None:
+        """Keep the member comments the parse ``tree`` of ``src_path`` reads as a macro's
+        value, for the Doxygen pass to warn about."""
+        found = doxygen.macro_value_comments(tree.root_node)
+        if found:
+            self._macro_comments.append((src_path.absolute(), found))
+
+    def _reads_definitions_of(self, src_path: Path) -> bool:
+        """Whether the function definitions of ``src_path`` are read: while they are
+        read at all, for a file ``implementation.files`` matches, by its path relative
+        to ``src_dir``, as ``source_discover.include`` matches."""
+        return self._implementation_files is not None and (
+            self._implementation_files.selects(
+                _relative_posix(src_path, self.analyse_config.src_dir)
+            )
+        )
+
+    def extract_definitions(self) -> None:
+        """Read the function definitions of every file :meth:`_reads_definitions_of`
+        names into :attr:`definitions` (:func:`~sphinx_codelinks.analyse.doxygen.
+        extract_definitions`), from its tree-sitter parse under either engine."""
+        for src_file, tree, source in self._definition_sources:
+            filepath = src_file.filepath
+
+            def remote_url(lineno: int, path: Path = filepath) -> str | None:
+                return self._remote_url(path, lineno)
+
+            recovered = self._recovered.get(id(src_file))
+            own = doxygen.extract_definitions(tree, src_file, source, remote_url)
+            if recovered is None:
+                self.definitions.extend(own)
+                continue
+            self.definitions.extend(
+                _merged_definitions(
+                    own,
+                    doxygen.extract_definitions(
+                        recovered.tree, recovered.parsed, recovered.source, remote_url
+                    ),
+                    recovered.parsed.brace_depth,
+                )
+            )
 
     def extract_marker(
         self,
@@ -1456,11 +1768,15 @@ class SourceAnalyse:
     ) -> Generator[tuple[str, list[str], int, int, int], None, None]:
         """Yield each reference-marker match of ``text`` with its ids.
 
-        Yields ``(marker, need_ids, row_offset, start_column, end_column)``, the
-        columns spanning the match's own id text. The matches of a line are found by
-        :func:`find_marker_matches`; a match's id text runs from its end to the start
-        of the next match on the line, or to the end of the line. A match with no id
-        yields nothing.
+        Yields ``(marker, need_ids, row_offset, start_column, end_column)``. The
+        matches of a line are found by :func:`find_marker_matches`; a match's id text
+        runs from its end to the start of the next match on the line, or to the end of
+        the line. That text loses a one-line block comment's closing ``*/`` (only the
+        last match's text can end in one), and its ids are read by the grammar of
+        :mod:`~sphinx_codelinks.analyse.id_list`: commas, brackets and whitespace
+        separate them, a ``(description)`` is no id, and braces right after the marker
+        hold an alias's arguments. A match with no id yields nothing. The columns span
+        the trimmed text, whatever the ids in it.
         """
         markers = self.analyse_config.need_id_refs_config.markers
         row_offset = 0
@@ -1471,11 +1787,13 @@ class SourceAnalyse:
                 after_marker = (
                     line[end:] if is_last else line[end : matches[index + 1][1]]
                 )
-                markered_text = after_marker.strip()
-                if is_last and markered_text.endswith("*/"):
+                if is_last and after_marker.rstrip().endswith("*/"):
                     # The end of a one-line block comment, not an id.
-                    markered_text = markered_text[:-2].rstrip()
-                need_ids = markered_text.replace(",", " ").split()
+                    after_marker = after_marker.rstrip()[:-2]
+                markered_text = after_marker.strip()
+                # The untrimmed text: whether a ``{`` follows the marker directly
+                # decides how the list is read.
+                need_ids = id_list.split(after_marker)
                 if not need_ids:
                     continue
                 start_column = end + len(after_marker) - len(after_marker.lstrip())
@@ -1852,18 +2170,51 @@ class SourceAnalyse:
         ``scope`` object, and why it is attached to none where the analysis warns
         about that (:class:`~sphinx_codelinks.analyse.utils.Unattached`).
 
-        A libclang comment has no tree-sitter node, so it is attached to nothing.
+        A libclang comment has no tree-sitter node, so it is attached to nothing. Each
+        comment is attached once, whichever pass asks first (:meth:`_placement`).
         """
+        _, node, scope, unattached = self._placement(src_comment, filepath)
+        return node, scope, unattached
+
+    def _placement(
+        self, src_comment: SourceComment, filepath: Path
+    ) -> tuple[
+        Association | utils.Unattached | None,
+        TreeSitterNode | None,
+        CodeScope | None,
+        utils.Unattached | None,
+    ]:
+        """:meth:`_associate`'s answer, after :func:`~sphinx_codelinks.analyse.utils.
+        associate`'s own: computed on first use and kept, so the multi-line, Doxygen,
+        one-line and reference passes place a comment once between them."""
+        key = id(src_comment)
+        placed = self._placements.get(key)
+        if placed is None:
+            placed = self._place(src_comment, filepath)
+            self._placements[key] = placed
+        return placed
+
+    def _place(
+        self, src_comment: SourceComment, filepath: Path, *, following: bool = False
+    ) -> tuple[
+        Association | utils.Unattached | None,
+        TreeSitterNode | None,
+        CodeScope | None,
+        utils.Unattached | None,
+    ]:
+        """:func:`~sphinx_codelinks.analyse.utils.associate`'s answer for a comment of
+        ``filepath``, named; with ``following``, :func:`~sphinx_codelinks.analyse.utils.
+        associate_following`'s, the place of a documentation block with code before it
+        on its row."""
         if getattr(src_comment.node, "is_libclang", False):
-            return None, None, None
+            return None, None, None, None
         comment_type = self.analyse_config.comment_type
-        association = utils.associate(
-            src_comment.node, comment_type, text=src_comment.text
-        )
+        attach = utils.associate_following if following else utils.associate
+        association = attach(src_comment.node, comment_type, text=src_comment.text)
         if association is None:
-            return None, None, None
+            return None, None, None, None
         if isinstance(association, utils.Unattached):
-            return None, None, association
+            return association, None, None, association
         source_file = src_comment.source_file
         written = (
             source_file.node_text(association.node)
@@ -1871,8 +2222,9 @@ class SourceAnalyse:
             else association.node.text
         )
         if not written:
-            return None, None, None
+            return association, None, None, None
         return (
+            association,
             association.node,
             code_scope(
                 association,
@@ -1881,6 +2233,64 @@ class SourceAnalyse:
                 source_file.cpp_names if source_file is not None else None,
             ),
             None,
+        )
+
+    def _doxygen_placement(
+        self, src_comment: SourceComment, filepath: Path, following: bool = False
+    ) -> doxygen.Placement:
+        """Where the Doxygen pass finds a block's first comment placed: on the entity
+        :meth:`_placement` gives, or at file level where it gives none and the
+        attachment leaves the comment on the file (:func:`~sphinx_codelinks.analyse.
+        utils.placed_on_file`). With ``following`` (a block that is no member comment,
+        with code before it on its row), by the next-entity rule instead, which only
+        the Doxygen pass asks and is not kept."""
+        return self._placement_in(src_comment, filepath, following, None)
+
+    def _recovered_placement(
+        self, src_comment: SourceComment, filepath: Path, following: bool = False
+    ) -> doxygen.Placement | None:
+        """Where the recovery copy's parse places a block's first comment
+        (:meth:`_doxygen_placement`, through the copy's comment that starts at the same
+        byte); ``None`` when the file has no copy, or the copy no such comment (its row
+        blanked)."""
+        source_file = src_comment.source_file
+        recovered = (
+            self._recovered.get(id(source_file)) if source_file is not None else None
+        )
+        if recovered is None:
+            return None
+        twin = recovered.comments.get(src_comment.node.start_byte)
+        if twin is None:
+            return None
+        return self._placement_in(twin, filepath, following, recovered.parsed)
+
+    def _placement_in(
+        self,
+        src_comment: SourceComment,
+        filepath: Path,
+        following: bool,
+        source: SourceFile | None,
+    ) -> doxygen.Placement:
+        """:meth:`_doxygen_placement` of ``src_comment`` in the tree it belongs to:
+        ``source`` the recovery copy's parse, ``None`` for the file's own."""
+        association, node, scope, _ = (
+            self._place(src_comment, filepath, following=True)
+            if following
+            else self._placement(src_comment, filepath)
+        )
+        if node is not None:
+            return doxygen.Placement(
+                node, scope, comment=src_comment.node, source=source
+            )
+        return doxygen.Placement(
+            None,
+            None,
+            association is None
+            and utils.placed_on_file(
+                src_comment.node, self.analyse_config.comment_type, src_comment.text
+            ),
+            comment=src_comment.node,
+            source=source,
         )
 
     def _warn_unattached(
@@ -1903,10 +2313,150 @@ class SourceAnalyse:
                 )
             )
 
+    # @Run the Doxygen pass over every file, IMPL_DOXYGEN_EXTRACT_1, impl, [FE_DOXYGEN_NEEDS]
+    def extract_doxygen_blocks(
+        self, multiline_claimed: dict[int, set[int]]
+    ) -> set[int]:
+        """Read every file's Doxygen blocks into :attr:`doxygen_blocks` and their
+        warnings into :attr:`warnings` (:func:`~sphinx_codelinks.analyse.doxygen.
+        extract_blocks`).
+
+        Runs after the multi-line pass, whose rows are no line of a block, and before
+        the one-line and reference extractors.
+
+        Under the libclang engine the pass reads each file's tree-sitter parse
+        (:attr:`_doxygen_sources`), and libclang's comments cross into it at three
+        points, each matched to a tree-sitter comment by where it starts (:func:`_start`):
+        a run is read only when libclang kept its first comment, and a region marker
+        counts in the group regions only when libclang kept it; a comment's lines lose
+        the rows the multi-line pass claimed in the libclang comment that starts where
+        it does; and the libclang comments the one-line parser skips are those that
+        start where a claimed tree-sitter comment does.
+
+        :param multiline_claimed: The rows the multi-line pass claimed, per comment.
+        :return: The comments the one-line parser skips (``id()`` of their
+            :class:`SourceComment`, of :attr:`src_comments`): every comment of a
+            Doxygen run and every region marker. The reference extractor still reads
+            them.
+        """
+        config = self.analyse_config
+        comment_type = config.comment_type
+        markers = (
+            tuple(config.need_id_refs_config.markers) if config.get_need_id_refs else ()
+        )
+        trace_commands = tuple(config.doxygen_needs_config.trace_commands)
+        oneline = self._reads_oneline_need if config.get_oneline_needs else None
+        claimed: set[int] = set()
+        sources: list[tuple[SourceFile, _DoxygenSource | None]] = (
+            [(source.parsed, source) for source in self._doxygen_sources]
+            if self._libclang_engine
+            else [(src_file, None) for src_file in self.src_files]
+        )
+        for src_file, libclang in sources:
+            filepath = src_file.filepath
+            syntax = Syntax(
+                trace_commands=trace_commands,
+                reference_markers=markers,
+                language=comment_type,
+                scope_language=scope_language(comment_type, filepath),
+            )
+            rows: Mapping[int, Collection[int]] = multiline_claimed
+            kept: Callable[[SourceComment], bool] | None = None
+            if libclang is not None:
+                rows = {
+                    id(comment): multiline_claimed[id(twin)]
+                    for comment in src_file.src_comments
+                    if (twin := libclang.kept.get(_start(comment))) is not None
+                    and id(twin) in multiline_claimed
+                }
+                kept = libclang.keeps
+            found = doxygen.extract_blocks(
+                src_file,
+                comment_type,
+                syntax,
+                rows,
+                lambda comment, following, path=filepath: self._doxygen_placement(
+                    comment, path, following
+                ),
+                lambda lineno, path=filepath: self._remote_url(path, lineno),
+                kept,
+                oneline,
+                None
+                if id(src_file) not in self._recovered
+                else lambda comment, following, path=filepath: (
+                    self._recovered_placement(comment, path, following)
+                ),
+            )
+            if libclang is None:
+                claimed |= found.claimed
+            else:
+                claimed.update(
+                    id(twin)
+                    for comment in src_file.src_comments
+                    if id(comment) in found.claimed
+                    and (twin := libclang.kept.get(_start(comment))) is not None
+                )
+            self.doxygen_blocks.extend(found.blocks)
+            self.warnings.extend(
+                AnalyseWarning(
+                    str(filepath),
+                    warning.row + 1,
+                    warning.message,
+                    MarkedContentType.doxygen_block,
+                    warning.code.value,
+                )
+                for warning in found.warnings
+            )
+        return claimed
+
+    def _warn_macro_comments(self) -> None:
+        """Warn about each member comment a C or C++ file's parse reads as a macro's
+        value (``doxygen_unattached``, at its row): it documents nothing."""
+        for filepath, found in self._macro_comments:
+            self.warnings.extend(
+                AnalyseWarning(
+                    str(filepath),
+                    row + 1,
+                    Messages.macro_value_comment(marker),
+                    MarkedContentType.doxygen_block,
+                    WarningSubTypeEnum.doxygen_unattached.value,
+                )
+                for row, marker in found
+            )
+
+    def _reads_oneline_need(self, line: str) -> bool:
+        """Whether the one-line parser reads a need from ``line`` (a line of a comment,
+        its prefix stripped): a reference line is none (:meth:`_is_need_id_refs_line`),
+        and neither is a line the parser ignores or warns about."""
+        if self._is_need_id_refs_line(line):
+            return False
+        resolved = oneline_parser(
+            f"{line}{UNIX_NEWLINE}", self.analyse_config.oneline_comment_style
+        )
+        return isinstance(resolved, dict)
+
+    def _remote_url(self, filepath: Path, lineno: int) -> str | None:
+        """The remote URL of ``lineno`` (1-based) of ``filepath``, or the bare remote
+        when there is no revision to point at."""
+        if self.git_remote_url and self.git_commit_rev:
+            return utils.form_https_url(
+                self.git_remote_url,
+                self.git_commit_rev,
+                self.project_path,
+                filepath,
+                lineno,
+            )
+        return self.git_remote_url
+
     def extract_marked_content(self) -> None:
         claimed: dict[int, set[int]] = {}
         if self.analyse_config.get_multiline_needs:
             claimed = self.extract_multiline_needs()
+        doxygen_claimed: set[int] = set()
+        if self.analyse_config.get_doxygen_needs:
+            doxygen_claimed = self.extract_doxygen_blocks(claimed)
+            self._warn_macro_comments()
+            self.extract_definitions()
         for src_comment in self.src_comments:
             if not src_comment.text:
                 continue
@@ -1931,7 +2481,11 @@ class SourceAnalyse:
                     )
                     self._warn_unattached(unattached, anchors)
                     self.need_id_refs.extend(anchors)
-                if self.analyse_config.get_oneline_needs:
+                # a Doxygen comment's lines are Doxygen commands, never one-line needs
+                if (
+                    self.analyse_config.get_oneline_needs
+                    and id(src_comment) not in doxygen_claimed
+                ):
                     oneline_needs = self.extract_oneline_needs(
                         text,
                         filepath,
@@ -1969,6 +2523,8 @@ class SourceAnalyse:
         self.all_marked_content.extend(self.need_id_refs)
         self.all_marked_content.extend(self.oneline_needs)
         self.all_marked_content.extend(self.multiline_needs)
+        self.all_marked_content.extend(self.doxygen_blocks)
+        self.all_marked_content.extend(self.definitions)
         self.all_marked_content.sort(
             key=lambda x: (
                 x.filepath,

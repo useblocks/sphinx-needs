@@ -1,0 +1,106 @@
+[
+  {
+    "filepath": "case.py",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 14
+      },
+      "end": {
+        "row": 0,
+        "column": 49
+      }
+    },
+    "block": "entity",
+    "title": "One-line f",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "def f()",
+    "signature": null,
+    "definition": true,
+    "linkage": null,
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_F"
+        ],
+        "row": 0
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "function_definition",
+      "start": 1,
+      "end": 1,
+      "language": "python",
+      "entity_kind": "function",
+      "qualified_name": "f",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "f"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.py",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 3,
+        "column": 14
+      },
+      "end": {
+        "row": 3,
+        "column": 49
+      }
+    },
+    "block": "entity",
+    "title": "One-line K",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "class K",
+    "signature": null,
+    "definition": true,
+    "linkage": null,
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_K"
+        ],
+        "row": 3
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "class_definition",
+      "start": 4,
+      "end": 4,
+      "language": "python",
+      "entity_kind": "class",
+      "qualified_name": "K",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "K"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "class_definition"
+  }
+]

@@ -1,0 +1,9 @@
+[
+  {
+    "file_path": "case.h",
+    "lineno": 6,
+    "msg": "'///<' after a macro's value is part of the value to the parser, so this comment documents nothing; write '/**< ... */' instead",
+    "type": "doxygen-block",
+    "sub_type": "doxygen_unattached"
+  }
+]

@@ -1,0 +1,4673 @@
+# Needs from Doxygen comments: the blocks the extraction reads, with ``get_doxygen_needs``
+# on (``extract: [doxygen]``), and what each record holds (the ``doxygen-block`` record of
+# ``tests/data/extraction/README.md``).
+#
+# A SHARED CONTRACT, recorded here: ubCode copies this file byte for byte and takes the
+# snapshots sphinx-codelinks commits for it as its expected output. The rules are those of
+# the design both tools are built from (ubCode's ``rust/ubc_codelinks/design/
+# doxygen-needs.md``, sections 4.1 to 4.11); where the two tools disagree on a case, the
+# design decides, and an ambiguity is fixed there first.
+#
+# A case's ``config`` writes the ``doxygen_needs`` table as ``ubproject.toml`` does; only
+# its ``trace_commands`` matter to the extraction. ``extract`` lists the extractors that
+# are on, as the ``get_*`` switches are: ``doxygen`` runs only when listed; a reference
+# marker leaves a block's body only when ``need_refs`` is listed (``get_need_id_refs``).
+#
+# The ``cpp_libclang_*`` cases run the libclang engine (``engine: libclang``), configured as
+# the ``preproc_*.yaml`` cases are (``defines``, ``compile_commands``, ``files``): the
+# blocks are read from the tree-sitter parse of the file as written, and a run is read
+# only when libclang kept a comment starting at its first comment's row and character
+# column (section 4.1 of the design).
+#
+# The group regions (``@{ … @}``: ``region_group`` on every record, and
+# ``doxygen_region``, section 4.4.5 of the design) run over each file's blocks and region
+# markers. The cases from ``cpp_defgroup_region`` to ``python_region`` were drafted in
+# ubCode and are recorded here verbatim; the ``cpp_libclang_region_*`` cases pin the
+# regions under ``[preprocessor]``, where only the blocks read and the region markers kept
+# count.
+#
+# With ``implementation`` configured, the C and C++ function definitions of the files
+# ``implementation.files`` matches are ``code-definition`` records (section 4.8 of the
+# design), documented or not, read from the tree-sitter tree, every arm of it, under
+# either engine: the cases from ``cpp_definitions`` to ``cpp_libclang_definitions_*``.
+#
+# The cases from ``x1_file_and_groups_in_one_comment`` to ``x4_csharp_signature`` pin the
+# extraction rules of the round after the review loop that ubCode settled first (a comment
+# split at its section commands, a comment after code documenting the next entity, the same
+# entity in sibling preprocessor arms, declarations without comments, continued line
+# comments, tabs in code, only a real docstring, friends and defaulted definitions,
+# ``doxygen_unparsed`` and C# signatures; sections 4.1 to 4.11 of the design): they were
+# drafted in ubCode and are recorded here verbatim. ``x1_three_sections_on_one_line`` and
+# ``x2_docstring_on_the_def_row``, after them, were added by sphinx-codelinks.
+#
+# The cases from ``z1_macros`` to ``z2_libclang_the_kept_arm_is_read`` pin package Z, which
+# sphinx-codelinks settled first: C and C++ macros, typedefs and variables as entity blocks
+# of their own, a documented struct's, union's, class's or enum's members listed in its
+# record (``z1_…``; section 4.3, "Data entities and members"), and conditional code the
+# parser cannot digest read by one arm (``z2_…``; section 4.13).
+# ``x11_comment_inside_a_broken_declaration`` and ``y6_a_line_a_section_command_splits``,
+# after them, pin two rules ubCode settled first in the round of package Y, recorded here;
+# ``z2_if_0_is_never_read`` and ``z2_if_1_is_always_read`` pin package Z's amendment for
+# constant conditions (section 4.13, the arm read).
+#
+# The cases from ``w1_a_decorator_in_a_class_head`` to ``w10_a_command_word_ends_a_trace_list``,
+# last, pin package W, which sphinx-codelinks settled first after the second review: a
+# decorator macro in a declaration head blanked in the recovery copy (``w1_…``; section 4.13,
+# "Misread declaration heads"), the copy read per comment (``w2_…``, lwIP's ``pbuf.h`` and
+# nlohmann/json reduced; section 4.13), a member comment's continuation lines (``w5_…``),
+# the later arms' commands (``w6_…``; section 4.3, "Arms"), members of anonymous records
+# (``w7_…``), a line comment after a macro's value (``w9_…``) and a trace list ended by a
+# command word (``w10_…``; section 4.4).
+#
+# The cases from ``u1_a_member_comment_on_its_owners_head_row`` to
+# ``u7_text_after_a_closed_bracket_list``, last, pin package U, which sphinx-codelinks settled
+# first after the second review of the engine: a member comment on its owner's head row
+# (``u1_…``), nameless entities in sibling arms (``u2_…``), the comment-aware directive lines
+# (``u3_…``), W1's trigger read from the head's text (``u4_…``), the members' rubric
+# (``u5_…``), one edit distance (``u6_…``) and the text after a closed bracket list
+# (``u7_…``). ``w1_what_is_not_recovered_is_unparsed`` became ``w1_two_decorators_and_a_variable``
+# with U4.
+#
+# The cases from ``t2_a_split_class_head_with_methods`` to ``t4_prose_after_a_trace_list``,
+# last, pin package T, which sphinx-codelinks settled first after the final acceptance
+# test: the reading of a comment taken from the recovery copy where its tree nests it as
+# deep in braces as its text (``t2_…``), the same entity in different conditionals of one
+# file (``t3_…``) and the prose after a trace list (``t4_…``); the definitions and the
+# scope links are ``doxygen_mint.yaml``'s ``t1_…`` and ``t5_…``.
+
+cpp_javadoc_brief_body:
+  # The design's worked example (section 2): a Javadoc block above a prototype in a header.
+  # The title is the brief, the body the rest as reStructuredText, the trace a typed link;
+  # the declaration is the prototype on one line, the signature its parameter types, the
+  # linkage external. The group block above it is a record of its own, never placed.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    #include <stdint.h>
+
+    /**
+     * @defgroup bms_contactor High-Voltage Contactor Actuator
+     * @ingroup bms_cell_protection
+     * @satisfies ARCH_CONTACTOR_ACTUATOR
+     * Drives the two coil channels of the main contactor.
+     */
+
+    /**
+     * @brief De-energise both coil channels within 10 ms of the open command.
+     *
+     * Both channels are written in the same call, so the measured reaction
+     * is the call itself.
+     *
+     * @param[in] now_ms Current time in milliseconds.
+     * @return Time at which the coils were released, in ms.
+     * @satisfies SWREQ_CONTACTOR_DEENERGISE
+     */
+    uint32_t bms_contactor_open(uint32_t now_ms);
+
+cpp_triple_slash_run:
+  # A run of ``///`` lines is one block; each line loses ``///`` and one space.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /// @brief Reads the cell voltage.
+    ///
+    /// The value is filtered over four samples.
+    /// @param cell The cell index.
+    /// @satisfies SWREQ_READ
+    uint16_t read_cell(uint8_t cell);
+
+cpp_qt_style:
+  # Qt's forms: ``/*! … */`` and a ``//!`` run, each above its function.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /*!
+     * \brief Starts the timer.
+     * \satisfies SWREQ_START
+     */
+    void start(void);
+
+    //! \brief Stops the timer.
+    //! \satisfies SWREQ_STOP
+    void stop(void);
+
+cpp_first_sentence_title:
+  # Without a brief, the title is the first sentence of the first paragraph, which leaves
+  # the body; the rest of its line starts the paragraph that remains.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /** Opens the valve. Then it waits for the
+     * pressure to settle.
+     */
+    void open_valve(void);
+
+cpp_sentence_escaped_space:
+  # ``\ `` after a full stop keeps the sentence going (``e.g.\ this``); a full stop
+  # followed by a space ends it.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /// Clamps a value, e.g.\ a duty cycle. Values outside are cut.
+    int clamp(int value);
+
+cpp_name_title:
+  # A block with no brief and no prose is titled by the entity's qualified name.
+  lang: cpp
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    namespace bms {
+    /// @param level The coil level.
+    /// @satisfies SWREQ_DRIVE
+    void drive(int level);
+    }
+
+cpp_trailing_member:
+  # A member comment (``///<``, ``/**<``) after code on its row documents the function on
+  # that row; its ``<`` and one space leave the first line.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    void reset(void); ///< Resets the counter. @satisfies SWREQ_RESET
+    void halt(void);  /**< Halts the counter. */
+
+cpp_trailing_data_member_unattached:
+  # A data member is no entity: its trailing ``///<`` falls back to the struct as
+  # ``enclosing``, which attaches no block, so it becomes no need. Its struct is not
+  # documented, so no record lists it (``z1_struct_members`` lists a documented struct's
+  # members): holding a trace command it warns ``doxygen_unattached``; without one it is
+  # silent. A member comment alone on its row follows no member the attachment finds, and
+  # becomes no need either.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    struct counter {
+        int count; ///< The count. @satisfies SWREQ_COUNT
+        int limit; ///< The limit.
+    };
+    void tick(void);
+    ///< Ticks. @satisfies SWREQ_TICK
+    void tock(void);
+
+cpp_four_slashes_cut:
+  # ``////`` is no documentation comment: it ends the ``///`` run above it, a ``///`` line
+  # after it starts a new one, and the one-line parser still reads it. Both ``///`` runs
+  # document ``f`` (the attachment passes over comments) with no other block between, so
+  # they merge, one empty line between.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen, oneline]
+  source: |
+    /// First run.
+    //// @Old code, IMPL_OLD, impl
+    /// Second run.
+    void f(void);
+
+cpp_mixed_leaders:
+  # A block whose lines do not all carry a ``*`` leader: ``form_runs`` strips none, and
+  # each line that does carry one loses it and one space (section 4.2 step 3).
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /**
+     * @brief Writes the frame.
+       The checksum is appended.
+     * @satisfies SWREQ_FRAME
+     */
+    void write_frame(void);
+
+cpp_two_runs_merge:
+  # A ``///`` run, a ``/** */`` block and a trailing member comment on one function are one
+  # block: the earlier's lines, one empty line, the later's, read again. A second
+  # ``@need_id`` therefore warns, and the first is read.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /// Arms the watchdog.
+    /** It must be fed every 50 ms. @need_id DD_WDG_ARM */
+    void wdg_arm(void); ///< @satisfies SWREQ_WDG @need_id DD_OTHER
+
+cpp_trace_forms:
+  # Every form of a trace command's ID list (section 4.4.3): commas and spaces, both
+  # sigils, brackets, an alias's braces, a description in parentheses, a configured link
+  # other than the command's name; a command inside a code span is text.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands:
+        - satisfies
+        - {command: verifies, link: tests}
+  extract: [doxygen]
+  source: |
+    /**
+     * @brief Traced every way.
+     *
+     * @satisfies REQ_A, REQ_B REQ_C
+     * \satisfies [REQ_D, REQ_E]
+     * @satisfies{REQ_F,REQ_G} not read
+     * @satisfies REQ_H (short description), REQ_I
+     * @verifies TC_1
+     * Text with `@satisfies REQ_X` in a code span.
+     */
+    void traced(void);
+
+cpp_trace_bracket_continues:
+  # A list that leaves a ``[`` open at the line's end continues on the next lines up to the
+  # ``]``; the text after it stays in the body.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /**
+     * @brief Long list.
+     * @satisfies [REQ_1,
+     *   REQ_2,
+     *   REQ_3] and more text.
+     */
+    void listed(void);
+
+cpp_empty_trace:
+  # A trace command with no ID warns ``doxygen_empty_trace`` at its row and is not
+  # recorded; a parenthesised description alone names none either.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /**
+     * @brief Nothing traced.
+     * @satisfies
+     * @satisfies (a description)
+     */
+    void untraced(void);
+
+cpp_need_id:
+  # ``@need_id`` gives the need its ID as written, plain or in braces; a missing ID, a
+  # second word and a second ``@need_id`` each warn ``doxygen_need_id``.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /// @brief Plain. @need_id DD_PLAIN
+    void plain(void);
+    /// @brief Braced. @need_id{DD_BRACED}
+    void braced(void);
+    /// @brief Missing. @need_id
+    void missing(void);
+    /// @brief Two words. @need_id DD_ONE DD_TWO
+    void two(void);
+    /// @brief Twice. @need_id DD_FIRST
+    /// @need_id DD_SECOND
+    void twice(void);
+
+cpp_group_without_name:
+  # A group command with no name is still a group block's record (its name and title
+  # null), and warns ``doxygen_group_name``; so does an ``@ingroup`` with no name, on an
+  # entity block's record.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /** @defgroup */
+
+    /** @brief In no group. @ingroup */
+    void lonely(void);
+
+cpp_file_block:
+  # ``@file`` makes a file block, never placed: titled by its brief, its trace commands
+  # read; the function below is documented by its own block.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /**
+     * @file bms_contactor.h
+     * @brief The contactor driver's interface.
+     * @satisfies ARCH_CONTACTOR
+     */
+
+    /// Opens the contactor.
+    void open_contactor(void);
+
+cpp_structural_matching_name:
+  # A structural command that names the entity it is placed on (its qualified name or its
+  # last part) is redundant: the block is that entity's, the command and its word leave
+  # the body.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    namespace geo {
+    /** @struct Point A point in the plane. @satisfies SWREQ_POINT */
+    struct Point { int x; int y; };
+    /** @class geo::Shape A shape. */
+    class Shape {};
+    }
+
+cpp_unsupported_structural:
+  # A structural block that documents an entity named elsewhere (``@fn``, a page, a
+  # ``@class`` of another name) is not read: no record, and
+  # ``doxygen_unsupported_block`` at its command, whatever it is placed on.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /** @fn void other(void) Does the other thing. @satisfies REQ_1 */
+    void f(void);
+
+    /** @page intro Introduction
+     * Some text.
+     */
+
+    /** @class Widget A widget. */
+    class Gadget {};
+
+cpp_macro_typedef_unattached:
+  # A macro, a typedef and a variable are entity blocks of their own (package Z: kinds
+  # ``macro``, ``typedef`` and ``variable``, section 4.3), each with its trace command,
+  # ``@ingroup`` or ``@need_id``. An enumerator is a member of its enum, listed in the
+  # enum's record when the enum is documented; this enum is not, so its block becomes no
+  # need and warns ``doxygen_unattached`` at its first line, as it holds a trace command.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /// The limit. @satisfies REQ_LIMIT
+    #define LIMIT 10
+    /// A handle. @ingroup handles
+    typedef int handle_t;
+    /// The state. @need_id DD_STATE
+    static int state;
+    enum mode {
+        /// Off. @satisfies REQ_OFF
+        MODE_OFF,
+    };
+
+cpp_oneline_claim:
+  # With the mode on, the one-line parser skips every row of a Doxygen comment: the
+  # ``@param`` line makes no phantom need (#3967) under the default start sequence ``@``;
+  # a plain comment's need is still read. A trace command that is also a reference marker
+  # is read as both: a typed link on the block, and a reference.
+  lang: cpp_header
+  config:
+    need_id_markers: ["@satisfies"]
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen, oneline, need_refs]
+  source: |
+    /** @param a First operand, the augend
+     * @satisfies REQ_ADD
+     */
+    int add(int a, int b);
+    // @Plain need, IMPL_PLAIN, impl
+    void plain(void);
+
+cpp_reference_marker_leaves_body:
+  # A reference marker cuts its line: everything from it on is what the reference reads
+  # and leaves the body (section 4.6 "Lines"); the text before it stays.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen, need_refs]
+  source: |
+    /**
+     * @brief Referenced.
+     *
+     * Text before. @need-ids: REQ_1, REQ_2
+     * More text.
+     */
+    void referenced(void);
+
+cpp_multiline_inside_doxygen:
+  # A multi-line need inside a Doxygen comment is a multi-line need; its rows are claimed
+  # first and are no lines of the block.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen, multiline]
+  source: |
+    /**
+     * @brief Hosts a multi-line need.
+     *
+     * @need req: Nested requirement
+     * :id: REQ_NESTED
+     * @endneed
+     * After the need.
+     */
+    void host(void);
+
+cpp_sections:
+  # The block commands of the conversion table (section 4.6): returns, return values,
+  # exceptions, admonitions, see-also, fields and a titled paragraph.
+  lang: cpp
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /**
+     * @brief Sections.
+     * @return The status.
+     * @retval 0 Success.
+     * @retval -1 Failure.
+     * @throws std::runtime_error When the bus is down.
+     * @note Call it once.
+     * @warning Not reentrant.
+     * @see stop()
+     * @pre The bus is up.
+     * @deprecated Use start2().
+     * @author A. Author
+     * @version 1.2
+     * @par Timing
+     * Takes 2 ms.
+     */
+    int start(void);
+
+cpp_empty_sections_rubric:
+  # A directive whose content would be empty is its rubric; an empty ``@return`` too.
+  lang: cpp
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /**
+     * @brief Empty sections.
+     * @note
+     * @return
+     */
+    int empty(void);
+
+cpp_items_continuation:
+  # Consecutive parameters are one rubric; an item's continuation lines are indented to
+  # its text; directions are trimmed and joined; template parameters have their own
+  # rubric.
+  lang: cpp
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /**
+     * @brief Copies.
+     * @tparam T The element type.
+     * @param[in] src The source,
+     *   which is not changed.
+     * @param[out] dst The destination.
+     * @param[in, out] n,m The counts.
+     */
+    template <typename T>
+    void copy(const T* src, T* dst, int n, int m);
+
+cpp_inline:
+  # Inline commands: code spans, ``@c``, ``@p``, ``@a``, ``@e``, ``@b``, ``@ref`` with and
+  # without text, ``@link … @endlink`` and inline math.
+  lang: cpp
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /**
+     * @brief Inline markup.
+     *
+     * Uses `buf` and @c len, the @p mode, an @a emphasis, @e more, a @b bold word,
+     * @ref other and @ref other "the other", @link target the link @endlink, and
+     * @f$ x^2 @f$ inline.
+     */
+    void inline_markup(void);
+
+cpp_inline_spacing:
+  # Inline markup next to text gets ``\ ``; punctuation the word loses stays as text; a
+  # command inside a word is text.
+  lang: cpp
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /**
+     * @brief Spacing.
+     *
+     * See (@c value), the @c count. and x@c y, user@example.com.
+     */
+    void spacing(void);
+
+cpp_escaping:
+  # C prose is escaped: ``*ptr``, ``buffer_size_``, ``|x|`` and backslashes are text, and a
+  # line that would start a construct is guarded (a ``-`` with no space after it is no
+  # list item, so it is such a line).
+  lang: cpp
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /**
+     * @brief Escaping.
+     *
+     * Writes *ptr into buffer_size_ bytes, |x| and a\b.
+     * -x is no list item
+     * #define is text
+     * .. not a directive
+     * Ends with a colon pair::
+     */
+    void escaped(void);
+
+cpp_enumerator_at_line_end:
+  # A line that is an enumerator (``A.``, ``1)``, ``iv.``) is guarded, so it stays text.
+  lang: cpp
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /**
+     * @brief Enumerators.
+     *
+     * Grade
+     * A.
+     * 1) first
+     * iv. fourth
+     */
+    void graded(void);
+
+cpp_code_verbatim_math_lists:
+  # Code blocks with a language by extension and by fence word, a literal block, display
+  # math, and both list kinds.
+  lang: cpp
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /**
+     * @brief Blocks.
+     * @code{.py}
+     * print("hi")
+     * @endcode
+     * ```json
+     * {"a": 1}
+     * ```
+     * @verbatim
+     *   raw *text*
+     * @endverbatim
+     * @f[ e = mc^2 @f]
+     * - one
+     * - two
+     * -# first
+     * -# second
+     */
+    void blocks(void);
+
+cpp_code_dedent_and_empty:
+  # A code block is dedented by its common indentation, loses its leading and trailing
+  # empty lines, and takes the file's scope language when it names none; an empty one is
+  # left out.
+  lang: cpp
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /**
+     * @brief Code.
+     * @code
+     *
+     *     if (x) {
+     *         y();
+     *     }
+     *
+     * @endcode
+     * @code
+     * @endcode
+     */
+    void code(void);
+
+cpp_embed_rst:
+  # ``@verbatim embed:rst`` is the one way to write reStructuredText: its lines are
+  # dedented and written as they are.
+  lang: cpp
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /**
+     * @brief Embedded.
+     * @verbatim embed:rst
+     *   .. note:: Written in reStructuredText.
+     * @endverbatim
+     */
+    void embedded(void);
+
+cpp_removed_regions:
+  # ``@internal``, the ``*only`` regions and ``@cond`` are removed, with the trace
+  # commands inside them, which are not read.
+  lang: cpp
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /**
+     * @brief Removed.
+     *
+     * Kept.
+     * @internal
+     * Hidden. @satisfies REQ_HIDDEN
+     * @endinternal
+     * @htmlonly <b>html</b> @endhtmlonly
+     * Also kept.
+     */
+    void removed(void);
+
+cpp_cond_removed_if_kept:
+  # ``@cond … @endcond`` is removed (no ``ENABLED_SECTIONS``); the branches of ``@if`` are
+  # all kept, their commands removed.
+  lang: cpp
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /**
+     * @brief Conditions.
+     *
+     * @cond HIDDEN
+     * Not shown.
+     * @endcond
+     * @if FEATURE
+     * With the feature.
+     * @else
+     * Without it.
+     * @endif
+     */
+    void conditions(void);
+
+cpp_unterminated_code:
+  # A verbatim region with no end runs to the block's end and warns
+  # ``doxygen_unterminated`` with the opener as written.
+  lang: cpp
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /**
+     * @brief Unterminated.
+     * @code{.c}
+     * int x = 1;
+     */
+    void unterminated(void);
+
+cpp_declaration_text:
+  # The declaration is one line: whitespace runs become one space. Over 500 characters it
+  # is null.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /// Spread over lines.
+    int spread(int a,
+               int b,
+               int c);
+    /// Too long.
+    int too_long(int parameter_number_one_with_a_long_name, int parameter_number_two_with_a_long_name, int parameter_number_three_with_a_long_name, int parameter_number_four_with_a_long_name, int parameter_number_five_with_a_long_name, int parameter_number_six_with_a_long_name, int parameter_number_seven_with_a_long_name, int parameter_number_eight_with_a_long_name, int parameter_number_nine_with_a_long_name);
+
+cpp_declaration_template_and_initializers:
+  # A template's declaration starts at ``template``; a constructor's ends before its
+  # initializer list; a definition's before its body (and it is a definition).
+  lang: cpp
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /// The larger.
+    template <typename T>
+    T larger(T a, T b) { return a > b ? a : b; }
+
+    struct Counter {
+        Counter();
+        int value;
+    };
+
+    /// Starts at zero.
+    Counter::Counter() : value(0) {}
+
+cpp_linkage:
+  # Internal linkage: ``static`` outside a class body, or an unnamed namespace; a static
+  # member function is external.
+  lang: cpp
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /// File-local.
+    static void helper(void) {}
+    namespace {
+    /// Also file-local.
+    void hidden(void) {}
+    }
+    struct Driver {
+        /// A static member function.
+        static void create(void);
+    };
+
+cpp_rule_7_unattached:
+  # A block directly above a preprocessor conditional is placed on nothing (attachment
+  # rule 7): it becomes no need, and warns when it holds a trace command. With a blank
+  # line between, the block below documents the function.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /// Variant start. @satisfies REQ_VARIANT
+    #if VARIANT_A
+    void start(void);
+    #endif
+
+    /// Plain start.
+    void plain_start(void);
+
+cpp_variable_silent:
+  # A documented variable is an entity block of kind ``variable`` (package Z); before, it
+  # became no need, silently, as it holds no trace, group or ID command.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /// The global count.
+    extern int global_count;
+
+cpp_empty_and_grouping_blocks:
+  # An empty block, a block of region tokens only and an empty ``///`` line are grouping
+  # blocks: no record, no warning; ``/**/`` is a plain comment.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /** */
+    /** @{ */
+    ///
+    /**/
+    void after(void);
+    /** @} */
+
+cpp_nasty_inputs:
+  # CRLF line endings, a tab, non-ASCII text and a command glued to a non-ASCII letter
+  # (``@briefé`` is ``@brief`` and ``é``).
+  lang: cpp_header
+  line_endings: crlf
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /**
+     * @briefé Größe	des Puffers.
+     * Ünïcödé text — with a dash.
+     * @satisfies REQ_ÄÖÜ
+     */
+    int groesse(void);
+
+c_static_function:
+  # A ``.c`` file: its scope language is ``c`` (a code block names ``c``), a static
+  # function's linkage internal, its signature the parameter types.
+  lang: c
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /**
+     * @brief Drives the coils.
+     * @code
+     * drive_coils(0U);
+     * @endcode
+     */
+    static void drive_coils(uint8_t level)
+    {
+        (void)level;
+    }
+
+csharp_triple_slash:
+  # C#: a ``///`` run and a ``/** */`` block, on a method and a class; trace commands read.
+  lang: csharp
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /** A widget. @satisfies REQ_WIDGET */
+    public class Widget
+    {
+        /// Draws the widget.
+        /// @satisfies REQ_DRAW
+        public void Draw() { }
+    }
+
+csharp_xml_tags_dropped:
+  # C# XML documentation: the summary's tags are dropped and its text kept, ``<param>``
+  # and ``<returns>`` read as ``@param`` and ``@return`` (``csharp_xml_documentation``
+  # has the rest), five entities decoded; a line left blank by the tags ends its
+  # paragraph.
+  lang: csharp
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    public class Math
+    {
+        /// <summary>Adds two numbers.</summary>
+        /// <param name="a">The first, &lt; 10.</param>
+        /// <returns>The sum &amp; nothing else.</returns>
+        public int Add(int a, int b) { return a + b; }
+    }
+
+python_bang_docstring:
+  # Python: a docstring whose first line starts with ``!`` (``"""!``) documents its
+  # definition; the module's is a file block.
+  lang: python
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    """! The battery monitor."""
+
+    class Monitor:
+        """! Watches the cells.
+
+        Reads every cell once a second.
+        @satisfies REQ_MONITOR
+        """
+
+        def read(self, cell):
+            """! Reads one cell.
+            @param cell The index.
+            """
+            return cell
+
+python_plain_docstring_not_read:
+  # A plain docstring is not read (Doxygen shows it verbatim): no record, no claim, so
+  # its one-line marker is still read.
+  lang: python
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen, oneline]
+  source: |
+    def plain():
+        """@Plain function, IMPL_PLAIN, impl"""
+        return 0
+
+python_hash_hash_block:
+  # A ``##`` comment starts a block that its ``#`` lines continue; it leads the definition
+  # after it.
+  lang: python
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    import os
+
+    ## Lists the cells.
+    # Reads the directory once.
+    # @satisfies REQ_LIST
+    def list_cells():
+        return os.listdir(".")
+
+python_hash_run_cut:
+  # A ``##`` line below a plain ``#`` comment starts its own run; ``###`` starts none.
+  lang: python
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen, oneline]
+  source: |
+    import os
+
+    # A plain comment.
+    ## The block's brief.
+    # Its body.
+    def cut():
+        pass
+
+    ### @Banner need, IMPL_BANNER, impl
+    def banner():
+        pass
+
+python_package_file_block:
+  # ``@package`` makes a Python block a file block.
+  lang: python
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    import os
+
+    ## @package monitor
+    # The battery monitor package.
+    # @satisfies REQ_PACKAGE
+
+    def main():
+        pass
+
+vhdl_dash_bang:
+  # VHDL: a ``--!`` run documents the entity after it, and the ``doxygen_tag`` warning no
+  # longer fires on its lines; a ``--!!`` line ends the run.
+  lang: vhdl
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen, oneline]
+  source: |
+    --! @brief A counter.
+    --! @param clk the clock, rising edge
+    --! @satisfies REQ_COUNTER
+    --!! @Old, IMPL_OLD, impl
+    entity counter is
+    end entity counter;
+
+vhdl_port_not_an_entity:
+  # A VHDL port is no entity: a block on it becomes no need, and warns when it holds a
+  # trace command.
+  lang: vhdl
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    entity counter is
+      port (
+        --! The clock. @satisfies REQ_CLK
+        clk : in std_logic
+      );
+    end entity counter;
+
+cpp_reference_cut_ends_trace_list:
+  # A reference marker cuts its line: the references read the rest of it, so a trace
+  # command's list before the cut does not run to the line's end and does not continue
+  # on the lines below, even with a ``[`` left open. The prose line after it stays in the
+  # body, and the reference is read as anywhere else.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen, need_refs]
+  source: |
+    /**
+     * @brief Sends the frame.
+     *
+     * @satisfies [SWREQ_SEND, @need-ids: SWREQ_LOG
+     * The checksum goes last.
+     */
+    void send_frame(void);
+
+cpp_trace_marker_in_code_region:
+  # A reference marker that is also a trace command is read as a trace on the uncut line,
+  # unless the line's part before the cut leaves a verbatim region open: ``@code`` opens
+  # one, so its line names no trace, and the code block holds the line below. The
+  # references are read on both lines.
+  lang: cpp_header
+  config:
+    need_id_markers: ["@satisfies"]
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen, need_refs]
+  source: |
+    /**
+     * @brief Logs the event.
+     *
+     * @code @satisfies REQ_IN_CODE
+     * log_event();
+     * @endcode
+     * @satisfies REQ_LOG
+     */
+    void log_event(void);
+
+cpp_backslash_lines:
+  # A prose line written as backslashes alone (a text ``\``, the escape ``\\``) would read
+  # as a section adornment or a transition: it is written after ``\ `` (backslash,
+  # space), which reStructuredText removes.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /**
+     * @brief Joins two paths.
+     *
+     * The separator on Windows is
+     * \
+     * @note \\\\
+     */
+    char *join_paths(const char *a, const char *b);
+
+cpp_line_break_characters:
+  # Every character docutils breaks a line at, other than the line's own end (U+000B,
+  # U+000C, U+001C to U+001E, U+0085, U+2028, U+2029), is a space in a block's lines: a
+  # code line holding one stays one line of its code block, and a prose line one line of
+  # its paragraph.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: "/**\n * @brief Packs the frame.\n *\n * Header\x0bbytes\x0cfirst\x1cthen\x1dthe\x1epayload\x85and the checksum.\n * @code\n * pack(a);\x1dpack(b); pack(c);\n * @endcode\n */\nvoid pack_frame(void);\n"
+
+cpp_math_then_colon:
+  # Inline math followed by a colon is set off by ``\ ``: ``:math:`k`:unit:`` would read
+  # as a second role.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /**
+     * @brief Scales the reading.
+     *
+     * The factor @f$k@f$: applied once, and @f$k@f$:unit: kept.
+     */
+    int scale(int reading);
+
+cpp_structural_macro_namespace:
+  # A structural block names its entity by the name the record carries: in C and C++ the
+  # one the whole file gives it, namespaces its own macros open included, so
+  # ``@class lib::Gadget`` documents the class ``Gadget`` its macro opens ``lib`` around.
+  lang: cpp
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    #define LIB_NAMESPACE_BEGIN namespace lib {
+    #define LIB_NAMESPACE_END }
+    LIB_NAMESPACE_BEGIN
+    /** @class lib::Gadget The gadget. */
+    class Gadget {};
+    LIB_NAMESPACE_END
+
+cpp_method_trailing_member:
+  # A member comment after a method's declaration documents the method on its row; a
+  # const method's signature carries its qualifier.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    class Counter {
+    public:
+        void reset(); ///< Resets the count. @satisfies REQ_RESET
+        int value() const; ///< The count.
+    };
+
+cpp_inside_body_unattached:
+  # A Doxygen comment inside a function's body is attached to the function as
+  # ``enclosing``, which attaches no block: holding a trace command it warns
+  # ``doxygen_unattached`` at its first line; without one it is silent.
+  lang: cpp
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    void tick(void)
+    {
+        /// @satisfies REQ_TICK
+        int count = 0;
+        /// A note.
+        (void)count;
+    }
+
+cpp_grouping_block_keeps_runs_apart:
+  # Both ``///`` runs lead ``f`` (the attachment passes over comments), but a Doxygen block
+  # between them, a grouping block here, keeps them apart: two records, not one.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /// First brief.
+    /** @{ */
+    /// Second brief.
+    void f(void);
+    /** @} */
+
+csharp_summary_grouping:
+  # The grouping check reads a C# block after its XML tags are dropped: a ``<summary>``
+  # holding a region token alone is a grouping block, no record.
+  lang: csharp
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    public class Registry
+    {
+        /// <summary>@{</summary>
+        public void Add() { }
+        /// <summary>@}</summary>
+
+        /// Removes. @satisfies REQ_REMOVE
+        public void Remove() { }
+    }
+
+python_hash_hash_file_header:
+  # A ``##`` run among the file's header comments (a blank line before the first item) is
+  # placed on the file, as any plain comment there: a file block.
+  lang: python
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    ## @brief The monitor's settings.
+    #
+    # Read once at start-up.
+    # @satisfies REQ_SETTINGS
+
+    import os
+
+python_later_module_string_unattached:
+  # Only the module's first statement is its docstring: a later ``"""!`` string at module
+  # level documents nothing, and warns ``doxygen_unattached`` when it holds a trace
+  # command.
+  lang: python
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    """! The module."""
+
+    import os
+
+    """! A stray string. @satisfies REQ_STRAY"""
+
+cpp_reference_cut_continuation_ends_trace_list:
+  # A continuation line a reference marker cuts ends the trace command's list at the cut:
+  # the references read the rest of the line, so the list does not run on into the prose
+  # below, and the ``]`` after the marker belongs to the reference. The list so ends
+  # without its ``]``, which warns ``doxygen_unclosed_list``.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen, need_refs]
+  source: |
+    /**
+     * @brief Sends the frame.
+     *
+     * @satisfies [SWREQ_SEND,
+     *   SWREQ_FRAME @need-ids: SWREQ_LOG ]
+     * The checksum goes last.
+     */
+    void send_frame(void);
+
+cpp_declaration_line_break_characters:
+  # A declaration is one line: each character docutils breaks a line at (U+000B, U+000C,
+  # U+001C to U+001E, U+0085, U+2028, U+2029) becomes a space before the runs of
+  # whitespace collapse, so the code block the need shows it in holds one line. Here they
+  # stand in a comment inside the parameter list (which leaves the declaration with its
+  # comment), between two parameters and in a string literal.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: "/** @brief Labels the frame. */\nvoid label_frame(int id /* the frame\x85id */,\x0cconst char *text = \"a\x1cb\x1dc\x1ed e\");\n"
+
+cpp_libclang_skipped_arm:
+  # Under ``[preprocessor]`` the blocks are read from the tree-sitter parse of the file as
+  # written and attached through it, as on the tree-sitter engine; libclang decides only
+  # which arms are read: a run is read when libclang kept a comment starting at its first
+  # comment's row and character column. ``VARIANT_A`` is not defined, so the block in its
+  # arm is not read; the block above the conditional and those of the ``#else`` arm are,
+  # each with its entity's ``scope`` (a one-line marker of the libclang engine carries
+  # none), the block above the variable a ``variable`` entity block as anywhere else
+  # (package Z). ``cpp_libclang_active_arm`` is the same file with ``VARIANT_A`` defined.
+  lang: cpp_header
+  engine: libclang
+  defines: []
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /**
+     * @brief Opens the contactor.
+     * @need_id DD_OPEN
+     * @satisfies SWREQ_OPEN
+     */
+    void contactor_open(void);
+
+    #ifdef VARIANT_A
+    /**
+     * @brief Closes the contactor on variant A.
+     * @need_id DD_CLOSE_A
+     * @satisfies SWREQ_CLOSE_A
+     */
+    void contactor_close_a(void);
+    #else
+    /// @brief Closes the contactor on variant B.
+    /// @need_id DD_CLOSE_B
+    /// @satisfies SWREQ_CLOSE_B
+    void contactor_close_b(void);
+
+    /** The retry count. @satisfies SWREQ_RETRY @need_id DD_RETRIES */
+    int contactor_retries;
+    #endif
+  truth:
+    - {id: DD_OPEN, outcome: exact, entity_kind: "function", qualified_name: "contactor_open", start: 6, mechanism: doc_comment, compiler: "clang.cindex 18.1.1 -x c++ -std=c++17: FUNCTION_DECL contactor_open, line 6"}
+    - {id: DD_CLOSE_B, outcome: exact, entity_kind: "function", qualified_name: "contactor_close_b", start: 19, mechanism: doc_comment, compiler: "clang.cindex 18.1.1 -x c++ -std=c++17: FUNCTION_DECL contactor_close_b, line 19"}
+    - {id: DD_RETRIES, outcome: exact, entity_kind: "variable", qualified_name: "contactor_retries", start: 22, mechanism: doc_comment, compiler: "clang.cindex 18.1.1 -x c++ -std=c++17: VAR_DECL contactor_retries, line 22"}
+
+cpp_libclang_active_arm:
+  # ``cpp_libclang_skipped_arm`` with ``VARIANT_A`` defined: the block in its arm is read
+  # now, and the ``#else`` arm's are not, so the block above the variable, unread, makes no
+  # record (on the tree-sitter engine it is a ``variable`` entity block, package Z).
+  lang: cpp_header
+  engine: libclang
+  defines: ["VARIANT_A=1"]
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /**
+     * @brief Opens the contactor.
+     * @need_id DD_OPEN
+     * @satisfies SWREQ_OPEN
+     */
+    void contactor_open(void);
+
+    #ifdef VARIANT_A
+    /**
+     * @brief Closes the contactor on variant A.
+     * @need_id DD_CLOSE_A
+     * @satisfies SWREQ_CLOSE_A
+     */
+    void contactor_close_a(void);
+    #else
+    /// @brief Closes the contactor on variant B.
+    /// @need_id DD_CLOSE_B
+    /// @satisfies SWREQ_CLOSE_B
+    void contactor_close_b(void);
+
+    /** The retry count. @satisfies SWREQ_RETRY */
+    int contactor_retries;
+    #endif
+  truth:
+    - {id: DD_OPEN, outcome: exact, entity_kind: "function", qualified_name: "contactor_open", start: 6, mechanism: doc_comment, compiler: "clang.cindex 18.1.1 -x c++ -std=c++17 -DVARIANT_A=1: FUNCTION_DECL contactor_open, line 6"}
+    - {id: DD_CLOSE_A, outcome: exact, entity_kind: "function", qualified_name: "contactor_close_a", start: 14, mechanism: doc_comment, compiler: "clang.cindex 18.1.1 -x c++ -std=c++17 -DVARIANT_A=1: FUNCTION_DECL contactor_close_a, line 14"}
+
+cpp_libclang_multiline_rows:
+  # The multi-line pass reads libclang's comments, and the rows it claims in one are no
+  # line of the Doxygen block whose tree-sitter comment starts where it does: the
+  # multi-line need is read, and the block's body is the prose around it.
+  lang: cpp_header
+  engine: libclang
+  defines: []
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen, multiline]
+  source: |
+    /**
+     * @brief Adds two operands.
+     * @need_id DD_ADD
+     *
+     * @need req: Adding stays exact
+     * :id: REQ_ADD_EXACT
+     * @endneed
+     *
+     * The sum is not saturated.
+     * @satisfies SWREQ_ADD
+     */
+    int add(int a, int b);
+
+cpp_libclang_claims:
+  # The one-line parser reads libclang's comments and skips each one that starts where a
+  # comment of a Doxygen run does: ``@param a First operand, the augend`` is no phantom
+  # need under the default ``@`` start sequence. A claim is a comment's, not its row's:
+  # the plain block comment beside the member comment keeps its need, as the plain line
+  # comment does. References are read in every comment, the Doxygen ones included, and
+  # leave the block's body.
+  lang: cpp_header
+  engine: libclang
+  defines: []
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen, oneline, need_refs]
+  source: |
+    /**
+     * @param a First operand, the augend
+     * @need_id DD_ADD
+     * @need-ids: SWREQ_ADD
+     */
+    int add(int a, int b);
+
+    struct Accumulator {
+      void reset(void); /* @Reset beside it, IMPL_RESET, impl */ ///< Clears the sum. @need_id DD_RESET
+    };
+
+    // @Plain need, IMPL_PLAIN, impl
+    void plain(void);
+
+cpp_libclang_arm_boundary_splits_run:
+  # A directive line between two ``///`` lines ends their run (a run holds consecutive
+  # rows), and libclang leaves out whole rows, from a conditional's line to the line that
+  # ends its arm: so a run lies in one arm, and its first comment decides for it. The run
+  # above ``#if 0`` is read, and placed on nothing (rule 7: directly above a conditional),
+  # so its trace warns ``doxygen_unattached``; the run inside the skipped arm is not read,
+  # so its trace warns nothing; the run after ``#endif`` documents the function.
+  lang: cpp_header
+  engine: libclang
+  defines: []
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /// @brief Starts the pump.
+    /// @satisfies SWREQ_PUMP
+    #if 0
+    /// @brief Starts the old pump.
+    /// @satisfies SWREQ_OLD_PUMP
+    #endif
+    /// @brief Starts the pump, again.
+    /// @need_id DD_PUMP
+    void pump_start(void);
+  truth:
+    - {id: DD_PUMP, outcome: exact, entity_kind: "function", qualified_name: "pump_start", start: 9, mechanism: doc_comment, compiler: "clang.cindex 18.1.1 -x c++ -std=c++17: FUNCTION_DECL pump_start, line 9"}
+
+cpp_libclang_conditional_inside_entity:
+  # A conditional inside a documented entity changes nothing about the block outside it:
+  # the entity, its declaration (cut at the body) and its signature come from the file as
+  # written, every arm. A block inside the entity is read by its own arm: with ``WIDE``
+  # defined, the wide ``read`` is documented and the other is not read.
+  lang: cpp_header
+  engine: libclang
+  defines: ["WIDE=1"]
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /**
+     * @brief The sensor.
+     * @need_id DD_SENSOR
+     */
+    struct sensor {
+    #if WIDE
+        /// @brief Reads the wide value.
+        /// @need_id DD_READ_WIDE
+        long read(void);
+    #else
+        /// @brief Reads the value.
+        /// @need_id DD_READ
+        int read(void);
+    #endif
+    };
+
+    /**
+     * @brief Resets the sensor.
+     * @need_id DD_RESET
+     */
+    void sensor_reset(void)
+    {
+    #if WIDE
+        (void)2;
+    #else
+        (void)1;
+    #endif
+    }
+  truth:
+    - {id: DD_SENSOR, outcome: exact, entity_kind: "struct", qualified_name: "sensor", start: 5, mechanism: doc_comment, compiler: "clang.cindex 18.1.1 -x c++ -std=c++17 -DWIDE=1: STRUCT_DECL sensor, line 5"}
+    - {id: DD_READ_WIDE, outcome: exact, entity_kind: "method", qualified_name: "sensor::read", start: 9, mechanism: doc_comment, compiler: "clang.cindex 18.1.1 -x c++ -std=c++17 -DWIDE=1: CXX_METHOD sensor::read, line 9"}
+    - {id: DD_RESET, outcome: exact, entity_kind: "function", qualified_name: "sensor_reset", start: 21, mechanism: doc_comment, compiler: "clang.cindex 18.1.1 -x c++ -std=c++17 -DWIDE=1: FUNCTION_DECL sensor_reset, line 21"}
+
+cpp_libclang_header_every_includer:
+  # A header read through every compilation-database entry that includes it keeps every
+  # comment one of them compiles, and its blocks follow: ``a.c`` compiles the
+  # ``FEATURE_A`` arm, ``b.c`` the ``LEVEL`` arm, so both blocks are read; neither
+  # compiles the ``NEVER_SET`` arm, whose block is not.
+  lang: cpp_header
+  engine: libclang
+  defines: []
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  files:
+    a.c: |
+      #include "case.h"
+    b.c: |
+      #define LEVEL 3
+      #include "case.h"
+  compile_commands:
+    - file: a.c
+      arguments: ["clang", "-DFEATURE_A", "-c", "a.c"]
+    - file: b.c
+      arguments: ["clang", "-c", "b.c"]
+  source: |
+    #pragma once
+    #ifdef FEATURE_A
+    /// @brief Runs feature A.
+    /// @need_id DD_FEATURE_A
+    void feature_a(void);
+    #endif
+    #if LEVEL >= 3
+    /// @brief Runs level three.
+    /// @need_id DD_LEVEL
+    void level_three(void);
+    #endif
+    #ifdef NEVER_SET
+    /// @brief Never runs.
+    /// @need_id DD_NEVER
+    void never_runs(void);
+    #endif
+
+cpp_libclang_header_no_includer:
+  # A header no entry includes is read with the ``[preprocessor]`` table, leaving out only
+  # the arms it decides: ``CONFIG_X`` is not stated, so its arm is read as written and its
+  # block with it; ``#if 0`` is decided, so its block is not read.
+  lang: cpp_header
+  engine: libclang
+  defines: []
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  files:
+    main.c: |
+      int main(void) { return 0; }
+  compile_commands:
+    - file: main.c
+      arguments: ["clang", "-DCONFIG_X=1", "-c", "main.c"]
+  source: |
+    #pragma once
+    #ifdef CONFIG_X
+    /// @brief Runs when configured.
+    /// @need_id DD_CONFIGURED
+    void configured(void);
+    #endif
+    #if 0
+    /// @brief Never compiled.
+    /// @need_id DD_DISABLED
+    void disabled(void);
+    #endif
+
+cpp_libclang_target_unknown_reads_every_arm:
+  # A file read as written, its target one the pinned libclang does not model, keeps every
+  # comment, so every run is read, those of ``#if 0`` included.
+  lang: c
+  engine: libclang
+  defines: []
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  compile_commands:
+    - file: case.c
+      arguments: ["clang", "--target=xtensa-esp32-elf", "-c", "case.c"]
+  source: |
+    #if defined(__XTENSA__)
+    /** @brief Runs on Xtensa. @need_id UNIT_XTENSA */
+    void run_xtensa(void);
+    #else
+    /** @brief Runs elsewhere. @need_id UNIT_OTHER */
+    void run_other(void);
+    #endif
+    #if 0
+    /** @brief Never compiled. @need_id UNIT_NEVER */
+    void run_never(void);
+    #endif
+
+cpp_libclang_parse_refused_reads_every_arm:
+  # A file whose every libclang parse is refused (``-mfpmath=vfp`` for an Xtensa target)
+  # is read as written without libclang: every comment is kept, so every run is read.
+  lang: c
+  engine: libclang
+  defines: []
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  compile_commands:
+    - file: case.c
+      arguments: ["clang", "--target=xtensa-esp32-elf", "-mfpmath=vfp", "-c", "case.c"]
+  source: |
+    #if defined(__XTENSA__)
+    /** @brief Runs on Xtensa. @need_id UNIT_XTENSA */
+    void run_xtensa(void);
+    #else
+    /** @brief Runs elsewhere. @need_id UNIT_OTHER */
+    void run_other(void);
+    #endif
+    #if 0
+    /** @brief Never compiled. @need_id UNIT_NEVER */
+    void run_never(void);
+    #endif
+
+cpp_libclang_source_not_in_database:
+  # A compiled source the compilation database has no entry for, which no entry includes,
+  # is skipped by the libclang engine: it keeps no comment, so no run is read and nothing
+  # warns (the file's ``not_in_compile_database`` warning is not part of this snapshot).
+  lang: c
+  engine: libclang
+  defines: []
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  compile_commands:
+    - file: other.c
+      arguments: ["clang", "-c", "other.c"]
+  source: |
+    /** @brief Never read. @satisfies SWREQ_NEVER */
+    void never_read(void);
+
+    /** @satisfies SWREQ_COUNT */
+    int never_counted;
+
+cpp_libclang_no_comment_kept:
+  # Every comment of the file is in an arm the preprocessor skips: libclang keeps none, so
+  # no run is read and nothing warns, though the block above the variable would warn
+  # ``doxygen_unattached`` were it read.
+  lang: cpp_header
+  engine: libclang
+  defines: []
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    #if 0
+    /** @brief Disabled. @satisfies SWREQ_DISABLED */
+    void disabled(void);
+
+    /** @satisfies SWREQ_COUNT */
+    int disabled_count;
+    #endif
+    void enabled(void);
+
+cpp_libclang_positions:
+  # Rows and columns cross the engines in the same units: 0-based rows of the file with
+  # its line breaks normalised, columns in characters (not bytes). With CRLF line endings,
+  # a byte order mark (one character of the first row on both sides), a tab and non-ASCII
+  # text before a member comment, each libclang comment starts where its tree-sitter
+  # comment does, so both blocks are read, at the columns the tree-sitter engine gives.
+  lang: cpp_header
+  engine: libclang
+  defines: []
+  line_endings: crlf
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: "﻿/// @brief Opens the valve.\n/// @need_id DD_VALVE\nvoid valve_open(void);\nvoid label(const char *text = \"Größe\");\t///< Labels the valve. @need_id DD_LABEL\n"
+  truth:
+    - {id: DD_VALVE, outcome: exact, entity_kind: "function", qualified_name: "valve_open", start: 3, mechanism: doc_comment, compiler: "clang.cindex 18.1.1 -x c++ -std=c++17: FUNCTION_DECL valve_open, line 3"}
+    - {id: DD_LABEL, outcome: exact, entity_kind: "function", qualified_name: "label", start: 4, mechanism: doc_comment, compiler: "clang.cindex 18.1.1 -x c++ -std=c++17: FUNCTION_DECL label, line 4"}
+
+cpp_defgroup_region:
+  # A group block's own ``@{`` opens a module region of its group: every block until the
+  # ``@}`` stands in it (``region_group``), an undocumented entity between them changes
+  # nothing, and a block after the ``@}`` stands in none. The group block itself stands
+  # in no region.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /**
+     * @defgroup bms_contactor Contactor
+     * @{
+     */
+
+    /** Opens the contactor. */
+    void contactor_open(void);
+
+    void contactor_undocumented(void);
+
+    /** Closes the contactor. */
+    void contactor_close(void);
+
+    /** @} */
+
+    /** Outside every region. */
+    void outside(void);
+
+cpp_separate_region_block:
+  # A group block without ``@{`` sets the pending group; a bare ``@{`` in a block of its
+  # own then opens a module region of that group. Both region blocks are grouping blocks,
+  # no record.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /** @addtogroup bms_monitor Monitor */
+
+    /** @{ */
+
+    /** Reads the cells. */
+    void monitor_read(void);
+
+    /** @} */
+
+cpp_plain_region_markers:
+  # Plain comments holding only a region token are region markers (Doxygen's ``//@{`` and
+  # ``/*@{*/``): after a pending group, ``//@{`` opens its module region, and ``//@}``
+  # closes it. A plain comment with text beside the token is none.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /** @defgroup bms_balance Balancing */
+    //@{
+
+    /** Starts balancing. */
+    void balance_start(void);
+
+    // @} is not a marker with this text
+    /*@}*/
+
+    /** After the region. */
+    void balance_after(void);
+
+cpp_region_closed_in_plain_comment:
+  # A region a group block opens can be closed by a plain comment's ``@}``.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /** @defgroup bms_fault Faults @{ */
+
+    /** Latches a fault. */
+    void fault_latch(void);
+
+    // @}
+
+    /** After the region. */
+    void fault_after(void);
+
+cpp_nested_regions:
+  # Regions nest: an inner group block standing in the outer region opens its own module
+  # region, whose blocks stand in the inner group; after the inner ``@}`` the blocks stand
+  # in the outer group again. The inner group block's own ``region_group`` is the outer
+  # group (its parent when it has no ``@ingroup``).
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /** @defgroup bms Battery management @{ */
+
+    /** @defgroup bms_cells Cells @{ */
+
+    /** Reads one cell. */
+    void cell_read(int index);
+
+    /** @} */
+
+    /** Resets the system. */
+    void bms_reset(void);
+
+    /** @} */
+
+cpp_member_group:
+  # A member-group block (``@name``) is no record; its ``@{`` opens a member region, which
+  # gives no group: the blocks in it keep the module region around it. Both forms: a
+  # Javadoc block and a ``///`` run.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /** @defgroup bms_io Input and output @{ */
+
+    /** @name Getters
+     *  @{
+     */
+
+    /** The voltage. */
+    int io_voltage(void);
+
+    /** @} */
+
+    /// @name Setters
+    /// @{
+
+    /// Sets the voltage.
+    void io_set_voltage(int value);
+
+    /// @}
+
+    /** @} */
+
+cpp_name_after_pending_group:
+  # A member-group block's ``@{`` opens a member region even while a group is pending, and
+  # clears the pending group: neither the block in the member region nor the one after it
+  # stands in the group.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /** @defgroup bms_log Logging */
+
+    /** @name Writers @{ */
+
+    /** Writes a line. */
+    void log_write(const char *line);
+
+    /** @} */
+
+    /** @{ */
+    /** Flushes the log. */
+    void log_flush(void);
+    /** @} */
+
+cpp_ingroup_over_region:
+  # A block in a region that also names ``@ingroup`` keeps both as extracted: its
+  # ``ingroup`` names and its ``region_group`` (which one makes it a member is the plan's,
+  # ``ingroup`` first).
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /** @defgroup bms_core Core @{ */
+
+    /**
+     * Arms the watchdog.
+     * @ingroup bms_safety, bms_timing
+     */
+    void watchdog_arm(void);
+
+    /** Feeds the watchdog. */
+    void watchdog_feed(void);
+
+    /** @} */
+
+cpp_region_unmatched:
+  # A ``@}`` with no region open warns ``doxygen_region`` at the token, in a function's
+  # block, in a variable's (a record too since package Z) and in a plain comment alike,
+  # and disturbs nothing: the region after it still holds its blocks.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /** Stops it. @} */
+    void stop(void);
+
+    /** The limit. \} */
+    int limit;
+
+    //@}
+
+    /** @defgroup bms_misc Misc @{ */
+    /** In the region. */
+    void misc(void);
+    /** @} */
+
+cpp_region_unclosed:
+  # A ``@{`` still open at the file's end warns ``doxygen_region`` at the token; the
+  # blocks after it stand in its region to the end.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /**
+     * @defgroup bms_open Open group
+     * \{
+     */
+
+    /** In the open region. */
+    void open_member(void);
+
+cpp_region_triple_slash:
+  # The regions in ``///`` runs: the group command and its ``@{`` in one run are one group
+  # block, and a ``/// @}`` run is a grouping block.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /// @defgroup bms_temp Temperature
+    /// Reads the sensors.
+    /// @{
+
+    /// Reads one sensor. @satisfies REQ_TEMP
+    int temp_read(int sensor);
+
+    /// @}
+
+cpp_name_run_before_member:
+  # The shape of issue #4565's ``dump`` in ``json.hpp``: a ``/// @name … /// @{`` run, a
+  # blank line, then the member's own ``///`` run. The ``@name`` run is a member-group
+  # block, so it never merges into the member's documentation, and its member region gives
+  # no group; the plain banner comments above it are no Doxygen comments.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    class basic_json
+    {
+      public:
+        ///////////////////////
+        // object inspection //
+        ///////////////////////
+
+        /// @name object inspection
+        /// Functions to inspect the type of a JSON value.
+        /// @{
+
+        /// @brief serialization
+        /// @sa https://json.nlohmann.me/api/basic_json/dump/
+        string_t dump(const int indent = -1,
+                      const char indent_char = ' ',
+                      const bool ensure_ascii = false) const
+        {
+            string_t result;
+            return result;
+        }
+
+        /// @brief return the type of the JSON value (explicit)
+        constexpr value_t type() const noexcept
+        {
+            return m_type;
+        }
+
+        /// @}
+    };
+
+cpp_regions_in_namespace_and_class:
+  # Regions inside a namespace and a class body: the module region the group block in the
+  # namespace opens holds the class and its members, and a member region inside the class
+  # changes nothing.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    namespace bms {
+
+    /** @defgroup bms_pack Pack @{ */
+
+    /** The pack. */
+    class Pack {
+    public:
+        /** @name Limits @{ */
+        /** The maximum voltage. */
+        int max_voltage() const;
+        /** @} */
+    };
+
+    /** @} */
+
+    }  // namespace bms
+
+cpp_two_regions:
+  # Two regions in one file: each block stands in the region around it, and a block
+  # between them in none.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /** @defgroup bms_a First @{ */
+    /** In the first. */
+    void a(void);
+    /** @} */
+
+    /** Between them. */
+    void between(void);
+
+    /** @defgroup bms_b Second @{ */
+    /** In the second. */
+    void b(void);
+    /** @} */
+
+vhdl_region:
+  # The regions in ``--!`` runs.
+  lang: vhdl
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    --! @defgroup counters Counters
+    --! @{
+
+    --! @brief A counter.
+    entity counter is
+    end entity counter;
+
+    --! @}
+
+python_region:
+  # The regions in ``##`` runs and around a ``"""!`` docstring: a ``#`` line continues the
+  # ``##`` run that holds the group command, so its ``@{`` is that group block's.
+  lang: python
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    import os
+
+    ## @defgroup monitor Monitor
+    # @{
+
+    ## Reads the cell voltages.
+    def read_cells():
+        pass
+
+    def read_temps():
+        """! Reads the temperatures."""
+
+    ## @}
+
+    ## Outside the region.
+    def outside():
+        pass
+
+cpp_libclang_region_closed_in_skipped_arm:
+  # Under ``[preprocessor]`` the regions run over the blocks read and the region markers
+  # kept only. ``LEGACY_IO`` is not defined, so the block holding the ``@}`` is not read:
+  # the region its group block opens stays open, the block after the conditional stands
+  # in it, and the ``@{`` warns ``doxygen_region`` at the file's end. On the tree-sitter
+  # engine the ``@}`` closes the region, and ``io_write`` stands in none.
+  lang: cpp_header
+  engine: libclang
+  defines: []
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /** @defgroup bms_io Input and output @{ */
+
+    /** Reads the inputs. */
+    void io_read(void);
+
+    #ifdef LEGACY_IO
+    /** @} */
+    #endif
+
+    /** Writes the outputs. */
+    void io_write(void);
+
+cpp_libclang_region_marker_in_skipped_arm:
+  # A region marker in an arm the preprocessor skips is no item of the regions:
+  # ``CFG_GROUPED`` is not defined, so neither ``//@{`` nor ``//@}`` is read, and
+  # ``cfg_load`` stands in no region (its block clears the group the group block left
+  # pending). On the tree-sitter engine ``//@{`` opens the pending group's region, and
+  # ``cfg_load`` stands in ``bms_cfg``.
+  lang: cpp_header
+  engine: libclang
+  defines: []
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /** @defgroup bms_cfg Configuration */
+    #ifdef CFG_GROUPED
+    //@{
+    #endif
+
+    /** Loads the configuration. */
+    void cfg_load(void);
+
+    #ifdef CFG_GROUPED
+    //@}
+    #endif
+
+cpp_libclang_region_opened_in_active_arm:
+  # A region opened in the arm the preprocessor compiles: ``VARIANT_A`` is not defined, so
+  # only the ``#else`` arm's group block is read, its ``@{`` opens the one region, and the
+  # ``@}`` after the conditional closes it, with nothing left open. On the tree-sitter
+  # engine both group blocks are read and both open a region, so the outer one stays open
+  # and warns ``doxygen_region``.
+  lang: cpp_header
+  engine: libclang
+  defines: []
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    #ifdef VARIANT_A
+    /** @defgroup bms_variant Variant A @{ */
+    #else
+    /** @defgroup bms_variant Variant B @{ */
+    #endif
+
+    /** Runs the variant. */
+    void variant_run(void);
+
+    /** @} */
+
+cpp_definitions:
+  # With ``implementation`` configured, every C++ function definition with a body is a
+  # ``code-definition`` record (rank 4), documented or not, named as the whole file names
+  # its entities: a method defined in its class and one out of line, a constructor, a
+  # destructor, an operator, a conversion operator, a static member (external: it is in a
+  # class body), a function template (its declaration starts at the template), a function
+  # in an unnamed namespace and a static one (internal). A ``= default`` function, a
+  # declaration and a lambda are none. The documented definition gives a block and a
+  # record whose scopes differ only in their mechanism.
+  lang: cpp
+  config:
+    doxygen_needs:
+      implementation: {type: unit, link: implements}
+  extract: [doxygen]
+  source: |
+    namespace ui {
+    class Widget {
+    public:
+      Widget() = default;
+      Widget(int size) : size_(size) {}
+      ~Widget() {}
+      int size() const { return size_; }
+      static int count() { return 0; }
+      bool operator==(const Widget &other) const;
+      explicit operator bool() const { return size_ != 0; }
+      void draw();
+    private:
+      int size_ = 0;
+    };
+    }
+
+    bool ui::Widget::operator==(const Widget &other) const { return size_ == other.size_; }
+
+    /** @brief Draws the widget. */
+    void ui::Widget::draw() {}
+
+    template <typename T>
+    T largest(T a, T b) { return a < b ? b : a; }
+
+    namespace {
+    void hidden() {}
+    }
+
+    static int helper(int x) { return x; }
+
+    auto twice = [](int x) { return 2 * x; };
+
+c_definitions:
+  # A ``.c`` file without a single comment is read for its definitions all the same: its
+  # scope language is ``c``, a static function's linkage internal, a prototype no record,
+  # and the definitions in both arms of a conditional are records.
+  lang: c
+  config:
+    doxygen_needs:
+      implementation: {type: unit, link: implements}
+  extract: [doxygen]
+  source: |
+    #include <stdint.h>
+
+    static void drive_coils(uint8_t level)
+    {
+        (void)level;
+    }
+
+    uint32_t bms_contactor_open(uint32_t now_ms);
+
+    uint32_t bms_contactor_open(uint32_t now_ms)
+    {
+        drive_coils(0U);
+        return now_ms;
+    }
+
+    #ifdef FAST
+    void tick(void) {}
+    #else
+    void tick(void) { }
+    #endif
+
+cpp_definitions_namespace_macro:
+  # A definition is named as a marker's scope is, by the whole file: inside a namespace its
+  # own macro opens, its name carries the namespace.
+  lang: cpp
+  config:
+    doxygen_needs:
+      implementation: {type: unit, link: implements}
+  extract: [doxygen]
+  source: |
+    #define LIB_NAMESPACE_BEGIN namespace lib {
+    #define LIB_NAMESPACE_END }
+    LIB_NAMESPACE_BEGIN
+    void gadget_init() {}
+    LIB_NAMESPACE_END
+
+cpp_definitions_implementation_files:
+  # Only the files ``implementation.files`` matches, by their path relative to
+  # ``src_dir``, are read for definitions: ``case.cpp`` is not below ``src/``, so its
+  # documented definition gives its block and no record.
+  lang: cpp
+  config:
+    doxygen_needs:
+      implementation: {type: unit, link: implements, files: ["src/**"]}
+  extract: [doxygen]
+  source: |
+    /** @brief Documented, so a block. */
+    void f() {}
+
+cpp_definitions_need_implementation:
+  # Without ``implementation`` no definition is read: the cost is paid only by a project
+  # that pairs.
+  lang: cpp
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /** @brief Documented, so a block. */
+    void f() {}
+
+    void g() {}
+
+cpp_libclang_definitions_every_arm:
+  # Under ``[preprocessor]`` the definitions are read from the tree-sitter tree, every arm
+  # of it: ``VARIANT_A`` is not defined, so the block in its arm is not read, but both
+  # definitions of ``tick`` and the one under ``#if 0`` are records.
+  lang: cpp
+  engine: libclang
+  defines: []
+  config:
+    doxygen_needs:
+      implementation: {type: unit, link: implements}
+  extract: [doxygen]
+  source: |
+    #ifdef VARIANT_A
+    /** @brief Ticks on variant A. */
+    void tick() {}
+    #else
+    void tick() { }
+    #endif
+
+    #if 0
+    void never() {}
+    #endif
+
+cpp_libclang_definitions_without_comments:
+  # Under ``[preprocessor]`` a file libclang kept no comment of (here, one without
+  # comments) is still parsed for its definitions.
+  lang: c
+  engine: libclang
+  defines: []
+  config:
+    doxygen_needs:
+      implementation: {type: unit, link: implements}
+  extract: [doxygen]
+  source: |
+    int add(int a, int b) { return a + b; }
+
+cpp_star_tab_leader:
+  # A block comment's leader is a ``*`` followed by a space, a tab or the line's end: a
+  # ``*`` and a tab is stripped like a ``*`` and a space, so the body is prose, not a
+  # bullet list, and the code lines lose their ``*`` (one tab is the leader's; the rest
+  # is the code's indentation, dedented).
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: "/**\n *\t@brief\tTabbed.\n *\n *\tBody\twith tab.\n *\t@code\n *\t\tint x;\n *\t@endcode\n *\t@satisfies REQ_TAB\n */\nvoid tabbed(void);\n"
+
+cpp_trace_bracket_unclosed:
+  # A list left open with ``[`` continues only up to its ``]``, a blank line, or a line
+  # whose first text is a command: missing its ``]``, the first list ends at the blank
+  # line (the body after it is kept), the second at the ``@param`` line, each warning
+  # ``doxygen_unclosed_list`` at its command's row; the third, closed, warns nothing.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies, verifies]
+  extract: [doxygen]
+  source: |
+    /**
+     * @brief Sends a frame.
+     * @satisfies [REQ_1, REQ_2
+     *
+     * The function body text.
+     *
+     * @verifies [TEST_1,
+     * @param a The a.
+     * @satisfies [REQ_3,
+     *   REQ_4]
+     */
+    void send(int a);
+
+cpp_title_keeps_double_brackets:
+  # A title is plain text: ``[[nodiscard]]`` (a C++ attribute in prose) stays as written,
+  # never neutralised; creating the need takes the title as a literal value, so no
+  # dynamic function reads it. The body keeps it as escaped prose.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /**
+     * @brief The result is [[nodiscard]] and must be used.
+     *
+     * Also [[copy("id")]] stays text.
+     */
+    int checked(void);
+
+cpp_copydoc_see_also:
+  # ``copydoc``, ``copybrief`` and ``copydetails`` never reach the title: each ends the
+  # element (here the brief) and is a see-also of the word after it; nothing is copied.
+  # The text after it starts a new paragraph.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /**
+     * @brief Stop at once, from any context. @copydoc motor_ctrl_stop()
+     */
+    void motor_ctrl_emergency_stop(void);
+
+    /**
+     * @copybrief motor_ctrl_stop() Then more.
+     * @copydetails motor_ctrl_stop
+     */
+    void motor_ctrl_halt(void);
+
+cpp_trace_command_near_miss:
+  # An unknown command that resembles a configured trace command (two edits or fewer, or
+  # the same first five characters, at least four characters long) is text as before,
+  # and warns ``doxygen_unknown_command`` naming the command it resembles; ``@sat`` is
+  # too short and ``@frobnicate`` resembles nothing.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /**
+     * @brief Open the device.
+     * @param[in] id Device id.
+     * @satisfy REQ_A
+     * @satisfie REQ_B
+     * @sat REQ_C @frobnicate
+     */
+    int drv_open(int id);
+
+cpp_oneline_need_in_doxygen_comment:
+  # With one-line needs on, a line of a Doxygen comment that the one-line grammar reads as
+  # a need warns ``doxygen_oneline_ignored`` at its row (it is read as Doxygen text);
+  # a line that starts with a command (``@param a First, the augend``) does not, nor does
+  # a plain comment's marker, which is still read. The last block documents the macro
+  # (package Z), its marker line its title.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen, oneline]
+  source: |
+    /// @Do the thing, IMPL_1, impl, [REQ_1]
+    /// @brief Thing.
+    /// @param a First, the augend
+    int add(int a);
+    // @Plain need, IMPL_2, impl
+    void plain(void);
+    /// @Above a macro, IMPL_3, impl
+    #define LIMIT 3
+
+csharp_xml_documentation:
+  # C# XML documentation reads as the Doxygen commands that mean the same: ``<param>``,
+  # ``<typeparam>``, ``<returns>``, ``<exception cref>`` are items, ``<remarks>`` and
+  # ``<example>`` paragraphs, ``<code>`` a code block, ``<c>``, ``<see cref>``,
+  # ``<see langword>`` and ``<paramref>`` inline literals: no sentence keeps a hole.
+  # The summary stays the paragraph whose first sentence is the title.
+  lang: csharp
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    public sealed class CanGateway
+    {
+        /// <summary>
+        /// Creates a gateway on the given channel.
+        /// </summary>
+        /// <remarks>
+        /// The gateway buffers at most <see cref="MaxQueue"/> frames;
+        /// <see langword="null"/> data is refused.
+        /// </remarks>
+        /// <param name="channel">CAN channel index, 0 or 1.</param>
+        /// <exception cref="ArgumentOutOfRangeException">If <paramref name="channel"/> is not 0 or 1.</exception>
+        /// @satisfies REQ_A
+        public CanGateway(int channel) { }
+
+        /// <summary>Sends one frame.</summary>
+        /// <typeparam name="T">The payload type.</typeparam>
+        /// <returns><c>true</c> if the frame was queued.</returns>
+        /// <example>
+        /// <code>
+        /// gateway.Send(1, data);
+        /// </code>
+        /// </example>
+        public bool Send<T>(int id, T data) => true;
+    }
+
+cpp_param_nested_list:
+  # A list that directly follows a parameter's description (a blank line between them
+  # does not count) is that parameter's list, written one level deeper inside its item:
+  # lwIP's ``pbuf_alloc``. The next parameter follows after a blank line.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /**
+     * @brief Allocates a pbuf.
+     * @param type this parameter decides how and where the pbuf
+     * should be allocated as follows:
+     *
+     * - PBUF_RAM: buffer memory for pbuf is allocated as one large
+     *             chunk.
+     * - PBUF_ROM: no buffer memory is allocated for the pbuf.
+     * @param length size of the payload
+     * @return the allocated pbuf.
+     */
+    struct pbuf *pbuf_alloc(int type, int length);
+
+x1_file_and_groups_in_one_comment:
+  # A comment holding several section commands (``@file``, ``@defgroup``, ``@addtogroup``,
+  # ``@weakgroup``, the structural commands; §4.3 "Sections") is one block per section: each
+  # starts at its command and runs to the next one, so the text, ``@ingroup`` and trace commands
+  # after a section command belong to it. lwIP's ``ip.c`` writes its file and six groups so:
+  # before, only the first group was read, it took the file's text and every ``@ingroup`` (so it
+  # was a member of itself), and the file block was lost.
+  lang: c
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /**
+     * @file
+     * Common IPv4 and IPv6 code
+     *
+     * @defgroup ip IP
+     * @ingroup callbackstyle_api
+     *
+     * @defgroup ip4 IPv4
+     * @ingroup ip
+     * @satisfies REQ_IP4
+     *
+     * @defgroup ip6 IPv6
+     * @ingroup ip
+     */
+
+x1_text_before_the_first_section:
+  # The text before a comment's first section command belongs to the first section: here the
+  # file's, which takes its title from it. A section command in the middle of a line splits
+  # there, and the line's text before it stays with the section before.
+  lang: c
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /** The driver's entry points. @file
+     *  @satisfies REQ_FILE
+     *  More about the file. @defgroup drv Drivers
+     *  About the drivers.
+     */
+
+x1_sections_on_one_line:
+  # Two section commands on one line are two sections, the line split at the second.
+  lang: c
+  config:
+    doxygen_needs: {}
+  extract: [doxygen]
+  source: |
+    /** @file io.h @defgroup io Input and output */
+
+x1_section_regions:
+  # Each section is an item of the regions (§4.4.5), at its command: a group section that opens
+  # ``@{`` opens a module region of its own group, so the function below is its member, and the
+  # file section before it stands outside it.
+  lang: c
+  config:
+    doxygen_needs: {}
+  extract: [doxygen]
+  source: |
+    /** @file
+     *  The sensor API.
+     *  @defgroup sensor Sensor
+     *  @{
+     */
+
+    /** @brief Read the sensor. */
+    int sensor_read(void);
+
+    /** @} */
+
+x1_section_command_in_code_is_no_section:
+  # A section command where no command is recognised (inside ``@code`` here, or in a code span)
+  # splits nothing: the block is one group block.
+  lang: c
+  config:
+    doxygen_needs: {}
+  extract: [doxygen]
+  source: |
+    /**
+     * @defgroup api The API
+     * Write `@file` at the top of each file, and:
+     * @code
+     * @defgroup mine Mine
+     * @endcode
+     */
+
+x2_comment_after_code_documents_the_next_entity:
+  # A Doxygen comment that is no member comment (``///<`` and its kin) documents the entity after
+  # it, also with code before it on its row (§4.3), as Doxygen reads it: after ``void a(void);``
+  # it documents ``b``, after a class's or a namespace's ``{`` the first entity inside. Before, it
+  # documented the code before it. A member comment after code still documents that code.
+  lang: cpp_header
+  config:
+    doxygen_needs: {}
+  extract: [doxygen]
+  source: |
+    void a(void); /** @brief Doc of b. */
+    void b(void);
+    struct T { /** @brief Doc of T::f. */
+        void f();
+        void g(); ///< Doc of T::g.
+    };
+    namespace n1 { /** @brief Doc of n1::h. */
+    void h(int);
+    }
+
+x3_declarations_in_sibling_arms:
+  # The same entity documented in sibling arms of one preprocessor conditional of one file (the
+  # same qualified name, entity kind and pairing signature; §4.3 "Arms") is one entity: the first
+  # block makes its record, a later one makes none and warns nothing (here its empty trace is
+  # not reported either). A second documentation of an entity outside the arms keeps its record
+  # (its need collides with the first, §5.4 step 5). lwIP's ``mem.c`` documents ``mem_malloc``
+  # once per arm.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    #if MEM_USE_POOLS
+    /** @brief Allocate from the pools. @satisfies REQ_MEM */
+    void *mem_malloc(unsigned size);
+    #elif MEM_LIBC
+    /** @brief Allocate from the C library. @satisfies */
+    void *mem_malloc(unsigned size);
+    #else
+    /** @brief Allocate from the heap. */
+    void *mem_malloc(unsigned size);
+    #endif
+    /** @brief Free it. */
+    void mem_free(void *p);
+    /** @brief Free it again. */
+    void mem_free(void *p);
+
+x3_nested_and_overloaded_arms:
+  # Arms nest: blocks in sibling arms of an outer conditional are one entity whatever inner
+  # conditionals they stand in, and blocks in one arm of an inner conditional and outside it are
+  # not. Overloads in sibling arms (another pairing signature, C++) are other entities.
+  lang: cpp_header
+  config:
+    doxygen_needs: {}
+  extract: [doxygen]
+  source: |
+    #ifdef FAST
+    #  if WIDE
+    /** @brief Fast and wide. */
+    void run(int n);
+    #  endif
+    #else
+    /** @brief Slow. */
+    void run(int n);
+    /** @brief Slow, long. */
+    void run(long n);
+    #endif
+
+x3_definitions_in_sibling_arms_of_a_c_file:
+  # Documented definitions in sibling arms of a ``.c`` file are one entity whatever their
+  # parameter types: a C record pairs without its signature (§5.6), so the arms' signatures are
+  # not compared.
+  lang: c
+  config:
+    doxygen_needs: {}
+  extract: [doxygen]
+  source: |
+    #if MEM_USE_POOLS
+    /** @brief Allocate from the pools. */
+    void *mem_malloc(unsigned size)
+    {
+        return 0;
+    }
+    #else
+    /** @brief Allocate from the heap. */
+    void *mem_malloc(unsigned long size)
+    {
+        return 0;
+    }
+    #endif
+
+x5_declaration_without_comments:
+  # A comment inside a declaration leaves it, with the whitespace directly before it, before the
+  # whitespace collapses (§4.7); two words only a comment parted keep one space. Before, a
+  # parameter's ``// operating mode`` stayed in the one-line declaration and read as if it
+  # commented out the rest. A definition's declaration loses its comments the same way.
+  lang: cpp
+  config:
+    doxygen_needs:
+      implementation: {type: unit, link: implements}
+  extract: [doxygen]
+  source: |
+    /** @brief Configure the device. */
+    int configure(int mode,  // operating mode
+                  int flags  /* flags, see below */);
+    /** @brief Odd but valid. */
+    unsigned/* width */int width(void);
+    int configure(int mode, // the mode
+                  int flags)
+    {
+        return mode + flags;
+    }
+
+x5_vhdl_declaration_stops_at_is:
+  # A VHDL entity's declaration stops before its first ``is`` (§4.7): ``entity e``, not the whole
+  # entity with its ports and their ``--!`` comments.
+  lang: vhdl
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    --! @brief The entity e.
+    --! @satisfies REQ_1
+    entity e is
+      port (
+        clk : in std_logic --! @brief clock
+      );
+    end entity e;
+
+    --! @brief Arch.
+    architecture rtl of e is
+    begin
+    end architecture rtl;
+
+x6_backslash_continued_line_comments:
+  # A C or C++ line comment that ends in ``\`` continues on the next row (the line splice), so its
+  # text holds a line break. Each physical row is a line of the block (§4.2 step 3, step 0): at
+  # column 0, or past a ``///`` or ``//!`` it starts with, as a line comment's line. So a macro in
+  # a code example keeps its two lines, and a row that would be reStructuredText markup is
+  # escaped prose. Before, the later row reached the body unindented and unescaped (the second
+  # comment wrote ``.. raw:: html`` as a directive).
+  lang: cpp_header
+  config:
+    doxygen_needs: {}
+  extract: [doxygen]
+  source: |
+    /**
+     * @brief The handler macro.
+     */
+    /// @code
+    /// #define HANDLER(name) \
+    ///     void name(void)
+    /// @endcode
+    void handler(void);
+
+    /// @brief Note.
+    /// @note Note text \
+    .. raw:: html
+    void noted(void);
+
+x7_tabs_in_code_expand:
+  # A verbatim line's tabs expand to stops every 8 columns, counted from the line's start as the
+  # block holds it, before the lines are dedented (§4.6 "Layout"), as docutils reads a tab, so no
+  # tab reaches the body. Before, a tab stayed and the build warned ``source.tab_in_line`` at
+  # the need's site.
+  lang: cpp_header
+  config:
+    doxygen_needs: {}
+  extract: [doxygen]
+  source: "/// @brief Tabbed code.\n/// @code\n/// if (x) {\n///\t\ty();\n/// }\n/// @endcode\nvoid f(void);\n"
+
+x8_only_a_real_docstring_is_read:
+  # Only a docstring, a module's, class's or function's first statement, is read as a Doxygen
+  # block (§4.1): a later ``"""!`` string statement in a body is placed on nothing, as a later
+  # module string is, and warns ``doxygen_unattached`` when it holds a trace command. Before, it
+  # was merged into the method's documentation.
+  lang: python
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    class K:
+        """! @brief The class K."""
+
+        def m(self):
+            """! @brief Method m."""
+            x = 1
+            """! A later string, @satisfies REQ_STRAY"""
+            return x
+
+        """! Another later string."""
+
+x9_friend_documents_its_function:
+  # A ``friend`` declaration or definition wraps the function it declares or defines, as a
+  # template declaration wraps its entity: a comment before it documents that function, named
+  # in its namespace (the entity layer's naming of a friend), as Doxygen documents a friend.
+  # Before, both tools placed it on nothing, silently. A friend class is no entity: its comment
+  # documents nothing, and warns when it holds a trace command.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    namespace ui {
+    class Widget {
+    public:
+        /** @brief Friend swap. */
+        friend void swap(Widget &a, Widget &b);
+        /** @brief Hidden friend equality. */
+        friend bool operator==(const Widget &a, const Widget &b) { return true; }
+        /** @brief A friend class. @satisfies REQ_X */
+        friend class Other;
+    };
+    }
+
+x9_name_title_as_the_file_names_it:
+  # A title by the name rule (§4.5 rule 4) is the entity's qualified name as its record carries
+  # it: in C and C++ qualified by the namespaces the file's own macros open, as its ID is
+  # (json.hpp's ``nlohmann::adl_serializer``; ubCode titled it ``adl_serializer`` before).
+  lang: cpp
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    #define LIB_NAMESPACE_BEGIN namespace lib {
+    #define LIB_NAMESPACE_END }
+    LIB_NAMESPACE_BEGIN
+    /** @satisfies REQ_A */
+    class adl_serializer {};
+    LIB_NAMESPACE_END
+
+x9_defaulted_definition:
+  # A ``function_definition`` outside any class body that is defaulted or deleted
+  # (``X::~X() = default;``) is a definition (§4.8), as one with a body: it gets a
+  # ``code-definition`` record, and a block on it is a definition's. In a class body it stays a
+  # declaration.
+  lang: cpp
+  config:
+    doxygen_needs:
+      implementation: {type: unit, link: implements}
+  extract: [doxygen]
+  source: |
+    class Inverter {
+    public:
+        /** @brief Make one. */
+        Inverter() = default;
+        ~Inverter();
+    };
+    Inverter::~Inverter() = default;
+    /** @brief The copy is gone. */
+    Inverter::Inverter(const Inverter &) = delete;
+
+x11_comment_before_unparsable_code:
+  # A Doxygen comment that documents nothing because the code after it (its first named sibling
+  # that is no comment holds a tree-sitter error) or around it (an ancestor is an ``ERROR``
+  # node) could not be parsed warns ``doxygen_unparsed`` at its first line, whatever commands it
+  # holds (§4.3): no documentation is lost silently. A K&R definition in a ``.c`` file, which
+  # the C++ grammar does not read, is one. A comment on an entity that holds an error deep
+  # inside, which still attaches, makes its record and warns nothing.
+  lang: c
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /** @brief Old style. @satisfies REQ_KR */
+    int add(a, b)
+        int a;
+        int b;
+    {
+        return a + b;
+    }
+
+    /** @brief Also old style, no trace. */
+    int sub(a, b)
+        int a, b;
+    {
+        return a - b;
+    }
+
+    /** @brief Fine, though its body is not. */
+    void fine(void)
+    {
+        x = = 1;
+    }
+
+x4_csharp_signature:
+  # A C# member with a parameter list (a method, constructor, operator, delegate, local function
+  # or indexer) carries a signature (§4.7): each parameter's modifiers and type (a ``params``
+  # array as ``params`` and its type), whitespace
+  # collapsed, joined by ``, `` in parentheses; names, attributes and default values left out.
+  # Before, every C# record's signature was ``null``.
+  lang: csharp
+  config:
+    doxygen_needs: {}
+  extract: [doxygen]
+  source: |
+    /// <summary>The gateway.</summary>
+    public class CanGateway
+    {
+        /// <summary>Send a frame.</summary>
+        public void Send(Frame frame) { }
+
+        /// <summary>Send a frame, or time out.</summary>
+        public void Send(ref Frame frame, int timeoutMs = 10) { }
+
+        /// <summary>Send several.</summary>
+        public void SendAll(params  Frame[] frames, [NotNull] Dictionary<string, int> tags) { }
+
+        /// <summary>Make one.</summary>
+        public CanGateway() { }
+
+        /// <summary>The bus name.</summary>
+        public string Name { get; set; }
+    }
+
+x1_three_sections_on_one_line:
+  # Three section commands on one line are three sections: each split falls at its
+  # command's offset in the line as read, whatever an earlier split on the line took
+  # (section 4.3, "Sections", of the design). Recorded by sphinx-codelinks: ubCode's split
+  # measured the third command against what the second left of the line, so it lost the
+  # ``@weakgroup`` section.
+  lang: c
+  config:
+    doxygen_needs: {}
+  extract: [doxygen]
+  source: |
+    /** @file aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa @defgroup g Gee @weakgroup w Wee */
+
+x2_docstring_on_the_def_row:
+  # A Python docstring (a ``"""!`` string that is the first statement of its module, class or
+  # function body) documents its own entity wherever it stands on its row, also on the
+  # ``def`` or ``class`` row itself: X2's next-entity rule never applies to a docstring
+  # (section 4.3 of the design). A ``"""!`` string that is no body's first statement stays
+  # unread on a code row too (section 4.1), and warns ``doxygen_unattached`` when it holds a
+  # trace command. Recorded by sphinx-codelinks.
+  lang: python
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    def f(): """! @brief One-line f. @satisfies REQ_F"""
+
+
+    class K: """! @brief One-line K. @satisfies REQ_K"""
+
+
+    def g():
+        x = 1; """! Not a docstring. @satisfies REQ_G"""
+        return x
+
+z1_macros:
+  # A documented macro definition is an entity block of kind ``macro`` (package Z,
+  # section 4.3 "Data entities and members" of the design): named by its name alone, never
+  # by the namespace around it (the preprocessor has no scopes), its scope the
+  # ``preproc_def`` or ``preproc_function_def`` node, its last line the last one holding a
+  # character of it. An object-like macro's declaration is its whole definition, its value
+  # included; a function-like macro's stops after its parameter list (the replacement text
+  # is its body). Comments and line splices leave the declaration. A ``/**< */`` after a
+  # macro's value documents that macro; a ``//`` comment there is part of the value to
+  # tree-sitter (no comment at all), so ``TIMEOUT`` is undocumented, and its ``///<`` warns
+  # ``doxygen_unattached`` (package W, W9; ``w9_a_line_comment_after_a_macro_value``). A
+  # ``@def`` naming the macro is redundant. A macro inside a function's body documents
+  # nothing.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    namespace io {
+    /// The buffer size. @satisfies REQ_SIZE
+    #define BUF_SIZE 64 /* bytes */
+    }
+    #define RETRIES 3 /**< How often to retry. @ingroup io_limits */
+    #define TIMEOUT 9 ///< Part of the value, not a comment.
+    /**
+     * @brief Clamp a value.
+     * @param x The value.
+     */
+    #define CLAMP(x, lo, hi) \
+        ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
+    /** @def EMPTY An empty macro. */
+    #define EMPTY
+    void run(void)
+    {
+        /// Local, not read.
+        #define LOCAL 1
+    }
+
+z1_typedefs:
+  # A documented typedef is an entity block of kind ``typedef`` named by its first
+  # declarator (read through pointer, array, function and parenthesized declarators, so a
+  # function-pointer typedef is named by its name), qualified by its namespaces; a C++
+  # ``using`` alias is one too, an alias template's declaration starting at its template
+  # header. A typedef whose type is a struct, union, class or enum with a body and whose
+  # first declarator is a plain name is ONE entity of that kind named after the typedef
+  # (``typedef struct {…} status_t;`` is the struct ``status_t``); with a pointer as its
+  # first declarator it stays a ``typedef``. A typedef's declaration is its whole text,
+  # every braced body in it written ``{ ... }``.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /// A handle. @satisfies REQ_HANDLE
+    typedef int handle_t;
+    /// A callback.
+    typedef void (*motor_cb_t)(int event, void *arg);
+    /** A status. */
+    typedef struct status_s {
+        int code;
+    } status_t, *status_p;
+    /// An opaque handle.
+    typedef struct { int fd; } *file_t;
+    namespace geo {
+    /// A coordinate.
+    using coord = double;
+    /// A list.
+    template <class T> using list = std::vector<T>;
+    }
+
+z1_variables:
+  # A documented declaration that declares no function is an entity block of kind
+  # ``variable`` named by its first declarator, qualified by its namespaces (a name written
+  # qualified splits at its ``::``): an ``extern`` declaration, a definition, a constant, a
+  # function pointer, a variable template. ``static`` gives it internal linkage. Its
+  # declaration is the whole declaration, an initializer list written ``{ ... }``. A local
+  # variable in a function's body documents nothing.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /// The global count. @satisfies REQ_COUNT
+    extern int count, *count_p;
+    /// The state.
+    static int state = 0;
+    namespace cfg {
+    /// The gains.
+    const float gains[] = { 1.0f, 2.0f, 4.0f };
+    /// The handler.
+    void (*handler)(int) = nullptr;
+    /// Always true.
+    template <class T> constexpr bool always_v = true;
+    }
+    /// The total.
+    int Counter::total = 0;
+    void f(void)
+    {
+        /// Local, not read.
+        int local = 1;
+    }
+
+z1_struct_members:
+  # A documented struct's documented members are listed in its record's body, after its own
+  # body, under ``.. rubric:: Members``: one item per member block in source order, its head
+  # the member's declaration (a data entity's, without one trailing ``;``) as an inline
+  # literal, then ``: `` and the member block's title (its brief or first sentence), then,
+  # after a blank line, the rest of the member block indented two spaces. A member block (a
+  # ``///<`` after the member on its row, or a comment before it) makes no record of its
+  # own; its trace commands join its parent's traces after the parent's own. An
+  # undocumented member is not listed; a member in a conditional's arm is one; two blocks on
+  # one member merge into one item. A member block holding ``@ingroup`` or ``@need_id``
+  # lists nothing and warns ``doxygen_unattached``.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /** @brief A motor's configuration. @satisfies REQ_CFG */
+    struct motor_cfg {
+        uint16_t max_rpm; ///< Maximum speed in rpm. @satisfies REQ_RPM
+        /** Number of pole pairs.
+         *
+         *  Read from the motor's plate. */
+        uint8_t poles;
+        int undocumented;
+        unsigned flag : 1; ///< A flag, `on` or off.
+        union { int raw; float value; } u; ///< The reading.
+    #if MOTOR_HAS_BRAKE
+        int brake; ///< The brake channel.
+    #endif
+        /// The gain.
+        float gain; ///< In percent.
+        int grouped; ///< In a group. @ingroup motors
+    };
+
+z1_enumerators:
+  # A documented enum's documented enumerators are listed under ``.. rubric:: Enumerators``,
+  # each head the enumerator as written; ``typedef enum {…} motor_state_t;`` is the enum
+  # ``motor_state_t``. A class lists its documented data members and type aliases, never
+  # its methods or a type nested in it, which are entities of their own: the nested enum
+  # (a field declaration with no declarator, which the marker layer has no entity for) is
+  # the enum ``Lamp::Colour`` and lists its enumerators. A member of an undocumented parent
+  # (``plain``) lists nothing: holding a trace command it warns ``doxygen_unattached``, as
+  # before.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /// The motor state.
+    typedef enum {
+        MS_IDLE,    ///< Idle.
+        MS_RUN = 2, ///< Running. @satisfies REQ_RUN
+        /// Faulted.
+        MS_FAULT
+    } motor_state_t;
+    enum plain {
+        P_A, ///< A. @satisfies REQ_A
+    };
+    /// A lamp.
+    class Lamp {
+    public:
+        /// A colour.
+        enum class Colour {
+            Red,  ///< Red.
+            Green ///< Green.
+        };
+        Colour colour; ///< The colour.
+        /// The size type.
+        using size_type = unsigned;
+        /// Turn it on.
+        void on();
+    };
+
+z1_macros_in_sibling_arms:
+  # Same-named macros documented in sibling arms of one conditional are one entity (section
+  # 4.3 "Arms": the same qualified name and kind, and no signature), so the first block makes
+  # the record and the others make none and warn nothing; documented again outside those
+  # arms, the macro makes a second record, whose ID the plan reports as a duplicate.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    #if UNIT_MM
+    /// The unit, in millimetres.
+    #define UNIT "mm"
+    #elif UNIT_IN
+    /// The unit, in inches.
+    #define UNIT "in"
+    #else
+    /// The unit, in metres.
+    #define UNIT "m"
+    #endif
+    /// The unit, again.
+    #define UNIT "m"
+
+z1_data_entity_with_an_error:
+  # A data entity or member that holds a parse error documents nothing (a macro-decorated
+  # declaration's name cannot be trusted), and its block warns ``doxygen_unparsed``: the
+  # check reads, for a member block, the item it follows on its row, else the item after it,
+  # and its declaring nodes include a typedef, an alias, a macro and an enumerator. Before,
+  # the member block after ``delayed`` was checked against ``int after;`` and was silent.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /// A decorated variable.
+    PRIVILEGED_DATA STATIC List_t ready;
+    PRIVILEGED_DATA STATIC List_t delayed; ///< Delayed tasks.
+    int after;
+
+z1_data_entities_in_groups_and_regions:
+  # Data entity blocks are entity blocks to the groups: ``@ingroup`` names their groups and
+  # a ``@{ … @}`` region holds them (``region_group``); as entity blocks they clear a
+  # pending group, so the ``@{`` after ``level_t`` opens a member region, where before it
+  # opened the pending group's.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /** @defgroup limits Limits @{ */
+    /// The low limit.
+    #define LOW 1
+    /// The high limit. @ingroup extra
+    #define HIGH 9
+    /** @} */
+    /** @defgroup pending Pending */
+    /// Clears the pending group.
+    typedef int level_t;
+    /** @{ */
+    /// In a member region.
+    #define INNER 2
+    /** @} */
+
+z2_braces_split_across_arms:
+  # Conditional code the parser cannot digest is read by one arm (package Z, section 4.13 of
+  # the design). Inside a file-wide conditional, two groups in each function split an
+  # ``if``'s braces (lwIP's ``udp_disconnect``): the file's parse loses both functions. Each
+  # group whose rows or whose conditional node hold an error breaks the parse; the copy that
+  # reads each such group by one arm (here its only arm) and blanks the directive lines
+  # parses with no error, so the blocks the file's parse reads badly are placed, and the
+  # definitions it does not read are read, in it: both functions are documented and defined.
+  lang: c
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+      implementation: {type: unit, link: implements}
+  extract: [doxygen]
+  source: |
+    #if LWIP_UDP
+
+    /** @brief Remove the remote end of the pcb. @satisfies REQ_DISCONNECT */
+    void
+    udp_disconnect(struct udp_pcb *pcb)
+    {
+    #if LWIP_IPV4 && LWIP_IPV6
+      if (IP_IS_ANY_TYPE_VAL(pcb->local_ip)) {
+        ip_addr_copy(pcb->remote_ip, *IP_ANY_TYPE);
+      } else {
+    #endif
+        ip_addr_set_any(IP_IS_V6_VAL(pcb->remote_ip), &pcb->remote_ip);
+    #if LWIP_IPV4 && LWIP_IPV6
+      }
+    #endif
+      pcb->remote_port = 0;
+    }
+
+    /** @brief Connect the pcb. */
+    void
+    udp_connect(struct udp_pcb *pcb)
+    {
+    #if LWIP_IPV4 && LWIP_IPV6
+      if (pcb->dual) {
+    #endif
+        pcb->connected = 1;
+    #if LWIP_IPV4 && LWIP_IPV6
+      }
+    #endif
+    }
+
+    /** @brief Set the receive callback. */
+    void
+    udp_recv(struct udp_pcb *pcb)
+    {
+      pcb->recv = 0;
+    }
+
+    #endif /* LWIP_UDP */
+
+z2_class_head_conditional:
+  # A conditional in a class head breaks the parse (mbed's ``DigitalOut``): the class is lost
+  # and its methods' blocks warn ``doxygen_unparsed``. Read by its arm, the class is
+  # documented (its declaration read from the copy) and its methods are named in it.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    namespace mbed {
+    /** A digital output. */
+    class DigitalOut
+    #ifdef FEATURE_EXPERIMENTAL_API
+        final : public interface::DigitalOut
+    #endif
+    {
+    public:
+        /** Create a DigitalOut. @param pin The pin. */
+        DigitalOut(PinName pin) : gpio()
+        {
+            gpio_init_out(&gpio, pin);
+        }
+        /** Return the output setting. */
+        int read();
+    };
+    }
+
+z2_initializer_list_conditional:
+  # A conditional in a constructor's initializer list breaks the parse (mbed's ``I2C``), and
+  # the constructor's definition is lost. Read by its arm, the constructor is recorded and
+  # named in its namespace, as the definition after it already was.
+  lang: cpp
+  config:
+    doxygen_needs:
+      implementation: {type: unit, link: implements}
+  extract: [doxygen]
+  source: |
+    namespace mbed {
+    I2C::I2C(PinName sda, PinName scl) :
+    #if DEVICE_I2C_ASYNCH
+        _irq(this), _usage(DMA_USAGE_NEVER),
+    #endif
+        _i2c(), _hz(100000)
+    {
+        lock();
+    }
+
+    void I2C::frequency(int hz)
+    {
+        _hz = hz;
+    }
+    }
+
+z2_the_longest_arm_is_read:
+  # A group that breaks the parse is read by its arm with the most rows (the first of them on
+  # a tie), which holds the most code: the ``#else`` here, whose first arm is an ``#include``
+  # (lwIP's ``inet.h`` keeps its code so; reading the first arm would blank it). The parse
+  # wraps the whole file in one error, so where the error lies cannot choose the arm. The
+  # groups nested in the arm read are read by their own longest (only) arm.
+  lang: c
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+      implementation: {type: unit, link: implements}
+  extract: [doxygen]
+  source: |
+    #ifndef PCB_H
+    #define PCB_H
+    #if USE_ROM_PCB
+    #include "rom_pcb.h"
+    #else
+    /** @brief Reset the pcb. @satisfies REQ_RESET */
+    void pcb_reset(struct pcb *p)
+    {
+    #if WITH_X
+      if (p->x) {
+    #endif
+        p->y = 0;
+    #if WITH_X
+      }
+    #endif
+    }
+
+    /** @brief Clear the pcb. */
+    void pcb_clear(struct pcb *p)
+    {
+    #if WITH_X
+      if (p->x) {
+    #endif
+        p->y = 2;
+    #if WITH_X
+      }
+    #endif
+    }
+    #endif
+    #endif
+
+z2_an_unread_arm_keeps_the_file_parse:
+  # A block whose first comment lies on a row the copy blanked (an arm of a group that breaks
+  # the parse that is not the one read) is placed by the file's own parse, as without the
+  # copy, and a definition starting on such a row is the file's own: nothing the file's parse
+  # reads is lost. The pools arm is read (it has the most rows); ``mem_alloc`` in the heap arm
+  # documents the entity of the pools arm, so it makes no record (section 4.3 "Arms"), and
+  # ``heap_init`` and both ``mem_alloc`` definitions of the heap arm come from the file's parse.
+  lang: c
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+      implementation: {type: unit, link: implements}
+  extract: [doxygen]
+  source: |
+    #if MEM_POOLS
+    /** @brief Allocate from the pools. */
+    void *mem_alloc(int size)
+    {
+    #if TRY_BIGGER
+      if (size) {
+    #endif
+        size = 1;
+    #if TRY_BIGGER
+      }
+    #endif
+      return pool_get(size);
+    }
+
+    /** @brief Free to the pools. */
+    void mem_free(void *p)
+    {
+    #if TRY_BIGGER
+      if (p) {
+    #endif
+        pool_put(p);
+    #if TRY_BIGGER
+      }
+    #endif
+    }
+    #else
+    /** @brief Allocate from the heap. */
+    void *mem_alloc(int size)
+    {
+      return heap_get(size);
+    }
+
+    /** @brief Set the heap up. */
+    void heap_init(void)
+    {
+    }
+    #endif
+
+z2_a_continued_directive_is_blanked_whole:
+  # A directive line whose row ends in a backslash continues on the next row, which is no
+  # directive line of its own, and the copy blanks every row of it.
+  lang: c
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+      implementation: {type: unit, link: implements}
+  extract: [doxygen]
+  source: |
+    #if WITH_SOCKETS
+    /** @brief Close the socket. */
+    void sock_close(struct sock *s)
+    {
+    #if defined(WITH_IPV4) && \
+        defined(WITH_IPV6)
+      if (s->dual) {
+    #endif
+        s->open = 0;
+    #if defined(WITH_IPV4) && \
+        defined(WITH_IPV6)
+      }
+    #endif
+    }
+
+    /** @brief Shut the socket down. */
+    void sock_shutdown(struct sock *s)
+    {
+    #if defined(WITH_IPV4) && \
+        defined(WITH_IPV6)
+      if (s->dual) {
+    #endif
+        s->open = 2;
+    #if defined(WITH_IPV4) && \
+        defined(WITH_IPV6)
+      }
+    #endif
+    }
+    #endif
+
+z2_markers_are_read_as_before:
+  # The copy changes only where the Doxygen pass places its blocks and where it finds
+  # definitions. A one-line need in the code the copy recovers keeps the scope the file's own
+  # parse gives it (none here: that parse lost the function), and the one-line parser skips
+  # the comments of the file's own Doxygen runs.
+  lang: c
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen, oneline]
+  source: |
+    #if WITH_SOCKETS
+    /** @brief Close the socket. */
+    void sock_close(struct sock *s)
+    {
+      // @Close it, IMPL_CLOSE, impl, [REQ_CLOSE]
+    #if WITH_DUAL
+      if (s->dual) {
+    #endif
+        s->open = 0;
+    #if WITH_DUAL
+      }
+    #endif
+    }
+
+    /** @brief Shut the socket down. */
+    void sock_shutdown(struct sock *s)
+    {
+    #if WITH_DUAL
+      if (s->dual) {
+    #endif
+        s->open = 2;
+    #if WITH_DUAL
+      }
+    #endif
+    }
+    #endif
+
+z2_libclang_the_kept_arm_is_read:
+  # Under ``[preprocessor]`` a group that breaks the parse is read by its first arm holding a
+  # row a comment libclang kept starts on, the arm the compiler read, before the longest:
+  # ``VARIANT_A`` is not defined, so the ``#else`` arm's block is kept and that arm is read,
+  # its function documented and defined though the longer first arm is not read. The first
+  # arm's blocks are not kept, so they are no blocks (section 4.1); its definitions are the
+  # file's own parse's, read on the rows the copy blanked (none: that parse lost them).
+  lang: c
+  engine: libclang
+  defines: ["WITH_SOCKETS=1"]
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+      implementation: {type: unit, link: implements}
+  extract: [doxygen]
+  source: |
+    #if WITH_SOCKETS
+    #ifdef VARIANT_A
+    /** @brief Close on variant A. */
+    void close_a(struct sock *s)
+    {
+    #if WITH_DUAL
+      if (s->dual) {
+    #endif
+        s->open = 0;
+    #if WITH_DUAL
+      }
+    #endif
+    }
+
+    /** @brief Open on variant A. */
+    void open_a(struct sock *s)
+    {
+    #if WITH_DUAL
+      if (s->dual) {
+    #endif
+        s->open = 1;
+    #if WITH_DUAL
+      }
+    #endif
+    }
+    #else
+    /** @brief Close on variant B. @satisfies REQ_CLOSE_B */
+    void close_b(struct sock *s)
+    {
+    #if WITH_DUAL
+      if (s->dual) {
+    #endif
+        s->open = 2;
+    #if WITH_DUAL
+      }
+    #endif
+    }
+    #endif
+    #endif
+
+x11_comment_inside_a_broken_declaration:
+  # A comment the parser's recovery let a broken declaration run on over makes no need and
+  # warns ``doxygen_unparsed`` at its first line, as the comment before the broken declaration
+  # does (section 4.3): in C and C++, the nearest ancestor of the block's first comment that is
+  # no ``ERROR`` node is a declaring node (the kinds of the sibling rule) holding an error.
+  # json.hpp's second friend ``operator<`` below a macro call without ``;``. An ``ERROR`` around
+  # a comment alone does not count, and a comment inside a function's body is in no broken
+  # declaration. Drafted in ubCode. Since package T (T2) the recovery copy blanks every
+  # function body's contents, so the macro call no longer breaks the struct: both friends
+  # are read through the copy and documented, named as a friend is, in the namespace;
+  # ``t2_x11_where_the_copy_cannot_read_it_either`` pins the rule where the copy fails
+  # too.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    struct S {
+        /// @brief First.
+        friend bool operator<(int a, int b) noexcept
+        {
+            MACRO( <, false, false, operator<(x, y))
+        }
+
+        /// @brief Second.
+        template<typename T, typename std::enable_if<
+                     std::is_scalar<T>::value, int>::type = 0>
+        friend bool operator<(int a, T b) noexcept
+        {
+            return a < b;
+        }
+    };
+    void f(void)
+    {
+        /// @brief Inside a body.
+        g();
+    }
+
+y6_a_line_a_section_command_splits:
+  # A line a section command splits is read for a one-line need as its two parts (sections
+  # 4.3 and 4.9): the text before ``@defgroup`` is a one-line need (a title and an ID), so it
+  # warns ``doxygen_oneline_ignored`` at its line, while the whole line, with the group's
+  # commas, would hold more fields than a one-line need has; the part from ``@defgroup`` on
+  # starts with a command, so it is none. Drafted in ubCode.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen, oneline]
+  source: |
+    /**
+     * @file
+     * @Do it, IMPL_1 @defgroup g Gee, a, b, c, d
+     */
+
+z2_if_0_is_never_read:
+  # A group that breaks the parse is never read by an arm an ``#if 0`` (or ``#elif 0``)
+  # opens while it has another arm, even a shorter one (section 4.13, the arm read): the
+  # ``#else`` is read, so ``pcb_reset`` is documented and defined from the copy. The
+  # ``#if 0`` arm is blanked, so its comments and definitions are the file's own parse's,
+  # as without the copy (that parse loses both functions). Only the literal counts: the
+  # condition text after the name, comments removed and whitespace trimmed, is ``0``.
+  lang: c
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+      implementation: {type: unit, link: implements}
+  extract: [doxygen]
+  source: |
+    #if 0 /* the old pcb code, kept for reference */
+    /** @brief Reset the pcb, the old way. */
+    void old_reset(struct pcb *p)
+    {
+    #if WITH_X
+      if (p->x) {
+    #endif
+        p->y = 0;
+    #if WITH_X
+      }
+    #endif
+    }
+
+    /** @brief Clear the pcb, the old way. */
+    void old_clear(struct pcb *p)
+    {
+    #if WITH_X
+      if (p->x) {
+    #endif
+        p->y = 9;
+    #if WITH_X
+      }
+    #endif
+    }
+    #else
+    /** @brief Reset the pcb. @satisfies REQ_RESET */
+    void pcb_reset(struct pcb *p)
+    {
+    #if WITH_X
+      if (p->x) {
+    #endif
+        p->y = 1;
+    #if WITH_X
+      }
+    #endif
+    }
+    #endif
+
+z2_if_1_is_always_read:
+  # A group that breaks the parse is always read by the first arm an ``#if 1`` (or
+  # ``#elif 1``) opens, even beside a longer arm (section 4.13, the arm read): ``sock_close``
+  # is documented and defined from the copy, and the longer ``#else`` arm is blanked, its
+  # comments and definitions the file's own parse's. The condition ``1 /* always */`` is the
+  # literal once its comment is removed; ``(1)`` would not count.
+  lang: c
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+      implementation: {type: unit, link: implements}
+  extract: [doxygen]
+  source: |
+    #if 1 /* always */
+    /** @brief Close the socket. @satisfies REQ_CLOSE */
+    void sock_close(struct sock *s)
+    {
+    #if WITH_DUAL
+      if (s->dual) {
+    #endif
+        s->open = 0;
+    #if WITH_DUAL
+      }
+    #endif
+    }
+    #else
+    /** @brief Close the socket, without dual stacks. */
+    void sock_close(struct sock *s)
+    {
+    #if WITH_DUAL
+      if (s->dual) {
+    #endif
+        s->open = 2;
+    #if WITH_DUAL
+      }
+    #endif
+    }
+
+    /** @brief Shut the socket down. */
+    void sock_shutdown(struct sock *s)
+    {
+    #if WITH_DUAL
+      if (s->dual) {
+    #endif
+        s->open = 3;
+    #if WITH_DUAL
+      }
+    #endif
+    }
+    #endif
+
+w1_a_decorator_in_a_class_head:
+  # A macro between ``class``, ``struct`` or ``union`` and the name (an export macro,
+  # ``class MYLIB_API Widget {…}``) makes the C++ grammar read the head as a function
+  # definition whose declarator is a plain identifier, the class body as its body (package
+  # W, W1; section 4.13, "Misread declaration heads"). Its decorator, the specifier's
+  # ``name`` node, is blanked in the recovery copy, where the class, struct or union parses
+  # and its comment and its members' comments are placed: each is documented, with its
+  # members listed, a base clause and ``final`` kept. Its declaration is the copy's text,
+  # so the decorator is left out of it.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /// @brief An exported widget. @satisfies REQ_WIDGET
+    class MYLIB_API Widget : public Base {
+      public:
+        /// @brief Draw it.
+        void draw();
+        int size; ///< The size. @satisfies REQ_SIZE
+    };
+    /// @brief An exported struct.
+    struct MYLIB_API Point final {
+        int x; ///< X.
+    };
+    /// @brief An exported union.
+    union MYLIB_API Word {
+        int i; ///< As an integer.
+    };
+
+w1_a_macro_line_before_a_class:
+  # A macro alone on the line before a class head (``MYLIB_TEMPLATE_DECL``) is read as the
+  # type of a misread function definition, and the keyword ``class`` as an identifier in
+  # it (inside an ``ERROR``, or as the declarator itself, as a base clause moves it): the
+  # decorator is that ``type`` node, blanked in the copy, where the class and its method
+  # are placed (package W, W1). nlohmann/json's ``basic_json`` has this shape, its base a
+  # template.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /// @brief Class head starting with a macro line.
+    MYLIB_TEMPLATE_DECL
+    class Holder {
+      public:
+        /// @brief Get it.
+        int get() const;
+    };
+    /// @brief A class to store JSON values.
+    NLOHMANN_BASIC_JSON_TPL_DECLARATION
+    class basic_json // NOLINT(cppcoreguidelines-special-member-functions)
+        : public ::nlohmann::detail::json_base_class<CustomBaseClass>
+    {
+      public:
+        /// @brief Create a null object.
+        basic_json(std::nullptr_t = nullptr) noexcept;
+        using size_type = std::size_t; ///< A type to represent container sizes.
+    };
+    /// @brief A base that is no template.
+    MYLIB_DECL
+    class Derived : public Base {
+      public:
+        /// @brief Run.
+        void run();
+    };
+
+w1_a_call_like_decorator:
+  # A call-like macro before a declaration at file or namespace scope (``DEPRECATED("x")``,
+  # ``MYLIB_ALIGN(16)``) is read as an expression statement missing its ``;`` (or an
+  # ``ERROR`` holding the call): when its only named child is a call of a plain identifier
+  # and the next named sibling declares something, the call is blanked in the copy, where
+  # the declaration after it is placed (package W, W1). ``REGISTER(widget);`` has its ``;``
+  # and is no decorator, and ``INIT(1)`` in a function's body never is one.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /// @brief Deprecated-macro function. @satisfies REQ_OLD
+    DEPRECATED("use other") void old_function(void);
+    /// @brief Call-like decorator before a struct.
+    MYLIB_ALIGN(16) struct Aligned {
+        int a; ///< A.
+    };
+    REGISTER(widget);
+    /// @brief After a registration.
+    void after_registration(void);
+    /// @brief A call statement is no head.
+    void setup(void)
+    {
+        INIT(1);
+    }
+
+w1_two_decorators_and_a_variable:
+  # Two macros in one head are both decorators (package U, U4, which replaced W1's tree
+  # shapes; this case was ``w1_what_is_not_recovered_is_unparsed``): both are blanked, and
+  # the class and its method are read. ``class A B {};`` is valid C++, the variable ``B`` of
+  # type ``class A``, and is read so: its braces hold no class body.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /// @brief Two macros.
+    class API_A API_B Twice {
+      public:
+        /// @brief Go. @satisfies REQ_GO
+        void go();
+    };
+    /// @brief A variable of a class type.
+    class A B {};
+
+w1_a_macro_line_before_a_struct_is_left_alone:
+  # Only ``class`` counts after a macro line (package W, W1): in C a macro line before
+  # ``struct`` (lwIP's ``PACK_STRUCT_BEGIN``) comes with macros in the body and after it,
+  # which no blanking makes a struct (the copy would read a variable named
+  # ``PACK_STRUCT_STRUCT``). The file gets no copy for it, and the comment warns
+  # ``doxygen_unparsed`` as before.
+  lang: c
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    PACK_STRUCT_BEGIN
+    /** @brief The Ethernet header. @satisfies REQ_ETH */
+    struct eth_hdr {
+      PACK_STRUCT_FLD_S(struct eth_addr dest);
+      PACK_STRUCT_FIELD(u16_t type);
+    } PACK_STRUCT_STRUCT;
+    PACK_STRUCT_END
+
+w1_a_directive_between_the_name_and_the_body_is_no_decorator:
+  # lwIP's ``altcp_tls.h``: ``struct altcp_tls_session`` / ``#if …`` / ``{…}`` / ``#endif``
+  # / ``;`` is read as a function definition too, the directive's condition as its
+  # declarator, but a directive lies between the struct's name and that declarator, so the
+  # name is no decorator (package W, W1: only spaces and tabs may lie between them). The
+  # group breaks the parse and is read by its branch in the copy, where the struct is
+  # documented under its own name.
+  lang: c
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /** @brief ALTCP_TLS session handle. @satisfies REQ_TLS */
+    struct altcp_tls_session
+    #if LWIP_ALTCP_TLS_MBEDTLS
+    {
+        mbedtls_ssl_session data;
+    }
+    #endif
+    ;
+
+w2_lwip_pbuf_a_clean_placement_stays:
+  # The recovery copy is read per comment (package W, W2; section 4.13): a block the file's
+  # own parse reads cleanly (on the file, or on an entity or member whose node, and the
+  # member's parent, hold no error) keeps that reading, also in a file that has a copy. lwIP's
+  # ``pbuf.h`` reduced: the copy repairs the broken group at the end, and its parse then
+  # reads ``struct pbuf_rom`` as nested in ``struct pbuf``; the file's parse already reads
+  # it at file scope, so it stays ``pbuf_rom``. Before W2 the copy renamed it
+  # ``pbuf::pbuf_rom``.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    struct pbuf {
+      LWIP_PBUF_CUSTOM_DATA
+    };
+    /** Helper struct for const-correctness only.
+     */
+    struct pbuf_rom {
+    };
+    #if LWIP_SUPPORT_CUSTOM_PBUF
+         ooseq queued pbufs now */ \
+      pbuf_free_ooseq(); }}while(0)
+    #else /* LWIP_TCP && TCP_QUEUE_OOSEQ && NO_SYS && PBUF_POOL_FREE_OOSEQ */
+
+w2_lwip_pbuf_what_the_file_reads_cleanly_stays_even_when_wrong:
+  # lwIP's ``pbuf.h`` inside ``extern "C" {``: the file's parse wraps everything after the
+  # unknown ``LWIP_PBUF_CUSTOM_DATA`` in one ``ERROR``, where it reads ``struct pbuf``'s
+  # first field as the variable ``next``, a node holding no error, so that reading is clean
+  # and stays (package W, W2: where a node stands is not judged), and ``pbuf_rom`` stays as
+  # the file reads it. ``struct pbuf``'s comment documents nothing in the file's parse and
+  # an entity holding an error in the copy, so the copy's reading is taken: ``pbuf`` is
+  # documented, without ``next`` in its members, and the comment before the macro warns
+  # ``doxygen_unparsed``. Without the copy the records are the same, but ``pbuf``.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    #ifdef __cplusplus
+    extern "C" {
+    #endif
+    /** Main packet buffer struct */
+    struct pbuf {
+      /** next pbuf in singly linked pbuf chain */
+      struct pbuf *next;
+      /** In case the user needs to store data custom data on a pbuf */
+      LWIP_PBUF_CUSTOM_DATA
+    };
+    /** Helper struct for const-correctness only. */
+    struct pbuf_rom {
+      /** next pbuf in singly linked pbuf chain */
+      struct pbuf *next;
+    };
+    #ifdef __cplusplus
+    }
+    #endif
+
+w2_json_a_clean_placement_stays:
+  # nlohmann/json's ``basic_json`` constructor reduced: the file's parse places the comment
+  # on the constructor template, whose node holds an error; the copy, which blanks the open
+  # group's other rows, places it on no entity. Any other block is read through the copy
+  # only when the copy reads it better (an entity or member beats nothing, a clean reading
+  # beats one holding an error; package W, W2), so the file's reading stays and the
+  # constructor is documented, where before W2 it was lost without a warning.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |2
+        /// @brief create a JSON value from an existing one
+        template < typename BasicJsonType,
+                   detail::enable_if_t <
+                       detail::is_basic_json<BasicJsonType>::value&& !std::is_same<basic_json, BasicJsonType>::value, int > = 0 >
+        basic_json(const BasicJsonType& val)
+    #if JSON_DIAGNOSTIC_POSITIONS
+            : start_position(val.start_pos()),
+              end_position(val.end_pos())
+        {
+        }
+
+w2_the_copy_reads_what_the_file_reads_not_at_all:
+  # FreeRTOS's ``task.h`` reduced: a comment above an ``#if`` documents nothing in the file's
+  # parse (``doxygen_unattached`` without the copy); the group breaks the parse (the
+  # declaration's trailing ``PRIVILEGED_FUNCTION``), and in the copy the comment stands right
+  # above the declaration, whose node holds that error. An entity beats nothing, so the
+  # copy's reading is taken (package W, W2) and ``eTaskGetState`` is documented.
+  # ``vTaskResume``, outside every group, is read by the file's parse alike.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /**
+     * @brief Obtain the state of any task. @satisfies REQ_STATE
+     */
+    #if ( ( INCLUDE_eTaskGetState == 1 ) || ( configUSE_TRACE_FACILITY == 1 ) )
+        eTaskState eTaskGetState( TaskHandle_t xTask ) PRIVILEGED_FUNCTION;
+    #endif
+    /** @brief Resume a task. */
+    void vTaskResume( TaskHandle_t xTaskToResume ) PRIVILEGED_FUNCTION;
+
+w5_member_comment_continuation:
+  # A member comment (``///<``, ``//!<``) after a field, an enumerator, a macro or a
+  # function declaration takes the comments right below it that stand alone on their rows
+  # and start with the same delimiter, one per row, into its run (package W, W5): their
+  # text continues the item, and their commands are read. A plain ``///`` below ends it, so
+  # ``Delta before`` documents ``delta`` again (both comments are one item).
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /** @brief Config block. */
+    struct config_block {
+        int alpha; ///< Alpha first line.
+                   ///< Alpha continuation line.
+        int beta;  //!< Beta first line.
+                   //!< Beta continuation line @satisfies REQ_BETA
+        int gamma; ///< Gamma.
+        /// Delta before.
+        int delta; ///< Delta after.
+    };
+    void free_function(void); ///< Free function, member form.
+                              ///< Continued. @satisfies REQ_FREE
+    int x; ///< X.
+    /// Doc of y.
+    int y;
+
+w5_what_does_not_continue:
+  # Only a line comment with the same delimiter, alone on the very next row, continues a
+  # member comment (package W, W5): ``//!<`` below ``///<``, a ``///<`` after a blank row
+  # and a member comment after code (the next member's own) do not. The ``//!<`` line and
+  # the one after the blank row stand alone as member comments of nothing before them on
+  # their rows, so they document nothing (no command, no warning).
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /** @brief Mixed. */
+    struct mixed {
+        int a; ///< A.
+               //!< Another delimiter.
+        int b; ///< B.
+
+               ///< After a blank row.
+        int c; ///< C.
+        int d; ///< D.
+    };
+
+w6_later_arms_keep_their_commands:
+  # The same entity documented in sibling arms of one conditional is one need, made by the
+  # first arm's comment (section 4.3, "Arms"); the later arms' trace commands and
+  # ``@ingroup`` names join it after the first arm's, in source order (package W, W6), and
+  # the need's links hold each ID once. A later arm's ``@need_id`` other than the first
+  # arm's (none here) is not read and warns ``doxygen_need_id``; its text is not read. A
+  # later arm's members are not listed, but their trace commands join too, after that
+  # arm's own (``REQ_LEVEL_B``).
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    #ifdef VARIANT_A
+    /** @brief Configure for A. @satisfies REQ_A */
+    void configure(int level);
+    #elif VARIANT_B
+    /**
+     * @brief Configure for B.
+     * @satisfies REQ_B_ONLY, REQ_A
+     * @ingroup grp_b
+     * @need_id DD_CONFIGURE_B
+     */
+    void configure(int level);
+    #else
+    /** @brief Configure otherwise. @need_id DD_CONFIGURE_B @satisfies REQ_C */
+    void configure(int level);
+    #endif
+    #ifdef VARIANT_A
+    /** @brief Settings for A. */
+    struct settings {
+      int level; /**< Level. @satisfies REQ_LEVEL_A */
+    };
+    #else
+    /** @brief Settings otherwise. @satisfies REQ_SETTINGS */
+    struct settings {
+      int level; /**< Level. @satisfies REQ_LEVEL_B */
+    };
+    #endif
+
+w7_members_of_anonymous_records:
+  # A member of an anonymous struct or union belongs to the nearest documented record
+  # around it (package W, W7): the climb passes anonymous specifiers, and the item is named
+  # by the path of the named fields it passes (``b.ISR``), the anonymous member union's
+  # fields by their own names. With no documented record around it (``plain`` is not
+  # documented) the member's comment documents nothing.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /** @brief The IPSR register. */
+    typedef union
+    {
+      struct
+      {
+        uint32_t ISR:9;          /*!< bit:  0.. 8  Exception number @satisfies REQ_ISR */
+        uint32_t _reserved0:23;  /*!< bit:  9..31  Reserved */
+      } b;                       /*!< Structure used for bit access */
+      uint32_t w;                /*!< Type used for word access */
+    } IPSR_Type;
+    /** @brief A value. */
+    struct value {
+      int kind; ///< The kind.
+      union {
+        int i;   ///< As an integer.
+        float f; ///< As a float.
+      };
+    };
+    struct plain {
+      struct { int q; /*!< Q. @satisfies REQ_Q */ } inner;
+    };
+
+w9_a_line_comment_after_a_macro_value:
+  # A ``//`` comment after a macro's value is part of the value to the parser, no comment
+  # node (package W, W9): the declaration of a documented macro ends before it, and a
+  # ``///<`` or ``//!<`` there (the first outside a string or character literal) warns
+  # ``doxygen_unattached`` at its row, naming its delimiter, since it documents nothing and
+  # its commands are lost. Any other comment after a macro's value on its row is the
+  # macro's (a ``/**<`` documents it): ``/** Doc of next_entity. */`` documents nothing and
+  # warns ``doxygen_unattached`` for its command.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /// Documented above, its own line comment left out of the declaration.
+    #define LIMIT_A 10 // ten
+    #define LIMIT_B 20 ///< Limit B doc. @satisfies REQ_B
+    #define LIMIT_D 40 //!< Limit D doc.
+    #define URL "http://x//y" ///< In a string, then a comment.
+    #define LIMIT_C 30 /** Doc of next_entity. @satisfies REQ_C */
+    void next_entity(void);
+
+w10_a_command_word_ends_a_trace_list:
+  # A trace command's ID list ends before its first word that starts with ``@`` or ``\``
+  # (package W, W10), inside brackets too: a mistyped command (``@satisfy``, ``\verify``,
+  # ``@Satisfies``) is read as one, so ``doxygen_unknown_command`` names it, and a list
+  # continued over lines that such a word ends warns ``doxygen_unclosed_list``. An alias's
+  # braces keep their words (``@x`` is an ID there), and a sigil inside a word or a
+  # parenthesised description starts no word.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies, verifies]
+  extract: [doxygen]
+  source: |
+    /** @brief After a list. @satisfies REQ_OK @satisfy REQ_TYPO2 @Satisfies REQ_CASE */
+    void after_a_list(void);
+    /** @brief In brackets. @satisfies [REQ_1, \verify REQ_2] */
+    void in_brackets(void);
+    /**
+     * @brief Continued.
+     * @satisfies [REQ_3,
+     *   REQ_4 @satisfy REQ_5]
+     * More text.
+     */
+    void continued(void);
+    /** @brief Alias. @satisfies{REQ_6,@x} */
+    void alias(void);
+    /** @brief Mid-word. @satisfies REQ_7@x, (see @y) REQ_8 */
+    void mid_word(void);
+
+u1_a_member_comment_on_its_owners_head_row:
+  # A member comment (``///<``, ``//!<``, ``/**<``, ``/*!<``) on the row of its owner's head
+  # documents the member before it on its row, never the owner the placement finds there
+  # (package U, U1; section 4.3): ``RED``, ``x`` and ``b`` are listed in their parent's
+  # need, ``REQ_RED`` joins the enum's links through its member. A method is an entity of its
+  # own, so ``open`` stays one. The member of an undocumented enum documents nothing and
+  # warns ``doxygen_unattached`` for its command.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /** @brief Colours. */
+    enum colour { RED, ///< Red. @satisfies REQ_RED
+        GREEN ///< Green.
+    };
+    /** @brief A point. */
+    struct point { int x; ///< X coordinate.
+        int y; ///< Y coordinate.
+    };
+    /** @brief One line. */
+    struct pt { int a; int b; ///< B only.
+    };
+    /** @brief A class. */
+    class Box { public: void open(); ///< Opens the box.
+    };
+    enum undocumented { ONE, ///< One. @satisfies REQ_ONE
+        TWO
+    };
+
+u2_nameless_entities_in_sibling_arms:
+  # An entity without a qualified name is never one entity with another in a sibling arm
+  # (package U, U2; section 4.3, "Arms"): the two anonymous enums are two records, each with
+  # its own ``@need_id`` and trace, and no ``doxygen_need_id``; the named enum in both arms
+  # is still one.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    #if USE_A
+    /** @brief Anonymous enum of A. @need_id ANON_ENUM_A @satisfies REQ_A */
+    enum { MODE_X = 1 };
+    /** @brief Named in A. @satisfies REQ_NA */
+    enum named { NAMED_A };
+    #else
+    /** @brief Anonymous enum of B. @need_id ANON_ENUM_B @satisfies REQ_B */
+    enum { MODE_Y = 2 };
+    /** @brief Named in B. @satisfies REQ_NB */
+    enum named { NAMED_B };
+    #endif
+
+u3_a_directive_in_a_comment_or_literal_is_no_directive:
+  # Directive lines are read by the comment-aware lexer (package U, U3; section 4.13, "The
+  # directive lines"): the ``#else`` in a leaderless code example and the ``#endif`` in a raw
+  # string are no directives, so the two documentations of ``reset`` are not sibling arms
+  # (two records, which collide in the plan), while a ``#if`` after a comment on its row and
+  # the digraph ``%:else`` are directives, so ``fast`` is one entity of two arms.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    #ifndef A_H
+    #define A_H
+    /** @brief Reset the device. @satisfies REQ_1 */
+    void reset(void);
+    /**
+     Usage example, without leaders:
+     @code
+     #else
+     @endcode
+     */
+    void example(void);
+    static const char *help = R"(
+    #endif
+    )";
+    /** @brief Reset the device again by mistake. @satisfies REQ_2 */
+    void reset(void);
+    /* a comment, then a directive on its line */ #if FAST
+    /** @brief Fast. */
+    void fast(void);
+    %:else
+    /** @brief Fast, the slow way. */
+    void fast(void);
+    #endif
+    #endif
+
+u3_the_copy_reads_no_directive_in_a_comment:
+  # The recovery copy reads the same directive lines (package U, U3): the ``#else`` inside a
+  # comment is no arm, so the group is read by its one arm and the comment is kept whole;
+  # before, its arms were cut at the commented ``#else`` and the copy blanked the comment's
+  # end, swallowing the rest of the file.
+  lang: c
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /** @brief Filter. @satisfies REQ_F */
+    void filter(int p)
+    {
+    #if V6
+      if (p) {
+      /* the old code:
+      #else
+         if (q) {
+      */
+    #endif
+        p = 1;
+    #if V6
+      }
+    #endif
+    }
+    /** @brief After. */
+    void after(void);
+
+u4_decorators_are_read_from_the_text:
+  # W1's trigger is judged on the head's code tokens (package U, U4; section 4.13, "Misread
+  # declaration heads"), whatever the token lengths: ``Foo`` and ``Fooo`` with a base class,
+  # ``Fin`` and ``Finxxxxxx`` with ``final``, two decorators (both blanked), and a macro line
+  # with a comment between it and ``class`` are all recovered with their members.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /// @brief Short name, base class.
+    class API Foo : public Base {
+        /// @brief Inner.
+        void inner();
+    };
+    /// @brief Longer name, base class.
+    class API Fooo : public Base {
+        /// @brief Inner.
+        void inner();
+    };
+    /// @brief Short name, final.
+    class API Fin final {
+        int f; ///< F.
+    };
+    /// @brief Long name, final.
+    class API Finxxxxxx final {
+        int f; ///< F.
+    };
+    /// @brief Two decorators.
+    struct API ALIGNED(8) Point {
+        int x; ///< X. @satisfies REQ_X
+    };
+    EXPORT_MACRO
+    /// @brief A macro line, then the comment.
+    class Holder {
+        /// @brief Hold it.
+        void hold();
+    };
+
+u4_what_is_no_decorator:
+  # No decorator (package U, U4): ``enum class``, an initialised variable (``= {…}``) and a
+  # braced one whose braces hold no class body, ``class A B {};`` (an empty body), a head in a
+  # comment, a literal or a ``#define``, and a head with ``final`` and no decorator. Each is
+  # read as the grammar reads it.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /** @brief Colour. */
+    enum class Colour : int { RED };
+    /** @brief A point value. */
+    struct point origin = { 0, 0 };
+    /** @brief A braced point. */
+    struct point corner { 1, 1 };
+    /** @brief A variable of a class type. */
+    class A B {};
+    /* class API Hidden { int h; }; */
+    static const char *text = "class API Quoted { int q; };";
+    #define DECLARE class API Defined { int d; };
+    /** @brief A plain class. */
+    class Plain final : public Base {
+        int p; ///< P.
+    };
+
+u4_a_member_comment_in_an_unrecovered_class_is_unparsed:
+  # A head W1 recognises whose class the copy still cannot read (the unbalanced line above
+  # breaks it) leaves its comments ``doxygen_unparsed``, the member's comment included, never
+  # ``doxygen_unattached`` (package U, U4).
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    DEPRECATED((("a") void unbalanced(void);
+    API
+    /// @brief Gadget.
+    class Gadget { int y; ///< Y. @satisfies REQ_Y
+    };
+
+u5_the_rubric_is_named_after_the_parent:
+  # The members' rubric is named after the documented parent itself (package U, U5; section
+  # 4.3, "Data entities and members"): ``Enumerators`` only for an enum (a typedef'd one
+  # included), ``Members`` for a struct, whatever specifier its listed members stand in.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /** @brief A struct. */
+    struct S {
+        int a; ///< Field a.
+        enum { X, ///< Enumerator X.
+               Y  ///< Enumerator Y.
+        } e;
+    };
+    /** @brief An enum. */
+    enum E {
+        E1, ///< First.
+        E2  ///< Second.
+    };
+    /** @brief A typedef'd enum. */
+    typedef enum { T1, ///< First.
+        T2 ///< Second.
+    } t_e;
+
+u6_a_transposition_is_one_edit:
+  # Every did-you-mean of this feature counts a transposition of two adjacent characters as
+  # one edit (package U, U6; section 4.6, the optimal string alignment distance of ubCode's
+  # ``ubc_common::levenshtein_distance``), thresholds unchanged: ``@stasifies`` and
+  # ``@vreifeis`` are two edits from a trace command now (three and four before).
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies, verifies]
+  extract: [doxygen]
+  source: |
+    /// @brief A.
+    /// @stasifies REQ_A
+    void a(void);
+    /// @brief B.
+    /// @vreifeis TEST_B
+    void b(void);
+    /// @brief C.
+    /// @satsifies REQ_C
+    void c(void);
+
+u7_text_after_a_closed_bracket_list:
+  # After the ``]`` that closes a list in the bracket form, the rest of the row is text, on
+  # the command's own row as on a continuation line (package U, U7; section 4.4): ``trailing
+  # text`` joins the paragraph, never the IDs; a ``]`` inside a description closes nothing.
+  # An unbracketed list is unchanged.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /// @brief One line.
+    /// @satisfies [REQ_1, REQ_2] trailing text
+    void a(void);
+    /// @brief Continued.
+    /// @satisfies [REQ_1,
+    ///   REQ_2] trailing text
+    void b(void);
+    /// @brief Not bracketed.
+    /// @satisfies REQ_3 more ids
+    void c(void);
+    /// @brief A description hides its bracket.
+    /// @satisfies [REQ_4 (see ]) REQ_5] tail
+    void d(void);
+    /// @brief Brace form.
+    /// @satisfies{REQ_6} tail
+    void e(void);
+
+t2_a_split_class_head_with_methods:
+  # An ``#ifdef`` in a class head (mbed's ``DigitalIn``) splits the class in the file's
+  # parse, which reads ``is_connected`` cleanly as a function of the namespace. The recovery
+  # copy reads the class by one arm, and its reading of each comment is sound: the node
+  # holds no ``ERROR``, and the copy's tree nests it as deep in braces as the copy's text
+  # does. Two readings that differ are then decided for the copy (package T, T2; section
+  # 4.13, "Which reading is taken"): every method is named in its class, and the member
+  # ``gpio`` of the ``#if`` arm is listed.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    namespace mbed {
+    /** A digital input. */
+    class DigitalIn
+    #ifdef FEATURE_EXPERIMENTAL_API
+        final : public interface::DigitalIn
+    #endif
+    {
+    public:
+        /** Read the input. @satisfies REQ_READ */
+        int read()
+        {
+            return gpio_read(&gpio);
+        }
+        /** Set the mode. */
+        void mode(PinMode pull);
+        /** Return the output setting. */
+        int is_connected()
+        {
+            return gpio_is_connected(&gpio);
+        }
+    protected:
+    #if !defined(DOXYGEN_ONLY)
+        gpio_t gpio; ///< The pin.
+    #endif
+    };
+    }
+
+t2_a_macro_member_then_a_declaration:
+  # A struct whose last member is a macro without ``;`` inside ``extern "C" {`` (lwIP's
+  # ``struct pbuf``): the file's parse reads the members as global variables, cleanly; the
+  # copy reads them as the struct's members, soundly, so the struct lists them (package T,
+  # T2). The macro's own comment still warns ``doxygen_unparsed``, and the function after
+  # the struct keeps its name.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    #ifdef __cplusplus
+    extern "C" {
+    #endif
+    /** Main packet buffer struct */
+    struct pbuf {
+      /** next pbuf in chain */
+      struct pbuf *next;
+      /** length of this buffer */
+      unsigned short len;
+      /** user data, a macro that may expand to nothing */
+      PBUF_CUSTOM_DATA
+    };
+    /** A free function after it. @satisfies REQ_FREE */
+    void pbuf_free(struct pbuf *p);
+    #ifdef __cplusplus
+    }
+    #endif
+
+t2_a_struct_missing_its_brace_is_doubtful:
+  # A struct whose ``}`` is missing: the file's parse reads ``next`` as a variable and
+  # ``pbuf_rom`` at file level, the copy reads both inside ``pbuf``, and neither reading is
+  # sound. The file's reading is kept and each such comment warns ``doxygen_doubtful``,
+  # naming both readings (package T, T2).
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    #ifdef __cplusplus
+    extern "C" {
+    #endif
+    /** Main packet buffer struct, its closing brace missing */
+    struct pbuf {
+      /** next pbuf in chain */
+      struct pbuf *next;
+    /** Helper struct. */
+    struct pbuf_rom {
+      /** next pbuf in chain */
+      struct pbuf *next;
+    };
+    #ifdef __cplusplus
+    }
+    #endif
+
+t2_decorators_in_a_class_body:
+  # Decorator macros in a class body are left out of the copy (package T, T2; section
+  # 4.13, "Misread declaration heads"): a call-like macro alone on its rows before a member
+  # (``DEPRECATED_SINCE(…)``), a macro alone on its row before a keyword
+  # (``WARN_UNUSED_RESULT`` before ``static``) and a macro access label
+  # (``PRIVATE_UNLESS_TESTED:``). A macro alone on its row before another word, or with a
+  # member comment on its row, is a member written as a macro (FreeRTOS'
+  # ``listFIRST_LIST_ITEM_INTEGRITY_CHECK_VALUE``), never a decorator: its comment and the
+  # next member's still warn ``doxygen_unparsed``.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    namespace lib {
+    /** A timer. */
+    class Timer {
+    public:
+        /** Start it. */
+        void start();
+        /** Read it in milliseconds. */
+        DEPRECATED_SINCE("6.0", "use elapsed_time")
+        int read_ms() const;
+        /** Create a value. */
+        WARN_UNUSED_RESULT
+        static Timer create();
+      PRIVATE_UNLESS_TESTED:
+        /** The ticks. */
+        long ticks();
+    };
+    /** A list item. */
+    struct item {
+        FIRST_INTEGRITY_CHECK_VALUE /**< A macro that expands to a member. */
+        volatile int value; /**< The value. */
+    };
+    }
+
+t2_function_bodies_hold_no_documentation:
+  # A statement macro the grammar cannot read inside a method body (json.hpp's
+  # ``JSON_TRY`` / ``JSON_CATCH``) no longer breaks the class around it: the copy blanks every
+  # function body's contents, which document nothing (package T, T2), so ``get`` after it is
+  # read in its class.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    namespace lib {
+    /** A value. */
+    class value {
+    public:
+        /** Check it. */
+        void check() const noexcept
+        {
+            JSON_TRY
+            {
+                run();
+            }
+            JSON_CATCH (std::exception&)
+            {
+                // a statement macro the grammar cannot read
+            }
+        }
+        /** Read it. @satisfies REQ_READ */
+        int get() const;
+    };
+    }
+
+t2_a_namespace_macro_line_is_no_decorator:
+  # An invocation of a namespace macro the file defines (``LIB_NAMESPACE_BEGIN``) alone
+  # on its line before a class is no macro line: heads and decorators are read from the text
+  # the tree was parsed from, where the invocation is a block (package T, T2), so the class
+  # keeps its namespace.
+  lang: cpp
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    #define LIB_NAMESPACE_BEGIN namespace lib {
+    #define LIB_NAMESPACE_END }
+    LIB_NAMESPACE_BEGIN
+    /** A serializer. @satisfies REQ_A */
+    class adl_serializer {
+        /** Convert it. */
+        void to_json();
+    };
+    LIB_NAMESPACE_END
+
+t2_a_nested_class_in_a_misread_head:
+  # A class nested in a class whose head has an export macro: both are read through the
+  # copy, the inner class's method named ``lib::Outer::Inner::run`` (package T, T2).
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    namespace lib {
+    /** The outer class. */
+    class MYLIB_API Outer {
+    public:
+        /** The inner class. */
+        class Inner {
+        public:
+            /** Run it. @satisfies REQ_RUN */
+            void run();
+        };
+    };
+    }
+
+t3_one_entity_in_two_conditionals:
+  # The same entity documented in two different conditionals of one file is one entity
+  # (package T, T3; section 4.3, "Arms"), as in sibling arms: lwIP's ``mem_init`` under
+  # ``MEM_LIBC_MALLOC`` and under ``MEM_USE_POOLS``. Each block stands in an arm the other
+  # does not stand in, also two levels deep against one level; the first makes the need,
+  # the later one's trace commands join it.
+  lang: c
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    #if MEM_LIBC_MALLOC
+    /** Initialise the heap: nothing to do with the C library. @satisfies REQ_HEAP */
+    void mem_init(void) {}
+    #endif
+    #if MEM_USE_POOLS
+    /** Initialise the heap from the pools. @satisfies REQ_POOLS */
+    void mem_init(void) {}
+    #endif
+    #if A
+    #if B
+    /** Nested in two conditionals. @satisfies REQ_N1 */
+    void deep(void) {}
+    #endif
+    #endif
+    #if C
+    /** In another one. @satisfies REQ_N2 */
+    void deep(void) {}
+    #endif
+
+t4_prose_after_a_trace_list:
+  # Text that follows a trace command's list on its row starts a new paragraph of the
+  # body and never joins the title or the brief (package T, T4; section 4.4): after a
+  # bracketed list, after a brace list, after a continued list's ``]``, and after a command
+  # word that ends a list (which still warns). A list that runs to the row's end leaves the
+  # title alone.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    /// @brief Brackets. @satisfies [REQ_1] stops it at once
+    void a(void);
+    /// Stops the motor. @satisfies{REQ_2} and holds it.
+    void b(void);
+    /// @brief Continued. @satisfies [REQ_3,
+    ///   REQ_4] then waits.
+    ///
+    /// Details.
+    void c(void);
+    /// @brief No prose after it. @satisfies REQ_5
+    void d(void);
+    /// @brief A command word after it. @satisfies REQ_6 @satisfeis REQ_7
+    void e(void);
+
+t2_x11_where_the_copy_cannot_read_it_either:
+  # The X11 rule where the recovery copy cannot read the declaration either (package T,
+  # T2): ``int x`` misses its ``;``, so the parser runs the field on over the next comment
+  # and its friend; that comment warns ``doxygen_unparsed``. The first friend, whose body
+  # holds a macro call the grammar cannot read, is read through the copy.
+  lang: cpp_header
+  config:
+    doxygen_needs:
+      trace_commands: [satisfies]
+  extract: [doxygen]
+  source: |
+    struct S {
+        /// @brief First.
+        friend bool operator<(int a, int b) noexcept
+        {
+            MACRO( <, false, false, operator<(x, y))
+        }
+        int x
+        /// @brief Second.
+        friend bool operator<(int a, long b) noexcept;
+    };

@@ -1,0 +1,353 @@
+{
+  "needs": [
+    {
+      "id": "UNIT_GEO_SHAPE_AREA",
+      "type": "unit",
+      "title": "Defined and documented out of its class",
+      "content": ".. code-block:: cpp\n\n   double geo::Shape::area() const",
+      "links": {
+        "implements": [
+          "DD_GEO_SHAPE_AREA"
+        ]
+      },
+      "tags": [
+        "method",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "shapes.cpp",
+        "row": 2,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 3,
+        "end": 3,
+        "language": "cpp",
+        "entity_kind": "method",
+        "qualified_name": "geo::Shape::area",
+        "semantic": [
+          {
+            "kind": "scope",
+            "name": "geo"
+          },
+          {
+            "kind": "class",
+            "name": "Shape"
+          },
+          {
+            "kind": "method",
+            "name": "area"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "UNIT_GEO_SHAPE_CORNER_ANGLE",
+      "type": "unit",
+      "title": "geo::Shape::Corner::angle",
+      "content": ".. code-block:: cpp\n\n   void geo::Shape::Corner::angle() const",
+      "links": {
+        "implements": [
+          "DD_GEO_SHAPE_CORNER_ANGLE"
+        ]
+      },
+      "tags": [
+        "method",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "shapes.cpp",
+        "row": 3,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 4,
+        "end": 4,
+        "language": "cpp",
+        "entity_kind": "method",
+        "qualified_name": "geo::Shape::Corner::angle",
+        "semantic": [
+          {
+            "kind": "scope",
+            "name": "geo"
+          },
+          {
+            "kind": "scope",
+            "name": "Shape"
+          },
+          {
+            "kind": "class",
+            "name": "Corner"
+          },
+          {
+            "kind": "method",
+            "name": "angle"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    },
+    {
+      "id": "DD_GEO_SHAPE",
+      "type": "dd",
+      "title": "A shape",
+      "content": ".. code-block:: cpp\n\n   class Shape",
+      "links": {},
+      "tags": [
+        "class"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "shapes.h",
+        "row": 1,
+        "column": 3
+      },
+      "entity": {
+        "kind": "class_specifier",
+        "start": 3,
+        "end": 16,
+        "language": "cpp",
+        "entity_kind": "class",
+        "qualified_name": "geo::Shape",
+        "semantic": [
+          {
+            "kind": "namespace",
+            "name": "geo"
+          },
+          {
+            "kind": "class",
+            "name": "Shape"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_GEO_SHAPE_AREA",
+      "type": "dd",
+      "title": "Its area",
+      "content": ".. code-block:: cpp\n\n   double area() const;",
+      "links": {
+        "member_of_class": [
+          "DD_GEO_SHAPE"
+        ]
+      },
+      "tags": [
+        "method",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "shapes.h",
+        "row": 4,
+        "column": 7
+      },
+      "entity": {
+        "kind": "field_declaration",
+        "start": 6,
+        "end": 6,
+        "language": "cpp",
+        "entity_kind": "method",
+        "qualified_name": "geo::Shape::area",
+        "semantic": [
+          {
+            "kind": "namespace",
+            "name": "geo"
+          },
+          {
+            "kind": "class",
+            "name": "Shape"
+          },
+          {
+            "kind": "method",
+            "name": "area"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_GEO_SHAPE_CORNER",
+      "type": "dd",
+      "title": "A nested corner type",
+      "content": ".. code-block:: cpp\n\n   struct Corner",
+      "links": {
+        "member_of_class": [
+          "DD_GEO_SHAPE"
+        ]
+      },
+      "tags": [
+        "struct"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "shapes.h",
+        "row": 6,
+        "column": 7
+      },
+      "entity": {
+        "kind": "struct_specifier",
+        "start": 8,
+        "end": 11,
+        "language": "cpp",
+        "entity_kind": "struct",
+        "qualified_name": "geo::Shape::Corner",
+        "semantic": [
+          {
+            "kind": "namespace",
+            "name": "geo"
+          },
+          {
+            "kind": "class",
+            "name": "Shape"
+          },
+          {
+            "kind": "struct",
+            "name": "Corner"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_GEO_SHAPE_CORNER_ANGLE",
+      "type": "dd",
+      "title": "Its angle",
+      "content": ".. code-block:: cpp\n\n   double angle() const;",
+      "links": {
+        "member_of_class": [
+          "DD_GEO_SHAPE_CORNER"
+        ]
+      },
+      "tags": [
+        "method",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "shapes.h",
+        "row": 8,
+        "column": 11
+      },
+      "entity": {
+        "kind": "field_declaration",
+        "start": 10,
+        "end": 10,
+        "language": "cpp",
+        "entity_kind": "method",
+        "qualified_name": "geo::Shape::Corner::angle",
+        "semantic": [
+          {
+            "kind": "namespace",
+            "name": "geo"
+          },
+          {
+            "kind": "class",
+            "name": "Shape"
+          },
+          {
+            "kind": "struct",
+            "name": "Corner"
+          },
+          {
+            "kind": "method",
+            "name": "angle"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_GEO_SHAPE_HIDDEN_INNER",
+      "type": "dd",
+      "title": "Inside an undocumented type: links to Shape",
+      "content": ".. code-block:: cpp\n\n   void inner();",
+      "links": {
+        "member_of_class": [
+          "DD_GEO_SHAPE"
+        ]
+      },
+      "tags": [
+        "method",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "shapes.h",
+        "row": 12,
+        "column": 11
+      },
+      "entity": {
+        "kind": "field_declaration",
+        "start": 14,
+        "end": 14,
+        "language": "cpp",
+        "entity_kind": "method",
+        "qualified_name": "geo::Shape::Hidden::inner",
+        "semantic": [
+          {
+            "kind": "namespace",
+            "name": "geo"
+          },
+          {
+            "kind": "class",
+            "name": "Shape"
+          },
+          {
+            "kind": "struct",
+            "name": "Hidden"
+          },
+          {
+            "kind": "method",
+            "name": "inner"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_GEO_DISTANCE",
+      "type": "dd",
+      "title": "A free function, in no class",
+      "content": ".. code-block:: cpp\n\n   double distance(const Shape &a, const Shape &b);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "shapes.h",
+        "row": 16,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 18,
+        "end": 18,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "geo::distance",
+        "semantic": [
+          {
+            "kind": "namespace",
+            "name": "geo"
+          },
+          {
+            "kind": "function",
+            "name": "distance"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

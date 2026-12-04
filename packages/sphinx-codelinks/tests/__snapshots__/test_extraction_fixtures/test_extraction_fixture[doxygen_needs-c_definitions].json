@@ -1,0 +1,138 @@
+[
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 2,
+        "column": 0
+      },
+      "end": {
+        "row": 5,
+        "column": 1
+      }
+    },
+    "signature": "(uint8_t)",
+    "linkage": "internal",
+    "declaration": "static void drive_coils(uint8_t level)",
+    "scope": {
+      "kind": "function_definition",
+      "start": 3,
+      "end": 6,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "drive_coils",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "drive_coils"
+        }
+      ],
+      "mechanism": "definition"
+    },
+    "type": "code-definition",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 9,
+        "column": 0
+      },
+      "end": {
+        "row": 13,
+        "column": 1
+      }
+    },
+    "signature": "(uint32_t)",
+    "linkage": "external",
+    "declaration": "uint32_t bms_contactor_open(uint32_t now_ms)",
+    "scope": {
+      "kind": "function_definition",
+      "start": 10,
+      "end": 14,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "bms_contactor_open",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "bms_contactor_open"
+        }
+      ],
+      "mechanism": "definition"
+    },
+    "type": "code-definition",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 16,
+        "column": 0
+      },
+      "end": {
+        "row": 16,
+        "column": 18
+      }
+    },
+    "signature": "()",
+    "linkage": "external",
+    "declaration": "void tick(void)",
+    "scope": {
+      "kind": "function_definition",
+      "start": 17,
+      "end": 17,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "tick",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "tick"
+        }
+      ],
+      "mechanism": "definition"
+    },
+    "type": "code-definition",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 18,
+        "column": 0
+      },
+      "end": {
+        "row": 18,
+        "column": 19
+      }
+    },
+    "signature": "()",
+    "linkage": "external",
+    "declaration": "void tick(void)",
+    "scope": {
+      "kind": "function_definition",
+      "start": 19,
+      "end": 19,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "tick",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "tick"
+        }
+      ],
+      "mechanism": "definition"
+    },
+    "type": "code-definition",
+    "tagged_scope_type": "function_definition"
+  }
+]

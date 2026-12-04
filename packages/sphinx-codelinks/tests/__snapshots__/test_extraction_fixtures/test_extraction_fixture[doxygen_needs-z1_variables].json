@@ -1,0 +1,290 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 4
+      },
+      "end": {
+        "row": 0,
+        "column": 42
+      }
+    },
+    "block": "entity",
+    "title": "The global count",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "extern int count, *count_p;",
+    "signature": null,
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_COUNT"
+        ],
+        "row": 0
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 2,
+      "end": 2,
+      "language": "cpp",
+      "entity_kind": "variable",
+      "qualified_name": "count",
+      "semantic": [
+        {
+          "kind": "variable",
+          "name": "count"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 2,
+        "column": 4
+      },
+      "end": {
+        "row": 2,
+        "column": 14
+      }
+    },
+    "block": "entity",
+    "title": "The state",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "static int state = 0;",
+    "signature": null,
+    "definition": false,
+    "linkage": "internal",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 4,
+      "end": 4,
+      "language": "cpp",
+      "entity_kind": "variable",
+      "qualified_name": "state",
+      "semantic": [
+        {
+          "kind": "variable",
+          "name": "state"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 5,
+        "column": 4
+      },
+      "end": {
+        "row": 5,
+        "column": 14
+      }
+    },
+    "block": "entity",
+    "title": "The gains",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "const float gains[] = { ... };",
+    "signature": null,
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 7,
+      "end": 7,
+      "language": "cpp",
+      "entity_kind": "variable",
+      "qualified_name": "cfg::gains",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "cfg"
+        },
+        {
+          "kind": "variable",
+          "name": "gains"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 7,
+        "column": 4
+      },
+      "end": {
+        "row": 7,
+        "column": 16
+      }
+    },
+    "block": "entity",
+    "title": "The handler",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "void (*handler)(int) = nullptr;",
+    "signature": null,
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 9,
+      "end": 9,
+      "language": "cpp",
+      "entity_kind": "variable",
+      "qualified_name": "cfg::handler",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "cfg"
+        },
+        {
+          "kind": "variable",
+          "name": "handler"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 9,
+        "column": 4
+      },
+      "end": {
+        "row": 9,
+        "column": 16
+      }
+    },
+    "block": "entity",
+    "title": "Always true",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "template <class T> constexpr bool always_v = true;",
+    "signature": null,
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 11,
+      "end": 11,
+      "language": "cpp",
+      "entity_kind": "variable",
+      "qualified_name": "cfg::always_v",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "cfg"
+        },
+        {
+          "kind": "variable",
+          "name": "always_v"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 12,
+        "column": 4
+      },
+      "end": {
+        "row": 12,
+        "column": 14
+      }
+    },
+    "block": "entity",
+    "title": "The total",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "int Counter::total = 0;",
+    "signature": null,
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 14,
+      "end": 14,
+      "language": "cpp",
+      "entity_kind": "variable",
+      "qualified_name": "Counter::total",
+      "semantic": [
+        {
+          "kind": "scope",
+          "name": "Counter"
+        },
+        {
+          "kind": "variable",
+          "name": "total"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

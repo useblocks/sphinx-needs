@@ -1,0 +1,74 @@
+[
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 3
+      },
+      "end": {
+        "row": 2,
+        "column": 24
+      }
+    },
+    "block": "file",
+    "title": "The driver's entry points",
+    "title_from": "sentence",
+    "body": "More about the file.",
+    "declaration": null,
+    "signature": null,
+    "definition": false,
+    "linkage": null,
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_FILE"
+        ],
+        "row": 1
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": null,
+    "type": "doxygen-block",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 2,
+        "column": 25
+      },
+      "end": {
+        "row": 3,
+        "column": 22
+      }
+    },
+    "block": "group",
+    "title": "Drivers",
+    "title_from": "group",
+    "body": "About the drivers.",
+    "declaration": null,
+    "signature": null,
+    "definition": false,
+    "linkage": null,
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": {
+      "command": "defgroup",
+      "name": "drv",
+      "title": "Drivers"
+    },
+    "region_group": null,
+    "scope": null,
+    "type": "doxygen-block",
+    "tagged_scope_type": null
+  }
+]

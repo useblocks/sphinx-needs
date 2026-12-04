@@ -1,0 +1,81 @@
+{
+  "needs": [
+    {
+      "id": "DD_CLASS",
+      "type": "dd",
+      "title": "A class named in Spanish",
+      "content": ".. code-block:: python\n\n   class \u00d1",
+      "links": {},
+      "tags": [
+        "class"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "names.py",
+        "row": 1,
+        "column": 9
+      },
+      "entity": {
+        "kind": "class_definition",
+        "start": 1,
+        "end": 2,
+        "language": "python",
+        "entity_kind": "class",
+        "qualified_name": "\u00d1",
+        "semantic": [
+          {
+            "kind": "class",
+            "name": "\u00d1"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_BER",
+      "type": "dd",
+      "title": "Above",
+      "content": ".. code-block:: python\n\n   def \u00fcber()",
+      "links": {},
+      "tags": [
+        "function",
+        "definition"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "names.py",
+        "row": 13,
+        "column": 9
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 13,
+        "end": 14,
+        "language": "python",
+        "entity_kind": "function",
+        "qualified_name": "\u00fcber",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "\u00fcber"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "code": "doxygen_duplicate_id",
+      "path": "names.py",
+      "row": 5,
+      "msg": "Doxygen need ID 'DD_FUNCTION' is derived for 2 entities (names.py:6, names.py:10); this one is not created, and the implementation and membership links to it are dropped; give each one '@need_id'"
+    },
+    {
+      "code": "doxygen_duplicate_id",
+      "path": "names.py",
+      "row": 9,
+      "msg": "Doxygen need ID 'DD_FUNCTION' is derived for 2 entities (names.py:6, names.py:10); this one is not created, and the implementation and membership links to it are dropped; give each one '@need_id'"
+    }
+  ]
+}

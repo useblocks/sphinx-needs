@@ -1,0 +1,72 @@
+{
+  "needs": [
+    {
+      "id": "DD_SHAPE",
+      "type": "dd",
+      "title": "A shape",
+      "content": ".. code-block:: cpp\n\n   class Shape",
+      "links": {},
+      "tags": [
+        "class"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "shape.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "class_specifier",
+        "start": 2,
+        "end": 6,
+        "language": "cpp",
+        "entity_kind": "class",
+        "qualified_name": "Shape",
+        "semantic": [
+          {
+            "kind": "class",
+            "name": "Shape"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_SHAPE_AREA",
+      "type": "dd",
+      "title": "Its area",
+      "content": ".. code-block:: cpp\n\n   double area() const;",
+      "links": {},
+      "tags": [
+        "method",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "shape.h",
+        "row": 3,
+        "column": 7
+      },
+      "entity": {
+        "kind": "field_declaration",
+        "start": 5,
+        "end": 5,
+        "language": "cpp",
+        "entity_kind": "method",
+        "qualified_name": "Shape::area",
+        "semantic": [
+          {
+            "kind": "class",
+            "name": "Shape"
+          },
+          {
+            "kind": "method",
+            "name": "area"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

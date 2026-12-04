@@ -1,0 +1,252 @@
+{
+  "needs": [
+    {
+      "id": "UNIT_IO_READ_PORT",
+      "type": "unit",
+      "title": "io_read_port",
+      "content": ".. code-block:: c\n\n   int io_read_port(io_port_t p)",
+      "links": {
+        "implements": [
+          "DD_IO_READ_PORT"
+        ]
+      },
+      "tags": [
+        "function",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "io.c",
+        "row": 1,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 2,
+        "end": 2,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "io_read_port",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "io_read_port"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    },
+    {
+      "id": "GRP_IO",
+      "type": "swgroup",
+      "title": "IO",
+      "content": "",
+      "links": {},
+      "tags": [
+        "group"
+      ],
+      "origin": "group",
+      "site": {
+        "path": "io.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": null
+    },
+    {
+      "id": "DD_IO_PORTS",
+      "type": "dd",
+      "title": "The port count",
+      "content": ".. code-block:: cpp\n\n   #define IO_PORTS 4",
+      "links": {
+        "member_of": [
+          "GRP_IO"
+        ]
+      },
+      "tags": [
+        "macro"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "io.h",
+        "row": 1,
+        "column": 4
+      },
+      "entity": {
+        "kind": "preproc_def",
+        "start": 3,
+        "end": 3,
+        "language": "cpp",
+        "entity_kind": "macro",
+        "qualified_name": "IO_PORTS",
+        "semantic": [
+          {
+            "kind": "macro",
+            "name": "IO_PORTS"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "GRP_IO_TYPES",
+      "type": "swgroup",
+      "title": "IO types",
+      "content": "",
+      "links": {
+        "member_of": [
+          "GRP_IO"
+        ]
+      },
+      "tags": [
+        "group"
+      ],
+      "origin": "group",
+      "site": {
+        "path": "io.h",
+        "row": 3,
+        "column": 3
+      },
+      "entity": null
+    },
+    {
+      "id": "DD_IO_PORT_T",
+      "type": "dd",
+      "title": "A port number",
+      "content": ".. code-block:: cpp\n\n   typedef int io_port_t;",
+      "links": {
+        "member_of": [
+          "GRP_IO_TYPES"
+        ]
+      },
+      "tags": [
+        "typedef"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "io.h",
+        "row": 4,
+        "column": 4
+      },
+      "entity": {
+        "kind": "type_definition",
+        "start": 6,
+        "end": 6,
+        "language": "cpp",
+        "entity_kind": "typedef",
+        "qualified_name": "io_port_t",
+        "semantic": [
+          {
+            "kind": "typedef",
+            "name": "io_port_t"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_IO_CURRENT",
+      "type": "dd",
+      "title": "The current port",
+      "content": ".. code-block:: cpp\n\n   extern io_port_t io_current;",
+      "links": {
+        "member_of": [
+          "GRP_IO_TYPES"
+        ]
+      },
+      "tags": [
+        "variable"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "io.h",
+        "row": 6,
+        "column": 4
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 8,
+        "end": 8,
+        "language": "cpp",
+        "entity_kind": "variable",
+        "qualified_name": "io_current",
+        "semantic": [
+          {
+            "kind": "variable",
+            "name": "io_current"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_IO_READ",
+      "type": "dd",
+      "title": "Read a port",
+      "content": ".. code-block:: cpp\n\n   #define io_read(p)",
+      "links": {
+        "member_of": [
+          "GRP_IO_TYPES"
+        ]
+      },
+      "tags": [
+        "macro"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "io.h",
+        "row": 8,
+        "column": 4
+      },
+      "entity": {
+        "kind": "preproc_function_def",
+        "start": 10,
+        "end": 10,
+        "language": "cpp",
+        "entity_kind": "macro",
+        "qualified_name": "io_read",
+        "semantic": [
+          {
+            "kind": "macro",
+            "name": "io_read"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_IO_READ_PORT",
+      "type": "dd",
+      "title": "Read a port",
+      "content": ".. code-block:: cpp\n\n   int io_read_port(io_port_t p);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "io.h",
+        "row": 11,
+        "column": 4
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 13,
+        "end": 13,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "io_read_port",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "io_read_port"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

@@ -1,0 +1,202 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 3
+      },
+      "end": {
+        "row": 0,
+        "column": 28
+      }
+    },
+    "block": "group",
+    "title": "First",
+    "title_from": "group",
+    "body": "",
+    "declaration": null,
+    "signature": null,
+    "definition": false,
+    "linkage": null,
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": {
+      "command": "defgroup",
+      "name": "bms_a",
+      "title": "First"
+    },
+    "region_group": null,
+    "scope": null,
+    "type": "doxygen-block",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 3
+      },
+      "end": {
+        "row": 1,
+        "column": 17
+      }
+    },
+    "block": "entity",
+    "title": "In the first",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "void a(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": "bms_a",
+    "scope": {
+      "kind": "declaration",
+      "start": 3,
+      "end": 3,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "a",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "a"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 5,
+        "column": 3
+      },
+      "end": {
+        "row": 5,
+        "column": 17
+      }
+    },
+    "block": "entity",
+    "title": "Between them",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "void between(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 7,
+      "end": 7,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "between",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "between"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 8,
+        "column": 3
+      },
+      "end": {
+        "row": 8,
+        "column": 29
+      }
+    },
+    "block": "group",
+    "title": "Second",
+    "title_from": "group",
+    "body": "",
+    "declaration": null,
+    "signature": null,
+    "definition": false,
+    "linkage": null,
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": {
+      "command": "defgroup",
+      "name": "bms_b",
+      "title": "Second"
+    },
+    "region_group": null,
+    "scope": null,
+    "type": "doxygen-block",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 9,
+        "column": 3
+      },
+      "end": {
+        "row": 9,
+        "column": 18
+      }
+    },
+    "block": "entity",
+    "title": "In the second",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "void b(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": "bms_b",
+    "scope": {
+      "kind": "declaration",
+      "start": 11,
+      "end": 11,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "b",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "b"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

@@ -1,0 +1,197 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 4
+      },
+      "end": {
+        "row": 0,
+        "column": 52
+      }
+    },
+    "block": "entity",
+    "title": "An exported widget",
+    "title_from": "brief",
+    "body": ".. rubric:: Members\n\n- ``int size``: The size",
+    "declaration": "class Widget : public Base",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_WIDGET"
+        ],
+        "row": 0
+      },
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_SIZE"
+        ],
+        "row": 5
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "class_specifier",
+      "start": 2,
+      "end": 7,
+      "language": "cpp",
+      "entity_kind": "class",
+      "qualified_name": "Widget",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Widget"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "class_specifier"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 3,
+        "column": 8
+      },
+      "end": {
+        "row": 3,
+        "column": 23
+      }
+    },
+    "block": "entity",
+    "title": "Draw it",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void draw();",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "field_declaration",
+      "start": 5,
+      "end": 5,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "Widget::draw",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Widget"
+        },
+        {
+          "kind": "method",
+          "name": "draw"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "field_declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 7,
+        "column": 4
+      },
+      "end": {
+        "row": 7,
+        "column": 30
+      }
+    },
+    "block": "entity",
+    "title": "An exported struct",
+    "title_from": "brief",
+    "body": ".. rubric:: Members\n\n- ``int x``: X",
+    "declaration": "struct Point final",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 9,
+      "end": 11,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "Point",
+      "semantic": [
+        {
+          "kind": "struct",
+          "name": "Point"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "struct_specifier"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 11,
+        "column": 4
+      },
+      "end": {
+        "row": 11,
+        "column": 29
+      }
+    },
+    "block": "entity",
+    "title": "An exported union",
+    "title_from": "brief",
+    "body": ".. rubric:: Members\n\n- ``int i``: As an integer",
+    "declaration": "union Word",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "union_specifier",
+      "start": 13,
+      "end": 15,
+      "language": "cpp",
+      "entity_kind": "union",
+      "qualified_name": "Word",
+      "semantic": [
+        {
+          "kind": "union",
+          "name": "Word"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "union_specifier"
+  }
+]

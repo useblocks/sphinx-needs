@@ -1,0 +1,147 @@
+{
+  "needs": [
+    {
+      "id": "GRP_DRIVERS",
+      "type": "swgroup",
+      "title": "Drivers",
+      "content": "",
+      "links": {},
+      "tags": [
+        "group"
+      ],
+      "origin": "group",
+      "site": {
+        "path": "drivers.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": null
+    },
+    {
+      "id": "MOD_ADC",
+      "type": "swmod",
+      "title": "ADC",
+      "content": "",
+      "links": {
+        "member_of": [
+          "GRP_DRIVERS"
+        ]
+      },
+      "tags": [
+        "group"
+      ],
+      "origin": "group",
+      "site": {
+        "path": "drivers.h",
+        "row": 2,
+        "column": 3
+      },
+      "entity": null
+    },
+    {
+      "id": "DRV_ADC_READ",
+      "type": "drv",
+      "title": "Reads a channel",
+      "content": ".. code-block:: cpp\n\n   int adc_read(int channel);",
+      "links": {
+        "member_of": [
+          "MOD_ADC"
+        ]
+      },
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "drivers.h",
+        "row": 7,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 9,
+        "end": 9,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "adc_read",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "adc_read"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DRV_DRIVERS_RESET",
+      "type": "drv",
+      "title": "Resets every driver",
+      "content": ".. code-block:: cpp\n\n   void drivers_reset(void);",
+      "links": {
+        "member_of": [
+          "GRP_DRIVERS"
+        ]
+      },
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "drivers.h",
+        "row": 12,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 14,
+        "end": 14,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "drivers_reset",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "drivers_reset"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_HELPER",
+      "type": "dd",
+      "title": "Not in a group",
+      "content": ".. code-block:: cpp\n\n   void helper(void);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "drivers.h",
+        "row": 15,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 17,
+        "end": 17,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "helper",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "helper"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

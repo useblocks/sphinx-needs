@@ -1,0 +1,282 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 4
+      },
+      "end": {
+        "row": 0,
+        "column": 35
+      }
+    },
+    "block": "entity",
+    "title": "A handle",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "typedef int handle_t;",
+    "signature": null,
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_HANDLE"
+        ],
+        "row": 0
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "type_definition",
+      "start": 2,
+      "end": 2,
+      "language": "cpp",
+      "entity_kind": "typedef",
+      "qualified_name": "handle_t",
+      "semantic": [
+        {
+          "kind": "typedef",
+          "name": "handle_t"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "type_definition"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 2,
+        "column": 4
+      },
+      "end": {
+        "row": 2,
+        "column": 15
+      }
+    },
+    "block": "entity",
+    "title": "A callback",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "typedef void (*motor_cb_t)(int event, void *arg);",
+    "signature": null,
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "type_definition",
+      "start": 4,
+      "end": 4,
+      "language": "cpp",
+      "entity_kind": "typedef",
+      "qualified_name": "motor_cb_t",
+      "semantic": [
+        {
+          "kind": "typedef",
+          "name": "motor_cb_t"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "type_definition"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 4,
+        "column": 3
+      },
+      "end": {
+        "row": 4,
+        "column": 13
+      }
+    },
+    "block": "entity",
+    "title": "A status",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "typedef struct status_s { ... } status_t, *status_p;",
+    "signature": null,
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "type_definition",
+      "start": 6,
+      "end": 8,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "status_t",
+      "semantic": [
+        {
+          "kind": "struct",
+          "name": "status_t"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "type_definition"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 8,
+        "column": 4
+      },
+      "end": {
+        "row": 8,
+        "column": 21
+      }
+    },
+    "block": "entity",
+    "title": "An opaque handle",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "typedef struct { ... } *file_t;",
+    "signature": null,
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "type_definition",
+      "start": 10,
+      "end": 10,
+      "language": "cpp",
+      "entity_kind": "typedef",
+      "qualified_name": "file_t",
+      "semantic": [
+        {
+          "kind": "typedef",
+          "name": "file_t"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "type_definition"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 11,
+        "column": 4
+      },
+      "end": {
+        "row": 11,
+        "column": 17
+      }
+    },
+    "block": "entity",
+    "title": "A coordinate",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "using coord = double;",
+    "signature": null,
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "alias_declaration",
+      "start": 13,
+      "end": 13,
+      "language": "cpp",
+      "entity_kind": "typedef",
+      "qualified_name": "geo::coord",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "geo"
+        },
+        {
+          "kind": "typedef",
+          "name": "coord"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "alias_declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 13,
+        "column": 4
+      },
+      "end": {
+        "row": 13,
+        "column": 11
+      }
+    },
+    "block": "entity",
+    "title": "A list",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "template <class T> using list = std::vector<T>;",
+    "signature": null,
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "alias_declaration",
+      "start": 15,
+      "end": 15,
+      "language": "cpp",
+      "entity_kind": "typedef",
+      "qualified_name": "geo::list",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "geo"
+        },
+        {
+          "kind": "typedef",
+          "name": "list"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "alias_declaration"
+  }
+]

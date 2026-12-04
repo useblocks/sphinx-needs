@@ -1,0 +1,2655 @@
+# Needs from Doxygen comments: the plan, the needs a project's sources yield (section 5
+# of the design both tools are built from, ubCode's ``rust/ubc_codelinks/design/
+# doxygen-needs.md``): their IDs, types, titles, contents, links, tags, sites and
+# entities, and the findings about them.
+#
+# A SHARED CONTRACT, recorded here: ubCode copies this file byte for byte and takes the
+# snapshots sphinx-codelinks commits for it as its expected output. Where the two tools
+# disagree on a case, the design decides, and an ambiguity is fixed there first.
+#
+# Every case is a plan case (``extract: [doxygen_mint]``): it has no ``source``. Each
+# entry of its ``files`` is a file of the project's universe, its key the path relative
+# to ``src_dir``; every one of them is analysed, together, with the Doxygen pass on and
+# every other extractor off, by the tree-sitter engine, in the comment type of ``lang``.
+# ``config.doxygen_needs`` is the ``[analyse.doxygen_needs]`` table as ``ubproject.toml``
+# writes it, and ``config.needs_types`` maps each declared need type to its ``prefix``
+# (a type it does not list has none, and its needs are not created, so the membership and
+# implementation links to them are left out). ``config.needs_fields`` maps each need field
+# the needs configuration declares (none when absent) to its schema ``type``, ``null`` for
+# none: a ``fields`` key besides ``status`` and ``tags`` reaches the needs only when it is
+# declared with no type or ``string``. A need's ``fields`` are in its snapshot only when
+# it has one. The snapshot is the plan of the records,
+# ``{"needs": [...], "findings": [...]}``, which must not change when the files are
+# analysed and planned in another order (``tests/data/extraction/README.md``).
+#
+# The cases from ``x4_pointer_overloads`` to ``x4_csharp_overloads`` pin the plan's rules of
+# the round after the review loop that ubCode settled first (the spelled-signature step, a
+# destructor's spelled name, an implementation need's kind, the ladder regrouping against
+# every derived ID, a comment split at its section commands, the same entity in sibling
+# preprocessor arms, defaulted and friend definitions pairing, C# overloads; sections 4.3,
+# 4.7, 4.8, 5.4 and 5.5 of the design): they were drafted in ubCode and are recorded here
+# verbatim. ``x2_docstring_on_the_def_row``, after them, was added by sphinx-codelinks.
+#
+# The cases from ``z1_data_kinds_tags_and_rules`` to ``z2_recovered_definitions_pair`` pin
+# package Z in the plan, which sphinx-codelinks settled first: macros, typedefs and variables
+# as needs (kinds, tags, rules, IDs, groups, no pairing; section 4.3, "Data entities and
+# members") and definitions read from the recovery copy (section 4.13).
+#
+# The cases from ``w2_a_clean_definition_stays`` to ``w8_two_static_ids_still_climb``, last,
+# pin package W in the plan, which sphinx-codelinks settled first after the second review:
+# a file's clean definitions kept beside its recovery copy (``w2_…``; section 4.13), the
+# later arms' links (``w6_…``; section 4.3, "Arms") and the ladder against static functions
+# (``w8_…``; section 5.4). ``ladder_suffix_meets_file_suffix`` and
+# ``x4_suffix_meets_another_need`` moved with W8.
+#
+# The cases from ``v1_fields_merge_over_the_table`` to ``v3_an_unknown_group_name_in_a_rule``,
+# last, pin package V, which sphinx-codelinks settled first: ``fields`` tables on the planned
+# needs (``v1_…``; section 5.6), rules for implementation needs through the kind
+# ``implementation`` (``v2_…``; section 5.6) and a rule's unknown group name
+# (``v3_…``; section 4.11). No existing plan moved.
+
+header_source_pair:
+  # The design's worked example (section 2), byte for byte: exactly four needs. The
+  # header's group, the group that holds the header function (its parent from
+  # ``@ingroup``), the header function (typed by the table, its member link from the
+  # ``@{ … @}`` region), and the unit that implements it, paired with the ``.c`` definition
+  # (C ignores the signature). The undocumented static helper mints nothing.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, unit: UNIT_, swgroup: GRP_}
+    doxygen_needs:
+      type: dd
+      trace_commands: [satisfies]
+      rules:
+        - {files: ["src/**"], type: unit}
+      groups: {type: swgroup, link: member_of}
+      implementation: {type: unit, link: implements, files: ["src/**"]}
+  extract: [doxygen_mint]
+  files:
+    include/bms_cell_protection.h: |
+      /** @defgroup bms_cell_protection Cell Protection */
+    include/bms_contactor.h: |
+      #include <stdint.h>
+
+      /**
+       * @defgroup bms_contactor High-Voltage Contactor Actuator
+       * @ingroup bms_cell_protection
+       * @satisfies ARCH_CONTACTOR_ACTUATOR
+       * Drives the two coil channels of the main contactor.
+       * @{
+       */
+
+      /**
+       * @brief De-energise both coil channels within 10 ms of the open command.
+       *
+       * Both channels are written in the same call, so the measured reaction
+       * is the call itself.
+       *
+       * @param[in] now_ms Current time in milliseconds.
+       * @return Time at which the coils were released, in ms.
+       * @satisfies SWREQ_CONTACTOR_DEENERGISE
+       */
+      uint32_t bms_contactor_open(uint32_t now_ms);
+
+      /** @} */
+    src/bms_contactor.c: |
+      #include "bms_contactor.h"
+
+      static void drive_coils(uint8_t level)
+      {
+          (void)level;
+      }
+
+      uint32_t bms_contactor_open(uint32_t now_ms)
+      {
+          drive_coils(0U);
+          return now_ms;
+      }
+
+rules_first_match:
+  # The first rule whose selectors all match gives the type and the template, each
+  # falling back to the table's: ``adc_read`` matches the first two rules and takes the
+  # first; ``app_run`` the second, with its template; ``util_clamp`` the third, which
+  # gives a template and leaves the type to the table; ``cfg_load`` no rule.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, hwdd: HW_, swdd: SW_}
+    doxygen_needs:
+      type: dd
+      rules:
+        - {files: ["src/drv/**"], type: hwdd}
+        - {files: ["src/**"], type: swdd, id_template: "{prefix}{file}_{name}"}
+        - {files: ["lib/**"], id_template: "LIB_{name}"}
+  extract: [doxygen_mint]
+  files:
+    src/drv/adc.h: |
+      /** @brief Reads one ADC channel. */
+      int adc_read(int channel);
+    src/app/main.h: |
+      /** @brief Runs the application. */
+      void app_run(void);
+    lib/util.h: |
+      /** @brief Clamps a value. */
+      int util_clamp(int value);
+    cfg.h: |
+      /** @brief Loads the configuration. */
+      void cfg_load(void);
+
+rules_kinds:
+  # A rule's ``kinds`` selects by the entity's kind, and ``file`` selects a file's own
+  # documentation; a rule without ``kinds`` selects every kind. The enum matches no rule
+  # but the last, the function the third (its own template), the class the first.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, cls: CLS_, doc: DOC_, fn: FN_}
+    doxygen_needs:
+      type: dd
+      rules:
+        - {files: ["**"], kinds: [class, struct], type: cls}
+        - {files: ["**"], kinds: [file], type: doc}
+        - {files: ["**"], kinds: [function], type: fn, id_template: "{prefix}{file}_{name}"}
+        - {files: ["*.hpp"], kinds: [enum]}
+  extract: [doxygen_mint]
+  files:
+    api.hpp: |
+      /** @file
+       * @brief The public API.
+       */
+
+      /** @brief A filter. */
+      class Filter {};
+
+      /** @brief The modes. */
+      enum Mode { MODE_A, MODE_B };
+
+      /** @brief Starts the filter. */
+      void start(Filter &filter);
+
+rules_skip_file_block:
+  # A rule with ``skip`` makes no need of what it selects: here every file's own
+  # documentation (``kinds: [file]``, no ``files``: every file), so the header's
+  # ``@file`` block makes none, and ``type == "dd" and not implements_back`` lists only
+  # what is declared and not implemented. The function's need and its unit are made as
+  # without the rule.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, unit: UNIT_}
+    doxygen_needs:
+      type: dd
+      rules:
+        - {kinds: [file], skip: true}
+      implementation: {type: unit, link: implements}
+  extract: [doxygen_mint]
+  files:
+    include/f.h: |
+      /** @file
+       * @brief The f interface.
+       */
+
+      /** @brief Do f. */
+      void f(int x);
+    src/f.c: |
+      void f(int x)
+      {
+          (void)x;
+      }
+
+rules_skip_catch_all:
+  # Only functions: the first rule types every function, and the second, which has
+  # neither ``files`` nor ``kinds`` and so selects every comment, skips the rest. The
+  # ``@file`` block, the class (with its ``@ingroup``) and the method make no need and no
+  # link. A group block is no comment a rule selects: the group need is made, and the
+  # function inside its region links to it.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, doc: DOC_, swgroup: GRP_}
+    doxygen_needs:
+      type: doc
+      trace_commands: [satisfies]
+      rules:
+        - {kinds: [function], type: dd}
+        - {skip: true}
+      groups: {type: swgroup, link: member_of}
+  extract: [doxygen_mint]
+  files:
+    api.hpp: |
+      /** @file
+       * @brief The public API.
+       */
+
+      /** @defgroup api The API
+       * @{
+       */
+
+      /**
+       * @brief A filter.
+       * @ingroup api
+       * @satisfies REQ_FILTER
+       */
+      class Filter {
+      public:
+          /** @brief Resets the filter. */
+          void reset();
+      };
+
+      /**
+       * @brief Starts the filter.
+       * @satisfies REQ_START
+       */
+      void start(Filter &filter);
+
+      /** @} */
+
+rules_skip_declaration:
+  # A definition that implements only a skipped declaration is treated as one that
+  # implements an undocumented declaration: no implementation need. ``legacy_f`` is
+  # skipped by its file, so neither it nor its definition makes a need, and its trace
+  # command links nothing; ``g`` is not, and pairs.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, unit: UNIT_}
+    doxygen_needs:
+      type: dd
+      trace_commands: [satisfies]
+      rules:
+        - {files: ["legacy/**"], skip: true}
+      implementation: {type: unit, link: implements}
+  extract: [doxygen_mint]
+  files:
+    legacy/f.h: |
+      /**
+       * @brief Does the legacy f.
+       * @satisfies REQ_OLD
+       */
+      void legacy_f(void);
+    include/g.h: |
+      /**
+       * @brief Does g.
+       * @satisfies REQ_G
+       */
+      void g(void);
+    src/fg.c: |
+      void legacy_f(void)
+      {
+      }
+
+      void g(void)
+      {
+      }
+
+rules_skip_definition_comment:
+  # A skipped comment documents no definition. ``src/**`` is skipped: the definition of
+  # ``open`` still implements the header's declaration (``implementation`` decides which
+  # definitions implement, not the rules), and its need is made as for an undocumented
+  # definition: derived ID, ``implementation.title``, the definition head alone, only the
+  # implementation link, the definition as its entity. The documented ``static`` helper
+  # pairs with nothing, and its skipped comment makes no need.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, unit: UNIT_}
+    doxygen_needs:
+      type: dd
+      trace_commands: [satisfies]
+      rules:
+        - {files: ["src/**"], skip: true}
+      implementation: {type: unit, link: implements}
+  extract: [doxygen_mint]
+  files:
+    include/valve.h: |
+      /** @brief Opens the valve. */
+      void valve_open(void);
+    src/valve.c: |
+      #include "valve.h"
+
+      /**
+       * @brief Drives the coil.
+       * @satisfies REQ_COIL
+       */
+      static void drive(void)
+      {
+      }
+
+      /**
+       * @brief Opens both coils.
+       * @need_id IMPL_VALVE_OPEN
+       * @satisfies REQ_OPEN
+       * Both coils at once.
+       */
+      void valve_open(void)
+      {
+          drive();
+      }
+
+prefix_from_type:
+  # ``{prefix}`` is the need type's prefix as written, then the whole ID is cased: the
+  # lower-case prefix of ``dd`` becomes upper case; a type ``needs_types`` does not list
+  # has no prefix.
+  lang: cpp
+  config:
+    needs_types: {dd: dd_}
+    doxygen_needs:
+      type: dd
+      rules:
+        - {files: ["other/**"], type: undeclared}
+  extract: [doxygen_mint]
+  files:
+    api.h: |
+      /** @brief Starts. */
+      void start(void);
+    other/api.h: |
+      /** @brief Stops. */
+      void stop(void);
+
+prefix_as_literal:
+  # A template's literal text is written as it is: the prefix of the type is not used
+  # when the template does not name ``{prefix}``.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_}
+    doxygen_needs:
+      type: dd
+      id_template: "SWDD_{name}"
+  extract: [doxygen_mint]
+  files:
+    api.h: |
+      /** @brief Starts. */
+      void start(void);
+
+id_case_lower:
+  # ``id_case = "lower"`` cases every derived ID, its prefix, its file suffix and its
+  # ladder suffixes included; an explicit ID is used as written.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_}
+    doxygen_needs:
+      type: dd
+      id_case: lower
+  extract: [doxygen_mint]
+  files:
+    Sensor.h: |
+      /** @brief Reads the cell. */
+      int ReadCell(void);
+      /** @brief Reads one cell. */
+      int ReadCell(int index);
+      /** @brief Kept as written. @need_id Keep_ME */
+      void keep(void);
+    Sensor.c: |
+      /** @brief Helps. */
+      static void Helper(void) {}
+
+id_case_keep:
+  # ``id_case = "keep"``: names keep their case, so two names that differ only in case
+  # are two IDs, and a static function's file suffix keeps the file's case.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_}
+    doxygen_needs:
+      type: dd
+      id_case: keep
+  extract: [doxygen_mint]
+  files:
+    Sensor.h: |
+      /** @brief Reads the cell. */
+      int ReadCell(void);
+      /** @brief Reads the cell, in lower camel case. */
+      int readCell(void);
+    Sensor.c: |
+      /** @brief Helps. */
+      static void Helper(void) {}
+
+ladder_overloads:
+  # Overloads in one header: the file does not separate them, the signature does, and
+  # an empty signature value (``()``) appends nothing.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_}
+    doxygen_needs:
+      type: dd
+  extract: [doxygen_mint]
+  files:
+    api.hpp: |
+      /** @brief Resets everything. */
+      void reset();
+      /** @brief Resets one channel. */
+      void reset(int channel);
+      /** @brief Resets to a level. */
+      void reset(double level);
+      /** @brief Logs a text. */
+      void log(const char *text);
+      /** @brief Logs a mutable text. */
+      void log(char *text);
+
+ladder_ctor_dtor:
+  # A destructor's ``~`` is spelled ``_dtor`` after its name, so a constructor and a
+  # destructor of one empty signature differ before any ladder step.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_}
+    doxygen_needs:
+      type: dd
+  extract: [doxygen_mint]
+  files:
+    widget.hpp: |
+      class Widget {
+      public:
+        /** @brief Builds a widget. */
+        Widget();
+        /** @brief Destroys a widget. */
+        ~Widget();
+      };
+
+ladder_operators:
+  # Operators are spelled out before the rest is sanitised, so ``==`` and ``!=`` are
+  # two IDs; the unary and the binary minus share a spelled name and are separated by
+  # their signatures; a conversion operator keeps its type's name.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_}
+    doxygen_needs:
+      type: dd
+  extract: [doxygen_mint]
+  files:
+    vec.hpp: |
+      #include <ostream>
+
+      struct Vec {
+        /** @brief Equal. */
+        bool operator==(const Vec &other) const;
+        /** @brief Not equal. */
+        bool operator!=(const Vec &other) const;
+        /** @brief Adds in place. */
+        Vec &operator+=(const Vec &other);
+        /** @brief Indexes. */
+        float operator[](int index) const;
+        /** @brief Calls. */
+        float operator()(int row, int column) const;
+        /** @brief Tests for zero. */
+        explicit operator bool() const;
+        /** @brief Negates. */
+        Vec operator-() const;
+        /** @brief Subtracts. */
+        Vec operator-(const Vec &other) const;
+      };
+
+      /** @brief Prints. */
+      std::ostream &operator<<(std::ostream &out, const Vec &vec);
+
+templates:
+  # Templates: a function template's name carries no parameters, so two of its overloads
+  # are separated by their signatures; a class template's member is named without the
+  # class's parameters and an explicit specialisation keeps its arguments, so the two are
+  # two IDs; each pairs with its out-of-line definition.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, unit: UNIT_}
+    doxygen_needs:
+      type: dd
+      implementation: {type: unit, link: implements}
+  extract: [doxygen_mint]
+  files:
+    box.hpp: |
+      /** @brief The larger of two. */
+      template <typename T> T largest(T a, T b);
+      /** @brief The largest of three. */
+      template <typename T> T largest(T a, T b, T c);
+
+      template <typename T>
+      class Box {
+      public:
+        /** @brief Gets the value. */
+        T get() const;
+      };
+
+      /** @brief Gets a flag. */
+      template <>
+      bool Box<bool>::get() const;
+    box_impl.cpp: |
+      #include "box.hpp"
+      template <typename T> T largest(T a, T b) { return a < b ? b : a; }
+      template <typename T> T Box<T>::get() const { return T(); }
+      template <> bool Box<bool>::get() const { return true; }
+
+ladder_same_stem_dirs:
+  # The same function in three files of one name: the file and the extension do not
+  # separate them, the directory does.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_}
+    doxygen_needs:
+      type: dd
+  extract: [doxygen_mint]
+  files:
+    x/util.h: |
+      /** @brief Clamps. */
+      int clamp(int value);
+    y/util.h: |
+      /** @brief Clamps too. */
+      int clamp(int value);
+    z/deep/util.h: |
+      /** @brief Clamps deeply. */
+      int clamp(int value);
+
+ladder_header_and_source_documented:
+  # A function documented in its header and at its definition, with no
+  # ``implementation``: two entity needs, which the extension separates.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_}
+    doxygen_needs:
+      type: dd
+  extract: [doxygen_mint]
+  files:
+    inc/f.h: |
+      /** @brief Declares f. */
+      void f(void);
+    src/f.c: |
+      /** @brief Defines f. */
+      void f(void) {}
+
+ladder_cascade:
+  # The ladder goes on with each part an applied step leaves shared: the file splits
+  # three overloads into ``a`` (two) and ``b`` (one), then the signature splits ``a``.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_}
+    doxygen_needs:
+      type: dd
+  extract: [doxygen_mint]
+  files:
+    a.hpp: |
+      /** @brief Takes an int. */
+      void f(int value);
+      /** @brief Takes a double. */
+      void f(double value);
+    b.hpp: |
+      /** @brief Takes an int too. */
+      void f(int value);
+
+ladder_suffix_meets_file_suffix:
+  # The ladder regroups every derived ID before each step: ``init`` of ``a.h`` and of
+  # ``b.h`` become ``__A`` and ``__B``, and the first is then the ID the static ``init`` of
+  # ``a.c`` carries from its file. The static one is settled and keeps ``DD_INIT__A``
+  # (package W, W8: an ID that carries only its internal-linkage file suffix does not climb
+  # because a ladder-made ID meets it); the ladder-made one climbs on, and the extension
+  # tells them apart (``DD_INIT__A__H``). Before W8 both climbed (``__A__H``, ``__A__C``).
+  lang: cpp
+  config:
+    needs_types: {dd: DD_}
+    doxygen_needs:
+      type: dd
+  extract: [doxygen_mint]
+  files:
+    a.h: |
+      /** @brief Initialises, as a declares it. */
+      void init(void);
+    b.h: |
+      /** @brief Initialises, as b declares it. */
+      void init(void);
+    a.c: |
+      /** @brief Initialises a alone. */
+      static void init(void) {}
+
+internal_linkage_carries_file:
+  # A name unique within its file only carries its file, whether or not another file has
+  # it: the static ``init`` of two files, a static ``f`` beside an external ``f_a`` (no
+  # collision, by construction), and a function in an unnamed namespace.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, unit: UNIT_}
+    doxygen_needs:
+      type: dd
+      rules:
+        - {files: ["drv/**"], type: unit}
+  extract: [doxygen_mint]
+  files:
+    drv/a.c: |
+      /** @brief Initialises a. */
+      static void init(void) {}
+    drv/b.c: |
+      /** @brief Initialises b. */
+      static void init(void) {}
+    src/a.c: |
+      /** @brief A local helper. */
+      static void f(void) {}
+    inc/m.h: |
+      /** @brief The public helper. */
+      void f_a(void);
+    src/w.cpp: |
+      namespace {
+      /** @brief Hidden. */
+      void hidden() {}
+      }
+
+unrelated_addition_before:
+  # The worked example with a file of another name added before every other in universe
+  # order: none of the example's needs changes.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, unit: UNIT_, swgroup: GRP_}
+    doxygen_needs:
+      type: dd
+      trace_commands: [satisfies]
+      rules:
+        - {files: ["src/**"], type: unit}
+      groups: {type: swgroup, link: member_of}
+      implementation: {type: unit, link: implements, files: ["src/**"]}
+  extract: [doxygen_mint]
+  files:
+    aaa/legacy.h: |
+      /** @brief Resets the legacy unit. */
+      void legacy_reset(void);
+    include/bms_cell_protection.h: |
+      /** @defgroup bms_cell_protection Cell Protection */
+    include/bms_contactor.h: |
+      #include <stdint.h>
+
+      /**
+       * @defgroup bms_contactor High-Voltage Contactor Actuator
+       * @ingroup bms_cell_protection
+       * @satisfies ARCH_CONTACTOR_ACTUATOR
+       * Drives the two coil channels of the main contactor.
+       * @{
+       */
+
+      /**
+       * @brief De-energise both coil channels within 10 ms of the open command.
+       *
+       * Both channels are written in the same call, so the measured reaction
+       * is the call itself.
+       *
+       * @param[in] now_ms Current time in milliseconds.
+       * @return Time at which the coils were released, in ms.
+       * @satisfies SWREQ_CONTACTOR_DEENERGISE
+       */
+      uint32_t bms_contactor_open(uint32_t now_ms);
+
+      /** @} */
+    src/bms_contactor.c: |
+      #include "bms_contactor.h"
+
+      static void drive_coils(uint8_t level)
+      {
+          (void)level;
+      }
+
+      uint32_t bms_contactor_open(uint32_t now_ms)
+      {
+          drive_coils(0U);
+          return now_ms;
+      }
+
+unrelated_addition_after:
+  # The worked example with a file of another name added after every other: a documented
+  # definition outside ``implementation.files`` is an entity need, and none of the
+  # example's needs changes.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, unit: UNIT_, swgroup: GRP_}
+    doxygen_needs:
+      type: dd
+      trace_commands: [satisfies]
+      rules:
+        - {files: ["src/**"], type: unit}
+      groups: {type: swgroup, link: member_of}
+      implementation: {type: unit, link: implements, files: ["src/**"]}
+  extract: [doxygen_mint]
+  files:
+    include/bms_cell_protection.h: |
+      /** @defgroup bms_cell_protection Cell Protection */
+    include/bms_contactor.h: |
+      #include <stdint.h>
+
+      /**
+       * @defgroup bms_contactor High-Voltage Contactor Actuator
+       * @ingroup bms_cell_protection
+       * @satisfies ARCH_CONTACTOR_ACTUATOR
+       * Drives the two coil channels of the main contactor.
+       * @{
+       */
+
+      /**
+       * @brief De-energise both coil channels within 10 ms of the open command.
+       *
+       * Both channels are written in the same call, so the measured reaction
+       * is the call itself.
+       *
+       * @param[in] now_ms Current time in milliseconds.
+       * @return Time at which the coils were released, in ms.
+       * @satisfies SWREQ_CONTACTOR_DEENERGISE
+       */
+      uint32_t bms_contactor_open(uint32_t now_ms);
+
+      /** @} */
+    src/bms_contactor.c: |
+      #include "bms_contactor.h"
+
+      static void drive_coils(uint8_t level)
+      {
+          (void)level;
+      }
+
+      uint32_t bms_contactor_open(uint32_t now_ms)
+      {
+          drive_coils(0U);
+          return now_ms;
+      }
+    zzz/tool.c: |
+      /** @brief Prints the state. */
+      void tool_print(void) {}
+
+duplicate_id_residual:
+  # Two names that differ only in case under ``id_case = "upper"``: no ladder step tells
+  # them apart, so neither is created, and each site is reported; the unrelated need is
+  # created.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_}
+    doxygen_needs:
+      type: dd
+  extract: [doxygen_mint]
+  files:
+    api.h: |
+      /** @brief Resets hard. */
+      void Reset(void);
+      /** @brief Resets soft. */
+      void reset(void);
+      /** @brief Initialises. */
+      void init(void);
+
+need_id_equals_derived:
+  # A derived ID equal to an explicit one: the derived need is not created and is
+  # reported, the explicit one is; a link to the need not created is left out (the
+  # implementation need of ``f`` links nothing), so it never names the explicit need. Two
+  # equal explicit IDs are both planned: the needs layer reports them.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, unit: UNIT_}
+    doxygen_needs:
+      type: dd
+      implementation: {type: unit, link: implements}
+  extract: [doxygen_mint]
+  files:
+    api.h: |
+      /**
+       * @brief Does g.
+       * @need_id DD_F
+       */
+      void g(void);
+      /** @brief Does f. */
+      void f(void);
+      /** @brief One x. @need_id DD_X */
+      void x1(void);
+      /** @brief Other x. @need_id DD_X */
+      void x2(void);
+    f.c: |
+      void f(void) {}
+
+unknown_type_drops_links:
+  # A need whose type is not declared (``needs_types`` lists neither ``dd`` nor
+  # ``swgroup``) is planned, without a prefix, and not created; so the implementation and
+  # membership links to it are left out, as for a need the ladder leaves undecided. The
+  # unit is still planned, with no ``implements``; the function's membership in the group
+  # is left out, and so is the inner group's in the outer one. A membership link to a
+  # group no block defines names no planned need and stays.
+  lang: cpp
+  config:
+    needs_types: {unit: UNIT_}
+    doxygen_needs:
+      type: dd
+      groups: {type: swgroup, link: member_of}
+      implementation: {type: unit, link: implements}
+  extract: [doxygen_mint]
+  files:
+    include/f.h: |
+      /** @defgroup outer The outer group */
+
+      /** @defgroup inner The inner group
+       * @ingroup outer
+       * @{
+       */
+
+      /** @brief Does f. */
+      void f(void);
+
+      /**
+       * @brief Does g.
+       * @ingroup elsewhere
+       */
+      void g(void);
+
+      /** @} */
+    src/f.c: |
+      void f(void)
+      {
+      }
+
+name_sanitises_empty:
+  # A name with no ASCII letter or digit sanitises to nothing: the need's kind stands in
+  # for it. Two such functions share the ID, which no ladder step separates.
+  lang: python
+  config:
+    needs_types: {dd: DD_}
+    doxygen_needs:
+      type: dd
+  extract: [doxygen_mint]
+  files:
+    names.py: |
+      class Ñ:
+          """! A class named in Spanish."""
+
+
+      def 日本():
+          """! Japan."""
+
+
+      def 中国():
+          """! China."""
+
+
+      def über():
+          """! Above."""
+
+need_id_on_impl_and_group:
+  # ``@need_id`` gives a group need its ID (the first block's), and an implementation
+  # need the ID of its definition's block; the member links name the group's explicit ID.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, unit: UNIT_, swgroup: GRP_}
+    doxygen_needs:
+      type: dd
+      groups: {type: swgroup, link: member_of}
+      implementation: {type: unit, link: implements}
+  extract: [doxygen_mint]
+  files:
+    drv.h: |
+      /**
+       * @defgroup drv Drivers
+       * @need_id SWGRP_DRIVERS
+       * @{
+       */
+      /** @brief Starts the drivers. */
+      void drv_start(void);
+      /** @} */
+    drv.c: |
+      /**
+       * @brief Starts every driver in order.
+       * @need_id SWUNIT_DRV_START
+       */
+      void drv_start(void) {}
+
+documented_definition_paired:
+  # A definition with its own block that implements a documented declaration: its block
+  # mints no need of its own, and the implementation need takes its title, its body after
+  # the declaration, its trace links and its membership. A block whose title is the name
+  # leaves the title to ``implementation.title``.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, unit: UNIT_, swgroup: GRP_}
+    doxygen_needs:
+      type: dd
+      trace_commands: [satisfies]
+      groups: {type: swgroup, link: member_of}
+      implementation: {type: unit, link: implements}
+  extract: [doxygen_mint]
+  files:
+    valve.h: |
+      /** @brief Opens the valve. @satisfies REQ_A */
+      void valve_open(void);
+      /** @brief Closes the valve. */
+      void valve_close(void);
+    valve.c: |
+      /**
+       * @brief Opens the valve fast.
+       *
+       * Both coils first.
+       * @satisfies REQ_B
+       * @ingroup valves
+       */
+      void valve_open(void) {}
+
+      /** @satisfies REQ_C */
+      void valve_close(void) {}
+
+documented_definition_unpaired:
+  # A documented definition no documented declaration pairs with is an ordinary entity
+  # need, typed by the rules; an undocumented declaration pairs with nothing.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, unit: UNIT_}
+    doxygen_needs:
+      type: dd
+      rules:
+        - {files: ["src/**"], type: unit}
+      implementation: {type: unit, link: implements}
+  extract: [doxygen_mint]
+  files:
+    inc/api.h: |
+      void undocumented(void);
+    src/impl.c: |
+      /** @brief Helps alone. */
+      void helper(void) {}
+
+      void undocumented(void) {}
+
+two_headers_one_definition:
+  # A declaration documented in two headers: two declaration needs (the file separates
+  # them) and one implementation need that implements both, in universe order.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, unit: UNIT_}
+    doxygen_needs:
+      type: dd
+      implementation: {type: unit, link: implements}
+  extract: [doxygen_mint]
+  files:
+    inc/a.h: |
+      /** @brief Sets f, as a sees it. */
+      void f(int value);
+    inc/b.h: |
+      /** @brief Sets f, as b sees it. */
+      void f(int value);
+    src/f.c: |
+      void f(int value) { (void)value; }
+
+two_definitions_one_declaration:
+  # One documented declaration and two external definitions in two files: one
+  # implementation need per definition, separated by their files.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, unit: UNIT_}
+    doxygen_needs:
+      type: dd
+      implementation: {type: unit, link: implements}
+  extract: [doxygen_mint]
+  files:
+    inc/f.h: |
+      /** @brief Does f. */
+      void f(void);
+    src/a.c: |
+      void f(void) {}
+    src/b.c: |
+      void f(void) {}
+
+definitions_in_two_arms:
+  # Definitions in the arms of a conditional, in one file with one name and pairing
+  # signature, are one definition sited at the first: one implementation need. In C++
+  # the signature tells two arms apart, and only the arm the declaration names pairs.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, unit: UNIT_}
+    doxygen_needs:
+      type: dd
+      implementation: {type: unit, link: implements}
+  extract: [doxygen_mint]
+  files:
+    inc/api.h: |
+      /** @brief Does f. */
+      void f(void);
+      /** @brief Does g. */
+      void g(int value);
+    src/f.c: |
+      #ifdef FAST
+      void f(void) {}
+      #else
+      void f(void) { }
+      #endif
+    src/g.cpp: |
+      #ifdef WIDE
+      void g(long value) {}
+      #else
+      void g(int value) {}
+      #endif
+
+definition_arms_second_documented:
+  # A conditional's arms are one definition, sited at its first: a block on a later arm
+  # documents that arm's own node, so it is not the definition's block and becomes an
+  # entity need, which the file separates from the declaration's.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, unit: UNIT_}
+    doxygen_needs:
+      type: dd
+      implementation: {type: unit, link: implements}
+  extract: [doxygen_mint]
+  files:
+    inc/api.h: |
+      /** @brief Does h. */
+      void h(void);
+    src/h.c: |
+      #ifdef FAST
+      void h(void) {}
+      #else
+      /** @brief The slow h. */
+      void h(void) { }
+      #endif
+
+c_signature_ignored:
+  # A record in a C file pairs without its signature, in both directions: a header
+  # prototype with a ``.c`` definition of other parameter types, and a declaration in a
+  # ``.c`` file with a ``.cpp`` definition of another signature.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, unit: UNIT_}
+    doxygen_needs:
+      type: dd
+      implementation: {type: unit, link: implements}
+  extract: [doxygen_mint]
+  files:
+    inc/m.h: |
+      #include <stdint.h>
+      /** @brief Measures. */
+      uint8_t measure(uint8_t channel);
+    src/m.c: |
+      unsigned char measure(int channel) { return (unsigned char)channel; }
+    src/p.c: |
+      /** @brief Pings, as C declares it. */
+      int ping(int count);
+    src/p.cpp: |
+      int ping(long count) { return (int)count; }
+
+cpp_signature_mismatch:
+  # In C++ the signature decides: ``s(int)`` pairs with no ``s(double)``, and of
+  # ``t(int)`` and ``t(double)`` only the first implements ``t(int)``.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, unit: UNIT_}
+    doxygen_needs:
+      type: dd
+      implementation: {type: unit, link: implements}
+  extract: [doxygen_mint]
+  files:
+    inc/api.hpp: |
+      /** @brief Takes s. */
+      void s(int value);
+      /** @brief Takes t. */
+      void t(int value);
+    src/s.cpp: |
+      void s(double value) {}
+    src/t.cpp: |
+      void t(int value) {}
+      void t(double value) {}
+
+cpp_methods_pair:
+  # C++ members declared in a class and defined out of line pair by qualified name and
+  # signature, a namespace's function too.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, unit: UNIT_}
+    doxygen_needs:
+      type: dd
+      implementation: {type: unit, link: implements}
+  extract: [doxygen_mint]
+  files:
+    inc/widget.hpp: |
+      namespace ui {
+      class Widget {
+      public:
+        /** @brief Builds it. */
+        Widget();
+        /** @brief Draws it. */
+        void draw() const;
+        /** @brief Compares it. */
+        bool operator==(const Widget &other) const;
+      };
+      /** @brief Makes one. */
+      Widget make();
+      }
+    src/widget.cpp: |
+      #include "widget.hpp"
+      namespace ui {
+      Widget::Widget() {}
+      void Widget::draw() const {}
+      bool Widget::operator==(const Widget &other) const { return true; }
+      }
+      ui::Widget ui::make() { return Widget(); }
+
+internal_linkage_pairs_in_file:
+  # A static definition pairs only within its own file: the header's ``helper`` pairs
+  # with the external definition of ``b.c``, not the static one of ``a.c``; a static
+  # declaration and its definition in one file pair, both carrying the file.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, unit: UNIT_}
+    doxygen_needs:
+      type: dd
+      implementation: {type: unit, link: implements}
+  extract: [doxygen_mint]
+  files:
+    inc/h.h: |
+      /** @brief Helps. */
+      void helper(void);
+    src/a.c: |
+      static void helper(void) {}
+    src/b.c: |
+      void helper(void) {}
+    src/c.c: |
+      /** @brief Helps locally. */
+      static void local(void);
+
+      static void local(void) {}
+
+implementation_files:
+  # Only the definitions of ``implementation.files`` implement: ``g`` of ``lib/`` is no
+  # definition record, so its block is an entity need, and its ID and the header's are
+  # separated by their files.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, unit: UNIT_}
+    doxygen_needs:
+      type: dd
+      implementation: {type: unit, link: implements, files: ["src/**"]}
+  extract: [doxygen_mint]
+  files:
+    inc/api.h: |
+      /** @brief Does f. */
+      void f(void);
+      /** @brief Does g. */
+      void g(void);
+    src/f.c: |
+      void f(void) {}
+    lib/g.c: |
+      /** @brief Defines g. */
+      void g(void) {}
+
+addtogroup_creates:
+  # A group no ``@defgroup`` defines is created from its first ``@addtogroup`` or
+  # ``@weakgroup`` block, which is its site and gives its title; its content holds every
+  # block's body.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, swgroup: GRP_}
+    doxygen_needs:
+      type: dd
+      groups: {type: swgroup, link: member_of}
+  extract: [doxygen_mint]
+  files:
+    a.h: |
+      /**
+       * @addtogroup io Input and output
+       * The reading half.
+       * @{
+       */
+      /** @brief Reads. */
+      void io_read(void);
+      /** @} */
+    b.h: |
+      /**
+       * @weakgroup io Weak title
+       * The writing half.
+       * @{
+       */
+      /** @brief Writes. */
+      void io_write(void);
+      /** @} */
+
+duplicate_defgroup:
+  # A second ``@defgroup`` of one name is a finding at it, and its documentation is
+  # added to the group: content and traces from both, the title the first's.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, swgroup: GRP_}
+    doxygen_needs:
+      type: dd
+      trace_commands: [satisfies]
+      groups: {type: swgroup, link: member_of}
+  extract: [doxygen_mint]
+  files:
+    a.h: |
+      /**
+       * @defgroup core Core
+       * The first body.
+       * @satisfies REQ_1
+       */
+    b.h: |
+      /**
+       * @defgroup core Core again
+       * The second body.
+       * @satisfies REQ_2
+       */
+
+addtogroup_content:
+  # The ``@defgroup`` block is the site even after an ``@addtogroup`` in universe order,
+  # and gives the title; the content holds every block's body and the traces come from
+  # every block, in universe order; the parents are the union of every block's
+  # ``@ingroup``. A later block's own title is no part of the need: the brief of ``a.h``
+  # and the first sentence of ``c.h``, whose group commands give no title, are those
+  # blocks' titles, so only their bodies are added.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, swgroup: GRP_}
+    doxygen_needs:
+      type: dd
+      trace_commands: [satisfies]
+      groups: {type: swgroup, link: member_of}
+  extract: [doxygen_mint]
+  files:
+    a.h: |
+      /**
+       * @addtogroup net
+       * @brief The brief of a.
+       *
+       * The body of a.
+       * @satisfies REQ_A
+       */
+    b.h: |
+      /**
+       * @defgroup net Networking
+       * The stack.
+       * @satisfies REQ_B
+       * @ingroup top
+       */
+    c.h: |
+      /**
+       * @addtogroup net
+       * @ingroup infra
+       * The first sentence of c. The rest of c.
+       */
+
+nested_groups:
+  # A group in another group's region has that group as its parent; an ``@ingroup``
+  # overrides the region, for a group and for an entity; members link to the innermost
+  # region's group.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, swgroup: GRP_}
+    doxygen_needs:
+      type: dd
+      groups: {type: swgroup, link: member_of}
+  extract: [doxygen_mint]
+  files:
+    groups.h: |
+      /** @defgroup outer Outer @{ */
+
+      /** @defgroup inner Inner @{ */
+      /** @brief In inner. */
+      void f(void);
+      /** @} */
+
+      /** @defgroup side Side @ingroup other */
+
+      /** @brief In outer. */
+      void g(void);
+      /** @brief In other, by name. @ingroup other */
+      void h(void);
+      /** @} */
+
+unknown_group_link:
+  # A member link to a group no block of the universe names takes the ID the group
+  # template derives from the name: no finding of the plan's own.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, swgroup: GRP_}
+    doxygen_needs:
+      type: dd
+      groups: {type: swgroup, link: member_of}
+  extract: [doxygen_mint]
+  files:
+    api.h: |
+      /** @brief Elsewhere. @ingroup nowhere io-bus */
+      void f(void);
+
+groups_absent:
+  # Without the ``groups`` table, group blocks mint nothing and no member links are
+  # made, from ``@ingroup`` or from regions.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_}
+    doxygen_needs:
+      type: dd
+  extract: [doxygen_mint]
+  files:
+    groups.h: |
+      /** @defgroup outer Outer @{ */
+      /** @brief In outer. */
+      void f(void);
+      /** @brief In other. @ingroup other */
+      void g(void);
+      /** @} */
+
+group_without_name:
+  # A group command that names no group makes a group block of no group: no need, and
+  # its region gives no member a group.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, swgroup: GRP_}
+    doxygen_needs:
+      type: dd
+      trace_commands: [satisfies]
+      groups: {type: swgroup, link: member_of}
+  extract: [doxygen_mint]
+  files:
+    api.h: |
+      /**
+       * @defgroup
+       * Orphan body.
+       * @satisfies REQ_1
+       * @{
+       */
+      /** @brief Inside. */
+      void f(void);
+      /** @} */
+
+group_id_through_ladder:
+  # A group's candidate ID equal to an entity's: the kind separates them, and the member
+  # link names the group's ID after the ladder.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, swgroup: DD_}
+    doxygen_needs:
+      type: dd
+      groups: {type: swgroup, link: member_of}
+  extract: [doxygen_mint]
+  files:
+    init.h: |
+      /** @defgroup init Initialisation @{ */
+      /** @brief Initialises. */
+      void init(void);
+      /** @} */
+
+links_merge_and_order:
+  # Commands with one link type merge into one list, each ID once, in first-appearance
+  # order: implementation links, then trace commands in source order, then membership.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, unit: UNIT_, swgroup: GRP_}
+    doxygen_needs:
+      type: dd
+      trace_commands:
+        - satisfies
+        - {command: verifies, link: satisfies}
+        - {command: partof, link: member_of}
+      groups: {type: swgroup, link: member_of}
+      implementation: {type: unit, link: satisfies}
+  extract: [doxygen_mint]
+  files:
+    api.h: |
+      /**
+       * @brief Does f.
+       * @ingroup g1
+       * @partof EXT_GROUP
+       * @satisfies REQ_A, REQ_B
+       * @verifies REQ_B, REQ_C
+       * @satisfies REQ_A
+       * @ingroup g1 g2
+       */
+      void f(void);
+    f.c: |
+      /**
+       * @brief Defines f.
+       * @satisfies REQ_D, DD_F
+       */
+      void f(void) {}
+
+file_need:
+  # A file's own documentation is a file need: its name the file's path, its title the
+  # brief or the file's name; a rule selects it by the kind ``file``.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, doc: DOC_}
+    doxygen_needs:
+      type: dd
+      rules:
+        - {files: ["src/**"], kinds: [file], type: doc}
+  extract: [doxygen_mint]
+  files:
+    src/drv/adc.h: |
+      /**
+       * @file
+       * @brief The ADC driver.
+       *
+       * Reads the channels.
+       */
+    util.h: |
+      /** @file */
+
+implementation_title:
+  # ``implementation.title`` for a definition without prose of its own: ``{name}`` and
+  # ``{file}`` raw, ``{title}`` the first paired declaration's title in universe order.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, unit: UNIT_}
+    doxygen_needs:
+      type: dd
+      implementation:
+        type: unit
+        link: implements
+        title: "{title} ({name} in {file})"
+  extract: [doxygen_mint]
+  files:
+    inc/a.h: |
+      /** @brief Opens, as a sees it. */
+      void valve_open(void);
+    inc/b.h: |
+      /** @brief Opens, as b sees it. */
+      void valve_open(void);
+    src/valve.c: |
+      void valve_open(void) {}
+
+declaration_off:
+  # ``declaration = false``: no content starts with a declaration, so an undocumented
+  # definition's implementation need has none.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, unit: UNIT_}
+    doxygen_needs:
+      type: dd
+      declaration: false
+      implementation: {type: unit, link: implements}
+  extract: [doxygen_mint]
+  files:
+    api.h: |
+      /**
+       * @brief Does f.
+       *
+       * The body.
+       */
+      void f(void);
+    f.c: |
+      void f(void) {}
+
+csharp_overloads_collide:
+  # A C# record carries its parameter types as its signature, and no linkage: two
+  # documented overloads of one class part at the signature step (the case keeps the name
+  # it had while C# carried no signature and the two collided).
+  lang: csharp
+  config:
+    needs_types: {dd: DD_}
+    doxygen_needs:
+      type: dd
+  extract: [doxygen_mint]
+  files:
+    Shapes/Circle.cs: |
+      namespace Shapes
+      {
+          /// <summary>A circle.</summary>
+          public class Circle
+          {
+              /// <summary>The area.</summary>
+              public double Area() { return 0; }
+
+              /// <summary>Scales by a factor.</summary>
+              public void Scale(double factor) {}
+
+              /// <summary>Scales by two factors.</summary>
+              public void Scale(double x, double y) {}
+          }
+      }
+
+python_module_and_members:
+  # Python: a module docstring is a file need (its name the path), a class and a
+  # method are entity needs named by their qualified names.
+  lang: python
+  config:
+    needs_types: {dd: DD_}
+    doxygen_needs:
+      type: dd
+      trace_commands: [satisfies]
+  extract: [doxygen_mint]
+  files:
+    pkg/shapes.py: |
+      """! @brief The shapes.
+
+      Every shape of the package.
+      """
+
+
+      class Shape:
+          """! A shape."""
+
+          def area(self):
+              """! @brief The area. @satisfies REQ_AREA"""
+              return 0
+
+kind_tags:
+  # Every need carries tags that say what it is: its kind (an entity's, ``file``,
+  # ``group``), for a function-like entity ``declaration`` or ``definition`` (a header's
+  # ``static inline`` function has a body, so it is a definition, as a method defined in
+  # its class is), and for an implementation need its definition's kind, ``definition``
+  # and ``implementation``. A class is neither.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, unit: UNIT_, swgroup: GRP_}
+    doxygen_needs:
+      type: dd
+      groups: {type: swgroup, link: member_of}
+      implementation: {type: unit, link: implements, files: ["*.c", "*.cpp"]}
+  extract: [doxygen_mint]
+  files:
+    motor.h: |
+      /** @file
+       * @brief The motor API.
+       */
+
+      /** @defgroup motor Motor @{ */
+
+      /** @brief Starts the motor. */
+      void motor_start(void);
+
+      /** @brief Whether it runs. */
+      static inline int motor_running(void) { return 1; }
+
+      /** @brief The driver. */
+      class Driver {
+      public:
+          /** @brief Makes a driver. */
+          Driver();
+          /** @brief Its speed. */
+          int speed() const { return 0; }
+      };
+
+      /** @} */
+    motor.c: |
+      #include "motor.h"
+
+      void motor_start(void) {}
+
+kind_tags_off:
+  # ``tags = false``: no need carries a tag, so a project's own ``tags`` default applies
+  # to them when they are created.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, unit: UNIT_}
+    doxygen_needs:
+      type: dd
+      tags: false
+      implementation: {type: unit, link: implements}
+  extract: [doxygen_mint]
+  files:
+    motor.h: |
+      /** @brief Starts the motor. */
+      void motor_start(void);
+    motor.c: |
+      void motor_start(void) {}
+
+rules_by_group:
+  # A rule's ``groups`` selects by Doxygen group: a comment whose entity is a member of a
+  # listed group, by ``@ingroup`` or by the region it stands in, or of a group nested in
+  # one (``adc`` is in ``drivers``), and, with ``kinds = ["group"]``, the needs of those
+  # groups themselves. A rule without ``group`` in its ``kinds`` never selects a group's
+  # need, so ``drivers`` and ``adc`` keep ``groups.type`` but for the second rule; a
+  # comment in no listed group keeps the table's type.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, drv: DRV_, swgroup: GRP_, swmod: MOD_}
+    doxygen_needs:
+      type: dd
+      rules:
+        - {groups: [drivers], type: drv}
+        - {kinds: [group], groups: [adc], type: swmod}
+      groups: {type: swgroup, link: member_of}
+  extract: [doxygen_mint]
+  files:
+    drivers.h: |
+      /** @defgroup drivers Drivers */
+
+      /** @defgroup adc ADC
+       * @ingroup drivers
+       * @{
+       */
+
+      /** @brief Reads a channel. */
+      int adc_read(int channel);
+
+      /** @} */
+
+      /** @brief Resets every driver. @ingroup drivers */
+      void drivers_reset(void);
+
+      /** @brief Not in a group. */
+      void helper(void);
+
+rules_skip_group:
+  # A rule that skips a group: ``internal``, and ``debug`` nested in it, make no need,
+  # and the membership links to them are dropped (the member keeps its link to
+  # ``public``). Their members are still in them for the rules: ``dump`` is typed by the
+  # third rule. A catch-all rule (no ``kinds``) does not select a group's need.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, dbg: DBG_, swgroup: GRP_}
+    doxygen_needs:
+      type: dd
+      rules:
+        - {kinds: [group], groups: [internal], skip: true}
+        - {kinds: [function], groups: [debug], type: dbg}
+        - {skip: true}
+      groups: {type: swgroup, link: member_of}
+  extract: [doxygen_mint]
+  files:
+    api.h: |
+      /** @defgroup public Public */
+      /** @defgroup internal Internal */
+      /** @defgroup debug Debug @ingroup internal */
+
+      /** @brief Dumps the state. @ingroup debug public */
+      void dump(void);
+
+glob_directory_patterns:
+  # ``rules[].files`` and ``implementation.files`` are ``.gitignore`` lines: a pattern
+  # that matches a directory selects everything below it, so ``source/`` (any depth) and
+  # ``drivers/source/`` (anchored) select ``drivers/source/drv.c``, and ``source`` would
+  # too. A rule whose patterns select no file of the project is a finding about the
+  # configuration (path ``""``, row 0); it applies to nothing.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, unit: UNIT_, srcdoc: SRC_}
+    doxygen_needs:
+      type: dd
+      rules:
+        - {files: [drivers/source/], type: srcdoc}
+        - {files: [lib/**], type: unit}
+      implementation: {type: unit, link: implements, files: [source/]}
+  extract: [doxygen_mint]
+  files:
+    drivers/include/drv.h: |
+      /** @brief Opens the device. */
+      int drv_open(int id);
+    drivers/source/drv.c: |
+      #include "drv.h"
+
+      int drv_open(int id) { return id; }
+
+      /** @brief A documented helper. */
+      static int drv_helper(void) { return 0; }
+
+duplicate_id_many_sites:
+  # Seven names that sanitise alike in one header collide; each of the seven is
+  # reported, and its message lists the first five sites in plan order and counts the
+  # rest, so N colliding needs never make messages of N sites each.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_}
+    doxygen_needs:
+      type: dd
+  extract: [doxygen_mint]
+  files:
+    names.h: |
+      /** @brief One. */
+      void x_y(void);
+      /** @brief Two. */
+      void x__y(void);
+      /** @brief Three. */
+      void x___y(void);
+      /** @brief Four. */
+      void _x_y(void);
+      /** @brief Five. */
+      void x_y_(void);
+      /** @brief Six. */
+      void __x_y(void);
+      /** @brief Seven. */
+      void x____y(void);
+
+x4_pointer_overloads:
+  # The spelled-signature rung (§5.4 step 4): after the plain signature, the signature with
+  # every ``&&`` spelled ``rref``, every ``&`` ``ref`` and every ``*`` ``ptr``, so overloads that
+  # differ only by a pointer or a reference part. The plain rung comes first, so ``f(int)`` and
+  # ``f(const T&)`` keep ``__INT`` and ``__CONST_T``.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_}
+    doxygen_needs:
+      type: dd
+  extract: [doxygen_mint]
+  files:
+    s.hpp: |
+      class S {
+      public:
+          /** @brief Put a value. */
+          void put(int v);
+          /** @brief Put through a pointer. */
+          void put(int *v);
+          /** @brief Take a copy. */
+          void take(std::string &s);
+          /** @brief Take it over. */
+          void take(std::string &&s);
+          /** @brief Log a number. */
+          void log(int n);
+          /** @brief Log a text. */
+          void log(const char &c);
+      };
+
+x4_ctor_dtor_implementations:
+  # A destructor's ``{name}`` spells its ``~`` as ``_dtor`` after the name (§5.4 step 1), so the
+  # constructor's and the destructor's needs differ before any ladder step, their implementation
+  # needs included (before, both implementation needs were ``UNIT_MOTOR_MOTOR`` and neither was
+  # created).
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, unit: UNIT_}
+    doxygen_needs:
+      type: dd
+      implementation: {type: unit, link: implements}
+  extract: [doxygen_mint]
+  files:
+    motor.hpp: |
+      class Motor {
+      public:
+          /** @brief Make it. */
+          Motor();
+          /** @brief Drop it. */
+          ~Motor();
+      };
+    motor.cpp: |
+      #include "motor.hpp"
+      Motor::Motor() {}
+      Motor::~Motor() {}
+
+x4_implementation_kind_rung:
+  # An implementation need's kind rung is its definition's entity kind (§5.4 step 4), so two
+  # implementation needs one template names alike part by it (before, both were
+  # ``implementation`` and neither was created).
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, unit: UNIT_}
+    doxygen_needs:
+      type: dd
+      implementation: {type: unit, link: implements, id_template: "{prefix}{file}"}
+  extract: [doxygen_mint]
+  files:
+    motor.hpp: |
+      class Motor {
+      public:
+          /** @brief Make it. */
+          Motor();
+          /** @brief Run it. */
+          void run();
+      };
+    motor.cpp: |
+      #include "motor.hpp"
+      Motor::Motor() {}
+      void Motor::run() {}
+
+x4_suffix_meets_another_need:
+  # Every ladder step's result is checked against every derived ID of the plan (§5.4 step 4):
+  # the directory step gives ``f`` of ``x/util.h`` the ID ``DD_F__X``, which the documented
+  # ``static f`` of ``x.c`` holds by its linkage; the two form a group, in which the static one
+  # is settled (W8) and keeps ``DD_F__X``, while the ladder-made one climbs again from the first
+  # step, where the file tells them apart (``DD_F__X__UTIL``). Before X4 both were reported as
+  # ``doxygen_duplicate_id`` and neither was created (the twin's T-4); before W8 the static one
+  # climbed too (``DD_F__X__X``).
+  lang: cpp
+  config:
+    needs_types: {dd: DD_}
+    doxygen_needs:
+      type: dd
+  extract: [doxygen_mint]
+  files:
+    x/util.h: |
+      /** @brief The x f. */
+      int f(int a);
+    y/util.h: |
+      /** @brief The y f. */
+      int f(int a);
+    x.c: |
+      /** @brief The local f. */
+      static int f(int a)
+      {
+          return a;
+      }
+
+x1_file_and_groups_in_one_comment:
+  # The needs of a comment holding a file and several groups (§4.3 "Sections"): the file need is
+  # kept, each group is a need with its own parents from its own ``@ingroup``, a group is never a
+  # member of itself (§5.5 step 4: ``@ingroup g`` in ``g``'s own section names no link), and a
+  # trace command belongs to the section it is written in.
+  lang: c
+  config:
+    needs_types: {dd: DD_, swgroup: GRP_}
+    doxygen_needs:
+      type: dd
+      trace_commands: [satisfies]
+      groups: {type: swgroup, link: member_of}
+  extract: [doxygen_mint]
+  files:
+    core/ip.c: |
+      /**
+       * @file
+       * Common IPv4 and IPv6 code
+       *
+       * @defgroup ip IP
+       * @ingroup callbackstyle_api
+       *
+       * @defgroup ip4 IPv4
+       * @ingroup ip
+       * @satisfies REQ_IP4
+       *
+       * @defgroup ip6 IPv6
+       * @ingroup ip6
+       * @ingroup ip
+       */
+
+x3_arms_make_one_need:
+  # The same declaration documented in each arm of a conditional is one need, which the
+  # definition implements, and no ``doxygen_duplicate_id`` (before, both needs were left out and
+  # the definition implemented nothing). A second documentation outside the arms still collides.
+  lang: c
+  config:
+    needs_types: {dd: DD_, unit: UNIT_}
+    doxygen_needs:
+      type: dd
+      implementation: {type: unit, link: implements}
+  extract: [doxygen_mint]
+  files:
+    include/mem.h: |
+      #if MEM_USE_POOLS
+      /** @brief Allocate from the pools. */
+      void *mem_malloc(unsigned size);
+      #else
+      /** @brief Allocate from the heap. */
+      void *mem_malloc(unsigned size);
+      #endif
+      /** @brief Free it. */
+      void mem_free(void *p);
+      /** @brief Free it again. */
+      void mem_free(void *p);
+    src/mem.c: |
+      #include "mem.h"
+      void *mem_malloc(unsigned size)
+      {
+          return 0;
+      }
+
+x9_defaulted_and_friend_definitions_pair:
+  # A defaulted out-of-class definition implements its documented declaration (§4.8, §5.6), as a
+  # definition with a body does; a documented friend declaration is a documented declaration of
+  # the function named in its namespace, which a definition there implements.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, unit: UNIT_}
+    doxygen_needs:
+      type: dd
+      implementation: {type: unit, link: implements}
+  extract: [doxygen_mint]
+  files:
+    inverter.hpp: |
+      namespace drive {
+      class Inverter {
+      public:
+          /** @brief Make one. */
+          explicit Inverter(int phases);
+          /** @brief Drop it. */
+          ~Inverter();
+          /** @brief Swap two. */
+          friend void swap(Inverter &a, Inverter &b);
+      };
+      }
+    inverter.cpp: |
+      #include "inverter.hpp"
+      namespace drive {
+      Inverter::Inverter(int phases) {}
+      Inverter::~Inverter() = default;
+      void swap(Inverter &a, Inverter &b) {}
+      }
+
+x4_csharp_overloads:
+  # Documented C# overloads part by their signatures (§5.4), as C++ ones do, now that a C#
+  # record carries one (§4.7); before, both were ``doxygen_duplicate_id`` and neither was created
+  # (``csharp_overloads_collide``).
+  lang: csharp
+  config:
+    needs_types: {dd: DD_}
+    doxygen_needs:
+      type: dd
+  extract: [doxygen_mint]
+  files:
+    CanGateway.cs: |
+      public class CanGateway
+      {
+          /// <summary>Send a frame.</summary>
+          public void Send(Frame frame) { }
+
+          /// <summary>Send a frame, or time out.</summary>
+          public void Send(Frame frame, int timeoutMs) { }
+      }
+
+x2_docstring_on_the_def_row:
+  # A docstring on its ``def`` or ``class`` row documents that entity (section 4.3 of the
+  # design): its need carries the docstring's ``satisfies`` link. Recorded by
+  # sphinx-codelinks.
+  lang: python
+  config:
+    needs_types: {dd: DD_}
+    doxygen_needs:
+      type: dd
+      trace_commands: [satisfies]
+  extract: [doxygen_mint]
+  files:
+    pkg/m.py: |
+      def f(): """! @brief One-line f. @satisfies REQ_F"""
+
+
+      class K: """! @brief One-line K. @satisfies REQ_K"""
+
+z1_data_kinds_tags_and_rules:
+  # Macros, typedefs and variables are needs of their own (package Z, section 4.3 "Data
+  # entities and members" of the design), typed by rules like any entity: ``kinds`` names
+  # ``macro``, ``typedef`` and ``variable`` (a typedef naming a struct or enum with a body
+  # is that ``struct`` or ``enum``), ``skip`` leaves them out, and a need's tags are its
+  # kind alone (only a function-like entity adds ``declaration`` or ``definition``). A
+  # documented enum's content lists its enumerators, and an enumerator's trace command is
+  # the enum need's link.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, ddata: DATA_}
+    doxygen_needs:
+      type: dd
+      trace_commands: [satisfies]
+      rules:
+        - {kinds: [macro], skip: true}
+        - {kinds: [typedef, variable, struct, enum], type: ddata}
+  extract: [doxygen_mint]
+  files:
+    motor.h: |
+      /// The pole count.
+      #define MOTOR_POLES 4
+      /// A motor handle.
+      typedef struct { int id; } motor_t;
+      /// The speed table.
+      extern const int motor_speeds[];
+      /// A speed in rpm.
+      typedef unsigned rpm_t;
+      /// The state. @satisfies REQ_STATE
+      typedef enum {
+          MS_IDLE, ///< Idle. @satisfies REQ_IDLE
+          MS_RUN   ///< Running.
+      } motor_state_t;
+      /// Starts the motor.
+      void motor_start(void);
+
+z1_data_ids:
+  # The IDs of data entities follow the ladder unchanged (section 5.4): a macro documented in
+  # two headers parts by the file step; same-named macros in sibling arms of one conditional
+  # are one need (section 4.3 "Arms"); a ``static`` variable carries its file; and a macro
+  # and a variable of one name in one file part by the kind step, the kinds ``macro`` and
+  # ``variable``.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_}
+    doxygen_needs:
+      type: dd
+  extract: [doxygen_mint]
+  files:
+    a.h: |
+      /// The limit of a.
+      #define LIMIT 1
+    b.h: |
+      /// The limit of b.
+      #define LIMIT 2
+      #if UNITS_MM
+      /// The unit.
+      #define UNIT "mm"
+      #else
+      /// The unit.
+      #define UNIT "in"
+      #endif
+    c.c: |
+      /// The state of c.
+      static int state;
+      /// The speed.
+      int speed;
+      /// The speed, by another name.
+      #define speed speed_value
+
+z1_data_groups_and_no_pairing:
+  # Data entities are members of groups through ``@ingroup`` and ``@{ … @}`` regions. They
+  # never pair with an implementation: only a function definition implements, so a
+  # documented ``extern`` variable gets no implementation need from its definition, and
+  # neither does a function-like macro; a documented function beside them still pairs.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, unit: UNIT_, swgroup: GRP_}
+    doxygen_needs:
+      type: dd
+      groups: {type: swgroup, link: member_of}
+      implementation: {type: unit, link: implements}
+  extract: [doxygen_mint]
+  files:
+    io.h: |
+      /** @defgroup io IO */
+      /// The port count. @ingroup io
+      #define IO_PORTS 4
+      /** @defgroup io_types IO types @ingroup io @{ */
+      /// A port number.
+      typedef int io_port_t;
+      /// The current port.
+      extern io_port_t io_current;
+      /// Read a port.
+      #define io_read(p) io_read_port(p)
+      /** @} */
+      /// Read a port.
+      int io_read_port(io_port_t p);
+    io.c: |
+      io_port_t io_current = 0;
+      int io_read_port(io_port_t p) { return p; }
+
+z2_recovered_definitions_pair:
+  # A definition the file's own parse loses to conditional code it cannot digest is read
+  # from the recovery copy (section 4.13), so it pairs with its documented declaration and
+  # makes its implementation need (lwIP's ``udp_disconnect``).
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, unit: UNIT_}
+    doxygen_needs:
+      type: dd
+      trace_commands: [satisfies]
+      implementation: {type: unit, link: implements, files: ["*.c"]}
+  extract: [doxygen_mint]
+  files:
+    udp.h: |
+      /// Remove the remote end. @satisfies REQ_DISCONNECT
+      void udp_disconnect(struct udp_pcb *pcb);
+      /// Connect the pcb.
+      void udp_connect(struct udp_pcb *pcb);
+    udp.c: |
+      #include "udp.h"
+      #if LWIP_UDP
+      void
+      udp_disconnect(struct udp_pcb *pcb)
+      {
+      #if LWIP_IPV4 && LWIP_IPV6
+        if (IP_IS_ANY_TYPE_VAL(pcb->local_ip)) {
+          ip_addr_copy(pcb->remote_ip, *IP_ANY_TYPE);
+        } else {
+      #endif
+          ip_addr_set_any(IP_IS_V6_VAL(pcb->remote_ip), &pcb->remote_ip);
+      #if LWIP_IPV4 && LWIP_IPV6
+        }
+      #endif
+        pcb->remote_port = 0;
+      }
+
+      void
+      udp_connect(struct udp_pcb *pcb)
+      {
+      #if LWIP_IPV4 && LWIP_IPV6
+        if (pcb->dual) {
+      #endif
+          pcb->connected = 1;
+      #if LWIP_IPV4 && LWIP_IPV6
+        }
+      #endif
+      }
+      #endif
+
+w2_a_clean_definition_stays:
+  # A file with a recovery copy keeps each definition its own parse reads with no error
+  # (package W, W2; section 4.13): the copy adds a definition only where none of those
+  # starts, and replaces one that holds an error. ``helper`` is read cleanly by the file's
+  # parse and stays its own; ``broken``, whose braces the groups split, comes from the
+  # copy. Both pair with their declarations.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, unit: UNIT_}
+    doxygen_needs:
+      type: dd
+      implementation: {type: unit, link: implements}
+  extract: [doxygen_mint]
+  files:
+    m.h: |
+      /** @brief A helper. */
+      int helper(int a);
+      /** @brief Broken by its groups. */
+      void broken(int p);
+    m.c: |
+      #include "m.h"
+      int helper(int a)
+      {
+        return a + 1;
+      }
+      void broken(int p)
+      {
+      #if V6
+        if (p) {
+      #endif
+          p = 1;
+      #if V6
+        }
+      #endif
+      }
+
+w6_later_arms_link_each_id_once:
+  # The later arms' trace commands and groups join the first arm's need (package W, W6):
+  # its ``satisfies`` links are the first arm's IDs, then each later arm's new ones
+  # (``REQ_A`` once), and its membership takes the second arm's ``@ingroup``. The second
+  # arm's ``@need_id`` is not read: the need keeps its derived ID.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, swgroup: GRP_}
+    doxygen_needs:
+      type: dd
+      trace_commands: [satisfies]
+      groups: {type: swgroup, link: member_of}
+  extract: [doxygen_mint]
+  files:
+    cfg.h: |
+      /** @defgroup grp_b Variant B */
+      #ifdef VARIANT_A
+      /** @brief Configure for A. @satisfies REQ_A */
+      void configure(int level);
+      #elif VARIANT_B
+      /** @brief Configure for B. @satisfies REQ_B, REQ_A @ingroup grp_b @need_id DD_CFG_B */
+      void configure(int level);
+      #else
+      /** @brief Configure otherwise. @satisfies REQ_C */
+      void configure(int level);
+      #endif
+
+w8_two_static_ids_still_climb:
+  # Two static functions of files with one stem carry the same file suffix: their IDs
+  # collide with each other, and neither is settled, so both climb (package W, W8) until
+  # the directory tells them apart.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_}
+    doxygen_needs:
+      type: dd
+  extract: [doxygen_mint]
+  files:
+    a/x.c: |
+      /** @brief Initialises a's x. */
+      static void init(void) {}
+    b/x.c: |
+      /** @brief Initialises b's x. */
+      static void init(void) {}
+
+v1_fields_merge_over_the_table:
+  # The table's ``fields`` reach every entity and file need, the first matching rule's over
+  # them key by key (package V, V1; section 5.6): ``check``, in ``bms_supervisor``, takes
+  # the first rule's ``asil``; ``LIMIT``, a macro, the second rule's ``owner`` and
+  # ``status``; ``report`` the table's alone. A group need takes ``groups.fields``, never the
+  # table's, so the group need here has none. ``status`` always reaches a need; ``asil`` and
+  # ``owner`` do because the needs configuration declares them as text (``needs_fields``).
+  # The fields are listed in code-point order of their names.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, swgroup: GRP_}
+    needs_fields: {asil: null, owner: string}
+    doxygen_needs:
+      type: dd
+      fields: {owner: platform, asil: QM, status: draft}
+      rules:
+        - {groups: [bms_supervisor], fields: {asil: D}}
+        - {kinds: [macro], fields: {status: approved, owner: config}}
+      groups: {type: swgroup, link: member_of}
+  extract: [doxygen_mint]
+  files:
+    include/sup.h: |
+      /** @defgroup bms_supervisor Supervisor */
+      /** @brief Check the cells. @ingroup bms_supervisor */
+      void check(void);
+      /** @brief Report a fault. */
+      void report(void);
+      /** @brief The limit. */
+      #define LIMIT 4
+
+v1_tags_add_to_the_kind_tags:
+  # ``tags`` in a ``fields`` table is no field of its own: its value, split at ``,`` and
+  # ``;`` (each part without the blanks around it, empty parts left out), is added after the
+  # kind tags, each tag once (package V, V1). A rule's ``tags`` replaces the table's value,
+  # as any key does, so the macro takes ``config`` alone.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_}
+    doxygen_needs:
+      type: dd
+      fields: {tags: "safety; asil_d , ,function,safety"}
+      rules:
+        - {kinds: [macro], fields: {tags: config}}
+  extract: [doxygen_mint]
+  files:
+    api.h: |
+      /** @brief Open the contactor. */
+      void open(void);
+      /** @brief The limit. */
+      #define LIMIT 4
+
+v1_tags_without_kind_tags:
+  # With ``tags = false`` a need carries no kind tags, but the tags of its ``fields`` tables
+  # still (package V, V1); a group need takes ``groups.fields``' tags.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, swgroup: GRP_}
+    doxygen_needs:
+      type: dd
+      tags: false
+      fields: {tags: safety}
+      groups: {type: swgroup, link: member_of, fields: {tags: "architecture, safety"}}
+  extract: [doxygen_mint]
+  files:
+    api.h: |
+      /** @defgroup drivers Drivers */
+      /** @brief Open. @ingroup drivers */
+      void open(void);
+      /** @brief Close. */
+      void close(void);
+
+v1_fields_that_do_not_reach_the_needs:
+  # A ``fields`` key reaches the needs only when it is ``status`` or ``tags``, or a field
+  # the needs configuration declares with no schema type or the type ``string`` (package V,
+  # V1): ``asil`` and ``owner`` (an empty value is text too) do; ``level`` is declared as an
+  # integer, ``reviewer`` and ``satisfies`` are not declared fields (a link type never is),
+  # so each is left out (the configuration warns of it, section 3.4).
+  lang: cpp
+  config:
+    needs_types: {dd: DD_}
+    needs_fields: {asil: null, level: integer, owner: string}
+    doxygen_needs:
+      type: dd
+      fields: {asil: B, level: "3", reviewer: someone, satisfies: REQ_X, owner: ""}
+  extract: [doxygen_mint]
+  files:
+    api.h: |
+      /** @brief Open. */
+      void open(void);
+
+v1_group_and_implementation_fields:
+  # A group need takes ``groups.fields``, an implementation need ``implementation.fields``,
+  # never the table's own; a rule that names the kind ``group`` or ``implementation`` and
+  # selects the need merges its ``fields`` over them (package V, V1, V2). The implementation
+  # rule selects by the groups of the declaration the definition implements: ``check`` is in
+  # ``bms_supervisor``, ``report`` is not.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, swgroup: GRP_, unit: UNIT_}
+    needs_fields: {asil: null, owner: null}
+    doxygen_needs:
+      type: dd
+      fields: {owner: design}
+      groups: {type: swgroup, link: member_of, fields: {owner: architecture}}
+      implementation: {type: unit, link: implements, fields: {asil: QM, owner: code}}
+      rules:
+        - {kinds: [group], groups: [bms_supervisor], fields: {asil: D}}
+        - {kinds: [implementation], groups: [bms_supervisor], fields: {asil: D}}
+  extract: [doxygen_mint]
+  files:
+    include/sup.h: |
+      /** @defgroup bms_supervisor Supervisor */
+      /** @brief Check the cells. @ingroup bms_supervisor */
+      void check(void);
+      /** @brief Report a fault. */
+      void report(void);
+    src/sup.c: |
+      #include "sup.h"
+      void check(void) {}
+      void report(void) {}
+
+v2_implementation_rule_by_files:
+  # Only a rule that names the kind ``implementation`` selects an implementation need, by the
+  # definition's file (package V, V2; section 5.6): the definition in ``src/safety/`` takes the
+  # rule's type and ID template, the one in ``src/log.c`` ``implementation``'s.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, unit: UNIT_, sunit: SUNIT_}
+    doxygen_needs:
+      type: dd
+      implementation: {type: unit, link: implements}
+      rules:
+        - {kinds: [implementation], files: ["src/safety/"], type: sunit, id_template: "{prefix}SAFE_{name}"}
+  extract: [doxygen_mint]
+  files:
+    include/api.h: |
+      /** @brief Open. */
+      void open(void);
+      /** @brief Log. */
+      void log_it(void);
+    src/safety/open.c: |
+      void open(void) {}
+    src/log.c: |
+      void log_it(void) {}
+
+v2_implementation_rule_by_groups:
+  # An implementation rule's ``groups`` match every group of a declaration the definition
+  # implements, nested groups included (package V, V2): ``check`` is in ``bms_limits``,
+  # nested in ``bms_supervisor``, so its declaration is ``sdd`` and its implementation
+  # ``sunit``; the unit of ``report`` keeps ``implementation.type``.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, sdd: SDD_, unit: UNIT_, sunit: SUNIT_}
+    doxygen_needs:
+      type: dd
+      implementation: {type: unit, link: implements}
+      rules:
+        - {groups: [bms_supervisor], type: sdd}
+        - {kinds: [implementation], groups: [bms_supervisor], type: sunit}
+  extract: [doxygen_mint]
+  files:
+    include/sup.h: |
+      /** @defgroup bms_supervisor Supervisor */
+      /** @defgroup bms_limits Limits @ingroup bms_supervisor */
+      /** @brief Check the cells. @ingroup bms_limits */
+      void check(void);
+      /** @brief Report a fault. */
+      void report(void);
+    src/sup.c: |
+      void check(void) {}
+      void report(void) {}
+
+v2_skip_an_implementation:
+  # An implementation rule with ``skip`` makes no implementation need, and the definition's
+  # own comment then makes no need either (package V, V2): ``open`` in ``src/legacy/`` gives
+  # nothing, and its declaration is one no definition implements. ``close`` is implemented as
+  # before.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, unit: UNIT_}
+    doxygen_needs:
+      type: dd
+      implementation: {type: unit, link: implements}
+      rules:
+        - {kinds: [implementation], files: ["src/legacy/"], skip: true}
+  extract: [doxygen_mint]
+  files:
+    include/api.h: |
+      /** @brief Open. */
+      void open(void);
+      /** @brief Close. */
+      void close(void);
+    src/legacy/open.c: |
+      /** @brief The legacy open. */
+      void open(void) {}
+    src/close.c: |
+      void close(void) {}
+
+v2_a_rule_without_kinds_selects_no_implementation:
+  # A rule without ``kinds`` selects every kind but ``group`` and ``implementation`` (package
+  # V, V2), so no rule written before V2 changes an implementation need: the rule types the
+  # documented static helper in ``src/``, and the unit keeps ``implementation.type``.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, unit: UNIT_, helper: HLP_}
+    doxygen_needs:
+      type: dd
+      implementation: {type: unit, link: implements}
+      rules:
+        - {files: ["src/"], type: helper}
+  extract: [doxygen_mint]
+  files:
+    include/api.h: |
+      /** @brief Open. */
+      void open(void);
+    src/open.c: |
+      /** @brief Opens, as the header says. */
+      void open(void) {}
+      /** @brief A local helper. */
+      static void helper(void) {}
+
+v2_the_first_matching_rule_wins:
+  # Rules are tried in order for an implementation need too (package V, V2): the first names
+  # ``function`` and ``implementation`` and selects ``src/``, so the unit of ``open`` is
+  # ``fx`` (its declaration, in ``include/``, is not selected); the unit of ``close``, in
+  # ``lib/``, falls to the second rule, its type and its ``asil``.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, unit: UNIT_, fx: FX_, impl2: IMPL_}
+    needs_fields: {asil: null}
+    doxygen_needs:
+      type: dd
+      implementation: {type: unit, link: implements}
+      rules:
+        - {kinds: [function, implementation], files: ["src/"], type: fx}
+        - {kinds: [implementation], type: impl2, fields: {asil: D}}
+  extract: [doxygen_mint]
+  files:
+    include/api.h: |
+      /** @brief Open. */
+      void open(void);
+      /** @brief Close. */
+      void close(void);
+    src/open.c: |
+      void open(void) {}
+    lib/close.c: |
+      void close(void) {}
+
+v3_an_unknown_group_name_in_a_rule:
+  # A rule's group name that no comment of the project defines (``@defgroup``,
+  # ``@addtogroup``, ``@weakgroup``) or names in an ``@ingroup`` is one
+  # ``doxygen_group_unmatched`` finding about the configuration, no path, row 0, each name
+  # once per rule, suggesting a group at most two edits away (package V, V3; section 4.11).
+  # ``platform`` is named by an ``@ingroup`` (its group is defined elsewhere), so it is no
+  # finding.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, sdd: SDD_}
+    doxygen_needs:
+      type: dd
+      rules:
+        - {groups: [bms_superviser, bms_supervisor, platform, bms_superviser], type: sdd}
+        - {groups: [zzz_unrelated], type: sdd}
+  extract: [doxygen_mint]
+  files:
+    include/sup.h: |
+      /** @defgroup bms_supervisor Supervisor */
+      /** @brief Check. @ingroup bms_supervisor */
+      void check(void);
+      /** @brief Platform hook, its group defined elsewhere. @ingroup platform */
+      void hook(void);
+
+u6_a_transposed_group_name:
+  # The nearest group a ``doxygen_group_unmatched`` finding suggests is measured like every
+  # did-you-mean of this feature (package U, U6; section 4.6): a transposition of two
+  # adjacent characters is one edit, so ``bms_supervsiro`` is two edits from
+  # ``bms_supervisor`` (four before) and gets the suggestion; ``bms_spuervsiro`` is three
+  # and gets none.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, sdd: SDD_}
+    doxygen_needs:
+      type: dd
+      rules:
+        - {groups: [bms_supervsiro, bms_spuervsiro], type: sdd}
+  extract: [doxygen_mint]
+  files:
+    include/sup.h: |
+      /** @defgroup bms_supervisor Supervisor */
+      /** @brief Check. @ingroup bms_supervisor */
+      void check(void);
+
+t1_definitions_after_a_split_initializer_list:
+  # The acceptance test's blocker (package T, T1): a ``.cpp`` file wrapped in an outer
+  # ``#if`` whose constructors hold an ``#if`` in their initializer lists. The file's parse
+  # reads ``frequency`` and ``read`` cleanly but outside ``namespace mbed``; the copy reads
+  # them soundly in it, and the definitions merge takes the copy's (section 4.13, "Which
+  # reading is taken"), so all four definitions implement their declarations.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, unit: UNIT_}
+    doxygen_needs:
+      type: dd
+      implementation: {type: unit, link: implements, files: ["*.cpp"]}
+  extract: [doxygen_mint]
+  files:
+    i2c.h: |
+      namespace mbed {
+      /** An I2C master. */
+      class I2C {
+      public:
+          /** Create it from pins. */
+          I2C(int sda, int scl);
+          /** Create it from a pin map. */
+          I2C(const int *map);
+          /** Set the frequency. */
+          void frequency(int hz);
+          /** Read a byte. */
+          int read(int ack);
+      };
+      }
+    i2c.cpp: |
+      #include "i2c.h"
+
+      #if DEVICE_I2C
+
+      namespace mbed {
+
+      I2C::I2C(int sda, int scl) :
+      #if DEVICE_I2C_ASYNCH
+          _irq(this),
+      #endif
+          _hz(100000)
+      {
+      }
+
+      I2C::I2C(const int *map) :
+      #if DEVICE_I2C_ASYNCH
+          _irq(this),
+      #endif
+          _hz(100000)
+      {
+      }
+
+      void I2C::frequency(int hz)
+      {
+          _hz = hz;
+      }
+
+      int I2C::read(int ack)
+      {
+          return ack;
+      }
+
+      }
+
+      #endif
+
+t3_duplicates_in_one_arm_or_outside_stay_duplicates:
+  # The same entity in two different conditionals is one need (package T, T3), its
+  # trace commands joined; two blocks in one arm, or one outside every conditional and one
+  # in an arm, still collide (``doxygen_duplicate_id``).
+  lang: c
+  config:
+    needs_types: {dd: DD_}
+    doxygen_needs:
+      type: dd
+      trace_commands: [satisfies]
+  extract: [doxygen_mint]
+  files:
+    mem.c: |
+      #if MEM_LIBC_MALLOC
+      /** With the C library. @satisfies REQ_A */
+      void mem_init(void) {}
+      #endif
+      #if MEM_USE_POOLS
+      /** With pools. @satisfies REQ_B */
+      void mem_init(void) {}
+      #endif
+      #if A
+      /** Twice in one arm, first. */
+      void twice(void) {}
+      /** Twice in one arm, second. */
+      void twice(void) {}
+      #endif
+      /** Outside every conditional. */
+      void outside(void) {}
+      #if B
+      /** Inside one. */
+      void outside(void) {}
+      #endif
+
+t5_scope_links_cpp:
+  # With ``scope_link`` (package T, T5; section 5.8), each entity need links to the need of
+  # the nearest documented class, struct, union or interface around its entity, found by the
+  # names of its path: a method declared in the class or documented where it is defined
+  # (``geo::Shape::area``), a nested type and its method, and a method of an undocumented
+  # nested type, which links to the next documented class out. A free function and an
+  # implementation need get no such link.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_, unit: UNIT_}
+    doxygen_needs:
+      type: dd
+      scope_link: member_of_class
+      implementation: {type: unit, link: implements, files: ["*.cpp"]}
+  extract: [doxygen_mint]
+  files:
+    shapes.h: |
+      namespace geo {
+      /** A shape. */
+      class Shape {
+      public:
+          /** Its area. */
+          double area() const;
+          /** A nested corner type. */
+          struct Corner {
+              /** Its angle. */
+              double angle() const;
+          };
+          struct Hidden {
+              /** Inside an undocumented type: links to Shape. */
+              void inner();
+          };
+      };
+      /** A free function, in no class. */
+      double distance(const Shape &a, const Shape &b);
+      }
+    shapes.cpp: |
+      #include "shapes.h"
+      /** Defined and documented out of its class. */
+      double geo::Shape::area() const { return 0; }
+      void geo::Shape::Corner::angle() const {}
+
+t5_scope_links_csharp:
+  # ``scope_link`` in C#: a method links to its class, an interface's member to the
+  # interface (package T, T5).
+  lang: csharp
+  config:
+    needs_types: {dd: DD_}
+    doxygen_needs:
+      type: dd
+      scope_link: member_of_class
+  extract: [doxygen_mint]
+  files:
+    Gateway.cs: |
+      namespace Can
+      {
+          /// <summary>A gateway.</summary>
+          public class Gateway
+          {
+              /// <summary>Send a frame.</summary>
+              public void Send(Frame frame) { }
+          }
+          /// <summary>A frame sink.</summary>
+          public interface ISink
+          {
+              /// <summary>Take a frame.</summary>
+              void Take(Frame frame);
+          }
+      }
+
+t5_scope_links_python:
+  # ``scope_link`` in Python: a method's docstring need links to its class's (package T,
+  # T5); a module-level function gets none.
+  lang: python
+  config:
+    needs_types: {dd: DD_}
+    doxygen_needs:
+      type: dd
+      scope_link: member_of_class
+  extract: [doxygen_mint]
+  files:
+    shapes.py: |
+      class Shape:
+          """! A shape."""
+
+          def area(self):
+              """! Its area."""
+              return 0
+
+
+      def free():
+          """! A free function."""
+
+t5_no_scope_links_unless_configured:
+  # Without ``scope_link`` no need links to its class (package T, T5): no output of a
+  # project that does not set it moves.
+  lang: cpp
+  config:
+    needs_types: {dd: DD_}
+    doxygen_needs:
+      type: dd
+  extract: [doxygen_mint]
+  files:
+    shape.h: |
+      /** A shape. */
+      class Shape {
+      public:
+          /** Its area. */
+          double area() const;
+      };

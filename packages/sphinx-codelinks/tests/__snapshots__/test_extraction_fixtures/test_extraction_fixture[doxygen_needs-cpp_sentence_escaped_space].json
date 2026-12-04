@@ -1,0 +1,46 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 4
+      },
+      "end": {
+        "row": 0,
+        "column": 63
+      }
+    },
+    "block": "entity",
+    "title": "Clamps a value, e.g. a duty cycle",
+    "title_from": "sentence",
+    "body": "Values outside are cut.",
+    "declaration": "int clamp(int value);",
+    "signature": "(int)",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 2,
+      "end": 2,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "clamp",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "clamp"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

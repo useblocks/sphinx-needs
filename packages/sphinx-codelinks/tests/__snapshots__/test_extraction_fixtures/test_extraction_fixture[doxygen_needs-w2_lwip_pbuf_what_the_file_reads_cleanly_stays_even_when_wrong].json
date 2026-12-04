@@ -1,0 +1,90 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 3,
+        "column": 3
+      },
+      "end": {
+        "row": 3,
+        "column": 29
+      }
+    },
+    "block": "entity",
+    "title": "Main packet buffer struct",
+    "title_from": "sentence",
+    "body": ".. rubric:: Members\n\n- ``struct pbuf *next``: next pbuf in singly linked pbuf chain",
+    "declaration": "struct pbuf",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 5,
+      "end": 10,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "pbuf",
+      "semantic": [
+        {
+          "kind": "struct",
+          "name": "pbuf"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "struct_specifier"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 10,
+        "column": 3
+      },
+      "end": {
+        "row": 10,
+        "column": 45
+      }
+    },
+    "block": "entity",
+    "title": "Helper struct for const-correctness only",
+    "title_from": "sentence",
+    "body": ".. rubric:: Members\n\n- ``struct pbuf *next``: next pbuf in singly linked pbuf chain",
+    "declaration": "struct pbuf_rom",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 12,
+      "end": 15,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "pbuf_rom",
+      "semantic": [
+        {
+          "kind": "struct",
+          "name": "pbuf_rom"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "struct_specifier"
+  }
+]

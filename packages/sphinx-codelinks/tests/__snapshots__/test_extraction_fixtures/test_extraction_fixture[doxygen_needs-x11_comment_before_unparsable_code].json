@@ -1,0 +1,46 @@
+[
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 15,
+        "column": 3
+      },
+      "end": {
+        "row": 15,
+        "column": 40
+      }
+    },
+    "block": "entity",
+    "title": "Fine, though its body is not",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void fine(void)",
+    "signature": "()",
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "function_definition",
+      "start": 17,
+      "end": 20,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "fine",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "fine"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "function_definition"
+  }
+]

@@ -1,0 +1,155 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 3
+      },
+      "end": {
+        "row": 1,
+        "column": 69
+      }
+    },
+    "block": "entity",
+    "title": "Anonymous enum of A",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "enum",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": "ANON_ENUM_A",
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_A"
+        ],
+        "row": 1
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "enum_specifier",
+      "start": 3,
+      "end": 3,
+      "language": "cpp",
+      "entity_kind": "enum",
+      "qualified_name": null,
+      "semantic": null,
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "enum_specifier"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 3,
+        "column": 3
+      },
+      "end": {
+        "row": 3,
+        "column": 40
+      }
+    },
+    "block": "entity",
+    "title": "Named in A",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "enum named",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_NA"
+        ],
+        "row": 3
+      },
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_NB"
+        ],
+        "row": 8
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "enum_specifier",
+      "start": 5,
+      "end": 5,
+      "language": "cpp",
+      "entity_kind": "enum",
+      "qualified_name": "named",
+      "semantic": [
+        {
+          "kind": "enum",
+          "name": "named"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "enum_specifier"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 6,
+        "column": 3
+      },
+      "end": {
+        "row": 6,
+        "column": 69
+      }
+    },
+    "block": "entity",
+    "title": "Anonymous enum of B",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "enum",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": "ANON_ENUM_B",
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_B"
+        ],
+        "row": 6
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "enum_specifier",
+      "start": 8,
+      "end": 8,
+      "language": "cpp",
+      "entity_kind": "enum",
+      "qualified_name": null,
+      "semantic": null,
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "enum_specifier"
+  }
+]

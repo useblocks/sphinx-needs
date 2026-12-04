@@ -1,0 +1,325 @@
+{
+  "needs": [
+    {
+      "id": "DD_VEC_OPERATOR_EQ_EQ",
+      "type": "dd",
+      "title": "Equal",
+      "content": ".. code-block:: cpp\n\n   bool operator==(const Vec &other) const;",
+      "links": {},
+      "tags": [
+        "operator",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "vec.hpp",
+        "row": 3,
+        "column": 5
+      },
+      "entity": {
+        "kind": "field_declaration",
+        "start": 5,
+        "end": 5,
+        "language": "cpp",
+        "entity_kind": "operator",
+        "qualified_name": "Vec::operator==",
+        "semantic": [
+          {
+            "kind": "struct",
+            "name": "Vec"
+          },
+          {
+            "kind": "operator",
+            "name": "operator=="
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_VEC_OPERATOR_NOT_EQ",
+      "type": "dd",
+      "title": "Not equal",
+      "content": ".. code-block:: cpp\n\n   bool operator!=(const Vec &other) const;",
+      "links": {},
+      "tags": [
+        "operator",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "vec.hpp",
+        "row": 5,
+        "column": 5
+      },
+      "entity": {
+        "kind": "field_declaration",
+        "start": 7,
+        "end": 7,
+        "language": "cpp",
+        "entity_kind": "operator",
+        "qualified_name": "Vec::operator!=",
+        "semantic": [
+          {
+            "kind": "struct",
+            "name": "Vec"
+          },
+          {
+            "kind": "operator",
+            "name": "operator!="
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_VEC_OPERATOR_PLUS_EQ",
+      "type": "dd",
+      "title": "Adds in place",
+      "content": ".. code-block:: cpp\n\n   Vec &operator+=(const Vec &other);",
+      "links": {},
+      "tags": [
+        "operator",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "vec.hpp",
+        "row": 7,
+        "column": 5
+      },
+      "entity": {
+        "kind": "field_declaration",
+        "start": 9,
+        "end": 9,
+        "language": "cpp",
+        "entity_kind": "operator",
+        "qualified_name": "Vec::operator+=",
+        "semantic": [
+          {
+            "kind": "struct",
+            "name": "Vec"
+          },
+          {
+            "kind": "operator",
+            "name": "operator+="
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_VEC_OPERATOR_LBRACKET_RBRACKET",
+      "type": "dd",
+      "title": "Indexes",
+      "content": ".. code-block:: cpp\n\n   float operator[](int index) const;",
+      "links": {},
+      "tags": [
+        "operator",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "vec.hpp",
+        "row": 9,
+        "column": 5
+      },
+      "entity": {
+        "kind": "field_declaration",
+        "start": 11,
+        "end": 11,
+        "language": "cpp",
+        "entity_kind": "operator",
+        "qualified_name": "Vec::operator[]",
+        "semantic": [
+          {
+            "kind": "struct",
+            "name": "Vec"
+          },
+          {
+            "kind": "operator",
+            "name": "operator[]"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_VEC_OPERATOR_LPAREN_RPAREN",
+      "type": "dd",
+      "title": "Calls",
+      "content": ".. code-block:: cpp\n\n   float operator()(int row, int column) const;",
+      "links": {},
+      "tags": [
+        "operator",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "vec.hpp",
+        "row": 11,
+        "column": 5
+      },
+      "entity": {
+        "kind": "field_declaration",
+        "start": 13,
+        "end": 13,
+        "language": "cpp",
+        "entity_kind": "operator",
+        "qualified_name": "Vec::operator()",
+        "semantic": [
+          {
+            "kind": "struct",
+            "name": "Vec"
+          },
+          {
+            "kind": "operator",
+            "name": "operator()"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_VEC_OPERATOR_BOOL",
+      "type": "dd",
+      "title": "Tests for zero",
+      "content": ".. code-block:: cpp\n\n   explicit operator bool() const;",
+      "links": {},
+      "tags": [
+        "operator",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "vec.hpp",
+        "row": 13,
+        "column": 5
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 15,
+        "end": 15,
+        "language": "cpp",
+        "entity_kind": "operator",
+        "qualified_name": "Vec::operator bool",
+        "semantic": [
+          {
+            "kind": "struct",
+            "name": "Vec"
+          },
+          {
+            "kind": "operator",
+            "name": "operator bool"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_VEC_OPERATOR_MINUS__CONST",
+      "type": "dd",
+      "title": "Negates",
+      "content": ".. code-block:: cpp\n\n   Vec operator-() const;",
+      "links": {},
+      "tags": [
+        "operator",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "vec.hpp",
+        "row": 15,
+        "column": 5
+      },
+      "entity": {
+        "kind": "field_declaration",
+        "start": 17,
+        "end": 17,
+        "language": "cpp",
+        "entity_kind": "operator",
+        "qualified_name": "Vec::operator-",
+        "semantic": [
+          {
+            "kind": "struct",
+            "name": "Vec"
+          },
+          {
+            "kind": "operator",
+            "name": "operator-"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_VEC_OPERATOR_MINUS__CONST_VEC_CONST",
+      "type": "dd",
+      "title": "Subtracts",
+      "content": ".. code-block:: cpp\n\n   Vec operator-(const Vec &other) const;",
+      "links": {},
+      "tags": [
+        "operator",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "vec.hpp",
+        "row": 17,
+        "column": 5
+      },
+      "entity": {
+        "kind": "field_declaration",
+        "start": 19,
+        "end": 19,
+        "language": "cpp",
+        "entity_kind": "operator",
+        "qualified_name": "Vec::operator-",
+        "semantic": [
+          {
+            "kind": "struct",
+            "name": "Vec"
+          },
+          {
+            "kind": "operator",
+            "name": "operator-"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_OPERATOR_LT_LT",
+      "type": "dd",
+      "title": "Prints",
+      "content": ".. code-block:: cpp\n\n   std::ostream &operator<<(std::ostream &out, const Vec &vec);",
+      "links": {},
+      "tags": [
+        "operator",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "vec.hpp",
+        "row": 21,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 23,
+        "end": 23,
+        "language": "cpp",
+        "entity_kind": "operator",
+        "qualified_name": "operator<<",
+        "semantic": [
+          {
+            "kind": "operator",
+            "name": "operator<<"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

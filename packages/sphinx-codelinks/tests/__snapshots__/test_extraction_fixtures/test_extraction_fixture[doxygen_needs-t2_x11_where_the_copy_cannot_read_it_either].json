@@ -1,0 +1,46 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 8
+      },
+      "end": {
+        "row": 1,
+        "column": 21
+      }
+    },
+    "block": "entity",
+    "title": "First",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "bool operator<(int a, int b) noexcept",
+    "signature": "(int, int)",
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "function_definition",
+      "start": 3,
+      "end": 6,
+      "language": "cpp",
+      "entity_kind": "operator",
+      "qualified_name": "operator<",
+      "semantic": [
+        {
+          "kind": "operator",
+          "name": "operator<"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "function_definition"
+  }
+]

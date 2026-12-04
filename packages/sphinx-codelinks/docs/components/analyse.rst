@@ -10,6 +10,7 @@ The **Source Analyse** module is a powerful component of **Sphinx-CodeLinks** th
 - Extract **Sphinx-Needs** ID references from source code comments
 - Process custom one-line comment patterns for rapid documentation
 - Extract multi-line needs: a need's fields and its body written across the lines of a comment
+- Read Doxygen comments, from which the ``src-trace`` directive creates needs (:ref:`doxygen_needs`)
 - Generate structured JSON output for further processing
 - Support for multiple programming language comment styles
 
@@ -231,7 +232,7 @@ The analysis records it in two forms: ``tagged_scope``, the entity's full text, 
   body).
 
 ``scope`` is ``null`` exactly when ``tagged_scope`` is: the marker is attached to no entity (the file), and always
-under the libclang engine.
+under the libclang engine (a Doxygen comment's entity is read under both engines, see :ref:`preprocessor_doxygen`).
 The record then carries no ``language`` either, since ``language`` is recorded only inside ``scope``.
 The names are best effort, from the syntax alone: overloads share a name,
 a free function defined with a namespace qualifier (``void ns::f() {}``) reads as a method,
@@ -240,7 +241,9 @@ since the compiler's function is the macro's expansion
 (a macro whose arguments are not names, such as Catch2's ``TEST_CASE("…")``, may not be bound at all).
 A class declared with an export macro (``class EXPORT_API Widget``) is misread by the grammar:
 it is bound without a name, or not at all.
-A ``friend`` declaration is no entity a marker before it can bind: such a marker is attached to the class.
+A ``friend`` declaration wraps the function it declares or defines: a marker before it is attached to that function,
+named in its namespace (as Doxygen documents a friend); a friend class is no entity, and a marker before one is
+attached to the class around it.
 In Rust, an ``impl`` inside a function is named without the function's path,
 and an ``impl W`` for a ``W`` brought in with ``use`` is named in the module the ``impl`` is written in.
 The needs ``src-trace`` creates carry no field for the entity: it is recorded here, in the analysis output,
@@ -386,8 +389,9 @@ In this order:
    item.
 6. **A leading marker** belongs to the entity right after it, when only *trivia* stands between: other comments,
    blank lines, attributes (Rust ``#[...]``, C++ ``[[...]]``) and decorators (TypeScript). The entity is looked for
-   through what wraps it: a Python decorator, a C++ ``template <...>`` header or ``extern "C"``, a TypeScript
-   ``export`` or ``declare``. In Python, a comment between ``def f():`` and the first line of its body belongs to that
+   through what wraps it: a Python decorator, a C++ ``template <...>`` header, ``extern "C"`` or ``friend`` (a marker
+   before a ``friend`` declaration or definition belongs to the function it declares, named in its namespace; a friend
+   class is no entity), a TypeScript ``export`` or ``declare``. In Python, a comment between ``def f():`` and the first line of its body belongs to that
    first line's entity, if it is one. In VHDL, a comment before a design unit's context clauses belongs to the unit
    they open, and a comment before the first declaration of a process, a block or a generate, or before the first
    generic or port of a list, belongs to that declaration, generic or port, if it is an entity.
@@ -495,7 +499,9 @@ What counts as an entity
     Write such a string as ``"/" + "*"``, or close the ``/*`` in the same string.
 
 Data members, variables, lambdas bound to a name and macro invocations are not entities, nor, yet, a C
-``typedef struct {...} T;``: a marker above one is attached to the entity it is inside, or to the file.
+``typedef struct {...} T;``: a marker above one is attached to the entity it is inside, or to the file. (A Doxygen
+comment above a C or C++ macro, typedef or variable documents it all the same, and one on a data member or an
+enumerator is listed in its parent's need: see :ref:`doxygen_needs`.)
 VHDL is the deliberate exception: a hardware design traces its ports and signals, so its data elements are entities,
 without a kind.
 
@@ -598,11 +604,35 @@ Each line of a comment is scanned from left to right for the configured markers
 - **At one position, the longest marker wins**, and the scan goes on after it, so two matches never overlap: with
   both ``\verifies`` and ``\verifiesall`` configured, ``\verifiesall REQ_3`` is a ``\verifiesall`` reference.
 - **A marker's ids run to the next marker on the line**, or to the end of the line: ``\satisfies REQ_1 \verifies
-  REQ_2`` gives ``\satisfies`` the id ``REQ_1`` and ``\verifies`` the id ``REQ_2``. The ids are split on commas and
-  whitespace; a ``*/`` closing the line is not an id. A marker with no id after it gives no reference.
+  REQ_2`` gives ``\satisfies`` the id ``REQ_1`` and ``\verifies`` the id ``REQ_2``. A ``*/`` closing the line is not
+  an id. A marker with no id after it gives no reference.
+- **The ids are read as Doxygen writes them** (see :ref:`need_id_lists`): commas, whitespace and brackets separate
+  them, so ``\satisfies [REQ_1, REQ_2]`` names two needs; a ``(short description)`` is no id; and braces right after
+  the marker hold the ids, as a Doxygen alias's arguments do (``@implements{REQ_1,REQ_2}``).
 - **Every match counts**: the same marker twice on a line gives both its references.
 - A line whose first marker has no letter or number before it (after the comment's own decoration; the same Unicode
   letters and numbers) is a reference line, and never a one-line need.
+
+.. _need_id_lists:
+
+How the ids after a marker are read
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The text after a marker, up to the next marker on the line, is read in three steps, the same in ubCode:
+
+#. **Braces right after the marker** -- no space between them -- hold the ids, as the arguments of a Doxygen alias
+   do: ``@implements{REQ_1,REQ_2}`` names ``REQ_1`` and ``REQ_2``. Nothing after the closing brace is read
+   (``@implements{REQ_1} REQ_2`` names ``REQ_1`` alone), and an unclosed brace runs to the end of the text.
+#. **Otherwise, text in parentheses or braces is not read**: Doxygen's ``(short description)`` after an id, or a type
+   in braces (``\satisfies REQ_1 (stops the motor), REQ_2`` names ``REQ_1`` and ``REQ_2``;
+   ``@implements {REQ_1} REQ_2`` names ``REQ_2``). Such a span runs from its opening character to the first closing
+   one, or to the end of the text when there is none, and does not nest: in ``A (see (x) here) B`` it ends at the
+   first ``)``, so ``here)`` is read as an id.
+#. **The rest is split on commas, brackets and whitespace**, and empty pieces are dropped: ``[REQ_1, REQ_2]``,
+   ``[REQ_1,REQ_2]`` and ``REQ_1 REQ_2`` name the same two needs. Every other character belongs to an id, so
+   ``ns::REQ_1`` and ``REQ_1.p1`` are one id each.
+
+The reference's position (its ``source_map``) covers the whole text, a description included, whatever ids it holds.
 
 .. _need_id_refs_in_build:
 
@@ -646,6 +676,14 @@ A project that no ``src-trace`` directive traces still has its ``@need-ids:`` re
 Coming from Doxygen
 ^^^^^^^^^^^^^^^^^^^
 
+Doxygen comments can be traced in two ways, and a project chooses either or both (see :ref:`doxygen_needs_trace`):
+
+- **Needs from the comments** (:ref:`doxygen_needs`): each documented entity, file and group becomes a need, each C
+  or C++ definition of a documented declaration an implementation need, and trace commands such as ``\satisfies``
+  become typed links of those needs.
+- **References from the trace commands**, described here: the requirement a ``\satisfies`` names gets the
+  comment's URL in a field, and no need is created on the code side.
+
 Doxygen's ``\satisfies`` and ``\verifies`` commands (or their ``@`` forms) already say which requirement a function
 implements and which one a test verifies. Configure them as reference markers, each with the field it fills, and the
 requirement collects both kinds of reference:
@@ -687,16 +725,16 @@ requirement collects both kinds of reference:
   ``test_url`` are not registered, and a filter naming them is invalid.
 - **Why** ``start_sequence = "@@"``. The default one-line start sequence is ``@``, so a Doxygen line such as
   ``@param a, b`` -- it holds the field separator -- is read as a one-line need (see
-  :ref:`the note on documentation tags <oneline_doc_tags>`). Any start sequence Doxygen does not use avoids that.
-- **One id per command.** Everything after a marker, up to the next marker on the line, is read as ids: Doxygen's
-  optional ``(short description)`` after the id (``\satisfies REQ_2 (stops it, safely)``) is read as the ids
-  ``(stops``, ``it`` and ``safely)``, which warn as unknown needs. Leave the description out.
-- **Brace aliases are not read.** ``@implements{REQ_1}`` is no reference unless ``@implements`` is a marker, and then
-  its id is ``{REQ_1}``.
+  :ref:`the note on documentation tags <oneline_doc_tags>`). Any start sequence Doxygen does not use avoids that;
+  so does :ref:`get_oneline_needs = false <get_oneline_needs>` in a project that writes no one-line needs.
+  With :ref:`get_doxygen_needs` on, the lines of a Doxygen comment are never read as one-line needs, so there the
+  default start sequence is safe.
+- **Lists, descriptions and brace aliases are read as Doxygen writes them** (see :ref:`need_id_lists`):
+  ``\satisfies [REQ_1, REQ_2]`` and ``@implements{REQ_1,REQ_2}`` reference both ids, and
+  ``\satisfies REQ_2 (stops it, safely)`` references ``REQ_2`` alone. A brace alias is read only when its command
+  is a marker: configure ``@implements`` (or ``\implements``) as one.
 - **A trailing** ``///<`` **on a data member** is recorded against the entity around it: data members are not entities
   (see :ref:`attachment`). The reference still reaches the requirement.
-- **Documented entities do not become needs**: a reference fills a field of the requirement, and makes no need on the
-  code side. That is not supported yet.
 
 .. _multiline_needs:
 
@@ -1512,6 +1550,52 @@ of its own, and each chunk warns once. To use your own clang's headers, set
 
 The shipped headers are clang's own, under the Apache License v2.0 with LLVM Exceptions;
 the licence is installed beside them (``sphinx_codelinks/analyse/preproc/clang_resource/``).
+
+.. _preprocessor_doxygen:
+
+Doxygen comments
+~~~~~~~~~~~~~~~~
+
+With :ref:`get_doxygen_needs` on, the Doxygen comments of a file the libclang engine reads
+are read from the file as written, by the tree-sitter parser, and attached through its
+tree, as without ``[preprocessor]``: each one records the entity it documents (its
+``scope``), with its declaration, signature and linkage, although the libclang engine
+attaches no marker to an entity. The preprocessor decides only which of them are read, and so which become needs
+(see :ref:`doxygen_needs`):
+
+- **A Doxygen comment is read only when libclang kept it.** One in a branch the
+  preprocessor skips is not read, and gives no ``codelinks.doxygen_*`` warning. Comments are
+  kept as markers are: a header read through several compilation-database entries keeps a
+  comment one of them compiles (:ref:`preprocessor_headers`); a header no entry includes
+  leaves out only the branches its ``[preprocessor]`` table decides; a file read as written
+  (its target unknown, or every parse refused) keeps every comment; a compiled source no
+  entry lists or includes keeps none. A run of ``///`` lines is read whole or not at all:
+  a conditional's line between two of them ends the run. A comment on the line of an
+  ``#else`` or ``#endif`` that ends a skipped branch is left out with that branch, as a
+  marker there is.
+- **The entity is the code as written, every branch of it.** A conditional inside a
+  documented class or function does not change the comment above it, its declaration or
+  its signature; a comment inside one of its branches is read when its own branch is.
+  Conditional code that breaks the parse is read by one branch (:ref:`doxygen_needs_recovery`):
+  the first holding a comment libclang kept, the branch it compiled; with no such comment,
+  the first ``#if 1`` branch, else the branch with the most lines that is no ``#if 0``.
+- **Definitions are read in every branch.** With ``implementation`` set, a function
+  definition the preprocessor skips can still implement a documented declaration, and the
+  definitions of one function in several branches of one conditional are one.
+- **A group region counts only the comments kept.** A ``@{`` or ``@}`` in a skipped
+  branch, in a Doxygen comment or in a plain ``//@{``, opens or closes nothing: a region
+  whose ``@}`` is only in a skipped branch stays open to the end of the file, the comments
+  after it stand in it, and its ``@{`` warns ``codelinks.doxygen_region``. Write the
+  ``@{`` and ``@}`` of a region in the same branch, or outside every conditional.
+- **The extractors share the comments as they do without** ``[preprocessor]``: a
+  multi-line need inside a Doxygen comment is a multi-line need, and its lines are not the
+  Doxygen comment's; a one-line need is not read inside a Doxygen comment, while a plain
+  comment keeps its own, beside a Doxygen comment on the same line too; need-ID references
+  are read everywhere.
+
+Each C/C++ file is parsed once more for this, by tree-sitter, only while
+``get_doxygen_needs`` is on; reading the comments then costs what it costs without
+``[preprocessor]``.
 
 Variant handling is the caller's job
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

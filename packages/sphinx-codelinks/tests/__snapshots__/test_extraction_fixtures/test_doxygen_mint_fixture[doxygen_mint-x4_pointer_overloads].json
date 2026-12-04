@@ -1,0 +1,221 @@
+{
+  "needs": [
+    {
+      "id": "DD_S_PUT__INT",
+      "type": "dd",
+      "title": "Put a value",
+      "content": ".. code-block:: cpp\n\n   void put(int v);",
+      "links": {},
+      "tags": [
+        "method",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "s.hpp",
+        "row": 2,
+        "column": 7
+      },
+      "entity": {
+        "kind": "field_declaration",
+        "start": 4,
+        "end": 4,
+        "language": "cpp",
+        "entity_kind": "method",
+        "qualified_name": "S::put",
+        "semantic": [
+          {
+            "kind": "class",
+            "name": "S"
+          },
+          {
+            "kind": "method",
+            "name": "put"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_S_PUT__INT_PTR",
+      "type": "dd",
+      "title": "Put through a pointer",
+      "content": ".. code-block:: cpp\n\n   void put(int *v);",
+      "links": {},
+      "tags": [
+        "method",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "s.hpp",
+        "row": 4,
+        "column": 7
+      },
+      "entity": {
+        "kind": "field_declaration",
+        "start": 6,
+        "end": 6,
+        "language": "cpp",
+        "entity_kind": "method",
+        "qualified_name": "S::put",
+        "semantic": [
+          {
+            "kind": "class",
+            "name": "S"
+          },
+          {
+            "kind": "method",
+            "name": "put"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_S_TAKE__STD_STRING_REF",
+      "type": "dd",
+      "title": "Take a copy",
+      "content": ".. code-block:: cpp\n\n   void take(std::string &s);",
+      "links": {},
+      "tags": [
+        "method",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "s.hpp",
+        "row": 6,
+        "column": 7
+      },
+      "entity": {
+        "kind": "field_declaration",
+        "start": 8,
+        "end": 8,
+        "language": "cpp",
+        "entity_kind": "method",
+        "qualified_name": "S::take",
+        "semantic": [
+          {
+            "kind": "class",
+            "name": "S"
+          },
+          {
+            "kind": "method",
+            "name": "take"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_S_TAKE__STD_STRING_RREF",
+      "type": "dd",
+      "title": "Take it over",
+      "content": ".. code-block:: cpp\n\n   void take(std::string &&s);",
+      "links": {},
+      "tags": [
+        "method",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "s.hpp",
+        "row": 8,
+        "column": 7
+      },
+      "entity": {
+        "kind": "field_declaration",
+        "start": 10,
+        "end": 10,
+        "language": "cpp",
+        "entity_kind": "method",
+        "qualified_name": "S::take",
+        "semantic": [
+          {
+            "kind": "class",
+            "name": "S"
+          },
+          {
+            "kind": "method",
+            "name": "take"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_S_LOG__INT",
+      "type": "dd",
+      "title": "Log a number",
+      "content": ".. code-block:: cpp\n\n   void log(int n);",
+      "links": {},
+      "tags": [
+        "method",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "s.hpp",
+        "row": 10,
+        "column": 7
+      },
+      "entity": {
+        "kind": "field_declaration",
+        "start": 12,
+        "end": 12,
+        "language": "cpp",
+        "entity_kind": "method",
+        "qualified_name": "S::log",
+        "semantic": [
+          {
+            "kind": "class",
+            "name": "S"
+          },
+          {
+            "kind": "method",
+            "name": "log"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_S_LOG__CONST_CHAR",
+      "type": "dd",
+      "title": "Log a text",
+      "content": ".. code-block:: cpp\n\n   void log(const char &c);",
+      "links": {},
+      "tags": [
+        "method",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "s.hpp",
+        "row": 12,
+        "column": 7
+      },
+      "entity": {
+        "kind": "field_declaration",
+        "start": 14,
+        "end": 14,
+        "language": "cpp",
+        "entity_kind": "method",
+        "qualified_name": "S::log",
+        "semantic": [
+          {
+            "kind": "class",
+            "name": "S"
+          },
+          {
+            "kind": "method",
+            "name": "log"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

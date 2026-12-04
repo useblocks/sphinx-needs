@@ -1,0 +1,104 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 3
+      },
+      "end": {
+        "row": 6,
+        "column": 18
+      }
+    },
+    "block": "entity",
+    "title": "Hosts a multi-line need",
+    "title_from": "brief",
+    "body": "After the need.",
+    "declaration": "void host(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 9,
+      "end": 9,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "host",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "host"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 3,
+        "column": 3
+      },
+      "end": {
+        "row": 5,
+        "column": 11
+      }
+    },
+    "tagged_scope": "void host(void);",
+    "need": {
+      "type": "req",
+      "title": "Nested requirement",
+      "id": "REQ_NESTED",
+      "content": "",
+      "doctype": ".rst"
+    },
+    "markup": "rst",
+    "source": {
+      "project": "",
+      "path": "case.h",
+      "root": "src_dir",
+      "commit": null,
+      "start": {
+        "line": 4,
+        "col": 3
+      },
+      "end": {
+        "line": 6,
+        "col": 11
+      },
+      "content_start": null,
+      "option_lines": {
+        "id": 5
+      },
+      "scope": {
+        "kind": "declaration",
+        "start": 9,
+        "end": 9,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "host",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "host"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    "type": "multiline-need",
+    "tagged_scope_type": "declaration"
+  }
+]

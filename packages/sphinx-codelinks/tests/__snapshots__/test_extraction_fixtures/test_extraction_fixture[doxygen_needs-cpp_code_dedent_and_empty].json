@@ -1,0 +1,46 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 3
+      },
+      "end": {
+        "row": 10,
+        "column": 11
+      }
+    },
+    "block": "entity",
+    "title": "Code",
+    "title_from": "brief",
+    "body": ".. code-block:: cpp\n\n   if (x) {\n       y();\n   }",
+    "declaration": "void code(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 13,
+      "end": 13,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "code",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "code"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

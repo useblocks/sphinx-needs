@@ -1,0 +1,260 @@
+{
+  "needs": [
+    {
+      "id": "DD_LARGEST__T_T",
+      "type": "dd",
+      "title": "The larger of two",
+      "content": ".. code-block:: cpp\n\n   template <typename T> T largest(T a, T b);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "box.hpp",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 2,
+        "end": 2,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "largest",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "largest"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_LARGEST__T_T_T",
+      "type": "dd",
+      "title": "The largest of three",
+      "content": ".. code-block:: cpp\n\n   template <typename T> T largest(T a, T b, T c);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "box.hpp",
+        "row": 2,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 4,
+        "end": 4,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "largest",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "largest"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_BOX_GET",
+      "type": "dd",
+      "title": "Gets the value",
+      "content": ".. code-block:: cpp\n\n   T get() const;",
+      "links": {},
+      "tags": [
+        "method",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "box.hpp",
+        "row": 8,
+        "column": 5
+      },
+      "entity": {
+        "kind": "field_declaration",
+        "start": 10,
+        "end": 10,
+        "language": "cpp",
+        "entity_kind": "method",
+        "qualified_name": "Box::get",
+        "semantic": [
+          {
+            "kind": "class",
+            "name": "Box"
+          },
+          {
+            "kind": "method",
+            "name": "get"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_BOX_BOOL_GET",
+      "type": "dd",
+      "title": "Gets a flag",
+      "content": ".. code-block:: cpp\n\n   template <> bool Box<bool>::get() const;",
+      "links": {},
+      "tags": [
+        "method",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "box.hpp",
+        "row": 12,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 15,
+        "end": 15,
+        "language": "cpp",
+        "entity_kind": "method",
+        "qualified_name": "Box<bool>::get",
+        "semantic": [
+          {
+            "kind": "class",
+            "name": "Box<bool>"
+          },
+          {
+            "kind": "method",
+            "name": "get"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "UNIT_LARGEST",
+      "type": "unit",
+      "title": "largest",
+      "content": ".. code-block:: cpp\n\n   template <typename T> T largest(T a, T b)",
+      "links": {
+        "implements": [
+          "DD_LARGEST__T_T"
+        ]
+      },
+      "tags": [
+        "function",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "box_impl.cpp",
+        "row": 1,
+        "column": 22
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 2,
+        "end": 2,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "largest",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "largest"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    },
+    {
+      "id": "UNIT_BOX_GET",
+      "type": "unit",
+      "title": "Box::get",
+      "content": ".. code-block:: cpp\n\n   template <typename T> T Box<T>::get() const",
+      "links": {
+        "implements": [
+          "DD_BOX_GET"
+        ]
+      },
+      "tags": [
+        "method",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "box_impl.cpp",
+        "row": 2,
+        "column": 22
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 3,
+        "end": 3,
+        "language": "cpp",
+        "entity_kind": "method",
+        "qualified_name": "Box::get",
+        "semantic": [
+          {
+            "kind": "class",
+            "name": "Box"
+          },
+          {
+            "kind": "method",
+            "name": "get"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    },
+    {
+      "id": "UNIT_BOX_BOOL_GET",
+      "type": "unit",
+      "title": "Box<bool>::get",
+      "content": ".. code-block:: cpp\n\n   template <> bool Box<bool>::get() const",
+      "links": {
+        "implements": [
+          "DD_BOX_BOOL_GET"
+        ]
+      },
+      "tags": [
+        "method",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "box_impl.cpp",
+        "row": 3,
+        "column": 12
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 4,
+        "end": 4,
+        "language": "cpp",
+        "entity_kind": "method",
+        "qualified_name": "Box<bool>::get",
+        "semantic": [
+          {
+            "kind": "class",
+            "name": "Box<bool>"
+          },
+          {
+            "kind": "method",
+            "name": "get"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    }
+  ],
+  "findings": []
+}

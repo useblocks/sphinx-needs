@@ -71,8 +71,10 @@ LINE_DELIMITERS: tuple[str, ...] = ("///", "//!", "//", "---", "--!", "--", "#")
 POWERSHELL_BLOCK_OPENER = "<#"
 POWERSHELL_BLOCK_CLOSER = "#>"
 
-_LEADER = re.compile(r"^[ \t]*\*(?: |$)")
-"""A doxygen leader: optional whitespace, ``*``, then one space or the line end."""
+_LEADER = re.compile(r"^[ \t]*\*(?:[ \t]|$)")
+"""A doxygen leader: optional whitespace, ``*``, then one space, one tab or the line end
+(Doxygen strips a leading ``*`` whatever follows it; a tab after it is as common as a
+space in tab-indented C)."""
 
 _OPENER_ONLY = re.compile(r"^/\*+!?\s*$")
 """A block comment's first row holding nothing but its opener (``/*``, ``/*****``, ``/*!``)."""
@@ -224,6 +226,14 @@ def _view(comment: SourceComment, source_lines: Sequence[str] | None) -> _Commen
     if row_text is not None and col is not None:
         alone = not row_text[:col].strip()
     return _Comment(comment, row, col or 0, text, kind, delimiter, alone)
+
+
+def alone_on_row(
+    comment: SourceComment, source_lines: Sequence[str] | None = None
+) -> bool:
+    """Whether only whitespace precedes ``comment`` on its first row, as
+    :func:`form_runs` judges it (without the rows, every comment counts as alone)."""
+    return _view(comment, source_lines).alone
 
 
 def form_runs(

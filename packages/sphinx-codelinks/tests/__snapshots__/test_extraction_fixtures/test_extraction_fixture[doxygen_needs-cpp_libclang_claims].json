@@ -1,0 +1,164 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 3
+      },
+      "end": {
+        "row": 3,
+        "column": 23
+      }
+    },
+    "block": "entity",
+    "title": "add",
+    "title_from": "name",
+    "body": ".. rubric:: Parameters\n\n- ``a``: First operand, the augend",
+    "declaration": "int add(int a, int b);",
+    "signature": "(int, int)",
+    "definition": false,
+    "linkage": "external",
+    "need_id": "DD_ADD",
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 6,
+      "end": 6,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "add",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "add"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 3,
+        "column": 14
+      },
+      "end": {
+        "row": 3,
+        "column": 23
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need_ids": [
+      "SWREQ_ADD"
+    ],
+    "marker": "@need-ids:",
+    "type": "need-id-refs",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 8,
+        "column": 24
+      },
+      "end": {
+        "row": 8,
+        "column": 58
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "Reset beside it",
+      "id": "IMPL_RESET",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 8,
+        "column": 66
+      },
+      "end": {
+        "row": 8,
+        "column": 99
+      }
+    },
+    "block": "entity",
+    "title": "Clears the sum",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "void reset(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": "DD_RESET",
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "field_declaration",
+      "start": 9,
+      "end": 9,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "Accumulator::reset",
+      "semantic": [
+        {
+          "kind": "struct",
+          "name": "Accumulator"
+        },
+        {
+          "kind": "method",
+          "name": "reset"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "field_declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 11,
+        "column": 4
+      },
+      "end": {
+        "row": 11,
+        "column": 32
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "Plain need",
+      "id": "IMPL_PLAIN",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  }
+]

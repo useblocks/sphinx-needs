@@ -1,0 +1,58 @@
+[
+  {
+    "filepath": "case.cs",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 6,
+        "column": 8
+      },
+      "end": {
+        "row": 6,
+        "column": 38
+      }
+    },
+    "block": "entity",
+    "title": "Removes",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "public void Remove()",
+    "signature": "()",
+    "definition": true,
+    "linkage": null,
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_REMOVE"
+        ],
+        "row": 6
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "method_declaration",
+      "start": 8,
+      "end": 8,
+      "language": "csharp",
+      "entity_kind": "method",
+      "qualified_name": "Registry.Remove",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Registry"
+        },
+        {
+          "kind": "method",
+          "name": "Remove"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "method_declaration"
+  }
+]

@@ -1,0 +1,9 @@
+[
+  {
+    "file_path": "case.h",
+    "lineno": 3,
+    "msg": "'\\{' is not closed before the end of the file",
+    "type": "doxygen-block",
+    "sub_type": "doxygen_region"
+  }
+]

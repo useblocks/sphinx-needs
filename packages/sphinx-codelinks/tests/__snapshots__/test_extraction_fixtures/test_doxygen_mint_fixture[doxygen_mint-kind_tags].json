@@ -1,0 +1,263 @@
+{
+  "needs": [
+    {
+      "id": "UNIT_MOTOR_START",
+      "type": "unit",
+      "title": "motor_start",
+      "content": ".. code-block:: c\n\n   void motor_start(void)",
+      "links": {
+        "implements": [
+          "DD_MOTOR_START"
+        ]
+      },
+      "tags": [
+        "function",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "motor.c",
+        "row": 2,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 3,
+        "end": 3,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "motor_start",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "motor_start"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    },
+    {
+      "id": "DD_MOTOR_H",
+      "type": "dd",
+      "title": "The motor API",
+      "content": "",
+      "links": {},
+      "tags": [
+        "file"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "motor.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": null
+    },
+    {
+      "id": "GRP_MOTOR",
+      "type": "swgroup",
+      "title": "Motor",
+      "content": "",
+      "links": {},
+      "tags": [
+        "group"
+      ],
+      "origin": "group",
+      "site": {
+        "path": "motor.h",
+        "row": 4,
+        "column": 3
+      },
+      "entity": null
+    },
+    {
+      "id": "DD_MOTOR_START",
+      "type": "dd",
+      "title": "Starts the motor",
+      "content": ".. code-block:: cpp\n\n   void motor_start(void);",
+      "links": {
+        "member_of": [
+          "GRP_MOTOR"
+        ]
+      },
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "motor.h",
+        "row": 6,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 8,
+        "end": 8,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "motor_start",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "motor_start"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_MOTOR_RUNNING__MOTOR",
+      "type": "dd",
+      "title": "Whether it runs",
+      "content": ".. code-block:: cpp\n\n   static inline int motor_running(void)",
+      "links": {
+        "member_of": [
+          "GRP_MOTOR"
+        ]
+      },
+      "tags": [
+        "function",
+        "definition"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "motor.h",
+        "row": 9,
+        "column": 3
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 11,
+        "end": 11,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "motor_running",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "motor_running"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_DRIVER",
+      "type": "dd",
+      "title": "The driver",
+      "content": ".. code-block:: cpp\n\n   class Driver",
+      "links": {
+        "member_of": [
+          "GRP_MOTOR"
+        ]
+      },
+      "tags": [
+        "class"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "motor.h",
+        "row": 12,
+        "column": 3
+      },
+      "entity": {
+        "kind": "class_specifier",
+        "start": 14,
+        "end": 20,
+        "language": "cpp",
+        "entity_kind": "class",
+        "qualified_name": "Driver",
+        "semantic": [
+          {
+            "kind": "class",
+            "name": "Driver"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_DRIVER_DRIVER",
+      "type": "dd",
+      "title": "Makes a driver",
+      "content": ".. code-block:: cpp\n\n   Driver();",
+      "links": {
+        "member_of": [
+          "GRP_MOTOR"
+        ]
+      },
+      "tags": [
+        "constructor",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "motor.h",
+        "row": 15,
+        "column": 7
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 17,
+        "end": 17,
+        "language": "cpp",
+        "entity_kind": "constructor",
+        "qualified_name": "Driver::Driver",
+        "semantic": [
+          {
+            "kind": "class",
+            "name": "Driver"
+          },
+          {
+            "kind": "constructor",
+            "name": "Driver"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_DRIVER_SPEED",
+      "type": "dd",
+      "title": "Its speed",
+      "content": ".. code-block:: cpp\n\n   int speed() const",
+      "links": {
+        "member_of": [
+          "GRP_MOTOR"
+        ]
+      },
+      "tags": [
+        "method",
+        "definition"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "motor.h",
+        "row": 17,
+        "column": 7
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 19,
+        "end": 19,
+        "language": "cpp",
+        "entity_kind": "method",
+        "qualified_name": "Driver::speed",
+        "semantic": [
+          {
+            "kind": "class",
+            "name": "Driver"
+          },
+          {
+            "kind": "method",
+            "name": "speed"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

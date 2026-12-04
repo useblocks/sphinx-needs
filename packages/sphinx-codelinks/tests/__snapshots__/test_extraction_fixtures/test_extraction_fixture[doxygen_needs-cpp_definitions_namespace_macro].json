@@ -1,0 +1,40 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 3,
+        "column": 0
+      },
+      "end": {
+        "row": 3,
+        "column": 21
+      }
+    },
+    "signature": "()",
+    "linkage": "external",
+    "declaration": "void gadget_init()",
+    "scope": {
+      "kind": "function_definition",
+      "start": 4,
+      "end": 4,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "lib::gadget_init",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "lib"
+        },
+        {
+          "kind": "function",
+          "name": "gadget_init"
+        }
+      ],
+      "mechanism": "definition"
+    },
+    "type": "code-definition",
+    "tagged_scope_type": "function_definition"
+  }
+]

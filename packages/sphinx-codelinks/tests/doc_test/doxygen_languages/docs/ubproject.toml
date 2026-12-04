@@ -1,0 +1,67 @@
+[[needs.types]]
+directive = "api"
+title = "API"
+prefix = "API_"
+
+[[needs.types]]
+directive = "pymodule"
+title = "Python module"
+prefix = "MOD_"
+
+[[needs.types]]
+directive = "req"
+title = "Requirement"
+prefix = "REQ_"
+
+[needs.links.satisfies]
+outgoing = "satisfies"
+incoming = "satisfied_by"
+
+[codelinks]
+set_local_url = false
+set_remote_url = false
+
+[codelinks.projects.csharp.source_discover]
+src_dir = "../cs"
+comment_type = "cs"
+
+[codelinks.projects.csharp.analyse]
+get_need_id_refs = false
+get_doxygen_needs = true
+
+[codelinks.projects.csharp.analyse.doxygen_needs]
+type = "api"
+id_template = "{prefix}CS_{name}"
+trace_commands = ["satisfies"]
+
+[codelinks.projects.python.source_discover]
+src_dir = "../py"
+comment_type = "python"
+
+[codelinks.projects.python.analyse]
+get_need_id_refs = false
+get_doxygen_needs = true
+
+[codelinks.projects.python.analyse.doxygen_needs]
+type = "api"
+id_template = "{prefix}PY_{name}"
+trace_commands = ["satisfies"]
+
+# a module's own documentation (its "!" docstring with @file) is a module need
+[[codelinks.projects.python.analyse.doxygen_needs.rules]]
+files = ["**"]
+kinds = ["file"]
+type = "pymodule"
+
+[codelinks.projects.vhdl.source_discover]
+src_dir = "../vhdl"
+comment_type = "vhdl"
+
+[codelinks.projects.vhdl.analyse]
+get_need_id_refs = false
+get_doxygen_needs = true
+
+[codelinks.projects.vhdl.analyse.doxygen_needs]
+type = "api"
+id_template = "{prefix}VHDL_{name}"
+trace_commands = ["satisfies"]

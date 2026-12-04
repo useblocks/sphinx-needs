@@ -569,8 +569,9 @@ def test_a_marker_in_a_colliding_hidden_friend_keeps_its_class(tmp_path: Path) -
     """A marker in one of two classes' hidden friends of one name and parameters is
     named with its class, so it never credits the other class's function; a hidden
     friend of one class alone, and a friend declared in its class and defined in its
-    namespace, are named in the namespace. (A marker before a ``friend`` declaration
-    is attached to its class: the attachment does not look into one.)"""
+    namespace, are named in the namespace. A marker before a ``friend`` declaration is
+    attached to the function it declares, named in the namespace: the ``friend`` wraps
+    it, as a template declaration wraps its entity (design ``doxygen-needs.md`` X9)."""
     source = (
         "namespace ns {\nclass List { public: class iterator {\n"
         "friend bool operator==(const iterator& a, const iterator& b) { return true; }"
@@ -585,7 +586,7 @@ def test_a_marker_in_a_colliding_hidden_friend_keeps_its_class(tmp_path: Path) -
     assert _marker_names(tmp_path, source) == {
         "REQ_M": "ns::Map::iterator::operator==",
         "REQ_T": "ns::touch",
-        "REQ_S": "ns::S",
+        "REQ_S": "ns::reset",
         "REQ_E": "ns::reset",
     }
 

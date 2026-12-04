@@ -1,0 +1,16 @@
+[
+  {
+    "file_path": "case.h",
+    "lineno": 9,
+    "msg": "'@need_id' is not read: an earlier branch of the conditional documents the same entity, and the need takes its ID from that branch",
+    "type": "doxygen-block",
+    "sub_type": "doxygen_need_id"
+  },
+  {
+    "file_path": "case.h",
+    "lineno": 13,
+    "msg": "'@need_id' is not read: an earlier branch of the conditional documents the same entity, and the need takes its ID from that branch",
+    "type": "doxygen-block",
+    "sub_type": "doxygen_need_id"
+  }
+]

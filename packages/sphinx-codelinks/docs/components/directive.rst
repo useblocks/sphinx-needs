@@ -5,7 +5,9 @@ Directive
 
 The ``src-trace`` directive creates a need from every :ref:`one-line need <oneline>` in the source
 files it traces and, in a project that extracts them (:ref:`get_multiline_needs`), from every
-:ref:`multi-line need <multiline_needs>`, its body rendered in the markup it declares.
+:ref:`multi-line need <multiline_needs>`, its body rendered in the markup it declares. In a project
+that reads Doxygen comments (:ref:`get_doxygen_needs`), it creates the needs planned from the whole
+project's Doxygen comments whose file it traces (see :ref:`doxygen_needs`).
 
 ``CodeLinks`` provides ``src-trace`` directive and it can be used in the following ways:
 

@@ -1,0 +1,67 @@
+{
+  "needs": [
+    {
+      "id": "UNIT_MOTOR_START",
+      "type": "unit",
+      "title": "motor_start",
+      "content": ".. code-block:: c\n\n   void motor_start(void)",
+      "links": {
+        "implements": [
+          "DD_MOTOR_START"
+        ]
+      },
+      "tags": [],
+      "origin": "implementation",
+      "site": {
+        "path": "motor.c",
+        "row": 0,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 1,
+        "end": 1,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "motor_start",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "motor_start"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    },
+    {
+      "id": "DD_MOTOR_START",
+      "type": "dd",
+      "title": "Starts the motor",
+      "content": ".. code-block:: cpp\n\n   void motor_start(void);",
+      "links": {},
+      "tags": [],
+      "origin": "doxygen",
+      "site": {
+        "path": "motor.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 2,
+        "end": 2,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "motor_start",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "motor_start"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

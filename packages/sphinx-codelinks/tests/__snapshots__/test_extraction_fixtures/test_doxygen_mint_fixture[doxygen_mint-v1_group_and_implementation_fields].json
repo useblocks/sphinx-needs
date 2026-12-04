@@ -1,0 +1,182 @@
+{
+  "needs": [
+    {
+      "id": "GRP_BMS_SUPERVISOR",
+      "type": "swgroup",
+      "title": "Supervisor",
+      "content": "",
+      "links": {},
+      "tags": [
+        "group"
+      ],
+      "fields": {
+        "asil": "D",
+        "owner": "architecture"
+      },
+      "origin": "group",
+      "site": {
+        "path": "include/sup.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": null
+    },
+    {
+      "id": "DD_CHECK",
+      "type": "dd",
+      "title": "Check the cells",
+      "content": ".. code-block:: cpp\n\n   void check(void);",
+      "links": {
+        "member_of": [
+          "GRP_BMS_SUPERVISOR"
+        ]
+      },
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "fields": {
+        "owner": "design"
+      },
+      "origin": "doxygen",
+      "site": {
+        "path": "include/sup.h",
+        "row": 1,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 3,
+        "end": 3,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "check",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "check"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_REPORT",
+      "type": "dd",
+      "title": "Report a fault",
+      "content": ".. code-block:: cpp\n\n   void report(void);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "fields": {
+        "owner": "design"
+      },
+      "origin": "doxygen",
+      "site": {
+        "path": "include/sup.h",
+        "row": 3,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 5,
+        "end": 5,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "report",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "report"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "UNIT_CHECK",
+      "type": "unit",
+      "title": "check",
+      "content": ".. code-block:: c\n\n   void check(void)",
+      "links": {
+        "implements": [
+          "DD_CHECK"
+        ]
+      },
+      "tags": [
+        "function",
+        "definition",
+        "implementation"
+      ],
+      "fields": {
+        "asil": "D",
+        "owner": "code"
+      },
+      "origin": "implementation",
+      "site": {
+        "path": "src/sup.c",
+        "row": 1,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 2,
+        "end": 2,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "check",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "check"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    },
+    {
+      "id": "UNIT_REPORT",
+      "type": "unit",
+      "title": "report",
+      "content": ".. code-block:: c\n\n   void report(void)",
+      "links": {
+        "implements": [
+          "DD_REPORT"
+        ]
+      },
+      "tags": [
+        "function",
+        "definition",
+        "implementation"
+      ],
+      "fields": {
+        "asil": "QM",
+        "owner": "code"
+      },
+      "origin": "implementation",
+      "site": {
+        "path": "src/sup.c",
+        "row": 2,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 3,
+        "end": 3,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "report",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "report"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    }
+  ],
+  "findings": []
+}

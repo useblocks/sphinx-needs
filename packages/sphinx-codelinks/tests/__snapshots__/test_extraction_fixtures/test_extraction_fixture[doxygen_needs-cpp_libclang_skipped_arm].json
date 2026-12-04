@@ -1,0 +1,158 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 3
+      },
+      "end": {
+        "row": 3,
+        "column": 24
+      }
+    },
+    "block": "entity",
+    "title": "Opens the contactor",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void contactor_open(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": "DD_OPEN",
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "SWREQ_OPEN"
+        ],
+        "row": 3
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 6,
+      "end": 6,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "contactor_open",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "contactor_open"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 15,
+        "column": 4
+      },
+      "end": {
+        "row": 17,
+        "column": 28
+      }
+    },
+    "block": "entity",
+    "title": "Closes the contactor on variant B",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void contactor_close_b(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": "DD_CLOSE_B",
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "SWREQ_CLOSE_B"
+        ],
+        "row": 17
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 19,
+      "end": 19,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "contactor_close_b",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "contactor_close_b"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 20,
+        "column": 3
+      },
+      "end": {
+        "row": 20,
+        "column": 63
+      }
+    },
+    "block": "entity",
+    "title": "The retry count",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "int contactor_retries;",
+    "signature": null,
+    "definition": false,
+    "linkage": "external",
+    "need_id": "DD_RETRIES",
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "SWREQ_RETRY"
+        ],
+        "row": 20
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 22,
+      "end": 22,
+      "language": "cpp",
+      "entity_kind": "variable",
+      "qualified_name": "contactor_retries",
+      "semantic": [
+        {
+          "kind": "variable",
+          "name": "contactor_retries"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

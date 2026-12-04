@@ -1,0 +1,54 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 4
+      },
+      "end": {
+        "row": 4,
+        "column": 25
+      }
+    },
+    "block": "entity",
+    "title": "Reads the cell voltage",
+    "title_from": "brief",
+    "body": "The value is filtered over four samples.\n\n.. rubric:: Parameters\n\n- ``cell``: The cell index.",
+    "declaration": "uint16_t read_cell(uint8_t cell);",
+    "signature": "(uint8_t)",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "SWREQ_READ"
+        ],
+        "row": 4
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 6,
+      "end": 6,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "read_cell",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "read_cell"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

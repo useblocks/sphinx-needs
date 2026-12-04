@@ -1,0 +1,46 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 3
+      },
+      "end": {
+        "row": 0,
+        "column": 17
+      }
+    },
+    "block": "entity",
+    "title": "Mixed",
+    "title_from": "brief",
+    "body": ".. rubric:: Members\n\n- ``int a``: A\n- ``int b``: B\n- ``int c``: C\n- ``int d``: D",
+    "declaration": "struct mixed",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 2,
+      "end": 10,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "mixed",
+      "semantic": [
+        {
+          "kind": "struct",
+          "name": "mixed"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "struct_specifier"
+  }
+]

@@ -1,0 +1,142 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 3
+      },
+      "end": {
+        "row": 1,
+        "column": 54
+      }
+    },
+    "block": "entity",
+    "title": "Allocate from the pools",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void *mem_malloc(unsigned size);",
+    "signature": "(unsigned int)",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_MEM"
+        ],
+        "row": 1
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 3,
+      "end": 3,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "mem_malloc",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "mem_malloc"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 10,
+        "column": 3
+      },
+      "end": {
+        "row": 10,
+        "column": 19
+      }
+    },
+    "block": "entity",
+    "title": "Free it",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void mem_free(void *p);",
+    "signature": "(void*)",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 12,
+      "end": 12,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "mem_free",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "mem_free"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 12,
+        "column": 3
+      },
+      "end": {
+        "row": 12,
+        "column": 25
+      }
+    },
+    "block": "entity",
+    "title": "Free it again",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void mem_free(void *p);",
+    "signature": "(void*)",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 14,
+      "end": 14,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "mem_free",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "mem_free"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

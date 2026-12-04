@@ -12,7 +12,9 @@ directory walk per scope, no parsing) and returns the documents whose scope chan
 The store is also how "a project owns a directive" is known, and where a directive
 records the one-line needs it skipped because another document already defined them
 (``ScopeRecord.deferred``): that document changing or going re-reads the skipping one,
-so the need moves rather than vanishes.
+so the need moves rather than vanishes. A directive of a project with
+``get_doxygen_needs`` on also records the whole project's scope, whatever its own, since
+its Doxygen needs depend on every file of the project (``doxygen_mint``).
 
 The CONFIG-ONLY store (:func:`config_only_refs_store`, env attribute
 ``codelinks_config_only_refs``) holds, per project that no directive traces, the
@@ -291,6 +293,11 @@ class ScopeRecord:
     """``(need id, owning document)`` of each one-line need the directive did not create
     because another document defines it (``""``: an external need). A default, so that
     a record pickled before the field existed loads and defers nothing."""
+    findings: tuple[tuple[str, str, str], ...] = ()
+    """``(code, location, message)`` of each finding of the project's Doxygen plan, on
+    the record of a directive of a project with ``get_doxygen_needs`` on, reported once
+    per project at ``env-updated`` (``doxygen_mint.report_plan_findings``). A default,
+    as for ``deferred``."""
 
 
 def scope_store(env: BuildEnvironment) -> dict[str, list[ScopeRecord]]:

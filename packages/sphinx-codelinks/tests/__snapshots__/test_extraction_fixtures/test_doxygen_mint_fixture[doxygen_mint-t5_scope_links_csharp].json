@@ -1,0 +1,163 @@
+{
+  "needs": [
+    {
+      "id": "DD_CAN_GATEWAY",
+      "type": "dd",
+      "title": "A gateway",
+      "content": ".. code-block:: csharp\n\n   public class Gateway",
+      "links": {},
+      "tags": [
+        "class"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "Gateway.cs",
+        "row": 2,
+        "column": 8
+      },
+      "entity": {
+        "kind": "class_declaration",
+        "start": 4,
+        "end": 8,
+        "language": "csharp",
+        "entity_kind": "class",
+        "qualified_name": "Can.Gateway",
+        "semantic": [
+          {
+            "kind": "namespace",
+            "name": "Can"
+          },
+          {
+            "kind": "class",
+            "name": "Gateway"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_CAN_GATEWAY_SEND",
+      "type": "dd",
+      "title": "Send a frame",
+      "content": ".. code-block:: csharp\n\n   public void Send(Frame frame)",
+      "links": {
+        "member_of_class": [
+          "DD_CAN_GATEWAY"
+        ]
+      },
+      "tags": [
+        "method",
+        "definition"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "Gateway.cs",
+        "row": 5,
+        "column": 12
+      },
+      "entity": {
+        "kind": "method_declaration",
+        "start": 7,
+        "end": 7,
+        "language": "csharp",
+        "entity_kind": "method",
+        "qualified_name": "Can.Gateway.Send",
+        "semantic": [
+          {
+            "kind": "namespace",
+            "name": "Can"
+          },
+          {
+            "kind": "class",
+            "name": "Gateway"
+          },
+          {
+            "kind": "method",
+            "name": "Send"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_CAN_ISINK",
+      "type": "dd",
+      "title": "A frame sink",
+      "content": ".. code-block:: csharp\n\n   public interface ISink",
+      "links": {},
+      "tags": [
+        "interface"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "Gateway.cs",
+        "row": 8,
+        "column": 8
+      },
+      "entity": {
+        "kind": "interface_declaration",
+        "start": 10,
+        "end": 14,
+        "language": "csharp",
+        "entity_kind": "interface",
+        "qualified_name": "Can.ISink",
+        "semantic": [
+          {
+            "kind": "namespace",
+            "name": "Can"
+          },
+          {
+            "kind": "interface",
+            "name": "ISink"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_CAN_ISINK_TAKE",
+      "type": "dd",
+      "title": "Take a frame",
+      "content": ".. code-block:: csharp\n\n   void Take(Frame frame);",
+      "links": {
+        "member_of_class": [
+          "DD_CAN_ISINK"
+        ]
+      },
+      "tags": [
+        "method",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "Gateway.cs",
+        "row": 11,
+        "column": 12
+      },
+      "entity": {
+        "kind": "method_declaration",
+        "start": 13,
+        "end": 13,
+        "language": "csharp",
+        "entity_kind": "method",
+        "qualified_name": "Can.ISink.Take",
+        "semantic": [
+          {
+            "kind": "namespace",
+            "name": "Can"
+          },
+          {
+            "kind": "interface",
+            "name": "ISink"
+          },
+          {
+            "kind": "method",
+            "name": "Take"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

@@ -1,0 +1,108 @@
+{
+  "needs": [
+    {
+      "id": "DD_SHAPE",
+      "type": "dd",
+      "title": "A shape",
+      "content": ".. code-block:: python\n\n   class Shape",
+      "links": {},
+      "tags": [
+        "class"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "shapes.py",
+        "row": 1,
+        "column": 9
+      },
+      "entity": {
+        "kind": "class_definition",
+        "start": 1,
+        "end": 6,
+        "language": "python",
+        "entity_kind": "class",
+        "qualified_name": "Shape",
+        "semantic": [
+          {
+            "kind": "class",
+            "name": "Shape"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_SHAPE_AREA",
+      "type": "dd",
+      "title": "Its area",
+      "content": ".. code-block:: python\n\n   def area(self)",
+      "links": {
+        "member_of_class": [
+          "DD_SHAPE"
+        ]
+      },
+      "tags": [
+        "method",
+        "definition"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "shapes.py",
+        "row": 4,
+        "column": 13
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 4,
+        "end": 6,
+        "language": "python",
+        "entity_kind": "method",
+        "qualified_name": "Shape.area",
+        "semantic": [
+          {
+            "kind": "class",
+            "name": "Shape"
+          },
+          {
+            "kind": "method",
+            "name": "area"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_FREE",
+      "type": "dd",
+      "title": "A free function",
+      "content": ".. code-block:: python\n\n   def free()",
+      "links": {},
+      "tags": [
+        "function",
+        "definition"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "shapes.py",
+        "row": 9,
+        "column": 9
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 9,
+        "end": 10,
+        "language": "python",
+        "entity_kind": "function",
+        "qualified_name": "free",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "free"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

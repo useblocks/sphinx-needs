@@ -1,0 +1,88 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 4
+      },
+      "end": {
+        "row": 2,
+        "column": 6
+      }
+    },
+    "block": "group",
+    "title": "Temperature",
+    "title_from": "group",
+    "body": "Reads the sensors.",
+    "declaration": null,
+    "signature": null,
+    "definition": false,
+    "linkage": null,
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": {
+      "command": "defgroup",
+      "name": "bms_temp",
+      "title": "Temperature"
+    },
+    "region_group": null,
+    "scope": null,
+    "type": "doxygen-block",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 4,
+        "column": 4
+      },
+      "end": {
+        "row": 4,
+        "column": 41
+      }
+    },
+    "block": "entity",
+    "title": "Reads one sensor",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "int temp_read(int sensor);",
+    "signature": "(int)",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_TEMP"
+        ],
+        "row": 4
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": "bms_temp",
+    "scope": {
+      "kind": "declaration",
+      "start": 6,
+      "end": 6,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "temp_read",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "temp_read"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

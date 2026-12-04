@@ -1,0 +1,102 @@
+[
+  {
+    "filepath": "case.vhd",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 4
+      },
+      "end": {
+        "row": 1,
+        "column": 20
+      }
+    },
+    "block": "entity",
+    "title": "The entity e",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "entity e",
+    "signature": null,
+    "definition": false,
+    "linkage": null,
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_1"
+        ],
+        "row": 1
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "entity_declaration",
+      "start": 3,
+      "end": 7,
+      "language": "vhdl",
+      "entity_kind": "module",
+      "qualified_name": "e",
+      "semantic": [
+        {
+          "kind": "module",
+          "name": "e"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "entity_declaration"
+  },
+  {
+    "filepath": "case.vhd",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 8,
+        "column": 4
+      },
+      "end": {
+        "row": 8,
+        "column": 16
+      }
+    },
+    "block": "entity",
+    "title": "Arch",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "architecture rtl of e",
+    "signature": null,
+    "definition": false,
+    "linkage": null,
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "architecture_definition",
+      "start": 10,
+      "end": 12,
+      "language": "vhdl",
+      "entity_kind": "impl",
+      "qualified_name": "e.rtl",
+      "semantic": [
+        {
+          "kind": "module",
+          "name": "e"
+        },
+        {
+          "kind": "impl",
+          "name": "rtl"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "architecture_definition"
+  }
+]

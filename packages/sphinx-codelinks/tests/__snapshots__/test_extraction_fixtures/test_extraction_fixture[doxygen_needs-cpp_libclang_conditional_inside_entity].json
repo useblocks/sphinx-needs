@@ -1,0 +1,138 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 3
+      },
+      "end": {
+        "row": 2,
+        "column": 21
+      }
+    },
+    "block": "entity",
+    "title": "The sensor",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "struct sensor",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": "DD_SENSOR",
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 5,
+      "end": 15,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "sensor",
+      "semantic": [
+        {
+          "kind": "struct",
+          "name": "sensor"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "struct_specifier"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 6,
+        "column": 8
+      },
+      "end": {
+        "row": 7,
+        "column": 29
+      }
+    },
+    "block": "entity",
+    "title": "Reads the wide value",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "long read(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": "DD_READ_WIDE",
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "field_declaration",
+      "start": 9,
+      "end": 9,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "sensor::read",
+      "semantic": [
+        {
+          "kind": "struct",
+          "name": "sensor"
+        },
+        {
+          "kind": "method",
+          "name": "read"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "field_declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 17,
+        "column": 3
+      },
+      "end": {
+        "row": 18,
+        "column": 20
+      }
+    },
+    "block": "entity",
+    "title": "Resets the sensor",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void sensor_reset(void)",
+    "signature": "()",
+    "definition": true,
+    "linkage": "external",
+    "need_id": "DD_RESET",
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "function_definition",
+      "start": 21,
+      "end": 28,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "sensor_reset",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "sensor_reset"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "function_definition"
+  }
+]

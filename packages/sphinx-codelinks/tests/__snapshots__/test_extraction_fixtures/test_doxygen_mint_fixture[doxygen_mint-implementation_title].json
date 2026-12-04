@@ -1,0 +1,107 @@
+{
+  "needs": [
+    {
+      "id": "DD_VALVE_OPEN__A",
+      "type": "dd",
+      "title": "Opens, as a sees it",
+      "content": ".. code-block:: cpp\n\n   void valve_open(void);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "inc/a.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 2,
+        "end": 2,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "valve_open",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "valve_open"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_VALVE_OPEN__B",
+      "type": "dd",
+      "title": "Opens, as b sees it",
+      "content": ".. code-block:: cpp\n\n   void valve_open(void);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "inc/b.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 2,
+        "end": 2,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "valve_open",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "valve_open"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "UNIT_VALVE_OPEN",
+      "type": "unit",
+      "title": "Opens, as a sees it (valve_open in valve)",
+      "content": ".. code-block:: c\n\n   void valve_open(void)",
+      "links": {
+        "implements": [
+          "DD_VALVE_OPEN__A",
+          "DD_VALVE_OPEN__B"
+        ]
+      },
+      "tags": [
+        "function",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "src/valve.c",
+        "row": 0,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 1,
+        "end": 1,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "valve_open",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "valve_open"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    }
+  ],
+  "findings": []
+}

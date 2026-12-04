@@ -96,6 +96,20 @@ class CommentType(str, Enum):  # noqa: UP042  # StrEnum changes str(member), whi
     swift = "swift"
 
 
+COMMENT_TYPE_ALIASES = {"csharp": "cs"}
+"""Other spellings ``comment_type`` accepts, each mapped to the value it stands for:
+``csharp`` is ubCode's spelling of C#, so one ``ubproject.toml`` serves both tools.
+The documented spelling stays ``cs``."""
+
+
+def canonical_comment_type(comment_type: str) -> str:
+    """``comment_type`` with an alias (:data:`COMMENT_TYPE_ALIASES`) replaced by the value
+    it stands for; any other value as given."""
+    if isinstance(comment_type, str):
+        return COMMENT_TYPE_ALIASES.get(comment_type, comment_type)
+    return comment_type
+
+
 def default_exclude_for_comment_type(comment_type: str) -> list[str]:
     """Resolve the default ``exclude`` patterns for a given ``comment_type``.
 
@@ -176,9 +190,12 @@ class SourceDiscoverConfig:
             }
         },
     )
-    """The file types to discover."""
+    """The file types to discover. ``csharp`` is read as ``cs``
+    (:data:`COMMENT_TYPE_ALIASES`)."""
 
     def __post_init__(self) -> None:
+        # an alias is read as the value it stands for, before anything reads the field
+        self.comment_type = canonical_comment_type(self.comment_type)
         # ``None`` means "the user didn't set exclude" (a dataclass field
         # default can't otherwise be told apart from an explicit ``[]``) —
         # resolve it to the comment_type-derived default. An explicit value,

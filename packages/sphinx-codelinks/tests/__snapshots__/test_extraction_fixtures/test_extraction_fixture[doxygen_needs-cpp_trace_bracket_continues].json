@@ -1,0 +1,56 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 3
+      },
+      "end": {
+        "row": 4,
+        "column": 26
+      }
+    },
+    "block": "entity",
+    "title": "Long list",
+    "title_from": "brief",
+    "body": "and more text.",
+    "declaration": "void listed(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_1",
+          "REQ_2",
+          "REQ_3"
+        ],
+        "row": 2
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 7,
+      "end": 7,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "listed",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "listed"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

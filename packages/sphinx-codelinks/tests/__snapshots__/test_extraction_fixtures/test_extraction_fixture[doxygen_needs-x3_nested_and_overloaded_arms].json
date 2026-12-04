@@ -1,0 +1,90 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 2,
+        "column": 3
+      },
+      "end": {
+        "row": 2,
+        "column": 25
+      }
+    },
+    "block": "entity",
+    "title": "Fast and wide",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void run(int n);",
+    "signature": "(int)",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 4,
+      "end": 4,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "run",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "run"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 8,
+        "column": 3
+      },
+      "end": {
+        "row": 8,
+        "column": 22
+      }
+    },
+    "block": "entity",
+    "title": "Slow, long",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void run(long n);",
+    "signature": "(long)",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 10,
+      "end": 10,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "run",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "run"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

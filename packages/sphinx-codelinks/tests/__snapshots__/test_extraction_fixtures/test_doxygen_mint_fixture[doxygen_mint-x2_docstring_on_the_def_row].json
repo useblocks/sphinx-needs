@@ -1,0 +1,76 @@
+{
+  "needs": [
+    {
+      "id": "DD_F",
+      "type": "dd",
+      "title": "One-line f",
+      "content": ".. code-block:: python\n\n   def f()",
+      "links": {
+        "satisfies": [
+          "REQ_F"
+        ]
+      },
+      "tags": [
+        "function",
+        "definition"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "pkg/m.py",
+        "row": 0,
+        "column": 14
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 1,
+        "end": 1,
+        "language": "python",
+        "entity_kind": "function",
+        "qualified_name": "f",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "f"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_K",
+      "type": "dd",
+      "title": "One-line K",
+      "content": ".. code-block:: python\n\n   class K",
+      "links": {
+        "satisfies": [
+          "REQ_K"
+        ]
+      },
+      "tags": [
+        "class"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "pkg/m.py",
+        "row": 3,
+        "column": 14
+      },
+      "entity": {
+        "kind": "class_definition",
+        "start": 4,
+        "end": 4,
+        "language": "python",
+        "entity_kind": "class",
+        "qualified_name": "K",
+        "semantic": [
+          {
+            "kind": "class",
+            "name": "K"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

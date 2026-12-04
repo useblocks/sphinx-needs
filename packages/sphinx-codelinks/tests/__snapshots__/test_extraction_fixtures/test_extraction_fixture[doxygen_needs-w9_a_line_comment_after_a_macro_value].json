@@ -1,0 +1,46 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 4
+      },
+      "end": {
+        "row": 0,
+        "column": 71
+      }
+    },
+    "block": "entity",
+    "title": "Documented above, its own line comment left out of the declaration",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "#define LIMIT_A 10",
+    "signature": null,
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "preproc_def",
+      "start": 2,
+      "end": 2,
+      "language": "cpp",
+      "entity_kind": "macro",
+      "qualified_name": "LIMIT_A",
+      "semantic": [
+        {
+          "kind": "macro",
+          "name": "LIMIT_A"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "preproc_def"
+  }
+]

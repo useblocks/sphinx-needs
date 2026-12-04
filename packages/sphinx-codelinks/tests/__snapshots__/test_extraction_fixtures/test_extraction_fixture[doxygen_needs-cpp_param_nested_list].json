@@ -1,0 +1,46 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 3
+      },
+      "end": {
+        "row": 9,
+        "column": 30
+      }
+    },
+    "block": "entity",
+    "title": "Allocates a pbuf",
+    "title_from": "brief",
+    "body": ".. rubric:: Parameters\n\n- ``type``: this parameter decides how and where the pbuf\n  should be allocated as follows:\n\n  - PBUF\\_RAM: buffer memory for pbuf is allocated as one large\n    chunk.\n  - PBUF\\_ROM: no buffer memory is allocated for the pbuf.\n\n- ``length``: size of the payload\n\n.. rubric:: Returns\n\nthe allocated pbuf.",
+    "declaration": "struct pbuf *pbuf_alloc(int type, int length);",
+    "signature": "(int, int)",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 12,
+      "end": 12,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "pbuf_alloc",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "pbuf_alloc"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

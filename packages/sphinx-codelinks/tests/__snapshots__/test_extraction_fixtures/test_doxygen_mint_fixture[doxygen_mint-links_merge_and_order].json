@@ -1,0 +1,86 @@
+{
+  "needs": [
+    {
+      "id": "DD_F",
+      "type": "dd",
+      "title": "Does f",
+      "content": ".. code-block:: cpp\n\n   void f(void);",
+      "links": {
+        "member_of": [
+          "EXT_GROUP",
+          "GRP_G1",
+          "GRP_G2"
+        ],
+        "satisfies": [
+          "REQ_A",
+          "REQ_B",
+          "REQ_C"
+        ]
+      },
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "api.h",
+        "row": 1,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 10,
+        "end": 10,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "f",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "f"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "UNIT_F",
+      "type": "unit",
+      "title": "Defines f",
+      "content": ".. code-block:: c\n\n   void f(void)",
+      "links": {
+        "satisfies": [
+          "DD_F",
+          "REQ_D"
+        ]
+      },
+      "tags": [
+        "function",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "f.c",
+        "row": 4,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 5,
+        "end": 5,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "f",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "f"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

@@ -1,0 +1,166 @@
+{
+  "needs": [
+    {
+      "id": "DATA_MOTOR_T",
+      "type": "ddata",
+      "title": "A motor handle",
+      "content": ".. code-block:: cpp\n\n   typedef struct { ... } motor_t;",
+      "links": {},
+      "tags": [
+        "struct"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "motor.h",
+        "row": 2,
+        "column": 4
+      },
+      "entity": {
+        "kind": "type_definition",
+        "start": 4,
+        "end": 4,
+        "language": "cpp",
+        "entity_kind": "struct",
+        "qualified_name": "motor_t",
+        "semantic": [
+          {
+            "kind": "struct",
+            "name": "motor_t"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DATA_MOTOR_SPEEDS",
+      "type": "ddata",
+      "title": "The speed table",
+      "content": ".. code-block:: cpp\n\n   extern const int motor_speeds[];",
+      "links": {},
+      "tags": [
+        "variable"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "motor.h",
+        "row": 4,
+        "column": 4
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 6,
+        "end": 6,
+        "language": "cpp",
+        "entity_kind": "variable",
+        "qualified_name": "motor_speeds",
+        "semantic": [
+          {
+            "kind": "variable",
+            "name": "motor_speeds"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DATA_RPM_T",
+      "type": "ddata",
+      "title": "A speed in rpm",
+      "content": ".. code-block:: cpp\n\n   typedef unsigned rpm_t;",
+      "links": {},
+      "tags": [
+        "typedef"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "motor.h",
+        "row": 6,
+        "column": 4
+      },
+      "entity": {
+        "kind": "type_definition",
+        "start": 8,
+        "end": 8,
+        "language": "cpp",
+        "entity_kind": "typedef",
+        "qualified_name": "rpm_t",
+        "semantic": [
+          {
+            "kind": "typedef",
+            "name": "rpm_t"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DATA_MOTOR_STATE_T",
+      "type": "ddata",
+      "title": "The state",
+      "content": ".. code-block:: cpp\n\n   typedef enum { ... } motor_state_t;\n\n.. rubric:: Enumerators\n\n- ``MS_IDLE``: Idle\n- ``MS_RUN``: Running",
+      "links": {
+        "satisfies": [
+          "REQ_STATE",
+          "REQ_IDLE"
+        ]
+      },
+      "tags": [
+        "enum"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "motor.h",
+        "row": 8,
+        "column": 4
+      },
+      "entity": {
+        "kind": "type_definition",
+        "start": 10,
+        "end": 13,
+        "language": "cpp",
+        "entity_kind": "enum",
+        "qualified_name": "motor_state_t",
+        "semantic": [
+          {
+            "kind": "enum",
+            "name": "motor_state_t"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_MOTOR_START",
+      "type": "dd",
+      "title": "Starts the motor",
+      "content": ".. code-block:: cpp\n\n   void motor_start(void);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "motor.h",
+        "row": 13,
+        "column": 4
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 15,
+        "end": 15,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "motor_start",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "motor_start"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

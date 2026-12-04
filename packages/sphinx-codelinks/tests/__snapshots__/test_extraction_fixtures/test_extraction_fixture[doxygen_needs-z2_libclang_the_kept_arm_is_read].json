@@ -1,0 +1,88 @@
+[
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 26,
+        "column": 3
+      },
+      "end": {
+        "row": 26,
+        "column": 53
+      }
+    },
+    "block": "entity",
+    "title": "Close on variant B",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void close_b(struct sock *s)",
+    "signature": "(sock*)",
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_CLOSE_B"
+        ],
+        "row": 26
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "function_definition",
+      "start": 28,
+      "end": 37,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "close_b",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "close_b"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 27,
+        "column": 0
+      },
+      "end": {
+        "row": 36,
+        "column": 1
+      }
+    },
+    "signature": "(sock*)",
+    "linkage": "external",
+    "declaration": "void close_b(struct sock *s)",
+    "scope": {
+      "kind": "function_definition",
+      "start": 28,
+      "end": 37,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "close_b",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "close_b"
+        }
+      ],
+      "mechanism": "definition"
+    },
+    "type": "code-definition",
+    "tagged_scope_type": "function_definition"
+  }
+]

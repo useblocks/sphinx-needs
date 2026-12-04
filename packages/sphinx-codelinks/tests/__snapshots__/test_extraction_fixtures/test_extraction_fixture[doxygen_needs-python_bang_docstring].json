@@ -1,0 +1,132 @@
+[
+  {
+    "filepath": "case.py",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 5
+      },
+      "end": {
+        "row": 0,
+        "column": 25
+      }
+    },
+    "block": "file",
+    "title": "The battery monitor",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": null,
+    "signature": null,
+    "definition": false,
+    "linkage": null,
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": null,
+    "type": "doxygen-block",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.py",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 3,
+        "column": 9
+      },
+      "end": {
+        "row": 6,
+        "column": 26
+      }
+    },
+    "block": "entity",
+    "title": "Watches the cells",
+    "title_from": "sentence",
+    "body": "Reads every cell once a second.",
+    "declaration": "class Monitor",
+    "signature": null,
+    "definition": true,
+    "linkage": null,
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_MONITOR"
+        ],
+        "row": 6
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "class_definition",
+      "start": 3,
+      "end": 14,
+      "language": "python",
+      "entity_kind": "class",
+      "qualified_name": "Monitor",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Monitor"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "class_definition"
+  },
+  {
+    "filepath": "case.py",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 10,
+        "column": 13
+      },
+      "end": {
+        "row": 11,
+        "column": 30
+      }
+    },
+    "block": "entity",
+    "title": "Reads one cell",
+    "title_from": "sentence",
+    "body": ".. rubric:: Parameters\n\n- ``cell``: The index.",
+    "declaration": "def read(self, cell)",
+    "signature": null,
+    "definition": true,
+    "linkage": null,
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "function_definition",
+      "start": 10,
+      "end": 14,
+      "language": "python",
+      "entity_kind": "method",
+      "qualified_name": "Monitor.read",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Monitor"
+        },
+        {
+          "kind": "method",
+          "name": "read"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "function_definition"
+  }
+]

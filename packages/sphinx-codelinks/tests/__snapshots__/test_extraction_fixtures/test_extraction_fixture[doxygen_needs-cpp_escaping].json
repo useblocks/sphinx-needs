@@ -1,0 +1,46 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 3
+      },
+      "end": {
+        "row": 7,
+        "column": 27
+      }
+    },
+    "block": "entity",
+    "title": "Escaping",
+    "title_from": "brief",
+    "body": "Writes \\*ptr into buffer\\_size\\_ bytes, \\|x\\| and a\\\\b.\n\\-x is no list item\n\\#define is text\n\\.. not a directive\nEnds with a colon pair:\\:",
+    "declaration": "void escaped(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 10,
+      "end": 10,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "escaped",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "escaped"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

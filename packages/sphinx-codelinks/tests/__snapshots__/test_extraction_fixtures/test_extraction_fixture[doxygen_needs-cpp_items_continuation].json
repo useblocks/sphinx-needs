@@ -1,0 +1,46 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 3
+      },
+      "end": {
+        "row": 6,
+        "column": 34
+      }
+    },
+    "block": "entity",
+    "title": "Copies",
+    "title_from": "brief",
+    "body": ".. rubric:: Template parameters\n\n- ``T``: The element type.\n\n.. rubric:: Parameters\n\n- ``src`` (in): The source,\n  which is not changed.\n- ``dst`` (out): The destination.\n- ``n``, ``m`` (in, out): The counts.",
+    "declaration": "template <typename T> void copy(const T* src, T* dst, int n, int m);",
+    "signature": "(const T*, T*, int, int)",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 10,
+      "end": 10,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "copy",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "copy"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

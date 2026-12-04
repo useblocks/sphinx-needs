@@ -1,0 +1,69 @@
+{
+  "needs": [
+    {
+      "id": "DD_INIT__X__A",
+      "type": "dd",
+      "title": "Initialises a's x",
+      "content": ".. code-block:: c\n\n   static void init(void)",
+      "links": {},
+      "tags": [
+        "function",
+        "definition"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "a/x.c",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 2,
+        "end": 2,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "init",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "init"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_INIT__X__B",
+      "type": "dd",
+      "title": "Initialises b's x",
+      "content": ".. code-block:: c\n\n   static void init(void)",
+      "links": {},
+      "tags": [
+        "function",
+        "definition"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "b/x.c",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 2,
+        "end": 2,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "init",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "init"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

@@ -1,0 +1,9 @@
+[
+  {
+    "file_path": "case.cpp",
+    "lineno": 3,
+    "msg": "'@code' has no end in its comment; the rest of the comment is read as its content",
+    "type": "doxygen-block",
+    "sub_type": "doxygen_unterminated"
+  }
+]

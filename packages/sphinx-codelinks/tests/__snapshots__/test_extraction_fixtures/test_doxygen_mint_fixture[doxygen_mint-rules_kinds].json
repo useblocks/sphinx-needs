@@ -1,0 +1,116 @@
+{
+  "needs": [
+    {
+      "id": "DOC_API_HPP",
+      "type": "doc",
+      "title": "The public API",
+      "content": "",
+      "links": {},
+      "tags": [
+        "file"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "api.hpp",
+        "row": 0,
+        "column": 3
+      },
+      "entity": null
+    },
+    {
+      "id": "CLS_FILTER",
+      "type": "cls",
+      "title": "A filter",
+      "content": ".. code-block:: cpp\n\n   class Filter",
+      "links": {},
+      "tags": [
+        "class"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "api.hpp",
+        "row": 4,
+        "column": 3
+      },
+      "entity": {
+        "kind": "class_specifier",
+        "start": 6,
+        "end": 6,
+        "language": "cpp",
+        "entity_kind": "class",
+        "qualified_name": "Filter",
+        "semantic": [
+          {
+            "kind": "class",
+            "name": "Filter"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_MODE",
+      "type": "dd",
+      "title": "The modes",
+      "content": ".. code-block:: cpp\n\n   enum Mode",
+      "links": {},
+      "tags": [
+        "enum"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "api.hpp",
+        "row": 7,
+        "column": 3
+      },
+      "entity": {
+        "kind": "enum_specifier",
+        "start": 9,
+        "end": 9,
+        "language": "cpp",
+        "entity_kind": "enum",
+        "qualified_name": "Mode",
+        "semantic": [
+          {
+            "kind": "enum",
+            "name": "Mode"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "FN_API_START",
+      "type": "fn",
+      "title": "Starts the filter",
+      "content": ".. code-block:: cpp\n\n   void start(Filter &filter);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "api.hpp",
+        "row": 10,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 12,
+        "end": 12,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "start",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "start"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

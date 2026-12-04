@@ -1,0 +1,124 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 3
+      },
+      "end": {
+        "row": 0,
+        "column": 32
+      }
+    },
+    "block": "entity",
+    "title": "Configure the device",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "int configure(int mode, int flags);",
+    "signature": "(int, int)",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 2,
+      "end": 3,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "configure",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "configure"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 3,
+        "column": 3
+      },
+      "end": {
+        "row": 3,
+        "column": 25
+      }
+    },
+    "block": "entity",
+    "title": "Odd but valid",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "unsigned int width(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 5,
+      "end": 5,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "width",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "width"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 5,
+        "column": 0
+      },
+      "end": {
+        "row": 9,
+        "column": 1
+      }
+    },
+    "signature": "(int, int)",
+    "linkage": "external",
+    "declaration": "int configure(int mode, int flags)",
+    "scope": {
+      "kind": "function_definition",
+      "start": 6,
+      "end": 10,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "configure",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "configure"
+        }
+      ],
+      "mechanism": "definition"
+    },
+    "type": "code-definition",
+    "tagged_scope_type": "function_definition"
+  }
+]

@@ -1,0 +1,82 @@
+{
+  "needs": [
+    {
+      "id": "SDD_CHECK",
+      "type": "sdd",
+      "title": "Check",
+      "content": ".. code-block:: cpp\n\n   void check(void);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "include/sup.h",
+        "row": 1,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 3,
+        "end": 3,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "check",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "check"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "SDD_HOOK",
+      "type": "sdd",
+      "title": "Platform hook, its group defined elsewhere",
+      "content": ".. code-block:: cpp\n\n   void hook(void);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "include/sup.h",
+        "row": 3,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 5,
+        "end": 5,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "hook",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "hook"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "code": "doxygen_group_unmatched",
+      "path": "",
+      "row": 0,
+      "msg": "`doxygen_needs.rules[0].groups` names `bms_superviser`, which is no Doxygen group of the project; did you mean `bms_supervisor`?"
+    },
+    {
+      "code": "doxygen_group_unmatched",
+      "path": "",
+      "row": 0,
+      "msg": "`doxygen_needs.rules[1].groups` names `zzz_unrelated`, which is no Doxygen group of the project"
+    }
+  ]
+}

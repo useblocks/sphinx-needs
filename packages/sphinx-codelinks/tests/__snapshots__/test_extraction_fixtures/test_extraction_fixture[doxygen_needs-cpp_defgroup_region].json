@@ -1,0 +1,168 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 3
+      },
+      "end": {
+        "row": 2,
+        "column": 5
+      }
+    },
+    "block": "group",
+    "title": "Contactor",
+    "title_from": "group",
+    "body": "",
+    "declaration": null,
+    "signature": null,
+    "definition": false,
+    "linkage": null,
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": {
+      "command": "defgroup",
+      "name": "bms_contactor",
+      "title": "Contactor"
+    },
+    "region_group": null,
+    "scope": null,
+    "type": "doxygen-block",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 5,
+        "column": 3
+      },
+      "end": {
+        "row": 5,
+        "column": 24
+      }
+    },
+    "block": "entity",
+    "title": "Opens the contactor",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "void contactor_open(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": "bms_contactor",
+    "scope": {
+      "kind": "declaration",
+      "start": 7,
+      "end": 7,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "contactor_open",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "contactor_open"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 10,
+        "column": 3
+      },
+      "end": {
+        "row": 10,
+        "column": 25
+      }
+    },
+    "block": "entity",
+    "title": "Closes the contactor",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "void contactor_close(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": "bms_contactor",
+    "scope": {
+      "kind": "declaration",
+      "start": 12,
+      "end": 12,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "contactor_close",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "contactor_close"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 15,
+        "column": 3
+      },
+      "end": {
+        "row": 15,
+        "column": 25
+      }
+    },
+    "block": "entity",
+    "title": "Outside every region",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "void outside(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 17,
+      "end": 17,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "outside",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "outside"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

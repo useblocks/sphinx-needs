@@ -1,0 +1,9 @@
+[
+  {
+    "file_path": "case.h",
+    "lineno": 4,
+    "msg": "'@satisfies' opens an ID list with '[' that no ']' closes; the list ends before the next blank line, command or reference marker, or at the end of the comment",
+    "type": "doxygen-block",
+    "sub_type": "doxygen_unclosed_list"
+  }
+]

@@ -1,0 +1,454 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 4,
+        "column": 2
+      },
+      "end": {
+        "row": 4,
+        "column": 35
+      }
+    },
+    "signature": "(int)",
+    "linkage": "external",
+    "declaration": "Widget(int size)",
+    "scope": {
+      "kind": "function_definition",
+      "start": 5,
+      "end": 5,
+      "language": "cpp",
+      "entity_kind": "constructor",
+      "qualified_name": "ui::Widget::Widget",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ui"
+        },
+        {
+          "kind": "class",
+          "name": "Widget"
+        },
+        {
+          "kind": "constructor",
+          "name": "Widget"
+        }
+      ],
+      "mechanism": "definition"
+    },
+    "type": "code-definition",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 5,
+        "column": 2
+      },
+      "end": {
+        "row": 5,
+        "column": 14
+      }
+    },
+    "signature": "()",
+    "linkage": "external",
+    "declaration": "~Widget()",
+    "scope": {
+      "kind": "function_definition",
+      "start": 6,
+      "end": 6,
+      "language": "cpp",
+      "entity_kind": "destructor",
+      "qualified_name": "ui::Widget::~Widget",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ui"
+        },
+        {
+          "kind": "class",
+          "name": "Widget"
+        },
+        {
+          "kind": "destructor",
+          "name": "~Widget"
+        }
+      ],
+      "mechanism": "definition"
+    },
+    "type": "code-definition",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 6,
+        "column": 2
+      },
+      "end": {
+        "row": 6,
+        "column": 36
+      }
+    },
+    "signature": "() const",
+    "linkage": "external",
+    "declaration": "int size() const",
+    "scope": {
+      "kind": "function_definition",
+      "start": 7,
+      "end": 7,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "ui::Widget::size",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ui"
+        },
+        {
+          "kind": "class",
+          "name": "Widget"
+        },
+        {
+          "kind": "method",
+          "name": "size"
+        }
+      ],
+      "mechanism": "definition"
+    },
+    "type": "code-definition",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 7,
+        "column": 2
+      },
+      "end": {
+        "row": 7,
+        "column": 34
+      }
+    },
+    "signature": "()",
+    "linkage": "external",
+    "declaration": "static int count()",
+    "scope": {
+      "kind": "function_definition",
+      "start": 8,
+      "end": 8,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "ui::Widget::count",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ui"
+        },
+        {
+          "kind": "class",
+          "name": "Widget"
+        },
+        {
+          "kind": "method",
+          "name": "count"
+        }
+      ],
+      "mechanism": "definition"
+    },
+    "type": "code-definition",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 9,
+        "column": 2
+      },
+      "end": {
+        "row": 9,
+        "column": 55
+      }
+    },
+    "signature": "() const",
+    "linkage": "external",
+    "declaration": "explicit operator bool() const",
+    "scope": {
+      "kind": "function_definition",
+      "start": 10,
+      "end": 10,
+      "language": "cpp",
+      "entity_kind": "operator",
+      "qualified_name": "ui::Widget::operator bool",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ui"
+        },
+        {
+          "kind": "class",
+          "name": "Widget"
+        },
+        {
+          "kind": "operator",
+          "name": "operator bool"
+        }
+      ],
+      "mechanism": "definition"
+    },
+    "type": "code-definition",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 16,
+        "column": 0
+      },
+      "end": {
+        "row": 16,
+        "column": 87
+      }
+    },
+    "signature": "(const Widget&) const",
+    "linkage": "external",
+    "declaration": "bool ui::Widget::operator==(const Widget &other) const",
+    "scope": {
+      "kind": "function_definition",
+      "start": 17,
+      "end": 17,
+      "language": "cpp",
+      "entity_kind": "operator",
+      "qualified_name": "ui::Widget::operator==",
+      "semantic": [
+        {
+          "kind": "scope",
+          "name": "ui"
+        },
+        {
+          "kind": "scope",
+          "name": "Widget"
+        },
+        {
+          "kind": "operator",
+          "name": "operator=="
+        }
+      ],
+      "mechanism": "definition"
+    },
+    "type": "code-definition",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 18,
+        "column": 3
+      },
+      "end": {
+        "row": 18,
+        "column": 28
+      }
+    },
+    "block": "entity",
+    "title": "Draws the widget",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void ui::Widget::draw()",
+    "signature": "()",
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "function_definition",
+      "start": 20,
+      "end": 20,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "ui::Widget::draw",
+      "semantic": [
+        {
+          "kind": "scope",
+          "name": "ui"
+        },
+        {
+          "kind": "class",
+          "name": "Widget"
+        },
+        {
+          "kind": "method",
+          "name": "draw"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 19,
+        "column": 0
+      },
+      "end": {
+        "row": 19,
+        "column": 26
+      }
+    },
+    "signature": "()",
+    "linkage": "external",
+    "declaration": "void ui::Widget::draw()",
+    "scope": {
+      "kind": "function_definition",
+      "start": 20,
+      "end": 20,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "ui::Widget::draw",
+      "semantic": [
+        {
+          "kind": "scope",
+          "name": "ui"
+        },
+        {
+          "kind": "class",
+          "name": "Widget"
+        },
+        {
+          "kind": "method",
+          "name": "draw"
+        }
+      ],
+      "mechanism": "definition"
+    },
+    "type": "code-definition",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 22,
+        "column": 0
+      },
+      "end": {
+        "row": 22,
+        "column": 45
+      }
+    },
+    "signature": "(T, T)",
+    "linkage": "external",
+    "declaration": "template <typename T> T largest(T a, T b)",
+    "scope": {
+      "kind": "function_definition",
+      "start": 23,
+      "end": 23,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "largest",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "largest"
+        }
+      ],
+      "mechanism": "definition"
+    },
+    "type": "code-definition",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 25,
+        "column": 0
+      },
+      "end": {
+        "row": 25,
+        "column": 16
+      }
+    },
+    "signature": "()",
+    "linkage": "internal",
+    "declaration": "void hidden()",
+    "scope": {
+      "kind": "function_definition",
+      "start": 26,
+      "end": 26,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "(anonymous namespace)::hidden",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "(anonymous namespace)"
+        },
+        {
+          "kind": "function",
+          "name": "hidden"
+        }
+      ],
+      "mechanism": "definition"
+    },
+    "type": "code-definition",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 28,
+        "column": 0
+      },
+      "end": {
+        "row": 28,
+        "column": 38
+      }
+    },
+    "signature": "(int)",
+    "linkage": "internal",
+    "declaration": "static int helper(int x)",
+    "scope": {
+      "kind": "function_definition",
+      "start": 29,
+      "end": 29,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "helper",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "helper"
+        }
+      ],
+      "mechanism": "definition"
+    },
+    "type": "code-definition",
+    "tagged_scope_type": "function_definition"
+  }
+]

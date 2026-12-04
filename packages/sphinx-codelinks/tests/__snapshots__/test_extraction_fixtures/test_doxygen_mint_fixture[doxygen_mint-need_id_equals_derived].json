@@ -1,0 +1,141 @@
+{
+  "needs": [
+    {
+      "id": "DD_F",
+      "type": "dd",
+      "title": "Does g",
+      "content": ".. code-block:: cpp\n\n   void g(void);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "api.h",
+        "row": 1,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 5,
+        "end": 5,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "g",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "g"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_X",
+      "type": "dd",
+      "title": "One x",
+      "content": ".. code-block:: cpp\n\n   void x1(void);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "api.h",
+        "row": 7,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 9,
+        "end": 9,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "x1",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "x1"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_X",
+      "type": "dd",
+      "title": "Other x",
+      "content": ".. code-block:: cpp\n\n   void x2(void);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "api.h",
+        "row": 9,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 11,
+        "end": 11,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "x2",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "x2"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "UNIT_F",
+      "type": "unit",
+      "title": "f",
+      "content": ".. code-block:: c\n\n   void f(void)",
+      "links": {},
+      "tags": [
+        "function",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "f.c",
+        "row": 0,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 1,
+        "end": 1,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "f",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "f"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "code": "doxygen_duplicate_id",
+      "path": "api.h",
+      "row": 5,
+      "msg": "Doxygen need ID 'DD_F' is derived for 1 entity and given by '@need_id' to 1 (api.h:2, api.h:6); this one is not created, and the implementation and membership links to it are dropped; give each derived one '@need_id'"
+    }
+  ]
+}

@@ -1,0 +1,154 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 3
+      },
+      "end": {
+        "row": 1,
+        "column": 21
+      }
+    },
+    "block": "entity",
+    "title": "A digital output",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "class DigitalOut final : public interface::DigitalOut",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "class_specifier",
+      "start": 3,
+      "end": 16,
+      "language": "cpp",
+      "entity_kind": "class",
+      "qualified_name": "mbed::DigitalOut",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "mbed"
+        },
+        {
+          "kind": "class",
+          "name": "DigitalOut"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "class_specifier"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 8,
+        "column": 7
+      },
+      "end": {
+        "row": 8,
+        "column": 48
+      }
+    },
+    "block": "entity",
+    "title": "Create a DigitalOut",
+    "title_from": "sentence",
+    "body": ".. rubric:: Parameters\n\n- ``pin``: The pin.",
+    "declaration": "DigitalOut(PinName pin)",
+    "signature": "(PinName)",
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "function_definition",
+      "start": 10,
+      "end": 13,
+      "language": "cpp",
+      "entity_kind": "constructor",
+      "qualified_name": "mbed::DigitalOut::DigitalOut",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "mbed"
+        },
+        {
+          "kind": "class",
+          "name": "DigitalOut"
+        },
+        {
+          "kind": "constructor",
+          "name": "DigitalOut"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 13,
+        "column": 7
+      },
+      "end": {
+        "row": 13,
+        "column": 34
+      }
+    },
+    "block": "entity",
+    "title": "Return the output setting",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "int read();",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "field_declaration",
+      "start": 15,
+      "end": 15,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "mbed::DigitalOut::read",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "mbed"
+        },
+        {
+          "kind": "class",
+          "name": "DigitalOut"
+        },
+        {
+          "kind": "method",
+          "name": "read"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "field_declaration"
+  }
+]

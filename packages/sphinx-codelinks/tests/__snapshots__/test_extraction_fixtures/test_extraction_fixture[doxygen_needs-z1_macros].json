@@ -1,0 +1,188 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 4
+      },
+      "end": {
+        "row": 1,
+        "column": 40
+      }
+    },
+    "block": "entity",
+    "title": "The buffer size",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "#define BUF_SIZE 64",
+    "signature": null,
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_SIZE"
+        ],
+        "row": 1
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "preproc_def",
+      "start": 3,
+      "end": 3,
+      "language": "cpp",
+      "entity_kind": "macro",
+      "qualified_name": "BUF_SIZE",
+      "semantic": [
+        {
+          "kind": "macro",
+          "name": "BUF_SIZE"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "preproc_def"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 4,
+        "column": 23
+      },
+      "end": {
+        "row": 4,
+        "column": 61
+      }
+    },
+    "block": "entity",
+    "title": "How often to retry",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "#define RETRIES 3",
+    "signature": null,
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [
+      "io_limits"
+    ],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "preproc_def",
+      "start": 5,
+      "end": 5,
+      "language": "cpp",
+      "entity_kind": "macro",
+      "qualified_name": "RETRIES",
+      "semantic": [
+        {
+          "kind": "macro",
+          "name": "RETRIES"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "preproc_def"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 7,
+        "column": 3
+      },
+      "end": {
+        "row": 8,
+        "column": 22
+      }
+    },
+    "block": "entity",
+    "title": "Clamp a value",
+    "title_from": "brief",
+    "body": ".. rubric:: Parameters\n\n- ``x``: The value.",
+    "declaration": "#define CLAMP(x, lo, hi)",
+    "signature": null,
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "preproc_function_def",
+      "start": 11,
+      "end": 12,
+      "language": "cpp",
+      "entity_kind": "macro",
+      "qualified_name": "CLAMP",
+      "semantic": [
+        {
+          "kind": "macro",
+          "name": "CLAMP"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "preproc_function_def"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 12,
+        "column": 3
+      },
+      "end": {
+        "row": 12,
+        "column": 30
+      }
+    },
+    "block": "entity",
+    "title": "An empty macro",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "#define EMPTY",
+    "signature": null,
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "preproc_def",
+      "start": 14,
+      "end": 14,
+      "language": "cpp",
+      "entity_kind": "macro",
+      "qualified_name": "EMPTY",
+      "semantic": [
+        {
+          "kind": "macro",
+          "name": "EMPTY"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "preproc_def"
+  }
+]

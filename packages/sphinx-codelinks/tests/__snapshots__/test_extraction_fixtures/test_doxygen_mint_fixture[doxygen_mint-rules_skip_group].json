@@ -1,0 +1,58 @@
+{
+  "needs": [
+    {
+      "id": "GRP_PUBLIC",
+      "type": "swgroup",
+      "title": "Public",
+      "content": "",
+      "links": {},
+      "tags": [
+        "group"
+      ],
+      "origin": "group",
+      "site": {
+        "path": "api.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": null
+    },
+    {
+      "id": "DBG_DUMP",
+      "type": "dbg",
+      "title": "Dumps the state",
+      "content": ".. code-block:: cpp\n\n   void dump(void);",
+      "links": {
+        "member_of": [
+          "GRP_PUBLIC"
+        ]
+      },
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "api.h",
+        "row": 4,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 6,
+        "end": 6,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "dump",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "dump"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

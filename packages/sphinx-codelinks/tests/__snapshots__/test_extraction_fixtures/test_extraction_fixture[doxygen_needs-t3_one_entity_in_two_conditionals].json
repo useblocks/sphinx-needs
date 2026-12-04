@@ -1,0 +1,120 @@
+[
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 3
+      },
+      "end": {
+        "row": 1,
+        "column": 78
+      }
+    },
+    "block": "entity",
+    "title": "Initialise the heap: nothing to do with the C library",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "void mem_init(void)",
+    "signature": "()",
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_HEAP"
+        ],
+        "row": 1
+      },
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_POOLS"
+        ],
+        "row": 5
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "function_definition",
+      "start": 3,
+      "end": 3,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "mem_init",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "mem_init"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 10,
+        "column": 3
+      },
+      "end": {
+        "row": 10,
+        "column": 49
+      }
+    },
+    "block": "entity",
+    "title": "Nested in two conditionals",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "void deep(void)",
+    "signature": "()",
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_N1"
+        ],
+        "row": 10
+      },
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_N2"
+        ],
+        "row": 15
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "function_definition",
+      "start": 12,
+      "end": 12,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "deep",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "deep"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "function_definition"
+  }
+]

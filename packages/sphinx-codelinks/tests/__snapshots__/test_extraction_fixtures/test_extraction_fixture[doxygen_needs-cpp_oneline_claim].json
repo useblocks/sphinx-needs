@@ -1,0 +1,128 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 3
+      },
+      "end": {
+        "row": 1,
+        "column": 21
+      }
+    },
+    "block": "entity",
+    "title": "add",
+    "title_from": "name",
+    "body": ".. rubric:: Parameters\n\n- ``a``: First operand, the augend",
+    "declaration": "int add(int a, int b);",
+    "signature": "(int, int)",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_ADD"
+        ],
+        "row": 1
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 4,
+      "end": 4,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "add",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "add"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 14
+      },
+      "end": {
+        "row": 1,
+        "column": 21
+      }
+    },
+    "tagged_scope": "int add(int a, int b);",
+    "scope": {
+      "kind": "declaration",
+      "start": 4,
+      "end": 4,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "add",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "add"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "need_ids": [
+      "REQ_ADD"
+    ],
+    "marker": "@satisfies",
+    "type": "need-id-refs",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 4,
+        "column": 4
+      },
+      "end": {
+        "row": 4,
+        "column": 32
+      }
+    },
+    "tagged_scope": "void plain(void);",
+    "scope": {
+      "kind": "declaration",
+      "start": 6,
+      "end": 6,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "plain",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "plain"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Plain need",
+      "id": "IMPL_PLAIN",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  }
+]

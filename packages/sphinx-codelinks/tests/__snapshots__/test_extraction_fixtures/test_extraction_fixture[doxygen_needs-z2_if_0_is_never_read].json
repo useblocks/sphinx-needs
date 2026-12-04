@@ -1,0 +1,88 @@
+[
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 25,
+        "column": 3
+      },
+      "end": {
+        "row": 25,
+        "column": 46
+      }
+    },
+    "block": "entity",
+    "title": "Reset the pcb",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void pcb_reset(struct pcb *p)",
+    "signature": "(pcb*)",
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_RESET"
+        ],
+        "row": 25
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "function_definition",
+      "start": 27,
+      "end": 36,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "pcb_reset",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "pcb_reset"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 26,
+        "column": 0
+      },
+      "end": {
+        "row": 35,
+        "column": 1
+      }
+    },
+    "signature": "(pcb*)",
+    "linkage": "external",
+    "declaration": "void pcb_reset(struct pcb *p)",
+    "scope": {
+      "kind": "function_definition",
+      "start": 27,
+      "end": 36,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "pcb_reset",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "pcb_reset"
+        }
+      ],
+      "mechanism": "definition"
+    },
+    "type": "code-definition",
+    "tagged_scope_type": "function_definition"
+  }
+]

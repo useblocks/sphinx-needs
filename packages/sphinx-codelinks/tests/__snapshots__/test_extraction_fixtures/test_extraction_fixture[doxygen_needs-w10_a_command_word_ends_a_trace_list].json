@@ -1,0 +1,265 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 3
+      },
+      "end": {
+        "row": 0,
+        "column": 81
+      }
+    },
+    "block": "entity",
+    "title": "After a list",
+    "title_from": "brief",
+    "body": "@satisfy REQ\\_TYPO2 @Satisfies REQ\\_CASE",
+    "declaration": "void after_a_list(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_OK"
+        ],
+        "row": 0
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 2,
+      "end": 2,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "after_a_list",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "after_a_list"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 2,
+        "column": 3
+      },
+      "end": {
+        "row": 2,
+        "column": 57
+      }
+    },
+    "block": "entity",
+    "title": "In brackets",
+    "title_from": "brief",
+    "body": "\\\\verify REQ\\_2]",
+    "declaration": "void in_brackets(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_1"
+        ],
+        "row": 2
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 4,
+      "end": 4,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "in_brackets",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "in_brackets"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 5,
+        "column": 3
+      },
+      "end": {
+        "row": 8,
+        "column": 13
+      }
+    },
+    "block": "entity",
+    "title": "Continued",
+    "title_from": "brief",
+    "body": "@satisfy REQ\\_5]\nMore text.",
+    "declaration": "void continued(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_3",
+          "REQ_4"
+        ],
+        "row": 6
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 11,
+      "end": 11,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "continued",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "continued"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 11,
+        "column": 3
+      },
+      "end": {
+        "row": 11,
+        "column": 38
+      }
+    },
+    "block": "entity",
+    "title": "Alias",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void alias(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_6",
+          "@x"
+        ],
+        "row": 11
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 13,
+      "end": 13,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "alias",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "alias"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 13,
+        "column": 3
+      },
+      "end": {
+        "row": 13,
+        "column": 55
+      }
+    },
+    "block": "entity",
+    "title": "Mid-word",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void mid_word(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_7@x",
+          "REQ_8"
+        ],
+        "row": 13
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 15,
+      "end": 15,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "mid_word",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "mid_word"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

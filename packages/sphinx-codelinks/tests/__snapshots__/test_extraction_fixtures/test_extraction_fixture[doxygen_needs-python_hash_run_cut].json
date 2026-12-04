@@ -1,0 +1,84 @@
+[
+  {
+    "filepath": "case.py",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 3,
+        "column": 3
+      },
+      "end": {
+        "row": 4,
+        "column": 11
+      }
+    },
+    "block": "entity",
+    "title": "The block's brief",
+    "title_from": "sentence",
+    "body": "Its body.",
+    "declaration": "def cut()",
+    "signature": null,
+    "definition": true,
+    "linkage": null,
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "function_definition",
+      "start": 6,
+      "end": 7,
+      "language": "python",
+      "entity_kind": "function",
+      "qualified_name": "cut",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "cut"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.py",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 8,
+        "column": 5
+      },
+      "end": {
+        "row": 8,
+        "column": 35
+      }
+    },
+    "tagged_scope": "def banner():\n    pass",
+    "scope": {
+      "kind": "function_definition",
+      "start": 10,
+      "end": 11,
+      "language": "python",
+      "entity_kind": "function",
+      "qualified_name": "banner",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "banner"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Banner need",
+      "id": "IMPL_BANNER",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "function_definition"
+  }
+]

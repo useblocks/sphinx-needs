@@ -1,0 +1,23 @@
+[
+  {
+    "file_path": "case.h",
+    "lineno": 5,
+    "msg": "'@need_id' names no ID",
+    "type": "doxygen-block",
+    "sub_type": "doxygen_need_id"
+  },
+  {
+    "file_path": "case.h",
+    "lineno": 7,
+    "msg": "'@need_id' takes one ID; the text after it is not read",
+    "type": "doxygen-block",
+    "sub_type": "doxygen_need_id"
+  },
+  {
+    "file_path": "case.h",
+    "lineno": 10,
+    "msg": "'@need_id' is given more than once; the first one is read",
+    "type": "doxygen-block",
+    "sub_type": "doxygen_need_id"
+  }
+]

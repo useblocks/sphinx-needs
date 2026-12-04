@@ -1,0 +1,248 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 3
+      },
+      "end": {
+        "row": 0,
+        "column": 30
+      }
+    },
+    "block": "group",
+    "title": "Limits",
+    "title_from": "group",
+    "body": "",
+    "declaration": null,
+    "signature": null,
+    "definition": false,
+    "linkage": null,
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": {
+      "command": "defgroup",
+      "name": "limits",
+      "title": "Limits"
+    },
+    "region_group": null,
+    "scope": null,
+    "type": "doxygen-block",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 4
+      },
+      "end": {
+        "row": 1,
+        "column": 18
+      }
+    },
+    "block": "entity",
+    "title": "The low limit",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "#define LOW 1",
+    "signature": null,
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": "limits",
+    "scope": {
+      "kind": "preproc_def",
+      "start": 3,
+      "end": 3,
+      "language": "cpp",
+      "entity_kind": "macro",
+      "qualified_name": "LOW",
+      "semantic": [
+        {
+          "kind": "macro",
+          "name": "LOW"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "preproc_def"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 3,
+        "column": 4
+      },
+      "end": {
+        "row": 3,
+        "column": 34
+      }
+    },
+    "block": "entity",
+    "title": "The high limit",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "#define HIGH 9",
+    "signature": null,
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [
+      "extra"
+    ],
+    "group": null,
+    "region_group": "limits",
+    "scope": {
+      "kind": "preproc_def",
+      "start": 5,
+      "end": 5,
+      "language": "cpp",
+      "entity_kind": "macro",
+      "qualified_name": "HIGH",
+      "semantic": [
+        {
+          "kind": "macro",
+          "name": "HIGH"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "preproc_def"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 6,
+        "column": 3
+      },
+      "end": {
+        "row": 6,
+        "column": 29
+      }
+    },
+    "block": "group",
+    "title": "Pending",
+    "title_from": "group",
+    "body": "",
+    "declaration": null,
+    "signature": null,
+    "definition": false,
+    "linkage": null,
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": {
+      "command": "defgroup",
+      "name": "pending",
+      "title": "Pending"
+    },
+    "region_group": null,
+    "scope": null,
+    "type": "doxygen-block",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 7,
+        "column": 4
+      },
+      "end": {
+        "row": 7,
+        "column": 29
+      }
+    },
+    "block": "entity",
+    "title": "Clears the pending group",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "typedef int level_t;",
+    "signature": null,
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "type_definition",
+      "start": 9,
+      "end": 9,
+      "language": "cpp",
+      "entity_kind": "typedef",
+      "qualified_name": "level_t",
+      "semantic": [
+        {
+          "kind": "typedef",
+          "name": "level_t"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "type_definition"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 10,
+        "column": 4
+      },
+      "end": {
+        "row": 10,
+        "column": 23
+      }
+    },
+    "block": "entity",
+    "title": "In a member region",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "#define INNER 2",
+    "signature": null,
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "preproc_def",
+      "start": 12,
+      "end": 12,
+      "language": "cpp",
+      "entity_kind": "macro",
+      "qualified_name": "INNER",
+      "semantic": [
+        {
+          "kind": "macro",
+          "name": "INNER"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "preproc_def"
+  }
+]

@@ -1,0 +1,98 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 11,
+        "column": 8
+      },
+      "end": {
+        "row": 12,
+        "column": 57
+      }
+    },
+    "block": "entity",
+    "title": "serialization",
+    "title_from": "brief",
+    "body": ".. seealso::\n\n   https://json.nlohmann.me/api/basic\\_json/dump/",
+    "declaration": "string_t dump(const int indent = -1, const char indent_char = ' ', const bool ensure_ascii = false) const",
+    "signature": "(int, char, bool) const",
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "function_definition",
+      "start": 14,
+      "end": 20,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "basic_json::dump",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "basic_json"
+        },
+        {
+          "kind": "method",
+          "name": "dump"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 21,
+        "column": 8
+      },
+      "end": {
+        "row": 21,
+        "column": 59
+      }
+    },
+    "block": "entity",
+    "title": "return the type of the JSON value (explicit)",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "constexpr value_t type() const noexcept",
+    "signature": "() const",
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "function_definition",
+      "start": 23,
+      "end": 26,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "basic_json::type",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "basic_json"
+        },
+        {
+          "kind": "method",
+          "name": "type"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "function_definition"
+  }
+]

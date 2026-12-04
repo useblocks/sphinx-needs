@@ -1,0 +1,136 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 2,
+        "column": 3
+      },
+      "end": {
+        "row": 2,
+        "column": 30
+      }
+    },
+    "block": "group",
+    "title": "Pack",
+    "title_from": "group",
+    "body": "",
+    "declaration": null,
+    "signature": null,
+    "definition": false,
+    "linkage": null,
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": {
+      "command": "defgroup",
+      "name": "bms_pack",
+      "title": "Pack"
+    },
+    "region_group": null,
+    "scope": null,
+    "type": "doxygen-block",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 4,
+        "column": 3
+      },
+      "end": {
+        "row": 4,
+        "column": 13
+      }
+    },
+    "block": "entity",
+    "title": "The pack",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "class Pack",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": "bms_pack",
+    "scope": {
+      "kind": "class_specifier",
+      "start": 6,
+      "end": 12,
+      "language": "cpp",
+      "entity_kind": "class",
+      "qualified_name": "bms::Pack",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "bms"
+        },
+        {
+          "kind": "class",
+          "name": "Pack"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "class_specifier"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 8,
+        "column": 7
+      },
+      "end": {
+        "row": 8,
+        "column": 28
+      }
+    },
+    "block": "entity",
+    "title": "The maximum voltage",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "int max_voltage() const;",
+    "signature": "() const",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": "bms_pack",
+    "scope": {
+      "kind": "field_declaration",
+      "start": 10,
+      "end": 10,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "bms::Pack::max_voltage",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "bms"
+        },
+        {
+          "kind": "class",
+          "name": "Pack"
+        },
+        {
+          "kind": "method",
+          "name": "max_voltage"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "field_declaration"
+  }
+]

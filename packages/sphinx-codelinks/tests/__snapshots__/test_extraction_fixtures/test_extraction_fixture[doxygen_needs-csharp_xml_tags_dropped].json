@@ -1,0 +1,50 @@
+[
+  {
+    "filepath": "case.cs",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 2,
+        "column": 8
+      },
+      "end": {
+        "row": 4,
+        "column": 54
+      }
+    },
+    "block": "entity",
+    "title": "Adds two numbers",
+    "title_from": "sentence",
+    "body": ".. rubric:: Parameters\n\n- ``a``: The first, < 10.\n\n.. rubric:: Returns\n\nThe sum & nothing else.",
+    "declaration": "public int Add(int a, int b)",
+    "signature": "(int, int)",
+    "definition": true,
+    "linkage": null,
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "method_declaration",
+      "start": 6,
+      "end": 6,
+      "language": "csharp",
+      "entity_kind": "method",
+      "qualified_name": "Math.Add",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Math"
+        },
+        {
+          "kind": "method",
+          "name": "Add"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "method_declaration"
+  }
+]

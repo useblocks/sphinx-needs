@@ -1,0 +1,56 @@
+{
+  "API_CS_PLANT_COUNTER": {
+    "type": "api",
+    "title": "Counts the encoder's pulses",
+    "links": {
+      "satisfies": [
+        "REQ_COUNT"
+      ]
+    },
+    "content": ".. code-block:: csharp\n\n   public class Counter\n\nThread safe.",
+    "docname": "index"
+  },
+  "API_CS_PLANT_COUNTER_ADD": {
+    "type": "api",
+    "title": "Adds one pulse",
+    "links": {},
+    "content": ".. code-block:: csharp\n\n   public void Add(int edge)\n\n.. rubric:: Parameters\n\n- ``edge``: The edge that was seen.",
+    "docname": "index"
+  },
+  "API_PY_COUNTER": {
+    "type": "api",
+    "title": "Count the pulses of an encoder",
+    "links": {
+      "satisfies": [
+        "REQ_COUNT"
+      ]
+    },
+    "content": ".. code-block:: python\n\n   class Counter",
+    "docname": "index"
+  },
+  "API_PY_COUNTER_ADD": {
+    "type": "api",
+    "title": "Add one pulse",
+    "links": {},
+    "content": ".. code-block:: python\n\n   def add(self, edge: int) -> None\n\n.. rubric:: Parameters\n\n- ``edge``: The edge that was seen.",
+    "docname": "index"
+  },
+  "API_VHDL_COUNTER": {
+    "type": "api",
+    "title": "Counts the encoder's pulses",
+    "links": {
+      "satisfies": [
+        "REQ_COUNT"
+      ]
+    },
+    "content": ".. code-block:: vhdl\n\n   entity counter",
+    "docname": "index"
+  },
+  "MOD_PY_COUNTER_PY": {
+    "type": "pymodule",
+    "title": "The pulse counter",
+    "links": {},
+    "content": "",
+    "docname": "index"
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "needs": [
+    {
+      "id": "DD_OPEN",
+      "type": "dd",
+      "title": "Open",
+      "content": ".. code-block:: cpp\n\n   void open(void);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "fields": {
+        "asil": "B",
+        "owner": ""
+      },
+      "origin": "doxygen",
+      "site": {
+        "path": "api.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 2,
+        "end": 2,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "open",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "open"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

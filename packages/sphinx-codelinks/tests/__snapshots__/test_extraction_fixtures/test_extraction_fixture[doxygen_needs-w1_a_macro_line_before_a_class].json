@@ -1,0 +1,278 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 4
+      },
+      "end": {
+        "row": 0,
+        "column": 49
+      }
+    },
+    "block": "entity",
+    "title": "Class head starting with a macro line",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "class Holder",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "class_specifier",
+      "start": 3,
+      "end": 7,
+      "language": "cpp",
+      "entity_kind": "class",
+      "qualified_name": "Holder",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Holder"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "class_specifier"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 4,
+        "column": 8
+      },
+      "end": {
+        "row": 4,
+        "column": 22
+      }
+    },
+    "block": "entity",
+    "title": "Get it",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "int get() const;",
+    "signature": "() const",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "field_declaration",
+      "start": 6,
+      "end": 6,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "Holder::get",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Holder"
+        },
+        {
+          "kind": "method",
+          "name": "get"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "field_declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 7,
+        "column": 4
+      },
+      "end": {
+        "row": 7,
+        "column": 40
+      }
+    },
+    "block": "entity",
+    "title": "A class to store JSON values",
+    "title_from": "brief",
+    "body": ".. rubric:: Members\n\n- ``using size_type = std::size_t``: A type to represent container sizes",
+    "declaration": "class basic_json : public ::nlohmann::detail::json_base_class<CustomBaseClass>",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "class_specifier",
+      "start": 10,
+      "end": 17,
+      "language": "cpp",
+      "entity_kind": "class",
+      "qualified_name": "basic_json",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "basic_json"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "class_specifier"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 13,
+        "column": 8
+      },
+      "end": {
+        "row": 13,
+        "column": 36
+      }
+    },
+    "block": "entity",
+    "title": "Create a null object",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "basic_json(std::nullptr_t = nullptr) noexcept;",
+    "signature": "(std::nullptr_t)",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 15,
+      "end": 15,
+      "language": "cpp",
+      "entity_kind": "constructor",
+      "qualified_name": "basic_json::basic_json",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "basic_json"
+        },
+        {
+          "kind": "constructor",
+          "name": "basic_json"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 17,
+        "column": 4
+      },
+      "end": {
+        "row": 17,
+        "column": 38
+      }
+    },
+    "block": "entity",
+    "title": "A base that is no template",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "class Derived : public Base",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "class_specifier",
+      "start": 20,
+      "end": 24,
+      "language": "cpp",
+      "entity_kind": "class",
+      "qualified_name": "Derived",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Derived"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "class_specifier"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 21,
+        "column": 8
+      },
+      "end": {
+        "row": 21,
+        "column": 19
+      }
+    },
+    "block": "entity",
+    "title": "Run",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void run();",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "field_declaration",
+      "start": 23,
+      "end": 23,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "Derived::run",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Derived"
+        },
+        {
+          "kind": "method",
+          "name": "run"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "field_declaration"
+  }
+]

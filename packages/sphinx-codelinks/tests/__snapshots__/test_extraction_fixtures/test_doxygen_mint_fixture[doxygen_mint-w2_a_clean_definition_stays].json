@@ -1,0 +1,143 @@
+{
+  "needs": [
+    {
+      "id": "UNIT_HELPER",
+      "type": "unit",
+      "title": "helper",
+      "content": ".. code-block:: c\n\n   int helper(int a)",
+      "links": {
+        "implements": [
+          "DD_HELPER"
+        ]
+      },
+      "tags": [
+        "function",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "m.c",
+        "row": 1,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 2,
+        "end": 5,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "helper",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "helper"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    },
+    {
+      "id": "UNIT_BROKEN",
+      "type": "unit",
+      "title": "broken",
+      "content": ".. code-block:: c\n\n   void broken(int p)",
+      "links": {
+        "implements": [
+          "DD_BROKEN"
+        ]
+      },
+      "tags": [
+        "function",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "m.c",
+        "row": 5,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 6,
+        "end": 15,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "broken",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "broken"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    },
+    {
+      "id": "DD_HELPER",
+      "type": "dd",
+      "title": "A helper",
+      "content": ".. code-block:: cpp\n\n   int helper(int a);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "m.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 2,
+        "end": 2,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "helper",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "helper"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_BROKEN",
+      "type": "dd",
+      "title": "Broken by its groups",
+      "content": ".. code-block:: cpp\n\n   void broken(int p);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "m.h",
+        "row": 2,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 4,
+        "end": 4,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "broken",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "broken"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

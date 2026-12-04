@@ -1,0 +1,148 @@
+[
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 3
+      },
+      "end": {
+        "row": 2,
+        "column": 28
+      }
+    },
+    "block": "file",
+    "title": "Common IPv4 and IPv6 code",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": null,
+    "signature": null,
+    "definition": false,
+    "linkage": null,
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": null,
+    "type": "doxygen-block",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 4,
+        "column": 3
+      },
+      "end": {
+        "row": 5,
+        "column": 29
+      }
+    },
+    "block": "group",
+    "title": "IP",
+    "title_from": "group",
+    "body": "",
+    "declaration": null,
+    "signature": null,
+    "definition": false,
+    "linkage": null,
+    "need_id": null,
+    "traces": [],
+    "ingroup": [
+      "callbackstyle_api"
+    ],
+    "group": {
+      "command": "defgroup",
+      "name": "ip",
+      "title": "IP"
+    },
+    "region_group": null,
+    "scope": null,
+    "type": "doxygen-block",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 7,
+        "column": 3
+      },
+      "end": {
+        "row": 9,
+        "column": 21
+      }
+    },
+    "block": "group",
+    "title": "IPv4",
+    "title_from": "group",
+    "body": "",
+    "declaration": null,
+    "signature": null,
+    "definition": false,
+    "linkage": null,
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_IP4"
+        ],
+        "row": 9
+      }
+    ],
+    "ingroup": [
+      "ip"
+    ],
+    "group": {
+      "command": "defgroup",
+      "name": "ip4",
+      "title": "IPv4"
+    },
+    "region_group": null,
+    "scope": null,
+    "type": "doxygen-block",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 11,
+        "column": 3
+      },
+      "end": {
+        "row": 12,
+        "column": 14
+      }
+    },
+    "block": "group",
+    "title": "IPv6",
+    "title_from": "group",
+    "body": "",
+    "declaration": null,
+    "signature": null,
+    "definition": false,
+    "linkage": null,
+    "need_id": null,
+    "traces": [],
+    "ingroup": [
+      "ip"
+    ],
+    "group": {
+      "command": "defgroup",
+      "name": "ip6",
+      "title": "IPv6"
+    },
+    "region_group": null,
+    "scope": null,
+    "type": "doxygen-block",
+    "tagged_scope_type": null
+  }
+]

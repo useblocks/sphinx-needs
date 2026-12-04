@@ -41,6 +41,48 @@ prefix = "TEST_"
 color = "#DarkTurquoise"
 style = "node"
 
+# The types and link types of the needs from Doxygen comments example
+# (components/doxygen.rst), the project "doxygen_example" below
+[[needs.types]]
+directive = "req"
+title = "Requirement"
+prefix = "REQ_"
+color = "#BFD8D2"
+style = "node"
+
+[[needs.types]]
+directive = "dd"
+title = "Detailed design"
+prefix = "DD_"
+color = "#DCB239"
+style = "node"
+
+[[needs.types]]
+directive = "unit"
+title = "Software unit"
+prefix = "UNIT_"
+color = "#FEDCD2"
+style = "node"
+
+[[needs.types]]
+directive = "swgroup"
+title = "Software group"
+prefix = "GRP_"
+color = "#DF744A"
+style = "folder"
+
+[needs.links.satisfies]
+outgoing = "satisfies"
+incoming = "satisfied_by"
+
+[needs.links.implements]
+outgoing = "implements"
+incoming = "implemented_by"
+
+[needs.links.member_of]
+outgoing = "member_of"
+incoming = "contains"
+
 [parse.extend_directives.src-trace]
 argument = false
 options = true
@@ -125,6 +167,32 @@ remote_url_pattern = "https://github.com/useblocks/sphinx-needs/blob/{commit}/{p
 
 [codelinks.projects.src.source_discover]
 src_dir = "../tests/doc_test/minimum_config"
+
+# Configuration for source tracing project "doxygen_example": the needs from Doxygen
+# comments example (components/doxygen.rst), the sources of a test project
+[codelinks.projects.doxygen_example]
+remote_url_pattern = "https://github.com/useblocks/sphinx-needs/blob/{commit}/{path}#L{line}"
+
+[codelinks.projects.doxygen_example.source_discover]
+src_dir = "../tests/doc_test/doxygen_example/firmware"
+comment_type = "cpp"
+
+[codelinks.projects.doxygen_example.analyse]
+get_need_id_refs = false
+get_doxygen_needs = true
+
+[codelinks.projects.doxygen_example.analyse.doxygen_needs]
+type = "dd"
+trace_commands = ["satisfies"]
+
+[codelinks.projects.doxygen_example.analyse.doxygen_needs.groups]
+type = "swgroup"
+link = "member_of"
+
+[codelinks.projects.doxygen_example.analyse.doxygen_needs.implementation]
+type = "unit"
+link = "implements"
+files = ["src/"]
 
 # Configuration for source tracing project "sphinx_codelinks"
 [codelinks.projects.sphinx_codelinks]

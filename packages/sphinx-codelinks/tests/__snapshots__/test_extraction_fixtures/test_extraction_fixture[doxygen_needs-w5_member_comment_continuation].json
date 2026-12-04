@@ -1,0 +1,194 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 3
+      },
+      "end": {
+        "row": 0,
+        "column": 24
+      }
+    },
+    "block": "entity",
+    "title": "Config block",
+    "title_from": "brief",
+    "body": ".. rubric:: Members\n\n- ``int alpha``: Alpha first line\n\n  Alpha continuation line.\n\n- ``int beta``: Beta first line\n\n  Beta continuation line\n\n- ``int gamma``: Gamma\n- ``int delta``: Delta before\n\n  Delta after.",
+    "declaration": "struct config_block",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_BETA"
+        ],
+        "row": 5
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 2,
+      "end": 10,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "config_block",
+      "semantic": [
+        {
+          "kind": "struct",
+          "name": "config_block"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "struct_specifier"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 10,
+        "column": 31
+      },
+      "end": {
+        "row": 11,
+        "column": 61
+      }
+    },
+    "block": "entity",
+    "title": "Free function, member form",
+    "title_from": "sentence",
+    "body": "Continued.",
+    "declaration": "void free_function(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_FREE"
+        ],
+        "row": 11
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 11,
+      "end": 11,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "free_function",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "free_function"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 12,
+        "column": 12
+      },
+      "end": {
+        "row": 12,
+        "column": 14
+      }
+    },
+    "block": "entity",
+    "title": "X",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "int x;",
+    "signature": null,
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 13,
+      "end": 13,
+      "language": "cpp",
+      "entity_kind": "variable",
+      "qualified_name": "x",
+      "semantic": [
+        {
+          "kind": "variable",
+          "name": "x"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 13,
+        "column": 4
+      },
+      "end": {
+        "row": 13,
+        "column": 13
+      }
+    },
+    "block": "entity",
+    "title": "Doc of y",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "int y;",
+    "signature": null,
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 15,
+      "end": 15,
+      "language": "cpp",
+      "entity_kind": "variable",
+      "qualified_name": "y",
+      "semantic": [
+        {
+          "kind": "variable",
+          "name": "y"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

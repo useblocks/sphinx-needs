@@ -1,0 +1,46 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 3
+      },
+      "end": {
+        "row": 15,
+        "column": 12
+      }
+    },
+    "block": "entity",
+    "title": "Blocks",
+    "title_from": "brief",
+    "body": ".. code-block:: python\n\n   print(\"hi\")\n\n.. code-block:: json\n\n   {\"a\": 1}\n\n::\n\n   raw *text*\n\n.. math::\n\n   e = mc^2\n\n- one\n- two\n\n#. first\n#. second",
+    "declaration": "void blocks(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 18,
+      "end": 18,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "blocks",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "blocks"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

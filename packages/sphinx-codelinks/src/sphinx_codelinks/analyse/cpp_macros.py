@@ -76,6 +76,8 @@ from pathlib import PurePath
 
 from tree_sitter import Parser, Tree
 
+from sphinx_codelinks.analyse.cpp_lexer import quoted, raw_string
+
 OPENING = b'extern"C++"{'
 """What an opening invocation becomes in the parsed copy, padded with spaces."""
 
@@ -220,6 +222,14 @@ def parse(parser: Parser, source: bytes) -> tuple[Tree, MacroScopes]:
     return tree, scopes
 
 
+def parse_with_text(parser: Parser, source: bytes) -> tuple[Tree, MacroScopes, bytes]:
+    """:func:`parse`'s tree and macro namespaces, and the text the tree was parsed
+    from: ``source`` with the invocations the tree reads as blocks overwritten, or
+    ``source`` itself."""
+    tree, scopes, _, text = _parse_macros_text(parser, source, _left_as_written)
+    return tree, scopes, text
+
+
 def _parse_macros(
     parser: Parser,
     source: bytes,
@@ -228,24 +238,34 @@ def _parse_macros(
     """:func:`parse`'s tree and macro namespaces, and how many parses it took (1, 2,
     or 3 when the file is parsed as written in the end); ``leave`` picks the pairs to
     leave as written once some do not read as blocks (:func:`_left_as_written`)."""
+    tree, scopes, parses, _ = _parse_macros_text(parser, source, leave)
+    return tree, scopes, parses
+
+
+def _parse_macros_text(
+    parser: Parser,
+    source: bytes,
+    leave: Callable[[bytes, tuple[Pair, ...], set[int]], set[int]],
+) -> tuple[Tree, MacroScopes, int, bytes]:
+    """:func:`_parse_macros`, and the text its tree was parsed from."""
     prepared = prepare(source)
     tree = parser.parse(prepared.parse_text)
     scopes = prepared.scopes
     if not scopes.pairs:
-        return tree, scopes, 1
+        return tree, scopes, 1, prepared.parse_text
     unread = {
         pair.opening[0] for pair in scopes.pairs if not _opens_a_block(tree, pair)
     }
     if not unread:
-        return tree, scopes.validate(tree), 1
+        return tree, scopes.validate(tree), 1, prepared.parse_text
     dropped = leave(source, scopes.pairs, unread)
     prepared = _rewrite(
         source, [pair for pair in scopes.pairs if pair.opening[0] not in dropped]
     )
     tree = parser.parse(prepared.parse_text)
     if any(not _opens_a_block(tree, pair) for pair in prepared.scopes.pairs):
-        return parser.parse(source), MacroScopes(), 3
-    return tree, prepared.scopes.validate(tree), 2
+        return parser.parse(source), MacroScopes(), 3, source
+    return tree, prepared.scopes.validate(tree), 2, prepared.parse_text
 
 
 def _left_as_written(
@@ -396,35 +416,10 @@ _TOKEN = re.compile(
     rb"|(?P<punct>[\x00-\x7f]|[\xc0-\xff][\x80-\xbf]*|[\x80-\xbf])"
 )
 
-# A string or character literal: past its closing quote, or up to the end of its line
-# when it has none (an escaped line break does not end it).
-_QUOTED = {
-    ord('"'): re.compile(rb'"(?:\\[\s\S]?|[^"\\\n])*"?'),
-    ord("'"): re.compile(rb"'(?:\\[\s\S]?|[^'\\\n])*'?"),
-}
-
 # A raw string literal's prefixes, and a string or character literal's.
 _RAW_PREFIXES = frozenset({b"R", b"LR", b"uR", b"UR", b"u8R"})
 _PREFIXES = frozenset({b"L", b"u", b"U", b"u8"})
-
-
-def _quoted(source: bytes, at: int) -> int:
-    """Where the string or character literal opening at ``at`` ends."""
-    found = _QUOTED[source[at]].match(source, at)
-    return found.end() if found is not None else len(source)
-
-
-def _raw_string(source: bytes, at: int) -> int:
-    """Where the raw string whose ``"`` is at ``at`` ends: past ``)delimiter"``."""
-    open_at = source.find(b"(", at)
-    if open_at < 0:
-        return _quoted(source, at)
-    delimiter = source[at + 1 : open_at]
-    if len(delimiter) > 16 or re.search(rb"[ \t\n\r\x0c]", delimiter):
-        return _quoted(source, at)
-    closing = b")" + delimiter + b'"'
-    end = source.find(closing, open_at + 1)
-    return len(source) if end < 0 else end + len(closing)
+_QUOTES = frozenset({ord('"'), ord("'")})
 
 
 def _logical_lines(source: bytes) -> list[list[_Token]]:
@@ -449,15 +444,15 @@ def _logical_lines(source: bytes) -> list[list[_Token]]:
             found = source.find(b"*/", at + 2)
             end = size if found < 0 else found + 2
         elif kind == "quote":
-            end = _quoted(source, at)
+            end = quoted(source, at)
             line.append((_LITERAL, at, end))
         elif kind == "word":
             word = source[at:end]
             if end < size and source[end] == ord('"') and word in _RAW_PREFIXES:
-                end = _raw_string(source, end)
+                end = raw_string(source, end)
                 line.append((_LITERAL, at, end))
-            elif end < size and source[end] in _QUOTED and word in _PREFIXES:
-                end = _quoted(source, end)
+            elif end < size and source[end] in _QUOTES and word in _PREFIXES:
+                end = quoted(source, end)
                 line.append((_LITERAL, at, end))
             else:
                 line.append((_WORD, at, end))

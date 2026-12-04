@@ -1,0 +1,78 @@
+{
+  "needs": [
+    {
+      "id": "DD_G",
+      "type": "dd",
+      "title": "Does g",
+      "content": ".. code-block:: cpp\n\n   void g(void);",
+      "links": {
+        "satisfies": [
+          "REQ_G"
+        ]
+      },
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "include/g.h",
+        "row": 1,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 5,
+        "end": 5,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "g",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "g"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "UNIT_G",
+      "type": "unit",
+      "title": "g",
+      "content": ".. code-block:: c\n\n   void g(void)",
+      "links": {
+        "implements": [
+          "DD_G"
+        ]
+      },
+      "tags": [
+        "function",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "src/fg.c",
+        "row": 4,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 5,
+        "end": 7,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "g",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "g"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    }
+  ],
+  "findings": []
+}

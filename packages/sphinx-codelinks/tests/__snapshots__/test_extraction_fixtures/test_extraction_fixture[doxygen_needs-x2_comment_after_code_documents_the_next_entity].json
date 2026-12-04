@@ -1,0 +1,190 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 17
+      },
+      "end": {
+        "row": 0,
+        "column": 34
+      }
+    },
+    "block": "entity",
+    "title": "Doc of b",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void b(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 2,
+      "end": 2,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "b",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "b"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 2,
+        "column": 14
+      },
+      "end": {
+        "row": 2,
+        "column": 34
+      }
+    },
+    "block": "entity",
+    "title": "Doc of T::f",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void f();",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "field_declaration",
+      "start": 4,
+      "end": 4,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "T::f",
+      "semantic": [
+        {
+          "kind": "struct",
+          "name": "T"
+        },
+        {
+          "kind": "method",
+          "name": "f"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "field_declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 4,
+        "column": 19
+      },
+      "end": {
+        "row": 4,
+        "column": 31
+      }
+    },
+    "block": "entity",
+    "title": "Doc of T::g",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "void g();",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "field_declaration",
+      "start": 5,
+      "end": 5,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "T::g",
+      "semantic": [
+        {
+          "kind": "struct",
+          "name": "T"
+        },
+        {
+          "kind": "method",
+          "name": "g"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "field_declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 6,
+        "column": 18
+      },
+      "end": {
+        "row": 6,
+        "column": 39
+      }
+    },
+    "block": "entity",
+    "title": "Doc of n1::h",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "void h(int);",
+    "signature": "(int)",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 8,
+      "end": 8,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "n1::h",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "n1"
+        },
+        {
+          "kind": "function",
+          "name": "h"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

@@ -1,0 +1,146 @@
+{
+  "needs": [
+    {
+      "id": "DD_OPEN",
+      "type": "dd",
+      "title": "Open",
+      "content": ".. code-block:: cpp\n\n   void open(void);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "include/api.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 2,
+        "end": 2,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "open",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "open"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_CLOSE",
+      "type": "dd",
+      "title": "Close",
+      "content": ".. code-block:: cpp\n\n   void close(void);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "include/api.h",
+        "row": 2,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 4,
+        "end": 4,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "close",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "close"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "IMPL_CLOSE",
+      "type": "impl2",
+      "title": "close",
+      "content": ".. code-block:: c\n\n   void close(void)",
+      "links": {
+        "implements": [
+          "DD_CLOSE"
+        ]
+      },
+      "tags": [
+        "function",
+        "definition",
+        "implementation"
+      ],
+      "fields": {
+        "asil": "D"
+      },
+      "origin": "implementation",
+      "site": {
+        "path": "lib/close.c",
+        "row": 0,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 1,
+        "end": 1,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "close",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "close"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    },
+    {
+      "id": "FX_OPEN",
+      "type": "fx",
+      "title": "open",
+      "content": ".. code-block:: c\n\n   void open(void)",
+      "links": {
+        "implements": [
+          "DD_OPEN"
+        ]
+      },
+      "tags": [
+        "function",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "src/open.c",
+        "row": 0,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 1,
+        "end": 1,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "open",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "open"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    }
+  ],
+  "findings": []
+}

@@ -1,0 +1,46 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 3
+      },
+      "end": {
+        "row": 14,
+        "column": 14
+      }
+    },
+    "block": "entity",
+    "title": "Sections",
+    "title_from": "brief",
+    "body": ".. rubric:: Returns\n\nThe status.\n\n.. rubric:: Return values\n\n- ``0``: Success.\n- ``-1``: Failure.\n\n.. rubric:: Exceptions\n\n- ``std::runtime_error``: When the bus is down.\n\n.. note::\n\n   Call it once.\n\n.. warning::\n\n   Not reentrant.\n\n.. seealso::\n\n   stop()\n\n.. admonition:: Precondition\n\n   The bus is up.\n\n.. admonition:: Deprecated\n\n   Use start2().\n\n:Author: A\\. Author\n\n:Version: 1.2\n\n.. rubric:: Timing\n\nTakes 2 ms.",
+    "declaration": "int start(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 17,
+      "end": 17,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "start",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "start"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

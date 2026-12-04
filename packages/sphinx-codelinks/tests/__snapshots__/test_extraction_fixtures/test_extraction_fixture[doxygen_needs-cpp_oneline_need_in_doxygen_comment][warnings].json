@@ -1,0 +1,16 @@
+[
+  {
+    "file_path": "case.h",
+    "lineno": 1,
+    "msg": "this line would be a one-line need, but a Doxygen comment holds none while get_doxygen_needs is on, so it is read as Doxygen text; move the marker to a comment that is no Doxygen comment",
+    "type": "doxygen-block",
+    "sub_type": "doxygen_oneline_ignored"
+  },
+  {
+    "file_path": "case.h",
+    "lineno": 7,
+    "msg": "this line would be a one-line need, but a Doxygen comment holds none while get_doxygen_needs is on, so it is read as Doxygen text; move the marker to a comment that is no Doxygen comment",
+    "type": "doxygen-block",
+    "sub_type": "doxygen_oneline_ignored"
+  }
+]

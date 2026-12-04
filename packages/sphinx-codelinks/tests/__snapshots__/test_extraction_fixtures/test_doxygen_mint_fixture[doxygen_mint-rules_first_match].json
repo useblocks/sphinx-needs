@@ -1,0 +1,133 @@
+{
+  "needs": [
+    {
+      "id": "DD_CFG_LOAD",
+      "type": "dd",
+      "title": "Loads the configuration",
+      "content": ".. code-block:: cpp\n\n   void cfg_load(void);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "cfg.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 2,
+        "end": 2,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "cfg_load",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "cfg_load"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "LIB_UTIL_CLAMP",
+      "type": "dd",
+      "title": "Clamps a value",
+      "content": ".. code-block:: cpp\n\n   int util_clamp(int value);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "lib/util.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 2,
+        "end": 2,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "util_clamp",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "util_clamp"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "SW_MAIN_APP_RUN",
+      "type": "swdd",
+      "title": "Runs the application",
+      "content": ".. code-block:: cpp\n\n   void app_run(void);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "src/app/main.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 2,
+        "end": 2,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "app_run",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "app_run"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "HW_ADC_READ",
+      "type": "hwdd",
+      "title": "Reads one ADC channel",
+      "content": ".. code-block:: cpp\n\n   int adc_read(int channel);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "src/drv/adc.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 2,
+        "end": 2,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "adc_read",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "adc_read"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

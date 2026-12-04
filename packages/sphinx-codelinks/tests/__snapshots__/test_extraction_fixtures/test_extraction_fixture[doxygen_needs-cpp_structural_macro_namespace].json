@@ -1,0 +1,50 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 3,
+        "column": 3
+      },
+      "end": {
+        "row": 3,
+        "column": 34
+      }
+    },
+    "block": "entity",
+    "title": "The gadget",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "class Gadget",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "class_specifier",
+      "start": 5,
+      "end": 5,
+      "language": "cpp",
+      "entity_kind": "class",
+      "qualified_name": "lib::Gadget",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "lib"
+        },
+        {
+          "kind": "class",
+          "name": "Gadget"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "class_specifier"
+  }
+]

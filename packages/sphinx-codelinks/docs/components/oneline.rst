@@ -375,3 +375,6 @@ style, or if it fits but Sphinx-Needs refuses the need -- an id that does not ma
 ``needs_id_regex``, say.
 A multi-character start sequence such as ``[[`` is specific enough to be a marker on its
 own, so ``[[ only-title ]]`` on a style requiring two fields warns ``too_few_fields``.
+With :ref:`get_doxygen_needs` on, no line of a Doxygen comment is read as a one-line need, whatever it holds (see
+:ref:`doxygen_needs`): ``@brief Does a, IMPL_1`` above is then a Doxygen ``@brief``, not the need
+``IMPL_1``.

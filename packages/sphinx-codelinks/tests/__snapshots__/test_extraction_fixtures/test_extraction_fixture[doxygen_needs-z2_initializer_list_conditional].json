@@ -1,0 +1,86 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 0
+      },
+      "end": {
+        "row": 8,
+        "column": 1
+      }
+    },
+    "signature": "(PinName, PinName)",
+    "linkage": "external",
+    "declaration": "I2C::I2C(PinName sda, PinName scl)",
+    "scope": {
+      "kind": "function_definition",
+      "start": 2,
+      "end": 9,
+      "language": "cpp",
+      "entity_kind": "constructor",
+      "qualified_name": "mbed::I2C::I2C",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "mbed"
+        },
+        {
+          "kind": "class",
+          "name": "I2C"
+        },
+        {
+          "kind": "constructor",
+          "name": "I2C"
+        }
+      ],
+      "mechanism": "definition"
+    },
+    "type": "code-definition",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 10,
+        "column": 0
+      },
+      "end": {
+        "row": 13,
+        "column": 1
+      }
+    },
+    "signature": "(int)",
+    "linkage": "external",
+    "declaration": "void I2C::frequency(int hz)",
+    "scope": {
+      "kind": "function_definition",
+      "start": 11,
+      "end": 14,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "mbed::I2C::frequency",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "mbed"
+        },
+        {
+          "kind": "class",
+          "name": "I2C"
+        },
+        {
+          "kind": "method",
+          "name": "frequency"
+        }
+      ],
+      "mechanism": "definition"
+    },
+    "type": "code-definition",
+    "tagged_scope_type": "function_definition"
+  }
+]

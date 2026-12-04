@@ -1,0 +1,89 @@
+{
+  "needs": [
+    {
+      "id": "GRP_DRIVERS",
+      "type": "swgroup",
+      "title": "Drivers",
+      "content": "",
+      "links": {},
+      "tags": [
+        "architecture",
+        "safety"
+      ],
+      "origin": "group",
+      "site": {
+        "path": "api.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": null
+    },
+    {
+      "id": "DD_OPEN",
+      "type": "dd",
+      "title": "Open",
+      "content": ".. code-block:: cpp\n\n   void open(void);",
+      "links": {
+        "member_of": [
+          "GRP_DRIVERS"
+        ]
+      },
+      "tags": [
+        "safety"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "api.h",
+        "row": 1,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 3,
+        "end": 3,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "open",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "open"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "DD_CLOSE",
+      "type": "dd",
+      "title": "Close",
+      "content": ".. code-block:: cpp\n\n   void close(void);",
+      "links": {},
+      "tags": [
+        "safety"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "api.h",
+        "row": 3,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 5,
+        "end": 5,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "close",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "close"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    }
+  ],
+  "findings": []
+}

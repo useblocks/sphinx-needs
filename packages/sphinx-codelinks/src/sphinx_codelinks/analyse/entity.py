@@ -46,6 +46,8 @@ EntityKind = Literal[
     "module",
     "type",
     "macro",
+    "typedef",
+    "variable",
     "property",
     "event",
     "indexer",
@@ -54,18 +56,23 @@ EntityKind = Literal[
     "key",
     "item",
 ]
-"""The kind of an entity, as the analysis output spells it."""
+"""The kind of an entity, as the analysis output spells it. ``typedef`` and ``variable``
+(and ``macro`` in C and C++) are the Doxygen pass's alone: a documented typedef or
+``using`` alias, and a documented variable, which the marker layer has no entity for
+(:func:`describe_cpp_data`)."""
 
-Mechanism = Literal["doc_comment", "leading", "trailing", "enclosing"]
+Mechanism = Literal["doc_comment", "leading", "trailing", "enclosing", "definition"]
 """How a marker came to be attached to its entity.
 
 ``doc_comment`` is *declared*: a documentation comment (``///``, ``//!``, ``/**``,
 ``/*!``, a C# ``///``, a JSDoc ``/**``, a Python docstring, PowerShell comment-based
 help first in a function's body, a VHDL ``--!``, a Swift ``///`` or ``/**``) attached by
 its own rule.
-The other three are *inferred* from where a plain comment sits: on the lines before the
+The next three are *inferred* from where a plain comment sits: on the lines before the
 entity (``leading``), after code on the entity's own line (``trailing``), or inside its
 body (``enclosing``).
+``definition`` attaches nothing: it is a C or C++ function definition recorded for
+itself (a ``code-definition`` record), no comment attached to it.
 """
 
 
@@ -425,6 +432,13 @@ def _cpp_declares_function(node: TreeSitterNode) -> bool:
     return False
 
 
+def cpp_declares_function(node: TreeSitterNode) -> bool:
+    """Whether the C or C++ declaration ``node`` declares a function: its declarator
+    chain reaches a function declarator (``int f(int);``, not the variable ``int x;``
+    nor the function pointer ``int (*fp)(int);``), or it is a conversion operator."""
+    return _cpp_declares_function(node)
+
+
 def in_function_body(node: TreeSitterNode) -> bool:
     """Whether the C or C++ ``node`` is inside a function's body (a compound statement,
     a lambda's included)."""
@@ -547,9 +561,15 @@ ENTITY_HEAD_TYPES = frozenset(
 # The node kinds an entity can be wrapped in, and where the wrapped node is: a field
 # name, or ``None`` for the last named child that is no comment. The entity is the
 # wrapped node, so a decorated or templated definition's lines exclude its decorators
-# or its template header.
+# or its template header. A ``friend`` declaration or definition wraps the function it
+# declares or defines (named in its namespace): a comment before it documents that
+# function, as Doxygen documents a friend; a friend class is no entity.
 WRAPPER_TYPES: dict[CommentType, dict[str, str | None]] = {
-    CommentType.cpp: {"template_declaration": None, "linkage_specification": "body"},
+    CommentType.cpp: {
+        "template_declaration": None,
+        "friend_declaration": None,
+        "linkage_specification": "body",
+    },
     CommentType.python: {"decorated_definition": "definition"},
     # an ``export_statement`` is an entity itself when it exports a function or class
     # value (``export default () => {}``)
@@ -1777,6 +1797,38 @@ def _cpp_describe(node: TreeSitterNode) -> EntityName | None:
     return _cpp_describe_in(node, None, _ALONE)
 
 
+def describe_cpp_data(
+    node: TreeSitterNode, kind: EntityKind, name: TreeSitterNode, source: bytes | None
+) -> EntityName:
+    """Name a C or C++ data entity the Doxygen pass documents, which the marker layer
+    has no entity for: a macro, a typedef or alias, a variable, or a struct, union,
+    class or enum a ``typedef`` names.
+
+    Its own name is the text of ``name`` (read from ``source`` when given, comments
+    left out, whitespace squeezed), qualified by the namespaces and classes around
+    ``node`` as a function's name is; a macro's is its name alone, since the
+    preprocessor has no scopes. A name written qualified (``int Counter::total = 0;``)
+    splits at its ``::`` as a function's does, each qualifier a ``scope``.
+
+    :param node: The data entity's node (a ``preproc_def``, a ``type_definition``, …).
+    :param kind: The kind the Doxygen pass gives it (``macro``, ``typedef``,
+        ``variable``, ``struct``, …).
+    :param name: The node holding its own name.
+    :param source: The file as written, which the name is read from when given.
+    :return: The name, its components and where its own name ends.
+    """
+    own = _squeeze(_cpp_text_without_comments(name, source))
+    if kind == "macro":
+        return EntityName(kind, own, (_element(kind, own),), name.end_byte)
+    prefix, outer = _cpp_containers(node, source, _ALONE)
+    return EntityName(
+        kind,
+        "::".join([*prefix, own]),
+        (*outer, *_cpp_qualified(own, kind, member=False)),
+        name.end_byte,
+    )
+
+
 # --- C and C++: what tells a function's overloads apart -------------------------
 #
 # The parameter-type rules follow codebase-memory-mcp's callable signatures
@@ -2524,12 +2576,19 @@ class CppNames:
     """
 
     def __init__(
-        self, source: bytes, root: TreeSitterNode, macros: MacroScopes | None = None
+        self,
+        source: bytes,
+        root: TreeSitterNode,
+        macros: MacroScopes | None = None,
+        parse_text: bytes | None = None,
     ) -> None:
         self.source = source
         """The file as written: what every name is read from."""
         self.macros = macros if macros is not None else MacroScopes()
         """The namespaces the file's own macros open."""
+        self.parse_text = parse_text if parse_text is not None else source
+        """The text the tree was parsed from: :attr:`source` with the invocations of
+        the file's own namespace macros the tree reads as blocks overwritten."""
         self._root = root
         self._renamed: dict[int, EntityName] | None = None
 

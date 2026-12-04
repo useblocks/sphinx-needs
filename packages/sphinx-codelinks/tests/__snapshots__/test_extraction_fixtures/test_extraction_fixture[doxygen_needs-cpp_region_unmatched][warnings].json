@@ -1,0 +1,23 @@
+[
+  {
+    "file_path": "case.h",
+    "lineno": 1,
+    "msg": "'@}' closes no open region",
+    "type": "doxygen-block",
+    "sub_type": "doxygen_region"
+  },
+  {
+    "file_path": "case.h",
+    "lineno": 4,
+    "msg": "'\\}' closes no open region",
+    "type": "doxygen-block",
+    "sub_type": "doxygen_region"
+  },
+  {
+    "file_path": "case.h",
+    "lineno": 7,
+    "msg": "'@}' closes no open region",
+    "type": "doxygen-block",
+    "sub_type": "doxygen_region"
+  }
+]

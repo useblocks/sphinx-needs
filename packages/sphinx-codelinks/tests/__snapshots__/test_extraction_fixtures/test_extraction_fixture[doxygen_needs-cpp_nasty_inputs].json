@@ -1,0 +1,54 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 3
+      },
+      "end": {
+        "row": 3,
+        "column": 21
+      }
+    },
+    "block": "entity",
+    "title": "\u00e9 Gr\u00f6\u00dfe des Puffers. \u00dcn\u00efc\u00f6d\u00e9 text \u2014 with a dash",
+    "title_from": "brief",
+    "body": "",
+    "declaration": "int groesse(void);",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_\u00c4\u00d6\u00dc"
+        ],
+        "row": 3
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "declaration",
+      "start": 6,
+      "end": 6,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "groesse",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "groesse"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "declaration"
+  }
+]

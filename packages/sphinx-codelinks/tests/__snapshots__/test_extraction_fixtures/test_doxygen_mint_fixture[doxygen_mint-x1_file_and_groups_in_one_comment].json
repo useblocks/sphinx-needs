@@ -1,0 +1,88 @@
+{
+  "needs": [
+    {
+      "id": "DD_CORE_IP_C",
+      "type": "dd",
+      "title": "Common IPv4 and IPv6 code",
+      "content": "",
+      "links": {},
+      "tags": [
+        "file"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "core/ip.c",
+        "row": 1,
+        "column": 3
+      },
+      "entity": null
+    },
+    {
+      "id": "GRP_IP",
+      "type": "swgroup",
+      "title": "IP",
+      "content": "",
+      "links": {
+        "member_of": [
+          "GRP_CALLBACKSTYLE_API"
+        ]
+      },
+      "tags": [
+        "group"
+      ],
+      "origin": "group",
+      "site": {
+        "path": "core/ip.c",
+        "row": 4,
+        "column": 3
+      },
+      "entity": null
+    },
+    {
+      "id": "GRP_IP4",
+      "type": "swgroup",
+      "title": "IPv4",
+      "content": "",
+      "links": {
+        "member_of": [
+          "GRP_IP"
+        ],
+        "satisfies": [
+          "REQ_IP4"
+        ]
+      },
+      "tags": [
+        "group"
+      ],
+      "origin": "group",
+      "site": {
+        "path": "core/ip.c",
+        "row": 7,
+        "column": 3
+      },
+      "entity": null
+    },
+    {
+      "id": "GRP_IP6",
+      "type": "swgroup",
+      "title": "IPv6",
+      "content": "",
+      "links": {
+        "member_of": [
+          "GRP_IP"
+        ]
+      },
+      "tags": [
+        "group"
+      ],
+      "origin": "group",
+      "site": {
+        "path": "core/ip.c",
+        "row": 11,
+        "column": 3
+      },
+      "entity": null
+    }
+  ],
+  "findings": []
+}

@@ -1,0 +1,194 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 4
+      },
+      "end": {
+        "row": 0,
+        "column": 20
+      }
+    },
+    "block": "entity",
+    "title": "The motor state",
+    "title_from": "sentence",
+    "body": ".. rubric:: Enumerators\n\n- ``MS_IDLE``: Idle\n- ``MS_RUN = 2``: Running\n- ``MS_FAULT``: Faulted",
+    "declaration": "typedef enum { ... } motor_state_t;",
+    "signature": null,
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [
+      {
+        "command": "satisfies",
+        "ids": [
+          "REQ_RUN"
+        ],
+        "row": 3
+      }
+    ],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "type_definition",
+      "start": 2,
+      "end": 7,
+      "language": "cpp",
+      "entity_kind": "enum",
+      "qualified_name": "motor_state_t",
+      "semantic": [
+        {
+          "kind": "enum",
+          "name": "motor_state_t"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "type_definition"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 10,
+        "column": 4
+      },
+      "end": {
+        "row": 10,
+        "column": 11
+      }
+    },
+    "block": "entity",
+    "title": "A lamp",
+    "title_from": "sentence",
+    "body": ".. rubric:: Members\n\n- ``Colour colour``: The colour\n- ``using size_type = unsigned``: The size type",
+    "declaration": "class Lamp",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "class_specifier",
+      "start": 12,
+      "end": 24,
+      "language": "cpp",
+      "entity_kind": "class",
+      "qualified_name": "Lamp",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Lamp"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "class_specifier"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 13,
+        "column": 8
+      },
+      "end": {
+        "row": 13,
+        "column": 17
+      }
+    },
+    "block": "entity",
+    "title": "A colour",
+    "title_from": "sentence",
+    "body": ".. rubric:: Enumerators\n\n- ``Red``: Red\n- ``Green``: Green",
+    "declaration": "enum class Colour",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "enum_specifier",
+      "start": 15,
+      "end": 18,
+      "language": "cpp",
+      "entity_kind": "enum",
+      "qualified_name": "Lamp::Colour",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Lamp"
+        },
+        {
+          "kind": "enum",
+          "name": "Colour"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "enum_specifier"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 21,
+        "column": 8
+      },
+      "end": {
+        "row": 21,
+        "column": 19
+      }
+    },
+    "block": "entity",
+    "title": "Turn it on",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "void on();",
+    "signature": "()",
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "field_declaration",
+      "start": 23,
+      "end": 23,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "Lamp::on",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Lamp"
+        },
+        {
+          "kind": "method",
+          "name": "on"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "field_declaration"
+  }
+]

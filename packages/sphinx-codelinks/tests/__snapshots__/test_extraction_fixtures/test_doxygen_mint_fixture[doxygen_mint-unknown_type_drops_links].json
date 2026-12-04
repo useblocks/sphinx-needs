@@ -1,0 +1,140 @@
+{
+  "needs": [
+    {
+      "id": "OUTER",
+      "type": "swgroup",
+      "title": "The outer group",
+      "content": "",
+      "links": {},
+      "tags": [
+        "group"
+      ],
+      "origin": "group",
+      "site": {
+        "path": "include/f.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": null
+    },
+    {
+      "id": "INNER",
+      "type": "swgroup",
+      "title": "The inner group",
+      "content": "",
+      "links": {},
+      "tags": [
+        "group"
+      ],
+      "origin": "group",
+      "site": {
+        "path": "include/f.h",
+        "row": 2,
+        "column": 3
+      },
+      "entity": null
+    },
+    {
+      "id": "F",
+      "type": "dd",
+      "title": "Does f",
+      "content": ".. code-block:: cpp\n\n   void f(void);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "include/f.h",
+        "row": 7,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 9,
+        "end": 9,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "f",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "f"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "G",
+      "type": "dd",
+      "title": "Does g",
+      "content": ".. code-block:: cpp\n\n   void g(void);",
+      "links": {
+        "member_of": [
+          "ELSEWHERE"
+        ]
+      },
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "include/f.h",
+        "row": 11,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 15,
+        "end": 15,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "g",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "g"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "UNIT_F",
+      "type": "unit",
+      "title": "f",
+      "content": ".. code-block:: c\n\n   void f(void)",
+      "links": {},
+      "tags": [
+        "function",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "src/f.c",
+        "row": 0,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 1,
+        "end": 3,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "f",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "f"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    }
+  ],
+  "findings": []
+}

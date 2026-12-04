@@ -1,0 +1,143 @@
+{
+  "needs": [
+    {
+      "id": "DD_HELPER",
+      "type": "dd",
+      "title": "Helps",
+      "content": ".. code-block:: cpp\n\n   void helper(void);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "inc/h.h",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 2,
+        "end": 2,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "helper",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "helper"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "UNIT_HELPER",
+      "type": "unit",
+      "title": "helper",
+      "content": ".. code-block:: c\n\n   void helper(void)",
+      "links": {
+        "implements": [
+          "DD_HELPER"
+        ]
+      },
+      "tags": [
+        "function",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "src/b.c",
+        "row": 0,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 1,
+        "end": 1,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "helper",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "helper"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    },
+    {
+      "id": "DD_LOCAL__C",
+      "type": "dd",
+      "title": "Helps locally",
+      "content": ".. code-block:: c\n\n   static void local(void);",
+      "links": {},
+      "tags": [
+        "function",
+        "declaration"
+      ],
+      "origin": "doxygen",
+      "site": {
+        "path": "src/c.c",
+        "row": 0,
+        "column": 3
+      },
+      "entity": {
+        "kind": "declaration",
+        "start": 2,
+        "end": 2,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "local",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "local"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    {
+      "id": "UNIT_LOCAL__C",
+      "type": "unit",
+      "title": "local",
+      "content": ".. code-block:: c\n\n   static void local(void)",
+      "links": {
+        "implements": [
+          "DD_LOCAL__C"
+        ]
+      },
+      "tags": [
+        "function",
+        "definition",
+        "implementation"
+      ],
+      "origin": "implementation",
+      "site": {
+        "path": "src/c.c",
+        "row": 3,
+        "column": 0
+      },
+      "entity": {
+        "kind": "function_definition",
+        "start": 4,
+        "end": 4,
+        "language": "c",
+        "entity_kind": "function",
+        "qualified_name": "local",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "local"
+          }
+        ],
+        "mechanism": "definition"
+      }
+    }
+  ],
+  "findings": []
+}

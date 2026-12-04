@@ -40,7 +40,7 @@
 #   block comment ("/*", "/**", "/*!" openers) first loses a first row holding only
 #   its opener (with any number of stars) and a last row holding only its closer (any
 #   number of stars then "*/"), then its delimiters, then a "*" leader ("*" plus one
-#   space, or a lone "*") from every line, only when every non-blank line between the
+#   space or one tab, or a lone "*") from every line, only when every non-blank line between the
 #   opener's row and the closer's has one; a line of stars only counts as having one
 #   and becomes a blank line. When the leader is not stripped, a line whose open word
 #   sits behind stars is multiline_need_header at that line, consumed with the lines
@@ -1115,3 +1115,10 @@ swift_doc_block_comment:
      * @endneed
      */
     func stop() {}
+
+cpp_doxygen_leader_tab:
+  # A "*" followed by a tab is a leader too: every line of this block carries one, so
+  # each loses its "*" and the one tab after it, and the need is read.
+  lang: cpp
+  config: default
+  source: "/**\n *\t@need req: Tab leaders\n *\t:id: REQ_TAB_1\n *\n *\tAfter the tab.\n *\t@endneed\n */\nint tabbed(void) { return 0; }\n"

@@ -1,0 +1,59 @@
+[[needs.types]]
+directive = "dd"
+title = "Detailed design"
+prefix = "DD_"
+
+[[needs.types]]
+directive = "unit"
+title = "Software unit"
+prefix = "UNIT_"
+
+[[needs.types]]
+directive = "swgroup"
+title = "Software group"
+prefix = "GRP_"
+
+[[needs.types]]
+directive = "req"
+title = "Requirement"
+prefix = "REQ_"
+
+[needs.links.satisfies]
+outgoing = "satisfies"
+incoming = "satisfied_by"
+
+[needs.links.implements]
+outgoing = "implements"
+incoming = "implemented_by"
+
+[needs.links.member_of]
+outgoing = "member_of"
+incoming = "contains"
+
+[codelinks]
+set_local_url = false
+set_remote_url = true
+
+[codelinks.projects.motor]
+remote_url_pattern = "https://github.com/example/demo/blob/{commit}/{path}#L{line}"
+
+[codelinks.projects.motor.source_discover]
+src_dir = "../motor"
+comment_type = "cpp"
+
+[codelinks.projects.motor.analyse]
+get_need_id_refs = false
+get_doxygen_needs = true
+
+[codelinks.projects.motor.analyse.doxygen_needs]
+type = "dd"
+trace_commands = ["satisfies"]
+
+[codelinks.projects.motor.analyse.doxygen_needs.groups]
+type = "swgroup"
+link = "member_of"
+
+[codelinks.projects.motor.analyse.doxygen_needs.implementation]
+type = "unit"
+link = "implements"
+files = ["src/**"]

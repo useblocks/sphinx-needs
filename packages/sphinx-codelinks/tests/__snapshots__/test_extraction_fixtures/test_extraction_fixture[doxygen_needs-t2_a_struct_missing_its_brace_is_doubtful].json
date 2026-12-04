@@ -1,0 +1,134 @@
+[
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 3,
+        "column": 3
+      },
+      "end": {
+        "row": 3,
+        "column": 56
+      }
+    },
+    "block": "entity",
+    "title": "Main packet buffer struct, its closing brace missing",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "struct pbuf",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 5,
+      "end": 14,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "pbuf",
+      "semantic": [
+        {
+          "kind": "struct",
+          "name": "pbuf"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "struct_specifier"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 5,
+        "column": 5
+      },
+      "end": {
+        "row": 5,
+        "column": 24
+      }
+    },
+    "block": "entity",
+    "title": "next pbuf in chain",
+    "title_from": "sentence",
+    "body": "",
+    "declaration": "struct pbuf *next;",
+    "signature": null,
+    "definition": false,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "field_declaration",
+      "start": 7,
+      "end": 7,
+      "language": "cpp",
+      "entity_kind": "variable",
+      "qualified_name": "next",
+      "semantic": [
+        {
+          "kind": "variable",
+          "name": "next"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "field_declaration"
+  },
+  {
+    "filepath": "case.h",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 7,
+        "column": 3
+      },
+      "end": {
+        "row": 7,
+        "column": 18
+      }
+    },
+    "block": "entity",
+    "title": "Helper struct",
+    "title_from": "sentence",
+    "body": ".. rubric:: Members\n\n- ``struct pbuf *next``: next pbuf in chain",
+    "declaration": "struct pbuf_rom",
+    "signature": null,
+    "definition": true,
+    "linkage": "external",
+    "need_id": null,
+    "traces": [],
+    "ingroup": [],
+    "group": null,
+    "region_group": null,
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 9,
+      "end": 12,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "pbuf_rom",
+      "semantic": [
+        {
+          "kind": "struct",
+          "name": "pbuf_rom"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "type": "doxygen-block",
+    "tagged_scope_type": "struct_specifier"
+  }
+]

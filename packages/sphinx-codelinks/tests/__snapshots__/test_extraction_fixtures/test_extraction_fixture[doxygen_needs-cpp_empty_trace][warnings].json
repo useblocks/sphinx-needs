@@ -1,0 +1,16 @@
+[
+  {
+    "file_path": "case.h",
+    "lineno": 3,
+    "msg": "'@satisfies' names no need ID",
+    "type": "doxygen-block",
+    "sub_type": "doxygen_empty_trace"
+  },
+  {
+    "file_path": "case.h",
+    "lineno": 4,
+    "msg": "'@satisfies' names no need ID",
+    "type": "doxygen-block",
+    "sub_type": "doxygen_empty_trace"
+  }
+]
