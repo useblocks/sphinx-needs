@@ -135,7 +135,9 @@ imports no `tomllib`. It follows the file's top-level `extend` from the path AS 
 readers pass it unresolved, so a symlinked file's `extend` joins at the link's directory, as
 ubCode's), holds every file of the chain to `CODELINKS_KEY_TYPES` on its own (ubCode's
 per-file typed read: a base's wrong-typed value is refused even where the child replaces
-it), and takes `[codelinks]` WHOLE from the nearest file that has one (ub-project's
+it; raised as `CodeLinksKeyTypeError`, which the Sphinx hook lets stop the build -- the
+fatal route a wrong-typed key always took there -- while every other `ProjectConfigError`,
+`codelinks` not a table included, is the warning of a file it cannot use), and takes `[codelinks]` WHOLE from the nearest file that has one (ub-project's
 `MERGE_RULES`). It returns a `CodeLinksTable`: the chain's files, the raw table (or `None`)
 and its `origin` and `directory` (`MergedProject.directory`, with the caller's
 `named_directory` for a table the named file sets). Relative paths are anchored with

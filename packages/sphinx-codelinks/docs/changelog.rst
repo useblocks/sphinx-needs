@@ -16,15 +16,14 @@ New and Improved
   base's rather than adding to it. Its relative paths (``src_dir``, ``git_root``, the preprocessor paths) are resolved at the
   directory of the file the table came from (:ref:`a file that extends another <src_trace_config_extend>`). ``extend`` is
   followed from the directory the file is named in, a symlinked ``ubproject.toml`` included, as ubCode follows it. A chain
-  that cannot be followed (a cycle, a missing or invalid base), and a ``[codelinks]`` key of the wrong type in any file of
-  it -- a base's value the project replaces included, as ubCode reads every file before it merges them -- is reported as
-  an unreadable file is. Needs the next release of ub-project.
+  that cannot be followed (a cycle, a missing or invalid base) is reported as an unreadable file is. Needs the next
+  release of ub-project.
   (`#2469 <https://github.com/useblocks/sphinx-needs/issues/2469>`__)
-- 👌 A ``[codelinks]`` key of the wrong type (``set_local_url = "yes"``, ``outdir = 1``, ``projects = "p"``), in a
-  project without ``extend`` too, is now refused when the TOML is read, naming the file, the table and the key: one
-  ``codelinks.config`` warning, and the TOML is not applied (``codelinks analyse``: a usage error), where the Sphinx build
-  used to stop at the configuration check. Only the type of each key of the table is checked there; what a value must
-  be is still the configuration check's.
+- 👌 Every file of an ``extend`` chain is held, on its own, to the type of each ``[codelinks]`` key (``set_local_url`` a
+  boolean, ``outdir`` a string, ``projects`` a table, ...), as ubCode reads every file before it merges them: a base's key
+  of the wrong type stops the Sphinx build, naming the base, even where the project's own table replaces it -- as such a
+  key in the project's own file always did. ``codelinks analyse`` refuses such a key as a usage error, naming the file,
+  in a project without ``extend`` too, where it accepted it (or, for ``projects``, failed with a traceback).
 - ✨ Swift: ``comment_type = "swift"`` discovers ``.swift`` files and reads markers from
   their ``//``, ``///``, ``/* */`` and ``/** */`` comments (a nested block comment is one
   comment), parsed with the ``tree-sitter-swift`` grammar, a new dependency (``>=0.7.4``).

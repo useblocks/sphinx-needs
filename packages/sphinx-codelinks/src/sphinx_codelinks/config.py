@@ -15,7 +15,7 @@ from sphinx_codelinks.source_discover.config import (
     SourceDiscoverSectionConfigType,
 )
 from sphinx_codelinks.source_discover.source_discover import SourceDiscover
-from ub_project import anchor, load_project, select_table
+from ub_project import ProjectConfigError, anchor, load_project, select_table
 
 UNIX_NEWLINE = "\n"
 
@@ -731,9 +731,12 @@ CODELINKS_TABLE: str = "codelinks"
 
 #: The type of each ``[codelinks]`` key, which every file of an ``extend`` chain is held
 #: to on its own (ub-project's ``ProjectChain.check_types``), as ubCode's typed reading
-#: holds every file before it merges any: the keys of ubCode's ``CodelinksConfig`` and
-#: this package's own three. Whether a value is VALID is the merged table's question
-#: (``check_configuration``).
+#: holds every file before it merges any: the keys of ubCode's ``CodelinksConfig``, and
+#: ``config_from_toml``. Exactly the keys whose type the configuration check
+#: (``check_configuration``) already refused in a single file, so a project without
+#: ``extend`` is refused for no value it was not refused for before; ``debug_measurement``
+#: and ``debug_filters``, which nothing ever type-checked, are left out. Whether a value
+#: is VALID is the merged table's question (``check_configuration``).
 CODELINKS_KEY_TYPES: dict[str, type | tuple[type, ...]] = {
     "config_from_toml": str,
     "set_local_url": bool,
@@ -742,9 +745,15 @@ CODELINKS_KEY_TYPES: dict[str, type | tuple[type, ...]] = {
     "remote_url_field": str,
     "outdir": str,
     "projects": dict,
-    "debug_measurement": bool,
-    "debug_filters": bool,
 }
+
+
+class CodeLinksKeyTypeError(ProjectConfigError):
+    """A ``[codelinks]`` key of the wrong type in a file of the ``extend`` chain, the
+    file named. Not the route of a file that cannot be read: in a single file such a
+    key always stopped the Sphinx build (at the configuration check), so the Sphinx
+    extension lets it propagate, for a base's key too; ``codelinks analyse`` reports it
+    as a usage error, as any :class:`~ub_project.ProjectConfigError`."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -802,15 +811,26 @@ def load_codelinks_table(
     :param named_directory: The directory a table the NAMED file sets is anchored at,
         for a caller that anchors it somewhere of its own; a base's table is anchored at
         the base's directory either way (ub-project's ``MergedProject.directory``).
+    :raises CodeLinksKeyTypeError: If a ``[codelinks]`` key has the wrong type in a
+        file of the chain (the message names that file).
     :raises ub_project.ProjectConfigError: If a file of the chain cannot be read, is
-        not UTF-8 or not valid TOML, if ``codelinks`` or one of its keys has the wrong
-        type in one of them (the message names that file), or if the chain cannot be
-        followed (a cycle, a missing base, a bad ``extend``).
+        not UTF-8 or not valid TOML, if ``codelinks`` is not a table in one of them (the
+        message names that file), or if the chain cannot be followed (a cycle, a
+        missing base, a bad ``extend``).
     :raises RecursionError: For a pathologically nested file, which ub-project does
         not wrap -- why both callers also catch ``Exception``.
     """
     chain = load_project(path)
-    chain.check_types(CODELINKS_TABLE, CODELINKS_KEY_TYPES)
+    # two routes: ``codelinks`` that is no table is a file the readers cannot use (a
+    # warning in the Sphinx build, as it always was), a key of the wrong type is a
+    # configuration error (fatal there, as it always was) -- so the tables are checked
+    # first, and ``check_types`` then only ever refuses a key
+    for file in chain.files:
+        select_table(file.data, CODELINKS_TABLE, source=file.path)
+    try:
+        chain.check_types(CODELINKS_TABLE, CODELINKS_KEY_TYPES)
+    except ProjectConfigError as error:
+        raise CodeLinksKeyTypeError(str(error)) from error
     merged = chain.merge()
     files = tuple(file.path for file in chain.files)
     table = select_table(merged.data, CODELINKS_TABLE)

@@ -17,6 +17,7 @@ from sphinx_codelinks.config import (
     DEFAULT_CONFIG_TOML,
     CodeLinksConfig,
     CodeLinksConfigType,
+    CodeLinksKeyTypeError,
     CodeLinksProjectConfigType,
     check_configuration,
     declared_link_types,
@@ -333,8 +334,9 @@ def load_config_from_toml(app: Sphinx, config: _SphinxConfig) -> None:
     taken whole from the nearest file of the chain that has one (ubCode's rule). A
     table inherited from a base replaces ``src_trace_config_from_toml`` with that
     base's path, so the table's relative paths are anchored at the base's directory.
-    A chain that cannot be followed, or a file of it holding a ``[codelinks]`` key of
-    the wrong type, warns, as a file that cannot be parsed does.
+    A chain that cannot be followed warns, as a file that cannot be parsed does; a
+    ``[codelinks]`` key of the wrong type in any file of it stops the build, naming
+    that file, as such a key in the named file always did.
 
     Every warning here is ``codelinks.config``, so ``suppress_warnings`` can
     silence them.
@@ -361,6 +363,11 @@ def load_config_from_toml(app: Sphinx, config: _SphinxConfig) -> None:
         return
     try:
         table = load_codelinks_table(named_file)
+    except CodeLinksKeyTypeError:
+        # a key of the wrong type stops the build, naming the file that sets it -- a
+        # base the project's own table replaces included -- as such a key in a single
+        # file always did (``check_sphinx_configuration``): not the warning below
+        raise
     except ProjectConfigError as error:
         # ub-project's message names the file itself -- for an `extend` chain it cannot
         # follow, the base and the file that named it

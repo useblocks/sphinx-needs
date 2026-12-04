@@ -68,8 +68,9 @@ for such a table :ref:`src_trace_config_from_toml` is set to that base's path.
 ``outdir`` is unchanged: it is relative to the working directory of ``codelinks analyse``, wherever the table is.
 Every file of the chain is held, on its own, to the type of each ``[codelinks]`` key (``set_local_url`` a boolean,
 ``outdir`` a string, ``projects`` a table, ...), as ubCode reads every file before it merges them:
-a base's value of the wrong type is refused even where the project's own table replaces it.
-A cycle, a missing or invalid base, an ``extend`` that is not one path naming a file, and a key of the wrong type
+a key of the wrong type stops the build, naming the file that sets it, as it does in a project without ``extend`` --
+a base's value included, even where the project's own table replaces it (``codelinks analyse``: a usage error).
+A cycle, a missing or invalid base, and an ``extend`` that is not one path naming a file
 are reported as a file that cannot be read is: a ``codelinks.config`` warning (the default file included) and nothing of the file is read,
 or a usage error of ``codelinks analyse``.
 

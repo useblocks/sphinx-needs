@@ -13,12 +13,13 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from sphinx.errors import ExtensionError
 from sphinx.testing.util import SphinxTestApp
 from sphinx.util.console import strip_colors
 from typer.testing import CliRunner
 
 from sphinx_codelinks.cmd import app as cli
-from sphinx_codelinks.config import load_codelinks_table
+from sphinx_codelinks.config import CodeLinksKeyTypeError, load_codelinks_table
 from sphinx_needs_testkit import build_warnings
 from ub_project import ProjectConfigError
 
@@ -163,7 +164,7 @@ class TestLoadCodelinksTable:
             },
         )
 
-        with pytest.raises(ProjectConfigError) as error:
+        with pytest.raises(CodeLinksKeyTypeError) as error:
             load_codelinks_table(tmp_path / "docs" / "ubproject.toml")
 
         assert str(error.value) == (
@@ -181,22 +182,34 @@ class TestLoadCodelinksTable:
             ("outdir", "[]"),
             ("projects", '"p"'),
             ("config_from_toml", "false"),
-            ("debug_measurement", '"no"'),
-            ("debug_filters", "0"),
         ],
     )
     def test_a_key_of_the_wrong_type_is_refused_in_a_single_file(
         self, tmp_path: Path, key: str, value: str
     ) -> None:
-        """The same check holds a project without ``extend``: each key read is refused
-        when its type is wrong, naming the file."""
+        """The same check holds a project without ``extend``: each key whose type the
+        configuration check refused before is refused, naming the file."""
         path = tmp_path / "cl.toml"
         path.write_text(f"[codelinks]\n{key} = {value}\n", encoding="utf-8")
 
-        with pytest.raises(ProjectConfigError) as error:
+        with pytest.raises(CodeLinksKeyTypeError) as error:
             load_codelinks_table(path)
 
         assert str(error.value).startswith(f"{path}: [codelinks] {key} must be ")
+
+    def test_the_debug_keys_are_not_type_checked(self, tmp_path: Path) -> None:
+        """Nothing ever checked their type, so a single file setting one is read as
+        before: the per-file check refuses no value that was accepted."""
+        path = tmp_path / "cl.toml"
+        path.write_text(
+            '[codelinks]\ndebug_measurement = "no"\ndebug_filters = 0\n',
+            encoding="utf-8",
+        )
+
+        assert load_codelinks_table(path).data == {
+            "debug_measurement": "no",
+            "debug_filters": 0,
+        }
 
     def test_a_single_file_is_read_as_before(self, tmp_path: Path) -> None:
         path = tmp_path / "cl.toml"
@@ -229,6 +242,8 @@ class TestLoadCodelinksTable:
         assert str(error.value).startswith(
             f"{tmp_path / 'shared' / 'ubproject.toml'}: [codelinks] must be a table"
         )
+        # the route of a file the readers cannot use, not of a key of the wrong type
+        assert not isinstance(error.value, CodeLinksKeyTypeError)
 
     @pytest.mark.parametrize(
         ("files", "phrase"),
@@ -515,12 +530,13 @@ def test_cli_follows_extend_from_a_symlink_s_own_directory(tmp_path: Path) -> No
     assert "TARGETSIDE" not in marked
 
 
-def test_sphinx_a_wrong_typed_base_key_is_one_config_warning_naming_the_base(
+def test_sphinx_a_wrong_typed_base_key_stops_the_build_naming_the_base(
     tmp_path: Path,
     make_app: Callable[..., SphinxTestApp],
 ) -> None:
-    """K1 through the existing route of a bad file: one ``codelinks.config`` warning,
-    naming the base, and nothing of the chain is applied."""
+    """K1 on the fatal route of a key of the wrong type: the base's value, which the
+    project's own table replaces, stops the build, naming the base -- as ubCode
+    refuses such a chain."""
     srcdir = _docs(
         tmp_path,
         {
@@ -529,34 +545,51 @@ def test_sphinx_a_wrong_typed_base_key_is_one_config_warning_naming_the_base(
         },
         trace=False,
     )
-    app = make_app(srcdir=srcdir, freshenv=True)
-    app.build()
 
-    assert app.config.src_trace_projects == {}
-    warnings = [w for w in build_warnings(app) if _LOAD_FAILED in w]
-    assert len(warnings) == 1, build_warnings(app)
+    with pytest.raises(ExtensionError) as error:
+        make_app(srcdir=srcdir, freshenv=True)
+
     assert (
         f"{tmp_path / 'shared' / 'ubproject.toml'}: [codelinks] set_local_url "
-        "must be a boolean, got str" in warnings[0]
+        "must be a boolean, got str" in str(error.value)
     )
 
 
-def test_sphinx_a_wrong_typed_key_in_a_single_file_is_one_config_warning(
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("set_local_url", '"yes"'),
+        ("local_url_field", "1"),
+        ("set_remote_url", "1"),
+        ("remote_url_field", "true"),
+        ("outdir", "[]"),
+        ("projects", '"p"'),
+        ("config_from_toml", "false"),
+    ],
+)
+def test_sphinx_a_wrong_typed_key_in_a_single_file_still_stops_the_build(
     tmp_path: Path,
     make_app: Callable[..., SphinxTestApp],
+    key: str,
+    value: str,
 ) -> None:
-    """K3's behaviour change, without ``extend``: a ``[codelinks]`` key of the wrong
-    type is refused by the reader, as an unreadable file is (one warning, the file not
-    applied), where the build used to stop on the configuration check."""
+    """A project without ``extend`` is no looser: each of these keys of the wrong type
+    stopped the build before ``extend`` was followed (measured at 7cf0e4b: an
+    ``ExtensionError`` from a ``config-inited`` handler, the configuration check's
+    schema error, an ``AttributeError`` for ``projects``) and stops it now, with the
+    same error class, naming the file and the key."""
     srcdir = _docs(
-        tmp_path, {"docs/ubproject.toml": "[codelinks]\noutdir = 1\n"}, trace=False
+        tmp_path,
+        {"docs/ubproject.toml": f"[codelinks]\n{key} = {value}\n"},
+        trace=False,
     )
-    app = make_app(srcdir=srcdir, freshenv=True)
-    app.build()
 
-    warnings = [w for w in build_warnings(app) if _LOAD_FAILED in w]
-    assert len(warnings) == 1, build_warnings(app)
-    assert "[codelinks] outdir must be a string, got int" in warnings[0]
+    with pytest.raises(ExtensionError) as error:
+        make_app(srcdir=srcdir, freshenv=True)
+
+    assert f"{srcdir / 'ubproject.toml'}: [codelinks] {key} must be " in str(
+        error.value
+    )
 
 
 def test_sphinx_no_table_in_the_chain_names_the_files_searched(
@@ -658,3 +691,21 @@ def test_sphinx_a_project_no_table_declares_is_a_warning(
         "conf.py or the [codelinks] table of <srcdir>/ubproject.toml" in warnings[0]
     )
     assert Path(app.outdir, "index.html").is_file()
+
+
+def test_cli_a_wrong_typed_base_key_is_a_bad_parameter_naming_the_base(
+    tmp_path: Path,
+) -> None:
+    _write(
+        tmp_path,
+        {
+            "docs/ubproject.toml": 'extend = "../shared/ubproject.toml"\n' + _project(),
+            "shared/ubproject.toml": "[codelinks]\noutdir = 1\n",
+        },
+    )
+
+    exit_code, output = _analyse(tmp_path / "docs" / "ubproject.toml", tmp_path / "o")
+
+    assert exit_code == 2
+    flat = "".join(re.sub(r"[│╭╮╰╯─]", " ", output).split())
+    assert f"{tmp_path / 'shared' / 'ubproject.toml'}:[codelinks]outdirmustbe" in flat
