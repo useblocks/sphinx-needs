@@ -301,6 +301,20 @@ def test_variant_data_ub_project_refuses_is_a_config_error(
         _app(make_app, tmp_path, toml, conf=WITHOUT_NEEDS)
 
 
+def test_with_sphinx_needs_the_variant_data_is_not_this_reader_s(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path
+) -> None:
+    """§4.6: with sphinx-needs loaded, ``var`` is sphinx-needs' variant data, so this
+    package neither reads nor refuses the file's: here sphinx-needs is not told to read
+    the file (no ``needs_from_toml``), and a data file that cannot be read is no
+    configuration error of this package's."""
+    conf = 'extensions = ["sphinx_needs", "sphinx_ub_directives"]\n'
+    toml = '[variants]\ndata_file = "missing.json"\n\n' + PRESET
+    app = _app(make_app, tmp_path, toml, conf=conf)
+    assert app.config[_config.CONFVAL]["variants"] is None
+    assert "callout" in app.config[_config.CONFVAL]["directive_presets"]
+
+
 _NO_SYMLINKS = pytest.mark.skipif(
     sys.platform == "win32", reason="creating a symlink needs a privilege there"
 )
@@ -350,3 +364,33 @@ def test_a_symlinked_file_without_extend_anchors_its_data_file_as_before(
     (srcdir / "ubproject.toml").symlink_to(real / "ubproject.toml")
     app = make_app("html", srcdir=srcdir, freshenv=True)
     assert app.config[_config.CONFVAL]["variants"] == {"edition": "link"}
+
+
+@_NO_SYMLINKS
+def test_a_symlink_then_a_parent_segment_reads_the_file_the_system_reads(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path
+) -> None:
+    """§2.1: ``needs_from_toml = "lnk/../ubproject.toml"`` with ``lnk`` a symlink names, for
+    the system, the file beside the link's TARGET; it is read, as before the chain was
+    followed, not the one a lexical fold would name, and its findings keep the path as
+    given."""
+    conf, other = tmp_path / "conf", tmp_path / "other"
+    _write(
+        tmp_path,
+        {
+            "conf/ubproject.toml": '[parse.template_contexts.t]\nside = "CONF"\n',
+            "other/ubproject.toml": '[parse.template_contexts.t]\nside = "OTHER"\n',
+            "conf/conf.py": CONF_PY.replace(
+                '"ubproject.toml"', '"lnk/../ubproject.toml"'
+            ),
+            "conf/index.rst": "Case\n====\n",
+        },
+    )
+    (other / "sub").mkdir()
+    (conf / "lnk").symlink_to(other / "sub")
+    app = make_app("html", srcdir=conf, freshenv=True)
+    reading = app.config[_config.CONFVAL]
+    assert reading["template_contexts"] == {"t": {"side": "OTHER"}}, reading
+    assert reading["sources"]["template_contexts"] == str(
+        conf / "lnk" / ".." / "ubproject.toml"
+    )

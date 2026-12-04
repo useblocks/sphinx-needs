@@ -95,6 +95,7 @@ cases (corpus: `identity-note-rst`, `host-content-continues-in-the-last-section`
    `…::test_templates_and_contexts_from_a_base_name_the_base`,
    `…::test_a_named_path_with_a_parent_segment_is_shown_as_given`,
    `…::test_a_symlinked_file_follows_extend_from_the_link_s_directory`,
+   `…::test_a_symlink_then_a_parent_segment_reads_the_file_the_system_reads`,
    `test_confpy.py::test_a_key_a_base_sets_replaces_the_conf_py_value`.
 2. **When.** The tables are read at `config-inited` into the confval
    `ub_directives_resolved` (registered `rebuild="env"`), so a change to them re-reads
@@ -511,7 +512,8 @@ sorted; the path is `….<name>.<table>.<key>`.
    Enforced by: corpus `var-is-the-variant-data`, `var-merges-the-data-file`,
    `var-missing-key-is-undefined`, `var-is-defined-test`, `ub-template-sees-var`;
    test `test_config.py::test_variant_data_ub_project_refuses_is_a_config_error`,
-   `…::test_a_symlinked_file_without_extend_anchors_its_data_file_as_before`.
+   `…::test_a_symlinked_file_without_extend_anchors_its_data_file_as_before`,
+   `…::test_with_sphinx_needs_the_variant_data_is_not_this_reader_s`.
 7. **`var` is reserved.** A context NAMED `var` is `template_context_reserved` at
    `parse.template_contexts.var` and is not read; for `ub-template`, whose context keys
    are top-level variables, a named context or `:ctx:` with a top-level `var` key is

@@ -24,11 +24,13 @@ release of ub-project.
   on its own, so a base's value of the wrong type is refused even where the project replaces it
   (`#2469 <https://github.com/useblocks/sphinx-needs/issues/2469>`__)
 
-- 🐛 Without sphinx-needs, variant data that ub-project refuses now stops the build with a
-  configuration error naming the file, as sphinx-needs refuses it when loaded; before, the
-  templates silently saw an empty ``var``. This applies to a project without ``extend`` too:
-  a missing or invalid ``data_file``, and, with the next ub-project, a legacy
-  ``[needs] variant_data`` or ``variant_data_file`` of the wrong type beside ``[variants]``
+- ‼️ When this extension reads the variant data itself (sphinx-needs is not loaded), variant
+  data that ub-project refuses stops the build with a configuration error naming the file and
+  the key, as sphinx-needs refuses it when loaded, where the templates silently saw an empty
+  ``var``. Newly refused, also without ``extend``: a missing or invalid ``data_file``, and a
+  ``[needs] variant_data`` or ``variant_data_file`` of the wrong type beside a ``[variants]``
+  table, as in ubCode. It follows ub-project, which now holds the location it does not read
+  to its types
   (`#2469 <https://github.com/useblocks/sphinx-needs/issues/2469>`__)
 
 .. _`release:0.2.0`:
