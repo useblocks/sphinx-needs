@@ -109,8 +109,8 @@ def test_points_to_is_one_of_three_names(test_app: Any) -> None:
     """Each of the three names is accepted, with no warning (a ``-W`` build passes), on
     ``needs_links``, ``needs_extra_links`` and a core link type's entry, and kept as the
     link type's own value; a link type that gives none, ``links`` among them, is
-    ``"upstream"``. A need type with no entry reads the link type's value. The links are
-    held as any link type's."""
+    ``"upstream"``. A need type with no entry reads the link type's value, and so does a
+    need type the schema does not know. The links are held as any link type's."""
     app = test_app
     app.build()
     assert build_warnings(app) == []
@@ -133,6 +133,11 @@ def test_points_to_is_one_of_three_names(test_app: Any) -> None:
     # no such link type
     assert schema.points_to("spec", "nothing") is None
     assert schema.points_to(None, "nothing") is None
+    # a need type the schema does not know reads like a need type with no entry: the
+    # link type's own value, else "upstream"; no such link type is still None
+    assert schema.points_to("nope", "satisfied_by") == "downstream"
+    assert schema.points_to("nope", "plain") == "upstream"
+    assert schema.points_to("nope", "nothing") is None
     needs = _needs(app)
     assert needs["SPEC_1"]["satisfies"] == ["REQ_1"]
     assert needs["REQ_1"]["satisfied_by"] == ["SPEC_1"]
