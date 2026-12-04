@@ -22,7 +22,7 @@ from typing import (
 import jsonschema_rs
 
 from sphinx_needs._wording import joined
-from sphinx_needs.config import LINK_DEPENDENT_VALUES, LinkDependent, NeedFields
+from sphinx_needs.config import LINK_POINTS_TO_VALUES, LinkPointsTo, NeedFields
 from sphinx_needs.derive import (
     Derive,
     DeriveInvalid,
@@ -858,15 +858,20 @@ class LinkSchema:
     ``collect`` rule computes it): its links materialise a path, not an edge, so it is
     read where it is named, and left out of every view reading all link types (a
     needflow without ``link_types``). Like ``display``, the same on every need type."""
-    dependent: LinkDependent = "source"
-    """Which end of a link depends on the other (``dependent``): ``"source"``, the need
-    the link is written on; ``"target"``, the need it points to; ``"both"``, each on
-    the other. Like ``display``, the same on every need type.
+    points_to: LinkPointsTo = "upstream"
+    """Where the linked need stands against the need the link is written on
+    (``points_to``): ``"upstream"``, it comes first; ``"downstream"``, it comes after;
+    ``"peer"``, neither comes first.
 
-    sphinx-needs does not act on it: it is kept as given for the tools that do
-    (impact analysis). On a summary link type or a ``union`` it is kept and means
-    nothing: impact analysis does not follow such a link type, and follows the link
-    types a computed one is computed from."""
+    On the global declaration it is the LINK TYPE's own value, as its ``needs_links``
+    entry gives it (``"upstream"`` unless given; a link type declared on need types
+    alone has none). Unlike ``display`` it is no part of the link type's shape: a need
+    type's declaration carries the value its entry, or an ancestor's, gives, so a need
+    type's value is read with :meth:`FieldsSchema.points_to`, never from the global
+    declaration. sphinx-needs does not act on it: it is kept as given for the tools
+    that do (impact analysis). On a summary link type or a ``union`` it is kept and
+    means nothing: impact analysis does not follow such a link type, and follows the
+    link types a computed one is computed from."""
     target_types: LinkTargetTypes | None = None
     """The need types the links may point to (``target_types``); ``None``: any.
 
@@ -934,11 +939,11 @@ class LinkSchema:
         if not isinstance(self.summary, bool):
             raise ValueError("summary must be a boolean.")
         if not (
-            isinstance(self.dependent, str) and self.dependent in LINK_DEPENDENT_VALUES
+            isinstance(self.points_to, str) and self.points_to in LINK_POINTS_TO_VALUES
         ):
             raise ValueError(
-                "dependent must be one of "
-                f"{joined([repr(v) for v in LINK_DEPENDENT_VALUES])}."
+                "points_to must be one of "
+                f"{joined([repr(v) for v in LINK_POINTS_TO_VALUES])}."
             )
         if not isinstance(self.predicate_defaults, tuple) or not all(
             isinstance(pair, tuple) and len(pair) == 2
@@ -1361,9 +1366,8 @@ class LinkShape(FieldShape, Protocol):
 
     Besides a field's shape, how its links are drawn (``display``), whether they are
     copied into ``links`` (``copy``), whether a dead link is allowed
-    (``allow_dead_links``), whether it is a summary (``summary``) and which end of a
-    link depends on the other (``dependent``): every need type declares a link type
-    with the same ones.
+    (``allow_dead_links``) and whether it is a summary (``summary``): every need type
+    declares a link type with the same ones.
     """
 
     @property
@@ -1383,9 +1387,6 @@ class LinkShape(FieldShape, Protocol):
 
     @property
     def summary(self) -> bool: ...
-
-    @property
-    def dependent(self) -> LinkDependent: ...
 
     def union_on(self, need: NeedItem) -> DeriveRule | None: ...
 
@@ -1739,6 +1740,30 @@ class FieldsSchema:
         if not self._frozen:
             self.freeze()
         return self._resolved(need_type)
+
+    def points_to(self, need_type: str | None, link_type: str) -> LinkPointsTo | None:
+        """Where the linked need stands for the links of ``link_type`` written on a need
+        of ``need_type``: ``"upstream"``, ``"downstream"`` or ``"peer"``.
+
+        The value is, in this order: the one the need type's own entry of the link type
+        gives (``needs_types``); else the one the nearest ancestor's entry gives, along
+        ``inherits``; else the link type's own (its ``needs_links`` or
+        ``needs_extra_links`` entry; a link type declared on need types alone has
+        none); else ``"upstream"``. An entry that cannot be used (refused as a whole,
+        ``needs.type_conflict`` or ``needs.type_widening``) and a value that is none of
+        the three names count as not written. With no need type it is the link type's
+        own value. A need type that does not declare a link type declared on need types
+        alone reads ``"upstream"``, which means nothing there: its needs hold no such
+        links. ``None`` if there is no link type ``link_type``.
+
+        sphinx-needs keeps the value and does not act on it. The schema of one need
+        type answers as the schema it is resolved from.
+
+        :param need_type: The need type the links are written on, or ``None``.
+        :param link_type: The name of the link type.
+        """
+        link = self.for_type(need_type).get_link_field(link_type)
+        return None if link is None else link.points_to
 
     def _resolved(self, need_type: str | None) -> TypeFieldsSchema:
         """The schema of the needs of ``need_type``, resolved once (by :meth:`freeze`,
@@ -2535,8 +2560,8 @@ def narrowing_problems(
        reports on each need); a literal the declaration introduces must be valid
        against its schema; a dynamic function or a variant is not checked;
     10. for a link type, the same ``display``, ``copy``, ``allow_dead_links``,
-        ``summary``, ``dependent`` and ``parse_conditions``: a link type is drawn and
-        resolved the same on every need type;
+        ``summary`` and ``parse_conditions``: a link type is drawn and resolved the
+        same on every need type;
     11. for a link type whose ``base`` has ``target_types``, ``target_types`` whose
         accepted types (a listed type and the types inheriting from it, the EXPANDED
         sets compared) are among those of ``base``: a link a need of the type may
@@ -2548,7 +2573,7 @@ def narrowing_problems(
         one enforces too. Where ``base`` gives none it is free, an overlay giving none
         under a base giving one drops it (defensive, as for ``target_types``).
 
-    The ``description`` is free. A reason of the rules 1 to 3 reads on from the name
+    The ``description`` and ``points_to`` are free. A reason of the rules 1 to 3 reads on from the name
     of the field ("Cannot declare field 'x' for need type 't' ..."), the others are
     sentences. Pure: it changes neither field, and does not raise.
 
@@ -2605,7 +2630,6 @@ def narrowing_problems(
             ("copy", overlay.copy == base.copy),
             ("allow_dead_links", overlay.allow_dead_links == base.allow_dead_links),
             ("summary", overlay.summary == base.summary),
-            ("dependent", overlay.dependent == base.dependent),
             ("parse_conditions", overlay.parse_conditions == base.parse_conditions),
         ):
             if not same:

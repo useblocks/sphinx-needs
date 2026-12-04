@@ -277,8 +277,9 @@ bump; the first build re-reads every document either way, the merged ``needs_lin
 having changed.
 
 Version 37 adds a field to every stored link type
-(:class:`~sphinx_needs.needs_schema.LinkSchema`): ``dependent``, which end of a link
-depends on the other, as the link type's entry gives it (``"source"`` unless given). A
+(:class:`~sphinx_needs.needs_schema.LinkSchema`): ``points_to``, where the linked need
+stands, as the link type's entry gives it (``"upstream"`` unless given), and, on a need
+type's declaration of a link type, as the type's entry or an ancestor's gives it. A
 schema pickled by version 36 has no such field.
 
 See https://www.sphinx-doc.org/en/master/extdev/index.html#extension-metadata

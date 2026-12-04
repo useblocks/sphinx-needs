@@ -695,7 +695,7 @@
         "copy: bool",
         "allow_dead_links: bool",
         "summary: bool",
-        "dependent: LinkDependent",
+        "points_to: LinkPointsTo",
         "target_types: LinkTargetTypes | None",
         "derive: Derive | None",
         "derive_by_type: Mapping[str, Derive] | None",

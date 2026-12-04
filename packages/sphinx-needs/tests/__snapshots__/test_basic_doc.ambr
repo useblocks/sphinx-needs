@@ -609,7 +609,6 @@
         value=list([
         ]),
       ),
-      dependent='source',
       derive=None,
       derive_by_type=None,
       description='Link field',
@@ -629,6 +628,7 @@
       parse_conditions=True,
       parse_dynamic_functions=True,
       parse_variants=False,
+      points_to='upstream',
       predicate_defaults=tuple(
       ),
       schema=dict({
@@ -650,7 +650,6 @@
         value=list([
         ]),
       ),
-      dependent='source',
       derive=None,
       derive_by_type=None,
       description='Link field',
@@ -670,6 +669,7 @@
       parse_conditions=True,
       parse_dynamic_functions=True,
       parse_variants=False,
+      points_to='upstream',
       predicate_defaults=tuple(
       ),
       schema=dict({

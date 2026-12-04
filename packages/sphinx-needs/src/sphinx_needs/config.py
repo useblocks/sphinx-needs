@@ -606,14 +606,14 @@ Values can be:
 """
 
 
-LinkDependent: TypeAlias = Literal["source", "target", "both"]
-"""Which end of a link depends on the other, as a link type's ``dependent`` names it:
-the need the link is written on (``"source"``), the need it points to
-(``"target"``), or each on the other (``"both"``)."""
+LinkPointsTo: TypeAlias = Literal["upstream", "downstream", "peer"]
+"""Where the linked need stands against the need a link is written on, as a link
+type's ``points_to`` names it: it comes first (``"upstream"``), it comes after
+(``"downstream"``), or neither comes first (``"peer"``)."""
 
-#: The values of a link type's ``dependent``: the names of :data:`LinkDependent`, the
+#: The values of a link type's ``points_to``: the names of :data:`LinkPointsTo`, the
 #: one place they are written.
-LINK_DEPENDENT_VALUES: Final[tuple[LinkDependent, ...]] = get_args(LinkDependent)
+LINK_POINTS_TO_VALUES: Final[tuple[LinkPointsTo, ...]] = get_args(LinkPointsTo)
 
 
 class NeedLinksConfig(TypedDict, total=False):
@@ -664,21 +664,25 @@ class NeedLinksConfig(TypedDict, total=False):
     False. On a link type declared on need types alone, the first root declaration's
     ``summary`` sets it (the others may repeat it).
     """
-    dependent: NotRequired[LinkDependent]
-    """Which end of a link depends on the other: ``"source"``, the need the link is
-    written on depends on the need it points to (a specification's ``satisfies`` a
-    requirement); ``"target"``, the need it points to depends on the need the link is
-    written on (a requirement's ``satisfied_by`` a component); ``"both"``, each depends
-    on the other (a ``related`` between two peers). Default: ``"source"``.
+    points_to: NotRequired[LinkPointsTo]
+    """Where the linked need stands against the need the link is written on.
+    ``"upstream"``: the linked need comes first, and the need the link is written on
+    is derived from it, refines it, verifies it or depends on it (a specification's
+    ``satisfies`` a requirement, a task's ``depends_on`` another task);
+    ``"downstream"``: the linked need comes after, derived from the need the link is
+    written on or depending on it (a requirement's ``satisfied_by`` a component);
+    ``"peer"``: neither comes first (a specification's ``related`` another).
+    Default: ``"upstream"``.
 
-    sphinx-needs checks it and keeps it (:attr:`.LinkSchema.dependent`), and does not
+    sphinx-needs checks it and keeps it (:attr:`.LinkSchema.points_to`), and does not
     act on it; impact analysis reads it. A value that is none of the names is a
-    ``needs.config`` finding, and ignored. On a link type declared on need types
-    alone, the first root declaration's ``dependent`` sets it (the others may repeat
-    it). On a summary link type (``summary = true``, or one a ``copy`` or ``collect``
-    computes) or a ``union`` it is kept and means nothing: impact analysis does not
-    follow such a link type, and follows the link types a computed one is computed
-    from.
+    ``needs.config`` finding, and ignored. It is the link type's own value: a need
+    type's entry of the link type may give its own, for the links written on its
+    needs and on those of the types inheriting from it that give none
+    (:meth:`.FieldsSchema.points_to` answers for a need type). On a summary link type
+    (``summary = true``, or one a ``copy`` or ``collect`` computes) or a ``union`` it is
+    kept and means nothing: impact analysis does not follow such a link type, and
+    follows the link types a computed one is computed from.
     """
     target_types: NotRequired[list[str]]
     """
@@ -828,10 +832,11 @@ class NeedTypeFieldDeclaration(TypedDict, total=False):
 class NeedTypeLinkDeclaration(TypedDict, total=False):
     """A need type's declaration of a link type: a narrowing of its declaration.
 
-    The display, ``copy``, ``allow_dead_links``, ``summary`` and ``dependent`` keys are
-    a link type's on every need type: a declaration gives them only of a link type
-    declared on need types alone, whose first root declaration sets them, as a
-    ``needs_links`` entry would.
+    The display, ``copy``, ``allow_dead_links`` and ``summary`` keys are a link type's
+    on every need type: a declaration gives them only of a link type declared on need
+    types alone, whose first root declaration sets them, as a ``needs_links`` entry
+    would. ``points_to`` is no narrowing: a declaration may give any value, for the
+    links written on the type's needs (:meth:`.FieldsSchema.points_to`).
     """
 
     description: str
@@ -846,7 +851,7 @@ class NeedTypeLinkDeclaration(TypedDict, total=False):
     copy: bool
     allow_dead_links: bool
     summary: bool
-    dependent: LinkDependent
+    points_to: LinkPointsTo
     color: str
     style: str
     style_part: str
