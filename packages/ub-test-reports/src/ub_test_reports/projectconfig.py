@@ -39,11 +39,12 @@ every useblocks tool uses for the file: :func:`find_project_config` is its walk,
 re-exported unchanged; the file is read by its ``load_project``, with every file
 its ``extend`` names, and folded by ``ProjectChain.merge`` with ubCode's rule for
 ``[test_reports]`` (each key taken from the nearest file that sets it; ``file``,
-``suite``, ``case``, ``build`` and ``build.needs`` key by key; a
-``report_template`` of ``""`` not set); and relative paths are joined by its
-``anchor``, at the directory of the file that set them. Everything about
-``[test_reports]`` -- the keys, their types, the normalisation, the error policy
-above -- is this package's, and is applied to the merged section. ub-project's
+``suite``, ``case``, ``build`` and ``build.needs`` key by key; a nearer
+``report_template = ""`` not taken over a farther file's value); every file is
+held on its own to each key's type by its ``check_types``; and relative paths are
+joined by its ``anchor``, at the directory of the file that set them. Everything
+about ``[test_reports]`` -- the keys, their types, the normalisation, the error
+policy above -- is this package's, and is applied to the merged section. ub-project's
 ``ProjectConfigError`` never leaves this module: it is re-raised as
 :class:`TomlConfigError` with the same message, the one exception both consumers
 handle.
@@ -213,6 +214,26 @@ _DICT_VALUE_TYPES: dict[str, type[object] | None] = {
     "link_properties": str,
 }
 
+#: The top-level type each key must have in EVERY file of an ``extend`` chain, on
+#: its own: ubCode reads each file against its typed schema before it merges any,
+#: so a value of the wrong type in a base is refused even where a nearer file
+#: replaces it. Only the outer type -- whether a value is valid (six strings, a
+#: line base of 0 or 1) is the merged section's question, under the full rules.
+_FILE_TYPES: dict[str, type | tuple[type, ...]] = {
+    key: (list, dict)
+    if expected is None
+    else (str, int)
+    if key == "line_base"
+    else expected
+    for key, expected in _KEY_TYPES.items()
+}
+
+#: How :data:`_FILE_TYPES` words the keys whose type is not one type name.
+_FILE_TYPE_WORDS = {
+    **dict.fromkeys(("file", "suite", "case"), "a 6-element array or a table"),
+    "line_base": '"auto", 0 or 1',
+}
+
 #: Field order of the positional ``tr_file``-style lists, and the table keys
 #: that spell the same thing readably.
 _TYPE_ENTRY_FIELDS = ("directive", "type", "name", "prefix", "color", "style")
@@ -249,6 +270,19 @@ class _Files:
         return self.named if found is None or found == self.chain.path else found
 
 
+@dataclass(frozen=True, slots=True)
+class ProjectSection:
+    """The normalised ``[test_reports]`` section, and the file each key came from."""
+
+    values: dict[str, object]
+    """The section, as :func:`load_project_config` returns it."""
+    files: Mapping[str, Path]
+    """For each key of :attr:`values`, the file that set it: the named file in the
+    form the caller gave it, or the file of its ``extend`` chain the key is
+    inherited from -- for a table folded from several files, the nearest that
+    holds it. For a message about a key, such as the Sphinx bridge's."""
+
+
 class TomlConfigError(Exception):
     """Raised when the declarative config cannot be parsed or is malformed.
 
@@ -267,7 +301,12 @@ def load_project_config(
     A file whose top-level ``extend`` names a base is read with that base and
     every file it extends in turn, merged by ubCode's rule (ub-project's
     ``MERGE_RULES``): a key the named file does not set is inherited, and a
-    relative path is anchored at the directory of the file that set it.
+    relative path is anchored at the directory of the file that set it. Every
+    file of the chain is held, on its own, to the type of each key, as ubCode
+    holds it: a wrong-typed value in a base is refused even where a nearer file
+    replaces it.
+
+    :func:`read_project_section` is the same read, with the file of each key.
 
     :param path: Absolute path to the TOML file (``ubproject.toml`` or whatever
         the caller resolved).
@@ -282,7 +321,19 @@ def load_project_config(
     :raises TomlConfigError: If the file or a file it extends cannot be read or
         is not valid TOML, the ``extend`` chain cannot be followed (a cycle, a
         missing base), the section has the wrong shape, or a known key has the
-        wrong type.
+        wrong type, in the merged section or in any one file.
+    """
+    found = read_project_section(path, warn)
+    return None if found is None else found.values
+
+
+def read_project_section(
+    path: Path, warn: Callable[[str], None] | None = None
+) -> ProjectSection | None:
+    """:func:`load_project_config`, with the file each key of the section came from.
+
+    :return: ``None`` when the file does not exist.
+    :raises TomlConfigError: As :func:`load_project_config`.
     """
     if not path.is_file():
         return None
@@ -299,12 +350,32 @@ def load_project_config(
     files = _Files(path, chain, merged)
     section = merged.data.get(SECTION)
     if section is None:
-        return {}
+        return ProjectSection({}, {})
     if not isinstance(section, dict):
         msg = f"{files.of()}: [{SECTION}] must be a table, got {type(section).__name__}"
         raise TomlConfigError(msg)
 
-    return _normalise_section(section, files, warn)
+    values = _normalise_section(section, files, warn)
+    # After the merged section, so that a value which reaches it is refused in this
+    # module's words, naming its file; what is left is a value a nearer file
+    # replaced, which only a check of each file on its own sees.
+    _check_every_file(chain)
+    return ProjectSection(values, {key: files.of(key) for key in values})
+
+
+def _check_every_file(chain: ProjectChain) -> None:
+    """Hold each file of *chain*, on its own, to the type of every key read here.
+
+    ub-project's ``check_types``: the section, the ``build`` table and its
+    ``needs`` table, each a table where a file holds it, and each known key's
+    outer type (:data:`_FILE_TYPES`). Its message names the file.
+    """
+    try:
+        chain.check_types(SECTION, _FILE_TYPES, describe=_FILE_TYPE_WORDS)
+        chain.check_types((SECTION, BUILD_TABLE), {NEEDS_TABLE: dict})
+        chain.check_types((SECTION, BUILD_TABLE, NEEDS_TABLE), _NEEDS_KEY_TYPES)
+    except ProjectConfigError as error:
+        raise TomlConfigError(str(error)) from error
 
 
 def _warn_unknown(

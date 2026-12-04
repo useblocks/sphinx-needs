@@ -23,8 +23,8 @@ New and Improved
   ub-test-reports), so the build applies a ``[test_reports]`` kept in a shared base, where
   it was silently missed, and resolves a relative ``rootdir`` or ``report_template`` set
   there at the base's directory
-  (`#2469 <https://github.com/useblocks/sphinx-needs/issues/2469>`__). See
-  :ref:`tr_declarative`.
+  (`#2469 <https://github.com/useblocks/sphinx-needs/issues/2469>`__); the ``Applied ...
+  from`` line names the file each key came from. See :ref:`tr_declarative`.
 
 .. _`release:4.0.0`:
 

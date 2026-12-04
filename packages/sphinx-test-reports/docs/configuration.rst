@@ -615,11 +615,14 @@ key the file does not set is inherited from the nearest file that does, and one 
 sets wins. ``file``, ``suite`` and ``case`` written as tables are folded key by
 key -- a nearer ``color = "#123456"`` changes only the colour of a base's ``case`` --
 while the positional list spelling is one value, kept whole;
-``[test_reports.build.needs]`` is folded key by key too, and a
-``report_template = ""`` counts as not set, so a base's template is taken. The
-merged section is validated as one, and a message about a key names the file the
-key came from. A base that is missing or not valid TOML, and an ``extend`` that
-leads back to a file already read, are errors, like a malformed key.
+``[test_reports.build.needs]`` is folded key by key too, and a nearer
+``report_template = ""`` does not replace a base's template. The merged section
+is validated as one, and each file is held to the type of every key on its own,
+as ubCode holds it: a value of the wrong type in a base is an error even where a
+nearer file replaces it. A message about a key names the file the key came from,
+and so does the build's ``Applied ... from`` line. A base
+that is missing or not valid TOML, and an ``extend`` that leads back to a file
+already read, are errors, like a malformed key.
 
 .. code-block:: toml
 

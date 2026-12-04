@@ -259,8 +259,9 @@ class TestAnchoring:
         assert section["report_template"] == str(tmp_path / "shared" / "report.txt")
 
     def test_an_empty_report_template_inherits_the_base_s(self, tmp_path):
-        # ubCode's sentinel: `report_template = ""` is not set, so the base's
-        # template is taken, with the base's directory as its anchor.
+        # ub-project's rule, after ubCode's sentinel: a nearer `report_template = ""`
+        # is not taken over a farther value, so the base's template is taken, with
+        # the base's directory as its anchor.
         named = _project(
             tmp_path,
             {
@@ -273,6 +274,34 @@ class TestAnchoring:
         )
         section = load_project_config(named)
         assert section["report_template"] == str(tmp_path / "shared" / "report.txt")
+
+    @pytest.mark.parametrize(
+        "files",
+        [
+            pytest.param(
+                {"ubproject.toml": '[test_reports]\nreport_template = ""\n'},
+                id="one-file",
+            ),
+            pytest.param(
+                {
+                    "ubproject.toml": (
+                        'extend = "shared/base.toml"\n\n[test_reports]\nreport_template = ""\n'
+                    ),
+                    "shared/base.toml": '[test_reports]\nreport_template = ""\n',
+                },
+                id="every-file-of-a-chain",
+            ),
+        ],
+    )
+    def test_an_empty_report_template_alone_is_its_file_s_directory(
+        self, tmp_path, files
+    ):
+        # Measured at 0b089eb, before `extend` was followed: `""` is joined onto the
+        # file's directory, which is kept. ubCode reads `""` as unset in each file (the
+        # shipped template), a divergence this change does not widen: only a value a
+        # base sets is taken over a nearer `""`.
+        named = _project(tmp_path, files)
+        assert load_project_config(named)["report_template"] == str(tmp_path)
 
     def test_the_named_file_s_paths_anchor_as_the_file_was_given(
         self, tmp_path, monkeypatch
@@ -296,8 +325,87 @@ class TestAnchoring:
         assert section["report_template"] == str(tmp_path / "shared" / "report.txt")
 
 
+class TestSymlinkedNamedFile:
+    """A symlinked named file follows ``extend`` from the LINK's directory, as ubCode."""
+
+    def test_extend_is_followed_from_the_link_s_directory(self, tmp_path):
+        # ubCode normalises the named file lexically and never resolves it, so a
+        # relative `extend` is joined onto the directory the link sits in. The named
+        # file's own `rootdir` keeps the anchoring it always had: the directory of the
+        # path as the caller gave it, the link's.
+        _project(
+            tmp_path,
+            {
+                "real/ubproject.toml": (
+                    'extend = "base.toml"\n\n[test_reports]\nrootdir = "docs"\n'
+                ),
+                "real/base.toml": "[test_reports]\ncase_id_length = 1\n",
+                "link/base.toml": "[test_reports]\ncase_id_length = 2\n",
+            },
+        )
+        named = tmp_path / "link" / DEFAULT_TOML_FILENAME
+        try:
+            named.symlink_to(tmp_path / "real" / DEFAULT_TOML_FILENAME)
+        except OSError:  # Windows without the symlink privilege
+            pytest.skip("creating a symlink needs a privilege this account lacks")
+        section = load_project_config(named)
+        assert section["case_id_length"] == 2, "the base beside the link"
+        assert section["rootdir"] == str(tmp_path / "link" / "docs")
+
+
 class TestMessages:
     """A message about a key names the file the key came from."""
+
+    def test_the_need_type_disagreement_names_the_file_of_need_type(self, tmp_path):
+        # The named file holds the [build.needs] table too, so the file of the table
+        # (the nearest holding it) and the file of `need_type` (the base) differ.
+        named = _project(
+            tmp_path,
+            {
+                "project/ubproject.toml": (
+                    'extend = "../shared/base.toml"\n\n'
+                    '[test_reports.build.needs]\nproject = "p"\n'
+                ),
+                "shared/base.toml": '[test_reports.build.needs]\nneed_type = "other"\n',
+            },
+        )
+        with pytest.raises(TomlConfigError) as caught:
+            load_project_config(named)
+        assert str(caught.value).startswith(
+            f"{tmp_path / 'shared' / 'base.toml'}: [test_reports.build.needs] need_type "
+        )
+
+    def test_a_field_name_collision_names_the_file_of_the_inherited_key(self, tmp_path):
+        named = _project(
+            tmp_path,
+            {
+                "project/ubproject.toml": (
+                    'extend = "../shared/base.toml"\n\n'
+                    '[test_reports]\nfile_option = "where"\n'
+                ),
+                "shared/base.toml": '[test_reports]\nsource_file_option = "where"\n',
+            },
+        )
+        with pytest.raises(TomlConfigError) as caught:
+            load_project_config(named)
+        assert str(caught.value).startswith(
+            f"{tmp_path / 'shared' / 'base.toml'}: [test_reports] file_option and "
+            "source_file_option both name"
+        )
+
+    def test_a_fixed_field_name_names_the_base_that_set_it(self, tmp_path):
+        named = _project(
+            tmp_path,
+            {
+                "project/ubproject.toml": 'extend = "../shared/base.toml"\n',
+                "shared/base.toml": '[test_reports]\nsource_line_option = "result"\n',
+            },
+        )
+        with pytest.raises(TomlConfigError) as caught:
+            load_project_config(named)
+        assert str(caught.value).startswith(
+            f"{tmp_path / 'shared' / 'base.toml'}: [test_reports] source_line_option "
+        )
 
     def test_a_wrong_type_in_a_base_names_the_base(self, tmp_path):
         named = _project(
@@ -354,6 +462,105 @@ class TestMessages:
         assert "[test_reports]: also_theirs, theirs." in reported[0]
         assert "[test_reports]: mine." in reported[1]
         assert "[test_reports.build.needs]: unmodelled." in reported[2]
+
+
+class TestEveryFileIsTyped:
+    """Each file of the chain is held to every key's type on its own, as ubCode reads it.
+
+    ubCode reads each file against its typed schema before it merges any, so a value
+    of the wrong type in a base is refused even where a nearer file replaces it, and
+    the merged section alone would never show it.
+    """
+
+    @pytest.mark.parametrize(
+        ("base", "child", "says"),
+        [
+            pytest.param(
+                "[test_reports]\nrootdir = 3\n",
+                '[test_reports]\nrootdir = "r"\n',
+                "[test_reports] rootdir must be a string, got int",
+                id="rootdir",
+            ),
+            pytest.param(
+                "test_reports = 3\n",
+                "[test_reports]\ncase_id_length = 1\n",
+                "[test_reports] must be a table, got int",
+                id="the-section",
+            ),
+            pytest.param(
+                "[test_reports]\ncase = 3\n",
+                _BASE_CASE,
+                "[test_reports] case must be a 6-element array or a table, got int",
+                id="a-need-type-entry",
+            ),
+            pytest.param(
+                "[test_reports]\nline_base = 1.5\n",
+                "[test_reports]\nline_base = 1\n",
+                '[test_reports] line_base must be "auto", 0 or 1, got float',
+                id="line_base",
+            ),
+            pytest.param(
+                "[test_reports]\ndeterministic_case_ids = 1\n",
+                "[test_reports]\ndeterministic_case_ids = true\n",
+                "[test_reports] deterministic_case_ids must be a boolean, got int",
+                id="a-bool-is-no-int",
+            ),
+            pytest.param(
+                "[test_reports]\nbuild = 3\n",
+                '[test_reports.build.needs]\nproject = "p"\n',
+                "[test_reports] build must be a table, got int",
+                id="build",
+            ),
+            pytest.param(
+                "[test_reports.build]\nneeds = 3\n",
+                '[test_reports.build.needs]\nproject = "p"\n',
+                "[test_reports.build] needs must be a table, got int",
+                id="build-needs",
+            ),
+            pytest.param(
+                '[test_reports.build.needs]\ntags = "ci"\n',
+                '[test_reports.build.needs]\ntags = ["ci"]\n',
+                "[test_reports.build.needs] tags must be an array, got str",
+                id="a-build-needs-key",
+            ),
+        ],
+    )
+    def test_a_wrong_type_a_nearer_file_replaces_is_refused(
+        self, tmp_path, base, child, says
+    ):
+        named = _project(
+            tmp_path,
+            {
+                "project/ubproject.toml": f'extend = "../shared/base.toml"\n\n{child}',
+                "shared/base.toml": base,
+            },
+        )
+        with pytest.raises(TomlConfigError) as caught:
+            load_project_config(named)
+        assert type(caught.value) is TomlConfigError
+        assert isinstance(caught.value.__cause__, ProjectConfigError)
+        assert str(caught.value) == (f"{tmp_path / 'shared' / 'base.toml'}: {says}")
+
+    def test_a_base_s_incomplete_entry_is_not_a_type_error(self, tmp_path):
+        # Only the outer type is held per file: a table entry may leave keys to a
+        # nearer file, and an unknown key in a base is still only reported.
+        named = _project(
+            tmp_path,
+            {
+                "project/ubproject.toml": (
+                    'extend = "../shared/base.toml"\n\n' + _BASE_CASE
+                ),
+                "shared/base.toml": (
+                    '[test_reports.case]\ntype = "other"\n\n'
+                    "[test_reports]\nnot_a_key = 3\n"
+                ),
+            },
+        )
+        reported = []
+        section = load_project_config(named, reported.append)
+        assert section["case"][1] == "mycase"
+        assert len(reported) == 1
+        assert "not_a_key" in reported[0]
 
 
 class TestRefusals:

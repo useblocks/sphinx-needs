@@ -14,11 +14,15 @@ New and Improved
   ``[test_reports]`` kept in a shared base is read, where it was silently missed
   (`#2469 <https://github.com/useblocks/sphinx-needs/issues/2469>`__). A key is taken from
   the nearest file that sets it; ``file``, ``suite`` and ``case`` tables, ``build`` and
-  ``build.needs`` are folded key by key, and ``report_template = ""`` counts as not set. A
-  relative ``rootdir`` or ``report_template`` is anchored at the directory of the file that
-  set it, the merged section is validated as one, a message about a key names that key's
-  file, and a cycle or a missing or invalid base is a ``TomlConfigError``. A change to the
-  ``[test_reports]`` model, matching ubCode's.
+  ``build.needs`` are folded key by key, and a nearer ``report_template = ""`` does not
+  replace a base's. A relative ``rootdir`` or ``report_template`` is anchored at the
+  directory of the file that set it, the merged section is validated as one, every file of
+  the chain is held to the type of each key on its own (ubCode's per-file reading: a
+  wrong-typed value in a base is refused even where a nearer file replaces it), a message
+  about a key names that key's file, and a cycle or a missing or invalid base is a
+  ``TomlConfigError``. ``read_project_section`` is ``load_project_config`` with the file
+  each key came from. A project without ``extend`` is read, anchored and refused exactly as
+  before. A change to the ``[test_reports]`` model, matching ubCode's.
 
 .. _`release:2.0.0`:
 
