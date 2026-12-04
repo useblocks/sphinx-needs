@@ -5800,7 +5800,7 @@
         'external_url': None,
         'is_external': False,
         'is_import': False,
-        'lineno': 2,
+        'lineno': 1,
         'lineno_content': 2,
       }),
       'items': dict({
@@ -5833,7 +5833,7 @@
         'is_part': False,
         'jinja_content': False,
         'layout': None,
-        'lineno': 2,
+        'lineno': 1,
         'lineno_content': 2,
         'links': list([
         ]),

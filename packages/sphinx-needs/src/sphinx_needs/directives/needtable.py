@@ -49,7 +49,7 @@ class Needtable(nodes.General, nodes.Element):
             **kwargs: Unpack[NeedsTableType],
         ) -> None: ...
 
-        attributes: NeedsTableType  # ty: ignore[invalid-attribute-override]
+        attributes: NeedsTableType  # ty: ignore[incompatible-attribute-override]
 
 
 #: Set on a resolved doctree that holds at least one INTERACTIVE needtable, so that

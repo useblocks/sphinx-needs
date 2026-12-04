@@ -1512,7 +1512,7 @@ def filter_problem(text: str) -> str | None:
     for node in in_namespace:
         # a literal naming no namespace is an error of every filter: here, the rule's
         try:
-            namespace_argument(node.args[0].value)  # ty: ignore[unresolved-attribute]
+            namespace_argument(node.args[0].value)  # ty: ignore[missing-attribute]
         except ValueError as err:
             return str(err)
     is_a |= {id(node.func) for node in in_namespace}
