@@ -628,6 +628,7 @@
       parse_conditions=True,
       parse_dynamic_functions=True,
       parse_variants=False,
+      points_to='upstream',
       predicate_defaults=tuple(
       ),
       schema=dict({
@@ -668,6 +669,7 @@
       parse_conditions=True,
       parse_dynamic_functions=True,
       parse_variants=False,
+      points_to='upstream',
       predicate_defaults=tuple(
       ),
       schema=dict({

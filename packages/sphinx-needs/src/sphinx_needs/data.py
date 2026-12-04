@@ -42,7 +42,7 @@ if TYPE_CHECKING:
 
 LOGGER = getLogger(__name__)
 
-ENV_DATA_VERSION: Final = 36
+ENV_DATA_VERSION: Final = 37
 """Version of the data stored in the environment.
 
 Bumped whenever the shape of that data changes, so that Sphinx re-reads instead of
@@ -275,6 +275,12 @@ slotted dataclass pickles its fields by position, so a display pickled by versio
 be loaded into the new shape without the two fields, and the fingerprint fence requires the
 bump; the first build re-reads every document either way, the merged ``needs_links``
 having changed.
+
+Version 37 adds a field to every stored link type
+(:class:`~sphinx_needs.needs_schema.LinkSchema`): ``points_to``, where the linked need
+stands, as the link type's entry gives it (``"upstream"`` unless given), and, on a need
+type's declaration of a link type, as the type's entry or an ancestor's gives it. A
+schema pickled by version 36 has no such field.
 
 See https://www.sphinx-doc.org/en/master/extdev/index.html#extension-metadata
 """

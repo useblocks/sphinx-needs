@@ -50,6 +50,7 @@ from sphinx_needs.card_layouts import compile_card_layouts
 from sphinx_needs.config import (
     _NEEDS_CONFIG,
     DEFAULT_NEED_TYPES,
+    LINK_POINTS_TO_VALUES,
     LinkOptionsType,
     NeedField,
     NeedFields,
@@ -884,6 +885,9 @@ NEED_TYPE_FIELD_KEYS = (
 
 #: The keys of an entry of a need type's ``links`` table: a link type is not nullable.
 #: ``target_types`` narrows as ``schema`` does: it is no part of a link type's shape.
+#: ``points_to`` is the type's own: a declaration may give any value, which its needs
+#: and those of the types inheriting from it that give none read
+#: (:meth:`~sphinx_needs.needs_schema.FieldsSchema.points_to`).
 NEED_TYPE_LINK_KEYS = (
     "description",
     "schema",
@@ -892,6 +896,7 @@ NEED_TYPE_LINK_KEYS = (
     "derive",
     "target_types",
     "severity",
+    "points_to",
 )
 
 #: The keys of an entry of a need type's ``back_links`` table, named after a link type
@@ -993,6 +998,10 @@ _SHAPES: Mapping[str, tuple[str, Callable[[object], bool]]] = {
     "copy": ("a boolean", lambda v: isinstance(v, bool)),
     "allow_dead_links": ("a boolean", lambda v: isinstance(v, bool)),
     "summary": ("a boolean", lambda v: isinstance(v, bool)),
+    "points_to": (
+        f"one of {joined([repr(v) for v in LINK_POINTS_TO_VALUES])}",
+        lambda v: isinstance(v, str) and v in LINK_POINTS_TO_VALUES,
+    ),
     "style_part": ("a string", lambda v: isinstance(v, str)),
     "style_start": ("a string", lambda v: isinstance(v, str)),
     "style_end": ("a string", lambda v: isinstance(v, str)),
@@ -1033,7 +1042,7 @@ def _got(name: str, value: object) -> str:
             if not value
             else "a list with an item that is not a non-empty string"
         )
-    if name in ("severity", "directive_name") and isinstance(value, str):
+    if name in ("severity", "directive_name", "points_to") and isinstance(value, str):
         return repr(value)
     return repr(value) if value == "" else _type_name(value)
 
@@ -1227,7 +1236,8 @@ def _normalise_need_types(
     ``style*`` that is not a string, a ``schema`` or a ``derive`` that is not a
     mapping, a ``nullable``, ``copy``, ``allow_dead_links`` or ``summary`` that is not
     a boolean, ``predicates`` that are not a list of (filter, value) pairs, a
-    ``severity`` that is not one of ``violation``, ``warning`` and ``info``. Only the
+    ``severity`` that is not one of ``violation``, ``warning`` and ``info``, a
+    ``points_to`` that is not one of ``upstream``, ``downstream`` and ``peer``. Only the
     shape is checked here: what a declaration names, and whether its values apply to
     the field, is for :func:`create_schema`, which knows the fields and every need type.
 
@@ -2934,6 +2944,15 @@ def create_schema(app: Sphinx, env: BuildEnvironment, _docnames: list[str]) -> N
                     log_warning(LOGGER, text, "config", None)
                     summary = False
             summary = summary or path
+            # where the linked need stands: kept, and acted on nowhere; accepted
+            # beside any rule (on a summary or a union it means nothing). The link
+            # type's own value: a need type's entry may give its own
+            points_to = link.get("points_to", "upstream")
+            if "points_to" in link:
+                wrong, text = _not_of_their_shape(where, link, ("points_to",))
+                if wrong:
+                    log_warning(LOGGER, text, "config", None)
+                    points_to = "upstream"
             copied = link.get("copy", False)
             if summary and copied is True and authored:
                 # a copy in links would draw a summary link as an edge of links, which
@@ -2964,6 +2983,7 @@ def create_schema(app: Sphinx, env: BuildEnvironment, _docnames: list[str]) -> N
                 allow_dead_links=link.get("allow_dead_links", False)
                 and not dead_beside,
                 summary=summary,
+                points_to=points_to,
                 target_types=target_types,
                 derive=derive,
                 derive_by_type=by_type,
@@ -4481,14 +4501,17 @@ def _declare_for_type(
             LOGGER,
             f"{where} sets {' and '.join(map(repr, refused))}, but {previous.name!r} is "
             f"derived ({previous.describe_derived()}): a need type declares only its "
-            f"{'description, schema and severity' if on_link else 'description, schema, nullable and severity'}"
+            f"{'description, schema, severity and points_to' if on_link else 'description, schema, nullable and severity'}"
             "; the entry is ignored",
             "type_conflict",
             None,
         )
         return None
+    # points_to is no narrowing: the type's own value, whatever the one before it
     changes: dict[str, Any] = {
-        key: keys[key] for key in ("description", "nullable", "severity") if key in keys
+        key: keys[key]
+        for key in ("description", "nullable", "severity", "points_to")
+        if key in keys
     }
     if "schema" in keys:
         # a declaration names only what it changes: it takes the rest from before
