@@ -150,11 +150,6 @@ def test_even_an_empty_variants_table_without_needs_is_silent(build, toml):
             "Data must be a dict",
             id="needs-not-a-table",
         ),
-        pytest.param(
-            "[needs]\nid_required = true\nschema = 1\n[variants.data]\nedition = 'pro'\n",
-            "'schema' table must be a dict",
-            id="schema-not-a-table",
-        ),
     ],
 )
 def test_only_a_missing_needs_table_goes_on_to_variants(build, toml, message):
@@ -166,6 +161,24 @@ def test_only_a_missing_needs_table_goes_on_to_variants(build, toml, message):
     ]
     assert app.config.needs_variant_data == {}
     assert app.config.needs_id_required is False
+
+
+def test_a_schema_key_that_is_not_a_table_is_ignored(build):
+    """A ``[needs] schema`` that is not a table is no broken ``[needs]``: ``schema`` is
+    no option, so it is ignored, as ubCode ignores it, and the ``[needs]`` keys and the
+    ``[variants]`` table are both read. (It used to end the read with a warning.)"""
+    app = build(
+        {
+            "conf.py": TOML_CONF,
+            "ubproject.toml": (
+                "[needs]\nid_required = true\nschema = 1\n"
+                "[variants.data]\nedition = 'pro'\n"
+            ),
+        }
+    )
+    assert_no_warnings(app)
+    assert app.config.needs_variant_data == {"edition": "pro"}
+    assert app.config.needs_id_required is True
 
 
 @pytest.mark.parametrize(
