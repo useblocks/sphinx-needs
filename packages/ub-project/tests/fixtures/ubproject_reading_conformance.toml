@@ -1525,3 +1525,29 @@ extend = "shared/base.toml"
 '''
 [case.expect]
 error = true
+
+# --- the location not read is still held to its types (section 6.4) -----------------
+
+[[case]]
+name = "ignored-legacy-data-file-of-the-wrong-type"
+why = "a [needs] variant_data_file that is not a string is refused even when [variants] is read, as a typed reader refuses it"
+toml = '''
+[variants.data]
+a = 1
+[needs]
+variant_data_file = 3
+'''
+[case.expect]
+error = true
+
+[[case]]
+name = "ignored-legacy-data-of-the-wrong-type"
+why = "a [needs] variant_data that is not a table is refused even when [variants] is read, as a typed reader refuses it"
+toml = '''
+[variants.data]
+a = 1
+[needs]
+variant_data = "x"
+'''
+[case.expect]
+error = true

@@ -210,6 +210,18 @@ class TestRefusals:
         with pytest.raises(ProjectConfigError, match="cannot be read"):
             load_project(tmp_path / "ubproject.toml")
 
+    def test_a_nul_in_extend_is_a_project_config_error(self, tmp_path: Path) -> None:
+        """A TOML escape can put a NUL in a path, which the system refuses outright."""
+        _write(tmp_path, {"ubproject.toml": 'extend = "a\\u0000b"\n'})
+        with pytest.raises(ProjectConfigError, match="extended by"):
+            load_project(tmp_path / "ubproject.toml")
+
+    def test_a_nul_in_the_named_path_is_a_project_config_error(
+        self, tmp_path: Path
+    ) -> None:
+        with pytest.raises(ProjectConfigError, match="cannot be read"):
+            load_project(tmp_path / "a\0b.toml")
+
     def test_a_cycle_names_the_file_extended_again(self, tmp_path: Path) -> None:
         _write(
             tmp_path,
@@ -387,6 +399,42 @@ class TestMergeRules:
             "default_role": "any",
         }
 
+    @pytest.mark.parametrize(
+        ("child", "base", "expected"),
+        [
+            pytest.param(
+                'extensions = ["bar"]',
+                "[parse.extensions]\nfoo = false",
+                {"foo": False, "bar": True},
+                id="array-over-table",
+            ),
+            pytest.param(
+                "[parse.extensions]\nbar = true",
+                'extensions = ["foo"]',
+                {"foo": True, "bar": True},
+                id="table-over-array",
+            ),
+            pytest.param(
+                'extensions = ["bar", "foo"]',
+                'extensions = ["foo", "baz"]',
+                {"bar": True, "foo": True, "baz": True},
+                id="array-over-array",
+            ),
+            pytest.param(
+                "[parse.extensions]\nfoo = { active = false }",
+                'extensions = ["foo"]',
+                {"foo": {"active": False}},
+                id="the-child-entry-wins-whole",
+            ),
+        ],
+    )
+    def test_an_extensions_array_is_its_entries_each_true(
+        self, tmp_path: Path, child: str, base: str, expected: dict[str, object]
+    ) -> None:
+        """ubCode reads ``extensions = ["x"]`` as ``{ x = true }`` before the fold."""
+        merged = _chain_of(tmp_path, f"[parse]\n{child}\n", f"[parse]\n{base}\n")
+        assert merged.data["parse"]["extensions"] == expected
+
     def test_source_chains_extend_exclude_and_extend_include(
         self, tmp_path: Path
     ) -> None:
@@ -408,6 +456,22 @@ class TestMergeRules:
         assert merged.element_origins[("source", "extend_exclude")] == (b, a, a, child)
         assert merged.element_origins[("source", "extend_include")] == (b, child)
         assert merged.origin(("source", "extend_exclude")) is None
+
+    def test_a_chain_stops_at_a_value_that_is_no_array(self, tmp_path: Path) -> None:
+        """As the pairwise fold does: the array beyond a non-array is not chained in."""
+        _write(
+            tmp_path,
+            {
+                "ubproject.toml": 'extend = "a.toml"\n[source]\nextend_exclude = ["c"]\n',
+                "a.toml": 'extend = "b.toml"\n[source]\nextend_exclude = "a"\n',
+                "b.toml": '[source]\nextend_exclude = ["b"]\n',
+            },
+        )
+        merged = load_project(tmp_path / "ubproject.toml").merge()
+        assert merged.data["source"] == {"extend_exclude": ["c"]}
+        assert merged.element_origins[("source", "extend_exclude")] == (
+            tmp_path / "ubproject.toml",
+        )
 
     def test_source_other_keys_are_whole(self, tmp_path: Path) -> None:
         merged = _chain_of(
@@ -437,22 +501,24 @@ class TestMergeRules:
         assert merged.data["codelinks"] == {"outdir": "base"}
         assert merged.origin("codelinks.outdir") == tmp_path / "base.toml"
 
+    @pytest.mark.parametrize("entry", ["file", "suite", "case"])
     def test_test_reports_entries_fold_key_by_key_when_both_are_tables(
-        self, tmp_path: Path
+        self, tmp_path: Path, entry: str
     ) -> None:
         merged = _chain_of(
             tmp_path,
-            '[test_reports]\nrootdir = "c"\n[test_reports.file]\nprefix = "F_"\n',
+            f'[test_reports]\nrootdir = "c"\n[test_reports.{entry}]\nprefix = "F_"\n',
             '[test_reports]\nrootdir = "b"\nimport_encoding = "utf-8"\n'
-            '[test_reports.file]\ndirective = "tr_file"\nprefix = "X_"\n'
-            '[test_reports.suite]\ndirective = "tr_suite"\n',
+            f'[test_reports.{entry}]\ndirective = "tr_{entry}"\nprefix = "X_"\n',
         )
         assert merged.data["test_reports"] == {
             "rootdir": "c",
-            "file": {"prefix": "F_", "directive": "tr_file"},
+            entry: {"prefix": "F_", "directive": f"tr_{entry}"},
             "import_encoding": "utf-8",
-            "suite": {"directive": "tr_suite"},
         }
+        assert merged.origin(("test_reports", entry, "directive")) == (
+            tmp_path / "base.toml"
+        )
 
     @pytest.mark.parametrize(
         ("child", "base", "expected"),
@@ -643,6 +709,23 @@ class TestOrigins:
         assert chain.files[1].data == {"needs": {"types": [{"directive": "a"}]}}
         assert chain.merge().data == {"needs": {"types": [{"directive": "a"}]}}
 
+    def test_chained_elements_are_copies(self, tmp_path: Path) -> None:
+        """A chained array's elements are copies too, tables included."""
+        _write(
+            tmp_path,
+            {
+                "ubproject.toml": 'extend = "base.toml"\nt = [{ a = 1 }]\n',
+                "base.toml": "t = [{ b = 2 }]\n",
+            },
+        )
+        chain = load_project(tmp_path / "ubproject.toml")
+        merged = chain.merge(Rule(Merge.KEYS, default=Rule(Merge.CHAIN)))
+        assert merged.data["t"] == [{"b": 2}, {"a": 1}]
+        merged.data["t"][0]["b"] = 3
+        merged.data["t"][1]["a"] = 3
+        assert chain.files[0].data["t"] == [{"a": 1}]
+        assert chain.files[1].data["t"] == [{"b": 2}]
+
     def test_a_chain_built_by_hand_merges_too(self, tmp_path: Path) -> None:
         chain = ProjectChain((ProjectFile(tmp_path / "x.toml", {"a": {"b": 1}}),))
         assert chain.merge().origin("a.b") == tmp_path / "x.toml"
@@ -677,3 +760,101 @@ def test_a_key_path_may_hold_an_empty_key(tmp_path: Path) -> None:
     chain = ProjectChain((ProjectFile(tmp_path / "x.toml", {"": {"a": 1}}),))
     assert chain.merge().origin(("", "a")) == tmp_path / "x.toml"
     assert chain.nearest(("", "a")) == tmp_path / "x.toml"
+
+
+class TestCheckTypes:
+    """``ProjectChain.check_types``: every file, on its own, held to the key types."""
+
+    def test_a_base_value_the_child_replaces_is_still_refused(
+        self, tmp_path: Path
+    ) -> None:
+        _write(
+            tmp_path,
+            {
+                "ubproject.toml": 'extend = "shared/base.toml"\n[source]\ndir = "docs"\n',
+                "shared/base.toml": "[source]\ndir = 3\n",
+            },
+        )
+        chain = load_project(tmp_path / "ubproject.toml")
+        assert chain.merge().data["source"] == {"dir": "docs"}
+        with pytest.raises(ProjectConfigError) as caught:
+            chain.check_types("source", {"dir": str})
+        assert str(caught.value) == (
+            f"{tmp_path / 'shared' / 'base.toml'}: [source] dir must be a string, got int"
+        )
+
+    def test_a_table_on_the_way_that_is_no_table_is_refused(
+        self, tmp_path: Path
+    ) -> None:
+        _write(
+            tmp_path,
+            {
+                "ubproject.toml": 'extend = "base.toml"\n[test_reports]\nrootdir = "x"\n',
+                "base.toml": "test_reports = 3\n",
+            },
+        )
+        chain = load_project(tmp_path / "ubproject.toml")
+        with pytest.raises(ProjectConfigError, match="must be a table") as caught:
+            chain.check_types("test_reports", {"rootdir": str})
+        assert str(caught.value).startswith(str(tmp_path / "base.toml"))
+
+    def test_nothing_is_required(self, tmp_path: Path) -> None:
+        _write(tmp_path, {"ubproject.toml": "[source]\n"})
+        load_project(tmp_path / "ubproject.toml").check_types(
+            "codelinks", {"outdir": str}
+        )
+        load_project(tmp_path / "ubproject.toml").check_types("source", {"dir": str})
+
+    @pytest.mark.parametrize(
+        ("value", "expected", "ok"),
+        [
+            ("true", int, False),
+            ("true", (int, bool), True),
+            ("1", int, True),
+            ("1.5", (int, float), True),
+            ("[1]", list, True),
+            ("{ a = 1 }", dict, True),
+            ('"x"', (list, dict), False),
+        ],
+    )
+    def test_the_top_level_type_only(
+        self, tmp_path: Path, value: str, expected: type | tuple[type, ...], ok: bool
+    ) -> None:
+        """A boolean is no integer unless it is listed; nothing below is looked at."""
+        _write(tmp_path, {"ubproject.toml": f"[t]\nk = {value}\n"})
+        chain = load_project(tmp_path / "ubproject.toml")
+        if ok:
+            chain.check_types("t", {"k": expected})
+        else:
+            with pytest.raises(ProjectConfigError, match=r"\[t\] k must be "):
+                chain.check_types("t", {"k": expected})
+
+    def test_a_key_is_spelled_as_toml_spells_it(self, tmp_path: Path) -> None:
+        _write(tmp_path, {"ubproject.toml": '[t]\n"a.b" = 1\n'})
+        with pytest.raises(ProjectConfigError, match=r'\[t\] "a\.b" must be words'):
+            load_project(tmp_path / "ubproject.toml").check_types(
+                "t", {"a.b": str}, describe={"a.b": "words"}
+            )
+
+
+class TestNamedDirectory:
+    """A consumer's own directory for the named file's paths; a base's stay its own."""
+
+    def test_only_the_named_file_s_values_move(self, tmp_path: Path) -> None:
+        merged = _merged(
+            tmp_path,
+            {
+                "ubproject.toml": 'extend = "shared/base.toml"\n[needs]\ncss = "a.css"\n',
+                "shared/base.toml": '[needs]\nfile = "n.json"\n',
+            },
+        )
+        elsewhere = tmp_path / "elsewhere"
+        assert merged.directory("needs.css") == tmp_path
+        assert merged.directory("needs.css", named_directory=elsewhere) == elsewhere
+        assert merged.directory("needs.file", named_directory=elsewhere) == (
+            tmp_path / "shared"
+        )
+        assert merged.anchor("a.css", "needs.css", named_directory=elsewhere) == (
+            elsewhere / "a.css"
+        )
+        assert merged.directory("needs") is None

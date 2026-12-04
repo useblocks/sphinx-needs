@@ -225,6 +225,21 @@ class TestLoadToml:
             load_toml(path)
         assert str(path) in str(info.value)
 
+    def test_a_path_holding_a_nul_names_the_path(self, tmp_path: Path) -> None:
+        """The system refuses such a path with a ValueError, not an OSError."""
+        path = tmp_path / "a\0b.toml"
+        with pytest.raises(ProjectConfigError, match="cannot be read") as info:
+            load_toml(path)
+        assert isinstance(info.value.__cause__, ValueError)
+
+    def test_an_integer_python_cannot_hold_is_invalid_toml(
+        self, tmp_path: Path
+    ) -> None:
+        path = _write(tmp_path, "x = " + "1" * 5000 + "\n")
+        with pytest.raises(ProjectConfigError, match="invalid TOML") as info:
+            load_toml(path)
+        assert str(path) in str(info.value)
+
     def test_a_directory_is_not_readable_as_the_file(self, tmp_path: Path) -> None:
         path = tmp_path / DEFAULT_FILENAME
         path.mkdir()

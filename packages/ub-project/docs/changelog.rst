@@ -24,9 +24,29 @@ ubCode reads it (`sphinx-needs#2469 <https://github.com/useblocks/sphinx-needs/i
   over the merged document: the location is chosen once, a base's data file is anchored at
   the base's directory, and every file is held to the types of the variant keys.
   ``read_variants`` is unchanged.
+- **Behaviour change: the location not read is held to its types.** A ``[needs]
+  variant_data`` that is not a table, or a ``[needs] variant_data_file`` that is not a
+  string, beside a ``[variants]`` table that is read is now a ``ProjectConfigError`` from
+  ``read_variants`` and ``read_project_variants`` alike, as ubCode refuses it; it used to
+  be ignored with a ``variant_data_location`` finding (reading contract section 6.4).
+- **Per-file types for every consumer.** ``ProjectChain.check_types(table, types)`` holds
+  every file of a chain, on its own, to the top-level types of the keys a consumer reads,
+  as ubCode's typed reading does before it merges: a base's wrong-typed value is refused
+  even where a nearer file replaces it, naming the base. ``read_project_variants`` uses it
+  for the four variant keys.
+- **A consumer's own directory for the named file.** ``MergedProject.directory`` and
+  ``.anchor``, and ``read_project_variants``, take ``named_directory``: the named file's
+  values are anchored there, a base's at the base's directory. A consumer passes the named
+  file unresolved, so that ``extend`` is followed from a symlink's own directory as in
+  ubCode, and keeps anchoring the named file's paths where it always did.
+- **Every refusal is a ProjectConfigError.** ``load_toml`` also wraps a path the system
+  refuses (a NUL in it) and an integer past Python's conversion limit, which escaped as
+  ``ValueError``.
 - **The contract and the corpus.** The reading contract gains section 11; the conformance
-  corpus gains 24 ``extend-*`` cases in its existing vocabulary, and every case is now read
-  with its ``extend`` chain followed. ubCode owes a re-vendor.
+  corpus gains 24 ``extend-*`` cases in its existing vocabulary and two refusals of a
+  wrong-typed ``[needs]`` key beside ``[variants]``; every case is now read with its
+  ``extend`` chain followed, and every case without one by ``read_variants`` too. ubCode
+  owes a re-vendor.
 
 .. _`release:1.3.0`:
 

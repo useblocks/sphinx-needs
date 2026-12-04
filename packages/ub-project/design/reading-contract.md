@@ -194,12 +194,19 @@ edition = "pro"
    | neither | nothing: `{}`, no file | — |
 
    Both keys always come from ONE table; a `[needs]` file is never merged under a
-   `[variants]` inline table, nor the reverse. The ignored location's keys are not read,
-   so a missing or malformed file there is no error; its table must still be a table
-   (§4.2).
-   Enforced by: `tests/test_variants.py::TestPrecedence` (the whole class); corpus: the seven
+   `[variants]` inline table, nor the reverse. The ignored location's keys are not
+   opened, merged or reported as data, so a missing or malformed data file there is no
+   error, nor is an empty `data_file` string; but its table must still be a table (§4.2),
+   and its keys are **held to their types** (§6.1, §6.2: `data` / `variant_data` a table,
+   `data_file` / `variant_data_file` a string), as ubCode's typed reading refuses a
+   wrong-typed key wherever it sits. Both readers, `read_variants` and
+   `read_project_variants`, apply that one check.
+   Enforced by: `tests/test_variants.py::TestPrecedence` (the whole class),
+   `tests/test_variants.py::test_the_location_not_read_is_held_to_its_types`,
+   `tests/test_variants.py::test_an_empty_ignored_data_file_is_not_refused`; corpus: the seven
    `neither-location` … `needs-file-and-data` cases, the nine `both-*` cases (every
-   combination of keys on each side), and `ignored-location-is-not-read`.
+   combination of keys on each side), `ignored-location-is-not-read`,
+   `ignored-legacy-data-file-of-the-wrong-type` and `ignored-legacy-data-of-the-wrong-type`.
 5. **`[variants]` is refused if it is not a table.** The name is this contract's; reading
    `variants = [...]` as "no variant data" would be exactly the silent vanishing the table
    exists to end.
@@ -355,13 +362,15 @@ edition = "pro"
    joined onto the case directory, as the override of §6.8 (`""` is the override that
    names no file, `NO_DATA_FILE`); every case is read with its `extend` chain followed
    (§11: ubCode's runner through its project loader, the Python runner through
-   `load_project` and `read_project_variants`), a base above the child being modelled by
+   `load_project` and `read_project_variants`; a case without `extend` is read by
+   `read_variants` too, which must agree), a base above the child being modelled by
    writing the child below it with `toml_path`; codes compare as the bare
    subcode; integers beyond the signed 64-bit range are
    unspecified. A refusal is compared as a refusal, not by its reason — two rows
    (`data-file-empty-string`, `invalid-file-not-an-object`) would refuse for another
    reason too, and the unit tests pin their actual rule.
-   Enforced by: `tests/test_conformance.py::test_a_case_cannot_write_outside_its_directory`.
+   Enforced by: `tests/test_conformance.py::test_a_case_cannot_write_outside_its_directory`,
+   `tests/test_conformance.py::test_single_file_case_through_read_variants`.
 
 ## 10. For consumers
 
@@ -414,7 +423,17 @@ e96caeec. Every `file:line` below is in that tree.
    directory the base's own relative paths are anchored at (11.4). It is the one place
    this package normalises a path (contrast §5.2), because ubCode does
    (`canonicalize_path(.., false)`, `parsing.rs:50`, `:135-150`). (Out of contract:
-   ubCode keeps a `..` when the extended file is itself a symlink.)
+   ubCode keeps a `..` when the extended file is itself a symlink.) This package resolves
+   no path it is handed. **The rule for consumers:** pass the named file UNRESOLVED (made
+   absolute, a symlink kept), so that `extend` is followed from the link's directory, as
+   ubCode follows it -- one answer for every consumer in a build. A consumer that has
+   always anchored the named file's OWN relative paths at the resolved file's directory
+   keeps doing so by passing that directory as `named_directory` (`MergedProject.directory`
+   / `.anchor`, `read_project_variants`): only the named file's values move, a base's are
+   anchored at the base's lexical directory either way, and a project without `extend`
+   reads exactly as before.
+   Enforced by: `tests/test_extend.py::TestNamedDirectory`,
+   `tests/test_variants.py::test_the_named_file_s_data_file_may_anchor_elsewhere`.
    Enforced by: `…::test_a_parent_segment_is_folded_lexically`,
    `…::test_a_symlink_is_not_resolved`; corpus: `extend-path-is-normalised-lexically`.
 4. There is no depth limit. `load_project(path, follow=False)` reads *path* alone.
@@ -423,13 +442,13 @@ e96caeec. Every `file:line` below is in that tree.
 
 ### 11.2 Refusals
 
-Each is a `ProjectConfigError`, and refuses the whole chain:
+Each is a `ProjectConfigError` -- never another exception -- and refuses the whole chain:
 
 | input | message names | ubCode |
 | --- | --- | --- |
 | `extend` not a string (a list of bases included), or `""` | the declaring file and the value | a type error of that file (`top.rs:39`); `""` names the declaring directory, an I/O error |
 | `extend` naming a directory | the declaring file, the value and the directory | an I/O error reading it |
-| a base that is missing, unreadable, not UTF-8 or not valid TOML | the base first, then the declaring file and its value | `ParseError::Io` / `Validation`, naming the base (`parsing.rs:95-104`) |
+| a base that is missing, unreadable, not UTF-8 or not valid TOML, or a path the system refuses (a NUL in it, which a TOML escape can write) | the base first, then the declaring file and its value | `ParseError::Io` / `Validation`, naming the base (`parsing.rs:95-104`) |
 | a file reached a second time, itself included | `` circular `extend`: <file> is extended again ``, then the chain | `ParseError::CircularExtend` (`parsing.rs:36-38`, `:211-212`) |
 
 Enforced by: `tests/test_extend.py::TestRefusals`; corpus: `extend-missing-base`,
@@ -466,7 +485,8 @@ declarative table, `MERGE_RULES`:
 | `[needs] variant_data` | deep | `needs/input.rs:612`, `variants.rs:184-190` |
 | `[variants]` | key by key: `data` deep, `data_file` and every unknown key whole | `variants.rs:149-168` |
 | `[parse]` | key by key, each whole (`directive_presets`, `directive_templates`, `template_contexts` included) | `parse.rs:1646-1709` |
-| `[parse] parsers`, `[parse] extensions` | by entry name, each entry whole | `parse.rs:1622-1644` |
+| `[parse] parsers` | by entry name, each entry whole | `parse.rs:1636-1644` |
+| `[parse] extensions` | by entry name, each entry whole; the array spelling `["x"]` is the entries `{ x = true }`, on every side, before the merge | `parse.rs:1312-1331`, `:1622-1633` |
 | `[source]` | key by key, each whole (`exclude`, `include`, `dir`, and the arrays `mounts` and `variant_sources`) | `source.rs:215-273` |
 | `[source] extend_exclude`, `extend_include` | chain | `source.rs:201-213`, `:252-254` |
 | `[codelinks]` | whole: the nearest file's table | `codelinks.rs:1201-1211` |
@@ -481,8 +501,8 @@ apply everywhere (it merges `[quality.types]` by entry and takes `[needs_json]` 
 a consumer that reads such a table owns its rule. ubCode reads every file of the chain
 against its typed schema BEFORE the fold, so a value of the wrong type in a base is a
 refusal there even where a nearer file replaces it; `merge` holds nothing to a type, and
-each reader checks the tables it reads -- `read_project_variants` checks its four keys in
-every file (11.5).
+each reader checks the tables it reads with `ProjectChain.check_types` (11.4.5) --
+`read_project_variants` checks its four keys in every file (11.5).
 
 Enforced by: `tests/test_extend.py::TestMergeRules` (one test per row, each with the
 child's and the base's value), `…::test_the_rules_are_one_declarative_table`.
@@ -513,6 +533,17 @@ child's and the base's value), `…::test_the_rules_are_one_declarative_table`.
 4. The merged document is a copy: changing it changes no file's document.
    Enforced by: `…::TestOrigins::test_the_merged_document_is_a_copy`.
 
+5. **Per-file types -- `ProjectChain.check_types(table, types)`.** ubCode reads every file
+   of the chain against its typed schema before the fold, so a value of the wrong type is
+   refused even where a nearer file replaces it. `check_types` is that check for the keys a
+   consumer reads: in each file's OWN document, every table on the way to *table* must be
+   a table and each listed key, where present, must have its top-level type (a table, an
+   array, a string, a boolean -- which is no integer unless listed -- or a number); it
+   requires nothing, and the merged value's own validity stays the consumer's. A refusal
+   names THE FILE, the table and the key (§7.2 spelling). Each consumer holds the keys it
+   reads to it; `read_project_variants` holds the four variant keys (11.5).
+   Enforced by: `tests/test_extend.py::TestCheckTypes`.
+
 ### 11.5 Variant data across a chain -- `read_project_variants`
 
 `read_project_variants(chain, ...)` applies §6 to the merged document:
@@ -529,10 +560,11 @@ child's and the base's value), `…::test_the_rules_are_one_declarative_table`.
    the merged data file, so a base's inline value beats a nearer file's data-file value
    for the same key. This is derived from ubCode's code (the fold, then the choice), not
    from a ubCode test; the corpus pins it.
-4. **Every file is held to the types of the four keys on its own** -- `[variants]` and
-   `[needs]` tables, `data` and `variant_data` tables, `data_file` and
-   `variant_data_file` strings -- as ubCode reads every file before it merges any. Whether
-   a data file is empty, and whether the data is valid, is the merged value's question.
+4. **Every file is held to the types of the four keys on its own**, in both locations
+   (§6.4) -- `[variants]` and `[needs]` tables, `data` and `variant_data` tables,
+   `data_file` and `variant_data_file` strings -- as ubCode reads every file before it
+   merges any: a value a nearer file replaces is still refused. Whether a data file is
+   empty, and whether the data is valid, is the merged value's question.
 5. A data-file override (§6.8) applies to the merged document. Messages name the file that
    set the value they are about.
 

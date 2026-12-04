@@ -43,6 +43,8 @@ from ub_project.project import (
     anchor,
     load_toml,
     render_path,
+    select_table,
+    table_path,
 )
 
 #: The top-level key naming the file a project extends.
@@ -95,6 +97,9 @@ class Rule:
     empty_is_unset: bool = False
     """For :attr:`Merge.WHOLE`: an empty string counts as not set, so a farther file's
     value is taken instead (ubCode's sentinel for ``[test_reports] report_template``)."""
+    array_as_entries: bool = False
+    """An array of strings is read as the table of those names, each ``true``, before the
+    merge -- on every side (ubCode's list spelling of ``[parse] extensions``)."""
 
     def child(self, key: str) -> Rule:
         """The rule of *key* below this one."""
@@ -133,13 +138,17 @@ MERGE_RULES = _keys(
     # needs/input.rs:498-627 -- every key `replace_unset`, so `types`, `links`, `fields`
     # and every other table or array is taken whole; `remote` too (needs/remote.rs:71-79,
     # a no-op `extend`: a child's table wins wholesale); `schema` is sphinx-needs' own
-    # key, taken whole like any other; `variant_data` deep (input.rs:614-617)
+    # key, taken whole like any other; `variant_data` deep (input.rs:609-612)
     needs=_keys(variant_data=_DEEP),
     # variants.rs:149-168 -- `data` deep, `data_file` and unknown keys nearest
     variants=_keys(data=_DEEP),
     # parse.rs:1646-1709 -- every key `replace_unset`; `parsers` and `extensions` by
-    # entry name, each entry whole (parse.rs:1622-1644)
-    parse=_keys(parsers=_PER_KEY, extensions=_PER_KEY),
+    # entry name, each entry whole (parse.rs:1622-1644); `extensions = ["x"]` is the
+    # entries `{ x = true }` before the fold (parse.rs:1312-1331). `parsers` is a table only
+    parse=_keys(
+        parsers=_PER_KEY,
+        extensions=Rule(Merge.KEYS, array_as_entries=True),
+    ),
     # source.rs:215-273 -- every key `replace_unset` (`mounts` and `variant_sources` are
     # whole lists); `extend_exclude` and `extend_include` chain outermost first
     # (`chain_unset`, source.rs:187-213)
@@ -192,20 +201,46 @@ class MergedProject:
                 return found
         return None
 
-    def anchor(self, value: str | Path, key_path: str | Sequence[str]) -> Path:
+    def directory(
+        self, key_path: str | Sequence[str], *, named_directory: Path | None = None
+    ) -> Path | None:
+        """The directory a relative path read at *key_path* is anchored at: its origin's.
+
+        :param named_directory: The directory to use instead for a value the NAMED file
+            set -- for a consumer that has always anchored the named file's paths
+            somewhere of its own (sphinx-needs: the directory of the resolved file, where
+            the chain follows ``extend`` from the link's). A base's values are anchored
+            at the base's own directory either way.
+        :return: ``None`` when *key_path* has no single origin (:meth:`origin`).
+        """
+        found = self.origin(key_path)
+        if found is None:
+            return None
+        if named_directory is not None and found == self.path:
+            return named_directory
+        return found.parent
+
+    def anchor(
+        self,
+        value: str | Path,
+        key_path: str | Sequence[str],
+        *,
+        named_directory: Path | None = None,
+    ) -> Path:
         """Anchor *value*, read at *key_path*, at the directory of its origin.
 
         The rule of :func:`~ub_project.project.anchor` -- joined, never normalised --
-        with the base the file that set the value, not the named file.
+        with the base the file that set the value, not the named file
+        (*named_directory* as for :meth:`directory`).
 
         :raises ValueError: If *key_path* has no single origin (:meth:`origin`): a
             caller's mistake, since only a value taken whole names a path.
         """
-        found = self.origin(key_path)
-        if found is None:
+        base = self.directory(key_path, named_directory=named_directory)
+        if base is None:
             msg = f"{render_path(_key_path(key_path))} has no single origin"
             raise ValueError(msg)
-        return anchor(value, found.parent)
+        return anchor(value, base)
 
 
 @dataclass(frozen=True, slots=True)
@@ -239,6 +274,32 @@ class ProjectChain:
                 return file.path
         return None
 
+    def check_types(
+        self,
+        table: str | Sequence[str],
+        types: Mapping[str, type | tuple[type, ...]],
+        *,
+        describe: Mapping[str, str] | None = None,
+    ) -> None:
+        """Hold every file of the chain, on its own, to the types of *table*'s keys.
+
+        ubCode reads each file against its typed schema before it merges any, so a value of
+        the wrong type is refused there even where a nearer file replaces it; this is that
+        check for the keys a consumer reads. It requires nothing: an absent table or key
+        is fine. Only the top-level type is checked -- a table, an array, a string, a
+        boolean, a number -- and every table on the way to *table* must be a table;
+        whether a value is valid is the merged value's question.
+
+        :param table: The table, dotted or as a sequence of keys (§4.1).
+        :param types: Each key, and the type (or tuple of types) its value must have. A
+            ``bool`` is no ``int`` here unless ``bool`` is listed.
+        :param describe: What a key must be, in words, for the message; by default the
+            types' names.
+        :raises ProjectConfigError: Naming THE FILE, the table and the key.
+        """
+        for file in self.files:
+            check_types(file.data, file.path, table, types, describe=describe)
+
     def merge(self, rules: Rule = MERGE_RULES) -> MergedProject:
         """Fold the chain into one document, by *rules* (default :data:`MERGE_RULES`).
 
@@ -259,6 +320,56 @@ class ProjectChain:
         )
 
 
+#: The words for a type in :func:`check_types`' message.
+_TYPE_WORDS: dict[type, str] = {
+    dict: "a table",
+    list: "an array",
+    str: "a string",
+    bool: "a boolean",
+    int: "an integer",
+    float: "a float",
+}
+
+
+def check_types(
+    document: Mapping[str, object],
+    source: Path,
+    table: str | Sequence[str],
+    types: Mapping[str, type | tuple[type, ...]],
+    *,
+    describe: Mapping[str, str] | None = None,
+) -> None:
+    """:meth:`ProjectChain.check_types` for one file's own *document*, read from *source*.
+
+    :raises ProjectConfigError: Naming *source*, the table and the key.
+    """
+    segments = table_path(table)
+    found = select_table(document, segments, source=source)
+    if found is None:
+        return
+    for key, expected in types.items():
+        value = found.get(key)
+        if value is None or _is_a(value, expected):
+            continue
+        wanted = (describe or {}).get(key) or " or ".join(
+            _TYPE_WORDS.get(kind, kind.__name__)
+            for kind in (expected if isinstance(expected, tuple) else (expected,))
+        )
+        msg = (
+            f"{source}: [{render_path(segments)}] {render_path((key,))} must be "
+            f"{wanted}, got {type(value).__name__}"
+        )
+        raise ProjectConfigError(msg)
+
+
+def _is_a(value: object, expected: type | tuple[type, ...]) -> bool:
+    """``isinstance``, except that a ``bool`` is no ``int`` unless ``bool`` is listed."""
+    kinds = expected if isinstance(expected, tuple) else (expected,)
+    if isinstance(value, bool):
+        return bool in kinds
+    return isinstance(value, kinds)
+
+
 def _key_path(key_path: str | Sequence[str]) -> KeyPath:
     """*key_path* as segments: a dotted string split at its dots, a sequence as given.
 
@@ -268,13 +379,33 @@ def _key_path(key_path: str | Sequence[str]) -> KeyPath:
     return tuple(key_path.split(".")) if isinstance(key_path, str) else tuple(key_path)
 
 
-def _normalise(path: Path) -> Path:
+def _normalise(path: Path, source: str | os.PathLike[str]) -> Path:
     """Absolute and lexically normalised: ``..`` folded, no symlink resolved.
 
     ubCode's ``canonicalize_path(.., false)``: the identity a cycle is detected on, and
     the directory a base's relative paths are anchored at.
+
+    :raises ProjectConfigError: If the path cannot be made absolute (no working
+        directory, a NUL in it), naming *source*.
     """
-    return Path(os.path.normpath(os.path.abspath(path)))
+    try:
+        return Path(os.path.normpath(os.path.abspath(path)))
+    except (OSError, ValueError) as error:
+        msg = f"{os.fspath(source)}: cannot resolve {os.fspath(path)!r}: {error}"
+        raise ProjectConfigError(msg) from error
+
+
+def _is_dir(path: Path, declaring: Path, value: str) -> bool:
+    """Whether *path* is a directory; a path the system refuses to look at is reported
+    as the base it would be, naming the file and value that named it."""
+    try:
+        return path.is_dir()
+    except (OSError, ValueError) as error:
+        msg = (
+            f"{path}: cannot be read: {error} "
+            f"(extended by {declaring}: `{EXTEND_KEY} = {value!r}`)"
+        )
+        raise ProjectConfigError(msg) from error
 
 
 def load_project(path: str | os.PathLike[str], *, follow: bool = True) -> ProjectChain:
@@ -291,7 +422,7 @@ def load_project(path: str | os.PathLike[str], *, follow: bool = True) -> Projec
         ``extend`` is not one non-empty path string, or names a directory; or if a file
         is reached a second time (a cycle, a file extending itself included).
     """
-    current = _normalise(Path(path))
+    current = _normalise(Path(path), path)
     files = [ProjectFile(current, load_toml(current))]
     while follow:
         declaring = files[-1]
@@ -305,12 +436,12 @@ def load_project(path: str | os.PathLike[str], *, follow: bool = True) -> Projec
                 f"got {got}"
             )
             raise ProjectConfigError(msg)
-        current = _normalise(declaring.path.parent / value)
+        current = _normalise(declaring.path.parent / value, declaring.path)
         if any(file.path == current for file in files):
             chain = " -> ".join([*(str(file.path) for file in files), str(current)])
             msg = f"circular `{EXTEND_KEY}`: {current} is extended again ({chain})"
             raise ProjectConfigError(msg)
-        if current.is_dir():
+        if _is_dir(current, declaring.path, value):
             msg = (
                 f"{declaring.path}: `{EXTEND_KEY} = {value!r}` names a directory, "
                 f"{current}; it must name a file"
@@ -349,6 +480,8 @@ def _merge(
         if not values:
             return _ABSENT
         rule = _WHOLE
+    if rule.array_as_entries:
+        values = [(file, _as_entries(value)) for file, value in values]
     first = values[0][1]
     if rule.merge in (Merge.KEYS, Merge.DEEP) and isinstance(first, dict):
         tables = [
@@ -386,6 +519,13 @@ def _merge(
         file, value = next(((f, v) for f, v in values if v != ""), values[0])
     origins[key_path] = file
     return copy.deepcopy(value)
+
+
+def _as_entries(value: object) -> object:
+    """An array of strings as the table of those names, each ``true``; else *value*."""
+    if isinstance(value, list) and all(isinstance(item, str) for item in value):
+        return {cast("str", item): True for item in value}
+    return value
 
 
 def _union_of_keys(tables: Iterable[Mapping[str, object]]) -> list[str]:

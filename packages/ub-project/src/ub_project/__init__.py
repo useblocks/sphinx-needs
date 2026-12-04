@@ -28,6 +28,7 @@ from ub_project.extend import (
     ProjectChain,
     ProjectFile,
     Rule,
+    check_types,
     load_project,
 )
 from ub_project.project import (
@@ -80,6 +81,7 @@ __all__ = [
     "VariantsResult",
     "__version__",
     "anchor",
+    "check_types",
     "deep_merge",
     "find_project_config",
     "load_project",

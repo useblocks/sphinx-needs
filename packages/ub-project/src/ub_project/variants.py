@@ -50,7 +50,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-from ub_project.extend import KeyPath, ProjectChain
+from ub_project.extend import KeyPath, ProjectChain, check_types
 from ub_project.project import (
     ProjectConfigError,
     anchor,
@@ -163,13 +163,19 @@ def read_variants(
     :raises ProjectConfigError: If a table or key has the wrong type, if the inline data is
         malformed, or if the data file read -- the override, or else the location's -- is
         missing or malformed. An error in the override's file is the file's own message,
-        not prefixed with the TOML file and table, which did not name it.
+        not prefixed with the TOML file and table, which did not name it. Both locations
+        are held to their key types -- the one read and the one ignored -- as ubCode's
+        typed reading holds them.
     """
+    needs_path = table_path(needs_table)
+    variants_path = table_path(variants_table)
+    _check_types(root_table, toml_path, needs_path, variants_path)
     return _read(
         root_table,
         lambda _key_path: toml_path,
-        needs_table=needs_table,
-        variants_table=variants_table,
+        lambda _key_path: toml_path.parent,
+        needs_table=needs_path,
+        variants_table=variants_path,
         data_file_override=data_file_override,
     )
 
@@ -180,11 +186,13 @@ def read_project_variants(
     needs_table: str | Sequence[str] = "needs",
     variants_table: str | Sequence[str] = VARIANTS_TABLE,
     data_file_override: Path | NoDataFile | None = None,
+    named_directory: Path | None = None,
 ) -> VariantsResult:
     """:func:`read_variants` over a project and every file it ``extend``\\ s.
 
     The rules of :func:`read_variants`, applied to the chain's merged document
-    (:meth:`~ub_project.extend.ProjectChain.merge`): the location is chosen ONCE, on the
+    (:meth:`~ub_project.extend.ProjectChain.merge`) -- a chain of one file reads exactly as
+    :func:`read_variants` reads that file: the location is chosen ONCE, on the
     merged document, so a key set in a base is a declaration like any other; the inline
     tables deep-merge across the chain, the nearest file's ``data_file`` wins; a relative
     ``data_file`` is anchored at the directory of the file that SET it, and a base's data
@@ -192,12 +200,17 @@ def read_project_variants(
     and the inline table are resolved, so a base's inline value beats a nearer file's
     data-file value for the same key, as in ubCode.
 
-    Each file of the chain is held to the types of the four keys on its own -- a table, a
-    path string -- as ubCode reads every file before it merges any; a value a nearer file
-    replaces is still refused when it has the wrong type. Messages name the file that set
+    Each file of the chain is held to the types of the four keys on its own, in both
+    locations -- a table, a path string -- as ubCode reads every file before it merges any
+    and :func:`read_variants` holds its one file; a value a nearer file replaces, or one in
+    the location not read, is still refused when it has the wrong type. Messages name the file that set
     the value they are about -- for a table merged from several, the nearest that sets it.
 
     :param chain: What :func:`~ub_project.extend.load_project` read.
+    :param named_directory: Where a relative ``data_file`` the NAMED file sets is
+        anchored, for a consumer that anchors the named file's paths somewhere of its own
+        (:meth:`~ub_project.extend.MergedProject.directory`); a base's at the base's
+        directory either way.
     :raises ProjectConfigError: As :func:`read_variants`.
     """
     needs_path = table_path(needs_table)
@@ -209,6 +222,10 @@ def read_project_variants(
         merged.data,
         lambda key_path: (
             merged.origin(key_path) or chain.nearest(key_path) or chain.path
+        ),
+        lambda key_path: (
+            merged.directory(key_path, named_directory=named_directory)
+            or chain.path.parent
         ),
         needs_table=needs_path,
         variants_table=variants_path,
@@ -222,39 +239,37 @@ def _check_types(
     needs_path: KeyPath,
     variants_path: KeyPath,
 ) -> None:
-    """Refuse a variant key of the wrong type in ONE file of a chain.
+    """Refuse a variant key of the wrong type in ONE file, in either location.
 
-    Only the types: whether a data file is empty, or its data valid, is a question about
-    the value the merged document holds.
+    ubCode reads each file against its typed schema, so a wrong-typed key is refused there
+    whether or not its location is the one read (reading contract, section 6.4). Only the
+    types: whether a data file is empty, or its data valid, is a question about the value
+    the location read holds.
     """
-    for table_at, keys in ((variants_path, VARIANTS_KEYS), (needs_path, LEGACY_KEYS)):
-        table = select_table(root_table, table_at, source=toml_path) or {}
-        inline_key, file_key = keys
-        inline, file_value = table.get(inline_key), table.get(file_key)
-        where = f"[{render_path(table_at)}]"
-        if inline is not None and not isinstance(inline, dict):
-            msg = (
-                f"{toml_path}: {where} {inline_key} must be a table, "
-                f"got {type(inline).__name__}"
-            )
-            raise ProjectConfigError(msg)
-        if file_value is not None and not isinstance(file_value, str):
-            msg = (
-                f"{toml_path}: {where} {file_key} must be one non-empty path string, "
-                f"got {type(file_value).__name__}"
-            )
-            raise ProjectConfigError(msg)
+    for table_at, (inline_key, file_key) in (
+        (variants_path, VARIANTS_KEYS),
+        (needs_path, LEGACY_KEYS),
+    ):
+        check_types(
+            root_table,
+            toml_path,
+            table_at,
+            {inline_key: dict, file_key: str},
+            describe={file_key: "one non-empty path string"},
+        )
 
 
 def _read(
     root_table: Mapping[str, object],
     origin: Callable[[KeyPath], Path],
+    directory: Callable[[KeyPath], Path],
     *,
     needs_table: str | Sequence[str],
     variants_table: str | Sequence[str],
     data_file_override: Path | NoDataFile | None,
 ) -> VariantsResult:
-    """The reader both entry points share; *origin* names the file of a key path."""
+    """The reader both entry points share; *origin* names the file of a key path, for
+    messages, and *directory* the directory a relative path read there is anchored at."""
     needs_path = table_path(needs_table)
     needs_dotted = render_path(needs_path)
     variants_path = table_path(variants_table)
@@ -351,7 +366,7 @@ def _read(
                 f"path string, got {got}"
             )
             raise ProjectConfigError(msg)
-        data_file = anchor(file_value, origin(file_at).parent)
+        data_file = anchor(file_value, directory(file_at))
     base: dict[str, Any] = {}
     if data_file_override is NO_DATA_FILE:
         # replaced by none: the value was held to its type above, its file never opened

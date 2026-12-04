@@ -795,3 +795,74 @@ class TestProjectVariants:
             variants_table="tool.acme.variants",
         )
         assert result.data == {"a": 1}
+
+
+@pytest.mark.parametrize(
+    ("needs", "rule"),
+    [
+        ("variant_data_file = 3", "must be one non-empty path string, got int"),
+        ('variant_data = "x"', "must be a table, got str"),
+        (
+            'variant_data_file = ["a.json"]',
+            "must be one non-empty path string, got list",
+        ),
+    ],
+    ids=["data-file-int", "data-str", "data-file-list"],
+)
+@pytest.mark.parametrize("reader", ["read_variants", "read_project_variants"])
+def test_the_location_not_read_is_held_to_its_types(
+    tmp_path: Path, needs: str, rule: str, reader: str
+) -> None:
+    """ubCode reads the file against its typed schema, so a wrong-typed [needs] key is
+    refused even when [variants] is read; both readers hold it alike (section 6.4)."""
+    toml_path = tmp_path / "ubproject.toml"
+    toml_path.write_text(
+        f"[variants.data]\na = 1\n[needs]\n{needs}\n", encoding="utf-8"
+    )
+    with pytest.raises(ProjectConfigError, match=rule) as info:
+        if reader == "read_variants":
+            read_variants(load_toml(toml_path), toml_path)
+        else:
+            read_project_variants(load_project(toml_path))
+    assert str(info.value).startswith(f"{toml_path}: [needs] ")
+
+
+def test_an_empty_ignored_data_file_is_not_refused(tmp_path: Path) -> None:
+    """Only the type: whether a data file names one is the location read's question."""
+    toml_path = tmp_path / "ubproject.toml"
+    toml_path.write_text(
+        '[variants.data]\na = 1\n[needs]\nvariant_data_file = ""\n', encoding="utf-8"
+    )
+    result = read_variants(load_toml(toml_path), toml_path)
+    assert result.data == {"a": 1}
+    assert _codes(result.diagnostics) == [
+        (VARIANT_DATA_LOCATION, "needs.variant_data_file")
+    ]
+
+
+def test_the_named_file_s_data_file_may_anchor_elsewhere(tmp_path: Path) -> None:
+    """``named_directory`` moves the named file's data file only; a base's stays put."""
+    (tmp_path / "shared").mkdir()
+    (tmp_path / "other").mkdir()
+    (tmp_path / "other" / "vd.json").write_text('{"a": "other"}', encoding="utf-8")
+    (tmp_path / "shared" / "vd.json").write_text('{"a": "shared"}', encoding="utf-8")
+    toml_path = tmp_path / "ubproject.toml"
+    toml_path.write_text(
+        'extend = "shared/base.toml"\n[variants]\ndata_file = "vd.json"\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "shared" / "base.toml").write_text(
+        '[needs]\nvariant_data_file = "vd.json"\n', encoding="utf-8"
+    )
+    chain = load_project(toml_path)
+    result = read_project_variants(chain, named_directory=tmp_path / "other")
+    assert result.data_file == tmp_path / "other" / "vd.json"
+    assert result.data == {"a": "other"}
+    toml_path.write_text('extend = "shared/base.toml"\n', encoding="utf-8")
+    (tmp_path / "shared" / "base.toml").write_text(
+        '[variants]\ndata_file = "vd.json"\n', encoding="utf-8"
+    )
+    result = read_project_variants(
+        load_project(toml_path), named_directory=tmp_path / "other"
+    )
+    assert result.data_file == tmp_path / "shared" / "vd.json"
