@@ -1297,7 +1297,7 @@ def test_merging_configs_does_not_leak_into_the_next_diagram(test_app):
 # suite's `make_app` does for a build that chooses none. That each kind of source
 # they assert renders on the jar without a warning is the needflow conformance
 # corpus's to prove (its `direction-*`, `option-conflict-direction`,
-# `link-labels-outgoing` and `legend-*` cases), which draws every case it holds.
+# `link-labels-*` and `legend-*` cases), which draws every case it holds.
 DIRECTION_DOC = """\
 Direction
 =========

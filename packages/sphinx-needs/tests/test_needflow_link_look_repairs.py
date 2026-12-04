@@ -587,11 +587,13 @@ def sources(
 
     Both tests read the same build and neither changes it, and the build is most of
     their time -- every one of the project's 1452 needs gets the default of each of its
-    484 link types -- so it is made once per value rather than once per test. It is
-    built as ``test_app`` builds: the renderer inert (each test draws what it reads with
-    the jar itself), the suite's own ``test_app_events`` connected, and the master
-    emitter put beside the module's for this build alone. A build that warns fails both
-    tests here, once.
+    484 link types -- so it is made once per value rather than once per test (once per
+    xdist worker that runs a test of that value: a worker that gets only one of the two
+    builds it for itself, which costs what it did before). It is built with what
+    ``test_app`` gives a build, in a temporary directory of its own: the renderer inert
+    (each test draws what it reads with the jar itself), the suite's own
+    ``test_app_events`` connected, and the master emitter put beside the module's for
+    this build alone. A build that warns fails both tests here, once.
     """
     project = request.param
     srcdir = create_src_files_in_tmpdir(
