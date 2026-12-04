@@ -7,6 +7,7 @@ extension, and avoids the runtime weight of a full schema library.
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Mapping
 from dataclasses import dataclass, fields
 from pathlib import Path
@@ -16,7 +17,7 @@ from sphinx.errors import ExtensionError
 from sphinx.util import logging
 
 from sphinx_mounts.logging import log_warning
-from ub_project import ProjectConfigError, load_toml
+from ub_project import MergedProject, ProjectChain, ProjectConfigError, load_project
 
 logger = logging.getLogger(__name__)
 
@@ -819,53 +820,165 @@ def load_mounts_from_toml(toml_path: Path) -> list[dict[str, Any]] | None:
     the same configuration without evaluating ``conf.py``.
 
     **Path anchoring.** Relative paths in ``dir`` and ``files`` are
-    resolved to absolute paths against the **directory containing
-    ``toml_path``**, not against the Sphinx ``confdir``. The TOML file
-    is self-describing: moving it as a unit keeps its relative paths
-    meaningful, and a TOML placed in a subdirectory of ``confdir`` does
-    not silently re-anchor. Absolute paths are left untouched.
+    resolved to absolute paths against the **directory containing the
+    file that declared the array**, not against the Sphinx ``confdir``.
+    The TOML file is self-describing: moving it as a unit keeps its
+    relative paths meaningful, and a TOML placed in a subdirectory of
+    ``confdir`` does not silently re-anchor. Absolute paths are left
+    untouched.
 
-    :param toml_path: Absolute path to a TOML file. May or may not exist.
+    **``extend``.** The file is read with every file its top-level
+    ``extend`` names (:func:`load_toml_project`), by ubCode's rule for the
+    array: it is taken WHOLE from the nearest file of the chain that declares
+    it -- a child declaring one mount does not keep its base's three -- and is
+    anchored at that file's directory. The two spellings are one setting: the
+    nearest file declaring EITHER wins, so a child's ``[[source.mounts]]``
+    replaces a base's deprecated ``[[mounts]]`` and the reverse; both in one
+    file is the error above.
+
+    :param toml_path: Absolute path to a TOML file, as named (a symlink is not
+        resolved: ``extend`` is followed from where the link is). May or may
+        not exist.
     :return: The raw list of mount tables (each a ``dict``), or ``None`` if
         ``toml_path`` does not exist or declares neither spelling. Returning
         ``None`` is not an error — callers fall back to the ``mounts`` value
         from ``conf.py``. Note that an explicitly declared *empty* array is
         not ``None``: it is a deliberate "this project has no mounts" and
         does override ``conf.py``.
-    :raises TomlConfigError: If the file exists but is not valid TOML, if it
-        declares both spellings, or if the mounts array has the wrong shape.
+    :raises TomlConfigError: If the file or a file it extends cannot be
+        read, is not valid TOML, or the ``extend`` chain cannot be followed; if
+        the project declares both spellings, or if the mounts array has the
+        wrong shape.
     """
     if not toml_path.is_file():
         return None
-    try:
-        data = load_toml(toml_path)
-    except ProjectConfigError as e:
-        # ub-project's message starts with the path: "<toml_path>: invalid TOML: ..."
-        msg = f"sphinx-mounts: failed to parse TOML config {e}"
-        raise TomlConfigError(msg) from e
+    chain = load_toml_project(toml_path)
 
-    extracted = _extract_toml_mounts(data, toml_path)
+    extracted = _extract_toml_mounts(chain)
     if extracted is None:
         return None
-    _anchor_toml_paths(extracted, toml_path.parent)
-    return extracted
+    raw_mounts, declared_in = extracted
+    _anchor_toml_paths(
+        raw_mounts,
+        _named_directory(toml_path)
+        if declared_in == chain.path
+        else declared_in.parent,
+    )
+    return raw_mounts
+
+
+def _named_directory(toml_path: Path) -> Path:
+    """Where the named file's own relative paths are anchored: its resolved directory.
+
+    ``extend`` is followed from the file as named, a symlink kept where it is, as
+    ubCode follows it; the file's own paths are anchored at the directory of the
+    file it resolves to, as they always were (ub-project's ``named_directory``).
+    """
+    return toml_path.resolve().parent
+
+
+#: The ``[source]`` keys this extension reads, and the type each must have in EVERY
+#: file of the chain (ubCode's typed per-file read): ``dir`` is ONE path, never an
+#: array, and sibling tools refuse any other shape.
+_SOURCE_TYPES: dict[str, type | tuple[type, ...]] = {
+    "mounts": list,
+    "variant_sources": list,
+    "dir": str,
+}
+_SOURCE_TYPE_WORDS = {
+    "mounts": "an array of tables",
+    "variant_sources": "an array of tables",
+    "dir": (
+        "a string: it names ONE source root, and sibling tools that read this "
+        "same file reject any other shape (a project writing "
+        '`dir = ["source"]` is unreadable to them; write `dir = "source"`)'
+    ),
+}
+#: The ``[project]`` key this extension reads, held the same way.
+_PROJECT_TYPES: dict[str, type | tuple[type, ...]] = {"srcdir": str}
+
+
+def load_toml_project(toml_path: Path) -> ProjectChain:
+    """Read *toml_path* and every file its top-level ``extend`` names.
+
+    Both readers of the file go through this one call, so the mounts and the
+    variant sources are read from one chain. The chain itself -- following
+    ``extend``, refusing a cycle or a missing base -- is ub-project's
+    (:func:`ub_project.load_project`); a refusal is a :class:`TomlConfigError`,
+    exactly as a file that is not valid TOML is.
+
+    Every file of the chain is then held, on its own, to the types of the keys
+    this extension reads (``[source]`` and ``[project]`` tables, and their
+    ``mounts``, ``variant_sources``, ``dir`` and ``srcdir``), as ubCode reads
+    every file against its typed schema before it merges any: a value of the
+    wrong type in a base is refused even where a nearer file replaces it.
+
+    :param toml_path: The file as named: a symlink is not resolved, so
+        ``extend`` is followed from the link's own directory, as ubCode does.
+    :raises TomlConfigError: If a file of the chain cannot be read or parsed,
+        the chain cannot be followed, or a key has the wrong type in any file
+        (the message names that file).
+    """
+    try:
+        chain = load_project(toml_path)
+    except ProjectConfigError as e:
+        # ub-project's message starts with the path: "<toml_path>: invalid TOML: ..."
+        # (or, for a chain it cannot follow, names the files and the value)
+        msg = f"sphinx-mounts: failed to parse TOML config {e}"
+        raise TomlConfigError(msg) from e
+    try:
+        chain.check_types("source", _SOURCE_TYPES, describe=_SOURCE_TYPE_WORDS)
+        chain.check_types("project", _PROJECT_TYPES)
+    except ProjectConfigError as e:
+        # ub-project's message names the file, the table and the key
+        msg = f"sphinx-mounts: {e}"
+        raise TomlConfigError(msg) from e
+    return chain
+
+
+def _declared_in(
+    chain: ProjectChain, merged: MergedProject, key_path: tuple[str, ...]
+) -> Path:
+    """The file of the chain a value at *key_path* came from.
+
+    Its origin when one file set it whole; otherwise the nearest file that
+    holds it (a table merged from several); the named file when none does.
+    """
+    return merged.origin(key_path) or chain.nearest(key_path) or chain.path
 
 
 def _extract_toml_mounts(
-    data: Mapping[str, Any], toml_path: Path
-) -> list[dict[str, Any]] | None:
-    """Pick the mounts array out of parsed TOML data and validate its shape.
+    chain: ProjectChain,
+) -> tuple[list[dict[str, Any]], Path] | None:
+    """Pick the mounts array out of the chain and validate its shape.
 
-    :return: The raw list, or ``None`` when neither spelling is declared.
-    :raises TomlConfigError: If both spellings are declared, or the declared
-        one is not an array of tables.
+    The two spellings are ONE setting with two names, so the array is taken
+    whole from the nearest file that declares EITHER: a child's
+    ``[[source.mounts]]`` replaces a base's deprecated ``[[mounts]]``, and the
+    reverse. That is ubCode's whole-list rule with the deprecated spelling,
+    which ubCode does not read, counted as the same key; a merge of the two
+    names as separate keys could never let a child migrate away from a base it
+    cannot edit. Both spellings in ONE file is still refused. Every message
+    names the file the array came from.
+
+    :return: A copy of the raw list and the file it came from, or ``None`` when
+        no file of the chain declares either spelling.
+    :raises TomlConfigError: If one file declares both spellings, or the
+        declared one is not an array of tables.
     """
-    source = data.get("source")
-    declared: list[tuple[str, Any]] = []
-    if isinstance(source, Mapping) and "mounts" in source:
-        declared.append((NAMESPACED_MOUNTS_LOCATION, source["mounts"]))
-    if "mounts" in data:
-        declared.append((TOP_LEVEL_MOUNTS_LOCATION, data["mounts"]))
+    for file in chain.files:
+        data = file.data
+        source = data.get("source")
+        declared: list[tuple[str, Any]] = []
+        if isinstance(source, Mapping) and "mounts" in source:
+            declared.append((NAMESPACED_MOUNTS_LOCATION, source["mounts"]))
+        if "mounts" in data:
+            declared.append((TOP_LEVEL_MOUNTS_LOCATION, data["mounts"]))
+        if declared:
+            break
+    else:
+        return None
+    toml_path = file.path
 
     if len(declared) > 1:
         locations = " and ".join(location for location, _ in declared)
@@ -877,10 +990,10 @@ def _extract_toml_mounts(
             f"{NAMESPACED_MOUNTS_LOCATION} is the recommended spelling."
         )
         raise TomlConfigError(msg)
-    if not declared:
-        return None
 
     location, raw_mounts = declared[0]
+    # a copy: the paths are anchored in place, and the file's document is ub-project's
+    raw_mounts = copy.deepcopy(raw_mounts)
     if location == TOP_LEVEL_MOUNTS_LOCATION:
         msg = (
             f"sphinx-mounts: `{TOP_LEVEL_MOUNTS_LOCATION}` in {toml_path} is "
@@ -904,7 +1017,7 @@ def _extract_toml_mounts(
                 f"{toml_path} must be a table; got {type(entry).__name__}."
             )
             raise TomlConfigError(msg)
-    return raw_mounts
+    return raw_mounts, toml_path
 
 
 def _anchor_toml_paths(raw_mounts: list[dict[str, Any]], base_dir: Path) -> None:
@@ -994,29 +1107,38 @@ class VariantSourcesConfig:
     Deliberately only the rule array and the source roots the rules anchor
     at, never a general ``[source]`` bridge — ``mapping-contract.md`` §1 rule
     5, nesting under ``[source]`` implies no inheritance, still holds — plus
-    the parsed document itself, for ``ub_project`` to read the variant data
+    the files read themselves, for ``ub_project`` to read the variant data
     from. That read is deferred to the fold, past its "nothing gated" return:
     it opens the data file, and a project that gates nothing must not have a
     file it never uses opened, let alone refused.
 
     Fields:
-        toml_path: The file these values came from.
+        toml_path: The file named by ``sources_from_toml``, as named (a
+            symlink is not resolved): the nearest file of :attr:`chain`.
+        named_directory: Where :attr:`toml_path`'s own relative paths are
+            anchored: the directory of the file it resolves to.
+        rules_path: The file of the chain the rule array came from: the
+            nearest one that declares it, or :attr:`toml_path` when none does.
+            Messages about a rule name it.
         source_root: The resolved root a rule glob is anchored at. The layout
             guard compares it against Sphinx's ``srcdir``.
         rules: The declared rules, in array order.
         declared: Whether the ``variant_sources`` key was present at all. An
             empty array is a declaration ("this project has no rules") and is
             distinct from an absent key, exactly as ``mounts = []`` is.
-        document: The whole parsed TOML document. ``[variants]`` and the
-            legacy ``[needs] variant_data*`` keys are read from its top level
-            by ``ub_project.read_variants``.
+        chain: The file and every file it ``extend``\\ s, each with its own
+            parsed document. ``[variants]`` and the legacy ``[needs]
+            variant_data*`` keys are read across it, from the top level, by
+            ``ub_project.read_project_variants``.
     """
 
     toml_path: Path
+    named_directory: Path
+    rules_path: Path
     source_root: Path
     rules: tuple[VariantRule, ...]
     declared: bool
-    document: Mapping[str, Any]
+    chain: ProjectChain
 
 
 def load_variant_sources_from_toml(toml_path: Path) -> VariantSourcesConfig | None:
@@ -1040,22 +1162,28 @@ def load_variant_sources_from_toml(toml_path: Path) -> VariantSourcesConfig | No
     **Only these keys are read here.** This is not a general ``[source]``
     bridge: everything else under ``[source]`` belongs to whichever tool owns
     it. The variant data — ``[variants]``, or its legacy location ``[needs]
-    variant_data*`` — is not read here at all: the document is carried on
-    the result, and ``ub_project`` reads it only where a variant map is needed.
+    variant_data*`` — is not read here at all: the chain is carried on the
+    result, and ``ub_project`` reads it only where a variant map is needed.
 
-    :param toml_path: Absolute path to a TOML file. May or may not exist.
+    **``extend``.** The file is read with every file it extends
+    (:func:`load_toml_project`), merged by ubCode's rule: the rule array is
+    taken WHOLE from the nearest file that declares it, and ``[source] dir``
+    and ``[project] srcdir`` key by key, each anchored at the directory of the
+    file that set it.
+
+    :param toml_path: Absolute path to a TOML file, as named (a symlink is not
+        resolved: ``extend`` is followed from where the link is). May or may not
+        exist.
     :return: The parsed values, or ``None`` when the file does not exist.
-    :raises TomlConfigError: If the file is not valid TOML, or the rule array
-        or an entry has the wrong shape.
+    :raises TomlConfigError: If a file of the chain is not valid TOML, the chain
+        cannot be followed, a key has the wrong type in any file, or the rule
+        array or an entry has the wrong shape.
     """
     if not toml_path.is_file():
         return None
-    try:
-        data = load_toml(toml_path)
-    except ProjectConfigError as exc:
-        # ub-project's message starts with the path: "<toml_path>: invalid TOML: ..."
-        msg = f"sphinx-mounts: failed to parse TOML config {exc}"
-        raise TomlConfigError(msg) from exc
+    chain = load_toml_project(toml_path)
+    merged = chain.merge()
+    data = merged.data
 
     source = data.get("source")
     source = source if isinstance(source, Mapping) else {}
@@ -1064,19 +1192,29 @@ def load_variant_sources_from_toml(toml_path: Path) -> VariantSourcesConfig | No
 
     raw_rules = source.get("variant_sources")
     declared = "variant_sources" in source
-    rules = _extract_variant_rules(raw_rules, toml_path) if declared else ()
+    rules_path = _declared_in(chain, merged, ("source", "variant_sources"))
+    rules = _extract_variant_rules(raw_rules, rules_path) if declared else ()
+    named_directory = _named_directory(toml_path)
 
     return VariantSourcesConfig(
-        toml_path=toml_path,
-        source_root=_extract_source_root(source, project, toml_path),
+        toml_path=chain.path,
+        named_directory=named_directory,
+        rules_path=rules_path,
+        source_root=_extract_source_root(
+            source, project, chain, merged, named_directory
+        ),
         rules=rules,
         declared=declared,
-        document=data,
+        chain=chain,
     )
 
 
 def _extract_source_root(
-    source: Mapping[str, Any], project: Mapping[str, Any], toml_path: Path
+    source: Mapping[str, Any],
+    project: Mapping[str, Any],
+    chain: ProjectChain,
+    merged: MergedProject,
+    named_directory: Path,
 ) -> Path:
     """Resolve the single root a rule glob is anchored at.
 
@@ -1092,35 +1230,52 @@ def _extract_source_root(
     array is a hard deserialization failure there. Accepting one here would be
     a divergence of its own, and — worse — the layout refusal used to *advise*
     the array form, which would have left the project unreadable by the other
-    tool. Both are fixed together.
+    tool. Every file of the chain is held to that type by
+    :func:`load_toml_project`, so the value merged here is a string.
 
-    An empty string means unset, matching ubCode's documented ``""`` ≡ unset
-    sentinel.
+    An empty string means unset here. ubCode resolves it to the declaring
+    file's own directory instead (``normalize_path_to("", base)``): a
+    divergence older than ``extend``, documented rather than changed.
 
-    Anchored at the TOML's own directory and then resolved, exactly as a
-    mount's ``dir`` is (``mapping-contract.md`` §3), so the two cannot drift.
+    Anchored at the directory of the file that set it and then resolved,
+    exactly as a mount's ``dir`` is (``mapping-contract.md`` §3), so the two
+    cannot drift. Across an ``extend`` chain each key is taken from the
+    nearest file that sets it, as ubCode merges ``[source]`` and ``[project]``,
+    and with neither set the root is the directory of the file the rule array
+    came from: ubCode anchors each file's rule globs at that file's own
+    directory before it merges the chain.
     """
     raw = source.get("dir")
-    key = "[source] dir"
+    key_path = ("source", "dir")
     if raw is None or raw == "":
         raw = project.get("srcdir")
-        key = "[project] srcdir"
+        key_path = ("project", "srcdir")
     if raw is None or raw == "":
-        return toml_path.parent.resolve()
-    if not isinstance(raw, str):
-        shape = "an array" if isinstance(raw, list) else type(raw).__name__
-        msg = (
-            f"sphinx-mounts: `{key}` in {toml_path} must be a string; got "
-            f"{shape}. It names ONE source root — sibling tools that read this "
-            f"same file declare it as a string and reject any other shape, so "
-            f'a project writing `dir = ["source"]` becomes unreadable to them. '
-            f'Write `dir = "source"`.'
-        )
-        raise TomlConfigError(msg)
-    candidate = Path(raw)
+        return _anchor_directory(
+            chain, merged, ("source", "variant_sources"), named_directory
+        ).resolve()
+    candidate = Path(str(raw))
     if candidate.is_absolute():
         return candidate.resolve()
-    return (toml_path.parent / candidate).resolve()
+    return (
+        _anchor_directory(chain, merged, key_path, named_directory) / candidate
+    ).resolve()
+
+
+def _anchor_directory(
+    chain: ProjectChain,
+    merged: MergedProject,
+    key_path: tuple[str, ...],
+    named_directory: Path,
+) -> Path:
+    """The directory a relative path read at *key_path* is anchored at.
+
+    The directory of the file of the chain that set it (:func:`_declared_in`),
+    and *named_directory* when that is the named file -- the directory it
+    resolves to, where its own paths were always anchored.
+    """
+    found = _declared_in(chain, merged, key_path)
+    return named_directory if found == chain.path else found.parent
 
 
 def _extract_variant_rules(raw: Any, toml_path: Path) -> tuple[VariantRule, ...]:

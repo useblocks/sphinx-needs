@@ -241,13 +241,16 @@ from sphinx_needs.utils import node_match
 from sphinx_needs.variant_data import VariantDataProxy
 from sphinx_needs.warnings import process_warnings
 from ub_project import (
+    EXTEND_KEY,
     NO_DATA_FILE,
     VARIANT_DATA_LOCATION,
     VARIANTS_UNKNOWN_KEY,
+    MergedProject,
     NoDataFile,
+    ProjectChain,
     ProjectConfigError,
-    load_toml,
-    read_variants,
+    load_project,
+    read_project_variants,
     resolve_variant_data,
     select_table,
 )
@@ -638,16 +641,28 @@ def load_config_from_toml(app: Sphinx, config: Config) -> None:
     The variant data is read by ``ub_project`` (:func:`_load_variants_from_toml`), from
     the ``[variants]`` table or its legacy location, the ``variant_data*`` keys of the
     ``[needs]`` table.
+
+    Read without ``needs_from_toml_table``, the file's ``extend`` is followed through
+    ``ub_project``: the file and every file it inherits from are merged with ubCode's
+    rule (each ``[needs]`` key taken whole from the nearest file that sets it), and a
+    relative path is resolved at the directory of the file that set it. Under
+    ``needs_from_toml_table`` it is not followed, and an ``extend`` key is warned about.
     """
     needs_config = NeedsSphinxConfig(config)
     if needs_config.from_toml is None:
         return
 
-    # resolve relative to confdir
-    toml_file = Path(app.confdir, needs_config.from_toml).resolve()
+    # relative to confdir. `extend` is followed from the file as named, a symlink kept
+    # where it is, as ubCode follows it; the named file's own relative paths are anchored
+    # at the directory of the file it resolves to, as they always were
+    named_file = Path(app.confdir, needs_config.from_toml)
+    toml_file = named_file.resolve()
+    named_directory = toml_file.parent
     toml_path = needs_config.from_toml_table
 
     if not toml_file.exists():
+        # named as checked: the resolved path (a lexical name can differ from it through
+        # a symlink and `..`, and would name a file that may well exist)
         log_warning(
             LOGGER,
             f"'needs_from_toml' file does not exist: {toml_file}",
@@ -656,11 +671,13 @@ def load_config_from_toml(app: Sphinx, config: Config) -> None:
         )
         return
     try:
-        toml_doc = load_toml(toml_file)
+        # under a prefix the tables are someone's `[tool.<name>]`, and ubCode's `extend`
+        # is a top-level key: not followed there (ub-project's contract, section 11.6)
+        chain = load_project(named_file, follow=not toml_path)
     except Exception as e:
-        # not only ProjectConfigError: the TOML parser can also fail with a
-        # RecursionError, for example, which ``load_toml`` does not wrap; either way the
-        # file only warns
+        # every refusal is a ProjectConfigError; anything else is caught all the same,
+        # since an unreadable file only warns -- and so does an `extend` chain it cannot
+        # follow
         log_warning(
             LOGGER,
             f"Error loading 'needs_from_toml' file: {e}",
@@ -668,6 +685,19 @@ def load_config_from_toml(app: Sphinx, config: Config) -> None:
             None,
         )
         return
+    if toml_path and (
+        EXTEND_KEY in chain.files[0].data
+        or _is_present(chain.files[0].data, (*toml_path, EXTEND_KEY))
+    ):
+        log_warning(
+            LOGGER,
+            f"'needs_from_toml' file {chain.path} has an `{EXTEND_KEY}` key, which is not "
+            "followed under needs_from_toml_table: only the tables of this file are read",
+            "config",
+            None,
+        )
+    merged = chain.merge()
+    toml_doc = merged.data
     try:
         toml_data: Any = toml_doc
         for key in (*toml_path, "needs"):
@@ -710,15 +740,23 @@ def load_config_from_toml(app: Sphinx, config: Config) -> None:
             continue
         if (reason := NeedsSphinxConfig.toml_ignored_reason(key)) is not None:
             # never read, so every occurrence is reported, an empty one included
+            origin = merged.origin((*toml_path, "needs", key))
+            where = (
+                ""
+                if origin is None or origin == merged.path
+                else f" (in {origin}, which it extends)"
+            )
             log_warning(
                 LOGGER,
-                f"'needs_from_toml' file sets {key!r}, which is ignored: {reason}",
+                f"'needs_from_toml' file sets {key!r}{where}, which is ignored: {reason}",
                 "config",
                 None,
             )
             continue
         config[config_key] = NeedsSphinxConfig.convert_field_value(
-            key, value, toml_file.parent
+            key,
+            value,
+            _origin_directory(merged, (*toml_path, "needs", key), named_directory),
         )
 
     schema_config_overridden = "needs_schema_" in overridden_keys
@@ -728,16 +766,33 @@ def load_config_from_toml(app: Sphinx, config: Config) -> None:
         if schema_config_overridden or f"needs_schema_{key}" in overridden_keys:
             continue
         config["needs_schema_"][key] = NeedsSphinxConfig.convert_field_value(
-            key, value, toml_file.parent, "schema_"
+            key,
+            value,
+            _origin_directory(
+                merged, (*toml_path, "needs", "schema", key), named_directory
+            ),
+            "schema_",
         )
 
     _load_variants_from_toml(
         config,
-        toml_doc,
-        toml_file,
+        chain,
+        merged,
         tuple(toml_path),
         overridden_keys,
         Path(app.confdir),
+        named_directory,
+    )
+
+
+def _origin_directory(
+    merged: MergedProject, key_path: tuple[str, ...], named_directory: Path
+) -> Path:
+    """The directory a relative path read at *key_path* is resolved at: that of the file
+    of the ``extend`` chain that set it, *named_directory* for the named file (the
+    directory of the file it resolves to), or when no single file did."""
+    return (
+        merged.directory(key_path, named_directory=named_directory) or named_directory
     )
 
 
@@ -770,11 +825,12 @@ def _is_overridden(legacy_key: str, overridden_keys: set[str]) -> bool:
 
 def _load_variants_from_toml(
     config: Config,
-    toml_doc: dict[str, object],
-    toml_file: Path,
+    chain: ProjectChain,
+    merged: MergedProject,
     prefix: tuple[str, ...],
     overridden_keys: set[str],
     confdir: Path,
+    named_directory: Path,
 ) -> None:
     """Read the variant data of the ``needs_from_toml`` file, through ``ub_project``.
 
@@ -796,7 +852,11 @@ def _load_variants_from_toml(
       time. Writing the merged map instead would override a ``conf.py`` value for a key
       the TOML does not set, which must fill that gap;
     - the findings are reported as warnings, except the legacy location, which is
-      reported with ``-v`` only for now.
+      reported with ``-v`` only for now;
+    - the variant data is read across the ``extend`` chain (*chain*, merged as *merged*):
+      the location is chosen on the merged document, and a relative data file is
+      resolved at the directory of the file that set it -- *named_directory*, that of the
+      resolved file, for the named file's own.
 
     :raises NeedsConfigException: If ``ub_project`` refuses the variant data, or a table
         path with an empty ``needs_from_toml_table`` entry.
@@ -810,12 +870,12 @@ def _load_variants_from_toml(
         override = confdir / value if value else NO_DATA_FILE
 
     try:
-        result = read_variants(
-            toml_doc,
-            toml_file,
+        result = read_project_variants(
+            chain,
             needs_table=needs_table,
             variants_table=variants_table,
             data_file_override=override,
+            named_directory=named_directory,
         )
     except (ProjectConfigError, ValueError) as error:
         # ValueError: a table path ub_project refuses (an empty needs_from_toml_table
@@ -836,9 +896,10 @@ def _load_variants_from_toml(
         return
     if result.location == "variants":
         # absent when an override is read with neither location declared
-        table, keys = select_table(toml_doc, variants_table) or {}, _VARIANT_KEYS
+        table_at, keys = variants_table, _VARIANT_KEYS
     else:
-        table, keys = select_table(toml_doc, needs_table) or {}, _LEGACY_VARIANT_KEYS
+        table_at, keys = needs_table, _LEGACY_VARIANT_KEYS
+    table = select_table(merged.data, table_at) or {}
     inline_key, file_key = keys
     if (inline := table.get(inline_key)) is not None and not _is_overridden(
         "variant_data", overridden_keys
@@ -850,7 +911,9 @@ def _load_variants_from_toml(
         # today's converter (``_abs_path``), so the confval's string is what the [needs]
         # loop wrote; ``result.data_file`` is joined, not resolved
         config["needs_variant_data_file"] = NeedsSphinxConfig.convert_field_value(
-            "variant_data_file", file_value, toml_file.parent
+            "variant_data_file",
+            file_value,
+            _origin_directory(merged, (*table_at, file_key), named_directory),
         )
 
 
