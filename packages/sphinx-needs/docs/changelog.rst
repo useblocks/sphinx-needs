@@ -234,6 +234,15 @@ Improvements
   ``needimport`` read a "2a1" file reads it again: the first build after upgrading reads every document again.
   See :ref:`needs_builder_format_draft`. (:pr:`2594`)
 
+- ✨ A link type may say where the linked need stands: ``points_to = "upstream"`` (the linked need comes first, the
+  default), ``"downstream"`` (it comes after) or ``"peer"`` (neither) (:ref:`needs_links`), and a need type's entry
+  may give its own value for the links written on its needs, read through ``inherits`` (:ref:`needs_types_fields`);
+  ``FieldsSchema.points_to(need_type, link_type)`` answers it. It is checked and kept, and sphinx-needs does not
+  act on it, so a configuration shared with a tool that reads it builds under ``-W``: before, the key was reported
+  as unknown. A value that is none of the three names is a ``needs.config`` warning, and ignored. It is not in the
+  ``needs.json``. ``ENV_DATA_VERSION`` is 37: the first build after upgrading reads every document again.
+  (:pr:`2554`)
+
 - ⬆️ ``jsonschema-rs`` is allowed up to 0.63 (``>=0.37.1,<0.64``; it was capped below 0.59)
   **(changed output)** (:pr:`2596`)
 

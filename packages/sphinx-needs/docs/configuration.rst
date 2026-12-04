@@ -632,6 +632,8 @@ and a declaration in ``links`` these, as :ref:`needs_links` takes them:
      - need types the links of the type's needs may point to (a listed type or one inheriting from it): within those it inherits (the subtypes of a listed type included), never others (below)
    * - ``severity``
      - severity a need whose links fail the ``schema`` is reported at: ``"violation"`` (the default), ``"warning"`` or ``"info"`` (below)
+   * - ``points_to``
+     - where the linked need stands for the links written on the type's needs, ``"upstream"``, ``"downstream"`` or ``"peer"`` (:ref:`needs_links`): any value, whatever the declaration before it gives (below)
    * - ``incoming``, ``outgoing``
      - the labels of the links, on every need type: set by the root declaration of a link type declared on need types alone (below)
    * - ``copy``
@@ -722,6 +724,9 @@ A ``severity`` may be raised, never lowered below one a declaration before it gi
 (``info`` is below ``warning``, below ``violation``);
 where none gives one, a declaration is free to give any
 (``Child 'severity' 'info' is lower than parent 'severity' 'warning'.``).
+A ``points_to`` is not narrowed: a declaration may give any value, and the type's needs, and those of the types inheriting from it that give none, read it;
+a type that gives none, and none of whose ancestors gives one, reads the link type's own (:ref:`needs_links`), else ``"upstream"``.
+It is one value per need type and link type, so a need type whose links of one link type point up to one need type and down to another cannot be described.
 A declaration that widens is ignored as a whole, its other keys included, and the type keeps the declaration before it;
 each reason is one ``needs.type_widening`` warning, such as::
 
@@ -860,6 +865,8 @@ and a :ref:`needextend` is refused on the needs of the type, one ``needs.needext
 Its back links, ``<name>_back``, are on every need, as for any link type.
 ``target_types`` is not part of its shape: each root declaration (one of a type without a declaring ancestor) gives its own
 (a ``test`` may verify a ``req`` while a ``review`` verifies a ``spec``), and the types inheriting from it narrow that one.
+Nor is ``points_to``: each declaration gives its own, a child that gives none reads its parent's,
+and a root that gives none is ``"upstream"`` -- not the first declaration's value: the link type has none of its own.
 With ``copy`` the links of the declaring needs are copied into ``links``, and a need of another type copies none;
 ``copy`` beside a ``derive`` is reported as on a ``needs_links`` entry (``needs.derive_invalid``), and nothing is copied.
 ``copy = true`` is deprecated here as on a ``needs_links`` entry, one ``needs.deprecated`` warning per declaration writing it
@@ -1366,6 +1373,60 @@ Each configured link can define:
   a rule (``derive``, ``derive_by_type``) does not give it, where it is no role (``needs.derive_invalid``).
   A value that is not a boolean is a ``needs.config`` warning, and ignored.
   *New in version 9.2.0.*
+- ``points_to`` (optional): Where the linked need stands against the need the link is written on: first, after it, or neither.
+  ``"upstream"`` (the default): the linked need comes first, and the need the link is written on is derived from it,
+  refines it, verifies it or depends on it.
+  A specification written ``:satisfies: REQ_1`` points upstream to the requirement ``REQ_1``,
+  and a task written ``:depends_on: TASK_1`` points upstream to the task ``TASK_1``.
+  ``"downstream"``: the linked need comes after: it is derived from the need the link is written on, or depends on it.
+  A requirement written ``:satisfied_by: COMP_1`` points downstream to the component ``COMP_1``.
+  ``"peer"``: neither comes first. A specification written ``:related: SPEC_2`` names the specification ``SPEC_2`` as a peer.
+  Usually the need that comes first is the one of the higher level, a requirement above its specification,
+  but which comes first is what counts: ``depends_on`` between two tasks is ``"upstream"``.
+
+  .. code-block:: toml
+
+     [needs.links.satisfied_by]
+     outgoing = "is satisfied by"
+     points_to = "downstream"
+
+  A need type's entry may give its own value, for the links written on its needs (:ref:`needs_types_fields`):
+  the need type's own, else the nearest one along ``inherits``, else the link type's, else ``"upstream"``.
+  So one link type can point upstream from a specification and downstream from a requirement:
+
+  .. code-block:: toml
+
+     [needs.types.spec.links.links]
+     target_types = ["req"]
+     points_to = "upstream"      # a specification's links point up to the requirements it refines
+
+     [needs.types.req.links.links]
+     target_types = ["spec"]
+     points_to = "downstream"    # a requirement's links point down to its specifications
+
+  It does not say that only one end is affected by a change: a change at either end can call for a review of the other.
+  It has nothing to do with dead links, or with the order in which needs are written.
+  sphinx-needs checks and keeps it and does not act on it: it is there for impact analysis.
+  No link, check, view or exported file changes with it: it is not in the :ref:`needs.json <needs_builder_format>`.
+  A program reads a need type's value with ``FieldsSchema.points_to(need_type, link_type)``
+  (:class:`~sphinx_needs.needs_schema.FieldsSchema`).
+  A core link type (``links``, ``parent_needs``) is ``"upstream"`` unless its entry here, or a need type's, gives it:
+  a requirement written ``:parent_needs: REQ_1`` points upstream to its parent, the requirement ``REQ_1``.
+  It is accepted beside any rule (``derive``, ``derive_by_type``); a rule itself does not give it, where it is no role (``needs.derive_invalid``).
+  On a summary link type (``summary = true``, or one a ``copy`` or ``collect`` computes) or a :ref:`union <needs_derive_union>`,
+  here or on a need type's entry, it is kept and means nothing: impact analysis does not follow such a link type,
+  and follows the link types a computed one is computed from.
+  A value that is none of the three names is a ``needs.config`` warning, and ignored
+  (on a need type's entry the type then reads as if it were not written)::
+
+     needs_links['satisfied_by'] has a 'points_to' that is not one of 'upstream', 'downstream' and 'peer' (got 'up'); the key is ignored
+
+  What it cannot say: it is one value per need type and link type,
+  so a need type whose links of one link type point up to one need type and down to another cannot be described,
+  nor can one link type written both ways between needs of the same type (a requirement refining another requirement).
+  Such a project gives each direction a link type of its own.
+
+  *New in version 9.4.0.*
 - ``target_types`` (optional): The need types the links may point to, a list of directive names, such as ``["req"]``.
   A link to a need of a listed type, or of a type inheriting from one (``inherits``, transitively), is accepted;
   each other link is reported, and kept, one ``needs.link_target_type`` warning at the need it is set in::
@@ -1430,7 +1491,7 @@ Any other key in an entry, such as a misspelt ``target_types``, and a keyword th
 :ref:`needs_fields` entry, one ``needs.config`` warning per key
 (an ``option``, left from a :ref:`needs_extra_links` entry, is accepted where it repeats the entry's name, and reported where it gives another)::
 
-   needs_links['verifies'] has an unknown key 'target_type'; known keys are allow_dead_links, arrow, color, copy, default, derive, derive_by_type, description, incoming, line, outgoing, parse_conditions, parse_dynamic_functions, parse_variants, predicates, schema, style, style_end, style_part, style_start, summary, target_types; the key is ignored
+   needs_links['verifies'] has an unknown key 'target_type'; known keys are allow_dead_links, arrow, color, copy, default, derive, derive_by_type, description, incoming, line, outgoing, parse_conditions, parse_dynamic_functions, parse_variants, points_to, predicates, schema, style, style_end, style_part, style_start, summary, target_types; the key is ignored
    needs_links['verifies'].schema has an unknown keyword 'uniqueItems'; known keywords of a link type's schema are contains, items, maxContains, maxItems, minContains, minItems, type; the keyword is ignored
 
 A need type may declare a link type anew for its needs, narrowing it: see :ref:`needs_types_fields`.

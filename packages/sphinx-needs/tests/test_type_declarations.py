@@ -508,7 +508,7 @@ CONFLICTS = [
         [
             "type_conflict needs_types['spec'].links['dl'] sets 'default', but 'dl' "
             "is derived (by need type): a need type declares only its description, "
-            "schema and severity; the entry is ignored"
+            "schema, severity and points_to; the entry is ignored"
         ],
         links={
             "dl": {
