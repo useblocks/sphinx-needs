@@ -34,21 +34,34 @@ would take down every build of the project on every older sphinx-test-reports,
 including builds the key would not have changed. This is the same posture
 sphinx-mounts takes for ``[[source.mounts]]``.
 
-**Finding, loading and anchoring are ub-project's**, the shared reader every
-useblocks tool uses for the file: :func:`find_project_config` is its walk,
-re-exported unchanged, and the file is parsed and relative paths joined by its
-``load_toml`` and ``anchor``. Everything about ``[test_reports]`` -- the keys,
-their types, the normalisation, the error policy above -- is this package's.
-ub-project's ``ProjectConfigError`` never leaves this module: it is re-raised
-as :class:`TomlConfigError` with the same message, the one exception both
-consumers handle.
+**Finding, loading, merging and anchoring are ub-project's**, the shared reader
+every useblocks tool uses for the file: :func:`find_project_config` is its walk,
+re-exported unchanged; the file is read by its ``load_project``, with every file
+its ``extend`` names, and folded by ``ProjectChain.merge`` with ubCode's rule for
+``[test_reports]`` (each key taken from the nearest file that sets it; ``file``,
+``suite``, ``case``, ``build`` and ``build.needs`` key by key; a
+``report_template`` of ``""`` not set); and relative paths are joined by its
+``anchor``, at the directory of the file that set them. Everything about
+``[test_reports]`` -- the keys, their types, the normalisation, the error policy
+above -- is this package's, and is applied to the merged section. ub-project's
+``ProjectConfigError`` never leaves this module: it is re-raised as
+:class:`TomlConfigError` with the same message, the one exception both consumers
+handle.
 """
 
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import NoReturn
 
-from ub_project import DEFAULT_FILENAME, ProjectConfigError, anchor, load_toml
+from ub_project import (
+    DEFAULT_FILENAME,
+    MergedProject,
+    ProjectChain,
+    ProjectConfigError,
+    anchor,
+    load_project,
+)
 
 # Re-exported: the Sphinx bridge, the converter and the tests import the walk
 # from here. It raises nothing of its own, so it needs no wrapper.
@@ -92,10 +105,11 @@ BRIDGE_KEYS = (
 )
 
 #: Keys holding a path. Relative values are anchored against the directory
-#: containing the TOML file, not against ``confdir`` or the process working
-#: directory: the file is self-describing, and moving it as a unit keeps its
-#: relative paths meaningful. It also makes every consumer resolve a
-#: relative path identically.
+#: containing the TOML file that sets them -- the named file, or the file of its
+#: ``extend`` chain the value is inherited from -- not against ``confdir`` or the
+#: process working directory: each file is self-describing, and moving it as a
+#: unit keeps its relative paths meaningful. It also makes every consumer
+#: resolve a relative path identically, ubCode included.
 PATH_KEYS = ("rootdir", "report_template")
 
 #: The keys whose need-type setting accepts both the positional ``conf.py``
@@ -208,6 +222,33 @@ _TYPE_ENTRY_FIELDS = ("directive", "type", "name", "prefix", "color", "style")
 _TYPE_FIELD_INDEX = _TYPE_ENTRY_FIELDS.index("type")
 
 
+@dataclass(frozen=True, slots=True)
+class _Files:
+    """Which file of the ``extend`` chain each key of the section came from.
+
+    For the messages that name a key's file, and for the directory a relative
+    path is anchored at. A key of the named file is that file *as the caller
+    gave it*, so a file without ``extend`` is reported and anchored exactly as
+    before the chain was followed.
+    """
+
+    named: Path
+    """The file the caller named, in the form it was given."""
+    chain: ProjectChain
+    merged: MergedProject
+
+    def of(self, *keys: str) -> Path:
+        """The file of the key at *keys* below the section.
+
+        Its origin when one file set it; for a table merged from several files
+        (``case`` folded key by key, ``build.needs``), the nearest file holding
+        it; the named file when no file does.
+        """
+        key_path = (SECTION, *keys)
+        found = self.merged.origin(key_path) or self.chain.nearest(key_path)
+        return self.named if found is None or found == self.chain.path else found
+
+
 class TomlConfigError(Exception):
     """Raised when the declarative config cannot be parsed or is malformed.
 
@@ -223,6 +264,11 @@ def load_project_config(
 ) -> dict[str, object] | None:
     """Read and normalise the ``[test_reports]`` section of a TOML file.
 
+    A file whose top-level ``extend`` names a base is read with that base and
+    every file it extends in turn, merged by ubCode's rule (ub-project's
+    ``MERGE_RULES``): a key the named file does not set is inherited, and a
+    relative path is anchored at the directory of the file that set it.
+
     :param path: Absolute path to the TOML file (``ubproject.toml`` or whatever
         the caller resolved).
     :param warn: Called with a message for every non-fatal problem -- today,
@@ -233,54 +279,83 @@ def load_project_config(
         that is fine, e.g. neither consumer minds a missing *default* file but
         both complain about an explicitly given one). An existing file without
         the section yields ``{}``.
-    :raises TomlConfigError: If the file cannot be read, is not valid TOML, the
-        section has the wrong shape, or a known key has the wrong type.
+    :raises TomlConfigError: If the file or a file it extends cannot be read or
+        is not valid TOML, the ``extend`` chain cannot be followed (a cycle, a
+        missing base), the section has the wrong shape, or a known key has the
+        wrong type.
     """
     if not path.is_file():
         return None
     try:
         # ``is_file()`` succeeding does not mean the read will: the file may be
         # unreadable, not UTF-8, or replaced between the check and the open.
-        data = load_toml(path)
+        chain = load_project(path)
     except ProjectConfigError as error:
         # Both consumers handle TomlConfigError and nothing else, and
         # ub-project's exception is not part of this package's surface.
         raise TomlConfigError(str(error)) from error
 
-    section = data.get(SECTION)
+    merged = chain.merge()
+    files = _Files(path, chain, merged)
+    section = merged.data.get(SECTION)
     if section is None:
         return {}
     if not isinstance(section, dict):
-        msg = f"{path}: [{SECTION}] must be a table, got {type(section).__name__}"
+        msg = f"{files.of()}: [{SECTION}] must be a table, got {type(section).__name__}"
         raise TomlConfigError(msg)
 
-    return _normalise_section(section, path, warn)
+    return _normalise_section(section, files, warn)
+
+
+def _warn_unknown(
+    unknown: Sequence[str],
+    file_of: Callable[[str], Path],
+    report: Callable[[Path, str], str],
+    warn: Callable[[str], None] | None,
+) -> None:
+    """Report *unknown* keys through *warn*, once per file that sets them.
+
+    *report* renders the message for one file and its keys, comma-separated;
+    a file without ``extend`` gives the one message it always gave.
+    """
+    if not unknown or warn is None:
+        return
+    by_file: dict[Path, list[str]] = {}
+    for key in unknown:
+        by_file.setdefault(file_of(key), []).append(key)
+    for file, keys in by_file.items():
+        warn(report(file, ", ".join(keys)))
 
 
 def _normalise_section(
-    section: Mapping[str, object], path: Path, warn: Callable[[str], None] | None
+    section: Mapping[str, object], files: _Files, warn: Callable[[str], None] | None
 ) -> dict[str, object]:
     """Validate every key and return a normalised copy of *section*.
 
-    Normalisation: relative paths become absolute (anchored at the TOML file's
-    directory), the ``file``/``suite``/``case`` need-type settings accept both
-    the positional-list spelling of ``conf.py`` and a named table.
+    Normalisation: relative paths become absolute (anchored at the directory of
+    the TOML file that set them), the ``file``/``suite``/``case`` need-type
+    settings accept both the positional-list spelling of ``conf.py`` and a
+    named table.
 
     Unknown keys are reported through *warn* and dropped -- see the module
     docstring for why they are not fatal.
     """
     unknown = sorted(set(section) - set(_KEY_TYPES))
-    if unknown and warn is not None:
-        warn(
-            f"{path}: ignoring unknown key(s) in [{SECTION}]: "
-            f"{', '.join(unknown)}. Supported keys: "
-            f"{', '.join(sorted(_KEY_TYPES))}"
-        )
+    _warn_unknown(
+        unknown,
+        files.of,
+        lambda file, keys: (
+            f"{file}: ignoring unknown key(s) in [{SECTION}]: {keys}. "
+            f"Supported keys: {', '.join(sorted(_KEY_TYPES))}"
+        ),
+        warn,
+    )
 
     normalised: dict[str, object] = {}
     for key, value in section.items():
         if key in unknown:
             continue
+        path = files.of(key)
         expected = _KEY_TYPES[key]
         if key == "line_base":
             if not is_line_base(value):
@@ -298,7 +373,7 @@ def _normalise_section(
         if expected is not None and not isinstance(value, expected):
             _wrong_type(key, value, expected, path)
         if key == BUILD_TABLE:
-            normalised[key] = _normalise_build_table(value, path, warn)
+            normalised[key] = _normalise_build_table(value, files, warn)
         elif key in _DUAL_SPELLING_KEYS:
             normalised[key] = _normalise_type_entry(key, value, path)
         else:
@@ -308,9 +383,9 @@ def _normalise_section(
                 _check_table_values(key, value, path)
             normalised[key] = value
 
-    _check_need_type_agreement(normalised, path)
-    _check_field_name_collisions(normalised, path)
-    return _anchor_paths(normalised, path.parent)
+    _check_need_type_agreement(normalised, files)
+    _check_field_name_collisions(normalised, files)
+    return _anchor_paths(normalised, files)
 
 
 def field_names(section: Mapping[str, object]) -> dict[str, str]:
@@ -327,7 +402,7 @@ def field_names(section: Mapping[str, object]) -> dict[str, str]:
     return names
 
 
-def _check_field_name_collisions(section: Mapping[str, object], path: Path) -> None:
+def _check_field_name_collisions(section: Mapping[str, object], files: _Files) -> None:
     """The report-path and source-location fields must have names of their own.
 
     Two options naming one field, or one of them naming a fixed field such as
@@ -341,14 +416,16 @@ def _check_field_name_collisions(section: Mapping[str, object], path: Path) -> N
     for key, name in names.items():
         if name in RESERVED_NAMES:
             msg = (
-                f"{path}: [{SECTION}] {key} = {name!r}: {name!r} is a field every "
+                f"{files.of(key)}: [{SECTION}] {key} = {name!r}: {name!r} is a field every "
                 f"test-case need has already; the report path and the source "
                 f"location must live in fields of their own"
             )
             raise TomlConfigError(msg)
         if name in seen:
+            # the file of the key that set the name, which one of the two did
+            where = files.of(key if key in section else seen[name])
             msg = (
-                f"{path}: [{SECTION}] {seen[name]} and {key} both name the need "
+                f"{where}: [{SECTION}] {seen[name]} and {key} both name the need "
                 f"field {name!r}; the report path and the source location must "
                 f"live in different fields"
             )
@@ -357,7 +434,7 @@ def _check_field_name_collisions(section: Mapping[str, object], path: Path) -> N
 
 
 def _normalise_build_table(
-    value: object, path: Path, warn: Callable[[str], None] | None
+    value: object, files: _Files, warn: Callable[[str], None] | None
 ) -> dict[str, object]:
     """Validate ``[test_reports.build]``: one known sub-table per artifact.
 
@@ -370,22 +447,31 @@ def _normalise_build_table(
         return {}
     table: dict[str, object] = {str(name): item for name, item in value.items()}
     unknown = sorted(set(table) - {NEEDS_TABLE})
-    if unknown and warn is not None:
-        warn(
-            f"{path}: ignoring unknown key(s) in [{SECTION}.{BUILD_TABLE}]: "
-            f"{', '.join(unknown)}. Supported keys: {NEEDS_TABLE}"
-        )
+    _warn_unknown(
+        unknown,
+        lambda key: files.of(BUILD_TABLE, key),
+        lambda file, keys: (
+            f"{file}: ignoring unknown key(s) in [{SECTION}.{BUILD_TABLE}]: "
+            f"{keys}. Supported keys: {NEEDS_TABLE}"
+        ),
+        warn,
+    )
     normalised: dict[str, object] = {}
     if NEEDS_TABLE in table:
         artifact = table[NEEDS_TABLE]
         if not isinstance(artifact, dict):
-            _wrong_type(f"{BUILD_TABLE}.{NEEDS_TABLE}", artifact, dict, path)
-        normalised[NEEDS_TABLE] = _normalise_needs_table(artifact, path, warn)
+            _wrong_type(
+                f"{BUILD_TABLE}.{NEEDS_TABLE}",
+                artifact,
+                dict,
+                files.of(BUILD_TABLE, NEEDS_TABLE),
+            )
+        normalised[NEEDS_TABLE] = _normalise_needs_table(artifact, files, warn)
     return normalised
 
 
 def _normalise_needs_table(
-    value: object, path: Path, warn: Callable[[str], None] | None
+    value: object, files: _Files, warn: Callable[[str], None] | None
 ) -> dict[str, object]:
     """Validate ``[test_reports.build.needs]`` under the section's own policy.
 
@@ -397,16 +483,20 @@ def _normalise_needs_table(
         return {}
     table: dict[str, object] = {str(name): item for name, item in value.items()}
     unknown = sorted(set(table) - set(_NEEDS_KEY_TYPES))
-    if unknown and warn is not None:
-        warn(
-            f"{path}: ignoring unknown key(s) in [{NEEDS_TABLE_PATH}]: "
-            f"{', '.join(unknown)}. Supported keys: "
-            f"{', '.join(CONVERSION_KEYS)}"
-        )
+    _warn_unknown(
+        unknown,
+        lambda key: files.of(BUILD_TABLE, NEEDS_TABLE, key),
+        lambda file, keys: (
+            f"{file}: ignoring unknown key(s) in [{NEEDS_TABLE_PATH}]: {keys}. "
+            f"Supported keys: {', '.join(CONVERSION_KEYS)}"
+        ),
+        warn,
+    )
     normalised: dict[str, object] = {}
     for key, item in table.items():
         if key in unknown:
             continue
+        path = files.of(BUILD_TABLE, NEEDS_TABLE, key)
         label = f"{BUILD_TABLE}.{NEEDS_TABLE}.{key}"
         expected = _NEEDS_KEY_TYPES[key]
         if not isinstance(item, expected):
@@ -453,7 +543,7 @@ def needs_settings(section: Mapping[str, object]) -> Mapping[str, object] | None
     return needs if isinstance(needs, Mapping) else None
 
 
-def _check_need_type_agreement(section: Mapping[str, object], path: Path) -> None:
+def _check_need_type_agreement(section: Mapping[str, object], files: _Files) -> None:
     """``build.needs.need_type`` and ``case``'s type name the same need type.
 
     They are separate keys with separate consumers -- the converter derives the
@@ -474,6 +564,9 @@ def _check_need_type_agreement(section: Mapping[str, object], path: Path) -> Non
     need_type: object = needs.get("need_type", DEFAULT_NEED_TYPE)
     case_type = case_need_type(section) or DEFAULT_NEED_TYPE
     if case_type != need_type:
+        # the file that set need_type, or that holds the table when it is unset
+        set_here = ("need_type",) if "need_type" in needs else ()
+        path = files.of(BUILD_TABLE, NEEDS_TABLE, *set_here)
         msg = (
             f"{path}: [{NEEDS_TABLE_PATH}] need_type is {need_type!r} but "
             f"[{SECTION}] case's type is {case_type!r} (each defaulting to "
@@ -616,11 +709,14 @@ def _normalise_type_entry(key: str, value: object, path: Path) -> list[str]:
     raise TomlConfigError(msg)
 
 
-def _anchor_paths(section: dict[str, object], base: Path) -> dict[str, object]:
-    """Anchor :data:`PATH_KEYS` at *base* (the TOML file's directory).
+def _anchor_paths(section: dict[str, object], files: _Files) -> dict[str, object]:
+    """Anchor :data:`PATH_KEYS` at the directory of the TOML file that set each.
 
+    The named file's directory as the caller gave it, or that of the file of
+    the ``extend`` chain the value is inherited from (its origin) -- where
+    ubCode anchors it, since it anchors each file's paths before the merge.
     Through ub-project's ``anchor``, which joins and deliberately never calls
-    ``resolve()``: *base* is already absolute, and this module does not
+    ``resolve()``: the directory is already absolute, and this module does not
     touch the filesystem to second-guess the form of the path it was handed.
     Whether symlinks in it are collapsed is the consumer's decision -- Sphinx
     resolves its ``confdir`` before the bridge ever runs, a converter may pass
@@ -631,5 +727,5 @@ def _anchor_paths(section: dict[str, object], base: Path) -> dict[str, object]:
     for key in PATH_KEYS:
         value = section.get(key)
         if isinstance(value, str) and not Path(value).is_absolute():
-            section[key] = str(anchor(value, base))
+            section[key] = str(anchor(value, files.of(key).parent))
     return section

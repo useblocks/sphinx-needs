@@ -249,7 +249,9 @@ Sphinx build says the same at ``sphinx-build -v``.
 stops the conversion with an error, an unknown key is reported on stderr and
 ignored. The whole ``[test_reports]`` section is validated, not only the
 ``build.needs`` table, so the converter refuses exactly the files the build
-would refuse.
+would refuse. A file that ``extend``\ s a base is read with it, as the build
+reads it (see :ref:`tr_declarative`): a
+``build.needs`` key the file does not set is taken from the base.
 
 ``need_type`` and the ``type`` of the build's ``case`` entry both name the need
 type of a test case, so they must agree: a ``needs.json`` written with one type
