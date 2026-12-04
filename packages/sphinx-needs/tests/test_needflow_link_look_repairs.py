@@ -30,11 +30,12 @@ It needs both tools, ``java`` with the committed jar and graphviz's ``dot``.
 from __future__ import annotations
 
 import datetime
+import io
 import math
 import re
 import shlex
 import subprocess
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -55,7 +56,11 @@ from sphinx_needs.directives.needflow import _graphviz, _plantuml
 from sphinx_needs.directives.needflow._directive import NeedflowGraphiz
 from sphinx_needs.directives.needflow._model import NeedflowGraph
 from sphinx_needs.directives.needflow._plantuml import get_entity_name
-from sphinx_needs_testkit import build_warnings
+from sphinx_needs_testkit import (
+    build_warnings,
+    create_src_files_in_tmpdir,
+    make_plantuml_inert,
+)
 from tests.test_link_look_engines import _head, _jar, _look_plantuml, _points
 
 # --- master's emitter, copied ---------------------------------------------------------
@@ -571,10 +576,50 @@ def _pairs() -> list[tuple[str, str, tuple[Any, Any], tuple[Any, Any]]]:
 PAIRS = _pairs()
 
 
-@pytest.mark.parametrize("test_app", SHOW_PARTS, indirect=True)
+@pytest.fixture(scope="module", params=SHOW_PARTS)
+def sources(
+    request: pytest.FixtureRequest,
+    tmp_path_factory: pytest.TempPathFactory,
+    test_app_events: Any,
+) -> Iterator[dict[str, tuple[str, str]]]:
+    """The project of each :data:`SHOW_PARTS` value, built once for the two tests that
+    read it: what :func:`_capture` collects from the build, by document.
+
+    Both tests read the same build and neither changes it, and the build is most of
+    their time -- every one of the project's 1452 needs gets the default of each of its
+    484 link types -- so it is made once per value rather than once per test. It is
+    built as ``test_app`` builds: the renderer inert (each test draws what it reads with
+    the jar itself), the suite's own ``test_app_events`` connected, and the master
+    emitter put beside the module's for this build alone. A build that warns fails both
+    tests here, once.
+    """
+    project = request.param
+    srcdir = create_src_files_in_tmpdir(
+        project["files"], tmp_path_factory.mktemp("link_look_repairs")
+    )
+    app = SphinxTestApp(
+        project["buildername"],
+        srcdir=srcdir,
+        freshenv=True,
+        status=io.StringIO(),
+        warning=io.StringIO(),
+    )
+    try:
+        if getattr(app.config, "plantuml", None) == "plantuml":
+            make_plantuml_inert(app)
+        for event, handler, priority in test_app_events:
+            app.connect(event, handler, priority=priority)
+        with pytest.MonkeyPatch.context() as monkeypatch:
+            captured = _capture(app, monkeypatch)
+            app.build()
+        assert build_warnings(app) == []
+    finally:
+        app.cleanup()
+    yield captured
+
+
 def test_each_row_draws_as_its_control_but_the_brackets(
-    test_app: SphinxTestApp,
-    monkeypatch: pytest.MonkeyPatch,
+    sources: dict[str, tuple[str, str]],
     tmp_path: Path,
     plantuml_command: str,
 ) -> None:
@@ -582,9 +627,6 @@ def test_each_row_draws_as_its_control_but_the_brackets(
     and to a part, with the heads, the direction and the length of its control; only
     the line, its width and the colour the brackets say may differ. A spelling with
     blanks is drawn exactly as its trimmed spelling."""
-    sources = _capture(test_app, monkeypatch)
-    test_app.build()
-    assert build_warnings(test_app) == []
     svgs = _render(tmp_path, plantuml_command, {c: sources[c][0] for c in DRAWN})
     drawn: dict[str, dict[str, Any] | None] = {}
     for name in (name for name in LINKS if name[0] in DRAWN):
@@ -622,18 +664,14 @@ def _rows(code: str) -> set[str]:
     return {name for name in LINKS if name[0] == code}
 
 
-@pytest.mark.parametrize("test_app", SHOW_PARTS, indirect=True)
 def test_every_arrow_that_moved_was_lost_on_master(
-    test_app: SphinxTestApp,
-    monkeypatch: pytest.MonkeyPatch,
+    sources: dict[str, tuple[str, str]],
     tmp_path: Path,
     plantuml_command: str,
 ) -> None:
     """Against master's emitter, over every row: an arrow is written as master wrote
     it, or master's arrow is lost on the jar. So no diagram master drew is lost or
     drawn otherwise (the pair test draws every row that moved)."""
-    sources = _capture(test_app, monkeypatch)
-    test_app.build()
     moved: dict[str, str] = {}
     for text, master in sources.values():
         tip_edges, master_edges = _edges(text), _edges(master)
