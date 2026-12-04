@@ -147,16 +147,18 @@ jobs:
         # Windows run can be read rather than guessed at (there is no Windows machine to
         # profile on otherwise)
         #
-        # Coverage only in the cell that uploads it. Every cell used to measure it and one
-        # read it, and the measuring was most of the cost of the slow cells: below Python
+        # Coverage only in the cells that upload it. Every cell used to measure it, and only
+        # the ubuntu py3.14 cells -- one per sphinx series, all under one codecov flag --
+        # uploaded what they measured; the measuring was most of the cost of the slow
+        # cells, which were the others: below Python
         # 3.14 coverage's default core is `settrace`, and the sphinx-needs suite at `-n 4`
         # took 1114 s with it on py3.12 / sphinx 8.2 against 510 s without (687 s against
         # 467 s on py3.13 / sphinx 9.2), measured locally. Without `--cov` pytest-cov is
         # never activated. `a && b || ''` yields `b` here because `b`, the `format()`, is a
         # non-empty string and so truthy -- the `&& ||` idiom's one trap does not apply.
         #
-        # `COVERAGE_CORE: sysmon` is inert without `--cov`. It is set for the cell that
-        # does measure, so that cell stays cheap whatever interpreter it moves to: 3.14
+        # `COVERAGE_CORE: sysmon` is inert without `--cov`. It is set for the cells that
+        # do measure, so they stay cheap whatever interpreter they move to: 3.14
         # defaults to sysmon already, 3.12 and 3.13 do not (1114 s -> 577 s on py3.12, and
         # the covered lines identical, 20286 statements / 909 missed under both cores).
         # sysmon below 3.14 measures lines but not branches; nothing here configures

@@ -43,7 +43,7 @@ on:
         type: string
         required: true
       upload-coverage:
-        description: Whether THIS cell uploads coverage, for every package whose step has an upload.
+        description: Whether THIS cell measures and uploads coverage, for every package whose step has an upload; no other cell measures it.
         type: boolean
         default: false
       pytest-workers:
@@ -144,7 +144,7 @@ jobs:
         # `-m "not bazel"` deselects the two tests the `bazel` job owns
         #
         # `-n`, here and on the next three suites: four workers by default, the runner's core
-        # count, as in the Needs cells. Measured locally in this step's form of the time, coverage
+        # count, as in the Needs cells. Measured locally in this step's form at the time, coverage
         # on, three runs each (medians): sphinx-codelinks 94 s -> 30 s, sphinx-mounts
         # 42 -> 18, sphinx-test-reports 39 -> 14, ub-test-reports 15.5 -> 6.3, every run green
         # with the serial counts and the same coverage totals (codelinks' to one line, which

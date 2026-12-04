@@ -97,7 +97,9 @@ def _docutils_nested_state_machines_per_test() -> Iterator[None]:
     that parses with docutils alone would do the same. Emptying the list costs docutils
     one new machine per first nested parse, and clearing it again afterwards also lets the
     finished application's document go. ``tests/test_testkit_isolation.py`` in
-    sphinx-needs fences this.
+    sphinx-needs fences the clearing at setup, which is the one isolation rests on; the
+    clearing at teardown is deliberately unfenced, since what it buys is memory, not
+    correctness.
     """
     RSTState.nested_sm_cache.clear()
     yield
