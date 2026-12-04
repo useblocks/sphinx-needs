@@ -487,7 +487,7 @@ def test_an_unknown_variants_key_is_silenced_by_its_own_subtype(build):
 def test_a_finding_this_version_does_not_know_is_a_v_line(build, monkeypatch):
     """A newer ub-project may return a code this version cannot know; it must not fail
     a ``-W`` build, so it is reported with ``-v`` only, whatever its severity."""
-    read_variants = sphinx_needs.needs.read_variants
+    read_variants = sphinx_needs.needs.read_project_variants
 
     def with_a_new_code(*args, **kwargs):
         result = read_variants(*args, **kwargs)
@@ -504,7 +504,7 @@ def test_a_finding_this_version_does_not_know_is_a_v_line(build, monkeypatch):
             diagnostics=(*result.diagnostics, new),
         )
 
-    monkeypatch.setattr(sphinx_needs.needs, "read_variants", with_a_new_code)
+    monkeypatch.setattr(sphinx_needs.needs, "read_project_variants", with_a_new_code)
     app = build(
         {"conf.py": TOML_CONF, "ubproject.toml": '[variants.data]\nedition = "pro"\n'},
         verbosity=1,

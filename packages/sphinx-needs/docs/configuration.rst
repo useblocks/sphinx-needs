@@ -131,6 +131,30 @@ A relative path given in the toml file for an option that names a file or folder
 the ``json_path`` of :ref:`needs_external_needs`, :ref:`needs_schema_definitions_from_json` and :ref:`needs_schema_debug_path` —
 is resolved relative to the directory containing the toml file, not the one containing the :file:`conf.py` file.
 
+.. _`needs_from_toml_extend`:
+
+**A file that extends another.** A top-level ``extend`` key names one base file, relative to the file that declares it,
+and the base may extend a further file, as in `ubCode <https://ubcode.useblocks.com/>`__:
+
+.. code-block:: toml
+
+   # ubproject.toml
+   extend = "../shared/base.toml"   # the need types, links and fields live there
+
+   [needs]
+   build_json = true
+
+Sphinx-Needs reads the whole chain, through `ub-project <https://pypi.org/project/ub-project/>`__, and merges it as ubCode does:
+each ``[needs]`` key is taken whole from the nearest file that sets it, so a project's ``types`` replace its base's ``types``
+rather than adding to them, and a key the project does not set is the base's;
+``variant_data`` and ``[variants] data`` are merged key by key at every level, and the nearest ``data_file`` wins.
+A relative path is resolved at the directory of the file that sets it, the base's own directory for a path the base sets.
+A cycle, a missing or invalid base, and an ``extend`` that is not one path naming a file are each reported
+as an ``Error loading 'needs_from_toml' file`` warning (``needs.config``), and nothing of the file is read, as for an unreadable file.
+With :ref:`needs_from_toml_table <needs_from_toml>` set, ``extend`` is **not** followed,
+since ubCode's ``extend`` is a top-level key of a ``ubproject.toml``;
+a top-level ``extend``, or one in the prefixed table, is then reported once as a ``needs.config`` warning.
+
 .. _`needs_from_toml_variants`:
 
 Variant data: the ``[variants]`` table
