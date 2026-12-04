@@ -97,11 +97,55 @@ The used need_part id can be freely chosen, but should not contain any whitespac
 A part written ``(id) text`` has as its text everything after the ``(id)``, without white space at either end:
 ``(2) An acceleration`` and ``(2)An acceleration`` both have the text ``An acceleration``, and a text that starts
 on the line after the ``(id)`` starts with its first word. White space and line breaks inside the text are kept.
+A need has one part of an id: when its content marks an id more than once, the first role is the part, and every
+later one is shown as its text alone, with no anchor, and reported as ``needs.duplicate_part_id``.
+In LaTeX and texinfo output the part is anchored at the start of its text, except in a caption (of a figure, a code
+block or a ``literalinclude``), where a LaTeX anchor would stop ``pdflatex``, and, in texinfo, in text that writer
+writes as plain text (an admonition's title, a hyperlink's text, a ``centered`` line): there no anchor is written
+at the text.
 
 A need part is a named, addressable piece of one need: an id, a text, and the links that point at it.
 It has no fields, no type, no status and no outgoing links of its own; a piece of a need that needs any of
 those is a need of its own. A link to a part, ``<need id>.<part id>``, reads and counts as a link to its need:
 its condition, the target types and the counts are the need's. It is a dead link when the need has no such part.
+
+.. _need_stated_parts:
+
+**Parts a need is given**
+
+.. versionadded:: 9.4.0
+
+A need may also be given parts its content does not mark ("stated" parts): an imported need by its record
+(:ref:`needimport`), and a need created through the API by ``create_need(..., parts={"r1": "a stated part"})``
+(:func:`~sphinx_needs.api.need.create_need`), a mapping of part id to text. A need whose content is read has the
+parts its content marks, in the order written, then the given parts whose id its content does not mark, in the order
+given. It takes a given part's text on one line: each run of white space that holds a line break (LF, VT, FF, CR,
+NEL U+0085, LS U+2028 or PS U+2029) is one space, and every other character, the text's ends included, is kept, so
+the stored part, ``needs.json``, a filter and every place the text is written have that one line. Where both give
+an id, the content's part is the part, with its text, and nothing is reported. A part id is one word: a given part
+whose id holds white space (a character of Unicode's ``White_Space`` property) or a control character (one of the
+general category ``Cc``) is not taken by a need whose content is read, and nothing is reported; ``create_need``
+refuses one. A stated part is a part like any other: a link to it is live, its back links are computed, and a
+filter that asks for parts sees it. So does a view's filter while :ref:`needs_views_include_parts` is unset or
+``True``: a view whose filter an imported need passes lists that need's stated parts too, and while the value is
+unset reports ``needs.views_include_parts`` for it; set the value to ``False`` to select needs alone, or to
+``True`` to keep the parts without the report. There is no option to state a part in markup: there, a part is
+written in the content.
+
+The stated parts of a need on a page are shown after its content, in a block with the class
+``needs-stated-parts``: one line per part, in order, each its text, its id and its anchor ``<need id>.<part id>``,
+as a part in the content is shown, with the class ``need-part-stated`` beside ``need-part``. A line shows the
+part's stored text, which is on one line. html, singlehtml, epub, LaTeX and texinfo anchor each line; text and man,
+which write no anchors, print its text and its id after the need's content (text in the need's cell, which it
+writes on one line; man with no blank line before the first). A link or a ``:need:`` reference to a stated part
+lands on its line. A need with no stated part has no block. A hidden need whose content is not read
+(:ref:`needs_hidden_needs` unset) has the parts it is given alone, their texts as given, and shows nothing (one
+whose content is read, under ``"collapsed"``, has its parts as a need on a page has them), and an external need
+(:ref:`needs_external_needs`) has the parts its record states, as given.
+
+A need's parts are stored in order, its content's then its stated ones, and the block, needextract, a needtable's
+``:show_parts:`` rows, needlist and needflow list them in that order. A needtable whose filter selects parts sorts
+them as it sorts its rows, and :ref:`links_from_match` and a derived join take them in part-id order.
 
 .. syntax-example::
 
@@ -132,13 +176,24 @@ its condition, the target types and the counts are the need's. It is a dead link
 
 **Presentation in needflow**
 
-Links to need_parts are shown as dotted line to the upper need inside :ref:`needflow` diagrams.
-They are also getting the part_id as link description.
+What a :ref:`needflow` draws for a link to a need part follows :ref:`needs_views_include_parts`
+(:ref:`needflow_need_parts`).
+With ``False``, the default from 10.0, a needflow draws needs alone, and a link to a part of a need it draws is an
+edge to that need in the link type's ``style_part``, dotted by default, labelled with the part's id:
+``impl_my_car_1``, linking ``my_car_1.1`` and ``my_car_1.2``, is one edge to ``my_car_1`` labelled ``1, 2``.
+With ``True``, and while it is unset through 9.x, a part the needflow's filter selects, of a need it also selects,
+is a node inside that need, and a link to it an edge to that node; a link to a part the filter does not select
+draws no edge.
+With :ref:`show_parts <needflow_show_parts>`, under every value, each need is drawn with every part it has inside
+it, and a link to a part is an edge to the part's node.
+The needflow below has it: it draws ``my_car_1`` with its three parts inside it, ``awesome_3`` among them, which no
+link names, and ``impl_my_car_1`` with a dotted edge to each of ``my_car_1.1`` and ``my_car_1.2``.
 
 .. syntax-example::
 
    .. needflow::
       :filter: id in ["my_car_1","impl_my_car_1"]
+      :show_parts:
 
 **Presentation in needtable**
 
@@ -181,9 +236,10 @@ See :ref:`filter_string` for more information.
 
 .. note::
 
-   ``need_count`` executes the given filter on needs and need_parts!
-   So if you use :ref:`need_part` , the result may contain the amount of found needs *and* found need_parts.
-   To avoid this, add ``is_need`` or ``is_part`` to your filter.
+   ``need_count`` tests the given filter on needs and, where :ref:`needs_views_include_parts` is true (as in this
+   documentation, and unset in 9.x), on need parts too: then the result may count found needs *and* found need
+   parts. To count needs alone, add ``is_need`` to your filter. With the value false (the meaning of unset from
+   10.0) it counts needs alone, and ``is_part`` counts nothing.
 
 
 .. _need_count_ratio:

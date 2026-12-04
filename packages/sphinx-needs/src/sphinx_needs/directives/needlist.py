@@ -7,6 +7,7 @@ from docutils import nodes
 from docutils.parsers.rst import directives
 from sphinx.application import Sphinx
 
+from sphinx_needs._hidden_needs import collapsed as hidden_needs_collapsed
 from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import NeedsListType, SphinxNeedsData
 from sphinx_needs.directives.utils import (
@@ -14,10 +15,16 @@ from sphinx_needs.directives.utils import (
     report_max_items,
     used_filter_paragraph,
 )
-from sphinx_needs.filter_common import FilterBase, apply_max_items, process_filters
+from sphinx_needs.filter_common import (
+    FilterBase,
+    _report_parts_in_view,
+    apply_max_items,
+    process_filters,
+)
 from sphinx_needs.utils import (
     add_doc,
     check_and_calc_base_url_rel_path,
+    relative_uri,
     remove_node_from_tree,
 )
 
@@ -96,6 +103,8 @@ def process_needlist(
 
     needs_config = NeedsSphinxConfig(env.config)
     include_needs = needs_config.include_needs
+    # a hidden need has an anchor to link to only when it is read and drawn collapsed
+    link_hidden = hidden_needs_collapsed(needs_config)
     # for node in doctree.findall(Needlist):
     for node in found_nodes:
         assert isinstance(node, Needlist)
@@ -112,6 +121,7 @@ def process_needlist(
             origin="needlist",
             location=node,
         )
+        _report_parts_in_view(needs_config, found_needs, "needlist", node)
         found_needs, total_needs = apply_max_items(
             found_needs, current_needfilter.get("max_items"), needs_config
         )
@@ -134,7 +144,7 @@ def process_needlist(
                 title = nodes.Text(description)
 
                 # Create a reference
-                if need_info["hide"]:
+                if need_info["hide"] and not link_hidden:
                     para += title
                 elif need_info["is_external"]:
                     assert need_info["external_url"] is not None, (
@@ -150,13 +160,17 @@ def process_needlist(
                     ref.append(title)
                     para += ref
                 elif _docname := need_info["docname"]:
-                    target_id = need_info["id_parent"]
-                    ref = nodes.reference("", "")
-                    ref["refdocname"] = _docname
-                    ref["refuri"] = builder.get_relative_uri(fromdocname, _docname)
-                    ref["refuri"] += "#" + target_id
-                    ref.append(title)
-                    para += ref
+                    uri = relative_uri(builder, fromdocname, _docname)
+                    if uri is None:
+                        # the builder leaves the need's page out: the text alone
+                        para += title
+                    else:
+                        target_id = need_info["id_parent"]
+                        ref = nodes.reference("", "")
+                        ref["refdocname"] = _docname
+                        ref["refuri"] = uri + "#" + target_id
+                        ref.append(title)
+                        para += ref
                 line_block.append(para)
             content.append(line_block)
 

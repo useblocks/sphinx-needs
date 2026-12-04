@@ -22,6 +22,7 @@ from sphinx_needs.directives.utils import (
 from sphinx_needs.exceptions import NeedsInvalidException
 from sphinx_needs.filter_common import (
     FilterBase,
+    _report_parts_in_view,
     apply_max_items,
     process_filters,
     sort_key,
@@ -446,6 +447,26 @@ def process_needtables(
             current_needtable,
             origin="needtable",
             location=node,
+        )
+
+        if current_needtable["show_parts"]:
+            # a part is listed under its need, so a part the filter matched gets no row
+            # of its own when its need has one; decided before the sort and the cap, so
+            # that the cap counts the entries as they are shown
+            need_rows = {
+                need["id"] for need in filtered_needs if isinstance(need, NeedItem)
+            }
+            filtered_needs = [
+                need
+                for need in filtered_needs
+                if isinstance(need, NeedItem) or need["id_parent"] not in need_rows
+            ]
+        _report_parts_in_view(
+            needs_config,
+            filtered_needs,
+            "needtable",
+            node,
+            show_parts=current_needtable["show_parts"],
         )
 
         sort_by = current_needtable["sort"]

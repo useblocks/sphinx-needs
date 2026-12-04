@@ -9,6 +9,7 @@ from sphinx.environment import BuildEnvironment
 
 import ub_needs_exchange as exchange
 from sphinx_needs._jinja import compile_template
+from sphinx_needs._namespaced_ids import import_prefix, report_import_namespace
 from sphinx_needs._need_source import (
     NeedSourceHop,
     NeedSourcePhysical,
@@ -16,7 +17,7 @@ from sphinx_needs._need_source import (
     upstream_hops,
     writing_project,
 )
-from sphinx_needs._needsfile_v2a1 import READ_DRAFTS
+from sphinx_needs._needsfile_draft import READ_DRAFTS
 from sphinx_needs.api import InvalidNeedException, del_need
 from sphinx_needs.api.need import _create_from_record, _record_params
 from sphinx_needs.config import ExternalSource, NeedsSphinxConfig
@@ -35,8 +36,18 @@ def load_external_needs(
     needs_config = NeedsSphinxConfig(app.config)
     data = SphinxNeedsData(env)
     needs_schema = data.get_schema()
+
+    # An external need belongs to the build that loaded it: the needs the previous
+    # build loaded are removed first, so that one the sources no longer give (an
+    # ``id_prefix`` changed, a source removed, a need gone from its file) does not stay
+    # beside them. A need of the project that has taken such an id since is kept.
+    env_needs = data.get_needs_mutable()
+    for need_id in data.external_needs_loaded:
+        if (held := env_needs.get(need_id)) is not None and held["is_external"]:
+            data.remove_need(need_id)
+
     # the ids this pass has added: an external need of one of them is a duplicate
-    # across this build's sources, any other is left from the previous build
+    # across this build's sources
     added: set[str] = set()
 
     for idx, source in enumerate(needs_config.external_needs):
@@ -63,10 +74,14 @@ def load_external_needs(
                 "json_path or json_url must be configured to use external_needs."
             )
 
+        # the prefix is added as written, to the ids and to the links between the
+        # file's needs; a namespace is its prefix
+        id_prefix = source_id_prefix(source, idx)
+
         source_str = source.get("json_url", "") or source.get("json_path", "")
         try:
             document = _read_source(app, source)
-            # a draft 2a1 file is read too: reading it is harmless, only writing one is
+            # a draft file is read too: reading it is harmless, only writing one is
             # behind needs_json_format_version
             selected = document.select_version(
                 source.get("version") or None, drafts=READ_DRAFTS
@@ -100,11 +115,17 @@ def load_external_needs(
 
         log.debug(f"Loading {len(records)} needs.")
 
-        # the prefix is added as written, to the ids and to the links between the
-        # file's needs
-        id_prefix = source.get("id_prefix", "")
         needs = {r.key: r.fields for r in records}
-        # a 2a1 record's hops, the need's upstream: a hop with no origin is the writing
+        if "namespace" in source:
+            report_import_namespace(
+                f"External needs source {source_str!r}",
+                source["namespace"],
+                id_prefix,
+                needs,
+                namespaced=needs_config.namespaced_ids,
+                location=None,
+            )
+        # a draft record's hops, the need's upstream: a hop with no origin is the writing
         # project's, else the file's as a needimport names it
         origin = writing_project(selected.data) or _source_label(app, source)
         upstream = {r.key: r.source for r in records}
@@ -138,10 +159,10 @@ def load_external_needs(
                 and existing["is_external"]
                 and ext_need_id not in added
             ):
-                # an external need left from a previous build: removed before its
-                # record is read again, so a record now refused leaves no need behind.
-                # One added in this pass, by this source or another, is a duplicate:
-                # its creation refuses it
+                # an external need this pass did not load (one added through the
+                # API): removed before the record is read, so a record refused leaves
+                # no need behind. One added in this pass, by this source or another,
+                # is a duplicate: its creation refuses it
                 del_need(app, ext_need_id)
 
             try:
@@ -202,6 +223,54 @@ def load_external_needs(
                 "unknown_external_keys",
                 location=None,
             )
+
+    data.external_needs_loaded = sorted(added)
+
+
+def source_id_prefix(source: ExternalSource, index: int, /) -> str:
+    """The prefix an external source puts in front of the ids of its file, and of the
+    links between them: its ``namespace``'s (``SUP`` gives ``SUP::``), else its
+    ``id_prefix``, else none. Every reader of a source's prefix reads it here.
+
+    :param source: The source, as configured.
+    :param index: Its index in ``needs_external_needs``, which a refusal names.
+    :raises NeedsExternalException: If the source gives both keys, or a ``namespace``
+        that is not a namespace (an empty one included).
+    """
+    if "namespace" not in source:
+        return source.get("id_prefix", "")
+    namespace = source["namespace"]
+    if "id_prefix" in source:
+        example = namespace if isinstance(namespace, str) and namespace else "SUP"
+        try:
+            example_prefix = import_prefix(example)
+        except ValueError:
+            example, example_prefix = "SUP", import_prefix("SUP")
+        raise NeedsExternalException(
+            f"namespace and id_prefix are both configured in external_needs item "
+            f"{index}, but only one is allowed: namespace {example!r} is id_prefix "
+            f"{example_prefix!r}."
+        )
+    if namespace == "":
+        raise NeedsExternalException(
+            f"namespace is empty in external_needs item {index}: an empty namespace "
+            "puts no need into a namespace; remove the key."
+        )
+    try:
+        return import_prefix(namespace)
+    except ValueError as err:
+        raise NeedsExternalException(
+            f"namespace in external_needs item {index}: {err}."
+        ) from None
+
+
+def external_source_prefixes(config: NeedsSphinxConfig, /) -> set[str]:
+    """The prefix of each external source of the project (:func:`source_id_prefix`), as
+    a part's URL is computed from them (``utils.external_part_url``)."""
+    return {
+        source_id_prefix(source, index)
+        for index, source in enumerate(config.external_needs)
+    }
 
 
 def _read_source(app: Sphinx, source: ExternalSource) -> exchange.Document:
@@ -267,5 +336,6 @@ def _refuse_need(need_id: str, source_str: str, err: InvalidNeedException) -> No
 
 class NeedsExternalException(BaseException):
     """Raised for an external source whose configuration is wrong (no ``base_url``;
-    both or neither of ``json_path`` and ``json_url``). A source whose needs.json cannot
+    both or neither of ``json_path`` and ``json_url``; both ``namespace`` and
+    ``id_prefix``, or a ``namespace`` that is not one). A source whose needs.json cannot
     be obtained or read is a ``needs.external_needs`` warning instead."""

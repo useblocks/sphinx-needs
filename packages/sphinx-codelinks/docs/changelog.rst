@@ -3,6 +3,94 @@
 Changelog
 =========
 
+Unreleased
+----------
+
+New and Improved
+................
+
+- ✨ Swift: ``comment_type = "swift"`` discovers ``.swift`` files and reads markers from
+  their ``//``, ``///``, ``/* */`` and ``/** */`` comments (a nested block comment is one
+  comment), parsed with the ``tree-sitter-swift`` grammar, a new dependency (``>=0.7.4``).
+  A ``/*`` the grammar reads inside a string literal is string content, never a marker. A
+  marker is attached to the declaration next to it, by the rules every language follows
+  (:ref:`attachment`): a class, struct, enum, actor, extension or protocol, a function
+  (free, local or member), an operator function, an initializer, ``deinit``, a subscript, a
+  property of a type, a ``typealias``, an ``associatedtype`` or a macro; a marker in the
+  accessor of a type's property documents that property. A declaration's attributes and modifiers are its head,
+  a shebang line is no item before a file header, and a marker directly above an ``#if``
+  line among declarations is attached to no entity, with the
+  ``codelinks.marker_above_conditional`` warning C and C++ give. Each declaration is named
+  by Swift's full name, its base name and argument labels (``Widget.greet(name:_:)``,
+  ``init(x:)``, ``subscript(_:)``, ``==(_:_:)``), so overloads that differ by label are
+  different entities, with the existing kinds: an actor is a ``class``, an extension an
+  ``impl`` named after the type it extends (``extension Outer.Inner`` is ``scope Outer``,
+  ``impl Inner``), a protocol an ``interface``, a subscript an ``indexer``. Under the start
+  sequence ``@``, a comment line holding an attribute's shape
+  (``// @available(iOS 15, macOS 12, *)``, ``/// @Available(Swift, introduced: 6.3)``) is a
+  new ``swift_attribute`` warning rather than a need. The grammar reads a block comment
+  followed by code on its line at statement level (``/* @T, ID_1, impl */ func f() {}``)
+  as a syntax error, which can cost it and the markers around it their entity: put the
+  comment on a line of its own. A string whose text opens ``/*`` hides the code up to
+  the next ``*/``: silently when that ``*/`` is in another string (``"/*"`` … ``"*/"``),
+  and as a syntax error losing the code after it too when it is anywhere else. Close the
+  ``/*`` in the same string (:need:`FE_SWIFT`).
+- 📚 What may not precede a one-line start sequence, or the start sequence of a tag line
+  (``docstring_tag``, ``jsdoc_tag``, ``doxygen_tag``, ``swift_attribute``), is now one
+  named rule, :ref:`alphanumeric <oneline_alphanumeric>`: a letter or a number of any
+  script by Unicode general category. A combining mark or a circled letter is neither.
+  New shared test cases pin it; nothing extracted changes.
+- 👌 The ``tree-sitter`` requirement is now ``>=0.26.1,<0.28`` (it was ``~=0.25.1``): its
+  newer core recovers better from a syntax error, so a marker near one is attached to its
+  entity more often, mostly in C++, where a marker the error had cut off from its entity was
+  attached to none. Code without a syntax error extracts as before. 0.26.0 is left out: past
+  line 256 it can crash the analysis or report a wrong line. Swift's documented block-comment
+  limit changes shape: after a statement that ends in an expression (``let x = 1``), a block
+  comment followed by code on its line is read into that expression, with the code after it,
+  so a declaration there is no entity, where the older core kept it. Put such a comment on a
+  line of its own.
+
+Fixes
+.....
+
+- 🐛 A source file is decoded as UTF-8 whole, where only its first 2048 bytes were checked:
+  a UTF-8 file whose 2048th byte starts a multi-byte character (an ``ü`` near the 2 KiB mark)
+  was taken for a binary file and skipped without a word, and a byte that is not UTF-8 after
+  the first 2048 bytes stopped the whole analysis, and with it the Sphinx build,
+  with a ``UnicodeDecodeError``. A file that is
+  not UTF-8 (saved as Latin-1 or UTF-16, for example), or that holds a NUL byte in its first
+  2048 bytes, is still skipped, now with a new ``codelinks.not_text`` warning naming it and the
+  position and line of the first byte that stops it, and every other file keeps its needs.
+  Both engines apply the rule, so the libclang engine now skips a file it read with the
+  invalid bytes replaced when they came after the first 2048. The new warning fails a ``-W``
+  build until the file is saved as UTF-8 or the warning type suppressed.
+- 🐛 The libclang engine no longer spends minutes on one macro-heavy header: reading a file
+  its translation unit entered once, or telling whether an included file is a system
+  header, no longer asks libclang for a location lookup, which for Zephyr's ``ctf_top.h``
+  took about two minutes, on every build that read it. Nothing extracted changes. A file
+  entered more than once, and every file of a unit that loaded a precompiled header, is
+  looked up as before (the twin of useblocks/ubcode#4982).
+- 🐛 A C/C++ header no ``compile_commands.json`` entry includes no longer hides the branches
+  its build may compile (:ref:`preprocessor_no_includer`). It is still parsed with the
+  ``[analyse.preprocessor]`` ``defines``, ``includes`` and ``target``, but of the ``#if``
+  branches that parse skips, only one whose whole chain they decide is left out: a branch on
+  a macro ``defines`` states, on a literal, on ``__has_include`` of a header name, or, with
+  ``target`` set, on the target's architecture, operating system or byte order (and on
+  whether a data-model macro such as ``__LP64__`` is defined). Every other branch is read
+  as written: one on a macro the entries pass (``#ifdef CONFIG_X``), on a target with no
+  ``target`` set (``#if defined(__arm__)``), on the compiler (``__GNUC__``), on a macro the
+  header defines itself, or on another flag (``__thumb__``). A build, or a
+  ``codelinks analyse`` run, prints one information line per compilation database naming
+  such headers (``codelinks.preprocessor_no_includer``), which does not fail a ``-W``
+  build; it names each header once per build. More markers can be extracted from such
+  headers than before, those of branches the build does not compile among them, and they
+  are checked as any other: the same id in two exclusive branches (``#ifdef BOARD_A`` …
+  ``#else`` …) is now a ``codelinks.duplicate_need`` warning, which fails a ``-W`` build
+  that passed. To leave such branches out, state the macros in ``defines`` and the
+  build's target in ``target`` (or give the markers distinct ids). ubCode reads the same
+  branches (the twin of useblocks/ubcode#4866). The first build after upgrading reads
+  every document again.
+
 .. _`release:2.2.0`:
 
 2.2.0

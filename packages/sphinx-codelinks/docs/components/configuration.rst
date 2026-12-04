@@ -272,7 +272,8 @@ Defines a list of glob patterns for files and directories to exclude from discov
    When ``exclude`` is not set, its default is derived from this project's own :ref:`comment_type <discover_config>`, not applied globally:
 
    - ``comment_type = "ts"`` (the TypeScript/JavaScript family, which also discovers ``.js``/``.jsx``/``.mjs``/``.cjs`` files) defaults ``exclude`` to ``["**/node_modules/**", "**/dist/**", "**/build/**", "**/out/**", "**/coverage/**"]``. Without this, checked-in bundler/``tsc`` output would be scanned as source alongside the ``.ts`` it was generated from, producing duplicate need ids for the same marker.
-   - Every other ``comment_type`` (``cpp``, ``python``, ``rust``, ``go``, ``yaml``, ``jsonc``, ``bash``, ``powershell``, ``vhdl``, ``cs``, ...) defaults ``exclude`` to ``[]`` — no default exclusion at all.
+   - Every other ``comment_type`` (``cpp``, ``python``, ``rust``, ``go``, ``yaml``, ``jsonc``, ``bash``, ``powershell``, ``vhdl``, ``swift``, ``cs``, ...) defaults ``exclude`` to ``[]`` — no default exclusion at all.
+     A Swift project's build output (SwiftPM's ``.build/``, Xcode's ``DerivedData/``) and vendored dependencies (``Pods/``, ``Carthage/``) are usually gitignored, which :ref:`gitignore <discover_config>` honours; where they are not, add them to ``exclude``.
 
    ``**/lib/**`` is deliberately **not** in the ``ts`` default: it is ambiguous even within the JS/TS ecosystem, since many packages use ``lib/`` for hand-written source rather than as a ``tsc`` ``outDir`` — and it is common hand-written C/C++ library source outside that ecosystem entirely. If your ``ts`` project's ``outDir`` is ``lib``, add ``"**/lib/**"`` to your own ``exclude`` explicitly.
 
@@ -317,7 +318,7 @@ Specifies the comment syntax style used in the source code files. This determine
 
 **Type:** ``str``
 **Default:** ``"cpp"``
-**Supported values:** ``"cpp"``, ``"python"``, ``"cs"``, ``"ts"``, ``"yaml"``, ``"rust"``, ``"go"``, ``"jsonc"``, ``"bash"``, ``"powershell"``, ``"vhdl"``
+**Supported values:** ``"cpp"``, ``"python"``, ``"cs"``, ``"ts"``, ``"yaml"``, ``"rust"``, ``"go"``, ``"jsonc"``, ``"bash"``, ``"powershell"``, ``"vhdl"``, ``"swift"``
 
 .. code-block:: toml
 
@@ -393,6 +394,12 @@ Specifies the comment syntax style used in the source code files. This determine
      - ``--`` and ``---`` (single-line), ``--!`` (Doxygen; ``--!!`` is a plain comment),
        ``/* */`` (multi-line, VHDL-2008)
      - ``.vhd``, ``.vhdl``
+   * - Swift
+     - ``"swift"``
+     - ``//`` (single-line),
+       ``/* */`` (multi-line, nestable),
+       ``///`` and ``/** */`` (doc comments)
+     - ``.swift``
 
 .. note:: Future versions may support additional programming languages.
 
@@ -739,7 +746,9 @@ limitations.
   database and no entry includes it. This is the fallback applied to a header no entry of
   the database includes (headers never appear in a database: one an entry includes is read
   through every entry that includes it, see :ref:`preprocessor_headers`) and to all files
-  when no database is found.
+  when no database is found. Of a header no entry includes, only the branches these
+  defines (and ``target``) decide are left out, every other one read as written; see
+  :ref:`preprocessor_no_includer`.
 - ``includes`` (``list[str]``) - ``-I`` include directories used together with
   ``defines`` on the fallback path.
 - ``resource_dir`` (``str``) - A clang resource directory, passed to every parse as
@@ -759,8 +768,10 @@ limitations.
   (the explicit one, or the one found upward) that names its own ``--target``, or whose
   compiler's name carries one (``arm-none-eabi-gcc``), is read for that target, never for
   this setting; the setting also applies to headers no entry includes and to files no
-  entry applies to (a header an entry includes is read for that entry's target).
-  Spaces around it are ignored. If omitted or empty (``""``), those files are read for
+  entry applies to (a header an entry includes is read for that entry's target). Of a
+  header no entry includes, it decides only the target's identity (architecture,
+  operating system, byte order, and whether a data-model macro is defined), and only when
+  set; name the build's effective triple. Spaces around it are ignored. If omitted or empty (``""``), those files are read for
   the machine the analysis runs on; a triple the loaded libclang does not model is not
   used, and a file that would take it is read as written, every ``#if`` branch kept; see
   :ref:`preprocessor_target`.

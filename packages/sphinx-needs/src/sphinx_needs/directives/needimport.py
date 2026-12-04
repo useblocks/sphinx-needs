@@ -14,6 +14,8 @@ from requests_file import FileAdapter
 from sphinx.util.docutils import SphinxDirective
 
 import ub_needs_exchange as exchange
+from sphinx_needs._hidden_needs import collapsed as hidden_needs_collapsed
+from sphinx_needs._namespaced_ids import import_prefix, report_import_namespace
 from sphinx_needs._need_source import (
     NeedSourceHop,
     NeedSourcePhysical,
@@ -23,7 +25,7 @@ from sphinx_needs._need_source import (
     upstream_hops,
     writing_project,
 )
-from sphinx_needs._needsfile_v2a1 import READ_DRAFTS
+from sphinx_needs._needsfile_draft import READ_DRAFTS
 from sphinx_needs.api import InvalidNeedException, ingest_need_record
 from sphinx_needs.api.need import _in_restricted_parse
 from sphinx_needs.config import NeedsSphinxConfig
@@ -58,6 +60,7 @@ class NeedimportDirective(SphinxDirective):
         "ids": directives.unchanged_required,
         "filter": directives.unchanged_required,
         "id_prefix": directives.unchanged_required,
+        "namespace": directives.unchanged_required,
         "tags": directives.unchanged_required,
         "style": directives.unchanged_required,
         "layout": directives.unchanged_required,
@@ -100,6 +103,23 @@ class NeedimportDirective(SphinxDirective):
                 "needs_import_restrict_content is on",
                 location,
             )
+
+        # a namespace is its prefix: resolved here, once, and the import then does what
+        # an ``id_prefix`` of that text does
+        namespace: str | None = self.options.get("namespace")
+        if namespace is not None:
+            if "id_prefix" in self.options:
+                example = namespace if _names_a_namespace(namespace) else "SUP"
+                return self._refuse(
+                    "needimport: :namespace: and :id_prefix: cannot both be given: "
+                    f"':namespace: {example}' is "
+                    f"':id_prefix: {import_prefix(example)}'; give one of them",
+                    location,
+                )
+            try:
+                id_prefix = import_prefix(namespace)
+            except ValueError as err:
+                return self._refuse(f"needimport: :namespace: {err}", location)
 
         # check if given argument is downloadable needs.json path
         url = urlparse(need_import_path)
@@ -157,7 +177,7 @@ class NeedimportDirective(SphinxDirective):
             read = partial(exchange.load, correct_need_import_path)
 
         try:
-            # a draft 2a1 file is read too: reading it is harmless, only writing one is
+            # a draft file is read too: reading it is harmless, only writing one is
             # behind needs_json_format_version
             selected = read().select_version(version, drafts=READ_DRAFTS)
         except exchange.ExchangeError as err:
@@ -180,7 +200,7 @@ class NeedimportDirective(SphinxDirective):
 
         # note this is not exactly NeedsInfoType, because the export removes/adds some keys
         all_needs: dict[str, dict[str, Any]] = {r.key: r.fields for r in records}
-        # a 2a1 record's hops, the need's upstream: a hop with no origin is the writing
+        # a draft record's hops, the need's upstream: a hop with no origin is the writing
         # project's, else the file's as this directive names it
         origin = writing_project(selected.data) or source_label
         upstream = {r.key: r.source for r in records}
@@ -235,6 +255,16 @@ class NeedimportDirective(SphinxDirective):
                     need["tags"] = (
                         f"{need_tags},{','.join(tags)}" if need_tags else tags
                     )
+
+        if namespace is not None:
+            report_import_namespace(
+                f"Needs import file {source_name}",
+                namespace,
+                id_prefix,
+                needs_list,
+                namespaced=needs_config.namespaced_ids,
+                location=location,
+            )
 
         # a link is prefixed when its target is a need of the file, imported here or not
         import_prefix_link_edit(
@@ -411,7 +441,8 @@ class NeedimportDirective(SphinxDirective):
         A ``doctype`` that is empty, missing or not a ``str`` says nothing, and is the
         page's markup silently. One that the project does not parse is noted in
         ``fallbacks``, with the reason, for a record whose content is not blank and is
-        rendered: a hidden need's content is never parsed.
+        parsed: a hidden need's content is parsed only under ``needs_hidden_needs =
+        "collapsed"``.
         """
         doctype = record.get("doctype")
         if not isinstance(doctype, str) or not doctype:
@@ -431,13 +462,25 @@ class NeedimportDirective(SphinxDirective):
             return doctype
         content = record.get("content") or ""
         blank = isinstance(content, str) and not content.strip()
-        if not blank and not record.get("hide"):
+        parsed = not record.get("hide") or hidden_needs_collapsed(
+            NeedsSphinxConfig(self.env.config)
+        )
+        if not blank and parsed:
             fallbacks.setdefault(doctype, reason)
         return None
 
     @property
     def docname(self) -> str:
         return self.env.docname
+
+
+def _names_a_namespace(text: str) -> bool:
+    """Whether *text* is a namespace an import can be given."""
+    try:
+        import_prefix(text)
+    except ValueError:
+        return False
+    return True
 
 
 def _split_tags(tags: str) -> list[str]:

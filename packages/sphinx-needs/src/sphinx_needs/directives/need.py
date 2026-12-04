@@ -10,6 +10,8 @@ from sphinx.environment import BuildEnvironment
 from sphinx.util.docutils import SphinxDirective
 
 from sphinx_needs._directive_name import need_type_of
+from sphinx_needs._hidden_needs import collapsed as hidden_needs_collapsed
+from sphinx_needs._hidden_needs import draw_collapsed
 from sphinx_needs._namespaced_ids import LocalIdHints, reset_local_id_hints
 from sphinx_needs._need_source import (
     enclosing_need,
@@ -28,7 +30,7 @@ from sphinx_needs.functions.functions import (
     find_and_replace_node_content,
     resolve_functions,
 )
-from sphinx_needs.layout import build_need_repr
+from sphinx_needs.layout import build_need_repr, check_layout_names
 from sphinx_needs.logging import WarningSubTypes, get_logger, log_warning
 from sphinx_needs.need_constraints import process_constraints
 from sphinx_needs.need_item import NeedItem, NeedItemSource, NeedLink
@@ -319,9 +321,10 @@ def analyse_need_locations(app: Sphinx, doctree: nodes.document) -> None:
     This data is added to the need's data stored in the Sphinx environment,
     so that it can be used in tables and filters.
 
-    Once this data is determined, any hidden needs
-    (i.e. ones that should not be rendered in the output)
-    are removed from the doctree.
+    Once this data is determined, the placeholder node of every need that was not read
+    (one hidden when it was created, with ``needs_hidden_needs`` unset) is removed from
+    the doctree. Under ``"collapsed"`` a hidden need is read and keeps its node, which
+    ``format_need_nodes`` draws.
     """
     env = app.env
 
@@ -391,6 +394,8 @@ def post_process_needs_data(app: Sphinx) -> None:
             need.sort_links()
         process_constraints(needs, needs_config)
         app.emit("needs-before-sealing", needs)
+        # once every value is final: each need's layout name is checked once
+        check_layout_names(app, needs)
         # run a last check to ensure all needs are of the correct type
         # this is done as a back-compatibility check,
         # in case users are using sphinx-needs in an unexpected way that may previously work.
@@ -458,6 +463,8 @@ def format_need_nodes(
     """Replace need nodes in the document with node trees suitable for output"""
     env = app.env
     needs = SphinxNeedsData(env).get_needs_view()
+    collapsed = hidden_needs_collapsed(NeedsSphinxConfig(app.config))
+    html = app.builder.format == "html"
 
     # We try to avoid findall as much as possibles. so we reuse the already found need nodes in the current document.
     # for node_need in doctree.findall(Need):
@@ -482,7 +489,8 @@ def format_need_nodes(
             remove_node_from_tree(node_need)
             continue
 
-        if need_data["hide"]:
+        # the RESOLVED ``hide``: a needextend may have set it on a need read as visible
+        if need_data["hide"] and not collapsed:
             remove_node_from_tree(node_need)
             continue
 
@@ -493,6 +501,11 @@ def format_need_nodes(
             )
 
         rendered_node = build_need_repr(node_need, need_data, app, docname=fromdocname)
+        if need_data["hide"] and html:
+            # only where the output has a disclosure: every other builder draws the
+            # card as it draws a visible need's, so nothing Sphinx moved into or out
+            # of the body (a toctree's documents, a footnote, a citation) is lost
+            rendered_node = draw_collapsed(rendered_node, need_data)
         node_need.parent.replace(node_need, rendered_node)
 
 

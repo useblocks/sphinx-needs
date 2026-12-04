@@ -29,8 +29,12 @@ from sphinx_needs._directive_name import (
     check_directive_name_config,
     register_need_directive,
 )
+from sphinx_needs._hidden_needs import check_config as check_hidden_needs_config
 from sphinx_needs._incremental import get_updated_docs, stash_purged_doc
-from sphinx_needs._needsfile_v2a1 import check_json_format_config
+from sphinx_needs._link_look import PROPERTIES as LINK_LOOK_PROPERTIES
+from sphinx_needs._link_look import is_empty, read_link_look
+from sphinx_needs._needsfile_draft import check_json_format_config
+from sphinx_needs._styles import BLANKS, validate_styles
 from sphinx_needs._wording import joined, title_hint
 from sphinx_needs.api import get_needs_view
 from sphinx_needs.builder import (
@@ -207,7 +211,12 @@ from sphinx_needs.roles.need_count import NeedCount, process_need_count
 from sphinx_needs.roles.need_func import NeedFunc, NeedFuncRole, process_need_func
 from sphinx_needs.roles.need_incoming import NeedIncoming, process_need_incoming
 from sphinx_needs.roles.need_outgoing import NeedOutgoing, process_need_outgoing
-from sphinx_needs.roles.need_part import NeedPart, NeedPartRole, process_need_part
+from sphinx_needs.roles.need_part import (
+    NeedPart,
+    NeedPartRole,
+    process_need_part,
+    unwrap_need_parts,
+)
 from sphinx_needs.roles.need_ref import NeedRef, process_need_ref
 from sphinx_needs.roles.variant import VariantRole
 from sphinx_needs.schema.config import (
@@ -320,33 +329,33 @@ def setup(app: Sphinx) -> dict[str, Any]:
 
     NeedsSphinxConfig.add_config_values(app)
 
-    # Define nodes
-    app.add_node(
-        Need, html=(html_visit, html_depart), latex=(latex_visit, latex_depart)
+    # Define nodes. A node with an html visitor is registered by `_add_html_node`,
+    # which gives the visitor to epub too (its docstring says why epub must be named).
+    _add_html_node(
+        app, Need, (html_visit, html_depart), latex=(latex_visit, latex_depart)
     )
     app.add_node(Needbar)
     app.add_node(Needimport)
     app.add_node(Needlist)
     app.add_node(Needtable)
     # The three docutils sub-classes a needtable's HTML is built from. They exist only so
-    # that the HTML writers can emit attributes docutils has no other channel for (the
-    # markup contract in `design/needstable-contract.md`); NO other builder gets a
-    # visitor, so `SphinxTranslator.dispatch_visit` walks the MRO and latex, text,
-    # texinfo and man render them as the plain `table`/`row`/`entry` they subclass.
-    app.add_node(
-        NeedtableTable,
-        html=(html_visit_needtable_table, html_depart_needtable_table),
+    # that the builders that write HTML can emit attributes docutils has no other channel
+    # for (the markup contract in `design/needstable-contract.md`); NO builder of another
+    # format gets a visitor, so `SphinxTranslator.dispatch_visit` walks the MRO and latex,
+    # text, texinfo and man render them as the plain `table`/`row`/`entry` they subclass.
+    _add_html_node(
+        app, NeedtableTable, (html_visit_needtable_table, html_depart_needtable_table)
     )
-    app.add_node(
-        NeedtableRow,
-        html=(html_visit_needtable_row, html_depart_needtable_row),
+    _add_html_node(
+        app, NeedtableRow, (html_visit_needtable_row, html_depart_needtable_row)
     )
-    app.add_node(
+    _add_html_node(
+        app,
         NeedtableHeader,
-        html=(html_visit_needtable_header, html_depart_needtable_header),
+        (html_visit_needtable_header, html_depart_needtable_header),
     )
     app.add_node(NeedflowPlantuml)
-    app.add_node(NeedflowGraphiz, html=(html_visit_needflow_graphviz, None))
+    _add_html_node(app, NeedflowGraphiz, (html_visit_needflow_graphviz, None))
     app.add_node(Needpie)
     app.add_node(Needsequence)
     app.add_node(Needgantt)
@@ -355,14 +364,16 @@ def setup(app: Sphinx) -> dict[str, Any]:
     app.add_node(Needextend)
     app.add_node(Needuml)
     app.add_node(List2Need)
-    app.add_node(
+    _add_html_node(
+        app,
         NeedPart,
-        html=(visitor_dummy, visitor_dummy),
+        (visitor_dummy, visitor_dummy),
         latex=(visitor_dummy, visitor_dummy),
     )
-    app.add_node(
+    _add_html_node(
+        app,
         NeedRef,
-        html=(visitor_dummy, visitor_dummy),
+        (visitor_dummy, visitor_dummy),
         latex=(visitor_dummy, visitor_dummy),
     )
 
@@ -438,6 +449,7 @@ def setup(app: Sphinx) -> dict[str, Any]:
     # EVENTS
     ########################################################################
     # Make connections to events
+    app.connect("config-inited", read_bool_override, priority=9)  # Sphinx 7 only
     app.connect("config-inited", load_config_from_toml, priority=10)  # runs early
     # runs directly after the toml config is loaded, which can set the variant data,
     # and before anything that may want to read the merged map,
@@ -509,6 +521,8 @@ def setup(app: Sphinx) -> dict[str, Any]:
     )
     app.connect("doctree-resolved", process_need_nodes)
     app.connect("doctree-resolved", process_creator(NODE_TYPES))
+    # last: a writer gets a part in a page's body without its NeedPart wrapper (#2556)
+    app.connect("doctree-resolved", unwrap_need_parts, priority=900)
 
     app.connect("write-started", process_schemas)
     app.connect("write-started", ensure_post_process_needs_data)
@@ -590,6 +604,28 @@ def process_creator(
                 check_func(app, doctree, fromdocname, current_nodes[check_node])
 
     return process_caller
+
+
+# --- Sphinx 7 only; remove with the Sphinx 8 floor -----------------------------------
+def read_bool_override(_app: Sphinx, config: Config) -> None:
+    """Read ``-D needs_views_include_parts=0`` (and ``=1``) as the boolean it means.
+
+    From Sphinx 8, ``Config.convert_overrides`` turns ``0`` and ``1`` into ``False`` and
+    ``True`` for a value that may be a boolean. Sphinx 7.4 turns a text into a boolean
+    only for a value whose default is a boolean or whose one valid type is ``bool``,
+    and declares no other type, reading every text but ``0`` and the empty one as
+    true; this value's default is ``None`` and it may be ``None``, so 7.4 passes the
+    text through: read as it came, ``"0"`` would be true, and its type reported.
+    """
+    name = "needs_views_include_parts"
+    overrides = getattr(config, "overrides", None)
+    if not isinstance(overrides, dict) or overrides.get(name) not in ("0", "1"):
+        return
+    if (value := config[name]) in ("0", "1"):
+        config[name] = value == "1"
+
+
+# ------------------------------------------------------------------------------------
 
 
 def load_config_from_toml(app: Sphinx, config: Config) -> None:
@@ -884,6 +920,8 @@ NEED_TYPE_LINK_SHAPE_KEYS = (
     "style_part",
     "style_start",
     "style_end",
+    "line",
+    "arrow",
 )
 
 #: The keys of an entry of a need type's ``links`` table, of a link type's declaration.
@@ -892,6 +930,24 @@ _NEED_TYPE_LINK_ENTRY_KEYS = (*NEED_TYPE_LINK_KEYS, *NEED_TYPE_LINK_SHAPE_KEYS)
 
 def _type_name(value: object) -> str:
     return type(value).__name__
+
+
+def _older_key_not_a_string(key: str, value: object, link: str, where: str) -> str:
+    """The warning for a ``style``, ``style_part``, ``style_start`` or ``style_end`` of
+    the link type *link* of the configuration *where* that is no string, and how it is
+    drawn: a start or an end, and a ``style`` (``style_part``) that is falsy, as an
+    empty string on either engine; any other ``style`` gives no line and no colour, and
+    PlantUML is still given its text in the brackets."""
+    read = (
+        "it gives no line and no colour, and a PlantUML needflow is given its text "
+        "in the arrow's brackets, as before"
+        if key in ("style", "style_part") and value
+        else "it is read as an empty string"
+    )
+    return (
+        f"the value {value!r} of key {key!r} of link type {link!r} in {where!r} is "
+        f"not a string (got {_type_name(value)}); {read}"
+    )
 
 
 def _is_names(value: object) -> bool:
@@ -947,6 +1003,8 @@ _SHAPES: Mapping[str, tuple[str, Callable[[object], bool]]] = {
     "style_part": ("a string", lambda v: isinstance(v, str)),
     "style_start": ("a string", lambda v: isinstance(v, str)),
     "style_end": ("a string", lambda v: isinstance(v, str)),
+    "line": ("a string", lambda v: isinstance(v, str)),
+    "arrow": ("a string", lambda v: isinstance(v, str)),
 }
 
 
@@ -1604,6 +1662,30 @@ def _refuse_global_severity(
         )
 
 
+#: a node's visitor pair for one builder: ``(visit, depart)``, ``depart`` may be ``None``
+_VisitorPair = tuple[Callable[..., Any], Callable[..., Any] | None]
+
+
+def _add_html_node(
+    app: Sphinx, node: type[nodes.Element], html: _VisitorPair, **others: _VisitorPair
+) -> None:
+    """Register a node whose ``html`` visitor pair is given to ``epub`` as well.
+
+    Sphinx looks a node's visitors up under the builder's name, and falls back to its
+    format (``html``, for epub) only when no extension registered any visitor under that
+    name; sphinx-data-viewer, which sphinx-needs loads, registers one for ``epub``. So the
+    epub builder had no visitor for a node registered for ``html`` alone: it wrote the
+    node as the docutils node it subclasses (a needtable's table, rows and cells), or,
+    where it subclasses none the writer knows (a graphviz needflow, a need role or a
+    need part in a title), ended the build on it.
+
+    :param html: The visitor pair of the html builders.
+    :param others: The visitor pairs of other builders, by builder name, as ``add_node``
+        takes them.
+    """
+    app.add_node(node, override=False, html=html, epub=html, **others)
+
+
 def visitor_dummy(*_args: Any, **_kwargs: Any) -> None:
     """
     Dummy class for visitor methods, which does nothing.
@@ -1873,14 +1955,12 @@ def merge_default_configs(_app: Sphinx, config: Config) -> None:
             "outgoing": "links outgoing",
             "incoming": "links incoming",
             "copy": False,
-            "color": "#000000",
         }
     if "parent_needs" not in needs_config._links:
         needs_config._links["parent_needs"] = {
             "outgoing": "parent needs",
             "incoming": "child needs",
             "copy": False,
-            "color": "#333333",
         }
 
     # Ensure all links have outgoing and incoming defined, so that we can rely on it later on.
@@ -1913,6 +1993,9 @@ def check_configuration(app: Sphinx, config: Config) -> None:
     """
     needs_config = NeedsSphinxConfig(config)
     check_json_format_config(needs_config)
+    check_hidden_needs_config(needs_config)
+    # read once, as the configuration is: a project with no diagram is told too
+    validate_styles(needs_config.styles)
     # a field declared on need types alone is checked as a field (a core field or a
     # link type a type's entry names is none: the entry narrows it, or is refused)
     fields = {
@@ -2180,6 +2263,54 @@ def _type_link_names(needs_config: NeedsSphinxConfig) -> set[str]:
     }
 
 
+def warn_names_ending_in_underscore(app: Sphinx) -> None:
+    """Warn once for each field or link type whose name ends in ``_``.
+
+    docutils parses the name of a reStructuredText directive option as inline markup:
+    ``:a_:`` is a hyperlink reference whose text is ``a``, so it reaches a directive as
+    the option ``a``, and the field or link type ``a_`` is not set from it. Not every
+    such name is read as a reference (``a___``, ``a._`` are not), so the warning says
+    "may". The name is declared all the same, as before (sphinx-needs#2610).
+
+    The fields of ``needs_fields`` and ``needs_extra_options`` (an extension's or a
+    service's are their author's to name), the link types of ``needs_links`` and
+    ``needs_extra_links``, and the fields and link types of each ``needs_types`` entry
+    (an ``ubproject.toml`` table is read into these); a name declared on several of
+    them is named once, by the first.
+    """
+    needs_config = NeedsSphinxConfig(app.config)
+    #: each name, with the declaration that names it and whether it is a link type
+    named: dict[str, tuple[str, str]] = {}
+    for name, params in _NEEDS_CONFIG.fields.items():
+        if params.source in {"needs_fields", "needs_extra_options"}:
+            named.setdefault(name, (f"{params.source}[{name!r}]", "field"))
+    for name, entry in _global_link_entries(needs_config).items():
+        named.setdefault(name, (f"{entry}[{name!r}]", "link type"))
+    # a bare entry narrowing an extension's need type is in ``needs_config.types`` once
+    # the extension has added it; one no extension claims is reported as ignored
+    for entry in needs_config.types:
+        if not isinstance(entry, Mapping):
+            continue
+        declared = f"needs_types[{entry.get('directive')!r}]"
+        for table, kind in (("fields", "field"), ("links", "link type")):
+            if isinstance(names := entry.get(table), Mapping):
+                for name in names:
+                    if isinstance(name, str):
+                        named.setdefault(name, (f"{declared}.{table}[{name!r}]", kind))
+    for name, (declared, kind) in named.items():
+        if not name.endswith("_"):
+            continue
+        escaped = name.replace("_", "\\_")
+        log_warning(
+            LOGGER,
+            f"{declared} declares a {kind} whose name ends in '_': reStructuredText "
+            "may read such an option name as a reference (':x_:' reaches a directive "
+            f"as the option 'x'); rename it (':{escaped}:' and MyST set it as written)",
+            "option_name_underscore",
+            None,
+        )
+
+
 def refuse_case_clashes(app: Sphinx) -> None:
     """Refuse two names a directive option cannot tell apart: equal ignoring case.
 
@@ -2258,6 +2389,7 @@ def create_schema(app: Sphinx, env: BuildEnvironment, _docnames: list[str]) -> N
     # before anything is built from them: every field is registered by now, a service's
     # too, so this sees every name
     refuse_case_clashes(app)
+    warn_names_ending_in_underscore(app)
     schema = FieldsSchema()
     report_unclaimed_narrowings()
     #: the ``derive`` findings, reported once the schema is complete
@@ -2284,6 +2416,8 @@ def create_schema(app: Sphinx, env: BuildEnvironment, _docnames: list[str]) -> N
     _NEEDS_CONFIG.build.is_a_reported.clear()
     # and one reading a namespace value while namespaced ids are off
     _NEEDS_CONFIG.build.namespaced_ids_off_reported.clear()
+    # and a view whose result holds a part while needs_views_include_parts is unset
+    _NEEDS_CONFIG.build.views_include_parts_reported.clear()
     #: one rule for the name of a link type's back links, wherever the field or link
     #: type of that name comes from (every field is registered by now, a service's
     #: too): what it refuses does not exist, and is not read from the configuration
@@ -2688,9 +2822,41 @@ def create_schema(app: Sphinx, env: BuildEnvironment, _docnames: list[str]) -> N
                 "outgoing": link.get("outgoing", name),
             }
             # Only override optional fields if explicitly set in config
-            for key in ("color", "style", "style_part", "style_start", "style_end"):
+            for key in ("style", "style_part", "style_start", "style_end"):
                 if key in link:
                     display_kwargs[key] = link[key]
+                    # a value that is no string is drawn as the look reads it, and
+                    # said once; not for a need type's declaration, which says it in
+                    # its own words: today that route's shape check drops the key
+                    # before it reaches here, so the condition states the intent
+                    if config_source != "needs_types" and not isinstance(
+                        link[key], str
+                    ):
+                        log_warning(
+                            LOGGER,
+                            _older_key_not_a_string(
+                                key, link[key], name, config_source
+                            ),
+                            "config",
+                            None,
+                        )
+            # a value of line, arrow or color that is not usable is one finding, and
+            # unset: the older keys then draw what they drew; an empty one is unset
+            look_keys = {k: v for k, v in link.items() if k in LINK_LOOK_PROPERTIES}
+            unusable = set()
+            for finding in read_link_look(look_keys)[1]:
+                log_warning(
+                    LOGGER, finding.message(name, config_source), "config", None
+                )
+                unusable.add(finding.key)
+            for key, value in look_keys.items():
+                # a usable value is a string, kept as written
+                if (
+                    key not in unusable
+                    and isinstance(value, str)
+                    and not is_empty(value)
+                ):
+                    display_kwargs[key] = value
             display_config = LinkDisplayConfig(**display_kwargs)
             derive = None
             by_type = None
@@ -3814,7 +3980,9 @@ def _type_local_links(
             other = [
                 k
                 for k in NEED_TYPE_LINK_SHAPE_KEYS
-                if k in keys and keys[k] != shape[k] and not (beside and k == "summary")
+                if k in keys
+                and not _agrees(k, keys[k], shape[k])
+                and not (beside and k == "summary")
             ]
             if other:
                 key = other[0]
@@ -3861,11 +4029,34 @@ def _computes_paths(
         and isinstance(kind := rule.get("kind"), str)
         and kind in PATH_KINDS
         and all(
-            keys[k] == shape[k]
+            _agrees(k, keys[k], shape[k])
             for k in NEED_TYPE_LINK_SHAPE_KEYS
             if k != "summary" and k in keys
         )
         for _, keys in declarations
+    )
+
+
+def _agrees(key: str, value: object, shape: object) -> bool:
+    """Whether a declaration's *value* of the key *key* of a link type's shape agrees
+    with the link type's *shape* value: as written, but for one value.
+
+    A ``color`` of ``#000000`` agrees where the link type's colour is unset, and leaves it
+    unset. ``#000000`` was the colour every link type had before a needflow drew it, and
+    the documentation gave it as the default, so a later need type repeating it beside a
+    first that gives no colour agreed with it then; it is named here so that it still
+    does, and the project draws what it drew. Two cases agree that did not then: the
+    later ``#000000`` is trimmed of blanks, and a first declaration whose ``color`` is
+    empty, or blanks alone, gives no colour (an empty value is unset); both were refused
+    before.
+    """
+    if value == shape:
+        return True
+    return (
+        key == "color"
+        and is_empty(shape)
+        and isinstance(value, str)
+        and value.strip(BLANKS) == "#000000"
     )
 
 

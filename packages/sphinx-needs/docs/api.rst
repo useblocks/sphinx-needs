@@ -32,7 +32,7 @@ and ``NeedItemSource``'s general constructor with its keywords: a minor release 
 optional field, a hop kind or a keyword, while a rename, a removal, or a change to the
 meaning or type of an existing one waits for 10.0, because published sibling extensions
 construct them. They stay outside the stable surface until the final format version 2 of
-``needs.json`` carries them: the draft ``"2a1"`` (:ref:`needs_builder_format_2a1`), which writes them as they are,
+``needs.json`` carries them: the draft ``"2a2"`` (:ref:`needs_builder_format_draft`), which writes them as they are,
 does not end their provisional status.
 
 What this documentation labels **experimental** may change, or be removed, in a minor release before it is
@@ -107,6 +107,12 @@ Need
    :members:
    :exclude-members: create_need
 
+No function here takes a namespace: a :ref:`namespaced id <namespaced_ids>` is built with
+``ub_needs_exchange.join_id`` and given as the id, so
+``create_need(..., id=join_id(["SUP"], "REQ_1"))`` creates the need ``SUP::REQ_1``, in the
+namespace ``SUP`` with :ref:`needs_namespaced_ids` on, and so does ``add_external_need``
+given the same id.
+
 .. _api_migrating_add_need:
 
 Migrating from ``add_need``
@@ -173,7 +179,7 @@ which has no application, does not.
 ``from_directive`` and ``on_page`` are stable, as the class's name is; the hops they build,
 and ``NeedItemSource``'s general constructor with its keywords (``hops``, ``lineno``,
 ``lineno_content``, ``parser_lineno``, ``is_import``, ``upstream``), are provisional until the final
-needs.json format version 2 carries them (the draft ``"2a1"`` does not end that): through 9.x a minor release only adds to them, and a rename or a removal
+needs.json format version 2 carries them (the draft ``"2a2"`` does not end that): through 9.x a minor release only adds to them, and a rename or a removal
 waits for 10.0 (see :ref:`api_public`, and the provisional note under "Data", below). The
 constructor is for sphinx-needs' own producers and advanced use. ``create_need`` takes a
 ``NeedItemSource`` and nothing else: an object with the ``NeedItemSourceProtocol``
@@ -225,13 +231,19 @@ refused that with an ``AssertionError``, ``create_need`` raises ``ValueError``.
    * - ``is_import``
      - ``NeedItemSource(..., is_import=True)`` (the provisional constructor), or
        :func:`~sphinx_needs.api.need.ingest_need_record` for a needs.json-style record
-   * - ``parts``, ``arch``, ``sections``, ``signature``
+   * - ``parts``, ``{part_id: {"id": part_id, "content": text}}``
+     - ``parts={part_id: text}``, a mapping of part id to text, kept by the same rule:
+       the parts the need's content marks, then the given ones it does not mark
+       (:ref:`stated parts <need_stated_parts>`); a part id is one word: ``create_need``
+       refuses one holding white space or a control character, where ``add_need``
+       leaves such a part out of a need on a page;
+       :func:`~sphinx_needs.api.need.add_external_need` takes ``add_need``'s shape
+   * - ``arch``, ``sections``, ``signature``
      - none: for a need on the page they are computed from its content and the page (a
-       record's ``parts`` and ``arch`` through
-       :func:`~sphinx_needs.api.need.ingest_need_record`); an external need ``add_need``
-       made kept them as given, which neither ``create_need`` nor ``add_external_need``
-       takes (``add_need`` warns, once per need on a page, of the given ``parts`` its
-       content drops)
+       record's ``arch`` through :func:`~sphinx_needs.api.need.ingest_need_record`); an
+       external need ``add_need`` made kept them as given, and so does one
+       :func:`~sphinx_needs.api.need.add_external_need` makes, which takes them as
+       keyword arguments
    * - the deprecated ``links_string``, ``hide_tags``, ``hide_status``, ``delete``,
        ``constraints_passed``
      - none (``add_need`` drops them, with a warning)
@@ -352,7 +364,7 @@ Data
    constructor and its keywords (``hops``, ``lineno``, ``lineno_content``, ``parser_lineno``, ``is_import``,
    ``upstream``), the stored legacy facts a later release turns into projections, for sphinx-needs' own producers and
    advanced use; and the hops, below. ``upstream`` holds the hops a need read from a needs.json of the draft format
-   ``"2a1"`` was recorded with in the project that wrote it (:ref:`needs_builder_format_2a1`); no legacy key and no
+   ``"2a2"`` was recorded with in the project that wrote it (:ref:`needs_builder_format_draft`); no legacy key and no
    ``c.source`` facet reads them. Provisional means additions only through 9.x: a minor release may add an optional field, a hop
    kind or a keyword, and a rename, a removal, or a change to an existing one's meaning or type waits for 10.0,
    because published sibling extensions construct them (:ref:`api_public`).

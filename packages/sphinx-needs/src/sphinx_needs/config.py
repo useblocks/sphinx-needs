@@ -150,6 +150,12 @@ class _BuildData:
     )
     """The filters reported for reading a namespace value while ``needs_namespaced_ids``
     is off, keyed as :attr:`is_a_reported` is: once per build, emptied with it."""
+    views_include_parts_reported: set[tuple[str, object]] = field(default_factory=set)
+    """The places reported while ``needs_views_include_parts`` is unset (a result
+    holding a need part, a needflow that will draw links to parts to the parts' needs),
+    each as what it is (the view, or the chart line or ``:need_count:`` with its filter)
+    and where it is written: once per build, emptied with :attr:`is_a_reported`. Goes
+    at 10.0, with the report."""
 
 
 class _Config:
@@ -574,6 +580,11 @@ class ExternalSource(TypedDict, total=False):
     id_prefix: str
     """Prefix all IDs from the external source with this string, as written (optional)"""
 
+    namespace: str
+    """Put the needs of the external source into this namespace (optional; not with
+    `id_prefix`): ``SUP`` gives the source's ``REQ_1`` the id ``SUP::REQ_1``, as an
+    `id_prefix` of ``SUP::`` does, with the namespace checked"""
+
     css_class: str
     """Added as the `external_css` field for each need item (optional)"""
 
@@ -621,15 +632,25 @@ class NeedLinksConfig(TypedDict, total=False):
     ``links`` and this link type instead, and read it where the copies were read.
     """
     color: str
-    """Used for needflow. Default: #000000"""
+    """The colour a needflow draws the link type's edges to needs in: ``#`` and three or
+    six hex digits. Unset by default: the engine's own colour."""
     style: str
-    """Used for needflow. Default: solid"""
+    """Used for needflow, as PlantUML syntax; read as ``line`` and ``color`` where they
+    are not set. Default: empty"""
     style_part: str
     """Used for needflow. Default: '[dotted]'"""
     style_start: str
     """Used for needflow. Default: '-'"""
     style_end: str
     """Used for needflow. Default: '->'"""
+    line: str
+    """The line a needflow draws the link type's edges to needs with: ``solid``,
+    ``dashed``, ``dotted`` or ``thick``. Unset by default: what ``style``, ``style_start``
+    and ``style_end`` say, else the engine's own line."""
+    arrow: str
+    """The heads a needflow draws on the link type's edges, to needs and to need parts:
+    ``normal``, ``none``, ``both``, ``circle`` or ``diamond``. Unset by default: what
+    ``style_start`` and ``style_end`` say."""
     allow_dead_links: bool
     """If True, add a 'forbidden' class to dead links"""
     summary: NotRequired[bool]
@@ -831,6 +852,8 @@ class NeedTypeLinkDeclaration(TypedDict, total=False):
     style_part: str
     style_start: str
     style_end: str
+    line: str
+    arrow: str
 
 
 class NeedTypeBackLinksDeclaration(TypedDict, total=False):
@@ -1562,6 +1585,26 @@ class NeedsSphinxConfig:
         default=0, metadata={"rebuild": "html", "types": (int,)}
     )
     """Maximum number of items shown by a view directive (0, the default, means no limit)."""
+    hidden_needs: str | None = field(
+        default=None, metadata={"rebuild": "env", "types": (str, type(None))}
+    )
+    """How a need with ``hide`` set is read and drawn. Unset, a need hidden when it is
+    created is not read (its content is not parsed: none of the parts its content
+    marks, no needs written inside it, no anchor) and is drawn nowhere. ``"collapsed"``
+    reads it as a visible need is read and, from its resolved ``hide``, draws its card
+    in a closed disclosure in an HTML-format builder, and as a visible need's card in
+    every other builder. Any other value is reported (``needs.config``) and read as
+    unset."""
+    views_include_parts: bool | None = field(
+        default=None, metadata={"rebuild": "html", "types": (bool, type(None))}
+    )
+    """Whether a view's filter is tested on the need parts beside the needs: the filter of
+    a needtable, needlist, needflow, needgantt, needpie or needbar (a chart's lines or
+    cells, and its scope) and of ``:need_count:``. ``True`` tests every need and every
+    need part, ``False`` the needs alone, a needtable listing parts where it asks
+    (``:show_parts:``). Unset is ``True`` in the 9.x series, reporting each view whose
+    result holds a part and each needflow that will draw links to parts to the parts'
+    needs (``needs.views_include_parts``), and ``False`` from 10.0."""
     uml_process_max_time: int | float | None = field(
         default=None, metadata={"rebuild": "html", "types": (type(None), int, float)}
     )
@@ -1594,6 +1637,14 @@ class NeedsSphinxConfig:
     """Named legend configurations that the needflow ``:show_legend:`` option selects.
 
     .. versionadded:: 8.4.0
+    """
+    styles: dict[str, dict[str, Any]] = field(
+        default_factory=dict, metadata={"rebuild": "html", "types": ()}
+    )
+    """What a style class means, by class name: its ``node`` look in a diagram
+    (``fill``, ``text``, ``border``, ``shape``), read by :mod:`sphinx_needs._styles`.
+
+    .. versionadded:: 9.4.0
     """
     flow_show_legend: str = field(
         default="", metadata={"rebuild": "html", "types": (str,)}
@@ -1758,7 +1809,7 @@ class NeedsSphinxConfig:
         metadata={"rebuild": "env", "types": (int, str), "override_as_text": True},
     )
     """The format version of the ``needs.json`` the needs builders write: ``1`` (the
-    default; the text ``"1"`` too, which is what ``-D`` gives), or ``"2a1"``, the
+    default; the text ``"1"`` too, which is what ``-D`` gives), or ``"2a2"``, the
     experimental draft of version 2."""
     build_needumls: str = field(
         default="", metadata={"rebuild": "html", "types": (str,)}

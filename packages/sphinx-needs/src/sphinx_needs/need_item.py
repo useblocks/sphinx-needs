@@ -90,7 +90,7 @@ class NeedItemSource:
     :class:`NeedItemSourceProtocol` (``dict_repr``). **Provisional**: the constructor
     itself and its keywords (``hops``, ``lineno``, ``lineno_content``,
     ``parser_lineno``, ``is_import``, ``upstream``), like the hop types, until the final
-    ``needs.json`` format version 2 carries them (the draft ``"2a1"`` does not end that):
+    ``needs.json`` format version 2 carries them (the drafts of it do not end that):
     through 9.x a minor release only adds to them (a new optional keyword), and a
     rename, a removal or a change of a keyword's meaning or type waits for 10.0, because
     published sibling extensions construct them (see :ref:`api_public`). They are the
@@ -139,8 +139,8 @@ class NeedItemSource:
     """Whether :ref:`needimport` read the need from a ``needs.json``."""
     upstream: tuple[NeedSourceHop, ...]
     """The hops the need's text came through before this build read it, innermost
-    first: those a ``needs.json`` of the experimental format 2a1 records for it, read by
-    :ref:`needimport` or :ref:`needs_external_needs`, each with the ``origin`` of the
+    first: those a ``needs.json`` of the experimental draft of format 2 records for it,
+    read by :ref:`needimport` or :ref:`needs_external_needs`, each with the ``origin`` of the
     project it belongs to (**provisional**). They come before ``hops``, which are this
     build's; no legacy key and no ``c.source`` facet reads them."""
     dict_repr: NeedsSourceInfoType = field(init=False)
@@ -588,6 +588,15 @@ class NeedPartData:
     id: str
     content: str
     backlinks: dict[str, list[NeedLink]] = field(default_factory=dict)
+    origin: Literal["content", "stated"] = "stated"
+    """Where the part comes from: ``"content"``, a part its need's content marks (a
+    :ref:`need_part` role), or ``"stated"``, a part its need is given that the content
+    does not mark (by a record, or by the caller creating the need). A part built
+    without one is stated by the code that builds it. It is not written to needs.json,
+    and a filter does not read it.
+
+    .. versionadded:: 9.4.0
+    """
 
 
 @dataclass(slots=True, frozen=True, kw_only=True)
@@ -1645,6 +1654,11 @@ class NeedItem:
             raise ValueError(f"Part must have a non-empty string ID: {part.id!r}")
         if not isinstance(part.content, str):
             raise ValueError(f"Part {part.id!r} must have content of string type")
+        if part.origin not in ("content", "stated"):
+            raise ValueError(
+                f"Part {part.id!r} must have the origin 'content' or 'stated', "
+                f"not {part.origin!r}"
+            )
         if not isinstance(part.backlinks, dict) or any(
             not isinstance(k, str)
             or not isinstance(v, list)
@@ -1808,6 +1822,9 @@ class NeedPartItem:
             "parent_need": None,
             "parts": {},  # parts cannot have parts
             "content": part.content,
+            # a part has no title of its own: its text is its title, as a needtable
+            # row, `:show_parts:` and `:need:` show it
+            "title": part.content,
             # parts cannot link to anything
             **{name: [] for name in need.iter_links_keys()},
             # backlinks should be what links to the part and not what links to the parent need
@@ -1860,7 +1877,6 @@ class NeedPartItem:
         # but we don't want to start exposing mutability on the part just for this
         new_part = self.copy()
         new_part._overrides["id"] = new_part["id_complete"]
-        new_part._overrides["title"] = new_part["content"]
         return new_part
 
     def __eq__(self, other: object) -> bool:

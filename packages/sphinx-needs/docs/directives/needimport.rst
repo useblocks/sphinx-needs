@@ -75,6 +75,51 @@ file's own ``needs_schema``, the default of the field in the project that wrote 
 from this project's declarations: a need type's default here does not fill it. This
 project's defaults fill only a field to which the file's schema gives no default.
 
+An imported need has the :ref:`parts <need_part>` its content marks, in the order written,
+then the parts its record states (its ``parts``) whose id its content does not mark, in the
+record's order, each with its key in ``parts`` as its id and its text on one line: each run
+of white space that holds a line break (LF, VT, FF, CR, NEL U+0085, LS U+2028 or PS U+2029)
+is one space, and every other character is kept. Where both give an id, the content's part
+is the part, with its text, and nothing is reported. A part whose id is not one word (it
+holds white space or a control character) is not taken; a ``:hide:`` import whose content
+is not read keeps it (see below). The back links a record gives a part are not read: this project computes its own.
+A part's key other than ``id``, ``content`` and the back links of a link type this project
+has is reported once for the need, naming each such part and its keys, as
+``needs.unknown_part_keys``: for every part the record states, also one that is not taken
+and one whose id the content marks. Such a key costs no part.
+The parts the record states alone are shown in a block after the need's content (see
+:ref:`stated parts <need_stated_parts>`), so a link or a ``:need:`` reference to one is live
+and lands there.
+They are parts like any other, so a view whose filter the need passes lists them too while
+:ref:`needs_views_include_parts` is unset or ``True``, and while it is unset reports
+``needs.views_include_parts``: set it to ``False`` to select needs alone, or to ``True`` to
+keep the parts without the report.
+
+A ``needs.json`` that Sphinx-Needs wrote states each need's parts: those its content marked,
+and those it was given there (its stated parts). So where this project reads each content as
+the writing project did, a need that had no stated part there has none here, and its page is
+unchanged. Two cases do not: a content holding an ``.. include::`` this project cannot
+resolve, or may not read (:ref:`needs_import_restrict_content`), whose parts the record
+carries without their text, and a content in another markup than this project reads it in,
+such as a MyST need read as reStructuredText, whose ``{np}`` role is no role there; their
+parts are stated parts, and in the second the part's text is on the page twice.
+:ref:`parse_by_doctype <needimport_parse_by_doctype>` reads each content in the markup its
+record names, where this project has a parser for it, which removes the second. A need that
+had stated parts there (imported, or given by ``create_need``) has them here, with the same
+texts, in the file's order, which is by id, so its block can list them in another order than
+the writing project's.
+``:id_prefix:`` and ``:namespace:`` change the need's id and never a part's, and
+:ref:`needs_import_restrict_content` does not change the parts a record states. A need
+imported with ``:hide:``, whose content is not read (:ref:`needs_hidden_needs` unset), has
+its record's parts alone, as the record gives them: a part whose id is not one word, and a
+text holding a line break, included. Under ``needs_hidden_needs = "collapsed"`` its content
+is read, and it has its parts as a need imported without ``:hide:`` has them.
+
+.. versionchanged:: 9.4.0
+
+   A part the record states that the content does not mark is kept; it was dropped, and a
+   link to it was dead.
+
 .. note::
 
    If you are rebuilding documentation incrementally (for example, when using ``sphinx-autobuild``), Sphinx  automatically detects changes to the *local* JSON files. However, with remote URLs or a ``file://`` URL, you must run a Sphinx build with the ``-E`` flag to rebuild the environment from scratch when the remote file changes.
@@ -111,6 +156,48 @@ This may be useful to avoid duplicated ids.
     id inside a longer one that is left as it is may be rewritten: with the file ids
     ``REQ_1.SUB_2`` and ``SUB_2``, ``x::REQ_1.SUB_2`` becomes ``x::REQ_1.imp_SUB_2``
     with the prefix ``imp_``.
+
+.. _needimport_namespace:
+
+namespace
+~~~~~~~~~
+
+.. versionadded:: 9.4.0
+
+Puts the imported needs into a :ref:`namespace <namespaced_ids>`, so that a supplier's
+ids cannot clash with this project's: with ``:namespace: SUP``, the file's ``REQ_1`` is
+imported as ``SUP::REQ_1`` and its ``nc::REQ_2`` as ``SUP::nc::REQ_2``, and every
+reference inside the file to one of its own needs (a link, a link default of the file's
+schema, an id written in the content) gets the same ``SUP::`` in front, as described for
+``id_prefix`` above. A namespace may have several levels: ``:namespace: sup::m2`` gives
+``sup::m2::REQ_1``.
+
+.. code-block:: rst
+
+   .. needimport:: supplier/needs.json
+      :namespace: SUP
+
+``:namespace: SUP`` is ``:id_prefix: SUP::``, with the namespace checked: it is one or more
+segments joined by ``::``, each segment one or more ASCII letters, ASCII digits, ``_`` or
+``-``. A value that is not a namespace (``SUP::``, ``a b``), and ``:namespace:`` given
+together with ``:id_prefix:``, are each one ``needs.needimport`` warning at the directive,
+saying what to write instead, and the directive imports nothing.
+
+The ids are read as a namespace only with :ref:`needs_namespaced_ids` on. With it off (the
+default in 9.x) the prefix is added all the same, every id is a plain id, and the directive
+gives one ``needs.namespaced_ids_off`` warning saying so.
+
+With it on, a need of the file whose id cannot be joined to a namespace -- an id that
+starts with ``:``, or that holds ``::`` but is not a namespaced id, such as ``a::::b`` -- is
+imported all the same, as ``SUP::a::::b``: a plain id, outside the namespace, which the
+links of the file still reach. The directive then gives one ``needs.import_namespace``
+warning, saying how many of the needs it imports are outside the namespace and naming the
+first five. Add ``"needs.import_namespace"`` to ``suppress_warnings`` to silence that
+warning alone; ``"needs.namespaced_ids_off"`` silences the other, and with it the warning
+of a filter that reads a namespace while namespaced ids are off, which has the same type.
+
+A sphinx-needs older than 9.4.0 does not know the option: it reports ``unknown option:
+"namespace"`` (a docutils error) and imports nothing from the directive.
 
 version
 ~~~~~~~
@@ -154,7 +241,9 @@ hide
 ~~~~
 
 You can use the ``:hide:`` option to set the **hide** tag for all imported needs.
-So they are not rendered on the page.
+With :ref:`needs_hidden_needs` unset they are neither read nor rendered on the page;
+under ``"collapsed"`` they are read, and each is drawn as a hidden need is
+(:ref:`need_hide`).
 
 collapse
 ~~~~~~~~
@@ -228,7 +317,8 @@ If this project cannot parse a ``doctype`` -- ``.md`` without myst-parser, or a 
 that is not in ``source_suffix`` -- the content of those needs is parsed in the page's
 markup and they are imported as before, and one ``needs.import_doctype`` warning per
 directive names that ``doctype`` (none if none of those needs has content, or all of them
-are hidden by their record or by ``:hide:``). Register the suffix, set
+are hidden by their record or by ``:hide:`` and their content is not read, with
+:ref:`needs_hidden_needs` unset). Register the suffix, set
 ``:parse_by_doctype: false``, or add ``"needs.import_doctype"`` to ``suppress_warnings``.
 
 What :ref:`api_content_markup` says content from another markup should not contain holds

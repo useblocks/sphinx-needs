@@ -9,11 +9,12 @@ from __future__ import annotations
 import os
 import re
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from contextlib import suppress
 from functools import lru_cache
 from optparse import Values
 from pathlib import Path
+from typing import TypeGuard
 from urllib.parse import urlparse
 
 import requests
@@ -28,6 +29,8 @@ from sphinx.util.logging import getLogger
 from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import NeedsCoreFields, SphinxNeedsData
 from sphinx_needs.debug import measure_time
+from sphinx_needs.defaults import LAYOUTS
+from sphinx_needs.errors import NoUri
 from sphinx_needs.logging import log_warning
 from sphinx_needs.need_item import NeedItem
 from sphinx_needs.string_links import (
@@ -82,6 +85,155 @@ def build_need_repr(
     return node_container
 
 
+def default_layout_name(
+    needs_config: NeedsSphinxConfig, layouts: Mapping[str, object]
+) -> str:
+    """The layout used for a need that names none, or names one that is not defined:
+    :ref:`needs_default_layout`, or ``clean`` when that one does not resolve (which
+    :func:`check_layout_names` reports).
+
+    :param needs_config: The Sphinx-Needs configuration.
+    :param layouts: The layouts of the build, by name.
+    """
+    name = needs_config.default_layout
+    return name if name and name in layouts else "clean"
+
+
+def _need_layout_checked(need: NeedItem) -> bool:
+    """Whether :func:`check_layout_names` reports the need's own layout name when it
+    does not resolve: every need that is not external and whose resolved ``hide`` is
+    false, with or without a document, whether or not a builder writes it.
+
+    A need drawn with a fallback layout is reported by exactly one of the two: by
+    :func:`check_layout_names` where this is true, by :class:`LayoutHandler`, which
+    draws it, where this is false.
+    """
+    return not need["is_external"] and not need["hide"]
+
+
+def check_layout_names(app: Sphinx, needs: Mapping[str, NeedItem]) -> None:
+    """Report each layout name that does not resolve: an unresolvable
+    :ref:`needs_default_layout` (``clean`` is used in its place), and the ``layout``
+    of each need :func:`_need_layout_checked` selects (the default is used in its
+    place), once each; no need's under ``needs_include_needs = False``, which draws
+    none.
+
+    Called by the post-processing, once every value is resolved, with the layouts
+    known by then: those of the configuration and those an extension added before
+    (one added after it, from a ``doctree-resolved`` handler, say, is drawn and
+    reported as not defined). That step runs on every build that reads or writes a
+    page, and from Sphinx 8 on one that does neither too; on Sphinx 7 a build with no
+    target out of date runs no post-processing, and reports neither these names nor a
+    dead link. The name is
+    checked on the need, as a dead link is, whether or not a builder writes the need;
+    a need drawn more than once is reported once, and the drawing falls back silently
+    for it. A hidden or an external need is reported by the drawing instead, where a
+    view draws it.
+    """
+    needs_config = NeedsSphinxConfig(app.config)
+    layouts = needs_config.layouts
+    default = needs_config.default_layout
+    if not (default and default in layouts):
+        log_warning(
+            LOGGER,
+            (
+                f"needs_default_layout names the layout {default!r}, which is not "
+                f"defined{_why_undefined(needs_config, default)}"
+                if default
+                else "needs_default_layout is empty"
+            )
+            + f"; {_drawn_with('clean', layouts)} is used instead.",
+            "config",
+            None,
+        )
+    if not needs_config.include_needs:
+        # the needs are collected (needs.json holds them), but no page and no view
+        # draws one, so no layout name of a need is used
+        return
+    for need in needs.values():
+        name = need["layout"]
+        if not name or name in layouts or not _need_layout_checked(need):
+            continue
+        docname = need["docname"]
+        warn_unknown_layout(
+            need,
+            name,
+            needs_config,
+            layouts,
+            None if docname is None else (docname, need["lineno"]),
+        )
+
+
+def warn_unknown_layout(
+    need: NeedItem,
+    name: str,
+    needs_config: NeedsSphinxConfig,
+    layouts: Mapping[str, object],
+    location: tuple[str, int | None] | nodes.Node | None,
+    *,
+    asked_by_view: bool = False,
+) -> None:
+    """Report that the layout ``name`` does not resolve, and the layout used instead
+    (:func:`default_layout_name`): named by ``need`` itself, or, with
+    ``asked_by_view``, asked for it by the view that draws it."""
+    undefined = _why_undefined(needs_config, name)
+    used = _drawn_with(default_layout_name(needs_config, layouts), layouts)
+    log_warning(
+        LOGGER,
+        (
+            f"The layout {name!r} asked for need {need['id']!r} is not "
+            f"defined{undefined}; {used} is used instead."
+            if asked_by_view
+            else f"Need {need['id']!r} names the layout {name!r}, which is not "
+            f"defined{undefined}; {used} is used instead."
+        ),
+        "layout_unknown",
+        location=location,
+    )
+
+
+def _drawn_with(name: str, layouts: Mapping[str, object]) -> str:
+    """The layout a warning says is used: ``clean`` is sphinx-needs' own when an
+    extension removed it from the layouts."""
+    return (
+        f"the layout {name!r}" if name in layouts else f"the built-in layout {name!r}"
+    )
+
+
+def _why_undefined(needs_config: NeedsSphinxConfig, name: str) -> str:
+    """Why a layout name does not resolve, where the configuration can say: a card of
+    ``needs_card_layouts`` of the name was skipped when it was compiled."""
+    cards = needs_config.card_layouts
+    if isinstance(cards, dict) and name in cards:
+        return " (its needs_card_layouts specification was skipped)"
+    return ""
+
+
+#: The inline references a card's parse can produce. A card is drawn at
+#: ``doctree-resolved``, after every transform that resolves them, and its parse document
+#: defines no target, footnote, citation or substitution: so one left without ``refuri``
+#: or ``refid`` stays unresolved, and the HTML writer refuses it (sphinx-needs#2613).
+_REFERENCE_NODES = (
+    nodes.reference,
+    nodes.footnote_reference,
+    nodes.citation_reference,
+    nodes.substitution_reference,
+)
+
+
+def _unresolved_reference(node: nodes.Node) -> TypeGuard[nodes.TextElement]:
+    """Whether ``node`` is a reference the card's parse left unresolved: a hyperlink
+    reference to a name (``see_``, or a phrase) or an anonymous one (``a__``), a
+    footnote (``[1]_``, ``[#]_``, ``[*]_``), citation (``[CIT]_``) or substitution
+    (``|sub|``) reference. A hyperlink reference with an embedded URI is resolved by the
+    parse itself, and is not one."""
+    return (
+        isinstance(node, _REFERENCE_NODES)
+        and "refuri" not in node
+        and "refid" not in node
+    )
+
+
 @lru_cache(1)
 def _generate_inline_parser() -> tuple[Values, Inliner]:
     doc_settings = OptionParser(components=(Parser,)).get_default_values()
@@ -116,17 +268,34 @@ class LayoutHandler:
         self.needs_config = NeedsSphinxConfig(app.config)
         self.needs_schema = SphinxNeedsData(app.env).get_schema()
 
-        self.layout_name = (
-            layout or self.need["layout"] or self.needs_config.default_layout
-        )
         available_layouts = self.needs_config.layouts
-        if self.layout_name not in available_layouts:
-            raise SphinxNeedLayoutException(
-                'Given layout "{}" is unknown for need {}. Registered layouts are: {}'.format(
-                    self.layout_name, need["id"], " ,".join(available_layouts)
+        asked = layout or self.need["layout"]
+        if asked and asked in available_layouts:
+            self.layout_name = asked
+        else:
+            # a name that does not resolve costs this need its layout, never the build;
+            # an error inside a layout's own lines still raises below
+            self.layout_name = default_layout_name(self.needs_config, available_layouts)
+            location = (need["docname"], need["lineno"]) if need["docname"] else node
+            if layout:
+                # a view's ``:layout:`` is reported while its page is written
+                warn_unknown_layout(
+                    need,
+                    layout,
+                    self.needs_config,
+                    available_layouts,
+                    location,
+                    asked_by_view=True,
                 )
-            )
-        self.layout = available_layouts[self.layout_name]
+            elif asked and not _need_layout_checked(need):
+                # the need's own name, which check_layout_names does not report for
+                # this need: reported here, where a view draws it
+                warn_unknown_layout(
+                    need, asked, self.needs_config, available_layouts, location
+                )
+        # ``clean`` is always among the layouts, but for an extension that rewrote
+        # ``needs_layouts`` without it
+        self.layout = available_layouts.get(self.layout_name, LAYOUTS["clean"])
 
         self.node = node
 
@@ -208,6 +377,10 @@ class LayoutHandler:
                     "side_right": "part",
                     "footer": False,
                 },
+            },
+            "simple_headless": {
+                "func": self._grid_simple_headless,
+                "configs": {"colwidths": [100]},
             },
             "complex": self._grid_complex,
             "content": {
@@ -355,7 +528,23 @@ class LayoutHandler:
         )
         if message:
             raise SphinxNeedLayoutException(message)
-        return result
+        if not any(_unresolved_reference(node) for node in result):
+            return result
+        # Show each reference as it is written (``see_`` shows ``see_``), joined to the
+        # text around it, as the parse would have left it had it read no reference: so a
+        # ``<<function()>>`` in a layout line is still one text (sphinx-needs#2613).
+        shown: list[nodes.Node] = []
+        for node in result:
+            if _unresolved_reference(node):
+                node = nodes.Text(node.rawsource)
+            if (
+                isinstance(node, nodes.Text)
+                and shown
+                and isinstance(shown[-1], nodes.Text)
+            ):
+                node = nodes.Text(str(shown.pop()) + str(node))
+            shown.append(node)
+        return shown
 
     def _func_replace(self, section_nodes: list[nodes.Node]) -> list[nodes.Node]:
         """
@@ -614,15 +803,21 @@ class LayoutHandler:
 
         nodes_id_text = nodes.Text(self.need["id"])
         if self.fromdocname and (_docname := self.need["docname"]):
-            id_ref = make_refnode(
-                self.app.builder,
-                fromdocname=self.fromdocname,
-                todocname=_docname,
-                targetid=self.need["id"],
-                child=nodes_id_text.deepcopy(),
-                title=self.need["id"],
-            )
-            id_container += id_ref
+            try:
+                id_ref = make_refnode(
+                    self.app.builder,
+                    fromdocname=self.fromdocname,
+                    todocname=_docname,
+                    targetid=self.need["id"],
+                    child=nodes_id_text.deepcopy(),
+                    title=self.need["id"],
+                )
+            except NoUri:
+                # the builder leaves the need's page out (a need drawn on another
+                # page, by needextract): the id alone
+                id_container += nodes_id_text
+            else:
+                id_container += id_ref
         return id_container
 
     def meta_all(
@@ -961,6 +1156,7 @@ class LayoutHandler:
         collapsed: str = "Show",
         visible: str = "Close",
         initial: bool = False,
+        fixed: bool = False,
     ) -> nodes.inline | None:
         """
         To show icons instead of text on the button, use collapse_button() like this::
@@ -974,6 +1170,8 @@ class LayoutHandler:
         :param collapsed: Text or image/icon string to show when target rows are collapsed
         :param visible: Text or image/icon string to show when target rows are visible
         :param initial: If True, initial status will hide rows after loading page.
+        :param fixed: If True, the initial status is ``initial`` whatever the need's
+            ``collapse`` says; otherwise a need with ``collapse`` true starts hidden.
         :return: docutils nodes
         """
         builder = self.app.builder
@@ -983,7 +1181,7 @@ class LayoutHandler:
 
         coll_container = nodes.inline(classes=["needs", "needs_collapse"])
 
-        is_collapsed = bool(self.need["collapse"] or initial)
+        is_collapsed = bool(initial or (not fixed and self.need["collapse"]))
 
         # docutils doesn't allow to add any html-attributes beside class and id to nodes.
         # So we misused "id" for this and use "__" (2x _) as separator for row-target names
@@ -1200,6 +1398,43 @@ class LayoutHandler:
             footer_entry += self.get_section("footer")
             footer_row += footer_entry
             self.node_tbody += footer_row
+        node_tgroup += self.node_tbody
+
+    def _grid_simple_headless(self, colwidths: list[int]) -> None:
+        """
+        The "simple" grid without its head row: the meta row, then the content.
+
+        .. code-block:: text
+
+            +---------+
+            | Meta    |
+            +---------+
+            | Content |
+            +---------+
+
+        :param colwidths: List of integer for column widths
+        """
+        node_tgroup = nodes.tgroup(cols=len(colwidths))
+        self.node_table += node_tgroup
+
+        for width in colwidths:
+            node_colspec = nodes.colspec(colwidth=width)
+            node_tgroup += node_colspec
+
+        # META row
+        meta_row = nodes.row(classes=["need", "meta"])
+        meta_entry = nodes.entry(classes=["need", "meta"])
+        meta_entry += self.get_section("meta")
+        meta_row += meta_entry
+
+        # CONTENT row
+        content_row = nodes.row(classes=["need", "content"])
+        content_entry = nodes.entry(classes=["need", "content"])
+        content_entry.insert(0, self.node.children)
+        content_row += content_entry
+
+        self.node_tbody += meta_row
+        self.node_tbody += content_row
         node_tgroup += self.node_tbody
 
     def _grid_complex(self) -> None:

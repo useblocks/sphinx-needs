@@ -16,8 +16,9 @@ which this repository holds canonically and ubCode is to vendor.
 
 Audience: implementers of a second reader, and anyone changing this package.
 
-Status: describes the implementation as it is (version 1.1.0). When behaviour changes, this
-document, the corpus and the tests change in the same commit. Every rule names what
+Status: describes the implementation as it is (version 1.2.0, and the changes its changelog
+lists as unreleased). When behaviour changes, this document, the corpus and the tests
+change in the same commit. Every rule names what
 enforces it: "corpus: `name`" is the conformance case of that name, run by
 `tests/test_conformance.py::test_case` (and, from a file, `::test_case_read_from_a_file`);
 `test_reader.py::…` is a unit test, for what the corpus cannot state (messages, bytes,
@@ -101,10 +102,11 @@ object identity). A rule marked **(not pinned)** has neither.
    or a negative number; any number written with a fraction or an exponent, even `1.0` or
    `1e0`; `true`; `null`. It is checked before anything else in the envelope, so a file of
    a later format that has no `versions` is refused for its format, not for the envelope
-   it lacks. No writer writes the key yet. (On opt-in only, the reader also reads the
-   draft `"2a1"`, an experimental format with a contract and a corpus of its own:
-   [`v2a1-draft.md`](v2a1-draft.md). Without the opt-in, which this contract's corpus
-   never asks for, `"2a1"` is refused as above.)
+   it lacks. No format-1 writer writes the key yet. (On opt-in only, the reader also reads
+   the draft `"2a2"`, an experimental format with a contract and a corpus of its own:
+   [`v2a2-draft.md`](v2a2-draft.md). Without the opt-in, which this contract's corpus
+   never asks for, `"2a2"` is refused as above; `"2a1"`, the draft it replaces, is
+   refused with or without it.)
    Enforced by: corpus: `format-version-1`, `format-version-absent-is-1`,
    `format-version-above-1-is-refused`, `format-version-a-pre-release-is-refused`,
    `format-version-a-release-candidate-is-refused`,
@@ -430,8 +432,8 @@ module of the package that knows the separator, and the corpus
 [`tests/fixtures/need_id_conformance.toml`](../tests/fixtures/need_id_conformance.toml) —
 held canonically here, which ubCode is to vendor like the reading corpus — is its
 executable half, run by `tests/test_need_id_conformance.py` (`::test_split`,
-`::test_namespace`, `::test_join`, and the laws below). Corpus names in this section are
-cases of that file.
+`::test_namespace`, `::test_join`, `::test_prefix`, and the laws below). Corpus names in
+this section are cases of that file.
 
 1. **The separator** is the two ASCII characters `::`. Nothing else separates: not a
    single `:`, not a `.`, not a fullwidth colon.
@@ -510,6 +512,25 @@ cases of that file.
    the consumer's.
    Enforced by: `test_reader.py::test_an_id_holding_the_separator_is_read_as_written`
    (`nc::REQ_1`, which splits cleanly, and three ids that do not).
+10. **The prefix of a namespace** (`namespace_prefix`) is the text that, put before an id,
+    joins the id to the namespace: the namespace's text followed by `::` (`SUP::`,
+    `sup::m2::`), and the empty text for the empty namespace. Every segment must be a
+    segment, as for joining (7.); otherwise it is refused (`ValueError`). It never looks
+    at an id. Two laws hold, for every namespace `ns` it accepts and every text `x`, with
+    `(xns, xlocal) = split_id(x)`: where `join_id(ns + xns, xlocal)` is accepted, it
+    equals `namespace_prefix(ns) + x` — `SUP::` before `nc::REQ_1` is `SUP::nc::REQ_1`, in
+    the namespace `SUP::nc`; and where it is refused (only under a non-empty namespace,
+    and then exactly when `x` is empty, starts with `:`, or holds `::` and does not split
+    cleanly), `namespace_prefix(ns) + x` is a plain id (5.), outside the namespace —
+    `SUP::a::::b`, `SUP:::X`, `SUP::`. The package decides nothing about an id left
+    outside: whether it is accepted, warned about or refused is the consumer's (9.).
+    Enforced by: corpus: every `prefix-` case, among them `prefix-a-namespaced-id`,
+    `prefix-an-id-with-an-empty-segment`, `prefix-an-id-starting-with-a-colon`,
+    `prefix-the-empty-id`; `test_need_id_conformance.py::test_prefix`,
+    `…::test_the_prefix_joins_what_join_accepts` (both laws, every text and namespace of
+    the corpus), `…::test_the_prefix_refuses_exactly_what_join_refuses`;
+    `test_need_id.py::test_the_prefix_laws_over_every_short_text` (both laws, and when
+    joining is refused, over every text of five characters up to a length of eight).
 
 | id | namespace | local id | problem |
 |---|---|---|---|

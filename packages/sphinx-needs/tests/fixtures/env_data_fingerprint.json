@@ -1,5 +1,5 @@
 {
-  "ENV_DATA_VERSION": 31,
+  "ENV_DATA_VERSION": 37,
   "env": {
     "_need_all_needextend": "dict[str, NeedsExtendType]",
     "_needs_all_docs": "dict[str, list[str]]",
@@ -7,6 +7,7 @@
     "_needs_all_needumls": "dict[str, NeedsUmlType]",
     "_needs_all_nodes": "dict[str, Need]",
     "_needs_builtin_services_read_with": "tuple[str, ...] | None",
+    "_needs_external_needs_loaded": "list[str]",
     "_needs_is_post_processed": "bool",
     "_needs_resolved_schemas": "list[SchemasRootType]",
     "_needs_role_refs": "dict[str, set[str]]",
@@ -184,7 +185,8 @@
         "direction: Literal['down', 'up', 'right', 'left'] | None",
         "config_direction: Literal['down', 'up', 'right', 'left'] | None",
         "show_link_names_value: Literal['none', 'outgoing', 'incoming', 'type'] | None",
-        "show_legend_key: str"
+        "show_legend_key: str",
+        "show_parts: bool"
       ]
     },
     "sphinx_needs.data.NeedsGanttType": {
@@ -575,7 +577,8 @@
       "fields": [
         "id: str",
         "content: str",
-        "backlinks: dict[str, list[NeedLink]]"
+        "backlinks: dict[str, list[NeedLink]]",
+        "origin: Literal['content', 'stated']"
       ]
     },
     "sphinx_needs.need_item.NeedsContent": {
@@ -668,7 +671,9 @@
         "style: str",
         "style_part: str",
         "style_start: str",
-        "style_end: str"
+        "style_end: str",
+        "line: str",
+        "arrow: str"
       ]
     },
     "sphinx_needs.needs_schema.LinkSchema": {

@@ -47,8 +47,14 @@ Limitations
 
 **Current Limitations:**
 
-- **Language Support**: C/C++ (``//``, ``/* */``), C# (``//``, ``/* */``, ``///``), TypeScript/JavaScript (``//``, ``/* */``, and the legacy one-line ``<!--``), Python (``#``), YAML (``#``), Rust (``//``, ``/* */``, ``///``), Go (``//``, ``/* */``), JSONC (``//``, ``/* */``), Bash (``#``), PowerShell (``#``, ``<# #>``) and VHDL (``--``, ``/* */``) comment styles are supported
+- **Language Support**: C/C++ (``//``, ``/* */``), C# (``//``, ``/* */``, ``///``), TypeScript/JavaScript (``//``, ``/* */``, and the legacy one-line ``<!--``), Python (``#``), YAML (``#``), Rust (``//``, ``/* */``, ``///``), Go (``//``, ``/* */``), JSONC (``//``, ``/* */``), Bash (``#``), PowerShell (``#``, ``<# #>``), VHDL (``--``, ``/* */``) and Swift (``//``, ``/* */``, ``///``, ``/** */``) comment styles are supported
 - **Single Comment Style**: Each analysis run processes only one comment style at a time
+- **UTF-8 Only**: A source file is read as UTF-8, by both engines. A file that is not UTF-8 (saved as Latin-1 or
+  UTF-16, for example), or that holds a NUL byte in its first 2048 bytes and so is taken for a binary file, is
+  skipped with a warning naming it and the position and line of the first byte that stops it:
+  ``/project/src/x.cpp:3: WARNING: codelinks: skipping /project/src/x.cpp — not UTF-8 (invalid continuation byte):
+  byte 0xe9 at position 3046, line 3; save the file as UTF-8 to trace it [codelinks.not_text]``. Every other file keeps its
+  needs. ``suppress_warnings = ["codelinks.not_text"]`` silences it; ``codelinks analyse`` prints it too.
 
 .. _attachment:
 
@@ -116,6 +122,8 @@ The analysis records it in two forms: ``tagged_scope``, the entity's full text, 
        - ``.ps1``, ``.psm1`` and ``.psd1``
      * - ``vhdl``
        - ``.vhd`` and ``.vhdl``
+     * - ``swift``
+       - ``.swift``
 
   One language is one name, so the value groups files that editors may tell apart:
   a ``.h`` header is ``cpp`` whether C or C++ includes it,
@@ -138,7 +146,13 @@ The analysis records it in two forms: ``tagged_scope``, the entity's full text, 
   an ``enum``, ``record`` or ``class``, and any other type or subtype a ``type``. Every other VHDL design element --
   a configuration, a context, a process, a block, a generate, a component instance, a concurrent signal assignment,
   assertion or procedure call, a signal, constant, variable, file or alias, a generic, a port, a parameter -- has
-  ``null``, and is named all the same (see ``semantic``);
+  ``null``, and is named all the same (see ``semantic``).
+  Swift takes these kinds too: a class, a struct and an enum are themselves, an actor is a ``class``, an extension
+  an ``impl`` (named after the type it extends, as a Rust impl is), a protocol an ``interface``; a function is a
+  ``method`` in the body of a type, an extension or a protocol and a ``function`` anywhere else (a local function
+  included), an operator function an ``operator``; an initializer is a ``constructor``, ``deinit`` a
+  ``destructor``, a subscript an ``indexer``; a property of a type (stored or computed) and a protocol's property
+  requirement a ``property``; a ``typealias`` and an ``associatedtype`` a ``type``; a macro a ``macro``;
 - ``qualified_name`` -- the entity's name within its file, qualified by the containers the file shows:
   ``ns::Widget::draw`` in C++, ``Shape.area`` and ``outer.<locals>.inner`` in Python (its ``__qualname__``),
   ``Widget::new`` and ``<Widget as Shape>::area`` (and ``<dyn Shape>::area`` for a type that is no path) in Rust,
@@ -153,9 +167,24 @@ The analysis records it in two forms: ``tagged_scope``, the entity's full text, 
   never expanded (``It 'adds <a>'`` stays ``adds <a>``, ``It "starts $x"`` stays ``starts $x``). A block named by a
   variable or an expression, or past a parameter Pester does not declare, has no name, and neither has any block
   inside it.
-  No module, crate or package prefix: the file's path decides that.
+  ``Widget.greet(name:_:)`` in Swift, where a function, an initializer, a subscript and an operator are named by
+  their full name, as Swift itself writes it: the base name and the argument labels, each followed by ``:``
+  (``init(x:)``, ``subscript(_:)``, ``==(_:_:)``, ``f()`` without parameters), so that overloads that differ by
+  their labels alone (``init(x:)`` and ``init(y:)``) are different entities. A label is the parameter's external
+  name where it declares one (``for`` in ``for x: Int``, ``_`` in ``_ x: Int``), else its name; a subscript's and an
+  operator's parameters have no label unless they declare one (``subscript(index: Int)`` is ``subscript(_:)``). A
+  parameter's type, default value, ``inout`` and ``...`` are not part of the name, a failable ``init?`` is
+  ``init``, and ``deinit``, a type, a property, a ``typealias`` and a macro are named by their name alone. A local
+  function is named after the functions around it (``Widget.greet(name:_:).repeated(_:)``), and a member of an
+  extension after the extended type, without its generic arguments (``Array.dedup()`` in
+  ``extension Array where Element: Equatable``). Identifiers are written as the source writes them, backticks
+  included.
+  No module, crate or package prefix: the file's path decides that. A Swift extension of a type qualified by its
+  module (``extension Foundation.Date``) keeps the module as a part of the name (``Foundation.Date.f()``): the syntax
+  cannot tell a module from a type.
   ``null`` in YAML and JSON, and for an entity without a name -- in VHDL an unlabelled process or statement, a
-  declaration of several names (``signal a, b : bit``), and anything inside one of them;
+  declaration of several names (``signal a, b : bit``), and anything inside one of them; in Swift a property
+  declaring several names (``var a = 0, b = 0``) or a tuple pattern (``var (a, b) = t``), and anything inside one;
 - ``semantic`` -- that name in its parts, outermost first and the entity itself last, each a ``kind`` and a ``name``
   (``null`` exactly when ``qualified_name`` is). The kinds are those of ``entity_kind`` but ``key`` and ``item``
   (a YAML or JSON entry has no name, so no parts), and one more, for what the syntax alone cannot classify:
@@ -165,6 +194,9 @@ The analysis records it in two forms: ``tagged_scope``, the entity's full text, 
   whose ``entity_kind`` is ``null`` (``module counter``, ``impl rtl``, ``scope p_main``, ``scope v`` for a variable
   of a process).
   The type a Go method's receiver names is a part of kind ``type``.
+  A Swift extension is a part of kind ``impl`` named after the type it extends, and a dotted path is split, the
+  types before the last a ``scope`` each (``extension Outer.Inner`` is ``scope Outer``, ``impl Inner``), with no
+  ``trait`` key for the protocols it conforms to.
   A Rust ``impl`` is a part of kind ``impl`` named after its self type as written
   (``Widget``, ``dyn Shape``), with a ``trait`` key for a trait impl (the trait as ``qualified_name`` spells it); the
   in-file modules an impl is written in are parts of their own before it (``mod m { impl G {} }`` is ``module m``,
@@ -186,12 +218,14 @@ The analysis records it in two forms: ``tagged_scope``, the entity's full text, 
   identity-bearing part of their rendering: the names, a ``trait`` (``<Widget as Shape>::area`` and
   ``<Widget as Other>::area`` differ by their ``trait`` alone) and Python's ``<locals>`` boundaries (``A.f.g``, the
   method of a nested class, is not ``A.f.<locals>.g``, a function in a method) -- never by their kinds. So a Rust
-  impl's methods are inside the module the impl is written in, as its free functions are. A name chain cannot tell
-  apart what the qualified name cannot: overloads, a C ``struct stat`` and a function ``stat()``, C# classes that
-  differ in their number of type parameters;
+  impl's methods are inside the module the impl is written in, as its free functions are, and a Swift method written
+  in an extension has the name chain it has written in its type. A name chain cannot tell
+  apart what the qualified name cannot: overloads (but for Swift's, whose names carry their argument labels;
+  ``f(x: Int)`` and ``f(x: String)`` still share one), a C ``struct stat`` and a function ``stat()``, C# classes
+  that differ in their number of type parameters;
 - ``mechanism`` -- how the marker was attached: ``doc_comment`` (a documentation comment -- ``///``, ``//!``, ``/**``,
-  ``/*!``, a C# ``///``, a JSDoc ``/**``, a VHDL ``--!`` (not ``--!!``) -- a Python docstring, or PowerShell comment-based help
-  first in a function's body),
+  ``/*!``, a C# ``///``, a JSDoc ``/**``, a VHDL ``--!`` (not ``--!!``), a Swift ``///`` or ``/**`` -- a Python
+  docstring, or PowerShell comment-based help first in a function's body),
   ``leading`` (a comment on the lines before the entity, or directly inside or right after an attribute, a decorator
   or a template header in its head), ``trailing`` (after code on the entity's own line) or ``enclosing`` (inside its
   body).
@@ -334,7 +368,8 @@ In this order:
    ``signal s : bit; -- @...``, the port of ``clk : in std_logic; -- @...``, but never a subprogram's parameter: after
    ``procedure inc(variable v : inout integer); -- @...`` it is the procedure. An attribute, a decorator or a template header before the marker
    is not code: the marker leads the item they precede (an inner attribute, ``#![...]``, precedes none: it applies to
-   what it is inside).
+   what it is inside). So are a Swift declaration's attributes and modifiers: ``@MainActor // @...`` leads the
+   class on the next line.
 5. **The comments before a file's first item**, when a blank line separates the last of them from it, belong to the
    file -- documentation comments (``///``, ``/** */``, ``/*!``, a VHDL ``--!``) excepted: they document the next
    item, blank lines or not, as rustc and Doxygen read them, unless the comment holding the marker says it documents
@@ -347,6 +382,8 @@ In this order:
    comment, as Doxygen reads it: a ``--! @file`` line makes every line of its run document the file.
    A VHDL design unit's first item is the unit itself, its ``library``, ``use`` and ``context`` clauses included, so
    a licence banner before them, and a blank line after the banner, is the file's.
+   A Swift shebang line (``#!/usr/bin/env swift``) is no item: the comments after it are the ones before the first
+   item.
 6. **A leading marker** belongs to the entity right after it, when only *trivia* stands between: other comments,
    blank lines, attributes (Rust ``#[...]``, C++ ``[[...]]``) and decorators (TypeScript). The entity is looked for
    through what wraps it: a Python decorator, a C++ ``template <...>`` header or ``extern "C"``, a TypeScript
@@ -354,9 +391,13 @@ In this order:
    first line's entity, if it is one. In VHDL, a comment before a design unit's context clauses belongs to the unit
    they open, and a comment before the first declaration of a process, a block or a generate, or before the first
    generic or port of a list, belongs to that declaration, generic or port, if it is an entity.
-7. **A marker directly above a preprocessor conditional**, in C and C++ -- with only other comments, and no blank line,
-   between it and an ``#if``, ``#ifdef``, ``#ifndef``, ``#elif``, ``#elifdef``, ``#elifndef``, ``#else`` or
-   ``#endif`` line -- belongs to the file anywhere outside a function's body (at file level, in a namespace, class,
+   In Swift, a declaration's attributes and modifiers are part of it, so a marker between them and the declaration
+   (``@Published`` on one line, the marker on the next, ``var count`` after it) leads it, and a comment before the
+   first statement of a body (a function's, a closure's, an accessor's) belongs to that statement's entity, if it is
+   one: a local function.
+7. **A marker directly above a preprocessor conditional**, in C and C++ (and in Swift, as below) -- with only other
+   comments, and no blank line, between it and an ``#if``, ``#ifdef``, ``#ifndef``, ``#elif``, ``#elifdef``,
+   ``#elifndef``, ``#else`` or ``#endif`` line -- belongs to the file anywhere outside a function's body (at file level, in a namespace, class,
    struct, union or enum body, or in an ``extern "C"`` block), where the namespace, class, struct, union or enum around
    it would otherwise hold it, and a namespace or class would then trace every function inside, whichever arm is
    compiled.
@@ -373,6 +414,12 @@ In this order:
    To trace an arm's definition, write the marker inside the arm, directly above the definition (rule 6); to mean the
    namespace or class as a whole, leave a blank line between the marker and the directive (rule 8).
    In a function's body (a lambda's, or a class defined in one, included), rule 8 holds.
+   **In Swift**, the rule reads ``#if`` lines alone (not ``#elseif``, ``#else`` or ``#endif``): a marker directly
+   above one, among declarations -- at file level, or in the body of a type, an extension or a protocol, not in any
+   body of code (a function's, a closure's, an accessor's, an ``if``'s; a type declared in a function's body
+   included) -- belongs to no entity, with the same warning, as swiftc attaches a documentation comment there to
+   the conditional compilation block rather than to a declaration inside it. A marker inside the block, above a
+   declaration, leads that declaration (rule 6).
 8. **Otherwise**, the entity the marker is inside, if any: ``leading`` when the marker is directly inside, or right
    after, an attribute, a decorator or a template header the entity owns (its head; a comment nested deeper, in such a
    head's argument list, is not), ``trailing`` when it trails code on the entity's first line, ``enclosing``
@@ -418,6 +465,34 @@ What counts as an entity
   ``tree-sitter-powershell`` grammar cannot read an attribute before a class or an enum (``[DscResource()]``,
   ``[Flags()]``), so a marker above such an attribute is attached to no entity; with the attribute on a line of its
   own, a marker trailing the ``class`` or ``enum`` line is attached to it.
+- **Swift**: classes, structs, enums, actors, extensions, protocols; functions (free, local and member), operator
+  functions, protocol requirements, initializers, ``deinit``, subscripts; the properties of a type, stored or
+  computed, and a protocol's property requirements; ``typealias``, ``associatedtype`` and macro declarations. Not
+  entities: a top-level or local ``var`` or ``let``, an enum ``case``, an ``import``, an ``operator`` or
+  ``precedencegroup`` declaration, a closure, an accessor (a marker in a ``get``, ``set``, ``willSet`` or ``didSet``
+  of a type's property is attached to that property; a top-level computed ``var`` is a variable, so a marker in its
+  accessor is attached to the file) and a macro expansion such as ``#Preview``. A swift-testing ``@Test`` function or
+  an XCTest ``test…`` method is a ``function`` or a ``method``, not a ``test``. Four limits of the
+  ``tree-sitter-swift`` grammar, documented rather than worked around:
+
+  - A block comment followed by code on its own line at statement level (at file level or in a body of code, not in
+    a type's body) -- ``/* @Title, ID_1, impl */ func f() {}`` -- is parsed as a syntax error. After a declaration
+    or an ``import``, the error takes the statements before it in. After a statement that ends in an expression
+    (``let x = 1``, a call, ``typealias T = Int``), the comment and the code after it on its line are read into that
+    expression, so a declaration there is no entity. Either way its marker is still extracted, but it and the markers
+    around it may lose their entity, and the comments before the file's first item may no longer be its header. Put
+    the block comment on a line of its own, or use ``//``.
+  - A bare regular expression literal with an escaped slash at the end of a line (``let r = /a\/b/``) swallows the
+    lines after it: a marker there is still extracted, but attached to the wrong entity. Write it as an extended
+    literal, ``#/a/b/#``.
+  - Experimental or very new syntax (``@_lifetime(...)``, ``unsafe`` expressions, ``@_extern``) can parse as a
+    syntax error: markers in such a file are still extracted (in a sample of public code, 8 comment lines in
+    81,000 were lost, all in one file), but their attachment around the error degrades.
+  - A string whose text opens ``/*`` (``let open = "/*"``) is read as one comment inside the string up to the next
+    ``*/``. When that ``*/`` is in another string (``"/*"`` … ``"*/"``), there is no syntax error: the code between,
+    its markers included, is silently lost. When it is anywhere else (a ``//`` comment, say), the string is left open,
+    which is a syntax error, and the code after the ``*/`` is lost too, up to the next ``"`` or the end of the file.
+    Write such a string as ``"/" + "*"``, or close the ``/*`` in the same string.
 
 Data members, variables, lambdas bound to a name and macro invocations are not entities, nor, yet, a C
 ``typedef struct {...} T;``: a marker above one is attached to the entity it is inside, or to the file.
@@ -1241,10 +1316,12 @@ When an entry is read for its target without the ``-mcpu=``, ``-march=``, ``-mtu
 the same ``codelinks.preprocessor_target_unknown`` warning as that entry's source, worded
 for its includer: those flags decide branches it leaves out.
 
-A header **no entry includes** keeps its **standalone** parse, using the ``defines`` and
-``includes`` you configure, for the ``target`` setting; so does every file when no
-database is found. Include guards resolve correctly, and ``#ifdef`` branches are evaluated
-against your ``defines``.
+A header **no entry includes** is parsed **standalone**, using the ``defines`` and
+``includes`` you configure, for the ``target`` setting, and leaves out only the branches
+that configuration decides (:ref:`preprocessor_no_includer`). Every file when no database
+is found is parsed the same way, every branch its parse skips left out: there the
+``defines`` are the build's own configuration. Include guards resolve correctly, and
+``#ifdef`` branches are evaluated against your ``defines``.
 
 The files a header's read depends on -- the database, the source of every entry and the
 project files each includes -- are dependencies of the ``src-trace`` directive's document,
@@ -1254,15 +1331,18 @@ only when its source or a project file it includes changes (or its flags, the lo
 libclang or the database do).
 
 .. note:: A header no entry includes sees only the global ``defines`` — **not** the
-   per-file ``-D`` flags from ``compile_commands.json``. To extract a particular
-   variant's needs from such headers, mirror that variant into ``defines``. Treat one
+   per-file ``-D`` flags from ``compile_commands.json``. A branch on a macro ``defines``
+   does not state is read whatever the build does with it; to leave out what a
+   particular variant leaves out, mirror that variant into ``defines``. Treat one
    analysis run as **one variant**: set ``defines`` to the variant you want, and both
    sources and headers evaluate their conditions consistently.
 
 What can still hide code in a header:
 
-- a header no entry includes is read with the ``defines`` alone, as above: a branch they
-  do not decide the way the build does is left out;
+- a header no entry includes is read with the ``defines`` and ``target`` you configure:
+  a branch on a macro ``defines`` states with another value than the build's, or on the
+  target's identity when ``target`` is not the build's effective triple, is left out as
+  they decide it, and so is one on a target macro another header ``#undef``\ s;
 - an include guard undefined between two inclusions (``#undef FOO_H`` and an
   ``#include`` again) leaves a second entry that compiles the body again; the header is
   read as written then, but a header given both by ``-include`` and ``#include`` is
@@ -1297,6 +1377,73 @@ The flags an entry whose branches no parse decides is read for, each joined
   entry's ``directory`` first, then on the include path; never ``-include-pch`` or
   another ``-include-*`` or ``--include-*`` flag.
 
+.. _preprocessor_no_includer:
+
+A header no entry includes
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Its parse is not the build's: the build may compile it with a ``-D`` the ``defines`` do
+not state, or for a target the ``target`` setting does not name. So of the branches its
+parse skips, only one whose whole ``#if`` chain the configuration **decides** is left out,
+and every other branch is read as written, markers and all. A chain is decided up to its
+first condition that is not, and an ``#elif`` or ``#else`` after a branch decided and
+taken is decided too. A condition is decided when every name it reads is:
+
+- a macro ``defines`` states (``-D``), whose value is decided in turn: ``"A=B"`` with
+  ``B`` unstated leaves ``#if A`` undecided, while ``#ifdef A`` and ``defined(A)`` read only
+  that ``A`` is defined;
+- with the ``target`` setting stated, a macro of the target's **identity**: its
+  architecture, operating system, object format and byte order (``__arm__``,
+  ``__x86_64__``, ``__linux__``, ``_WIN32``, ``__ELF__``, ``__BYTE_ORDER__``), which GCC and
+  clang set alike for one effective triple whatever the other flags, and the
+  **definedness** alone of the data model (``#ifdef __LP64__`` is decided,
+  ``#if __SIZEOF_LONG__ == 8`` is not). Without the setting the target is a guess (the
+  machine the analysis runs on), and none of them decides;
+- a literal (``#if 0``, ``#if (2 + 3) * 4 > 30``), and ``__has_include`` of a header name
+  (``<a.h>``, ``"a.h"``): the ``includes`` you configure say what is found. Of a macro
+  (``__has_include(CFG_HDR)``), as the macro is.
+
+Never decided: a macro the header itself ``#define``\ s or ``#undef``\ s (``defines``
+or not); a macro a build passes (``__ZEPHYR__``, ``_DEBUG``, ``NDEBUG``); the compiler's
+identity (``__clang__``, ``__GNUC__``: libclang is clang, the build's compiler may not be,
+and clang's own ``__LITTLE_ENDIAN__`` and ``__ILP32__`` with it); what another flag
+decides (``__thumb__``, ``__ARM_ARCH``, ``__OPTIMIZE__``); the language
+(``__cplusplus``, ``__STDC_VERSION__``); clang's other ``__has_*`` tests; and a condition
+the scan cannot read (a string). The directives are read from the header's text, through
+line splices, comments, string literals and the ``%:`` digraph.
+
+When such a header has a branch read for a condition the configuration does not decide,
+the build (or ``codelinks analyse``) prints one information line per compilation
+database, at its first line, naming the headers (at most five, relative to the
+database's directory, both canonical) and counting the branches. A header is named once
+per build, however many ``src-trace`` directives read it (once per reading chunk under
+``-j N``); a header looked for in several databases (it has none of its own) is noted
+without a location, by its full path:
+
+.. code-block:: text
+
+   build/compile_commands.json:1: codelinks: 1 header that no entry of this compilation
+   database includes is read with the `[preprocessor]` table, and 2 `#if` arms on a
+   condition the table does not decide are read as written rather than left out:
+   `../src/orphan.h`. To leave out what the build leaves out, state the macros in
+   `[preprocessor] defines` and the target in `target`, or include it from an entry's
+   file. [codelinks.preprocessor_no_includer]
+
+It is not a warning: it can over-report, never hide, so a ``-W`` build does not fail on
+it, and it needs no ``suppress_warnings``. **The markers in a branch read so can**: each is
+a need like any other, checked like any other. The same id in two exclusive branches
+(``#ifdef BOARD_A`` … ``#else`` …, one requirement implemented per board) is now created
+twice, and the second is a ``codelinks.duplicate_need`` warning, which fails a ``-W``
+build; so is a marker there whose id the project's ``needs_id_regex`` refuses. To remove
+it, state the macro in ``defines`` (``defines = ["BOARD_A"]``), or the target in
+``target`` for a branch on the target, so the chain is decided and one branch is left
+out again; or give the markers distinct ids. To read such a header as the build does, state
+the macros in ``defines`` and the build's **effective** triple in ``target`` (a ``-m32``,
+``-mx32``, ``-mbig-endian``, ``-EB``, ``-EL`` or ``-mabi=`` changes it), or include the
+header from a file the database compiles. The rule and its two lists of target macros
+are ubCode's (its ``codelinks.preprocessor_no_includer`` finding), so the two read the
+same branches.
+
 Example
 ~~~~~~~
 
@@ -1317,8 +1464,10 @@ Example
    #endif
 
 When no entry includes it, with ``defines = ["VARIANT_A"]`` both ``IMPL_BASE`` and
-``IMPL_VAR_A`` are extracted, and with ``defines = []`` only ``IMPL_BASE`` is extracted —
-the ``#ifdef VARIANT_A`` block is inactive, so its need is dropped. When an entry built
+``IMPL_VAR_A`` are extracted, and with ``defines = []`` both are extracted too: nothing
+states ``VARIANT_A``, so its ``#ifdef`` block is read, and the information line names the
+header. With no compilation database at all, ``defines = []`` extracts only ``IMPL_BASE``
+— the ``#ifdef VARIANT_A`` block is inactive, so its need is dropped. When an entry built
 with ``-DVARIANT_A`` includes it, ``IMPL_VAR_A`` is extracted whatever ``defines`` says. The include guard (``#ifndef FEATURE_HPP``) is always
 active when the header is parsed on its own, so ``IMPL_BASE`` is never suppressed by it,
 even when one of the header's own includes includes it back.
@@ -1412,7 +1561,9 @@ where a marker your build compiles is missing:
 - **headers**: a header no entry includes, and a file no entry applies to, is read for the
   ``target`` setting, else the machine the analysis runs on (a header an entry includes is
   read for the target and flags of every entry that includes it,
-  :ref:`preprocessor_headers`);
+  :ref:`preprocessor_headers`); of a header no entry includes, a branch on a target macro
+  is left out only when ``target`` is set and the macro is one of the target's identity
+  (:ref:`preprocessor_no_includer`);
 - **response files** (``@args.rsp``): libclang does not read them, so a ``--target``,
   ``-mcpu`` or ``-D`` inside one is not read;
 - **the type macros**: clang's ``arm-none-eabi`` makes ``__INT32_TYPE__`` an ``int``,

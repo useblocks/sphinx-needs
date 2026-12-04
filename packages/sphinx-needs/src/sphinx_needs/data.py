@@ -42,15 +42,15 @@ if TYPE_CHECKING:
 
 LOGGER = getLogger(__name__)
 
-ENV_DATA_VERSION: Final = 31
+ENV_DATA_VERSION: Final = 37
 """Version of the data stored in the environment.
 
 Bumped whenever the shape of that data changes, so that Sphinx re-reads instead of
 handing a pickled doctree to code that no longer understands it.
 ``tests/test_env_data_fingerprint.py`` fails when the shape changes without a bump. A
 change of what the stored values mean, or of what is rendered from them (versions 8, 10
-to 12, 15, 17, 19 to 25, 27, 29 and 30), leaves the shape as it was, so that test cannot
-see it, and the bump is needed all the same.
+to 12, 15, 17, 19 to 25, 27, 29, 30, 32 and 35), leaves the shape as it was, so that test
+cannot see it, and the bump is needed all the same.
 
 Version 7 adds the resolved needflow presentation options to :class:`NeedsFlowType`.
 They are read while the diagram is rendered, i.e. from the doctree, so an unbumped
@@ -229,10 +229,57 @@ without the bump an upgraded build would keep the spaced texts of the documents 
 sources did not change, in filters, labels and ``needs.json``, beside the stripped texts
 of those it re-reads.
 
-Version 31 adds a field to every stored link type
+Version 31 adds an attribute to the environment, ``_needs_external_needs_loaded``: the ids
+of the needs ``needs_external_needs`` loaded, which the next build removes before it
+loads its sources again (:attr:`SphinxNeedsData.external_needs_loaded`). An environment
+pickled by version 30 has none, so the external needs it holds would stay beside those
+the next build loads, under an id its sources no longer give.
+
+Version 32 changes what the stored values mean again: a derived field's ``from``
+(``copy`` and ``content_links``) and the ``need_id`` of ``links_from_content`` given a need
+part's address ``ID.part`` read the part's need, where version 31 failed the read and left
+the field empty; and ``include_parts`` beside a derived ``links`` rule's ``join``, refused
+(``needs.derive_invalid``) and so empty, now links the needs and parts that match. The
+configuration does not change, so without the bump an upgraded build would keep the empty
+values on the pages whose sources did not change.
+
+Version 33 adds a field to every stored need part,
+:class:`~sphinx_needs.need_item.NeedPartData` ``origin`` (``"content"`` or ``"stated"``),
+and changes what the stored parts mean: an imported need, and one created with ``parts``
+on a page, keeps the parts it is given that its content does not mark (each whose id is
+one word), after its content's, where version 32 kept its content's alone, each text on
+one line (each run of white space holding a line break, LF, VT, FF, CR, NEL, LS or PS,
+one space), and shows them in a block after its content. A part pickled by version 32
+has no ``origin``, and the documents whose sources did not change would keep their needs
+without the parts their records state.
+
+Version 34 adds ``show_parts`` to :class:`NeedsFlowType`, the attributes of every needflow
+node stored in a doctree. A needflow is drawn from the doctree when its page is written,
+so an unbumped rebuild over an existing ``_build`` would hand the drawing a node pickled
+without the key, and end with a ``KeyError`` rather than re-reading the document.
+
+Version 35 changes what the needs a ``needimport`` stores mean: the directive reads the
+draft ``needs.json`` format ``"2a2"`` and refuses a ``"2a1"`` file, where version 34 read
+``"2a1"`` and refused ``"2a2"``, and a draft's link to the empty part (``{"id": "B",
+"part": ""}``) is the dead link ``B.``, where version 34 read it as a live link to ``B``.
+A needimport's file is read when its page is, and the shape is unchanged, so without the
+bump an upgraded build would keep, on the pages whose sources and files did not change,
+the needs of a ``"2a1"`` file it no longer reads, no need of a ``"2a2"`` file, and the
+live link.
+
+Version 36 appends ``line`` and ``arrow`` to
+:class:`~sphinx_needs.needs_schema.LinkDisplayConfig`, the display of every link type the
+schema stores, and changes what its ``color`` means: a needflow draws it, and the built-in
+link types ``links`` and ``parent_needs`` no longer hold ``#000000`` and ``#333333``. A
+slotted dataclass pickles its fields by position, so a display pickled by version 35 would
+be loaded into the new shape without the two fields, and the fingerprint fence requires the
+bump; the first build re-reads every document either way, the merged ``needs_links``
+having changed.
+
+Version 37 adds a field to every stored link type
 (:class:`~sphinx_needs.needs_schema.LinkSchema`): ``dependent``, which end of a link
 depends on the other, as the link type's entry gives it (``"source"`` unless given). A
-schema pickled by version 30 has no such field.
+schema pickled by version 36 has no such field.
 
 See https://www.sphinx-doc.org/en/master/extdev/index.html#extension-metadata
 """
@@ -933,6 +980,12 @@ class NeedsFlowType(NeedsFilteredDiagramBaseType):
     Whether a legend is shown at all is the ``show_legend`` flag of
     :class:`NeedsFilteredDiagramBaseType`; this only says which one."""
 
+    show_parts: bool
+    """Whether each need is drawn with every part it has inside it (``:show_parts:``),
+    the result then holding needs alone, whatever ``needs_views_include_parts`` says; a
+    filter that reads ``needs`` itself is still handed needs and parts under ``True``
+    and needs alone under ``False``, so what it selects can differ by value."""
+
 
 class NeedsGanttType(NeedsFilteredDiagramBaseType):
     """Data for a single (filtered) gantt chart."""
@@ -1262,6 +1315,22 @@ class SphinxNeedsData:
     @builtin_services_read_with.setter
     def builtin_services_read_with(self, value: tuple[str, ...]) -> None:
         self.env._needs_builtin_services_read_with = value
+
+    @property
+    def external_needs_loaded(self) -> list[str]:
+        """The ids of the needs ``needs_external_needs`` loaded when this environment
+        last loaded its sources, which the next build removes before it loads them
+        again.
+
+        Empty for a fresh environment. An external need added otherwise, such as through
+        :func:`~sphinx_needs.api.need.add_external_need` while a document is read, is
+        not one of them, and that step does not remove it.
+        """
+        return getattr(self.env, "_needs_external_needs_loaded", [])
+
+    @external_needs_loaded.setter
+    def external_needs_loaded(self, value: list[str]) -> None:
+        self.env._needs_external_needs_loaded = value
 
     def get_or_create_services(self) -> ServiceManager:
         """Get information about services.

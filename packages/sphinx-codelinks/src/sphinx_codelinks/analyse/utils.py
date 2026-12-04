@@ -1,5 +1,6 @@
 import configparser
 import re
+from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 from urllib.request import pathname2url
@@ -93,6 +94,26 @@ POWERSHELL_QUERY = """
     (sub_expression) @string_code
 """
 
+# @Swift comment nodes outside string content, IMPL_SWIFT_4, impl, [FE_SWIFT]
+# Swift names its ``//`` comments ``comment`` and its ``/* */`` comments, which nest,
+# ``multiline_comment``: one pattern, so the captures come in source order. The grammar
+# reads a ``/*`` that opens a string literal's text, or follows whitespace or an
+# interpolation in it (``"/* x */"``, ``"\(a) /* x */"``, a ``"""`` line), as a
+# ``multiline_comment`` inside the string: it is string content. The string literals
+# are captured as ``string`` and the interpolations as ``string_code``, so that
+# :func:`captured_comments` leaves out a comment inside a string unless it is in an
+# interpolation, which is code: inside its expression (``interpolated_expression``),
+# inside a raw string's ``\#( … )`` (``raw_str_interpolation``), or at the level of a
+# line or multi-line string's ``\( … )``, which has no node of its own -- the grammar
+# places a comment there in the string, after the interpolation's ``\(`` token
+# (:func:`_in_open_interpolation`). No comment node is ever placed inside a regex
+# literal.
+SWIFT_QUERY = """
+    [(comment) (multiline_comment)] @comment
+    [(line_string_literal) (multi_line_string_literal) (raw_string_literal)] @string
+    [(interpolated_expression) (raw_str_interpolation)] @string_code
+"""
+
 # JSON value node types that can be associated with a comment.
 JSON_STRUCTURE_TYPES = {
     "pair",
@@ -127,22 +148,64 @@ def ts_grammar_key(src_path: Path) -> str:
     )
 
 
-def is_text_file(filepath: Path, sample_size: int = 2048) -> bool:
-    """Return True if file is likely text, False if binary."""
+#: How many of a source file's first bytes are searched for a NUL byte, the sign of a
+#: binary file.
+BINARY_SAMPLE_SIZE = 2048
+
+
+@dataclass(frozen=True)
+class NotText:
+    """Why a source file's bytes are not read as text: the first byte that stops them."""
+
+    position: int
+    """The byte's offset in the file, from 0."""
+    line: int
+    """The byte's line, from 1."""
+    reason: str
+    """What is wrong, worded for the warning that skips the file."""
+
+
+def _line_of(data: bytes, position: int) -> int:
+    """The line, from 1, of byte ``position`` of ``data``: LF, CRLF and a lone CR each
+    end a line, as the analysis reads them."""
+    before = data[:position]
+    return before.count(b"\n") + before.count(b"\r") - before.count(b"\r\n") + 1
+
+
+def decode_source(data: bytes) -> str | NotText:
+    """The text of a source file's bytes, ``data``, decoded as UTF-8, or why it is not
+    read.
+
+    The whole file is decoded, strictly: a sample would cut a multi-byte character
+    at its end in two, and miss an invalid byte after it. A NUL byte within the first
+    :data:`BINARY_SAMPLE_SIZE` bytes makes it a binary file, valid UTF-8 or not. When
+    both stop it, the earlier byte is named.
+    """
+    nul = data.find(b"\x00", 0, BINARY_SAMPLE_SIZE)
     try:
-        with filepath.open("rb") as f:
-            chunk = f.read(sample_size)
-        # Quick binary heuristic: null byte present
-        if b"\x00" in chunk:
-            return False
-        # Try UTF-8 decode on the sample
-        chunk.decode("utf-8")
-        return True
-    except UnicodeDecodeError:
-        return False
+        text = data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        if nul == -1 or exc.start < nul:
+            line = _line_of(data, exc.start)
+            return NotText(
+                exc.start,
+                line,
+                f"not UTF-8 ({exc.reason}): byte 0x{data[exc.start]:02x} at position "
+                f"{exc.start}, line {line}; save the file as UTF-8 to trace it",
+            )
+    else:
+        if nul == -1:
+            return text
+    line = _line_of(data, nul)
+    return NotText(
+        nul,
+        line,
+        f"taken for a binary file: a NUL byte at position {nul}, line {line}, "
+        f"within its first {BINARY_SAMPLE_SIZE} bytes",
+    )
 
 
-# @Tree-sitter parser initialization for multiple languages, IMPL_LANG_1, impl, [FE_C_SUPPORT, FE_CPP, FE_PY, FE_YAML, FE_RUST, FE_GO, FE_JSONC, FE_BASH, FE_TS, FE_POWERSHELL, FE_VHDL]
+# @Tree-sitter parser initialization for multiple languages, IMPL_LANG_1, impl, [FE_C_SUPPORT, FE_CPP, FE_PY, FE_YAML, FE_RUST, FE_GO, FE_JSONC, FE_BASH, FE_TS, FE_POWERSHELL, FE_VHDL, FE_SWIFT]
 def init_tree_sitter(
     comment_type: CommentType, src_path: Path | None = None
 ) -> tuple[Parser, Query]:
@@ -228,6 +291,14 @@ def init_tree_sitter(
         parsed_language = Language(tree_sitter_vhdl.language())
         # VHDL names its ``--`` and ``/* */`` comments as Rust does
         query = Query(parsed_language, RUST_QUERY)
+    elif comment_type == CommentType.swift:
+        # @Swift comment query for tree-sitter, IMPL_SWIFT_3, impl, [FE_SWIFT]
+        import tree_sitter_swift
+
+        # the wheel's stub types the binding's result as an ``int``, the form
+        # tree-sitter deprecated; at run time it is the language capsule
+        parsed_language = Language(tree_sitter_swift.language())  # ty: ignore[deprecated]
+        query = Query(parsed_language, SWIFT_QUERY)
     else:
         raise ValueError(f"Unsupported comment style: {comment_type}")
     parser = Parser(parsed_language)
@@ -284,15 +355,42 @@ def captured_comments(tree: Tree, query: Query) -> list[TreeSitterNode] | None:
 # @PowerShell comments inside strings are string content, IMPL_PS_7, impl, [FE_POWERSHELL]
 def _in_string(node: TreeSitterNode, strings: set[int], code: set[int]) -> bool:
     """Whether the nearest of ``strings`` and ``code`` (node ids) around ``node`` is a
-    string."""
+    string -- and, when that string is ``node``'s parent, whether ``node`` stands
+    outside every interpolation the string opened before it (Swift's, see
+    :func:`_in_open_interpolation`)."""
     ancestor = node.parent
+    direct = True
     while ancestor is not None:
         if ancestor.id in code:
             return False
         if ancestor.id in strings:
-            return True
+            return not (direct and _in_open_interpolation(node))
         ancestor = ancestor.parent
+        direct = False
     return False
+
+
+# @A comment at a Swift interpolation's own level is code, IMPL_SWIFT_13, impl, [FE_SWIFT]
+def _in_open_interpolation(node: TreeSitterNode) -> bool:
+    """Whether the comment ``node``, a child of a string literal, stands inside an
+    interpolation the string opened before it: more ``\\(`` tokens than ``)`` tokens
+    among its previous siblings.
+
+    Swift's grammar gives a line or multi-line string's interpolation no node of its
+    own: its ``\\(`` and ``)`` are tokens of the string, beside the
+    ``interpolated_expression``, so a comment before or after the expression
+    (``"\\(x /* c */)"``), or on a line of its own in a multi-line string, is the
+    string's child. It is code all the same.
+    """
+    depth = 0
+    sibling = node.prev_sibling
+    while sibling is not None:
+        if sibling.type == "\\(":
+            depth += 1
+        elif sibling.type == ")":
+            depth -= 1
+        sibling = sibling.prev_sibling
+    return depth > 0
 
 
 # @Comment extraction from source code using tree-sitter, IMPL_EXTR_1, impl, [FE_DEF]
@@ -383,7 +481,8 @@ def find_next_scope(
 
     PowerShell's grammar places a comment before a body's first statement beside the
     body (its statement list, or the script block holding it), so such a comment is
-    followed by that first statement too.
+    followed by that first statement too. So do Swift's, beside the body's statements,
+    and VHDL's (see :data:`FIRST_ITEM_WRAPPER_TYPES`).
     """
     sibling = node.next_named_sibling
     while sibling is not None and is_trivia(sibling, comment_type):
@@ -509,12 +608,19 @@ _ROW_SEARCH_STOP_TYPES = frozenset({"parameter_list_specification"})
 
 def _is_file_header(node: TreeSitterNode) -> bool:
     """Whether the comment ``node`` is one of the comments before the file's first item,
-    and a blank line separates the last of them from that item."""
+    and a blank line separates the last of them from that item.
+
+    A Swift shebang line (``#!/usr/bin/env swift``) is no item: Swift's grammar reads it
+    as a node of its own, not as a comment, as every other grammar here does.
+    """
     parent = node.parent
     if parent is None or parent.parent is not None:
         return False
     siblings = parent.children
     index = 0
+    # @A Swift shebang line comes before the file header, IMPL_SWIFT_10, impl, [FE_SWIFT]
+    if siblings and siblings[0].type == "shebang_line":
+        index = 1
     in_block = False
     last_comment: TreeSitterNode | None = None
     while index < len(siblings) and siblings[index].type in COMMENT_TYPES:
@@ -543,13 +649,23 @@ _CONDITIONAL_DIRECTIVES = frozenset(
 )
 
 
-def _directly_above_a_conditional(node: TreeSitterNode) -> bool:
+# The token that opens the line of a Swift conditional compilation block that rule 7
+# reads: the block's ``#if`` alone.
+_SWIFT_CONDITIONAL_DIRECTIVES = frozenset({"#if"})
+
+
+def _directly_above_a_conditional(
+    node: TreeSitterNode, directives: frozenset[str] = _CONDITIONAL_DIRECTIVES
+) -> bool:
     """Whether the line of a preprocessor conditional (``#if`` ... ``#endif``) comes
     right after the comment ``node``: past other comments only, and with no blank line
     between.
 
     When ``node`` ends a conditional's arm, what comes next is the arm's parent's: the
     next ``#elif`` or ``#else``, or the ``#endif``.
+
+    :param directives: The tokens that open such a line: every C and C++ conditional
+        directive by default, :data:`_SWIFT_CONDITIONAL_DIRECTIVES` for Swift.
     """
     last_row = _last_row(node)
     current = node
@@ -567,7 +683,34 @@ def _directly_above_a_conditional(node: TreeSitterNode) -> bool:
         current = following
     while following.child_count:
         following = following.children[0]
-    return following.type in _CONDITIONAL_DIRECTIVES
+    return following.type in directives
+
+
+# The Swift nodes that hold declarations only: a comment whose every ancestor is one of
+# them is outside any body of code, where rule 7 holds.
+_SWIFT_DECLARATION_CONTEXTS = frozenset(
+    {
+        "source_file",
+        "class_declaration",
+        "class_body",
+        "enum_class_body",
+        "protocol_declaration",
+        "protocol_body",
+    }
+)
+
+
+def _swift_among_declarations(node: TreeSitterNode) -> bool:
+    """Whether the Swift comment ``node`` sits among declarations: at file level, or in
+    the body of a type, an extension or a protocol (a type's inside a function's body
+    excluded), not in any body of code (a function's, a closure's, an accessor's, an
+    ``if``'s) or in a declaration's head."""
+    ancestor = node.parent
+    while ancestor is not None:
+        if ancestor.type not in _SWIFT_DECLARATION_CONTEXTS:
+            return False
+        ancestor = ancestor.parent
+    return True
 
 
 class Unattached(Enum):
@@ -576,7 +719,8 @@ class Unattached(Enum):
 
     above_conditional = "above_conditional"
     """Rule 7: a C or C++ comment directly above a preprocessor conditional's line,
-    outside a function's body."""
+    outside a function's body; a Swift comment directly above an ``#if`` line, among
+    declarations."""
 
 
 # A Doxygen or JSDoc tag saying a documentation comment documents the file, not the
@@ -896,7 +1040,8 @@ def associate(
     5. The comments before the file's first item, when a blank line separates the last
        of them from it, belong to the file: no entity. A documentation comment is
        exempt: it documents the next item, blank lines or not (rustc, Doxygen) --
-       unless it says it documents the file (``@file``, ``@fileoverview``).
+       unless it says it documents the file (``@file``, ``@fileoverview``). A Swift
+       shebang line before them is no item.
     6. A leading comment belongs to the entity right after it, when only trivia
        stands between (comments, blank lines, attributes, decorators), through its
        wrappers; never across other code.
@@ -908,7 +1053,11 @@ def associate(
        body, or in an ``extern "C"`` block): clang attaches a comment to no
        declaration across a ``#`` line. With a blank line between, or in a
        function's body (a lambda's, or a class defined in one, included), rule 8
-       holds.
+       holds. So does a Swift comment directly above an ``#if`` line among
+       declarations (at file level, or in a type, extension or protocol body, not
+       inside any body of code): swiftc attaches a documentation comment there to the
+       conditional block, not to a declaration inside it. Swift's other directive
+       lines (``#elseif``, ``#else``, ``#endif``) are not read.
     8. Otherwise, the enclosing entity, if any.
 
     A documentation comment attached by rule 4 or 6 is a ``doc_comment``. By rule 8, a
@@ -968,6 +1117,13 @@ def associate(
             comment_type == CommentType.cpp
             and not in_function_body(node)
             and _directly_above_a_conditional(node)
+        ):
+            return Unattached.above_conditional
+        # @Swift rule 7: a marker above an #if among declarations, IMPL_SWIFT_11, impl, [FE_SWIFT]
+        if (
+            comment_type == CommentType.swift
+            and _swift_among_declarations(node)
+            and _directly_above_a_conditional(node, _SWIFT_CONDITIONAL_DIRECTIVES)
         ):
             return Unattached.above_conditional
         return enclosing()
