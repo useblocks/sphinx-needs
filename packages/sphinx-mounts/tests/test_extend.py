@@ -544,6 +544,11 @@ def test_a_build_with_rules_only_in_a_distant_base_is_refused(make_app, tmp_path
     message = str(info.value)
     assert f"`{base.resolve()}` declares `[[source.variant_sources]]`" in message
     assert "[mounts.variant_layout]" in message
+    # the fix is for the file the rules came from: a `dir` written THERE is
+    # anchored at the base's directory, from which the source directory is not
+    # `.` (as it is from the child's) but this absolute path
+    srcdir = confdir.resolve().as_posix()
+    assert f"source root in `{base.resolve()}` — `[source] dir = {srcdir!r}`" in message
 
 
 def test_a_dash_d_override_removes_the_key_from_every_file_of_the_chain(tmp_path):
