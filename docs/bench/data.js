@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796334738832,
+  "lastUpdate": 1796360847707,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -32340,6 +32340,48 @@ window.BENCHMARK_DATA = {
             "value": 196.12074,
             "unit": "MB",
             "extra": "Commit: 84e8107562328f1ce6ff6b3649ee13534a281f4b\nBranch: master\nTime: 2026-12-03T22:50:26+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "cd246c08b487708c6f546969e62ff14ff6dc6a22",
+          "message": "🔧 Cut CI time: coverage only where uploaded, `--dist worksteal`, two Windows Needs cells (#2615)\n\n## What\n\nCI-only changes to the test matrix, plus one test-isolation fix in the\nshared test layer (`packages/sphinx-needs-testkit`) that the scheduling\nchange needs:\n\n1. **🐛 testkit: empty docutils' nested state-machine cache around every\ntest.** docutils keeps one process-wide list of nested state machines\n(`RSTState.nested_sm_cache`), and Sphinx's `include` directive patches\n`insert_input` on the machine that parses it whenever a project connects\n`include-read`. A machine went back into that list carrying a closure\nover the earlier project's handlers, and the next test to pop it ran\nthem: on sphinx 7.4 / 8.2 (docutils 0.21 parses every section body with\na cached machine), `test_sliced_include_lines.py`'s `[prepended]` case\nfollowed on the same worker by\n`test_needreport.py::test_a_failed_fallback_render_keeps_the_report`\nfailed the second. An autouse fixture in the testkit plugin now clears\nthe list before and after each test; `tests/test_testkit_isolation.py`\nfences it.\n2. **🔧 Coverage only in the cells that upload it** (`test-package.yaml`,\n`test-extensions.yaml`): `--cov…` is passed only when `upload-coverage`\nis true, and the measuring steps set `COVERAGE_CORE=sysmon`.\n3. **🔧 `--dist worksteal`** for the sphinx-needs cells (`tests-core` in\n`ci.yaml`).\n4. **🔧 Windows Needs cells 3 → 2**: keep 3.11 / sphinx-7 (floor) and\n3.14 / sphinx-9 (ceiling); drop 3.12 / sphinx-8.\n\n## Why\n\nThe 14 Needs cells were ~146 of ~181 runner-minutes per CI run, and two\nthings inflated every one of them:\n\n- **Coverage measured in 18 cells, uploaded from 4** (the three ubuntu\npy3.14 Needs cells, one per sphinx series, and the ubuntu sphinx-9\nExtensions cell). Below Python 3.14 coverage's default core is\n`settrace`. Locally, full sphinx-needs suite at `-n 4`: py3.12 / sphinx\n8.2 **1114 s with `--cov`, 510 s without, 577 s with `--cov` + sysmon**;\npy3.13 / sphinx 9.2 687 s / 467 s / 460 s. Line coverage is identical\nunder both cores (20286 statements, 909–910 missed). Nothing configures\nbranch coverage (which sysmon does not measure below 3.14).\n- **The xdist `load` tail.** The four slowest tests were handed out last\nand one worker ran on alone for 150–470 s in every CI log read (195 s of\na 467 s local run). `worksteal`: py3.13 no-cov 467 s → 355 s. `loadfile`\nwas faster in one run (322 s), but it gives a whole file to one worker,\nso the heaviest file is a floor no worker count lowers, and that floor\nis already more than half the run (`test_needflow.py` alone is ~173\nworker-seconds on py3.13 without coverage). `worksteal` balances test by\ntest.\n- **Windows**: the matrix's stated reason is \"corner cases for Windows\",\nand 3.12 / sphinx-8 is the one combination that is neither corner;\nsphinx-needs' `src/` has a single OS branch (`schema/reporting.py`). It\ncost 15.8 runner-minutes a run and was the second-longest job.\n\nMeasured locally with this branch (4 cores; the CI step's command, `-n 4\n--dist worksteal`, no `--cov`):\n\n| cell | before (CI form: `--cov`, `load`) | after |\n|---|---|---|\n| py3.12 / sphinx 8.2 | 1114 s | 276 s, 279 s |\n| py3.13 / sphinx 9.2 | 687 s | 253 s |\n| py3.11 / sphinx 7.4 | not measured | 296 s |\n| py3.13 / sphinx 9.2 uploading form (`--cov` + sysmon) | 687 s | 256 s,\n`TOTAL 20286 910 96%` |\n\n**Expected saving (ESTIMATE, from applying these ratios to CI's own step\ntimes):** ~181 → ~80–100 runner-minutes per run, and the slowest cell\n(17–20 min today: `Needs py3.11 sphinx-7 windows` by the median of 10\nruns, an ubuntu py3.12 cell in some runs) down to roughly 8–11 min. The\nfirst runs of this PR are the real measurement.\n\n**Deliberately not changed:**\n- the Extensions cells' `--dist` (not measured yet; follow-up), and the\nExtensions Windows cell (sphinx-mounts and sphinx-codelinks are\npath-heavy; its rationale holds);\n- the `poe` tasks;\n- test-level speedups, path filters and a leaner PR matrix — separate\ndecisions;\n- no changelog entry: workflow-only, and the testkit is never released.\n\nThe concurrency comment's job count is corrected to 32 (it said 26;\nthere were 33).\n\n## Tests\n\n- `packages/sphinx-needs/tests/test_testkit_isolation.py` (new): an\ninner `pytester` session runs three docutils-only tests in a fixed order\n— a parse at collection, a test that leaves a machine patched the way\nSphinx's `include` does, and two \"starts with an empty cache\" checks —\nand asserts 3 passed with the testkit plugin and, as a control, 1 passed\n/ 2 failed without it. Mutation-checked: removing the clearing at setup\nturns it red, and removing both clearings (or the fixture's `autouse`)\nturns it and the original pair red; removing only the clearing at\nteardown stays green, by design (that one buys memory, not isolation).\n- The original pair: red before the fix and green after, on py3.12 /\nsphinx 8.2 and py3.11 / sphinx 7.4.\n- With this branch, the sphinx-mounts (967 passed), sphinx-codelinks\n(3546 passed, libclang installed) and sphinx-ub-directives (904 passed)\nsuites, which also load the testkit plugin, run green in the Extensions\ncell's form; actionlint 1.7.12 is clean on the three workflow files; the\nsysmon and default coverage cores cover identical lines in the three\nextension suites.\n- Five full sphinx-needs runs under `--dist worksteal` (py3.12 / sphinx\n8.2 ×2, py3.11 / sphinx 7.4, py3.13 / sphinx 9.2 with and without\ncoverage): no failure other than two tests that need graphviz ≥ 9\nlocally.\n\n## Checklist\n\n- [ ] I wrote this change myself and have read every line of it; it was\nnot generated automatically from an issue.\n- [x] I ran the package's tests (`uv run poe test-<package>`) and they\npass.\n- [x] Documentation is updated where behaviour or options change. (No\nbehaviour or option changes.)\n- [ ] The package's `docs/changelog.rst` has an entry under\n*Unreleased*. (Not applicable: CI and the unreleased testkit only.)\n- [x] `uv run poe lint` and `uv run poe typecheck` pass.\n\n<details><summary>Follow-ups (not in this PR)</summary>\n\n- `--dist worksteal` for the Extensions cells (unmeasured).\n- `test_plantuml_command.py::test_windows_prefers_the_blocking_shim`\npatches `os.name` to `\"nt\"`, and with `-v` from `packages/sphinx-needs`\npytest's reporter then builds a `WindowsPath` on Linux (INTERNALERROR).\nCI runs from the repository root and is unaffected; pre-existing.\n- The test-level speedups (`test_needflow_link_look_repairs.py` builds,\nneedless PlantUML renders in `test_needflow.py`, duplicate same-project\nbuilds), path filters, and a leaner PR matrix.\n\n</details>",
+          "timestamp": "2026-12-04T06:05:43+01:00",
+          "tree_id": "374af2edc19b3f088e78b0b1e4dbf53790eb7d18",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/cd246c08b487708c6f546969e62ff14ff6dc6a22"
+        },
+        "date": 1796360847061,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.06926245200000025,
+            "unit": "s",
+            "extra": "Commit: cd246c08b487708c6f546969e62ff14ff6dc6a22\nBranch: master\nTime: 2026-12-04T06:05:43+01:00\nCPU: AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 14.134455460000005,
+            "unit": "s",
+            "extra": "Commit: cd246c08b487708c6f546969e62ff14ff6dc6a22\nBranch: master\nTime: 2026-12-04T06:05:43+01:00\nCPU: AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 196.128243,
+            "unit": "MB",
+            "extra": "Commit: cd246c08b487708c6f546969e62ff14ff6dc6a22\nBranch: master\nTime: 2026-12-04T06:05:43+01:00\nCPU: AMD EPYC 9V74 80-Core Processor"
           }
         ]
       }
