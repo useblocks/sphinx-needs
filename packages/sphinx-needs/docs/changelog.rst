@@ -258,6 +258,12 @@ Improvements
 Bug fixes
 .........
 
+- 🐛 **A** ``schema`` **key of** ``[needs]`` **in** :ref:`needs_from_toml` **is ignored, as ubCode ignores it**: a
+  ``[needs.schema]`` sub-table holding a ``schema_``-prefixed key (``schema_debug_path``) stopped the build with a
+  ``KeyError``, and a ``schema`` that is not a table was an ``Error loading 'needs_from_toml' file`` warning and nothing
+  of the file was read. The sub-table never set anything (its keys without the prefix were skipped), and ubCode does not
+  read it. The ``schema_*`` options are keys of ``[needs]`` itself (``schema_definitions_from_json = "schemas.json"``),
+  as they always were; a ``schema`` key is now ignored, as any other unknown key of ``[needs]`` is.
 - 🐛 **A word ending in** ``_`` **in a need card's label no longer ends the HTML build** (:issue:`2613`): the need
   card parses its labels as inline reStructuredText -- a link type's ``outgoing`` and ``incoming`` labels (by
   default its name and ``<name> incoming``), the field names

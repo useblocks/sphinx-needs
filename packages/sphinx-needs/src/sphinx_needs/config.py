@@ -1210,23 +1210,19 @@ class NeedsSphinxConfig:
         return {name[1:] if name.startswith("_") else name for name in names}
 
     @classmethod
-    def _get_field(cls, name: str, prefix: str = "") -> Field[Any]:
+    def _get_field(cls, name: str) -> Field[Any]:
         """Get a config field by its name (without ``needs_`` prefix)."""
         try:
             return next(
-                field
-                for field in fields(cls)
-                if field.name in (f"{prefix}{name}", f"_{prefix}{name}")
+                field for field in fields(cls) if field.name in (name, f"_{name}")
             )
         except StopIteration:
             raise ValueError(f"Unknown config field: {name!r}")
 
     @classmethod
-    def convert_field_value(
-        cls, name: str, value: Any, base_path: Path, prefix: str = ""
-    ) -> Any:
+    def convert_field_value(cls, name: str, value: Any, base_path: Path) -> Any:
         """Convert a config field value from toml, if a converter is defined."""
-        converter = cls._get_field(name, prefix).metadata.get("toml_convert")
+        converter = cls._get_field(name).metadata.get("toml_convert")
         if converter:
             return converter(value, base_path)
         return value

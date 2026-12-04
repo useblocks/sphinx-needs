@@ -635,8 +635,10 @@ def load_config_from_toml(app: Sphinx, config: Config) -> None:
     """
     Load config from toml file, if defined in conf.py
 
-    All configs starting with "schema_" are loaded from a dedicated
-    "schema" table in the toml file.
+    Every option is a key of the ``[needs]`` table, the ``schema_*`` ones included
+    (``schema_definitions_from_json``, not a ``[needs.schema]`` sub-table): a
+    ``schema`` key is no option, and is ignored as any other unknown key is, as ubCode
+    ignores it.
 
     The variant data is read by ``ub_project`` (:func:`_load_variants_from_toml`), from
     the ``[variants]`` table or its legacy location, the ``variant_data*`` keys of the
@@ -703,10 +705,6 @@ def load_config_from_toml(app: Sphinx, config: Config) -> None:
         for key in (*toml_path, "needs"):
             toml_data = toml_data[key]
         assert isinstance(toml_data, dict), "Data must be a dict"
-        if "schema" in toml_data:
-            assert isinstance(toml_data["schema"], dict), (
-                "'schema' table must be a dict"
-            )
 
     except Exception as e:
         # a file holding a variants table and no needs table is read: the variant data
@@ -757,21 +755,6 @@ def load_config_from_toml(app: Sphinx, config: Config) -> None:
             key,
             value,
             _origin_directory(merged, (*toml_path, "needs", key), named_directory),
-        )
-
-    schema_config_overridden = "needs_schema_" in overridden_keys
-    for key, value in toml_data.get("schema", {}).items():
-        if key not in allowed_keys:
-            continue
-        if schema_config_overridden or f"needs_schema_{key}" in overridden_keys:
-            continue
-        config["needs_schema_"][key] = NeedsSphinxConfig.convert_field_value(
-            key,
-            value,
-            _origin_directory(
-                merged, (*toml_path, "needs", "schema", key), named_directory
-            ),
-            "schema_",
         )
 
     _load_variants_from_toml(
