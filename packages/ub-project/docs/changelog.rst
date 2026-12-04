@@ -3,6 +3,31 @@
 Changelog
 =========
 
+Unreleased
+----------
+
+A project file that ``extend``\ s another is read with the file it inherits from, as
+ubCode reads it (`sphinx-needs#2469 <https://github.com/useblocks/sphinx-needs/issues/2469>`__).
+
+- **load_project follows extend.** ``load_project(path)`` reads the file and every file its
+  top-level ``extend`` names, each joined onto the directory of the file that declares it
+  and normalised lexically; a cycle, a missing or invalid base, and an ``extend`` that is
+  not one path naming a file are each a ``ProjectConfigError``.
+- **One merge, ubCode's.** ``ProjectChain.merge()`` folds the chain into one document with
+  ubCode's rule for each table the sphinx-needs family reads (``MERGE_RULES``: ``[needs]``
+  key by key with every key whole, ``variant_data`` and ``[variants] data`` deep,
+  ``[source] extend_exclude`` and ``extend_include`` chained, ``[codelinks]`` whole,
+  ``[test_reports]`` entries folded key by key, and so on), and records the file each value
+  came from, so that a relative path is anchored at the directory of the file that set it
+  (``MergedProject.origin``, ``MergedProject.anchor``).
+- **Variant data across the chain.** ``read_project_variants(chain)`` is ``read_variants``
+  over the merged document: the location is chosen once, a base's data file is anchored at
+  the base's directory, and every file is held to the types of the variant keys.
+  ``read_variants`` is unchanged.
+- **The contract and the corpus.** The reading contract gains section 11; the conformance
+  corpus gains 24 ``extend-*`` cases in its existing vocabulary, and every case is now read
+  with its ``extend`` chain followed. ubCode owes a re-vendor.
+
 .. _`release:1.3.0`:
 
 1.3.0

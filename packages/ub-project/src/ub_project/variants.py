@@ -45,11 +45,12 @@ read, which is then never opened.
 from __future__ import annotations
 
 import enum
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
+from ub_project.extend import KeyPath, ProjectChain
 from ub_project.project import (
     ProjectConfigError,
     anchor,
@@ -164,6 +165,96 @@ def read_variants(
         missing or malformed. An error in the override's file is the file's own message,
         not prefixed with the TOML file and table, which did not name it.
     """
+    return _read(
+        root_table,
+        lambda _key_path: toml_path,
+        needs_table=needs_table,
+        variants_table=variants_table,
+        data_file_override=data_file_override,
+    )
+
+
+def read_project_variants(
+    chain: ProjectChain,
+    *,
+    needs_table: str | Sequence[str] = "needs",
+    variants_table: str | Sequence[str] = VARIANTS_TABLE,
+    data_file_override: Path | NoDataFile | None = None,
+) -> VariantsResult:
+    """:func:`read_variants` over a project and every file it ``extend``\\ s.
+
+    The rules of :func:`read_variants`, applied to the chain's merged document
+    (:meth:`~ub_project.extend.ProjectChain.merge`): the location is chosen ONCE, on the
+    merged document, so a key set in a base is a declaration like any other; the inline
+    tables deep-merge across the chain, the nearest file's ``data_file`` wins; a relative
+    ``data_file`` is anchored at the directory of the file that SET it, and a base's data
+    file that a nearer one replaces is never opened. The fold comes before the data file
+    and the inline table are resolved, so a base's inline value beats a nearer file's
+    data-file value for the same key, as in ubCode.
+
+    Each file of the chain is held to the types of the four keys on its own -- a table, a
+    path string -- as ubCode reads every file before it merges any; a value a nearer file
+    replaces is still refused when it has the wrong type. Messages name the file that set
+    the value they are about -- for a table merged from several, the nearest that sets it.
+
+    :param chain: What :func:`~ub_project.extend.load_project` read.
+    :raises ProjectConfigError: As :func:`read_variants`.
+    """
+    needs_path = table_path(needs_table)
+    variants_path = table_path(variants_table)
+    for file in chain.files:
+        _check_types(file.data, file.path, needs_path, variants_path)
+    merged = chain.merge()
+    return _read(
+        merged.data,
+        lambda key_path: (
+            merged.origin(key_path) or chain.nearest(key_path) or chain.path
+        ),
+        needs_table=needs_path,
+        variants_table=variants_path,
+        data_file_override=data_file_override,
+    )
+
+
+def _check_types(
+    root_table: Mapping[str, object],
+    toml_path: Path,
+    needs_path: KeyPath,
+    variants_path: KeyPath,
+) -> None:
+    """Refuse a variant key of the wrong type in ONE file of a chain.
+
+    Only the types: whether a data file is empty, or its data valid, is a question about
+    the value the merged document holds.
+    """
+    for table_at, keys in ((variants_path, VARIANTS_KEYS), (needs_path, LEGACY_KEYS)):
+        table = select_table(root_table, table_at, source=toml_path) or {}
+        inline_key, file_key = keys
+        inline, file_value = table.get(inline_key), table.get(file_key)
+        where = f"[{render_path(table_at)}]"
+        if inline is not None and not isinstance(inline, dict):
+            msg = (
+                f"{toml_path}: {where} {inline_key} must be a table, "
+                f"got {type(inline).__name__}"
+            )
+            raise ProjectConfigError(msg)
+        if file_value is not None and not isinstance(file_value, str):
+            msg = (
+                f"{toml_path}: {where} {file_key} must be one non-empty path string, "
+                f"got {type(file_value).__name__}"
+            )
+            raise ProjectConfigError(msg)
+
+
+def _read(
+    root_table: Mapping[str, object],
+    origin: Callable[[KeyPath], Path],
+    *,
+    needs_table: str | Sequence[str],
+    variants_table: str | Sequence[str],
+    data_file_override: Path | NoDataFile | None,
+) -> VariantsResult:
+    """The reader both entry points share; *origin* names the file of a key path."""
     needs_path = table_path(needs_table)
     needs_dotted = render_path(needs_path)
     variants_path = table_path(variants_table)
@@ -173,43 +264,46 @@ def read_variants(
     # an error, not something to skip, when `variants` is not a table: the name is this
     # contract's, and a `variants = "..."` read as "no variant data" would be the silent
     # vanishing the table exists to end
-    variants = select_table(root_table, variants_path, source=toml_path) or {}
+    variants = (
+        select_table(root_table, variants_path, source=origin(variants_path)) or {}
+    )
     for key in sorted(set(variants) - set(VARIANTS_KEYS)):
         diagnostics.append(
             Diagnostic(
                 code=VARIANTS_UNKNOWN_KEY,
                 path=render_path((*variants_path, key)),
                 message=(
-                    f"{toml_path}: ignoring unknown key {key!r} in [{variants_dotted}]; "
-                    f"this version reads {' and '.join(VARIANTS_KEYS)}"
+                    f"{origin((*variants_path, key))}: ignoring unknown key {key!r} "
+                    f"in [{variants_dotted}]; this version reads "
+                    f"{' and '.join(VARIANTS_KEYS)}"
                 ),
                 severity="warning",
             )
         )
-    needs = select_table(root_table, needs_path, source=toml_path) or {}
+    needs = select_table(root_table, needs_path, source=origin(needs_path)) or {}
     # "declared" is "set to a value": TOML has no null, and a Python caller's `None` means
     # absent everywhere else in this package (`select_table` included)
     declared_legacy = [key for key in LEGACY_KEYS if needs.get(key) is not None]
 
     if any(variants.get(key) is not None for key in VARIANTS_KEYS):
         location: Location = "variants"
-        table, keys, where = variants, VARIANTS_KEYS, f"[{variants_dotted}]"
+        table_at, table, keys = variants_path, variants, VARIANTS_KEYS
         for key in declared_legacy:
             diagnostics.append(
                 Diagnostic(
                     code=VARIANT_DATA_LOCATION,
                     path=f"{needs_dotted}.{key}",
                     message=(
-                        f"{toml_path}: [{needs_dotted}] {key} is ignored because "
-                        f"[{variants_dotted}] is set, and only one location is read; "
-                        f"remove the [{needs_dotted}] key"
+                        f"{origin((*needs_path, key))}: [{needs_dotted}] {key} is "
+                        f"ignored because [{variants_dotted}] is set, and only one "
+                        f"location is read; remove the [{needs_dotted}] key"
                     ),
                     severity="warning",
                 )
             )
     elif declared_legacy:
         location = "needs"
-        table, keys, where = needs, LEGACY_KEYS, f"[{needs_dotted}]"
+        table_at, table, keys = needs_path, needs, LEGACY_KEYS
         for key in declared_legacy:
             current = VARIANTS_KEYS[LEGACY_KEYS.index(key)]
             diagnostics.append(
@@ -217,9 +311,9 @@ def read_variants(
                     code=VARIANT_DATA_LEGACY_LOCATION,
                     path=f"{needs_dotted}.{key}",
                     message=(
-                        f"{toml_path}: variant data is read from its legacy location "
-                        f"[{needs_dotted}] {key}; [{variants_dotted}] {current} is the "
-                        "current one"
+                        f"{origin((*needs_path, key))}: variant data is read from its "
+                        f"legacy location [{needs_dotted}] {key}; [{variants_dotted}] "
+                        f"{current} is the current one"
                     ),
                     severity="info",
                 )
@@ -227,17 +321,19 @@ def read_variants(
     elif data_file_override is not None:
         # neither declares: the override is read as [variants] with no inline table
         location = "variants"
-        table, keys, where = {}, VARIANTS_KEYS, f"[{variants_dotted}]"
+        table_at, table, keys = variants_path, {}, VARIANTS_KEYS
     else:
         return VariantsResult(
             data={}, data_file=None, location=None, diagnostics=tuple(diagnostics)
         )
 
+    where = f"[{render_path(table_at)}]"
     inline_key, file_key = keys
+    inline_at, file_at = (*table_at, inline_key), (*table_at, file_key)
     inline = table.get(inline_key)
     if inline is not None and not isinstance(inline, dict):
         msg = (
-            f"{toml_path}: {where} {inline_key} must be a table, "
+            f"{origin(inline_at)}: {where} {inline_key} must be a table, "
             f"got {type(inline).__name__}"
         )
         raise ProjectConfigError(msg)
@@ -251,11 +347,11 @@ def read_variants(
                 else type(file_value).__name__
             )
             msg = (
-                f"{toml_path}: {where} {file_key} must be one non-empty path string, "
-                f"got {got}"
+                f"{origin(file_at)}: {where} {file_key} must be one non-empty "
+                f"path string, got {got}"
             )
             raise ProjectConfigError(msg)
-        data_file = anchor(file_value, toml_path.parent)
+        data_file = anchor(file_value, origin(file_at).parent)
     base: dict[str, Any] = {}
     if data_file_override is NO_DATA_FILE:
         # replaced by none: the value was held to its type above, its file never opened
@@ -270,7 +366,9 @@ def read_variants(
         else:
             data = deep_merge(base, resolve_variant_data(inline, None))
     except ProjectConfigError as error:
-        msg = f"{toml_path}: {where}: {error}"
+        # the data file's origin when one was read, else the inline table's
+        source = origin(file_at if data_file is not None else inline_at)
+        msg = f"{source}: {where}: {error}"
         raise ProjectConfigError(msg) from error
     return VariantsResult(
         data=data,

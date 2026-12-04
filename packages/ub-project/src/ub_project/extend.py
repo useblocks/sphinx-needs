@@ -1,0 +1,398 @@
+"""Follow ``extend``: read a project file and the files it inherits from, and merge them.
+
+ubCode's ``ubproject.toml`` may name ONE base file in a top-level ``extend`` key::
+
+    extend = "../ubproject.toml"   # relative to THIS file's directory
+
+    [needs]
+    id_regex = "^[A-Z]{3,}"        # this file's value wins over the base's
+
+The base may extend a further file, and so on: :func:`load_project` reads the whole
+chain, nearest first, and :meth:`ProjectChain.merge` folds it into one document, with
+ubCode's merge rule for each table the sphinx-needs family reads (:data:`MERGE_RULES`)
+and, for every value it takes whole, the file that value came from
+(:attr:`MergedProject.origins`). A relative path read from the merged document is
+anchored at its ORIGIN's directory -- where ubCode anchors it, since it anchors every
+file's paths before the fold -- through :meth:`MergedProject.anchor`.
+
+The chain mirrors ubCode's loader (``rust/ubc_config/src/parsing.rs``,
+``parse_toml_file_with_extends``): the path is joined onto the declaring file's
+directory and normalised LEXICALLY (``..`` folded, symlinks not resolved, ``~`` not
+expanded); a file reached twice is a cycle; there is no depth limit. Every refusal is a
+:class:`~ub_project.project.ProjectConfigError`.
+
+Only the TOP-LEVEL ``extend`` is followed. A consumer that reads its tables under a
+prefix (``[tool.acme.needs]``) decides for itself whether to follow it at all; this
+module has no notion of a prefixed ``extend``.
+"""
+
+from __future__ import annotations
+
+import copy
+import enum
+import os
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from itertools import takewhile
+from pathlib import Path
+from types import MappingProxyType
+from typing import cast
+
+from ub_project.project import (
+    ProjectConfigError,
+    anchor,
+    load_toml,
+    render_path,
+)
+
+#: The top-level key naming the file a project extends.
+EXTEND_KEY = "extend"
+
+#: A key path inside the document: one segment per key, from the top level.
+KeyPath = tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class ProjectFile:
+    """One file of a :class:`ProjectChain`: where it is, and what it holds on its own."""
+
+    path: Path
+    """The file, absolute and lexically normalised (``..`` folded, symlinks kept)."""
+    data: dict[str, object]
+    """The file's own parsed document, its ``extend`` key included."""
+
+
+class Merge(enum.Enum):
+    """How a value is merged across the files of a chain (see :class:`Rule`)."""
+
+    WHOLE = "whole"
+    """The nearest file that sets the key wins, and its value is taken whole."""
+    KEYS = "keys"
+    """Key by key, each key by its own rule -- when the nearest value is a table. A
+    nearest value that is not a table is taken whole, and a farther value that is not a
+    table ends the merge there (the files beyond it are not merged in)."""
+    DEEP = "deep"
+    """Key by key at every level where both sides hold a table: ``deep_merge``."""
+    CHAIN = "chain"
+    """Arrays concatenated, the OUTERMOST file's elements first; each element keeps its
+    file (:attr:`MergedProject.element_origins`)."""
+    OWN = "own"
+    """Never inherited: only the named file's own value is kept."""
+    DROP = "drop"
+    """Never inherited, and not kept either: absent from the merged document."""
+
+
+@dataclass(frozen=True, slots=True)
+class Rule:
+    """The merge rule of one key, and of the keys below it."""
+
+    merge: Merge
+    keys: Mapping[str, Rule] = field(default_factory=lambda: MappingProxyType({}))
+    """For :attr:`Merge.KEYS`: the rule of each named key below."""
+    default: Rule | None = None
+    """For :attr:`Merge.KEYS`: the rule of every key not in :attr:`keys`; ``None`` is
+    :attr:`Merge.WHOLE`."""
+    empty_is_unset: bool = False
+    """For :attr:`Merge.WHOLE`: an empty string counts as not set, so a farther file's
+    value is taken instead (ubCode's sentinel for ``[test_reports] report_template``)."""
+
+    def child(self, key: str) -> Rule:
+        """The rule of *key* below this one."""
+        if self.merge is Merge.DEEP:
+            return self
+        rule = self.keys.get(key, self.default)
+        return _WHOLE if rule is None else rule
+
+
+def _keys(default: Rule | None = None, **keys: Rule) -> Rule:
+    return Rule(Merge.KEYS, keys=MappingProxyType(keys), default=default)
+
+
+_WHOLE = Rule(Merge.WHOLE)
+_DEEP = Rule(Merge.DEEP)
+_CHAIN = Rule(Merge.CHAIN)
+#: Key by key, each key taken whole: ubCode's dominant rule, and its by-entry-name rule
+#: for a table of named entries (``[parse.parsers]``), whose entries are each one value.
+_PER_KEY = _keys()
+
+#: ubCode's merge rule for every table the sphinx-needs family reads, as one table.
+#: Each row names the ``ExtendConfig`` impl it mirrors (``rust/ubc_config/src``, ubCode
+#: e96caeec); ``design/reading-contract.md`` section 11.3 is the prose of the same table.
+#: A table that is not listed is merged key by key, one level, each key whole -- ubCode's
+#: dominant rule, but OUTSIDE the shared contract: ubCode may merge it otherwise.
+MERGE_RULES = _keys(
+    default=_PER_KEY,
+    # top.rs:230-231 -- neither is inherited; the merged document has no `extend`, since
+    # it has no further base
+    extend=Rule(Merge.DROP),
+    virtual=Rule(Merge.OWN),
+    # top.rs:312 -- `replace_unset`
+    build_tags=_WHOLE,
+    # project.rs:151-176 -- every key `replace_unset`
+    project=_PER_KEY,
+    # needs/input.rs:498-627 -- every key `replace_unset`, so `types`, `links`, `fields`
+    # and every other table or array is taken whole; `remote` too (needs/remote.rs:71-79,
+    # a no-op `extend`: a child's table wins wholesale); `schema` is sphinx-needs' own
+    # key, taken whole like any other; `variant_data` deep (input.rs:614-617)
+    needs=_keys(variant_data=_DEEP),
+    # variants.rs:149-168 -- `data` deep, `data_file` and unknown keys nearest
+    variants=_keys(data=_DEEP),
+    # parse.rs:1646-1709 -- every key `replace_unset`; `parsers` and `extensions` by
+    # entry name, each entry whole (parse.rs:1622-1644)
+    parse=_keys(parsers=_PER_KEY, extensions=_PER_KEY),
+    # source.rs:215-273 -- every key `replace_unset` (`mounts` and `variant_sources` are
+    # whole lists); `extend_exclude` and `extend_include` chain outermost first
+    # (`chain_unset`, source.rs:187-213)
+    source=_keys(extend_exclude=_CHAIN, extend_include=_CHAIN),
+    # codelinks.rs:1201-1211 -- a no-op `extend`: the nearest file's table, whole
+    codelinks=_WHOLE,
+    # test_reports.rs:906-1031 -- key by key; `file`, `suite` and `case` fold key by key
+    # when both are tables (`extend_entry`); `build` and `build.needs` key by key;
+    # `report_template` carries its anchoring base with it (its origin), and `""` is unset
+    test_reports=_keys(
+        file=_PER_KEY,
+        suite=_PER_KEY,
+        case=_PER_KEY,
+        build=_keys(needs=_PER_KEY),
+        report_template=Rule(Merge.WHOLE, empty_is_unset=True),
+    ),
+)
+
+
+@dataclass(frozen=True, slots=True)
+class MergedProject:
+    """A chain folded into one document, and where each value of it came from."""
+
+    path: Path
+    """The named file: the nearest of the chain."""
+    data: dict[str, object]
+    """The merged document. It has no ``extend`` key, and ``virtual`` only if the named
+    file sets it. Its values are copies: changing them changes no file's document."""
+    origins: Mapping[KeyPath, Path]
+    """For every value taken whole from one file, that file, by its key path. A key
+    inside such a value has no entry of its own (:meth:`origin` finds it), and neither
+    has a table merged from several files, nor a chained array."""
+    element_origins: Mapping[KeyPath, tuple[Path, ...]]
+    """For every chained array (:attr:`Merge.CHAIN`), the file of each element, in the
+    array's order."""
+
+    def origin(self, key_path: str | Sequence[str]) -> Path | None:
+        """The file the value at *key_path* came from.
+
+        The value itself or the value it is inside -- a key of a table taken whole is
+        that table's file. ``None`` when no single file holds it: the path is absent,
+        names a table merged from several files, or a chained array.
+
+        :param key_path: Dotted (``"needs.types"``) or a sequence of keys.
+        """
+        segments = _key_path(key_path)
+        for end in range(len(segments), 0, -1):
+            found = self.origins.get(segments[:end])
+            if found is not None:
+                return found
+        return None
+
+    def anchor(self, value: str | Path, key_path: str | Sequence[str]) -> Path:
+        """Anchor *value*, read at *key_path*, at the directory of its origin.
+
+        The rule of :func:`~ub_project.project.anchor` -- joined, never normalised --
+        with the base the file that set the value, not the named file.
+
+        :raises ValueError: If *key_path* has no single origin (:meth:`origin`): a
+            caller's mistake, since only a value taken whole names a path.
+        """
+        found = self.origin(key_path)
+        if found is None:
+            msg = f"{render_path(_key_path(key_path))} has no single origin"
+            raise ValueError(msg)
+        return anchor(value, found.parent)
+
+
+@dataclass(frozen=True, slots=True)
+class ProjectChain:
+    """A project file and every file it extends, nearest first."""
+
+    files: tuple[ProjectFile, ...]
+    """The named file first, then its base, the base's base, and so on."""
+
+    @property
+    def path(self) -> Path:
+        """The named file."""
+        return self.files[0].path
+
+    def nearest(self, key_path: str | Sequence[str]) -> Path | None:
+        """The nearest file whose own document holds *key_path*, or ``None``.
+
+        For a message about a value merged from several files -- a table, a chained
+        array -- which :meth:`MergedProject.origin` cannot attribute to one file.
+
+        :param key_path: Dotted (``"needs.types"``) or a sequence of keys.
+        """
+        segments = _key_path(key_path)
+        for file in self.files:
+            current: object = file.data
+            for segment in segments:
+                if not isinstance(current, dict) or segment not in current:
+                    break
+                current = cast("dict[str, object]", current)[segment]
+            else:
+                return file.path
+        return None
+
+    def merge(self, rules: Rule = MERGE_RULES) -> MergedProject:
+        """Fold the chain into one document, by *rules* (default :data:`MERGE_RULES`).
+
+        Neither the files' documents nor any value in them is modified.
+        """
+        origins: dict[KeyPath, Path] = {}
+        element_origins: dict[KeyPath, tuple[Path, ...]] = {}
+        values: list[tuple[Path, object]] = [
+            (file.path, file.data) for file in self.files
+        ]
+        merged = _merge(rules, (), values, self.path, origins, element_origins)
+        data = merged if isinstance(merged, dict) else {}
+        return MergedProject(
+            path=self.path,
+            data=data,
+            origins=MappingProxyType(origins),
+            element_origins=MappingProxyType(element_origins),
+        )
+
+
+def _key_path(key_path: str | Sequence[str]) -> KeyPath:
+    """*key_path* as segments: a dotted string split at its dots, a sequence as given.
+
+    Unlike a table path (:func:`~ub_project.project.table_path`), a segment may be empty:
+    ``"" = 1`` is a TOML key, and a key path only looks one up.
+    """
+    return tuple(key_path.split(".")) if isinstance(key_path, str) else tuple(key_path)
+
+
+def _normalise(path: Path) -> Path:
+    """Absolute and lexically normalised: ``..`` folded, no symlink resolved.
+
+    ubCode's ``canonicalize_path(.., false)``: the identity a cycle is detected on, and
+    the directory a base's relative paths are anchored at.
+    """
+    return Path(os.path.normpath(os.path.abspath(path)))
+
+
+def load_project(path: str | os.PathLike[str], *, follow: bool = True) -> ProjectChain:
+    """Read *path* and, with *follow*, every file its top-level ``extend`` names.
+
+    Each ``extend`` is one path string, joined onto the directory of the file that
+    declares it -- an absolute one is kept -- and normalised lexically: ``..`` is folded,
+    no symlink is resolved, and ``~`` is a directory name like any other.
+
+    :param path: The project file.
+    :param follow: ``False`` reads *path* alone, whatever its ``extend`` says.
+    :raises ProjectConfigError: If a file cannot be read or is not valid TOML (the message
+        names that file, and for a base the file and value that named it); if an
+        ``extend`` is not one non-empty path string, or names a directory; or if a file
+        is reached a second time (a cycle, a file extending itself included).
+    """
+    current = _normalise(Path(path))
+    files = [ProjectFile(current, load_toml(current))]
+    while follow:
+        declaring = files[-1]
+        value = declaring.data.get(EXTEND_KEY)
+        if value is None:
+            break
+        if not isinstance(value, str) or not value:
+            got = repr(value) if isinstance(value, str) else type(value).__name__
+            msg = (
+                f"{declaring.path}: `{EXTEND_KEY}` must be one non-empty path string, "
+                f"got {got}"
+            )
+            raise ProjectConfigError(msg)
+        current = _normalise(declaring.path.parent / value)
+        if any(file.path == current for file in files):
+            chain = " -> ".join([*(str(file.path) for file in files), str(current)])
+            msg = f"circular `{EXTEND_KEY}`: {current} is extended again ({chain})"
+            raise ProjectConfigError(msg)
+        if current.is_dir():
+            msg = (
+                f"{declaring.path}: `{EXTEND_KEY} = {value!r}` names a directory, "
+                f"{current}; it must name a file"
+            )
+            raise ProjectConfigError(msg)
+        try:
+            data = load_toml(current)
+        except ProjectConfigError as error:
+            msg = f"{error} (extended by {declaring.path}: `{EXTEND_KEY} = {value!r}`)"
+            raise ProjectConfigError(msg) from error
+        files.append(ProjectFile(current, data))
+    return ProjectChain(tuple(files))
+
+
+#: The result of :func:`_merge` for a key that the merged document does not hold.
+_ABSENT = object()
+
+
+def _merge(
+    rule: Rule,
+    key_path: KeyPath,
+    values: list[tuple[Path, object]],
+    named: Path,
+    origins: dict[KeyPath, Path],
+    element_origins: dict[KeyPath, tuple[Path, ...]],
+) -> object:
+    """Merge the *values* of one key -- each file that sets it, nearest first -- by *rule*.
+
+    Records into *origins* and *element_origins* as it goes; returns :data:`_ABSENT`
+    when the merged document does not hold the key.
+    """
+    if rule.merge is Merge.DROP:
+        return _ABSENT
+    if rule.merge is Merge.OWN:
+        values = [(file, value) for file, value in values if file == named]
+        if not values:
+            return _ABSENT
+        rule = _WHOLE
+    first = values[0][1]
+    if rule.merge in (Merge.KEYS, Merge.DEEP) and isinstance(first, dict):
+        tables = [
+            (file, cast("dict[str, object]", value))
+            for file, value in takewhile(lambda item: isinstance(item[1], dict), values)
+        ]
+        merged: dict[str, object] = {}
+        for key in _union_of_keys(table for _, table in tables):
+            below = [(file, table[key]) for file, table in tables if key in table]
+            value = _merge(
+                rule.child(key),
+                (*key_path, key),
+                below,
+                named,
+                origins,
+                element_origins,
+            )
+            if value is not _ABSENT:
+                merged[key] = value
+        return merged
+    if rule.merge is Merge.CHAIN and isinstance(first, list):
+        arrays = [
+            (file, cast("list[object]", value))
+            for file, value in takewhile(lambda item: isinstance(item[1], list), values)
+        ]
+        chained: list[object] = []
+        files: list[Path] = []
+        for file, array in reversed(arrays):
+            chained.extend(copy.deepcopy(array))
+            files.extend([file] * len(array))
+        element_origins[key_path] = tuple(files)
+        return chained
+    file, value = values[0]
+    if rule.empty_is_unset:
+        file, value = next(((f, v) for f, v in values if v != ""), values[0])
+    origins[key_path] = file
+    return copy.deepcopy(value)
+
+
+def _union_of_keys(tables: Iterable[Mapping[str, object]]) -> list[str]:
+    """Every key of *tables*, each once: the nearest table's order, then the farther
+    tables' new keys in theirs."""
+    seen: dict[str, None] = {}
+    for table in tables:
+        for key in table:
+            seen.setdefault(key, None)
+    return list(seen)

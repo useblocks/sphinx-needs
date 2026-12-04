@@ -6,7 +6,7 @@ vendor it, so every case here is a statement both readers are to be held to. Two
 are asserted and both matter:
 
 * every case's outcome -- the merged map, the anchored data file and the findings, or a
-  refusal;
+  refusal -- read, as ubCode's runner reads it, with the case's ``extend`` chain followed;
 * the number of cases, so that a trimmed corpus is a red test rather than quietly reduced
   coverage.
 """
@@ -24,8 +24,8 @@ from ub_project import (
     NO_DATA_FILE,
     NoDataFile,
     ProjectConfigError,
-    load_toml,
-    read_variants,
+    load_project,
+    read_project_variants,
 )
 
 CORPUS_PATH = Path(__file__).parent / "fixtures" / "ubproject_reading_conformance.toml"
@@ -34,7 +34,7 @@ CORPUS_PATH = Path(__file__).parent / "fixtures" / "ubproject_reading_conformanc
 #:
 #: Raising it is the normal consequence of adding a case; lowering it needs a reason in
 #: the commit message, and ubCode's vendored copy has to follow either way.
-EXPECTED_CASE_COUNT = 72
+EXPECTED_CASE_COUNT = 96
 
 #: The placeholder a case's ``toml`` uses for the absolute path of its own directory.
 CASE_DIR = "{case_dir}"
@@ -153,10 +153,10 @@ def test_case(case: dict[str, Any], tmp_path: Path) -> None:
 
     if expect.get("error", False):
         with pytest.raises(ProjectConfigError):
-            read_variants(load_toml(toml_path), toml_path, **options)
+            read_project_variants(load_project(toml_path), **options)
         return
 
-    result = read_variants(load_toml(toml_path), toml_path, **options)
+    result = read_project_variants(load_project(toml_path), **options)
     assert result.data == expect["variant_data"]
     if "variant_data_file" in expect:
         expected_file = case_dir.joinpath(*expect["variant_data_file"].split("/"))
