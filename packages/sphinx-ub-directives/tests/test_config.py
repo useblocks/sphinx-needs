@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Callable
 from pathlib import Path
 
@@ -167,6 +168,24 @@ def test_a_base_s_variant_data_file_is_anchored_at_the_base(
             r"base\.toml: \[parse\] directive_presets must be a table of entries",
             id="wrong-type-in-a-base-a-child-replaces",
         ),
+        pytest.param(
+            EXTEND + "\n" + PRESET,
+            {"shared/base.toml": "parse = 1\n"},
+            r"base\.toml: \[parse\] must be a table",
+            id="a-base-s-parse-not-a-table-a-child-has-parse",
+        ),
+        pytest.param(
+            '[parse]\nub_template_enabled = "yes"\n',
+            {},
+            r"ubproject\.toml: \[parse\] ub_template_enabled must be true or false",
+            id="ub-template-enabled-not-a-boolean",
+        ),
+        pytest.param(
+            EXTEND + "\n[parse]\nub_template_enabled = true\n",
+            {"shared/base.toml": "[parse]\nub_template_enabled = 1\n"},
+            r"base\.toml: \[parse\] ub_template_enabled must be true or false",
+            id="ub-template-enabled-not-a-boolean-in-a-base",
+        ),
     ],
 )
 def test_a_chain_that_cannot_be_read_is_a_config_error(
@@ -205,3 +224,129 @@ def test_without_sphinx_needs_the_file_is_found_from_the_confdir(
     html = (Path(app.outdir) / "index.html").read_text(encoding="utf-8")
     assert '<div class="c admonition note">' in html, html
     assert not [w for w in build_warnings(app) if "ub_directives" in w]
+
+
+def test_templates_and_contexts_from_a_base_name_the_base(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path
+) -> None:
+    """§2.1: every key's source is its own origin: declared templates and contexts a
+    base sets name the base, beside presets the named file sets."""
+    base = (
+        '[parse.directive_templates.box]\nbody = "{{ contexts.team.lead }}"\n'
+        "\n[parse.template_contexts.team]\nlead = 1\n"
+    )
+    _write(tmp_path, {"shared/base.toml": base})
+    app = _app(make_app, tmp_path, EXTEND + "\n" + PRESET)
+    sources = app.config[_config.CONFVAL]["sources"]
+    assert sources["directive_templates"] == str(_base(tmp_path)), sources
+    assert sources["template_contexts"] == str(_base(tmp_path)), sources
+    assert sources["directive_presets"] == str(tmp_path / "ubproject.toml"), sources
+
+
+def test_a_named_path_with_a_parent_segment_is_shown_as_given(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path
+) -> None:
+    """§2.5: a key the named file sets keeps the path the file was named by -- here
+    ``needs_from_toml = "../ubproject.toml"``, its ``..`` unfolded -- so a project without
+    ``extend`` locates its findings exactly as before the chain was followed."""
+    docs = tmp_path / "docs"
+    _write(
+        tmp_path,
+        {
+            "ubproject.toml": '# presets\n\n[parse.directive_presets.x]\nbase = "no-such"\n',
+            "docs/conf.py": CONF_PY.replace('"ubproject.toml"', '"../ubproject.toml"'),
+            "docs/index.rst": "Case\n====\n",
+        },
+    )
+    app = make_app("html", srcdir=docs, freshenv=True)
+    named = str(docs / ".." / "ubproject.toml")
+    assert app.config[_config.CONFVAL]["sources"]["directive_presets"] == named
+    assert app.config[_config.CONFVAL]["file"] == named
+    app.build()
+    found = [
+        w.replace("\\", "/")
+        for w in build_warnings(app)
+        if "directive_preset_unknown_base" in w
+    ]
+    assert found and found[0].startswith("<srcdir>/../ubproject.toml:3:"), found
+
+
+#: A project that reads its ``ubproject.toml`` without sphinx-needs, so ``var`` is this
+#: package's own read of the variant data.
+WITHOUT_NEEDS = 'extensions = ["sphinx_ub_directives"]\n'
+
+
+@pytest.mark.parametrize(
+    ("toml", "expected"),
+    [
+        pytest.param(
+            "[variants]\ndata = { a = 1 }\n\n[needs]\nvariant_data = 3\n",
+            r"ubproject\.toml: \[needs\] variant_data must be a table",
+            id="a-wrong-typed-ignored-legacy-key",
+        ),
+        pytest.param(
+            '[variants]\ndata_file = "missing.json"\n',
+            r"ubproject\.toml: \[variants\]: variant data file not found: .*missing\.json",
+            id="a-missing-data-file",
+        ),
+    ],
+)
+def test_variant_data_ub_project_refuses_is_a_config_error(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path, toml: str, expected: str
+) -> None:
+    """§4.6, without sphinx-needs: variant data ub-project refuses stops the build with a
+    configuration error, as sphinx-needs refuses it when loaded -- in a project without
+    ``extend`` too -- never a silently empty ``var``."""
+    with pytest.raises(ConfigError, match=expected):
+        _app(make_app, tmp_path, toml, conf=WITHOUT_NEEDS)
+
+
+_NO_SYMLINKS = pytest.mark.skipif(
+    sys.platform == "win32", reason="creating a symlink needs a privilege there"
+)
+
+
+@_NO_SYMLINKS
+def test_a_symlinked_file_follows_extend_from_the_link_s_directory(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path
+) -> None:
+    """§2.1, as ubCode does: a symlinked ``ubproject.toml`` is named unresolved, so its
+    relative ``extend`` reads the base beside the LINK, not the one beside its target."""
+    real, link = tmp_path / "real", tmp_path / "link"
+    _write(
+        tmp_path,
+        {
+            "real/docs/ubproject.toml": 'extend = "../base.toml"\n',
+            "real/base.toml": '[parse.template_contexts.who]\nside = "REAL"\n',
+            "link/base.toml": '[parse.template_contexts.who]\nside = "LINK"\n',
+            "link/docs/conf.py": WITHOUT_NEEDS,
+            "link/docs/index.rst": "Case\n====\n",
+        },
+    )
+    (link / "docs" / "ubproject.toml").symlink_to(real / "docs" / "ubproject.toml")
+    app = make_app("html", srcdir=link / "docs", freshenv=True)
+    reading = app.config[_config.CONFVAL]
+    assert reading["template_contexts"] == {"who": {"side": "LINK"}}, reading
+    assert reading["sources"]["template_contexts"] == str(link / "base.toml")
+
+
+@_NO_SYMLINKS
+def test_a_symlinked_file_without_extend_anchors_its_data_file_as_before(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path
+) -> None:
+    """§4.6, without sphinx-needs: the named file's own ``data_file`` is anchored where it
+    always was, beside the file as named -- the link -- not beside its target."""
+    real, srcdir = tmp_path / "real", tmp_path / "src"
+    _write(
+        tmp_path,
+        {
+            "real/ubproject.toml": '[variants]\ndata_file = "vd.json"\n',
+            "real/vd.json": '{"edition": "real"}',
+            "src/vd.json": '{"edition": "link"}',
+            "src/conf.py": WITHOUT_NEEDS,
+            "src/index.rst": "Case\n====\n",
+        },
+    )
+    (srcdir / "ubproject.toml").symlink_to(real / "ubproject.toml")
+    app = make_app("html", srcdir=srcdir, freshenv=True)
+    assert app.config[_config.CONFVAL]["variants"] == {"edition": "link"}

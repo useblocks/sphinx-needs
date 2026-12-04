@@ -19,7 +19,16 @@ release of ub-project.
   reported in the file that sets it; paths in the tables stay relative to the source
   directory. A cycle or a missing or invalid base is a configuration error, as an unreadable
   file is, and ``ub_directives.extend_unsupported``, which said the chain was not followed,
-  is no longer emitted
+  is no longer emitted. A symlinked ``ubproject.toml`` follows ``extend`` from the link's own
+  directory, as ubCode does, and every file of the chain is held to the types of these keys
+  on its own, so a base's value of the wrong type is refused even where the project replaces it
+  (`#2469 <https://github.com/useblocks/sphinx-needs/issues/2469>`__)
+
+- 🐛 Without sphinx-needs, variant data that ub-project refuses now stops the build with a
+  configuration error naming the file, as sphinx-needs refuses it when loaded; before, the
+  templates silently saw an empty ``var``. This applies to a project without ``extend`` too:
+  a missing or invalid ``data_file``, and, with the next ub-project, a legacy
+  ``[needs] variant_data`` or ``variant_data_file`` of the wrong type beside ``[variants]``
   (`#2469 <https://github.com/useblocks/sphinx-needs/issues/2469>`__)
 
 .. _`release:0.2.0`:

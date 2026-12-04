@@ -39,6 +39,8 @@ and a key no template can name (``true``, ``none``, ``in``, …) is skipped.
 
 Every template also sees ``var``: the project's variant data,
 the same values ``.. if::`` evaluates against (``[variants]`` in ``ubproject.toml``).
+Without sphinx-needs, variant data that cannot be read (a missing ``data_file``, a key of the wrong type)
+stops the build with a configuration error, as it does with sphinx-needs.
 A context cannot be named ``var``.
 
 .. _templates_declared:

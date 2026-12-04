@@ -72,7 +72,8 @@ def empty() -> dict[str, Any]:
 def project_file(app: Sphinx) -> Path | None:
     """The one file the tables are read from: sphinx-needs' ``needs_from_toml`` when it
     is set, so both read the same file, else the one ub-project finds from the
-    ``confdir``."""
+    ``confdir``. It is never resolved: a symlinked file's ``extend`` is followed from the
+    link's own directory, as ubCode follows it (ub-project's contract §11.1)."""
     confdir = Path(app.confdir)
     from_toml = getattr(app.config, "needs_from_toml", None)
     if isinstance(from_toml, str) and from_toml:
@@ -176,8 +177,9 @@ def read(app: Sphinx, config: Config) -> None:
     """``config-inited``: read the tables into :data:`CONFVAL` -- ``conf.py``'s four
     confvals first, then every key the project's ``[parse]`` sets, whole, except a
     confval given with ``-D`` (§2.5). The project is the file and its ``extend`` chain
-    (§2.1); a chain that cannot be followed is a configuration error, as a file that
-    cannot be read is."""
+    (§2.1); a chain that cannot be followed, a key of the wrong type in any of its files,
+    and -- without sphinx-needs -- variant data ub-project refuses are each a
+    configuration error, as a file that cannot be read is."""
     resolved = empty()
     confpy = str(Path(app.confdir) / "conf.py")
     for key, value in _from_confpy(config).items():
@@ -188,10 +190,10 @@ def read(app: Sphinx, config: Config) -> None:
     if path is not None and path.is_file():
         try:
             chain = load_project(path)
-            for file in chain.files:
-                # every file on its own, as ubCode reads each before it merges any: a
-                # value of the wrong type is refused even where a nearer file replaces it
-                _check_parse(file.data, file.path)
+            # every file on its own, as ubCode reads each before it merges any: a value
+            # of the wrong type is refused even where a nearer file replaces it, naming
+            # the file that holds it
+            chain.check_types("parse", _PARSE_TYPES, describe=_PARSE_TYPE_WORDS)
             merged = chain.merge()
             parse = select_table(merged.data, "parse") or {}
             for key in CONFVALS:
@@ -204,37 +206,36 @@ def read(app: Sphinx, config: Config) -> None:
                 inherited = origin is not None and origin != chain.path
                 resolved["sources"][key] = str(origin if inherited else path)
             resolved["file"] = str(path)
-            resolved["variants"] = _variants(chain)
+            if "sphinx_needs" not in app.extensions:
+                # with sphinx-needs loaded, `var` is its variant data (§4.6), read and
+                # reported by sphinx-needs; without it, a refusal is this reader's
+                resolved["variants"] = _variants(chain, path)
         except ProjectConfigError as error:
             raise ConfigError(str(error)) from error
     setattr(config, CONFVAL, resolved)
 
 
-def _check_parse(data: dict[str, object], path: Path) -> None:
-    """Hold one file's own ``[parse]`` keys that this package reads to their types,
-    naming that file."""
-    parse = select_table(data, "parse", source=path) or {}
-    for table in TABLES:
-        value = parse.get(table)
-        if value is not None and not isinstance(value, dict):
-            msg = f"{path}: [parse] {table} must be a table of entries"
-            raise ConfigError(msg)
-    if "ub_template_enabled" in parse and not isinstance(
-        parse["ub_template_enabled"], bool
-    ):
-        msg = f"{path}: [parse] ub_template_enabled must be true or false"
-        raise ConfigError(msg)
+#: The top-level type of each ``[parse]`` key this package reads, held in every file of
+#: the chain (``ProjectChain.check_types``), and what each must be, in words.
+_PARSE_TYPES: dict[str, type] = {
+    **dict.fromkeys(TABLES, dict),
+    "ub_template_enabled": bool,
+}
+_PARSE_TYPE_WORDS = {
+    **dict.fromkeys(TABLES, "a table of entries"),
+    "ub_template_enabled": "true or false",
+}
 
 
-def _variants(chain: ProjectChain) -> dict[str, Any] | None:
+def _variants(chain: ProjectChain, path: Path) -> dict[str, Any]:
     """The variant data for ``var`` when sphinx-needs is NOT loaded: ub-project's read of
-    the project and its ``extend`` chain, or ``None`` when it cannot be read (sphinx-needs
-    then reports nothing either, since it is not loaded; the template sees an empty
-    ``var``)."""
-    try:
-        return dict(read_project_variants(chain).data)
-    except ProjectConfigError:
-        return None
+    the project and its ``extend`` chain. A relative ``data_file`` the named file sets is
+    anchored where it always was, beside *path* as given; a base's beside the base.
+
+    :raises ProjectConfigError: If ub-project refuses the variant data, as sphinx-needs
+        would refuse it were it loaded.
+    """
+    return dict(read_project_variants(chain, named_directory=path.parent).data)
 
 
 def resolved(app: Sphinx) -> dict[str, Any]:

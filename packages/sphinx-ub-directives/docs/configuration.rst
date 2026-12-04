@@ -87,8 +87,10 @@ so a project's ``[parse.directive_presets]`` replace its base's presets rather t
 and a key the project does not set is the base's.
 A finding about an inherited table is reported in the file that sets it.
 Paths in these tables stay relative to the source directory, whichever file sets them.
-A cycle, a missing or invalid base, and an ``extend`` that is not one path naming a file
-stop the build with a configuration error, as a file that cannot be read does.
+A symlinked ``ubproject.toml`` follows ``extend`` from the link's own directory, as ubCode does.
+A cycle, a missing or invalid base, an ``extend`` that is not one path naming a file,
+and a key of the wrong type in any file of the chain (even one the project replaces)
+stop the build with a configuration error naming the file, as a file that cannot be read does.
 The ``conf.py`` values give way to the keys any file of the chain sets, as described above.
 
 Every warning this extension emits has the type ``ub_directives``,

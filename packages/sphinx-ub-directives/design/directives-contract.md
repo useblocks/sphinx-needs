@@ -72,21 +72,29 @@ cases (corpus: `identity-note-rst`, `host-content-continues-in-the-last-section`
    sets it -- `directive_presets`, `directive_templates`, `template_contexts` and
    `ub_template_enabled` included, so a child's `[parse.directive_presets]` replaces the
    base's table rather than adding to it -- while `parsers` and `extensions` merge by
-   entry, each entry whole. Every file of the chain is held to the types of the keys this
-   half reads on its own, as ubCode reads each file before it merges any, so a value of
-   the wrong type in a base is refused even where a nearer file replaces it. Where each key
-   came from is the file that set it (its origin), which is where a configuration
-   finding about it is reported; paths in the tables stay anchored at the source root
-   whichever file sets them (§2.4). A chain that cannot be followed (a cycle, a missing or
-   invalid base) is a configuration error, as an unreadable file is. Without sphinx-needs,
-   `var` is ub-project's `read_project_variants` over the same chain. The corpora have no
-   `extend` case: ub-project's corpus holds the chain and its merge.
+   entry, each entry whole. The file is handed to ub-project as named, never resolved, so
+   a symlinked file's `extend` is followed from the link's own directory, as ubCode
+   follows it. Every file of the chain is held to the types of the keys this half reads on
+   its own (`ProjectChain.check_types`: `[parse]` a table, the three tables tables,
+   `ub_template_enabled` a boolean), as ubCode reads each file before it merges any, so a
+   value of the wrong type in a base is refused even where a nearer file replaces it, and
+   the refusal names that file. Where each key came from is the file that set it (its
+   origin) -- a base as the chain reached it, the named file as it was named, a `..`
+   kept -- which is where a configuration finding about it is reported; paths in the
+   tables stay anchored at the source root whichever file sets them (§2.4). A chain that
+   cannot be followed (a cycle, a missing or invalid base) is a configuration error, as an
+   unreadable file is. Without sphinx-needs, `var` is ub-project's `read_project_variants`
+   over the same chain (§4.6). The corpora have no `extend` case: ub-project's corpus
+   holds the chain and its merge.
    Enforced by: test `test_config.py::test_a_preset_declared_in_a_base_registers`,
    `…::test_a_child_s_presets_replace_the_base_s_whole`,
    `…::test_each_source_names_the_file_that_set_it`,
    `…::test_a_base_s_template_paths_stay_relative_to_the_source_directory`,
    `…::test_a_base_s_variant_data_file_is_anchored_at_the_base`,
    `…::test_a_chain_that_cannot_be_read_is_a_config_error`,
+   `…::test_templates_and_contexts_from_a_base_name_the_base`,
+   `…::test_a_named_path_with_a_parent_segment_is_shown_as_given`,
+   `…::test_a_symlinked_file_follows_extend_from_the_link_s_directory`,
    `test_confpy.py::test_a_key_a_base_sets_replaces_the_conf_py_value`.
 2. **When.** The tables are read at `config-inited` into the confval
    `ub_directives_resolved` (registered `rebuild="env"`), so a change to them re-reads
@@ -487,7 +495,11 @@ sorted; the path is `….<name>.<table>.<key>`.
    `.. if::` evaluates against — reading contract §8), read-only, by attribute or by key.
    A key it does not define is undefined, and undefined is an error (`is defined` tests
    it). On the Sphinx side it is `app.config.needs_variant_data` when sphinx-needs is
-   loaded, else `ub_project.read_variants(...).data`; the data file is a dependency.
+   loaded, else `ub_project.read_project_variants(...).data` over the project's `extend`
+   chain (§2.1), a relative `data_file` the named file sets anchored beside it as named,
+   a base's beside the base; variant data ub-project refuses is then a configuration
+   error, as sphinx-needs refuses it when loaded, never an empty `var`. The data file is a
+   dependency.
    `var` iterates in SORTED key order, recursively (the carve-out from §4.4: ubCode's
    variant map is sorted, and is part of every project's configuration hash).
    `var` is validated by ub-project's own shape rule, not by §4.2's bounds: variant data
@@ -497,7 +509,9 @@ sorted; the path is `….<name>.<table>.<key>`.
    `vx-var-from-a-data-file-iterates-in-sorted-order`, `vx-var-prints-as-a-map`,
    `vx-var-data-file-and-inline-merge-is-sorted`.
    Enforced by: corpus `var-is-the-variant-data`, `var-merges-the-data-file`,
-   `var-missing-key-is-undefined`, `var-is-defined-test`, `ub-template-sees-var`.
+   `var-missing-key-is-undefined`, `var-is-defined-test`, `ub-template-sees-var`;
+   test `test_config.py::test_variant_data_ub_project_refuses_is_a_config_error`,
+   `…::test_a_symlinked_file_without_extend_anchors_its_data_file_as_before`.
 7. **`var` is reserved.** A context NAMED `var` is `template_context_reserved` at
    `parse.template_contexts.var` and is not read; for `ub-template`, whose context keys
    are top-level variables, a named context or `:ctx:` with a top-level `var` key is
