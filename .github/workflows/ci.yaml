@@ -4,7 +4,7 @@ on:
     branches: [master]
   pull_request:
 
-# A fix-up push otherwise leaves the superseded head's 26 jobs running to completion, and
+# A fix-up push otherwise leaves the superseded head's 32 jobs running to completion, and
 # the useblocks organisation shares 60 concurrent runners across all of its repositories.
 # The group is the pull request's number, so every run that is NOT a pull request -- every
 # push to master -- gets a group of its own and master runs neither queue behind nor cancel
@@ -185,13 +185,19 @@ jobs:
         python-version: ["3.11", "3.12", "3.13", "3.14"]
         sphinx-group: ["sphinx-7", "sphinx-8", "sphinx-9"]
         include:
-          # corner cases for Windows
+          # corner cases for Windows: the floor (3.11, sphinx 7 with its str-path era and
+          # docutils 0.21, the oldest pathlib) and the ceiling (3.14, sphinx 9, docutils
+          # 0.22). There was a third, 3.12 / sphinx-8, the one combination that is neither
+          # corner, and it went: sphinx-needs' `src/` has a single OS branch
+          # (`schema/reporting.py`), so what Windows can break is the platform, which both
+          # remaining cells test, and the middle cell cost 15.8 runner-minutes a run. It was
+          # also the only Windows run of the py3.12-gated schema snapshot test
+          # (`tests/schema/test_generate_schema.py`), which is pure JSON generation and has
+          # nothing platform-specific to lose. The Extensions Windows cell is a separate
+          # decision (see `tests-extensions`)
           - os: "windows-latest"
             python-version: "3.11"
             sphinx-group: "sphinx-7"
-          - os: "windows-latest"
-            python-version: "3.12"
-            sphinx-group: "sphinx-8"
           - os: "windows-latest"
             python-version: "3.14"
             sphinx-group: "sphinx-9"
@@ -217,7 +223,23 @@ jobs:
       # document was on a jar copied into every test project; since #1870 the jar is one
       # file at a fixed path and nothing copies it, and the suite was measured at `-n 4`
       # and `-n auto` with no failure and no flake. Measured locally: 535 s serial -> 164 s
-      pytest-args: '--ignore=packages/sphinx-needs/tests/benchmarks -m "not jstest" -n 4'
+      #
+      # `--dist worksteal`: under xdist's default `load` the four slowest tests (the
+      # `test_needflow_link_look_repairs.py` builds, 30-50 s each) were handed out last and
+      # one worker ran on alone for 150-470 s in every CI log read, 195 s of a 467 s run
+      # locally. worksteal lets an idle worker take queued tests from a busy one: 467 s ->
+      # 355 s on py3.13 / sphinx 9.2 without coverage, and with sysmon coverage on py3.12
+      # / sphinx 8.2, 1114 s (settrace, `load`) -> 394 s. Not `loadfile`, though it measured
+      # faster in that one py3.13 run, 322 s: it gives a whole FILE to one worker, so the
+      # heaviest file is a floor no worker count lowers, and it is already more than half
+      # the run -- `test_needflow.py` alone takes ~173 worker-seconds on py3.13 without
+      # coverage (the per-file profile of a `load` run). worksteal balances
+      # test by test, so no one file's growth sets the run's length. What a
+      # new order can expose is a test that leaks state into the next one on its worker;
+      # worksteal surfaced one at once (docutils' nested state-machine cache, now emptied by
+      # the testkit around every test), so suspect that first when a failure here will not
+      # reproduce alone
+      pytest-args: '--ignore=packages/sphinx-needs/tests/benchmarks -m "not jstest" -n 4 --dist worksteal'
       cov-module: sphinx_needs
       codecov-flag: pytests
       codecov-name: sphinx-need-pytests
@@ -327,7 +349,7 @@ jobs:
     # `tests-no-mpl` already sit beside it: these packages need a diagram renderer and a
     # libclang wheel the core cells do not, they want codecov flags of their own, and
     # sphinx-mounts takes 1-3 minutes -- which folded into the core matrix would be paid
-    # eleven times, three of them on Windows.
+    # thirteen times, two of them on Windows.
     #
     # And ONE cell for all of them rather than a matrix per package. This used to rest on
     # sphinx-codelinks' suite being under 20 seconds; it is now the job's largest step

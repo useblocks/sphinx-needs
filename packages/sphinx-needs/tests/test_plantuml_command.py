@@ -72,7 +72,7 @@ def _expected(path: Path) -> str:
     Two escapes, and both are load-bearing on Windows. ``match=`` is a REGULAR
     EXPRESSION, so a raw ``C:\\Users\\...`` is not a path there but a pattern beginning
     with the invalid escape ``\\U`` -- ``re`` rejects it before the assertion is reached,
-    and the three Windows cells go red on every run. And the message renders the value
+    and the Windows cells go red on every run. And the message renders the value
     with ``!r`` (deliberately: it is what makes a whitespace-only ``PLANTUML_JAR``
     visible), so what appears in it is ``repr`` of the path -- with the backslashes
     DOUBLED. Escaping the bare ``str`` fixes the crash and then fails to match.

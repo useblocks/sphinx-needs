@@ -59,7 +59,7 @@ on:
         type: string
         default: ""
       cov-module:
-        description: The importable module coverage is measured over.
+        description: The importable module coverage is measured over, in the cell that uploads it.
         type: string
         required: true
       codecov-flag:
@@ -75,7 +75,7 @@ on:
       upload-coverage:
         # which cell uploads is a per-package policy, so the caller computes this from its
         # own matrix and the decision stays visible in `ci.yaml`
-        description: Whether THIS cell uploads coverage.
+        description: Whether THIS cell measures and uploads coverage; no other cell measures it.
         type: boolean
         default: false
       needs-graphviz:
@@ -146,7 +146,26 @@ jobs:
         # `--durations=25`: the slowest tests, printed at the end of every cell, so a slow
         # Windows run can be read rather than guessed at (there is no Windows machine to
         # profile on otherwise)
-        run: uv run --no-sync pytest -v ${{ inputs.test-path }} ${{ inputs.pytest-args }} --durations=25 --cov=${{ inputs.cov-module }} --cov-report=xml --cov-report=term-missing
+        #
+        # Coverage only in the cells that upload it. Every cell used to measure it, and only
+        # the ubuntu py3.14 cells -- one per sphinx series, all under one codecov flag --
+        # uploaded what they measured; the measuring was most of the cost of the slow
+        # cells, which were the others: below Python
+        # 3.14 coverage's default core is `settrace`, and the sphinx-needs suite at `-n 4`
+        # took 1114 s with it on py3.12 / sphinx 8.2 against 510 s without (687 s against
+        # 467 s on py3.13 / sphinx 9.2), measured locally. Without `--cov` pytest-cov is
+        # never activated. `a && b || ''` yields `b` here because `b`, the `format()`, is a
+        # non-empty string and so truthy -- the `&& ||` idiom's one trap does not apply.
+        #
+        # `COVERAGE_CORE: sysmon` is inert without `--cov`. It is set for the cells that
+        # do measure, so they stay cheap whatever interpreter they move to: 3.14
+        # defaults to sysmon already, 3.12 and 3.13 do not (1114 s -> 577 s on py3.12, and
+        # the covered lines identical, 20286 statements / 909 missed under both cores).
+        # sysmon below 3.14 measures lines but not branches; nothing here configures
+        # branch coverage, and enabling it would mean revisiting this
+        env:
+          COVERAGE_CORE: sysmon
+        run: uv run --no-sync pytest -v ${{ inputs.test-path }} ${{ inputs.pytest-args }} --durations=25 ${{ inputs.upload-coverage && format('--cov={0} --cov-report=xml --cov-report=term-missing', inputs.cov-module) || '' }}
       - name: Upload to Codecov
         # dependabot PRs get no secrets; without a token the upload fails and takes the required `check` gate with it.
         # A push to master uploads too. The fork guard below (#1229, 2024-08) had no push case, so no master commit
