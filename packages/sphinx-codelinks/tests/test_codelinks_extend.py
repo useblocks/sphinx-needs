@@ -402,7 +402,9 @@ def _analyse(config: Path, outdir: Path, *options: str) -> tuple[int, str]:
     result = runner.invoke(
         cli, ["analyse", str(config), "--outdir", str(outdir), *options]
     )
-    return result.exit_code, result.output
+    # typer forces a colour terminal when GITHUB_ACTIONS is set, and the ANSI escapes
+    # land between the halves of a wrapped line: strip them first (as test_cmd.py does)
+    return result.exit_code, re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", result.output)
 
 
 def test_cli_anchors_an_inherited_table_at_the_base_directory(tmp_path: Path) -> None:

@@ -13,7 +13,7 @@ Improvements
 - ✨ **needs_from_toml follows extend**: a :ref:`needs_from_toml` file whose top-level ``extend`` names a base file is read
   with the base, and with every file the base extends in turn, merged as ubCode merges them: each ``[needs]`` key is taken whole
   from the nearest file that sets it, the variant data is merged across the chain, and a relative path is resolved at the
-  directory of the file that sets it (:ref:`needs_from_toml_extend`). So need types, link types and fields kept in a shared
+  directory of the file that sets it (:ref:`a file that extends another <needs_from_toml_extend>`). So need types, link types and fields kept in a shared
   base file are known to the Sphinx build too, where every directive of such a type used to be an "Unknown directive type"
   error. A chain that cannot be followed (a cycle, a missing or invalid base) is one ``needs.config`` warning, as an unreadable
   file is; under :ref:`needs_from_toml_table <needs_from_toml>` ``extend`` is not followed, and is reported as a

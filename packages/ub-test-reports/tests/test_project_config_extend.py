@@ -352,6 +352,11 @@ class TestSymlinkedNamedFile:
         assert section["case_id_length"] == 2, "the base beside the link"
         assert section["rootdir"] == str(tmp_path / "link" / "docs")
 
+    @pytest.mark.skipif(
+        os.name == "nt",
+        reason="Windows folds `..` before it follows a link, so the system's file and "
+        "the lexical name are the same file there and the case cannot arise",
+    )
     def test_a_named_path_through_a_link_and_dot_dot_reads_what_it_always_read(
         self, tmp_path
     ):

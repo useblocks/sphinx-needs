@@ -284,10 +284,13 @@ class TestRefusals:
     ) -> None:
         """A relative path cannot be made absolute when the working directory is gone."""
 
-        def gone() -> str:
+        def gone(*_args: object) -> str:
             raise FileNotFoundError(2, "No such file or directory")
 
+        # POSIX's abspath asks getcwd; Windows' asks the system (nt._getfullpathname)
+        # and never calls getcwd, so the working directory is taken away at both doors
         monkeypatch.setattr(os, "getcwd", gone)
+        monkeypatch.setattr(os.path, "abspath", gone)
         with pytest.raises(ProjectConfigError, match="cannot resolve"):
             load_project("ubproject.toml")
 
