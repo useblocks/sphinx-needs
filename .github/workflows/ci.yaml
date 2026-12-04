@@ -217,7 +217,20 @@ jobs:
       # document was on a jar copied into every test project; since #1870 the jar is one
       # file at a fixed path and nothing copies it, and the suite was measured at `-n 4`
       # and `-n auto` with no failure and no flake. Measured locally: 535 s serial -> 164 s
-      pytest-args: '--ignore=packages/sphinx-needs/tests/benchmarks -m "not jstest" -n 4'
+      #
+      # `--dist worksteal`: under xdist's default `load` the four slowest tests (the
+      # `test_needflow_link_look_repairs.py` builds, 30-50 s each) were handed out last and
+      # one worker ran on alone for 150-470 s in every CI log read, 195 s of a 467 s run
+      # locally. worksteal lets an idle worker take queued tests from a busy one: 467 s ->
+      # 355 s on py3.13 / sphinx 9.2 without coverage, and with sysmon coverage on py3.12
+      # / sphinx 8.2, 1114 s (settrace, `load`) -> 394 s. Not `loadfile`, though it measured
+      # 322 s: it runs a FILE on one worker, and the repairs file alone is ~733 s serial
+      # under settrace coverage on py3.12, so the heaviest file would set the floor. What a
+      # new order can expose is a test that leaks state into the next one on its worker;
+      # worksteal surfaced one at once (docutils' nested state-machine cache, now emptied by
+      # the testkit around every test), so suspect that first when a failure here will not
+      # reproduce alone
+      pytest-args: '--ignore=packages/sphinx-needs/tests/benchmarks -m "not jstest" -n 4 --dist worksteal'
       cov-module: sphinx_needs
       codecov-flag: pytests
       codecov-name: sphinx-need-pytests
