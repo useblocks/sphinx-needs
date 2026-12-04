@@ -50,7 +50,7 @@ class Needextract(nodes.General, nodes.Element):
             **kwargs: Unpack[NeedsExtractType],
         ) -> None: ...
 
-        attributes: NeedsExtractType  # ty: ignore[invalid-attribute-override]
+        attributes: NeedsExtractType  # ty: ignore[incompatible-attribute-override]
 
 
 #: View directives that an extract cannot render, and so drops from its copy,
@@ -383,7 +383,7 @@ def _scratch_document_state(env: BuildEnvironment, docname: str) -> Generator[No
         # Sphinx >= 8.2
         backup = env.current_document
         scratch = deepcopy(backup)
-        scratch.docname = docname  # ty: ignore[unresolved-attribute]
+        scratch.docname = docname  # ty: ignore[missing-attribute]
         env.current_document = scratch  # ty: ignore[invalid-assignment]
         try:
             yield

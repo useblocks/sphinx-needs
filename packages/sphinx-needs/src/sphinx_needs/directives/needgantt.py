@@ -52,7 +52,7 @@ class Needgantt(nodes.General, nodes.Element):
             **kwargs: Unpack[NeedsGanttType],
         ) -> None: ...
 
-        attributes: NeedsGanttType  # ty: ignore[invalid-attribute-override]
+        attributes: NeedsGanttType  # ty: ignore[incompatible-attribute-override]
 
 
 class NeedganttDirective(FilterBase, DiagramBase):

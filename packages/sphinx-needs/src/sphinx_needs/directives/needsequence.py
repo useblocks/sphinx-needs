@@ -57,7 +57,7 @@ class Needsequence(nodes.General, nodes.Element):
             **kwargs: Unpack[NeedsSequenceType],
         ) -> None: ...
 
-        attributes: NeedsSequenceType  # ty: ignore[invalid-attribute-override]
+        attributes: NeedsSequenceType  # ty: ignore[incompatible-attribute-override]
 
 
 class NeedsequenceDirective(FilterBase, DiagramBase, Exception):

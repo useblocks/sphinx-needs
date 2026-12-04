@@ -1266,7 +1266,7 @@ class NeedsSphinxConfig:
     )
     """Enable schema validation for needs."""
     schema_definitions: SchemasFileRootType = field(
-        default_factory=dict,
+        default_factory=SchemasFileRootType,
         metadata={"rebuild": "env", "types": (dict,)},
     )
     """Schema definitions to write complex validations based on selectors."""

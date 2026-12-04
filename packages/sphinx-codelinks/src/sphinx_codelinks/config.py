@@ -1517,7 +1517,7 @@ def convert_analyse_config(
                     analyse_config_dict[k] = Path(v)
                 else:
                     # dynamical assignment
-                    analyse_config_dict[k] = v  # ty: ignore[invalid-key]
+                    analyse_config_dict[k] = v  # ty: ignore[non-literal-typed-dict-key]
 
         # Get oneline_comment_style configuration
         oneline_comment_style_dict: OneLineCommentStyleType | None = config_dict.get(

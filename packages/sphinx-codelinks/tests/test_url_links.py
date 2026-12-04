@@ -231,7 +231,7 @@ def test_string_links_are_registered_before_sphinx_needs_compiles_them(
     commit = _project(tmp_path, patterns={"a": GITHUB}, conf_extra=_PROBE)
     app = make_app(srcdir=tmp_path / "docs", freshenv=True)
 
-    probe = app._codelinks_probe  # ty: ignore[unresolved-attribute]
+    probe = app._codelinks_probe  # ty: ignore[missing-attribute]
     # the URL fields, and the field @need-ids references are attached to
     assert set(probe) == {"local-url", "remote-url", "code_url"}
     assert probe["remote-url"] == url_string_link("remote-url")
