@@ -125,7 +125,9 @@ merges them the way `ubCode`_ does, the nearer file winning:
 - ``[[source.mounts]]`` and ``[[source.variant_sources]]`` are each taken
   **whole** from the nearest file that declares them. A file that declares one
   mount does not keep the three its base declares, and ``mounts = []`` in it
-  switches the base's off.
+  switches the base's off. The deprecated top-level ``[[mounts]]`` is the same
+  setting under its old name: the nearest file declaring **either** spelling
+  wins, so a file can replace a base's ``[[mounts]]`` with ``[[source.mounts]]``.
 - ``[source] dir`` and ``[project] srcdir`` are read key by key: a key the file
   does not set comes from its base.
 - ``[variants]`` is read across the chain: ``data`` is deep-merged, the nearest
@@ -139,7 +141,15 @@ merges them the way `ubCode`_ does, the nearer file winning:
 A base that is missing or not valid TOML, an ``extend`` that is not one path to
 a file, and a file extended twice (a cycle) stop the build with a
 ``TomlConfigError`` naming the files, exactly as a malformed ``ubproject.toml``
-does. Messages about a mount or a rule name the file it came from.
+does. So does a key of the wrong type in **any** file of the chain -- ``[source]``
+or ``[project]`` that is not a table, ``mounts`` or ``variant_sources`` that is
+not an array, ``dir`` or ``srcdir`` that is not a string -- even where a nearer
+file replaces it, as ubCode reads every file before it merges them. Messages
+about a mount, a rule or a key name the file it came from.
+
+A ``ubproject.toml`` that is a symbolic link follows ``extend`` from the
+directory of the **link**, as ubCode does; its own relative paths are still
+resolved at the directory of the file it links to, as they always were.
 
 ``mounts_from_toml``
 ~~~~~~~~~~~~~~~~~~~~
@@ -681,9 +691,9 @@ bag of keys.
    Declaring **both** in one file is a hard configuration error naming
    both locations. Picking a winner (or merging the two) would make the
    effective mount list depend on a precedence rule that nobody reading
-   the file can see. The same holds across an :ref:`extend <toml-extend>`
-   chain: one spelling in the file and the other in a file it extends is
-   the same error, naming the file of each.
+   the file can see. Across an :ref:`extend <toml-extend>` chain the two
+   spellings are one setting: the nearest file declaring either is read, and
+   both in any one file of the chain is this error, naming that file.
 
 .. note::
 
@@ -1552,6 +1562,10 @@ already have:
 
    The deprecated ``[project] srcdir`` is honoured as the anchor when
    ``[source] dir`` is unset, with the same precedence the sibling tools use.
+
+   An empty ``dir = ""`` counts as unset here, so ``[project] srcdir`` or the
+   file's own directory applies; ubCode reads it as the directory of the file
+   that sets it, a known difference.
 
    In a file that :ref:`extends <toml-extend>` another, each of the two keys is
    resolved at the directory of the file that sets it; with neither set, the

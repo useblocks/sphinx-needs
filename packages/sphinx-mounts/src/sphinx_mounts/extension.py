@@ -145,7 +145,7 @@ def _on_load_toml(app: Sphinx, config: Config) -> None:
     toml_setting = _resolve_toml_setting(app, config)
     if not toml_setting:
         return
-    toml_path = (Path(app.confdir) / toml_setting).resolve()
+    toml_path = _named_toml_file(app, toml_setting)
     raw = load_mounts_from_toml(toml_path)
     if raw is None:
         logger.debug(
@@ -707,6 +707,17 @@ def _attach_to_first_section(
 # ---------------------------------------------------------------------------
 
 
+def _named_toml_file(app: Sphinx, setting: str) -> Path:
+    """The file ``sources_from_toml`` names, relative to ``confdir``, NOT resolved.
+
+    ``extend`` is followed from the file as named, a symlink kept where it is, as
+    ubCode follows it (ub-project's reading contract, section 11.1); the file's
+    own relative paths are still anchored at the directory of the file it resolves
+    to, as they always were (the readers' ``named_directory``).
+    """
+    return Path(app.confdir) / setting
+
+
 def _resolve_toml_setting(app: Sphinx, config: Config) -> str | None:
     """Decide which TOML file this extension reads, honouring both confvals.
 
@@ -937,7 +948,7 @@ def _on_load_variants(app: Sphinx, config: Config) -> None:
     spec = None
     toml_path = None
     if setting:
-        toml_path = (Path(app.confdir) / setting).resolve()
+        toml_path = _named_toml_file(app, setting)
         spec = load_variant_sources_from_toml(toml_path)
     if spec is None:
         # The mounts came from `conf.py` on both of these: a TOML-declared
@@ -1318,16 +1329,23 @@ def _guard_layout(
     if spec.source_root in _raw_mount_dirs(app, config):
         return
     named = "\n".join(f"  {rule.label}" for rule in rules)
-    relative = _relative_hint(srcdir, spec.toml_path.parent)
+    # the hint is for the file that declares the rules: a `dir` written there is
+    # anchored at its directory (the named file's own: the one it resolves to)
+    rules_directory = (
+        spec.named_directory
+        if spec.rules_path == spec.toml_path
+        else spec.rules_path.parent
+    )
+    relative = _relative_hint(srcdir, rules_directory)
     msg = (
         f"sphinx-mounts: `{spec.rules_path}` declares "
         f"`[[source.variant_sources]]`, but the source root its globs are "
         f"anchored at ({spec.source_root}) is not Sphinx's source directory "
         f"({srcdir}), so no rule glob can be expressed as an "
         f"`exclude_patterns` entry:\n{named}\n"
-        f"Two ways out. Either move `ubproject.toml` beside the source "
-        f"directory, or declare that directory as the source root in the file "
-        f"you already have — `[source] dir = {relative!r}` (a string, not an "
+        f"Two ways out. Either move `{spec.rules_path.name}` beside the source "
+        f"directory, or declare that directory as the source root in "
+        f"`{spec.rules_path}` — `[source] dir = {relative!r}` (a string, not an "
         f"array). Note that `[source] dir` is also the DISCOVERY root for the "
         f"sibling tools reading this file, so choose a value that is right for "
         f"them too: widening it to the repository root would make them index "
@@ -1339,7 +1357,7 @@ def _guard_layout(
 
 
 def _relative_hint(srcdir: Path, toml_dir: Path) -> str:
-    """Render ``srcdir`` relative to the TOML's directory, for the fix advice."""
+    """Render ``srcdir`` relative to a TOML's directory, for the fix advice."""
     try:
         return srcdir.relative_to(toml_dir).as_posix()
     except ValueError:
@@ -1466,14 +1484,9 @@ def _resolve_variant_map(
     if resolved:
         return resolved
     pointer = _needs_toml_pointer(app, config)
-    chain = (
-        _without_overridden(spec.chain, config)
-        if pointer == spec.toml_path
-        else spec.chain
-    )
-    toml = _read_toml_variants(
-        spec, present=True, chain=chain, pointed=pointer == spec.toml_path
-    )
+    pointed = _points_here(pointer, spec)
+    chain = _without_overridden(spec.chain, config) if pointed else spec.chain
+    toml = _read_toml_variants(spec, present=True, chain=chain, pointed=pointed)
     _guard_mispointed_needs(app, config, spec, gates, toml=toml, pointer=pointer)
     return resolved
 
@@ -1553,7 +1566,10 @@ def _read_toml_variants(
     :raises VariantRuleError: If ``ub_project`` refuses the variant data.
     """
     try:
-        result = read_project_variants(spec.chain if chain is None else chain)
+        result = read_project_variants(
+            spec.chain if chain is None else chain,
+            named_directory=spec.named_directory,
+        )
     except (ProjectConfigError, ValueError) as exc:
         # ValueError: what `ub_project` lets through unwrapped — a data file
         # holding an integer beyond Python's conversion limit (#1995)
@@ -1591,6 +1607,14 @@ def _read_toml_variants(
             else:
                 log_warning(logger, message, topic)
     return result
+
+
+def _points_here(pointer: Path | None, spec: VariantSourcesConfig) -> bool:
+    """Whether sphinx-needs' resolved pointer names the file this extension reads.
+
+    Compared resolved, so a symlink and the file it links to are one file.
+    """
+    return pointer is not None and pointer == spec.toml_path.resolve()
 
 
 def _needs_toml_pointer(app: Sphinx, config: Config) -> Path | None:
@@ -1730,7 +1754,7 @@ def _guard_mispointed_needs(
     """
     if toml.location is None:
         return
-    if pointer == spec.toml_path:
+    if _points_here(pointer, spec):
         if toml.location == "variants" and toml.data:
             raise VariantRuleError(_unread_variants_message(config, spec, gates))
         # Correctly wired, and the data is simply empty. Not this guard's

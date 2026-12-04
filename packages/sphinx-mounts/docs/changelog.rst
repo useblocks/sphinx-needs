@@ -18,8 +18,24 @@ ubCode reads it (`sphinx-needs#2469 <https://github.com/useblocks/sphinx-needs/i
   ``dir`` and ``files``, ``[source] dir``, ``[project] srcdir`` and ``[variants] data_file``
   -- and with no source root set, rule globs are anchored at the directory of the file that
   declares the rules. Messages about a mount or a rule name that file.
+- ✨ The deprecated top-level ``[[mounts]]`` and ``[[source.mounts]]`` are one setting across
+  the chain: the nearest file declaring either wins, so a file can replace a base's
+  ``[[mounts]]`` with ``[[source.mounts]]``. Both in one file is still refused.
+- ✨ A ``ubproject.toml`` that is a symbolic link follows ``extend`` from the link's own
+  directory, as ubCode does; its own relative paths still resolve at the file it links to.
 - A base that is missing or not valid TOML, or an ``extend`` cycle, stops the build with a
   ``TomlConfigError`` naming the files, as a malformed ``ubproject.toml`` does.
+- ‼️ Every file of the chain, and a file without ``extend``, is held to the types of the keys
+  sphinx-mounts reads, as ubCode holds them, naming the file. Newly refused, also without
+  ``extend``: a ``source`` or ``project`` that is not a table (it used to be ignored), and a
+  ``[project] srcdir`` that is not a string while ``[source] dir`` is set (it used to be
+  unread). A value of the wrong type in a base is refused even where a nearer file replaces
+  it.
+- ‼️ When this extension reads the variant data itself, a ``[needs] variant_data`` or
+  ``variant_data_file`` of the wrong type beside a ``[variants]`` table stops the build
+  (``mounts.variant_data_unreadable``), as in ubCode, where it was a
+  ``mounts.variant_data_location`` warning. It follows ub-project, which now holds the
+  location it does not read to its types.
 
 .. _`release:0.4.0`:
 

@@ -794,3 +794,19 @@ def test_sphinx_mounts_never_imports_sphinx_needs():
                 if name == "sphinx_needs" or name.startswith("sphinx_needs.")
             ]
     assert not offenders, offenders
+
+
+def test_a_wrong_typed_legacy_key_beside_variants_is_refused(make_app, tmp_path):
+    """The location not read is still held to its types, as ubCode holds it.
+
+    ``[needs] variant_data = 3`` beside ``[variants]`` used to be one
+    ``mounts.variant_data_location`` warning; ub-project now refuses it, so a
+    project that reads its variant data here stops instead of building.
+    """
+    confdir = _project(tmp_path, MIGRATED + "\n[needs]\nvariant_data = 3\n")
+    with pytest.raises(VariantRuleError) as excinfo:
+        _build(make_app, confdir)
+    message = str(excinfo.value)
+    assert "variant_data" in message, message
+    assert str(confdir / "ubproject.toml") in message, message
+    assert message.rstrip().endswith("[mounts.variant_data_unreadable]"), message

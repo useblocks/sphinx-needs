@@ -52,8 +52,11 @@ Rules:
 2. "Declared" means the key is present, including when its value is an empty array.
    `mounts = []` is a statement that the project has no mounts.
 3. A `[source]` table that contains no `mounts` key is not a declaration.
-4. A `source` key whose value is not a table is ignored entirely
-   (another tool may own that name for something else).
+4. A `source` key whose value is not a table is a `TomlConfigError` naming the
+   file. It used to be ignored, on the reasoning that another tool may own the
+   name; but `[source]` is the shared vocabulary's, and ubCode refuses any other
+   shape, so ignoring it made one file describe two projects. Every file of an
+   `extend` chain is held to the types of the keys this reader reads (rule 6).
 5. Nesting under `[source]` implies **no inheritance**.
    A mount does not read, default from, or otherwise consult any other `[source]` key.
    See §5 on why this matters for `include` / `exclude` specifically.
@@ -63,10 +66,20 @@ Rules:
    document. The mounts array is one value, taken **whole** from the nearest
    file that declares it, as ubCode takes `[[source.mounts]]`
    (`Field::replace_unset`; ubCode's `extend_replaces_the_whole_mounts_list`).
-   The deprecated top-level `[[mounts]]`, which ubCode does not read, is merged
-   by the same default rule, whole from the nearest file; one spelling in a
-   file and the other in a file it extends is rule 1's error, naming both files.
+   The deprecated top-level `[[mounts]]`, which ubCode does not read, is the same
+   setting under its old name: the array is taken whole from the nearest file
+   that declares EITHER spelling, so a child can replace a base's `[[mounts]]`
+   with `[[source.mounts]]` and the reverse. Rule 1 applies per file: both
+   spellings in one file of the chain is its error, naming that file.
    A chain that cannot be followed is a `TomlConfigError`, as an invalid file is.
+   Every file of the chain is held, on its own, to the types of the keys this
+   reader reads — `[source]` and `[project]` tables, `mounts` and
+   `variant_sources` arrays, `dir` and `srcdir` strings — through ub-project's
+   `ProjectChain.check_types`, as ubCode reads each file against its typed
+   schema before the fold: a wrong type in a base is refused even where a nearer
+   file replaces it. A named file that is a symlink follows `extend` from the
+   link's directory (ub-project's contract §11.1); its own relative paths are
+   anchored at the directory it resolves to, as before.
 
 Both spellings are identical in every other respect covered by this document —
 keys, anchoring, validation, precedence against `conf.py`, everything in §2
@@ -1083,7 +1096,8 @@ path. The precedence is the sibling reader's:
 1. `[source] dir` — a **string**, never an array. It names one path, and the
    canonical reader declares it as one and fails to deserialize anything else,
    so accepting an array here would let a file build in one reader and be
-   unreadable to the other. An empty string means unset.
+   unreadable to the other. An empty string means unset (ubCode instead reads
+   it as the declaring file's own directory: a known divergence).
 2. the deprecated `[project] srcdir`, when `dir` is unset — it still stands as
    the source root there, so a reader that ignores it anchors rule globs
    somewhere the other reader does not.
