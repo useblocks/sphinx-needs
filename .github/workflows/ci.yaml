@@ -4,7 +4,7 @@ on:
     branches: [master]
   pull_request:
 
-# A fix-up push otherwise leaves the superseded head's 26 jobs running to completion, and
+# A fix-up push otherwise leaves the superseded head's 32 jobs running to completion, and
 # the useblocks organisation shares 60 concurrent runners across all of its repositories.
 # The group is the pull request's number, so every run that is NOT a pull request -- every
 # push to master -- gets a group of its own and master runs neither queue behind nor cancel
@@ -185,13 +185,16 @@ jobs:
         python-version: ["3.11", "3.12", "3.13", "3.14"]
         sphinx-group: ["sphinx-7", "sphinx-8", "sphinx-9"]
         include:
-          # corner cases for Windows
+          # corner cases for Windows: the floor (3.11, sphinx 7 with its str-path era and
+          # docutils 0.21, the oldest pathlib) and the ceiling (3.14, sphinx 9, docutils
+          # 0.22). There was a third, 3.12 / sphinx-8, the one combination that is neither
+          # corner, and it went: sphinx-needs' `src/` has a single OS branch
+          # (`schema/reporting.py`), so what Windows can break is the platform, which both
+          # remaining cells test, and the middle cell cost 15.8 runner-minutes a run. The
+          # Extensions Windows cell is a separate decision (see `tests-extensions`)
           - os: "windows-latest"
             python-version: "3.11"
             sphinx-group: "sphinx-7"
-          - os: "windows-latest"
-            python-version: "3.12"
-            sphinx-group: "sphinx-8"
           - os: "windows-latest"
             python-version: "3.14"
             sphinx-group: "sphinx-9"
@@ -340,7 +343,7 @@ jobs:
     # `tests-no-mpl` already sit beside it: these packages need a diagram renderer and a
     # libclang wheel the core cells do not, they want codecov flags of their own, and
     # sphinx-mounts takes 1-3 minutes -- which folded into the core matrix would be paid
-    # eleven times, three of them on Windows.
+    # thirteen times, two of them on Windows.
     #
     # And ONE cell for all of them rather than a matrix per package. This used to rest on
     # sphinx-codelinks' suite being under 20 seconds; it is now the job's largest step
