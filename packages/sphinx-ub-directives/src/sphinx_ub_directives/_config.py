@@ -6,9 +6,14 @@ changes a configuration value and Sphinx re-reads every document, exactly as
 ``needs_from_toml`` gets it. What is stored is plain, picklable data: the raw tables and
 where each came from. Checking them is each mechanism's own business.
 
-Four confvals mirror the tables (§2.5, Sphinx only). A key the file's ``[parse]`` table
-SETS replaces the confval's value whole (sphinx-needs' per-key rule), unless the confval
-was given with ``-D``; a ``conf.py`` value must be one TOML could have written.
+The project file is read through ub-project with its ``extend`` chain (§2.1): the file
+and every file it inherits from, merged by ubCode's rule, under which each ``[parse]``
+key is taken whole from the nearest file that sets it. Where each table came from is the
+file that set it.
+
+Four confvals mirror the tables (§2.5, Sphinx only). A key the project's ``[parse]``
+table SETS replaces the confval's value whole (sphinx-needs' per-key rule), unless the
+confval was given with ``-D``; a ``conf.py`` value must be one TOML could have written.
 """
 
 from __future__ import annotations
@@ -21,9 +26,14 @@ from sphinx.application import Sphinx
 from sphinx.config import Config
 from sphinx.errors import ConfigError
 
-from ub_project import ProjectConfigError, find_project_config, load_toml, select_table
-
-from ._log import warn
+from ub_project import (
+    ProjectChain,
+    ProjectConfigError,
+    find_project_config,
+    load_project,
+    read_project_variants,
+    select_table,
+)
 
 #: The name of the confval holding what was read.
 CONFVAL = "ub_directives_resolved"
@@ -53,8 +63,8 @@ def empty() -> dict[str, Any]:
         "template_contexts": {},
         "ub_template_enabled": False,
         "variants": None,
-        "extend": False,
-        # where each table (and the switch) was read from: the TOML file, or conf.py
+        # where each table (and the switch) was read from: the TOML file that set it
+        # (the named file or a file it extends), or conf.py
         "sources": dict.fromkeys(CONFVALS),
     }
 
@@ -164,8 +174,10 @@ def _from_confpy(config: Config) -> dict[str, Any]:
 
 def read(app: Sphinx, config: Config) -> None:
     """``config-inited``: read the tables into :data:`CONFVAL` -- ``conf.py``'s four
-    confvals first, then every key the project file's ``[parse]`` sets, whole, except a
-    confval given with ``-D`` (§2.5)."""
+    confvals first, then every key the project's ``[parse]`` sets, whole, except a
+    confval given with ``-D`` (§2.5). The project is the file and its ``extend`` chain
+    (§2.1); a chain that cannot be followed is a configuration error, as a file that
+    cannot be read is."""
     resolved = empty()
     confpy = str(Path(app.confdir) / "conf.py")
     for key, value in _from_confpy(config).items():
@@ -175,62 +187,54 @@ def read(app: Sphinx, config: Config) -> None:
     path = project_file(app)
     if path is not None and path.is_file():
         try:
-            data = load_toml(path)
-            parse = select_table(data, "parse") or {}
-            declared: dict[str, Any] = {}
-            for table in TABLES:
-                value = parse.get(table)
-                if value is None:
+            chain = load_project(path)
+            for file in chain.files:
+                # every file on its own, as ubCode reads each before it merges any: a
+                # value of the wrong type is refused even where a nearer file replaces it
+                _check_parse(file.data, file.path)
+            merged = chain.merge()
+            parse = select_table(merged.data, "parse") or {}
+            for key in CONFVALS:
+                if key not in parse or CONFVALS[key] in overridden:
                     continue
-                if not isinstance(value, dict):
-                    msg = f"{path}: [parse] {table} must be a table of entries"
-                    raise ConfigError(msg)
-                declared[table] = value
-            if "ub_template_enabled" in parse:
-                enabled = parse["ub_template_enabled"]
-                if not isinstance(enabled, bool):
-                    msg = f"{path}: [parse] ub_template_enabled must be true or false"
-                    raise ConfigError(msg)
-                declared["ub_template_enabled"] = enabled
-            for key, value in declared.items():
-                if CONFVALS[key] in overridden:
-                    continue
-                resolved[key] = value
-                resolved["sources"][key] = str(path)
+                resolved[key] = parse[key]
+                # each [parse] key is taken whole from one file of the chain: a base's
+                # is named as the chain reached it, the named file's as it was given
+                origin = merged.origin(("parse", key))
+                inherited = origin is not None and origin != chain.path
+                resolved["sources"][key] = str(origin if inherited else path)
             resolved["file"] = str(path)
-            resolved["variants"] = _variants(data, path)
-            # about the FILE's own tables only, whatever conf.py adds (§2.1)
-            resolved["extend"] = "extend" in data and any(
-                declared.get(t) for t in TABLES
-            )
+            resolved["variants"] = _variants(chain)
         except ProjectConfigError as error:
             raise ConfigError(str(error)) from error
     setattr(config, CONFVAL, resolved)
 
 
-def _variants(data: dict[str, Any], path: Path) -> dict[str, Any] | None:
-    """The variant data for ``var`` when sphinx-needs is NOT loaded: ub-project's read of
-    the file, or ``None`` when it cannot be read (sphinx-needs then reports nothing either,
-    since it is not loaded; the template sees an empty ``var``)."""
-    from ub_project import read_variants
+def _check_parse(data: dict[str, object], path: Path) -> None:
+    """Hold one file's own ``[parse]`` keys that this package reads to their types,
+    naming that file."""
+    parse = select_table(data, "parse", source=path) or {}
+    for table in TABLES:
+        value = parse.get(table)
+        if value is not None and not isinstance(value, dict):
+            msg = f"{path}: [parse] {table} must be a table of entries"
+            raise ConfigError(msg)
+    if "ub_template_enabled" in parse and not isinstance(
+        parse["ub_template_enabled"], bool
+    ):
+        msg = f"{path}: [parse] ub_template_enabled must be true or false"
+        raise ConfigError(msg)
 
+
+def _variants(chain: ProjectChain) -> dict[str, Any] | None:
+    """The variant data for ``var`` when sphinx-needs is NOT loaded: ub-project's read of
+    the project and its ``extend`` chain, or ``None`` when it cannot be read (sphinx-needs
+    then reports nothing either, since it is not loaded; the template sees an empty
+    ``var``)."""
     try:
-        return dict(read_variants(data, path).data)
+        return dict(read_project_variants(chain).data)
     except ProjectConfigError:
         return None
-
-
-def report(app: Sphinx) -> None:
-    """``builder-inited``: the findings of the reading itself (§2.1), once per build."""
-    reading = resolved(app)
-    if reading.get("extend"):
-        warn(
-            "extend_unsupported",
-            "extend",
-            f"{Path(reading['file']).name} has an extend key; a Sphinx build reads this "
-            "one file only, so the tables it would inherit are not read",
-            location=reading["file"],
-        )
 
 
 def resolved(app: Sphinx) -> dict[str, Any]:
@@ -249,4 +253,3 @@ def setup(app: Sphinx) -> None:
             app.add_config_value(confval, {}, "env", types=(dict,))
     # after sphinx-needs has read `needs_from_toml` (priority 10), so the same file is read
     app.connect("config-inited", read, priority=20)
-    app.connect("builder-inited", report)

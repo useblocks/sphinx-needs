@@ -19,7 +19,7 @@ specification; read it before changing behaviour.
 ```text
 src/sphinx_ub_directives/
 ├── __init__.py       # setup(): the confval, the lookup wrapper, the builder-inited registrations
-├── _config.py        # reading the one ubproject.toml at config-inited (contract §2)
+├── _config.py        # reading ubproject.toml and its extend chain at config-inited (contract §2)
 ├── _presets.py       # presets: the checks and the subclass of each base (§3)
 ├── _engine.py        # minijinja: the dialect, the sandboxed loader, the data model, render() (§4, §7)
 ├── _templates.py     # contexts, var, declared template directives, the breaker and the splice (§4, §5, §7)

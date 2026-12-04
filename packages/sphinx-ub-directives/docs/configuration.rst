@@ -5,7 +5,8 @@ There are two ways to configure the extension, and they say the same things:
 
 - in the project's ``ubproject.toml``
   (the file ``needs_from_toml`` names when sphinx-needs is loaded with it,
-  otherwise the one found from the directory of ``conf.py`` upwards);
+  otherwise the one found from the directory of ``conf.py`` upwards),
+  with the files it inherits from through ``extend``;
 - in ``conf.py``, with four configuration values.
 
 .. important::
@@ -69,9 +70,26 @@ Contexts are data only, as in ``ubproject.toml``.
 Paths in these tables (a template, a context file) are relative to the **source directory**,
 like an ``include``, and may not leave it.
 
-Only this one ``ubproject.toml`` is read (beside ``conf.py``). An ``extend`` chain is not followed
-(``ub_directives.extend_unsupported`` says so once, when the file has an ``extend`` key and any of these tables);
-ubCode follows it, so put these tables in the file Sphinx reads.
+**A file that extends another.** A top-level ``extend`` key in ``ubproject.toml`` names one base file,
+relative to the file that declares it, and the base may extend a further file, as in ubCode:
+
+.. code-block:: toml
+
+   # ubproject.toml
+   extend = "../shared/base.toml"   # the presets and templates the projects share live there
+
+   [parse]
+   ub_template_enabled = true
+
+The extension reads the whole chain, through `ub-project <https://pypi.org/project/ub-project/>`__,
+and merges it as ubCode does: each ``[parse]`` key is taken whole from the nearest file that sets it,
+so a project's ``[parse.directive_presets]`` replace its base's presets rather than adding to them,
+and a key the project does not set is the base's.
+A finding about an inherited table is reported in the file that sets it.
+Paths in these tables stay relative to the source directory, whichever file sets them.
+A cycle, a missing or invalid base, and an ``extend`` that is not one path naming a file
+stop the build with a configuration error, as a file that cannot be read does.
+The ``conf.py`` values give way to the keys any file of the chain sets, as described above.
 
 Every warning this extension emits has the type ``ub_directives``,
 so ``suppress_warnings = ["ub_directives.<code>"]`` silences one code.

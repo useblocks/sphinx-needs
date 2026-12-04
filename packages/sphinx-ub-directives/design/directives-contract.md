@@ -62,19 +62,32 @@ cases (corpus: `identity-note-rst`, `host-content-continues-in-the-last-section`
 
 ## 2. Reading the configuration
 
-1. **One file.** The tables are read from the project's `ubproject.toml`: the file
+1. **One project.** The tables are read from the project's `ubproject.toml`: the file
    sphinx-needs reads (`needs_from_toml`) when it is set, else the one
    `ub_project.find_project_config` finds from the Sphinx `confdir`. (A Sphinx build also
-   reads the same settings from `conf.py`, outside the parity promise: §2.5.) No `extend` chain is
-   resolved: ub-project does not resolve one, and neither does sphinx-needs, so the whole
-   Sphinx family reads one file today. ubCode resolves `extend` for itself; a project
-   that relies on it for these tables builds differently with Sphinx.
-   When the file has an `extend` key and any `[parse.directive_presets]`,
-   `[parse.directive_templates]` or `[parse.template_contexts]` table, the Sphinx half
-   warns once (`ub_directives.extend_unsupported`) — judged by the FILE's own tables, never
-   by tables `conf.py` adds. The corpora have no `extend` case.
-   Enforced by: test `test_config.py::test_an_extend_key_warns_once`,
-   `test_confpy.py::test_no_extend_warning_from_conf_py_tables`.
+   reads the same settings from `conf.py`, outside the parity promise: §2.5.) Its
+   top-level `extend` chain is followed as ubCode follows it, through ub-project
+   (`load_project`, then `ProjectChain.merge` with ubCode's rules: its reading contract
+   §11): `[parse]` is merged key by key, each key taken WHOLE from the nearest file that
+   sets it -- `directive_presets`, `directive_templates`, `template_contexts` and
+   `ub_template_enabled` included, so a child's `[parse.directive_presets]` replaces the
+   base's table rather than adding to it -- while `parsers` and `extensions` merge by
+   entry, each entry whole. Every file of the chain is held to the types of the keys this
+   half reads on its own, as ubCode reads each file before it merges any, so a value of
+   the wrong type in a base is refused even where a nearer file replaces it. Where each key
+   came from is the file that set it (its origin), which is where a configuration
+   finding about it is reported; paths in the tables stay anchored at the source root
+   whichever file sets them (§2.4). A chain that cannot be followed (a cycle, a missing or
+   invalid base) is a configuration error, as an unreadable file is. Without sphinx-needs,
+   `var` is ub-project's `read_project_variants` over the same chain. The corpora have no
+   `extend` case: ub-project's corpus holds the chain and its merge.
+   Enforced by: test `test_config.py::test_a_preset_declared_in_a_base_registers`,
+   `…::test_a_child_s_presets_replace_the_base_s_whole`,
+   `…::test_each_source_names_the_file_that_set_it`,
+   `…::test_a_base_s_template_paths_stay_relative_to_the_source_directory`,
+   `…::test_a_base_s_variant_data_file_is_anchored_at_the_base`,
+   `…::test_a_chain_that_cannot_be_read_is_a_config_error`,
+   `test_confpy.py::test_a_key_a_base_sets_replaces_the_conf_py_value`.
 2. **When.** The tables are read at `config-inited` into the confval
    `ub_directives_resolved` (registered `rebuild="env"`), so a change to them re-reads
    every document. Presets, then declared templates, are registered after every
@@ -126,8 +139,8 @@ cases (corpus: `identity-note-rst`, `host-content-continues-in-the-last-section`
    | `[parse.template_contexts.<name>]` | `ub_template_contexts` (dict) |
    | `[parse] ub_template_enabled` | `ub_template_enabled` (bool) |
 
-   - **Precedence, per key.** A key the file's `[parse]` table SETS — an empty table
-     included — replaces the `conf.py` value of that key WHOLE: no entry merge (sphinx-needs'
+   - **Precedence, per key.** A key the project's `[parse]` table SETS — in any file of its
+     `extend` chain (§2.1), an empty table included — replaces the `conf.py` value of that key WHOLE: no entry merge (sphinx-needs'
      per-key rule). A key the file does not set stays with `conf.py`, so a project may keep
      presets in the file and contexts in `conf.py`. On the command line, `-D` can switch
      `ub_template_enabled` (it keeps its value over the file's); the three tables cannot be
@@ -139,6 +152,7 @@ cases (corpus: `identity-note-rst`, `host-content-continues-in-the-last-section`
      `…::test_a_key_the_toml_does_not_set_stays_with_conf_py`,
      `…::test_an_empty_toml_table_still_wins`, `…::test_a_dash_d_override_beats_the_toml`,
      `…::test_a_dotted_dash_d_cannot_give_a_table_entry`,
+     `…::test_a_key_a_base_sets_replaces_the_conf_py_value`,
      and the three `…_in_conf_py_alone` tests.
    - **Values.** A `conf.py` value must be one TOML could have written: a dict with `str`
      keys (its insertion order is the file order), a list or a tuple (read as a list), a
@@ -160,14 +174,15 @@ cases (corpus: `identity-note-rst`, `host-content-continues-in-the-last-section`
      `…::test_a_conf_py_subclass_renders_as_its_toml_twin`,
      `…::test_a_subclass_value_comes_back_as_its_exact_base_type`,
      `…::test_an_int_subclass_past_the_bound_is_refused_promptly`.
-   - **Locations.** A load-time finding is located at its table's source: the file, or
-     `conf.py`, at the LAST line that assigns the confval (plain, annotated, augmented, a
+   - **Locations.** A load-time finding is located at its table's source: the file of the
+     chain that set it (§2.1), or `conf.py`, at the LAST line that assigns the confval (plain, annotated, augmented, a
      method call or an item; never a longer name it prefixes). Template and context paths
      stay anchored at the SOURCE ROOT (§2.4), whatever the source.
      Enforced by: test `test_confpy.py::test_a_bad_preset_is_located_at_its_source`,
      `…::test_a_conf_py_finding_is_at_the_assigning_line`,
      `…::test_a_reserved_var_context_in_conf_py_is_located_there`,
-     `…::test_a_replaced_self_preset_from_conf_py_is_located_there`.
+     `…::test_a_replaced_self_preset_from_conf_py_is_located_there`,
+     `test_config.py::test_each_source_names_the_file_that_set_it`.
    - **Rebuild.** A change to a confval re-reads every document.
      Enforced by: test `test_confpy.py::test_the_confvals_re_read_every_document`,
      `…::test_editing_a_confval_re_reads_the_page`.
@@ -830,8 +845,7 @@ half reports each as the warning type `ub_directives` with the code as its subty
 The rule behind the template rows: a ubCode code `template.<sub>` is the corpus code
 `<sub>` when `<sub>` already starts with `template_`, else `template_<sub>`. The codes
 never in a corpus: ubCode's `template.value_limit`, `template.compute_limit`,
-`template.cancelled` (§7.5), and the Sphinx half's `extend_unsupported` (§2.1),
-`template_reads_dependency` (§7.10), `preset_base_replaced` (§3.4.7) and
+`template.cancelled` (§7.5), and the Sphinx half's `template_reads_dependency` (§7.10), `preset_base_replaced` (§3.4.7) and
 `template_markup_unsupported` (a Markdown template in a project that does not load
 myst-parser).
 
