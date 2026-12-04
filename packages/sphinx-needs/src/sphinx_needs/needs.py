@@ -4,7 +4,6 @@ import contextlib
 import dataclasses
 import difflib
 import json
-import os
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from copy import deepcopy
@@ -661,10 +660,11 @@ def load_config_from_toml(app: Sphinx, config: Config) -> None:
     toml_path = needs_config.from_toml_table
 
     if not toml_file.exists():
-        # named as ub-project names the file it reads: as written, `..` folded
+        # named as checked: the resolved path (a lexical name can differ from it through
+        # a symlink and `..`, and would name a file that may well exist)
         log_warning(
             LOGGER,
-            f"'needs_from_toml' file does not exist: {os.path.normpath(named_file)}",
+            f"'needs_from_toml' file does not exist: {toml_file}",
             "config",
             None,
         )

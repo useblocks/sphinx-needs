@@ -22,8 +22,9 @@ New and Improved
 - 👌 Every file of an ``extend`` chain is held, on its own, to the type of each ``[codelinks]`` key (``set_local_url`` a
   boolean, ``outdir`` a string, ``projects`` a table, ...), as ubCode reads every file before it merges them: a base's key
   of the wrong type stops the Sphinx build, naming the base, even where the project's own table replaces it -- as such a
-  key in the project's own file always did. ``codelinks analyse`` refuses such a key as a usage error, naming the file,
-  in a project without ``extend`` too, where it accepted it (or, for ``projects``, failed with a traceback).
+  key in the project's own file always did.
+- ‼️ ``codelinks analyse`` refuses a ``[codelinks]`` key of the wrong type as a usage error, naming the file, in a
+  project without ``extend`` too, where it accepted it (or, for ``projects``, failed with a traceback).
 - ✨ Swift: ``comment_type = "swift"`` discovers ``.swift`` files and reads markers from
   their ``//``, ``///``, ``/* */`` and ``/** */`` comments (a nested block comment is one
   comment), parsed with the ``tree-sitter-swift`` grammar, a new dependency (``>=0.7.4``).
