@@ -28,14 +28,16 @@ either of them draws -- and are called out at the point where they happen:
 from __future__ import annotations
 
 from collections.abc import Callable, Collection, Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import partial
 from typing import Literal
 
 from docutils import nodes
 from sphinx.application import Sphinx
 
+from sphinx_needs._link_look import LinkLook, read_link_look
 from sphinx_needs._part_address import need_and_part_at, need_at
+from sphinx_needs._styles import NodeLook, resolve_node_look
 from sphinx_needs.config import NeedsSphinxConfig, NeedType
 from sphinx_needs.data import NeedsFlowType, SphinxNeedsData
 from sphinx_needs.filter_common import (
@@ -48,7 +50,7 @@ from sphinx_needs.filter_common import (
 )
 from sphinx_needs.logging import get_logger, log_warning
 from sphinx_needs.need_item import NeedItem, NeedLink, NeedPartData, NeedPartItem
-from sphinx_needs.needs_schema import FieldsSchema, LinkShape
+from sphinx_needs.needs_schema import FieldsSchema, LinkDisplayConfig, LinkShape
 from sphinx_needs.variants import match_variants
 from sphinx_needs.views import NeedsView
 
@@ -202,6 +204,24 @@ class NodePresentation:
     applies -- a highlight always takes precedence over a border color.
     """
 
+    look: NodeLook = field(default_factory=NodeLook)
+    """The look the need's style classes give
+    (:func:`~sphinx_needs._styles.resolve_node_look`).
+
+    A need part takes its need's classes but never their ``shape``: it is drawn as
+    :attr:`type_style` says. The engines draw, lowest first: the fill from the need
+    type's color, then :attr:`NodeLook.fill <sphinx_needs._styles.NodeLook.fill>`; the
+    border from :attr:`NodeLook.border <sphinx_needs._styles.NodeLook.border>`, then
+    :attr:`border_color`, then :attr:`highlight`; the shape from :attr:`type_style`,
+    then :attr:`NodeLook.shape <sphinx_needs._styles.NodeLook.shape>`.
+    """
+
+    @property
+    def fill(self) -> str | None:
+        """The fill to draw: the classes' fill, above the need type's color (which may
+        carry a leading ``#`` or not, as :attr:`type_color` says)."""
+        return self.look.fill or self.type_color
+
 
 @dataclass
 class GraphNode:
@@ -225,6 +245,17 @@ class GraphNode:
 
     Empty for a need part, which is never recursed into.
     """
+
+
+def link_look(display: LinkDisplayConfig) -> LinkLook:
+    """The look of a link type's edges, read from its display keys as stored: each key
+    it does not write holds its default. A value that is not usable was reported, and
+    left out, where the link type was read."""
+    keys = {
+        key: getattr(display, key)
+        for key in ("line", "arrow", "color", "style", "style_start", "style_end")
+    }
+    return read_link_look(keys)[0]
 
 
 @dataclass(frozen=True)
@@ -269,6 +300,12 @@ class GraphEdge:
             if self.is_part
             else self.link_type.display.style
         )
+
+    @property
+    def look(self) -> LinkLook:
+        """The look of the link type's edges (:func:`link_look`); on a part edge its
+        ``arrow`` alone applies, its line and colour being :attr:`style`'s."""
+        return link_look(self.link_type.display)
 
     def label(self, labels: LinkLabels) -> str | None:
         """The text to write on this edge: what the diagram labels its edges with, then
@@ -614,12 +651,17 @@ def resolve_presentation(
                 location=location,
             )
         )
+    # a part reads its need's style, so it takes its need's classes; never their shape
+    look = resolve_node_look(need["style"], config.styles)
+    if not need["is_need"] and look.shape is not None:
+        look = replace(look, shape=None)
     return NodePresentation(
         # need parts have no style of their own
         type_style=need["type_style"] if need["is_need"] else "rectangle",
         type_color=need["type_color"] or None,
         highlight=is_highlighted,
         border_color=resolved_border,
+        look=look,
     )
 
 

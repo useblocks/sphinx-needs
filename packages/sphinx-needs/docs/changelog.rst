@@ -10,6 +10,60 @@ Unreleased
 Improvements
 ............
 
+- ✨ **needs_from_toml follows extend**: a :ref:`needs_from_toml` file whose top-level ``extend`` names a base file is read
+  with the base, and with every file the base extends in turn, merged as ubCode merges them: each ``[needs]`` key is taken whole
+  from the nearest file that sets it, the variant data is merged across the chain, and a relative path is resolved at the
+  directory of the file that sets it (:ref:`a file that extends another <needs_from_toml_extend>`). So need types, link types and fields kept in a shared
+  base file are known to the Sphinx build too, where every directive of such a type used to be an "Unknown directive type"
+  error. A chain that cannot be followed (a cycle, a missing or invalid base) is one ``needs.config`` warning, as an unreadable
+  file is; under :ref:`needs_from_toml_table <needs_from_toml>` ``extend`` is not followed, and is reported as a
+  ``needs.config`` warning. Needs the next release of ub-project. (:issue:`2469`)
+- ‼️ **A wrong-typed variant key in the ignored location fails the build**: a ``[needs] variant_data`` that is not a
+  table, or a ``[needs] variant_data_file`` that is not a string, beside a ``[variants]`` table that is read is now a
+  configuration error naming the file and the key, as ubCode refuses it, where it was a ``needs.variant_data_location``
+  warning (:ref:`needs_from_toml_variants`). (:issue:`2469`)
+- ✨ **A style class can carry a diagram look**: :ref:`needs_styles` (``[needs.styles.<class>]`` in
+  ``ubproject.toml``) gives a class a ``node`` look, ``{ fill, text, border, shape }``, and a need whose
+  :ref:`style <need_style>` names the class is drawn with it by :ref:`needflow`, on PlantUML and Graphviz, and by
+  ``flow()`` in :ref:`needuml` and :ref:`needarch`. So one need type can draw its databases as cylinders
+  (``[needs.styles.database] node = { shape = "cylinder" }`` and ``:style: database``), and a predicate of the
+  ``style`` field can give the open requirements an outline in a needflow and in ``flow()`` (a needflow's own
+  ``:border_color:`` and ``:highlight:`` are drawn above it). A colour is ``#`` and three or six hex digits; a
+  shape is one of ten names (``rectangle``, ``rounded``, ``circle``, ``ellipse``, ``diamond``, ``hexagon``,
+  ``cylinder``, ``document``, ``folder``, ``box3d``), drawn on PlantUML and Graphviz as the table of
+  :ref:`needs_styles` says. Property by property the last class of the need's list wins; a class's fill is above
+  the need type's ``color``, its shape above the type's ``style``, its border below a needflow's
+  ``:border_color:`` and ``:highlight:`` (:ref:`needflow_styles`). A problem of an entry is one
+  ``needs.config`` warning, the entry's usable properties kept. The built-in styles carry no node look, so a
+  project that writes no entry draws what it drew. Not in this release: a class's look on a need's page, a
+  table row or an edge, in a legend, in :ref:`needsequence` or :ref:`needgantt`, the colour of
+  ``:highlight:``, and a border's width or line style. (:pr:`2599`)
+- ✨ **A link type says how its edges are drawn**: a link type (:ref:`needs_links`, ``[needs.links.<name>]``)
+  gains ``line`` (``solid``, ``dashed``, ``dotted``, ``thick``) and ``arrow`` (``normal``, ``none``, ``both``,
+  ``circle``, ``diamond``), and its ``color`` is drawn at last: :ref:`needflow` draws the three on PlantUML and on
+  Graphviz alike, ``arrow`` on the edges to need parts too, whose line and colour stay as they were drawn
+  (:ref:`links_look`). So ``[needs.links.verifies] line = "dashed"``, ``arrow = "diamond"``, ``color = "#00AA00"``
+  draws every verification as a dashed green line with a hollow diamond, on either engine. ``style``,
+  ``style_start`` and ``style_end`` are written as they were, and read as these values where a link type does not
+  set them, as the engines draw them (the last of two line words or colours, a ``.`` of the ends as ``dashed``); a
+  key that is set changes its own value alone (``line`` the line words of ``style``, ``color`` its colours), but for
+  ``arrow``, which takes the place of ``style_start`` and ``style_end`` whole but for the line they drew, so a
+  direction, a length or a colour written in them goes with them (on PlantUML a ``line`` or ``color`` is written in
+  the arrow's brackets, and PlantUML loses the whole diagram where they come before the arrow's first line
+  character, among other places: :ref:`needflow_style_start`). A colour is ``#`` and three or six hex digits; a
+  value of the three keys that is not usable is one ``needs.config`` warning and unset, and an empty one unset. A link
+  type's ``color`` was accepted whatever it held, so one that is no hex colour now fails a ``-W`` build: correct it,
+  or add ``needs.config`` to ``suppress_warnings``, which silences every warning about the configuration. The
+  built-in ``links`` and ``parent_needs`` lose their colours (``#000000``, ``#333333``), which no engine drew, so a
+  project naming no colour draws what it drew, and ``LinkDisplayConfig.color`` is empty by default. Fixed with it:
+  ``solid`` in a ``style`` or ``style_part`` (``"solid"``, ``"solid,#777777"``) lost the whole PlantUML diagram; it
+  is no longer written for PlantUML, nor, where it is the last line word, any line word, so the line is drawn solid, as
+  Graphviz draws a lower-case ``solid``; a ``style`` beside an empty ``style_start`` lost the diagram too, its
+  brackets written right after the source name: the first ``-`` or ``.`` of ``style_end`` is now written before
+  them; and the
+  documentation no longer teaches ``red`` and ``#red`` as colours (PlantUML refuses the first, Graphviz draws the
+  second black). The first build after upgrading reads every document again.
+  (:pr:`2605`)
 - ✨ **A hidden need, read in full**: :ref:`needs_hidden_needs` (``[needs] hidden_needs``) set to ``"collapsed"``
   reads a need with :ref:`hide <need_hide>` set as a visible need is read, however ``hide`` was set (the option, a
   field default or predicate, :ref:`needimport`'s ``:hide:``, a record's ``hide``, a :ref:`list2need` item, a need
@@ -180,6 +234,15 @@ Improvements
   ``needimport`` read a "2a1" file reads it again: the first build after upgrading reads every document again.
   See :ref:`needs_builder_format_draft`. (:pr:`2594`)
 
+- ✨ A link type may say where the linked need stands: ``points_to = "upstream"`` (the linked need comes first, the
+  default), ``"downstream"`` (it comes after) or ``"peer"`` (neither) (:ref:`needs_links`), and a need type's entry
+  may give its own value for the links written on its needs, read through ``inherits`` (:ref:`needs_types_fields`);
+  ``FieldsSchema.points_to(need_type, link_type)`` answers it. It is checked and kept, and sphinx-needs does not
+  act on it, so a configuration shared with a tool that reads it builds under ``-W``: before, the key was reported
+  as unknown. A value that is none of the three names is a ``needs.config`` warning, and ignored. It is not in the
+  ``needs.json``. ``ENV_DATA_VERSION`` is 37: the first build after upgrading reads every document again.
+  (:pr:`2554`)
+
 - ⬆️ ``jsonschema-rs`` is allowed up to 0.63 (``>=0.37.1,<0.64``; it was capped below 0.59)
   **(changed output)** (:pr:`2596`)
 
@@ -187,8 +250,65 @@ Improvements
   ``None of ["SPEC_1"] are valid under the given schema``, which was untrue whenever some links matched, it says
   ``["SPEC_1"] has less than 2 items valid under the given schema`` (or ``has more than 1 item``).
 
+- ⚡️ A need that does not set a link type takes the link type's default (or a predicate's) as a new list of the
+  same links, rather than a deep copy of each link: a project of 1452 needs and 484 link types builds about 15 %
+  faster (24.0 s to 20.4 s on Python 3.13, 27.5 s to 23.3 s on Python 3.12, measured locally). A default holding a
+  dynamic function is still copied deeply. No output changes. (:pr:`2616`)
+
 Bug fixes
 .........
+
+- 🐛 **A word ending in** ``_`` **in a need card's label no longer ends the HTML build** (:issue:`2613`): the need
+  card parses its labels as inline reStructuredText -- a link type's ``outgoing`` and ``incoming`` labels (by
+  default its name and ``<name> incoming``), the field names
+  :func:`meta_all <sphinx_needs.layout.LayoutHandler.meta_all>` shows, the lines of a layout and the ``prefix``
+  of its ``meta``, ``image`` and ``link`` -- and a reference no card can resolve ended the build with
+  ``AssertionError: References must have "refuri" or "refid" attribute`` (or a ``KeyError`` or
+  ``NotImplementedError``): a word ending in ``_`` such as ``see_``, a field or link type named ``a_`` (set through
+  ``:a\_:``, MyST or :ref:`needimport`), and a footnote, citation or substitution reference (``[1]_``, ``[CIT]_``,
+  ``|sub|``). Each is now shown as written, ``see_``, and the build goes on; ``**strong**``, roles and a
+  reference with an embedded URI are drawn as before. (:pr:`2614`)
+
+- 🐛 **A field or link type whose name ends in** ``_`` **is one warning** (:issue:`2610`): docutils reads a
+  reStructuredText option's name as inline markup and may read a name ending in ``_`` as a hyperlink reference, so
+  ``:a_:`` reaches the directive as the option ``a``, and a field or link type named ``a_`` is not set by it
+  (``Unknown option 'a'``, or, where ``a`` is declared too, ``a`` set instead). Each such name, from ``needs_fields``,
+  ``needs_extra_options``, ``needs_links``, ``needs_extra_links``, a need type's ``fields`` or ``links``, or their
+  :file:`ubproject.toml` tables, is now one ``needs.option_name_underscore`` warning naming its declaration; the name
+  is declared and works as before. **A** ``-W`` **build of a project declaring such a name now fails on it**: rename
+  the field or link type, or add ``"needs.option_name_underscore"`` to ``suppress_warnings``
+  (:ref:`option names and case <needs_option_name_case>`). (:pr:`2612`)
+
+- 🐛 **A link type's older keys no longer end the build, and lose a PlantUML needflow in fewer places**
+  (:issue:`2607`): PlantUML loses the whole diagram where an arrow's brackets come before its first line character
+  (``-``, ``.``, ``=``, ``~``), and a ``style``, ``style_part``, ``line`` or ``color`` was written there:
+  beside an empty ``style_start`` and a ``style_end`` starting with ``<``, a head (``o->``), a blank, ``=`` or ``~``,
+  and beside a ``style_start`` of blanks alone or ending in a head (``<``, ``o``, ``*``).
+  Where ``style_start`` holds no line character, the brackets are now written right after the first line character
+  of the arrow (``<-[dotted]>``, ``o-[dotted]>``, ``=[dotted]>``),
+  drawn with the heads, the direction and the length the arrow has without them,
+  but for a ``style_end`` with a second line character before a direction word,
+  or before a ``0`` with more of the arrow after it
+  (``<`` and ``--up->`` are ``<-[dotted]-up->``), which is still lost;
+  a ``style_start`` that holds one, and ends holding brackets of their own (``-[norank]->``),
+  which PlantUML would draw otherwise, are written as before (:ref:`needflow_style_start`).
+  A ``style`` or ``style_part`` with a blank around a token or an empty piece (``dotted, #AA0000``, ``dotted,``)
+  lost the PlantUML diagram too; it is given to PlantUML trimmed of blanks, its empty pieces left out
+  (:ref:`links_style`).
+  And a ``style``, ``style_part``, ``style_start`` or ``style_end`` that is no string (a number, ``None``, a list)
+  in ``needs_links`` or ``needs_extra_links`` ended the build with a Python exception on Graphviz,
+  and a ``style_start`` or ``style_end`` on PlantUML too:
+  it is drawn as the link type's look reads it, a ``style`` with no line and no colour
+  and a ``style_start`` or ``style_end`` as empty,
+  but for a ``style`` or ``style_part`` that is truthy on PlantUML, written in the brackets as before;
+  on Graphviz, a ``style_start`` and a ``style_end`` that are both empty or no string
+  get the existing ``Unknown link start/end style ''`` warning, where the build ended.
+  Such a value is now also said, once per link type and key, as a new ``needs.config`` warning,
+  in ``needs_links``, ``needs_extra_links`` and their ``ubproject.toml`` tables
+  (a need type's ``links`` already reported it, and ignores the key):
+  a ``-W`` build of such a project now fails on it;
+  write the value as a string, or add ``needs.config`` to ``suppress_warnings``.
+  Every arrow whose text changed lost its diagram, or the build, before. (:pr:`2609`)
 
 - 🐛 **A need naming a layout that is not defined no longer ends the build** (:issue:`2324`): written on the need
   (:ref:`need_layout`), carried by a record :ref:`needimport` reads, given by a :ref:`needextract`'s ``:layout:``, or

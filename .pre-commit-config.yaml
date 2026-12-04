@@ -6,7 +6,7 @@ repos:
       - id: taplo-format
         # the TOML conformance corpora are (or, for the `ubproject.toml` reading one, the
         # derived-field one, the field-declaration one, the needs.json reading one, the
-        # filter one, the parts one, the need-id one and sphinx-ub-directives' two, are to be) shared byte-for-byte with ubCode, so a
+        # filter one, the parts one, the stylesheet one, the need-id one and sphinx-ub-directives' two, are to be) shared byte-for-byte with ubCode, so a
         # formatter local to this repository must not rewrite them. taplo's current
         # defaults happen to leave the variant-condition one alone; the `ubproject.toml` reading
         # corpus they do NOT -- measured: every expectation line past taplo's column limit
@@ -20,6 +20,8 @@ repos:
             packages/sphinx-needs/tests/fixtures/field_declaration_conformance\.toml|
             packages/sphinx-needs/tests/fixtures/filter_conformance\.toml|
             packages/sphinx-needs/tests/fixtures/parts_conformance\.toml|
+            packages/sphinx-needs/tests/fixtures/stylesheet_conformance\.toml|
+            packages/sphinx-needs/tests/fixtures/link_look_conformance\.toml|
             packages/ub-needs-exchange/tests/fixtures/needs_json_reading_conformance\.toml|
             packages/ub-needs-exchange/tests/fixtures/needs_json_2a2_draft_conformance\.toml|
             packages/ub-needs-exchange/tests/fixtures/need_id_conformance\.toml|
@@ -28,7 +30,7 @@ repos:
           )$
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.2
+    rev: v0.17.6
     hooks:
       - id: ruff-check
         args: [--fix]
@@ -51,6 +53,8 @@ repos:
             packages/sphinx-needs/tests/fixtures/field_declaration_conformance\.toml$|
             packages/sphinx-needs/tests/fixtures/filter_conformance\.toml$|
             packages/sphinx-needs/tests/fixtures/parts_conformance\.toml$|
+            packages/sphinx-needs/tests/fixtures/stylesheet_conformance\.toml$|
+            packages/sphinx-needs/tests/fixtures/link_look_conformance\.toml$|
             packages/ub-needs-exchange/tests/fixtures/needs_json_reading_conformance\.toml$|
             packages/ub-needs-exchange/tests/fixtures/needs_json_2a2_draft_conformance\.toml$|
             packages/ub-needs-exchange/tests/fixtures/need_id_conformance\.toml$|
@@ -83,7 +87,7 @@ repos:
         files: ^(packages/[^/]+/(src/|pyproject\.toml$)|pyproject\.toml$|uv\.lock$)
 
   - repo: https://github.com/astral-sh/uv-pre-commit
-    rev: "0.13.5"
+    rev: "0.13.9"
     hooks:
       # keeps the committed uv.lock in step with pyproject.toml;
       # it only runs when pyproject.toml, uv.lock or uv.toml changes

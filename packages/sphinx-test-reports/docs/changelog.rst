@@ -19,6 +19,13 @@ New and Improved
   call is in, the second on every need, that need included
   (`#2567 <https://github.com/useblocks/sphinx-needs/pull/2567>`__).
 
+- ✨ A ``ubproject.toml`` that ``extend``\ s a base file is read with it (through
+  ub-test-reports), so the build applies a ``[test_reports]`` kept in a shared base, where
+  it was silently missed, and resolves a relative ``rootdir`` or ``report_template`` set
+  there at the base's directory
+  (`#2469 <https://github.com/useblocks/sphinx-needs/issues/2469>`__); the ``Applied ...
+  from`` line names the file each key came from. See :ref:`tr_declarative`.
+
 .. _`release:4.0.0`:
 
 4.0.0

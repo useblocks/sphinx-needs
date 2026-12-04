@@ -10,8 +10,10 @@ project, built with the ``needs`` builder, and three things are asserted:
   it left them out (``needs_defaults_removed``), as a reader reads them,
   the fields pinned as unset, the fields pinned as absent, the needs pinned as not
   created, the fields a written record pinned as leaving out, the pinned keys of a
-  field's schema, and the findings of the per-type declaration contract, as a multiset
-  (with the severity of a need failing its type's declaration where a pin gives one);
+  field's schema, the pinned ``points_to`` of each (need type, link type) pair, read
+  through the schema's one resolver (``FieldsSchema.points_to``), and the findings of
+  the per-type declaration contract, as a multiset (with the severity of a need failing
+  its type's declaration where a pin gives one);
 * the number of cases, so that a trimmed corpus is a red test rather than quietly reduced
   coverage;
 * the shape of every case, so that a case without a complete expectation cannot pass by
@@ -37,6 +39,8 @@ from typing import Any
 
 import pytest
 
+from sphinx_needs.config import DEFAULT_NEED_TYPES, LINK_POINTS_TO_VALUES
+from sphinx_needs.data import SphinxNeedsData
 from sphinx_needs_testkit.conformance import (
     Finding,
     Reader,
@@ -57,7 +61,7 @@ CORPUS_PATH = Path(__file__).parent / "fixtures" / "field_declaration_conformanc
 #:
 #: Raising it is the normal consequence of adding a case; lowering it needs a reason in
 #: the commit message, and ubCode's vendored copy has to follow either way.
-EXPECTED_CASE_COUNT = 128
+EXPECTED_CASE_COUNT = 139
 
 #: The cases of the section "an entry naming a default type", the only ones whose
 #: ``needs_types`` may hold an entry with neither a ``title`` nor a ``prefix``.
@@ -67,6 +71,7 @@ BARE_ENTRY_CASES = frozenset(
         "default-type-entry-beside-a-declared-type",
         "bare-entry-of-no-default-type-is-ignored",
         "default-type-entry-beside-a-declared-type-has-no-other-default",
+        "default-type-entry-gives-points-to",
     }
 )
 
@@ -222,11 +227,22 @@ def test_every_case_has_a_complete_expectation() -> None:
             "missing",
             "omitted",
             "schema",
+            "points_to",
             "findings",
         }, name
         assert any(
             expect.get(key) for key in ("needs", "nulls", "absent", "missing")
         ), name
+        # a pinned points_to names a need type the case has (a default type in the
+        # section "an entry naming a default type"), and one of the names
+        declared = {directive for directive, _ in entries} | extension_types
+        if name in BARE_ENTRY_CASES:
+            declared |= {t["directive"] for t in DEFAULT_NEED_TYPES}
+        for need_type, links in expect.get("points_to", {}).items():
+            assert need_type in declared, (name, need_type)
+            assert isinstance(links, dict) and links, (name, need_type)
+            for link, value in links.items():
+                assert value in LINK_POINTS_TO_VALUES, (name, need_type, link)
         for table in ("needs", "nulls", "absent", "missing", "omitted"):
             for need_id in expect.get(table, {}):
                 assert _NEED_ID.fullmatch(need_id), (name, need_id)
@@ -413,6 +429,7 @@ def test_case(test_app: Any, case: dict[str, Any]) -> None:
     expect = case["expect"]
     problems = check_version_values(version, expect)
     problems += check_schema(version["needs_schema"]["properties"], expect)
+    problems += _check_points_to(app, expect.get("points_to", {}))
     found, unread = read_findings(
         app,
         needs,
@@ -424,3 +441,16 @@ def test_case(test_app: Any, case: dict[str, Any]) -> None:
     problems += [f"a record naming a shared code is unreadable: {w!r}" for w in unread]
     problems += match_findings(found, expect["findings"], keys=KEYS)
     assert problems == [], case["why"]
+
+
+def _check_points_to(app: Any, pinned: Mapping[str, Mapping[str, str]]) -> list[str]:
+    """Each pinned (need type, link type) pair's ``points_to``, read through the one
+    resolver sphinx-needs' readers call (:meth:`FieldsSchema.points_to`), never
+    re-derived here."""
+    schema = SphinxNeedsData(app.env).get_schema()
+    return [
+        f"points_to.{need_type}.{link}: {got!r}, expected {value!r}"
+        for need_type, links in pinned.items()
+        for link, value in links.items()
+        if (got := schema.points_to(need_type, link)) != value
+    ]

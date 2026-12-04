@@ -14,6 +14,7 @@ from contextlib import suppress
 from functools import lru_cache
 from optparse import Values
 from pathlib import Path
+from typing import TypeGuard
 from urllib.parse import urlparse
 
 import requests
@@ -206,6 +207,31 @@ def _why_undefined(needs_config: NeedsSphinxConfig, name: str) -> str:
     if isinstance(cards, dict) and name in cards:
         return " (its needs_card_layouts specification was skipped)"
     return ""
+
+
+#: The inline references a card's parse can produce. A card is drawn at
+#: ``doctree-resolved``, after every transform that resolves them, and its parse document
+#: defines no target, footnote, citation or substitution: so one left without ``refuri``
+#: or ``refid`` stays unresolved, and the HTML writer refuses it (sphinx-needs#2613).
+_REFERENCE_NODES = (
+    nodes.reference,
+    nodes.footnote_reference,
+    nodes.citation_reference,
+    nodes.substitution_reference,
+)
+
+
+def _unresolved_reference(node: nodes.Node) -> TypeGuard[nodes.TextElement]:
+    """Whether ``node`` is a reference the card's parse left unresolved: a hyperlink
+    reference to a name (``see_``, or a phrase) or an anonymous one (``a__``), a
+    footnote (``[1]_``, ``[#]_``, ``[*]_``), citation (``[CIT]_``) or substitution
+    (``|sub|``) reference. A hyperlink reference with an embedded URI is resolved by the
+    parse itself, and is not one."""
+    return (
+        isinstance(node, _REFERENCE_NODES)
+        and "refuri" not in node
+        and "refid" not in node
+    )
 
 
 @lru_cache(1)
@@ -502,7 +528,23 @@ class LayoutHandler:
         )
         if message:
             raise SphinxNeedLayoutException(message)
-        return result
+        if not any(_unresolved_reference(node) for node in result):
+            return result
+        # Show each reference as it is written (``see_`` shows ``see_``), joined to the
+        # text around it, as the parse would have left it had it read no reference: so a
+        # ``<<function()>>`` in a layout line is still one text (sphinx-needs#2613).
+        shown: list[nodes.Node] = []
+        for node in result:
+            if _unresolved_reference(node):
+                node = nodes.Text(node.rawsource)
+            if (
+                isinstance(node, nodes.Text)
+                and shown
+                and isinstance(shown[-1], nodes.Text)
+            ):
+                node = nodes.Text(str(shown.pop()) + str(node))
+            shown.append(node)
+        return shown
 
     def _func_replace(self, section_nodes: list[nodes.Node]) -> list[nodes.Node]:
         """

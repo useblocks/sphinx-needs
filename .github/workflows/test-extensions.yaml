@@ -43,7 +43,7 @@ on:
         type: string
         required: true
       upload-coverage:
-        description: Whether THIS cell uploads coverage, for every package whose step has an upload.
+        description: Whether THIS cell measures and uploads coverage, for every package whose step has an upload; no other cell measures it.
         type: boolean
         default: false
       pytest-workers:
@@ -69,7 +69,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.3.3
+      - uses: astral-sh/setup-uv@v10.4.0
         with:
           enable-cache: true
           cache-suffix: ${{ inputs.cache-suffix }}
@@ -131,11 +131,20 @@ jobs:
       # ONE pytest and ONE codecov upload per package. Each `--cov-report` names its own
       # file: plain `xml` writes `coverage.xml`, so the second run would overwrite the
       # first and both uploads would carry the same numbers under different flags.
+      #
+      # Coverage is measured only in the cell that uploads it, as in `test-package.yaml`,
+      # whose "Run pytest" step has the measurements: without `--cov` pytest-cov is never
+      # activated. Each `a && b || ''` yields `b` because `b` is a non-empty literal and so
+      # truthy. `COVERAGE_CORE: sysmon` on each measuring step is inert without `--cov`,
+      # and matters in the uploading cell: these cells run on the root `.python-version`
+      # (3.13), where coverage's default core is the slow `settrace` one (the sphinx-needs
+      # suite: 687 s with it, 460 s with sysmon, the covered lines identical). sysmon below
+      # 3.14 measures lines, not branches, and nothing here configures branch coverage.
       - name: "sphinx-mounts: pytest"
         # `-m "not bazel"` deselects the two tests the `bazel` job owns
         #
         # `-n`, here and on the next three suites: four workers by default, the runner's core
-        # count, as in the Needs cells. Measured locally in this step's own form, coverage
+        # count, as in the Needs cells. Measured locally in this step's form at the time, coverage
         # on, three runs each (medians): sphinx-codelinks 94 s -> 30 s, sphinx-mounts
         # 42 -> 18, sphinx-test-reports 39 -> 14, ub-test-reports 15.5 -> 6.3, every run green
         # with the serial counts and the same coverage totals (codelinks' to one line, which
@@ -147,7 +156,9 @@ jobs:
         # `_build` under the in-tree `tests/data/sphinx`. The first also showed a race in
         # `codelinks analyse` itself -- two runs creating its output directory -- fixed with
         # it. The job's last step fails on the next such test
-        run: uv run --no-sync pytest -v packages/sphinx-mounts/tests -m "not bazel" -n ${{ inputs.pytest-workers }} --durations=25 --cov=sphinx_mounts --cov-report=xml:mounts.xml --cov-report=term-missing
+        run: uv run --no-sync pytest -v packages/sphinx-mounts/tests -m "not bazel" -n ${{ inputs.pytest-workers }} --durations=25 ${{ inputs.upload-coverage && '--cov=sphinx_mounts --cov-report=xml:mounts.xml --cov-report=term-missing' || '' }}
+        env:
+          COVERAGE_CORE: sysmon # see "ONE pytest" above
       - name: "sphinx-mounts: upload to Codecov"
         # dependabot PRs get no secrets; without a token the upload fails and takes the required `check` gate with it.
         # A push to master uploads too. The fork guard below (#1229, 2024-08) had no push case, so no master commit
@@ -186,7 +197,9 @@ jobs:
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         #
         # `-n`: see the sphinx-mounts step
-        run: uv run --no-sync pytest -v packages/sphinx-codelinks/tests -n ${{ inputs.pytest-workers }} --durations=25 --cov=sphinx_codelinks --cov-report=xml:codelinks.xml --cov-report=term-missing
+        run: uv run --no-sync pytest -v packages/sphinx-codelinks/tests -n ${{ inputs.pytest-workers }} --durations=25 ${{ inputs.upload-coverage && '--cov=sphinx_codelinks --cov-report=xml:codelinks.xml --cov-report=term-missing' || '' }}
+        env:
+          COVERAGE_CORE: sysmon # see "ONE pytest" above
       - name: "sphinx-codelinks: upload to Codecov"
         if: inputs.upload-coverage && github.repository == 'useblocks/sphinx-needs' && github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: codecov/codecov-action@v7
@@ -208,7 +221,9 @@ jobs:
         # suite renders a diagram, so neither the graphviz nor the PlantUML the cell
         # already installs for sphinx-mounts is for it. `-n`: see the sphinx-mounts step
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
-        run: uv run --no-sync pytest -v packages/sphinx-test-reports/tests -n ${{ inputs.pytest-workers }} --durations=25 --cov=sphinx_test_reports --cov-report=xml:reports.xml --cov-report=term-missing
+        run: uv run --no-sync pytest -v packages/sphinx-test-reports/tests -n ${{ inputs.pytest-workers }} --durations=25 ${{ inputs.upload-coverage && '--cov=sphinx_test_reports --cov-report=xml:reports.xml --cov-report=term-missing' || '' }}
+        env:
+          COVERAGE_CORE: sysmon # see "ONE pytest" above
       - name: "sphinx-test-reports: upload to Codecov"
         if: inputs.upload-coverage && github.repository == 'useblocks/sphinx-needs' && github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: codecov/codecov-action@v7
@@ -226,7 +241,9 @@ jobs:
         # own; `toolchain-free` in ci.yaml stays the run that proves it imports no Sphinx.
         # Same `if:` as the steps above; `-n`: see the sphinx-mounts step
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
-        run: uv run --no-sync pytest -v packages/ub-test-reports/tests -n ${{ inputs.pytest-workers }} --cov=ub_test_reports --cov-report=xml:ub-test-reports.xml --cov-report=term-missing
+        run: uv run --no-sync pytest -v packages/ub-test-reports/tests -n ${{ inputs.pytest-workers }} ${{ inputs.upload-coverage && '--cov=ub_test_reports --cov-report=xml:ub-test-reports.xml --cov-report=term-missing' || '' }}
+        env:
+          COVERAGE_CORE: sysmon # see "ONE pytest" above
       - name: "ub-test-reports: upload to Codecov"
         if: inputs.upload-coverage && github.repository == 'useblocks/sphinx-needs' && github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: codecov/codecov-action@v7
@@ -253,7 +270,9 @@ jobs:
         # writes its example database into the working directory, the repository root here,
         # which the root `.gitignore` covers. Same `if:` as the steps above
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
-        run: uv run --no-sync pytest -v packages/sphinx-ai-index/tests --cov=sphinx_ai_index --cov-report=xml:ai-index.xml --cov-report=term-missing
+        run: uv run --no-sync pytest -v packages/sphinx-ai-index/tests ${{ inputs.upload-coverage && '--cov=sphinx_ai_index --cov-report=xml:ai-index.xml --cov-report=term-missing' || '' }}
+        env:
+          COVERAGE_CORE: sysmon # see "ONE pytest" above
       - name: "sphinx-ai-index: upload to Codecov"
         if: inputs.upload-coverage && github.repository == 'useblocks/sphinx-needs' && github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: codecov/codecov-action@v7
@@ -270,7 +289,9 @@ jobs:
         # myst-parser and sphinx-design come from the root `test` group. Same `if:` as the
         # steps above
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
-        run: uv run --no-sync pytest -v packages/sphinx-ub-directives/tests -n ${{ inputs.pytest-workers }} --cov=sphinx_ub_directives --cov-report=xml:ub-directives.xml --cov-report=term-missing
+        run: uv run --no-sync pytest -v packages/sphinx-ub-directives/tests -n ${{ inputs.pytest-workers }} ${{ inputs.upload-coverage && '--cov=sphinx_ub_directives --cov-report=xml:ub-directives.xml --cov-report=term-missing' || '' }}
+        env:
+          COVERAGE_CORE: sysmon # see "ONE pytest" above
       - name: "sphinx-ub-directives: upload to Codecov"
         if: inputs.upload-coverage && github.repository == 'useblocks/sphinx-needs' && github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: codecov/codecov-action@v7

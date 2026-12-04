@@ -103,6 +103,54 @@ Path (relative to ``confdir``) of the TOML file this extension reads.
    ``conf.py`` equivalent for variant rules; they live in the shared file
    by design, because a second tool has to be able to read them.
 
+.. _toml-extend:
+
+A file that extends another: ``extend``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The file may name one base in a top-level ``extend`` key, relative to its own
+directory, and the base may extend a further file. sphinx-mounts reads the file
+and every file it extends, through the shared ``ub-project`` package, and
+merges them the way `ubCode`_ does, the nearer file winning:
+
+.. code-block:: toml
+
+   # docs/ubproject.toml
+   extend = "../shared/ubproject.toml"
+
+   [[source.variant_sources]]
+   if = "var.edition == 'pro'"
+   files = ["reference/pro/**/*.rst"]
+
+- ``[[source.mounts]]`` and ``[[source.variant_sources]]`` are each taken
+  **whole** from the nearest file that declares them. A file that declares one
+  mount does not keep the three its base declares, and ``mounts = []`` in it
+  switches the base's off. The deprecated top-level ``[[mounts]]`` is the same
+  setting under its old name: the nearest file declaring **either** spelling
+  wins, so a file can replace a base's ``[[mounts]]`` with ``[[source.mounts]]``.
+- ``[source] dir`` and ``[project] srcdir`` are read key by key: a key the file
+  does not set comes from its base.
+- ``[variants]`` is read across the chain: ``data`` is deep-merged, the nearest
+  file's value winning, and the nearest ``data_file`` is read.
+- A relative path is resolved at the directory of the **file that wrote it**: a
+  mount ``dir`` or ``files`` entry, ``[source] dir``, ``[project] srcdir`` and
+  ``[variants] data_file`` alike. With neither ``[source] dir`` nor
+  ``[project] srcdir`` set, rule globs are anchored at the directory of the
+  file that declares the rules (see :ref:`variant-layout`).
+
+A base that is missing or not valid TOML, an ``extend`` that is not one path to
+a file, and a file extended twice (a cycle) stop the build with a
+``TomlConfigError`` naming the files, exactly as a malformed ``ubproject.toml``
+does. So does a key of the wrong type in **any** file of the chain -- ``[source]``
+or ``[project]`` that is not a table, ``mounts`` or ``variant_sources`` that is
+not an array, ``dir`` or ``srcdir`` that is not a string -- even where a nearer
+file replaces it, as ubCode reads every file before it merges them. Messages
+about a mount, a rule or a key name the file it came from.
+
+A ``ubproject.toml`` that is a symbolic link follows ``extend`` from the
+directory of the **link**, as ubCode does; its own relative paths are still
+resolved at the directory of the file it links to, as they always were.
+
 ``mounts_from_toml``
 ~~~~~~~~~~~~~~~~~~~~
 
@@ -643,7 +691,9 @@ bag of keys.
    Declaring **both** in one file is a hard configuration error naming
    both locations. Picking a winner (or merging the two) would make the
    effective mount list depend on a precedence rule that nobody reading
-   the file can see.
+   the file can see. Across an :ref:`extend <toml-extend>` chain the two
+   spellings are one setting: the nearest file declaring either is read, and
+   both in any one file of the chain is this error, naming that file.
 
 .. note::
 
@@ -703,7 +753,9 @@ Relative paths are anchored to the *file that declared the mount*,
 never to the current working directory of the build:
 
 - Mounts declared in ``ubproject.toml`` anchor to the **directory
-  containing the TOML file**. So a path like ``../shared-bundles/x``
+  containing the TOML file** that declares them -- for mounts inherited
+  through :ref:`extend <toml-extend>`, the base file's own directory.
+  So a path like ``../shared-bundles/x``
   inside ``docs/configs/mounts.toml`` resolves to
   ``docs/shared-bundles/x``, regardless of where ``conf.py`` lives or
   where ``sphinx-build`` is invoked from. Moving the TOML as a unit
@@ -1478,6 +1530,8 @@ build exits 0 — serially, under ``-j``, and under
    feature introduces, and it is the single most important operational
    consequence of using variant rules.
 
+.. _variant-layout:
+
 Where the rules may be anchored
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -1508,6 +1562,16 @@ already have:
 
    The deprecated ``[project] srcdir`` is honoured as the anchor when
    ``[source] dir`` is unset, with the same precedence the sibling tools use.
+
+   An empty ``dir = ""`` counts as unset here, so ``[project] srcdir`` or the
+   file's own directory applies; ubCode reads it as the directory of the file
+   that sets it, a known difference.
+
+   In a file that :ref:`extends <toml-extend>` another, each of the two keys is
+   resolved at the directory of the file that sets it; with neither set, the
+   source root is the directory of the file that declares the rules. Rules kept
+   in a shared base in another directory therefore need ``[source] dir`` in the
+   file that extends it.
 
 Without one of those, the configuration is refused with a message naming both
 directories and both remedies. Silently gating a root that happens to coincide

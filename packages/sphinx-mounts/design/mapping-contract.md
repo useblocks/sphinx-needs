@@ -52,11 +52,34 @@ Rules:
 2. "Declared" means the key is present, including when its value is an empty array.
    `mounts = []` is a statement that the project has no mounts.
 3. A `[source]` table that contains no `mounts` key is not a declaration.
-4. A `source` key whose value is not a table is ignored entirely
-   (another tool may own that name for something else).
+4. A `source` key whose value is not a table is a `TomlConfigError` naming the
+   file. It used to be ignored, on the reasoning that another tool may own the
+   name; but `[source]` is the shared vocabulary's, and ubCode refuses any other
+   shape, so ignoring it made one file describe two projects. Every file of an
+   `extend` chain is held to the types of the keys this reader reads (rule 6).
 5. Nesting under `[source]` implies **no inheritance**.
    A mount does not read, default from, or otherwise consult any other `[source]` key.
    See §5 on why this matters for `include` / `exclude` specifically.
+6. A file whose top-level `extend` names a base is read with that base and every
+   file it extends, through ub-project's `load_project` and `merge` (its
+   `design/reading-contract.md` §11), and the rules above apply to the MERGED
+   document. The mounts array is one value, taken **whole** from the nearest
+   file that declares it, as ubCode takes `[[source.mounts]]`
+   (`Field::replace_unset`; ubCode's `extend_replaces_the_whole_mounts_list`).
+   The deprecated top-level `[[mounts]]`, which ubCode does not read, is the same
+   setting under its old name: the array is taken whole from the nearest file
+   that declares EITHER spelling, so a child can replace a base's `[[mounts]]`
+   with `[[source.mounts]]` and the reverse. Rule 1 applies per file: both
+   spellings in one file of the chain is its error, naming that file.
+   A chain that cannot be followed is a `TomlConfigError`, as an invalid file is.
+   Every file of the chain is held, on its own, to the types of the keys this
+   reader reads — `[source]` and `[project]` tables, `mounts` and
+   `variant_sources` arrays, `dir` and `srcdir` strings — through ub-project's
+   `ProjectChain.check_types`, as ubCode reads each file against its typed
+   schema before the fold: a wrong type in a base is refused even where a nearer
+   file replaces it. A named file that is a symlink follows `extend` from the
+   link's directory (ub-project's contract §11.1); its own relative paths are
+   anchored at the directory it resolves to, as before.
 
 Both spellings are identical in every other respect covered by this document —
 keys, anchoring, validation, precedence against `conf.py`, everything in §2
@@ -102,7 +125,7 @@ Two separate steps, in this order.
 
 | Declared in | Anchor |
 | --- | --- |
-| `ubproject.toml` (either location) | the directory containing **the TOML file** |
+| `ubproject.toml` (either location) | the directory containing **the TOML file that declares the array** — across an `extend` chain (§1 rule 6), the file it was taken from |
 | `conf.py` (legacy) | `confdir` |
 
 Anchoring to the TOML's own directory — not to `confdir` — makes the file
@@ -1050,8 +1073,9 @@ A second reader may take the same route or depend on sphinx-needs; it must not
 do both halfway.
 
 **Two anchors.** A relative data file declared in the TOML — `[variants]
-data_file` or `[needs] variant_data_file` — is **joined** to the TOML file's
-own directory by `ub-project` (the same anchor §3 gives mount paths, but not
+data_file` or `[needs] variant_data_file` — is **joined** to the directory of
+the file that declares it (across an `extend` chain, `read_project_variants`
+reads the variant data of the merged document) by `ub-project` (the same anchor §3 gives mount paths, but not
 resolved: `..` and symlink segments the user wrote are kept, and the reader's
 diagnostics name the joined path; the file opened is the same either way). One
 declared in `conf.py` or overridden with `-D` resolves against **confdir**.
@@ -1072,18 +1096,28 @@ path. The precedence is the sibling reader's:
 1. `[source] dir` — a **string**, never an array. It names one path, and the
    canonical reader declares it as one and fails to deserialize anything else,
    so accepting an array here would let a file build in one reader and be
-   unreadable to the other. An empty string means unset.
+   unreadable to the other. An empty string means unset (ubCode instead reads
+   it as the declaring file's own directory: a known divergence).
 2. the deprecated `[project] srcdir`, when `dir` is unset — it still stands as
    the source root there, so a reader that ignores it anchors rule globs
    somewhere the other reader does not.
-3. otherwise, the directory containing the TOML file.
+3. otherwise, the directory containing the TOML file — across an `extend`
+   chain, the file the rule array was taken from, since ubCode anchors each
+   file's rule globs at that file's directory before it merges the chain.
+
+Across a chain, `dir` and `srcdir` are each taken from the nearest file that
+sets them (`[source]` and `[project]` merge key by key) and anchored at that
+file's directory; the rule array, like the mounts array, is taken whole.
 
 The host arm of the fold expresses a rule as an `exclude_patterns` entry, which
 Sphinx anchors at `srcdir`. So the layout must be an identity: the source root
 must BE `srcdir` — unless it is also a mount root, which is reached through the
 mount's own walk instead. Anything else is `mounts.variant_layout`, naming both
 directories and both remedies: move the TOML beside the source directory, or
-declare `[source] dir = "<srcdir relative to the TOML>"`.
+declare `[source] dir = "<srcdir relative to the TOML>"`. When the rules come
+from a base the project extends, the one remedy named is `[source] dir` in the
+project's OWN file (relative to it): a base is shared, and editing it would move
+every other project extending it.
 
 The message must also say that `[source] dir` is the sibling reader's
 **discovery** root, because the obvious fix for a TOML at a repository root is

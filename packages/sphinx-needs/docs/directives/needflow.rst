@@ -737,6 +737,98 @@ common filters
 * :ref:`option_types`
 * :ref:`option_filter`
 
+.. _needflow_styles:
+
+Style classes
+-------------
+
+.. versionadded:: 9.4.0
+
+A need's :ref:`style <need_style>` names style classes, and :ref:`needs_styles` gives a class a node look:
+a ``fill``, a ``text`` colour, a ``border`` colour and a ``shape``.
+Both engines draw its fill, text and border on a need drawn alone, on a need drawn with its parts or child needs
+inside it, and on a part; what shape each is drawn as is in the table of :ref:`needs_styles`.
+Property by property, the look is decided in this order, each later one above the earlier:
+
+.. list-table::
+   :header-rows: 1
+
+   - * property
+     * lowest first
+   - * fill
+     * the engine's default; the need type's ``color``; the classes' ``fill``
+   - * text
+     * the engine's default; the classes' ``text``
+   - * border
+     * the engine's default; the classes' ``border``; :ref:`needflow_border_color`; :ref:`needflow_highlight`
+   - * shape
+     * the need type's ``style`` (``node`` unless the type sets one); the classes' ``shape``
+
+Among the classes, the last of the need's list that sets a property wins.
+A need part drawn inside its need takes the fill, text and border of the need's classes, as it takes the need
+type's ``color``, and never their shape.
+No text colour is computed: a dark fill without a ``text`` is drawn with the engine's black text.
+What each shape is drawn as on each engine, and on a need holding others, is in :ref:`needs_styles`.
+
+This documentation's own configuration gives the class ``datastore`` a cylinder, and gives every open need tagged
+``styles_example`` the class ``open_outline``, through a predicate of the ``style`` field:
+
+.. code-block:: toml
+
+   [needs.styles.datastore]
+   node = { shape = "cylinder" }
+
+   [needs.styles.open_outline]
+   node = { fill = "#fff0f0", border = "#cc0000", text = "#660000" }
+
+   [needs.fields.style]
+   predicates = [['"styles_example" in tags and status == "open"', "open_outline"]]
+
+.. syntax-example::
+
+   .. spec:: Order store
+      :id: STYLE_EX_STORE
+      :tags: styles_example
+      :status: done
+      :style: datastore
+
+   .. spec:: Order service
+      :id: STYLE_EX_SERVICE
+      :tags: styles_example
+      :status: open
+      :links: STYLE_EX_STORE
+
+   .. needflow::
+      :tags: styles_example
+
+.. dropdown:: Using Graphviz engine
+
+   .. needflow::
+      :engine: graphviz
+      :tags: styles_example
+
+.. _needflow_link_look:
+
+How a link type is drawn
+------------------------
+
+.. versionadded:: 9.4.0
+
+Each edge is drawn as its link type says: its ``line`` (``solid``, ``dashed``, ``dotted``, ``thick``),
+its ``arrow`` (``normal``, ``none``, ``both``, ``circle``, ``diamond``) and its ``color`` (``#`` and three or six hex
+digits), keys of :ref:`needs_links` that both engines draw (:ref:`links_look`).
+A link type that sets none of them is drawn as its ``style``, ``style_start`` and ``style_end`` say,
+as before (but for a ``solid`` and a blank or an empty piece in ``style``, :ref:`links_style`,
+and some brackets written where PlantUML takes none, :ref:`needflow_style_start`),
+and an edge to a need part in its ``style_part``.
+
+.. code-block:: toml
+
+   [needs.links.verifies]
+   line = "dashed"
+   arrow = "diamond"
+   color = "#00AA00"
+
 .. _needflow_need_parts:
 
 Need parts
