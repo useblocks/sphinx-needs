@@ -2505,7 +2505,6 @@ def _get_links_default(
 ) -> LinksLiteralValue | LinksFunctionArray | None:
     if scheme is None:
         return None  # TODO except (and catch upstream)
-    # TODO if we stored default lists as tuples we could avoid the deepcopy here
     if (
         value := _match_predicate_default(
             scheme.predicate_defaults,
@@ -2518,10 +2517,28 @@ def _get_links_default(
             location,
         )
     ) is not None:
-        return deepcopy(value)
+        return _own_links(value)
     if scheme.default is not None:
-        return deepcopy(scheme.default)
+        return _own_links(scheme.default)
     return None
+
+
+def _own_links(
+    value: LinksLiteralValue | LinksFunctionArray,
+) -> LinksLiteralValue | LinksFunctionArray:
+    """A link type's stored default, as one need's own value.
+
+    A literal's list is the one thing a need changes (:func:`_copy_links` extends
+    ``links`` in place), so each need takes a new list of the same links: a
+    :class:`.NeedLink` is frozen and holds strings, and is shared as it is. Copying each
+    one deeply, for every link type of every need, was most of the time a project with
+    hundreds of link types spent creating its needs. A function array is still copied
+    deeply: it is frozen, but a dynamic function's list argument is handed to the
+    function as it is, and the function may change it.
+    """
+    if isinstance(value, LinksLiteralValue):
+        return LinksLiteralValue(list(value.value))
+    return deepcopy(value)
 
 
 def get_needs_view(app: Sphinx) -> NeedsView:
