@@ -46,12 +46,11 @@
 #     first root declaration -- of a type none of whose ancestors declares it -- giving a
 #     `schema` `type`; a root of another shape is refused. A link type need types alone
 #     declare has one shape too: whether it is derived, and its `incoming`, `outgoing`,
-#     `copy`, `allow_dead_links`, `summary`, `color` and `style*` keys, set
-#     by its first root declaration, an empty one included (the `[needs.links.*]`
-#     defaults for the keys it leaves out: `summary` is
-#     `false`, or `true` where a `copy` or `collect` computes the link type -- a derived
-#     one, in the `derive` of a declaration not refused for another key); every other
-#     declaration may repeat a value, and no more.
+#     `copy`, `allow_dead_links`, `summary`, `color` and `style*` keys, set by its first
+#     root declaration, an empty one included (the `[needs.links.*]` defaults for the
+#     keys it leaves out: `summary` is `false`, or `true` where a `copy` or `collect`
+#     computes the link type -- a derived one, in the `derive` of a declaration not
+#     refused for another key); every other declaration may repeat a value, and no more.
 #     Beside such a `copy` or `collect`, `summary = false` is `derive_invalid` in any
 #     declaration, the first root's included, ignored (it sets no shape), and its entry
 #     used

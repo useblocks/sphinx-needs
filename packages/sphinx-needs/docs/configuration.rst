@@ -694,7 +694,7 @@ A ``severity`` may be raised, never lowered below one a declaration before it gi
 where none gives one, a declaration is free to give any
 (``Child 'severity' 'info' is lower than parent 'severity' 'warning'.``).
 A ``points_to`` is not narrowed: a declaration may give any value, and the type's needs, and those of the types inheriting from it that give none, read it;
-a type none of whose ancestors gives one reads the link type's own (:ref:`needs_links`), else ``"upstream"``.
+a type that gives none, and none of whose ancestors gives one, reads the link type's own (:ref:`needs_links`), else ``"upstream"``.
 It is one value per need type and link type, so a need type whose links of one link type point up to one need type and down to another cannot be described.
 A declaration that widens is ignored as a whole, its other keys included, and the type keeps the declaration before it;
 each reason is one ``needs.type_widening`` warning, such as::
@@ -1351,7 +1351,7 @@ Each configured link can define:
   A requirement written ``:satisfied_by: COMP_1`` points downstream to the component ``COMP_1``.
   ``"peer"``: neither comes first. A specification written ``:related: SPEC_2`` names the specification ``SPEC_2`` as a peer.
   Usually the need that comes first is the one of the higher level, a requirement above its specification,
-  but the order is what counts: ``depends_on`` between two tasks is ``"upstream"``.
+  but which comes first is what counts: ``depends_on`` between two tasks is ``"upstream"``.
 
   .. code-block:: toml
 
@@ -1380,7 +1380,7 @@ Each configured link can define:
   A program reads a need type's value with ``FieldsSchema.points_to(need_type, link_type)``
   (:class:`~sphinx_needs.needs_schema.FieldsSchema`).
   A core link type (``links``, ``parent_needs``) is ``"upstream"`` unless its entry here, or a need type's, gives it:
-  a need written ``:parent_needs: REQ_1`` points upstream to its parent.
+  a requirement written ``:parent_needs: REQ_1`` points upstream to its parent, the requirement ``REQ_1``.
   It is accepted beside any rule (``derive``, ``derive_by_type``); a rule itself does not give it, where it is no role (``needs.derive_invalid``).
   On a summary link type (``summary = true``, or one a ``copy`` or ``collect`` computes) or a :ref:`union <needs_derive_union>`,
   here or on a need type's entry, it is kept and means nothing: impact analysis does not follow such a link type,

@@ -1752,12 +1752,15 @@ class FieldsSchema:
         none); else ``"upstream"``. An entry that cannot be used (refused as a whole,
         ``needs.type_conflict`` or ``needs.type_widening``) and a value that is none of
         the three names count as not written. With no need type it is the link type's
-        own value. A need type that does not declare a link type declared on need types
-        alone reads ``"upstream"``, which means nothing there: its needs hold no such
-        links. ``None`` if there is no link type ``link_type``.
+        own value. A need type the schema does not know reads as a need type with no
+        entry: the link type's own value, else ``"upstream"``, as :meth:`for_type` reads
+        the global view for it. A need type that does not declare a link type declared
+        on need types alone reads ``"upstream"``, which means nothing there: its needs
+        hold no such links. ``None`` if there is no link type ``link_type``.
 
-        sphinx-needs keeps the value and does not act on it. The schema of one need
-        type answers as the schema it is resolved from.
+        sphinx-needs keeps the value and does not act on it. Like :meth:`for_type`, the
+        first call freezes a schema not frozen yet. The schema of one need type answers
+        as the schema it is resolved from.
 
         :param need_type: The need type the links are written on, or ``None``.
         :param link_type: The name of the link type.
