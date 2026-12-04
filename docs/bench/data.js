@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796412109568,
+  "lastUpdate": 1796427984414,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -32508,6 +32508,48 @@ window.BENCHMARK_DATA = {
             "value": 195.929795,
             "unit": "MB",
             "extra": "Commit: 3694a108e3bdba67e1f16250595136e6d81e129c\nBranch: master\nTime: 2026-12-04T20:19:59+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "323730973+useblocks-automation[bot]@users.noreply.github.com",
+            "name": "useblocks-automation[bot]",
+            "username": "useblocks-automation[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "52a6022a02c905f3140f3a85ad90e38e5f645399",
+          "message": "⬆️ Update the uv lock (monthly) (#2604)",
+          "timestamp": "2026-12-05T00:45:12+01:00",
+          "tree_id": "1d8de53a60c0bc8e2a3c21afd3c9d60ed84e9b23",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/52a6022a02c905f3140f3a85ad90e38e5f645399"
+        },
+        "date": 1796427983226,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.042620911000000206,
+            "unit": "s",
+            "extra": "Commit: 52a6022a02c905f3140f3a85ad90e38e5f645399\nBranch: master\nTime: 2026-12-05T00:45:12+01:00\nCPU: AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 9.319463849999977,
+            "unit": "s",
+            "extra": "Commit: 52a6022a02c905f3140f3a85ad90e38e5f645399\nBranch: master\nTime: 2026-12-05T00:45:12+01:00\nCPU: AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 196.111216,
+            "unit": "MB",
+            "extra": "Commit: 52a6022a02c905f3140f3a85ad90e38e5f645399\nBranch: master\nTime: 2026-12-05T00:45:12+01:00\nCPU: AMD EPYC 9V45 96-Core Processor"
           }
         ]
       }
