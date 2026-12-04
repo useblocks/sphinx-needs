@@ -14,9 +14,17 @@ New and Improved
   Sphinx extension and ``codelinks analyse`` alike. The ``[codelinks]`` table is taken whole from the nearest file of the
   chain that has one, as ubCode takes it, so a table kept in a shared base is used, and a project's own table replaces the
   base's rather than adding to it. Its relative paths (``src_dir``, ``git_root``, the preprocessor paths) are resolved at the
-  directory of the file the table came from (:ref:`a file that extends another <src_trace_config_extend>`). A chain that cannot be followed (a cycle, a
-  missing or invalid base) is reported as an unreadable file is. Needs the next release of ub-project.
+  directory of the file the table came from (:ref:`a file that extends another <src_trace_config_extend>`). ``extend`` is
+  followed from the directory the file is named in, a symlinked ``ubproject.toml`` included, as ubCode follows it. A chain
+  that cannot be followed (a cycle, a missing or invalid base), and a ``[codelinks]`` key of the wrong type in any file of
+  it -- a base's value the project replaces included, as ubCode reads every file before it merges them -- is reported as
+  an unreadable file is. Needs the next release of ub-project.
   (`#2469 <https://github.com/useblocks/sphinx-needs/issues/2469>`__)
+- 👌 A ``[codelinks]`` key of the wrong type (``set_local_url = "yes"``, ``outdir = 1``, ``projects = "p"``), in a
+  project without ``extend`` too, is now refused when the TOML is read, naming the file, the table and the key: one
+  ``codelinks.config`` warning, and the TOML is not applied (``codelinks analyse``: a usage error), where the Sphinx build
+  used to stop at the configuration check. Only the type of each key of the table is checked there; what a value must
+  be is still the configuration check's.
 - ✨ Swift: ``comment_type = "swift"`` discovers ``.swift`` files and reads markers from
   their ``//``, ``///``, ``/* */`` and ``/** */`` comments (a nested block comment is one
   comment), parsed with the ``tree-sitter-swift`` grammar, a new dependency (``>=0.7.4``).
@@ -61,6 +69,9 @@ New and Improved
 Fixes
 .....
 
+- 🐛 A ``src-trace`` directive naming a project no configuration declares (a typo, or a project only a base file
+  declared while the project's own ``[codelinks]`` replaces the base's) is one ``codelinks.config`` warning at the
+  directive, naming the project and the file read, and the build goes on; it stopped the build with a ``KeyError``.
 - 🐛 A source file is decoded as UTF-8 whole, where only its first 2048 bytes were checked:
   a UTF-8 file whose 2048th byte starts a multi-byte character (an ``ü`` near the 2 KiB mark)
   was taken for a binary file and skipped without a word, and a byte that is not UTF-8 after

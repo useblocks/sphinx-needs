@@ -7,6 +7,7 @@ Sphinx extension and ``codelinks analyse``, go through ``load_codelinks_table``.
 """
 
 import json
+import os
 import re
 from collections.abc import Callable
 from pathlib import Path
@@ -82,7 +83,6 @@ class TestLoadCodelinksTable:
 
         table = load_codelinks_table(tmp_path / "docs" / "ubproject.toml")
 
-        assert table is not None
         assert table.data == {"set_local_url": True}
         assert table.origin == tmp_path / "shared" / "ubproject.toml"
         assert table.named == tmp_path / "docs" / "ubproject.toml"
@@ -103,7 +103,6 @@ class TestLoadCodelinksTable:
 
         table = load_codelinks_table(tmp_path / "docs" / "ubproject.toml")
 
-        assert table is not None
         assert set(table.data) == {"set_remote_url", "projects"}
         projects = table.data["projects"]
         assert isinstance(projects, dict)
@@ -125,7 +124,6 @@ class TestLoadCodelinksTable:
 
         table = load_codelinks_table(tmp_path / "c" / "ubproject.toml")
 
-        assert table is not None
         assert table.data == {"outdir": "b"}
         assert table.origin == tmp_path / "b" / "ubproject.toml"
 
@@ -138,7 +136,67 @@ class TestLoadCodelinksTable:
             },
         )
 
-        assert load_codelinks_table(tmp_path / "docs" / "ubproject.toml") is None
+        table = load_codelinks_table(tmp_path / "docs" / "ubproject.toml")
+
+        assert table.data is None
+        assert table.origin is None
+        assert table.files == (
+            tmp_path / "docs" / "ubproject.toml",
+            tmp_path / "shared" / "ubproject.toml",
+        )
+        assert table.files_extended() == (
+            f" (nor do the files it extends: {tmp_path / 'shared' / 'ubproject.toml'})"
+        )
+
+    def test_a_base_key_of_the_wrong_type_is_refused_where_the_child_replaces_it(
+        self, tmp_path: Path
+    ) -> None:
+        """K1: every file is held to the key types on its own, as ubCode's typed
+        reading holds it -- the child's table replaces the base's whole, and the
+        base's wrong-typed value is still refused, naming the base."""
+        _write(
+            tmp_path,
+            {
+                "shared/ubproject.toml": '[codelinks]\nset_local_url = "yes"\n',
+                "docs/ubproject.toml": 'extend = "../shared/ubproject.toml"\n'
+                "[codelinks]\nset_local_url = true\n",
+            },
+        )
+
+        with pytest.raises(ProjectConfigError) as error:
+            load_codelinks_table(tmp_path / "docs" / "ubproject.toml")
+
+        assert str(error.value) == (
+            f"{tmp_path / 'shared' / 'ubproject.toml'}: [codelinks] set_local_url "
+            "must be a boolean, got str"
+        )
+
+    @pytest.mark.parametrize(
+        ("key", "value"),
+        [
+            ("set_local_url", '"yes"'),
+            ("local_url_field", "1"),
+            ("set_remote_url", "1"),
+            ("remote_url_field", "true"),
+            ("outdir", "[]"),
+            ("projects", '"p"'),
+            ("config_from_toml", "false"),
+            ("debug_measurement", '"no"'),
+            ("debug_filters", "0"),
+        ],
+    )
+    def test_a_key_of_the_wrong_type_is_refused_in_a_single_file(
+        self, tmp_path: Path, key: str, value: str
+    ) -> None:
+        """The same check holds a project without ``extend``: each key read is refused
+        when its type is wrong, naming the file."""
+        path = tmp_path / "cl.toml"
+        path.write_text(f"[codelinks]\n{key} = {value}\n", encoding="utf-8")
+
+        with pytest.raises(ProjectConfigError) as error:
+            load_codelinks_table(path)
+
+        assert str(error.value).startswith(f"{path}: [codelinks] {key} must be ")
 
     def test_a_single_file_is_read_as_before(self, tmp_path: Path) -> None:
         path = tmp_path / "cl.toml"
@@ -146,7 +204,6 @@ class TestLoadCodelinksTable:
 
         table = load_codelinks_table(path)
 
-        assert table is not None
         assert table.data == {"outdir": "x"}
         assert table.origin == table.named == path
         assert not table.inherited
@@ -394,3 +451,210 @@ def test_cli_a_chain_that_cannot_be_followed_is_a_bad_parameter(
     assert exit_code == 2
     assert "circular" in output
     assert "Failed to load" not in output
+
+
+# -- fix round: types, symlinks, messages ---------------------------------------------------
+
+
+def _symlink(link: Path, target: str) -> None:
+    link.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.symlink(target, link)
+    except (OSError, NotImplementedError) as error:
+        pytest.skip(f"cannot create a symlink here: {error}")
+
+
+def _symlinked_chain(root: Path) -> None:
+    """``docs/ubproject.toml`` is a symlink to ``other/sub/real.toml``, whose
+    ``extend = "../shared/ubproject.toml"`` names ``root/shared`` from the LINK's
+    directory and ``root/other/shared`` from the target's. Each base traces its own
+    ``src``."""
+    _write(
+        root,
+        {
+            "other/sub/real.toml": 'extend = "../shared/ubproject.toml"\n',
+            "shared/ubproject.toml": _project(),
+            "shared/src/a.py": _MARKER.format(tag="LINKSIDE"),
+            "other/shared/ubproject.toml": _project(),
+            "other/shared/src/a.py": _MARKER.format(tag="TARGETSIDE"),
+        },
+    )
+    _symlink(
+        root / "docs" / "ubproject.toml", str(Path("..", "other", "sub", "real.toml"))
+    )
+
+
+def test_sphinx_follows_extend_from_a_symlink_s_own_directory(
+    tmp_path: Path,
+    make_app: Callable[..., SphinxTestApp],
+) -> None:
+    """K2: as ubCode does, ``extend`` is joined onto the directory the named file is
+    REACHED by, a symlink kept where it is; the base's paths anchor at the base."""
+    _symlinked_chain(tmp_path)
+    srcdir = _docs(tmp_path, {})
+    app = make_app(srcdir=srcdir, freshenv=True)
+    app.build()
+
+    html = Path(app.outdir, "index.html").read_text(encoding="utf-8")
+    assert "IMPL_LINKSIDE" in html
+    assert "IMPL_TARGETSIDE" not in html
+    assert app.config.src_trace_config_from_toml == str(
+        tmp_path / "shared" / "ubproject.toml"
+    )
+
+
+def test_cli_follows_extend_from_a_symlink_s_own_directory(tmp_path: Path) -> None:
+    """K2 for ``codelinks analyse``: the config path is handed to ub-project as given."""
+    _symlinked_chain(tmp_path)
+
+    exit_code, output = _analyse(tmp_path / "docs" / "ubproject.toml", tmp_path / "o")
+
+    assert exit_code == 0, output
+    marked = (tmp_path / "o" / "marked_content.json").read_text(encoding="utf-8")
+    assert "LINKSIDE" in marked
+    assert "TARGETSIDE" not in marked
+
+
+def test_sphinx_a_wrong_typed_base_key_is_one_config_warning_naming_the_base(
+    tmp_path: Path,
+    make_app: Callable[..., SphinxTestApp],
+) -> None:
+    """K1 through the existing route of a bad file: one ``codelinks.config`` warning,
+    naming the base, and nothing of the chain is applied."""
+    srcdir = _docs(
+        tmp_path,
+        {
+            "docs/ubproject.toml": 'extend = "../shared/ubproject.toml"\n' + _project(),
+            "shared/ubproject.toml": '[codelinks]\nset_local_url = "yes"\n',
+        },
+        trace=False,
+    )
+    app = make_app(srcdir=srcdir, freshenv=True)
+    app.build()
+
+    assert app.config.src_trace_projects == {}
+    warnings = [w for w in build_warnings(app) if _LOAD_FAILED in w]
+    assert len(warnings) == 1, build_warnings(app)
+    assert (
+        f"{tmp_path / 'shared' / 'ubproject.toml'}: [codelinks] set_local_url "
+        "must be a boolean, got str" in warnings[0]
+    )
+
+
+def test_sphinx_a_wrong_typed_key_in_a_single_file_is_one_config_warning(
+    tmp_path: Path,
+    make_app: Callable[..., SphinxTestApp],
+) -> None:
+    """K3's behaviour change, without ``extend``: a ``[codelinks]`` key of the wrong
+    type is refused by the reader, as an unreadable file is (one warning, the file not
+    applied), where the build used to stop on the configuration check."""
+    srcdir = _docs(
+        tmp_path, {"docs/ubproject.toml": "[codelinks]\noutdir = 1\n"}, trace=False
+    )
+    app = make_app(srcdir=srcdir, freshenv=True)
+    app.build()
+
+    warnings = [w for w in build_warnings(app) if _LOAD_FAILED in w]
+    assert len(warnings) == 1, build_warnings(app)
+    assert "[codelinks] outdir must be a string, got int" in warnings[0]
+
+
+def test_sphinx_no_table_in_the_chain_names_the_files_searched(
+    tmp_path: Path,
+    make_app: Callable[..., SphinxTestApp],
+) -> None:
+    """L1: an explicit file without ``[codelinks]`` names every file searched."""
+    srcdir = _docs(
+        tmp_path,
+        {
+            "docs/conf.py": "extensions = ['sphinx_needs', 'sphinx_codelinks']\n"
+            "exclude_patterns = ['_build']\n"
+            "src_trace_config_from_toml = 'cl.toml'\n",
+            "docs/cl.toml": 'extend = "../shared/ubproject.toml"\n',
+            "shared/ubproject.toml": "[needs]\nid_required = true\n",
+        },
+        trace=False,
+    )
+    app = make_app(srcdir=srcdir, freshenv=True)
+    app.build()
+
+    warnings = _config_warnings(app)
+    assert len(warnings) == 1, warnings
+    assert (
+        "<srcdir>/cl.toml has no [codelinks] table (nor do the files it extends: "
+        f"{tmp_path / 'shared' / 'ubproject.toml'})" in warnings[0]
+    )
+
+
+def test_cli_no_table_in_the_chain_names_the_files_searched(tmp_path: Path) -> None:
+    _write(
+        tmp_path,
+        {
+            "docs/cl.toml": 'extend = "../shared/ubproject.toml"\n',
+            "shared/ubproject.toml": "[needs]\nid_required = true\n",
+        },
+    )
+
+    exit_code, output = _analyse(tmp_path / "docs" / "cl.toml", tmp_path / "o")
+
+    assert exit_code == 2
+    # rich wraps the panel: compare with every border and space taken out
+    flat = "".join(re.sub(r"[│╭╮╰╯─]", " ", output).split())
+    assert "No'codelinks'sectionfoundin" in flat
+    assert f"(nordothefilesitextends:{tmp_path / 'shared' / 'ubproject.toml'})" in flat
+
+
+def test_sphinx_config_from_toml_in_an_inherited_table_still_wins(
+    tmp_path: Path,
+    make_app: Callable[..., SphinxTestApp],
+) -> None:
+    """L2, the order fence: the loader names the base in ``config_from_toml`` BEFORE
+    the table's own keys are set, so a ``config_from_toml`` the table sets still moves
+    the anchor, as it does for a table the named file sets (relative to confdir)."""
+    srcdir = _docs(
+        tmp_path,
+        {
+            "docs/ubproject.toml": 'extend = "../shared/ubproject.toml"\n',
+            "shared/ubproject.toml": _project()
+            + "[codelinks]\nconfig_from_toml = 'deep/x.toml'\n",
+            "shared/src/a.py": _MARKER.format(tag="BASEDIR"),
+            "docs/deep/src/a.py": _MARKER.format(tag="DEEPDIR"),
+        },
+    )
+    app = make_app(srcdir=srcdir, freshenv=True)
+    app.build()
+
+    assert app.config.src_trace_config_from_toml == "deep/x.toml"
+    html = Path(app.outdir, "index.html").read_text(encoding="utf-8")
+    assert "IMPL_DEEPDIR" in html
+    assert "IMPL_BASEDIR" not in html
+
+
+def test_sphinx_a_project_no_table_declares_is_a_warning(
+    tmp_path: Path,
+    make_app: Callable[..., SphinxTestApp],
+) -> None:
+    """L3: ``:project:`` naming a project no ``[codelinks]`` declares -- easier to hit
+    now that a child's table replaces its base's whole -- is one ``codelinks.config``
+    warning at the directive, naming the project and the file read, and the build
+    goes on (it was a ``KeyError``)."""
+    srcdir = _docs(
+        tmp_path,
+        {
+            "docs/ubproject.toml": 'extend = "../shared/ubproject.toml"\n'
+            + _project(name="other"),
+            "shared/ubproject.toml": _project(),
+            "docs/src/a.py": _MARKER.format(tag="X"),
+        },
+    )
+    app = make_app(srcdir=srcdir, freshenv=True)
+    app.build()
+
+    warnings = build_warnings(app)
+    assert len(warnings) == 1, warnings
+    assert "index.rst" in warnings[0]
+    assert (
+        "src-trace: project 'p' is not configured: no project of that name in "
+        "conf.py or the [codelinks] table of <srcdir>/ubproject.toml" in warnings[0]
+    )
+    assert Path(app.outdir, "index.html").is_file()

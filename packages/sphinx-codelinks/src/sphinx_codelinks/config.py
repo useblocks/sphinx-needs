@@ -729,58 +729,98 @@ the field of its own references."""
 CODELINKS_TABLE: str = "codelinks"
 
 
+#: The type of each ``[codelinks]`` key, which every file of an ``extend`` chain is held
+#: to on its own (ub-project's ``ProjectChain.check_types``), as ubCode's typed reading
+#: holds every file before it merges any: the keys of ubCode's ``CodelinksConfig`` and
+#: this package's own three. Whether a value is VALID is the merged table's question
+#: (``check_configuration``).
+CODELINKS_KEY_TYPES: dict[str, type | tuple[type, ...]] = {
+    "config_from_toml": str,
+    "set_local_url": bool,
+    "local_url_field": str,
+    "set_remote_url": bool,
+    "remote_url_field": str,
+    "outdir": str,
+    "projects": dict,
+    "debug_measurement": bool,
+    "debug_filters": bool,
+}
+
+
 @dataclass(frozen=True, slots=True)
 class CodeLinksTable:
-    """A ``[codelinks]`` table, and the file of the ``extend`` chain it came from."""
+    """What :func:`load_codelinks_table` read: the files of the ``extend`` chain, and
+    the ``[codelinks]`` table with the file it came from, when one of them has it."""
 
-    data: dict[str, object]
-    """The table, its values RAW (see :func:`load_codelinks_table`)."""
-    named: Path
-    """The file that was read: the first of the chain, as ub-project normalised it."""
-    origin: Path
-    """The file that set the table: :attr:`named`, or a file it extends. Relative
-    paths in :attr:`data` are anchored at its directory."""
+    files: tuple[Path, ...]
+    """The files read, the named one first, as ub-project normalised them (lexically:
+    a symlink keeps its name)."""
+    data: dict[str, object] | None
+    """The table, its values RAW (see :func:`load_codelinks_table`); ``None`` when no
+    file of the chain has one."""
+    origin: Path | None
+    """The file that set the table: :attr:`named`, or a file it extends."""
+    directory: Path | None
+    """The directory the table's relative paths are anchored at: the origin's, or the
+    ``named_directory`` given for a table the named file sets."""
+
+    @property
+    def named(self) -> Path:
+        """The named file: the first of the chain."""
+        return self.files[0]
 
     @property
     def inherited(self) -> bool:
         """Whether the table came from a file :attr:`named` extends."""
-        return self.origin != self.named
+        return self.origin is not None and self.origin != self.named
+
+    def files_extended(self) -> str:
+        """For a message about the whole chain: ``""`` for one file, else the files the
+        named one extends, as `` (nor do the files it extends: <a>, <b>)``."""
+        if len(self.files) == 1:
+            return ""
+        return f" (nor do the files it extends: {', '.join(map(str, self.files[1:]))})"
 
 
-def load_codelinks_table(path: Path) -> CodeLinksTable | None:
+def load_codelinks_table(
+    path: Path, *, named_directory: Path | None = None
+) -> CodeLinksTable:
     """Read *path* and every file it ``extend``\\ s, and return the ``[codelinks]``
     table, through ub-project.
 
     ubCode's rule for the table: it is taken WHOLE from the nearest file of the chain
     that has one (ub-project's ``MERGE_RULES``), so a key only a farther file sets is
-    not inherited. Every file of the chain is held to ``codelinks`` being a table, as
-    ubCode reads every file before it merges any.
+    not inherited. Every file of the chain is held, on its own, to ``codelinks`` being a
+    table and to :data:`CODELINKS_KEY_TYPES`, as ubCode reads every file before it
+    merges any: a wrong-typed value a nearer file replaces is still refused.
 
-    The values are returned RAW: relative paths are anchored where they are used, at
-    the directory of the table's :attr:`~CodeLinksTable.origin` (the Sphinx extension
-    anchors a table the named file sets at ``confdir / Path(config_from_toml).parent``,
-    unresolved), never here.
+    ``extend`` is followed from *path* as given, a symlink kept where it is (ub-project
+    normalises lexically, as ubCode does). The values are returned RAW: relative paths
+    are anchored where they are used, at :attr:`~CodeLinksTable.directory`, never here.
 
-    :param path: The TOML file.
-    :return: The table and its origin, or ``None`` when no file of the chain has a
-        ``codelinks`` key.
+    :param path: The TOML file, not resolved.
+    :param named_directory: The directory a table the NAMED file sets is anchored at,
+        for a caller that anchors it somewhere of its own; a base's table is anchored at
+        the base's directory either way (ub-project's ``MergedProject.directory``).
     :raises ub_project.ProjectConfigError: If a file of the chain cannot be read, is
-        not UTF-8 or not valid TOML, if ``codelinks`` is not a table in one of them, or
-        if the chain cannot be followed (a cycle, a missing base, a bad ``extend``).
+        not UTF-8 or not valid TOML, if ``codelinks`` or one of its keys has the wrong
+        type in one of them (the message names that file), or if the chain cannot be
+        followed (a cycle, a missing base, a bad ``extend``).
     :raises RecursionError: For a pathologically nested file, which ub-project does
         not wrap -- why both callers also catch ``Exception``.
     """
     chain = load_project(path)
-    for file in chain.files:
-        select_table(file.data, CODELINKS_TABLE, source=file.path)
+    chain.check_types(CODELINKS_TABLE, CODELINKS_KEY_TYPES)
     merged = chain.merge()
+    files = tuple(file.path for file in chain.files)
     table = select_table(merged.data, CODELINKS_TABLE)
     if table is None:
-        return None
+        return CodeLinksTable(files=files, data=None, origin=None, directory=None)
     return CodeLinksTable(
+        files=files,
         data=table,
-        named=chain.path,
-        origin=merged.origin(CODELINKS_TABLE) or chain.path,
+        origin=merged.origin(CODELINKS_TABLE),
+        directory=merged.directory(CODELINKS_TABLE, named_directory=named_directory),
     )
 
 

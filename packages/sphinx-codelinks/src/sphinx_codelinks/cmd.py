@@ -372,13 +372,14 @@ def load_config_from_toml(toml_file: Path) -> tuple[CodeLinksConfigType, Path]:
     """The ``[codelinks]`` table of *toml_file*, following its ``extend`` chain, and the
     directory its relative paths are anchored at.
 
-    That directory is *toml_file*'s own, as given, when the file sets the table, else
-    the directory of the file of the chain it came from.
+    The chain is followed from *toml_file* as given, a symlink kept where it is, as
+    ubCode follows it. The directory is *toml_file*'s own, as given, when the file sets
+    the table, else the directory of the file of the chain it came from.
 
     :raises typer.BadParameter: If the chain cannot be read or has no ``[codelinks]``.
     """
     try:
-        table = load_codelinks_table(toml_file)
+        table = load_codelinks_table(toml_file, named_directory=toml_file.parent)
     except ProjectConfigError as error:
         # ub-project's message already names the file and says what is wrong -- for an
         # `extend` chain it cannot follow, the base and the file that named it
@@ -390,11 +391,12 @@ def load_config_from_toml(toml_file: Path) -> tuple[CodeLinksConfigType, Path]:
             f"Failed to load CodeLinks configuration from {toml_file}: {error}"
         ) from error
 
-    if not table or not table.data:
-        raise typer.BadParameter(f"No 'codelinks' section found in {toml_file}")
+    if not table.data or table.directory is None:
+        raise typer.BadParameter(
+            f"No 'codelinks' section found in {toml_file}{table.files_extended()}"
+        )
 
-    config_dir = table.origin.parent if table.inherited else toml_file.parent
-    return cast(CodeLinksConfigType, table.data), config_dir
+    return cast(CodeLinksConfigType, table.data), table.directory
 
 
 if __name__ == "__main__":

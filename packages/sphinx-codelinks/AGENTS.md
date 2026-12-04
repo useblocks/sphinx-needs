@@ -129,18 +129,23 @@ bytes from any line-ending conversion.
 
 ### It reads `ubproject.toml` through `ub-project`
 
-`load_codelinks_table` in `config.py` is ub-project's `load_project` + `merge` +
-`select_table`, and both readers call it; `src/` imports no `tomllib`. It follows the file's
-top-level `extend` and takes `[codelinks]` WHOLE from the nearest file of the chain that has
-one (ub-project's `MERGE_RULES`, ubCode's rule), and returns a `CodeLinksTable`: the raw
-table and its `origin`, the file it came from. Relative paths are anchored with ub-project's
-`anchor` where they are used, never in the loader, at the origin's directory: the CLI
-anchors at `origin.parent` for an inherited table (else the named file's directory as
-given), and the Sphinx hook sets `src_trace_config_from_toml` to the origin's path for an
-inherited table, so `config_base_dir` -- the one use-site anchor -- needs no second input
-and a table that moves to another file of the chain re-reads the environment (the confval
-is `rebuild="env"`). Never re-implement the chain walk or the merge here: they are
-ub-project's. (`click` is no
+`load_codelinks_table` in `config.py` is ub-project's `load_project` +
+`ProjectChain.check_types` + `merge` + `select_table`, and both readers call it; `src/`
+imports no `tomllib`. It follows the file's top-level `extend` from the path AS GIVEN (both
+readers pass it unresolved, so a symlinked file's `extend` joins at the link's directory, as
+ubCode's), holds every file of the chain to `CODELINKS_KEY_TYPES` on its own (ubCode's
+per-file typed read: a base's wrong-typed value is refused even where the child replaces
+it), and takes `[codelinks]` WHOLE from the nearest file that has one (ub-project's
+`MERGE_RULES`). It returns a `CodeLinksTable`: the chain's files, the raw table (or `None`)
+and its `origin` and `directory` (`MergedProject.directory`, with the caller's
+`named_directory` for a table the named file sets). Relative paths are anchored with
+ub-project's `anchor` where they are used, never in the loader: the CLI at
+`table.directory` (the config's own directory as given, or the base's), and the Sphinx hook
+sets `src_trace_config_from_toml` to the origin's path for an inherited table -- before the
+table's own keys, so a `config_from_toml` inside the table still wins -- so `config_base_dir`,
+the one use-site anchor, needs no second input and a table that moves to another file of
+the chain re-reads the environment (the confval is `rebuild="env"`). Never re-implement the
+chain walk, the merge or the per-file types here: they are ub-project's. (`click` is no
 longer a dependency and `typer` is no longer capped — the changelog's 2.0.0 entry says why.)
 
 ## Documentation
@@ -395,7 +400,7 @@ the shape a TOML file may carry, and a `@dataclass` holding the loaded, validate
 - validation is `jsonschema`'s `validate(instance=…, schema=…)` per field, against a
   schema each config class returns from its own `get_schema`, collected by its
   `check_schema` and `check_*` methods into a list of error strings — not raised
-- the TOML loader is `load_codelinks_table` (ub-project's `load_project` + `merge` + `select_table`),
+- the TOML loader is `load_codelinks_table` (ub-project's `load_project` + `check_types` + `merge` + `select_table`),
   which both `load_config_from_toml`s — the Sphinx hook in `sphinx_extension/source_tracing.py`
   and the CLI's in `cmd.py` — call
 

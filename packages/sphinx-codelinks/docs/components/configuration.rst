@@ -60,12 +60,16 @@ and the base may extend a further file, as in `ubCode <https://ubcode.useblocks.
 
 **Sphinx-CodeLinks** and ``codelinks analyse`` read the whole chain, through `ub-project <https://pypi.org/project/ub-project/>`__,
 and take the ``[codelinks]`` table as ubCode does: **whole**, from the nearest file of the chain that has one.
+``extend`` is joined onto the directory the file is named in: for a symlinked ``ubproject.toml``, the link's directory, not its target's.
 A file's ``[codelinks]`` therefore replaces its base's entirely -- a key or a project only the base sets is not inherited.
 The table's relative paths (``src_dir``, ``git_root`` and the preprocessor paths) are resolved at the directory of the file
 the table came from, the base's own directory for a table only the base has;
 for such a table :ref:`src_trace_config_from_toml` is set to that base's path.
 ``outdir`` is unchanged: it is relative to the working directory of ``codelinks analyse``, wherever the table is.
-A cycle, a missing or invalid base, and an ``extend`` that is not one path naming a file
+Every file of the chain is held, on its own, to the type of each ``[codelinks]`` key (``set_local_url`` a boolean,
+``outdir`` a string, ``projects`` a table, ...), as ubCode reads every file before it merges them:
+a base's value of the wrong type is refused even where the project's own table replaces it.
+A cycle, a missing or invalid base, an ``extend`` that is not one path naming a file, and a key of the wrong type
 are reported as a file that cannot be read is: a ``codelinks.config`` warning (the default file included) and nothing of the file is read,
 or a usage error of ``codelinks analyse``.
 
