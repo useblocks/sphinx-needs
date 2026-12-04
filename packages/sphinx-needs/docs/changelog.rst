@@ -232,7 +232,7 @@ Improvements
 - ⚡️ A need that does not set a link type takes the link type's default (or a predicate's) as a new list of the
   same links, rather than a deep copy of each link: a project of 1452 needs and 484 link types builds about 15 %
   faster (24.0 s to 20.4 s on Python 3.13, 27.5 s to 23.3 s on Python 3.12, measured locally). A default holding a
-  dynamic function is still copied deeply. No output changes. (:pr:`XXXX`)
+  dynamic function is still copied deeply. No output changes. (:pr:`2616`)
 
 Bug fixes
 .........
