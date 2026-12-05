@@ -45,7 +45,7 @@ class Needpie(nodes.General, nodes.Element):
             **kwargs: Unpack[NeedsPieType],
         ) -> None: ...
 
-        attributes: NeedsPieType  # ty: ignore[invalid-attribute-override]
+        attributes: NeedsPieType  # ty: ignore[incompatible-attribute-override]
 
 
 class NeedpieDirective(FilterBase):

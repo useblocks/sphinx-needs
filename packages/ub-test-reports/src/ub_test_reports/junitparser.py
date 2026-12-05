@@ -6,7 +6,7 @@ import os
 from collections.abc import Callable
 from typing import Any, Literal, TypeGuard, TypeVar
 
-from lxml import etree, objectify  # ty: ignore[unresolved-import]
+from lxml import etree, objectify  # ty: ignore[missing-module-member]
 
 from ub_test_reports.errors import ReportReadError
 from ub_test_reports.results import normalize_result

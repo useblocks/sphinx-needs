@@ -50,6 +50,7 @@ from sphinx_needs.card_layouts import compile_card_layouts
 from sphinx_needs.config import (
     _NEEDS_CONFIG,
     DEFAULT_NEED_TYPES,
+    LINK_POINTS_TO_VALUES,
     LinkOptionsType,
     NeedField,
     NeedFields,
@@ -240,13 +241,16 @@ from sphinx_needs.utils import node_match
 from sphinx_needs.variant_data import VariantDataProxy
 from sphinx_needs.warnings import process_warnings
 from ub_project import (
+    EXTEND_KEY,
     NO_DATA_FILE,
     VARIANT_DATA_LOCATION,
     VARIANTS_UNKNOWN_KEY,
+    MergedProject,
     NoDataFile,
+    ProjectChain,
     ProjectConfigError,
-    load_toml,
-    read_variants,
+    load_project,
+    read_project_variants,
     resolve_variant_data,
     select_table,
 )
@@ -631,22 +635,36 @@ def load_config_from_toml(app: Sphinx, config: Config) -> None:
     """
     Load config from toml file, if defined in conf.py
 
-    All configs starting with "schema_" are loaded from a dedicated
-    "schema" table in the toml file.
+    Every option is a key of the ``[needs]`` table, the ``schema_*`` ones included
+    (``schema_definitions_from_json``, not a ``[needs.schema]`` sub-table): a
+    ``schema`` key is no option, and is ignored as any other unknown key is, as ubCode
+    ignores it.
 
     The variant data is read by ``ub_project`` (:func:`_load_variants_from_toml`), from
     the ``[variants]`` table or its legacy location, the ``variant_data*`` keys of the
     ``[needs]`` table.
+
+    Read without ``needs_from_toml_table``, the file's ``extend`` is followed through
+    ``ub_project``: the file and every file it inherits from are merged with ubCode's
+    rule (each ``[needs]`` key taken whole from the nearest file that sets it), and a
+    relative path is resolved at the directory of the file that set it. Under
+    ``needs_from_toml_table`` it is not followed, and an ``extend`` key is warned about.
     """
     needs_config = NeedsSphinxConfig(config)
     if needs_config.from_toml is None:
         return
 
-    # resolve relative to confdir
-    toml_file = Path(app.confdir, needs_config.from_toml).resolve()
+    # relative to confdir. `extend` is followed from the file as named, a symlink kept
+    # where it is, as ubCode follows it; the named file's own relative paths are anchored
+    # at the directory of the file it resolves to, as they always were
+    named_file = Path(app.confdir, needs_config.from_toml)
+    toml_file = named_file.resolve()
+    named_directory = toml_file.parent
     toml_path = needs_config.from_toml_table
 
     if not toml_file.exists():
+        # named as checked: the resolved path (a lexical name can differ from it through
+        # a symlink and `..`, and would name a file that may well exist)
         log_warning(
             LOGGER,
             f"'needs_from_toml' file does not exist: {toml_file}",
@@ -655,11 +673,13 @@ def load_config_from_toml(app: Sphinx, config: Config) -> None:
         )
         return
     try:
-        toml_doc = load_toml(toml_file)
+        # under a prefix the tables are someone's `[tool.<name>]`, and ubCode's `extend`
+        # is a top-level key: not followed there (ub-project's contract, section 11.6)
+        chain = load_project(named_file, follow=not toml_path)
     except Exception as e:
-        # not only ProjectConfigError: the TOML parser can also fail with a
-        # RecursionError, for example, which ``load_toml`` does not wrap; either way the
-        # file only warns
+        # every refusal is a ProjectConfigError; anything else is caught all the same,
+        # since an unreadable file only warns -- and so does an `extend` chain it cannot
+        # follow
         log_warning(
             LOGGER,
             f"Error loading 'needs_from_toml' file: {e}",
@@ -667,15 +687,24 @@ def load_config_from_toml(app: Sphinx, config: Config) -> None:
             None,
         )
         return
+    if toml_path and (
+        EXTEND_KEY in chain.files[0].data
+        or _is_present(chain.files[0].data, (*toml_path, EXTEND_KEY))
+    ):
+        log_warning(
+            LOGGER,
+            f"'needs_from_toml' file {chain.path} has an `{EXTEND_KEY}` key, which is not "
+            "followed under needs_from_toml_table: only the tables of this file are read",
+            "config",
+            None,
+        )
+    merged = chain.merge()
+    toml_doc = merged.data
     try:
         toml_data: Any = toml_doc
         for key in (*toml_path, "needs"):
             toml_data = toml_data[key]
         assert isinstance(toml_data, dict), "Data must be a dict"
-        if "schema" in toml_data:
-            assert isinstance(toml_data["schema"], dict), (
-                "'schema' table must be a dict"
-            )
 
     except Exception as e:
         # a file holding a variants table and no needs table is read: the variant data
@@ -709,34 +738,44 @@ def load_config_from_toml(app: Sphinx, config: Config) -> None:
             continue
         if (reason := NeedsSphinxConfig.toml_ignored_reason(key)) is not None:
             # never read, so every occurrence is reported, an empty one included
+            origin = merged.origin((*toml_path, "needs", key))
+            where = (
+                ""
+                if origin is None or origin == merged.path
+                else f" (in {origin}, which it extends)"
+            )
             log_warning(
                 LOGGER,
-                f"'needs_from_toml' file sets {key!r}, which is ignored: {reason}",
+                f"'needs_from_toml' file sets {key!r}{where}, which is ignored: {reason}",
                 "config",
                 None,
             )
             continue
         config[config_key] = NeedsSphinxConfig.convert_field_value(
-            key, value, toml_file.parent
-        )
-
-    schema_config_overridden = "needs_schema_" in overridden_keys
-    for key, value in toml_data.get("schema", {}).items():
-        if key not in allowed_keys:
-            continue
-        if schema_config_overridden or f"needs_schema_{key}" in overridden_keys:
-            continue
-        config["needs_schema_"][key] = NeedsSphinxConfig.convert_field_value(
-            key, value, toml_file.parent, "schema_"
+            key,
+            value,
+            _origin_directory(merged, (*toml_path, "needs", key), named_directory),
         )
 
     _load_variants_from_toml(
         config,
-        toml_doc,
-        toml_file,
+        chain,
+        merged,
         tuple(toml_path),
         overridden_keys,
         Path(app.confdir),
+        named_directory,
+    )
+
+
+def _origin_directory(
+    merged: MergedProject, key_path: tuple[str, ...], named_directory: Path
+) -> Path:
+    """The directory a relative path read at *key_path* is resolved at: that of the file
+    of the ``extend`` chain that set it, *named_directory* for the named file (the
+    directory of the file it resolves to), or when no single file did."""
+    return (
+        merged.directory(key_path, named_directory=named_directory) or named_directory
     )
 
 
@@ -769,11 +808,12 @@ def _is_overridden(legacy_key: str, overridden_keys: set[str]) -> bool:
 
 def _load_variants_from_toml(
     config: Config,
-    toml_doc: dict[str, object],
-    toml_file: Path,
+    chain: ProjectChain,
+    merged: MergedProject,
     prefix: tuple[str, ...],
     overridden_keys: set[str],
     confdir: Path,
+    named_directory: Path,
 ) -> None:
     """Read the variant data of the ``needs_from_toml`` file, through ``ub_project``.
 
@@ -795,7 +835,11 @@ def _load_variants_from_toml(
       time. Writing the merged map instead would override a ``conf.py`` value for a key
       the TOML does not set, which must fill that gap;
     - the findings are reported as warnings, except the legacy location, which is
-      reported with ``-v`` only for now.
+      reported with ``-v`` only for now;
+    - the variant data is read across the ``extend`` chain (*chain*, merged as *merged*):
+      the location is chosen on the merged document, and a relative data file is
+      resolved at the directory of the file that set it -- *named_directory*, that of the
+      resolved file, for the named file's own.
 
     :raises NeedsConfigException: If ``ub_project`` refuses the variant data, or a table
         path with an empty ``needs_from_toml_table`` entry.
@@ -809,12 +853,12 @@ def _load_variants_from_toml(
         override = confdir / value if value else NO_DATA_FILE
 
     try:
-        result = read_variants(
-            toml_doc,
-            toml_file,
+        result = read_project_variants(
+            chain,
             needs_table=needs_table,
             variants_table=variants_table,
             data_file_override=override,
+            named_directory=named_directory,
         )
     except (ProjectConfigError, ValueError) as error:
         # ValueError: a table path ub_project refuses (an empty needs_from_toml_table
@@ -835,9 +879,10 @@ def _load_variants_from_toml(
         return
     if result.location == "variants":
         # absent when an override is read with neither location declared
-        table, keys = select_table(toml_doc, variants_table) or {}, _VARIANT_KEYS
+        table_at, keys = variants_table, _VARIANT_KEYS
     else:
-        table, keys = select_table(toml_doc, needs_table) or {}, _LEGACY_VARIANT_KEYS
+        table_at, keys = needs_table, _LEGACY_VARIANT_KEYS
+    table = select_table(merged.data, table_at) or {}
     inline_key, file_key = keys
     if (inline := table.get(inline_key)) is not None and not _is_overridden(
         "variant_data", overridden_keys
@@ -849,7 +894,9 @@ def _load_variants_from_toml(
         # today's converter (``_abs_path``), so the confval's string is what the [needs]
         # loop wrote; ``result.data_file`` is joined, not resolved
         config["needs_variant_data_file"] = NeedsSphinxConfig.convert_field_value(
-            "variant_data_file", file_value, toml_file.parent
+            "variant_data_file",
+            file_value,
+            _origin_directory(merged, (*table_at, file_key), named_directory),
         )
 
 
@@ -884,6 +931,9 @@ NEED_TYPE_FIELD_KEYS = (
 
 #: The keys of an entry of a need type's ``links`` table: a link type is not nullable.
 #: ``target_types`` narrows as ``schema`` does: it is no part of a link type's shape.
+#: ``points_to`` is the type's own: a declaration may give any value, which its needs
+#: and those of the types inheriting from it that give none read
+#: (:meth:`~sphinx_needs.needs_schema.FieldsSchema.points_to`).
 NEED_TYPE_LINK_KEYS = (
     "description",
     "schema",
@@ -892,6 +942,7 @@ NEED_TYPE_LINK_KEYS = (
     "derive",
     "target_types",
     "severity",
+    "points_to",
 )
 
 #: The keys of an entry of a need type's ``back_links`` table, named after a link type
@@ -993,6 +1044,10 @@ _SHAPES: Mapping[str, tuple[str, Callable[[object], bool]]] = {
     "copy": ("a boolean", lambda v: isinstance(v, bool)),
     "allow_dead_links": ("a boolean", lambda v: isinstance(v, bool)),
     "summary": ("a boolean", lambda v: isinstance(v, bool)),
+    "points_to": (
+        f"one of {joined([repr(v) for v in LINK_POINTS_TO_VALUES])}",
+        lambda v: isinstance(v, str) and v in LINK_POINTS_TO_VALUES,
+    ),
     "style_part": ("a string", lambda v: isinstance(v, str)),
     "style_start": ("a string", lambda v: isinstance(v, str)),
     "style_end": ("a string", lambda v: isinstance(v, str)),
@@ -1033,7 +1088,7 @@ def _got(name: str, value: object) -> str:
             if not value
             else "a list with an item that is not a non-empty string"
         )
-    if name in ("severity", "directive_name") and isinstance(value, str):
+    if name in ("severity", "directive_name", "points_to") and isinstance(value, str):
         return repr(value)
     return repr(value) if value == "" else _type_name(value)
 
@@ -1227,7 +1282,8 @@ def _normalise_need_types(
     ``style*`` that is not a string, a ``schema`` or a ``derive`` that is not a
     mapping, a ``nullable``, ``copy``, ``allow_dead_links`` or ``summary`` that is not
     a boolean, ``predicates`` that are not a list of (filter, value) pairs, a
-    ``severity`` that is not one of ``violation``, ``warning`` and ``info``. Only the
+    ``severity`` that is not one of ``violation``, ``warning`` and ``info``, a
+    ``points_to`` that is not one of ``upstream``, ``downstream`` and ``peer``. Only the
     shape is checked here: what a declaration names, and whether its values apply to
     the field, is for :func:`create_schema`, which knows the fields and every need type.
 
@@ -2934,6 +2990,15 @@ def create_schema(app: Sphinx, env: BuildEnvironment, _docnames: list[str]) -> N
                     log_warning(LOGGER, text, "config", None)
                     summary = False
             summary = summary or path
+            # where the linked need stands: kept, and acted on nowhere; accepted
+            # beside any rule (on a summary or a union it means nothing). The link
+            # type's own value: a need type's entry may give its own
+            points_to = link.get("points_to", "upstream")
+            if "points_to" in link:
+                wrong, text = _not_of_their_shape(where, link, ("points_to",))
+                if wrong:
+                    log_warning(LOGGER, text, "config", None)
+                    points_to = "upstream"
             copied = link.get("copy", False)
             if summary and copied is True and authored:
                 # a copy in links would draw a summary link as an edge of links, which
@@ -2964,6 +3029,7 @@ def create_schema(app: Sphinx, env: BuildEnvironment, _docnames: list[str]) -> N
                 allow_dead_links=link.get("allow_dead_links", False)
                 and not dead_beside,
                 summary=summary,
+                points_to=points_to,
                 target_types=target_types,
                 derive=derive,
                 derive_by_type=by_type,
@@ -4481,14 +4547,17 @@ def _declare_for_type(
             LOGGER,
             f"{where} sets {' and '.join(map(repr, refused))}, but {previous.name!r} is "
             f"derived ({previous.describe_derived()}): a need type declares only its "
-            f"{'description, schema and severity' if on_link else 'description, schema, nullable and severity'}"
+            f"{'description, schema, severity and points_to' if on_link else 'description, schema, nullable and severity'}"
             "; the entry is ignored",
             "type_conflict",
             None,
         )
         return None
+    # points_to is no narrowing: the type's own value, whatever the one before it
     changes: dict[str, Any] = {
-        key: keys[key] for key in ("description", "nullable", "severity") if key in keys
+        key: keys[key]
+        for key in ("description", "nullable", "severity", "points_to")
+        if key in keys
     }
     if "schema" in keys:
         # a declaration names only what it changes: it takes the rest from before
@@ -4926,4 +4995,4 @@ def release_data_locks(app: Sphinx, _exception: Exception) -> None:
     such that this would be re-set.
     """
     SphinxNeedsData(app.env).needs_is_post_processed = False
-    app.env._needs_warnings_executed = False  # ty: ignore[unresolved-attribute]
+    app.env._needs_warnings_executed = False  # ty: ignore[missing-attribute]

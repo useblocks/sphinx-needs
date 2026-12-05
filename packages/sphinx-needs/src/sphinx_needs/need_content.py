@@ -140,7 +140,7 @@ class MarkupContent:
 def _myst_parser_class() -> type[Parser] | None:
     """myst-parser's Sphinx parser class, or ``None`` if myst-parser is not installed."""
     try:
-        from myst_parser.parsers.sphinx_ import (  # ty: ignore[unresolved-import]
+        from myst_parser.parsers.sphinx_ import (  # ty: ignore[import-not-found]
             MystParser,
         )
     except ImportError:
@@ -290,10 +290,10 @@ def _parse_myst(
     node: nodes.Element,
 ) -> None:
     # myst-parser is an optional dependency, and not in the type-checking environment
-    from myst_parser.mdit_to_docutils.sphinx_ import (  # ty: ignore[unresolved-import]
+    from myst_parser.mdit_to_docutils.sphinx_ import (  # ty: ignore[import-not-found]
         SphinxRenderer,
     )
-    from myst_parser.parsers.mdit import (  # ty: ignore[unresolved-import]
+    from myst_parser.parsers.mdit import (  # ty: ignore[import-not-found]
         create_md_parser,
     )
 

@@ -488,7 +488,7 @@ class LayoutHandler:
         if callable(func):
             func()
         else:
-            func["func"](**func["configs"])  # ty: ignore[call-non-callable, invalid-argument-type]
+            func["func"](**func["configs"])  # ty: ignore[not-callable, invalid-argument-type]
 
         return self.node_table
 
@@ -562,7 +562,7 @@ class LayoutHandler:
             if not isinstance(node, nodes.Text):
                 for child in node.children:
                     new_child = self._func_replace([child])
-                    node.replace(child, new_child)  # ty: ignore[unresolved-attribute]
+                    node.replace(child, new_child)  # ty: ignore[missing-attribute]
                 return_nodes.append(node)
             else:
                 node_str = node.astext()

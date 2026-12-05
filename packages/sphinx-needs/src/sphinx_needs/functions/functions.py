@@ -1911,7 +1911,7 @@ class DynamicFunctionParsed:
         """
         try:
             func = ast.parse(func_string.strip())
-            func_call = func.body[0].value  # ty: ignore[unresolved-attribute]
+            func_call = func.body[0].value  # ty: ignore[missing-attribute]
             assert isinstance(func_call, ast.Call)
             func_name = func_call.func.id
             assert isinstance(func_name, str)

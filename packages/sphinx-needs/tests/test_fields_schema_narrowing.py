@@ -103,6 +103,12 @@ CLOSED = FieldSchema(name="asil", schema={"type": "string"})
             id="a-severity-repeated",
         ),
         pytest.param(_link(), _link(description="spec"), id="a-link-type"),
+        # points_to is free, as the description is: a need type's own value
+        pytest.param(
+            _link(points_to="downstream"),
+            _link(points_to="peer"),
+            id="a-link-type-points-to",
+        ),
         pytest.param(
             _link(allow_extend=True, directive_option=True),
             _link(schema={"type": "array", "items": {"type": "string"}, "maxItems": 2}),
@@ -555,6 +561,20 @@ def test_a_declaration_that_widens_is_refused(
         schema.add_type_overlay("spec", overlay)
     assert str(exc_info.value) == message
     assert schema.type_declarations(base.name) == {}
+
+
+def test_a_points_to_of_its_own_is_declared() -> None:
+    """A need type's declaration of a link type may give any ``points_to``: the
+    resolver reads it for the type, and the link type's own for every other."""
+    base = _link(points_to="downstream")
+    schema = _schema(base)
+    overlay = _link(points_to="peer")
+    schema.add_type_overlay("spec", overlay)
+    assert schema.type_declarations("blocks") == {"spec": overlay}
+    assert schema.points_to("spec", "blocks") == "peer"
+    assert schema.points_to("req", "blocks") == "downstream"
+    assert schema.points_to(None, "blocks") == "downstream"
+    assert schema.points_to("spec", "nothing") is None
 
 
 def test_a_narrowing_is_declared() -> None:

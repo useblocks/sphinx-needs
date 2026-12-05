@@ -10,6 +10,18 @@ Unreleased
 Improvements
 ............
 
+- ✨ **needs_from_toml follows extend**: a :ref:`needs_from_toml` file whose top-level ``extend`` names a base file is read
+  with the base, and with every file the base extends in turn, merged as ubCode merges them: each ``[needs]`` key is taken whole
+  from the nearest file that sets it, the variant data is merged across the chain, and a relative path is resolved at the
+  directory of the file that sets it (:ref:`a file that extends another <needs_from_toml_extend>`). So need types, link types and fields kept in a shared
+  base file are known to the Sphinx build too, where every directive of such a type used to be an "Unknown directive type"
+  error. A chain that cannot be followed (a cycle, a missing or invalid base) is one ``needs.config`` warning, as an unreadable
+  file is; under :ref:`needs_from_toml_table <needs_from_toml>` ``extend`` is not followed, and is reported as a
+  ``needs.config`` warning. Needs the next release of ub-project. (:issue:`2469`)
+- ‼️ **A wrong-typed variant key in the ignored location fails the build**: a ``[needs] variant_data`` that is not a
+  table, or a ``[needs] variant_data_file`` that is not a string, beside a ``[variants]`` table that is read is now a
+  configuration error naming the file and the key, as ubCode refuses it, where it was a ``needs.variant_data_location``
+  warning (:ref:`needs_from_toml_variants`). (:issue:`2469`)
 - ✨ **A style class can carry a diagram look**: :ref:`needs_styles` (``[needs.styles.<class>]`` in
   ``ubproject.toml``) gives a class a ``node`` look, ``{ fill, text, border, shape }``, and a need whose
   :ref:`style <need_style>` names the class is drawn with it by :ref:`needflow`, on PlantUML and Graphviz, and by
@@ -222,12 +234,26 @@ Improvements
   ``needimport`` read a "2a1" file reads it again: the first build after upgrading reads every document again.
   See :ref:`needs_builder_format_draft`. (:pr:`2594`)
 
+- ✨ A link type may say where the linked need stands: ``points_to = "upstream"`` (the linked need comes first, the
+  default), ``"downstream"`` (it comes after) or ``"peer"`` (neither) (:ref:`needs_links`), and a need type's entry
+  may give its own value for the links written on its needs, read through ``inherits`` (:ref:`needs_types_fields`);
+  ``FieldsSchema.points_to(need_type, link_type)`` answers it. It is checked and kept, and sphinx-needs does not
+  act on it, so a configuration shared with a tool that reads it builds under ``-W``: before, the key was reported
+  as unknown. A value that is none of the three names is a ``needs.config`` warning, and ignored. It is not in the
+  ``needs.json``. ``ENV_DATA_VERSION`` is 37: the first build after upgrading reads every document again.
+  (:pr:`2554`)
+
 - ⬆️ ``jsonschema-rs`` is allowed up to 0.63 (``>=0.37.1,<0.64``; it was capped below 0.59)
   **(changed output)** (:pr:`2596`)
 
   A link schema's ``minContains`` or ``maxContains`` violation now says how many links matched: where it said
   ``None of ["SPEC_1"] are valid under the given schema``, which was untrue whenever some links matched, it says
   ``["SPEC_1"] has less than 2 items valid under the given schema`` (or ``has more than 1 item``).
+
+- ⚡️ A need that does not set a link type takes the link type's default (or a predicate's) as a new list of the
+  same links, rather than a deep copy of each link: a project of 1452 needs and 484 link types builds about 15 %
+  faster (24.0 s to 20.4 s on Python 3.13, 27.5 s to 23.3 s on Python 3.12, measured locally). A default holding a
+  dynamic function is still copied deeply. No output changes. (:pr:`2616`)
 
 Bug fixes
 .........
@@ -241,6 +267,13 @@ Bug fixes
   is taken as written: ``<<[ v1 ]:a, b>>`` reads as it did (:ref:`needs_variant_support`).
   **Changed output**: where a need has a field named like the variant, ``<<safety :a, b>>`` resolved silently from
   that field; the variant now decides, as it does without the blank.
+
+- 🐛 **A** ``schema`` **key of** ``[needs]`` **in** :ref:`needs_from_toml` **is ignored, as ubCode ignores it**: a
+  ``[needs.schema]`` sub-table holding a ``schema_``-prefixed key (``schema_debug_path``) stopped the build with a
+  ``KeyError``, and a ``schema`` that is not a table was an ``Error loading 'needs_from_toml' file`` warning and nothing
+  of the file was read. The sub-table never set anything (its keys without the prefix were skipped), and ubCode does not
+  read it. The ``schema_*`` options are keys of ``[needs]`` itself (``schema_definitions_from_json = "schemas.json"``),
+  as they always were; a ``schema`` key is now ignored, as any other unknown key of ``[needs]`` is.
 
 - 🐛 **A word ending in** ``_`` **in a need card's label no longer ends the HTML build** (:issue:`2613`): the need
   card parses its labels as inline reStructuredText -- a link type's ``outgoing`` and ``incoming`` labels (by

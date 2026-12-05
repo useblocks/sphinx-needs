@@ -176,7 +176,7 @@ def show_link_names_option(argument: str | None) -> LinkLabels:
     """
     if not (value := (argument or "").strip().lower()):
         return "outgoing"
-    return directives.choice(value, get_args(LinkLabels))  # ty: ignore[invalid-return-type]
+    return directives.choice(value, get_args(LinkLabels))  # ty: ignore[invalid-explicit-return]
 
 
 def show_legend_option(argument: str | None) -> str:
@@ -335,7 +335,7 @@ def resolve_direction(
         "down",
         name="needs_flow_direction",
         location=None,
-    )  # ty: ignore[invalid-return-type]
+    )  # ty: ignore[invalid-explicit-return]
 
 
 def validated_config_enum(
@@ -615,7 +615,7 @@ def validated_config_show_links(
         "none",
         name="needs_flow_show_links",
         location=location,
-    )  # ty: ignore[invalid-return-type]
+    )  # ty: ignore[invalid-explicit-return]
 
 
 def resolve_link_labels(
