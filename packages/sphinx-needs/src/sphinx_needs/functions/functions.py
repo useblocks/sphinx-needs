@@ -25,6 +25,7 @@ from sphinx.environment import BuildEnvironment
 
 from sphinx_needs import _read_watch
 from sphinx_needs._source_facets import explained, unavailable
+from sphinx_needs._styles import BLANKS
 from sphinx_needs._wording import joined
 from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import NeedsMutable, SphinxNeedsData
@@ -1095,8 +1096,8 @@ def resolve_functions(
 
     ``appended_parts`` (what ``extend_needs_data`` returns) says where each part a
     ``needextend`` appended to a ``style`` starts among its items: the parts' resolved
-    texts are joined with ``", "``, an empty one adding nothing, where every other
-    string value joins its items with a blank.
+    texts are joined with ``", "``, an empty one (or one of blanks alone) adding
+    nothing, where every other string value joins its items with a blank.
     """
     # imported here, as these modules import this one
     from sphinx_needs.directives.need import build_backlinks
@@ -1698,13 +1699,16 @@ def _comma_joined_parts(resolved: Sequence[Any], cuts: Sequence[int]) -> str:
 
     Each part's text is its items joined with a blank, as any string value's are (an
     item resolved to ``None`` adds nothing), and the parts' texts are joined with
-    ``", "``, a part whose text is empty adding nothing, no separator either.
+    ``", "``. A part whose text is empty or only :data:`~sphinx_needs._styles.BLANKS`
+    adds nothing, no separator either: it is the computed counterpart of an empty
+    ``:+style:``, as an option's value carries no blanks alone. Any other part is kept
+    as written, the blanks inside and at its ends included.
     """
     texts = (
         " ".join(str(el) for el in resolved[start:end] if el is not None)
         for start, end in pairwise((0, *cuts, len(resolved)))
     )
-    return ", ".join(text for text in texts if text)
+    return ", ".join(text for text in texts if text.strip(BLANKS))
 
 
 def _in_field_type(value: Any, field_schema: FieldShape) -> Any:

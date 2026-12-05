@@ -62,7 +62,7 @@ the need and the first one appended into one token, which names no class. The va
 after the appends is its non-empty parts (the value the need had, then each appended
 text, in the order the appends apply) joined by ``", "``: an empty part adds nothing,
 and an appended text is taken as written. A computed part counts by the text it
-resolves to.
+resolves to, one of blanks alone being empty.
 """
 
 

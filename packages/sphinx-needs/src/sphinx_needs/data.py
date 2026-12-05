@@ -284,9 +284,9 @@ schema pickled by version 36 has no such field.
 
 Version 38 changes what the stored values mean again: a ``needextend``'s ``:+style:``
 joins the need's ``style`` and each appended text with ``", "``, over the parts that are
-not empty, a computed part by the text it resolves to, where version 37 joined them with
-a blank (``red`` and ``green_bar`` gave ``red green_bar``, one token that names no
-class) and kept the blank of an empty append. The sources do not change, so without the
+not empty, a computed part by the text it resolves to (blanks alone being empty), where
+version 37 joined them with a blank (``red`` and ``green_bar`` gave ``red green_bar``,
+one token that names no class) and kept the blank of an empty append. The sources do not change, so without the
 bump an upgraded build would keep the old classes, on the cards and in the diagrams, on
 the pages whose sources did not change.
 

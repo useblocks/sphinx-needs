@@ -41,7 +41,7 @@ and every :ref:`extra field <needs_fields>` and :ref:`link option <needs_links>`
 ``+option`` works on string and list options only.
 A string option takes the appended text after a blank, but ``style``, a comma-separated list of classes, takes it
 after a comma and a blank (``:style: red`` and ``:+style: green_bar`` give ``red, green_bar``), and an empty
-``:+style:``, or a computed part that resolves to nothing, adds no comma.
+``:+style:``, or a computed part that resolves to nothing or to blanks alone, adds no comma.
 Also, you can add links or delete tags.
 
 The ``needextend`` directives are applied in :ref:`extend-priority <needextend_extend_priority>` order (lower first),
