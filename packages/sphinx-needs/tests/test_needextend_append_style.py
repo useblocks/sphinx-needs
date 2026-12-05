@@ -5,7 +5,8 @@ value the need had and each appended text with ``", "``, over the non-empty part
 order: an empty part adds nothing and no separator, an append onto an unset or empty
 ``style`` sets it to the appended text, and an appended text is taken as written. A
 computed part (a ``[[…]]``) counts by the text it resolves to, on either side of the
-append. Every other string field still joins with one blank.
+append, a text of blanks alone being empty. Every other string field still joins with
+one blank.
 
 Each row is pinned three ways: the value ``needs.json`` stores, the classes the need's
 card draws, and the look of the need's node in a needflow, which reads each class's
@@ -48,6 +49,19 @@ needs_id_regex = "^[A-Z0-9_]+$"
 needs_diagram_template = "{{{{id}}}}"
 needs_styles = {STYLES!r}
 needs_fields = {{"look": {{"schema": {{"type": "string"}}, "nullable": False, "default": ""}}}}
+
+
+def blanks(app, need, needs):
+    return " \t "
+
+
+def padded(app, need, needs):
+    return " green_bar "
+
+
+needs_functions = [blanks, padded]
+# a function is no value Sphinx can pickle with the configuration
+suppress_warnings = ["config.cache"]
 """
 
 
@@ -263,6 +277,56 @@ ROWS = (
         "yellow_border",
         ("yellow_border",),
         f"node {TYPE};text:AAAA00",
+    ),
+    # a computed part of blanks alone is empty too: no separator, nothing added
+    Row(
+        "W1",
+        (":style: red",),
+        ((':+style: [[copy("look")]] [[copy("look")]]',),),
+        "red",
+        ("red",),
+        f"node {TYPE};line:CC0000",
+    ),
+    Row(
+        "W2",
+        (":style: red",),
+        ((":+style: [[blanks()]]",),),
+        "red",
+        ("red",),
+        f"node {TYPE};line:CC0000",
+    ),
+    Row(
+        "W3",
+        (":style: [[blanks()]]",),
+        ((":+style: yellow_border",),),
+        "yellow_border",
+        ("yellow_border",),
+        f"node {TYPE};text:AAAA00",
+    ),
+    Row(
+        "W4",
+        (":style: [[blanks()]]", ":status: green_bar"),
+        ((':+style: [[copy("status")]]',),),
+        "green_bar",
+        ("green_bar",),
+        "node #00FF00",
+    ),
+    Row(
+        "W5",
+        (':style: [[copy("status")]]', ":status: green_bar"),
+        ((":+style: [[blanks()]]",),),
+        "green_bar",
+        ("green_bar",),
+        "node #00FF00",
+    ),
+    # a part that carries text keeps its blanks as written, at its ends too
+    Row(
+        "W6",
+        (":style: red",),
+        ((":+style: [[padded()]]",),),
+        "red,  green_bar ",
+        ("red", "green_bar"),
+        "node #00FF00;line:CC0000",
     ),
     Row(
         "E7",
