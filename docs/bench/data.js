@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796429017230,
+  "lastUpdate": 1796435329343,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -32592,6 +32592,48 @@ window.BENCHMARK_DATA = {
             "value": 196.117855,
             "unit": "MB",
             "extra": "Commit: 1a3a11a745faab8ff99d4cd382465b3808962c93\nBranch: master\nTime: 2026-12-05T01:02:03+01:00\nCPU: INTEL(R) XEON(R) PLATINUM 8573C"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "47446622b6e893fec7a382cd042c73967c7c8f76",
+          "message": "🧪 sphinx-mounts: a split-layout test build cleans up the process as `SphinxTestApp` does (#2620)\n\n#### Summary\n\n`tests/test_variant_sources.py::_build_split` builds with `Sphinx(...)`\ndirectly, because `SphinxTestApp` always sets `confdir = srcdir`, and\nthe layout guard it tests is about the two being different. Unlike\n`SphinxTestApp`, it never undid what the application registered in the\nprocess: docutils node classes, directives and roles, `sys.path`, and\nthe cached translators.\n\nSo every later application on the same worker warned `node class\n'toctree' is already registered, its visitors will be overridden` (and\nthe same for every other node class).\n`tests/test_mounting.py::test_markdown_mount_with_myst_parser` asserts a\nclean build, so it failed whenever it ran after any of the five split\nbuilds, whether that build was refused or succeeded.\n\nReproduced deterministically on `master` with two tests in one process,\nin either of these orders:\n\n```bash\nuv run poe test-mounts \"tests/test_variant_sources.py::test_a_non_identity_layout_is_refused\" \"tests/test_mounting.py::test_markdown_mount_with_myst_parser\" -p no:randomly\n```\n\n```bash\nuv run poe test-mounts \"tests/test_variant_sources.py::test_a_declared_source_dir_makes_a_split_layout_identity\" \"tests/test_mounting.py::test_markdown_mount_with_myst_parser\" -p no:randomly\n```\n\nBoth give 1 failed / 1 passed on `master`, and 2 passed with this\nchange. The serial suite in file order never hit it, because\n`test_mounting.py` runs first. It needs another order, such as how `-n\n4` happens to assign tests to workers.\n\nChanges (test-only, no changelog entry):\n\n- `_build_split` builds inside\n`sphinx.util.docutils.docutils_namespace()`, which restores the\ndirectives and roles and unregisters the node classes. It restores\n`sys.path` and clears `sphinx.locale.translators` in a `finally`, as\n`SphinxTestApp.cleanup` does, so a refused build is cleaned up too.\n- New `test_a_split_build_leaves_no_registration_behind`, run for a\nrefused build and a successful one. It checks that the sets of node\nclasses, directives and roles are the same after the split build as\nbefore.\n- **Mutation check:** with `docutils_namespace()` removed, each case\nfails when run on its own.\n\nGates: `poe test-mounts` gives 1020 passed with `-n 4` and serially.\n`poe lint` and `poe typecheck` are clean.\n\nNot in scope: `packages/sphinx-ai-index/tests` also builds with\n`Sphinx(...)` directly in two modules. That suite has no test asserting\na clean build after them, and nothing failing, so it is left as it is.",
+          "timestamp": "2026-12-05T02:47:02+01:00",
+          "tree_id": "ec5cbb3e432d9635345a7b88095cd902a0ea4d16",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/47446622b6e893fec7a382cd042c73967c7c8f76"
+        },
+        "date": 1796435328745,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.07386407799999972,
+            "unit": "s",
+            "extra": "Commit: 47446622b6e893fec7a382cd042c73967c7c8f76\nBranch: master\nTime: 2026-12-05T02:47:02+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 14.941324723999998,
+            "unit": "s",
+            "extra": "Commit: 47446622b6e893fec7a382cd042c73967c7c8f76\nBranch: master\nTime: 2026-12-05T02:47:02+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 196.261159,
+            "unit": "MB",
+            "extra": "Commit: 47446622b6e893fec7a382cd042c73967c7c8f76\nBranch: master\nTime: 2026-12-05T02:47:02+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
           }
         ]
       }
