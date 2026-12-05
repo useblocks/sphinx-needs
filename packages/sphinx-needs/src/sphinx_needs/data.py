@@ -286,9 +286,9 @@ Version 38 changes what the stored values mean again: a ``needextend``'s ``:+sty
 joins the need's ``style`` and each appended text with ``", "``, over the parts that are
 not empty, a computed part by the text it resolves to (blanks alone being empty), where
 version 37 joined them with a blank (``red`` and ``green_bar`` gave ``red green_bar``,
-one token that names no class) and kept the blank of an empty append. The sources do not change, so without the
-bump an upgraded build would keep the old classes, on the cards and in the diagrams, on
-the pages whose sources did not change.
+one token that names no class) and kept the blank of an empty append. The sources do
+not change, so without the bump an upgraded build would keep the old classes, on the
+cards and in the diagrams, on the pages whose sources did not change.
 
 See https://www.sphinx-doc.org/en/master/extdev/index.html#extension-metadata
 """

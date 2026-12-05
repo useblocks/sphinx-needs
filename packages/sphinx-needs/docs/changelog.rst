@@ -266,8 +266,8 @@ Bug fixes
   :ref:`needs_styles` look, with no warning. Only the parts that are not empty are joined, a computed part
   (``[[copy("status")]]``) by the text it resolves to, blanks alone being empty, so an empty ``:+style:`` leaves no
   trailing blank, and an append onto an unset style sets it as written. An appended text is taken as written:
-  ``:+style: , green_bar`` on ``red`` gives ``red, , green_bar``, whose empty token is no class. Every other string option still joins an
-  append with a blank. ``ENV_DATA_VERSION`` is 38: the first build after upgrading reads every document again
+  ``:+style: , green_bar`` on ``red`` gives ``red, , green_bar``, whose empty token is no class.
+  Every other string option still joins an append with a blank. ``ENV_DATA_VERSION`` is 38: the first build after upgrading reads every document again
   **(changed output)**.
 
 - 🐛 **A blank between a variant's name and its** ``:`` **is ignored**: ``<<v1 :a, b>>`` kept the blank in its

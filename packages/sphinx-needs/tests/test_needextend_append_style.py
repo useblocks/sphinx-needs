@@ -59,7 +59,11 @@ def padded(app, need, needs):
     return " green_bar "
 
 
-needs_functions = [blanks, padded]
+def nbsp(app, need, needs):
+    return "\\u00a0"
+
+
+needs_functions = [blanks, padded, nbsp]
 # a function is no value Sphinx can pickle with the configuration
 suppress_warnings = ["config.cache"]
 """
@@ -327,6 +331,15 @@ ROWS = (
         "red,  green_bar ",
         ("red", "green_bar"),
         "node #00FF00;line:CC0000",
+    ),
+    # a no-break space is no blank: the part is kept as written, and names no class
+    Row(
+        "W7",
+        (":style: red",),
+        ((":+style: [[nbsp()]]",),),
+        "red, \u00a0",
+        ("red", ""),
+        f"node {TYPE};line:CC0000",
     ),
     Row(
         "E7",
