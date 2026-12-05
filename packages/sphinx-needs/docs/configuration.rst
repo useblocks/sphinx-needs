@@ -2625,8 +2625,10 @@ A project that writes no entry is told nothing and draws what it drew.
 Not drawn by this version: the look of a need on its page, of a :ref:`needtable` row, of an edge;
 a class in a legend; :ref:`needsequence` participants and :ref:`needgantt` bars; the colour of a needflow's
 :ref:`needflow_highlight`, which stays red; and a border's width or line style.
-And a :ref:`needextend`'s ``:+style:`` joins with a blank today, so the need's last class and the appended one
-merge into one token that names no class (``before`` and ``plus`` give ``before plus``).
+
+A :ref:`needextend`'s ``:+style:`` adds its classes after a comma and a blank, so the need's classes and the
+appended ones each keep their look (``before`` and ``plus`` give ``before, plus``); an empty ``:+style:`` adds no
+class and no comma.
 
 .. _`needs_report_template`:
 
