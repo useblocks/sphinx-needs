@@ -258,12 +258,23 @@ Improvements
 Bug fixes
 .........
 
+- 🐛 **A blank between a variant's name and its** ``:`` **is ignored**: ``<<v1 :a, b>>`` kept the blank in its
+  condition, ``"v1 "``, which names no :ref:`needs_variants` key, so the condition was evaluated as an expression and
+  the field failed with ``name 'v1' is not defined`` -- or, where the need has a field named like the variant, read
+  that field instead of the variant. The blanks between a condition written without brackets and its ``:`` are now
+  dropped, as those before the condition and after the ``:`` already were, so ``<<v1 :a, b>>`` names the variant
+  ``v1`` as ``<<v1:a, b>>`` does, in a field and in a needflow's ``:border_color:`` alike. A condition in brackets
+  is taken as written: ``<<[ v1 ]:a, b>>`` reads as it did (:ref:`needs_variant_support`).
+  **Changed output**: where a need has a field named like the variant, ``<<safety :a, b>>`` resolved silently from
+  that field; the variant now decides, as it does without the blank. (:pr:`2621`)
+
 - 🐛 **A** ``schema`` **key of** ``[needs]`` **in** :ref:`needs_from_toml` **is ignored, as ubCode ignores it**: a
   ``[needs.schema]`` sub-table holding a ``schema_``-prefixed key (``schema_debug_path``) stopped the build with a
   ``KeyError``, and a ``schema`` that is not a table was an ``Error loading 'needs_from_toml' file`` warning and nothing
   of the file was read. The sub-table never set anything (its keys without the prefix were skipped), and ubCode does not
   read it. The ``schema_*`` options are keys of ``[needs]`` itself (``schema_definitions_from_json = "schemas.json"``),
   as they always were; a ``schema`` key is now ignored, as any other unknown key of ``[needs]`` is.
+
 - 🐛 **A word ending in** ``_`` **in a need card's label no longer ends the HTML build** (:issue:`2613`): the need
   card parses its labels as inline reStructuredText -- a link type's ``outgoing`` and ``incoming`` labels (by
   default its name and ``<name> incoming``), the field names

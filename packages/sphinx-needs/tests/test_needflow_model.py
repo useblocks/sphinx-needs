@@ -617,6 +617,16 @@ def test_presentation_border_color_of_an_unmatched_variant_is_none():
     )
 
 
+@pytest.mark.parametrize("border_color", ["v1:FF0000", "v1 :FF0000"])
+def test_presentation_border_color_names_a_variant_before_a_blank(border_color):
+    """``v1 :FF0000`` names the variant ``v1``, as ``v1:FF0000`` does."""
+    item = need("A", type="story")
+    presentation = _presentation(
+        item, border_color=border_color, variants={"v1": "type == 'story'"}
+    )
+    assert presentation.border_color == "FF0000"
+
+
 def test_presentation_highlight_wins_over_the_border_color():
     """A highlighted need gets no border color at all, rather than both."""
     presentation = _presentation(
