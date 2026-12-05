@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796435329343,
+  "lastUpdate": 1796455408664,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -32634,6 +32634,48 @@ window.BENCHMARK_DATA = {
             "value": 196.261159,
             "unit": "MB",
             "extra": "Commit: 47446622b6e893fec7a382cd042c73967c7c8f76\nBranch: master\nTime: 2026-12-05T02:47:02+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "44444b1e7440560ca3fc533779a76b28464c0488",
+          "message": "🐛 Ignore the blank between a variant's name and its `:` (#2621)",
+          "timestamp": "2026-12-05T08:21:48+01:00",
+          "tree_id": "527145593dd9b980583f943192a07b7b0a1a144d",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/44444b1e7440560ca3fc533779a76b28464c0488"
+        },
+        "date": 1796455407606,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.07115320499997324,
+            "unit": "s",
+            "extra": "Commit: 44444b1e7440560ca3fc533779a76b28464c0488\nBranch: master\nTime: 2026-12-05T08:21:48+01:00\nCPU: INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 13.78634381500001,
+            "unit": "s",
+            "extra": "Commit: 44444b1e7440560ca3fc533779a76b28464c0488\nBranch: master\nTime: 2026-12-05T08:21:48+01:00\nCPU: INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 196.259045,
+            "unit": "MB",
+            "extra": "Commit: 44444b1e7440560ca3fc533779a76b28464c0488\nBranch: master\nTime: 2026-12-05T08:21:48+01:00\nCPU: INTEL(R) XEON(R) PLATINUM 8573C"
           }
         ]
       }
