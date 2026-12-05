@@ -258,6 +258,19 @@ Improvements
 Bug fixes
 .........
 
+- 🐛 **An appended style keeps every class's look**: a :ref:`needextend`'s ``:+style:`` adds
+  its classes after a comma and a blank, so ``:style: red`` and ``:+style: green_bar`` give ``red, green_bar``, and
+  the need's card and its node in a :ref:`needflow` or ``flow()`` draw both classes. The append joined with a blank,
+  which merged the need's last class and the first appended one into one token, ``red green_bar``: the card drew
+  ``red`` and a bare ``green_bar`` class that no style rule names, and a diagram neither class's
+  :ref:`needs_styles` look, with no warning. Only the parts that are not empty are joined, a computed part
+  (``[[copy("status")]]``) by the text it resolves to, blanks alone being empty, so an empty ``:+style:`` leaves no
+  trailing blank, and an append onto an unset style sets it as written. An appended text is taken as written:
+  ``:+style: , green_bar`` on ``red`` gives ``red, , green_bar``, whose empty token is no class.
+  Every other string option still joins an append with a blank.
+  ``ENV_DATA_VERSION`` is 38: the first build after upgrading reads every document again.
+  **(changed output)** (:pr:`2623`)
+
 - 🐛 **A blank between a variant's name and its** ``:`` **is ignored**: ``<<v1 :a, b>>`` kept the blank in its
   condition, ``"v1 "``, which names no :ref:`needs_variants` key, so the condition was evaluated as an expression and
   the field failed with ``name 'v1' is not defined`` -- or, where the need has a field named like the variant, read
