@@ -20,7 +20,7 @@ from sphinx_needs.filter_common import (
     _report_filter_text,
     filter_needs_mutable,
 )
-from sphinx_needs.functions.order import filter_names, placeholder, typed_empty
+from sphinx_needs.functions.order import Node, filter_names, placeholder, typed_empty
 from sphinx_needs.logging import WarningSubTypes, get_logger, log_warning
 from sphinx_needs.need_item import NeedItem, NeedModification
 from sphinx_needs.needs_schema import (
@@ -53,6 +53,17 @@ priority is 500 too.
 
 #: The options of a ``needextend`` that are no field: what it reads itself.
 NEEDEXTEND_OPTIONS: Final = frozenset({"strict", "extend_priority"})
+
+COMMA_APPENDED: Final = frozenset({"style"})
+"""The string fields an append joins with ``", "`` rather than one blank.
+
+A ``style`` is a comma-separated list of classes: a blank would merge the last class of
+the need and the first one appended into one token, which names no class. The value
+after the appends is its non-empty parts (the value the need had, then each appended
+text, in the order the appends apply) joined by ``", "``: an empty part adds nothing,
+and an appended text is taken as written. A computed part counts by the text it
+resolves to.
+"""
 
 
 class Needextend(nodes.General, nodes.Element):
@@ -262,7 +273,7 @@ def extend_needs_data(
     needs_config: NeedsSphinxConfig,
     *,
     schema: FieldsSchema,
-) -> None:
+) -> dict[Node, tuple[int, ...]]:
     """Use data gathered from needextend directives to modify fields of existing needs.
 
     The extends are applied in ``(extend_priority, docname, lineno)`` order. Which
@@ -274,6 +285,11 @@ def extend_needs_data(
     A filter that names a field a ``[[…]]``, ``<<…>>`` or ``<{…}>`` computes, once
     every extend is applied, saw the value from before it is computed: each such
     extend is reported as ``needs.derive_scope``.
+
+    :return: Where each part appended to a computed value of a field of
+        :data:`COMMA_APPENDED` starts among its items, by ``(need id, field)``, for
+        :func:`~sphinx_needs.functions.functions.resolve_functions` to join the parts'
+        texts with ``", "``.
     """
 
     # Sort by priority, lower first, then by (docname, lineno) to ensure deterministic
@@ -334,6 +350,8 @@ def extend_needs_data(
 
     #: (location, need type, option) -> the ids of the needs not extended by it
     refused: dict[tuple[tuple[str, int], str, str], list[str]] = {}
+    #: (need id, field) -> where each part appended to its computed value starts
+    parts: dict[Node, tuple[int, ...]] = {}
     current_needextend: NeedsExtendType
     for current_needextend, need_ids in targets:
         for need_id in need_ids:
@@ -414,6 +432,7 @@ def extend_needs_data(
                 match (etype, field_value):
                     case (ExtendType.APPEND, FieldLiteralValue()):
                         if (df := _computed_field(need, option_name)) is not None:
+                            _appended_part(parts, need, option_name, len(df.value))
                             need._dynamic_fields[option_name] = (
                                 FieldFunctionArray((*df.value, *field_value.value))
                                 if isinstance(field_value.value, list)
@@ -428,17 +447,25 @@ def extend_needs_data(
                                     *field_value.value,
                                 ]
                             elif isinstance(field_value.value, str):
-                                need[option_name] = (
-                                    need[option_name] + " " + field_value.value
-                                    if need[option_name]
-                                    else field_value.value
-                                )
+                                current = need[option_name]
+                                if not current:
+                                    # an unset or empty value: the text as written
+                                    need[option_name] = field_value.value
+                                elif option_name not in COMMA_APPENDED:
+                                    need[option_name] = (
+                                        current + " " + field_value.value
+                                    )
+                                elif field_value.value:
+                                    need[option_name] = (
+                                        f"{current}, {field_value.value}"
+                                    )
                             else:
                                 raise RuntimeError(
                                     f"Cannot append non-string/array value {field_value.value!r} to field '{option_name}'"
                                 )
                     case (ExtendType.APPEND, FieldFunctionArray()):
                         if (df := _computed_field(need, option_name)) is not None:
+                            _appended_part(parts, need, option_name, len(df.value))
                             need._dynamic_fields[option_name] = FieldFunctionArray(
                                 (*df.value, *field_value.value)
                             )
@@ -448,6 +475,7 @@ def extend_needs_data(
                                     (*need[option_name], *field_value.value)
                                 )
                             elif isinstance(need[option_name], str):
+                                _appended_part(parts, need, option_name, 1)
                                 need._dynamic_fields[option_name] = FieldFunctionArray(
                                     (
                                         need[option_name],
@@ -471,13 +499,16 @@ def extend_needs_data(
                             # build's schema does not have: nothing to delete
                             continue
                         need._dynamic_fields.pop(option_name, None)
+                        parts.pop((need.id, option_name), None)
                         need[option_name] = typed_empty(field)
                     case (ExtendType.REPLACE | ExtendType.DELETE, FieldLiteralValue()):
                         if (df := need._dynamic_fields.get(option_name)) is not None:
                             need._dynamic_fields.pop(option_name, None)
+                        parts.pop((need.id, option_name), None)
                         need[option_name] = field_value.value
                     case (ExtendType.REPLACE | ExtendType.DELETE, FieldFunctionArray()):
                         need._dynamic_fields[option_name] = field_value
+                        parts.pop((need.id, option_name), None)
                         _hold_placeholder(need, option_name, type_schema)
                     case other_field:
                         raise RuntimeError(
@@ -494,6 +525,17 @@ def extend_needs_data(
             location=location,
         )
     _report_filters_on_computed_fields(all_needs, targets, needs_config, schema)
+    return parts
+
+
+def _appended_part(
+    parts: dict[Node, tuple[int, ...]], need: NeedItem, name: str, start: int
+) -> None:
+    """Record a part appended to the computed value of ``name``, starting at item
+    ``start``, where ``name`` is a field of :data:`COMMA_APPENDED`."""
+    if name in COMMA_APPENDED:
+        node = (need.id, name)
+        parts[node] = (*parts.get(node, ()), start)
 
 
 def _computed_links(need: NeedItem, name: str) -> LinksFunctionArray | None:

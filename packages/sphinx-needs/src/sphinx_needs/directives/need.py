@@ -375,14 +375,14 @@ def post_process_needs_data(app: Sphinx) -> None:
         needs = needs_data.get_needs_mutable()
         order_needs_by_document(needs)
         app.emit("needs-before-post-processing", needs)
-        extend_needs_data(
+        appended_parts = extend_needs_data(
             needs,
             needs_data.get_or_create_extends(),
             needs_config,
             schema=needs_schema,
         )
         # the link fields, then the back links (build_backlinks), then the other fields
-        resolve_functions(app, needs, needs_config)
+        resolve_functions(app, needs, needs_config, appended_parts)
         check_links(
             needs,
             needs_config,

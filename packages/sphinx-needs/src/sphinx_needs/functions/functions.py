@@ -16,6 +16,7 @@ from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass
 from dataclasses import field as dataclass_field
 from functools import lru_cache
+from itertools import pairwise
 from typing import TYPE_CHECKING, Any, Final, Protocol, TypeAlias, TypeVar
 
 from docutils import nodes
@@ -647,10 +648,19 @@ class _Pass:
     """One ``resolve_functions`` pass: the values not computed yet, and why.
 
     :param project: The nodes of the pass.
+    :param appended_parts: Where each part appended to a node's items starts, for the
+        nodes whose parts are joined with ``", "`` (``extend_needs_data`` gives them).
     """
 
-    def __init__(self, project: Project) -> None:
+    def __init__(
+        self,
+        project: Project,
+        appended_parts: Mapping[Node, tuple[int, ...]] | None = None,
+    ) -> None:
         self.project = project
+        #: where each part appended to a node's items starts: the resolved texts of
+        #: the parts are joined with ``", "``, an empty one adding nothing
+        self.appended_parts: Mapping[Node, tuple[int, ...]] = appended_parts or {}
         self.stratum: Stratum | None = None
         #: what the derive rules compute once per pass (the components of a
         #: ``transitive`` rule's links), shared by the needs
@@ -1071,6 +1081,7 @@ def resolve_functions(
     app: Sphinx,
     needs: NeedsMutable,
     needs_config: NeedsSphinxConfig,
+    appended_parts: Mapping[Node, tuple[int, ...]] | None = None,
 ) -> None:
     """Resolve all dynamic/variant functions in all needs, in dependency order.
 
@@ -1081,6 +1092,11 @@ def resolve_functions(
     ``needs.derive_cycle``; a call that reads what its stratum cannot wait for is not
     run either, holds its placeholder and is reported as ``needs.derive_scope``.
     Warnings come in the order the values are computed.
+
+    ``appended_parts`` (what ``extend_needs_data`` returns) says where each part a
+    ``needextend`` appended to a ``style`` starts among its items: the parts' resolved
+    texts are joined with ``", "``, an empty one adding nothing, where every other
+    string value joins its items with a blank.
     """
     # imported here, as these modules import this one
     from sphinx_needs.directives.need import build_backlinks
@@ -1143,7 +1159,7 @@ def resolve_functions(
         fingerprint_names=list(fingerprint_names(needs_schema)),
         declared=_declarations(needs_config),
     )
-    pass_ = _Pass(project)
+    pass_ = _Pass(project, appended_parts)
     # the one reset of the pass: a link field's function reads no back link of an
     # earlier build, and the barrier builds them into the empty lists
     for need in needs.values():
@@ -1466,7 +1482,12 @@ def _resolve_field(
         called: set[Any] = set()
         calls: set[str] = set()
         items = reads_ctx.pass_.project.items((need.id, field))
+        # where each appended part starts among the items, and among the values
+        starts = reads_ctx.pass_.appended_parts.get((need.id, field), ())
+        cuts: list[int] = []
         for position, item in enumerate(items):
+            if position in starts:
+                cuts.append(len(resolved))
             if isinstance(item, DeriveCall):
                 with (
                     _reads_reported(item.describe(), field, need, reads_ctx) as reads,
@@ -1633,6 +1654,8 @@ def _resolve_field(
                 field,
                 None
                 if not values and field_schema.nullable
+                else _comma_joined_parts(resolved, cuts)
+                if cuts
                 else " ".join(str(el) for el in values),
             )
         elif field_schema.type in {"integer", "number", "boolean"}:
@@ -1667,6 +1690,21 @@ def _resolve_field(
         from sphinx_needs.functions.order import placeholder
 
         need._set_resolved(field, placeholder(need, field, type_schema))
+
+
+def _comma_joined_parts(resolved: Sequence[Any], cuts: Sequence[int]) -> str:
+    """The text of a string value appended to in parts (a ``style``), from its
+    resolved items and where each appended part starts among them.
+
+    Each part's text is its items joined with a blank, as any string value's are (an
+    item resolved to ``None`` adds nothing), and the parts' texts are joined with
+    ``", "``, a part whose text is empty adding nothing, no separator either.
+    """
+    texts = (
+        " ".join(str(el) for el in resolved[start:end] if el is not None)
+        for start, end in pairwise((0, *cuts, len(resolved)))
+    )
+    return ", ".join(text for text in texts if text)
 
 
 def _in_field_type(value: Any, field_schema: FieldShape) -> Any:
