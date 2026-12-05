@@ -739,6 +739,160 @@ code = "derive_authored"
 need = "IMPL_1"
 field = "covers"
 
+[[case]]
+name = "needextend-appends-to-style-after-a-comma"
+why = "an append to style joins the value the need had and each appended text with a comma and a blank, over the non-empty parts in order: an empty append adds nothing, an append onto an unset style sets it as written, and an appended text is taken as written (not split, trimmed or de-duplicated, so a leading comma gives an empty token); a delete unsets it"
+config = '''
+[needs.types.req]
+title = "Requirement"
+prefix = "R_"
+'''
+source = '''
+.. req:: None, one class
+   :id: REQ_N1
+
+.. req:: None, two classes
+   :id: REQ_N2
+
+.. req:: None, a leading comma
+   :id: REQ_N3
+
+.. req:: None, two needextends
+   :id: REQ_N4
+
+.. req:: One class, one class
+   :id: REQ_R1
+   :style: red
+
+.. req:: One class, two classes
+   :id: REQ_R2
+   :style: red
+
+.. req:: One class, a leading comma
+   :id: REQ_R3
+   :style: red
+
+.. req:: One class, nothing
+   :id: REQ_R4
+   :style: red
+
+.. req:: One class, deleted
+   :id: REQ_R5
+   :style: red
+
+.. req:: One class, two needextends
+   :id: REQ_R6
+   :style: red
+
+.. req:: Two classes, one class
+   :id: REQ_B1
+   :style: red, blue_border
+
+.. req:: Two classes, nothing
+   :id: REQ_B2
+   :style: red, blue_border
+
+.. req:: A trailing comma, one class
+   :id: REQ_C1
+   :style: red,
+
+.. req:: Under one filter, none
+   :id: REQ_F1
+   :status: grouped
+
+.. req:: Under one filter, one class
+   :id: REQ_F2
+   :style: red
+   :status: grouped
+
+.. req:: Under one filter, two classes
+   :id: REQ_F3
+   :style: red, blue_border
+   :status: grouped
+
+.. needextend:: REQ_N1
+   :+style: green_bar
+
+.. needextend:: REQ_N2
+   :+style: green_bar, yellow_border
+
+.. needextend:: REQ_N3
+   :+style: , green_bar
+
+.. needextend:: REQ_N4
+   :+style: green_bar
+
+.. needextend:: REQ_N4
+   :+style: yellow_border
+
+.. needextend:: REQ_R1
+   :+style: green_bar
+
+.. needextend:: REQ_R2
+   :+style: green_bar, yellow_border
+
+.. needextend:: REQ_R3
+   :+style: , green_bar
+
+.. needextend:: REQ_R4
+   :+style:
+
+.. needextend:: REQ_R5
+   :-style:
+
+.. needextend:: REQ_R6
+   :+style: green_bar
+
+.. needextend:: REQ_R6
+   :+style: yellow_border
+
+.. needextend:: REQ_B1
+   :+style: green_bar
+
+.. needextend:: REQ_B2
+   :+style:
+
+.. needextend:: REQ_C1
+   :+style: green_bar
+
+.. needextend:: status == "grouped"
+   :+style: green_bar
+'''
+[case.expect]
+findings = []
+[case.expect.needs.REQ_N1]
+style = "green_bar"
+[case.expect.needs.REQ_N2]
+style = "green_bar, yellow_border"
+[case.expect.needs.REQ_N3]
+style = ", green_bar"
+[case.expect.needs.REQ_N4]
+style = "green_bar, yellow_border"
+[case.expect.needs.REQ_R1]
+style = "red, green_bar"
+[case.expect.needs.REQ_R2]
+style = "red, green_bar, yellow_border"
+[case.expect.needs.REQ_R3]
+style = "red, , green_bar"
+[case.expect.needs.REQ_R4]
+style = "red"
+[case.expect.needs.REQ_R6]
+style = "red, green_bar, yellow_border"
+[case.expect.needs.REQ_B1]
+style = "red, blue_border, green_bar"
+[case.expect.needs.REQ_B2]
+style = "red, blue_border"
+[case.expect.needs.REQ_C1]
+style = "red,, green_bar"
+[case.expect.needs.REQ_F1]
+style = "green_bar"
+[case.expect.needs.REQ_F2]
+style = "red, green_bar"
+[case.expect.needs.REQ_F3]
+style = "red, blue_border, green_bar"
+[case.expect.nulls]
+REQ_R5 = ["style"]
+
 # --- narrowing ------------------------------------------------------------------------
 
 [[case]]
