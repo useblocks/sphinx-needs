@@ -138,9 +138,8 @@ def test_each_needs_key_is_the_nearest_file_s_whole(build):
 
 
 #: Every ``[needs]`` key that names a path, as the base sets it, and how to read the
-#: resolved value back from the configuration. (``[needs.schema]`` cannot set any of them
-#: today -- its loop looks the keys up without their ``schema_`` prefix -- so the
-#: ``schema_*`` keys are given in ``[needs]`` itself.)
+#: resolved value back from the configuration. (The ``schema_*`` keys are keys of
+#: ``[needs]`` itself: a ``[needs.schema]`` sub-table is ignored, as ubCode ignores it.)
 PATH_KEYS = [
     pytest.param("css", '"custom.css"', "custom.css", lambda v: v, id="css"),
     pytest.param("file", '"needs.json"', "needs.json", lambda v: v, id="file"),
