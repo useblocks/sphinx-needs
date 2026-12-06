@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import pickle
 import platform
+import shutil
 import sys
 from collections.abc import Callable
 from dataclasses import replace
@@ -1003,6 +1004,36 @@ def test_a_relative_sysroot_in_ubproject_toml_is_the_builds(
     ``src/``, nor the process's), and the newlib arm is the one traced."""
     _project(tmp_path, **SYSROOT_PROJECT)
     app = _build(tmp_path, make_app)
+    needs = _json(app)["needs"]
+    assert "S_NEWLIB" in needs
+    assert "S_OTHER" not in needs
+
+
+def test_a_relative_sysroot_in_an_inherited_table_is_the_base_files(
+    tmp_path: Path, make_app: Callable[..., SphinxTestApp]
+) -> None:
+    """A ``[codelinks]`` table that ``ubproject.toml`` inherits through ``extend``
+    resolves ``sysroot`` where it resolves its other paths: at the directory of the
+    file the table came from. ``sysroot = "newlib"`` in ``shared/base.toml`` is
+    ``shared/newlib``, not the ``docs/newlib`` beside the file the build names (there
+    is none, and with no ``<stdio.h>`` the other arm would be the one traced).
+    ``shared/`` sits beside ``docs/``, so the table's ``../`` paths name the same
+    files from either directory and only ``sysroot`` tells the two apart."""
+    _project(tmp_path, **SYSROOT_PROJECT)
+    docs, shared = tmp_path / "docs", tmp_path / "shared"
+    table = (docs / "ubproject.toml").read_text(encoding="utf-8")
+    assert 'sysroot = "../newlib"' in table
+    shared.mkdir()
+    (shared / "base.toml").write_text(
+        table.replace('sysroot = "../newlib"', 'sysroot = "newlib"'), encoding="utf-8"
+    )
+    (docs / "ubproject.toml").write_text(
+        'extend = "../shared/base.toml"\n', encoding="utf-8"
+    )
+    shutil.move(tmp_path / "newlib", shared / "newlib")
+
+    app = _build(tmp_path, make_app)
+
     needs = _json(app)["needs"]
     assert "S_NEWLIB" in needs
     assert "S_OTHER" not in needs
