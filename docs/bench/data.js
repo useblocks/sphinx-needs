@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796586219222,
+  "lastUpdate": 1796594589097,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -32844,6 +32844,48 @@ window.BENCHMARK_DATA = {
             "value": 196.053605,
             "unit": "MB",
             "extra": "Commit: b04f7c7d309fc3dcbaa15f142a6cfda452488444\nBranch: master\nTime: 2026-12-06T20:42:11+01:00\nCPU: AMD EPYC 9V74 80-Core Processor"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ac34c02766c8918a1e335bb1ec8b7ff025cbbe84",
+          "message": "⚡️ Stop the Windows cells paying twice: one show_parts build per worker, no tmp-tree cleanup between Extensions suites (#2627)",
+          "timestamp": "2026-12-06T23:01:44+01:00",
+          "tree_id": "8a8520abd718b0e17a92ad58184a3adaa96a34c5",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/ac34c02766c8918a1e335bb1ec8b7ff025cbbe84"
+        },
+        "date": 1796594588268,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.046478432999990105,
+            "unit": "s",
+            "extra": "Commit: ac34c02766c8918a1e335bb1ec8b7ff025cbbe84\nBranch: master\nTime: 2026-12-06T23:01:44+01:00\nCPU: AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 11.446259303000005,
+            "unit": "s",
+            "extra": "Commit: ac34c02766c8918a1e335bb1ec8b7ff025cbbe84\nBranch: master\nTime: 2026-12-06T23:01:44+01:00\nCPU: AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 196.053605,
+            "unit": "MB",
+            "extra": "Commit: ac34c02766c8918a1e335bb1ec8b7ff025cbbe84\nBranch: master\nTime: 2026-12-06T23:01:44+01:00\nCPU: AMD EPYC 9V45 96-Core Processor"
           }
         ]
       }
