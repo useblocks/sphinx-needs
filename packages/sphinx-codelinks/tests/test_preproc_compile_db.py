@@ -574,7 +574,9 @@ def test_filter_args_leaves_out_an_option_that_writes_or_prints(values: list[str
     """An option with which the parse would write a file the compile command names
     (a dependency file, a compilation-database fragment) or print the dependency
     rule on the process' standard output is left out with its value, as ``-MD``,
-    ``-MF dep.d`` and ``-o out.o`` are: an analysis only reads."""
+    ``-MF dep.d`` and ``-o out.o`` are: an analysis only reads. So are the dependency
+    family's modifiers (``-MV``, ``--print-missing-file-dependencies``), which write
+    and print nothing themselves."""
     argv = ["gcc", "-DA", *values, "-DB", "-c", "a.c"]
     assert compile_db.filter_args(argv, "a.c") == ["-DA", "-DB"]
 
@@ -645,8 +647,9 @@ def test_an_option_that_writes_or_prints_writes_and_prints_nothing(
     values: list[str],
 ):
     """Through libclang, from a working directory that is not the entry's: passed on,
-    each of these makes the parse write a file into the process' working directory
-    (``-working-directory`` does not move it) or print the dependency rule on file
+    each of these makes the parse write a file where its relative name resolves from
+    the process' working directory (``-working-directory`` does not move it; an
+    absolute name is written where it points) or print the dependency rule on file
     descriptor 1. Left out, nothing is written or printed, and the file's markers
     are extracted as before: for ``-Wp,-MD,dep.d,-DX=1`` too, whose ``-DX=1`` the
     parse discarded when it was passed on (the ``X``-off arm either way)."""

@@ -115,11 +115,13 @@ def is_input(arg: str, input_file: str) -> bool:
 def filter_args(argv: list[str], input_file: str) -> list[str]:
     """Keep only flags libclang needs; drop the compiler, -c/-o, depfiles, input.
 
-    An analysis only reads: an option with which the parse would write a file the
-    command names, or print on the process' standard output, is left out (see
-    :func:`_left_out`). That includes a ``-Wp,`` argument whose first value is
-    ``-MD`` or ``-MMD``, which clang reads as a dependency-file request whatever
-    follows (it discards the other values); every other ``-Wp,`` is kept verbatim.
+    An analysis only reads: ``-MJ`` and the dependency options, with which the parse
+    would write a compilation-database fragment or a dependency file, or print the
+    dependency rule on the process' standard output, are left out (see
+    :func:`_left_out`; an option handed on by ``-Xclang`` and ``-fmodules`` are not).
+    That includes a ``-Wp,`` argument whose first value is ``-MD`` or ``-MMD``, which
+    clang reads as a dependency-file request whatever follows (it discards the other
+    values); every other ``-Wp,`` is kept verbatim.
 
     A ``--`` ends the options: every argument after it is an input, so it is left
     out with them (the entry's own file is parsed on its own, and any other input
