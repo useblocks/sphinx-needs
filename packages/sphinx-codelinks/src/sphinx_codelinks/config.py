@@ -296,10 +296,24 @@ class PreprocessorConfig:
     read as written, every ``#if`` branch kept. Spaces around it are not part of it, and
     ``""`` is None."""
 
+    sysroot: Path | None = field(
+        default=None, metadata={"schema": {"type": ["string", "null"]}}
+    )
+    """The system root of the cross toolchain the build uses (``arm-none-eabi-gcc
+    -print-sysroot``), where its C library's headers are: passed as ``--sysroot`` to every
+    parse read for a target other than the machine the analysis runs on (an entry's
+    compiler's name or ``--target``, or the ``target`` setting for a file no entry
+    applies to), unless its compilation-database entry names its own system headers
+    (``--sysroot``, ``-isysroot``, ``-nostdinc``, ``--no-standard-includes``,
+    ``-nostdlibinc``); an entry's ``-isystem`` directories are still searched first. If
+    None, such a parse finds no C library for a bare-metal target (``arm-none-eabi``),
+    and the machine's own ``/usr/include`` for a Linux one (``aarch64-linux-gnu``), on a
+    Linux machine. ``""`` is None."""
+
 
 def anchor_preproc_paths(preproc: PreprocessorConfig, base: Path) -> PreprocessorConfig:
-    """Resolve a preprocessor config's ``compile_commands``, ``includes`` and
-    ``resource_dir`` against ``base`` (the config file's directory), so a relative path resolves
+    """Resolve a preprocessor config's ``compile_commands``, ``includes``,
+    ``resource_dir`` and ``sysroot`` against ``base`` (the config file's directory), so a relative path resolves
     against the TOML file rather than the process CWD — matching ``src_dir`` /
     ``git_root``. An absolute path is not anchored, but it is resolved too
     (symlinks followed, ``..`` folded), like every other path here.
@@ -315,6 +329,11 @@ def anchor_preproc_paths(preproc: PreprocessorConfig, base: Path) -> Preprocesso
         resource_dir=(
             anchor(preproc.resource_dir, base).resolve()
             if preproc.resource_dir is not None
+            else None
+        ),
+        sysroot=(
+            anchor(preproc.sysroot, base).resolve()
+            if preproc.sysroot is not None
             else None
         ),
     )
@@ -1416,7 +1435,7 @@ def _validate_preprocessor_dict(preproc: dict[str, object]) -> None:
                 f"[preprocessor] {key} must be a list of strings, "
                 f"got {type(value).__name__}: {value!r}"
             )
-    for key in ("compile_commands", "std", "resource_dir", "target"):
+    for key in ("compile_commands", "std", "resource_dir", "target", "sysroot"):
         value = preproc.get(key)
         if value is not None and not isinstance(value, str):
             raise TypeError(
@@ -1566,6 +1585,11 @@ def convert_analyse_config(
                     else None
                 ),
                 target=str(preprocessor_dict.get("target") or "").strip() or None,
+                sysroot=(
+                    Path(str(preprocessor_dict["sysroot"]))
+                    if preprocessor_dict.get("sysroot")
+                    else None
+                ),
             )
 
     if src_discover:

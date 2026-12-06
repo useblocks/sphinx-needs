@@ -65,6 +65,9 @@ custom_brackets_c:
   `["VARIANT_A=1", "PROTOCOL_VERSION=3"]`.
 - `target` (optional, libclang only): the `[preprocessor] target` setting, the triple a
   file is read for when its build names none (`preproc_target.yaml`).
+- `sysroot` (optional, libclang only): the `[preprocessor] sysroot` setting, a path
+  relative to the case's directory (as the setting resolves against the configuration
+  file's), given as `--sysroot` to a parse read for a cross target (`preproc_target.yaml`).
 - `truth` (optional): for each marker id, the entity the marker belongs to by
   compiler ground truth or by an attachment rule — `{id, outcome, node_kind?,
   entity_kind, qualified_name, start, mechanism?, compiler}`. The extraction harness ignores it;

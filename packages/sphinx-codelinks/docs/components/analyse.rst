@@ -1085,9 +1085,10 @@ discovered file is parsed:
        :ref:`preprocessor_headers`).
    * - A **header** not listed that no listed source includes
      - Parsed **standalone** using ``defines`` and ``includes`` (see below), for the
-       ``target`` setting.
+       ``target`` setting (and, for a cross one, the ``sysroot`` setting).
    * - Any file, when **no** database is found
-     - Parsed with ``defines`` and ``includes``, for the ``target`` setting.
+     - Parsed with ``defines`` and ``includes``, for the ``target`` setting (and, for a
+       cross one, the ``sysroot`` setting).
 
 .. _preprocessor_compile_db:
 
@@ -1261,8 +1262,8 @@ kinds of refusal are told apart, by what libclang reports:
   ``std`` in the ``[preprocessor]`` table for a header) or a PGO profile that has moved
   (``-fprofile-use=`` naming a file that is not there). The warning names whose
   arguments they are, lists them (at most twelve, the rest counted; not the working
-  directory and builtin-header directory **Sphinx-CodeLinks** adds, nor a target it
-  inserted), and names the other input files among them. A target the build declares
+  directory and builtin-header directory **Sphinx-CodeLinks** adds, nor a target or a
+  sysroot it inserted), and names the other input files among them. A target the build declares
   (``arm-none-eabi-gcc -std=gnu2y``) is named too: clang refused its command, not the
   target, so such a file gets this warning rather than
   ``codelinks.preprocessor_target_unknown``.
@@ -1274,6 +1275,70 @@ as written by adding ``codelinks.preprocessor_parse_refused`` to Sphinx's
 ``#include``\ s is confirmed by that entry's ``#include`` lines and read as written
 through it, with the same warning naming that includer, unless an entry whose parse
 reads includes it in a branch that entry compiles: that one reads it, for its target.
+
+.. _preprocessor_sysroot:
+
+A cross build's system headers
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A GCC cross compiler finds its C library itself: ``arm-none-eabi-gcc -c main.c`` reads
+newlib's ``<stdio.h>`` from its own installation, and ``compile_commands.json`` says
+nothing of where. libclang reads such an entry for the target its compiler's name carries
+(:ref:`preprocessor_target`), but has no such installation, so without help a file read
+for a bare-metal target (``arm-none-eabi``) finds no ``<stdio.h>``, and one read for a
+Linux target (``aarch64-linux-gnu``) reads the machine's own ``/usr/include`` on a Linux
+machine: the wrong C library. An ``#if`` on what the C library defines
+(``#ifdef __NEWLIB__``) then takes the branch the build does not compile, silently.
+
+The ``sysroot`` setting of :ref:`analyse.preprocessor <preprocessor_config>` names the
+toolchain's system root, the output of ``-print-sysroot``:
+
+.. code-block:: toml
+
+   [codelinks.projects.firmware.analyse.preprocessor]
+   compile_commands = "build/compile_commands.json"
+   sysroot = "/opt/arm-gnu-toolchain/arm-none-eabi"
+
+It is passed as ``--sysroot`` to a parse when both hold:
+
+- the parse is read for a target the build declares (the entry's own ``--target``, its
+  compiler's name, or, for a header no entry includes and a file no entry applies to, the
+  ``target`` setting), and that target is not the machine the analysis runs on: libclang
+  reads it as another architecture, operating system or environment than the one it
+  reads with no target at all. A native compiler (``gcc``, ``cc``) names no target, and a
+  Debian-style ``x86_64-linux-gnu-gcc`` on an x86-64 Linux machine names the machine's
+  own; neither takes the setting;
+- the file's entry does not replace or remove its system directories itself: an entry
+  with ``--sysroot`` (joined or separate), ``-isysroot``, ``-nostdinc``,
+  ``--no-standard-includes`` or ``-nostdlibinc`` is read with its own, and the setting
+  never overrides it (libclang does not search ``-isysroot`` for a target that is not
+  Apple's, so such an entry's C library is not found). An entry's ``-isystem``
+  directories (CMake's ``SYSTEM`` include directories: CMSIS, a vendor SDK) replace
+  nothing: the build searches them first and its own C library after them, so the
+  setting is passed beside them, and a header in such a directory is still the one read.
+
+clang's bare-metal driver reads ``<sysroot>/include``, its Linux driver
+``<sysroot>/usr/include``. That gives a file read for a bare-metal target its C library's
+headers, a C++ file's too, but not a GNU toolchain's C++ standard headers (``<vector>``,
+``<cstdint>``): for C++, clang's bare-metal driver looks for libc++ under
+``<sysroot>/include/c++/v1``, not for GCC's ``<sysroot>/include/c++/<version>``. Such a
+header is still not found, and an ``#if`` on what it defines is read as without it
+(measured with libclang 18.1.1). An entry that passes ``-stdlib=libstdc++`` finds
+``<vector>`` there, but not the per-target headers it includes (``<bits/c++config.h>``).
+A header an entry includes is read in that entry's parse, so
+with that entry's sysroot. One sysroot serves every cross target of a project: a database
+with two cross toolchains needs two codelinks projects, or entries with their own
+``--sysroot``.
+
+A parse made again without its declared target, because clang refuses that target with
+the entry's flags (:ref:`preprocessor_target`), is made without the sysroot too: the file
+is read as written. One made again without the entry's ``-mcpu=``, ``-march=``,
+``-mtune=`` and ``-mabi=`` keeps it. A ``codelinks.preprocessor_parse_refused`` warning
+that lists a refused command's arguments does not list the ``--sysroot`` the engine
+passed. Without the setting, nothing is passed and every file is read as before.
+
+A ``sysroot`` that does not exist is passed all the same, with no warning, and its headers
+are not found.
 
 .. _preprocessor_headers:
 

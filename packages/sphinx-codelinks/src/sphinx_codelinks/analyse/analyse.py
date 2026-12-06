@@ -513,8 +513,9 @@ class SourceAnalyse:
         """Every entry of ``db_path``, in the database's order: its main file, its
         ordinal among that file's entries, its arguments with the target decided for
         it and the decision; memoized. ``None``, warned once, for a database that
-        cannot be read."""
-        from sphinx_codelinks.analyse.preproc import compile_db, target
+        cannot be read. A cross target's arguments carry the ``sysroot`` setting
+        (:func:`.preproc.sysroot.give`)."""
+        from sphinx_codelinks.analyse.preproc import compile_db, sysroot, target
 
         if db_path in self._entries_cache:
             return self._entries_cache[db_path]
@@ -540,6 +541,13 @@ class SourceAnalyse:
                 modelled=target.modelled_by,
                 reads_the_rest=target.reads_the_rest,
             )
+            args, decision = sysroot.give(
+                args,
+                decision,
+                entry=True,
+                setting=self._sysroot_setting(),
+                host=target.host_by,
+            )
             entries.append((path, ordinal, args, decision))
         self._entries_cache[db_path] = entries
         return entries
@@ -548,6 +556,11 @@ class SourceAnalyse:
         """The ``[preprocessor] target`` setting, if one is set."""
         preproc = self.analyse_config.preprocessor
         return preproc.target if preproc is not None else None
+
+    def _sysroot_setting(self) -> Path | None:
+        """The ``[preprocessor] sysroot`` setting, if one is set."""
+        preproc = self.analyse_config.preprocessor
+        return preproc.sysroot if preproc is not None else None
 
     def _entry_decision(self, db_path: Path, main: Path) -> "Decision":
         """The target decision of ``db_path``'s entry for ``main``."""
@@ -559,17 +572,25 @@ class SourceAnalyse:
         """The ``defines`` path's arguments, for the ``target`` setting's target, else
         the host's: a file with no entry of its own reads the setting alone (not the
         target the database's entries declare, which without their flags would blank
-        arms their build compiles)."""
-        from sphinx_codelinks.analyse.preproc import compile_db, target
+        arms their build compiles), and, for a cross one, the ``sysroot`` setting
+        (:func:`.preproc.sysroot.give`)."""
+        from sphinx_codelinks.analyse.preproc import compile_db, sysroot, target
 
         preproc = self.analyse_config.preprocessor
         if preproc is None:
             return [], target.HOST
-        return target.decide(
+        args, decision = target.decide(
             compile_db.defines_to_args(preproc.defines, preproc.includes, preproc.std),
             entry=False,
             setting=preproc.target,
             modelled=target.modelled_by,
+        )
+        return sysroot.give(
+            args,
+            decision,
+            entry=False,
+            setting=preproc.sysroot,
+            host=target.host_by,
         )
 
     def _compile_db_for(self, src_path: Path) -> Path | None:
