@@ -14,9 +14,30 @@ _DB_NAME = "compile_commands.json"
 _BOUNDARY_MARKERS = (".git", "ubproject.toml", "pyproject.toml")
 
 # Flags that take a following value we must also drop.
-_DROP_WITH_VALUE = {"-o", "-MF", "-MT", "-MQ"}
-# Exact flags to drop.
-_DROP_EXACT = {"-c", "-MMD", "-MD", "-MG", "-MP"}
+_DROP_WITH_VALUE = {"-o", "-MF", "-MT", "-MQ", "-MJ"}
+# Exact flags to drop: -c, and the dependency options, with which the parse would
+# write a dependency file (-MD, --write-dependencies, ...) or print the dependency
+# rule on the process' standard output (-M, --dependencies, ...).
+_DROP_EXACT = {
+    "-c",
+    "-MMD",
+    "-MD",
+    "-MG",
+    "-MP",
+    "-M",
+    "-MM",
+    "-MV",
+    "--dependencies",
+    "--user-dependencies",
+    "--print-missing-file-dependencies",
+    "--write-dependencies",
+    "--write-user-dependencies",
+}
+# The first values of a -Wp,<values> argument that make it a dependency-file request:
+# clang reads such an argument as -MD (or -MMD), with -MF <second value> when it has
+# exactly two values, and discards the values after the first.
+_WP_DEPENDENCY_VALUES = {"-MD", "-MMD"}
+_WP = "-Wp,"
 # Separate-form flags whose following VALUE token must be kept verbatim (never
 # treated as the input source and stripped by basename).
 _KEEP_WITH_VALUE = {
@@ -64,15 +85,18 @@ def find_compile_db(start: Path, project_root: Path | None = None) -> Path | Non
 
 def _left_out(arg: str, input_file: str) -> int:
     """How many arguments, ``arg`` first, :func:`filter_args` leaves out at ``arg``:
-    2 for an option whose separate value names an output (``-o out.o``, ``-MF dep.d``),
-    1 for one that asks for an output or none (``-c``, ``-MD``, ``-MFdep.d``) and for
-    the entry's own input, else 0."""
+    2 for an option whose separate value names an output (``-o out.o``, ``-MF dep.d``,
+    ``-MJ cdb.json``), 1 for one that asks for an output or none (``-c``, ``-MD``,
+    ``-M``, ``-MFdep.d``, ``-MJcdb.json``, a ``-Wp,`` whose first value is ``-MD`` or
+    ``-MMD``) and for the entry's own input, else 0."""
     if arg in _DROP_WITH_VALUE:
         return 2
     if arg in _DROP_EXACT:
         return 1
-    if arg.startswith(("-MF", "-MT", "-MQ")) and len(arg) > _MIN_JOINED_FLAG_LEN:
+    if arg.startswith(("-MF", "-MT", "-MQ", "-MJ")) and len(arg) > _MIN_JOINED_FLAG_LEN:
         return 1  # joined form, e.g. -MFdep.d
+    if arg.startswith(_WP) and arg[len(_WP) :].split(",")[0] in _WP_DEPENDENCY_VALUES:
+        return 1  # -Wp,-MD,dep.d: every other -Wp, is kept (a -D, -U or -I in it)
     # the TU source positional (exact match, or same basename)
     if is_input(arg, input_file):
         return 1
@@ -90,6 +114,14 @@ def is_input(arg: str, input_file: str) -> bool:
 
 def filter_args(argv: list[str], input_file: str) -> list[str]:
     """Keep only flags libclang needs; drop the compiler, -c/-o, depfiles, input.
+
+    An analysis only reads: ``-MJ`` and the dependency options, with which the parse
+    would write a compilation-database fragment or a dependency file, or print the
+    dependency rule on the process' standard output, are left out (see
+    :func:`_left_out`; an option handed on by ``-Xclang`` and ``-fmodules`` are not).
+    That includes a ``-Wp,`` argument whose first value is ``-MD`` or ``-MMD``, which
+    clang reads as a dependency-file request whatever follows (it discards the other
+    values); every other ``-Wp,`` is kept verbatim.
 
     A ``--`` ends the options: every argument after it is an input, so it is left
     out with them (the entry's own file is parsed on its own, and any other input

@@ -1107,6 +1107,17 @@ An entry of ``compile_commands.json`` is applied as the build applies it:
   of ``-I``, ``-isystem``, ``-iquote``, ``-idirafter``, ``-isysroot`` or ``-include``,
   ends nothing, and the options after it are read too. Nothing is promised for
   another option whose value is ``--`` (``-x --``, ``-D --``, ``-imacros --``).
+- **Without its outputs.** The parse only reads. Left out of it are the entry's compiler, its input, ``-c``,
+  ``-o`` with its value, ``-MJ`` with its value (passed on, the parse writes a compilation-database fragment)
+  and the dependency options (passed on, the parse writes a dependency file for some and prints the dependency
+  rule on standard output for others): ``-M``, ``-MM``, ``-MD``, ``-MMD``, ``-MG``, ``-MP``, ``-MV``,
+  ``-MF``, ``-MT`` and ``-MQ`` with their values, ``--dependencies``, ``--user-dependencies``,
+  ``--print-missing-file-dependencies``, ``--write-dependencies`` and ``--write-user-dependencies``.
+  Each is left out behind ``-Xarch_<arch>`` too, one that takes a value with the argument after it.
+  A ``-Wp,`` whose first value is ``-MD`` or ``-MMD`` (``-Wp,-MD,.a.o.d``) is a dependency option and is
+  left out whole; every other ``-Wp,`` is kept as written, since it can carry a ``-D``, ``-U`` or ``-I``.
+  No other option is left out for what the parse might write: one handed on by ``-Xclang``
+  (``-Xclang -dependency-file``) still writes its file, and with ``-fmodules`` clang still writes its module cache.
 - **Through its includes.** A unity (or "jumbo") build compiles one entry whose source
   ``#include``\ s other sources, which then have no entry of their own. Such a source is
   read through its **includer**: an entry whose own source directly includes it.
