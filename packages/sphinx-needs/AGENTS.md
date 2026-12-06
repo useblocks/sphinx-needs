@@ -397,9 +397,14 @@ type an extension adds under its directive, which `merged_types` applies on ever
 the extension adds it does not matter), and `create_schema` reports one no extension claimed. A
 configured entry naming an added type narrows it the same way (#2371).
 
-**Variant data in the TOML comes through `ub-project`** (`read_variants`, a runtime
-dependency): it decides which location is read — `[<prefix>.variants]`, or the legacy
-`[<prefix>.needs] variant_data*` — and validates it. What stays in `load_config_from_toml` is
+**The TOML file is read through `ub-project`** (a runtime dependency): without
+`needs_from_toml_table`, `load_project` follows its `extend` chain and `merge()` folds it
+with ubCode's rule per table, and each path-valued key is converted at the directory of its
+ORIGIN (`_origin_directory`), not the named file's; under a prefix the chain is not followed
+and an `extend` key is a `needs.config` warning. **Variant data in the TOML comes through it
+too** (`read_project_variants`, `read_variants` across the chain): it decides which location
+is read — `[<prefix>.variants]`, or the legacy `[<prefix>.needs] variant_data*` — and
+validates it. What stays in `load_config_from_toml` is
 sphinx-needs' policy: `-D needs_variant_data_file` is passed as ub-project's data-file override
 (`data_file_override`, its contract §6.8: it swaps the file, never the table, so the location,
 refusals and findings stay the document's; an empty one is `NO_DATA_FILE`),

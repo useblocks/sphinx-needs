@@ -37,8 +37,8 @@ from ub_test_reports.projectconfig import (
     case_need_type,
     field_names,
     find_project_config,
-    load_project_config,
     needs_settings,
+    read_project_section,
 )
 from ub_test_reports.remote import (
     DEFAULT_URL_PATTERN,
@@ -328,7 +328,8 @@ def _load_section(
     depend on it, so a cached artifact has to be traceable to the file that
     shaped it -- the Sphinx bridge logs the same at INFO on every build. With
     ``--verbose`` a fruitless search also reports where it ended, and an
-    explicitly given file is named too.
+    explicitly given file is named too -- with the files it extends (``extend``),
+    when it has any, since their keys shape the bytes as well.
     """
     if arguments.no_config:
         return {}, None, None
@@ -341,19 +342,36 @@ def _load_section(
         path = Path(arguments.config)
         if not path.is_file():
             return {}, None, f"error: no such config file: {path}"
-        verbose(f"reading [{SECTION}] from {path}")
+        announce = bool(arguments.verbose)
     else:
         found = find_project_config(Path.cwd(), report=verbose)
         if found is None:
             return {}, None, None
         path = found
-        print(f"reading [{SECTION}] from {path}", file=sys.stderr)
+        announce = True
 
+    # The file is named before what reading it reports, and with the files it
+    # extends, which only the read knows: its warnings wait for the line.
+    warnings: list[str] = []
     try:
-        section = load_project_config(path, _warn) or {}
+        read = read_project_section(path, warnings.append)
     except TomlConfigError as error:
+        _announce(announce, path, (), warnings)
         return {}, path, f"error: {error}"
-    return section, path, None
+    bases = read.bases if read is not None else ()
+    _announce(announce, path, bases, warnings)
+    return (read.values if read is not None else {}), path, None
+
+
+def _announce(
+    announce: bool, path: Path, bases: Sequence[Path], warnings: Sequence[str]
+) -> None:
+    """Name the file the section is read from (when *announce*), then warn."""
+    if announce:
+        extending = f", extending {', '.join(map(str, bases))}" if bases else ""
+        print(f"reading [{SECTION}] from {path}{extending}", file=sys.stderr)
+    for message in warnings:
+        _warn(message)
 
 
 #: Built-in value of every conversion setting, used when neither a flag nor

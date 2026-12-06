@@ -476,7 +476,7 @@ disjoint-cast = "error"
 missing-type-argument = "error"
 
 [[tool.ty.overrides]]
-# the paths where `unsound-return-statement` and `unsound-assignment` already report
+# the paths where `unsound-return` and `unsound-assignment` already report
 # nothing: they stay that way while the rest of the tree burns its diagnostics down (#1835).
 # A path joins a list when its own count reaches zero, and does not leave it again
 include = [
@@ -489,14 +489,14 @@ include = [
   "docs-theme",
 ]
 [tool.ty.overrides.rules]
-unsound-return-statement = "error"
+unsound-return = "error"
 unsound-assignment = "error"
 
 [[tool.ty.overrides]]
 # SphinxNeedsData stores its state as dynamic attributes on BuildEnvironment (#1725, Tier 2)
 include = ["packages/sphinx-needs/src/sphinx_needs/data.py"]
 [tool.ty.overrides.rules]
-unresolved-attribute = "ignore"
+missing-attribute = "ignore"
 
 # --- Task runner --------------------------------------------------------------------
 # poethepoet lives in the root `dev` group, which `uv sync` installs by default, so it is

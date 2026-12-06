@@ -50,7 +50,7 @@ def process_warnings(app: Sphinx, exception: Exception | None) -> None:
     if hasattr(env, "_needs_warnings_executed") and env._needs_warnings_executed:
         return
 
-    env._needs_warnings_executed = True  # ty: ignore[unresolved-attribute]
+    env._needs_warnings_executed = True  # ty: ignore[missing-attribute]
 
     # Exclude external needs for warnings check
     needs_view = needs_view.filter_is_external(False)
@@ -92,7 +92,7 @@ def process_warnings(app: Sphinx, exception: Exception | None) -> None:
 
                 # get the text for used filter, either from filter string or function name
                 if callable(warning_filter):
-                    warning_text = warning_filter.__name__  # ty: ignore[unresolved-attribute]
+                    warning_text = warning_filter.__name__  # ty: ignore[missing-attribute]
                 elif isinstance(warning_filter, str):
                     warning_text = warning_filter
 

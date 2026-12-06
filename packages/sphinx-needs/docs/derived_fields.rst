@@ -191,6 +191,7 @@ Bear in mind:
   whether its links are copied into ``links`` and whether it is a summary
   (for a link type declared on need types alone, the first need type declaring it, in the order the types are given,
   sets them; an entry giving another value is reported (``needs.type_conflict``) and ignored).
+  A link type's ``points_to`` is the exception: each need type may give its own (:ref:`needs_links`).
   A need type's own declaration of a derived field narrows its description, schema and ``nullable``,
   but gives it no default.
 - **One field cannot do both.** A derived field is closed on every need type, also where it has no rule,

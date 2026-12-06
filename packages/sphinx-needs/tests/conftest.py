@@ -47,8 +47,14 @@ from sphinx_needs_testkit import make_plantuml_inert
 # named directory that `--sn-build-dir` can move), and where two plugins define a fixture
 # at the same level the one registered LAST wins. Measured: with sphinx's second, every
 # test still passes and the whole suite quietly builds in pytest's session tempdir
-# instead, with `--sn-build-dir` inert.
-pytest_plugins = ["sphinx.testing.fixtures", "sphinx_needs_testkit.fixtures"]
+# instead, with `--sn-build-dir` inert. `pytester` (it ships with pytest) defines none of
+# their fixtures, so where it sits does not matter: `test_testkit_isolation.py` drives an
+# inner session with it, the one way to run two tests in a fixed order under `-n`.
+pytest_plugins = [
+    "sphinx.testing.fixtures",
+    "sphinx_needs_testkit.fixtures",
+    "pytester",
+]
 
 THIS_DIR = Path(__file__).parent
 

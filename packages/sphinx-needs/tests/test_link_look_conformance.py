@@ -75,6 +75,25 @@ HOST_DEPRECATION = (
     "instead. [needs.deprecated]"
 )
 
+#: Sphinx-Needs' own word on a value of an older key that is no string: a warning about
+#: the form of the configuration, which the header leaves to the host ("no other warning
+#: is made by a case (but a host's own warning about the form of its configuration, such
+#: as the deprecation of `[[needs.extra_links]]` in Sphinx-Needs, which is no finding of
+#: this contract). A value of the older keys is never a finding"), so it is let through
+#: as the deprecation is; the look it leaves is still the case's.
+HOST_FORM = re.compile(
+    r"^WARNING: the value .* of key '(?:"
+    r"(?:style|style_part|style_start|style_end)' of link type '[^']*' in "
+    r"'(?:needs_links|needs_extra_links)' is not a string \(got \w+\); it is read as "
+    r"an empty string"
+    r"|(?:style|style_part)' of link type '[^']*' in "
+    r"'(?:needs_links|needs_extra_links)' is not a string \(got \w+\); it gives no "
+    r"line and no colour, and a PlantUML needflow is given its text in the arrow's "
+    r"brackets, as before"
+    r") \[needs\.config\]$",
+    re.DOTALL,
+)
+
 
 def _corpus() -> list[dict[str, Any]]:
     with CORPUS_PATH.open("rb") as handle:
@@ -184,7 +203,7 @@ def test_case(test_app: Any, case: dict[str, Any]) -> None:
     for warning in warnings:
         if match := FINDING.match(warning):
             found[("value_unusable", match["link"], match["key"])] += 1
-        elif warning != HOST_DEPRECATION:
+        elif warning != HOST_DEPRECATION and not HOST_FORM.match(warning):
             other.append(warning)
     expected_places = Counter(_place(f) for f in expect["findings"])
     if found != expected_places:

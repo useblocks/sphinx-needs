@@ -333,6 +333,13 @@ def parse_derive(raw: Any, *, on_link: bool) -> Derive:
                 f"{prefix}: 'summary' is not a role; whether a link type is a summary "
                 "is given on its needs_links entry, beside derive",
             )
+        if unknown[0] == "points_to":
+            # where the linked need stands is no role: an entry gives it, beside derive
+            return DeriveInvalid(
+                kind,
+                f"{prefix}: 'points_to' is not a role; where the linked need stands is "
+                "given on the link type's entry or a need type's, beside derive",
+            )
         return DeriveInvalid(kind, f"{prefix}: {unknown[0]!r} is not a role")
     if on_link and kind not in LINK_KINDS | PATH_KINDS:
         return DeriveInvalid(
@@ -1505,7 +1512,7 @@ def filter_problem(text: str) -> str | None:
     for node in in_namespace:
         # a literal naming no namespace is an error of every filter: here, the rule's
         try:
-            namespace_argument(node.args[0].value)  # ty: ignore[unresolved-attribute]
+            namespace_argument(node.args[0].value)  # ty: ignore[missing-attribute]
         except ValueError as err:
             return str(err)
     is_a |= {id(node.func) for node in in_namespace}

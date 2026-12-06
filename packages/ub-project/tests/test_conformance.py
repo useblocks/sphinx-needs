@@ -6,7 +6,7 @@ vendor it, so every case here is a statement both readers are to be held to. Two
 are asserted and both matter:
 
 * every case's outcome -- the merged map, the anchored data file and the findings, or a
-  refusal;
+  refusal -- read, as ubCode's runner reads it, with the case's ``extend`` chain followed;
 * the number of cases, so that a trimmed corpus is a red test rather than quietly reduced
   coverage.
 """
@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import tomllib
 from collections import Counter
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -24,7 +25,11 @@ from ub_project import (
     NO_DATA_FILE,
     NoDataFile,
     ProjectConfigError,
+    VariantsResult,
+    load_project,
     load_toml,
+    loads_toml,
+    read_project_variants,
     read_variants,
 )
 
@@ -34,7 +39,7 @@ CORPUS_PATH = Path(__file__).parent / "fixtures" / "ubproject_reading_conformanc
 #:
 #: Raising it is the normal consequence of adding a case; lowering it needs a reason in
 #: the commit message, and ubCode's vendored copy has to follow either way.
-EXPECTED_CASE_COUNT = 72
+EXPECTED_CASE_COUNT = 98
 
 #: The placeholder a case's ``toml`` uses for the absolute path of its own directory.
 CASE_DIR = "{case_dir}"
@@ -139,9 +144,30 @@ def test_a_case_cannot_write_outside_its_directory(
     assert sorted(p.name for p in tmp_path.iterdir()) == ["case"]
 
 
-@pytest.mark.parametrize("case", CASES, ids=[case["name"] for case in CASES])
-def test_case(case: dict[str, Any], tmp_path: Path) -> None:
-    case_dir = tmp_path
+def _extends(case: dict[str, Any]) -> bool:
+    """Whether the case's file has a top-level ``extend`` (a file that is no TOML has
+    none: it is one file, refused alike by both readers)."""
+    try:
+        return "extend" in loads_toml(case["toml"], case["name"])
+    except ProjectConfigError:
+        return False
+
+
+#: The cases with no ``extend``: one file, which both readers must read alike.
+SINGLE_FILE_CASES = [case for case in CASES if not _extends(case)]
+
+
+def _read_chain(toml_path: Path, **options: Any) -> VariantsResult:
+    return read_project_variants(load_project(toml_path), **options)
+
+
+def _read_single(toml_path: Path, **options: Any) -> VariantsResult:
+    return read_variants(load_toml(toml_path), toml_path, **options)
+
+
+def _check(
+    case: dict[str, Any], case_dir: Path, read: Callable[..., VariantsResult]
+) -> None:
     toml_path = _write_case(case, case_dir)
     expect = case["expect"]
     override = case.get("data_file_override")
@@ -153,10 +179,10 @@ def test_case(case: dict[str, Any], tmp_path: Path) -> None:
 
     if expect.get("error", False):
         with pytest.raises(ProjectConfigError):
-            read_variants(load_toml(toml_path), toml_path, **options)
+            read(toml_path, **options)
         return
 
-    result = read_variants(load_toml(toml_path), toml_path, **options)
+    result = read(toml_path, **options)
     assert result.data == expect["variant_data"]
     if "variant_data_file" in expect:
         expected_file = case_dir.joinpath(*expect["variant_data_file"].split("/"))
@@ -165,4 +191,27 @@ def test_case(case: dict[str, Any], tmp_path: Path) -> None:
         assert result.data_file is None
     assert Counter((d.code, d.path) for d in result.diagnostics) == Counter(
         (d["code"], d["path"]) for d in expect["diagnostics"]
+    )
+
+
+@pytest.mark.parametrize("case", CASES, ids=[case["name"] for case in CASES])
+def test_case(case: dict[str, Any], tmp_path: Path) -> None:
+    """Every case, read with its ``extend`` chain followed."""
+    _check(case, tmp_path, _read_chain)
+
+
+@pytest.mark.parametrize(
+    "case", SINGLE_FILE_CASES, ids=[case["name"] for case in SINGLE_FILE_CASES]
+)
+def test_single_file_case_through_read_variants(
+    case: dict[str, Any], tmp_path: Path
+) -> None:
+    """A case without ``extend`` is one file, and ``read_variants`` reads it as the
+    chain reader does: the two entry points are one rule."""
+    _check(case, tmp_path, _read_single)
+
+
+def test_the_single_file_cases_are_the_cases_without_extend() -> None:
+    assert len(SINGLE_FILE_CASES) == EXPECTED_CASE_COUNT - sum(
+        case["name"].startswith("extend-") for case in CASES
     )

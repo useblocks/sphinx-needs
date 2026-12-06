@@ -9,6 +9,22 @@ Unreleased
 New and Improved
 ................
 
+- ✨ ``[codelinks]`` follows ``extend``: a ``ubproject.toml`` (or any :ref:`src_trace_config_from_toml` file) whose top-level
+  ``extend`` names a base file is read with the base, and every file the base extends in turn, through ub-project, by the
+  Sphinx extension and ``codelinks analyse`` alike. The ``[codelinks]`` table is taken whole from the nearest file of the
+  chain that has one, as ubCode takes it, so a table kept in a shared base is used, and a project's own table replaces the
+  base's rather than adding to it. Its relative paths (``src_dir``, ``git_root``, the preprocessor paths) are resolved at the
+  directory of the file the table came from (:ref:`a file that extends another <src_trace_config_extend>`). ``extend`` is
+  followed from the directory the file is named in, a symlinked ``ubproject.toml`` included, as ubCode follows it. A chain
+  that cannot be followed (a cycle, a missing or invalid base) is reported as an unreadable file is. Needs the next
+  release of ub-project.
+  (`#2469 <https://github.com/useblocks/sphinx-needs/issues/2469>`__)
+- 👌 Every file of an ``extend`` chain is held, on its own, to the type of each ``[codelinks]`` key (``set_local_url`` a
+  boolean, ``outdir`` a string, ``projects`` a table, ...), as ubCode reads every file before it merges them: a base's key
+  of the wrong type stops the Sphinx build, naming the base, even where the project's own table replaces it -- as such a
+  key in the project's own file always did.
+- ‼️ ``codelinks analyse`` refuses a ``[codelinks]`` key of the wrong type as a usage error, naming the file, in a
+  project without ``extend`` too, where it accepted it (or, for ``projects``, failed with a traceback).
 - ✨ C/C++: a cross build's C library headers. The ``[analyse.preprocessor]`` table takes a
   ``sysroot`` setting, the system root of the cross toolchain (``arm-none-eabi-gcc
   -print-sysroot``); a relative path resolves against the TOML file. A GCC cross compiler
@@ -67,6 +83,9 @@ New and Improved
 Fixes
 .....
 
+- 🐛 A ``src-trace`` directive naming a project no configuration declares (a typo, or a project only a base file
+  declared while the project's own ``[codelinks]`` replaces the base's) is one ``codelinks.config`` warning at the
+  directive, naming the project and the file read, and the build goes on; it stopped the build with a ``KeyError``.
 - 🐛 A source file is decoded as UTF-8 whole, where only its first 2048 bytes were checked:
   a UTF-8 file whose 2048th byte starts a multi-byte character (an ``ü`` near the 2 KiB mark)
   was taken for a binary file and skipped without a word, and a byte that is not UTF-8 after

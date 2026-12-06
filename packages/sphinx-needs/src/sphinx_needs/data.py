@@ -42,15 +42,15 @@ if TYPE_CHECKING:
 
 LOGGER = getLogger(__name__)
 
-ENV_DATA_VERSION: Final = 36
+ENV_DATA_VERSION: Final = 38
 """Version of the data stored in the environment.
 
 Bumped whenever the shape of that data changes, so that Sphinx re-reads instead of
 handing a pickled doctree to code that no longer understands it.
 ``tests/test_env_data_fingerprint.py`` fails when the shape changes without a bump. A
 change of what the stored values mean, or of what is rendered from them (versions 8, 10
-to 12, 15, 17, 19 to 25, 27, 29, 30, 32 and 35), leaves the shape as it was, so that test
-cannot see it, and the bump is needed all the same.
+to 12, 15, 17, 19 to 25, 27, 29, 30, 32, 35 and 38), leaves the shape as it was, so that
+test cannot see it, and the bump is needed all the same.
 
 Version 7 adds the resolved needflow presentation options to :class:`NeedsFlowType`.
 They are read while the diagram is rendered, i.e. from the doctree, so an unbumped
@@ -275,6 +275,20 @@ slotted dataclass pickles its fields by position, so a display pickled by versio
 be loaded into the new shape without the two fields, and the fingerprint fence requires the
 bump; the first build re-reads every document either way, the merged ``needs_links``
 having changed.
+
+Version 37 adds a field to every stored link type
+(:class:`~sphinx_needs.needs_schema.LinkSchema`): ``points_to``, where the linked need
+stands, as the link type's entry gives it (``"upstream"`` unless given), and, on a need
+type's declaration of a link type, as the type's entry or an ancestor's gives it. A
+schema pickled by version 36 has no such field.
+
+Version 38 changes what the stored values mean again: a ``needextend``'s ``:+style:``
+joins the need's ``style`` and each appended text with ``", "``, over the parts that are
+not empty, a computed part by the text it resolves to (blanks alone being empty), where
+version 37 joined them with a blank (``red`` and ``green_bar`` gave ``red green_bar``,
+one token that names no class) and kept the blank of an empty append. The sources do
+not change, so without the bump an upgraded build would keep the old classes, on the
+cards and in the diagrams, on the pages whose sources did not change.
 
 See https://www.sphinx-doc.org/en/master/extdev/index.html#extension-metadata
 """
@@ -1230,7 +1244,7 @@ class SphinxNeedsData:
         """
         if self.needs_is_post_processed:
             raise RuntimeError("Needs have already been post-processed and frozen.")
-        return self._env_needs  # ty: ignore[invalid-return-type]
+        return self._env_needs  # ty: ignore[invalid-explicit-return]
 
     def get_needs_view(self) -> NeedsView:
         """Return a read-only view of all resolved needs.

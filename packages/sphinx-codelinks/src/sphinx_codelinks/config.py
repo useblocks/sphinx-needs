@@ -15,7 +15,7 @@ from sphinx_codelinks.source_discover.config import (
     SourceDiscoverSectionConfigType,
 )
 from sphinx_codelinks.source_discover.source_discover import SourceDiscover
-from ub_project import anchor, load_toml, select_table
+from ub_project import ProjectConfigError, anchor, load_project, select_table
 
 UNIX_NEWLINE = "\n"
 
@@ -748,21 +748,119 @@ the field of its own references."""
 CODELINKS_TABLE: str = "codelinks"
 
 
-def load_codelinks_table(path: Path) -> dict[str, object] | None:
-    """Parse *path* and return its ``[codelinks]`` table, through ub-project.
+#: The type of each ``[codelinks]`` key, which every file of an ``extend`` chain is held
+#: to on its own (ub-project's ``ProjectChain.check_types``), as ubCode's typed reading
+#: holds every file before it merges any: the keys of ubCode's ``CodelinksConfig``, and
+#: ``config_from_toml``. Exactly the keys whose type the configuration check
+#: (``check_configuration``) already refused in a single file, so a project without
+#: ``extend`` is refused for no value it was not refused for before; ``debug_measurement``
+#: and ``debug_filters``, which nothing ever type-checked, are left out. Whether a value
+#: is VALID is the merged table's question (``check_configuration``).
+CODELINKS_KEY_TYPES: dict[str, type | tuple[type, ...]] = {
+    "config_from_toml": str,
+    "set_local_url": bool,
+    "local_url_field": str,
+    "set_remote_url": bool,
+    "remote_url_field": str,
+    "outdir": str,
+    "projects": dict,
+}
 
-    The values are returned RAW: relative paths are anchored where they are used
-    (the Sphinx extension anchors at ``confdir / Path(config_from_toml).parent``,
-    unresolved), never here.
 
-    :param path: The TOML file.
-    :return: The table, or ``None`` when the file has no ``codelinks`` key.
-    :raises ub_project.ProjectConfigError: If the file cannot be read, is not UTF-8
-        or not valid TOML, or if ``codelinks`` is not a table.
-    :raises RecursionError: For a pathologically nested file, which ``load_toml``
-        does not wrap -- why both callers also catch ``Exception``.
+class CodeLinksKeyTypeError(ProjectConfigError):
+    """A ``[codelinks]`` key of the wrong type in a file of the ``extend`` chain, the
+    file named. Not the route of a file that cannot be read: in a single file such a
+    key always stopped the Sphinx build (at the configuration check), so the Sphinx
+    extension lets it propagate, for a base's key too; ``codelinks analyse`` reports it
+    as a usage error, as any :class:`~ub_project.ProjectConfigError`."""
+
+
+@dataclass(frozen=True, slots=True)
+class CodeLinksTable:
+    """What :func:`load_codelinks_table` read: the files of the ``extend`` chain, and
+    the ``[codelinks]`` table with the file it came from, when one of them has it."""
+
+    files: tuple[Path, ...]
+    """The files read, the named one first, as ub-project normalised them (lexically:
+    a symlink keeps its name)."""
+    data: dict[str, object] | None
+    """The table, its values RAW (see :func:`load_codelinks_table`); ``None`` when no
+    file of the chain has one."""
+    origin: Path | None
+    """The file that set the table: :attr:`named`, or a file it extends."""
+    directory: Path | None
+    """The directory the table's relative paths are anchored at: the origin's, or the
+    ``named_directory`` given for a table the named file sets."""
+
+    @property
+    def named(self) -> Path:
+        """The named file: the first of the chain."""
+        return self.files[0]
+
+    @property
+    def inherited(self) -> bool:
+        """Whether the table came from a file :attr:`named` extends."""
+        return self.origin is not None and self.origin != self.named
+
+    def files_extended(self) -> str:
+        """For a message about the whole chain: ``""`` for one file, else the files the
+        named one extends, as `` (nor do the files it extends: <a>, <b>)``."""
+        if len(self.files) == 1:
+            return ""
+        return f" (nor do the files it extends: {', '.join(map(str, self.files[1:]))})"
+
+
+def load_codelinks_table(
+    path: Path, *, named_directory: Path | None = None
+) -> CodeLinksTable:
+    """Read *path* and every file it ``extend``\\ s, and return the ``[codelinks]``
+    table, through ub-project.
+
+    ubCode's rule for the table: it is taken WHOLE from the nearest file of the chain
+    that has one (ub-project's ``MERGE_RULES``), so a key only a farther file sets is
+    not inherited. Every file of the chain is held, on its own, to ``codelinks`` being a
+    table and to :data:`CODELINKS_KEY_TYPES`, as ubCode reads every file before it
+    merges any: a wrong-typed value a nearer file replaces is still refused.
+
+    ``extend`` is followed from *path* as given, a symlink kept where it is (ub-project
+    normalises lexically, as ubCode does). The values are returned RAW: relative paths
+    are anchored where they are used, at :attr:`~CodeLinksTable.directory`, never here.
+
+    :param path: The TOML file, not resolved.
+    :param named_directory: The directory a table the NAMED file sets is anchored at,
+        for a caller that anchors it somewhere of its own; a base's table is anchored at
+        the base's directory either way (ub-project's ``MergedProject.directory``).
+    :raises CodeLinksKeyTypeError: If a ``[codelinks]`` key has the wrong type in a
+        file of the chain (the message names that file).
+    :raises ub_project.ProjectConfigError: If a file of the chain cannot be read, is
+        not UTF-8 or not valid TOML, if ``codelinks`` is not a table in one of them (the
+        message names that file), or if the chain cannot be followed (a cycle, a
+        missing base, a bad ``extend``).
+    :raises RecursionError: For a pathologically nested file, which ub-project does
+        not wrap -- why both callers also catch ``Exception``.
     """
-    return select_table(load_toml(path), CODELINKS_TABLE, source=path)
+    chain = load_project(path)
+    # two routes: ``codelinks`` that is no table is a file the readers cannot use (a
+    # warning in the Sphinx build, as it always was), a key of the wrong type is a
+    # configuration error (fatal there, as it always was) -- so the tables are checked
+    # first, and ``check_types`` then only ever refuses a key
+    for file in chain.files:
+        select_table(file.data, CODELINKS_TABLE, source=file.path)
+    try:
+        chain.check_types(CODELINKS_TABLE, CODELINKS_KEY_TYPES)
+    except ProjectConfigError as error:
+        raise CodeLinksKeyTypeError(str(error)) from error
+    merged = chain.merge()
+    files = tuple(file.path for file in chain.files)
+    table = select_table(merged.data, CODELINKS_TABLE)
+    if table is None:
+        return CodeLinksTable(files=files, data=None, origin=None, directory=None)
+    return CodeLinksTable(
+        files=files,
+        data=table,
+        origin=merged.origin(CODELINKS_TABLE),
+        directory=merged.directory(CODELINKS_TABLE, named_directory=named_directory),
+    )
 
 
 class CodeLinksProjectConfigType(TypedDict, total=False):
@@ -900,6 +998,11 @@ class CodeLinksConfig:
     Any other value, ``./ubproject.toml`` included, is an explicit file and warns
     in both cases. A file that exists but cannot be read or parsed warns
     (``codelinks.config``) either way, as any configured file did at 1.4.0.
+
+    The file's ``extend`` is followed, and ``[codelinks]`` is taken whole from the
+    nearest file of the chain that has one; when that is a file the named one extends,
+    this value becomes that file's absolute path, the directory relative paths are
+    anchored at.
     """
 
     set_local_url: bool = field(
@@ -1093,7 +1196,9 @@ def config_base_dir(confdir: str | Path, config: CodeLinksConfig) -> Path:
 
     The configuration file's directory when ``src_trace_config_from_toml`` names one
     (itself anchored at ``confdir``), else ``confdir``: ``src_dir``, ``git_root`` and
-    the preprocessor paths all resolve against it.
+    the preprocessor paths all resolve against it. For a ``[codelinks]`` table inherited
+    through ``extend``, the TOML loader has set ``config_from_toml`` to the file the
+    table came from (``load_config_from_toml`` in ``sphinx_extension/source_tracing``).
     """
     base = Path(confdir)
     if config.config_from_toml:
@@ -1431,7 +1536,7 @@ def convert_analyse_config(
                     analyse_config_dict[k] = Path(v)
                 else:
                     # dynamical assignment
-                    analyse_config_dict[k] = v  # ty: ignore[invalid-key]
+                    analyse_config_dict[k] = v  # ty: ignore[non-literal-typed-dict-key]
 
         # Get oneline_comment_style configuration
         oneline_comment_style_dict: OneLineCommentStyleType | None = config_dict.get(

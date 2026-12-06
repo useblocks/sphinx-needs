@@ -16,7 +16,9 @@ It holds the parts of that file more than one tool reads, so that they are read 
   dotted table selected, and relative paths anchored at the file's own directory;
 - **the** ``[variants]`` **table**, with the legacy ``[needs] variant_data*`` keys as its
   fallback;
-- **the variant-data merge** -- validate, load from JSON, deep-merge, resolve -- in one copy.
+- **the variant-data merge** -- validate, load from JSON, deep-merge, resolve -- in one copy;
+- **following** ``extend`` -- the chain of files a project inherits from, merged with
+  ubCode's rule for each table the family reads, and the file each value came from.
 
 Standard library only, plus the TOML 1.1 backport ``tomli`` below Python 3.15: no Sphinx,
 no docutils, no sibling distribution. A converter or a build action that runs without the
@@ -41,6 +43,25 @@ The three calls
 
 Every hard failure is an ``ProjectConfigError`` whose message names the file and the rule that
 was broken.
+
+``extend``
+----------
+
+A project file may inherit from one base file, which may inherit from another:
+
+.. code-block:: python
+
+   from ub_project import load_project, read_project_variants
+
+   chain = load_project(toml_path)        # the file, then each file its `extend` names
+   merged = chain.merge()                 # one document, by ubCode's rule per table
+   merged.data["needs"]                   # every [needs] key, the nearest file's value
+   merged.origin("needs.types")           # the file that value came from
+   merged.anchor(value, "needs.file")     # a relative path, at its origin's directory
+   read_project_variants(chain)           # read_variants, across the chain
+
+``extend`` is one path, relative to the file that declares it. A cycle, a missing base or
+an ``extend`` that is not one path is a ``ProjectConfigError``.
 
 ``[variants]``
 --------------

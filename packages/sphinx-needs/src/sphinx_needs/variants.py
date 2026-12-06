@@ -36,6 +36,9 @@ class VariantFunctionParsed:
     ) -> VariantFunctionParsed:
         """Parse a variant function string into expressions and final value.
 
+        An unbracketed condition is stripped of surrounding whitespace
+        (``<<v1 :a>>`` names ``v1``); a bracketed one is kept as written.
+
         :param text: The text to parse
         :param coerce_value: A function to coerce the value string into a
             specific type, e.g. int, bool, float.
@@ -70,7 +73,9 @@ class VariantFunctionParsed:
                     final_value = coerce_value(reminaing.strip())
                     break
                 bracketed = False
-                expr = reminaing[:end_expr]
+                # the blanks before the colon are not part of the name or expression
+                # (``<<v1 :a>>`` names ``v1``); a bracketed one is taken as written
+                expr = reminaing[:end_expr].rstrip()
                 reminaing = reminaing[end_expr + 1 :].lstrip()
 
             # the value is until the next `,` or `;` or end of string

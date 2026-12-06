@@ -854,16 +854,22 @@ class TestNamespacedMountsTable:
             load_mounts_from_toml(toml)
         assert "[[source.mounts]]" in str(excinfo.value)
 
-    def test_source_that_is_not_a_table_is_ignored(self, tmp_path: Path) -> None:
-        """``source`` owned by another tool as a scalar must not crash the
-        lookup; the top-level array still applies."""
+    @pytest.mark.parametrize("read", _TOML_READERS)
+    def test_source_that_is_not_a_table_is_refused(
+        self, tmp_path: Path, read: Callable[[Path], Any]
+    ) -> None:
+        """``source`` is a table in the shared vocabulary, and ubCode refuses
+        any other shape when it reads the file. It used to be ignored here, so
+        the same file described two projects: a mounts list here, a refusal
+        there."""
         toml = tmp_path / "ubproject.toml"
         toml.write_text(
             'source = "somewhere"\n[[mounts]]\ndir = "a"\n', encoding="utf-8"
         )
-        raw = load_mounts_from_toml(toml)
-        assert raw is not None
-        assert len(raw) == 1
+        with pytest.raises(TomlConfigError) as excinfo:
+            read(toml)
+        assert str(excinfo.value).startswith(f"sphinx-mounts: {toml}: ")
+        assert "[source]" in str(excinfo.value)
 
     def test_pipeline_loads_and_validates(self, tmp_path: Path) -> None:
         """Round-trip: TOML → load_mounts_from_toml → parse_mounts."""

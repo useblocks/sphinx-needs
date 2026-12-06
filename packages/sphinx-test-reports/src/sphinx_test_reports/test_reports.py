@@ -58,7 +58,7 @@ from ub_test_reports.projectconfig import (
     SECTION,
     TomlConfigError,
     find_project_config,
-    load_project_config,
+    read_project_section,
 )
 
 # fmt: on
@@ -437,31 +437,34 @@ def load_toml_config(app: Sphinx, config: Config) -> None:
         log.warning(message, type="test_reports", subtype="unknown_key")
 
     try:
-        section = load_project_config(path, warn)
+        found = read_project_section(path, warn)
     except TomlConfigError as error:
         raise InvalidConfigurationError(str(error)) from error
 
-    if not section:
+    if found is None or not found.values:
         return
+    section = found.values
 
     overridden = _command_line_overrides(config)
-    applied = []
-    skipped = []
+    # Each grouped by the file that set the key: the named file, or a file it
+    # inherits from through `extend` -- the one to edit.
+    applied: dict[Path, list[str]] = {}
+    skipped: dict[Path, list[str]] = {}
     for key in BRIDGE_KEYS:
         if key not in section:
             continue
         name = f"tr_{key}"
         if name in overridden:
-            skipped.append(name)
+            skipped.setdefault(found.files[key], []).append(name)
             continue
         setattr(config, name, section[key])
-        applied.append(key)
-    if applied:
-        log.info(f"Applied {', '.join(sorted(applied))} from {path}")
-    if skipped:
+        applied.setdefault(found.files[key], []).append(key)
+    for file, keys in applied.items():
+        log.info(f"Applied {', '.join(sorted(keys))} from {file}")
+    for file, names in skipped.items():
         log.info(
-            f"Kept the -D value of {', '.join(sorted(skipped))} over "
-            f"[{SECTION}] in {path}"
+            f"Kept the -D value of {', '.join(sorted(names))} over "
+            f"[{SECTION}] in {file}"
         )
 
 
@@ -494,7 +497,7 @@ def tr_preparation(app: Sphinx, *args: object) -> None:
     # back the same way (see `test_common.py`). One narrow ignore for the
     # attachment; the rest of the function works on a typed mapping.
     types: dict[str, list[str]] = getattr(app, "tr_types", None) or {}
-    app.tr_types = types  # ty: ignore[unresolved-attribute]
+    app.tr_types = types  # ty: ignore[missing-attribute]
 
     # Collects the configured test-report node types
     types[app.config.tr_file[0]] = app.config.tr_file[1:]

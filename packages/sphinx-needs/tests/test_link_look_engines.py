@@ -31,6 +31,7 @@ import math
 import re
 import shlex
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -674,12 +675,23 @@ def _svg(app: SphinxTestApp, prefix: str) -> str:
 
 
 def _plantuml_edges(svg: str) -> dict[str, str]:
-    """Each link's drawing in a PlantUML SVG, by its source entity."""
-    parts = re.split(r"<!--link (\S+) to \S+-->", svg)
-    return {
-        parts[index]: parts[index + 1].split("<!--")[0]
-        for index in range(1, len(parts) - 1, 2)
-    }
+    """Each link's drawing in a PlantUML SVG, by its source entity.
+
+    The jar writes ``<!--link S to T-->`` for most links, but ``<!--reverse link ...-->``
+    for one whose head is at its source or that points up or left (``S <- T``,
+    ``S -left-> T``), and ``<!--link T to S-->`` for one with a head at each end that
+    points up (``S <-up-> T``), naming the two ends in either order: every link is found
+    under each of its two names, so that a source finds it whatever the jar wrote.
+
+    So each name looked up must be an end of one link only in the SVG: a name at the end
+    of two links is given the first one's drawing (the callers draw one link per diagram,
+    or name every source once)."""
+    edges: dict[str, str] = {}
+    for match in re.finditer(r"<!--(?:reverse )?link (\S+) to (\S+)-->", svg):
+        drawing = svg[match.end() :].split("<!--", 1)[0]
+        edges.setdefault(match[1], drawing)
+        edges.setdefault(match[2], drawing)
+    return edges
 
 
 def _graphviz_edges(svg: str) -> dict[str, str]:
@@ -758,12 +770,82 @@ def test_the_jar_draws_every_row(test_app: SphinxTestApp) -> None:
     )
 
 
+#: The first graphviz whose ``dot`` reads a three-digit colour such as ``#0A0`` (the
+#: ``color_three`` row; graphviz #2377, 9.0.0): an older one warns ``#0A0 is not a known
+#: color`` and draws it black.
+DOT_THREE_DIGIT_COLOURS = (9, 0, 0)
+
+
+def _dot_version(said: str | None = None) -> tuple[int, ...]:
+    """The version of the ``dot`` on ``PATH``, from what ``dot -V`` says (or ``said``)."""
+    if said is None:
+        said = subprocess.run(
+            ["dot", "-V"], capture_output=True, text=True, check=True
+        ).stderr
+    match = re.search(r"version (\d+)\.(\d+)\.(\d+)", said)
+    assert match, f"cannot read dot's version from {said!r}"
+    return tuple(int(part) for part in match.groups())
+
+
+@pytest.mark.parametrize(
+    ("said", "version", "enough"),
+    [
+        ("dot - graphviz version 2.43.0 (0)\n", (2, 43, 0), False),
+        ("dot - graphviz version 8.1.0 (20230707.0739)\n", (8, 1, 0), False),
+        ("dot - graphviz version 9.0.0 (20230911.1827)\n", (9, 0, 0), True),
+        ("dot - graphviz version 14.1.2 (20251231.1)\n", (14, 1, 2), True),
+    ],
+)
+def test_the_dot_guard_reads_the_version(
+    said: str, version: tuple[int, ...], enough: bool
+) -> None:
+    """The guard of :func:`test_dot_draws_every_row` reads ``dot -V`` as graphviz
+    writes it, and compares by number (``14`` is above ``9``)."""
+    assert _dot_version(said) == version
+    assert (_dot_version(said) >= DOT_THREE_DIGIT_COLOURS) is enough
+
+
+def _require_dot_three_digit_colours() -> None:
+    """Fail -- not skip -- on a ``dot`` too old for the rows, before anything is built,
+    so that such a machine fails on this sentence and on nothing else."""
+    version = _dot_version()
+    assert version >= DOT_THREE_DIGIT_COLOURS, (
+        "this test needs graphviz 9.0.0 or newer, the first dot to read a three-digit "
+        f"colour such as #0A0; this dot is {'.'.join(map(str, version))}"
+    )
+
+
+@pytest.mark.parametrize(
+    ("version", "fails"), [((2, 43, 0), True), ((8, 1, 0), True), ((9, 0, 0), False)]
+)
+def test_the_dot_guard_fails_rather_than_skips(
+    monkeypatch: pytest.MonkeyPatch, version: tuple[int, ...], fails: bool
+) -> None:
+    """On a ``dot`` older than graphviz 9.0.0 the guard FAILS, with the sentence that
+    names the version needed: a skip would read as green on such a machine."""
+    monkeypatch.setattr(
+        sys.modules[__name__], "_dot_version", lambda said=None: version
+    )
+    if not fails:
+        _require_dot_three_digit_colours()
+        return
+    # BaseException: a skip (pytest's Skipped) is no AssertionError, and is caught here
+    with pytest.raises(BaseException) as raised:
+        _require_dot_three_digit_colours()
+    assert raised.type is AssertionError
+    assert str(raised.value).startswith(
+        "this test needs graphviz 9.0.0 or newer, the first dot to read a three-digit "
+        f"colour such as #0A0; this dot is {'.'.join(map(str, version))}"
+    )
+
+
 @pytest.mark.parametrize(
     "test_app",
     [pytest.param(_project("graphviz", o), id=i) for i, o in SHOW_PARTS.items()],
     indirect=True,
 )
 def test_dot_draws_every_row(test_app: SphinxTestApp) -> None:
+    _require_dot_three_digit_colours()
     sources: list[str] = []
 
     def collect(_app: Any, doctree: nodes.document, _docname: str) -> None:

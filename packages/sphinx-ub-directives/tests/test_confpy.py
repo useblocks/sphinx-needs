@@ -606,7 +606,7 @@ def test_a_dotted_dash_d_cannot_give_a_table_entry(
     assert len(found) == 1 and "'dnote' is not a table" in found[0], found
 
 
-# --- where findings are located (C4) and the extend warning (C5) ---------------------
+# --- where findings are located (C4) and an inherited key (C5) ----------------------
 
 
 def test_a_bad_preset_is_located_at_its_source(
@@ -700,19 +700,27 @@ def test_a_replaced_self_preset_from_conf_py_is_located_there(
     assert found and found[0].startswith(f"<srcdir>/conf.py:{_FIRST + 3}:"), found
 
 
-def test_no_extend_warning_from_conf_py_tables(
+def test_a_key_a_base_sets_replaces_the_conf_py_value(
     make_app: Callable[..., SphinxTestApp], tmp_path: Path
 ) -> None:
-    """C5/K7: the extend warning is about the FILE's tables only: a conf.py table beside a
-    file with an extend key and no tables of its own does not warn."""
+    """C5/K7: the per-key precedence is the PROJECT's, its ``extend`` chain included: a
+    ``[parse]`` key only a base sets replaces the conf.py value whole, located in the base,
+    and a key no file of the chain sets is still conf.py's."""
     root = _project(
         tmp_path,
-        conf="ub_directive_presets = {'callout': {'base': 'note'}}\n",
-        toml='extend = "../base.toml"\n',
+        conf=(
+            "ub_directive_presets = {'callout': {'base': 'note'}}\n"
+            "ub_template_contexts = {'team': {'lead': 'Ada'}}\n"
+        ),
+        toml='extend = "base.toml"\n',
+        files={"base.toml": '[parse.directive_presets.boxed]\nbase = "tip"\n'},
     )
-    assert not [
-        w for w in build_warnings(_build(make_app, root)) if "extend_unsupported" in w
-    ]
+    app = _build(make_app, root)
+    reading = app.config["ub_directives_resolved"]
+    assert list(reading["directive_presets"]) == ["boxed"], reading
+    assert reading["sources"]["directive_presets"] == str(root / "base.toml")
+    assert reading["template_contexts"] == {"team": {"lead": "Ada"}}, reading
+    assert reading["sources"]["template_contexts"] == str(root / "conf.py")
 
 
 # --- rebuild ---------------------------------------------------------------------------
