@@ -1106,6 +1106,14 @@ An entry of ``compile_commands.json`` is applied as the build applies it:
   of ``-I``, ``-isystem``, ``-iquote``, ``-idirafter``, ``-isysroot`` or ``-include``,
   ends nothing, and the options after it are read too. Nothing is promised for
   another option whose value is ``--`` (``-x --``, ``-D --``, ``-imacros --``).
+- **Without its outputs.** The parse only reads, so the entry's compiler, its input, ``-c``, and every option
+  with which the parse would write a file or print on standard output are left out:
+  ``-o`` and ``-MJ`` with their values, the dependency options
+  (``-M``, ``-MM``, ``-MD``, ``-MMD``, ``-MG``, ``-MP``, ``-MV``, ``-MF``, ``-MT`` and ``-MQ`` with their values,
+  ``--dependencies``, ``--user-dependencies``, ``--print-missing-file-dependencies``, ``--write-dependencies``
+  and ``--write-user-dependencies``), each of them also behind ``-Xarch_<arch>``,
+  and a ``-Wp,`` whose first value is ``-MD`` or ``-MMD`` (``-Wp,-MD,.a.o.d``), while every other ``-Wp,``
+  is kept as written, since it can carry a ``-D``, ``-U`` or ``-I``.
 - **Through its includes.** A unity (or "jumbo") build compiles one entry whose source
   ``#include``\ s other sources, which then have no entry of their own. Such a source is
   read through its **includer**: an entry whose own source directly includes it.

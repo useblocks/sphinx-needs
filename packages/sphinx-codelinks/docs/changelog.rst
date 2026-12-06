@@ -69,6 +69,15 @@ New and Improved
 Fixes
 .....
 
+- 🐛 The libclang engine no longer writes the files a ``compile_commands.json`` entry names, or prints its
+  dependency rule. An entry carrying ``-Wp,-MD,<file>`` or ``-Wp,-MMD,<file>`` (every command of a Kbuild-style or
+  older makefile build), ``-MJ <file>``, ``--write-dependencies`` or ``--write-user-dependencies`` made the analysis
+  write a dependency file or a compilation-database fragment into the directory ``sphinx-build`` or
+  ``codelinks analyse`` was started in -- over the build's own file when that is the build directory -- and one
+  carrying ``-M``, ``-MM``, ``--dependencies`` or ``--user-dependencies`` printed the dependency rule on standard
+  output. These options are now left out of the parse, with ``-MV``, ``--print-missing-file-dependencies`` and any
+  other ``-Wp,`` whose first value is ``-MD`` or ``-MMD`` (:ref:`preprocessor_compile_db`); every other ``-Wp,`` is
+  kept. Nothing extracted changes. (the twin of useblocks/ubcode#4861)
 - 🐛 A ``src-trace`` directive naming a project no configuration declares (a typo, or a project only a base file
   declared while the project's own ``[codelinks]`` replaces the base's) is one ``codelinks.config`` warning at the
   directive, naming the project and the file read, and the build goes on; it stopped the build with a ``KeyError``.
