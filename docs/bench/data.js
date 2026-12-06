@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796583505694,
+  "lastUpdate": 1796586219222,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -32802,6 +32802,48 @@ window.BENCHMARK_DATA = {
             "value": 196.051971,
             "unit": "MB",
             "extra": "Commit: 982970bc602ed8dd9fa497b4613bc20aa3952312\nBranch: master\nTime: 2026-12-06T19:56:51+01:00\nCPU: AMD EPYC 9V74 80-Core Processor"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b04f7c7d309fc3dcbaa15f142a6cfda452488444",
+          "message": "⬆️ sphinx-needs: allow jsonschema-rs up to 0.64 (#2626)\n\n## What\n\n`packages/sphinx-needs`: the `jsonschema-rs` cap moves from `<0.64` to\n`<0.65` (`>=0.37.1,<0.65`).\nThe lock moves from 0.63.2 to 0.64.1; no other package changes.\nThe Unreleased changelog entry from #2596 now says 0.64, rather than\nadding a second entry.\n\n## Why\n\nubCode validates with the same Rust crate and moved to `jsonschema`\n0.64.1 (useblocks/ubcode#5317),\nso this keeps the two on one version, as #2596 did for 0.63.\n\nUpstream's 0.64.0 and 0.64.1 change no validation message and no error\nkind.\nThey fix `multipleOf` for numbers past `f64` precision or far apart in\nmagnitude,\nreject a `contentEncoding: base16` string holding a character whose\nuppercase form is a hex digit,\nand fix building a validator with an external `$ref` in `then`/`else`\nwithout an `if`.\n\n## Tests\n\nNo test changes: the schema snapshots hold as they are.\n\n- `tests/schema` on Python 3.12, the interpreter the snapshot test is\ngated to: 191 passed, 252 snapshots passed.\n- `uv run poe test-needs -n 4` on 3.13: 7060 passed, 2 failed.\nThe two failures are\n`tests/test_link_look_engines.py::test_dot_draws_every_row[parts-in-the-flow]`\nand `[show-parts]`.\nBoth assert \"this test needs graphviz 9.0.0 or newer … this dot is\n2.43.0\": the container's graphviz is too old for them.\n  They do not touch schema validation.\n\n## Checklist\n\n- [x] I wrote this change myself and have read every line of it; it was\nnot generated automatically from an issue.\n- [x] I ran the package's tests (`uv run poe test-<package>`) and they\npass.\n  As above: everything passes apart from the two graphviz-version tests.\n- [ ] Documentation is updated where behaviour or options change.\n  Not applicable: no option or documented behaviour changes.\n- [x] The package's `docs/changelog.rst` has an entry under\n*Unreleased*.\n  The #2596 entry, updated.\n- [x] `uv run poe lint` and `uv run poe typecheck` pass.",
+          "timestamp": "2026-12-06T20:42:11+01:00",
+          "tree_id": "97b6ad8ee97342a50faeecd75141017c45d61103",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/b04f7c7d309fc3dcbaa15f142a6cfda452488444"
+        },
+        "date": 1796586218296,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.05552734100000123,
+            "unit": "s",
+            "extra": "Commit: b04f7c7d309fc3dcbaa15f142a6cfda452488444\nBranch: master\nTime: 2026-12-06T20:42:11+01:00\nCPU: AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 11.822134388999999,
+            "unit": "s",
+            "extra": "Commit: b04f7c7d309fc3dcbaa15f142a6cfda452488444\nBranch: master\nTime: 2026-12-06T20:42:11+01:00\nCPU: AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 196.053605,
+            "unit": "MB",
+            "extra": "Commit: b04f7c7d309fc3dcbaa15f142a6cfda452488444\nBranch: master\nTime: 2026-12-06T20:42:11+01:00\nCPU: AMD EPYC 9V74 80-Core Processor"
           }
         ]
       }
