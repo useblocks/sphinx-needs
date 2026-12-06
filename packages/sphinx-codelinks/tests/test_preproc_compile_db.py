@@ -543,9 +543,10 @@ def test_an_xarch_dependency_file_option_writes_no_file(
 @pytest.mark.parametrize(
     "values",
     [
-        # -Wp,<values> whose first value is -MD or -MMD: clang 18 reads it as a
-        # dependency-file request, to the second value when there are exactly two,
-        # else to <stem>.d, and discards every value after it (a -D is not applied)
+        # -Wp,<values> whose first non-empty value is -MD or -MMD: clang 18 skips the
+        # empty values, reads it as a dependency-file request, to the next value when
+        # exactly one more non-empty value follows, else to <stem>.d, and discards
+        # every value after it (a -D is not applied)
         pytest.param(["-Wp,-MD,dep.d"], id="Wp-MD-file"),
         pytest.param(["-Wp,-MMD,dep.d"], id="Wp-MMD-file"),
         pytest.param(["-Wp,-MD,dep.d,-DX=1"], id="Wp-MD-file-define"),

@@ -83,9 +83,6 @@ New and Improved
 Fixes
 .....
 
-- 🐛 A ``-Wp,`` whose first values are empty (``-Wp,,-MD,dep.d``, ``-Wp,,-MMD``) is left out of the libclang parse like
-  ``-Wp,-MD,dep.d``: clang skips the empty values, so the parse wrote the dependency file into the directory the build or
-  ``codelinks analyse`` was started in. Nothing extracted changes (the twin of the ubCode fix, useblocks/ubcode#4861).
 - 🐛 The libclang engine no longer writes the dependency file or the compilation-database fragment a
   ``compile_commands.json`` entry asks for, or prints its dependency rule. An entry carrying ``-Wp,-MD,<file>`` or
   ``-Wp,-MMD,<file>`` (as a Kbuild-style build gives every compile command), ``-MJ <file>``, ``--write-dependencies``
@@ -94,7 +91,8 @@ Fixes
   in: over the build's own file when the path is absolute or that directory is the build's. One carrying ``-M``,
   ``-MM``, ``--dependencies`` or ``--user-dependencies`` printed the dependency rule on standard output. These
   options are now left out of the parse, with ``-MV``, ``--print-missing-file-dependencies`` and any other ``-Wp,``
-  whose first value is ``-MD`` or ``-MMD`` (:ref:`preprocessor_compile_db`); every other ``-Wp,`` is kept. Nothing
+  whose first non-empty value is ``-MD`` or ``-MMD`` (clang skips a ``-Wp,`` list's empty values, so
+  ``-Wp,,-MD,dep.d`` is one) (:ref:`preprocessor_compile_db`); every other ``-Wp,`` is kept. Nothing
   extracted changes for a command a compiler accepts. (the twin of useblocks/ubcode#4861)
 - 🐛 A ``src-trace`` directive naming a project no configuration declares (a typo, or a project only a base file
   declared while the project's own ``[codelinks]`` replaces the base's) is one ``codelinks.config`` warning at the

@@ -1115,7 +1115,7 @@ An entry of ``compile_commands.json`` is applied as the build applies it:
   Passed on, ``-M``, ``-MM``, ``--dependencies`` and ``--user-dependencies`` print the dependency rule on
   standard output, and ``-MD``, ``-MMD``, ``--write-dependencies`` and ``--write-user-dependencies`` write a
   dependency file; the others only name or shape that output.
-  Each option above (not the compiler or the input) is left out behind ``-Xarch_<arch>`` too, one that takes
+  Each option above (not the compiler) is left out behind ``-Xarch_<arch>`` too, one that takes
   a value with the argument after it.
   A ``-Wp,`` whose first non-empty value is ``-MD`` or ``-MMD`` (``-Wp,-MD,.a.o.d``, ``-Wp,,-MD,dep.d``)
   is a dependency option and is left out whole; every other ``-Wp,`` is kept as written, since it can carry
