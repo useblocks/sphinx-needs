@@ -253,7 +253,13 @@ def build(srcdir: Path, *, freshenv: bool = True) -> Build:
         app.cleanup()
 
 
-@pytest.fixture(scope="module")
+# `scope="session"`, though only this module reads it, and the same for `routes`: a
+# module-scoped fixture is torn down whenever a worker's next test is in another module, so
+# under `--dist worksteal` each return to this module rebuilt the project (see
+# `test_needflow_show_parts.py`'s `built`, where that cost the most). Nothing needs the
+# teardown: `build()` cleans the application up before it returns, and the tests only
+# read what it returns.
+@pytest.fixture(scope="session")
 def cells(tmp_path_factory: pytest.TempPathFactory) -> Build:
     files = [(Path(name), text) for name, text in CELLS.items()]
     return build(create_src_files_in_tmpdir(files, tmp_path_factory.mktemp("cells")))
@@ -723,7 +729,7 @@ ROUTES = {
 }
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture(scope="session")  # session-scoped for the reason given above `cells`
 def routes(tmp_path_factory: pytest.TempPathFactory) -> Build:
     files = [(Path(name), text) for name, text in ROUTES.items()]
     return build(create_src_files_in_tmpdir(files, tmp_path_factory.mktemp("routes")))

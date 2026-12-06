@@ -67,6 +67,23 @@ jobs:
     runs-on: ${{ inputs.os }}
     permissions:
       contents: read
+    env:
+      # Every pytest session below makes the next numbered `pytest-N` under
+      # `<temp>/pytest-of-<user>/` and, as it finishes, deletes those older than the newest
+      # `tmp_path_retention_count` (default 3), so from the fourth suite on each step paid to
+      # delete the tree of the suite three steps before it. On Windows that was 6-9 s for
+      # ub-test-reports (deleting sphinx-mounts'), 17-23 s for ub-project
+      # (sphinx-codelinks') and 3-5 s for sphinx-ai-index (sphinx-test-reports'): 26-37 s a
+      # job in runs 47298721397 and 47296729266, against 0.5-4 s on ubuntu. Locally the
+      # same three session ends took 2.7, 5.8 and 1.1 s, and 0.35, 0.08 and 0.001 s with
+      # this. 10 is more than the job's seven sessions, so none deletes another's tree
+      # and the runner's VM goes with them. Retention rather than one `--basetemp` per
+      # step: `tmp_path` stays where it was, under the system temp directory, which on
+      # Windows is on C: while the checkout is on D:, so the cross-drive `relpath`
+      # fallbacks of sphinx-codelinks and sphinx-test-reports stay reachable in the cell
+      # that exists for path bugs; and nothing lands in `runner.temp`, which the runner
+      # empties at the end of the job
+      PYTEST_ADDOPTS: -o tmp_path_retention_count=10
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.0
