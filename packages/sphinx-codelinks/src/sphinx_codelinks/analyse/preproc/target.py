@@ -68,6 +68,8 @@ from typing import Any, TypeVar
 from sphinx_codelinks.analyse.preproc import loader
 from sphinx_codelinks.analyse.preproc.builtin_headers import passes_next_argument
 from sphinx_codelinks.analyse.preproc.compile_db import WORKING_DIRECTORY_FLAG
+from sphinx_codelinks.analyse.preproc.sysroot import NONE as NO_SYSROOT
+from sphinx_codelinks.analyse.preproc.sysroot import Sysroot
 
 T = TypeVar("T")
 
@@ -342,6 +344,11 @@ class Decision:
     """The arguments of a command libclang refused (:attr:`NotRead.command_refused`), as
     the entry gives them (the engine's own left out), listed by the warning; empty
     otherwise."""
+    sysroot: Sysroot = NO_SYSROOT
+    """The system headers the parse is given (:func:`.sysroot.give`): the ``[preprocessor]
+    sysroot`` setting, inserted for a cross target, or the entry's own; dropped, with the
+    inserted argument remembered, by a parse made :func:`again` without the declared
+    target."""
 
     @property
     def unknown(self) -> bool:
@@ -396,17 +403,22 @@ class Decision:
     def _entry_arguments(self, args: list[str]) -> tuple[str, ...]:
         """``args``, a parse's arguments before the engine adds clang's builtin headers
         (its ``-resource-dir`` and value: an entry's own is kept), as the entry gives
-        them: without the engine's own ``-working-directory=`` and a ``--target=`` it
-        inserted."""
+        them: without the engine's own ``-working-directory=``, and a ``--target=`` and a
+        ``--sysroot=`` it inserted. (``args`` are the entry's as first decided: the
+        sysroot argument is remembered by a decision made again without it,
+        :attr:`.sysroot.Sysroot.inserted`.)"""
         inserted = (
             f"--target={self.declared}"
             if self.declared is not None and self.source.inserted
             else None
         )
+        sysroot = self.sysroot.inserted
         return tuple(
             arg
             for arg in args
-            if not arg.startswith(WORKING_DIRECTORY_FLAG) and arg != inserted
+            if not arg.startswith(WORKING_DIRECTORY_FLAG)
+            and arg != inserted
+            and arg != sysroot
         )
 
     def after_every_refusal(self, args: list[str], *, command: bool) -> Decision:
@@ -693,8 +705,10 @@ def again(args: list[str], decision: Decision) -> list[tuple[list[str], Decision
     one), without the triple and those flags (:attr:`NotRead.target_refused`: another
     of the entry's flags refuses the triple, so the target is unknown, and that parse is
     for the file's comments only). The decision's source stays where the target came
-    from. None when the parse carries none of those flags and no declared triple:
-    nothing is left to leave out but what the build itself passes.
+    from. A sysroot the setting gave for the target (:func:`.sysroot.give`) goes with it:
+    the first parse made again keeps it, the second leaves it out. None when the parse
+    carries none of those flags and no declared triple: nothing is left to leave out but
+    what the build itself passes.
     """
     kept, flags = _without_refusable_flags(args)
     attempts: list[tuple[list[str], Decision]] = []
@@ -715,6 +729,12 @@ def again(args: list[str], decision: Decision) -> list[tuple[list[str], Decision
             without = [arg for arg in kept if arg != inserted]
         else:
             without = _without_own_target(kept)
+        # a sysroot the setting gave for the target goes with it
+        sysroot = decision.sysroot
+        if sysroot.inserted is not None:
+            if sysroot.inserted in without:
+                without.remove(sysroot.inserted)
+            sysroot = sysroot.dropped()
         refused = Unmodelled(
             triple, decision.source, decision.flag, NotRead.target_refused
         )
@@ -726,6 +746,7 @@ def again(args: list[str], decision: Decision) -> list[tuple[list[str], Decision
                     unmodelled=refused,
                     left_out=flags,
                     refused_with=_machine_flags(kept),
+                    sysroot=sysroot,
                 ),
             )
         )
@@ -870,6 +891,43 @@ def modelled_by(triple: str) -> bool:
     if key not in _MODELLED:
         _MODELLED[key] = _probe([f"--target={triple}"]) is not None
     return _MODELLED[key]
+
+
+_HOSTS: dict[tuple[str, str], bool] = {}
+"""Whether a libclang reads a triple as the machine the analysis runs on: memoised."""
+
+
+def host_by(triple: str) -> bool:
+    """Whether the loaded libclang reads ``triple`` (one it models) as the machine the
+    analysis runs on: the triple it parses an empty in-memory file for with
+    ``--target=<triple>`` names the same architecture, operating system and environment
+    as the one it parses it for with no ``--target`` (:func:`same_machine`: the vendor
+    and an OS version aside). ``x86_64-linux-gnu`` is the host's own on an x86-64 Linux
+    machine; ``arm-none-eabi`` is no machine's. A probe it refuses is not the host's.
+    Asked once per triple and libclang for the process (as ubCode's ``host_by``)."""
+    key = (_version(), triple)
+    if key not in _HOSTS:
+        own = _probe([])
+        declared = _probe([f"--target={triple}"])
+        _HOSTS[key] = (
+            own is not None
+            and declared is not None
+            and same_machine(triple_of(own), triple_of(declared))
+        )
+    return _HOSTS[key]
+
+
+def same_machine(a: str, b: str) -> bool:
+    """Whether two triples as libclang normalises them name the same machine: the same
+    architecture, operating system (its version left out: ``macosx14.0.0``) and
+    environment; the vendor is not read (``x86_64-pc-linux-gnu`` and
+    ``x86_64-unknown-linux-gnu`` are one machine)."""
+
+    def parts(triple: str) -> tuple[str, str, str]:
+        arch, _vendor, os_name, environment, *_ = [*triple.split("-"), "", "", "", ""]
+        return arch, os_name.rstrip("0123456789."), environment
+
+    return parts(a) == parts(b)
 
 
 _REST_PROBE = "x86_64-unknown-unknown-unknown"
