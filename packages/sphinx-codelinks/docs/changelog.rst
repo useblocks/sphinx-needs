@@ -83,6 +83,9 @@ New and Improved
 Fixes
 .....
 
+- 🐛 A ``-Wp,`` whose first values are empty (``-Wp,,-MD,dep.d``, ``-Wp,,-MMD``) is left out of the libclang parse like
+  ``-Wp,-MD,dep.d``: clang skips the empty values, so the parse wrote the dependency file into the directory the build or
+  ``codelinks analyse`` was started in. Nothing extracted changes (the twin of the ubCode fix, useblocks/ubcode#4861).
 - 🐛 The libclang engine no longer writes the dependency file or the compilation-database fragment a
   ``compile_commands.json`` entry asks for, or prints its dependency rule. An entry carrying ``-Wp,-MD,<file>`` or
   ``-Wp,-MMD,<file>`` (as a Kbuild-style build gives every compile command), ``-MJ <file>``, ``--write-dependencies``

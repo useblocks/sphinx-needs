@@ -553,6 +553,10 @@ def test_an_xarch_dependency_file_option_writes_no_file(
         pytest.param(["-Wp,-MD"], id="Wp-MD-alone"),
         pytest.param(["-Wp,-MMD"], id="Wp-MMD-alone"),
         pytest.param(["-Wp,-MD,"], id="Wp-MD-empty-value"),
+        # clang skips the empty values of a -Wp, list: the first non-empty one decides
+        pytest.param(["-Wp,,-MD,dep.d"], id="Wp-empty-MD-file"),
+        pytest.param(["-Wp,,-MMD"], id="Wp-empty-MMD"),
+        pytest.param(["-Wp,,,-MD"], id="Wp-two-empty-MD"),
         # a compilation-database fragment, separate and joined
         pytest.param(["-MJ", "cdb.json"], id="MJ"),
         pytest.param(["-MJcdb.json"], id="MJ-joined"),
@@ -595,11 +599,14 @@ def test_filter_args_leaves_out_an_option_that_writes_or_prints(values: list[str
         # the first value is not -MD or -MMD: kept (the parse fails on these today)
         pytest.param("-Wp,-DX=1,-MD,dep.d", id="define-then-MD"),
         pytest.param("-Wp,-MF,dep.d", id="MF"),
+        # empty values are skipped: the first non-empty one is a define, or there is none
+        pytest.param("-Wp,,-DX=1", id="empty-then-define"),
+        pytest.param("-Wp,", id="no-value"),
     ],
 )
 def test_filter_args_keeps_another_wp_argument_verbatim(value: str):
-    """A ``-Wp,`` argument whose first value is not ``-MD`` or ``-MMD`` is kept as the
-    entry has it: it can carry a ``-D``, ``-U`` or ``-I`` that decides an ``#if``."""
+    """A ``-Wp,`` argument whose first non-empty value is not ``-MD`` or ``-MMD`` is kept
+    as the entry has it: it can carry a ``-D``, ``-U`` or ``-I`` that decides an ``#if``."""
     argv = ["gcc", "-DA", value, "-DB", "-c", "a.c"]
     assert compile_db.filter_args(argv, "a.c") == ["-DA", value, "-DB"]
 
@@ -630,6 +637,7 @@ _ARMS = "#ifdef X\n// @on, IMPL_ON, impl\n#else\n// @off, IMPL_OFF, impl\n#endif
         pytest.param(["-Wp,-MMD,.case.o.d"], id="Wp-MMD-file"),
         pytest.param(["-Wp,-MD,dep.d,-DX=1"], id="Wp-MD-file-define"),
         pytest.param(["-Wp,-MD"], id="Wp-MD-alone"),
+        pytest.param(["-Wp,,-MD,dep.d"], id="Wp-empty-MD-file"),
         pytest.param(["-MJ", "case.o.json"], id="MJ"),
         pytest.param(["-MJcase.o.json"], id="MJ-joined"),
         pytest.param(["--write-dependencies"], id="write-dependencies"),
