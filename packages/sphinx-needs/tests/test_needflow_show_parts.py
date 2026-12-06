@@ -354,7 +354,14 @@ def build(
         app.cleanup()
 
 
-@pytest.fixture(scope="module")
+# `scope="session"`, though only this module reads it, and the same for the two small
+# projects below. pytest tears a module-scoped fixture down whenever a worker's next test is
+# in another module, and `--dist worksteal` interleaves modules on a worker, so each return
+# to this module rebuilt the project under all three values: 6 visits in a Windows CI run,
+# 178 s of the file's time against 25 s on ubuntu's 2. Session-scoped, each worker builds it
+# once. Nothing needs the teardown: `build()` cleans each application up before it
+# returns, in a temporary directory of its own, and the tests only read what it returns.
+@pytest.fixture(scope="session")
 def built(
     tmp_path_factory: pytest.TempPathFactory,
     test_app_events: Any,
@@ -852,7 +859,7 @@ Child
 }
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture(scope="session")  # session-scoped for the reason given above `built`
 def child_parts(
     tmp_path_factory: pytest.TempPathFactory, test_app_events: Any
 ) -> dict[str, Build]:
@@ -969,7 +976,7 @@ Reads needs
 }
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture(scope="session")  # session-scoped for the reason given above `built`
 def reads_needs(
     tmp_path_factory: pytest.TempPathFactory, test_app_events: Any
 ) -> dict[str, Build]:
