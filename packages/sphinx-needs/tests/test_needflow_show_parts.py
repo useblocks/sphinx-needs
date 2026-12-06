@@ -33,7 +33,6 @@ import io
 import json
 import re
 import subprocess
-from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -357,22 +356,24 @@ def build(
 # `scope="session"`, though only this module reads it, and the same for the two small
 # projects below. pytest tears a module-scoped fixture down whenever a worker's next test is
 # in another module, and `--dist worksteal` interleaves modules on a worker, so each return
-# to this module rebuilt the project under all three values: 6 visits in a Windows CI run,
-# 178 s of the file's time against 25 s on ubuntu's 2. Session-scoped, each worker builds it
-# once. Nothing needs the teardown: `build()` cleans each application up before it
-# returns, in a temporary directory of its own, and the tests only read what it returns.
+# to this module rebuilt the project under all three values: in the Windows Needs job of run
+# 47298721397 that was 6 builds of 21-24 s each, 135 s. Session-scoped, each worker that
+# reaches the module builds it once, so at `-n 4` there are at most 4 builds, however often
+# worksteal sends a worker back. Nothing needs the teardown: `build()` cleans each
+# application up before it returns, in a temporary directory of its own, and the tests only
+# read what it returns.
 @pytest.fixture(scope="session")
 def built(
     tmp_path_factory: pytest.TempPathFactory,
     test_app_events: Any,
-) -> Iterator[dict[str, Build]]:
+) -> dict[str, Build]:
     """The project, built once under each value."""
     builds = {}
     for value in VALUES:
         root = tmp_path_factory.mktemp(f"show_parts_{value}")
         srcdir = create_src_files_in_tmpdir(files(value), root)
         builds[value] = build(srcdir, value, test_app_events)
-    yield builds
+    return builds
 
 
 def build_each_value(
