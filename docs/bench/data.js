@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796491480015,
+  "lastUpdate": 1796582296594,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -32718,6 +32718,48 @@ window.BENCHMARK_DATA = {
             "value": 196.051971,
             "unit": "MB",
             "extra": "Commit: 423b74384ca8de57993700f088d70931e51d7389\nBranch: master\nTime: 2026-12-05T18:23:03+01:00\nCPU: AMD EPYC 9V74 80-Core Processor"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ee975979222d87b61dad435dbb907ff489e5ce44",
+          "message": "✨ sphinx-codelinks: a `sysroot` setting gives a cross target's parse its C library (#2624)\n\n## What\n\nThe sphinx-codelinks twin of useblocks/ubcode#5207 (part of\nuseblocks/ubcode#4870), in `packages/sphinx-codelinks`.\n\n- **Setting.** `[codelinks.projects.<p>.analyse.preprocessor] sysroot`,\nbeside `resource_dir` and `target`.\n  A relative path resolves against the TOML file, as `resource_dir` does\n(for a table inherited through `extend`, the file the table came from);\n`\"\"` is unset.\n- **Rule** (`analyse/preproc/sysroot.py`, `give`; the same rule as\nubCode's). `--sysroot=<setting>` is inserted where the\nengine's `--target=` goes (after `-working-directory=`, before every\nargument of the entry's own), only when both hold:\n1. the parse's target is declared (the entry's `--target`, its\ncompiler's name, or the `target` setting) and is not the\nmachine the analysis runs on (`target.host_by`: architecture, OS and\nenvironment of the triple libclang normalises\nagainst its own no-target triple, the vendor ignored; asked only when\nthe setting is set);\n2. the entry neither replaces nor removes its implicit system\ndirectories: `--sysroot=d`, `--sysroot d`, `-isysroot`,\n`-isysroot<d>`, `-nostdinc`, `--no-standard-includes`, `-nostdlibinc`\n(an argument handed on by `-Xclang` is not read).\n\nAn entry's `-isystem` does not block the setting: it is passed beside\nit, and the entry's directory is still searched first.\n- **Which parses.** An entry's own, and so a header read through its\nincluders; a header no entry includes and a file no\n  entry applies to, when the `target` setting names a cross target.\n- **Retries.** A parse made again without its declared target is made\nwithout the inserted sysroot; one made again without\nthe CPU flags keeps it; a refused command's `preprocessor_parse_refused`\nwarning never lists it.\n- **Unset:** nothing is inserted, and every parse is the one `master`\nmakes (all 1,033 existing snapshots pass unchanged).\n- **Limits, both documented.** For a bare-metal target a GNU toolchain's\nC++ standard headers are still not found\n(measured with libclang 18.1.1: clang's bare-metal driver looks for\nlibc++ under `<sysroot>/include/c++/v1`;\nan entry that passes `-stdlib=libstdc++` finds `<vector>` but not the\nper-target `<bits/c++config.h>`).\nA `sysroot` that does not exist is passed all the same, with no warning.\n- **No per-file report.** sphinx-codelinks has no counterpart of\nubCode's `target_source`, so none of `sysroot_source`\neither; each parse's `Decision` carries `sysroot` (source `entry`,\n`setting` or `none`), which the tests read.\n- **`env_version` 11 → 12:** the target decision kept in each header\nunit's record gains a field.\n- **Docs:** the `sysroot` field in `components/configuration.rst`; a new\nsection \"A cross build's system headers\" in\n`components/analyse.rst` with an Arm GNU example; the changelog entry\nunder *Unreleased*.\n\n## Why\n\nA GCC cross compiler finds its C library itself: `arm-none-eabi-gcc -c\nmain.c` reads newlib's `<stdio.h>` from its own\ninstallation, and `compile_commands.json` says nothing of where.\nThe libclang engine reads such an entry for the target its compiler's\nname carries, but has no such installation,\nso a bare-metal target's `<stdio.h>` is not found, a Linux target\n(`aarch64-linux-gnu`) reads the machine's own\n`/usr/include`, and `#ifdef __NEWLIB__` silently takes the arm the build\ndoes not compile.\n\n## Tests\n\n- **`tests/test_preproc_sysroot.py`, 78 tests** (18 failed with the\nengine unwired): every spelling of the own-headers rule;\nthe rule decision by decision, mirroring ubCode's unit table; the host\ncheck (`same_machine`, and against the loaded\nlibclang: on Linux x86-64 `x86_64-pc-linux-gnu` is the machine whose own\ntriple is `-unknown-`); the retries;\nthe config (read, `\"\"` unset, a non-string rejected, anchored); and\nthrough the engine: newlib with and without the\nsetting, the entry's own headers (9 spellings), a vendor `-isystem` (2\nspellings), a refused target drops it,\na refused `-mcpu` keeps it, a refused command's warning lists no\n`--sysroot`, host entries, a header through its includer,\na header no entry includes, a file no entry applies to, a Sphinx build\nwith a relative `sysroot` in `ubproject.toml`,\nthe same with the table inherited through `extend` (red when the\ninherited table is not re-anchored at its own file),\nand a cross C++ entry that finds `<stdio.h>` but not a GNU `<vector>`\n(pins the limit: a libclang that finds it turns the test red).\n- **Six shared cases** in `tests/data/extraction/preproc_target.yaml`\nunder a new case key `sysroot`\n(a path relative to the case's directory; the extraction README\ndocuments it): a cross entry with and without the setting,\nan `-isystem vendor` entry that takes the setting and still reads its\nvendor directory, an entry's own `--sysroot`,\n  a host entry, a header no entry includes.\nFor ubCode to vendor them, its parity harness needs a `sysroot` field on\n`Case` (unknown keys are dropped silently today),\nthe resolver condition, and a re-sync of the yaml and the 12 snapshot\nfiles.\n- **Mutations, each red and reverted:** insert despite the entry's own\nheaders (11 failures); insert for a host parse (8);\ndrop the insertion (17); block on `-isystem` again (13); keep the\nsysroot on a refused target (3);\nforget the inserted argument on drop (3); `host_by` comparing the two\ntriples with `==` (1).\n- **Gates at `09ebfbb0`** (master `423b7438` merged in): `uv run poe\ntest-codelinks -n 4` 3,682 passed, 3 skipped\n(none of them libclang-gated); `uv run poe lint` and `uv run poe\ntypecheck` exit 0;\n`uv run poe docs-codelinks` exit 0 at the merge commit `6b7eb635` (the\none commit after it adds a test only).\n\nFollow-ups, not in this pull request:\n\n- `tests/test_preproc_locations.py` asserts that a file entered once\nwith no start holds only comment tokens;\na header that is only `#pragma once` fails it, though no marker is lost.\nThe shared case's `cmsis.h` carries a `#define` to stay clear of it.\n- Shared with ubCode, whose host check is the same: a native compiler\nnamed with a vendor triple (`x86_64-redhat-linux-gcc`)\nor a MinGW name on an MSVC machine is read as a cross compiler and would\ntake the setting.\n\n## Checklist\n\n- [x] I wrote this change myself and have read every line of it; it was\nnot generated automatically from an issue.\n- [ ] I ran the package's tests (`uv run poe test-<package>`) and they\npass.\n- [ ] Documentation is updated where behaviour or options change.\n- [ ] The package's `docs/changelog.rst` has an entry under\n*Unreleased*.\n- [ ] `uv run poe lint` and `uv run poe typecheck` pass.",
+          "timestamp": "2026-12-06T19:36:23+01:00",
+          "tree_id": "eee17d65de03df4b97933d84603550ca4bb7da06",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/ee975979222d87b61dad435dbb907ff489e5ce44"
+        },
+        "date": 1796582295996,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.07534984000000122,
+            "unit": "s",
+            "extra": "Commit: ee975979222d87b61dad435dbb907ff489e5ce44\nBranch: master\nTime: 2026-12-06T19:36:23+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 16.168462324000004,
+            "unit": "s",
+            "extra": "Commit: ee975979222d87b61dad435dbb907ff489e5ce44\nBranch: master\nTime: 2026-12-06T19:36:23+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 197.243773,
+            "unit": "MB",
+            "extra": "Commit: ee975979222d87b61dad435dbb907ff489e5ce44\nBranch: master\nTime: 2026-12-06T19:36:23+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
           }
         ]
       }
