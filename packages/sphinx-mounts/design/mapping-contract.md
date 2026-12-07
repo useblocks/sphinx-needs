@@ -123,11 +123,27 @@ Setting both explicitly to different values is a hard configuration error, for
 the reason §1 rule 1 gives about the two array locations: the effective value
 must be readable off the file, not off a precedence rule.
 A value another extension sets in a `config-inited` handler before this reader
-runs (an integration that computes its own mounts and switches the TOML off)
-decides the file when neither key is explicit: ignoring it read the default file
-in its place. It is not explicit: it is never reported, never one side of the
-hard error, and an explicit key wins over it silently — its author did not
-write it and cannot act on a report about it.
+runs (an integration that computes its own mounts and switches the TOML off) is
+**programmatic**: seen as a value that differs from what `conf.py` or `-D` wrote,
+or from the default where neither wrote the key. `config-inited` always runs
+after both, so a programmatic value **wins** — over an explicit value of the
+other key exactly as over the same key it overwrote — and when it sets both keys
+to different values the canonical `sources_from_toml` wins. It is never a warning
+and never one side of the hard error (its author is not the person building, and
+an integration's users build with `-W`); an INFO line names the key and value it
+overruled. `mounts.deprecated_confval` still fires when the author wrote
+`mounts_from_toml`, overruled or not.
+
+| `conf.py` / `-D` | programmatic | file read | reported |
+| --- | --- | --- | --- |
+| neither key | neither key | `ubproject.toml` | — |
+| `sources_from_toml` | — | its value | — |
+| `mounts_from_toml` | — | its value | `mounts.deprecated_confval` |
+| both, equal | — | that value | `mounts.deprecated_confval` |
+| both, different | — | — | hard error |
+| any | the key written | the programmatic value | — |
+| one or both keys | the other key | the programmatic value | INFO naming the overruled key; `mounts.deprecated_confval` if `mounts_from_toml` was written |
+| any | both, different | programmatic `sources_from_toml` | INFO naming the overruled `mounts_from_toml` |
 `= None` disables **everything** this reader takes from the TOML — the mounts
 array and the variant rules of §12 alike.
 

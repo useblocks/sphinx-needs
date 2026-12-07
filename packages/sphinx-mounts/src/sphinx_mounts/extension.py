@@ -1065,10 +1065,11 @@ def _resolve_toml_setting(app: Sphinx, config: Config) -> str | None:
 
     "Set" means WRITTEN by the author, in ``conf.py`` or with ``-D`` — see
     :func:`_is_written`. A value another extension set (an integration that
-    computes its own mounts and switches the TOML off) decides the file only
-    when the author wrote neither key; it never fires the deprecation warning
-    and is never one side of the hard error, and a key the author wrote wins
-    over it silently. Inferring it from the value ALONE produced three wrong
+    computes its own mounts and switches the TOML off, :func:`_is_programmatic`)
+    WINS, since ``config-inited`` runs after ``conf.py`` and ``-D``: over the
+    other key as over the same key it overwrote, the canonical key when it set
+    both. It never fires the deprecation warning and is never one side of the
+    hard error; an INFO line names what it overruled. Inferring it from the value ALONE produced three wrong
     answers, the worst of which read the wrong file: with
     ``sources_from_toml = "ubproject.toml"`` (the current spelling, named
     explicitly) beside ``mounts_from_toml = "other.toml"``, the deprecated key
@@ -1090,22 +1091,40 @@ def _resolve_toml_setting(app: Sphinx, config: Config) -> str | None:
     old_value = getattr(config, "mounts_from_toml", DEFAULT_TOML_FILENAME)
     new_written = _is_written(config, "sources_from_toml")
     old_written = _is_written(config, "mounts_from_toml")
-    if not new_written and not old_written:
-        # Neither key is the author's. A value another extension set decides
-        # the file, but it is not one side of the "Keep exactly one" error and
-        # it earns no deprecation nudge: the author did not write it and cannot
-        # act on either, and an integration's users build with -W.
-        setting = new_value
-        if new_value == DEFAULT_TOML_FILENAME and old_value != DEFAULT_TOML_FILENAME:
+    new_set = _is_programmatic(config, "sources_from_toml")
+    old_set = _is_programmatic(config, "mounts_from_toml")
+    if new_set or old_set:
+        # Another extension wrote a key at config-inited, which always runs
+        # after conf.py and -D: the later write wins, as it does for the same
+        # key, whichever spelling it used — the canonical one when it set both.
+        # Never a warning (an integration's users build with -W and can act on
+        # neither) and never "Keep exactly one": an INFO line names what it
+        # overruled, so the swap is diagnosable.
+        if new_set:
+            setting = new_value
+            other = ("mounts_from_toml", old_value, old_set or old_written)
+        else:
             setting = old_value
-            logger.debug(
-                "[sphinx-mounts] `mounts_from_toml` = %r was set by another "
-                "extension; honoured without a deprecation warning",
-                old_value,
+            other = ("sources_from_toml", new_value, new_written)
+        name, value, competing = other
+        winner = "sources_from_toml" if new_set else "mounts_from_toml"
+        if competing and value != setting:
+            logger.info(
+                "sphinx-mounts: `%s` = %r, set by another extension at "
+                "config-inited (after conf.py and -D), decides the TOML file "
+                "read; it overrules `%s` = %r.",
+                winner,
+                setting,
+                name,
+                value,
             )
-        setattr(app, _TOML_SETTING_KEY, (setting,))
-        return setting
-    if new_written and old_written and new_value != old_value:
+        else:
+            logger.debug(
+                "[sphinx-mounts] `%s` = %r was set by another extension; honoured",
+                winner,
+                setting,
+            )
+    elif new_written and old_written and new_value != old_value:
         msg = (
             f"sphinx-mounts: `sources_from_toml` is set to {new_value!r} and "
             f"the deprecated `mounts_from_toml` to {old_value!r}. Keep exactly "
@@ -1114,8 +1133,8 @@ def _resolve_toml_setting(app: Sphinx, config: Config) -> str | None:
             f"`sources_from_toml` is the current spelling."
         )
         raise TomlConfigError(msg)
-    # A key the author wrote wins over one only an extension set, silently.
-    setting = old_value if old_written and not new_written else new_value
+    else:
+        setting = old_value if old_written and not new_written else new_value
     if old_written:
         # Fires whenever the old key is WRITTEN, including when it is written
         # beside the new one or set to the default value — those are the two
@@ -1136,6 +1155,26 @@ def _resolve_toml_setting(app: Sphinx, config: Config) -> str | None:
     return setting
 
 
+def _is_programmatic(config: Config, name: str) -> bool:
+    """Whether another extension set ``name`` after ``conf.py`` and ``-D``.
+
+    Seen as a value that differs from what the author wrote — the ``-D``
+    string, else the ``conf.py`` value — or, where the author wrote nothing,
+    from the default. A ``config-inited`` write of the value already there is
+    indistinguishable from no write, and changes nothing either way.
+    """
+    value = getattr(config, name, DEFAULT_TOML_FILENAME)
+    overrides = getattr(config, "overrides", None) or {}
+    raw = getattr(config, "_raw_config", None) or {}
+    if name in overrides:
+        written = overrides[name]
+        # `-D` hands a string; Sphinx may have converted it.
+        return value != written and str(value) != str(written)
+    if name in raw:
+        return value != raw[name]
+    return value != DEFAULT_TOML_FILENAME
+
+
 def _is_written(config: Config, name: str) -> bool:
     """Whether the AUTHOR wrote ``name`` — in ``conf.py`` or with ``-D``.
 
@@ -1147,8 +1186,8 @@ def _is_written(config: Config, name: str) -> bool:
 
     A value another extension set in a ``config-inited`` handler before the
     TOML loader (priority 400) is not in either, and is deliberately not
-    "written": :func:`_resolve_toml_setting` honours it only when the author
-    wrote neither key, and never reports it.
+    "written" (:func:`_is_programmatic` finds it): :func:`_resolve_toml_setting`
+    lets it win and never warns about it.
 
     Both attributes exist across the supported range (verified on 7.4.7 and
     9.1.0). If a future Sphinx drops either, a key written there reads as an

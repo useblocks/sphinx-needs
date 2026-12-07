@@ -1984,68 +1984,174 @@ def test_an_extension_can_set_the_toml_confval(
     assert warning_count(app, "mounts.deprecated_confval") == 0
 
 
+#: ``(conf.py lines, what the extension sets, file read, deprecations, overruled)``.
+#: ``overruled`` is the key an INFO line must name as overruled, or ``None``.
+PROGRAMMATIC_MATRIX = [
+    # The integration shape (revA v1B): the author names the current spelling,
+    # an integration switches the TOML off through the deprecated one.
+    (
+        'sources_from_toml = "ubproject.toml"',
+        {"mounts_from_toml": None},
+        None,
+        0,
+        "sources_from_toml",
+    ),
+    (
+        'sources_from_toml = "other.toml"',
+        {"mounts_from_toml": None},
+        None,
+        0,
+        "sources_from_toml",
+    ),
+    # The author wrote the deprecated key: still nudged, and still overruled.
+    (
+        'mounts_from_toml = "other.toml"',
+        {"sources_from_toml": None},
+        None,
+        1,
+        "mounts_from_toml",
+    ),
+    # Both written and disagreeing: the extension's write settles it, no error.
+    (
+        'sources_from_toml = "ubproject.toml"\nmounts_from_toml = "other.toml"',
+        {"mounts_from_toml": None},
+        None,
+        1,
+        "sources_from_toml",
+    ),
+    # Nothing written, the extension sets both: the canonical key wins.
+    (
+        "",
+        {"sources_from_toml": "other.toml", "mounts_from_toml": None},
+        "other.toml",
+        0,
+        "mounts_from_toml",
+    ),
+    (
+        "",
+        {"mounts_from_toml": None, "sources_from_toml": "other.toml"},
+        "other.toml",
+        0,
+        "mounts_from_toml",
+    ),
+    # Agreeing writes overrule nothing.
+    (
+        'sources_from_toml = "other.toml"',
+        {"mounts_from_toml": "other.toml"},
+        "other.toml",
+        0,
+        None,
+    ),
+]
+
+
 @pytest.mark.parametrize(
-    ("conf_line", "ext_key", "expected"),
-    [
-        ('sources_from_toml = "ubproject.toml"', "mounts_from_toml", "fromtoml/index"),
-        ('sources_from_toml = "other.toml"', "mounts_from_toml", "fromother/index"),
-        ('mounts_from_toml = "other.toml"', "sources_from_toml", "fromother/index"),
+    ("conf_lines", "ext_sets", "reads", "deprecated", "overruled"),
+    PROGRAMMATIC_MATRIX,
+    ids=[
+        "new-default-vs-ext-old",
+        "new-other-vs-ext-old",
+        "old-vs-ext-new",
+        "both-written-vs-ext-old",
+        "ext-both-new-first",
+        "ext-both-old-first",
+        "agreeing",
     ],
-    ids=["new-key-default", "new-key-other", "old-key-other"],
 )
-def test_a_conf_py_key_wins_over_an_extension_written_one(
+def test_an_extension_written_key_wins_over_a_conf_py_one(
     make_app,
     make_host_project,
     bundle_simple,
     bundle_nested,
-    conf_line,
-    ext_key,
-    expected,
+    conf_lines,
+    ext_sets,
+    reads,
+    deprecated,
+    overruled,
 ):
-    """What conf.py (or ``-D``) writes decides the file; an extension's write yields.
+    """``config-inited`` runs after ``conf.py`` and ``-D``: the later write wins.
 
-    The integration shape: an extension switches the TOML off with
-    ``config.mounts_from_toml = None``, and the author has written the current
-    spelling in their own ``conf.py`` -- what the deprecation message tells them
-    to write. Treating the extension's write as one side of the "both keys
-    disagree" error aborted that build, blaming ``conf.py`` for a key only the
-    integration wrote. The author's key wins, silently; the deprecation warning
-    fires only when the author wrote the deprecated key themselves. (An
-    extension that overwrites the SAME key the author wrote replaces its value,
-    as any ``config-inited`` write does; there is no second key to weigh.)
+    An extension that overwrites the key the author wrote replaces its value, as
+    any ``config-inited`` write does; one that writes the OTHER spelling is the
+    same act, so it wins too, whichever spelling it used. Letting the author's
+    key win silently brought back the failure it was meant to fix: the
+    integration's mounts replaced by the TOML's. When the extension sets both
+    spellings to different values the canonical ``sources_from_toml`` wins.
+    Never a warning (an integration's users build with ``-W`` and can act on
+    neither) and never the "Keep exactly one" error — an INFO line names the
+    key and value that were overruled, so the swap is diagnosable.
     """
     host = make_host_project()
     write_ubproject_toml(host, [{"dir": str(bundle_simple), "mount_at": "fromtoml"}])
     write_ubproject_toml(
         host, [{"dir": str(bundle_simple), "mount_at": "fromother"}], "other.toml"
     )
+    assignments = "".join(
+        f"    setattr(config, {key!r}, {value!r})\n" for key, value in ext_sets.items()
+    )
     (host / "conf.py").write_text(
         (host / "conf.py").read_text(encoding="utf-8")
         + "\n"
-        + conf_line
-        + "\n"
-        + textwrap.dedent(
-            f"""
-            def _drive_mounts(app, config):
-                config.mounts = [{{"dir": r"{bundle_nested}", "mount_at": "fromcfg"}}]
-                setattr(config, {ext_key!r}, None)
-
-
-            def setup(app):
-                app.connect("config-inited", _drive_mounts, priority=300)
-            """
-        ),
+        + conf_lines
+        + "\n\n\ndef _drive_mounts(app, config):\n"
+        + f'    config.mounts = [{{"dir": r"{bundle_nested}", "mount_at": "fromcfg"}}]\n'
+        + assignments
+        + "\n\ndef setup(app):\n"
+        + '    app.connect("config-inited", _drive_mounts, priority=300)\n',
         encoding="utf-8",
     )
 
     app = make_app(srcdir=host, freshenv=True)
     app.build()
 
+    expected = {None: "fromcfg", "other.toml": "fromother"}[reads]
     prefixes = {d.split("/")[0] for d in app.env.found_docs if "/" in d}
-    assert expected in app.env.found_docs, sorted(app.env.found_docs)
-    assert prefixes == {expected.split("/")[0]}, sorted(app.env.found_docs)
-    deprecated = warning_count(app, "mounts.deprecated_confval")
-    assert deprecated == (1 if conf_line.startswith("mounts_from_toml") else 0)
+    assert prefixes == {expected}, sorted(app.env.found_docs)
+    assert warning_count(app, "mounts.deprecated_confval") == deprecated
+    mount_warnings = app._warning.getvalue().count("[mounts.")
+    assert mount_warnings == deprecated, app._warning.getvalue()
+    status = app._status.getvalue()
+    if overruled is None:
+        assert "overrul" not in status, status
+    else:
+        (line,) = [ln for ln in status.splitlines() if "overrul" in ln]
+        assert f"`{overruled}`" in line, line
+
+
+@pytest.mark.parametrize("extension_sets_old", [False, True], ids=["alone", "vs-ext"])
+def test_a_dash_d_key_is_written_not_programmatic(
+    make_app, make_host_project, bundle_simple, bundle_nested, extension_sets_old
+):
+    """``-D`` is the author's, like ``conf.py``; an extension still writes later.
+
+    A ``-D`` value alone is read with no INFO line — it is not mistaken for an
+    extension's write because Sphinx holds it as given — and an extension's
+    write of the other key at ``config-inited`` overrules it.
+    """
+    host = make_host_project()
+    write_ubproject_toml(
+        host, [{"dir": str(bundle_simple), "mount_at": "fromother"}], "other.toml"
+    )
+    if extension_sets_old:
+        (host / "conf.py").write_text(
+            (host / "conf.py").read_text(encoding="utf-8")
+            + "\n\ndef _drive(app, config):\n"
+            + f'    config.mounts = [{{"dir": r"{bundle_nested}", "mount_at": "fromcfg"}}]\n'
+            + "    config.mounts_from_toml = None\n"
+            + "\n\ndef setup(app):\n"
+            + '    app.connect("config-inited", _drive, priority=300)\n',
+            encoding="utf-8",
+        )
+    app = make_app(
+        srcdir=host,
+        freshenv=True,
+        confoverrides={"sources_from_toml": "other.toml"},
+    )
+    app.build()
+    prefixes = {d.split("/")[0] for d in app.env.found_docs if "/" in d}
+    assert prefixes == ({"fromcfg"} if extension_sets_old else {"fromother"})
+    overruled = [ln for ln in app._status.getvalue().splitlines() if "overrul" in ln]
+    assert len(overruled) == (1 if extension_sets_old else 0), overruled
 
 
 # ---------- attach_to: toctree integration ----------

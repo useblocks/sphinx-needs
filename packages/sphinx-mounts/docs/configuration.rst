@@ -112,11 +112,48 @@ Path (relative to ``confdir``) of the TOML file this extension reads.
 Another extension may set it too, in a ``config-inited`` handler connected at a
 priority below 400 (where this extension reads the file): an integration that
 computes its own ``config.mounts`` can write ``config.sources_from_toml = None``
-there, so a stale ``ubproject.toml`` cannot replace the list it computed. Such a
-value, in this key or the deprecated :ref:`mounts_from_toml <mounts-from-toml>`,
-decides the file when ``conf.py`` and ``-D`` write neither key. It is never
-reported, and a key written in ``conf.py`` or with ``-D`` wins over it,
-silently.
+there, so a stale ``ubproject.toml`` cannot replace the list it computed.
+``config-inited`` always runs after ``conf.py`` and ``-D``, so such a write
+wins, in this key or the deprecated :ref:`mounts_from_toml
+<mounts-from-toml>`, exactly as it wins when it overwrites the key you wrote.
+It is never a warning and never a configuration error; when it overrules a
+value of the other key, an INFO line names that key and value. Which file is
+read:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 30 40
+
+   * - ``conf.py`` or ``-D`` writes
+     - another extension sets
+     - the file read, and what is reported
+   * - nothing
+     - nothing
+     - ``ubproject.toml``
+   * - ``sources_from_toml``
+     - nothing
+     - that value
+   * - ``mounts_from_toml``
+     - nothing
+     - that value; ``mounts.deprecated_confval``
+   * - both, the same value
+     - nothing
+     - that value; ``mounts.deprecated_confval``
+   * - both, different values
+     - nothing
+     - a configuration error: keep exactly one
+   * - anything
+     - the key you wrote
+     - the extension's value (an ordinary overwrite)
+   * - one or both keys
+     - the other key
+     - the extension's value; an INFO line names the overruled key, and
+       ``mounts.deprecated_confval`` still fires if you wrote
+       ``mounts_from_toml``
+   * - anything
+     - both keys, different values
+     - the extension's ``sources_from_toml``; an INFO line names the
+       overruled ``mounts_from_toml``
 
 .. _toml-extend:
 
@@ -188,11 +225,11 @@ resolved at the directory of the file it links to, as they always were.
    honoured.
 
    "Explicitly" means written in ``conf.py`` or given with ``-D``. A value
-   another extension sets is honoured when neither of those writes either
-   key, and is never reported or treated as one side of the conflict.
-   Releases 0.2.0 to 0.5.0 ignored it, so an extension that switched the
-   TOML off with ``config.mounts_from_toml = None`` had its mounts replaced
-   by the file's.
+   another extension sets wins over both, is never reported as a warning and
+   is never one side of the conflict; see the table under
+   :ref:`sources-from-toml`. Releases 0.2.0 to 0.5.0 ignored it, so an
+   extension that switched the TOML off with
+   ``config.mounts_from_toml = None`` had its mounts replaced by the file's.
 
    If you cannot migrate yet and build with ``-W``:
 
