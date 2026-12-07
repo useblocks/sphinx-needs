@@ -630,6 +630,11 @@ of the resolved root that does **not** follow directory symlinks: a file
 symlink under the root contributes its resolved target; a file reached only
 through a directory symlink contributes nothing. It is computed lazily — only
 for a root that has a dependency outside it — and once per root per check.
+It accepts a dependency by its resolved **target**, however the reference was
+spelled — a `..` climb out of the root (`../../cache/docs/x.txt`) is accepted
+when some file link under the root points at that same target — and its walk
+covers **every** file under the root, hidden, gitignored and excluded ones
+included, not only the files the mount mounts.
 Whether Sphinx recorded the dependency lexically (7.4 and 8.0 record the path
 as written, e.g. `<sandbox>/docs/img.png`) or resolved (8.1 on record
 `srcdir / relpath(<cache>/docs/img.png)`), the check resolves it first, so the
