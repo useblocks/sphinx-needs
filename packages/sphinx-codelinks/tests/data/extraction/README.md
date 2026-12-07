@@ -63,6 +63,16 @@ custom_brackets_c:
   must produce the same output.
 - `defines` (optional, libclang only): preprocessor defines, e.g.
   `["VARIANT_A=1", "PROTOCOL_VERSION=3"]`.
+- `std` (optional, libclang only): the `[preprocessor] std` setting, default `c++17`.
+  A C++ standard (`c++…`, `gnu++…`) reads a file outside every compilation-database entry
+  in the language its suffix names; a C standard reads every such file as C
+  (`preproc_std.yaml`).
+- `c_std` (optional, libclang only): the `[preprocessor] c_std` setting, default `c17`,
+  the standard a file outside every entry is read with when it is read as C beside a C++
+  `std` (`preproc_std.yaml`).
+- `header_language` (optional, libclang only): the `[preprocessor] header_language`
+  setting, `c` or `c++` (default), the language of a file outside every entry whose
+  suffix names none (a `.h` header) beside a C++ `std` (`preproc_std.yaml`).
 - `target` (optional, libclang only): the `[preprocessor] target` setting, the triple a
   file is read for when its build names none (`preproc_target.yaml`).
 - `sysroot` (optional, libclang only): the `[preprocessor] sysroot` setting, a path

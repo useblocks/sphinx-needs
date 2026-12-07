@@ -780,6 +780,24 @@ limitations.
   :ref:`preprocessor_no_includer`.
 - ``includes`` (``list[str]``) - ``-I`` include directories used together with
   ``defines`` on the fallback path.
+- ``std`` (``str``) - The standard of a file read on the fallback path (``c++17``,
+  ``c++20``, ``gnu++17``, ``c11``). **Default:** ``"c++17"``. A C++ standard (``c++…``,
+  ``gnu++…``) is the one a file read as C++ is read with, and each file is read in the
+  language its suffix names: a ``.c`` file as C with ``c_std``, a ``.h`` header in
+  ``header_language``. A C standard (any other value: ``c17``, ``gnu11``) reads every file
+  on the fallback path as C with it, a ``.cpp`` file included, and ``c_std`` and
+  ``header_language`` then change nothing. A file a ``compile_commands.json`` entry lists,
+  and a header an entry includes, is read with the entry's own ``-x`` and ``-std``
+  instead; see :ref:`preprocessor_language`.
+- ``c_std`` (``str``) - The C standard (``c17``, ``c11``, ``gnu99``) a file on the
+  fallback path is read with when it is read as C beside a C++ ``std``: a ``.c`` file,
+  and a header when ``header_language`` is ``"c"``. **Default:** ``"c17"``. Like ``std``,
+  it is passed as ``-std=`` as written (``""`` is not unset).
+- ``header_language`` (``str``) - ``"c"`` or ``"c++"``: the language of a file on the
+  fallback path whose suffix names none, beside a C++ ``std`` -- a ``.h`` header, and a
+  ``.ci`` or ``.ihl`` file. ``"c"`` reads it with ``c_std``, ``"c++"`` with ``std``.
+  **Default:** ``"c++"``. A ``.hpp``, ``.hh``, ``.hxx`` or ``.H`` header is read as C++
+  whatever it says; any other value is a configuration error.
 - ``resource_dir`` (``str``) - A clang resource directory, passed to every parse as
   ``-resource-dir``: the directory whose ``include/`` holds clang's builtin headers
   (``stddef.h``, ``stdint.h``, ``limits.h``, ``stdatomic.h`` …). Relative paths resolve

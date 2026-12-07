@@ -8,7 +8,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from sphinx_codelinks.analyse.preproc.builtin_headers import passes_next_argument
-from sphinx_codelinks.config import DEFAULT_CPP_STD
+from sphinx_codelinks.config import (
+    DEFAULT_C_STD,
+    DEFAULT_HEADER_LANGUAGE,
+    PreprocessorConfig,
+)
 
 _DB_NAME = "compile_commands.json"
 _BOUNDARY_MARKERS = (".git", "ubproject.toml", "pyproject.toml")
@@ -386,24 +390,78 @@ def working_directory(args: list[str]) -> Path:
     return Path.cwd()
 
 
-# @Parse headers standalone from configured defines and includes, IMPL_PREPROC_5, impl, [FE_PREPROC]
-def defines_to_args(
-    defines: list[str], includes: list[Path], std: str = DEFAULT_CPP_STD
-) -> list[str]:
-    """Build a global flag list for parsing a file standalone.
+C_SOURCE_SUFFIX = ".c"
+"""The suffix of a C source, in this case only (a ``.C`` file is C++, as compilers
+read it)."""
 
-    Used for headers and files absent from a compile DB. libclang infers the
-    language from the file extension, so a C-inferred file (``.h`` / ``.c`` /
-    ``.inc``) handed a C++ ``-std`` makes clang reject the combination and return
-    a NULL translation unit (surfacing as ``TranslationUnitLoadError``). Pin the
-    language to match ``std`` with ``-x`` so such files — e.g. a ``.h`` header
-    carrying oneline need markers — parse and extract instead of failing. (C
-    sources parse as C++ well enough for comment/marker extraction.)
+CXX_SUFFIXES = frozenset({".cpp", ".cc", ".cxx", ".hpp", ".hh", ".hxx"})
+"""The suffixes of a C++ source or header, in any case (``.CPP``, ``.Hpp``)."""
+
+CXX_CASED_SUFFIXES = frozenset({".C", ".H"})
+"""The suffixes that name C++ in upper case only, as compilers read them: a ``.C``
+source and a ``.H`` header (``.c`` is C, and ``.h`` names no language)."""
+
+
+def is_cxx_std(std: str) -> bool:
+    """Whether ``std`` names a C++ standard (``c++17``, ``gnu++20``); any other value is
+    taken for a C one (``c17``, ``gnu11``), as clang's ``-std`` spells them."""
+    return std.startswith(("c++", "gnu++"))
+
+
+def standalone_language(
+    path: Path,
+    std: str,
+    c_std: str = DEFAULT_C_STD,
+    header_language: str = DEFAULT_HEADER_LANGUAGE,
+) -> tuple[str, str]:
+    """The language (``-x``) and the standard (``-std``) a file outside every
+    compilation-database entry is read in: the ``[preprocessor]`` settings ``std``,
+    ``c_std`` and ``header_language`` and the file's suffix (useblocks/ubcode#4863).
+
+    With a C++ ``std`` (:func:`is_cxx_std`), the suffix decides:
+
+    - ``.c`` (:data:`C_SOURCE_SUFFIX`): C, with ``c_std``;
+    - a C++ source or header (:data:`CXX_SUFFIXES` in any case, :data:`CXX_CASED_SUFFIXES`):
+      C++, with ``std``;
+    - every other file, whose suffix names no language (a ``.h`` header, a ``.ci`` or
+      ``.ihl`` file): ``header_language``, with ``c_std`` for ``c`` and ``std`` for
+      ``c++``.
+
+    With a C ``std``, every file is C with ``std``, its suffix, ``c_std`` and
+    ``header_language`` aside.
+
+    :return: ``("c", <standard>)`` or ``("c++", <standard>)``.
     """
-    lang = "c++" if std.startswith(("c++", "gnu++")) else "c"
+    if not is_cxx_std(std):
+        return "c", std
+    suffix = path.suffix
+    if suffix == C_SOURCE_SUFFIX:
+        return "c", c_std
+    if suffix in CXX_CASED_SUFFIXES or suffix.lower() in CXX_SUFFIXES:
+        return "c++", std
+    if header_language == "c":
+        return "c", c_std
+    return "c++", std
+
+
+# @Parse headers standalone from configured defines and includes, IMPL_PREPROC_5, impl, [FE_PREPROC]
+def defines_to_args(path: Path, preproc: PreprocessorConfig) -> list[str]:
+    """The arguments ``path``, a file outside every compilation-database entry, is
+    parsed with: its language and standard (:func:`standalone_language`), then the
+    ``[preprocessor]`` ``defines`` and ``includes``.
+
+    The one place the language of such a parse is decided: a file no entry applies to,
+    a header no entry includes, and every file when the database cannot be read. The
+    language is always given with ``-x``: libclang infers it from the suffix, which
+    reads a ``.h`` as C (refusing a C++ ``-std`` with a NULL translation unit,
+    ``TranslationUnitLoadError``) and a ``.ci`` or ``.ihl`` as no source at all.
+    """
+    lang, std = standalone_language(
+        path, preproc.std, preproc.c_std, preproc.header_language
+    )
     args = ["-x", lang, f"-std={std}"]
-    args += [f"-D{d}" for d in defines]
-    args += [f"-I{inc}" for inc in includes]
+    args += [f"-D{d}" for d in preproc.defines]
+    args += [f"-I{inc}" for inc in preproc.includes]
     return args
 
 
