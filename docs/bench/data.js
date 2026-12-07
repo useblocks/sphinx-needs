@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796669611206,
+  "lastUpdate": 1796677861192,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -33054,6 +33054,48 @@ window.BENCHMARK_DATA = {
             "value": 196.128941,
             "unit": "MB",
             "extra": "Commit: 67bb64e5e78cf9b467f02f3dda36807352978c65\nBranch: master\nTime: 2026-12-07T19:51:43+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "172534cd627bf5aa5d786c127e5e5926e4ed74ee",
+          "message": "🐛 sphinx-codelinks: a file outside the compilation database is read in the language its suffix names (#2633)\n\n## What\n\nThe sphinx-codelinks twin of useblocks/ubcode#4863, in\n`packages/sphinx-codelinks`.\n\nTwo new `[analyse.preprocessor]` settings:\n\n- `c_std`, default `\"c17\"`;\n- `header_language`, `\"c\"` or `\"c++\"`, default `\"c++\"` (today's\nbehaviour).\n\nA file the libclang engine reads with the `[preprocessor]` table (a file\nno compilation database applies to,\na header no entry includes, every file when the database cannot be\nread), with a C++ `std` (default `c++17`), is now read by its suffix:\n\n- `.c` as C, with `c_std`;\n- `.cpp`, `.cc`, `.cxx`, `.hpp`, `.hh`, `.hxx` (any case), and `.C`,\n`.H` (case-sensitive, as clang and GCC read them) as C++, with `std`;\n- `.h`, `.ci` and `.ihl` in `header_language`.\n\nA C `std` reads every such file as C, as before (the arguments are\nbyte-identical to `master`'s over every suffix and setting).\nA file an entry lists keeps the entry's own language and standard, and a\ncompiled source a readable database does not list\nis still read through the entry that includes it, or skipped.\n\n`compile_db.standalone_language` is the one rule, and\n`defines_to_args(path, preproc)` the one place it is applied,\nat all four fallback paths: no database, an unreadable database, a\nmissing database path, and a header no entry includes.\n`env_version` 12 → 13.\n\n## Why\n\nWith the default `std`, every `.c` file the engine read with the table\nwas read as C++. Measured with libclang 18.1.1:\n`#ifdef __cplusplus` took the C++ branch, `__STDC_VERSION__` was\nundefined, `#if true` took the true branch,\nand `<stdbool.h>` defined no `bool` macro. So a C project's markers in\nthe other branch were lost, silently.\n\nC that C++ rejects (a function named `new`, a K&R definition,\n`_Generic`, a member named `class`, hard parse errors)\nchanges nothing that is extracted, measured over 18 shapes: the engine\nreads comments, so only the branches the language selects move.\n\nFor a header no entry includes, once the analysis has found a readable\ndatabase, both branches of a condition on\n`__cplusplus` or `__STDC_VERSION__` are kept whatever the language, so\n`header_language` changes its markers only in a project\nwithout a database, or where the header's own database cannot be read.\n\n## Tests\n\n- **8 shared cases** in `tests/data/extraction/preproc_std.yaml`, with\ntwo new case keys, `c_std` and `header_language`\n(documented in the extraction README, with `std`). For ubCode to vendor\nthem, its harness needs both keys and a path-aware\n  `defines_to_args`.\n- Red on master: 4 on behaviour (`c_source_is_read_as_c`,\n`c_source_reads_stdc_version`, `c_source_takes_c_std`,\n`h_header_language_c`); 3 only because master's config has no `c_std` /\n`header_language`, pinning behaviour that does not\nchange (`cpp_source_is_read_as_cpp`,\n`cpp_source_under_a_c_std_is_read_as_c`,\n`c_source_under_a_c_std_ignores_c_std`);\n    `h_header_is_read_as_cpp_by_default` passes on master by design.\n- **`tests/test_preproc_language.py`**: the rule over every suffix ×\nstandards × `header_language`, the settings, every fallback path\nthrough the engine, entries untouched, and a Sphinx build (including an\nenvironment pickled at 12 being read again).\n  37 failures under master's rule.\n- **Mutations, each red:** `.c` read as C++ (18); `header_language`\nignored (21); a C `std` reads `.cpp` as C++ (75);\na header read as C with `std` minus `++` instead of `c_std` (the corpus\ncase `h_header_language_c`).\n- **Checks:** `uv run poe test-codelinks -n 4` 4,046 passed, 3 skipped\n(root-permission tests, none libclang-gated) at `64bafa9a`;\n`uv run poe lint` and `uv run poe docs-codelinks` exit 0 at `e458990a`\n(a docs-only commit after it); `uv run poe typecheck` exit 0 at\n`64bafa9a`.\n\n## Checklist\n\n- [ ] I wrote this change myself and have read every line of it; it was\nnot generated automatically from an issue.\n- [ ] I ran the package's tests (`uv run poe test-codelinks`) and they\npass.\n- [ ] Documentation is updated where behaviour or options change.\n- [ ] The package's `docs/changelog.rst` has an entry under\n*Unreleased*.\n- [ ] `uv run poe lint` and `uv run poe typecheck` pass.",
+          "timestamp": "2026-12-07T22:09:12+01:00",
+          "tree_id": "38afe602df5e2ad92308425c2db064a4af860324",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/172534cd627bf5aa5d786c127e5e5926e4ed74ee"
+        },
+        "date": 1796677860261,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.07292809299997316,
+            "unit": "s",
+            "extra": "Commit: 172534cd627bf5aa5d786c127e5e5926e4ed74ee\nBranch: master\nTime: 2026-12-07T22:09:12+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 14.748503802000016,
+            "unit": "s",
+            "extra": "Commit: 172534cd627bf5aa5d786c127e5e5926e4ed74ee\nBranch: master\nTime: 2026-12-07T22:09:12+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 196.128941,
+            "unit": "MB",
+            "extra": "Commit: 172534cd627bf5aa5d786c127e5e5926e4ed74ee\nBranch: master\nTime: 2026-12-07T22:09:12+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
           }
         ]
       }
