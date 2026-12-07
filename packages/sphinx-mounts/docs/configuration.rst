@@ -1420,15 +1420,20 @@ names the files instead:
 A reference to ``src/example/BUILD`` now passes; a reference to its neighbour
 ``src/example/OTHER`` is still an escape.
 
-- **Exact files only.** An entry containing a glob character (``*``, ``?``,
-  ``[`` or ``{``), naming an existing directory, or ending with a separator
-  stops the build: a pattern or a directory would admit a whole tree, which is
-  ``path_check = "off"`` by another name.
+- **Exact files only.** An entry written with ``*`` or ``?``, ending with a
+  separator, or naming an existing directory (or a link to one) stops the
+  build: a pattern or a directory would admit a whole tree, which is
+  ``path_check = "off"`` by another name. ``[`` and ``{`` are ordinary
+  file-name characters — ``app/[slug]/BUILD`` names that file — and the entry
+  is judged as you wrote it, so a checkout whose own path holds one of these
+  characters is fine.
 - **Anchored like** ``files``: relative to the ``ubproject.toml`` that declares
   the mount, or to ``confdir`` in ``conf.py``.
 - **Compared as the rest of the check compares**: an entry and a reference
   that resolve to the same file match, so an entry may name a symlink or its
-  target.
+  target. Only the resolved files are compared: a reference spelled
+  ``src/link/../BUILD``, through a directory link elsewhere, is the file beside
+  the link's target, not ``src/BUILD``.
 - An entry that does not exist is not reported — it may be generated later in
   the build — and neither is an entry nothing references.
 - With ``path_check = "off"`` there is nothing to allow.

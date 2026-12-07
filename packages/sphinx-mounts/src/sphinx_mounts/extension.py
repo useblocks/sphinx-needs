@@ -834,7 +834,7 @@ def _on_check_path_confinement(app: Sphinx, env: Any) -> None:
             keys = allowed.get(doc_root.allowed)
             if keys is None:
                 keys = allowed[doc_root.allowed] = allowed_keys(doc_root.allowed)
-            if is_allowed(keys, srcdir / dep, abs_dep):
+            if is_allowed(keys, abs_dep):
                 continue
             # The bundle's own file, staged as a symlink into another tree
             # (sphinx-needs#1852). Only reached for a dependency outside every

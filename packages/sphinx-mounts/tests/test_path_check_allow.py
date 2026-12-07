@@ -244,12 +244,66 @@ def test_an_entry_that_does_not_exist_is_silent(make_app, make_host_project, tmp
     assert warning_count(app) == 0, build_warnings(app)
 
 
-@pytest.mark.parametrize(
-    "entry", ["src/*.txt", "src/?.txt", "src/[ab].txt", "src/**", "src/{a,b}.txt"]
-)
+@pytest.mark.parametrize("entry", ["src/*.txt", "src/?.txt", "src/**", "src/a*/BUILD"])
 def test_a_glob_is_refused(tmp_path, entry):
-    with pytest.raises(MountConfigError, match="path_check_allow"):
+    """``*`` and ``?`` are what a glob is made of in every dialect a reader uses, and
+    no file name a build system writes needs them. The message says so."""
+    with pytest.raises(MountConfigError, match=r"glob characters") as caught:
         parse_mounts([{"dir": "docs", "path_check_allow": [entry]}], tmp_path)
+    assert repr(entry) in str(caught.value)
+
+
+@pytest.mark.parametrize("name", ["[slug]", "{{cookiecutter.name}}", "a{b,c}"])
+def test_brackets_and_braces_are_literal(make_app, make_host_project, tmp_path, name):
+    """``[`` and ``{`` are ordinary file-name characters (a framework's ``app/[slug]/``,
+    a template's ``{{cookiecutter.name}}/``): the entry names that file, exactly, and
+    ubCode compares it as written too."""
+    repo = tmp_path / "repo"
+    _write(repo / "src" / name / "BUILD", "LITERAL_NAME\n")
+    _write(
+        repo / "docs" / "index.rst",
+        f"Bundle\n======\n\n.. literalinclude:: ../src/{name}/BUILD\n",
+    )
+    host = make_host_project()
+    write_ubproject_toml(
+        host,
+        [
+            {
+                "dir": str(repo / "docs"),
+                "mount_at": "guide",
+                "path_check": "error",
+                "path_check_allow": [str(repo / "src" / name / "BUILD")],
+            }
+        ],
+    )
+    _replace_index_toctree(host, "guide/index")
+    app = _build(make_app, host)  # must not raise
+
+    assert warning_count(app) == 0, build_warnings(app)
+
+
+@pytest.mark.parametrize("checkout", ["proj[old]", "a{1}", "x*y", "q?"])
+def test_the_checkout_path_is_never_read_as_a_pattern(
+    make_app, make_host_project, tmp_path, checkout
+):
+    """The refusal reads the entry as WRITTEN. A TOML entry is anchored at its file
+    before it is used, and a checkout under ``proj[old]/`` (or any directory whose
+    name holds a glob character) must not turn ``../src/BUILD`` into a refused
+    pattern. The page includes the allowed file at ``path_check = "error"``."""
+    if os.name == "nt" and any(c in checkout for c in "*?"):
+        pytest.skip("Windows file names cannot hold * or ?")
+    repo = _repo(tmp_path / checkout, "../src/example/BUILD")
+    host = repo / "host"
+    _write(host / "conf.py", 'project = "host"\nextensions = ["sphinx_mounts"]\n')
+    _write(host / "index.rst", "Host\n====\n\n.. toctree::\n\n   guide/index\n")
+    _write(
+        host / "ubproject.toml",
+        '[[source.mounts]]\ndir = "../docs"\nmount_at = "guide"\n'
+        'path_check = "error"\npath_check_allow = ["../src/example/BUILD"]\n',
+    )
+    app = _build(make_app, host)  # must not raise
+
+    assert warning_count(app) == 0, build_warnings(app)
 
 
 def test_a_directory_is_refused(tmp_path):
@@ -259,6 +313,59 @@ def test_a_directory_is_refused(tmp_path):
         parse_mounts([{"dir": "docs", "path_check_allow": ["src"]}], tmp_path)
     with pytest.raises(MountConfigError, match="directory"):
         parse_mounts([{"dir": "docs", "path_check_allow": ["gen/"]}], tmp_path)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="symlinks need elevated rights on Windows")
+def test_a_symlink_to_a_directory_is_refused(tmp_path):
+    """Judged through the link: an entry naming a directory link would admit
+    nothing, since a dependency is a file, and is refused like the directory."""
+    (tmp_path / "real").mkdir()
+    (tmp_path / "alias").symlink_to(tmp_path / "real", target_is_directory=True)
+    with pytest.raises(MountConfigError, match="directory") as caught:
+        parse_mounts([{"dir": "docs", "path_check_allow": ["alias"]}], tmp_path)
+    assert "alias" in str(caught.value)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="symlinks need elevated rights on Windows")
+def test_a_lexical_spelling_of_an_entry_does_not_pass(
+    make_app, make_host_project, tmp_path
+):
+    """Equality is RESOLVED only. A dependency recorded as ``src/link/../BUILD``, where
+    ``link`` is a directory link elsewhere, collapses lexically to the allowed
+    ``src/BUILD`` but is, on disk, a different file -- and it is that file a reader
+    opens. It stays an escape (revB P2: one escape, before and after the entry)."""
+    root = tmp_path
+    _write(root / "repo" / "src" / "BUILD", "ALLOWED\n")
+    _write(root / "secret" / "BUILD", "SECRET\n")
+    (root / "secret" / "inner").mkdir()
+    (root / "repo" / "src" / "link").symlink_to(
+        root / "secret" / "inner", target_is_directory=True
+    )
+    _write(root / "bundle" / "index.rst", "B\n=\n\n.. record-dep::\n")
+    host = root / "host"
+    recorded = f"{root}/repo/src/link/../BUILD"
+    _write(
+        host / "conf.py",
+        'project = "host"\nextensions = ["sphinx_mounts"]\n'
+        "from docutils.parsers.rst import Directive\n"
+        "from docutils import nodes\n"
+        f"P = {recorded!r}\n"
+        "class D(Directive):\n"
+        "    def run(self):\n"
+        "        self.state.document.settings.env.note_dependency(P)\n"
+        "        return [nodes.literal_block(text=open(P).read())]\n"
+        "def setup(app):\n"
+        "    app.add_directive('record-dep', D)\n",
+    )
+    _write(host / "index.rst", "Host\n====\n\n.. toctree::\n\n   b/index\n")
+    for allow in ("[]", '["../repo/src/BUILD"]'):
+        _write(
+            host / "ubproject.toml",
+            '[[source.mounts]]\ndir = "../bundle"\nmount_at = "b"\n'
+            f'path_check = "warn"\npath_check_allow = {allow}\n',
+        )
+        app = _build(make_app, host)
+        assert len(_of(app, "mounts.path_escape")) == 1, (allow, build_warnings(app))
 
 
 @pytest.mark.parametrize("value", ["src/BUILD", [3], 3])

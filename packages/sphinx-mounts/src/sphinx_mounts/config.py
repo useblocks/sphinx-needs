@@ -738,16 +738,44 @@ def _validate_path_check(path_check: object) -> None:
         raise MountConfigError(msg)
 
 
-#: Characters that make a ``path_check_allow`` entry a pattern rather than a
-#: file name in at least one glob dialect a sibling reader uses.
-_GLOB_CHARACTERS = frozenset("*?[{")
+#: The characters a ``path_check_allow`` entry may not hold: a glob in every
+#: dialect a reader of the key uses. ``[`` and ``{`` are not among them — they are
+#: ordinary file-name characters (``app/[slug]/BUILD``), taken literally.
+_GLOB_CHARACTERS = frozenset("*?")
+
+
+def _refuse_allow_spelling(item: str) -> None:
+    """Refuse an entry AS WRITTEN: a glob, or a trailing separator.
+
+    Judged on the authored spelling, before anchoring, so a checkout whose own
+    path holds a glob character (``/src/proj[old]/``, or ``*`` on POSIX) never
+    turns an entry into a refused pattern, and a trailing separator is still
+    there to be seen.
+    """
+    if _GLOB_CHARACTERS & set(item):
+        msg = (
+            f"path_check_allow entries are exact file paths, not patterns: {item!r} "
+            f"holds the glob characters `*` or `?`, which would let one entry widen "
+            f"the check to many files. List each file the bundle references "
+            f"(`[` and `{{` are taken literally)."
+        )
+        raise MountConfigError(msg)
+    if item.endswith(("/", os.sep)):
+        msg = (
+            f"path_check_allow entries name files, not a directory; got "
+            f"{item!r}. List each file the bundle references."
+        )
+        raise MountConfigError(msg)
 
 
 def _coerce_allow_list(raw: Any) -> tuple[Path, ...]:
     """Accept a list/tuple of exact file paths for ``path_check_allow``.
 
-    An entry spelled with a trailing separator names a directory, and is
-    refused here, before :class:`~pathlib.Path` would drop the separator.
+    A string is the spelling the user wrote in ``conf.py``: a glob or a trailing
+    separator is refused here (:func:`_refuse_allow_spelling`), before
+    :class:`~pathlib.Path` would drop the separator. A TOML entry arrives as a
+    :class:`~pathlib.Path`, anchored at its file once its spelling was refused
+    (:func:`_anchor_toml_paths`).
     """
     if isinstance(raw, str) or not isinstance(raw, list | tuple):
         msg = (
@@ -757,14 +785,12 @@ def _coerce_allow_list(raw: Any) -> tuple[Path, ...]:
     collected: list[Path] = []
     for item in raw:
         if isinstance(item, str):
-            if item.endswith(("/", os.sep)):
-                msg = (
-                    f"path_check_allow entries name files, not a directory; got "
-                    f"{item!r}. List each file the bundle references."
-                )
-                raise MountConfigError(msg)
+            _refuse_allow_spelling(item)
             collected.append(Path(item))
         elif isinstance(item, Path):
+            # Already a path: anchored from the TOML, whose spelling was refused
+            # as written there, or built by code. Judging its string would
+            # judge the directories it was anchored under.
             collected.append(item)
         else:
             msg = (
@@ -794,24 +820,16 @@ def _validate_path_check_allow(allow: object) -> None:
 
 
 def _check_allow_entries(mount: MountConfig, index: int, confdir: Path) -> None:
-    """Refuse a ``path_check_allow`` entry that is a pattern or an existing directory.
+    """Refuse a ``path_check_allow`` entry that is an existing directory.
 
-    A glob would let a configured list widen the bound arbitrarily — ``../**``
-    is ``path_check = "off"`` by another name — which is what §9 of the mapping
-    contract refuses for the root set itself; so is a directory, which would
-    admit every file below it. An entry that does not exist is silent: it may
+    A directory would admit every file below it — ``..`` is ``path_check =
+    "off"`` by another name — which is what §9 of the mapping contract refuses
+    for the root set itself. Judged through symlinks: a link to a directory is
+    refused like the directory. An entry that does not exist is silent: it may
     be generated after the configuration is read. Run once the entries are
-    anchored, so each is named relative to ``confdir``.
+    anchored, so each is named relative to ``confdir``; a glob was refused
+    earlier, on the spelling the user wrote (:func:`_refuse_allow_spelling`).
     """
-    patterns = [e for e in mount.path_check_allow if _GLOB_CHARACTERS & set(str(e))]
-    if patterns:
-        listed = ", ".join(render_path(entry, confdir) for entry in patterns)
-        msg = (
-            f"sphinx-mounts: mounts[{index}] path_check_allow entries are exact "
-            f"file paths, not patterns: {listed}. List each file the bundle "
-            f"references."
-        )
-        raise MountConfigError(msg)
     directories = [entry for entry in mount.path_check_allow if entry.is_dir()]
     if directories:
         listed = ", ".join(render_path(entry, confdir) for entry in directories)
@@ -1327,8 +1345,11 @@ def _anchor_toml_paths(raw_mounts: list[dict[str, Any]], base_dir: Path) -> None
     ``path_check_allow`` path absolute against
     ``base_dir``. Mutates ``raw_mounts`` in place. Non-string values and
     already-absolute paths are left untouched; semantic validation of
-    types and shapes happens later in :meth:`MountConfig.from_dict`."""
-    for entry in raw_mounts:
+    types and shapes happens later in :meth:`MountConfig.from_dict`.
+
+    A ``path_check_allow`` string is the one exception: its spelling is judged
+    HERE, as written, and it leaves as an anchored :class:`~pathlib.Path`."""
+    for index, entry in enumerate(raw_mounts):
         if "dir" in entry:
             entry["dir"] = _anchor_one_path(entry["dir"], base_dir)
         if "files_root" in entry:
@@ -1336,14 +1357,21 @@ def _anchor_toml_paths(raw_mounts: list[dict[str, Any]], base_dir: Path) -> None
         if "files" in entry and isinstance(entry["files"], list):
             entry["files"] = [_anchor_one_path(f, base_dir) for f in entry["files"]]
         if "path_check_allow" in entry and isinstance(entry["path_check_allow"], list):
-            # An entry spelled with a trailing separator names a directory and
-            # is refused as written: anchoring would collapse the separator.
-            entry["path_check_allow"] = [
-                f
-                if isinstance(f, str) and f.endswith(("/", os.sep))
-                else _anchor_one_path(f, base_dir)
-                for f in entry["path_check_allow"]
-            ]
+            # A glob, or an entry spelled with a trailing separator, is refused
+            # as WRITTEN: anchoring prefixes the TOML's own directory, whose name
+            # may hold a glob character, and collapses the separator. The
+            # anchored entry is a Path, so it is not judged again.
+            anchored: list[Any] = []
+            for f in entry["path_check_allow"]:
+                if isinstance(f, str):
+                    try:
+                        _refuse_allow_spelling(f)
+                    except MountConfigError as err:
+                        msg = f"sphinx-mounts: mounts[{index}] {err}"
+                        raise MountConfigError(msg) from None
+                    f = Path(_anchor_one_path(f, base_dir))
+                anchored.append(f)
+            entry["path_check_allow"] = anchored
 
 
 def _anchor_one_path(value: Any, base_dir: Path) -> Any:

@@ -40,10 +40,11 @@ Unreleased
   may reference anyway
   (`sphinx-needs#1858 <https://github.com/useblocks/sphinx-needs/issues/1858>`__): a page
   that shows its package's ``BUILD`` file no longer needs a copy, or ``path_check = "off"``
-  for the whole mount. Entries are anchored like ``files``, compared as the check compares
-  (an entry may name a symlink or its target), and exempt one file each: a glob or a
-  directory stops the build, and an unlisted neighbour is still an escape. The
-  ``mounts.path_escape`` message names the key. See :ref:`path-check-allow`.
+  for the whole mount. Entries are anchored like ``files``, compared resolved, as the check
+  compares (an entry may name a symlink or its target), and exempt one file each: an entry
+  written with ``*`` or ``?``, or naming a directory, stops the build (``[`` and ``{`` are
+  literal), and an unlisted neighbour is still an escape. The ``mounts.path_escape`` message
+  names the key. See :ref:`path-check-allow`.
 - ✨ Directory mounts can follow directory symlinks
   (`sphinx-needs#1975 <https://github.com/useblocks/sphinx-needs/issues/1975>`__, its
   second half): ``[source] follow_links = true`` in ``ubproject.toml`` -- the key ubCode's

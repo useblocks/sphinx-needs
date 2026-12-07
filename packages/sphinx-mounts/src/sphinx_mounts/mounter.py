@@ -110,7 +110,8 @@ class DocRoot(NamedTuple):
         an escape can name the mount that has to be fixed rather than
         speaking of "the bundle root" in the abstract.
     :param allowed: The owning mount's ``path_check_allow``: exact files
-        outside the roots a doc may still reference, as recorded (lexical).
+        outside the roots a doc may still reference, as recorded (lexical) and
+        compared resolved (:func:`allowed_keys`).
     :param follow_links: Whether the owning mount's walk followed directory
         symlinks, so its identity set must follow them too
         (:class:`BundleTargets`).
@@ -219,33 +220,25 @@ def _is_within(root: Path, candidate: Path) -> bool:
 
 
 def allowed_keys(allowed: Iterable[Path]) -> frozenset[str]:
-    """The comparison keys of a mount's ``path_check_allow``: each entry as
-    recorded (lexical) AND resolved, normcased.
+    """The comparison keys of a mount's ``path_check_allow``: each entry
+    RESOLVED, normcased.
 
-    Both, because the main check compares resolved paths and an entry is the
+    Resolved, because the main check compares resolved paths and an entry is the
     same file however it is spelled: an entry naming a symlink allows its
     target, and one naming a target allows a reference through a link to it.
-    Resolved when the check runs rather than when the configuration is read,
-    so an entry generated during the build resolves where it ended up.
+    Never the recorded spelling as well: ``src/link/../BUILD`` collapses
+    lexically onto an allowed ``src/BUILD`` while naming, on disk, the file
+    behind ``link`` — the file a reader opens. Resolved when the check runs
+    rather than when the configuration is read, so an entry generated during the
+    build resolves where it ended up.
     """
-    keys: set[str] = set()
-    for entry in allowed:
-        keys.add(os.path.normcase(str(entry)))
-        keys.add(os.path.normcase(str(entry.resolve())))
-    return frozenset(keys)
+    return frozenset(os.path.normcase(str(entry.resolve())) for entry in allowed)
 
 
-def is_allowed(keys: frozenset[str], recorded: Path, resolved: Path) -> bool:
-    """Whether a dependency is one of a mount's allowed files.
-
-    ``recorded`` is the dependency as Sphinx recorded it, joined to ``srcdir``;
-    it is compared with ``..`` collapsed (lexically equal). ``resolved`` is the
-    form the main check uses (resolved-equal).
-    """
-    if not keys:
-        return False
-    lexical = os.path.normcase(os.path.normpath(recorded))
-    return lexical in keys or os.path.normcase(str(resolved)) in keys
+def is_allowed(keys: frozenset[str], resolved: Path) -> bool:
+    """Whether a dependency, ``resolved`` as the main check resolves it, is one of
+    a mount's allowed files (:func:`allowed_keys`)."""
+    return bool(keys) and os.path.normcase(str(resolved)) in keys
 
 
 def _link_targets(root: Path, *, follow_links: bool = False) -> frozenset[str]:
