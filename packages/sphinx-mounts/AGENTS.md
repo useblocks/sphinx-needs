@@ -139,6 +139,13 @@ changes this site too. CI builds these docs on every pull request (`Docs mounts`
     still honoured ahead of everything, which is how CI, `release.yaml` and the Bazel lane
     supply theirs.
 
+  A test opts in by writing the resolved command into its `conf.py`
+  (`_plantuml_extra_conf` in `tests/test_path_directives.py`). The suite's `make_app`
+  (`tests/conftest.py`) makes PlantUML inert in every app whose `plantuml` is still
+  sphinxcontrib's bare default, with the kit's `make_plantuml_inert`, and the uml tests
+  assert a diagram was drawn — so a build that bypasses the resolution fails rather than
+  rendering with whatever `plantuml` the machine has on `PATH`.
+
   Mermaid uses `raw` output, so no `mmdc` binary is needed.
 - **The three sphinx-needs integration tests assert rather than skip too.** They are the
   only coverage of that integration, and they exist for the release workflow's compat cell,

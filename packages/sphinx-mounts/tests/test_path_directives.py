@@ -50,6 +50,20 @@ def _build(make_app, host: Path) -> SphinxTestApp:
     return app
 
 
+def _assert_plantuml_drew(app: SphinxTestApp) -> None:
+    """Assert the build really drew a PlantUML diagram, with the opted-in renderer.
+
+    A uml test that only checks dependencies and warnings stays green when nothing was
+    drawn, so a build that bypassed :func:`_plantuml_extra_conf` -- and is made inert by
+    the suite's ``make_app`` -- would pass for the wrong reason (sphinx-needs#1910).
+    """
+    drawn = sorted((Path(app.outdir) / "_images").glob("plantuml-*"))
+    assert drawn, (
+        "no PlantUML diagram was drawn: the build did not take its renderer from "
+        "_plantuml_extra_conf, so the suite's make_app made PlantUML inert"
+    )
+
+
 def _resolved_deps(app: SphinxTestApp, docname: str) -> list[Path]:
     """Resolve every recorded dependency of ``docname`` to an absolute path."""
     srcdir = Path(app.srcdir)
@@ -368,6 +382,7 @@ def test_uml_file_resolves_within_bundle(
 
     assert (bundle / "d.puml").resolve() in _resolved_deps(app, "_g/api/index")
     assert warning_count(app) == 0, app._warning.getvalue()
+    _assert_plantuml_drew(app)
 
 
 def test_mermaid_file_resolves_within_bundle(make_app, make_host_project, tmp_path):
@@ -1547,6 +1562,8 @@ def test_changed_include_target_rereads_mounted_doc(
     app = make_app(srcdir=host, freshenv=True)
     app.build()
     assert warning_count(app) == 0, app._warning.getvalue()
+    if requires == "sphinxcontrib.plantuml":
+        _assert_plantuml_drew(app)
 
     # Precondition (teeth): the directive recorded its target as a dependency
     # of the mounted doc, pointing at the external file. Without this, a later
