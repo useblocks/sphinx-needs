@@ -1350,7 +1350,10 @@ class SourceAnalyse:
                 if (mtime := headers.mtime_ns(path)) is not None
             },
             pending=tuple(
-                sorted(pending.items(), key=lambda pair: os.fsencode(pair[0]))
+                sorted(
+                    pending.items(),
+                    key=lambda pair: (os.fsencode(pair[0][0]), pair[0][1]),
+                )
             ),
         )
 
