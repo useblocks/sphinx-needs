@@ -1221,13 +1221,20 @@ def get_remote_url(git_root: Path, remote_name: str = "origin") -> str | None:
     # a URL is not a reference, and `%%` stays two characters), and UTF-8 whatever
     # the locale's encoding (a cp1252 read of a UTF-8 `Ł` fails) -- either one raised
     # here and stopped the whole analysis (useblocks/sphinx-needs#2617)
+    try:
+        text = config_path.read_text(encoding="utf-8", errors="replace")
+    except OSError as error:
+        # a directory, or a file this user may not read: warned, as a missing one is
+        logger.warning(
+            f"{config_path} cannot be read: {error}",
+            subtype="git_config",
+            location=str(config_path),
+        )
+        return None
     config = configparser.ConfigParser(
         allow_no_value=True, strict=False, interpolation=None
     )
-    config.read_string(
-        config_path.read_text(encoding="utf-8", errors="replace"),
-        source=str(config_path),
-    )
+    config.read_string(text, source=str(config_path))
     section = f'remote "{remote_name}"'
     if section in config and "url" in config[section]:
         url: str = config[section]["url"]
@@ -1238,6 +1245,24 @@ def get_remote_url(git_root: Path, remote_name: str = "origin") -> str | None:
         location=str(config_path),
     )
     return None
+
+
+def _read_ref_file(path: Path) -> str:
+    """A ref file's text (``HEAD``, a loose ref, ``packed-refs``), byte for byte.
+
+    git writes a ref name as the bytes it was given -- UTF-8 in practice, whatever the
+    locale's encoding. An undecodable byte is kept as a surrogate rather than replaced,
+    so two names that differ only there stay two names, and a path built from one
+    re-encodes to the original bytes (POSIX file names are bytes; on Windows git writes
+    the names in UTF-8, so no such name occurs).
+    """
+    return path.read_text(encoding="utf-8", errors="surrogateescape")
+
+
+def _display(path: Path) -> str:
+    """``path`` for a message, an undecodable byte shown as U+FFFD (a surrogate does
+    not encode, and a message is written out)."""
+    return str(path).encode("utf-8", "surrogateescape").decode("utf-8", "replace")
 
 
 def _packed_ref(common_dir: Path, ref: str) -> str | None:
@@ -1252,7 +1277,7 @@ def _packed_ref(common_dir: Path, ref: str) -> str | None:
     packed = common_dir / "packed-refs"
     if not packed.is_file():
         return None
-    for line in packed.read_text(encoding="utf-8", errors="replace").splitlines():
+    for line in _read_ref_file(packed).splitlines():
         if not line or line.startswith(("#", "^")):
             continue
         sha, _, name = line.partition(" ")
@@ -1273,8 +1298,7 @@ def get_current_rev(git_root: Path) -> str | None:
             location=str(head_path),
         )
         return None
-    # git writes ref names in UTF-8, whatever the locale's encoding
-    head_content = head_path.read_text(encoding="utf-8", errors="replace").strip()
+    head_content = _read_ref_file(head_path).strip()
     if not head_content.startswith("ref: "):
         # Detached HEAD (e.g. CI checkouts): .git/HEAD holds the commit SHA
         # directly, which is exactly the rev we want.
@@ -1288,14 +1312,15 @@ def get_current_rev(git_root: Path) -> str | None:
         # directory; only refs/bisect and refs/worktree are per-worktree
         ref_path = common_dir / ref
     if ref_path.exists():
-        return ref_path.read_text(encoding="utf-8", errors="replace").strip()
+        # an ASCII sha; decoded as HEAD and packed-refs are, for one rule
+        return _read_ref_file(ref_path).strip()
     packed = _packed_ref(common_dir, ref)
     if packed is not None:
         return packed
     logger.warning(
-        f"{ref_path} does not exist",
+        f"{_display(ref_path)} does not exist",
         subtype="git_ref",
-        location=str(ref_path),
+        location=_display(ref_path),
     )
     return None
 

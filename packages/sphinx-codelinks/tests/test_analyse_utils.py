@@ -1,7 +1,9 @@
 # @Test suite for tree-sitter parsing utilities and language support, TEST_LANG_1, test, [IMPL_LANG_1, IMPL_EXTR_1]
 import io
+import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -2645,6 +2647,117 @@ def test_get_current_rev_non_ascii_branch_under_a_legacy_locale(
         (repo_path / ".git" / "HEAD").read_text()
 
     assert utils.get_current_rev(repo_path) == rev
+
+
+class _Warnings:
+    """Stands in for the analysis' logger and keeps each warning's message and subtype."""
+
+    def __init__(self) -> None:
+        self.seen: list[tuple[str, str]] = []
+
+    def warning(
+        self, msg: str, *, subtype: str = "", location: str | None = None
+    ) -> None:
+        self.seen.append((msg, subtype))
+
+
+def test_get_remote_url_config_cannot_be_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A `config` that cannot be read is warned about and gives no URL, as a missing one.
+
+    A directory stands in for every unreadable file (one this user may not read, too):
+    the read raises `OSError` on every platform, and it must not stop the analysis.
+    """
+    repo_path = init_git_repo(tmp_path, "https://github.com/test-user/test-repo.git")
+    config = repo_path / ".git" / "config"
+    config.unlink()
+    config.mkdir()
+    warnings = _Warnings()
+    monkeypatch.setattr(utils, "logger", warnings)
+
+    assert utils.get_remote_url(repo_path) is None
+    assert len(warnings.seen) == 1, warnings.seen
+    message, subtype = warnings.seen[0]
+    assert subtype == "git_config"
+    assert message.startswith(f"{config} cannot be read: ")
+
+
+_RAW_BYTE_NAMES = pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="git for Windows writes ref names in UTF-8, so a name holding a byte that "
+    "is not UTF-8 cannot occur there",
+)
+
+
+def _git_bytes(repo_path: Path, *args: str | bytes) -> str:
+    """Run git with arguments that may be raw bytes (a ref name that is not UTF-8)."""
+    command = [os.fsencode(get_git_path()), b"-C", os.fsencode(repo_path)]
+    command += [arg if isinstance(arg, bytes) else arg.encode() for arg in args]
+    result = subprocess.run(command, check=True, capture_output=True)
+    return result.stdout.decode().strip()
+
+
+def _two_commits_two_branches(repo_path: Path) -> tuple[str, str]:
+    r"""Check out `\xc1mbito` at the second commit, with `\xc0mbito` at the first.
+
+    The two names differ only in a byte that is not UTF-8; a decode that replaces
+    such bytes reads both as `\ufffdmbito`. Returns (HEAD's commit, the other's).
+    """
+    _git_bytes(repo_path, "commit", "-q", "--allow-empty", "-m", "two")
+    two = _git_bytes(repo_path, "rev-parse", "HEAD")
+    one = _git_bytes(repo_path, "rev-parse", "HEAD~1")
+    _git_bytes(repo_path, "update-ref", b"refs/heads/\xc0mbito", one)
+    _git_bytes(repo_path, "update-ref", b"refs/heads/\xc1mbito", two)
+    _git_bytes(repo_path, "symbolic-ref", "HEAD", b"refs/heads/\xc1mbito")
+    assert _git_bytes(repo_path, "rev-parse", "HEAD") == two
+    return two, one
+
+
+@_RAW_BYTE_NAMES
+def test_get_current_rev_raw_byte_branch_packed(tmp_path: Path) -> None:
+    """In `packed-refs`, HEAD's branch is told from one differing in a non-UTF-8 byte.
+
+    Read with replacement both names were the same string, and the first line of
+    `packed-refs` -- the OTHER branch -- gave its commit, silently.
+    """
+    repo_path = init_git_repo(tmp_path, "https://github.com/test-user/test-repo.git")
+    head, _other = _two_commits_two_branches(repo_path)
+    _git_bytes(repo_path, "pack-refs", "--all")
+    assert not list((repo_path / ".git" / "refs" / "heads").iterdir())
+
+    assert utils.get_current_rev(repo_path) == head
+
+
+@_RAW_BYTE_NAMES
+def test_get_current_rev_raw_byte_branch_loose(tmp_path: Path) -> None:
+    """A loose ref whose name holds a non-UTF-8 byte is found by that name."""
+    repo_path = init_git_repo(tmp_path, "https://github.com/test-user/test-repo.git")
+    head, _other = _two_commits_two_branches(repo_path)
+
+    assert utils.get_current_rev(repo_path) == head
+
+
+@_RAW_BYTE_NAMES
+def test_get_current_rev_raw_byte_branch_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A HEAD naming a missing non-UTF-8 branch is warned about, in text that encodes.
+
+    The name is kept as a surrogate to find its file, and a surrogate cannot be
+    written out: the message shows the byte as U+FFFD instead.
+    """
+    repo_path = init_git_repo(tmp_path, "https://github.com/test-user/test-repo.git")
+    _git_bytes(repo_path, "symbolic-ref", "HEAD", b"refs/heads/\xc1mbito")
+    warnings = _Warnings()
+    monkeypatch.setattr(utils, "logger", warnings)
+
+    assert utils.get_current_rev(repo_path) is None
+    assert len(warnings.seen) == 1, warnings.seen
+    message, subtype = warnings.seen[0]
+    assert subtype == "git_ref"
+    assert "\ufffdmbito does not exist" in message
+    message.encode("utf-8")
 
 
 # ========== YAML-specific tests ==========
