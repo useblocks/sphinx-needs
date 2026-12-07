@@ -16,7 +16,7 @@
 # docname is compared character for character, so a formatter touching one silently
 # changes what the case tests. A change here is a change to the contract, and owes ubCode
 # a re-vendor. A character that cannot be seen, or a combining mark, is written as an
-# escape (`́`), so a key or a body holding one is a `"..."` string.
+# escape (`\u0301`), so a key or a body holding one is a `"..."` string.
 #
 # To add a case: pick the section, write what the contract says (cite the section in
 # `why`), run it here, and raise the case count in the runner. A case that fails against
@@ -1703,6 +1703,42 @@ docnames = ["api/index", "index"]
 paths = { "api/index" = "../outer/bundle/index.rst" }
 findings = ["walk_error"]
 
+[[case]]
+name = "links-back-into-the-host-with-glob-characters-in-their-names"
+section = "links"
+why = "a not-followed link is kept out of the walk whatever its name holds (#, !, [ ]), and the walk ends; one walk_error per link (sections 5.1, 7.1); ubCode per fixround-u1 V2 (at 35a085deb9 it descends the links)"
+toml = '''
+[source]
+follow_links = true
+
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/index.rst" = "", "bundle/h[1]" = { link = "../host" }, "bundle/#hash" = { link = "../host" }, "bundle/!bang" = { link = "../host" } }
+[case.expect]
+docnames = ["api/index", "index"]
+paths = { "api/index" = "../bundle/index.rst" }
+findings = ["walk_error", "walk_error", "walk_error"]
+
+[[case]]
+name = "a-loop-an-ancestors-gitignore-names-is-silent"
+section = "links"
+why = "a loop two levels down on a link the bundle root's .gitignore names is a link the walk never enters, so it is no finding (section 5.1); ubCode per fixround-u1 V1 (at 35a085deb9 it reports every walker error)"
+toml = '''
+[source]
+follow_links = true
+
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/.git" = { dir = true }, "bundle/.gitignore" = "cache\n", "bundle/index.rst" = "", "bundle/sub/deep/d.rst" = "", "bundle/sub/deep/cache" = { link = "../.." } }
+[case.expect]
+docnames = ["api/index", "api/sub/deep/d", "index"]
+paths = { "api/index" = "../bundle/index.rst", "api/sub/deep/d" = "../bundle/sub/deep/d.rst" }
+findings = []
+
 # --- confinement -------------------------------------------------------------------------
 
 [[case]]
@@ -1993,6 +2029,43 @@ tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: ../src/BUILD\n",
 docnames = ["api/page", "index"]
 paths = { "api/page" = "../bundle/page.rst" }
 findings = []
+
+[[case]]
+name = "a-staged-bundles-hidden-and-excluded-assets-are-inside"
+section = "confinement"
+why = "every file symlink under the root counts, unfiltered, as every real file under it does: a staged page's asset in a hidden directory and one the mount excludes are the bundle's own (section 9 identity set, sphinx-needs#1852)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+exclude = ["internals"]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: internals/snippet.txt\n\n.. literalinclude:: .assets/logo.txt\n", "cache/snippet.txt" = "internal\n", "cache/logo.txt" = "hidden\n", "bundle/internals/snippet.txt" = { link = "../../cache/snippet.txt" }, "bundle/.assets/logo.txt" = { link = "../../cache/logo.txt" } }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = []
+
+[[case]]
+name = "a-hidden-directory-link-pointing-out-escapes-while-following"
+section = "confinement"
+why = "following on, a hidden directory link is one the walk never follows, so what is behind it is not the bundle's own (sections 5.1, 9 identity set)"
+toml = '''
+[source]
+follow_links = true
+
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: .cache/data.txt\n", "elsewhere/data.txt" = "elsewhere\n", "bundle/.cache" = { link = "../elsewhere" } }
+[case.divergent.ubcode]
+row = "Symlinks in the containment check (§9)"
+findings = []
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = ["path_escape"]
 
 [[case]]
 name = "a-path-check-allow-bracket-is-literal"
