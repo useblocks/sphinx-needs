@@ -59,6 +59,7 @@ def _project(
     files: dict[str, str] | None = None,
     append: dict[str, str] | None = None,
     git: bool = True,
+    remote: str = "https://github.com/example/demo.git",
 ) -> str:
     """Copy the fixture into ``root``, change it, commit it; return the commit (or
     ``""`` with ``git=False``: no repository at all)."""
@@ -79,7 +80,7 @@ def _project(
     if not git:
         return ""
     _git(root, "init", "--quiet")
-    _git(root, "remote", "add", "origin", "https://github.com/example/demo.git")
+    _git(root, "remote", "add", "origin", remote)
     _git(root, "add", "-A")
     _git(root, "commit", "--quiet", "-m", "init")
     return _git(root, "rev-parse", "HEAD")
@@ -382,6 +383,35 @@ def test_local_urls_when_remote_urls_are_off(
     ]
     page = Path(app.outdir, "src", "refs.html").read_text(encoding="utf-8")
     assert 'id="L-7"' in page
+
+
+@pytest.mark.parametrize("remote_urls", [True, False], ids=["remote-on", "remote-off"])
+def test_a_percent_in_the_git_remote_url(
+    tmp_path: Path, make_app: _MakeApp, remote_urls: bool
+) -> None:
+    """A remote URL with a percent-escape does not stop the build
+    (useblocks/sphinx-needs#2617).
+
+    Git stores ``Department%20Name`` verbatim, and the analysis reads the remote URL
+    whenever there is a git root, remote URLs on or off; the read raised
+    ``InterpolationSyntaxError``. The references are attached as for any remote: the
+    project's ``remote_url_pattern`` with remote URLs on, the local links with them off.
+    """
+    commit = _project(
+        tmp_path,
+        remote="https://example.local/Org/Department%20Name/_git/repo",
+        toml_replace=None
+        if remote_urls
+        else ("set_remote_url = true", "set_remote_url = false"),
+    )
+    app = _build(tmp_path, make_app)
+
+    assert build_warnings(app) == [DANGLING]
+    refs = _refs(app)
+    if remote_urls:
+        assert refs["REQ_001"] == [_url(commit, 1), _url(commit, 3)]
+    else:
+        assert refs["REQ_001"] == ["src/refs.cpp#L1", "src/refs.cpp#L3"]
 
 
 @pytest.mark.parametrize("local", [True, False], ids=["local-on", "local-off"])
