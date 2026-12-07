@@ -306,8 +306,8 @@ def test_a_sphinx_mounts_before_0_2_0_with_only_mounts_is_no_warning(
 
 @pytest.mark.parametrize(
     "version",
-    ["0.2.0", "0.2.1", "1.0", "0.2.0.post1", None],
-    ids=["0.2.0", "0.2.1", "1.0", "post-release", "no metadata"],
+    ["0.2.0", "0.2", "0.2.1", "1.0", "0.2.0.post1", None],
+    ids=["0.2.0", "0.2", "0.2.1", "1.0", "post-release", "no metadata"],
 )
 def test_a_sphinx_mounts_reading_variant_sources_is_no_warning(
     build, sphinx_mounts_version, version

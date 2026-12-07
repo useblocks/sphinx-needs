@@ -4,6 +4,20 @@
 Changelog
 =========
 
+Unreleased
+----------
+
+Improvements
+............
+
+- ✨ **A source table no loaded extension reads is reported**: when the :ref:`needs_from_toml` file declares
+  ``[[source.variant_sources]]``, ``[[source.mounts]]`` or the deprecated top-level ``[[mounts]]`` and ``sphinx_mounts``
+  is not in ``extensions``, or declares ``[[source.variant_sources]]`` and the installed sphinx-mounts is older than
+  0.2.0, which first reads it, the build publishes a different set of documents from the one ubCode reads from the
+  same file, and said nothing. It is now one ``needs.source_unread`` warning naming the file, the tables and the fix
+  (:ref:`source tables need a reader <needs_from_toml_source>`). A ``-W`` build of such a project fails until the extension is added or upgraded,
+  or the warning is suppressed. (:issue:`1784`)
+
 .. _`release:9.4.0`:
 
 9.4.0

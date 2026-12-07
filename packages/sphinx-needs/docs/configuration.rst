@@ -160,6 +160,17 @@ With :ref:`needs_from_toml_table <needs_from_toml>` set, ``extend`` is **not** f
 since ubCode's ``extend`` is a top-level key of a ``ubproject.toml``;
 a top-level ``extend``, or one in the prefixed table, is then reported once as a ``needs.config`` warning.
 
+.. _`needs_from_toml_source`:
+
+**Source tables need a reader.** Sphinx-Needs does not read the ``[source]`` table, which says which documents a project has:
+``[[source.variant_sources]]``, ``[[source.mounts]]`` and the deprecated top-level ``[[mounts]]`` are read by
+`sphinx-mounts <https://sphinx-mounts.useblocks.com/>`__ (``variant_sources`` from its 0.2.0), and by ubCode.
+When the file declares one of them (at its top level, whatever ``needs_from_toml_table`` says, as sphinx-mounts reads it)
+and ``sphinx_mounts`` is not in ``extensions``, or ``[[source.variant_sources]]`` is declared and the installed sphinx-mounts
+is older than 0.2.0, the build would publish a different set of documents from the one ubCode reads from the same file;
+it is reported once, as a ``needs.source_unread`` warning naming the tables and the fix.
+An empty array (``mounts = []``) is not reported.
+
 .. _`needs_from_toml_variants`:
 
 Variant data: the ``[variants]`` table
