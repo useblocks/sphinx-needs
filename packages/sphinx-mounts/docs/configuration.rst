@@ -330,8 +330,19 @@ and never neither.
        — see :ref:`warnings-and-errors`).
        Each file's *basename* (minus the matched suffix) becomes the
        docname tail under ``mount_at`` — subdirectories in the file
-       paths are ignored, the result is a flat namespace. May contain
-       a single file. Mutually exclusive with ``dir``.
+       paths are ignored, the result is a flat namespace — unless
+       ``files_root`` is set. May contain a single file. Mutually
+       exclusive with ``dir``.
+   * - ``files_root``
+     - no
+     - File-list mode only. A directory every listed file lies under.
+       When set, each file's docname tail is its path **relative to
+       files_root** (minus the matched suffix), so the files keep their
+       tree's structure; the list is still the exact selection. It is
+       also the mount's bundle root for :ref:`path confinement
+       <path-confinement>`. Same :ref:`path anchoring <path-anchoring>`
+       as ``files``. A listed file outside it, or the key on a ``dir``
+       mount, stops the build. See :ref:`files-root`.
    * - ``include``
      - no
      - Array of gitignore-style allowlist patterns evaluated relative
@@ -663,6 +674,53 @@ enforced at config validation:
 - **Mutually exclusive with ``entry_doc``.** ``attach_each`` attaches all
   files, so a single entry doc is meaningless; setting both is an error.
 
+.. _files-root:
+
+Keeping a file list's tree: ``files_root``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A file-list mount names each file by its basename, so the listed paths'
+directories are dropped. That suits a handful of unrelated files, but not an
+explicit subset of a structured tree — the exact files a build system declares
+as a documentation target, say — whose pages refer to each other by their
+paths. ``files_root`` keeps the structure:
+
+.. code-block:: toml
+
+   [[source.mounts]]
+   files_root = "/workspace/docs"
+   files = [
+     "/workspace/docs/index.rst",
+     "/workspace/docs/guide/intro.rst",
+   ]
+   mount_at = "component"
+
+mounts ``component/index`` and ``component/guide/intro``. Without
+``files_root`` the second would be ``component/intro``.
+
+- **The list is still the selection.** Nothing is walked: an unlisted file
+  under ``files_root`` is not mounted, each listed file is reported on its own
+  if it is missing, and the order of ``files`` is the order of the mount's
+  documents — the order :ref:`attach_each <attach-each>` wires them in.
+- **Every listed file must lie under it**, as written: the comparison is on
+  the paths after :ref:`anchoring <path-anchoring>` and ``..`` collapsing, and
+  never follows a symlink. A build system that stages each file as a link into
+  a cache is therefore fine — the docname is the path the file is *listed*
+  under, wherever it points. A file outside ``files_root`` stops the build,
+  naming every such file.
+- **It is the bundle root.** :ref:`Path confinement <path-confinement>`
+  checks references against ``files_root`` itself rather than against the
+  listed files' directories, so a page may include ``../snippets/example.py``
+  from a directory under ``files_root`` that holds no listed page.
+- **Directory mode does not take it**: a walked tree's docnames are already its
+  paths below ``dir``, so ``files_root`` on a ``dir`` mount stops the build.
+- Collisions follow the usual rules; with the tree kept, two listed files share
+  a docname only when they differ in nothing but a registered suffix.
+
+`ubCode`_ reads ``files_root`` too. It changes docnames, so a reader that does
+not know it would name the same files differently: use it once both tools you
+build with support it.
+
 .. _where-mounts-live:
 
 Where the mounts array lives: ``[[source.mounts]]``
@@ -777,7 +835,7 @@ merely when the file exists:
 How relative paths in ``dir`` / ``files`` are resolved
 ------------------------------------------------------
 
-Relative paths are anchored to the *file that declared the mount*,
+Relative paths -- in ``files_root`` too -- are anchored to the *file that declared the mount*,
 never to the current working directory of the build:
 
 - Mounts declared in ``ubproject.toml`` anchor to the **directory
@@ -793,7 +851,7 @@ never to the current working directory of the build:
   ``confdir`` (the directory that holds ``conf.py``). This matches
   Sphinx's own conventions for ``conf.py``-relative paths.
 
-Once anchored, **every** ``dir`` and ``files`` path is normalised
+Once anchored, **every** ``dir``, ``files`` and ``files_root`` path is normalised
 *lexically*: made absolute and ``..`` segments collapsed, but symlinks
 **kept**. That applies to paths that were already absolute too. The result
 is the path a mounted page is recorded at -- what Sphinx reads it through,
@@ -1018,6 +1076,8 @@ path with one matched source suffix removed:
   the listed paths are dropped, giving a flat namespace under
   ``mount_at`` — which is why two listed files with the same basename
   collide.
+- **File-list mode with** ``files_root``: the tail is the file's path
+  relative to ``files_root``, as listed — see :ref:`files-root`.
 
 The suffix removed is the **first** entry of
 :confval:`sphinx:source_suffix` that the filename ends with, in the order
@@ -1072,7 +1132,9 @@ the bundle on disk, so a relative reference resolves *inside the bundle*,
 exactly as it would when the bundle is built standalone.
 
 **What the bundle root is.** In directory mode it is ``dir`` — one root.
-In file-list mode the mount has one root **per listed file**: the parent
+In file-list mode with :ref:`files_root <files-root>` it is ``files_root`` —
+one root, a directory you named, as ``dir`` is. Otherwise a file-list mount
+has one root **per listed file**: the parent
 directory of each entry in ``files``, with duplicates collapsed (several
 entries in one directory contribute one root) and ``files`` order preserved.
 A reference is inside the bundle when it is under **any** of them.

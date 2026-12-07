@@ -144,6 +144,8 @@ def write_ubproject_toml(
         if "files" in mount:
             rendered = ", ".join(_toml_string(str(f)) for f in mount["files"])
             lines.append(f"files = [{rendered}]")
+        if "files_root" in mount:
+            lines.append(f"files_root = {_toml_string(str(mount['files_root']))}")
         if "mount_at" in mount:
             lines.append(f"mount_at = {_toml_string(mount['mount_at'])}")
         for list_field in ("include", "exclude"):

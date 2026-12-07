@@ -21,6 +21,16 @@ Unreleased
   root moves between builds (``bazel-bin`` switched to another configuration) is re-read
   whole. The build environment version changes, so the first build after upgrading reads
   everything.
+- ✨ ``files_root`` on a file-list mount keeps the listed files' tree
+  (`sphinx-needs#1976 <https://github.com/useblocks/sphinx-needs/issues/1976>`__): with
+  ``files_root = "docs"``, the listed ``docs/guide/intro.rst`` mounts as
+  ``<mount_at>/guide/intro`` rather than ``<mount_at>/intro``, while the list stays the exact
+  selection and nothing is walked. Every listed file must lie under it, compared on the paths
+  as written and never through a symlink, so a build system that stages each file as a link
+  is named by where it is listed; a file outside it, or the key on a ``dir`` mount, stops the
+  build. ``files_root`` is also the mount's bundle root for ``path_check``, so a page may
+  include a file from a directory under it that holds no listed page. It changes docnames,
+  so ubCode reads it in the same release. See :ref:`files-root`.
 - ✨ A public Python API says which mount provided which document:
   ``sphinx_mounts.mounted_docnames(app_or_env)`` maps each mount's index (its position in
   the mounts array, as in every ``mounts[N]`` warning) to the docnames it provided to the

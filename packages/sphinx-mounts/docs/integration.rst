@@ -398,6 +398,18 @@ Worked examples, again with ``mount_at = "_generated/notes"``:
    * - ``../another/dir/intro.rst``
      - ``_generated/notes/intro``
 
+With :ref:`files_root <files-root>` set, the parent directories below it
+are kept instead:
+
+.. code-block:: text
+
+   docname_tail = path of file relative to files_root (POSIX-style)
+                  with the matched suffix stripped
+
+so with ``files_root = "/abs/path/release-notes"`` the second example above
+becomes ``_generated/notes/q1/recap``. The comparison and the tail use the
+paths as listed, never a symlink's target.
+
 Unlike directory mode, a listed file with an extension that does not
 match ``source_suffix`` makes the **whole mount skipped with a
 warning**, not silently ignored — the user asked for that file by name,

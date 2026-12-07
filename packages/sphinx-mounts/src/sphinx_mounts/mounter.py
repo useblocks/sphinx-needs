@@ -29,7 +29,12 @@ from sphinx.project import EXCLUDE_PATHS, Project
 from sphinx.util import logging
 from sphinx.util.matching import Matcher
 
-from sphinx_mounts.config import MountConfig, mount_label, render_path
+from sphinx_mounts.config import (
+    MountConfig,
+    files_root_tail,
+    mount_label,
+    render_path,
+)
 from sphinx_mounts.logging import log_warning
 
 if TYPE_CHECKING:
@@ -111,6 +116,20 @@ class DocRoot(NamedTuple):
 def _dir_root(mount_dir: Path) -> tuple[Path, ...]:
     """The confinement root set of a directory mount: just ``dir`` itself."""
     return (mount_dir.resolve(),)
+
+
+def _files_root_roots(files_root: Path) -> tuple[Path, ...]:
+    """The confinement root set of a file-list mount with ``files_root``: just it.
+
+    A directory the user NAMED, exactly as a directory mount's ``dir`` is, so
+    it satisfies the one bound :func:`_listed_roots` defends — no directory the
+    user did not name is ever admitted — while letting a listed page reach a
+    sibling directory under the root (``../snippets/x.py``) that is the parent
+    of no listed file. Resolved, like every root: identity is compared resolved
+    (``mapping-contract.md`` §3), and a staged bundle's files are reached
+    through the identity set (:class:`BundleTargets`).
+    """
+    return (files_root.resolve(),)
 
 
 def _listed_roots(files: Iterable[Path]) -> tuple[Path, ...]:
@@ -816,6 +835,12 @@ def _attach_mount_files(
     Every listed file's basename (minus the matched suffix) becomes a docname
     tail, so the result is a flat namespace. All of them share the mount's
     confinement root *set* — see :func:`_listed_roots`.
+
+    With ``files_root`` the tail is instead the file's LEXICAL path below it
+    (:func:`~sphinx_mounts.config.files_root_tail`), so the list keeps its
+    tree's structure, and the root set is ``files_root`` alone
+    (:func:`_files_root_roots`). Every listed file was checked to lie below it
+    when the configuration was parsed.
     """
     _warn_ignored_walk_options(project, mount, index, gated=gated)
     suffixes = tuple(project.source_suffix)
@@ -859,8 +884,7 @@ def _attach_mount_files(
                 skip_reason="a listed file has no registered source suffix",
             )
             return []
-        docname_tail = abs_path.name[: -len(suffix)]
-        if not docname_tail:
+        if not abs_path.name[: -len(suffix)]:
             # The whole basename was the suffix, e.g. a file called exactly
             # ``.rst``. The docname would be the bare mount prefix with a
             # trailing slash — or, for a root mount, the empty string, which
@@ -882,11 +906,35 @@ def _attach_mount_files(
                 skip_reason="a listed file has no name before its suffix",
             )
             return []
-        entries.append((_join_mount(mount.mount_at, docname_tail), abs_path))
+        entries.append(
+            (
+                _join_mount(mount.mount_at, _listed_tail(mount, abs_path, suffix)),
+                abs_path,
+            )
+        )
 
-    return _attach_entries(
-        project, mount, entries, _listed_roots(listed), index, gated=gated
+    roots = (
+        _listed_roots(listed)
+        if mount.files_root is None
+        else _files_root_roots(mount.files_root)
     )
+    return _attach_entries(project, mount, entries, roots, index, gated=gated)
+
+
+def _listed_tail(mount: MountConfig, abs_path: Path, suffix: str) -> str:
+    """The docname tail of one listed file, its matched ``suffix`` removed.
+
+    Its basename, a flat namespace — or, with ``files_root``, its path below
+    the root, the tree's structure kept. Both are the LISTED spelling: a listed
+    symlink is named by where it is listed, never by its target.
+    """
+    if mount.files_root is None:
+        return abs_path.name[: -len(suffix)]
+    below = files_root_tail(mount.files_root, abs_path)
+    if below is None:  # pragma: no cover - refused by parse_mounts
+        msg = f"sphinx-mounts: {abs_path} is not below files_root {mount.files_root}."
+        raise ExtensionError(msg)
+    return below[: -len(suffix)]
 
 
 def _attach_entries(

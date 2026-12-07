@@ -11,8 +11,8 @@ import copy
 import os
 import unicodedata
 from collections.abc import Mapping
-from dataclasses import dataclass, fields
-from pathlib import Path
+from dataclasses import dataclass, fields, replace
+from pathlib import Path, PurePath
 from typing import Any
 
 from sphinx.errors import ExtensionError
@@ -108,8 +108,18 @@ class MountConfig:
             relative to confdir) to individual source files. Each file's
             *basename* (minus the matched ``source_suffix``) becomes the
             docname tail under ``mount_at``. Subdirectories in the file
-            paths are ignored — the result is a flat namespace. May
-            contain a single file. Mutually exclusive with ``dir``.
+            paths are ignored — the result is a flat namespace — unless
+            ``files_root`` is set. May contain a single file. Mutually
+            exclusive with ``dir``.
+        files_root: File-list mode only. A directory every listed file
+            lies under, LEXICALLY (anchored and ``..``-collapsed, symlinks
+            not resolved). When set, a file's docname tail is its path
+            relative to ``files_root`` minus the matched suffix, so an
+            explicit subset of a structured tree keeps its structure; the
+            list is still the exact allowlist, and nothing is walked. It is
+            also the mount's confinement root. A listed file outside it, or
+            ``files_root`` on a directory mount, is a
+            :class:`MountConfigError`.
         include: Tuple of gitignore-style glob patterns evaluated
             relative to ``dir``. If non-empty, *only* files matching
             at least one pattern are walked; everything else is
@@ -214,6 +224,7 @@ class MountConfig:
     mount_at: str | None = None
     dir: Path | None = None
     files: tuple[Path, ...] | None = None
+    files_root: Path | None = None
     include: tuple[str, ...] = ()
     exclude: tuple[str, ...] = ()
     gitignore: bool = True
@@ -233,6 +244,7 @@ class MountConfig:
                 object.__setattr__(self, "mount_at", normalized)
 
         _validate_dir_or_files(self.dir, self.files)
+        _validate_files_root(self.files_root, self.files)
 
         # ``bool`` is a subclass of ``int``; here we accept only a true
         # bool, not 1/0, to keep the config schema honest.
@@ -364,6 +376,11 @@ class MountConfig:
 
         mount_dir = _coerce_path(entry["dir"]) if "dir" in entry else None
         files = _coerce_files(entry["files"]) if "files" in entry else None
+        files_root = (
+            _coerce_path(entry["files_root"], "files_root")
+            if "files_root" in entry
+            else None
+        )
         include = _coerce_pattern_list("include", entry.get("include", ()))
         exclude = _coerce_pattern_list("exclude", entry.get("exclude", ()))
         gitignore = entry.get("gitignore", True)
@@ -372,6 +389,7 @@ class MountConfig:
             mount_at=entry.get("mount_at"),
             dir=mount_dir,
             files=files,
+            files_root=files_root,
             include=include,
             exclude=exclude,
             gitignore=gitignore,
@@ -496,13 +514,13 @@ def mount_label(mount: MountConfig, index: int, confdir: Path | None = None) -> 
     return f"mounts[{index}] ({source})"
 
 
-def _coerce_path(raw: Any) -> Path:
+def _coerce_path(raw: Any, field_name: str = "dir") -> Path:
     """Accept Path or str; reject anything else."""
     if isinstance(raw, Path):
         return raw
     if isinstance(raw, str):
         return Path(raw)
-    msg = f"dir must be a string or Path; got {type(raw).__name__}."
+    msg = f"{field_name} must be a string or Path; got {type(raw).__name__}."
     raise MountConfigError(msg)
 
 
@@ -583,6 +601,75 @@ def _validate_dir_or_files(dir_: Path | None, files: tuple[Path, ...] | None) ->
                 f"each entry in files must be a Path; got {type(f).__name__} for {f!r}."
             )
             raise MountConfigError(msg)
+
+
+def _validate_files_root(
+    files_root: Path | None, files: tuple[Path, ...] | None
+) -> None:
+    """Enforce the type of ``files_root`` and that it is a file-list key.
+
+    On a directory mount it is a hard error, the posture this extension takes
+    for every cross-key misuse (``attach_each`` on a ``dir`` mount is the
+    precedent): a walked tree's docnames are already its paths below ``dir``,
+    so the key could only be a mistake. Whether every listed file is under it
+    is checked once the paths are anchored, in :func:`parse_mounts`.
+    """
+    if files_root is None:
+        return
+    if not isinstance(files_root, Path):
+        msg = f"files_root must be a Path; got {type(files_root).__name__}."
+        raise MountConfigError(msg)
+    if files is None:
+        msg = (
+            "files_root is only valid in file-list mode (files = [...]); a "
+            "directory mount's docnames are already its files' paths below dir."
+        )
+        raise MountConfigError(msg)
+
+
+def files_root_tail(files_root: Path, listed: Path) -> str | None:
+    """``listed``'s path below ``files_root``, POSIX-separated, or ``None``.
+
+    LEXICAL on both sides: neither path is resolved, so a listed file that is a
+    symlink (Bazel stages every file as one) is named by the path it is LISTED
+    under, wherever it points. ``None`` when ``listed`` is not strictly below
+    the root -- outside it, or the root itself. Compared through
+    :func:`os.path.normcase`, as the confinement check compares, so on Windows
+    a difference in case alone does not put a file outside; the tail keeps the
+    listed file's own spelling.
+    """
+    root_parts = PurePath(os.path.normcase(files_root)).parts
+    listed_parts = PurePath(os.path.normcase(listed)).parts
+    if len(listed_parts) <= len(root_parts):
+        return None
+    if listed_parts[: len(root_parts)] != root_parts:
+        return None
+    return PurePath(*listed.parts[len(root_parts) :]).as_posix()
+
+
+def _check_files_under_root(mount: MountConfig, index: int, confdir: Path) -> None:
+    """Refuse a mount listing a file that is not lexically below its ``files_root``.
+
+    A hard :class:`MountConfigError` naming every such file at once, so one
+    edit fixes the list: a file with no path below the root has no docname,
+    and this reader does not guess one for a configuration it cannot interpret.
+    Paths are compared once anchored (:func:`lexical_path`), never resolved.
+    """
+    if mount.files_root is None or mount.files is None:
+        return
+    outside = [f for f in mount.files if files_root_tail(mount.files_root, f) is None]
+    if not outside:
+        return
+    listed = ", ".join(render_path(f, confdir) for f in outside)
+    msg = (
+        f"sphinx-mounts: mounts[{index}] lists file(s) not under its files_root "
+        f"{render_path(mount.files_root, confdir)}: {listed}. A file's docname "
+        f"is its path below files_root, so a file outside it has none. List "
+        f"only files below files_root, or move files_root up to a directory "
+        f"that holds them all. The comparison is on the paths as written "
+        f"(anchored, '..' collapsed), never on where a symlink points."
+    )
+    raise MountConfigError(msg)
 
 
 def _validate_attach_each(
@@ -766,23 +853,18 @@ def parse_mounts(raw: Any, confdir: Path) -> tuple[MountConfig, ...]:
         resolved_files = (
             _resolve_files(mount.files, confdir) if mount.files is not None else None
         )
-        resolved.append(
-            MountConfig(
-                mount_at=mount.mount_at,
-                dir=resolved_dir,
-                files=resolved_files,
-                include=mount.include,
-                exclude=mount.exclude,
-                gitignore=mount.gitignore,
-                attach_to=mount.attach_to,
-                toctree_index=mount.toctree_index,
-                entry_doc=mount.entry_doc,
-                attach_each=mount.attach_each,
-                strict_mount_at=mount.strict_mount_at,
-                path_check=mount.path_check,
-                gated_by=mount.gated_by,
-            )
+        anchored = replace(
+            mount,
+            dir=resolved_dir,
+            files=resolved_files,
+            files_root=(
+                None
+                if mount.files_root is None
+                else lexical_path(mount.files_root, confdir)
+            ),
         )
+        _check_files_under_root(anchored, index, confdir)
+        resolved.append(anchored)
     return tuple(resolved)
 
 
@@ -1105,13 +1187,15 @@ def _extract_toml_mounts(
 
 
 def _anchor_toml_paths(raw_mounts: list[dict[str, Any]], base_dir: Path) -> None:
-    """Make every relative ``dir`` / ``files`` path absolute against
+    """Make every relative ``dir`` / ``files`` / ``files_root`` path absolute against
     ``base_dir``. Mutates ``raw_mounts`` in place. Non-string values and
     already-absolute paths are left untouched; semantic validation of
     types and shapes happens later in :meth:`MountConfig.from_dict`."""
     for entry in raw_mounts:
         if "dir" in entry:
             entry["dir"] = _anchor_one_path(entry["dir"], base_dir)
+        if "files_root" in entry:
+            entry["files_root"] = _anchor_one_path(entry["files_root"], base_dir)
         if "files" in entry and isinstance(entry["files"], list):
             entry["files"] = [_anchor_one_path(f, base_dir) for f in entry["files"]]
 
