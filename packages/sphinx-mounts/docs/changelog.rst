@@ -8,7 +8,7 @@ Unreleased
 
 - ‼️ A file symlink inside a bundle that points out of it is no longer reported as an escape
   (``mounts.path_escape``): it is exactly what a staged bundle is made of, and the two cannot
-  be told apart. ubCode, whose check is lexical, never reported it.
+  be told apart. ubCode applies the same rule.
 - ‼️ A file of an ``extend`` chain that declares the mounts array in both spellings,
   ``[[source.mounts]]`` and the deprecated top-level ``[[mounts]]``, stops the build naming
   that file even when a nearer file replaces its array, as ubCode refuses it. Only the file

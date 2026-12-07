@@ -74,9 +74,12 @@
 #     gate_unevaluable     mounts.variant_rule_unevaluable  config.mount_condition_unevaluable
 #     invalid_mount        (a refusal)                      config.mount_invalid
 #     invalid_condition    (a refusal)                      config.mount_invalid_condition
+#     mount_overlap        -                                config.mount_overlap
 #     `mount_gated` is an informational record in both readers, and is compared like any
-#     other class. `path_escape` is judged on the documents' dependencies, so its cases
-#     reference files with `literalinclude`, which both readers record as a dependency
+#     other class. `mount_overlap` is ubCode's report of a mount whose files an earlier
+#     mount already walked, which this reader publishes twice and does not report.
+#     `path_escape` is judged on the documents' dependencies, so its cases reference files
+#     with `literalinclude`, which both readers record as a dependency
 #   - a case carrying `divergent` is one a tool answers otherwise. Each key names a tool,
 #     its value a table of what that tool answers INSTEAD, in the keys of `expect` (a key
 #     it does not give is the case's), plus its reason:
@@ -87,10 +90,10 @@
 #                        reader from its own contract, until it is fixed
 #     The runner of a named tool requires the case to FAIL against `expect` and to PASS
 #     against the marker's answer, and fails it otherwise, so a fix removes the marker in
-#     the same change; every other runner runs the case as any case. ubCode's answers were
-#     read from its source (`rust/ubc_config/src/mounts.rs`,
-#     `rust/ubc_parser_ctrl/src/mount_walk.rs`) and from the section 11 table: ubCode's
-#     runner is what holds them
+#     the same change; every other runner runs the case as any case. ubCode's answers are
+#     those its runner measured, or read from its source (`rust/ubc_config/src/mounts.rs`,
+#     `rust/ubc_parser_ctrl/src/mount_walk.rs`, `mount_escape.rs`) for a case it has not
+#     run yet: ubCode's runner is what holds them
 #
 # `packages/sphinx-mounts/tests/test_mount_mapping_conformance.py` runs every case AND
 # asserts the case COUNT, so a truncated copy is a red test rather than reduced coverage,
@@ -639,6 +642,11 @@ toml = '''
 files = []
 mount_at = "api"
 '''
+[case.divergent.ubcode]
+row = "An empty `files` list (§4)"
+docnames = ["index"]
+paths = {}
+findings = ["invalid_mount"]
 [case.expect]
 refused = true
 
@@ -1040,6 +1048,11 @@ files = ["../bundle/x.rst", "../bundle/notes.txt"]
 mount_at = "api"
 '''
 tree = { "bundle/x.rst" = "", "bundle/notes.txt" = "" }
+[case.divergent.ubcode]
+row = "A listed file with an unregistered suffix (§5.2)"
+docnames = ["api/notes", "api/x", "index"]
+paths = { "api/notes" = "../bundle/notes.txt", "api/x" = "../bundle/x.rst" }
+findings = []
 [case.expect]
 docnames = ["index"]
 paths = {}
@@ -1266,6 +1279,10 @@ mount_at = "api"
 '''
 source_suffix = [".rst", ".rst.txt", ".txt"]
 tree = { "bundle/a.rst.txt" = "" }
+[case.divergent.ubcode]
+row = "Stripping the suffix (§6)"
+docnames = ["api/a.rst", "index"]
+paths = { "api/a.rst" = "../bundle/a.rst.txt" }
 [case.expect]
 docnames = ["api/a", "index"]
 paths = { "api/a" = "../bundle/a.rst.txt" }
@@ -1539,6 +1556,11 @@ dir = "../bundle"
 mount_at = "two"
 '''
 tree = { "bundle/page.rst" = "" }
+[case.divergent.ubcode]
+row = "One file mounted twice (§6, §7)"
+docnames = ["index", "one/page"]
+paths = { "one/page" = "../bundle/page.rst" }
+findings = ["mount_overlap"]
 [case.expect]
 docnames = ["index", "one/page", "two/page"]
 paths = { "one/page" = "../bundle/page.rst", "two/page" = "../bundle/page.rst" }
@@ -1943,9 +1965,6 @@ dir = "../bundle"
 mount_at = "api"
 '''
 tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: ../cache/data.txt\n", "cache/data.txt" = "staged\n", "bundle/data.txt" = { link = "../cache/data.txt" } }
-[case.divergent.ubcode]
-row = "Symlinks in the containment check (§9)"
-findings = ["path_escape"]
 [case.expect]
 docnames = ["api/page", "index"]
 paths = { "api/page" = "../bundle/page.rst" }
@@ -2092,7 +2111,7 @@ mount_at = "api"
 '''
 tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: .cache/data.txt\n", "elsewhere/data.txt" = "elsewhere\n", "bundle/.cache" = { link = "../elsewhere" } }
 [case.divergent.ubcode]
-row = "Symlinks in the containment check (§9)"
+row = "Hidden entries in directory mode (§5.1)"
 findings = []
 [case.expect]
 docnames = ["api/page", "index"]

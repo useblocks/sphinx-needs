@@ -70,10 +70,11 @@ SECTIONS = (
     "gating",
 )
 
-#: Each class of finding, with sphinx-mounts' code for it; ``None`` for a class this
-#: reader never reports because it refuses the configuration instead. ubCode's codes are
-#: in the corpus header only: this runner checks the header names this table's codes.
-CLASSES: dict[str, str | None] = {
+#: Each class of finding, with sphinx-mounts' code for it, as the header's table writes
+#: it: ``(a refusal)`` for a class this reader never reports because it refuses the
+#: configuration instead, ``-`` for one it has no report for. ubCode's codes are in the
+#: corpus header only: this runner checks the header names this table's codes.
+CLASSES: dict[str, str] = {
     "missing_path": "mounts.missing_path",
     "docname_conflict": "mounts.docname_conflict",
     "deprecated_location": "mounts.deprecated_location",
@@ -86,12 +87,13 @@ CLASSES: dict[str, str | None] = {
     "walk_error": "mounts.walk_error",
     "mount_gated": "mounts.mount_gated",
     "gate_unevaluable": "mounts.variant_rule_unevaluable",
-    "invalid_mount": None,
-    "invalid_condition": None,
+    "invalid_mount": "(a refusal)",
+    "invalid_condition": "(a refusal)",
+    "mount_overlap": "-",
 }
 
 #: sphinx-mounts' code to its class.
-_CLASS_OF = {code: name for name, code in CLASSES.items() if code is not None}
+_CLASS_OF = {code: name for name, code in CLASSES.items() if code.startswith("mounts.")}
 
 #: The tools a ``divergent`` marker may name; this runner is the first's.
 TOOLS = ("sphinx-mounts", "ubcode")
@@ -279,7 +281,7 @@ def test_the_header_lists_every_class_and_section() -> None:
     assert len(listed) == len(rows) - 1, "a class is listed twice"
     assert set(listed) == set(CLASSES)
     for cls, code in CLASSES.items():
-        assert listed[cls] == (code or "(a refusal)"), cls
+        assert listed[cls] == code, cls
     prose = " ".join(line.removeprefix("#").strip() for line in header.splitlines())
     assert f"Sections, in this order: {', '.join(SECTIONS)}." in prose
     assert "THIS copy is CANONICAL" in header

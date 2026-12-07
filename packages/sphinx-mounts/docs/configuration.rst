@@ -1104,6 +1104,10 @@ mount is not walked.
 - A link to any other directory is followed for every link that reaches it,
   so two links to one tree mount it twice; point links at the trees you
   mean to publish.
+- Only the host's source directory, the mount root and the directories
+  above them are guarded, so a link into a **subdirectory** of the host's
+  source directory, or to **another mount's root**, publishes those pages a
+  second time under the link, in both readers; exclude such a link.
 - Repointing a followed link re-reads the pages behind it on the next build,
   even when the new target's files are older than the last build.
 - Off (the default), a skipped directory link is noted in the ``-v`` log and
