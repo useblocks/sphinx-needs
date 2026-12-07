@@ -1796,6 +1796,24 @@ docnames = ["api/index", "api/linked/sub/s", "index"]
 paths = { "api/index" = "../bundle/index.rst", "api/linked/sub/s" = "../bundle/linked/sub/s.rst" }
 findings = []
 
+[[case]]
+name = "a-loop-the-mounts-own-gitignore-names-in-an-enclosing-repository-is-silent"
+section = "links"
+why = "the walk reads no ignore file above the mount root, but a .git there makes the mount a repository's directory, so the mount's own .gitignore counts: the walk enters neither twin/cache nor the loop sub/cache, so no finding (section 5.1)"
+toml = '''
+[source]
+follow_links = true
+
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { ".git" = { dir = true }, "bundle/.gitignore" = "cache\n", "bundle/index.rst" = "", "bundle/twin/cache/p.rst" = "", "bundle/sub/cache" = { link = ".." } }
+[case.expect]
+docnames = ["api/index", "index"]
+paths = { "api/index" = "../bundle/index.rst" }
+findings = []
+
 # --- confinement -------------------------------------------------------------------------
 
 [[case]]
