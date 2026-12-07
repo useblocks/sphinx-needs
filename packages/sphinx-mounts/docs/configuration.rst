@@ -1454,7 +1454,9 @@ A reference to ``src/example/BUILD`` now passes; a reference to its neighbour
   ``path_check = "off"`` by another name. ``[`` and ``{`` are ordinary
   file-name characters — ``app/[slug]/BUILD`` names that file — and the entry
   is judged as you wrote it, so a checkout whose own path holds one of these
-  characters is fine.
+  characters is fine. In ``conf.py`` an entry built as an absolute path (from
+  ``__file__``, say) is written with the checkout's path in it, so there a
+  ``*`` or ``?`` in that path stops the build: write the entry relative.
 - **Anchored like** ``files``: relative to the ``ubproject.toml`` that declares
   the mount, or to ``confdir`` in ``conf.py``.
 - **Compared as the rest of the check compares**: an entry and a reference

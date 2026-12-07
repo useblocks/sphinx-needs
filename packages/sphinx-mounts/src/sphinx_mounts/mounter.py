@@ -919,7 +919,10 @@ def walk_mount(
             )
             if not isinstance(plain, MountWalk):  # pragma: no cover - see below
                 # Not following, a pass blocks nothing, so it always finishes.
-                msg = f"sphinx-mounts: the walk of {mount_dir} did not finish."
+                msg = (
+                    f"sphinx-mounts: the walk of a mount ({mount_dir.name}) "
+                    "did not finish."
+                )
                 raise ExtensionError(msg)
             return MountWalk(plain.files, (), (stuck, *plain.problems))
 
