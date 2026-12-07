@@ -25,6 +25,14 @@ which links here for the precise rules.
 Status: describes the implementation as it is, not as it might become.
 When behaviour changes, this document changes in the same commit.
 
+Its executable form is the conformance corpus
+[`tests/fixtures/mount_mapping_conformance.toml`](../tests/fixtures/mount_mapping_conformance.toml):
+each case a `ubproject.toml` and a file tree, and the docnames, the recorded path of every
+mounted docname and the diagnostics (by reader-neutral class, with each reader's code) that
+this document says they produce. This repository is its repository of record and ubCode
+vendors it byte-for-byte, so a change here that changes an outcome changes a case too, in
+the same commit.
+
 ## 1. Where the mounts array lives
 
 The array of tables may be declared in either of two locations:
@@ -841,6 +849,16 @@ does not".
 Every entry here is **declared**: chosen, reviewed, and written down. This is not
 a catalogue of drift found after the fact, and a divergence that is not in the
 table is a defect in one of the two implementations rather than a third position.
+
+The conformance corpus is the executable form of this table. A case that exercises
+a row carries a `ubcode` marker citing the row's first column word for word, with
+what ubCode answers instead; this repository's runner refuses a citation of a row
+that does not exist, and ubCode's runner holds its reader to the marker's answer.
+So renaming a row, adding one or closing one owes the corpus — and ubCode's
+vendored copy — the same change. A row no case exercises is one the corpus cannot
+express (an incremental build, a rendered link, a message's wording, a platform's
+path rules); a case answering otherwise in ubCode with no marker is the undeclared
+divergence the paragraph above calls a defect.
 
 Two rows concern `if` on a mount entry (§13), and two `files_root` (§5.2). Both
 keys ship in a **coordinated release of both readers** (§4) — neither project
