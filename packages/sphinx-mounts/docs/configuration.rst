@@ -1079,8 +1079,10 @@ mount is not walked.
   walks, mounts included, so both read one file the same way. Across an
   :ref:`extend <toml-extend>` chain the nearest file setting it wins.
 - Only a link the walk would enter is followed: a hidden one, a gitignored
-  one (by an ignore file of any directory above it), or one ``exclude`` or
-  the host's ``exclude_patterns`` drop is not, and is never reported. A
+  one, or one ``exclude`` or the host's ``exclude_patterns`` drop is not,
+  and is never reported. The ignore files that count are those inside the
+  mount -- in the mount root and the directories below it on the way to the
+  link -- never one above the mount root. A
   ``bazel-*`` pattern in ``exclude_patterns`` therefore also keeps the walk
   out of an output base behind such a link.
 - :ref:`Path confinement <path-confinement>` follows the same links: a page
@@ -1094,7 +1096,9 @@ mount is not walked.
   ``mounts.walk_error`` naming the mount and the link, and the rest of the
   mount is mounted.
 - A **loop** -- a link to a directory it is inside -- is reported the same
-  way, once, and the looped part is skipped.
+  way, once, and the looped part is skipped; a loop the walk would not enter
+  anyway (hidden, excluded, or named by an ignore file inside the mount) is
+  not reported.
 - A **dangling** link -- its target gone, as a build system's convenience
   link is after a clean -- is skipped without a word.
 - A link to any other directory is followed for every link that reaches it,

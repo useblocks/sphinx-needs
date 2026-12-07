@@ -672,6 +672,8 @@ def test_a_link_back_into_the_host_with_any_name_ends_the_walk(
 
     (walk_error,) = _of(app, "mounts.walk_error")
     assert "would publish the host's pages" in walk_error
+    # Named, not shown as a bare `.`: confdir is the source directory here.
+    assert "points to the host's source directory (.)" in walk_error
     assert warning_count(app) == 1, build_warnings(app)
     assert set(app.env.found_docs) - {"index"} == {"ext/index", "ext/linked/page"}
 
@@ -751,3 +753,125 @@ def test_a_host_excluded_link_is_not_followed_and_not_reported(
     assert warning_count(app) == 0, build_warnings(app)
     followed = [path for path, _ in app.env.project._followed_links[0]]
     assert followed == [str(bundle / "linked")]
+
+
+# ---------------------------------------------------------------------------
+# Fix round 5: the loop check reads the ignore files the WALK reads, on the path
+# the walk takes; the identity set's three edges (design/mapping-contract.md §5.1, §9)
+# ---------------------------------------------------------------------------
+
+
+def test_a_loop_only_an_ignore_file_above_the_mount_root_names_is_reported(
+    make_app, make_host_project, tmp_path
+):
+    """The walk reads no ignore file above the mount root, so it enters a link only
+    such a file names: a loop there is reported, as any loop the walk enters
+    (revA v3j3). A repository's own ``.gitignore`` holds the pattern; the bundle is
+    a directory inside that repository."""
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    _write(repo / ".gitignore", "cache\n")
+    bundle = _bundle(repo)
+    _write(bundle / "inside" / "cache" / "c.rst", "C\n=\n")
+    (bundle / "sub" / "deep").mkdir(parents=True)
+    (bundle / "sub" / "deep" / "cache").symlink_to(
+        bundle / "sub", target_is_directory=True
+    )
+    (bundle / "index.rst").write_text(
+        "Bundle\n======\n\n.. toctree::\n\n   linked/page\n   inside/cache/c\n",
+        encoding="utf-8",
+    )
+    host = make_host_project()
+    _toml(host, _mounted(bundle), "follow_links = true")
+    _replace_index_toctree(host, "ext/index")
+    app = _build(make_app, host)
+
+    assert "ext/inside/cache/c" in app.env.found_docs  # the walk ignored nothing
+    (walk_error,) = _of(app, "mounts.walk_error")
+    assert "../repo/bundle/sub/deep/cache" in walk_error
+    assert warning_count(app) == 1, build_warnings(app)
+
+
+def test_a_loop_below_a_followed_link_is_judged_on_the_path_the_walk_takes(
+    make_app, make_host_project, tmp_path
+):
+    """The ignore files that count are the ones on the walk's LEXICAL path through a
+    followed link -- the mount root's ``.gitignore`` names ``linked/sub/loop`` --
+    never those around the link's target, which the walk does not read (the shape
+    ubCode got wrong, P6). The walk does not enter the link, so its loop is silent."""
+    bundle = _bundle(tmp_path)
+    (bundle / ".git").mkdir()
+    _write(bundle / ".gitignore", "/linked/sub/loop\n")
+    sibling = tmp_path / "sibling"
+    _write(sibling / "sub" / "s.rst", "S\n=\n")
+    (sibling / "sub" / "loop").symlink_to(sibling, target_is_directory=True)
+    (bundle / "index.rst").write_text(
+        "Bundle\n======\n\n.. toctree::\n\n   linked/page\n   linked/sub/s\n",
+        encoding="utf-8",
+    )
+    host = make_host_project()
+    _toml(host, _mounted(bundle), "follow_links = true")
+    _replace_index_toctree(host, "ext/index")
+    app = _build(make_app, host)
+
+    assert warning_count(app) == 0, build_warnings(app)
+    assert "ext/linked/sub/s" in app.env.found_docs
+
+
+def test_a_hidden_staged_file_link_is_the_bundles_own(
+    make_app, make_host_project, tmp_path
+):
+    """A FILE link with a hidden name counts like any other (revB Y01)."""
+    _write(tmp_path / "cache" / "img.txt", "HIDDEN_STAGED_FILE\n")
+    bundle = tmp_path / "bundle"
+    _write(bundle / "index.rst", "B\n=\n\n.. literalinclude:: .img.txt\n")
+    (bundle / ".img.txt").symlink_to(tmp_path / "cache" / "img.txt")
+    host = make_host_project()
+    _toml(host, _mounted(bundle, path_check="error"))
+    _replace_index_toctree(host, "ext/index")
+    app = _build(make_app, host)  # must not raise
+
+    assert warning_count(app) == 0, build_warnings(app)
+
+
+def test_a_link_the_walk_skips_inside_a_followed_link_legitimises_nothing(
+    make_app, make_host_project, tmp_path
+):
+    """Behind a followed link, a hidden directory link is one the walk never follows,
+    so what is behind it is not the bundle's own (revB Y03)."""
+    _write(tmp_path / "o2" / "secret.txt", "SECRET\n")
+    _write(tmp_path / "o1" / "p.txt", "P\n")
+    (tmp_path / "o1" / ".n").symlink_to(tmp_path / "o2", target_is_directory=True)
+    bundle = tmp_path / "bundle"
+    _write(bundle / "index.rst", "B\n=\n\n.. literalinclude:: linked/.n/secret.txt\n")
+    (bundle / "linked").symlink_to(tmp_path / "o1", target_is_directory=True)
+    host = make_host_project()
+    _toml(host, _mounted(bundle, path_check="warn"), "follow_links = true")
+    _replace_index_toctree(host, "ext/index")
+    app = _build(make_app, host)
+
+    assert len(_of(app, "mounts.path_escape")) == 1, build_warnings(app)
+
+
+def test_every_followed_link_counts_nested_ones_too(
+    make_app, make_host_project, tmp_path
+):
+    """Two followed links, and one followed inside a third: a reference through each
+    is the bundle's own (revB Y05)."""
+    for name in ("o1", "o2", "o3"):
+        _write(tmp_path / name / f"{name}.txt", f"{name}\n")
+    (tmp_path / "o2" / "inner").symlink_to(tmp_path / "o3", target_is_directory=True)
+    bundle = tmp_path / "bundle"
+    refs = ("a/o1.txt", "z/o2.txt", "z/inner/o3.txt")
+    _write(
+        bundle / "index.rst",
+        "B\n=\n\n" + "".join(f".. literalinclude:: {ref}\n\n" for ref in refs),
+    )
+    (bundle / "a").symlink_to(tmp_path / "o1", target_is_directory=True)
+    (bundle / "z").symlink_to(tmp_path / "o2", target_is_directory=True)
+    host = make_host_project()
+    _toml(host, _mounted(bundle, path_check="error"), "follow_links = true")
+    _replace_index_toctree(host, "ext/index")
+    app = _build(make_app, host)  # must not raise
+
+    assert warning_count(app) == 0, build_warnings(app)

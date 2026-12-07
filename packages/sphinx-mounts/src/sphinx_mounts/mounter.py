@@ -18,6 +18,8 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
+import tempfile
 import unicodedata
 from pathlib import Path, PurePath
 from typing import TYPE_CHECKING, Any, NamedTuple
@@ -1076,34 +1078,40 @@ def _would_enter(
 ) -> bool:
     """Whether the walk would have entered ``link``, had it not looped.
 
-    The crate raises a loop BEFORE it filters, so the question is asked again:
-    a one-level walk of the link's directory with the mount's own filters, and
-    the link is entered if that walk yields it. Following, so the link is seen
-    as the directory it is (``include`` never drops a directory, and a
-    ``name/`` pattern matches only one); a link back to that very directory
-    loops in the probe too, and is judged without following and without
-    ``include``. The probe reads the ignore files of every directory above the
-    link's, as the walk did on its way down; it reads those above the mount
-    root too, within the same repository, which the walk does not, so a loop
-    only such a file ignores is not reported either (a silence, never a false
-    report).
+    The crate raises a loop BEFORE it filters, so the question is asked again,
+    of a copy of exactly what the walk's filters saw on its way to the link: the
+    directories of the link's LEXICAL path from the mount root down (through any
+    followed link, as the walk went, never around its target), each with its own
+    ``.gitignore`` and ``.ignore`` and with a ``.git`` (or ``.jj``) where one is,
+    and the link as a plain directory, which is what a followed link is to the
+    filters. A walk of that copy, configured as the mount's walk (no ignore file
+    above its root, the mount's ``include`` and ``exclude``), enters the link if
+    it yields it. No probe can be run on the real tree: from the mount root the
+    link loops again before it is filtered, and from its own directory the crate
+    would read ignore files above the mount root, around the link's resolved
+    target (it canonicalizes the start).
     """
     if link.name.startswith("."):
         return False
-    parent = link.parent
-    follow = os.path.realpath(link) != os.path.realpath(parent)
-    probe = _build_walker(
-        mount_dir,
-        include=include if follow else (),
-        exclude=exclude,
-        gitignore=gitignore,
-        follow_links=follow,
-        start=parent,
-    )
-    for entry in walk_entries(probe):
-        if entry.depth() == 1 and entry.path() == link:
-            return True
-    return False
+    parts = link.relative_to(mount_dir).parts
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        for depth in range(len(parts)):
+            real = mount_dir.joinpath(*parts[:depth])
+            copy = root.joinpath(*parts[:depth])
+            copy.mkdir(exist_ok=True)
+            for name in (".gitignore", ".ignore"):
+                if (real / name).is_file():
+                    shutil.copyfile(real / name, copy / name)
+            for name in (".git", ".jj"):
+                if (real / name).exists():
+                    (copy / name).mkdir()
+        entered = root.joinpath(*parts)
+        entered.mkdir()
+        walker = _build_walker(
+            root, include=include, exclude=exclude, gitignore=gitignore
+        )
+        return any(entry.path() == entered for entry in walk_entries(walker))
 
 
 def walk_entries(walker: Walk) -> Iterator[DirEntry]:
@@ -1253,15 +1261,9 @@ def _build_walker(
     exclude: tuple[str, ...],
     gitignore: bool,
     follow_links: bool = False,
-    start: Path | None = None,
 ) -> Walk:
     """Configure a ``WalkBuilder`` for a single mount and return its
     iterator.
-
-    ``start`` walks one directory below ``mount_dir`` instead (one level only),
-    with the mount's patterns still anchored at ``mount_dir``, and the ignore
-    files of every directory above ``start`` read, as the walk had read them on
-    its way down (:func:`_would_enter`).
 
     Behaviour:
 
@@ -1287,14 +1289,10 @@ def _build_walker(
       (``!pattern``). Aligned with sphinx-codelinks'
       ``source_discover`` semantics.
     """
-    builder = WalkBuilder(mount_dir if start is None else start)
-    if start is not None:
-        builder.max_depth(1)
+    builder = WalkBuilder(mount_dir)
     builder.ignore(gitignore)
     builder.git_ignore(gitignore)
-    # A probe reads the ignore files above its start, which the walk read on
-    # its way down to it.
-    builder.parents(start is not None)
+    builder.parents(False)
     builder.git_global(False)
     builder.git_exclude(False)
     builder.hidden(True)
