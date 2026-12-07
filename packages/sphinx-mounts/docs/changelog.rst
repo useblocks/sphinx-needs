@@ -49,13 +49,16 @@ Unreleased
   (`sphinx-needs#1975 <https://github.com/useblocks/sphinx-needs/issues/1975>`__, its
   second half): ``[source] follow_links = true`` in ``ubproject.toml`` -- the key ubCode's
   walks already read -- or ``mounts_follow_links = True`` in ``conf.py`` for mounts declared
-  there. A page behind a link is recorded at the path through it, and its references pass
-  ``path_check``. Off by default, and unchanged when off. Where the file declares the mounts
-  it wins, and a ``mounts_follow_links`` set to something else is reported
-  (``mounts.follow_links_conflict``). A directory symlink loop, or any other error the walk
-  raises, is reported as ``mounts.walk_error`` naming the mount and the path, that part of
-  the tree is skipped and the rest of the mount is mounted, instead of the error stopping
-  the build. See :ref:`follow-links`.
+  there. A page behind a link is recorded at the path through it, and its references to the
+  files the walk visited beside it pass ``path_check``; a link the walk skips (hidden,
+  gitignored, excluded) legitimises nothing. Off by default, and unchanged when off. Where
+  the file declares the mounts it wins, and a ``mounts_follow_links`` set to something else
+  is reported (``mounts.follow_links_conflict``). A link back to the host's source
+  directory, to the mount root or above either is not followed, a loop is not either, and
+  both are reported as ``mounts.walk_error`` naming the mount and the link, as is a
+  directory the walk cannot read; that part is skipped and the rest of the mount is
+  mounted, instead of the error stopping the build. A dangling link is skipped without a
+  word. See :ref:`follow-links`.
 - ✨ A public Python API says which mount provided which document:
   ``sphinx_mounts.mounted_docnames(app_or_env)`` maps each mount's index (its position in
   the mounts array, as in every ``mounts[N]`` warning) to the docnames it provided to the
@@ -137,9 +140,10 @@ Unreleased
   repositories, generated data under ``bazel-out`` -- makes the mount root a directory of
   per-file symlinks into a cache, so every image or ``literalinclude`` resolved outside the
   root and ``path_check`` reported it (``"error"`` stopped the build). A reference that
-  resolves to the target of one of the bundle's own files is now accepted. A reference no
-  file of the bundle points at, and one reached through a symlinked directory pointing out of
-  the bundle, are still escapes.
+  resolves to the target of one of the bundle's own files -- for a directory mount, a file
+  its walk visited, so not one that is hidden, gitignored or excluded -- is now accepted. A
+  reference no file of the bundle points at, and one reached through a symlinked directory
+  pointing out of the bundle, are still escapes.
 - 🐛 A mount path that exists but is the wrong kind -- a ``dir`` that is a file, a ``files``
   entry that is a directory -- is reported as "exists but is not a directory" or "exists but
   is not a file" rather than "does not exist"

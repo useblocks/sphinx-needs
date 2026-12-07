@@ -380,19 +380,33 @@ docname `<mount_at>/linked/page`. The setting is:
 
 The decision is written back into `mounts_follow_links`, a `rebuild="env"`
 value, so a flip re-reads the environment in both directions (as §13.6 does
-for a gate). The #1852 identity set (§9) is built with the same setting.
+for a gate). The #1852 identity set (§9) is the walk's own files, so it
+follows exactly the links the walk followed.
 
-A **walk error** — a directory-symlink loop while following (a link to the
-bundle or to a directory above it), or a directory the walk cannot read — is
-reported as `mounts.walk_error`, naming the mount and the path (relative to
-`confdir`, §3); the part of the tree it names is skipped and **the rest of the
-mount is mounted**. It never stops the build, and it is not a whole-mount skip:
-the walk's own loop detection, not this reader, decides how much is skipped.
-A link to a directory *above* the bundle is descended until the walk meets the
-bundle again, so that directory's other contents are mounted under the link's
-name first; following is a statement that the links point at content to
-publish. The same walk run for a gated mount (§13.2) or for a rule's
-attribution (§12.6) reports nothing.
+Only a link the walk would **enter** is followed — one its hidden-entry rule,
+ignore files, `include`/`exclude` and the host's exclusions (below) keep. What
+following leaves out, and what it reports:
+
+- A link whose target **resolves to the host's source directory, to the mount
+  root, or to an ancestor of either** is not followed: it would publish the
+  host's pages, or the bundle's own, a second time under the prefix. It is
+  reported as `mounts.walk_error`, saying which; nothing behind it is walked.
+  (A link to some other directory — a subdirectory of the bundle, a sibling
+  tree — is followed, and what is behind it is mounted once per link that
+  reaches it, as in ubCode.)
+- A **loop** — a link to its own ancestor, met below the mount root — is not
+  followed, and is reported as `mounts.walk_error`, once.
+- A **dangling** link, file or directory, is skipped in silence (a debug log):
+  it is an ordinary shape, a build system's convenience link after a clean.
+- Any other **walk error** — a directory the walk cannot read — is reported as
+  `mounts.walk_error`.
+
+Each report names the mount and the path (relative to `confdir`, §3); the
+part of the tree it names is skipped and **the rest of the mount is mounted**.
+It never stops the build, and it is not a whole-mount skip. A link the walk
+would not enter is never reported, whatever it points at. The same walk run
+for a gated mount (§13.2) or for a rule's attribution (§12.6) reports
+nothing.
 
 **The host's own exclusions apply.** A walked file whose path **relative to
 the mount root** — `<tail><suffix>` (§6) — or any directory above it matches
@@ -622,7 +636,7 @@ or repurposed without a breaking release.
 | `mounts.variant_data_location` | sphinx-needs absent (not installed, or not in `extensions`), and the variant data is set both in `[variants]` and in the legacy `[needs]` keys (§12.6) | reported once per ignored `[needs]` key; `[variants]` is read |
 | `mounts.variant_rule_dropped` | a variant rule lists no files (§12) | rule dropped; document set unchanged |
 | `mounts.variant_rule_unevaluable` | a rule's or a mount's condition cannot be evaluated (§12, §13) | reported **and** what it gates is excluded |
-| `mounts.walk_error` | a directory mount's walk raised an error: a directory-symlink loop while following (§5.1), an unreadable directory | the part of the tree it names is skipped; the rest of the mount is mounted |
+| `mounts.walk_error` | while following (§5.1), a directory link the walk would enter points back to the host's source directory, the mount root or an ancestor of either, or to its own ancestor (a loop); or the walk could not read a directory | that link, or the part of the tree, is skipped; the rest of the mount is mounted |
 
 Configuration problems — malformed TOML, wrong types, contradictory options,
 both mount locations declared — are **not** in this list.
@@ -730,27 +744,28 @@ There is no failure case to report: a set of one or more parents always exists,
 so no diagnostic accompanies root computation.
 
 Every file the document is recorded as depending on must, once resolved, either
-lie in that root set **or be the resolved target of a file under one of its
-roots** — the root's *identity set*.
+lie in that root set **or be the resolved target of one of the bundle's own
+files** — the mount's *identity set*.
 
 The identity set exists for staged bundles. A build system that stages a bundle
 (Bazel's sandbox and runfiles trees, its external repositories, generated data
 under `bazel-out`) makes the root a real directory of per-file symlinks into a
 cache or an execroot spelled differently, so every dependency resolves into
-that other tree although each is the bundle's own file. It is defined by a walk
-of the resolved root that follows directory symlinks exactly when the mount's
-walk does (§5.1). Not following (the default): a file symlink under the root
-contributes its resolved target; a file reached only through a directory
-symlink contributes nothing. Following: every file reached, through links or
-not, contributes its resolved path, each real directory descended once — the
-walk mounted documents from behind those links, so the files beside them are
-the bundle's own. It is computed lazily — only
-for a root that has a dependency outside it — and once per root per check.
-It accepts a dependency by its resolved **target**, however the reference was
-spelled — a `..` climb out of the root (`../../cache/docs/x.txt`) is accepted
-when some file link under the root points at that same target — and its walk
-covers **every** file under the root, hidden, gitignored and excluded ones
-included, not only the files the mount mounts.
+that other tree although each is the bundle's own file. For a **directory
+mount** the bundle's files are exactly the files its walk (§5.1) visited, of
+every kind, not only documents: each contributes its resolved path. So the set
+has the walk's filters — hidden entries, ignore files, `include`/`exclude`, the
+host's exclusions — and its follow setting: a file symlink the walk visits
+contributes its target; a file behind a directory link contributes only when
+the walk followed that link; a link the walk never entered — hidden,
+gitignored, excluded, or one §5.1 does not follow — legitimises nothing.
+Nothing is walked a second time. For a **file-list mount**, which has no walk,
+it is the targets of the file symlinks under its roots, walked without
+following a directory link, whatever the follow setting. It is resolved lazily —
+only for a mount that has a dependency outside its roots — and once per mount
+per check. It accepts a dependency by its resolved **target**, however the
+reference was spelled — a `..` climb out of the root (`../../cache/docs/x.txt`)
+is accepted when one of the bundle's files is a link to that same target.
 Whether Sphinx recorded the dependency lexically (7.4 and 8.0 record the path
 as written, e.g. `<sandbox>/docs/img.png`) or resolved (8.1 on record
 `srcdir / relpath(<cache>/docs/img.png)`), the check resolves it first, so the
@@ -792,8 +807,9 @@ Three shapes escape:
 2. a `..` climb that lands outside every root in the set;
 3. a file reached through a **directory** symlink inside the bundle whose target
    is outside it — the written path looks local, and only its resolved form
-   reveals the escape. Only while following is off (§5.1): following makes
-   what is behind the link part of the bundle, documents and all.
+   reveals the escape. Unless the walk followed the link (§5.1): following
+   makes what is behind it part of the bundle, documents and all — but only
+   the files the walk visited there.
 
 A **file** symlink inside the bundle whose target is outside it is *not* an
 escape: its target is in the identity set. That is the cost of the identity
@@ -892,10 +908,10 @@ rows describe the paired implementation rather than one already in the field.
 | The escape diagnostic's name (§7.1) | `mounts.path_escape`. | `build.mount_path_escape`. | `build.*` is where ubCode's asset-resolution diagnostics already live; a `mounts.*` namespace for one code was not worth introducing. |
 | When the escape check runs (§9) | From `env-check-consistency`, so it is skipped on a build that reads no document (§9 states the limit). | A project-level scan on every pass, so it survives a warm rebuild. | Strictly stronger, and recorded as a deliberate improvement rather than a violation: §9 already asks a second implementation to state its own position on that limit instead of inheriting it silently. |
 | Ignore files in parent directories (§5.1) | Never consulted, so a gitignored parent cannot strip a mount. | Consulted — ubCode's shared walker reads them, so a mount root under a gitignored parent yields nothing unless the mount sets `gitignore = false`. | That walk is shared with ubCode's other per-tree features and is fenced there; the recipe is documented on its side. |
-| Following directory symlinks (§5.1) | `[source] follow_links` when the file describes the walk, else the `mounts_follow_links` confval; a disagreeing confval is reported (`mounts.follow_links_conflict`). A loop or other walk error is a warning (`mounts.walk_error`) naming the mount and the path; that part is skipped, the rest mounted. | `[source] follow_links`, the host's, inherited by every mount walk (`mount_source_config`, `rust/ubc_parser_ctrl/src/mount_walk.rs`); no `conf.py` route. A walk error of a `dir` mount is a warning, `config.mount_walk_error`, at `source.mounts.N.dir`, naming the path relative to the **mount root** (`describe_walk_error`, `MountDiscovery::walk_into`); that part is skipped, the rest mounted. The host walk's own errors still go to a debug log only. | **Parity** on the document set and on the posture: one key, one default, a page behind a link recorded through it, a loop under a mount reported as a warning, the looped part skipped and the rest kept, in both. They differ in the code (`mounts.walk_error` against `config.mount_walk_error`), in the base a path is rendered against (`confdir` here, the mount root there), and in that only this reader has a second, `conf.py` route, which yields to the file. |
+| Following directory symlinks (§5.1) | `[source] follow_links` when the file describes the walk, else the `mounts_follow_links` confval; a disagreeing confval is reported (`mounts.follow_links_conflict`). Only a link the walk would enter is considered. One pointing back to the host's source directory, the mount root or an ancestor of either is not followed and is reported (`mounts.walk_error`); so is a loop; a dangling link is skipped in silence; that part is skipped, the rest mounted. | `[source] follow_links`, the host's, inherited by every mount walk (`mount_source_config`, `rust/ubc_parser_ctrl/src/mount_walk.rs`); no `conf.py` route. At 35a085deb9 a walk error of a `dir` mount is a warning, `config.mount_walk_error`, at `source.mounts.N.dir`, naming the path relative to the **mount root** (`describe_walk_error`, `MountDiscovery::walk_into`), for every error the walker raises — a dangling link and a loop on an excluded or hidden link included — and a link back to the host or the mount root is followed. Its paired fix round adopts the same three rules: only a link the walk would enter, dangling links silent, a link back to the host source root(s), the mount root or an ancestor not descended and reported. The host walk's own errors go to a debug log only. | **Parity** on the document set and on the posture once both rounds land: one key, one default, a page behind a link recorded through it, the same links not followed and reported, dangling links silent, the skipped part skipped and the rest kept, in both. They differ in the code (`mounts.walk_error` against `config.mount_walk_error`), in the base a path is rendered against (`confdir` here, the mount root there), and in that only this reader has a second, `conf.py` route, which yields to the file. |
 | Hidden entries in directory mode (§5.1) | Skipped. | Walked, exactly as ubCode's host walk treats them everywhere. | Internal consistency within one tool beats per-feature parity across two, and a dotfile that should not publish can be excluded. |
 | The path a mounted page is recorded at (§3) | Lexical: anchored, `..` collapsed by string, symlinks kept; resolved only for confinement and invalidation. | Lexical: `normalize_path_to`, never canonicalised. | **Parity**, adopted deliberately (it used to be resolved here): a page reached through a symlink has one path in both readers — `../bazel-bin/gen/page.rst`, not the machine-specific target — so a filter on a need's source path selects the same needs in both tools. |
-| Symlinks in the containment check (§9) | Both sides resolved, plus the identity set: a dependency that is the target of a file symlink under the root is accepted; a file reached through a directory symlink pointing out of the bundle is an escape — unless the walk follows directory symlinks (§5.1), when the identity set follows them too and admits it. | Lexical on both sides (`normalize_path_to`, never canonicalised): a symlink of either kind inside the bundle is never seen, so neither a file link nor a directory link pointing out is reported. | **Parity for file symlinks**, adopted deliberately: neither reader reports a staged bundle, and neither reports a file link pointing out. A directory link pointing out is reported here only; resolving is how this reader keeps a bundle reached through a symlinked root confined, and a directory link can bring a whole outside tree into a bundle, which nothing a build system stages looks like. |
+| Symlinks in the containment check (§9) | Both sides resolved, plus the identity set: a dependency that is the resolved path of a file the mount's walk visited (a file-list mount: of a file symlink under its roots) is accepted; a file reached through a directory symlink pointing out of the bundle is an escape — unless the walk followed that link, when the files it visited there are the bundle's own. | Lexical on both sides (`normalize_path_to`, never canonicalised): a symlink of either kind inside the bundle is never seen, so neither a file link nor a directory link pointing out is reported. ubCode has no identity set. | **Parity for file symlinks**, adopted deliberately: neither reader reports a staged bundle, and neither reports a file link pointing out. A directory link pointing out is reported here only; resolving is how this reader keeps a bundle reached through a symlinked root confined, and a directory link can bring a whole outside tree into a bundle, which nothing a build system stages looks like. |
 | Case folding in the containment check (§9) | Folds on **Windows only**: `os.path.normcase` is the identity on POSIX, macOS included. | Folds on Windows only, by an explicit platform-gated fold. | **Parity in behaviour.** §9 states the shared position: on macOS the comparison is case-sensitive even though the default filesystem is not, so the written case must match the root's spelling there. |
 | A missing or wrong-kind listed file (§5.2, §7) | The **whole mount** is skipped (`mounts.missing_path`), its other listed files included. | Only that entry is lost (`config.mount_missing`, at the entry); the rest of the list is mounted. | Each reader follows its own established posture, for the reasons the collision row above gives: a whole-mount skip here keeps a partial bundle from leaving its siblings dangling, while ubCode's discovery is per file and holds an absent entry's earlier pages under the absent-root retention below. Corpus cases `a-missing-listed-file-skips-the-whole-mount` and `a-listed-directory-is-a-missing-path`. |
 | A mount `dir` inside the host source directory (§5.1) | Each file is published **twice**: under the host's own docname and under `mount_at`, with no diagnostic. | Published **once**, under the host's docname: the host claims the path first, so the mount contributes nothing for it. | The mirror image of the row on a `dir` *containing* the host source directory, and for the same reason: neither result is a check firing, both fall out of the precedence each reader applies to a contested path. The remedy here is to keep the directory out of the HOST walk with a source-directory-relative `exclude_patterns` entry (`inner/**` beside `dir = "inner"`): host patterns reach a mount only re-anchored below its root (§5.1), so the pattern removes the host copy and leaves the mount whole. Corpus case `a-dir-inside-the-host-mounts-a-second-copy`. |

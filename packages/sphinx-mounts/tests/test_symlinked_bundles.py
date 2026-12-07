@@ -17,8 +17,10 @@ What has to stay true, and is fenced here:
 * a genuine escape — a dependency no file of the bundle points at — is still
   reported, at both ``warn`` and ``error``;
 * a file reached through a DIRECTORY symlink inside the bundle that points out is
-  still an escape: the identity set is walked without following directory links;
-* the identity set is built lazily: a bundle with no candidate escape never walks.
+  still an escape: the identity set is the files the mount's walk visited, and it
+  follows no directory link unless the walk does;
+* the identity set is built lazily: a bundle with no candidate escape never
+  resolves it.
 
 What is deliberately given up: a FILE symlink inside the bundle that points out of
 it is no longer reported. It is structurally identical to a staged file.
@@ -166,7 +168,8 @@ def test_a_genuine_escape_is_still_reported(
 def test_a_directory_link_out_of_the_bundle_is_still_an_escape(
     make_app, make_host_project, tmp_path
 ):
-    """The identity set is walked without following directory links.
+    """The identity set is the walk's files, and the walk follows no directory link
+    by default.
 
     A directory symlink inside the bundle can bring in a whole outside tree, and
     nothing staged looks like that; the file reached through it stays an escape.
@@ -212,16 +215,18 @@ def test_a_file_link_out_of_the_bundle_is_no_longer_an_escape(
 def test_the_identity_set_is_only_built_for_a_candidate_escape(
     make_app, make_host_project, tmp_path, monkeypatch
 ):
-    """A bundle whose dependencies are all under its root never walks.
+    """A bundle whose dependencies are all under its root never resolves it.
 
-    The walk is one ``realpath`` per link in the bundle, so it is paid only by
-    a mount that has a dependency outside its root.
+    The set is one ``realpath`` per file the walk visited (or, for a file list,
+    per link under its roots), so it is paid only by a mount that has a
+    dependency outside its root.
     """
 
-    def _no_walk(_root: Path) -> frozenset[str]:
+    def _no_walk(_files: object) -> frozenset[str]:
         raise AssertionError("the identity set was built without a candidate escape")
 
     monkeypatch.setattr(mounter, "_link_targets", _no_walk)
+    monkeypatch.setattr(mounter, "_walked_targets", _no_walk)
     bundle = tmp_path / "bundle"
     _real_tree(bundle)
     host = _host(make_host_project, bundle, "error")

@@ -45,7 +45,6 @@ from sphinx_mounts.logging import MOUNT_GATED_CODE, WarningTopics, log_warning
 from sphinx_mounts.mounter import (
     BundleTargets,
     DocRoot,
-    _build_walker,
     _is_within_any,
     _join_mount,
     _match_suffix,
@@ -56,7 +55,7 @@ from sphinx_mounts.mounter import (
     is_host_excluded,
     logical_source_name,
     use_logical_search_filenames,
-    walk_paths,
+    walk_mount,
 )
 from sphinx_mounts.variants import (
     VariantConditionError,
@@ -839,9 +838,7 @@ def _on_check_path_confinement(app: Sphinx, env: Any) -> None:
             # The bundle's own file, staged as a symlink into another tree
             # (sphinx-needs#1852). Only reached for a dependency outside every
             # root, so a bundle with none never walks.
-            if targets.contains(
-                doc_root.roots, abs_dep, follow_links=doc_root.follow_links
-            ):
+            if targets.contains(doc_root, abs_dep):
                 continue
             msg = _path_escape_message(
                 docname,
@@ -2891,11 +2888,16 @@ def _mount_excluded_docnames(
     """
     excluded: dict[str, str] = {}
     follow_links = bool(app.config.mounts_follow_links)
+    srcdir = Path(app.srcdir)
     for narrowed in state.narrowed_mounts:
         if narrowed.dir is None or not narrowed.dir.is_dir():
             continue
-        before = _walked_relatives(narrowed, narrowed.excludes_before, follow_links)
-        after = _walked_relatives(narrowed, narrowed.excludes_after, follow_links)
+        before = _walked_relatives(
+            narrowed, narrowed.excludes_before, follow_links, srcdir, app.project
+        )
+        after = _walked_relatives(
+            narrowed, narrowed.excludes_after, follow_links, srcdir, app.project
+        )
         for relative in sorted(before - after):
             docname = _docname_for(relative, suffixes)
             if docname is None:
@@ -2915,27 +2917,29 @@ def _mount_excluded_docnames(
 
 
 def _walked_relatives(
-    narrowed: _NarrowedMount, excludes: tuple[str, ...], follow_links: bool
+    narrowed: _NarrowedMount,
+    excludes: tuple[str, ...],
+    follow_links: bool,
+    srcdir: Path,
+    project: Any,
 ) -> set[str]:
     """Mount-relative POSIX paths one walk configuration produces.
 
-    Walked as ``discover()`` walks the mount — following directory symlinks
-    when it does — and a walk error is skipped in silence: ``discover()`` has
-    already reported it, once.
+    Walked as ``discover()`` walks the mount (:func:`walk_mount`) — following
+    the links it follows, and not the ones it does not — and its problems are
+    dropped in silence: ``discover()`` has already reported them, once.
     """
     assert narrowed.dir is not None
-    walker = _build_walker(
+    walk = walk_mount(
         narrowed.dir,
         include=narrowed.include,
         exclude=excludes,
         gitignore=narrowed.gitignore,
         follow_links=follow_links,
+        srcdir=srcdir,
+        host_excluded=lambda relative: is_host_excluded(project, relative),
     )
-    return {
-        path.relative_to(narrowed.dir).as_posix()
-        for path in walk_paths(walker, lambda _err: None)
-        if path.is_file()
-    }
+    return {path.relative_to(narrowed.dir).as_posix() for path in walk.files}
 
 
 def _docname_for(relative: str, suffixes: tuple[str, ...]) -> str | None:

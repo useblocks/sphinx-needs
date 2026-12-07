@@ -8,10 +8,12 @@ from ``conf.py``. What has to hold, per ``design/mapping-contract.md`` §5.1, §
 
 * off by default, and unchanged when off;
 * a document reached through a link is recorded at the path THROUGH the link (lexical);
-* its references pass the confinement check, because the identity set is built with the
-  same follow setting as the walk;
-* a directory-symlink loop is a warning (``mounts.walk_error``) naming the mount and the
-  path, the looped part is skipped and the rest still mounts -- never a crash;
+* its references pass the confinement check, because the identity set is the files the
+  walk visited -- and only those: a link the walk skips legitimises nothing;
+* only a link the walk would enter is followed; one back to the host's source directory,
+  the mount root or an ancestor of either is not, and is a warning (``mounts.walk_error``),
+  as is a loop, naming the mount and the path relative to confdir; the skipped part is
+  skipped and the rest still mounts -- never a crash; a dangling link is silent;
 * when the TOML governs, a ``mounts_follow_links`` set to something else is reported;
 * repointing a followed link re-reads the documents behind it.
 """
@@ -311,3 +313,235 @@ def test_repointing_a_followed_link_rereads_its_documents(
         encoding="utf-8"
     )
     assert "SECOND_TARGET" in html
+
+
+# ---------------------------------------------------------------------------
+# The walk decides: identity set, dangling links, loops, links back into the host
+# (design/mapping-contract.md §5.1, §9)
+# ---------------------------------------------------------------------------
+
+
+def _escaping_bundle(tmp_path: Path) -> tuple[Path, Path]:
+    """A bundle whose page includes ``../outside/secret.txt`` -- a genuine ``..``
+    escape -- beside a directory ``outside/`` that a link inside the bundle names."""
+    outside = tmp_path / "outside"
+    _write(outside / "secret.txt", "OUTSIDE_SECRET\n")
+    bundle = tmp_path / "bundle"
+    _write(
+        bundle / "index.rst",
+        "Bundle\n======\n\n.. literalinclude:: ../outside/secret.txt\n",
+    )
+    return bundle, outside
+
+
+@pytest.mark.parametrize("shape", ["hidden", "gitignored", "excluded", "host-excluded"])
+def test_a_link_the_walk_skips_legitimises_nothing(
+    make_app, make_host_project, tmp_path, shape
+):
+    """The identity set is the files the WALK visited (revA k3b: a hidden
+    ``.cache -> /usr`` accepted any escape into ``/usr``, after walking all of it).
+
+    The link points at the directory the escape lands in; the walk never enters it
+    -- hidden, gitignored, excluded by the mount, excluded by the host -- so the
+    escape stays an escape, at ``path_check = "error"``.
+    """
+    bundle, outside = _escaping_bundle(tmp_path)
+    name = ".cache" if shape == "hidden" else "cache"
+    (bundle / name).symlink_to(outside, target_is_directory=True)
+    extra: dict = {"path_check": "error"}
+    if shape == "gitignored":
+        (bundle / ".git").mkdir()
+        _write(bundle / ".gitignore", "cache\n")
+    if shape == "excluded":
+        extra["exclude"] = ["cache"]
+    host = make_host_project()
+    _toml(host, _mounted(bundle, **extra), "follow_links = true")
+    if shape == "host-excluded":
+        with (host / "conf.py").open("a", encoding="utf-8") as conf:
+            conf.write('\nexclude_patterns = ["cache"]\n')
+    _replace_index_toctree(host, "ext/index")
+
+    with pytest.raises(ExtensionError, match="outside its bundle root"):
+        _build(make_app, host)
+
+
+def test_a_file_the_walk_skips_legitimises_nothing(
+    make_app, make_host_project, tmp_path
+):
+    """Every file KIND the walk visits counts, and only those: ``include`` keeps the
+    walk to ``*.rst``, so the text file behind the followed link is not the bundle's."""
+    bundle, outside = _escaping_bundle(tmp_path)
+    (bundle / "cache").symlink_to(outside, target_is_directory=True)
+    host = make_host_project()
+    _toml(
+        host,
+        _mounted(bundle, path_check="error", include=["*.rst"]),
+        "follow_links = true",
+    )
+    _replace_index_toctree(host, "ext/index")
+
+    with pytest.raises(ExtensionError, match="outside its bundle root"):
+        _build(make_app, host)
+
+
+def test_a_non_document_file_the_walk_visits_is_the_bundles_own(
+    make_app, make_host_project, tmp_path
+):
+    """The other direction: a ``.txt`` behind a followed link is a file the walk
+    visited, though no document, so a reference to it resolves to one of the
+    bundle's own files and passes at ``error``."""
+    bundle, outside = _escaping_bundle(tmp_path)
+    (bundle / "index.rst").write_text(
+        "Bundle\n======\n\n.. literalinclude:: cache/secret.txt\n", encoding="utf-8"
+    )
+    (bundle / "cache").symlink_to(outside, target_is_directory=True)
+    host = make_host_project()
+    _toml(host, _mounted(bundle, path_check="error"), "follow_links = true")
+    _replace_index_toctree(host, "ext/index")
+    app = _build(make_app, host)  # must not raise
+
+    assert warning_count(app) == 0, build_warnings(app)
+
+
+def test_dangling_links_are_skipped_in_silence(make_app, make_host_project, tmp_path):
+    """A link whose target is gone -- a Bazel convenience link after ``bazel clean``
+    -- is an ordinary shape: no warning, so ``-W`` does not fail, and the rest mounts.
+    Both kinds: a directory link and a file link with a document suffix."""
+    bundle = _bundle(tmp_path)
+    (bundle / "bazel-bin").symlink_to(tmp_path / "gone", target_is_directory=True)
+    (bundle / "stale.rst").symlink_to(tmp_path / "gone.rst")
+    host = make_host_project()
+    _toml(host, _mounted(bundle), "follow_links = true")
+    _replace_index_toctree(host, "ext/index")
+    app = _build(make_app, host)
+
+    assert warning_count(app) == 0, build_warnings(app)
+    assert {"ext/index", "ext/linked/page"} <= set(app.env.found_docs)
+    assert "ext/stale" not in app.env.found_docs
+
+
+def _looping_bundle(tmp_path: Path, name: str) -> Path:
+    """``aaa/bbb/<name> -> aaa``: a loop below the mount root, not to it."""
+    bundle = _bundle(tmp_path)
+    _write(bundle / "aaa" / "a.rst", "A\n=\n")
+    _write(bundle / "aaa" / "bbb" / "b.rst", "B\n=\n")
+    (bundle / "aaa" / "bbb" / name).symlink_to(bundle / "aaa", target_is_directory=True)
+    (bundle / "index.rst").write_text(
+        "Bundle\n======\n\n.. toctree::\n\n   linked/page\n   aaa/a\n   aaa/bbb/b\n",
+        encoding="utf-8",
+    )
+    return bundle
+
+
+@pytest.mark.parametrize("shape", ["hidden", "gitignored", "excluded", "host-excluded"])
+def test_a_loop_on_a_link_the_walk_skips_is_silent(
+    make_app, make_host_project, tmp_path, shape
+):
+    """Only a loop the walk would actually ENTER is a problem; one on a link it
+    skips anyway is nobody's business (ubCode reports the same set)."""
+    name = ".cycle" if shape == "hidden" else "cycle"
+    bundle = _looping_bundle(tmp_path, name)
+    extra: dict = {}
+    if shape == "gitignored":
+        (bundle / ".git").mkdir()
+        _write(bundle / "aaa" / "bbb" / ".gitignore", "cycle\n")
+    if shape == "excluded":
+        extra["exclude"] = ["aaa/bbb/cycle"]
+    host = make_host_project()
+    _toml(host, _mounted(bundle, **extra), "follow_links = true")
+    if shape == "host-excluded":
+        with (host / "conf.py").open("a", encoding="utf-8") as conf:
+            conf.write('\nexclude_patterns = ["aaa/bbb/cycle"]\n')
+    _replace_index_toctree(host, "ext/index")
+    app = _build(make_app, host)
+
+    assert warning_count(app) == 0, build_warnings(app)
+    assert {"ext/aaa/a", "ext/aaa/bbb/b"} <= set(app.env.found_docs)
+
+
+def test_a_loop_on_a_walked_link_is_reported_once(
+    make_app, make_host_project, tmp_path
+):
+    """One warning, naming both paths relative to confdir; every real directory is
+    descended once, so each page is mounted once, never again through the loop."""
+    bundle = _looping_bundle(tmp_path, "cycle")
+    host = make_host_project()
+    _toml(host, _mounted(bundle, path_check="error"), "follow_links = true")
+    _replace_index_toctree(host, "ext/index")
+    app = _build(make_app, host)
+
+    (walk_error,) = _of(app, "mounts.walk_error")
+    assert warning_count(app) == 1, build_warnings(app)
+    assert "../bundle/aaa/bbb/cycle" in walk_error
+    assert "its own ancestor ../bundle/aaa" in walk_error
+    assert str(tmp_path) not in walk_error
+    mounted = {d for d in app.env.found_docs if d.startswith("ext/")}
+    assert mounted == {"ext/index", "ext/linked/page", "ext/aaa/a", "ext/aaa/bbb/b"}
+
+
+@pytest.mark.parametrize(
+    ("target", "reason"),
+    [
+        ("srcdir", "would publish the host's pages"),
+        ("srcdir-parent", "would publish the host's pages"),
+        ("mount-root", "would re-enter the mount"),
+        ("mount-root-parent", "would re-enter the mount"),
+    ],
+)
+def test_a_link_back_into_the_host_or_the_mount_is_not_followed(
+    make_app, make_host_project, tmp_path, target, reason
+):
+    """A followed link to the host's source directory, to the mount root, or to an
+    ancestor of either would mount the host (or the bundle) a second time under the
+    prefix (revA k3a, revB P3). It is not descended -- nothing behind it is walked or
+    mounted -- and is reported once, relative to confdir, saying why."""
+    bundle = _bundle(tmp_path / "x")
+    host = make_host_project()
+    resolved = {
+        "srcdir": host,
+        "srcdir-parent": tmp_path,
+        "mount-root": bundle,
+        "mount-root-parent": tmp_path / "x",
+    }[target]
+    (bundle / "back").symlink_to(resolved, target_is_directory=True)
+    _toml(host, _mounted(bundle), "follow_links = true")
+    _replace_index_toctree(host, "ext/index")
+    app = _build(make_app, host)
+
+    (walk_error,) = _of(app, "mounts.walk_error")
+    assert warning_count(app) == 1, build_warnings(app)
+    assert "../x/bundle/back" in walk_error
+    assert reason in walk_error
+    assert str(tmp_path) not in walk_error
+    assert not any("back" in docname for docname in app.env.found_docs)
+    assert "ext/linked/page" in app.env.found_docs
+
+
+def test_a_page_a_rule_removes_behind_a_followed_link_stays_attributed(
+    make_app, make_host_project, tmp_path
+):
+    """The attribution walks as ``discover()`` walks, links followed: a page a false
+    variant rule removes from behind a followed link is credited to the rule, so the
+    bundle's toctree entry for it is downgraded to INFO rather than a warning."""
+    bundle = _bundle(tmp_path)
+    _write(tmp_path / "sibling" / "pro.rst", "Pro\n===\n")
+    (bundle / "index.rst").write_text(
+        "Bundle\n======\n\n.. toctree::\n\n   linked/page\n   linked/pro\n",
+        encoding="utf-8",
+    )
+    host = make_host_project()
+    path = write_ubproject_toml(host, _mounted(bundle))
+    path.write_text(
+        "[source]\nfollow_links = true\n\n"
+        + path.read_text(encoding="utf-8")
+        + "\n[[source.variant_sources]]\nif = \"var.edition == 'pro'\"\n"
+        'files = ["linked/pro.rst"]\n\n[variants.data]\nedition = "basic"\n',
+        encoding="utf-8",
+    )
+    _replace_index_toctree(host, "ext/index")
+    app = _build(make_app, host)
+
+    assert "ext/linked/pro" not in app.env.found_docs
+    assert "ext/linked/page" in app.env.found_docs
+    assert warning_count(app) == 0, build_warnings(app)
+    assert "mounts.variant_excluded_reference" in app._status.getvalue()

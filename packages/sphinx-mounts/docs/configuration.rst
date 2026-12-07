@@ -1076,17 +1076,25 @@ mount is not walked.
 - It is the same ``[source] follow_links`` `ubCode`_ applies to its own
   walks, mounts included, so both read one file the same way. Across an
   :ref:`extend <toml-extend>` chain the nearest file setting it wins.
+- Only a link the walk would enter is followed: a hidden one, a gitignored
+  one, or one ``exclude`` or the host's ``exclude_patterns`` drop is not,
+  and is never reported.
 - :ref:`Path confinement <path-confinement>` follows the same links: a page
-  reached through one may reference the files beside it, wherever the link
-  points. A file reached through a directory link pointing out of the bundle
-  is an escape only while following is off — the link is then not part of
-  the bundle at all.
-- A **loop** -- a link to the bundle itself or to a directory above it --
-  is reported as ``mounts.walk_error`` naming the mount and the link; the
-  looped part is skipped and the rest of the mount is mounted. Following a
-  link to a directory *above* the bundle mounts that directory's other
-  contents too, until the walk reaches the bundle again, so point links at
-  the trees you mean to publish.
+  reached through one may reference the files beside it that the walk
+  visited, wherever the link points. A file behind a link the walk did not
+  follow is not part of the bundle.
+- A link **back into the host or the bundle** -- to the host's source
+  directory, to the mount root, or to a directory above either -- is not
+  followed: it would publish the host's pages, or the bundle's own, a second
+  time under the mount. It is reported as ``mounts.walk_error`` naming the
+  mount and the link, and the rest of the mount is mounted.
+- A **loop** -- a link to a directory it is inside -- is reported the same
+  way, once, and the looped part is skipped.
+- A **dangling** link -- its target gone, as a build system's convenience
+  link is after a clean -- is skipped without a word.
+- A link to any other directory is followed for every link that reaches it,
+  so two links to one tree mount it twice; point links at the trees you
+  mean to publish.
 - Repointing a followed link re-reads the pages behind it on the next build,
   even when the new target's files are older than the last build.
 - Off (the default), a skipped directory link is noted in the ``-v`` log and
@@ -1286,9 +1294,12 @@ external repositories, generated data under ``bazel-out`` -- makes the
 mount root a real directory of per-file symlinks into a cache or an
 execroot with a different spelling, so every reference resolves into that
 other tree. A reference that resolves to the target of one of the bundle's
-own files *is* that file, wherever it lives, and is accepted. The check
-only looks for those targets for a mount that has a reference outside its
-root, and it does not descend into symlinked directories while it looks.
+own files *is* that file, wherever it lives, and is accepted. For a
+directory mount, the bundle's own files are the ones its walk visited --
+not a hidden, gitignored or excluded one, and behind a directory symlink
+only when :ref:`follow_links <follow-links>` followed it; for a file-list
+mount, the file symlinks beside the listed files. The check only resolves
+them for a mount that has a reference outside its root.
 
 Three reference shapes escape the bundle root:
 
@@ -1300,8 +1311,9 @@ Three reference shapes escape the bundle root:
 - A file reached through a **directory symlink inside the bundle whose
   target is outside it**. The path written in the directive looks perfectly
   local; only its resolved form reveals the escape, which is why the warning
-  says so explicitly. With :ref:`follow_links <follow-links>` on, what is
-  behind the link is part of the bundle, and this is not an escape.
+  says so explicitly. When :ref:`follow_links <follow-links>` followed the
+  link, the files the walk visited behind it are part of the bundle, and
+  this is not an escape.
 
 A **file** symlink inside the bundle that points out of it is *not* reported:
 it is exactly what a staged bundle is made of, and the two cannot be told
@@ -2297,8 +2309,9 @@ at once), and escalated to a failed build:
        against the variant data (an unknown ``var.*`` key is the usual
        cause); the rule's files, or the whole mount, are **excluded**
    * - ``mounts.walk_error``
-     - part of a directory mount's tree could not be walked — a directory
-       symlink loop while :ref:`following links <follow-links>`, or an
+     - part of a directory mount's tree is not walked — while
+       :ref:`following links <follow-links>`, a link back to the host's
+       source directory, to the mount root or above either, or a loop; or an
        unreadable directory; that part is skipped and **the rest of the
        mount is mounted**
 

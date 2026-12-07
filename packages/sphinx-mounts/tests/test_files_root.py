@@ -539,3 +539,39 @@ def test_a_file_under_a_symlinked_subdirectory_keeps_its_neighbours(
         docs.resolve(),
         elsewhere.resolve(),
     )
+
+
+@pytest.mark.skipif(os.name == "nt", reason="symlinks need elevated rights on Windows")
+def test_a_file_list_identity_set_never_follows_a_directory_link(
+    make_app, make_host_project, tmp_path
+):
+    """A file-list mount has no walk, so following links -- on for the project's
+    directory mounts -- does not reach its identity set: a reference through a
+    directory link beside the listed page, out of the bundle, stays an escape (revB
+    probe r10)."""
+    _page(tmp_path / "bundle" / "index.rst", "B", ".. literalinclude:: ln/secret.txt\n")
+    (tmp_path / "outside").mkdir()
+    (tmp_path / "outside" / "secret.txt").write_text("SECRET\n", encoding="utf-8")
+    (tmp_path / "bundle" / "ln").symlink_to(
+        tmp_path / "outside", target_is_directory=True
+    )
+    host = make_host_project()
+    path = write_ubproject_toml(
+        host,
+        [
+            {
+                "files": [str(tmp_path / "bundle" / "index.rst")],
+                "mount_at": "b",
+                "path_check": "warn",
+            }
+        ],
+    )
+    path.write_text(
+        "[source]\nfollow_links = true\n\n" + path.read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    _replace_index_toctree(host, "b/index")
+    app = _build(make_app, host)
+
+    assert app.config.mounts_follow_links is True
+    assert len(_of(app, "mounts.path_escape")) == 1, build_warnings(app)
