@@ -919,6 +919,50 @@ all ``include`` patterns are added before any ``exclude`` pattern. So
 mounts **nothing**. To keep one file out of a broad exclude, narrow the
 exclude rather than trying to out-specify it with an include.
 
+.. _host-exclude-patterns:
+
+The host's ``exclude_patterns`` apply to directory mounts
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A mounted file is named as if it lived at ``<mount_at>/<tail><suffix>`` in
+the host's ``srcdir``, and the host's :confval:`sphinx:exclude_patterns`
+apply to it there: a file whose logical path, or any directory above it,
+matches one is not mounted, silently, exactly as Sphinx drops a host file.
+A toctree that still references it reports ``toc.excluded``. With
+``mount_at = "ext"``:
+
+.. code-block:: python
+
+   # conf.py
+   exclude_patterns = [
+       "_build",
+       "**/internals/**",  # no internals/ page of any bundle, nor of the host
+       "ext/drafts",       # the ext bundle's drafts/ directory
+       "ext/old.rst",      # one page of it
+   ]
+
+A pattern means what it means for a host file, so a bare ``internals``
+names ``<srcdir>/internals`` only -- it reaches a mount's ``internals/``
+only for a root mount (no ``mount_at``), whose top-level files ARE at the
+root. The patterns are matched as Sphinx's toctree matches an excluded
+document, so a leading ``**/`` also matches at the top level.
+
+The patterns that apply are the ones Sphinx drops host files by: your
+``exclude_patterns``, ``templates_path``, the builder's static and extra
+paths, and Sphinx's built-in ones. The patterns a false
+:ref:`variant rule <variant-sources>` adds for the host are **not** applied to
+mounts: a rule reaches a mount through its own exclusion, anchored at the
+mount's ``dir``.
+
+Two things deliberately do **not** apply:
+
+- **A file-list mount** is an explicit request for the files it names, so
+  the host's patterns do not remove any of them. To filter a tree, use
+  ``dir``.
+- **include_patterns** is not applied to mounts. A mount is its own
+  inclusion: a host that narrows :confval:`sphinx:include_patterns` to its
+  own pages would otherwise lose every mount it did not also list there.
+
 .. _docname-derivation:
 
 How a docname is derived

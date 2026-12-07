@@ -275,6 +275,27 @@ The walk policy is fixed:
 
 Only files whose name ends with a registered source suffix are kept (§5.3).
 
+**The host's own exclusions apply.** A walked file whose **logical path** —
+`<mount_at>/<tail><suffix>` (§6), the path it would have in `srcdir` — or any
+directory above it matches one of the host's exclusion patterns is not
+mounted, and nothing is reported, exactly as the host walk drops a host file.
+The patterns are the ones Sphinx drops host files by: `exclude_patterns`,
+`templates_path`, the builder's asset paths and Sphinx's built-in
+`EXCLUDE_PATHS` — **minus** the patterns a false variant rule's host arm
+appended (§12.3): a rule reaches a mount only through the mount arm,
+re-anchored at its `dir`, and matching its `srcdir`-anchored translation
+against logical paths would also remove a mount at the same `mount_at`.
+Matching uses Sphinx's `Matcher` (which also matches a leading `**/` at the
+top level), the matcher Sphinx's toctree uses to recognise an excluded
+document, so a reference to such a file reads `toc.excluded`. The filter runs
+before the collision checks of §7, so an excluded file can neither collide nor
+be reported, and in the gated pass of §13 alike.
+
+It is a `dir`-mode rule only: a `files` list is an explicit request (§5.2).
+`include_patterns` is **not** applied to any mount — a mount is its own
+inclusion, and a host narrowing `include_patterns` to its own pages would
+otherwise lose every mount.
+
 `dir` must not contain the host source directory.
 Nothing detects it: the docnames differ (every host page gains a second
 docname under `mount_at`), so no collision rule in §7 can fire, and the whole
@@ -284,6 +305,8 @@ host project is published a second time under the mount prefix.
 
 No walk. `include`, `exclude` and `gitignore` are therefore not read at all:
 they configure the walker, and there is none.
+Nor are the host's exclusion patterns (§5.1) applied: a listed file is
+mounted whatever its logical path.
 Setting `include` or `exclude` here is reported as
 `mounts.ignored_option` and changes nothing.
 
@@ -624,6 +647,7 @@ implementation rather than one already in the field.
 | A mount `dir` containing the host source directory (§5.1) | The host project is published a **second** time under the prefix, and nothing detects it. | Published **zero** times: the host claims every path first, so the mount contributes no docnames, no confinement reports, and nothing for the absent-root row's retention to hold. Its configuration diagnostics (absent root, root mount, unhonoured `attach_to`) still fire. | Neither result is a check firing. Both fall out of the precedence each reader already applies to a contested path, which is why §5.1 states the constraint instead of promising a diagnostic. |
 | A mounted page's source and edit link (§6) | Logical: `page_source_suffix` and `sourcename` are those of `<mount_at>/<tail><suffix>`, so a theme's edit button points at that path in the host's repository, which exists only when the bundle physically sits at `<srcdir>/<mount_at>`. | Physical: the link is the page's file relative to `srcdir`, and a page whose file is not under `srcdir` — most mounted pages — gets **no** edit or source link at all. | Sphinx's themes compute the edit URL themselves from the page context; this reader can only make the value well-formed, not withhold the button theme-neutrally. ubCode renders the link itself and prefers no link to one that may not resolve. |
 | Naming the mount in a collision message (§7.1) | The label renders `mounts[0] (dir=/abs/path)`, so the resolved root's absolute, machine-specific path appears in the diagnostic. | The label is index-only (`mounts[0]`), and every claimant path is rendered relative to the configuration folder in climbing (`../`) form, so no absolute path appears in the message. | Both name the root; they differ in where. Upstream puts it in the label, ubCode puts it in the claimant paths it prints. |
+| The host's exclusions on a `dir` mount (§5.1) | Sphinx's `exclude_patterns` (from `conf.py`), plus `templates_path`, asset paths and Sphinx's built-ins, matched against the file's **logical** path `<mount_at>/<tail><suffix>` and its directories; never the variant rules' host arm; `include_patterns` never applied. | The host's `[source] exclude` and `extend_exclude` (from `ubproject.toml`, the latter carrying the variant rules), re-anchored at **each mount root**: a separator-less pattern applies in every tree, and a path-anchored one such as `internals/**` drops `internals/` under every mount root rather than under `<mount_at>/`. A mount with no `include` inherits the host's `[source] include`. | Both readers now keep a host exclusion out of mounted bundles and agree on `**/x/**` and separator-less forms. They read different settings (`conf.py` versus `[source]`), since this reader takes nothing else from `[source]` (§10), and anchor a path-anchored pattern differently: here at `srcdir`, as the host's own pattern means for a host file, there at each mount root. |
 | `include` / `exclude` on a `files` mount (§5.2) | Reported (`mounts.ignored_option`); the keys change nothing. | Reported (`config.mount_dead_option`); the keys change nothing. | **Parity**, adopted deliberately. A dead filter that neither reader silently honours is one less way for the two to disagree about a mount's file set. |
 | `attach_each` misuse (§4) | Hard `MountConfigError` in all three shapes: without `files`, without `attach_to`, and with a non-default `entry_doc`. | Reported and normalised away; where `attach_each` meets a non-default `entry_doc`, **`attach_each` wins**. | With no hard stop available an outcome has to be chosen, and `attach_each` wires a superset of what `entry_doc` would wire, so choosing it loses nothing. |
 | `path_check` severity (§9) | Per-mount `warn` / `error` / `off`. | One fixed-severity warning (`build.mount_path_escape`), suppressible project-wide with `lint.ignore`, per tree with `lint.per_file_ignores` globbed on the mount root, and escalatable with `[build.html] deny`. | A fourth severity mechanism inside ubCode would be a support burden for no gain. The **default** reaction agrees on both sides (`"warn"`). |

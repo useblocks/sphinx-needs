@@ -48,6 +48,7 @@ from sphinx_mounts.mounter import (
     _match_suffix,
     _MountAwareProject,
     install_mount_aware_project,
+    is_host_excluded,
     logical_source_name,
     use_logical_search_filenames,
 )
@@ -298,6 +299,14 @@ def _on_builder_inited(app: Sphinx) -> None:
             "sphinx-mounts: installed mount-aware project with %d mount(s)",
             len(parsed),
         )
+    state: _VariantState | None = getattr(app, _VARIANT_STATE_KEY, None)
+    app.project._variant_host_patterns = (
+        ()
+        if state is None
+        else tuple(
+            pattern for _, patterns in state.host_patterns for pattern in patterns
+        )
+    )
 
     if app.env is not None:
         app.env.project = app.project
@@ -2455,7 +2464,7 @@ def _on_install_variant_filter(app: Sphinx, _env: Any, _docnames: list[str]) -> 
         walked = (
             _host_excluded_docnames(app, state, suffixes) if state.host_patterns else {}
         )
-        walked.update(_mount_excluded_docnames(state, suffixes))
+        walked.update(_mount_excluded_docnames(app, state, suffixes))
         setattr(app, _VARIANT_ATTRIBUTION_KEY, (state, walked))
     # Outside the cache, and on a copy. The two halves above are extra IO and
     # are pure functions of the fold's state, so reusing them across builds of
@@ -2628,12 +2637,19 @@ def _docname_providers(
 
 
 def _mount_excluded_docnames(
-    state: _VariantState, suffixes: tuple[str, ...]
+    app: Sphinx, state: _VariantState, suffixes: tuple[str, ...]
 ) -> dict[str, str]:
     """Docnames the mount arm removed, each mapped to the rule that removed it.
 
     Directory mounts only: a file-list mount is never narrowed by a rule (see
     :func:`_fold_into_mounts`), so it has nothing to attribute.
+
+    A file the host's own ``exclude_patterns`` drop is not attributed: it is
+    gone in every variant, so a toctree reference to it is a genuine
+    ``toc.excluded``, and attributing it to the rule would downgrade that. The
+    host arm gets the same answer by diffing two passes that BOTH carry the
+    base patterns (:func:`_host_excluded_docnames`); ``discover()`` has already
+    applied them to the mount, so they are read back from the project here.
     """
     excluded: dict[str, str] = {}
     for narrowed in state.narrowed_mounts:
@@ -2644,6 +2660,8 @@ def _mount_excluded_docnames(
         for relative in sorted(before - after):
             docname = _docname_for(relative, suffixes)
             if docname is None:
+                continue
+            if is_host_excluded(app.project, _join_mount(narrowed.mount_at, relative)):
                 continue
             label = next(
                 (

@@ -52,6 +52,14 @@ Unreleased
   absolute path too, publishing it with the site; it now names it by the logical file name.
   An edit link points at ``<mount_at>/<page><suffix>`` in the host's repository, which
   exists only when the bundle sits there.
+- 🐛 The host's ``exclude_patterns`` apply to directory mounts
+  (`sphinx-needs#1975 <https://github.com/useblocks/sphinx-needs/issues/1975>`__). A mounted
+  file whose logical path ``<mount_at>/<tail><suffix>``, or a directory above it, matches
+  one is no longer mounted, silently, as a host file is dropped; a toctree that still
+  references it reports ``toc.excluded``. ``exclude_patterns = ["**/internals/**"]`` used to
+  keep every bundle's ``internals/`` pages, each reported ``toc.not_included``. A ``files``
+  mount is an explicit request and is not filtered, the patterns a false variant rule adds
+  for the host are not applied to mounts, and ``include_patterns`` is not applied to mounts.
 
 .. _`release:0.5.0`:
 

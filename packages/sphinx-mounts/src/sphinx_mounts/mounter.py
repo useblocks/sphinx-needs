@@ -25,8 +25,9 @@ from ignore import Walk, WalkBuilder
 from ignore.overrides import OverrideBuilder
 from sphinx import version_info as _sphinx_version_info
 from sphinx.errors import ExtensionError
-from sphinx.project import Project
+from sphinx.project import EXCLUDE_PATHS, Project
 from sphinx.util import logging
+from sphinx.util.matching import Matcher
 
 from sphinx_mounts.config import MountConfig, mount_label
 from sphinx_mounts.logging import log_warning
@@ -251,6 +252,16 @@ class _MountAwareProject(Project):
         # index into `self._mounts`, the same key `_gated_entry_docnames` uses.
         # Rebuilt each discover().
         self._gated_skips: dict[int, str] = {}
+        # The patterns the variant reader's host arm appended to
+        # ``config.exclude_patterns`` at config-inited. They reach
+        # ``discover()`` inside ``exclude_paths`` but are NOT the host's own:
+        # rules reach a mount only through the mount arm, re-anchored at its
+        # ``dir``. Set by the extension at builder-inited.
+        self._variant_host_patterns: tuple[str, ...] = ()
+        # The host's own exclusions, as Sphinx folds them for the host walk,
+        # applied to each directory mount's LOGICAL paths. Rebuilt each
+        # discover().
+        self._host_exclude: Matcher | None = None
 
     def __getstate__(self) -> dict[str, Any]:
         """Keep mount state out of ``environment.pickle``.
@@ -270,7 +281,7 @@ class _MountAwareProject(Project):
         name, which would turn a rename into a hard failure inside someone
         else's CI rather than a cache miss.
 
-        The five fields are *emptied* rather than removed from the state.
+        The seven fields are *emptied* rather than removed from the state.
         The unpickled instance is handed to ``Project.restore`` before it is
         discarded, and an emptied field keeps it structurally valid — whereas
         a missing attribute would make any future read a crash instead of a
@@ -287,6 +298,8 @@ class _MountAwareProject(Project):
         state["_mount_entry_docnames"] = {}
         state["_gated_entry_docnames"] = {}
         state["_gated_skips"] = {}
+        state["_variant_host_patterns"] = ()
+        state["_host_exclude"] = None
         return state
 
     def discover(
@@ -303,9 +316,10 @@ class _MountAwareProject(Project):
 
         Running the real pipeline for a gated mount rather than a cheaper
         attribution-only walk is what keeps the downgrade honest. ``discover``
-        applies five reductions no second implementation would reproduce for
-        free — suffix matching, host precedence, first-mount-wins,
-        first-file-wins inside one mount, and the whole-mount skips
+        applies six reductions no second implementation would reproduce for
+        free — suffix matching, the host's own ``exclude_patterns``, host
+        precedence, first-mount-wins, first-file-wins inside one mount, and
+        the whole-mount skips
         (``strict_mount_at``, an absent root, an unregistered suffix, a
         docname that is only a suffix). Every one of them, missed, invents a
         docname that was never a document, and one such phantom is enough to
@@ -319,8 +333,18 @@ class _MountAwareProject(Project):
         replaces it would see the docname as free and attribute a page the
         build really provides. Deferring the pass means every gated docname is
         tested against the *complete* document set.
+
+        **The host's own ``exclude_patterns`` reach directory mounts.** A
+        mounted file whose logical path (``<mount_at>/<tail><suffix>``) — or
+        any directory above it — matches one is dropped, silently, as Sphinx
+        drops a host file; see :func:`_host_exclude_matcher` for which
+        patterns, and :func:`_attach_mount_dir` for where.
         """
+        exclude_paths = list(exclude_paths)
         docs = super().discover(exclude_paths, include_paths)
+        self._host_exclude = _host_exclude_matcher(
+            exclude_paths, self._variant_host_patterns
+        )
         self._doc_roots = {}
         self._mount_entry_docnames = {}
         self._gated_entry_docnames = {}
@@ -505,10 +529,78 @@ def _attach_mount_dir(
         # Strip the matched suffix (which may be multi-dot like ".rst.txt").
         docname_tail = rel_path.as_posix()[: -len(suffix)]
         docname = _join_mount(mount.mount_at, docname_tail)
+        if _host_excludes(project._host_exclude, docname + suffix):
+            # Before the collision checks, so an excluded file can neither
+            # collide nor be reported; silently, as Sphinx drops a host file.
+            logger.debug(
+                "sphinx-mounts: %s is excluded by the host's exclude_patterns",
+                docname + suffix,
+            )
+            continue
         entries.append((docname, abs_path))
     return _attach_entries(
         project, mount, entries, _dir_root(mount_dir), index, gated=gated
     )
+
+
+def _host_exclude_matcher(
+    exclude_paths: list[str], variant_patterns: tuple[str, ...]
+) -> Matcher:
+    """The host's own exclusions, for matching a mount's logical paths.
+
+    ``exclude_paths`` is what ``BuildEnvironment.find_files`` hands
+    ``discover()``: ``exclude_patterns + templates_path`` plus the builder's
+    asset paths. ``Project.discover`` adds ``EXCLUDE_PATHS`` itself, so it is
+    added here too — the same set Sphinx drops host files by.
+
+    What is taken OUT is the variant reader's host arm: the patterns a false
+    ``[[source.variant_sources]]`` rule appended to ``exclude_patterns`` at
+    config-inited. A rule glob is anchored at the source root, and reaches a
+    mount only through the mount arm, re-anchored at the mount's ``dir``;
+    matching its host translation against ``<mount_at>/...`` as well would make
+    ``guide/*.rst`` remove a mount at ``mount_at = "guide"`` too. They are
+    removed by count, last occurrence first — the fold appends them after the
+    user's own — so a pattern the user wrote that happens to equal one stays.
+
+    :class:`~sphinx.util.matching.Matcher` rather than ``compile_matchers``:
+    it is what Sphinx's toctree uses to recognise an excluded document
+    (``environment/adapters/toctree.py``), so a reference to a mounted page
+    these patterns removed reads ``toc.excluded``, and its ``**/`` expansion
+    lets ``**/internals/**`` reach a root mount's top-level ``internals/``.
+    """
+    own = list(exclude_paths)
+    for pattern in reversed(variant_patterns):
+        for position in range(len(own) - 1, -1, -1):
+            if own[position] == pattern:
+                del own[position]
+                break
+    return Matcher([*own, *EXCLUDE_PATHS])
+
+
+def _host_excludes(matcher: Matcher | None, logical_path: str) -> bool:
+    """Whether the host's exclusions drop a mounted file.
+
+    ``logical_path`` is ``<mount_at>/<tail><suffix>``, the path the file would
+    have in ``srcdir``. Its directories are tested as well as the file itself,
+    because the host walk (``get_matching_files``) prunes a matching directory
+    with everything under it: ``exclude_patterns = ["ext/internals"]`` drops
+    every file below that directory, not only a file named so.
+    """
+    if matcher is None:
+        return False
+    parts = logical_path.split("/")
+    return any(matcher("/".join(parts[:end])) for end in range(1, len(parts) + 1))
+
+
+def is_host_excluded(project: Project, logical_path: str) -> bool:
+    """Whether the host's own exclusions dropped a mounted file at ``discover()``.
+
+    For the variant attribution, which diffs walks of its own and must not
+    attribute to a rule a file the host's patterns remove in every variant.
+    """
+    if not isinstance(project, _MountAwareProject):
+        return False
+    return _host_excludes(project._host_exclude, logical_path)
 
 
 def _build_walker(
@@ -906,7 +998,7 @@ def install_mount_aware_project(
     the resulting project would look complete and simply be missing
     something.
 
-    The five fields this subclass owns are excluded (the constructor has
+    The fields this subclass owns are excluded (the constructor has
     just set them, and they are per-mount state that has nothing to do with
     the project being replaced), and the three docname/path dictionaries are
     re-copied afterwards so *those* are not shared. Any other attribute is
@@ -929,6 +1021,8 @@ def install_mount_aware_project(
         "_mount_entry_docnames",
         "_gated_entry_docnames",
         "_gated_skips",
+        "_variant_host_patterns",
+        "_host_exclude",
     }
     for name, value in getattr(app_project, "__dict__", {}).items():
         if name not in owned:
