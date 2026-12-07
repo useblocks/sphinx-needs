@@ -178,9 +178,14 @@ Caveats
 - **Sphinx-autobuild** only watches ``srcdir``. External sources changing
   will not trigger an auto-rebuild. For build-system-driven flows (Bazel),
   let the build system invoke ``sphinx-build`` when its inputs change.
-- Sphinx's own ``exclude_patterns`` in ``conf.py`` is evaluated against
-  ``srcdir`` and does not filter mounted files. Use the per-mount
-  ``include`` and ``exclude`` lists in ``ubproject.toml`` instead.
+- Sphinx's own ``exclude_patterns`` in ``conf.py`` reach directory mounts
+  matched **below each mount root**, not against the ``<mount_at>/...``
+  path: ``drafts`` drops ``drafts/`` at the host root and at every mount
+  root, while ``ext/drafts`` does not reach a mount at ``ext``. A mount the
+  patterns empty entirely is reported as ``mounts.host_excluded``. File-list
+  mounts are never filtered, and ``include_patterns`` does not apply to
+  mounts. To narrow one bundle, use its own ``include`` and ``exclude`` in
+  ``ubproject.toml``. See :ref:`host-exclude-patterns`.
 - The extension reads ``sphinx.project.Project._docname_to_path``
   (a private attribute). The Sphinx project may refactor it. This
   extension is tested against Sphinx 7.4, 8.x, 9.x.
