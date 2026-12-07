@@ -50,12 +50,13 @@ Unreleased
   second half): ``[source] follow_links = true`` in ``ubproject.toml`` -- the key ubCode's
   walks already read -- or ``mounts_follow_links = True`` in ``conf.py`` for mounts declared
   there. A page behind a link is recorded at the path through it, and its references to the
-  files of the walked tree beside it pass ``path_check``; a link the walk skips (hidden,
-  gitignored, excluded) legitimises nothing. Off by default, and unchanged when off. Where
+  files beside it pass ``path_check``; a link the walk does not follow (hidden, gitignored,
+  excluded, or dropped by the host's ``exclude_patterns``, which is then not followed at
+  all) legitimises nothing. Off by default, and unchanged when off. Where
   the file declares the mounts it wins, and a ``mounts_follow_links`` set to something else
   is reported (``mounts.follow_links_conflict``). A link back to the host's source
-  directory, to the mount root or above either is not followed, a loop is not either, and
-  both are reported as ``mounts.walk_error`` naming the mount and the link, as is a
+  directory, to the mount root or above either is not followed, whatever its name, a loop is
+  not either, and both are reported as ``mounts.walk_error`` naming the mount and the link, as is a
   directory the walk cannot read; that part is skipped and the rest of the mount is
   mounted, instead of the error stopping the build. A dangling link is skipped without a
   word. See :ref:`follow-links`.
@@ -140,9 +141,9 @@ Unreleased
   repositories, generated data under ``bazel-out`` -- makes the mount root a directory of
   per-file symlinks into a cache, so every image or ``literalinclude`` resolved outside the
   root and ``path_check`` reported it (``"error"`` stopped the build). A reference that
-  resolves to the target of one of the bundle's own files -- for a directory mount, a file
-  of its walked tree, so not one that is hidden, gitignored or excluded, while ``include``
-  narrows only the documents -- is now accepted. A
+  resolves to the target of one of the bundle's own files -- any file symlink under the root,
+  hidden or excluded alike, exactly as a real file under the root passes -- is now accepted,
+  and nothing is walked for it unless a reference is outside the root. A
   reference no file of the bundle points at, and one reached through a symlinked directory
   pointing out of the bundle, are still escapes.
 - 🐛 A mount path that exists but is the wrong kind -- a ``dir`` that is a file, a ``files``

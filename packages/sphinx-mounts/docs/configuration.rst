@@ -144,7 +144,9 @@ read:
      - a configuration error: keep exactly one
    * - anything
      - the key you wrote
-     - the extension's value (an ordinary overwrite)
+     - the extension's value (an ordinary overwrite);
+       ``mounts.deprecated_confval`` still fires if you wrote
+       ``mounts_from_toml``
    * - one or both keys
      - the other key
      - the extension's value; an INFO line names the overruled key, and
@@ -1077,17 +1079,20 @@ mount is not walked.
   walks, mounts included, so both read one file the same way. Across an
   :ref:`extend <toml-extend>` chain the nearest file setting it wins.
 - Only a link the walk would enter is followed: a hidden one, a gitignored
-  one, or one ``exclude`` or the host's ``exclude_patterns`` drop is not,
-  and is never reported.
+  one (by an ignore file of any directory above it), or one ``exclude`` or
+  the host's ``exclude_patterns`` drop is not, and is never reported. A
+  ``bazel-*`` pattern in ``exclude_patterns`` therefore also keeps the walk
+  out of an output base behind such a link.
 - :ref:`Path confinement <path-confinement>` follows the same links: a page
-  reached through one may reference the files beside it (any the walk keeps,
-  ``include`` aside), wherever the link points. A file behind a link the walk did not
-  follow is not part of the bundle.
+  reached through one may reference the files beside it, wherever the link
+  points. A file behind a link the walk did not follow is not part of the
+  bundle.
 - A link **back into the host or the bundle** -- to the host's source
   directory, to the mount root, or to a directory above either -- is not
-  followed: it would publish the host's pages, or the bundle's own, a second
-  time under the mount. It is reported as ``mounts.walk_error`` naming the
-  mount and the link, and the rest of the mount is mounted.
+  followed, whatever its name: it would publish the host's pages, or the
+  bundle's own, a second time under the mount. It is reported as
+  ``mounts.walk_error`` naming the mount and the link, and the rest of the
+  mount is mounted.
 - A **loop** -- a link to a directory it is inside -- is reported the same
   way, once, and the looped part is skipped.
 - A **dangling** link -- its target gone, as a build system's convenience
@@ -1294,14 +1299,13 @@ external repositories, generated data under ``bazel-out`` -- makes the
 mount root a real directory of per-file symlinks into a cache or an
 execroot with a different spelling, so every reference resolves into that
 other tree. A reference that resolves to the target of one of the bundle's
-own files *is* that file, wherever it lives, and is accepted. For a
-directory mount, the bundle's own files are the files of its walked tree --
-not a hidden, gitignored or excluded one, and behind a directory symlink
-only when :ref:`follow_links <follow-links>` followed it. ``include`` does
-not narrow them: it chooses the documents, so a mount narrowed to
-``*.rst`` still owns the images staged beside its pages. For a file-list
-mount they are the file symlinks beside the listed files. The check only resolves
-them for a mount that has a reference outside its root.
+own files *is* that file, wherever it lives, and is accepted. The bundle's
+own files are every file symlink under its root -- hidden, ignored or
+excluded alike, as a real file under the root passes whatever the filters
+say -- and, for a directory mount, every file behind a directory symlink
+:ref:`follow_links <follow-links>` followed. A directory symlink the walk
+did not follow brings in nothing. The check only looks for a mount that
+has a reference outside its root.
 
 Three reference shapes escape the bundle root:
 
@@ -1314,8 +1318,8 @@ Three reference shapes escape the bundle root:
   target is outside it**. The path written in the directive looks perfectly
   local; only its resolved form reveals the escape, which is why the warning
   says so explicitly. When :ref:`follow_links <follow-links>` followed the
-  link, the files the walk visited behind it are part of the bundle, and
-  this is not an escape.
+  link, what is behind it is part of the bundle, and this is not an
+  escape.
 
 A **file** symlink inside the bundle that points out of it is *not* reported:
 it is exactly what a staged bundle is made of, and the two cannot be told

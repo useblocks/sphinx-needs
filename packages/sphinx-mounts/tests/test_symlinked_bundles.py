@@ -215,23 +215,62 @@ def test_a_file_link_out_of_the_bundle_is_no_longer_an_escape(
 def test_the_identity_set_is_only_built_for_a_candidate_escape(
     make_app, make_host_project, tmp_path, monkeypatch
 ):
-    """A bundle whose dependencies are all under its root never resolves it.
+    """A bundle whose dependencies are all under its root never walks for it.
 
-    The set is one ``realpath`` per file the walk visited (or, for a file list,
-    per link under its roots), so it is paid only by a mount that has a
-    dependency outside its root.
+    Nothing of the identity set -- the walk of the root for file links, nor of
+    the links the mount's walk followed -- runs at ``discover()`` or at the
+    check for a mount with no dependency outside its root. Here the walk follows
+    a directory link, and nothing is walked for the set all the same.
     """
 
     def _no_walk(_files: object) -> frozenset[str]:
         raise AssertionError("the identity set was built without a candidate escape")
 
     monkeypatch.setattr(mounter, "_link_targets", _no_walk)
-    monkeypatch.setattr(mounter, "_walked_targets", _no_walk)
+    monkeypatch.setattr(mounter, "_followed_targets", _no_walk)
     bundle = tmp_path / "bundle"
     _real_tree(bundle)
+    _write(tmp_path / "elsewhere" / "more.rst", "More\n====\n")
+    (bundle / "linked").symlink_to(tmp_path / "elsewhere", target_is_directory=True)
     host = _host(make_host_project, bundle, "error")
+    (host / "ubproject.toml").write_text(
+        "[source]\nfollow_links = true\n\n"
+        + (host / "ubproject.toml").read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
     app = _build(make_app, host)
     assert warning_count(app, "mounts.path_escape") == 0, build_warnings(app)
+    assert "b/linked/more" in app.env.found_docs
+
+
+def test_the_identity_set_is_built_once_for_the_mount_that_needs_it(
+    make_app, tmp_path, monkeypatch
+):
+    """Counted, not timed: of two mounts, only the staged one -- whose references
+    resolve outside its root -- has its set built, once, however many references
+    and documents it has; the real bundle beside it never walks for one."""
+    calls: list[str] = []
+    real_link_targets = mounter._link_targets
+
+    def _counting(root: Path) -> frozenset[str]:
+        calls.append(Path(root).name)
+        return real_link_targets(root)
+
+    monkeypatch.setattr(mounter, "_link_targets", _counting)
+    _real_tree(tmp_path / "real")
+    staged = _staged(tmp_path, "staged")
+    host = tmp_path / "host"
+    _write(host / "conf.py", 'project = "host"\nextensions = ["sphinx_mounts"]\n')
+    _write(host / "index.rst", "Host\n====\n\n.. toctree::\n\n   r/index\n   s/index\n")
+    _write(
+        host / "ubproject.toml",
+        f'[[source.mounts]]\ndir = "../real"\nmount_at = "r"\npath_check = "error"\n\n'
+        f'[[source.mounts]]\ndir = "{staged.as_posix()}"\nmount_at = "s"\n'
+        'path_check = "error"\n',
+    )
+    app = _build(make_app, host)
+    assert warning_count(app, "mounts.path_escape") == 0, build_warnings(app)
+    assert calls == [staged.resolve().name]
 
 
 # ---------------------------------------------------------------------------

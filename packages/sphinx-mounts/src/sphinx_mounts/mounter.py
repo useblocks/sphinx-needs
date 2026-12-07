@@ -56,8 +56,11 @@ def _mount_problem(
     *,
     gated: bool,
     skip_reason: str | None = None,
+    error: bool = False,
 ) -> None:
     """Report a mount-level problem, unless the mount is gated off.
+
+    ``error`` reports it at ERROR level rather than as a warning, still typed.
 
     Two of the problems this covers are genuinely *hypothetical* for a mount a
     variant condition gated out of the build, and suppressing those is plainly
@@ -94,7 +97,7 @@ def _mount_problem(
             project._gated_skips.setdefault(index, skip_reason)
         logger.debug("sphinx-mounts: (gated-off mount) %s", message)
         return
-    log_warning(logger, message, topic)
+    log_warning(logger, message, topic, error=error)
 
 
 class DocRoot(NamedTuple):
@@ -112,18 +115,17 @@ class DocRoot(NamedTuple):
     :param allowed: The owning mount's ``path_check_allow``: exact files
         outside the roots a doc may still reference, as recorded (lexical) and
         compared resolved (:func:`allowed_keys`).
-    :param walked: For a directory mount, every file of its walked tree, at the
-        path the walk named it (through a followed link), after every filter
-        that prunes paths (``include`` is not one): the source of its identity set
-        (:class:`BundleTargets`). ``None`` for a file-list mount, which has no
-        walk.
+    :param followed: For a directory mount, the directory links its walk
+        followed, as the walk names them: with the file symlinks under its roots,
+        the source of its identity set (:class:`BundleTargets`). ``None`` for a
+        file-list mount, which has no walk.
     """
 
     roots: tuple[Path, ...]
     path_check: str
     label: str
     allowed: tuple[Path, ...] = ()
-    walked: tuple[Path, ...] | None = None
+    followed: tuple[str, ...] | None = None
 
 
 def _dir_root(mount_dir: Path) -> tuple[Path, ...]:
@@ -246,14 +248,14 @@ def is_allowed(keys: frozenset[str], resolved: Path) -> bool:
 def _link_targets(root: Path) -> frozenset[str]:
     """The resolved targets of every file symlink under ``root``, normcased.
 
-    The identity set of a FILE-LIST mount, which has no walk: each root of it is
-    walked with :func:`os.walk` and ``followlinks=False``, so a directory symlink
-    is listed but never descended and a file reached only THROUGH one
-    contributes nothing — a directory link can bring a whole outside tree into a
-    bundle, and nothing a build system stages looks like that. A file symlink is
-    listed as a file and contributes its target. A regular file contributes
-    nothing either, because under a resolved root its resolved path is already
-    under the root.
+    Walked with :func:`os.walk` and ``followlinks=False``, with no filter at
+    all: a hidden, ignored or excluded file link counts like any other, exactly
+    as the root check accepts any real file under the root, filtered or not. A
+    directory symlink is listed but never descended, so a file reached only
+    THROUGH one contributes nothing here — a directory link can bring a whole
+    outside tree into a bundle, and nothing a build system stages looks like
+    that. A regular file contributes nothing either, because under a resolved
+    root its resolved path is already under the root.
     """
     targets: set[str] = set()
     for dirpath, _dirnames, filenames in os.walk(root):
@@ -264,17 +266,24 @@ def _link_targets(root: Path) -> frozenset[str]:
     return frozenset(targets)
 
 
-def _walked_targets(walked: Iterable[Path]) -> frozenset[str]:
-    """The identity set of a DIRECTORY mount: every file of its walked tree,
-    resolved and normcased.
+def _followed_targets(followed: Iterable[str]) -> frozenset[str]:
+    """The resolved path of every file behind the directory links a mount's walk
+    FOLLOWED, normcased.
 
-    The walk's files under every filter that prunes paths — its hidden-entry
-    rule, ignore files, ``exclude``, the host's exclusions, its follow setting
-    and the links it refuses to follow — of every file kind, and without
-    ``include``, which chooses documents rather than the bundle. So a link the
-    walk never entered legitimises nothing.
+    Each followed link is walked like a root (:func:`_link_targets`: no filter,
+    no directory link descended — a link nested in it counts only if the walk
+    followed it too, and then it is in ``followed`` itself), except that every
+    file counts, real or link: behind the link, a real file resolves outside the
+    root. A directory link the walk did not follow — hidden, ignored, excluded,
+    or one it refuses — is never walked here, and legitimises nothing.
     """
-    return frozenset(os.path.normcase(os.path.realpath(path)) for path in walked)
+    targets: set[str] = set()
+    for link in followed:
+        for dirpath, _dirnames, filenames in os.walk(link):
+            for name in filenames:
+                path = os.path.join(dirpath, name)
+                targets.add(os.path.normcase(os.path.realpath(path)))
+    return frozenset(targets)
 
 
 class BundleTargets:
@@ -290,12 +299,13 @@ class BundleTargets:
     reported as an escape (sphinx-needs#1852).
 
     A dependency that is the resolved target of one of the bundle's files is
-    the bundle's own file, whatever path it resolves to, so it is accepted. For
-    a directory mount the bundle's files are its walked tree
-    (:func:`_walked_targets`); for a file-list mount, the file symlinks under
-    its roots (:func:`_link_targets`). The set is resolved only for a mount
-    that has a dependency outside its roots, once per mount per check, because
-    building it is one ``realpath`` per file.
+    the bundle's own file, whatever path it resolves to, so it is accepted. The
+    bundle's files are the file symlinks under its roots, unfiltered
+    (:func:`_link_targets`), and — for a directory mount whose walk followed
+    directory links — every file behind those links
+    (:func:`_followed_targets`). Nothing is walked, and nothing resolved, for a
+    mount that has no dependency outside its roots; for one that has, once per
+    check.
 
     The cost is the shape this cannot tell from a staged file: a file symlink
     inside the bundle that points out of it is accepted too
@@ -309,12 +319,14 @@ class BundleTargets:
     def contains(self, doc_root: DocRoot, candidate: Path) -> bool:
         """Whether ``candidate`` is the target of one of ``doc_root``'s files."""
         key = os.path.normcase(str(candidate))
-        if doc_root.walked is not None:
-            cached = self._by_mount.get(id(doc_root))
-            if cached is None:
-                cached = self._by_mount[id(doc_root)] = _walked_targets(doc_root.walked)
-            return key in cached
-        return any(key in self._root_targets(root) for root in doc_root.roots)
+        if any(key in self._root_targets(root) for root in doc_root.roots):
+            return True
+        if not doc_root.followed:
+            return False
+        cached = self._by_mount.get(id(doc_root))
+        if cached is None:
+            cached = self._by_mount[id(doc_root)] = _followed_targets(doc_root.followed)
+        return key in cached
 
     def _root_targets(self, root: Path) -> frozenset[str]:
         key = os.path.normcase(str(root))
@@ -747,34 +759,6 @@ def _attach_mount_dir(
         _mount_problem(project, index, msg, "host_excluded", gated=gated)
     if not gated:
         project._followed_links[index] = list(walk.followed)
-    # The identity set's files: everything walked that the host keeps, of every
-    # kind, through every filter that prunes PATHS. Not `include`, which chooses
-    # the documents: a bundle narrowed to `*.rst` still owns the images staged
-    # beside its pages. A second walk only for a mount that sets it; its
-    # problems are the first walk's, already reported (`include` never prunes a
-    # directory, so both follow the same links).
-    tree = (
-        walk
-        if not mount.include
-        else walk_mount(
-            mount_dir,
-            include=(),
-            exclude=mount.exclude,
-            gitignore=mount.gitignore,
-            follow_links=project._follow_links,
-            srcdir=Path(project.srcdir),
-            host_excluded=lambda relative: _host_excludes(
-                project._host_exclude, relative
-            ),
-        )
-    )
-    walked = tuple(
-        path
-        for path in tree.files
-        if not _host_excludes(
-            project._host_exclude, path.relative_to(mount_dir).as_posix()
-        )
-    )
     return _attach_entries(
         project,
         mount,
@@ -782,7 +766,7 @@ def _attach_mount_dir(
         _dir_root(mount_dir),
         index,
         gated=gated,
-        walked=walked,
+        followed=tuple(path for path, _target in walk.followed),
     )
 
 
@@ -813,7 +797,8 @@ class WalkProblem(NamedTuple):
 
     :param kind: ``"host"`` — a directory link whose target holds the host's
         source directory; ``"mount"`` — one whose target holds the mount root;
-        ``"loop"`` — one that points to its own ancestor; ``"error"`` — any
+        ``"loop"`` — one that points to its own ancestor; ``"stuck"`` — a link
+        the walk could not keep out, so it stopped following; ``"error"`` — any
         other walk error.
     :param path: The link (or, for an error, the path the error names; empty
         when it names none), as the walk spells it.
@@ -873,18 +858,23 @@ def walk_mount(
     ``follow_links`` says so. What it cannot be told is which links NOT to
     follow, so this decides that, as each followed link comes up:
 
-    a link whose target is the host's source directory, the mount root, or an
-    ANCESTOR of either is not followed, and is reported: following it would
-    publish the host's pages, or the bundle's own, a second time under the
-    prefix. Reported unless the host's exclusions drop the link anyway
-    (``host_excluded``, given the path below the mount root), when nothing below
-    it would have been kept.
+    * a link the host's exclusions drop (``host_excluded``, given the path
+      below the mount root) is not followed, in silence: nothing below it would
+      be kept, and walking it could cost a whole output base;
+    * a link whose target is the host's source directory, the mount root, or
+      an ANCESTOR of either is not followed, and is reported: following it
+      would publish the host's pages, or the bundle's own, a second time under
+      the prefix.
 
     The crate has no way to skip a subtree it has started, so a link that must
     not be followed is added to the walk's own exclusions (anchored at the mount
-    root) and the walk starts again. Such a link is rare, and the restart costs
-    at most the part of the walk before it; descending it could cost the whole
-    disk (``-> /``).
+    root, every character the glob syntax reads escaped, :func:`_glob_literal`)
+    and the walk starts again. Such a link is rare, and the restart costs at
+    most the part of the walk before it; descending it could cost the whole
+    disk (``-> /``). The restarts always end: each blocks a link not blocked
+    before, and if a blocked link comes up AGAIN — its exclusion did not take —
+    the mount is walked once more without following any link, and that is
+    reported (``"stuck"``), so no input can make the walk restart for ever.
 
     Of the errors the crate raises, a dangling link (file or directory, met
     only when following) is skipped in silence — an ordinary shape after
@@ -908,8 +898,24 @@ def walk_mount(
             host_excluded=host_excluded,
             blocked=blocked,
         )
-        if walk is not None:
+        if isinstance(walk, MountWalk):
             return walk
+        if walk is not None:
+            # A blocked link recurred: its exclusion did not take, and another
+            # restart would meet it again. Walk without following instead.
+            stuck = WalkProblem("stuck", walk, "")
+            plain = _walk_once(
+                mount_dir,
+                include=include,
+                exclude=exclude,
+                gitignore=gitignore,
+                follow_links=False,
+                guards=guards,
+                host_excluded=host_excluded,
+                blocked={},
+            )
+            assert isinstance(plain, MountWalk)  # nothing is blocked unfollowed
+            return MountWalk(plain.files, (), (stuck, *plain.problems))
 
 
 def _walk_once(
@@ -922,8 +928,12 @@ def _walk_once(
     guards: list[tuple[str, Path]],
     host_excluded: Callable[[str], bool],
     blocked: dict[str, WalkProblem | None],
-) -> MountWalk | None:
-    """One pass of :func:`walk_mount`; ``None`` when it met a new link to block."""
+) -> MountWalk | str | None:
+    """One pass of :func:`walk_mount`.
+
+    ``None`` when it met a new link to block, and the link's path when it met
+    one it had already blocked.
+    """
     walker = _build_walker(
         mount_dir,
         include=include,
@@ -954,15 +964,16 @@ def _walk_once(
                     path,
                 )
                 continue
+            relative = path.relative_to(mount_dir).as_posix()
+            if relative in blocked:
+                return str(path)
             target = os.path.realpath(path)
+            if host_excluded(relative):
+                blocked[relative] = None
+                return None
             kind = _guarded(target, guards)
             if kind is not None:
-                relative = path.relative_to(mount_dir).as_posix()
-                blocked[relative] = (
-                    None
-                    if host_excluded(relative)
-                    else WalkProblem(kind, str(path), target)
-                )
+                blocked[relative] = WalkProblem(kind, str(path), target)
                 return None
             followed.append((str(path), target))
         elif path.is_file():
@@ -995,8 +1006,17 @@ def _guarded(target: str, guards: list[tuple[str, Path]]) -> str | None:
 
 
 def _glob_literal(relative: str) -> str:
-    """``relative`` as a gitignore glob matching exactly that path."""
-    return re.sub(r"([\\*?\[\]{}!])", r"\\\1", relative)
+    """``relative`` as a gitignore glob matching exactly that path.
+
+    Every character the glob syntax reads is escaped with a backslash (``\\``,
+    ``*``, ``?``, ``[``, ``]``, ``{``, ``}``, ``!``, ``#``), and trailing
+    whitespace, which a gitignore line drops, is written as a one-character
+    class (``[ ]``), which it keeps. The pattern follows ``!/``, so a leading
+    ``#`` or ``!`` of the path is not at the start of the line either.
+    """
+    escaped = re.sub(r"([\\*?\[\]{}!#])", r"\\\1", relative)
+    body = escaped.rstrip()
+    return body + "".join(f"[{c}]" for c in escaped[len(body) :])
 
 
 def _error_problem(
@@ -1062,8 +1082,11 @@ def _would_enter(
     as the directory it is (``include`` never drops a directory, and a
     ``name/`` pattern matches only one); a link back to that very directory
     loops in the probe too, and is judged without following and without
-    ``include``. The ignore files of the directories above the link's are not
-    in the probe, as they are in the walk.
+    ``include``. The probe reads the ignore files of every directory above the
+    link's, as the walk did on its way down; it reads those above the mount
+    root too, within the same repository, which the walk does not, so a loop
+    only such a file ignores is not reported either (a silence, never a false
+    report).
     """
     if link.name.startswith("."):
         return False
@@ -1113,16 +1136,26 @@ def _report_walk_problem(
     """
     link = _shown(project, problem.path) if problem.path else ""
     if problem.kind == "host":
+        target = (
+            f"the host's source directory ({_shown(project, problem.other)})"
+            if Path(problem.other) == Path(project.srcdir).resolve()
+            else f"{_shown(project, problem.other)}, which holds the host's "
+            f"source directory"
+        )
         detail = (
-            f"the directory symlink {link} points to {_shown(project, problem.other)}, "
-            f"which holds the host's source directory: following it would publish "
-            f"the host's pages again under the mount, so it is not followed"
+            f"the directory symlink {link} points to {target}: following it would "
+            f"publish the host's pages again under the mount, so it is not followed"
         )
     elif problem.kind == "mount":
         detail = (
             f"the directory symlink {link} points to {_shown(project, problem.other)}, "
             f"which holds the mount root: following it would re-enter the mount and "
             f"publish its pages again, so it is not followed"
+        )
+    elif problem.kind == "stuck":
+        detail = (
+            f"the directory symlink {link} could not be kept out of the walk, so "
+            f"no directory symlink of this mount is followed"
         )
     elif problem.kind == "loop":
         detail = (
@@ -1137,7 +1170,9 @@ def _report_walk_problem(
         f"sphinx-mounts: {_label(project, mount, index)} could not walk part of "
         f"its tree, which is skipped; the rest of the mount is mounted: {detail}."
     )
-    _mount_problem(project, index, msg, "walk_error", gated=gated)
+    _mount_problem(
+        project, index, msg, "walk_error", gated=gated, error=problem.kind == "stuck"
+    )
 
 
 def _host_exclude_matcher(
@@ -1224,8 +1259,9 @@ def _build_walker(
     iterator.
 
     ``start`` walks one directory below ``mount_dir`` instead (one level only),
-    with the mount's patterns still anchored at ``mount_dir``
-    (:func:`_would_enter`).
+    with the mount's patterns still anchored at ``mount_dir``, and the ignore
+    files of every directory above ``start`` read, as the walk had read them on
+    its way down (:func:`_would_enter`).
 
     Behaviour:
 
@@ -1254,17 +1290,11 @@ def _build_walker(
     builder = WalkBuilder(mount_dir if start is None else start)
     if start is not None:
         builder.max_depth(1)
-        if gitignore and any(
-            (directory / ".git").exists()
-            for directory in (start, *start.parents)
-            if _is_within(mount_dir, directory)
-        ):
-            # The walk learnt it was in a repository above `start`; the probe,
-            # starting there, would not.
-            builder.require_git(False)
     builder.ignore(gitignore)
     builder.git_ignore(gitignore)
-    builder.parents(False)
+    # A probe reads the ignore files above its start, which the walk read on
+    # its way down to it.
+    builder.parents(start is not None)
     builder.git_global(False)
     builder.git_exclude(False)
     builder.hidden(True)
@@ -1436,7 +1466,7 @@ def _attach_entries(
     index: int,
     *,
     gated: bool,
-    walked: tuple[Path, ...] | None = None,
+    followed: tuple[str, ...] | None = None,
 ) -> list[str]:
     """Register a mount's ``(docname, abs_path)`` entries.
 
@@ -1470,7 +1500,8 @@ def _attach_entries(
     :param entries: ``(docname, abs_path)`` pairs, in enumeration order.
     :param roots: The mount's confinement root set, shared by every entry —
         one check for the whole mount rather than one per document.
-    :param walked: A directory mount's walked files (:attr:`DocRoot.walked`).
+    :param followed: A directory mount's followed links
+        (:attr:`DocRoot.followed`).
     :param index: The mount's position in the ``mounts`` config list,
         used in the warning's :func:`mount_label`.
     :param gated: Whether this mount is gated OFF for the current variant.
@@ -1550,7 +1581,7 @@ def _attach_entries(
         mount.path_check,
         _label(project, mount, index),
         mount.path_check_allow,
-        walked,
+        followed,
     )
     for docname, abs_path in entries:
         project.docnames.add(docname)
