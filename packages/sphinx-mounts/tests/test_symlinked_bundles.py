@@ -394,3 +394,68 @@ def test_a_repointed_link_rereads_the_mount_even_with_older_files(make_app, tmp_
     html = (Path(app.outdir) / "gen" / "genpage.html").read_text(encoding="utf-8")
     assert "Other config" in html
     assert "OTHER_INCLUDE" in html
+
+
+def test_a_repointed_listed_file_is_reread_even_when_older(make_app, tmp_path):
+    """The file-list twin: a LISTED file that is itself the link that moved.
+
+    A ``files`` mount has no root directory to resolve, so each listed file's
+    resolved path is compared across builds. Repointing the link at an older
+    file leaves the lexical path and Sphinx's mtime check both unchanged; only
+    that comparison re-reads the page.
+    """
+    first = tmp_path / "outside_repo" / "first.rst"
+    second = tmp_path / "outside_repo" / "second.rst"
+    _write(first, "Notes\n=====\n\nFIRST_TARGET\n")
+    _write(second, "Notes\n=====\n\nSECOND_TARGET\n")
+    os.utime(second, (1_000_000_000, 1_000_000_000))
+    staged = tmp_path / "staged"
+    staged.mkdir()
+    link = staged / "notes.rst"
+    link.symlink_to(first)
+    host = tmp_path / "host"
+    _write(host / "conf.py", 'project = "host"\nextensions = ["sphinx_mounts"]\n')
+    _write(host / "index.rst", "Host\n====\n\n.. toctree::\n\n   rn/notes\n")
+    _write(
+        host / "ubproject.toml",
+        '[[source.mounts]]\nfiles = ["../staged/notes.rst"]\nmount_at = "rn"\n',
+    )
+    builddir = tmp_path / "build"
+    make_app(srcdir=host, builddir=builddir, freshenv=True).build()
+
+    link.unlink()
+    link.symlink_to(second)
+    app = _rebuild(make_app, host, builddir)
+    html = (Path(app.outdir) / "rn" / "notes.html").read_text(encoding="utf-8")
+    assert "SECOND_TARGET" in html
+    assert "FIRST_TARGET" not in html
+
+
+def test_the_identity_set_is_scoped_to_its_own_bundle(make_app, tmp_path):
+    """One bundle's file links do not vouch for another bundle's references.
+
+    Bundle A stages ``shared.txt`` as a file link, so a reference to that
+    target is A's own. Bundle B reaches the same target with a ``..`` climb and
+    holds no link to it: that is an escape of B, and exactly one is reported,
+    naming ``mounts[1]``. Consulting every bundle's links at once would accept
+    it.
+    """
+    outside = tmp_path / "cache" / "shared.txt"
+    _write(outside, "SHARED\n")
+    bundle_a = tmp_path / "a"
+    _write(bundle_a / "index.rst", "A\n=\n\n.. literalinclude:: shared.txt\n")
+    (bundle_a / "shared.txt").symlink_to(outside)
+    bundle_b = tmp_path / "b"
+    _write(bundle_b / "index.rst", "B\n=\n\n.. literalinclude:: ../cache/shared.txt\n")
+    host = tmp_path / "host"
+    _write(host / "conf.py", 'project = "host"\nextensions = ["sphinx_mounts"]\n')
+    _write(host / "index.rst", "Host\n====\n\n.. toctree::\n\n   a/index\n   b/index\n")
+    _write(
+        host / "ubproject.toml",
+        '[[source.mounts]]\ndir = "../a"\nmount_at = "a"\n\n'
+        '[[source.mounts]]\ndir = "../b"\nmount_at = "b"\n',
+    )
+    app = _build(make_app, host)
+    assert warning_count(app, "mounts.path_escape") == 1, build_warnings(app)
+    (message,) = [w for w in build_warnings(app) if "path_escape" in w]
+    assert "mounts[1]" in message, message

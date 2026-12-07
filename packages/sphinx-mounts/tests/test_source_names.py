@@ -73,14 +73,14 @@ def _sources(outdir: Path) -> set[str]:
     return {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()}
 
 
-@pytest.mark.parametrize("builder", ["html", "dirhtml", "json"])
+@pytest.mark.parametrize("builder", ["html", "dirhtml", "json", "pickle"])
 def test_mounted_pages_get_logical_source_names(
     make_app, tmp_path, bundle_nested, builder
 ):
     """The suffix, the sourcename and the ``_sources/`` copy, as for a host page.
 
-    ``json`` is the serialising builder: it emits the same event before it copies
-    the source, so the same rewrite covers it.
+    ``json`` and ``pickle`` are the serialising builders: they emit the same
+    event before they copy the source, so the same rewrite covers them.
     """
     host = _host(tmp_path, bundle_nested)
     app = make_app(buildername=builder, srcdir=host, freshenv=True)
@@ -134,6 +134,26 @@ def test_mounted_sourcename_honours_the_html_options(
     assert app._probe_seen["ext/index"] == (".rst", expected)
     host_expected = expected.replace("ext/index", "hostpage")
     assert app._probe_seen["hostpage"] == (".rst", host_expected)
+
+
+def test_a_multi_dot_suffix_gets_the_link_suffix_appended(make_app, tmp_path):
+    """``.rst.txt`` is not ``.txt``: Sphinx compares the suffixes for EQUALITY.
+
+    So with the default ``html_sourcelink_suffix = ".txt"`` the source link of a
+    ``page.rst.txt`` page is ``page.rst.txt.txt``, for a host page as for a
+    mounted one. Testing that the suffix merely ends with the link suffix
+    would name it ``page.rst.txt``.
+    """
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    (bundle / "index.rst.txt").write_text("Bundle\n======\n", encoding="utf-8")
+    host = _host(tmp_path, bundle, 'source_suffix = {".rst.txt": "restructuredtext"}\n')
+    (host / "index.rst").rename(host / "index.rst.txt")
+    (host / "hostpage.rst").rename(host / "hostpage.rst.txt")
+    app = make_app(srcdir=host, freshenv=True)
+    app.build()
+    assert app._probe_seen["hostpage"] == (".rst.txt", "hostpage.rst.txt.txt")
+    assert app._probe_seen["ext/index"] == (".rst.txt", "ext/index.rst.txt.txt")
 
 
 @pytest.mark.parametrize(
