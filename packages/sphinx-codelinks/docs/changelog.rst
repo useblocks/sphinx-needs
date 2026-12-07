@@ -143,7 +143,8 @@ Fixes
   headers than before, those of branches the build does not compile among them, and they
   are checked as any other: the same id in two exclusive branches (``#ifdef BOARD_A`` …
   ``#else`` …) is now a ``codelinks.duplicate_need`` warning, which fails a ``-W`` build
-  that passed. To leave such branches out, state the macros in ``defines`` and the
+  that passed, and the need is made from the first of its markers in the file, which can be
+  the branch the build does not compile. To leave such branches out, state the macros in ``defines`` and the
   build's target in ``target`` (or give the markers distinct ids). ubCode reads the same
   branches (the twin of useblocks/ubcode#4866).
 
