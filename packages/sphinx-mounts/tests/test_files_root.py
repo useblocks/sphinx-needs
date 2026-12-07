@@ -542,6 +542,39 @@ def test_a_file_under_a_symlinked_subdirectory_keeps_its_neighbours(
 
 
 @pytest.mark.skipif(os.name == "nt", reason="symlinks need elevated rights on Windows")
+def test_a_symlinked_files_root_is_a_resolved_confinement_root(
+    make_app, make_host_project, tmp_path
+):
+    """``files_root`` names the tail lexically (above), but as a confinement root it
+    is RESOLVED, like every root: a page under ``tree -> real_tree`` referencing a
+    sibling directory under the root passes at ``path_check = "error"``, where the
+    root taken as written would report the resolved dependency as an escape (revB
+    probe r08)."""
+    real = tmp_path / "real_tree"
+    _page(real / "a" / "page.rst", "Page", ".. literalinclude:: ../snippets/x.py\n")
+    (real / "snippets").mkdir()
+    (real / "snippets" / "x.py").write_text("SIBLING_SNIPPET = 1\n", encoding="utf-8")
+    (tmp_path / "tree").symlink_to(real, target_is_directory=True)
+    host = make_host_project()
+    write_ubproject_toml(
+        host,
+        [
+            {
+                "files_root": str(tmp_path / "tree"),
+                "files": [str(tmp_path / "tree" / "a" / "page.rst")],
+                "mount_at": "b",
+                "path_check": "error",
+            }
+        ],
+    )
+    _replace_index_toctree(host, "b/a/page")
+    app = _build(make_app, host)  # must not raise
+
+    assert warning_count(app) == 0, build_warnings(app)
+    assert app.env.project._doc_roots["b/a/page"].roots == (real.resolve(),)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="symlinks need elevated rights on Windows")
 def test_a_file_list_identity_set_never_follows_a_directory_link(
     make_app, make_host_project, tmp_path
 ):
