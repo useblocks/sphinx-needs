@@ -1735,6 +1735,45 @@ docnames = ["api/index", "api/sub/deep/d", "index"]
 paths = { "api/index" = "../bundle/index.rst", "api/sub/deep/d" = "../bundle/sub/deep/d.rst" }
 findings = []
 
+[[case]]
+name = "a-loop-only-a-parent-ignore-file-names-is-reported"
+section = "links"
+why = "the walk reads no ignore file above the mount root, so it enters a loop only such a file names, and that loop is a walk error (section 5.1)"
+toml = '''
+[source]
+follow_links = true
+
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { ".git" = { dir = true }, ".gitignore" = "cache\n", "bundle/index.rst" = "", "bundle/sub/deep/cache" = { link = ".." } }
+[case.divergent.ubcode]
+row = "Ignore files in parent directories (§5.1)"
+findings = []
+[case.expect]
+docnames = ["api/index", "index"]
+paths = { "api/index" = "../bundle/index.rst" }
+findings = ["walk_error"]
+
+[[case]]
+name = "a-loop-below-a-followed-link-is-judged-on-the-walks-path"
+section = "links"
+why = "a loop below a followed link is judged by the ignore files on the walk's lexical path through the link (the mount root's .gitignore names it), not those around the link's target: the walk never enters it, so no finding (section 5.1); ubCode per its paired fix round (shape P6)"
+toml = '''
+[source]
+follow_links = true
+
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/.git" = { dir = true }, "bundle/.gitignore" = "/linked/sub/loop\n", "bundle/index.rst" = "", "bundle/linked" = { link = "../sibling" }, "sibling/sub/s.rst" = "", "sibling/sub/loop" = { link = ".." } }
+[case.expect]
+docnames = ["api/index", "api/linked/sub/s", "index"]
+paths = { "api/index" = "../bundle/index.rst", "api/linked/sub/s" = "../bundle/linked/sub/s.rst" }
+findings = []
+
 # --- confinement -------------------------------------------------------------------------
 
 [[case]]
