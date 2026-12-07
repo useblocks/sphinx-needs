@@ -87,7 +87,7 @@ def test_pending_signature_keeps_directories_past_the_cap(tmp_path: Path) -> Non
     assert signature == {path.resolve(): None for path in few}
 
     (tmp_path / "d").mkdir()
-    many = [tmp_path / "d" / f"{n}.h" for n in range(200)]
+    many = [tmp_path / "d" / f"{n}.h" for n in range(1025)]
     signature = pending_signature(many)
     assert signature == {
         (tmp_path / "d").resolve(): (tmp_path / "d").stat().st_mtime_ns
@@ -120,11 +120,48 @@ def test_pending_changed_reports_an_appearing_file_only(tmp_path: Path) -> None:
 
     (tmp_path / "w").mkdir()
     watched = pending_fingerprint(
-        pending_signature([tmp_path / "w" / f"{n}.h" for n in range(200)])
+        pending_signature([tmp_path / "w" / f"{n}.h" for n in range(1025)])
     )
     assert not pending_changed(watched)
     (tmp_path / "w" / "x.h").write_text("#define X 1\n", encoding="utf-8")
     assert pending_changed(watched)
+
+
+def test_pending_signature_marks_a_missing_watched_directory(tmp_path: Path) -> None:
+    """Past the cap a missing directory is watched where it is, not at an
+    ancestor: it stales the record when the directory appears."""
+    many = [tmp_path / "missing" / "gen" / f"{n}.h" for n in range(1025)]
+    fingerprint = pending_fingerprint(pending_signature(many))
+    assert not pending_changed(fingerprint)
+    (tmp_path / "missing" / "gen").mkdir(parents=True)
+    assert pending_changed(fingerprint)
+
+
+def test_unresolved_include_paths_signs_a_late_file_missing(tmp_path: Path) -> None:
+    """A file appearing between clang's failed lookup and the signature is still
+    signed missing, so the next build parses again."""
+    _write(tmp_path, {"main.cpp": '#include "late.h"
+'})
+    args = [f"-working-directory={tmp_path}", "-std=c++17"]
+    tu = libclang_parser.parse_translation_unit(tmp_path / "main.cpp", args)
+    (tmp_path / "late.h").write_text("", encoding="utf-8")
+
+    assert libclang_parser.unresolved_include_paths(tu, args) == {
+        (tmp_path / "late.h").resolve(): None
+    }
+
+
+def test_unresolved_include_paths_does_not_walk_without_an_error() -> None:
+    """The common parse with no error or fatal diagnostic skips the cursor walk."""
+    class Cursor:
+        def get_children(self):
+            raise AssertionError("walked")
+
+    class Unit:
+        diagnostics = []
+        cursor = Cursor()
+
+    assert libclang_parser.unresolved_include_paths(Unit(), []) == {}
 
 
 def test_unresolved_include_paths_names_each_miss(tmp_path: Path) -> None:

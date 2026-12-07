@@ -712,6 +712,28 @@ def test_an_environment_pickled_at_env_version_9_is_read_again(
     )
 
 
+def test_an_environment_pickled_at_env_version_12_is_read_again(
+    tmp_path: Path, make_app: Callable[..., SphinxTestApp]
+) -> None:
+    """An environment of ``env_version`` 12 holds records with no unresolved-include
+    pending signature. ``env_version`` 13 discards it so every document is read
+    again and those places are watched."""
+    _project(tmp_path, **HEADER_PROJECT)
+    app = _build(tmp_path, make_app)
+    pickled = Path(app.doctreedir, "environment.pickle")
+    env = pickle.loads(pickled.read_bytes())
+    env.version["sphinx_codelinks"] = 12
+    pickled.write_bytes(pickle.dumps(env, pickle.HIGHEST_PROTOCOL))
+
+    app = _build(tmp_path, make_app, freshenv=False)
+
+    status = strip_colors(app._status.getvalue())
+    assert (
+        "loading pickled environment... failed: build environment version not current"
+        in status
+    )
+
+
 #: an ``#if`` chain inside a whole-file wrapper whose macro nothing defines
 WRAPPED = (
     "#ifndef X_DISABLED\n#if PASS == 1\n// @one, IMPL_ONE, impl\n"

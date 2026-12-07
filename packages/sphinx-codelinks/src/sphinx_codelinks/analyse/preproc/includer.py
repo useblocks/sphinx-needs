@@ -485,7 +485,7 @@ def inclusion_index(flags: dict[Path, list[str]]) -> dict[Path, list[Path]]:
     return index
 
 
-PENDING_PATH_CAP = 64
+PENDING_PATH_CAP = 1024
 """The most candidate paths of unresolved includes one record keeps one by one
 (useblocks/sphinx-needs#2584); past it, :func:`pending_signature` keeps the
 directories' times instead, so an armada of generated headers cannot make a
@@ -494,21 +494,23 @@ record grow without bound."""
 
 def pending_signature(candidates: Iterable[Path]) -> dict[Path, int | None]:
     """The signature of the places a parse's unresolved includes would resolve
-    (useblocks/sphinx-needs#2584): each candidate path to its ``st_mtime_ns`` as
-    a file -- ``None`` while it holds none, a directory named like the include
-    counting for nothing as the compiler's lookup skips it. Past
-    :data:`PENDING_PATH_CAP` paths, the nearest existing directory of each to its
-    ``st_mtime_ns`` instead, so a file created under one (or the directory itself
-    appearing) is still seen."""
+    (useblocks/sphinx-needs#2584): each candidate path to ``None``, since clang
+    found no file there and a file appearing later always means a re-parse. Past
+    :data:`PENDING_PATH_CAP` paths, each candidate directory to its ``st_mtime_ns``
+    when it exists, or to the negative missing-directory mark when it does not, so
+    a file created under one (or the directory itself appearing) is still seen."""
     paths = {path.resolve() for path in candidates}
     if len(paths) > PENDING_PATH_CAP:
         watched: dict[Path, int | None] = {}
         for directory in {path.parent for path in paths}:
-            while not directory.is_dir():
-                if directory.parent == directory:
-                    break
-                directory = directory.parent
             if directory.is_dir():
                 watched[directory] = directory.stat().st_mtime_ns
+            else:
+                # -1 marks a missing watched directory. A real mtime is never
+                # negative, and the mark keeps a missing file candidate (None)
+                # distinct from a directory watch.
+                watched[directory] = -1
         return watched
-    return {path: path.stat().st_mtime_ns if path.is_file() else None for path in paths}
+    # Every candidate is a place clang found no file. Sign even one that has
+    # appeared since the parse as missing, so the next build parses again.
+    return dict.fromkeys(paths, None)

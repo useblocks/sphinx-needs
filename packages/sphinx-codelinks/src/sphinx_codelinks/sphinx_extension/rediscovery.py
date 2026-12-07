@@ -271,6 +271,9 @@ def pending_changed(pending: PendingFingerprint) -> bool:
         if signed is None:
             if path.is_file():
                 return True
+        elif signed == -1:
+            if path.exists():
+                return True
         else:
             try:
                 mtime = path.stat().st_mtime_ns

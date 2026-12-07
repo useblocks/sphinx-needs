@@ -363,6 +363,9 @@ def pending_holds(pending: Iterable[tuple[Path, int | None]]) -> bool:
         if signed is None:
             if path.is_file():
                 return False
+        elif signed == -1:
+            if path.exists():
+                return False
         elif mtime_ns(path) != signed:
             return False
     return True
