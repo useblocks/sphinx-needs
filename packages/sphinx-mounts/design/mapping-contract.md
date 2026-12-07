@@ -148,7 +148,9 @@ Consequences a second implementation must reproduce or knowingly deviate from:
 - Path confinement (§9) compares resolved paths on both sides.
   This is what makes a bundle reached through a symlinked directory work rather
   than being reported as an escape — the case that matters whenever a build
-  system exposes its outputs through a symlink.
+  system exposes its outputs through a symlink. A bundle whose FILES are
+  symlinks into another tree is handled by §9's identity rule, not by
+  resolution.
 - Diagnostics name the **resolved** path, not the path the user wrote.
   A mount configured through a symlink is reported by its target.
 - The resolved absolute paths are what reach Sphinx as the `mounts` config value,
@@ -558,8 +560,23 @@ directories, and by nothing else.
 There is no failure case to report: a set of one or more parents always exists,
 so no diagnostic accompanies root computation.
 
-Every file the document is recorded as depending on must resolve into that root
-set.
+Every file the document is recorded as depending on must, once resolved, either
+lie in that root set **or be the resolved target of a file under one of its
+roots** — the root's *identity set*.
+
+The identity set exists for staged bundles. A build system that stages a bundle
+(Bazel's sandbox and runfiles trees, its external repositories, generated data
+under `bazel-out`) makes the root a real directory of per-file symlinks into a
+cache or an execroot spelled differently, so every dependency resolves into
+that other tree although each is the bundle's own file. It is defined by a walk
+of the resolved root that does **not** follow directory symlinks: a file
+symlink under the root contributes its resolved target; a file reached only
+through a directory symlink contributes nothing. It is computed lazily — only
+for a root that has a dependency outside it — and once per root per check.
+Whether Sphinx recorded the dependency lexically (7.4 and 8.0 record the path
+as written, e.g. `<sandbox>/docs/img.png`) or resolved (8.1 on record
+`srcdir / relpath(<cache>/docs/img.png)`), the check resolves it first, so the
+verdict is the same on every supported version.
 The comparison is per path component, on both sides passed through the platform's
 case normalisation, because resolving a path does not fold case.
 That normalisation is `os.path.normcase`, which folds on **Windows only** — on
@@ -575,8 +592,16 @@ Three shapes escape:
 1. a leading `/`, which means "absolute from the source root" and for a mounted
    document is the **host** source directory, not the bundle;
 2. a `..` climb that lands outside every root in the set;
-3. a symlink inside the bundle whose target is outside it — the written path looks
-   local, and only its resolved form reveals the escape.
+3. a file reached through a **directory** symlink inside the bundle whose target
+   is outside it — the written path looks local, and only its resolved form
+   reveals the escape.
+
+A **file** symlink inside the bundle whose target is outside it is *not* an
+escape: its target is in the identity set. That is the cost of the identity
+rule, taken deliberately — a staged file IS a file symlink pointing out of the
+bundle, so the two are structurally indistinguishable, and reporting the one
+reported every staged bundle. Up to 0.5.0 this was escape
+shape 3.
 
 Two limits are inherent to running this check after the read phase, and any
 second implementation should state its own position rather than inherit these
@@ -655,6 +680,7 @@ implementation rather than one already in the field.
 | When the escape check runs (§9) | From `env-check-consistency`, so it is skipped on a build that reads no document (§9 states the limit). | A project-level scan on every pass, so it survives a warm rebuild. | Strictly stronger, and recorded as a deliberate improvement rather than a violation: §9 already asks a second implementation to state its own position on that limit instead of inheriting it silently. |
 | Ignore files in parent directories (§5.1) | Never consulted, so a gitignored parent cannot strip a mount. | Consulted — ubCode's shared walker reads them, so a mount root under a gitignored parent yields nothing unless the mount sets `gitignore = false`. | That walk is shared with ubCode's other per-tree features and is fenced there; the recipe is documented on its side. |
 | Hidden entries in directory mode (§5.1) | Skipped. | Walked, exactly as ubCode's host walk treats them everywhere. | Internal consistency within one tool beats per-feature parity across two, and a dotfile that should not publish can be excluded. |
+| Symlinks in the containment check (§9) | Both sides resolved, plus the identity set: a dependency that is the target of a file symlink under the root is accepted; a file reached through a directory symlink pointing out of the bundle is an escape. | Lexical on both sides (`normalize_path_to`, never canonicalised): a symlink of either kind inside the bundle is never seen, so neither a file link nor a directory link pointing out is reported. | **Parity for file symlinks**, adopted deliberately: neither reader reports a staged bundle, and neither reports a file link pointing out. A directory link pointing out is reported here only; resolving is how this reader keeps a bundle reached through a symlinked root confined, and a directory link can bring a whole outside tree into a bundle, which nothing a build system stages looks like. |
 | Case folding in the containment check (§9) | Folds on **Windows only**: `os.path.normcase` is the identity on POSIX, macOS included. | Folds on Windows only, by an explicit platform-gated fold. | **Parity in behaviour.** §9 states the shared position: on macOS the comparison is case-sensitive even though the default filesystem is not, so the written case must match the root's spelling there. |
 | An absent mount root, across incremental builds (§7, §8) | The mount contributes nothing, and pages it previously contributed drop out of the build — Sphinx's environment owns deletion. | Contributes nothing, and the pages already indexed from that mount are **exempted from the deletion sweep** until the root returns or the mount leaves the configuration. | ubCode has a persistent index and chooses retention, so a temporarily unbuilt bundle does not thrash downstream consumers. Sphinx rebuilds its environment and cannot retain. |
 | A mount root's own spelling | `normcase` is applied and no spelling is ever rejected. | No config-time spelling diagnostic ships either. | **Parity**, recorded because a spelling check was considered and deliberately not shipped: a mount root is an OS path in every consumer, so refusing spellings would refuse legitimate absolute roots. Confinement (§9) is the only guard on where references may point. |

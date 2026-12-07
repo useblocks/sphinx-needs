@@ -41,6 +41,7 @@ from sphinx_mounts.config import (
 )
 from sphinx_mounts.logging import MOUNT_GATED_CODE, WarningTopics, log_warning
 from sphinx_mounts.mounter import (
+    BundleTargets,
     DocRoot,
     _build_walker,
     _is_within_any,
@@ -667,6 +668,10 @@ def _on_check_path_confinement(app: Sphinx, env: Any) -> None:
     outside file into the host build (and, for asset directives, copy it
     into the host's ``_images``/``_downloads`` output, risking collisions
     with host files). ``path_check`` selects the reaction per mount.
+
+    A dependency outside every root is still the bundle's own when it is the
+    resolved target of a file under a root: a staged bundle's files are
+    symlinks into another tree (see :class:`~sphinx_mounts.mounter.BundleTargets`).
     """
     doc_roots: dict[str, DocRoot] = getattr(
         getattr(env, "project", None), "_doc_roots", {}
@@ -674,12 +679,18 @@ def _on_check_path_confinement(app: Sphinx, env: Any) -> None:
     if not doc_roots:
         return
     srcdir = Path(env.srcdir)
+    targets = BundleTargets()
     for docname, doc_root in doc_roots.items():
         if doc_root.path_check == "off":
             continue
         for dep in env.dependencies.get(docname, ()):
             abs_dep = (srcdir / dep).resolve()
             if _is_within_any(doc_root.roots, abs_dep):
+                continue
+            # The bundle's own file, staged as a symlink into another tree
+            # (sphinx-needs#1852). Only reached for a dependency outside every
+            # root, so a bundle with none never walks.
+            if targets.contains(doc_root.roots, abs_dep):
                 continue
             msg = _path_escape_message(
                 docname, dep, abs_dep, doc_root.roots, doc_root.label
@@ -714,10 +725,12 @@ def _path_escape_message(
     * Sphinx records the dependency as ``srcdir / rel_fn`` with the ``..``
       segments still in it, so the resolved path alone hides which directive
       argument produced it.
-    * A symlink inside the bundle that points outside it is an escape even
-      though the path written in the directive is plainly bundle-relative.
-      Telling that author to avoid a leading ``/`` or ``..`` describes
-      something they never wrote.
+    * A directory symlink inside the bundle that points outside it is an
+      escape even though the path written in the directive is plainly
+      bundle-relative. Telling that author to avoid a leading ``/`` or ``..``
+      describes something they never wrote. (A FILE symlink is not an escape:
+      its target is one of the bundle's own files, which is what a staged
+      bundle is made of.)
 
     ``label`` names the *mount* whose ``path_check`` fired. "The bundle root"
     on its own is ambiguous in a project with several mounts, and it is the
@@ -738,8 +751,9 @@ def _path_escape_message(
         f"resolves to {abs_dep}, {where}. Mounted "
         f"bundles must be self-contained — use a path relative to the bundle "
         f"root (no leading '/', and no '..' climbing above the bundle). A "
-        f"symlink pointing out of the bundle counts as an escape too, even "
-        f"when the path written in the directive is plainly bundle-relative. "
+        f"file reached through a directory symlink pointing out of the bundle "
+        f"counts as an escape too, even when the path written in the directive "
+        f"is plainly bundle-relative. "
         f'Set path_check = "warn" or "off" on the mount to relax this check.'
     )
 

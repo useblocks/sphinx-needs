@@ -1063,6 +1063,16 @@ Bazel layout work, where ``bazel-bin`` is itself a symlink. The flip side
 is cosmetic: warnings name the *resolved* path, which for a Bazel mount is
 a deep execroot path rather than the ``bazel-bin/...`` path you wrote.
 
+**A bundle whose files are symlinks is not an escape either.** A build
+system that stages a bundle -- Bazel's sandbox and runfiles trees, its
+external repositories, generated data under ``bazel-out`` -- makes the
+mount root a real directory of per-file symlinks into a cache or an
+execroot with a different spelling, so every reference resolves into that
+other tree. A reference that resolves to the target of one of the bundle's
+own files *is* that file, wherever it lives, and is accepted. The check
+only looks for those targets for a mount that has a reference outside its
+root, and it does not descend into symlinked directories while it looks.
+
 Three reference shapes escape the bundle root:
 
 - A **leading slash** (``/foo``) is "absolute from the source root" — for
@@ -1070,9 +1080,15 @@ Three reference shapes escape the bundle root:
   bundle would then read a different file in every host project.
 - A path that **climbs out** with ``..`` (e.g. ``../../foo``) resolves to
   a location above the bundle root.
-- A **symlink inside the bundle whose target is outside it**. The path
-  written in the directive looks perfectly local; only its resolved form
-  reveals the escape, which is why the warning says so explicitly.
+- A file reached through a **directory symlink inside the bundle whose
+  target is outside it**. The path written in the directive looks perfectly
+  local; only its resolved form reveals the escape, which is why the warning
+  says so explicitly.
+
+A **file** symlink inside the bundle that points out of it is *not* reported:
+it is exactly what a staged bundle is made of, and the two cannot be told
+apart. Up to 0.5.0 it was reported, which made every staged
+bundle fail the check.
 
 Either way the bundle is no longer self-contained, and the outside file is
 dragged into the host build — for asset directives Sphinx even copies it

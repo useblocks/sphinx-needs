@@ -177,6 +177,65 @@ def _is_within(root: Path, candidate: Path) -> bool:
     return candidate_key.is_relative_to(root_key)
 
 
+def _link_targets(root: Path) -> frozenset[str]:
+    """The resolved targets of every file symlink under ``root``, normcased.
+
+    Walked with :func:`os.walk` and its default ``followlinks=False``: a
+    directory symlink is listed but never descended, so a file reached only
+    THROUGH one contributes nothing — a directory link can bring a whole
+    outside tree into a bundle, and nothing a build system stages looks like
+    that. A file symlink is listed as a file and contributes its target. A
+    regular file contributes nothing either, because under a resolved root its
+    resolved path is already under the root.
+    """
+    targets: set[str] = set()
+    for dirpath, _dirnames, filenames in os.walk(root):
+        for name in filenames:
+            path = os.path.join(dirpath, name)
+            if os.path.islink(path):
+                targets.add(os.path.normcase(os.path.realpath(path)))
+    return frozenset(targets)
+
+
+class BundleTargets:
+    """Which outside files a bundle's own files ARE — built lazily, per root.
+
+    A build system that stages a bundle (Bazel's sandbox and runfiles trees,
+    its external repositories, generated ``bazel-out`` data) makes the mount
+    root a real directory of per-file symlinks into a cache or an execroot
+    spelled differently. Every dependency of a mounted page then resolves into
+    that other tree — Sphinx 8.1 and later resolve an image or
+    ``literalinclude`` target before recording it, and the confinement check
+    resolves every dependency — so a perfectly bundle-local reference was
+    reported as an escape (sphinx-needs#1852).
+
+    A dependency that is the resolved target of a file under the root is the
+    bundle's own file, whatever path it resolves to, so it is accepted. The set
+    is built only for a root that has a dependency outside it, once per root
+    per check, because building it is one ``realpath`` per link in the tree.
+
+    The cost is the shape this cannot tell from a staged file: a file symlink
+    inside the bundle that points out of it is accepted too
+    (``design/mapping-contract.md`` §9).
+    """
+
+    def __init__(self) -> None:
+        self._by_root: dict[str, frozenset[str]] = {}
+
+    def contains(self, roots: Iterable[Path], candidate: Path) -> bool:
+        """Whether ``candidate`` is the target of a file under any of ``roots``."""
+        key = os.path.normcase(str(candidate))
+        return any(key in self._targets(root) for root in roots)
+
+    def _targets(self, root: Path) -> frozenset[str]:
+        key = os.path.normcase(str(root))
+        cached = self._by_root.get(key)
+        if cached is None:
+            cached = _link_targets(root)
+            self._by_root[key] = cached
+        return cached
+
+
 #: Type to store paths as in ``Project._docname_to_path``/``_path_to_docname``.
 #:
 #: Must match what the running Sphinx stores itself, because both directions of

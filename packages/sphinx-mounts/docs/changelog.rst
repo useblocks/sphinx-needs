@@ -60,6 +60,18 @@ Unreleased
   keep every bundle's ``internals/`` pages, each reported ``toc.not_included``. A ``files``
   mount is an explicit request and is not filtered, the patterns a false variant rule adds
   for the host are not applied to mounts, and ``include_patterns`` is not applied to mounts.
+- 🐛 A bundle whose files are symlinks into another tree is no longer reported as escaping
+  its root (`sphinx-needs#1852 <https://github.com/useblocks/sphinx-needs/issues/1852>`__).
+  A build system that stages a bundle -- Bazel's sandbox and runfiles trees, its external
+  repositories, generated data under ``bazel-out`` -- makes the mount root a directory of
+  per-file symlinks into a cache, so every image or ``literalinclude`` resolved outside the
+  root and ``path_check`` reported it (``"error"`` stopped the build). A reference that
+  resolves to the target of one of the bundle's own files is now accepted. A reference no
+  file of the bundle points at, and one reached through a symlinked directory pointing out of
+  the bundle, are still escapes.
+- ‼️ A file symlink inside a bundle that points out of it is no longer reported as an escape
+  (``mounts.path_escape``): it is exactly what a staged bundle is made of, and the two cannot
+  be told apart. ubCode, whose check is lexical, never reported it.
 
 .. _`release:0.5.0`:
 

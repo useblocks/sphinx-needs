@@ -29,7 +29,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-import sphinx
 from sphinx.errors import ExtensionError
 
 from sphinx_needs_testkit import (
@@ -1073,71 +1072,11 @@ def test_path_escape_message_names_recorded_and_resolved_paths(
     assert any(str(dep) in warnings for dep in recorded), warnings
 
 
-@pytest.mark.xfail(
-    sphinx.version_info[0] < 8,
-    reason=(
-        "PRE-EXISTING on main, not introduced by variant sources. On Sphinx 7.4 `env.dependencies` records the authored link path rather than the resolved symlink target, so the message this test looks for is not produced. "
-        "Surfaced only once the `sphinx7` tox leg was made to install Sphinx 7 "
-        "(it had been installing 9); follow-up issue drafted in the svar "
-        "build report."
-    ),
-    strict=True,
-)
-@pytest.mark.skipif(
-    os.name == "nt", reason="symlink creation needs elevated rights on Windows"
-)
-def test_path_escape_via_symlink_message_mentions_symlinks(
-    make_app, make_host_project, tmp_path
-):
-    """An escape through an in-bundle symlink must say so.
-
-    The author wrote a plain bundle-relative name — no leading ``/``, no
-    ``..`` — so advice to avoid those two things describes something they
-    never did. Nothing in the message used to explain why the reference was
-    rejected.
-
-    Naming the authored path is not an option here: Sphinx resolves the
-    symlink *before* recording the dependency, so ``env.dependencies`` holds
-    the link target expressed relative to srcdir and the name written in the
-    directive is not recoverable at check time (asserted below, so a future
-    Sphinx that keeps the link path makes this visible). That is exactly why
-    the message has to state the symlink rule outright.
-    """
-    bundle = tmp_path / "bundle"
-    bundle.mkdir()
-    outside = tmp_path / "outside.txt"
-    outside.write_text("OUTSIDE_VIA_LINK\n", encoding="utf-8")
-    (bundle / "looks_local.txt").symlink_to(outside)
-    (bundle / "index.rst").write_text(
-        "Bundle\n======\n\n.. literalinclude:: looks_local.txt\n", encoding="utf-8"
-    )
-
-    host = make_host_project()
-    write_ubproject_toml(
-        host, [{"dir": str(bundle), "mount_at": "_g/api", "path_check": "warn"}]
-    )
-    _replace_index_toctree(host, "_g/api/index")
-
-    app = _build(make_app, host)
-
-    warnings = app._warning.getvalue()
-    assert "outside its bundle root" in warnings, warnings
-    # Match the whole sentence, not the bare word "symlink": the warning
-    # quotes filesystem paths that contain pytest's tmp_path, which embeds
-    # this test's own name — asserting on the word alone passes vacuously.
-    assert "A symlink pointing out of the bundle counts as an escape" in warnings, (
-        warnings
-    )
-    # The escape really did land on the link's target...
-    assert str(outside.resolve()) in warnings, warnings
-    # ...and Sphinx recorded the target, not the authored link name, which is
-    # what makes the explicit symlink sentence necessary.
-    recorded = [str(d) for d in app.env.dependencies["_g/api/index"]]
-    assert recorded, "no dependency recorded for the mounted doc"
-    assert not any("looks_local.txt" in dep for dep in recorded), (
-        f"Sphinx now records the authored link path ({recorded}) — the message "
-        f"could name it directly"
-    )
+# `test_path_escape_via_symlink_message_mentions_symlinks` lived here. A FILE
+# symlink inside a bundle that points out of it is no longer an escape
+# (sphinx-needs#1852): it is what a staged bundle is made of. Its successor,
+# pinning the opposite verdict, is
+# `test_symlinked_bundles.py::test_a_file_link_out_of_the_bundle_is_no_longer_an_escape`.
 
 
 @pytest.mark.skipif(
