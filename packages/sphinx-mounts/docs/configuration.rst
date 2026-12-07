@@ -1,6 +1,12 @@
 Configuration
 =============
 
+.. page-summary::
+
+   Every key sphinx-mounts reads from ``ubproject.toml`` and ``conf.py`` -- what a mount
+   entry accepts, how its paths resolve, which files it discovers, how it is wired into a
+   toctree, how variants gate sources and whole mounts -- and every warning it can emit.
+
 sphinx-mounts is configured through a **declarative TOML file** that lives
 alongside ``conf.py``. The TOML file is the primary, language-agnostic
 config target; ``conf.py`` only points at it.

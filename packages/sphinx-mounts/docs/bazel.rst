@@ -1,6 +1,12 @@
 Bazel integration
 =================
 
+.. page-summary::
+
+   How to mount the RST files a Bazel rule generates into ``bazel-bin`` into a Sphinx
+   project with ``ubproject.toml``, build it hermetically, and generate that file from the
+   build system's own configuration.
+
 This walk-through shows a Bazel workspace that emits RST files via a
 ``genrule`` and a Sphinx project that mounts the resulting
 ``bazel-bin/docs/`` directory — declaratively, via ``ubproject.toml``.

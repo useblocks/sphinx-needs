@@ -1,6 +1,11 @@
 Usage
 =====
 
+.. page-summary::
+
+   How to set up a first mount, reference and auto-wire mounted documents, and what an
+   incremental rebuild picks up when a bundle changes.
+
 A minimal setup
 ---------------
 

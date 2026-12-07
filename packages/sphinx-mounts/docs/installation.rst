@@ -1,6 +1,10 @@
 Installation
 ============
 
+.. page-summary::
+
+   How to install sphinx-mounts and enable it in a Sphinx project.
+
 Install from PyPI:
 
 .. code-block:: bash

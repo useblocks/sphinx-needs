@@ -1,6 +1,12 @@
 Integration with Sphinx
 =======================
 
+.. page-summary::
+
+   How sphinx-mounts hooks into Sphinx's build -- its event handlers, the project subclass,
+   what it keeps in the environment cache, how a mounted file's docname is derived -- and
+   the Python API an extension uses to ask which mount provided a document.
+
 This page goes a layer below :doc:`usage` and documents how
 sphinx-mounts plugs into Sphinx's build pipeline, how docnames are
 derived from mount configuration, and the discipline mounted source
