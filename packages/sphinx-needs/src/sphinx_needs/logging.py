@@ -169,7 +169,7 @@ WarningSubTypeDescription: dict[WarningSubTypes, str] = {
     "needuml": "Error processing needuml/needarch directive",
     "option_name_underscore": "A field or link type has a name ending in '_', which reStructuredText may read as a reference in an option name; it is declared all the same",
     "part": "Error processing need part",
-    "source_unread": "The needs_from_toml file declares [[source.variant_sources]], [[source.mounts]] or [[mounts]], and no loaded extension reads them",
+    "source_unread": "The needs_from_toml file declares [[source.variant_sources]], [[source.mounts]] or [[mounts]], and no loaded extension reads them: sphinx-mounts is not loaded, or is older than the release that reads them",
     "string_link": "Invalid ``needs_string_links`` configuration",
     "title": "Error creating need title",
     "type_conflict": "A need type's declaration of a field or link type cannot be applied to it; the declaration is ignored",

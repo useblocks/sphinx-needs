@@ -10,13 +10,14 @@ Unreleased
 Improvements
 ............
 
-- ✨ **A source table no loaded extension reads is reported**: when the :ref:`needs_from_toml` file declares
-  ``[[source.variant_sources]]``, ``[[source.mounts]]`` or the deprecated top-level ``[[mounts]]`` and ``sphinx_mounts``
-  is not in ``extensions``, or declares ``[[source.variant_sources]]`` and the installed sphinx-mounts is older than
-  0.2.0, which first reads it, the build publishes a different set of documents from the one ubCode reads from the
-  same file, and said nothing. It is now one ``needs.source_unread`` warning naming the file, the tables and the fix
-  (:ref:`source tables need a reader <needs_from_toml_source>`). A ``-W`` build of such a project fails until the extension is added or upgraded,
-  or the warning is suppressed. (:issue:`1784`)
+- ✨ **A source table no loaded extension reads is reported**: the :ref:`needs_from_toml` file may declare
+  ``[[source.variant_sources]]``, ``[[source.mounts]]`` or the deprecated top-level ``[[mounts]]``, which sphinx-mounts
+  reads and Sphinx-Needs does not. When ``sphinx_mounts`` is not loaded, or the installed sphinx-mounts is older than the
+  release that reads a declared table (0.1.0 for ``[[mounts]]``, 0.2.0 for the two ``[source]`` arrays, 0.5.0 for a
+  table a base file declares through ``extend``), the build may publish a different set of documents from the one ubCode
+  reads from the same file, and nothing said so. It is now one ``needs.source_unread`` warning naming the file, the
+  tables and the fix (:ref:`source tables need a reader <needs_from_toml_source>`). A ``-W`` build of such a project
+  fails until the extension is added or upgraded, or the warning is suppressed. (:issue:`1784`)
 
 .. _`release:9.4.0`:
 

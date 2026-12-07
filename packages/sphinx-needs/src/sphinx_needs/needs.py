@@ -705,10 +705,11 @@ def load_config_from_toml(app: Sphinx, config: Config) -> None:
     # every extension of `extensions` (and every one their `setup` and conf.py's loads)
     # is in `app.extensions` before `config-inited` is emitted, so this is the earliest
     # point that knows both the file and the extensions; checked before the `[needs]`
-    # table is looked for, which a file holding only source tables may lack
+    # table is looked for, which a file holding only source tables may lack. The merged
+    # project, not its document: where each table came from decides which release reads it
     if (
         message := unread_source_tables_message(
-            toml_doc,
+            merged,
             _confdir_relative(named_file, Path(app.confdir)),
             extensions=app.extensions,
         )

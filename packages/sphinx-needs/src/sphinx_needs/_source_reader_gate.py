@@ -2,9 +2,11 @@
 
 ``[[source.variant_sources]]``, ``[[source.mounts]]`` and the deprecated top-level
 ``[[mounts]]`` decide which documents a project has. sphinx-needs does not read them:
-sphinx-mounts does (``variant_sources`` from 0.2.0), and so does ubCode. A build that
-loads no reader for them publishes a different document set from the one ubCode reads
-from the same file, and nothing else says so; this module decides when to.
+sphinx-mounts does, and so does ubCode. sphinx-mounts reads ``[[mounts]]`` from 0.1.0, the
+two ``[source]`` arrays from 0.2.0, and a table that reaches the file only through its
+``extend`` chain from 0.5.0 (until then it read the named file alone). A build that loads
+no reader for a table may publish a different document set from the one ubCode reads from
+the same file, and nothing else says so; this module decides when to.
 
 sphinx-mounts is never imported here (it is no dependency of sphinx-needs): whether it is
 loaded is the application's ``extensions`` registry, and its version the installed
@@ -15,20 +17,32 @@ from __future__ import annotations
 
 import importlib.metadata
 import re
-from collections.abc import Container, Mapping
+from collections.abc import Iterable, Mapping
 
 from sphinx_needs._wording import joined
+from ub_project import MergedProject
 
 #: The Sphinx extension that reads the source tables, and its distribution.
 READER_EXTENSION = "sphinx_mounts"
 READER_DISTRIBUTION = "sphinx-mounts"
 
-#: The first sphinx-mounts release that reads ``[[source.variant_sources]]``.
-VARIANT_SOURCES_SINCE = (0, 2, 0)
+Release = tuple[int, int, int]
 
 VARIANT_SOURCES = "[[source.variant_sources]]"
 SOURCE_MOUNTS = "[[source.mounts]]"
 TOP_LEVEL_MOUNTS = "[[mounts]]"
+
+#: Each table, its key path, and the first sphinx-mounts release that reads it in the
+#: named file (its changelog, and the tags: 0.1.x reads ``data.get("mounts")`` alone).
+TABLES: tuple[tuple[str, tuple[str, ...], Release], ...] = (
+    (VARIANT_SOURCES, ("source", "variant_sources"), (0, 2, 0)),
+    (SOURCE_MOUNTS, ("source", "mounts"), (0, 2, 0)),
+    (TOP_LEVEL_MOUNTS, ("mounts",), (0, 1, 0)),
+)
+
+#: The first sphinx-mounts release that follows ``extend``, so reads a table a base
+#: file declares.
+EXTEND_SINCE: Release = (0, 5, 0)
 
 
 def _declares(table: Mapping[str, object], key: str) -> bool:
@@ -37,21 +51,35 @@ def _declares(table: Mapping[str, object], key: str) -> bool:
     return key in table and table[key] != []
 
 
-def declared_source_tables(doc: Mapping[str, object]) -> list[str]:
-    """The source tables the TOML document *doc* declares, in a fixed order.
+def _value_at(doc: Mapping[str, object], key_path: tuple[str, ...]) -> bool:
+    """Whether *doc* declares the array at *key_path*, inside the tables it names."""
+    current: object = doc
+    for key in key_path[:-1]:
+        if not isinstance(current, Mapping):
+            return False
+        current = current.get(key)
+    return isinstance(current, Mapping) and _declares(current, key_path[-1])
+
+
+def declared_source_tables(
+    merged: MergedProject,
+) -> list[tuple[str, bool, Release]]:
+    """The source tables the merged document declares, in a fixed order: each with
+    whether it reaches the named file only through ``extend``, and the first
+    sphinx-mounts release that reads it there.
 
     They are read at the top level of the file, whatever ``needs_from_toml_table``
     says, as sphinx-mounts reads them.
     """
-    found: list[str] = []
-    source = doc.get("source")
-    if isinstance(source, Mapping):
-        if _declares(source, "variant_sources"):
-            found.append(VARIANT_SOURCES)
-        if _declares(source, "mounts"):
-            found.append(SOURCE_MOUNTS)
-    if _declares(doc, "mounts"):
-        found.append(TOP_LEVEL_MOUNTS)
+    found: list[tuple[str, bool, Release]] = []
+    for table, key_path, since in TABLES:
+        if not _value_at(merged.data, key_path):
+            continue
+        origin = merged.origin(key_path)
+        inherited = origin is not None and origin != merged.path
+        found.append(
+            (table, inherited, max(since, EXTEND_SINCE) if inherited else since)
+        )
     return found
 
 
@@ -63,47 +91,62 @@ def installed_reader_version() -> str | None:
         return None
 
 
-def _release(version: str) -> tuple[int, ...] | None:
+def _release(version: str) -> Release | None:
     """The release segment of *version*, padded to three parts (``0.2`` is
     ``(0, 2, 0)``, ``0.1.4rc1`` is ``(0, 1, 4)``), or ``None`` when it does not start
     with one."""
     match = re.match(r"\d+(?:\.\d+)*", version.strip())
     if match is None:
         return None
-    parts = tuple(int(part) for part in match.group().split("."))
-    return parts + (0,) * (3 - len(parts))
+    parts = [int(part) for part in match.group().split(".")] + [0, 0]
+    return (parts[0], parts[1], parts[2])
+
+
+def reader_loaded(extensions: Iterable[str]) -> bool:
+    """Whether sphinx-mounts is among the registered extensions, under its package
+    name or one of its modules (``sphinx_mounts.extension`` holds its ``setup``)."""
+    return any(
+        name == READER_EXTENSION or name.startswith(f"{READER_EXTENSION}.")
+        for name in extensions
+    )
 
 
 def unread_source_tables_message(
-    doc: Mapping[str, object],
+    merged: MergedProject,
     toml_name: str,
     *,
-    extensions: Container[str],
+    extensions: Iterable[str],
 ) -> str | None:
-    """The warning to give for the source tables *doc* declares that no loaded
-    extension reads, or ``None`` when every one is read (or none is declared).
+    """The warning to give for the source tables the merged document declares that no
+    loaded extension reads, or ``None`` when every one is read (or none is declared).
 
-    :param doc: The (merged) TOML document sphinx-needs reads.
+    :param merged: The (merged) TOML document sphinx-needs reads.
     :param toml_name: How the file is named in the message (relative to the confdir).
-    :param extensions: The names of the loaded Sphinx extensions.
+    :param extensions: The names of the extensions Sphinx registered (not the
+        ``extensions`` list: what another extension's ``setup`` loads counts).
     """
-    tables = declared_source_tables(doc)
-    if not tables:
+    declared = declared_source_tables(merged)
+    if not declared:
         return None
-    if READER_EXTENSION not in extensions:
+    if not reader_loaded(extensions):
+        tables = [table for table, _, _ in declared]
         reader = "no loaded extension reads"
         remedy = f"Add '{READER_EXTENSION}' to extensions."
     else:
-        if VARIANT_SOURCES not in tables:
-            return None
         version = installed_reader_version()
         release = None if version is None else _release(version)
         # an unknown version is given the benefit of the doubt: the reader is loaded
-        if release is None or release >= VARIANT_SOURCES_SINCE:
+        if release is None:
             return None
-        tables = [VARIANT_SOURCES]
+        unread = [entry for entry in declared if release < entry[2]]
+        if not unread:
+            return None
+        tables = [
+            f"{table} (inherited through extend)" if inherited else table
+            for table, inherited, _ in unread
+        ]
+        since = ".".join(str(part) for part in max(entry[2] for entry in unread))
         reader = f"{READER_DISTRIBUTION} {version} does not read"
-        since = ".".join(str(part) for part in VARIANT_SOURCES_SINCE)
         remedy = f"Upgrade {READER_DISTRIBUTION} to {since} or later."
     pronoun = "it" if len(tables) == 1 else "them"
     return (
