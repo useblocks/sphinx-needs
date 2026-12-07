@@ -3,6 +3,11 @@
 Write
 =====
 
+.. page-summary::
+
+   How the deprecated ``write rst`` command turns extracted need ID references into ``needextend``
+   directives, and what replaces it.
+
 .. deprecated:: 2.0.0
 
    ``write rst`` is deprecated and will be removed in Sphinx-CodeLinks 3.0.0. The Sphinx build attaches ``@need-ids:`` references to the needs they name itself, in each project's :ref:`ref_url_field` (default ``code_url``): see :ref:`need_id_refs_in_build`, which also says how to migrate. The command still works, and prints a notice on stderr.

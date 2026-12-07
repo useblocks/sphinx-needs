@@ -3,6 +3,11 @@
 Roadmap
 =======
 
+.. page-summary::
+
+   The improvements planned for Sphinx-CodeLinks' CLI, configuration files, source parsing and needs
+   defined in source code.
+
 Command-Line Interface
 ----------------------
 

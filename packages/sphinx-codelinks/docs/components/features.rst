@@ -1,6 +1,12 @@
 Features
 ========
 
+.. page-summary::
+
+   The features of Sphinx-CodeLinks -- the languages it supports, preprocessor-aware C/C++ extraction,
+   comment styles, need ID references, multi-line needs and its CLI commands -- written as needs, each
+   with the faults it can show.
+
 .. dropdown:: 🔍 Features
 
    .. needtable::

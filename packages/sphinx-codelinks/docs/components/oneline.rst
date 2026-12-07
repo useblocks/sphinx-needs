@@ -3,6 +3,11 @@
 One Line Comment Style
 ======================
 
+.. page-summary::
+
+   How to write a one-line need in a code comment: its start and end sequences, field separator, the
+   fields and their types and defaults, positional fields, escaping, and which lines are not markers.
+
 Many users have raised concerns about the complexity of defining ``Sphinx-Needs`` need items with RST in source code.
 Therefore, ``CodeLinks`` provides a customizable one-line comment style pattern to define ``need items``
 to simplify the effort required to create a need in source code.

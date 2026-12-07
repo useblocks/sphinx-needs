@@ -3,6 +3,11 @@
 Directive
 =========
 
+.. page-summary::
+
+   How to create needs from the one-line and multi-line needs in source files with the ``src-trace``
+   directive, tracing a whole project, one file or one directory.
+
 The ``src-trace`` directive creates a need from every :ref:`one-line need <oneline>` in the source
 files it traces and, in a project that extracts them (:ref:`get_multiline_needs`), from every
 :ref:`multi-line need <multiline_needs>`, its body rendered in the markup it declares.

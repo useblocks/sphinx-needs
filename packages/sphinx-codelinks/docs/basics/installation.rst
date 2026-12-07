@@ -3,6 +3,10 @@
 Installation
 ============
 
+.. page-summary::
+
+   How to install sphinx-codelinks and enable it, beside sphinx-needs, in a Sphinx project.
+
 Using Pip
 ---------
 

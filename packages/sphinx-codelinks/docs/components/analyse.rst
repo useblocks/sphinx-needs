@@ -3,6 +3,12 @@
 Source Analyse
 ==============
 
+.. page-summary::
+
+   What the analyser extracts from source comments -- need ID references, one-line needs and multi-line
+   needs -- which code each marker is attached to, how references reach the needs in a build, and how
+   the libclang engine reads C and C++ through the preprocessor.
+
 The **Source Analyse** module is a powerful component of **Sphinx-CodeLinks** that extracts documentation-related content from source code comments. It provides both CLI and API interfaces for flexible integration into documentation workflows.
 
 **Key Capabilities:**

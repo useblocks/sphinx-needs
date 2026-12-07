@@ -3,6 +3,11 @@
 Source Discover
 ===============
 
+.. page-summary::
+
+   How to choose the source files Sphinx-CodeLinks analyses: source directory, include and exclude
+   patterns, ``.gitignore``, symbolic links and comment type.
+
 SourceDiscover is one of the modules provided in ``Codelinks``. It discovers the source files from the given directory.
 It provides users CLI and API to discover the source files.
 

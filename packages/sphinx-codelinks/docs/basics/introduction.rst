@@ -1,6 +1,11 @@
 Introduction
 ============
 
+.. page-summary::
+
+   What Sphinx-CodeLinks is -- a source code analyser, Sphinx extension and CLI that traces source code
+   to Sphinx-Needs -- and the three kinds of marker it reads from code comments.
+
 ``CodeLinks`` is a versatile utility that enables fast source code tracing and connects it to
 the :external+needs:doc:`Sphinx-Needs <index>` ecosystem.
 

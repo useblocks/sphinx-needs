@@ -1,6 +1,11 @@
 Contributing
 ============
 
+.. page-summary::
+
+   How to contribute to Sphinx-CodeLinks: reporting bugs and opening pull requests, installing the
+   development tools, linting, type-checking, building the docs and running the tests.
+
 This page provides a guide for developers wishing to contribute to ``Sphinx-CodeLinks``.
 
 Bugs, Features and PRs

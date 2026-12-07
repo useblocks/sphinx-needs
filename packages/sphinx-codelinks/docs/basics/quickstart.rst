@@ -1,6 +1,11 @@
 Quick Start
 ===========
 
+.. page-summary::
+
+   How to trace a first source file in three steps: configure the project in ``ubproject.toml``, write a
+   one-line need in a code comment, and render it with the ``src-trace`` directive.
+
 .. video:: local_link.mp4
    :alt: local link
    :align: center

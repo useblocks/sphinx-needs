@@ -3,6 +3,10 @@
 Command Line Interface (CLI)
 ============================
 
+.. page-summary::
+
+   Every command and option of the ``codelinks`` command-line interface, for CI pipelines and local use.
+
 ``Sphinx-CodeLinks`` provides a CLI for users to integrate documentation builds into CI/CD pipelines
 and for local development.
 

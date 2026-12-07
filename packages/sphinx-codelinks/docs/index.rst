@@ -1,3 +1,9 @@
+.. page-summary::
+
+   What Sphinx-CodeLinks is -- traceability between source code and documentation, by defining new
+   Sphinx-Needs or referencing existing need IDs from a single comment line -- and where to start
+   reading.
+
 .. grid::
    :class-row: sd-w-100
 

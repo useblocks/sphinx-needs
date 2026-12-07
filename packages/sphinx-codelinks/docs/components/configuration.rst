@@ -3,6 +3,12 @@
 Configuration
 =============
 
+.. page-summary::
+
+   Every Sphinx-CodeLinks configuration option, in ``ubproject.toml`` or ``conf.py``: the global URL and
+   output options, and per project its source discovery, analysis, marker styles and preprocessor
+   settings.
+
 The configuration for ``CodeLinks`` takes place in the project's :external+sphinx:ref:`conf.py file <build-config>`.
 
 Each source code project may have different configurations because of its programming language or its locations.
