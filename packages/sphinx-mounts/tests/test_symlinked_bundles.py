@@ -183,7 +183,8 @@ def test_a_directory_link_out_of_the_bundle_is_still_an_escape(
 
     app = _build(make_app, host)
     assert warning_count(app, "mounts.path_escape") == 1, build_warnings(app)
-    assert str((outside / "secret.txt").resolve()) in app._warning.getvalue()
+    shown = os.path.relpath(outside / "secret.txt", host)
+    assert shown in app._warning.getvalue()
 
 
 def test_a_file_link_out_of_the_bundle_is_no_longer_an_escape(

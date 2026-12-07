@@ -144,7 +144,8 @@ def test_doc_roots_records_bundle_root_and_path_check(
     assert recorded.path_check == "warn"
     # The mount's label travels with the roots so an escape message can name
     # the mount whose config has to change.
-    assert recorded.label == f"mounts[0] (dir={bundle.resolve()})"
+    # Its path is rendered relative to confdir (sphinx-needs#1854).
+    assert recorded.label == f"mounts[0] (dir={os.path.relpath(bundle, host)})"
 
 
 def test_doc_roots_files_mode_uses_the_union_of_listed_parents(
@@ -883,12 +884,14 @@ def test_files_mode_reference_into_the_unlisted_shared_parent_is_flagged(
 
     message = str(excinfo.value)
     assert "outside its bundle root" in message, message
-    assert str((tmp_path / "secret.txt").resolve()) in message, message
+    # Every path relative to confdir (sphinx-needs#1854).
+    shown_a, shown_b = os.path.relpath(a, host), os.path.relpath(b, host)
+    assert os.path.relpath(tmp_path / "secret.txt", host) in message, message
     # Both roots are named, so the author can see the set they may move into.
-    assert str(a.resolve()) in message, message
-    assert str(b.resolve()) in message, message
+    assert shown_a in message, message
+    assert shown_b in message, message
     # ...and the unlisted shared parent is not presented as a root.
-    assert f"roots ({a.resolve()}, {b.resolve()})" in message, message
+    assert f"roots ({shown_a}, {shown_b})" in message, message
 
 
 def test_files_mode_disjoint_branches_do_not_widen_to_the_filesystem_root(
@@ -1000,8 +1003,8 @@ def test_path_escape_message_names_the_mount(make_app, make_host_project, tmp_pa
 
     warnings = app._warning.getvalue()
     # The SECOND mount is the offender, and it is named as such.
-    assert f"mounts[1] (dir={b.resolve()})" in warnings, warnings
-    assert f"dir={a.resolve()}" not in warnings, warnings
+    assert f"mounts[1] (dir={os.path.relpath(b, host)})" in warnings, warnings
+    assert f"dir={os.path.relpath(a, host)}" not in warnings, warnings
 
 
 def test_path_check_error_is_attributed_to_this_extension(
@@ -1064,12 +1067,16 @@ def test_path_escape_message_names_recorded_and_resolved_paths(
 
     warnings = app._warning.getvalue()
     assert "recorded dependency" in warnings, warnings
-    # The resolved target is named...
-    assert str((tmp_path / "outside.txt").resolve()) in warnings
-    # ...and so is the un-normalised form Sphinx actually stored.
+    # Both are rendered relative to confdir (sphinx-needs#1854). The recorded
+    # one is joined to srcdir but not normalised, so the `..` it climbs with
+    # still shows; here it renders as the resolved one does, so it is printed
+    # once rather than as "X resolves to X".
     recorded = list(app.env.dependencies["_g/api/index"])
     assert recorded, "no dependency recorded for the mounted doc"
-    assert any(str(dep) in warnings for dep in recorded), warnings
+    shown = {os.path.relpath(Path(app.srcdir) / dep, host) for dep in recorded}
+    assert shown == {os.path.relpath(tmp_path / "outside.txt", host)}
+    assert f"the recorded dependency {shown.pop()}, which is not under" in warnings
+    assert str(tmp_path) not in warnings.split("WARNING: ", 1)[1], warnings
 
 
 # `test_path_escape_via_symlink_message_mentions_symlinks` lived here. A FILE

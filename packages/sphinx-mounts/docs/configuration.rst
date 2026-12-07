@@ -1076,9 +1076,10 @@ trees' directories, and nothing else.
 Bundle roots are always **resolved** (symlinks followed) before
 comparison, and so are the references being checked, so a bundle reached
 through a symlinked directory is not an escape. This is what makes the
-Bazel layout work, where ``bazel-bin`` is itself a symlink. The flip side
-is cosmetic: warnings name the *resolved* path, which for a Bazel mount is
-a deep execroot path rather than the ``bazel-bin/...`` path you wrote.
+Bazel layout work, where ``bazel-bin`` is itself a symlink. Warnings
+still name the mount by the path you configured, relative to ``confdir``
+(``../bazel-bin/...``); an escape message also prints the resolved form of
+the reference and of the root it was compared with, where those differ.
 
 **A bundle whose files are symlinks is not an escape either.** A build
 system that stages a bundle -- Bazel's sandbox and runfiles trees, its
@@ -1945,6 +1946,18 @@ is routine — and aborting on it would take down every build of the project
 on every older sphinx-mounts, including builds the key would not have
 changed. A misspelled key is still a mistake, which is why it is reported
 rather than passed over in silence.
+
+**Paths in messages are relative to confdir.** Every path a mount warning
+or error names -- the mount's ``dir`` or ``files`` in its label
+(``mounts[0] (dir=../bundles/api)``), a missing or unusable file, both
+claimants of a docname, an escaping reference and its bundle root -- is
+printed relative to the directory holding ``conf.py``, climbing out of it
+with ``..`` where needed, and absolute only where no relative form exists (a
+path on another drive, on Windows). So one defect prints one message on
+every checkout and CI runner, and a pasted warning does not carry your
+machine's layout. Where Sphinx itself locates a message, at the start of the
+line, it keeps the document's absolute path (see
+:ref:`diagnostic-locations`).
 
 **Warnings — mount-specific problems.** Everything that affects a single
 mount is reported as a warning, the build continues with the **whole

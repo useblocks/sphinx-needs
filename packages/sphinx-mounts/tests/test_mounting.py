@@ -340,7 +340,8 @@ def test_root_mount_shadowing_host_doc_warns(
     warnings = app._warning.getvalue()
     assert "docname conflict" in warnings
     assert "mounts[0]" in warnings
-    assert f"dir={bundle_simple}" in warnings
+    # Rendered relative to confdir, climbing out of it (sphinx-needs#1854).
+    assert f"dir={os.path.relpath(bundle_simple, host)}" in warnings
     assert "mounts.docname_conflict" in warnings
     # The whole mount was removed: no sibling docs were mounted.
     assert not (Path(app.outdir) / "intro.html").exists()
@@ -1113,8 +1114,8 @@ def test_intra_mount_basename_collision_warns_and_skips_the_mount(
     assert "'_g/fl/notes'" in warnings
     # BOTH contributing paths must be named — knowing only one is not
     # actionable, since either side could be the one to rename.
-    assert str(d1 / "notes.rst") in warnings
-    assert str(d2 / "notes.rst") in warnings
+    assert os.path.relpath(d1 / "notes.rst", host) in warnings
+    assert os.path.relpath(d2 / "notes.rst", host) in warnings
     # The consequence of the whole-mount skip is spelled out (DP1).
     assert "dropping all 2 files" in warnings
     # ...and the remedy is the one that applies to a FILE-LIST mount.
@@ -1171,8 +1172,8 @@ def test_intra_mount_suffix_collision_warns_and_skips_the_mount(
     warnings = app._warning.getvalue()
     assert "mounts.docname_conflict" in warnings
     assert "'_g/dm/index'" in warnings
-    assert str(bundle / "index.md") in warnings
-    assert str(bundle / "index.rst") in warnings
+    assert os.path.relpath(bundle / "index.md", host) in warnings
+    assert os.path.relpath(bundle / "index.rst", host) in warnings
     # A directory mount DOES have a walker, so include / exclude is the right
     # remedy to offer here.
     assert "include / exclude" in warnings, warnings

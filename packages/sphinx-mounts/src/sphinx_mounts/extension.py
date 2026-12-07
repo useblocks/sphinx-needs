@@ -38,6 +38,7 @@ from sphinx_mounts.config import (
     mount_label,
     normalise_condition,
     parse_mounts,
+    render_path,
 )
 from sphinx_mounts.logging import MOUNT_GATED_CODE, WarningTopics, log_warning
 from sphinx_mounts.mounter import (
@@ -306,7 +307,9 @@ def _on_builder_inited(app: Sphinx) -> None:
         return
 
     if not isinstance(app.project, _MountAwareProject):
-        app.project = install_mount_aware_project(app.project, parsed)
+        app.project = install_mount_aware_project(
+            app.project, parsed, Path(app.confdir)
+        )
         logger.info(
             "sphinx-mounts: installed mount-aware project with %d mount(s)",
             len(parsed),
@@ -355,7 +358,7 @@ def _on_doctree_read(app: Sphinx, doctree: nodes.document) -> None:
         if not entries:
             continue
         target = _select_or_create_toctree(
-            doctree, toctrees, docname, mount, index, entries[0]
+            doctree, toctrees, docname, mount, index, entries[0], Path(app.confdir)
         )
         if target is None:
             # toctree_index was out of range — the mount is left unwired.
@@ -654,6 +657,7 @@ def _select_or_create_toctree(
     mount: MountConfig,
     index: int,
     seed_entry: str,
+    confdir: Path | None = None,
 ) -> addnodes.toctree | None:
     """Return the toctree in ``doctree`` that ``mount`` should extend.
 
@@ -674,7 +678,7 @@ def _select_or_create_toctree(
         return node
     if mount.toctree_index >= len(toctrees):
         msg = (
-            f"sphinx-mounts: {mount_label(mount, index)} requested "
+            f"sphinx-mounts: {mount_label(mount, index, confdir)} requested "
             f"toctree_index={mount.toctree_index} in host doc "
             f"{docname!r}, but only {len(toctrees)} toctree(s) exist — "
             f"the mount is not wired into any toctree."
@@ -703,8 +707,8 @@ def _on_check_consistency(app: Sphinx, env: Any) -> None:
             continue
         if mount.attach_to not in found:
             msg = (
-                f"sphinx-mounts: {mount_label(mount, index)} has "
-                f"attach_to={mount.attach_to!r}, but that docname does "
+                f"sphinx-mounts: {mount_label(mount, index, Path(app.confdir))} "
+                f"has attach_to={mount.attach_to!r}, but that docname does "
                 f"not exist in the project — nothing was extended."
             )
             log_warning(logger, msg, "attach_to_missing")
@@ -748,7 +752,12 @@ def _on_check_path_confinement(app: Sphinx, env: Any) -> None:
             if targets.contains(doc_root.roots, abs_dep):
                 continue
             msg = _path_escape_message(
-                docname, dep, abs_dep, doc_root.roots, doc_root.label
+                docname,
+                srcdir / dep,
+                abs_dep,
+                doc_root.roots,
+                doc_root.label,
+                Path(app.confdir),
             )
             if doc_root.path_check == "error":
                 # Log the actionable line FIRST. On Sphinx >= 8.2 every
@@ -769,7 +778,12 @@ def _on_check_path_confinement(app: Sphinx, env: Any) -> None:
 
 
 def _path_escape_message(
-    docname: str, dep: Any, abs_dep: Path, roots: tuple[Path, ...], label: str
+    docname: str,
+    dep: Path,
+    abs_dep: Path,
+    roots: tuple[Path, ...],
+    label: str,
+    confdir: Path | None = None,
 ) -> str:
     """Compose the ``path_check`` message for one escaping dependency.
 
@@ -794,16 +808,28 @@ def _path_escape_message(
     A file-list mount has one root per listed file's directory, so every one
     of them is printed: the author needs to see the whole set they could move
     the file into, not just one arbitrary member of it.
+
+    Every path is rendered relative to ``confdir``
+    (:func:`~sphinx_mounts.config.render_path`). ``dep`` is the recorded
+    dependency joined to ``srcdir`` — not normalised, so a ``..`` it climbs
+    with still shows in the rendered form — and where it renders the same as
+    the resolved path it is printed once.
     """
     if len(roots) == 1:
-        where = f"which is not under {roots[0]}"
+        where = f"which is not under {render_path(roots[0], confdir)}"
     else:
-        listed = ", ".join(str(root) for root in roots)
+        listed = ", ".join(render_path(root, confdir) for root in roots)
         where = f"which is not under any of this mount's roots ({listed})"
+    recorded = render_path(dep, confdir)
+    resolved = render_path(abs_dep, confdir)
+    what = (
+        f"the recorded dependency {recorded}"
+        if recorded == resolved
+        else f"the recorded dependency {recorded} resolves to {resolved}"
+    )
     return (
         f"sphinx-mounts: mounted doc {docname!r} references a file outside its "
-        f"bundle root, which belongs to {label}: the recorded dependency {dep} "
-        f"resolves to {abs_dep}, {where}. Mounted "
+        f"bundle root, which belongs to {label}: {what}, {where}. Mounted "
         f"bundles must be self-contained — use a path relative to the bundle "
         f"root (no leading '/', and no '..' climbing above the bundle). A "
         f"file reached through a directory symlink pointing out of the bundle "

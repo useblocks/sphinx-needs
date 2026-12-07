@@ -84,6 +84,13 @@ Unreleased
   root moves between builds (``bazel-bin`` switched to another configuration) is re-read
   whole. The build environment version changes, so the first build after upgrading reads
   everything.
+- 👌 Every path in a mount warning or error is printed relative to the directory holding
+  ``conf.py``, climbing out of it with ``..`` where needed -- ``mounts[0] (dir=../bundles/api)``
+  -- rather than absolute (`sphinx-needs#1854 <https://github.com/useblocks/sphinx-needs/issues/1854>`__):
+  the mount's label, a missing or unusable file, both claimants of a docname, and an escaping
+  reference with its bundle root. One defect now prints one message on every checkout, and a
+  pasted warning does not carry the machine's layout. A path is absolute only where no
+  relative form exists (another drive, on Windows).
 
 .. _`release:0.5.0`:
 

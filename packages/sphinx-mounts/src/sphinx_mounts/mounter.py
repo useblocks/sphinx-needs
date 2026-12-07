@@ -29,7 +29,7 @@ from sphinx.project import EXCLUDE_PATHS, Project
 from sphinx.util import logging
 from sphinx.util.matching import Matcher
 
-from sphinx_mounts.config import MountConfig, mount_label
+from sphinx_mounts.config import MountConfig, mount_label, render_path
 from sphinx_mounts.logging import log_warning
 
 if TYPE_CHECKING:
@@ -253,6 +253,16 @@ class BundleTargets:
 _PathKey = str if _sphinx_version_info < (8, 0) else Path
 
 
+def _shown(project: _MountAwareProject, path: str | os.PathLike[str]) -> str:
+    """``path`` as a mount diagnostic prints it: see :func:`render_path`."""
+    return render_path(path, project._confdir)
+
+
+def _label(project: _MountAwareProject, mount: MountConfig, index: int) -> str:
+    """:func:`mount_label`, its paths rendered relative to the project's confdir."""
+    return mount_label(mount, index, project._confdir)
+
+
 def _join_mount(mount_at: str | None, tail: str) -> str:
     """Compose a docname from a mount prefix and a relative tail.
 
@@ -321,6 +331,9 @@ class _MountAwareProject(Project):
         # applied to each directory mount's LOGICAL paths. Rebuilt each
         # discover().
         self._host_exclude: Matcher | None = None
+        # The directory every path in a mount diagnostic is rendered relative
+        # to (`render_path`). Set by `install_mount_aware_project`.
+        self._confdir: Path | None = None
 
     def __getstate__(self) -> dict[str, Any]:
         """Keep mount state out of ``environment.pickle``.
@@ -466,8 +479,8 @@ def _enforce_strict_mount_at(
     if candidate.is_dir():
         msg = (
             f"sphinx-mounts: strict_mount_at violation: host project "
-            f"already has a directory at {candidate}, but "
-            f"{mount_label(mount, index)} requires the path to be free "
+            f"already has a directory at {_shown(project, candidate)}, but "
+            f"{_label(project, mount, index)} requires the path to be free "
             f"— the whole mount is skipped. Rename or remove the host "
             f"directory, or set strict_mount_at = false to fall back "
             f"to per-docname collision checking."
@@ -519,7 +532,7 @@ def _attach_mount(
         return _attach_mount_files(project, mount, mount.files, index, gated=gated)
     # MountConfig.__post_init__ guarantees exactly one of dir/files is
     # set, so this branch is unreachable in practice.
-    msg = f"sphinx-mounts: {mount_label(mount, index)} has neither dir nor files."
+    msg = f"sphinx-mounts: {_label(project, mount, index)} has neither dir nor files."
     raise ExtensionError(msg)
 
 
@@ -549,7 +562,7 @@ def _attach_mount_dir(
     if not mount_dir.is_dir():
         msg = (
             f"sphinx-mounts: mount directory does not exist and the whole "
-            f"mount is skipped: {mount_dir}"
+            f"mount is skipped: {_shown(project, mount_dir)}"
         )
         _mount_problem(
             project,
@@ -734,7 +747,7 @@ def _warn_ignored_walk_options(
         return
     keys = " and ".join(ignored)
     msg = (
-        f"sphinx-mounts: {mount_label(mount, index)} sets {keys}, which only "
+        f"sphinx-mounts: {_label(project, mount, index)} sets {keys}, which only "
         f"directory mounts read — a file-list mount has no walker to filter, "
         f"so the `files` list is the selection and {keys} has no effect. "
         f"Remove it, or switch the mount to `dir` if you meant to filter a "
@@ -765,7 +778,7 @@ def _attach_mount_files(
         if not abs_path.is_file():
             msg = (
                 f"sphinx-mounts: listed file does not exist and the whole "
-                f"mount is skipped: {abs_path}"
+                f"mount is skipped: {_shown(project, abs_path)}"
             )
             _mount_problem(
                 project,
@@ -779,7 +792,7 @@ def _attach_mount_files(
         suffix = _match_suffix(abs_path.name, suffixes)
         if suffix is None:
             msg = (
-                f"sphinx-mounts: file {abs_path} has no extension matching "
+                f"sphinx-mounts: file {_shown(project, abs_path)} has no extension matching "
                 f"the project's source_suffix {list(suffixes)!r} — the "
                 f"whole mount is skipped. Add a parser extension (e.g. "
                 f"myst_parser for .md) or remove the file from the "
@@ -803,7 +816,7 @@ def _attach_mount_files(
             # never produces this because its walker skips hidden entries, so
             # rejecting it here also makes the two modes agree.
             msg = (
-                f"sphinx-mounts: listed file {abs_path} has no name before "
+                f"sphinx-mounts: listed file {_shown(project, abs_path)} has no name before "
                 f"its {suffix!r} suffix, so it has no docname — the whole "
                 f"mount is skipped. Give the file a name (e.g. "
                 f"index{suffix}) or remove it from the mount's `files` list."
@@ -879,10 +892,17 @@ def _attach_entries(
     seen: dict[str, Path] = {}
     for docname, abs_path in entries:
         if docname in project.docnames:
-            existing = project._docname_to_path.get(docname)
+            stored = project._docname_to_path.get(docname)
+            # A host document's stored path is srcdir-relative, a mounted one's
+            # absolute; joining with `/` keeps the latter as it is.
+            existing = (
+                "an unknown file"
+                if stored is None
+                else _shown(project, Path(project.srcdir) / stored)
+            )
             msg = (
                 f"sphinx-mounts: docname conflict for {docname!r}: "
-                f"{mount_label(mount, index)} would supply {abs_path}, "
+                f"{_label(project, mount, index)} would supply {_shown(project, abs_path)}, "
                 f"but {existing} already provides it — "
                 f"{_skip_consequence(entries)} Mount the bundle under a "
                 f"different mount_at, or {_drop_one_file_remedy(mount)}."
@@ -905,8 +925,9 @@ def _attach_entries(
         if docname in seen:
             msg = (
                 f"sphinx-mounts: docname conflict for {docname!r}: "
-                f"{mount_label(mount, index)} maps two of its own files to "
-                f"that docname — {seen[docname]} and {abs_path} — "
+                f"{_label(project, mount, index)} maps two of its own files to "
+                f"that docname — {_shown(project, seen[docname])} and "
+                f"{_shown(project, abs_path)} — "
                 f"{_skip_consequence(entries)} Rename one of the two files, "
                 f"or {_drop_one_file_remedy(mount)}; changing mount_at does "
                 f"not help, because both files move with it."
@@ -931,7 +952,7 @@ def _attach_entries(
         # toctree downgrade has to be told and nothing more.
         return [docname for docname, _ in entries]
     added: list[str] = []
-    doc_root = DocRoot(roots, mount.path_check, mount_label(mount, index))
+    doc_root = DocRoot(roots, mount.path_check, _label(project, mount, index))
     for docname, abs_path in entries:
         project.docnames.add(docname)
         path_key = _PathKey(abs_path)
@@ -1045,6 +1066,7 @@ def use_logical_search_filenames(builder: Any, project: Project) -> None:
 def install_mount_aware_project(
     app_project: Project,
     mounts: tuple[MountConfig, ...],
+    confdir: Path | None = None,
 ) -> _MountAwareProject:
     """Build a :class:`_MountAwareProject` carrying state from ``app_project``.
 
@@ -1082,10 +1104,12 @@ def install_mount_aware_project(
         "_gated_skips",
         "_variant_host_patterns",
         "_host_exclude",
+        "_confdir",
     }
     for name, value in getattr(app_project, "__dict__", {}).items():
         if name not in owned:
             setattr(new, name, value)
+    new._confdir = confdir
     new.docnames = set(app_project.docnames)
     new._docname_to_path = dict(app_project._docname_to_path)
     new._path_to_docname = dict(app_project._path_to_docname)

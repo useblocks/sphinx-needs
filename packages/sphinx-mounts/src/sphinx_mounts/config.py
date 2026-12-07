@@ -437,18 +437,45 @@ def _entry_label(entry: Mapping[str, Any]) -> str:
     return f"the mount entry with keys {sorted(entry)}"
 
 
-def mount_label(mount: MountConfig, index: int) -> str:
+def render_path(path: str | os.PathLike[str], confdir: Path | None) -> str:
+    """How a mount diagnostic prints a path: relative to ``confdir``.
+
+    In climbing form where the path is outside it (``../bundles/api``), and
+    absolute only where no relative form exists — another drive on Windows —
+    or where no ``confdir`` is known. The path stays the one the mount records
+    (lexical, ``design/mapping-contract.md`` §3); only its printed form is
+    relative. An absolute path in a warning is the build machine's layout: the
+    same project and the same defect print a different message on every
+    checkout, which defeats comparing CI logs, deduplicating warnings and
+    pasting one into an issue. ubCode renders every such path the same way,
+    relative to the folder holding ``ubproject.toml``.
+
+    Two different paths always render differently, so nothing that told two
+    mounts apart is lost. ``path`` must be absolute: a relative one would be
+    taken relative to the working directory.
+    """
+    if confdir is None:
+        return str(path)
+    try:
+        return os.path.relpath(path, confdir)
+    except ValueError:  # pragma: no cover - a different drive, Windows only
+        return str(path)
+
+
+def mount_label(mount: MountConfig, index: int, confdir: Path | None = None) -> str:
     """Human-readable identifier for a mount, used in warning messages.
 
     Names the mount's position in the ``mounts`` config list plus its
     source path, so a warning is actionable without counting config
-    blocks: ``mounts[0] (dir=/abs/path)`` in directory mode, or
-    ``mounts[1] (files=/a.rst, /b.rst)`` in file-list mode.
+    blocks: ``mounts[0] (dir=../bundles/api)`` in directory mode, or
+    ``mounts[1] (files=../a.rst, ../b.rst)`` in file-list mode — each path
+    rendered by :func:`render_path` against ``confdir``.
     """
     if mount.dir is not None:
-        source = f"dir={mount.dir}"
+        source = f"dir={render_path(mount.dir, confdir)}"
     else:
-        source = f"files={', '.join(map(str, mount.files or ()))}"
+        rendered = (render_path(f, confdir) for f in mount.files or ())
+        source = f"files={', '.join(rendered)}"
     return f"mounts[{index}] ({source})"
 
 
