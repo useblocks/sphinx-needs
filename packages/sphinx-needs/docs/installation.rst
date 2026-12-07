@@ -3,6 +3,11 @@
 Installation
 ============
 
+.. page-summary::
+
+   How to install sphinx-needs (with the ``plotting`` extra for charts) and enable it in ``conf.py``,
+   adjust its CSS to an HTML theme, and set up PlantUML for its diagrams.
+
 .. .. only:: html
 
 ..    .. image:: https://img.shields.io/pypi/dm/sphinx-needs.svg

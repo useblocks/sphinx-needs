@@ -3,6 +3,12 @@
 Filtering needs
 ===============
 
+.. page-summary::
+
+   How to select needs in directives and roles: the status, tags, types and filter options, the Python
+   filter-string syntax and the names it can use, filter code and filter functions, and keeping filters
+   fast.
+
 The filtering of needs and need parts is supported consistently across numerous directives and roles,
 either by using filter options or by using a filter string.
 

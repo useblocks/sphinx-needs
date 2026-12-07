@@ -2,6 +2,12 @@
 
 needservice
 ===========
+
+.. page-summary::
+
+   How to create needs from the data an external service such as GitHub returns, with the
+   ``needservice`` directive.
+
 .. versionadded:: 0.6.0
 
 ``needservice`` allows the import of data from external services like GitHub, for example:

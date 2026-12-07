@@ -3,6 +3,12 @@
 Modeling need types
 ===================
 
+.. page-summary::
+
+   How to give each need type its own fields, status values, tags, required fields, link types, id
+   patterns and defaults in its ``needs_types`` entry, worked through one example project, and when
+   schema rules are the better tool.
+
 A need type's entry in :ref:`needs_types` can declare the fields and link types of its needs:
 which fields the type has, which values they take, their defaults, and which link types the type uses.
 This page walks through the common tasks with one example project;

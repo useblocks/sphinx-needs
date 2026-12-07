@@ -3,6 +3,12 @@
 Builders
 ========
 
+.. page-summary::
+
+   How to export needs with the ``needs`` builder to a ``needs.json`` file, and its format and version
+   history, the ``needumls`` builder to PlantUML files, and the ``needs_id`` builder to one JSON file
+   per need.
+
 .. _needs_builder:
 
 needs

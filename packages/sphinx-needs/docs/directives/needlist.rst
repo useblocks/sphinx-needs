@@ -3,6 +3,11 @@
 needlist
 ========
 
+.. page-summary::
+
+   How to list the needs a filter selects with ``needlist``, optionally showing their status, tags and
+   the filter used.
+
 .. versionadded:: 0.2.0
 
 **needlist** creates a list of elements based on the result of given filters.

@@ -3,6 +3,12 @@
 Card layouts
 ============
 
+.. page-summary::
+
+   How to describe what a need card shows -- header, content, meta, footer and side regions,
+   collapsing -- as a card layout specification instead of a hand-written layout, and the built-in
+   specifications and limits.
+
 .. versionadded:: 8.4.0
 
 A **card layout** describes what a need shows — a header, a meta region, a footer, a side

@@ -3,6 +3,11 @@
 needreport
 ==========
 
+.. page-summary::
+
+   How to render a report of the project's configured need types, link types and fields, and need usage
+   metrics, with ``needreport``, and how to give it a template of your own.
+
 .. versionadded:: 1.0.1
 
 **needreport** documents the following configurations from **conf.py**:

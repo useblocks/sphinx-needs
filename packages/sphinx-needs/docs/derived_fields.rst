@@ -3,6 +3,12 @@
 Derived fields
 ==============
 
+.. page-summary::
+
+   How to declare a field whose value a rule computes from other needs -- sums, counts, copies,
+   all/any checks, link lists, digests -- for every need or per need type, and what each kind of rule
+   computes and costs.
+
 .. versionadded:: 9.0.0
 
 Many values in a requirements project are not decided on the need that shows them, but follow from other needs:

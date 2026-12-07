@@ -3,6 +3,11 @@
 Layouts & Styles
 ================
 
+.. page-summary::
+
+   How to change how a need is rendered: the built-in layouts and styles, defining your own layouts on
+   a grid and your own style classes, and the grids a layout can use.
+
 **Sphinx-Needs** provides functions to manipulate the layout and the style of a need.
 
 Layouts are defined by a preconfigured table grid and the data, which shall be shown inside specific grid cells.

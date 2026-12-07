@@ -3,6 +3,11 @@
 needpie
 ========
 
+.. page-summary::
+
+   How to draw a pie chart of need counts or static values with ``needpie``: its data lines or filter
+   function, labels, legend, exploded slices, colours, and the filter options that scope what it counts.
+
 .. versionadded:: 0.5.0
 
 ``needpie`` adds a pie-chart to your documentation.

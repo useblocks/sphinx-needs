@@ -2,6 +2,12 @@
 
 list2need
 =========
+
+.. page-summary::
+
+   How to create many needs at once from a nested bullet list with ``list2need``: the list syntax,
+   need IDs given or generated, per-level types and links, and setting options inline.
+
 .. versionadded:: 1.2.0
 
 

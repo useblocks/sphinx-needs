@@ -3,6 +3,11 @@
 needbar
 ========
 
+.. page-summary::
+
+   How to draw a bar chart of need counts or static values with ``needbar``: its data format, labels,
+   legend, stacking, sums, orientation, colours, and the filter options that scope what it counts.
+
 .. versionadded:: 0.7.5
 
 ``needbar`` adds a bar-chart to your documentation:

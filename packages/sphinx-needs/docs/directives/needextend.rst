@@ -2,6 +2,13 @@
 
 needextend
 ==========
+
+.. page-summary::
+
+   How to change existing needs in bulk with ``needextend``: selecting them by ID or filter, replacing,
+   appending to or deleting an option, the order the directives are applied in, and how a modified need
+   is marked.
+
 .. versionadded:: 0.7.0
 
 ``needextend`` allows to modify existing needs. It doesn't provide any output, as the modifications

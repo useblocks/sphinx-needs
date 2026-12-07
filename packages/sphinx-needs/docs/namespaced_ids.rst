@@ -3,6 +3,11 @@
 Namespaced ids
 ==============
 
+.. page-summary::
+
+   How to turn on namespaced need IDs such as ``nc::REQ_1``, how an id splits into namespace and local
+   id, and how to import into and filter by a namespace.
+
 .. versionadded:: 9.3.0
 
 A need id may name a **namespace**: ``nc::m2::REQ_1`` is the need ``REQ_1`` in the namespace ``nc::m2``.

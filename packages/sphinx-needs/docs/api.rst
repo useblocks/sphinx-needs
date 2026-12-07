@@ -3,6 +3,12 @@
 Python API
 ==========
 
+.. page-summary::
+
+   The Python API other Sphinx extensions use with Sphinx-Needs -- what is public and stable, adding
+   configuration, reading it, creating needs, events, exceptions, and reading needs and their views --
+   and how to migrate from ``add_need``.
+
 **Sphinx-Needs** provides an open API for other Sphinx-extensions to provide specific need-types, create needs or
 make usage of the filter possibilities.
 

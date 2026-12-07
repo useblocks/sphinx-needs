@@ -3,6 +3,12 @@
 Roles
 =====
 
+.. page-summary::
+
+   Which roles reference needs and their data inline in a sentence -- ``need``, ``need_outgoing``,
+   ``need_incoming``, ``need_part``, ``need_count``, ``ndf`` and ``variant`` -- and how each is
+   written.
+
 You can use Roles to get short information of needs inside single sentences.
 
 .. _role_need:

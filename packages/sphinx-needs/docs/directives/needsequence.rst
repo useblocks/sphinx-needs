@@ -3,6 +3,11 @@
 needsequence
 ============
 
+.. page-summary::
+
+   How to draw a sequence diagram from needs and the links between them with ``needsequence``: the start
+   needs, the link types followed, and filtering participants.
+
 .. versionadded:: 0.5.5
 
 ``needsequence`` adds a sequence-chart to your documentation.
