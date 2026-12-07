@@ -136,6 +136,17 @@ _WIRING_SIGNATURE_ATTR = "sphinx_mounts_wiring_signature"
 #: (re)applied from it at ``env-updated``, after every document is read and merged.
 _UNWIRED_ENTRIES_ATTR = "sphinx_mounts_unwired_entries"
 
+#: Name of the :class:`~sphinx.environment.BuildEnvironment` attribute holding
+#: the previous build's RESOLVED mount roots, per mount index.
+#:
+#: A mount records its paths lexically (``mapping-contract.md`` §3), so a
+#: symlink in them that is repointed — ``bazel-bin`` switched to another build
+#: configuration — changes no recorded path and no config value. Sphinx's own
+#: mtime check then rereads only files NEWER than the last read, and another
+#: configuration's outputs can be older. ``env-get-outdated`` compares the
+#: resolved roots against this value and rereads a mount whose roots moved.
+_ROOT_SIGNATURE_ATTR = "sphinx_mounts_root_signature"
+
 #: Default file name for the declarative TOML configuration. The file is
 #: resolved relative to Sphinx's ``confdir``. ``ubproject.toml`` is the
 #: convention shared with other useblocks tooling (sphinx-needs,
@@ -540,20 +551,20 @@ def _on_env_get_outdated(
     mount_docnames: dict[int, list[str]] = getattr(
         getattr(env, "project", None), "_mount_entry_docnames", {}
     )
+    moved = _moved_root_docnames(env, parsed, mount_docnames)
     current = _wiring_signature(parsed, mount_docnames)
     previous = getattr(env, _WIRING_SIGNATURE_ATTR, None)
     setattr(env, _WIRING_SIGNATURE_ATTR, current)
-    if previous is None or previous == current:
-        return []
-    # Walking the signature, not ``parsed``: a mount without ``attach_to`` is
-    # not in it and so cannot reach this loop at all.
     outdated: list[str] = []
-    for index, entry in current.items():
-        if previous.get(index) == entry:
-            continue
-        attach_to = entry[0]
-        if attach_to not in outdated:
-            outdated.append(attach_to)
+    if previous is not None and previous != current:
+        # Walking the signature, not ``parsed``: a mount without ``attach_to``
+        # is not in it and so cannot reach this loop at all.
+        for index, entry in current.items():
+            if previous.get(index) == entry:
+                continue
+            attach_to = entry[0]
+            if attach_to not in outdated:
+                outdated.append(attach_to)
     # Sphinx intersects the returned names with ``env.found_docs`` anyway
     # (``sphinx/builders/__init__.py``: ``changed.update(set(docs) &
     # self.env.found_docs)``), so returning a name it will drop is harmless —
@@ -568,9 +579,53 @@ def _on_env_get_outdated(
             "sphinx-mounts: mount wiring changed — re-reading %r",
             actionable,
         )
-    if app.config.root_doc in actionable:
+    reread = [*actionable, *(docname for docname in moved if docname in found)]
+    if app.config.root_doc in reread:
         _forget_cached_root_doctree(env)
-    return actionable
+    return reread
+
+
+def _root_signature(parsed: tuple[MountConfig, ...]) -> dict[int, tuple[str, ...]]:
+    """Every mount's RESOLVED paths, by index: its ``dir``, or each listed file.
+
+    The recorded paths are lexical, so this is where a repointed symlink shows
+    up; see :data:`_ROOT_SIGNATURE_ATTR`. Listed files are taken one by one
+    rather than through their parents, because a listed file can itself be the
+    link that moved.
+    """
+    signature: dict[int, tuple[str, ...]] = {}
+    for index, mount in enumerate(parsed):
+        paths = (mount.dir,) if mount.dir is not None else (mount.files or ())
+        signature[index] = tuple(str(path.resolve()) for path in paths)
+    return signature
+
+
+def _moved_root_docnames(
+    env: Any, parsed: tuple[MountConfig, ...], mount_docnames: dict[int, list[str]]
+) -> list[str]:
+    """The docnames of every mount whose resolved roots moved since last build.
+
+    Records the current signature on the environment either way. No previous
+    signature means a fresh environment (or one written before the signature
+    existed, which ``env_version`` already invalidates), where every document is
+    read regardless.
+    """
+    current = _root_signature(parsed)
+    previous = getattr(env, _ROOT_SIGNATURE_ATTR, None)
+    setattr(env, _ROOT_SIGNATURE_ATTR, current)
+    if previous is None or previous == current:
+        return []
+    moved: list[str] = []
+    for index, roots in current.items():
+        if previous.get(index) != roots:
+            moved.extend(mount_docnames.get(index, []))
+    if moved:
+        logger.info(
+            "sphinx-mounts: a mount's resolved root moved — re-reading its %d "
+            "document(s)",
+            len(moved),
+        )
+    return moved
 
 
 def _forget_cached_root_doctree(env: Any) -> None:
@@ -2832,11 +2887,22 @@ def setup(app: Sphinx) -> dict[str, Any]:
         #   coupling is one an environment written by a version that did not
         #   read the key cannot know about.
         #
-        # 3 -> 4: the env carries a new attribute, the per-host record of
-        # entries an out-of-range `toctree_index` left unwired
-        # (`_UNWIRED_ENTRIES_ATTR`). An environment written before it has no
-        # record, so an incremental build re-reading only an unwired entry
-        # doc would lose that entry's orphan mark until the host is re-read.
+        # 3 -> 4, one bump for two changes that shipped together (nothing was
+        # released in between):
+        #
+        # * the env carries a new attribute, the per-host record of entries
+        #   an out-of-range `toctree_index` left unwired
+        #   (`_UNWIRED_ENTRIES_ATTR`). An environment written before it has no
+        #   record, so an incremental build re-reading only an unwired entry
+        #   doc would lose that entry's orphan mark until the host is re-read;
+        # * a mount RECORDS its paths lexically (`..` collapsed, symlinks
+        #   kept), so `_docname_to_path` / `_path_to_docname` hold different
+        #   keys for a mount reached through a symlink, and the environment
+        #   gains `sphinx_mounts_root_signature`, which an environment written
+        #   before cannot carry — without the bump it would be read as "fresh"
+        #   and a symlink repointed in between would go unnoticed.
+        #   `_MountAwareProject` also gained two fields (the host's own
+        #   exclusions, and the variant host-arm patterns kept out of them).
         "env_version": 4,
         "parallel_read_safe": True,
         "parallel_write_safe": True,

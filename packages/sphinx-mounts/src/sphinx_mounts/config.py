@@ -8,6 +8,7 @@ extension, and avoids the runtime weight of a full schema library.
 from __future__ import annotations
 
 import copy
+import os
 import unicodedata
 from collections.abc import Mapping
 from dataclasses import dataclass, fields
@@ -753,24 +754,38 @@ def _entry_to_mount_config(entry: Any, index: int) -> MountConfig:
     raise MountConfigError(msg)
 
 
+def lexical_path(path: Path, anchor: Path) -> Path:
+    """``path`` made absolute against ``anchor``, ``..`` collapsed, symlinks KEPT.
+
+    The path a mount records (``design/mapping-contract.md`` §3): what the user
+    wrote, anchored, with ``.`` and ``..`` segments removed by
+    :func:`os.path.normpath` — lexically, never by asking the filesystem, so a
+    ``bazel-bin`` link in it stays ``bazel-bin``. That is what makes a mounted
+    page's path the same on every machine, and what ubCode computes
+    (``normalize_path_to``). The resolved form, which depends on where a link
+    target sits, is computed where identity matters — the confinement root and
+    the invalidation signature — and never recorded.
+
+    Collapsing ``..`` lexically is not what the operating system does after a
+    symlink (``link/..`` is the link target's parent there); both readers
+    collapse it lexically, so one written path means one thing in both.
+    """
+    joined = path if path.is_absolute() else anchor / path
+    return Path(os.path.normpath(joined))
+
+
 def _resolve_dir(mount_dir: Path, confdir: Path) -> Path:
     # Existence is checked at mount time (warn + skip), so a missing
-    # directory does not fail the whole build here.
-    return (
-        (confdir / mount_dir).resolve()
-        if not mount_dir.is_absolute()
-        else mount_dir.resolve()
-    )
+    # directory does not fail the whole build here. Lexical: see
+    # `lexical_path`.
+    return lexical_path(mount_dir, confdir)
 
 
 def _resolve_files(files: tuple[Path, ...], confdir: Path) -> tuple[Path, ...]:
-    # Existence is checked per file at mount time (warn + skip).
-    return tuple(
-        (confdir / raw_file).resolve()
-        if not raw_file.is_absolute()
-        else raw_file.resolve()
-        for raw_file in files
-    )
+    # Existence is checked per file at mount time (warn + skip). Lexical, so a
+    # listed symlink keeps its own name: its docname tail is the LISTED
+    # basename, and a relative reference is looked up beside the listed file.
+    return tuple(lexical_path(raw_file, confdir) for raw_file in files)
 
 
 #: Spelling recommended for new projects: ``[source]`` is the table that owns
@@ -1053,13 +1068,14 @@ def _anchor_toml_paths(raw_mounts: list[dict[str, Any]], base_dir: Path) -> None
 
 def _anchor_one_path(value: Any, base_dir: Path) -> Any:
     """Return ``value`` unchanged unless it is a relative path string,
-    in which case return its absolute form anchored to ``base_dir``."""
+    in which case return its absolute, LEXICAL form anchored to ``base_dir``
+    (:func:`lexical_path`: ``..`` collapsed, symlinks kept)."""
     if not isinstance(value, str):
         return value
     p = Path(value)
     if p.is_absolute():
         return value
-    return str((base_dir / p).resolve())
+    return str(lexical_path(p, base_dir))
 
 
 # ---------------------------------------------------------------------------
@@ -1257,8 +1273,9 @@ def _extract_source_root(
     divergence older than ``extend``, documented rather than changed.
 
     Anchored at the directory of the file that set it and then resolved,
-    exactly as a mount's ``dir`` is (``mapping-contract.md`` §3), so the two
-    cannot drift. Across an ``extend`` chain each key is taken from the
+    exactly as a mount's IDENTITY root is (``mapping-contract.md`` §3: the
+    path a mount records is lexical, the one it is compared by resolved), so
+    the two cannot drift. Across an ``extend`` chain each key is taken from the
     nearest file that sets it, as ubCode merges ``[source]`` and ``[project]``,
     and with neither set the root is the directory of the file the rule array
     came from: ubCode anchors each file's rule globs at that file's own

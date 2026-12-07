@@ -123,7 +123,7 @@ must be readable off the file, not off a precedence rule.
 `= None` disables **everything** this reader takes from the TOML — the mounts
 array and the variant rules of §12 alike.
 
-## 3. Path anchoring and resolution
+## 3. Path anchoring, recording and resolution
 
 Two separate steps, in this order.
 
@@ -138,30 +138,54 @@ Anchoring to the TOML's own directory — not to `confdir` — makes the file
 self-describing: moving it as a unit keeps its relative paths meaningful,
 and a TOML in a subdirectory of `confdir` does not silently re-anchor.
 
-**Step 2 — resolve.** Every `dir` and every `files` entry is then resolved:
-`..` segments collapsed and **symlinks followed**.
-This applies to paths that were already absolute, too.
-There is no opt-out.
+**Step 2 — normalise, lexically.** Every `dir` and every `files` entry is then
+normalised **lexically**: `.` and `..` segments collapsed by string, **symlinks
+kept**. This applies to paths that were already absolute, too. The result is
+the **recorded** path — what the mount is read through, what
+`doc2path(docname)` returns for a mounted page, and what a consumer computing a
+page's path relative to `srcdir` gets (sphinx-needs' `c.source.path`, for
+one). A `dir = "bazel-bin/gen"` where `bazel-bin` links outside the repository
+records `<anchor>/bazel-bin/gen/page.rst`, the same on every machine, rather
+than wherever the link target happens to sit. Collapsing `..` by string after a
+symlink is not what the operating system does (`link/..` is the target's
+parent there); both readers collapse it by string, so one written path means one
+thing in both.
+
+**Identity is resolved.** Where a mount is *compared* rather than *recorded*,
+its paths are resolved (symlinks followed), internally and never recorded:
+
+- Path confinement (§9) compares resolved paths on both sides: the root set is
+  the resolved `dir` (or the listed files' resolved parents), and every
+  dependency is resolved before the comparison. This is what makes a bundle
+  reached through a symlinked directory work rather than being reported as an
+  escape — the case that matters whenever a build system exposes its outputs
+  through a symlink. A bundle whose FILES are symlinks into another tree is
+  handled by §9's identity rule, not by resolution.
+- Invalidation: the resolved `dir`, or each resolved listed file, is persisted
+  per mount on the build environment, and a mount whose resolved paths moved is
+  re-read whole. Repointing a symlink in a mount's path (switching `bazel-bin`
+  to another build configuration) changes no recorded path and no config value,
+  and the other configuration's files may be older than the last read, which
+  Sphinx's own modification-time check would miss.
 
 Consequences a second implementation must reproduce or knowingly deviate from:
 
-- Path confinement (§9) compares resolved paths on both sides.
-  This is what makes a bundle reached through a symlinked directory work rather
-  than being reported as an escape — the case that matters whenever a build
-  system exposes its outputs through a symlink. A bundle whose FILES are
-  symlinks into another tree is handled by §9's identity rule, not by
-  resolution.
-- Diagnostics name the **resolved** path, not the path the user wrote.
-  A mount configured through a symlink is reported by its target.
-- The resolved absolute paths are what reach Sphinx as the `mounts` config value,
+- Diagnostics name the **recorded** path — the one the user wrote, anchored —
+  wherever they name a mount or a mounted file; the confinement message also
+  names the resolved forms it compared (§9).
+- The recorded absolute paths are what reach Sphinx as the `mounts` config value,
   so **relocating the checkout changes that value** and invalidates the build
   environment even though nothing semantic changed.
   This is the same mechanism that makes an edit to `ubproject.toml` correctly
   invalidate the cache, so it is a deliberate trade.
   Comment-only edits change nothing.
+- In file-list mode a listed symlink keeps its own name: the docname tail is the
+  **listed** basename (§6), and a relative reference in the file is looked up
+  beside the listed path, among the files staged with it, not beside its
+  target.
 
-Existence is **not** part of resolution.
-A path that resolves but is not on disk is not a configuration error;
+Existence is **not** part of normalisation.
+A path that is not on disk is not a configuration error;
 it is reported later, during discovery, as `mounts.missing_path` (§7).
 A build whose upstream bundle has not been produced yet still runs.
 
@@ -680,6 +704,7 @@ implementation rather than one already in the field.
 | When the escape check runs (§9) | From `env-check-consistency`, so it is skipped on a build that reads no document (§9 states the limit). | A project-level scan on every pass, so it survives a warm rebuild. | Strictly stronger, and recorded as a deliberate improvement rather than a violation: §9 already asks a second implementation to state its own position on that limit instead of inheriting it silently. |
 | Ignore files in parent directories (§5.1) | Never consulted, so a gitignored parent cannot strip a mount. | Consulted — ubCode's shared walker reads them, so a mount root under a gitignored parent yields nothing unless the mount sets `gitignore = false`. | That walk is shared with ubCode's other per-tree features and is fenced there; the recipe is documented on its side. |
 | Hidden entries in directory mode (§5.1) | Skipped. | Walked, exactly as ubCode's host walk treats them everywhere. | Internal consistency within one tool beats per-feature parity across two, and a dotfile that should not publish can be excluded. |
+| The path a mounted page is recorded at (§3) | Lexical: anchored, `..` collapsed by string, symlinks kept; resolved only for confinement and invalidation. | Lexical: `normalize_path_to`, never canonicalised. | **Parity**, adopted deliberately (it used to be resolved here): a page reached through a symlink has one path in both readers — `../bazel-bin/gen/page.rst`, not the machine-specific target — so a filter on a need's source path selects the same needs in both tools. |
 | Symlinks in the containment check (§9) | Both sides resolved, plus the identity set: a dependency that is the target of a file symlink under the root is accepted; a file reached through a directory symlink pointing out of the bundle is an escape. | Lexical on both sides (`normalize_path_to`, never canonicalised): a symlink of either kind inside the bundle is never seen, so neither a file link nor a directory link pointing out is reported. | **Parity for file symlinks**, adopted deliberately: neither reader reports a staged bundle, and neither reports a file link pointing out. A directory link pointing out is reported here only; resolving is how this reader keeps a bundle reached through a symlinked root confined, and a directory link can bring a whole outside tree into a bundle, which nothing a build system stages looks like. |
 | Case folding in the containment check (§9) | Folds on **Windows only**: `os.path.normcase` is the identity on POSIX, macOS included. | Folds on Windows only, by an explicit platform-gated fold. | **Parity in behaviour.** §9 states the shared position: on macOS the comparison is case-sensitive even though the default filesystem is not, so the written case must match the root's spelling there. |
 | An absent mount root, across incremental builds (§7, §8) | The mount contributes nothing, and pages it previously contributed drop out of the build — Sphinx's environment owns deletion. | Contributes nothing, and the pages already indexed from that mount are **exempted from the deletion sweep** until the root returns or the mount leaves the configuration. | ubCode has a persistent index and chooses retention, so a temporarily unbuilt bundle does not thrash downstream consumers. Sphinx rebuilds its environment and cannot retain. |
@@ -1164,7 +1189,7 @@ do both halfway.
 data_file` or `[needs] variant_data_file` — is **joined** to the directory of
 the file that declares it (across an `extend` chain, `read_project_variants`
 reads the variant data of the merged document) by `ub-project` (the same anchor §3 gives mount paths, but not
-resolved: `..` and symlink segments the user wrote are kept, and the reader's
+normalised: `..` and symlink segments the user wrote are kept, and the reader's
 diagnostics name the joined path; the file opened is the same either way). One
 declared in `conf.py` or overridden with `-D` resolves against **confdir**.
 Reading only one of the two means reading the wrong file for one of the routes.
@@ -1178,8 +1203,8 @@ where an over-broad rule is visible.
 
 ### 12.7 Anchoring, and the supported layouts
 
-Rule globs are anchored at **one** source root, resolved as §3 resolves a mount
-path. The precedence is the sibling reader's:
+Rule globs are anchored at **one** source root, resolved as §3 resolves a mount's
+identity (not as it records a mount's path). The precedence is the sibling reader's:
 
 1. `[source] dir` — a **string**, never an array. It names one path, and the
    canonical reader declares it as one and fails to deserialize anything else,

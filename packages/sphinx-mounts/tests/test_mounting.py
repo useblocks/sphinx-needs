@@ -3106,8 +3106,10 @@ def test_setup_declares_an_env_version(make_app, make_host_project, bundle_simpl
     the ``[[source.variant_sources]]`` reader landed and 2 -> 3 when ``if`` on
     a mount entry did, because each reader changes which docnames the project
     produces — and the second one also added a field to the pickled shape of
-    ``_MountAwareProject``. 3 -> 4 when the env gained the per-host record of
-    entries an out-of-range ``toctree_index`` left unwired.
+    ``_MountAwareProject``. It went 3 -> 4, once, for two changes released
+    together: the env gained the per-host record of entries an out-of-range
+    ``toctree_index`` left unwired, and mounts started recording lexical paths
+    with the resolved-root signature persisted beside them.
     """
     host = make_host_project()
     write_ubproject_toml(host, [{"dir": str(bundle_simple), "mount_at": "_g/m"}])

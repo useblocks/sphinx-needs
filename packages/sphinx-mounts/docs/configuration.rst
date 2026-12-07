@@ -791,14 +791,31 @@ never to the current working directory of the build:
   ``confdir`` (the directory that holds ``conf.py``). This matches
   Sphinx's own conventions for ``conf.py``-relative paths.
 
-Once anchored, **every** ``dir`` and ``files`` path is resolved: made
-absolute, ``..`` segments collapsed, and symlinks followed. That applies to
-paths that were already absolute too. Resolution is what makes
-:ref:`path confinement <path-confinement>` correct for a bundle reached
-through a symlink — the canonical Bazel case, where ``bazel-bin`` is a
-symlink into the execroot — but it also means warnings and messages name
-the resolved location rather than the path you wrote. A mount configured as
-``bazel-bin/docs/api-foo`` is reported by its execroot path.
+Once anchored, **every** ``dir`` and ``files`` path is normalised
+*lexically*: made absolute and ``..`` segments collapsed, but symlinks
+**kept**. That applies to paths that were already absolute too. The result
+is the path a mounted page is recorded at -- what Sphinx reads it through,
+what its warnings name, and what a tool computing the page's path relative
+to the source directory sees (sphinx-needs' ``c.source.path``, for one). A
+mount configured as ``../bazel-bin/gen`` records its pages as
+``../bazel-bin/gen/<page>.rst``, the same on every machine, and the same
+path `ubCode`_ computes, rather than the execroot path the ``bazel-bin``
+link happens to point at.
+
+Symlinks are followed only where a mount is *compared*, never recorded:
+:ref:`path confinement <path-confinement>` resolves the bundle root and the
+references it checks, which is what makes a bundle reached through a
+symlink -- the canonical Bazel case -- confined correctly; and a mount whose
+resolved root moves between two builds (``bazel-bin`` switched to another
+build configuration) is re-read whole, even where the other configuration's
+files are older than the last build.
+
+In file-list mode a listed symlink keeps its own name: its docname comes
+from the name you listed, and a relative reference in it is looked up beside
+that listed path, among the files staged with it.
+
+Up to 0.5.0 paths were recorded resolved (symlinks followed), so a mounted
+page's path, and every message about a mount, named the link's target.
 
 A path-resolution rule that surprises is worse than one that is verbose,
 so prefer absolute paths (or the TOML-anchored form) when a project is
@@ -806,7 +823,7 @@ bundled across unusual directory layouts.
 
 .. note::
 
-   Because the resolved, absolute paths are what the extension hands to
+   Because the anchored, absolute paths are what the extension hands to
    Sphinx as the ``mounts`` config value, **relocating or renaming the
    checkout changes that value and forces a full environment rebuild**,
    even when nothing about the project actually changed. That is the same

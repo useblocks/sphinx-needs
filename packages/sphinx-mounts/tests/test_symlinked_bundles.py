@@ -226,3 +226,170 @@ def test_the_identity_set_is_only_built_for_a_candidate_escape(
     host = _host(make_host_project, bundle, "error")
     app = _build(make_app, host)
     assert warning_count(app, "mounts.path_escape") == 0, build_warnings(app)
+
+
+# ---------------------------------------------------------------------------
+# Recording: lexical paths (sphinx-needs#2450)
+# ---------------------------------------------------------------------------
+
+GENPAGE = """\
+Generated page
+==============
+
+.. image:: img.png
+
+.. literalinclude:: inc.txt
+"""
+
+
+def _bazel_layout(tmp_path: Path) -> tuple[Path, Path]:
+    """The issue's probe repository: ``bazel-bin`` links to a cache outside it.
+
+    Returns ``(host, cache)``. The host's ``ubproject.toml`` mounts
+    ``../bazel-bin/gen`` at ``gen``, so the lexical path of the page is
+    ``<repo>/bazel-bin/gen/genpage.rst`` and its resolved one
+    ``<outside_repo>/cache/bin/gen/genpage.rst``.
+    """
+    cache = tmp_path / "outside_repo" / "cache" / "bin"
+    _write(cache / "gen" / "genpage.rst", GENPAGE)
+    _write(cache / "gen" / "img.png", _tiny_png())
+    _write(cache / "gen" / "inc.txt", "GENERATED_INCLUDE\n")
+    repo = tmp_path / "repo"
+    host = repo / "docs"
+    _write(host / "conf.py", 'project = "host"\nextensions = ["sphinx_mounts"]\n')
+    _write(host / "index.rst", "Host\n====\n\n.. toctree::\n\n   gen/genpage\n")
+    (repo / "bazel-bin").symlink_to(cache, target_is_directory=True)
+    _write(
+        host / "ubproject.toml",
+        '[[source.mounts]]\ndir = "../bazel-bin/gen"\nmount_at = "gen"\n'
+        'path_check = "error"\n',
+    )
+    return host, cache
+
+
+def test_a_page_through_a_symlink_records_its_lexical_path(make_app, tmp_path):
+    """The path as configured, not the one the link resolves to.
+
+    The resolved form depends on where the link target sits on this machine;
+    the lexical one is what the user wrote and what ubCode computes
+    (``../bazel-bin/gen/genpage.rst`` relative to the source directory). The
+    physical consumers — an image, a ``literalinclude`` — still resolve.
+    """
+    host, _cache = _bazel_layout(tmp_path)
+    app = _build(make_app, host)
+    assert warning_count(app) == 0, build_warnings(app)
+
+    recorded = Path(app.env.doc2path("gen/genpage", False))
+    assert recorded == tmp_path / "repo" / "bazel-bin" / "gen" / "genpage.rst"
+    relative = Path(os.path.relpath(recorded, host)).as_posix()
+    assert relative == "../bazel-bin/gen/genpage.rst"
+    html = (Path(app.outdir) / "gen" / "genpage.html").read_text(encoding="utf-8")
+    assert "GENERATED_INCLUDE" in html
+    assert (Path(app.outdir) / "_images" / "img.png").is_file()
+
+
+def test_a_needs_source_path_is_the_lexical_one(make_app, tmp_path):
+    """sphinx-needs' ``c.source.path`` for a need on such a page.
+
+    It is computed from ``doc2path`` relative to the source directory, so it
+    follows what this extension records — and now matches ubCode's.
+    """
+    pytest.importorskip("sphinx_needs")
+    from sphinx_needs._source_facets import path_of
+    from sphinx_needs.data import SphinxNeedsData
+
+    host, cache = _bazel_layout(tmp_path)
+    (host / "conf.py").write_text(
+        'project = "host"\nextensions = ["sphinx_mounts", "sphinx_needs"]\n',
+        encoding="utf-8",
+    )
+    (cache / "gen" / "genpage.rst").write_text(
+        GENPAGE + "\n.. req:: A generated requirement\n   :id: REQ_GEN\n",
+        encoding="utf-8",
+    )
+    app = _build(make_app, host)
+    need = SphinxNeedsData(app.env).get_needs_view()["REQ_GEN"]
+    assert path_of(need.source) == "../bazel-bin/gen/genpage.rst"
+
+
+def test_a_listed_file_keeps_its_own_name_and_neighbours(make_app, tmp_path):
+    """A ``files`` entry is recorded as listed, not as the file it links to.
+
+    A build system names a staged file after its role and stores its bytes
+    under another name: the docname comes from the LISTED name, and a
+    relative reference is looked up beside the listed file — in the staged
+    tree, where its staged neighbours are — not beside the link's target.
+    """
+    blobs = tmp_path / "blobs"
+    _write(blobs / "0a1b.rst", "Notes\n=====\n\n.. literalinclude:: inc.txt\n")
+    _write(blobs / "9f8e.txt", "STAGED_NEIGHBOUR\n")
+    staged = tmp_path / "staged"
+    staged.mkdir()
+    (staged / "notes.rst").symlink_to(blobs / "0a1b.rst")
+    (staged / "inc.txt").symlink_to(blobs / "9f8e.txt")
+    host = tmp_path / "host"
+    _write(host / "conf.py", 'project = "host"\nextensions = ["sphinx_mounts"]\n')
+    _write(host / "index.rst", "Host\n====\n\n.. toctree::\n\n   rn/notes\n")
+    _write(
+        host / "ubproject.toml",
+        '[[source.mounts]]\nfiles = ["../staged/notes.rst"]\nmount_at = "rn"\n'
+        'path_check = "error"\n',
+    )
+    app = _build(make_app, host)
+    assert warning_count(app) == 0, build_warnings(app)
+    assert Path(app.env.doc2path("rn/notes", False)) == staged / "notes.rst"
+    html = (Path(app.outdir) / "rn" / "notes.html").read_text(encoding="utf-8")
+    assert "STAGED_NEIGHBOUR" in html
+
+
+def _rebuild(make_app, host: Path, builddir: Path):
+    app = make_app(srcdir=host, builddir=builddir, freshenv=False)
+    app.build()
+    return app
+
+
+def test_an_edited_target_file_is_reread(make_app, tmp_path):
+    """Sphinx's own mtime check follows the link from the lexical path."""
+    host, cache = _bazel_layout(tmp_path)
+    builddir = tmp_path / "build"
+    make_app(srcdir=host, builddir=builddir, freshenv=True).build()
+    page = cache / "gen" / "genpage.rst"
+    page.write_text(
+        GENPAGE.replace("Generated page", "Edited page!!"), encoding="utf-8"
+    )
+    later = page.stat().st_mtime + 5
+    os.utime(page, (later, later))
+    app = _rebuild(make_app, host, builddir)
+    html = (Path(app.outdir) / "gen" / "genpage.html").read_text(encoding="utf-8")
+    assert "Edited page!!" in html
+
+
+def test_a_repointed_link_rereads_the_mount_even_with_older_files(make_app, tmp_path):
+    """The resolved root still invalidates, though the recorded path does not move.
+
+    Switching ``bazel-bin`` between two build configurations leaves the
+    recorded, lexical paths unchanged, and the other configuration's outputs
+    may well be OLDER than the last read, so Sphinx's mtime check alone would
+    keep serving the first configuration's pages. While the paths were
+    recorded resolved, the changed ``mounts`` value rebuilt the environment;
+    now the mount's resolved root is compared across builds instead.
+    """
+    host, _cache = _bazel_layout(tmp_path)
+    other = tmp_path / "outside_repo" / "cache" / "other"
+    _write(
+        other / "gen" / "genpage.rst", GENPAGE.replace("Generated page", "Other config")
+    )
+    _write(other / "gen" / "img.png", _tiny_png((0, 0, 0xFF)))
+    _write(other / "gen" / "inc.txt", "OTHER_INCLUDE\n")
+    for path in (other / "gen").iterdir():
+        os.utime(path, (1_000_000_000, 1_000_000_000))
+    builddir = tmp_path / "build"
+    make_app(srcdir=host, builddir=builddir, freshenv=True).build()
+
+    link = tmp_path / "repo" / "bazel-bin"
+    link.unlink()
+    link.symlink_to(other, target_is_directory=True)
+    app = _rebuild(make_app, host, builddir)
+    html = (Path(app.outdir) / "gen" / "genpage.html").read_text(encoding="utf-8")
+    assert "Other config" in html
+    assert "OTHER_INCLUDE" in html

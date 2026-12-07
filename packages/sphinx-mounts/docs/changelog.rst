@@ -72,6 +72,18 @@ Unreleased
 - ‼️ A file symlink inside a bundle that points out of it is no longer reported as an escape
   (``mounts.path_escape``): it is exactly what a staged bundle is made of, and the two cannot
   be told apart. ubCode, whose check is lexical, never reported it.
+- ‼️ A mount records its paths as written -- anchored, ``..`` collapsed, symlinks kept --
+  rather than resolved (`sphinx-needs#2450 <https://github.com/useblocks/sphinx-needs/issues/2450>`__),
+  as ubCode does. A page mounted from ``dir = "../bazel-bin/gen"`` is now at
+  ``../bazel-bin/gen/page.rst`` relative to the source directory, on every machine, where it
+  used to be at wherever the link pointed: that is the path Sphinx reads it through and
+  reports in warnings, and the one sphinx-needs records as a need's source (``c.source.path``),
+  so a filter on it selects the same needs in both tools. In file-list mode a listed symlink
+  keeps its listed name as its docname, and its relative references are looked up beside it.
+  Symlinks are still followed to confine references to the bundle, and a mount whose resolved
+  root moves between builds (``bazel-bin`` switched to another configuration) is re-read
+  whole. The build environment version changes, so the first build after upgrading reads
+  everything.
 
 .. _`release:0.5.0`:
 
