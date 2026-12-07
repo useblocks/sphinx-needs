@@ -3,8 +3,12 @@
 Changelog
 =========
 
-Unreleased
-----------
+.. _`release:1.3.0`:
+
+1.3.0
+-----
+
+:Released: 2026-12-07
 
 - **The needs.json draft "2a2" replaces "2a1" (experimental).**
   ``select_version(..., drafts=("2a2",))`` reads the draft ``"2a2"``, which is ``"2a1"``
