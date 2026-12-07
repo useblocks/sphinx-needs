@@ -415,7 +415,8 @@ A toctree reference to a removed page is judged by Sphinx, which tests
 registered suffix, `<docname><first source_suffix>`, and nothing else — no
 directory above it, no other suffix. So such a reference reads `toc.excluded`
 only when a host pattern also matches that string (a `**/`-led pattern such as
-`**/internals/**`, or any matching pattern on a root mount); a page removed by a
+`**/internals/**`, or, on a root mount, any pattern matching the file's own
+path); a page removed by a
 directory pattern, by a pattern for another suffix, or by a mount-relative
 pattern the logical path does not match reads `toc.not_readable` — as a host
 page removed by a directory pattern or another suffix does.

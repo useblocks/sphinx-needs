@@ -102,6 +102,7 @@ def test_mount_warnings_carry_no_absolute_path(make_app, tmp_path):
         [[source.mounts]]
         files = ["../gone/x.rst"]
         mount_at = "b"
+        unmodelled = 1
 
         [[source.mounts]]
         files = ["../loose/notes.txt"]
@@ -159,13 +160,14 @@ def test_mount_warnings_carry_no_absolute_path(make_app, tmp_path):
     assert "mounts[7] (dir=../ok2) has attach_to='nope'" in text
     assert "mounts[8] (files=../ok3/index.rst) sets include" in text
     assert "on the mount with dir='../dual'; they are ignored" in text
+    assert "on the mount with files=['../gone/x.rst']; they are ignored" in text
     assert warning_count(app, "mounts.missing_path") == 2, build_warnings(app)
     assert warning_count(app, "mounts.docname_conflict") == 2, build_warnings(app)
     assert warning_count(app, "mounts.mount_at_occupied") == 1, build_warnings(app)
     assert warning_count(app, "mounts.toctree_index") == 1, build_warnings(app)
     assert warning_count(app, "mounts.attach_to_missing") == 1, build_warnings(app)
     assert warning_count(app, "mounts.ignored_option") == 1, build_warnings(app)
-    assert warning_count(app, "mounts.unknown_key") == 1, build_warnings(app)
+    assert warning_count(app, "mounts.unknown_key") == 2, build_warnings(app)
 
 
 #: TOML documents whose mounts array is rejected, and how the message names the
