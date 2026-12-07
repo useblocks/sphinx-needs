@@ -16,15 +16,21 @@ from __future__ import annotations
 import enum
 import os
 import re
-from collections.abc import Iterable, Sequence
+import time
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import NamedTuple
 
 from sphinx_codelinks.analyse.pending import (
+    PENDING_FILE,
     PENDING_MISSING_DIRECTORY,
     PENDING_UNSETTLED_DIRECTORY,
+    PendingKey,
     PendingValue,
+    less_trusted_pending_value,
+    pending_directory_key,
+    pending_file_key,
 )
 from sphinx_codelinks.analyse.preproc.compile_db import (
     WORKING_DIRECTORY_FLAG,
@@ -502,41 +508,124 @@ before it is signed unsettled: two seconds, ubCode's clock-tick margin. A file
 created during the lookup is then never hidden by a directory time taken after it."""
 
 
+def _earliest_started(one: int | None, other: int | None) -> int | None:
+    """The earliest of two lookup start times, keeping the known one."""
+    if one is None:
+        return other
+    if other is None:
+        return one
+    return min(one, other)
+
+
+def _directory_state(
+    directory: Path, lookup_started: int | None, *, force_unsettled: bool = False
+) -> PendingValue:
+    """The serialized state of one watched directory."""
+    if force_unsettled:
+        return PENDING_UNSETTLED_DIRECTORY
+    if not directory.is_dir():
+        return PENDING_MISSING_DIRECTORY
+    try:
+        mtime = directory.stat().st_mtime_ns
+    except OSError:
+        return PENDING_MISSING_DIRECTORY
+    if (
+        lookup_started is not None
+        and mtime >= lookup_started - PENDING_UNSETTLED_WINDOW_NS
+    ):
+        return PENDING_UNSETTLED_DIRECTORY
+    return mtime
+
+
+def cap_pending(
+    pending: Mapping[PendingKey, PendingValue],
+) -> dict[PendingKey, PendingValue]:
+    """Apply the exact-path cap to a merged pending record.
+
+    ``pending_signature`` applies :data:`PENDING_PATH_CAP` inside one parse, but the
+    serialized record of an analysis merges the parses of many translation units.
+    When those merges hold more exact file candidates than the cap, every exact watch
+    is replaced by a watch on its candidate directory, as one over-cap signature
+    would be. A file that already sits at an exact candidate makes that directory
+    unsettled: it is proof the file appeared since clang's lookup, and dropping the
+    exact watch must not hide it. The conversion time is used as the lookup time, so
+    a file appearing during the conversion is unsettled too; before the conversion
+    the exact watch itself still covered the candidate.
+    """
+    exact = [
+        path
+        for (path, kind), _signed in pending.items()
+        if kind == PENDING_FILE
+    ]
+    if len(exact) <= PENDING_PATH_CAP:
+        return dict(pending)
+    conversion_started = time.time_ns()
+    by_directory: dict[Path, list[Path]] = {}
+    for path in exact:
+        by_directory.setdefault(path.parent.resolve(), []).append(path)
+    out = {
+        key: signed for key, signed in pending.items() if key[1] != PENDING_FILE
+    }
+    for directory, paths in by_directory.items():
+        signed = _directory_state(
+            directory,
+            conversion_started,
+            force_unsettled=any(path.is_file() for path in paths),
+        )
+        key = pending_directory_key(directory)
+        out[key] = (
+            less_trusted_pending_value(out[key], signed) if key in out else signed
+        )
+    return out
+
+
 def pending_signature(
-    candidates: Iterable[Path], *, lookup_started: int | None = None
-) -> dict[Path, PendingValue]:
+    candidates: Iterable[Path] | Mapping[Path, int],
+    *,
+    lookup_started: int | None = None,
+) -> dict[PendingKey, PendingValue]:
     """The signature of the places a lookup's unresolved includes would resolve
     (useblocks/sphinx-needs#2584): each candidate path to ``None``, since the lookup
     found no file there and a file appearing later always means a re-parse. Past
     :data:`PENDING_PATH_CAP` paths, each candidate directory to its ``st_mtime_ns``,
     or to an explicit state when it does not exist or when that time is within
-    :data:`PENDING_UNSETTLED_WINDOW_NS` of ``lookup_started`` (or later), so a file
-    created while the lookup ran still makes the next build parse again.
+    :data:`PENDING_UNSETTLED_WINDOW_NS` of the lookup's start (or later), so a file
+    created while the lookup ran still makes the next build parse again. Keys carry
+    their kind, so an exact file watch and a directory watch at one path cannot
+    overwrite each other when signatures are merged.
 
-    :param candidates: The paths the unresolved include names would resolve at.
+    :param candidates: The paths the unresolved include names would resolve at,
+        either an iterable (whose entries all use ``lookup_started``) or a mapping
+        of each path to the earliest lookup start that found no file there.
     :param lookup_started: When the lookup started, as ``time.time_ns``; ``None``
         signs the directory times as they are, for a caller that has no such time.
     """
-    paths = {path.resolve() for path in candidates}
-    if len(paths) > PENDING_PATH_CAP:
-        watched: dict[Path, PendingValue] = {}
-        for directory in {path.parent for path in paths}:
-            if not directory.is_dir():
-                watched[directory] = PENDING_MISSING_DIRECTORY
-                continue
-            try:
-                mtime = directory.stat().st_mtime_ns
-            except OSError:
-                watched[directory] = PENDING_MISSING_DIRECTORY
-                continue
-            if (
-                lookup_started is not None
-                and mtime >= lookup_started - PENDING_UNSETTLED_WINDOW_NS
-            ):
-                watched[directory] = PENDING_UNSETTLED_DIRECTORY
-            else:
-                watched[directory] = mtime
-        return watched
+    items = (
+        candidates.items()
+        if isinstance(candidates, Mapping)
+        else ((path, lookup_started) for path in candidates)
+    )
+    times: dict[Path, int | None] = {}
+    for path, started in items:
+        resolved = path.resolve()
+        times[resolved] = (
+            started
+            if resolved not in times
+            else _earliest_started(times[resolved], started)
+        )
+    if len(times) > PENDING_PATH_CAP:
+        directories: dict[Path, int | None] = {}
+        for path, started in times.items():
+            directory = path.parent.resolve()
+            directories[directory] = (
+                started
+                if directory not in directories
+                else _earliest_started(directories[directory], started)
+            )
+        return {
+            pending_directory_key(directory): _directory_state(directory, started)
+            for directory, started in directories.items()
+        }
     # Every candidate is a place the lookup found no file. Sign even one that has
     # appeared since the lookup as missing, so the next build parses again.
-    return dict.fromkeys(paths, None)
+    return {pending_file_key(path): None for path in times}

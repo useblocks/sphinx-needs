@@ -1,7 +1,6 @@
 import json
 import os
-import time
-from collections.abc import Generator, Iterable
+from collections.abc import Generator, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
@@ -36,7 +35,11 @@ from sphinx_codelinks.analyse.oneline_parser import (
     opens_powershell_literal,
     swift_attribute,
 )
-from sphinx_codelinks.analyse.pending import PendingValue
+from sphinx_codelinks.analyse.pending import (
+    PendingKey,
+    PendingValue,
+    merge_pending,
+)
 from sphinx_codelinks.analyse.references import _relative_posix
 from sphinx_codelinks.config import (
     UNIX_NEWLINE,
@@ -408,11 +411,20 @@ class SourceAnalyse:
         entry tried as a source's includer, the files its unit included that are not
         system headers, and the database. An edit to one of them can change what is
         extracted."""
-        self.pending: dict[Path, PendingValue] = {}
+        self.pending: dict[PendingKey, PendingValue] = {}
         """Where includes a parse could not resolve would resolve
         (useblocks/sphinx-needs#2584): :func:`.preproc.includer.pending_signature`
         pairs. A parse that could not resolve them read nothing there, so when a
         file appears at one the parse must be made again."""
+
+    def _note_pending(
+        self,
+        pending: Mapping[PendingKey, PendingValue]
+        | Iterable[tuple[PendingKey, PendingValue]],
+    ) -> None:
+        """Merge one parse or unit record's unresolved-include watches without
+        overwriting a watch another one made."""
+        merge_pending(self.pending, pending)
 
     @property
     def oneline_warnings(self) -> list[AnalyseWarning]:
@@ -750,7 +762,7 @@ class SourceAnalyse:
         def on_parse(tu: Any) -> None:
             if not decision.unknown:
                 self._warn_missing_builtin_header(path, tu, args)
-            self.pending.update(libclang_parser.unresolved_include_paths(tu, args))
+            self._note_pending(libclang_parser.unresolved_include_paths(tu, args))
             triples.append(target.triple_of(tu))
 
         if orphan:
@@ -914,7 +926,7 @@ class SourceAnalyse:
                 self.dependencies.update(
                     libclang_parser.included_files(tu, working_directory, starts)
                 )
-                self.pending.update(libclang_parser.unresolved_include_paths(tu, args))
+                self._note_pending(libclang_parser.unresolved_include_paths(tu, args))
             for position, w in list(unread.items()):
                 if w.database != database or next_candidate[position] >= len(
                     w.candidates
@@ -1039,7 +1051,7 @@ class SourceAnalyse:
                 self.dependencies.update((unit.database, unit.key.main))
                 self.dependencies.update(unit.record.contributions)
                 # and a file appearing where an include of it resolved nowhere
-                self.pending.update(unit.record.pending)
+                self._note_pending(unit.record.pending)
             canonical = header.path.absolute().resolve()
             includers = [
                 (unit, unit.record.contributions[canonical])
@@ -1254,33 +1266,33 @@ class SourceAnalyse:
         def parse(attempt: list[str], _decision: "Decision") -> Any:
             return libclang_parser.parse_translation_unit(main, attempt)
 
-        pending_candidates: set[Path] = set()
-        pending_started: int | None = None
+        pending_candidates: dict[Path, int] = {}
 
-        def note_lookup_started(started: int) -> None:
-            nonlocal pending_started
-            pending_started = (
-                started if pending_started is None else min(pending_started, started)
-            )
+        def note_candidates(candidates: Iterable[Path], started: int | None) -> None:
+            # No time is the conservative beginning of time: a directory it cannot
+            # place is signed unsettled rather than trusted.
+            lookup_started = started if started is not None else 0
+            for candidate in candidates:
+                pending_candidates[candidate] = (
+                    lookup_started
+                    if candidate not in pending_candidates
+                    else min(pending_candidates[candidate], lookup_started)
+                )
 
         def note_unresolved(tu: Any, parsed_with: list[str]) -> None:
-            pending_candidates.update(
-                libclang_parser.unresolved_include_candidates(tu, parsed_with)
+            note_candidates(
+                libclang_parser.unresolved_include_candidates(tu, parsed_with),
+                libclang_parser.parse_started(tu),
             )
-            started = libclang_parser.parse_started(tu)
-            if started is not None:
-                note_lookup_started(started)
 
         def as_written(
             tu: Any, how: headers.Contribution, parsed_with: list[str]
         ) -> dict[Path, Any]:
             if self._closure_memo is None:
                 self._closure_memo = headers.ClosureMemo()
-            closure_started = time.time_ns()
             files = headers.lexical_closure(
                 main, entry_args, keep, self._closure_memo, pending_candidates
             )
-            note_lookup_started(closure_started)
             if tu is not None:
                 working = compile_db.working_directory(parsed_with)
                 files |= libclang_parser.project_included_files(tu, working, keep)
@@ -1325,9 +1337,7 @@ class SourceAnalyse:
                     )
                     note_unresolved(tu, used)
         del tu  # released before the next unit is parsed
-        pending = includer.pending_signature(
-            pending_candidates, lookup_started=pending_started
-        )
+        pending = includer.pending_signature(pending_candidates)
         return headers.UnitRecord(
             fingerprint=fingerprint,
             main_mtime=main_mtime,
@@ -1455,7 +1465,7 @@ class SourceAnalyse:
 
     # @Extract traceability objects with the preprocessor-aware libclang engine, IMPL_PREPROC_1, impl, [FE_PREPROC]
     def create_src_objects_libclang(self) -> None:
-        from sphinx_codelinks.analyse.preproc import compile_db
+        from sphinx_codelinks.analyse.preproc import compile_db, includer
 
         src_files = self.analyse_config.src_files
         read: dict[int, list[LibclangComment]] = {}
@@ -1487,6 +1497,7 @@ class SourceAnalyse:
             )
         read.update(self._read_through_includers(waiting))
         read.update(self._read_headers(headers))
+        self.pending = includer.cap_pending(self.pending)
 
         for position in sorted(read):
             src_path = src_files[position]

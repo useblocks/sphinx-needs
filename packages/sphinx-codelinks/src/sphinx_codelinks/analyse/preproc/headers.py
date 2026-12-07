@@ -30,12 +30,17 @@ from __future__ import annotations
 
 import enum
 import os
+import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from sphinx_codelinks.analyse.pending import PendingValue, pending_value_holds
+from sphinx_codelinks.analyse.pending import (
+    PendingKey,
+    PendingValue,
+    pending_value_holds,
+)
 from sphinx_codelinks.analyse.preproc import includer
 from sphinx_codelinks.analyse.preproc.compile_db import working_directory
 
@@ -176,6 +181,12 @@ class ClosureMemo:
     )
     """Each lookup: the search path's id, the including directory or file, the name,
     angled, ``#include_next``."""
+    lookup_started: dict[tuple[int, Path | None, str, bool, bool], int] = field(
+        default_factory=dict
+    )
+    """When each lookup was really made, as ``time.time_ns``: the time of the first
+    answer, not of a later reuse, so a memoized miss cannot hide a file that appeared
+    between the two."""
     work: int = 0
     """How many files were read and names looked up: what the memo saves."""
 
@@ -202,9 +213,13 @@ class ClosureMemo:
         directive: includer.IncludeDirective,
         including: Path,
         path: includer.SearchPath,
-    ) -> includer.Found | None:
+    ) -> tuple[includer.Found | None, int]:
         """The file ``directive`` in ``including`` (canonical) names, looked up on
-        ``path`` (whose id is ``id_``)."""
+        ``path`` (whose id is ``id_``), and when that lookup was really made.
+
+        The time is the first lookup's, including on a memo hit: reusing a negative
+        answer must not move it forward, or a file appearing between the two units
+        could look older than the reuse."""
         if directive.next:
             source: Path | None = including
         elif directive.angled:
@@ -214,12 +229,13 @@ class ClosureMemo:
         key = (id_, source, directive.name, directive.angled, directive.next)
         if key not in self.found:
             self.work += 1
+            self.lookup_started[key] = time.time_ns()
             self.found[key] = (
                 includer.find_include_next(directive, including, path)
                 if directive.next
                 else includer.find_include(directive, including, path)
             )
-        return self.found[key]
+        return self.found[key], self.lookup_started[key]
 
 
 def lexical(path: Path) -> Path:
@@ -234,7 +250,7 @@ def lexical_closure(
     args: list[str],
     keep: Callable[[Path], bool],
     memo: ClosureMemo | None = None,
-    pending: set[Path] | None = None,
+    pending: dict[Path, int] | None = None,
 ) -> set[Path]:
     """Every file a unit whose arms no parse decides may include, canonical, that
     ``keep`` keeps by its canonical path or by the path the compiler names it by
@@ -251,9 +267,10 @@ def lexical_closure(
     ``#include MACRO`` is not resolved.
 
     With ``pending``, every place a name the lookup could not resolve would have
-    been found (:func:`.includer.lookup_directories`) is added to it, so a parse
-    made before such a file existed goes stale when it appears
-    (useblocks/sphinx-needs#2584)."""
+    been found (:func:`.includer.lookup_directories`) is added to it, mapped to the
+    earliest time the lookup really happened (a memoized miss keeps its first
+    lookup's time), so a parse made before such a file existed goes stale when it
+    appears (useblocks/sphinx-needs#2584)."""
     memo = memo if memo is not None else ClosureMemo()
     search = includer.compiler_search_path(args)
     id_ = memo.id(search)
@@ -270,16 +287,17 @@ def lexical_closure(
             stack.append(found.canonical)
 
     def look_up(directive: includer.IncludeDirective, including: Path) -> None:
-        found = memo.find(id_, directive, including, search)
+        found, started = memo.find(id_, directive, including, search)
         if found is not None:
             reach(found)
         elif pending is not None:
-            pending.update(
-                directory / directive.name
-                for directory in includer.lookup_directories(
-                    directive, including, search
+            for directory in includer.lookup_directories(directive, including, search):
+                candidate = directory / directive.name
+                pending[candidate] = (
+                    started
+                    if candidate not in pending
+                    else min(pending[candidate], started)
                 )
-            )
 
     # as if the first lines of the main file, looked up from the working directory
     command_line = working / "<command line>"
@@ -330,7 +348,7 @@ class UnitRecord:
     file."""
     deps: dict[Path, int] = field(default_factory=dict)
     """Each of those files' ``st_mtime_ns`` when it was read."""
-    pending: tuple[tuple[Path, PendingValue], ...] = ()
+    pending: tuple[tuple[PendingKey, PendingValue], ...] = ()
     """Where the unit's includes that resolved nowhere would resolve
     (useblocks/sphinx-needs#2584): :func:`.includer.pending_signature` pairs --
     ``None`` for a path that held no file, a directory's time or explicit state
@@ -356,8 +374,8 @@ def mtime_ns(path: Path) -> int | None:
         return None
 
 
-def pending_holds(pending: Iterable[tuple[Path, PendingValue]]) -> bool:
+def pending_holds(pending: Iterable[tuple[PendingKey, PendingValue]]) -> bool:
     """Whether none of a parse's unresolved-include places changed
     (useblocks/sphinx-needs#2584), each tested as
     :func:`sphinx_codelinks.analyse.pending.pending_value_holds` tests it."""
-    return all(pending_value_holds(path, signed) for path, signed in pending)
+    return all(pending_value_holds(key[0], signed) for key, signed in pending)

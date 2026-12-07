@@ -27,10 +27,19 @@ from sphinx_codelinks.analyse.analyse import SourceAnalyse
 from sphinx_codelinks.analyse.pending import (
     PENDING_MISSING_DIRECTORY,
     PENDING_UNSETTLED_DIRECTORY,
+    PendingKey,
     PendingValue,
+    merge_pending,
+    pending_directory_key,
+    pending_file_key,
+    pending_value_holds,
 )
-from sphinx_codelinks.analyse.preproc import libclang_parser
-from sphinx_codelinks.analyse.preproc.headers import UnitRecord
+from sphinx_codelinks.analyse.preproc import compile_db, libclang_parser
+from sphinx_codelinks.analyse.preproc.headers import (
+    ClosureMemo,
+    UnitRecord,
+    lexical_closure,
+)
 from sphinx_codelinks.analyse.preproc.includer import (
     IncludeDirective,
     SearchPath,
@@ -91,13 +100,17 @@ def test_pending_signature_keeps_directories_past_the_cap(tmp_path: Path) -> Non
     under one is still seen."""
     few = [tmp_path / "d" / f"{n}.h" for n in range(3)]
     signature = pending_signature(few)
-    assert signature == {path.resolve(): None for path in few}
+    assert signature == {pending_file_key(path): None for path in few}
+
+    exactly = [tmp_path / "d" / f"{n}.h" for n in range(1024)]
+    signature = pending_signature(exactly)
+    assert signature == {pending_file_key(path): None for path in exactly}
 
     (tmp_path / "d").mkdir()
     many = [tmp_path / "d" / f"{n}.h" for n in range(1025)]
     signature = pending_signature(many)
     assert signature == {
-        (tmp_path / "d").resolve(): (tmp_path / "d").stat().st_mtime_ns
+        pending_directory_key(tmp_path / "d"): (tmp_path / "d").stat().st_mtime_ns
     }
 
 
@@ -106,7 +119,9 @@ def test_pending_signature_counts_files_not_directories(tmp_path: Path) -> None:
     skips it -- so a candidate holding one signs as ``None``, exactly like a
     missing one."""
     (tmp_path / "x.h").mkdir()
-    assert pending_signature([tmp_path / "x.h"]) == {(tmp_path / "x.h").resolve(): None}
+    assert pending_signature([tmp_path / "x.h"]) == {
+        pending_file_key(tmp_path / "x.h"): None
+    }
 
 
 def test_pending_changed_reports_an_appearing_file_only(tmp_path: Path) -> None:
@@ -140,12 +155,140 @@ def test_pending_signature_marks_a_missing_watched_directory(tmp_path: Path) -> 
     many = [tmp_path / "missing" / "gen" / f"{n}.h" for n in range(1025)]
     signature = pending_signature(many)
     assert signature == {
-        (tmp_path / "missing" / "gen").resolve(): PENDING_MISSING_DIRECTORY
+        pending_directory_key(tmp_path / "missing" / "gen"): PENDING_MISSING_DIRECTORY
     }
     fingerprint = pending_fingerprint(signature)
     assert not pending_changed(fingerprint)
     (tmp_path / "missing" / "gen").mkdir(parents=True)
     assert pending_changed(fingerprint)
+
+
+def test_missing_directory_state_is_fresh_for_a_regular_file(tmp_path: Path) -> None:
+    """A regular file occupying the watched path is still no directory: the record
+    stays fresh, as the maintainer asked, until a directory appears there."""
+    path = tmp_path / "gen"
+    path.write_text("not a directory", encoding="utf-8")
+    assert pending_value_holds(path, PENDING_MISSING_DIRECTORY)
+    path.unlink()
+    assert pending_value_holds(path, PENDING_MISSING_DIRECTORY)
+    path.mkdir()
+    assert not pending_value_holds(path, PENDING_MISSING_DIRECTORY)
+
+
+def test_merge_pending_keeps_the_less_trusted_past_cap_state(tmp_path: Path) -> None:
+    """Two units can serialize the same watched directory past the cap, one with a
+    timestamp and one unsettled. The merge keeps the unsettled state in either order,
+    so the later write cannot hide the first lookup's race."""
+    directory = tmp_path / "inc"
+    directory.mkdir()
+    candidates = [directory / f"{n}.h" for n in range(1025)]
+    old = time.time_ns() - 10_000_000_000
+    os.utime(directory, ns=(old, old))
+    timestamped = pending_signature(candidates, lookup_started=time.time_ns())
+    key = pending_directory_key(directory)
+    assert isinstance(timestamped[key], int)
+    unsettled = {key: PENDING_UNSETTLED_DIRECTORY}
+
+    first: dict[PendingKey, PendingValue] = {}
+    merge_pending(first, timestamped)
+    merge_pending(first, unsettled)
+    assert first[key] == PENDING_UNSETTLED_DIRECTORY
+
+    second: dict[PendingKey, PendingValue] = {}
+    merge_pending(second, unsettled)
+    merge_pending(second, timestamped)
+    assert second[key] == PENDING_UNSETTLED_DIRECTORY
+
+
+def test_merge_pending_keeps_exact_and_directory_watches_at_one_path(
+    tmp_path: Path,
+) -> None:
+    """The structural collision: one parse can sign ``inc`` as an exact file
+    candidate while another signs it as a watched directory past the cap. The keys
+    carry their kind, so both watches survive; a file created inside ``inc`` still
+    stales the record even though ``inc`` itself is not a file."""
+    directory = tmp_path / "inc"
+    directory.mkdir()
+    exact = pending_signature([directory])
+    watched = pending_signature([directory / f"{n}.h" for n in range(1025)])
+
+    merged: dict[PendingKey, PendingValue] = {}
+    merge_pending(merged, exact)
+    merge_pending(merged, watched)
+
+    assert pending_file_key(directory) in merged
+    assert pending_directory_key(directory) in merged
+    fingerprint = pending_fingerprint(merged)
+    assert not pending_changed(fingerprint)
+    (directory / "x.h").write_text("#define X 1\n", encoding="utf-8")
+    assert pending_changed(fingerprint)
+
+
+def test_memoized_negative_lookup_keeps_the_real_lookup_time(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two units share one memoized missing include. When the file appears after
+    the first unit's real lookup, the second unit's reuse still carries that first
+    time, so a past-cap directory is unsettled instead of stable against the second
+    unit's later closure."""
+    root = tmp_path.resolve()
+    include_dir = root / "inc"
+    include_dir.mkdir()
+    names = [f"m{n}.h" for n in range(513)]
+    text = "".join(f"#include <{name}>\n" for name in names)
+    _write(root, {"a.c": text, "b.c": text})
+    args = [f"{compile_db.WORKING_DIRECTORY_FLAG}{root}", "-Iinc"]
+    memo = ClosureMemo()
+    base = time.time_ns()
+    old = base - 10_000_000_000
+    os.utime(include_dir, ns=(old, old))
+
+    monkeypatch.setattr(time, "time_ns", lambda: base)
+    first: dict[Path, int] = {}
+    lexical_closure(
+        root / "a.c", args, lambda path: path.is_relative_to(root), memo, first
+    )
+
+    (include_dir / names[0]).write_text("#define M0 1\n", encoding="utf-8")
+    changed = base + 1_000_000_000
+    os.utime(include_dir, ns=(changed, changed))
+    monkeypatch.setattr(time, "time_ns", lambda: base + 10_000_000_000)
+    second: dict[Path, int] = {}
+    lexical_closure(
+        root / "b.c", args, lambda path: path.is_relative_to(root), memo, second
+    )
+
+    assert second[include_dir / names[0]] == base
+    signature = pending_signature(second)
+    assert signature[pending_directory_key(include_dir)] == PENDING_UNSETTLED_DIRECTORY
+
+
+def test_source_analyse_recaps_exact_watches_across_units(tmp_path: Path) -> None:
+    """The stored record, not only each parse, is capped: two units below the cap
+    can name more than 1,024 exact candidates together. The analysis watches their
+    directories rather than serializing every exact path."""
+    count = 260
+    _write(
+        tmp_path,
+        {
+            "a.cpp": "".join(f"#include <a{n}.h>\n" for n in range(count)),
+            "b.cpp": "".join(f"#include <b{n}.h>\n" for n in range(count)),
+        },
+    )
+    (tmp_path / "inc").mkdir()
+    db = _db(
+        tmp_path,
+        [
+            {"file": "a.cpp", "args": ["-Iinc", "-ferror-limit=0"]},
+            {"file": "b.cpp", "args": ["-Iinc", "-ferror-limit=0"]},
+        ],
+    )
+
+    analyse = _run(tmp_path, ["a.cpp", "b.cpp"], db)
+
+    assert not any(kind == "file" for _path, kind in analyse.pending)
+    assert pending_directory_key(tmp_path) in analyse.pending
+    assert pending_directory_key(tmp_path / "inc") in analyse.pending
 
 
 def test_unresolved_include_paths_signs_a_late_file_missing(tmp_path: Path) -> None:
@@ -157,7 +300,7 @@ def test_unresolved_include_paths_signs_a_late_file_missing(tmp_path: Path) -> N
     (tmp_path / "late.h").write_text("", encoding="utf-8")
 
     assert libclang_parser.unresolved_include_paths(tu, args) == {
-        (tmp_path / "late.h").resolve(): None
+        pending_file_key(tmp_path / "late.h"): None
     }
 
 
@@ -192,9 +335,12 @@ def test_unresolved_include_paths_marks_a_past_cap_late_file_unsettled(
     (include_dirs[0] / names[0]).write_text("#define M0 1\n", encoding="utf-8")
     pending = libclang_parser.unresolved_include_paths(tu, args)
 
-    assert pending[include_dirs[0].resolve()] == PENDING_UNSETTLED_DIRECTORY
+    assert (
+        pending[pending_directory_key(include_dirs[0])]
+        == PENDING_UNSETTLED_DIRECTORY
+    )
     for directory in [tmp_path, *include_dirs[1:]]:
-        assert isinstance(pending[directory.resolve()], int)
+        assert isinstance(pending[pending_directory_key(directory)], int)
     assert pending_changed(pending_fingerprint(pending)) is True
 
 
@@ -240,10 +386,10 @@ def test_unresolved_include_paths_names_each_miss(tmp_path: Path) -> None:
     tu = libclang_parser.parse_translation_unit(tmp_path / "main.cpp", args)
     pending = libclang_parser.unresolved_include_paths(tu, args)
 
-    expected: dict[Path, PendingValue] = {}
+    expected: dict[PendingKey, PendingValue] = {}
     for name in ("a.h", "b.h"):
         for directory in (tmp_path, tmp_path / "q", tmp_path / "i"):
-            expected[directory.resolve() / name] = None
+            expected[pending_file_key(directory / name)] = None
     assert pending == expected
 
 
@@ -272,10 +418,10 @@ def test_unresolved_include_paths_covers_include_next_and_forced(
     pending = libclang_parser.unresolved_include_paths(tu, args)
 
     assert pending == {
-        (tmp_path / "inc2" / "next.h").resolve(): None,
-        (tmp_path / "forced.h").resolve(): None,
-        (tmp_path / "inc" / "forced.h").resolve(): None,
-        (tmp_path / "inc2" / "forced.h").resolve(): None,
+        pending_file_key(tmp_path / "inc2" / "next.h"): None,
+        pending_file_key(tmp_path / "forced.h"): None,
+        pending_file_key(tmp_path / "inc" / "forced.h"): None,
+        pending_file_key(tmp_path / "inc2" / "forced.h"): None,
     }
 
 
@@ -299,8 +445,8 @@ def test_a_parse_before_the_include_exists_reads_it_when_it_appears(
     assert not analyse.oneline_needs
     # the includer's directory, then the ``-I`` one, watch the name
     assert analyse.pending == {
-        (tmp_path / "cfg.h").resolve(): None,
-        (tmp_path / "gen" / "cfg.h").resolve(): None,
+        pending_file_key(tmp_path / "cfg.h"): None,
+        pending_file_key(tmp_path / "gen" / "cfg.h"): None,
     }
     assert pending_changed(pending_fingerprint(analyse.pending)) is False
 
@@ -322,7 +468,7 @@ def test_a_unit_record_goes_stale_when_an_unresolved_include_appears(
         decision=None,
         triple=None,  # type: ignore[arg-type]
     )
-    record.pending = (((tmp_path / "inc" / "later.h").resolve(), None),)
+    record.pending = ((pending_file_key(tmp_path / "inc" / "later.h"), None),)
     assert record.fresh((), 0)
     (tmp_path / "inc").mkdir()
     (tmp_path / "inc" / "later.h").write_text("", encoding="utf-8")
@@ -362,7 +508,7 @@ def test_a_header_read_through_units_watches_its_pending(tmp_path: Path) -> None
 
     analyse = run()
     assert not analyse.oneline_needs
-    assert (tmp_path / "gen" / "gen.h").resolve() in analyse.pending
+    assert pending_file_key(tmp_path / "gen" / "gen.h") in analyse.pending
     # the unit record itself watches the miss, so a build that reuses it sees it
     records = list(memo.values())
     assert len(records) == 1

@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from sphinx_codelinks.analyse.pending import PendingValue
+from sphinx_codelinks.analyse.pending import PendingKey, PendingValue
 from sphinx_codelinks.analyse.preproc import compile_db, includer, loader
 from sphinx_codelinks.analyse.preproc.decided import Stated, decided_ranges
 from sphinx_codelinks.analyse.preproc.headers import (
@@ -250,7 +250,9 @@ def unresolved_include_candidates(tu: Any, args: list[str]) -> set[Path]:
     return candidates
 
 
-def unresolved_include_paths(tu: Any, args: list[str]) -> dict[Path, PendingValue]:
+def unresolved_include_paths(
+    tu: Any, args: list[str]
+) -> dict[PendingKey, PendingValue]:
     """The signed places the parse's unresolved includes would resolve
     (:func:`unresolved_include_candidates` through
     :func:`.includer.pending_signature`). A parse that could not resolve them read

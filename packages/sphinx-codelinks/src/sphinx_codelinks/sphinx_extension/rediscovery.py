@@ -55,7 +55,12 @@ from sphinx.environment import CONFIG_OK, BuildEnvironment
 from sphinx.util import logging
 
 from sphinx_codelinks.analyse.analyse import BuiltinHeaderWarnings, SourceAnalyse
-from sphinx_codelinks.analyse.pending import PendingValue, pending_value_holds
+from sphinx_codelinks.analyse.pending import (
+    PendingKey,
+    PendingKind,
+    PendingValue,
+    pending_value_holds,
+)
 from sphinx_codelinks.analyse.references import NeedIdRef
 from sphinx_codelinks.config import (
     CodeLinksConfig,
@@ -87,10 +92,10 @@ logger = logging.getLogger(__name__)
 Fingerprint = tuple[tuple[str, int, int], ...]
 """``(path relative to the scanned directory, POSIX; st_mtime_ns; st_size)``, sorted."""
 
-PendingFingerprint = tuple[tuple[str, PendingValue], ...]
-"""``(path, POSIX, absolute; st_mtime_ns, explicit state or None)``, sorted: where a
-parse's unresolved includes would resolve (``SourceAnalyse.pending``,
-useblocks/sphinx-needs#2584)."""
+PendingFingerprint = tuple[tuple[str, PendingKind, PendingValue], ...]
+"""``(path, POSIX, absolute; file or directory; st_mtime_ns, explicit state or
+None)``, sorted: where a parse's unresolved includes would resolve
+(``SourceAnalyse.pending``, useblocks/sphinx-needs#2584)."""
 
 ScopeKind = Literal["file", "directory"]
 
@@ -254,10 +259,15 @@ def dependencies_fingerprint(paths: Iterable[Path]) -> Fingerprint:
     return tuple(sorted(entries))
 
 
-def pending_fingerprint(pending: dict[Path, PendingValue]) -> PendingFingerprint:
+def pending_fingerprint(pending: dict[PendingKey, PendingValue]) -> PendingFingerprint:
     """The fingerprint of a parse's unresolved-include places, by absolute POSIX
-    path (``SourceAnalyse.pending``, useblocks/sphinx-needs#2584)."""
-    return tuple(sorted((path.as_posix(), signed) for path, signed in pending.items()))
+    path and kind (``SourceAnalyse.pending``, useblocks/sphinx-needs#2584)."""
+    return tuple(
+        sorted(
+            (path.as_posix(), kind, signed)
+            for (path, kind), signed in pending.items()
+        )
+    )
 
 
 def pending_changed(pending: PendingFingerprint) -> bool:
@@ -266,7 +276,8 @@ def pending_changed(pending: PendingFingerprint) -> bool:
     serialized paths, as nothing under ``analyse.preproc`` imports without the
     ``libclang`` wheel)."""
     return any(
-        not pending_value_holds(Path(spelled), signed) for spelled, signed in pending
+        not pending_value_holds(Path(spelled), signed)
+        for spelled, _kind, signed in pending
     )
 
 
