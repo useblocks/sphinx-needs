@@ -71,11 +71,15 @@ Rules:
    document. The mounts array is one value, taken **whole** from the nearest
    file that declares it, as ubCode takes `[[source.mounts]]`
    (`Field::replace_unset`; ubCode's `extend_replaces_the_whole_mounts_list`).
-   The deprecated top-level `[[mounts]]`, which ubCode does not read, is the same
-   setting under its old name: the array is taken whole from the nearest file
-   that declares EITHER spelling, so a child can replace a base's `[[mounts]]`
-   with `[[source.mounts]]` and the reverse. Rule 1 applies per file: both
-   spellings in one file of the chain is its error, naming that file.
+   The deprecated top-level `[[mounts]]` is the same setting under its old
+   name, in both readers (ubCode reads it too, reporting
+   `config.mount_deprecated_location` only when the winning array is the
+   deprecated one, as this reader reports `mounts.deprecated_location`): the
+   array is taken whole from the nearest file that declares EITHER spelling, so
+   a child can replace a base's `[[mounts]]` with `[[source.mounts]]` and the
+   reverse. Rule 1 applies per file: both spellings in ANY file of the chain is
+   that file's error, naming it, even where a nearer file replaces its array —
+   the file is malformed whoever inherits it, and ubCode refuses it at parse.
    A chain that cannot be followed is a `TomlConfigError`, as an invalid file is.
    Every file of the chain is held, on its own, to the types of the keys this
    reader reads — `[source]` and `[project]` tables, `mounts` and

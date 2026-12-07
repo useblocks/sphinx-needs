@@ -180,6 +180,8 @@ merges them the way `ubCode`_ does, the nearer file winning:
   switches the base's off. The deprecated top-level ``[[mounts]]`` is the same
   setting under its old name: the nearest file declaring **either** spelling
   wins, so a file can replace a base's ``[[mounts]]`` with ``[[source.mounts]]``.
+  A file that declares **both** stops the build, naming it, even when a nearer
+  file replaces its array.
 - ``[source] dir`` and ``[project] srcdir`` are read key by key: a key the file
   does not set comes from its base.
 - ``[variants]`` is read across the chain: ``data`` is deep-merged, the nearest

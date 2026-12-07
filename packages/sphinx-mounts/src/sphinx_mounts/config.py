@@ -1238,6 +1238,17 @@ def _declared_in(
     return merged.origin(key_path) or chain.nearest(key_path) or chain.path
 
 
+def _declared_mounts(data: Mapping[str, Any]) -> list[tuple[str, Any]]:
+    """The mounts arrays one file declares, as ``(location, value)`` pairs."""
+    declared: list[tuple[str, Any]] = []
+    source = data.get("source")
+    if isinstance(source, Mapping) and "mounts" in source:
+        declared.append((NAMESPACED_MOUNTS_LOCATION, source["mounts"]))
+    if "mounts" in data:
+        declared.append((TOP_LEVEL_MOUNTS_LOCATION, data["mounts"]))
+    return declared
+
+
 def _extract_toml_mounts(
     chain: ProjectChain, confdir: Path | None = None
 ) -> tuple[list[dict[str, Any]], Path] | None:
@@ -1246,10 +1257,11 @@ def _extract_toml_mounts(
     The two spellings are ONE setting with two names, so the array is taken
     whole from the nearest file that declares EITHER: a child's
     ``[[source.mounts]]`` replaces a base's deprecated ``[[mounts]]``, and the
-    reverse. That is ubCode's whole-list rule with the deprecated spelling,
-    which ubCode does not read, counted as the same key; a merge of the two
-    names as separate keys could never let a child migrate away from a base it
-    cannot edit. Both spellings in ONE file is still refused. Every message
+    reverse. That is ubCode's whole-list rule, with the two spellings counted
+    as one key, as ubCode counts them; a merge of the two names as separate
+    keys could never let a child migrate away from a base it cannot edit. Both
+    spellings in ONE file of the chain is refused, whichever file the array is
+    taken from, naming that file, as ubCode refuses it. Every other message
     names the file the array came from.
 
     :return: A copy of the raw list and the file it came from, or ``None`` when
@@ -1257,31 +1269,29 @@ def _extract_toml_mounts(
     :raises TomlConfigError: If one file declares both spellings, or the
         declared one is not an array of tables.
     """
+    # Rule 1 holds per FILE: a file declaring both spellings is refused even
+    # where a nearer file replaces its array, as ubCode refuses it at parse.
+    nearest: tuple[Any, list[tuple[str, Any]]] | None = None
     for file in chain.files:
-        data = file.data
-        source = data.get("source")
-        declared: list[tuple[str, Any]] = []
-        if isinstance(source, Mapping) and "mounts" in source:
-            declared.append((NAMESPACED_MOUNTS_LOCATION, source["mounts"]))
-        if "mounts" in data:
-            declared.append((TOP_LEVEL_MOUNTS_LOCATION, data["mounts"]))
-        if declared:
-            break
-    else:
+        declared = _declared_mounts(file.data)
+        if len(declared) > 1:
+            locations = " and ".join(location for location, _ in declared)
+            msg = (
+                f"sphinx-mounts: {render_path(file.path, confdir)} declares "
+                f"mounts in two places: {locations}. Keep exactly one — merging "
+                f"them silently, or picking a winner, would make the effective "
+                f"mount list depend on a precedence rule nobody reading the file "
+                f"can see. {NAMESPACED_MOUNTS_LOCATION} is the recommended "
+                f"spelling."
+            )
+            raise TomlConfigError(msg)
+        if declared and nearest is None:
+            nearest = (file, declared)
+    if nearest is None:
         return None
+    file, declared = nearest
     toml_path = file.path
     shown = render_path(toml_path, confdir)
-
-    if len(declared) > 1:
-        locations = " and ".join(location for location, _ in declared)
-        msg = (
-            f"sphinx-mounts: {shown} declares mounts in two places: "
-            f"{locations}. Keep exactly one — merging them silently, or "
-            f"picking a winner, would make the effective mount list depend on "
-            f"a precedence rule nobody reading the file can see. "
-            f"{NAMESPACED_MOUNTS_LOCATION} is the recommended spelling."
-        )
-        raise TomlConfigError(msg)
 
     location, raw_mounts = declared[0]
     # a copy: the paths are anchored in place, and the file's document is ub-project's

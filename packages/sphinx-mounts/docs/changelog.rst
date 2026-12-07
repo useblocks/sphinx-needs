@@ -9,6 +9,10 @@ Unreleased
 - ‼️ A file symlink inside a bundle that points out of it is no longer reported as an escape
   (``mounts.path_escape``): it is exactly what a staged bundle is made of, and the two cannot
   be told apart. ubCode, whose check is lexical, never reported it.
+- ‼️ A file of an ``extend`` chain that declares the mounts array in both spellings,
+  ``[[source.mounts]]`` and the deprecated top-level ``[[mounts]]``, stops the build naming
+  that file even when a nearer file replaces its array, as ubCode refuses it. Only the file
+  the array was taken from used to be checked.
 - ‼️ A mount records its paths as written -- anchored, ``..`` collapsed, symlinks kept --
   rather than resolved (`sphinx-needs#2450 <https://github.com/useblocks/sphinx-needs/issues/2450>`__),
   as ubCode does. A page mounted from ``dir = "../bazel-bin/gen"`` is now at

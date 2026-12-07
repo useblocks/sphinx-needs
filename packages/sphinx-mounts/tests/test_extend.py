@@ -289,6 +289,32 @@ class TestMounts:
         assert f"{base} declares mounts in two places" in message
         assert "[[source.mounts]] and [[mounts]]" in message
 
+    @pytest.mark.parametrize(
+        "child_body",
+        [
+            '[[source.mounts]]\ndir = "c"\nmount_at = "child"\n',
+            "[source]\nmounts = []\n",
+        ],
+        ids=["child-array", "child-empty"],
+    )
+    def test_a_base_declaring_both_is_refused_even_when_a_child_replaces_it(
+        self, tmp_path: Path, child_body: str
+    ) -> None:
+        """Rule 1 applies PER FILE, not only to the file the array comes from.
+
+        The base is malformed whoever inherits it, and ubCode refuses it at
+        parse, before the fold; checking only the nearest declaring file let
+        one reader build a project the other refuses.
+        """
+        child, base = _chain(
+            tmp_path,
+            '[[mounts]]\ndir = "a"\n\n[[source.mounts]]\ndir = "b"\n',
+            child_body,
+        )
+        with pytest.raises(TomlConfigError) as info:
+            load_mounts_from_toml(child)
+        assert f"{base} declares mounts in two places" in str(info.value)
+
     def test_a_shape_error_names_the_base_that_wrote_it(self, tmp_path: Path) -> None:
         child, base = _chain(tmp_path, "[source]\nmounts = [1]\n", "")
         with pytest.raises(TomlConfigError) as info:
