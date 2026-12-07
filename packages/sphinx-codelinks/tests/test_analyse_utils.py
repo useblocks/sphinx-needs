@@ -1,4 +1,5 @@
 # @Test suite for tree-sitter parsing utilities and language support, TEST_LANG_1, test, [IMPL_LANG_1, IMPL_EXTR_1]
+import io
 import shutil
 import subprocess
 from pathlib import Path
@@ -2550,6 +2551,100 @@ def test_get_current_rev_detached_head(tmp_path: Path) -> None:
     (git_root / ".git" / "HEAD").write_text(f"{sha}\n")
 
     assert utils.get_current_rev(git_root) == sha
+
+
+@pytest.mark.parametrize(
+    "remote_url",
+    [
+        "https://example.local/Org/Department%20Name/_git/repo",
+        "https://example.local/Org/100%%25/_git/repo",
+    ],
+    ids=["percent-escape", "double-percent"],
+)
+def test_get_remote_url_with_percent(tmp_path: Path, remote_url: str) -> None:
+    """A `%` in the remote URL is read as git wrote it (useblocks/sphinx-needs#2617).
+
+    Git stores the value verbatim -- a percent-escaped path segment (as Azure DevOps
+    URLs carry for a name with a space) or a literal `%%` -- and `configparser`'s
+    default interpolation either refused the first (`InterpolationSyntaxError`, which
+    stopped every analysis of the repository) or read the second as a single `%`.
+    """
+    repo_path = init_git_repo(tmp_path, remote_url)
+    git_value = subprocess.run(
+        [get_git_path(), "config", "--get", "remote.origin.url"],
+        cwd=repo_path,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    assert git_value == remote_url, "git round-trips the URL unchanged"
+
+    assert utils.get_remote_url(repo_path) == remote_url
+
+
+def _locale_is_cp1252(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make every read that names no encoding decode as cp1252, as on Windows.
+
+    A read without an explicit encoding takes the locale's (`io.text_encoding`), and
+    on Windows outside UTF-8 mode that is the ANSI code page -- cp1252 for a Western
+    locale -- while git writes its files in UTF-8. Patching `io.text_encoding`
+    reproduces that on every platform, in process; an explicit encoding is unaffected.
+    """
+
+    def text_encoding(encoding: str | None, stacklevel: int = 2) -> str:
+        return "cp1252" if encoding is None else encoding
+
+    monkeypatch.setattr(io, "text_encoding", text_encoding)
+
+
+def test_get_remote_url_non_ascii_config_under_a_legacy_locale(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A non-ASCII value anywhere in `.git/config` does not stop the read.
+
+    `Ł` is `C5 81` in UTF-8 and `0x81` has no cp1252 character, so a config read in
+    the locale encoding raised `UnicodeDecodeError` on Windows (useblocks/sphinx-needs#2617).
+    """
+    remote_url = "https://github.com/test-user/test-repo.git"
+    repo_path = init_git_repo(tmp_path, remote_url)
+    git_path = get_git_path()
+    subprocess.run(
+        [git_path, "config", "user.name", "Łukasz"], cwd=repo_path, check=True
+    )
+    subprocess.run(
+        [git_path, "config", "branch.Ámbito.remote", "origin"],
+        cwd=repo_path,
+        check=True,
+    )
+    _locale_is_cp1252(monkeypatch)
+    with pytest.raises(UnicodeDecodeError):
+        # the simulation holds: a read in the locale encoding fails on this file
+        (repo_path / ".git" / "config").read_text()
+
+    assert utils.get_remote_url(repo_path) == remote_url
+
+
+def test_get_current_rev_non_ascii_branch_under_a_legacy_locale(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A branch whose name is not ASCII is followed from `HEAD` in any locale.
+
+    `HEAD` holds `ref: refs/heads/Ámbito`; `Á` is `C3 81` in UTF-8, which a read in
+    cp1252 refused (useblocks/sphinx-needs#2617).
+    """
+    repo_path = init_git_repo(tmp_path, "https://github.com/test-user/test-repo.git")
+    subprocess.run(
+        [get_git_path(), "checkout", "-b", "Ámbito"],
+        cwd=repo_path,
+        check=True,
+        capture_output=True,
+    )
+    rev = get_current_commit_hash(repo_path)
+    _locale_is_cp1252(monkeypatch)
+    with pytest.raises(UnicodeDecodeError):
+        (repo_path / ".git" / "HEAD").read_text()
+
+    assert utils.get_current_rev(repo_path) == rev
 
 
 # ========== YAML-specific tests ==========

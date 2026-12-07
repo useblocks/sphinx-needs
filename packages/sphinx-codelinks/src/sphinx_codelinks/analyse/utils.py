@@ -1217,8 +1217,17 @@ def get_remote_url(git_root: Path, remote_name: str = "origin") -> str | None:
         )
         return None
 
-    config = configparser.ConfigParser(allow_no_value=True, strict=False)
-    config.read(config_path)
+    # read as git writes the file: a value as given, so no interpolation (a `%20` in
+    # a URL is not a reference, and `%%` stays two characters), and UTF-8 whatever
+    # the locale's encoding (a cp1252 read of a UTF-8 `Ł` fails) -- either one raised
+    # here and stopped the whole analysis (useblocks/sphinx-needs#2617)
+    config = configparser.ConfigParser(
+        allow_no_value=True, strict=False, interpolation=None
+    )
+    config.read_string(
+        config_path.read_text(encoding="utf-8", errors="replace"),
+        source=str(config_path),
+    )
     section = f'remote "{remote_name}"'
     if section in config and "url" in config[section]:
         url: str = config[section]["url"]
@@ -1264,7 +1273,8 @@ def get_current_rev(git_root: Path) -> str | None:
             location=str(head_path),
         )
         return None
-    head_content = head_path.read_text().strip()
+    # git writes ref names in UTF-8, whatever the locale's encoding
+    head_content = head_path.read_text(encoding="utf-8", errors="replace").strip()
     if not head_content.startswith("ref: "):
         # Detached HEAD (e.g. CI checkouts): .git/HEAD holds the commit SHA
         # directly, which is exactly the rev we want.
@@ -1278,7 +1288,7 @@ def get_current_rev(git_root: Path) -> str | None:
         # directory; only refs/bisect and refs/worktree are per-worktree
         ref_path = common_dir / ref
     if ref_path.exists():
-        return ref_path.read_text().strip()
+        return ref_path.read_text(encoding="utf-8", errors="replace").strip()
     packed = _packed_ref(common_dir, ref)
     if packed is not None:
         return packed

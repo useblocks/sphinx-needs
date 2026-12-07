@@ -3,6 +3,19 @@
 Changelog
 =========
 
+Unreleased
+----------
+
+Fixes
+.....
+
+- 🐛 The git remote URL and the current branch are read as git writes them, so two kinds of repository no longer stop
+  the analysis (the Sphinx build and ``codelinks analyse`` alike, remote URLs on or off): one whose remote URL holds a
+  ``%`` (a percent-escaped path, ``.../Department%20Name/_git/repo``, failed with ``InterpolationSyntaxError``, and a
+  ``%%`` was read as ``%``), and, under a locale whose encoding is not UTF-8 (as on Windows), one whose ``.git/config``
+  or branch name holds a non-ASCII character such as ``Ł`` or ``Á`` (``UnicodeDecodeError``).
+  (`#2617 <https://github.com/useblocks/sphinx-needs/issues/2617>`__)
+
 .. _`release:2.3.0`:
 
 2.3.0
