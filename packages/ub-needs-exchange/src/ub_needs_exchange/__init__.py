@@ -64,7 +64,7 @@ from ub_needs_exchange.reader import (
     parse,
 )
 
-__version__ = "1.2.0"
+__version__ = "1.3.1"
 
 __all__ = [
     "CONTENT_NOT_OBJECT",

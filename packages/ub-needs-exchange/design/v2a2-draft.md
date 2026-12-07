@@ -131,10 +131,15 @@ For format 2 as a whole; §§1–7 are how far this draft goes.
    `test_reader.py::test_without_the_opt_in_a_draft_is_refused_exactly_as_before`;
    `test_draft_conformance.py::test_the_shared_corpus_keeps_a_draft_refused`.
 3. A `drafts` entry naming a draft this reader does not know is a programming error, not a
-   finding about a file: `ValueError`, before the file is looked at — `"2a1"` among them,
-   alone or beside `"2a2"`. A string is a collection of its characters, so `drafts="2a2"`
-   is one too.
-   Enforced by: `test_reader.py::test_an_unknown_draft_is_a_programming_error`.
+   finding about a file: `ValueError`, before the file is looked at. A string is a
+   collection of its characters, so `drafts="2a2"` is one too. The retired name `"2a1"`
+   is not unknown: it is accepted and ignored, alone or beside `"2a2"`, because a released
+   sphinx-needs (9.3.0) passes it; a `"2a1"` file is still refused (1.).
+   Enforced by: `test_reader.py::test_an_unknown_draft_is_a_programming_error`,
+   `…::test_the_retired_draft_name_is_accepted_and_ignored_for_a_format_1_file`,
+   `…::test_the_retired_draft_name_beside_2a2_reads_a_2a2_file`,
+   `…::test_the_retired_draft_name_alone_does_not_read_a_2a2_file`,
+   `…::test_a_2a1_file_is_refused_exactly_as_without_the_opt_in`.
 
 ## 2. The envelope
 

@@ -158,6 +158,12 @@ read, this one skipped."""
 #: which replaces ``"2a1"``.
 _DRAFTS = frozenset({"2a2"})
 
+#: Retired draft names: accepted in ``drafts`` and ignored, because a released
+#: sphinx-needs passes one (9.3.0 passes ``drafts=("2a1",)`` on every ``needimport`` and
+#: ``needs_external_needs`` source). A file of a retired draft is still refused, as every
+#: later format is.
+_RETIRED_DRAFTS = frozenset({"2a1"})
+
 #: The keys of a draft's projected record that come from the record itself, its
 #: ``content`` or its placement, and never from its ``fields``.
 _RESERVED_FIELDS = frozenset(
@@ -317,8 +323,10 @@ class Document:
             draft. A ``"2a2"`` document has one version, which ``None`` selects, and a
             name asked for selects it only when it is the document's
             ``project.version``.
-        :raises ValueError: If ``drafts`` names a draft this reader does not know --
-            ``"2a1"`` among them -- (a string is a collection of its characters, so
+            The retired draft name ``"2a1"`` is accepted and ignored (a released
+            sphinx-needs passes it); a ``"2a1"`` file is still refused.
+        :raises ValueError: If ``drafts`` names a draft this reader does not know and
+            that is not retired (a string is a collection of its characters, so
             ``"2a2"`` is one too).
         :raises ExchangeError: If ``format_version`` is not a format version or names
             one other than :data:`FORMAT_VERSION` or a draft asked for, ``versions`` is
@@ -327,7 +335,8 @@ class Document:
             it has ``versions`` or ``current_version``, the name asked for is not its
             ``project.version``, or its ``needs`` is not an array.
         """
-        unknown = set(drafts) - _DRAFTS
+        drafts = set(drafts) - _RETIRED_DRAFTS
+        unknown = drafts - _DRAFTS
         if unknown:
             raise ValueError(
                 f"unknown drafts {sorted(unknown)!r}: this reader knows "

@@ -3,8 +3,19 @@
 Changelog
 =========
 
-Unreleased
-----------
+.. _`release:2.1.0`:
+
+2.1.0
+-----
+
+:Released: 2026-12-07
+
+A ``ubproject.toml`` whose ``extend`` names a base file is read with it, through
+ub-project, as ubCode reads it: a ``[test_reports]`` kept in a shared base is no longer
+missed, and a relative ``rootdir`` or ``report_template`` set there resolves at the base's
+directory. ``read_project_section`` reads the section with the file each key came from. A
+project without ``extend`` is read exactly as before. It requires ub-project 1.4.0
+(``>=1.4.0,<2``); sphinx-test-reports 4.1.0 requires this release.
 
 New and Improved
 ................

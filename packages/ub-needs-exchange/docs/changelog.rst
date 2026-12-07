@@ -3,8 +3,36 @@
 Changelog
 =========
 
-Unreleased
-----------
+.. _`release:1.3.1`:
+
+1.3.1
+-----
+
+:Released: 2026-12-07
+
+Sphinx-Needs 9.3.0 reads needs.json again: the retired draft name ``"2a1"`` is accepted
+in ``drafts`` and ignored.
+
+- 🐛 **A retired draft name no longer stops Sphinx-Needs 9.3.0.** Sphinx-Needs 9.3.0
+  with ub-needs-exchange 1.3.0 failed on every ``needimport`` and
+  ``needs_external_needs`` source (``ValueError: unknown drafts ['2a1']``), because it
+  passes ``drafts=("2a1",)``. 1.3.1 accepts the retired name and ignores it, so a
+  format-1 file is read as without it. A ``"2a1"`` file is still refused
+  (``format_version_unsupported``), and any other unknown name still raises
+  ``ValueError``.
+
+.. _`release:1.3.0`:
+
+1.3.0
+-----
+
+:Released: 2026-12-07
+
+The draft needs.json "2a2" replaces "2a1" (experimental): a need's parts are a section of
+its record, read whether or not the record has a content, and a link to the empty part
+reads back as ``B.``. A "2a1" file is now refused as every later format is, and nothing is
+aliased. ``namespace_prefix`` gives the text that joins an id to a namespace, checked as
+``join_id`` checks it. Sphinx-Needs 9.4.0 requires this release.
 
 - **The needs.json draft "2a2" replaces "2a1" (experimental).**
   ``select_version(..., drafts=("2a2",))`` reads the draft ``"2a2"``, which is ``"2a1"``
