@@ -1604,7 +1604,7 @@ findings = []
 [[case]]
 name = "a-followed-loop-is-reported-and-the-rest-mounted"
 section = "links"
-why = "a directory link back to the bundle is a walk error naming it, that part skipped and the rest of the mount mounted (sections 5.1, 7.1)"
+why = "a directory link back to the mount root is not followed and is a walk error naming it, that part skipped and the rest of the mount mounted (sections 5.1, 7.1)"
 toml = '''
 [source]
 follow_links = true
@@ -1648,6 +1648,60 @@ tree = { "cache/blob-1234.rst" = "", "bundle/page.rst" = { link = "../cache/blob
 docnames = ["api/page", "index"]
 paths = { "api/page" = "../bundle/page.rst" }
 findings = []
+
+[[case]]
+name = "a-dangling-link-is-skipped-in-silence"
+section = "links"
+why = "while following, a link whose target is gone, a directory or a file, is skipped with no finding: an ordinary shape after a build system's clean (section 5.1); ubCode per fixround-u1 V1 (at 35a085deb9 it still reports config.mount_walk_error)"
+toml = '''
+[source]
+follow_links = true
+
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/index.rst" = "", "bundle/bazel-bin" = { link = "../gone" }, "bundle/stale.rst" = { link = "../gone.rst" } }
+[case.expect]
+docnames = ["api/index", "index"]
+paths = { "api/index" = "../bundle/index.rst" }
+findings = []
+
+[[case]]
+name = "a-link-to-the-host-source-directory-is-not-followed"
+section = "links"
+why = "while following, a directory link resolving to the host source directory would publish the host again under the prefix: not descended, a walk error (sections 5.1, 7.1); ubCode per fixround-u1 V2 (at 35a085deb9 it descends the link)"
+toml = '''
+[source]
+follow_links = true
+
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/index.rst" = "", "host/other.rst" = "", "bundle/back" = { link = "../host" } }
+[case.expect]
+docnames = ["api/index", "index", "other"]
+paths = { "api/index" = "../bundle/index.rst" }
+findings = ["walk_error"]
+
+[[case]]
+name = "a-link-to-an-ancestor-of-the-mount-root-is-not-followed"
+section = "links"
+why = "while following, a directory link resolving to an ancestor of the mount root would re-enter the mount: not descended, a walk error, and nothing beside the mount root behind it is mounted (sections 5.1, 7.1); ubCode per fixround-u1 V2 (at 35a085deb9 it descends the link and reports the loop it meets inside)"
+toml = '''
+[source]
+follow_links = true
+
+[[source.mounts]]
+dir = "../outer/bundle"
+mount_at = "api"
+'''
+tree = { "outer/bundle/index.rst" = "", "outer/beside.rst" = "", "outer/bundle/up" = { link = ".." } }
+[case.expect]
+docnames = ["api/index", "index"]
+paths = { "api/index" = "../outer/bundle/index.rst" }
+findings = ["walk_error"]
 
 # --- confinement -------------------------------------------------------------------------
 
@@ -1793,6 +1847,22 @@ paths = { "api/page" = "../bundle/page.rst" }
 findings = []
 
 [[case]]
+name = "a-staged-file-beside-an-include-narrowed-mount-is-inside"
+section = "confinement"
+why = "include chooses the documents, not the bundle: a staged file symlink the walk would keep but for include is still the bundle's own (section 9 identity set, sphinx-needs#1852)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+include = ["*.rst"]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: data.txt\n", "cache/data.txt" = "staged\n", "bundle/data.txt" = { link = "../cache/data.txt" } }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = []
+
+[[case]]
 name = "a-climb-to-a-staged-target-is-inside"
 section = "confinement"
 why = "the identity set accepts a dependency by its resolved target however it is spelled, a .. climb out of the root included (section 9, sphinx-needs#1852)"
@@ -1919,6 +1989,41 @@ mount_at = "api"
 path_check_allow = ["../bundle/../src/BUILD"]
 '''
 tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: ../src/BUILD\n", "src/BUILD" = "build\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = []
+
+[[case]]
+name = "a-path-check-allow-bracket-is-literal"
+section = "confinement"
+why = "[ and { are file-name characters, not a glob: the entry names that file exactly, in both readers (sections 4, 9)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+path_check_allow = ["../src/[slug]/BUILD"]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: ../src/[slug]/BUILD\n", "src/[slug]/BUILD" = "build\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = []
+
+[[case]]
+name = "path-check-allow-matches-the-resolved-file"
+section = "confinement"
+why = "an entry and a dependency are compared resolved, and only so: an entry naming a file link exempts the file it points to (section 9; the reverse, a spelling collapsing lexically onto an entry through a directory link, needs a directive that records a path uncollapsed)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+path_check_allow = ["../src/BUILD.link"]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: ../src/BUILD\n", "src/BUILD" = "build\n", "src/BUILD.link" = { link = "BUILD" } }
+[case.divergent.ubcode]
+row = "`path_check_allow` (§4, §9)"
+findings = ["path_escape"]
 [case.expect]
 docnames = ["api/page", "index"]
 paths = { "api/page" = "../bundle/page.rst" }
