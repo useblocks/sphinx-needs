@@ -4,8 +4,13 @@
 Changelog
 =========
 
-Unreleased
-----------
+.. _`release:9.4.0`:
+
+9.4.0
+-----
+
+:Released: 07.12.2026
+:Full Changelog: `sphinx-needs-v9.3.0...sphinx-needs-v9.4.0 <https://github.com/useblocks/sphinx-needs/compare/sphinx-needs-v9.3.0...sphinx-needs-v9.4.0>`__
 
 Improvements
 ............
