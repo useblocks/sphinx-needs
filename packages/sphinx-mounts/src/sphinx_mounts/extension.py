@@ -970,8 +970,12 @@ def _resolve_toml_setting(app: Sphinx, config: Config) -> str | None:
     reads from TOML — mounts and variant rules alike, so the coupling is named
     rather than discovered.
 
-    "Set" means WRITTEN, not only "different from the default" — see
-    :func:`_is_explicit`. Inferring it from the value ALONE produced three wrong
+    "Set" means WRITTEN by the author, in ``conf.py`` or with ``-D`` — see
+    :func:`_is_written`. A value another extension set (an integration that
+    computes its own mounts and switches the TOML off) decides the file only
+    when the author wrote neither key; it never fires the deprecation warning
+    and is never one side of the hard error, and a key the author wrote wins
+    over it silently. Inferring it from the value ALONE produced three wrong
     answers, the worst of which read the wrong file: with
     ``sources_from_toml = "ubproject.toml"`` (the current spelling, named
     explicitly) beside ``mounts_from_toml = "other.toml"``, the deprecated key
@@ -991,9 +995,24 @@ def _resolve_toml_setting(app: Sphinx, config: Config) -> str | None:
         return cached[0]
     new_value = getattr(config, "sources_from_toml", DEFAULT_TOML_FILENAME)
     old_value = getattr(config, "mounts_from_toml", DEFAULT_TOML_FILENAME)
-    new_explicit = _is_explicit(config, "sources_from_toml")
-    old_explicit = _is_explicit(config, "mounts_from_toml")
-    if new_explicit and old_explicit and new_value != old_value:
+    new_written = _is_written(config, "sources_from_toml")
+    old_written = _is_written(config, "mounts_from_toml")
+    if not new_written and not old_written:
+        # Neither key is the author's. A value another extension set decides
+        # the file, but it is not one side of the "Keep exactly one" error and
+        # it earns no deprecation nudge: the author did not write it and cannot
+        # act on either, and an integration's users build with -W.
+        setting = new_value
+        if new_value == DEFAULT_TOML_FILENAME and old_value != DEFAULT_TOML_FILENAME:
+            setting = old_value
+            logger.debug(
+                "[sphinx-mounts] `mounts_from_toml` = %r was set by another "
+                "extension; honoured without a deprecation warning",
+                old_value,
+            )
+        setattr(app, _TOML_SETTING_KEY, (setting,))
+        return setting
+    if new_written and old_written and new_value != old_value:
         msg = (
             f"sphinx-mounts: `sources_from_toml` is set to {new_value!r} and "
             f"the deprecated `mounts_from_toml` to {old_value!r}. Keep exactly "
@@ -1002,8 +1021,9 @@ def _resolve_toml_setting(app: Sphinx, config: Config) -> str | None:
             f"`sources_from_toml` is the current spelling."
         )
         raise TomlConfigError(msg)
-    setting = old_value if old_explicit and not new_explicit else new_value
-    if old_explicit:
+    # A key the author wrote wins over one only an extension set, silently.
+    setting = old_value if old_written and not new_written else new_value
+    if old_written:
         # Fires whenever the old key is WRITTEN, including when it is written
         # beside the new one or set to the default value — those are the two
         # states the migration actually passes through, and they are exactly
@@ -1023,34 +1043,24 @@ def _resolve_toml_setting(app: Sphinx, config: Config) -> str | None:
     return setting
 
 
-def _is_explicit(config: Config, name: str) -> bool:
-    """Whether ``name`` was SET — written in ``conf.py``, given with ``-D``, or
-    given a non-default value by another extension.
+def _is_written(config: Config, name: str) -> bool:
+    """Whether the AUTHOR wrote ``name`` — in ``conf.py`` or with ``-D``.
 
-    Sphinx carries the first two halves: ``config._raw_config`` is the
-    namespace ``conf.py`` produced, and ``config.overrides`` is what ``-D``
-    supplied. Their union is the only thing that separates "the author named
-    the default" from "the author said nothing" — a distinction the value
-    cannot express and which decides which file is read.
+    Sphinx carries both: ``config._raw_config`` is the namespace ``conf.py``
+    produced, and ``config.overrides`` is what ``-D`` supplied. Their union is
+    the only thing that separates "the author named the default" from "the
+    author said nothing" — a distinction the value cannot express and which
+    decides which file is read.
 
-    The third half is a value that differs from the default. That can only
-    have been written by someone, and the one writer the first two halves
-    cannot see is another extension's ``config-inited`` handler running before
-    the TOML loader (priority 400) — an integration that computes its own
-    mount list and switches the TOML off with ``config.mounts_from_toml =
-    None``. Reading only ``_raw_config`` and ``overrides`` ignored that write,
-    so the default file was read and its mounts silently replaced the
-    integration's. A value equal to the default stays unexplicit unless it was
-    written in ``conf.py`` or with ``-D``, so the union never reports a write
-    nobody made.
+    A value another extension set in a ``config-inited`` handler before the
+    TOML loader (priority 400) is not in either, and is deliberately not
+    "written": :func:`_resolve_toml_setting` honours it only when the author
+    wrote neither key, and never reports it.
 
     Both attributes exist across the supported range (verified on 7.4.7 and
-    9.1.0). If a future Sphinx drops either, the value test alone remains,
-    which is wrong only in the corners named in :func:`_resolve_toml_setting`
-    and never crashes.
+    9.1.0). If a future Sphinx drops either, a key written there reads as an
+    extension's value, which still picks the file and never crashes.
     """
-    if getattr(config, name, DEFAULT_TOML_FILENAME) != DEFAULT_TOML_FILENAME:
-        return True
     raw = getattr(config, "_raw_config", None)
     overrides = getattr(config, "overrides", None)
     return name in (raw or {}) or name in (overrides or {})

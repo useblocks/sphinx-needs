@@ -1939,15 +1939,19 @@ def test_sources_from_toml_disabled_with_none(
 def test_an_extension_can_set_the_toml_confval(
     make_app, make_host_project, bundle_simple, bundle_nested, key, value
 ):
-    """A value WRITTEN by another extension is a choice, like one in conf.py.
+    """A value set by another extension decides the file when conf.py is silent.
 
     An integration that generates its own mount list sets it at
     ``config-inited`` before this extension's TOML loader (priority 400) and
     switches the TOML off, so a stale ``ubproject.toml`` cannot replace the
     list it computed. From 0.2.0 the deprecated key set that way was ignored:
     "explicit" was read only off ``conf.py`` and ``-D``, so the default file
-    was read and its mounts silently REPLACED the extension's. A value that
-    differs from the default is explicit too, whoever wrote it.
+    was read and its mounts silently REPLACED the extension's.
+
+    The extension's write is honoured, but it is not the author's: the author
+    neither wrote the deprecated key nor can act on a nudge to rename it, and an
+    integration's users build with ``-W``. So no ``mounts.deprecated_confval``
+    fires for it, whichever key it wrote.
     """
     host = make_host_project()
     write_ubproject_toml(host, [{"dir": str(bundle_simple), "mount_at": "fromtoml"}])
@@ -1977,8 +1981,71 @@ def test_an_extension_can_set_the_toml_confval(
     prefixes = {d.split("/")[0] for d in app.env.found_docs if "/" in d}
     assert expected in app.env.found_docs, sorted(app.env.found_docs)
     assert prefixes == {expected.split("/")[0]}, sorted(app.env.found_docs)
+    assert warning_count(app, "mounts.deprecated_confval") == 0
+
+
+@pytest.mark.parametrize(
+    ("conf_line", "ext_key", "expected"),
+    [
+        ('sources_from_toml = "ubproject.toml"', "mounts_from_toml", "fromtoml/index"),
+        ('sources_from_toml = "other.toml"', "mounts_from_toml", "fromother/index"),
+        ('mounts_from_toml = "other.toml"', "sources_from_toml", "fromother/index"),
+    ],
+    ids=["new-key-default", "new-key-other", "old-key-other"],
+)
+def test_a_conf_py_key_wins_over_an_extension_written_one(
+    make_app,
+    make_host_project,
+    bundle_simple,
+    bundle_nested,
+    conf_line,
+    ext_key,
+    expected,
+):
+    """What conf.py (or ``-D``) writes decides the file; an extension's write yields.
+
+    The integration shape: an extension switches the TOML off with
+    ``config.mounts_from_toml = None``, and the author has written the current
+    spelling in their own ``conf.py`` -- what the deprecation message tells them
+    to write. Treating the extension's write as one side of the "both keys
+    disagree" error aborted that build, blaming ``conf.py`` for a key only the
+    integration wrote. The author's key wins, silently; the deprecation warning
+    fires only when the author wrote the deprecated key themselves. (An
+    extension that overwrites the SAME key the author wrote replaces its value,
+    as any ``config-inited`` write does; there is no second key to weigh.)
+    """
+    host = make_host_project()
+    write_ubproject_toml(host, [{"dir": str(bundle_simple), "mount_at": "fromtoml"}])
+    write_ubproject_toml(
+        host, [{"dir": str(bundle_simple), "mount_at": "fromother"}], "other.toml"
+    )
+    (host / "conf.py").write_text(
+        (host / "conf.py").read_text(encoding="utf-8")
+        + "\n"
+        + conf_line
+        + "\n"
+        + textwrap.dedent(
+            f"""
+            def _drive_mounts(app, config):
+                config.mounts = [{{"dir": r"{bundle_nested}", "mount_at": "fromcfg"}}]
+                setattr(config, {ext_key!r}, None)
+
+
+            def setup(app):
+                app.connect("config-inited", _drive_mounts, priority=300)
+            """
+        ),
+        encoding="utf-8",
+    )
+
+    app = make_app(srcdir=host, freshenv=True)
+    app.build()
+
+    prefixes = {d.split("/")[0] for d in app.env.found_docs if "/" in d}
+    assert expected in app.env.found_docs, sorted(app.env.found_docs)
+    assert prefixes == {expected.split("/")[0]}, sorted(app.env.found_docs)
     deprecated = warning_count(app, "mounts.deprecated_confval")
-    assert deprecated == (1 if key == "mounts_from_toml" else 0)
+    assert deprecated == (1 if conf_line.startswith("mounts_from_toml") else 0)
 
 
 # ---------- attach_to: toctree integration ----------

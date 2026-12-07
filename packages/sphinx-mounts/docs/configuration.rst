@@ -112,10 +112,11 @@ Path (relative to ``confdir``) of the TOML file this extension reads.
 Another extension may set it too, in a ``config-inited`` handler connected at a
 priority below 400 (where this extension reads the file): an integration that
 computes its own ``config.mounts`` can write ``config.sources_from_toml = None``
-there, so a stale ``ubproject.toml`` cannot replace the list it computed. A
-value that differs from the default counts as set whoever wrote it, ``conf.py``,
-``-D`` or an extension, and so does the deprecated :ref:`mounts_from_toml
-<mounts-from-toml>`.
+there, so a stale ``ubproject.toml`` cannot replace the list it computed. Such a
+value, in this key or the deprecated :ref:`mounts_from_toml <mounts-from-toml>`,
+decides the file when ``conf.py`` and ``-D`` write neither key. It is never
+reported, and a key written in ``conf.py`` or with ``-D`` wins over it,
+silently.
 
 .. _toml-extend:
 
@@ -173,7 +174,7 @@ resolved at the directory of the file it links to, as they always were.
 .. deprecated:: 0.2.0
 
    Renamed to :ref:`sources-from-toml`. The old name still works and reads
-   exactly the same file; setting it explicitly emits a
+   exactly the same file; writing it in ``conf.py`` or with ``-D`` emits a
    ``mounts.deprecated_confval`` warning.
 
    The rename is not cosmetic. This extension now also reads
@@ -186,9 +187,10 @@ resolved at the directory of the file it links to, as they always were.
    has to be readable off ``conf.py``. Setting only the old one is
    honoured.
 
-   "Explicitly" means written in ``conf.py``, given with ``-D``, or set by
-   another extension to a value other than the default. Releases 0.2.0 to
-   0.5.0 ignored the last of the three, so an extension that switched the
+   "Explicitly" means written in ``conf.py`` or given with ``-D``. A value
+   another extension sets is honoured when neither of those writes either
+   key, and is never reported or treated as one side of the conflict.
+   Releases 0.2.0 to 0.5.0 ignored it, so an extension that switched the
    TOML off with ``config.mounts_from_toml = None`` had its mounts replaced
    by the file's.
 
@@ -1981,7 +1983,7 @@ at once), and escalated to a failed build:
    * - ``mounts.attach_to_missing``
      - ``attach_to`` references a docname that does not exist
    * - ``mounts.deprecated_confval``
-     - ``mounts_from_toml`` is set explicitly; it is honoured, and renaming
+     - ``mounts_from_toml`` is written in ``conf.py`` or with ``-D``; it is honoured, and renaming
        it to :ref:`sources-from-toml` is the whole migration
    * - ``mounts.deprecated_location``
      - the mounts array is declared as top-level ``[[mounts]]`` rather than

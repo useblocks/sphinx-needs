@@ -111,15 +111,17 @@ A second reader may reject them, but must not assume they cannot occur.
 
 `mounts_from_toml` is the deprecated spelling of the same value and is still
 honoured; setting it explicitly is reported (`mounts.deprecated_confval`).
-"Explicitly" — here and below — means written in `conf.py`, given on the
-command line (`-D`), **or** holding a value other than the default, whoever
-wrote it: another extension that sets either key in a `config-inited` handler
-before this reader runs has made a choice exactly as `conf.py` would, and
-ignoring it read the default file in its place. Writing the default value in
-`conf.py` or with `-D` still counts; a default value nobody wrote does not.
+"Explicitly" — here and below — means written in `conf.py` or given on the
+command line (`-D`); writing the default value there still counts.
 Setting both explicitly to different values is a hard configuration error, for
 the reason §1 rule 1 gives about the two array locations: the effective value
 must be readable off the file, not off a precedence rule.
+A value another extension sets in a `config-inited` handler before this reader
+runs (an integration that computes its own mounts and switches the TOML off)
+decides the file when neither key is explicit: ignoring it read the default file
+in its place. It is not explicit: it is never reported, never one side of the
+hard error, and an explicit key wins over it silently — its author did not
+write it and cannot act on a report about it.
 `= None` disables **everything** this reader takes from the TOML — the mounts
 array and the variant rules of §12 alike.
 
@@ -488,7 +490,7 @@ or repurposed without a breaking release.
 | Subtype | Condition | Effect |
 | --- | --- | --- |
 | `mounts.attach_to_missing` | `attach_to` names a docname that does not exist | nothing wired |
-| `mounts.deprecated_confval` | `mounts_from_toml` is set explicitly | reported only; the value is honoured |
+| `mounts.deprecated_confval` | `mounts_from_toml` is set explicitly (§2) | reported only; the value is honoured |
 | `mounts.deprecated_location` | the array is declared as top-level `[[mounts]]` | reported only; the mounts load identically |
 | `mounts.docname_conflict` | collision per rules 1-3 above | whole mount skipped |
 | `mounts.empty_docname` | a listed file's name is only a suffix | whole mount skipped |

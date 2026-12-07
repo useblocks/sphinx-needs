@@ -62,8 +62,11 @@ Unreleased
   ``config-inited`` handler that runs before this one, to stop ``ubproject.toml`` replacing
   the mounts it computed -- is honoured again. Since 0.2.0 only a value written in
   ``conf.py`` or with ``-D`` counted as set, so the default file was read and its mounts
-  silently replaced the extension's. A value other than the default now counts as set
-  whoever wrote it, for ``sources_from_toml`` too.
+  silently replaced the extension's. When ``conf.py`` and ``-D`` write neither key, a
+  value another extension set (to either key) now decides the file. It is never reported
+  -- no ``mounts.deprecated_confval``, since the author did not write the key -- and it
+  is never one side of the "Keep exactly one" error: a key written in ``conf.py`` or with
+  ``-D`` wins over it, silently.
 - 🐛 A mounted page's source suffix and source name are its logical ones, ``docname +
   suffix``, as a host page's are
   (`sphinx-needs#1974 <https://github.com/useblocks/sphinx-needs/issues/1974>`__). Sphinx
