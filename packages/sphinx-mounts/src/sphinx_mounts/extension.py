@@ -812,8 +812,8 @@ def _resolve_toml_setting(app: Sphinx, config: Config) -> str | None:
     reads from TOML — mounts and variant rules alike, so the coupling is named
     rather than discovered.
 
-    "Set" means WRITTEN, not "different from the default" — see
-    :func:`_is_explicit`. Inferring it from the value produced three wrong
+    "Set" means WRITTEN, not only "different from the default" — see
+    :func:`_is_explicit`. Inferring it from the value ALONE produced three wrong
     answers, the worst of which read the wrong file: with
     ``sources_from_toml = "ubproject.toml"`` (the current spelling, named
     explicitly) beside ``mounts_from_toml = "other.toml"``, the deprecated key
@@ -866,23 +866,35 @@ def _resolve_toml_setting(app: Sphinx, config: Config) -> str | None:
 
 
 def _is_explicit(config: Config, name: str) -> bool:
-    """Whether ``name`` was WRITTEN, in ``conf.py`` or on the command line.
+    """Whether ``name`` was SET — written in ``conf.py``, given with ``-D``, or
+    given a non-default value by another extension.
 
-    Sphinx carries both halves: ``config._raw_config`` is the namespace
-    ``conf.py`` produced, and ``config.overrides`` is what ``-D`` supplied.
-    Their union is the real question, and it is the only one that separates
-    "the author named the default" from "the author said nothing" — a
-    distinction the value cannot express and which decides which file is read.
+    Sphinx carries the first two halves: ``config._raw_config`` is the
+    namespace ``conf.py`` produced, and ``config.overrides`` is what ``-D``
+    supplied. Their union is the only thing that separates "the author named
+    the default" from "the author said nothing" — a distinction the value
+    cannot express and which decides which file is read.
+
+    The third half is a value that differs from the default. That can only
+    have been written by someone, and the one writer the first two halves
+    cannot see is another extension's ``config-inited`` handler running before
+    the TOML loader (priority 400) — an integration that computes its own
+    mount list and switches the TOML off with ``config.mounts_from_toml =
+    None``. Reading only ``_raw_config`` and ``overrides`` ignored that write,
+    so the default file was read and its mounts silently replaced the
+    integration's. A value equal to the default stays unexplicit unless it was
+    written in ``conf.py`` or with ``-D``, so the union never reports a write
+    nobody made.
 
     Both attributes exist across the supported range (verified on 7.4.7 and
-    9.1.0). If a future Sphinx drops either, the fallback is the old
-    value-based inference, which is wrong only in the corners named in
-    :func:`_resolve_toml_setting` and never crashes.
+    9.1.0). If a future Sphinx drops either, the value test alone remains,
+    which is wrong only in the corners named in :func:`_resolve_toml_setting`
+    and never crashes.
     """
+    if getattr(config, name, DEFAULT_TOML_FILENAME) != DEFAULT_TOML_FILENAME:
+        return True
     raw = getattr(config, "_raw_config", None)
     overrides = getattr(config, "overrides", None)
-    if raw is None and overrides is None:  # pragma: no cover - not on 7.4-9.x
-        return getattr(config, name, DEFAULT_TOML_FILENAME) != DEFAULT_TOML_FILENAME
     return name in (raw or {}) or name in (overrides or {})
 
 

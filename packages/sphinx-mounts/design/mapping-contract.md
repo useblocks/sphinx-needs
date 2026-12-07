@@ -111,6 +111,12 @@ A second reader may reject them, but must not assume they cannot occur.
 
 `mounts_from_toml` is the deprecated spelling of the same value and is still
 honoured; setting it explicitly is reported (`mounts.deprecated_confval`).
+"Explicitly" — here and below — means written in `conf.py`, given on the
+command line (`-D`), **or** holding a value other than the default, whoever
+wrote it: another extension that sets either key in a `config-inited` handler
+before this reader runs has made a choice exactly as `conf.py` would, and
+ignoring it read the default file in its place. Writing the default value in
+`conf.py` or with `-D` still counts; a default value nobody wrote does not.
 Setting both explicitly to different values is a hard configuration error, for
 the reason §1 rule 1 gives about the two array locations: the effective value
 must be readable off the file, not off a precedence rule.

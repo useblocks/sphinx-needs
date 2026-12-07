@@ -17,6 +17,7 @@ import re
 import shutil
 import struct
 import subprocess
+import textwrap
 import zlib
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -1930,6 +1931,53 @@ def test_sources_from_toml_disabled_with_none(
 
     assert (outdir / "_generated/from-py/details.html").exists()
     assert not (outdir / "_generated/ignored/details.html").exists()
+
+
+@pytest.mark.parametrize("key", ["mounts_from_toml", "sources_from_toml"])
+@pytest.mark.parametrize("value", [None, "other.toml"], ids=["none", "other-file"])
+def test_an_extension_can_set_the_toml_confval(
+    make_app, make_host_project, bundle_simple, bundle_nested, key, value
+):
+    """A value WRITTEN by another extension is a choice, like one in conf.py.
+
+    An integration that generates its own mount list sets it at
+    ``config-inited`` before this extension's TOML loader (priority 400) and
+    switches the TOML off, so a stale ``ubproject.toml`` cannot replace the
+    list it computed. From 0.2.0 the deprecated key set that way was ignored:
+    "explicit" was read only off ``conf.py`` and ``-D``, so the default file
+    was read and its mounts silently REPLACED the extension's. A value that
+    differs from the default is explicit too, whoever wrote it.
+    """
+    host = make_host_project()
+    write_ubproject_toml(host, [{"dir": str(bundle_simple), "mount_at": "fromtoml"}])
+    write_ubproject_toml(
+        host, [{"dir": str(bundle_simple), "mount_at": "fromother"}], "other.toml"
+    )
+    (host / "conf.py").write_text(
+        (host / "conf.py").read_text(encoding="utf-8")
+        + textwrap.dedent(
+            f"""
+            def _drive_mounts(app, config):
+                config.mounts = [{{"dir": r"{bundle_nested}", "mount_at": "fromcfg"}}]
+                setattr(config, {key!r}, {value!r})
+
+
+            def setup(app):
+                app.connect("config-inited", _drive_mounts, priority=300)
+            """
+        ),
+        encoding="utf-8",
+    )
+
+    app = make_app(srcdir=host, freshenv=True)
+    app.build()
+
+    expected = "fromcfg/index" if value is None else "fromother/index"
+    prefixes = {d.split("/")[0] for d in app.env.found_docs if "/" in d}
+    assert expected in app.env.found_docs, sorted(app.env.found_docs)
+    assert prefixes == {expected.split("/")[0]}, sorted(app.env.found_docs)
+    deprecated = warning_count(app, "mounts.deprecated_confval")
+    assert deprecated == (1 if key == "mounts_from_toml" else 0)
 
 
 # ---------- attach_to: toctree integration ----------

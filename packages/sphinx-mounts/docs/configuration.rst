@@ -109,6 +109,14 @@ Path (relative to ``confdir``) of the TOML file this extension reads.
    ``conf.py`` equivalent for variant rules; they live in the shared file
    by design, because a second tool has to be able to read them.
 
+Another extension may set it too, in a ``config-inited`` handler connected at a
+priority below 400 (where this extension reads the file): an integration that
+computes its own ``config.mounts`` can write ``config.sources_from_toml = None``
+there, so a stale ``ubproject.toml`` cannot replace the list it computed. A
+value that differs from the default counts as set whoever wrote it, ``conf.py``,
+``-D`` or an extension, and so does the deprecated :ref:`mounts_from_toml
+<mounts-from-toml>`.
+
 .. _toml-extend:
 
 A file that extends another: ``extend``
@@ -157,6 +165,8 @@ A ``ubproject.toml`` that is a symbolic link follows ``extend`` from the
 directory of the **link**, as ubCode does; its own relative paths are still
 resolved at the directory of the file it links to, as they always were.
 
+.. _mounts-from-toml:
+
 ``mounts_from_toml``
 ~~~~~~~~~~~~~~~~~~~~
 
@@ -175,6 +185,12 @@ resolved at the directory of the file it links to, as they always were.
    configuration error rather than a precedence puzzle: which file is read
    has to be readable off ``conf.py``. Setting only the old one is
    honoured.
+
+   "Explicitly" means written in ``conf.py``, given with ``-D``, or set by
+   another extension to a value other than the default. Releases 0.2.0 to
+   0.5.0 ignored the last of the three, so an extension that switched the
+   TOML off with ``config.mounts_from_toml = None`` had its mounts replaced
+   by the file's.
 
    If you cannot migrate yet and build with ``-W``:
 

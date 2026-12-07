@@ -36,6 +36,12 @@ Unreleased
   document was re-read on its own, so that build warned "document isn't included in
   any toctree" against the bundle file -- failing ``-W`` with the wrong cause -- where
   only ``mounts.toctree_index`` is documented.
+- 🐛 ``mounts_from_toml`` set by another extension -- ``config.mounts_from_toml = None`` in a
+  ``config-inited`` handler that runs before this one, to stop ``ubproject.toml`` replacing
+  the mounts it computed -- is honoured again. Since 0.2.0 only a value written in
+  ``conf.py`` or with ``-D`` counted as set, so the default file was read and its mounts
+  silently replaced the extension's. A value other than the default now counts as set
+  whoever wrote it, for ``sources_from_toml`` too.
 
 .. _`release:0.5.0`:
 
