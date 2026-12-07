@@ -3,6 +3,24 @@
 Changelog
 =========
 
+.. _`release:1.3.1`:
+
+1.3.1
+-----
+
+:Released: 2026-12-07
+
+Sphinx-Needs 9.3.0 reads needs.json again: the retired draft name ``"2a1"`` is accepted
+in ``drafts`` and ignored.
+
+- 🐛 **A retired draft name no longer stops Sphinx-Needs 9.3.0.** Sphinx-Needs 9.3.0
+  with ub-needs-exchange 1.3.0 failed on every ``needimport`` and
+  ``needs_external_needs`` source (``ValueError: unknown drafts ['2a1']``), because it
+  passes ``drafts=("2a1",)``. 1.3.1 accepts the retired name and ignores it, so a
+  format-1 file is read as without it. A ``"2a1"`` file is still refused
+  (``format_version_unsupported``), and any other unknown name still raises
+  ``ValueError``.
+
 .. _`release:1.3.0`:
 
 1.3.0
