@@ -1099,8 +1099,11 @@ Which language a file outside the database is read in
 
 A file a ``compile_commands.json`` entry lists is read with the entry's own ``-x`` and
 ``-std``, or, without them, in the language clang reads its suffix as; a header an entry
-includes is read with that entry's. Every other file -- a file no entry applies to, a
-header no entry includes, and every file when no database is found or it cannot be read --
+includes is read with that entry's. A compiled source that a readable database does not
+list is read through the entry that includes it, with that entry's flags, or skipped.
+Every other file -- a file no database applies to
+(none is found from its directory), a header no entry includes, and every file when no
+database is found or it cannot be read --
 is read with the ``[preprocessor]`` table, and its ``std``, ``c_std`` and
 ``header_language`` settings decide its language with the file's suffix:
 
@@ -1139,10 +1142,11 @@ selects. What C++ would reject in C code (a function named ``new``, a parameter 
 ``class``, an implicit conversion from ``void *``, a K&R definition) changes nothing that
 is extracted: the engine reads comments, not declarations.
 
-For a header no entry includes in a project with a database, the language decides no
-branch: such a header keeps both branches of a condition on ``__cplusplus`` or
-``__STDC_VERSION__`` (:ref:`preprocessor_no_includer`), so ``header_language`` changes its
-markers only where no database applies (or the database cannot be read).
+For a header no entry includes, once the analysis has found a readable database (the
+header's own or, when it has none, another file's), the language decides no branch: such a
+header keeps both branches of a condition on ``__cplusplus`` or ``__STDC_VERSION__``
+(:ref:`preprocessor_no_includer`). So ``header_language`` changes its markers only in a
+project without a database, or where the header's own database cannot be read.
 
 A C ``std`` keeps the behaviour of earlier releases: every file outside the database is
 read as C with it, a ``.cpp`` file included, and ``c_std`` and ``header_language`` change
