@@ -1085,10 +1085,64 @@ discovered file is parsed:
        :ref:`preprocessor_headers`).
    * - A **header** not listed that no listed source includes
      - Parsed **standalone** using ``defines`` and ``includes`` (see below), for the
-       ``target`` setting (and, for a cross one, the ``sysroot`` setting).
-   * - Any file, when **no** database is found
+       ``target`` setting (and, for a cross one, the ``sysroot`` setting), in the language
+       :ref:`its suffix names <preprocessor_language>`.
+   * - Any file, when **no** database is found (or the database cannot be read)
      - Parsed with ``defines`` and ``includes``, for the ``target`` setting (and, for a
-       cross one, the ``sysroot`` setting).
+       cross one, the ``sysroot`` setting), in the language
+       :ref:`its suffix names <preprocessor_language>`.
+
+.. _preprocessor_language:
+
+Which language a file outside the database is read in
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A file a ``compile_commands.json`` entry lists is read with the entry's own ``-x`` and
+``-std``, or, without them, in the language clang reads its suffix as; a header an entry
+includes is read with that entry's. Every other file -- a file no entry applies to, a
+header no entry includes, and every file when no database is found or it cannot be read --
+is read with the ``[preprocessor]`` table, and its ``std``, ``c_std`` and
+``header_language`` settings decide its language with the file's suffix:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 30 30
+
+   * - File
+     - ``std`` a C++ standard (``c++17``, the default; ``gnu++20``)
+     - ``std`` a C standard (``c11``, ``gnu99``)
+   * - ``.c``
+     - C, with ``c_std`` (default ``c17``)
+     - C, with ``std``
+   * - ``.cpp``, ``.cc``, ``.cxx``, ``.hpp``, ``.hh``, ``.hxx`` (in any case), ``.C``,
+       ``.H``
+     - C++, with ``std``
+     - C, with ``std``
+   * - ``.h``, and every other suffix (``.ci``, ``.ihl``)
+     - ``header_language`` (default ``c++``): C with ``c_std``, or C++ with ``std``
+     - C, with ``std``
+
+A ``.h`` header's name does not say which language it is, so it is read as C++ unless
+``header_language = "c"`` says otherwise; a C project sets it:
+
+.. code-block:: toml
+
+   [codelinks.projects.my_project.analyse.preprocessor]
+   header_language = "c"   # .h headers are C
+   c_std = "c11"           # the standard of every file read as C (default "c17")
+
+The language decides which ``#if`` branches are read: ``__cplusplus`` is defined in C++
+only and ``__STDC_VERSION__`` in C only, and a header such as ``<stdbool.h>`` defines
+``bool`` as a macro in C only. So ``#ifdef __cplusplus`` / ``#else`` keeps the C branch of
+a ``.c`` file, and ``#if __STDC_VERSION__ >= 201112L`` takes the branch the C standard
+selects. What C++ would reject in C code (a function named ``new``, a parameter named
+``class``, an implicit conversion from ``void *``, a K&R definition) changes nothing that
+is extracted: the engine reads comments, not declarations.
+
+A C ``std`` keeps the behaviour of earlier releases: every file outside the database is
+read as C with it, a ``.cpp`` file included, and ``c_std`` and ``header_language`` change
+nothing. Before this rule, the default ``std = "c++17"`` read every ``.c`` file outside the
+database as C++.
 
 .. _preprocessor_compile_db:
 

@@ -3,6 +3,25 @@
 Changelog
 =========
 
+Unreleased
+----------
+
+New and Improved
+................
+
+- ✨ C/C++: a file outside the compilation database is read in the language its suffix names. The libclang engine
+  read every file no ``compile_commands.json`` entry covers (a file in a project without a database, a header no
+  entry includes) in the language of the ``[analyse.preprocessor]`` ``std`` setting alone, and its default, ``c++17``,
+  read every ``.c`` file as C++: ``#ifdef __cplusplus`` took the C++ branch and ``__STDC_VERSION__`` was undefined,
+  so a C project's markers in the other branch were lost, silently. With a C++ ``std``, a ``.c`` file is now read as C
+  with a new ``c_std`` setting (default ``c17``), a ``.cpp``, ``.cc``, ``.cxx``, ``.hpp``, ``.hh``, ``.hxx``, ``.C`` or
+  ``.H`` file as C++ with ``std``, and a ``.h`` header (or a ``.ci`` or ``.ihl`` file) in a new ``header_language``
+  setting, ``"c"`` or ``"c++"`` (default ``"c++"``, as before). A C ``std`` reads every such file as C, as before. A
+  file an entry lists keeps the entry's own language and standard (:ref:`preprocessor_language`; the twin of
+  useblocks/ubcode#4863). **On upgrade**, a C project's ``.c`` files outside the database are read as C, so markers in
+  ``#ifdef __cplusplus`` or ``__STDC_VERSION__`` branches can move; its ``.h`` headers stay C++ unless it sets
+  ``header_language = "c"``. ``env_version`` is 13, so the first build after the upgrade reads every document again.
+
 .. _`release:2.3.0`:
 
 2.3.0
