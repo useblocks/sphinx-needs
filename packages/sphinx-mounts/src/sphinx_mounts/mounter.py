@@ -1089,42 +1089,69 @@ def _would_enter(
     of a copy of exactly what the walk's filters saw on its way to the link: the
     directories of the link's LEXICAL path from the mount root down (through any
     followed link, as the walk went, never around its target), each with its own
-    ``.gitignore`` and ``.ignore`` and with a ``.git`` (or ``.jj``) where one is,
+    ``.ignore``, its ``.gitignore`` and a ``.git`` (or ``.jj``) where one is,
     and the link as a plain directory, which is what a followed link is to the
-    filters. A walk of that copy, configured as the mount's walk (no ignore file
-    above its root, the mount's ``include`` and ``exclude``), enters the link if
-    it yields it. What the walk does see above its root is a repository, and the
-    copy has to see it too: the crate looks for a ``.git`` (or ``.jj``) in every
-    ancestor of the mount root, and honours a ``.gitignore`` only inside one, so
-    where it finds one the copy's root gets a ``.git`` of its own
-    (:func:`_in_enclosing_repository`). No probe can be run on the real tree:
-    from the mount root the link loops again before it is filtered, and from its
-    own directory the crate would read ignore files above the mount root, around
-    the link's resolved target (it canonicalizes the start).
+    filters. The copy is walked by the walk's own :func:`_build_walker` (no
+    ignore file above its root, the mount's ``include``, ``exclude`` and
+    ``gitignore``), and the walk enters the link if that walk yields it.
+
+    The copy is in a repository exactly when the walk is, wherever the system's
+    temporary directory lives: its root gets a ``.git`` when the mount root is
+    inside a repository (:func:`_in_enclosing_repository`), and when the walk
+    sees no repository at all on its way to the link -- so it honours no
+    ``.gitignore`` -- none is copied, since one above the temporary directory
+    would make the copy honour it. An ignore file the walk cannot read it
+    disregards in silence, and so does the copy; a copy that cannot be made at
+    all leaves the loop reported.
+
+    No probe can be run on the real tree, because the binding has no entry
+    filter: from the mount root, a walk that follows links loops again before it
+    filters, and one that does not cannot pass the followed links on the way and
+    judges the link as a file, which a directory-only pattern (``cache/``) does
+    not name; from the link's own directory the crate would read ignore files
+    above the mount root, around the link's resolved target (it canonicalizes
+    the start).
     """
     if link.name.startswith("."):
         return False
     parts = link.relative_to(mount_dir).parts
-    with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        for depth in range(len(parts)):
-            real = mount_dir.joinpath(*parts[:depth])
-            copy = root.joinpath(*parts[:depth])
-            copy.mkdir(exist_ok=True)
-            if depth == 0 and _in_enclosing_repository(mount_dir):
-                (copy / ".git").mkdir()
-            for name in (".gitignore", ".ignore"):
-                if (real / name).is_file():
-                    shutil.copyfile(real / name, copy / name)
-            for name in (".git", ".jj"):
-                if (real / name).exists():
+    chain = [mount_dir.joinpath(*parts[:depth]) for depth in range(len(parts))]
+    markers = [[name for name in (".git", ".jj") if (d / name).exists()] for d in chain]
+    enclosing = _in_enclosing_repository(mount_dir)
+    names = (".gitignore", ".ignore") if enclosing or any(markers) else (".ignore",)
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            if enclosing:
+                (root / ".git").mkdir()
+            for depth, (real, found) in enumerate(zip(chain, markers, strict=True)):
+                copy = root.joinpath(*parts[:depth])
+                copy.mkdir(exist_ok=True)
+                for name in found:
                     (copy / name).mkdir(exist_ok=True)
-        entered = root.joinpath(*parts)
-        entered.mkdir()
-        walker = _build_walker(
-            root, include=include, exclude=exclude, gitignore=gitignore
-        )
-        return any(entry.path() == entered for entry in walk_entries(walker))
+                for name in names:
+                    _copy_ignore_file(real / name, copy / name)
+            entered = root.joinpath(*parts)
+            entered.mkdir()
+            walker = _build_walker(
+                root, include=include, exclude=exclude, gitignore=gitignore
+            )
+            return any(entry.path() == entered for entry in walk_entries(walker))
+    except OSError as err:
+        logger.debug("sphinx-mounts: no loop check for %s, so reported: %s", link, err)
+        return True
+
+
+def _copy_ignore_file(source: Path, target: Path) -> None:
+    """Copy the ignore file ``source``, if there is one the walk can read: one it
+    cannot read, the crate disregards in silence."""
+    if not source.is_file():
+        return
+    try:
+        shutil.copyfile(source, target)
+    except OSError as err:
+        target.unlink(missing_ok=True)
+        logger.debug("sphinx-mounts: unreadable ignore file disregarded: %s", err)
 
 
 def _in_enclosing_repository(mount_dir: Path) -> bool:

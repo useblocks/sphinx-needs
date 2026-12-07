@@ -24,6 +24,7 @@ from __future__ import annotations
 import contextlib
 import os
 import signal
+import tempfile
 import time
 from pathlib import Path
 
@@ -792,26 +793,69 @@ def test_a_loop_only_an_ignore_file_above_the_mount_root_names_is_reported(
     assert warning_count(app) == 1, build_warnings(app)
 
 
-def _cache_loop(tmp_path: Path, shape: str) -> Path:
-    """revA's ``v4shapes`` s1 family: a real ``twin/cache`` and a loop ``sub/cache``
-    (to the mount root), at paths one ignore rule judges alike, in a bundle that is a
-    directory of a repository whose ``.git`` (or ``.jj``) is ABOVE the mount root.
+# Whether the walk enters ``cache`` in each shape of :func:`_cache_loop`.
+_ENTERS_CACHE = {
+    # a repository above the mount root: the mount's own .gitignore counts
+    "git-above": False,
+    "git-two-above": False,
+    "jj-above": False,
+    "nested": False,
+    "linked-root": False,
+    # the other ignore rules the walk reads
+    "jj-at-root": False,
+    "dir-only": False,
+    "dot-ignore": False,
+    "dot-ignore-nested": False,
+    "exclude-dir-only": False,
+    # and the ones it does not
+    "no-repository": True,
+    "info-exclude": True,
+    "nested-repository": True,
+    "gitignore-off": True,
+    "tmpdir-in-repository": True,
+}
 
-    Returns the directory to mount: for ``linked-root``, a link to the bundle from
-    outside the repository, which the walk canonicalizes."""
+
+def _cache_loop(tmp_path: Path, shape: str, monkeypatch) -> tuple[Path, dict]:
+    """A real ``twin/cache`` and a loop ``sub/cache`` (to the mount root), at paths
+    every ignore rule here judges alike (revA's ``v4shapes``, revB's ``probe_v7``):
+    the walk enters the loop exactly when it mounts the twin's page.
+
+    Returns the directory to mount (for ``linked-root``, a link to the bundle from
+    outside its repository, which the walk canonicalizes) and the mount's keys."""
     repo = tmp_path / "repo"
     bundle = repo / "mid" / "bundle" if shape == "git-two-above" else repo / "bundle"
     _write(bundle / "index.rst", "Bundle\n======\n")
-    marker = {"jj-above": ".jj", "no-repository": None}.get(shape, ".git")
-    if marker is not None:
-        (repo / marker).mkdir(parents=True)
-    nested = shape in {"nested", "nested-repository"}
+    nested = shape in {"nested", "nested-repository", "dot-ignore-nested"}
     below = bundle / "sub" if nested else bundle
+    extra: dict = {}
+    if shape in {"git-above", "git-two-above", "nested", "linked-root"}:
+        (repo / ".git").mkdir(parents=True)
+    if shape == "jj-above":
+        (repo / ".jj").mkdir(parents=True)
+    if shape == "jj-at-root":
+        (bundle / ".jj").mkdir()
+    if shape in {"dir-only", "gitignore-off"}:
+        (bundle / ".git").mkdir()
     if shape == "nested-repository":
-        below = bundle
+        (repo / ".git").mkdir(parents=True)
         (bundle / "sub" / ".git").mkdir(parents=True)
+        below = bundle
+    if shape == "gitignore-off":
+        extra["gitignore"] = False
+    if shape == "tmpdir-in-repository":
+        temporary = tmp_path / "other" / "tmp"
+        temporary.mkdir(parents=True)
+        (tmp_path / "other" / ".git").mkdir()
+        monkeypatch.setattr(tempfile, "tempdir", str(temporary))
     if shape == "info-exclude":
         _write(repo / ".git" / "info" / "exclude", "cache\n")
+    elif shape in {"dot-ignore", "dot-ignore-nested"}:
+        _write(below / ".ignore", "cache\n")
+    elif shape == "dir-only":
+        _write(below / ".gitignore", "cache/\n")
+    elif shape == "exclude-dir-only":
+        extra["exclude"] = ["cache/"]
     else:
         _write(below / ".gitignore", "cache\n")
     twin = bundle / "sub" if nested else bundle
@@ -821,59 +865,99 @@ def _cache_loop(tmp_path: Path, shape: str) -> Path:
     link.symlink_to(bundle, target_is_directory=True)
     if shape == "linked-root":
         (tmp_path / "bundle").symlink_to(bundle, target_is_directory=True)
-        return tmp_path / "bundle"
-    return bundle
+        return tmp_path / "bundle", extra
+    return bundle, extra
 
 
-def _cache_docs(app) -> set[str]:
-    return {d for d in app.env.found_docs if d.endswith("cache/p")}
-
-
-@pytest.mark.parametrize(
-    "shape", ["git-above", "git-two-above", "jj-above", "nested", "linked-root"]
-)
-def test_a_loop_the_mounts_own_gitignore_names_in_an_enclosing_repository_is_silent(
-    make_app, make_host_project, tmp_path, shape
+@pytest.mark.parametrize("shape", list(_ENTERS_CACHE))
+def test_a_loop_is_reported_exactly_when_the_walk_enters_it(
+    make_app, make_host_project, tmp_path, monkeypatch, shape
 ):
-    """The walk reads no ignore file above the mount root, but it does see the
-    repository a ``.git`` (or ``.jj``) above the root makes, and so honours the
-    mount's own ``.gitignore``: it enters neither ``cache``, so the loop is silent.
-    The loop check walks a copy of the link's path, which has no such ancestor; it
-    must be told of the repository, or it reports the loop (revA MUST-V4-1)."""
-    bundle = _cache_loop(tmp_path, shape)
-    host = make_host_project()
-    _toml(host, _mounted(bundle), "follow_links = true")
-    _replace_index_toctree(host, "ext/index")
-    app = _build(make_app, host)
-
-    assert _cache_docs(app) == set()  # the walk honoured the .gitignore
-    assert warning_count(app) == 0, build_warnings(app)
-
-
-@pytest.mark.parametrize(
-    "shape", ["no-repository", "info-exclude", "nested-repository"]
-)
-def test_a_loop_the_walk_enters_outside_a_repository_is_reported(
-    make_app, make_host_project, tmp_path, shape
-):
-    """The controls. With no repository anywhere, the walk disregards the mount's
-    ``.gitignore``; a repository's ``.git/info/exclude`` it never reads; and below
-    a repository nested in the mount (``sub/.git``) it reads no ``.gitignore`` above
-    that repository's root. Each time it mounts the twin, so it enters the loop
-    too, and the loop is reported."""
+    """The loop check asks of a copy of the link's path what the walk's filters
+    would say, so it must see what the walk sees -- the ``.gitignore``, the
+    ``.ignore``, a directory-only pattern, the mount's ``exclude`` and
+    ``gitignore`` -- and nothing it does not: a repository is one when the walk
+    finds one (a ``.git`` or ``.jj`` above the mount root makes the mount's own
+    ``.gitignore`` count, revA MUST-V4-1), never because of where the system's
+    temporary directory is (revB N1), and ``.git/info/exclude`` the walk never
+    reads. The twin is the oracle: the loop is reported iff it is mounted."""
     if shape == "no-repository":
         ancestors = [tmp_path, *tmp_path.parents]
         assert not any((p / m).exists() for p in ancestors for m in (".git", ".jj"))
-    bundle = _cache_loop(tmp_path, shape)
+    mount_dir, extra = _cache_loop(tmp_path, shape, monkeypatch)
+    host = make_host_project()
+    _toml(host, _mounted(mount_dir, **extra), "follow_links = true")
+    _replace_index_toctree(host, "ext/index")
+    app = _build(make_app, host)
+
+    entered = _ENTERS_CACHE[shape]
+    twins = {d for d in app.env.found_docs if d.endswith("cache/p")}
+    assert bool(twins) is entered, twins  # what the walk did
+    walk_errors = _of(app, "mounts.walk_error")
+    assert len(walk_errors) == int(entered), walk_errors  # what the check said
+    assert warning_count(app) == int(entered), build_warnings(app)
+
+
+def _unreadable_ignore_file_bundle(tmp_path: Path) -> Path:
+    """``sub/deep/cache -> sub`` in a repository whose root ``.gitignore`` names
+    ``cache``, so the walk does not enter the loop, and a ``sub/.gitignore`` that
+    names nothing here."""
+    bundle = tmp_path / "bundle"
+    _write(bundle / "index.rst", "Bundle\n======\n")
+    (bundle / ".git").mkdir()
+    _write(bundle / ".gitignore", "cache\n")
+    _write(bundle / "sub" / ".gitignore", "other\n")
+    (bundle / "sub" / "deep").mkdir(parents=True)
+    (bundle / "sub" / "deep" / "cache").symlink_to(
+        bundle / "sub", target_is_directory=True
+    )
+    return bundle
+
+
+def test_an_ignore_file_the_check_cannot_read_is_disregarded(
+    make_app, make_host_project, tmp_path, monkeypatch
+):
+    """The walk disregards an ignore file it cannot read, in silence, so the loop
+    check must neither crash on one (revB N2: a ``.gitignore`` of mode 000, as a
+    user who is not root) nor give up its judgement: it judges by the files it can
+    read. Simulated, because root reads any file: copying ``sub/.gitignore`` raises
+    ``PermissionError``. That file names nothing here, and the root's ``.gitignore``
+    still keeps the walk out of the loop, so the loop is silent."""
+    bundle = _unreadable_ignore_file_bundle(tmp_path)
+    copyfile = mounter.shutil.copyfile
+
+    def unreadable(source, target, *args, **kwargs):
+        if Path(source) == bundle / "sub" / ".gitignore":
+            raise PermissionError(13, "Permission denied", str(source))
+        return copyfile(source, target, *args, **kwargs)
+
+    monkeypatch.setattr(mounter.shutil, "copyfile", unreadable)
     host = make_host_project()
     _toml(host, _mounted(bundle), "follow_links = true")
     _replace_index_toctree(host, "ext/index")
     app = _build(make_app, host)
 
-    nested = shape == "nested-repository"
-    assert _cache_docs(app) == {f"ext/{'sub/' if nested else ''}twin/cache/p"}
+    assert warning_count(app) == 0, build_warnings(app)
+
+
+def test_a_loop_check_that_cannot_be_made_reports_the_loop(
+    make_app, make_host_project, tmp_path, monkeypatch
+):
+    """With no temporary directory for its copy the check cannot judge the loop, so
+    it is reported, as one the walk entered -- the build goes on either way."""
+    bundle = _unreadable_ignore_file_bundle(tmp_path)
+
+    def no_space(*args, **kwargs):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(mounter.tempfile, "TemporaryDirectory", no_space)
+    host = make_host_project()
+    _toml(host, _mounted(bundle), "follow_links = true")
+    _replace_index_toctree(host, "ext/index")
+    app = _build(make_app, host)
+
     (walk_error,) = _of(app, "mounts.walk_error")
-    assert f"../repo/bundle/sub/{'deep/' if nested else ''}cache" in walk_error
+    assert "../bundle/sub/deep/cache" in walk_error
     assert warning_count(app) == 1, build_warnings(app)
 
 

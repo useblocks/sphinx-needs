@@ -411,7 +411,9 @@ reports:
   a loop only such a file names is entered, and reported. What the walk does
   see above the mount root is a repository: a `.gitignore` counts only inside
   one, and a `.git` (or `.jj`) in an ancestor of the canonical mount root makes
-  one, so the loop check sees the repository exactly when the walk does.
+  one, so the loop check sees the repository exactly when the walk does, never
+  because of where the system's temporary directory is. An ignore file the
+  walk cannot read, it and the loop check both disregard.
 - A **dangling** link, file or directory, is skipped in silence (a debug log):
   it is an ordinary shape, a build system's convenience link after a clean.
 - Any other **walk error** — a directory the walk cannot read — is reported as
