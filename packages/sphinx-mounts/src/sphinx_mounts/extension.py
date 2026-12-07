@@ -375,6 +375,9 @@ def _on_builder_inited(app: Sphinx) -> None:
             len(parsed),
         )
     app.project._follow_links = bool(app.config.mounts_follow_links)
+    # Only the author's exclusions reach a mount — never `templates_path` or
+    # the builder's asset paths, which `discover()` receives beside them.
+    app.project._exclude_patterns = tuple(app.config.exclude_patterns)
     state: _VariantState | None = getattr(app, _VARIANT_STATE_KEY, None)
     app.project._variant_host_patterns = (
         ()

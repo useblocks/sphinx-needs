@@ -309,6 +309,7 @@ def test_a_mount_emptied_by_host_patterns_is_reported(make_app, tmp_path, gated)
         (message,) = [w for w in build_warnings(app) if "host_excluded" in w]
         assert "mounts[0] (dir=../bundle)" in message, message
         assert "'**/*.rst'" in message, message
+        assert "exclude_patterns" in message, message
         assert str(tmp_path) not in message, message
 
 
@@ -321,23 +322,71 @@ def test_a_partly_excluded_mount_is_not_reported(make_app, tmp_path):
     assert warning_count(app, "mounts.host_excluded") == 0, build_warnings(app)
 
 
-def test_templates_path_reaches_a_mounts_top_level(make_app, tmp_path):
-    """``templates_path`` is among the patterns, re-anchored like the rest.
+def test_templates_and_asset_paths_do_not_reach_mounts(make_app, tmp_path):
+    """Only the user's ``exclude_patterns`` are re-anchored at a mount root.
 
-    The host lists ``_templates``, so a bundle's own top-level ``_templates/``
-    is not mounted as pages, as the host's is not.
+    ``templates_path``, ``html_static_path`` and ``html_extra_path`` are host
+    DIRECTORIES that Sphinx keeps out of its own walk, not exclusions an author
+    wrote; a bundle's own ``templates/`` or ``_static/`` pages are content. An
+    integration that appends ``templates`` to ``templates_path`` used to lose a
+    bundle's ``templates/`` pages silently, and a bundle made only of them was
+    reported as emptied by ``exclude_patterns`` it never named.
     """
-    bundle = _bundle(tmp_path)
-    _write(bundle / "_templates/layout.rst", "Not a page\n==========\n")
-    host = _host(
-        tmp_path,
-        exclude=["part"],
-        toml=_dir_mount(bundle),
-        conf_extra='templates_path = ["_templates"]\n',
+    proc = tmp_path / "b1"
+    _write(proc / "index.rst", "Proc\n====\n")
+    _write(proc / "templates/req_template.rst", "Req\n===\n")
+    _write(proc / "_static/notes.rst", "Notes\n=====\n")
+    _write(proc / "_extra/more.rst", "More\n====\n")
+    tmpl = tmp_path / "b2"
+    _write(tmpl / "templates/only.rst", "Only\n====\n")
+    host = tmp_path / "host"
+    _write(
+        host / "conf.py",
+        """
+        project = "host"
+        extensions = ["sphinx_mounts"]
+        exclude_patterns = ["_build"]
+        templates_path = ["_templates", "templates"]
+        html_static_path = ["_static"]
+        html_extra_path = ["_extra"]
+        sources_from_toml = None
+        suppress_warnings = ["toc.not_included"]
+        mounts = [
+            {"dir": "../b1", "mount_at": "proc"},
+            {"dir": "../b2", "mount_at": "tmpl"},
+        ]
+        """,
     )
+    _write(host / "index.rst", "Host\n====\n")
+    for asset in ("_static", "_extra", "_templates", "templates"):
+        (host / asset).mkdir()
     app = _build(make_app, host)
-    assert "ext/_templates/layout" not in app.env.found_docs
-    assert "ext/keep" in app.env.found_docs
+    assert set(app.env.found_docs) == {
+        "index",
+        "proc/index",
+        "proc/templates/req_template",
+        "proc/_static/notes",
+        "proc/_extra/more",
+        "tmpl/templates/only",
+    }
+    assert warning_count(app, "mounts.host_excluded") == 0, build_warnings(app)
+
+
+def test_a_mount_emptied_by_a_builtin_names_sphinx_not_exclude_patterns(
+    make_app, tmp_path
+):
+    """The report names the setting that removed the files.
+
+    Sphinx's built-in exclusions (``**/_sources`` among them) are not the
+    author's ``exclude_patterns``, so a mount they empty is not blamed on it.
+    """
+    bundle = tmp_path / "bundle"
+    _write(bundle / "_sources/page.rst", "Page\n====\n")
+    host = _host(tmp_path, exclude=["part"], toml=_dir_mount(bundle), index_entries=())
+    app = _build(make_app, host)
+    (message,) = [w for w in build_warnings(app) if "host_excluded" in w]
+    assert "Sphinx's built-in exclusions" in message, message
+    assert "exclude_patterns" not in message, message
 
 
 def test_a_file_list_mount_is_an_explicit_request(make_app, tmp_path):

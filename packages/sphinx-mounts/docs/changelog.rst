@@ -122,8 +122,9 @@ Unreleased
   ``toc.excluded`` when a pattern also matches its logical path with the first source
   suffix, and ``toc.not_readable`` otherwise, as for a host page. A ``files`` mount is an
   explicit request and is not filtered, the patterns a false variant rule adds for the host
-  are not applied to mounts as host exclusions, and ``include_patterns`` is not applied to
-  mounts.
+  are not applied to mounts as host exclusions, and neither ``templates_path`` nor the
+  builder's asset paths (``html_static_path``, ``html_extra_path``) nor
+  ``include_patterns`` is applied to mounts.
 - 🐛 A bundle whose files are symlinks into another tree is no longer reported as escaping
   its root (`sphinx-needs#1852 <https://github.com/useblocks/sphinx-needs/issues/1852>`__).
   A build system that stages a bundle -- Bazel's sandbox and runfiles trees, its external

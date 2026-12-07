@@ -183,8 +183,8 @@ Caveats
   path: ``drafts`` drops ``drafts/`` at the host root and at every mount
   root, while ``ext/drafts`` does not reach a mount at ``ext``. A mount the
   patterns empty entirely is reported as ``mounts.host_excluded``. File-list
-  mounts are never filtered, and ``include_patterns`` does not apply to
-  mounts. To narrow one bundle, use its own ``include`` and ``exclude`` in
+  mounts are never filtered, and ``templates_path``, the builder's asset
+  paths and ``include_patterns`` do not apply to mounts. To narrow one bundle, use its own ``include`` and ``exclude`` in
   ``ubproject.toml``. See :ref:`host-exclude-patterns`.
 - The extension reads ``sphinx.project.Project._docname_to_path``
   (a private attribute). The Sphinx project may refactor it. This

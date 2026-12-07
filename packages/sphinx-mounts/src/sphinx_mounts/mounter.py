@@ -418,9 +418,14 @@ class _MountAwareProject(Project):
         # rules reach a mount only through the mount arm, re-anchored at its
         # ``dir``. Set by the extension at builder-inited.
         self._variant_host_patterns: tuple[str, ...] = ()
-        # The host's own exclusions, as Sphinx folds them for the host walk,
-        # applied to each directory mount's paths RELATIVE TO ITS ROOT.
-        # Rebuilt each discover().
+        # ``config.exclude_patterns`` — the author's own exclusions, variant
+        # patterns included until `_host_exclude_matcher` takes them out. NOT
+        # what `discover()` receives, which also carries `templates_path` and
+        # the builder's asset paths: those are host directories, not
+        # exclusions, and do not reach a mount. Set at builder-inited.
+        self._exclude_patterns: tuple[str, ...] = ()
+        # The author's exclusions plus Sphinx's built-in ones, applied to each
+        # directory mount's paths RELATIVE TO ITS ROOT. Rebuilt each discover().
         self._host_exclude: _HostExcludes | None = None
         # The directory every path in a mount diagnostic is rendered relative
         # to (`render_path`). Set by `install_mount_aware_project`.
@@ -471,6 +476,7 @@ class _MountAwareProject(Project):
         state["_gated_entry_docnames"] = {}
         state["_gated_skips"] = {}
         state["_variant_host_patterns"] = ()
+        state["_exclude_patterns"] = ()
         state["_host_exclude"] = None
         state["_followed_links"] = {}
         return state
@@ -510,13 +516,14 @@ class _MountAwareProject(Project):
         **The host's own ``exclude_patterns`` reach directory mounts.** A
         mounted file whose path relative to the mount root (``<tail><suffix>``)
         — or any directory above it — matches one is dropped, as Sphinx drops
-        a host file; see :func:`_host_exclude_matcher` for which patterns, and
+        a host file. ``templates_path`` and the builder's asset paths, which
+        ``exclude_paths`` also carries, do not; see :func:`_host_exclude_matcher` for which patterns, and
         :func:`_attach_mount_dir` for where.
         """
         exclude_paths = list(exclude_paths)
         docs = super().discover(exclude_paths, include_paths)
         self._host_exclude = _host_exclude_matcher(
-            exclude_paths, self._variant_host_patterns
+            list(self._exclude_patterns), self._variant_host_patterns
         )
         self._doc_roots = {}
         self._mount_entry_docnames = {}
@@ -737,13 +744,18 @@ def _attach_mount_dir(
     if not entries and first_excluded is not None and project._host_exclude:
         # Every file the mount would contribute is gone: a whole bundle
         # vanishing without a word is never what a host pattern is for.
+        culprit = project._host_exclude.culprit(first_excluded)
+        setting = (
+            "the host's exclude_patterns"
+            if culprit in project._host_exclude.authored
+            else "Sphinx's built-in exclusions"
+        )
         msg = (
-            f"sphinx-mounts: the host's exclude_patterns remove every file "
+            f"sphinx-mounts: {setting} remove every file "
             f"{_label(project, mount, index)} would mount (for example "
-            f"{first_excluded!r}, matched by "
-            f"{project._host_exclude.culprit(first_excluded)!r}). They are "
-            f"matched below the mount root; to mount the bundle, narrow the "
-            f"pattern, and to drop it, remove the mount."
+            f"{first_excluded!r}, matched by {culprit!r}). They are matched "
+            f"below the mount root; to mount the bundle, narrow the pattern, "
+            f"and to drop it, remove the mount."
         )
         _mount_problem(project, index, msg, "host_excluded", gated=gated)
     if not gated:
@@ -756,17 +768,20 @@ def _attach_mount_dir(
 class _HostExcludes(Matcher):
     """A :class:`~sphinx.util.matching.Matcher` that remembers its patterns.
 
-    ``Matcher`` keeps only the compiled forms; the authored ones are kept so a
-    mount the patterns empty can be reported naming the one that matched.
+    ``Matcher`` keeps only the compiled forms; the written ones are kept so a
+    mount the patterns empty can be reported naming the one that matched, and
+    the setting it came from: ``authored`` is the author's
+    ``exclude_patterns``; the rest are Sphinx's built-ins.
     """
 
-    def __init__(self, patterns: list[str]) -> None:
+    def __init__(self, patterns: list[str], *, authored: list[str]) -> None:
         super().__init__(patterns)
-        self.authored = tuple(patterns)
+        self.written = tuple(patterns)
+        self.authored = frozenset(authored)
 
     def culprit(self, path: str) -> str | None:
-        """The first authored pattern that drops ``path``, or ``None``."""
-        for pattern in self.authored:
+        """The first pattern that drops ``path``, or ``None``."""
+        for pattern in self.written:
             if _host_excludes(Matcher([pattern]), path):
                 return pattern
         return None
@@ -836,14 +851,19 @@ def _report_walk_error(
 
 
 def _host_exclude_matcher(
-    exclude_paths: list[str], variant_patterns: tuple[str, ...]
+    exclude_patterns: list[str], variant_patterns: tuple[str, ...]
 ) -> _HostExcludes:
     """The host's own exclusions, for matching a mount's root-relative paths.
 
-    ``exclude_paths`` is what ``BuildEnvironment.find_files`` hands
-    ``discover()``: ``exclude_patterns + templates_path`` plus the builder's
-    asset paths. ``Project.discover`` adds ``EXCLUDE_PATHS`` itself, so it is
-    added here too — the same set Sphinx drops host files by.
+    ``exclude_patterns`` is the author's ``config.exclude_patterns``, plus
+    Sphinx's built-in ``EXCLUDE_PATHS`` (``**/_sources`` and editor droppings),
+    which ``Project.discover`` applies to every host file. NOT what
+    ``BuildEnvironment.find_files`` hands ``discover()``, which adds
+    ``templates_path`` and the builder's asset paths (``html_static_path``,
+    ``html_extra_path``): those name host DIRECTORIES Sphinx keeps out of its
+    own walk, not exclusions anyone wrote, and re-anchored at a mount root they
+    removed a bundle's own ``templates/`` or ``_static/`` pages — silently, or
+    reported as an exclusion the author never made.
 
     They are matched against the path RELATIVE TO THE MOUNT ROOT, as ubCode
     re-anchors the host's excludes at each mount root: one written pattern
@@ -865,13 +885,13 @@ def _host_exclude_matcher(
     its ``**/`` expansion lets ``**/internals/**`` reach a mount's top-level
     ``internals/``, as a globset ``**/`` does in ubCode.
     """
-    own = list(exclude_paths)
+    own = list(exclude_patterns)
     for pattern in reversed(variant_patterns):
         for position in range(len(own) - 1, -1, -1):
             if own[position] == pattern:
                 del own[position]
                 break
-    return _HostExcludes([*own, *EXCLUDE_PATHS])
+    return _HostExcludes([*own, *EXCLUDE_PATHS], authored=own)
 
 
 def _host_excludes(matcher: Matcher | None, relative_path: str) -> bool:
@@ -1376,6 +1396,7 @@ def install_mount_aware_project(
         "_gated_entry_docnames",
         "_gated_skips",
         "_variant_host_patterns",
+        "_exclude_patterns",
         "_host_exclude",
         "_confdir",
         "_follow_links",

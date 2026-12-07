@@ -1099,7 +1099,8 @@ Sphinx's own walk keeps a top-level ``internals/`` of the host (it does not
 expand a leading ``**/``). Add ``internals/**`` to drop the host's as well.
 
 If the patterns remove **every** file a mount would contribute, the mount is
-reported as ``mounts.host_excluded``, naming it and one pattern that matched:
+reported as ``mounts.host_excluded``, naming it, one pattern that matched,
+and whether that pattern is yours or one of Sphinx's built-in exclusions:
 a host pattern is not the way to switch a bundle off. A mount that keeps at
 least one file is not reported, and neither is a mount gated off by its
 ``if``.
@@ -1115,11 +1116,12 @@ pattern for another suffix, or by a pattern the logical path does not match
 reads ``toc.not_readable``, as a reference to a page that was never there
 does -- and as it does for a host page in the same situations.
 
-The patterns that apply are the ones Sphinx drops host files by: your
-``exclude_patterns``, ``templates_path``, the builder's static and extra
-paths, and Sphinx's built-in ones -- so a bundle's own top-level
-``_templates/`` or ``_static/`` directory is dropped when the host lists one
-of that name, as the host's own is. The patterns a false
+The patterns that apply are your ``exclude_patterns`` and Sphinx's built-in
+ones (such as ``**/_sources``). ``templates_path`` and the builder's static
+and extra paths (``html_static_path``, ``html_extra_path``) do **not**: they
+name directories of the host, not exclusions, so a bundle's own
+``templates/`` or ``_static/`` pages are mounted even when the host lists a
+directory of that name. The patterns a false
 :ref:`variant rule <variant-sources>` adds for the host are **not** applied
 as host exclusions to mounts: a rule reaches a mount through its own
 exclusion, anchored at the mount's ``dir``, and is reported as the rule's.
