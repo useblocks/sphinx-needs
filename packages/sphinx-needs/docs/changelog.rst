@@ -12,6 +12,26 @@ Changelog
 :Released: 07.12.2026
 :Full Changelog: `sphinx-needs-v9.3.0...sphinx-needs-v9.4.0 <https://github.com/useblocks/sphinx-needs/compare/sphinx-needs-v9.3.0...sphinx-needs-v9.4.0>`__
 
+Need parts lead this release: a part is read wherever a need is. Its address ``ID.part`` stands for its need
+wherever a need id is expected, a derived value and a join read through it, an imported need keeps the parts its
+record states (and :func:`~sphinx_needs.api.need.create_need` takes ``parts``), and with :ref:`needflow_show_parts`
+a needflow draws each need with its parts inside it. :ref:`needs_views_include_parts` says whether a view's filter
+selects need parts beside needs: unset, it is ``True`` in 9.x and ``False`` from 10.0, and a view whose result holds
+a part reports ``needs.views_include_parts``, which fails a ``-W`` build, until the value is set either way. How
+needs and links are drawn is configurable: a style class can carry a diagram-node look (:ref:`needs_styles`), and a
+link type its ``line``, ``arrow`` and ``color`` (:ref:`links_look`). With :ref:`needs_hidden_needs` set to
+``"collapsed"`` a hidden need is read in full and drawn closed in HTML. :ref:`needimport_namespace` imports a
+supplier's needs under a namespace, a link type may say where the linked need stands (``points_to``), a
+:ref:`needs_from_toml` file follows ``extend``, through ub-project, and the draft ``needs.json`` "2a2" replaces
+"2a1" (experimental). Several fixes change output, and some stop a build or fail a ``-W`` build that passed: a
+wrong-typed variant key beside ``[variants]`` is now a configuration error, where it was a warning (the ‼️ entry); a
+card's ``side`` region with no ``position`` is drawn on the right; ``LinkDisplayConfig.color`` is empty by default,
+and a link type's ``color`` that is no hex colour is a warning; a field or link type whose name ends in ``_`` is a
+``needs.option_name_underscore`` warning; and the warning for unknown keys of a need's given parts is now
+``needs.unknown_part_keys``, so a project that suppressed it as ``needs.part`` sees it again. ``ENV_DATA_VERSION``
+is 38, was 28: the first build after upgrading reads every document again. This release requires
+ub-needs-exchange 1.3.0 and ub-project 1.4.0.
+
 Improvements
 ............
 

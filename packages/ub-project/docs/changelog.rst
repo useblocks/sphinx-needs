@@ -11,7 +11,14 @@ Changelog
 :Released: 2026-12-07
 
 A project file that ``extend``\ s another is read with the file it inherits from, as
-ubCode reads it (`sphinx-needs#2469 <https://github.com/useblocks/sphinx-needs/issues/2469>`__).
+ubCode reads it (`sphinx-needs#2469 <https://github.com/useblocks/sphinx-needs/issues/2469>`__):
+``load_project`` follows the chain, ``ProjectChain.merge()`` folds it, table by table, and
+``read_project_variants`` reads the variant data across it. Without ``extend``, a
+wrong-typed ``[needs] variant_data`` or ``variant_data_file`` beside a ``[variants]`` table
+that is read is now a ``ProjectConfigError``, where it was a finding, and so are three
+failures that escaped as other exceptions.
+Sphinx-Needs 9.4.0, sphinx-mounts 0.5.0, sphinx-codelinks 2.3.0, sphinx-ub-directives 0.3.0
+and ub-test-reports 2.1.0 require this release.
 
 - **load_project follows extend.** ``load_project(path)`` reads the file and every file its
   top-level ``extend`` names, each joined onto the directory of the file that declares it

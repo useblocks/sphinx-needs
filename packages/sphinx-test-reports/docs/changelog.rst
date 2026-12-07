@@ -8,6 +8,11 @@ Changelog
 
 :Released: 07.12.2026
 
+``tr_link`` can link a test to a need part: with ``include_parts=True`` every need's parts are compared too, and a
+part that matches is linked by its address. A ``ubproject.toml`` that ``extend``\ s a base file is read with it, so
+a ``[test_reports]`` kept in a shared base applies. Nothing changes without either. This release requires
+Sphinx-Needs 9.4.0 (``>=9.4.0,<10``) and ub-test-reports 2.1.0 (``>=2.1.0,<3``).
+
 New and Improved
 ................
 
