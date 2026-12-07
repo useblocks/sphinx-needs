@@ -1042,7 +1042,7 @@ def test_a_relative_sysroot_in_an_inherited_table_is_the_base_files(
 def test_an_environment_pickled_at_env_version_11_is_read_again(
     tmp_path: Path, make_app: Callable[..., SphinxTestApp]
 ) -> None:
-    """The extension declares ``env_version`` 12, and an environment pickled at 11 is
+    """The extension declares ``env_version`` 13, and an environment pickled at 11 is
     not loaded: the build discards it and reads every document again. (It proves the
     bump takes effect, not that an environment at 11 would be read wrongly: its unit
     records' target decisions carry no sysroot.)"""
@@ -1050,7 +1050,7 @@ def test_an_environment_pickled_at_env_version_11_is_read_again(
     app = _build(tmp_path, make_app)
     pickled = Path(app.doctreedir, "environment.pickle")
     env = pickle.loads(pickled.read_bytes())
-    assert env.version["sphinx_codelinks"] == 12
+    assert env.version["sphinx_codelinks"] == 13
     env.version["sphinx_codelinks"] = 11
     pickled.write_bytes(pickle.dumps(env, pickle.HIGHEST_PROTOCOL))
 
