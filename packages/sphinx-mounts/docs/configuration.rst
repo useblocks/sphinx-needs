@@ -1974,10 +1974,17 @@ rather than passed over in silence.
 **Paths in messages are relative to confdir.** Every path a mount warning
 or error names -- the mount's ``dir`` or ``files`` in its label
 (``mounts[0] (dir=../bundles/api)``), a missing or unusable file, both
-claimants of a docname, an escaping reference and its bundle root -- is
-printed relative to the directory holding ``conf.py``, climbing out of it
-with ``..`` where needed, and absolute only where no relative form exists (a
-path on another drive, on Windows). So one defect prints one message on
+claimants of a docname, an escaping reference and its bundle root, the
+TOML file a mounts array or a mount ``if`` is read from -- is printed
+relative to the directory holding ``conf.py``, climbing out of it with
+``..`` where needed, and absolute only where no relative form exists (a
+path on another drive, on Windows). Two kinds of message still print a
+path in full: a TOML file that cannot be read, or holds a key of the wrong
+type, is named as the shared ``ub-project`` reader names it; and the
+refusals of :ref:`variant rules <variant-sources>`
+(``mounts.variant_glob_dialect``, ``mounts.variant_layout``, a malformed
+``[[source.variant_sources]]``) name their files and directories as
+resolved. So one defect prints one message on
 every checkout and CI runner, and a pasted warning does not carry your
 machine's layout. Where Sphinx itself locates a message, at the start of the
 line, it keeps the document's absolute path (see

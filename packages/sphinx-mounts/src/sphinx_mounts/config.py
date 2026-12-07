@@ -299,7 +299,9 @@ class MountConfig:
             raise MountConfigError(msg)
 
     @classmethod
-    def from_dict(cls, entry: Mapping[str, Any]) -> MountConfig:
+    def from_dict(
+        cls, entry: Mapping[str, Any], confdir: Path | None = None
+    ) -> MountConfig:
         """Construct a :class:`MountConfig` from a mapping (e.g. TOML table).
 
         Unknown keys are rejected. Exactly one of ``dir`` / ``files``
@@ -343,7 +345,7 @@ class MountConfig:
             advertised = sorted({*allowed, MOUNT_CONDITION_KEY})
             msg = (
                 f"sphinx-mounts: unknown mount key(s) {sorted(unknown)} on "
-                f"{_entry_label(entry)}; they are ignored. Supported keys are "
+                f"{_entry_label(entry, confdir)}; they are ignored. Supported keys are "
                 f"{advertised}. A key another tool reads is not an error "
                 f"here — but a misspelling is, so check the spelling if you "
                 f"expected this key to do something."
@@ -422,18 +424,29 @@ def _gate_from_entry(entry: dict[str, Any]) -> str | None:
     return normalise_condition(entry.pop(MOUNT_CONDITION_KEY))
 
 
-def _entry_label(entry: Mapping[str, Any]) -> str:
+def _entry_label(entry: Mapping[str, Any], confdir: Path | None = None) -> str:
     """Name a raw mount entry by its source, for a message about that entry.
 
     ``from_dict`` does not know the entry's position in the array, so the
     source path is the only handle a user has on it. Falls back to the whole
     key set when the entry declares neither ``dir`` nor ``files`` — a shape
-    that is about to be rejected anyway.
+    that is about to be rejected anyway. An absolute path (a TOML entry's,
+    anchored at load) is shown relative to ``confdir``, as every mount
+    diagnostic shows a path; a relative one is shown as written.
     """
+
+    def shown(raw: Any) -> Any:
+        if isinstance(raw, str | Path) and Path(raw).is_absolute():
+            return render_path(raw, confdir)
+        return raw
+
     if "dir" in entry:
-        return f"the mount with dir={entry['dir']!r}"
+        return f"the mount with dir={shown(entry['dir'])!r}"
     if "files" in entry:
-        return f"the mount with files={entry['files']!r}"
+        files = entry["files"]
+        if isinstance(files, list | tuple):
+            files = [shown(f) for f in files]
+        return f"the mount with files={files!r}"
     return f"the mount entry with keys {sorted(entry)}"
 
 
@@ -447,8 +460,12 @@ def render_path(path: str | os.PathLike[str], confdir: Path | None) -> str:
     relative. An absolute path in a warning is the build machine's layout: the
     same project and the same defect print a different message on every
     checkout, which defeats comparing CI logs, deduplicating warnings and
-    pasting one into an issue. ubCode renders every such path the same way,
-    relative to the folder holding ``ubproject.toml``.
+    pasting one into an issue. ubCode avoids absolute paths too, against two
+    bases: an escaping reference relative to the MOUNT ROOT it escapes
+    (``display_relative`` in ``ubc_parser_ctrl/src/mount_escape.rs``, through
+    ``to_climbing_relative_path``), and a contested docname's claimants
+    relative to the folder holding ``ubproject.toml``. This reader renders both
+    relative to ``confdir``.
 
     Two different paths always render differently, so nothing that told two
     mounts apart is lost. ``path`` must be absolute: a relative one would be
@@ -742,7 +759,7 @@ def parse_mounts(raw: Any, confdir: Path) -> tuple[MountConfig, ...]:
 
     resolved: list[MountConfig] = []
     for index, entry in enumerate(raw):
-        mount = _entry_to_mount_config(entry, index)
+        mount = _entry_to_mount_config(entry, index, confdir)
         resolved_dir = (
             _resolve_dir(mount.dir, confdir) if mount.dir is not None else None
         )
@@ -769,11 +786,13 @@ def parse_mounts(raw: Any, confdir: Path) -> tuple[MountConfig, ...]:
     return tuple(resolved)
 
 
-def _entry_to_mount_config(entry: Any, index: int) -> MountConfig:
+def _entry_to_mount_config(
+    entry: Any, index: int, confdir: Path | None = None
+) -> MountConfig:
     if isinstance(entry, MountConfig):
         return entry
     if isinstance(entry, Mapping):
-        return MountConfig.from_dict(entry)
+        return MountConfig.from_dict(entry, confdir)
     msg = (
         f"`mounts[{index}]` must be a mapping or MountConfig; "
         f"got {type(entry).__name__}."
@@ -844,7 +863,9 @@ def mount_gate_label(index: int, condition: str) -> str:
     return f"{NAMESPACED_MOUNTS_LOCATION}[{index}] (if = {condition!r})"
 
 
-def load_mounts_from_toml(toml_path: Path) -> list[dict[str, Any]] | None:
+def load_mounts_from_toml(
+    toml_path: Path, confdir: Path | None = None
+) -> list[dict[str, Any]] | None:
     """Load the raw ``mounts`` list from a TOML configuration file.
 
     The array of tables is declared under ``[source]``:
@@ -909,13 +930,14 @@ def load_mounts_from_toml(toml_path: Path) -> list[dict[str, Any]] | None:
     :raises TomlConfigError: If the file or a file it extends cannot be
         read, is not valid TOML, or the ``extend`` chain cannot be followed; if
         the project declares both spellings, or if the mounts array has the
-        wrong shape.
+        wrong shape. Those messages name the file relative to ``confdir``
+        (:func:`render_path`), as every mount diagnostic names a path.
     """
     if not toml_path.is_file():
         return None
     chain = load_toml_project(toml_path)
 
-    extracted = _extract_toml_mounts(chain)
+    extracted = _extract_toml_mounts(chain, confdir)
     if extracted is None:
         return None
     raw_mounts, declared_in = extracted
@@ -1009,7 +1031,7 @@ def _declared_in(
 
 
 def _extract_toml_mounts(
-    chain: ProjectChain,
+    chain: ProjectChain, confdir: Path | None = None
 ) -> tuple[list[dict[str, Any]], Path] | None:
     """Pick the mounts array out of the chain and validate its shape.
 
@@ -1040,11 +1062,12 @@ def _extract_toml_mounts(
     else:
         return None
     toml_path = file.path
+    shown = render_path(toml_path, confdir)
 
     if len(declared) > 1:
         locations = " and ".join(location for location, _ in declared)
         msg = (
-            f"sphinx-mounts: {toml_path} declares mounts in two places: "
+            f"sphinx-mounts: {shown} declares mounts in two places: "
             f"{locations}. Keep exactly one — merging them silently, or "
             f"picking a winner, would make the effective mount list depend on "
             f"a precedence rule nobody reading the file can see. "
@@ -1057,7 +1080,7 @@ def _extract_toml_mounts(
     raw_mounts = copy.deepcopy(raw_mounts)
     if location == TOP_LEVEL_MOUNTS_LOCATION:
         msg = (
-            f"sphinx-mounts: `{TOP_LEVEL_MOUNTS_LOCATION}` in {toml_path} is "
+            f"sphinx-mounts: `{TOP_LEVEL_MOUNTS_LOCATION}` in {shown} is "
             f"deprecated; rename the table header to "
             f"`{NAMESPACED_MOUNTS_LOCATION}`. Nothing else changes — the keys, "
             f"path anchoring and validation are identical. Suppress with "
@@ -1067,7 +1090,7 @@ def _extract_toml_mounts(
         log_warning(logger, msg, "deprecated_location")
     if not isinstance(raw_mounts, list):
         msg = (
-            f"sphinx-mounts: `{location}` in {toml_path} must be an "
+            f"sphinx-mounts: `{location}` in {shown} must be an "
             f"array of tables; got {type(raw_mounts).__name__}."
         )
         raise TomlConfigError(msg)
@@ -1075,7 +1098,7 @@ def _extract_toml_mounts(
         if not isinstance(entry, dict):
             msg = (
                 f"sphinx-mounts: entry {index} of `{location}` in "
-                f"{toml_path} must be a table; got {type(entry).__name__}."
+                f"{shown} must be a table; got {type(entry).__name__}."
             )
             raise TomlConfigError(msg)
     return raw_mounts, toml_path

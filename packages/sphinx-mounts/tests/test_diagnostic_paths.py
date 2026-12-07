@@ -79,10 +79,16 @@ def test_mount_warnings_carry_no_absolute_path(make_app, tmp_path):
     """One project, every mount-level warning that names a path.
 
     An absent ``dir``, an absent listed file, a listed file with no registered
-    suffix, a collision with the host and a collision inside one mount: each
-    names its paths relative to confdir, and none names the machine's layout.
+    suffix, a collision with the host, a collision inside one mount, an
+    occupied ``mount_at``, an out-of-range ``toctree_index``, a missing
+    ``attach_to``, a dead filter on a file-list mount and an unknown key: each
+    names its paths
+    relative to confdir, and none names the machine's layout.
     """
     _write(tmp_path / "taken" / "index.rst", "Taken\n=====\n")
+    _write(tmp_path / "ok" / "index.rst", "Ok\n==\n")
+    _write(tmp_path / "ok2" / "index.rst", "Ok\n==\n")
+    _write(tmp_path / "ok3" / "index.rst", "Ok\n==\n")
     _write(tmp_path / "dual" / "page.rst", "Dual\n====\n")
     _write(tmp_path / "dual" / "page.md", "# Dual\n")
     _write(tmp_path / "loose" / "notes.txt", "notes\n")
@@ -107,8 +113,32 @@ def test_mount_warnings_carry_no_absolute_path(make_app, tmp_path):
         [[source.mounts]]
         dir = "../dual"
         mount_at = "d"
+        unmodelled = 1
+
+        [[source.mounts]]
+        dir = "../ok"
+        mount_at = "occ"
+        strict_mount_at = true
+
+        [[source.mounts]]
+        dir = "../ok"
+        mount_at = "e"
+        attach_to = "index"
+        toctree_index = 3
+
+        [[source.mounts]]
+        dir = "../ok2"
+        mount_at = "f"
+        attach_to = "nope"
+
+        [[source.mounts]]
+        files = ["../ok3/index.rst"]
+        mount_at = "g"
+        include = ["*.rst"]
         """,
+        "Host\n====\n\n.. toctree::\n",
     )
+    _write(host / "occ" / "page.rst", "Occupied\n========\n")
     (host / "conf.py").write_text(
         'project = "host"\nextensions = ["sphinx_mounts", "myst_parser"]\n',
         encoding="utf-8",
@@ -124,8 +154,81 @@ def test_mount_warnings_carry_no_absolute_path(make_app, tmp_path):
     assert "mounts[3] (dir=../taken) would supply ../taken/index.rst" in text
     assert "but index.rst already provides it" in text
     assert "../dual/page.md and ../dual/page.rst" in text
+    assert "already has a directory at occ, but mounts[5] (dir=../ok)" in text
+    assert "mounts[6] (dir=../ok) requested toctree_index=3" in text
+    assert "mounts[7] (dir=../ok2) has attach_to='nope'" in text
+    assert "mounts[8] (files=../ok3/index.rst) sets include" in text
+    assert "on the mount with dir='../dual'; they are ignored" in text
     assert warning_count(app, "mounts.missing_path") == 2, build_warnings(app)
     assert warning_count(app, "mounts.docname_conflict") == 2, build_warnings(app)
+    assert warning_count(app, "mounts.mount_at_occupied") == 1, build_warnings(app)
+    assert warning_count(app, "mounts.toctree_index") == 1, build_warnings(app)
+    assert warning_count(app, "mounts.attach_to_missing") == 1, build_warnings(app)
+    assert warning_count(app, "mounts.ignored_option") == 1, build_warnings(app)
+    assert warning_count(app, "mounts.unknown_key") == 1, build_warnings(app)
+
+
+#: TOML documents whose mounts array is rejected, and how the message names the
+#: file. The file is named relative to confdir, as every mount path is.
+BAD_MOUNT_ARRAYS = [
+    pytest.param(
+        '[[mounts]]\ndir = "x"\n\n[[source.mounts]]\ndir = "y"\n',
+        "ubproject.toml declares mounts in two places",
+        id="two-places",
+    ),
+    pytest.param(
+        'mounts = "x"\n',
+        "`[[mounts]]` in ubproject.toml must be an array",
+        id="not-an-array",
+    ),
+    pytest.param(
+        "[source]\nmounts = [1]\n",
+        "`[[source.mounts]]` in ubproject.toml must be a table",
+        id="entry-not-a-table",
+    ),
+]
+
+
+@pytest.mark.parametrize(("toml", "expected"), BAD_MOUNT_ARRAYS)
+def test_a_rejected_mount_array_names_its_file_relatively(
+    make_app, tmp_path, toml, expected
+):
+    """The TOML file a mounts-array error names is relative to confdir too."""
+    host = _host(tmp_path, toml)
+    with pytest.raises(ExtensionError) as raised:
+        _build(make_app, host)
+    message = str(raised.value).replace("entry 0 of ", "")
+    assert str(tmp_path) not in message, message
+    assert expected in message, message
+
+
+def test_the_deprecated_location_warning_names_its_file_relatively(make_app, tmp_path):
+    """``[[mounts]]`` at the top level is reported naming the file relatively."""
+    _write(tmp_path / "bundle" / "index.rst", "Bundle\n======\n")
+    host = _host(tmp_path, '[[mounts]]\ndir = "../bundle"\nmount_at = "b"\n')
+    app = _build(make_app, host)
+    text = _messages(app)
+    assert str(tmp_path) not in text, text
+    assert "`[[mounts]]` in ubproject.toml is deprecated" in text, text
+
+
+def test_an_unevaluable_gate_names_the_missing_toml_relatively(make_app, tmp_path):
+    """The TOML file a gated ``conf.py`` mount cannot be evaluated against."""
+    _write(tmp_path / "bundle" / "index.rst", "Bundle\n======\n")
+    host = _host(tmp_path, "")
+    (host / "ubproject.toml").unlink()
+    (host / "conf.py").write_text(
+        'project = "host"\nextensions = ["sphinx_mounts"]\n'
+        'sources_from_toml = "missing.toml"\n'
+        "mounts = [{'dir': '../bundle', 'mount_at': 'b', "
+        "'if': \"var.edition == 'pro'\"}]\n",
+        encoding="utf-8",
+    )
+    app = _build(make_app, host)
+    text = _messages(app)
+    assert str(tmp_path) not in text, text
+    assert "(missing.toml) does not exist" in text, text
+    assert warning_count(app, "mounts.mount_gate_unevaluable") == 1, text
 
 
 @pytest.mark.parametrize("path_check", ["warn", "error"])

@@ -178,8 +178,12 @@ Consequences a second implementation must reproduce or knowingly deviate from:
   relative to `confdir`**, in climbing form (`../bundles/api`) where it lies
   outside it, and absolute only where no relative form exists (another drive,
   on Windows). Rendering changes what is printed, never what is compared: two
-  different paths always render differently. A path Sphinx itself prints as a
-  message's location (the document's file) is Sphinx's and stays absolute.
+  different paths always render differently. The TOML file a mounts-array error
+  or an unevaluable mount `if` names is rendered the same way. A path Sphinx
+  itself prints as a message's location (the document's file) is Sphinx's and
+  stays absolute, and so are the paths in ub-project's read and type errors and
+  in the variant-rule refusals of §12.4, which name files and directories as
+  resolved.
 - The recorded absolute paths are what reach Sphinx as the `mounts` config value,
   so **relocating the checkout changes that value** and invalidates the build
   environment even though nothing semantic changed.

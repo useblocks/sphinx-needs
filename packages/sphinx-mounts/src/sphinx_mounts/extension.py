@@ -174,7 +174,7 @@ def _on_load_toml(app: Sphinx, config: Config) -> None:
     if not toml_setting:
         return
     toml_path = _named_toml_file(app, toml_setting)
-    raw = load_mounts_from_toml(toml_path)
+    raw = load_mounts_from_toml(toml_path, Path(app.confdir))
     if raw is None:
         logger.debug(
             "sphinx-mounts: no mounts loaded from TOML (path=%s, exists=%s).",
@@ -1217,7 +1217,8 @@ def _on_load_variants(app: Sphinx, config: Config) -> None:
                 "from the mount."
             )
         else:
-            reason = f"the TOML file this extension reads ({toml_path}) does not exist"
+            shown = render_path(_named_toml_file(app, setting), Path(app.confdir))
+            reason = f"the TOML file this extension reads ({shown}) does not exist"
             remedy = (
                 "Create that file (or point `sources_from_toml` at the one you "
                 "meant), or remove the `if` from the mount."

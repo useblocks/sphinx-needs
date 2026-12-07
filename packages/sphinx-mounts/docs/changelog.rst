@@ -31,10 +31,12 @@ Unreleased
 - 👌 Every path in a mount warning or error is printed relative to the directory holding
   ``conf.py``, climbing out of it with ``..`` where needed -- ``mounts[0] (dir=../bundles/api)``
   -- rather than absolute (`sphinx-needs#1854 <https://github.com/useblocks/sphinx-needs/issues/1854>`__):
-  the mount's label, a missing or unusable file, both claimants of a docname, and an escaping
-  reference with its bundle root. One defect now prints one message on every checkout, and a
-  pasted warning does not carry the machine's layout. A path is absolute only where no
-  relative form exists (another drive, on Windows).
+  the mount's label, a missing or unusable file, both claimants of a docname, an escaping
+  reference with its bundle root, and the TOML file a mounts array or a mount ``if`` is read
+  from. One defect now prints one message on every checkout, and a pasted warning does not
+  carry the machine's layout. A path is absolute only where no relative form exists (another
+  drive, on Windows). A TOML file that cannot be read or holds a wrongly typed key, and the
+  variant-rule refusals, still name their paths in full.
 - 🐛 Mounted docnames are NFC-normalised, as Sphinx normalises every host docname
   (`sphinx-needs#1855 <https://github.com/useblocks/sphinx-needs/issues/1855>`__):
   ``mount_at``, ``attach_to`` and ``entry_doc``, and the part of a docname taken from a
