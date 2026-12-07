@@ -4,8 +4,11 @@ Bazel integration
 .. page-summary::
 
    How to mount the RST files a Bazel rule generates into ``bazel-bin`` into a Sphinx
-   project with ``ubproject.toml``, build it hermetically, and generate that file from the
-   build system's own configuration.
+   project with ``ubproject.toml``; build it hermetically, from a sandbox or from staged
+   per-file links; mount exactly a target's sources with their tree; show a BUILD file;
+   follow directory links; keep generated trees out of the host's walk; drive the mounts
+   from an extension; troubleshoot each warning; and generate that file from the build
+   system's own configuration.
 
 This walk-through shows a Bazel workspace that emits RST files via a
 ``genrule`` and a Sphinx project that mounts the resulting
@@ -122,8 +125,317 @@ It can populate ``ubproject.toml`` with the ``[[source.mounts]]`` section
 (among others) from Python-side configuration at build time. The
 generated TOML is then the artefact sphinx-mounts and `ubCode`_ both
 consume, exactly as if it had been hand-written. See `Generating
-ubproject.toml from a build-system config`_ above for the full
+ubproject.toml from a build-system config`_ below for the full
 pipeline shape.
+
+.. _bazel-howto:
+
+Tasks in a Bazel integration
+----------------------------
+
+The walk-through above is the smallest shape. A real integration -- several
+bundles, generated trees under ``bazel-out``, a build that runs inside an
+action's sandbox, an extension of your own computing the mounts -- meets the
+tasks below. Each says what to write and what sphinx-mounts then does; the
+configuration reference sections it links state the rules in full.
+
+.. _bazel-generated-trees:
+
+Mount a generated tree
+~~~~~~~~~~~~~~~~~~~~~~
+
+Point ``dir`` at the tree through the convenience link Bazel keeps at the
+workspace root, written relative to the ``ubproject.toml``:
+
+.. code-block:: toml
+
+   [[source.mounts]]
+   dir = "../bazel-bin/docs"           # a target of this workspace
+   mount_at = "api"
+
+   [[source.mounts]]
+   dir = "../bazel-bin/external/my_dep/docs"   # a target of an external repository
+   mount_at = "dep"
+
+Outputs of a target in an external repository are under
+``bazel-bin/external/<repository>/``, ``<repository>`` being its canonical
+name. Every page is **recorded at the path you wrote**, through the link:
+``../bazel-bin/docs/tutorial.rst``, not wherever ``bazel-bin`` points on
+this machine (:ref:`path-anchoring`). So the paths Sphinx and Sphinx-Needs
+report for a page, and the paths in sphinx-mounts' own messages, are the same
+on every checkout. Switching ``bazel-bin`` to another build configuration
+re-reads the pages behind it on the next build, even where the new files are
+older than the last build (:ref:`incremental-rebuilds`).
+
+A link that does not resolve -- the tree is not built yet, or ``bazel clean``
+removed it -- is reported as ``mounts.missing_path`` and that mount is skipped
+whole; the rest of the build goes on. Run ``bazel build`` first.
+
+.. _bazel-staged-bundles:
+
+Build inside a sandbox, from runfiles, or from a staged tree
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+When ``sphinx-build`` runs as a Bazel action, or reads a runfiles tree, the
+bundle's directory holds one symlink per declared file, each pointing into the
+execroot or a cache. Write the mount as you see it from the action and leave
+the links alone:
+
+.. code-block:: toml
+
+   [[source.mounts]]
+   dir = "../components/motor/docs"   # inside the sandbox: a tree of per-file links
+   mount_at = "motor"
+
+A reference from such a page -- an ``image``, an ``include``, a
+``literalinclude`` -- resolves into the other tree, yet
+:ref:`path_check <path-confinement>` accepts it: a file that is the target of
+one of the bundle's own file links is the bundle's own file, however the
+reference spells it. Nothing has to be done to the root.
+
+In particular, do **not** canonicalise the mount root -- resolve one of its
+files and climb back to the directory it really sits in -- to keep the check
+quiet. That root is the directory the links point into: for a bundle that
+lives in the workspace, the live source tree rather than the declared inputs.
+The walk then mounts every file there, declared or not, and a sandboxed build
+reads files Bazel never staged for it. Up to 0.5.0 the staged links
+themselves were reported as escapes, which is what made that workaround look
+necessary; it no longer is.
+
+.. _bazel-files-root:
+
+Mount exactly a target's ``srcs``, keeping their tree
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A ``dir`` mount publishes every source file under the root. To publish
+exactly the files a target declares, list them, and name the directory their
+paths are relative to with :ref:`files_root <files-root>`, so pages keep the
+paths they refer to each other by:
+
+.. code-block:: toml
+
+   [[source.mounts]]
+   files_root = "../components/motor/docs"
+   files = [
+     "../components/motor/docs/index.rst",
+     "../components/motor/docs/guide/setup.rst",
+   ]
+   mount_at = "motor"
+
+This mounts ``motor/index`` and ``motor/guide/setup``; an unlisted file under
+``files_root`` is not mounted. A listed file may be a staged link: it is named
+where it is listed, never where it points, and so is the test that it lies
+under ``files_root``. A listed file outside ``files_root`` stops the build,
+naming it. A page may reference any file under ``files_root``, a
+``snippets/`` directory with no listed page included.
+
+`ubCode`_ reads ``files_root`` too. It changes docnames, so use it once every
+tool you build the project with supports it.
+
+.. _bazel-path-check-allow:
+
+Show a ``BUILD`` file in the docs
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A component's guide often shows its own ``BUILD.bazel``, which sits outside
+the documentation bundle. Name that one file with
+:ref:`path_check_allow <path-check-allow>` rather than switching the check off
+for the whole mount:
+
+.. code-block:: toml
+
+   [[source.mounts]]
+   dir = "../components/motor/docs"
+   mount_at = "motor"
+   path_check_allow = ["../components/motor/BUILD.bazel"]
+
+.. code-block:: rst
+
+   .. literalinclude:: ../BUILD.bazel
+      :language: python
+
+The entry is one file, anchored like ``dir``: a reference to a neighbour of
+it is still reported. An entry written with ``*`` or ``?``, or naming a
+directory, stops the build. An entry that does not exist yet is not reported.
+
+.. _bazel-follow-links:
+
+Directory links inside a generated tree
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The walk does not descend into a directory symlink unless you ask it to, so a
+generated tree that links a shared directory in loses those pages. Turn on
+:ref:`follow_links <follow-links>`, for every directory mount of the file:
+
+.. code-block:: toml
+
+   [source]
+   follow_links = true
+
+A page behind a link is mounted, and recorded, at the path through the link,
+and its references to the files beside it pass the path check. Not every link
+is followed, and what is skipped is reported:
+
+- a link back into the host's source directory or into the mount -- to either
+  root or a directory above it -- would publish those pages a second time, and
+  a link to a directory it is inside would never end; each is skipped and
+  reported as ``mounts.walk_error``, naming the link, and the rest of the mount
+  is mounted;
+- a dangling link is skipped without a word;
+- a link the walk would not enter anyway -- hidden, gitignored, or dropped by
+  the mount's ``exclude`` or the host's ``exclude_patterns`` -- is not
+  followed and not reported.
+
+Mounts declared in ``conf.py`` use the ``mounts_follow_links`` confval
+instead. Where ``ubproject.toml`` describes the mounts, the file decides, and
+a ``mounts_follow_links`` written in ``conf.py`` to something else is reported
+as ``mounts.follow_links_conflict`` and ignored.
+
+.. _bazel-exclusions:
+
+Keep generated trees out of the host's walk
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Two kinds of pattern, read in two places:
+
+- The host's ``exclude_patterns`` in ``conf.py`` are relative to the source
+  directory. When that directory is the workspace root, keep Sphinx out of the
+  convenience links with ``exclude_patterns = ["bazel-*"]``. They also reach
+  every directory mount, but matched **below each mount root**
+  (:ref:`host-exclude-patterns`): ``drafts`` drops a ``drafts/`` at the top of
+  every bundle, and a pattern written with a mount's ``mount_at`` in front
+  reaches nothing. A mount the host patterns empty entirely is reported as
+  ``mounts.host_excluded``.
+- A mount's own ``exclude`` (and ``include``) in ``ubproject.toml`` narrows
+  that one bundle, relative to its ``dir`` (:ref:`file-discovery`).
+
+A bundle whose directory lies **inside** the host's source directory is found
+twice -- by Sphinx's own walk under its path, and by the mount under
+``mount_at`` -- and nothing reports it. Keep it out of the host walk with a
+pattern relative to the source directory; matched below the mount root, the
+same pattern does not touch the mount:
+
+.. code-block:: python
+
+   # conf.py -- beside [[source.mounts]] dir = "generated", mount_at = "api"
+   exclude_patterns = ["generated/**"]
+
+`ubCode`_ publishes such a file once, under the host's name
+(``generated/page``), whatever ``conf.py`` says, so with the pattern the two
+tools name it differently. Where both have to agree, generate bundles outside
+the source directory.
+
+.. _bazel-edit-links:
+
+Edit and source links of mounted pages
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A mounted page presents a **logical** source name, its docname plus the suffix
+its file matched (``motor/guide/setup.rst``), wherever Sphinx shows one: the
+"show source" copy, the search index, and the ``page_source_suffix`` a
+theme's "edit this page" button is built from (:ref:`logical-source-names`).
+That button therefore points at ``<mount_at>/<page><suffix>`` in the host's
+repository, which exists only when the bundle sits at
+``<srcdir>/<mount_at>``. For a bundle under ``bazel-bin`` or in another
+repository it does not resolve, so hide the button for mounted pages with
+your theme's options. Images, includes and every other file reference still
+resolve beside the real file.
+
+.. _bazel-driving-mounts:
+
+Compute the mounts in your own extension
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+An integration that assembles the mount list itself -- from a Bazel-generated
+manifest, say -- sets ``config.mounts`` in a ``config-inited`` handler that
+runs before sphinx-mounts reads the TOML (priority 400), and switches the TOML
+off there, so a stale ``ubproject.toml`` cannot replace the list:
+
+.. code-block:: python
+
+   # my_integration.py, listed in extensions beside sphinx_mounts
+   def _set_mounts(app, config):
+       config.mounts = [
+           {"dir": bundle_dir, "mount_at": name}
+           for name, bundle_dir in read_bundle_manifest(app.confdir)  # your own
+       ]
+       config.sources_from_toml = None
+
+   def setup(app):
+       app.connect("config-inited", _set_mounts, priority=300)
+       return {"parallel_read_safe": True, "parallel_write_safe": True}
+
+A value set there wins over the one ``conf.py`` or ``-D`` wrote, in
+:ref:`sources_from_toml <sources-from-toml>` or the deprecated
+:ref:`mounts_from_toml <mounts-from-toml>`; it is never a warning, and an INFO
+line names a value it overrules. Releases 0.2.0 to 0.5.0 ignored
+``mounts_from_toml = None`` set this way. ``None`` turns off **everything**
+read from the file, variant rules included, and the walk then follows
+``mounts_follow_links``. Relative paths in ``config.mounts`` are relative to
+the directory holding ``conf.py`` (:ref:`conf-py-fallback`).
+
+To learn which pages a mount produced -- to tag each with its component --
+ask the :ref:`Python API <python-api>`, never this extension's private state:
+
+.. code-block:: python
+
+   from sphinx_mounts import mount_index, mounted_docnames
+
+   def _tag(app, env):
+       for index, docnames in mounted_docnames(env).items():
+           ...  # index is the mount's position in config.mounts
+       return []
+
+   def setup(app):
+       app.connect("env-updated", _tag)
+
+``mount_index(env, docname)`` answers the other way round, ``None`` for a
+host page.
+
+.. _bazel-troubleshooting:
+
+Troubleshooting
+~~~~~~~~~~~~~~~
+
+A message about a mount names it as ``mounts[N] (dir=...)``, ``N`` its position
+in the array, and prints paths relative to the directory holding ``conf.py``. The full
+list of codes is under :ref:`warnings-and-errors`.
+
+``mounts.missing_path``
+   The ``dir`` or a listed file is not on disk, or is the wrong kind (a ``dir``
+   that is a file, a listed file that is a directory); the message says which.
+   A dangling link counts as not on disk. The whole mount is skipped. Build the
+   target first, or check the path against the TOML's own directory, which is
+   what it is relative to.
+
+``mounts.path_escape``
+   A page references a file outside its bundle: a ``..`` climb out of the root,
+   a path with a leading ``/`` (the host's source directory), or a file reached
+   through a directory link the walk did not follow. The message prints the
+   reference and the root, resolved where that differs. Keep the file inside
+   the bundle, name it in :ref:`path_check_allow <path-check-allow>`, follow
+   the link (:ref:`follow-links`), or relax the mount with ``path_check``.
+   Staged per-file links are never the cause.
+
+``mounts.walk_error``
+   While following directory links, a link pointed back into the host or the
+   bundle, or formed a loop, or a directory could not be read. That part is
+   skipped and the rest mounted. Remove the link, or exclude it with the
+   mount's ``exclude`` or the host's ``exclude_patterns``.
+
+``mounts.host_excluded``
+   The host's ``exclude_patterns`` remove every file of a directory mount.
+   The message names one pattern that matched, and whether it is yours or one
+   of Sphinx's built-in exclusions. A host pattern is matched below each mount
+   root: narrow it, or drop the mount rather than excluding it.
+
+``mounts.follow_links_conflict``
+   ``conf.py`` writes ``mounts_follow_links`` while ``ubproject.toml``, which
+   describes the mounts, says otherwise; the file's ``[source] follow_links``
+   is used. Set it there and drop the confval.
+
+To fail CI on any of them, build with ``-W``; to silence one, list its code in
+``suppress_warnings`` (:ref:`suppressing-mount-warnings`).
 
 Relation to ``bazel-drives-sphinx``
 -----------------------------------
