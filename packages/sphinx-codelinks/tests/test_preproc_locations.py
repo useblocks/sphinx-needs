@@ -21,6 +21,7 @@ import pytest
 pytest.importorskip("clang.cindex")
 
 import sphinx_codelinks
+from sphinx_codelinks.analyse.pending import pending_file_key
 from sphinx_codelinks.analyse.preproc import compile_db, libclang_parser, loader
 
 from .test_extraction_fixtures import LINE_ENDINGS, _extract, _load_cases
@@ -175,7 +176,7 @@ def test_the_unresolved_include_walk_is_counted(tmp_path: Path) -> None:
     pending = libclang_parser.unresolved_include_paths(tu, args)
     after = loader.costs()
 
-    assert pending == {(tmp_path / "missing.h").resolve(): None}
+    assert pending == {pending_file_key(tmp_path / "missing.h"): None}
     assert after["walks"] - before["walks"] == 1
     assert after["cursors"] - before["cursors"] > 0
 
