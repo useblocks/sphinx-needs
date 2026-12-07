@@ -1,8 +1,12 @@
 Changelog
 =========
 
-Unreleased
-----------
+.. _`release:4.1.0`:
+
+4.1.0
+-----
+
+:Released: 07.12.2026
 
 New and Improved
 ................
