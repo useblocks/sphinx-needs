@@ -3,6 +3,18 @@
 Changelog
 =========
 
+Unreleased
+----------
+
+- 🐛 Mounted docnames are NFC-normalised, as Sphinx normalises every host docname
+  (`sphinx-needs#1855 <https://github.com/useblocks/sphinx-needs/issues/1855>`__):
+  ``mount_at``, ``attach_to`` and ``entry_doc``, and the part of a docname taken from a
+  bundle file's name. A value or a filename written in a decomposed form (NFD, which macOS
+  and many editors produce for an accented letter) used to give a page that rendered
+  correctly and that no ``:doc:`` role or toctree entry could reach; two ``mount_at``
+  values differing only in that form are now one prefix for the collision check. The file
+  read is still the one on disk. This matches ubCode, which already normalised them.
+
 .. _`release:0.5.0`:
 
 0.5.0

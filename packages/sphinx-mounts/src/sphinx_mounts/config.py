@@ -8,6 +8,7 @@ extension, and avoids the runtime weight of a full schema library.
 from __future__ import annotations
 
 import copy
+import unicodedata
 from collections.abc import Mapping
 from dataclasses import dataclass, fields
 from pathlib import Path
@@ -226,7 +227,7 @@ class MountConfig:
     def __post_init__(self) -> None:
         if self.mount_at is not None:
             _validate_relative_docname("mount_at", self.mount_at)
-            normalized = self.mount_at.strip("/")
+            normalized = _normalise_docname(self.mount_at)
             if normalized != self.mount_at:
                 object.__setattr__(self, "mount_at", normalized)
 
@@ -240,7 +241,7 @@ class MountConfig:
 
         if self.attach_to is not None:
             _validate_relative_docname("attach_to", self.attach_to)
-            normalized_attach = self.attach_to.strip("/")
+            normalized_attach = _normalise_docname(self.attach_to)
             if normalized_attach != self.attach_to:
                 object.__setattr__(self, "attach_to", normalized_attach)
 
@@ -264,9 +265,8 @@ class MountConfig:
         # docnames the mount produced, so the entry-doc gate dropped it and
         # the mount was mounted-but-unwired. The only symptom was a
         # ``toc.not_included`` pointing at the bundle file rather than at the
-        # configuration. A leading '/' is already rejected above, so rstrip is
-        # equivalent to strip here.
-        normalized_entry = self.entry_doc.rstrip("/")
+        # configuration.
+        normalized_entry = _normalise_docname(self.entry_doc)
         if normalized_entry != self.entry_doc:
             object.__setattr__(self, "entry_doc", normalized_entry)
 
@@ -593,6 +593,24 @@ def _validate_path_check(path_check: object) -> None:
         raise MountConfigError(msg)
 
 
+def _normalise_docname(value: str) -> str:
+    """Normalise a validated docname-shaped value: trailing ``/`` off, then NFC.
+
+    The two normalisations the contract (§4.1 rule 6) applies to ``mount_at``,
+    ``attach_to`` and ``entry_doc`` alike. A leading ``/`` is rejected before
+    this runs, so stripping the right end is stripping both.
+
+    NFC because Sphinx NFC-normalises every host docname (``path_stabilize``),
+    so every ``:doc:`` role and toctree entry compares against NFC. A value kept
+    in a decomposed form (NFD, which macOS and many editors write) produced
+    docnames that render identically to, and never compare equal with, the
+    spelling every reference uses (sphinx-needs#1855). ubCode normalises the same
+    three keys, so this is also what makes both readers derive one docname from
+    one file. For ASCII it is a no-op.
+    """
+    return unicodedata.normalize("NFC", value.rstrip("/"))
+
+
 def _validate_relative_docname(field_name: str, value: object) -> None:
     """Validate a relative docname-shaped string field.
 
@@ -623,10 +641,11 @@ def _validate_relative_docname(field_name: str, value: object) -> None:
     Being strict here also keeps the accepted shape describable in a few lines
     for a second implementation, which "accepted but never usable" is not.
 
-    Trailing slashes are the one thing normalised rather than rejected
-    (``a/b/`` -> ``a/b``), because a docname written with a trailing separator
-    is a natural way to write it and means exactly one thing. This function
-    does not normalise; the caller does, uniformly for all three fields.
+    Trailing slashes are normalised rather than rejected (``a/b/`` -> ``a/b``),
+    because a docname written with a trailing separator is a natural way to
+    write it and means exactly one thing; so is the Unicode form (NFC). This
+    function does not normalise; the caller does, uniformly for all three
+    fields, through :func:`_normalise_docname`.
     """
     if not isinstance(value, str):
         msg = f"{field_name} must be a string; got {type(value).__name__}."

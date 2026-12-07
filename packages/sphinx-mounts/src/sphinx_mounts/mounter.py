@@ -17,6 +17,7 @@ to read from that external location transparently. This is the entire trick.
 from __future__ import annotations
 
 import os
+import unicodedata
 from pathlib import Path, PurePath
 from typing import TYPE_CHECKING, Any, NamedTuple
 
@@ -196,9 +197,17 @@ def _join_mount(mount_at: str | None, tail: str) -> str:
     """Compose a docname from a mount prefix and a relative tail.
 
     When ``mount_at`` is ``None`` the bundle is mounted at the host
-    project root, so the tail is returned unchanged. Otherwise the
-    prefix is joined with a single slash.
+    project root, so the tail stands alone. Otherwise the prefix is
+    joined with a single slash.
+
+    The tail comes from a filename and is NFC-normalised here, as Sphinx's
+    ``path_stabilize`` normalises every host docname: a file named in NFD
+    (macOS writes "é" as ``e`` + U+0301) otherwise mounts under a docname no
+    NFC ``:doc:`` role or toctree entry can reach (sphinx-needs#1855). Only the
+    docname is normalised; the path registered for it is still the file as it
+    is on disk. ``mount_at`` arrives NFC from :class:`MountConfig`.
     """
+    tail = unicodedata.normalize("NFC", tail)
     return tail if mount_at is None else f"{mount_at}/{tail}"
 
 

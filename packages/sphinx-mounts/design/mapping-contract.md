@@ -222,11 +222,24 @@ rejected as absolute, not silently repaired:
 4. Has leading or trailing whitespace → hard error.
 5. Contains an empty interior segment (`a//b`), a `.` segment (`a/./b`, or a
    bare `.`), or a segment with whitespace around it (`a/ b`) → hard error.
-6. Otherwise accepted, with **trailing** slashes stripped: `a/b/` and `a/b//`
-   both normalise to `a/b`. This applies to all three fields alike.
+6. Otherwise accepted, with **trailing** slashes stripped — `a/b/` and `a/b//`
+   both normalise to `a/b` — and then **NFC-normalised**: a decomposed
+   `cafe\u0301` becomes the composed `caf\u00e9`. Both apply to all three
+   fields alike; for ASCII the second is a no-op.
 
 Only rule 6 normalises. Everything else rejects, per §7's doctrine that a
 configuration this extension cannot interpret is not suppressible.
+
+NFC is normalised rather than rejected because the author often cannot see, or
+control, the form their editor wrote (macOS and many editors write NFD), and
+because the host framework writes every docname NFC: Sphinx's `Project.discover`
+passes each one through `path_stabilize`, so every toctree entry and `:doc:`
+role is compared against NFC. A prefix kept in another form produced docnames
+that render identically to the referenced spelling and never compare equal to
+it — a mount nothing could reference, and a pair of prefixes rule 2 of §7 could
+not see as one. The derived tail is normalised the same way (§6). ubCode
+normalises the same three keys and the tail, so the two readers derive one
+docname from one file.
 
 Rules 4 and 5 exist because a docname is matched **literally**, never resolved
 as a filesystem path, so the alternative is worse than either accepting or
@@ -322,7 +335,12 @@ first making them the same dialect deliberately.
 A docname is `mount_at` joined to a *tail* with a single `/`
 (or the bare tail when `mount_at` is absent).
 
-The tail is the file's path with **one** matched source suffix removed:
+The tail is the file's path with **one** matched source suffix removed,
+then **NFC-normalised**, as Sphinx normalises every host docname. A file whose
+*name* is decomposed on disk (an NFD `cafe\u0301.rst`, which Linux keeps
+byte-for-byte) mounts under the composed docname; the path read for it is the
+file as it is on disk. Two files of one mount whose names differ only in
+normalisation therefore map to one docname, which is rule 3 of §7.
 
 | Mode | Tail |
 | --- | --- |
@@ -580,7 +598,6 @@ implementation rather than one already in the field.
 | --- | --- | --- | --- |
 | Invalid `mount_at` (§4.1) | Hard `MountConfigError`; the build stops. | Reported (`config.mount_invalid`) and the mount is **dropped**. | ubCode has no config-time equivalent of `-W`, so an unusable entry follows its established posture for unusable configuration — report and carry on — the same one its intersphinx handling takes. |
 | Spelling a root mount (§4.1) | A root mount is spelled by **omitting** `mount_at`; the empty string is a hard error (§4.1 rule 1). | `""` means exactly what an absent key means, and is reported (`config.mount_at_root`). | Both spellings have to mean one thing, and `[project] root_doc` already treats `""` as unset in the same shared TOML vocabulary. |
-| NFC normalisation of `mount_at` (§4.1) | Not normalised: a decomposed (NFD) prefix yields a docname distinct from its composed form. | NFC-normalised at resolve time. | ubCode writes docnames NFC throughout, so a prefix in any other normalisation would yield a docname nothing can reference. |
 | Backslashes in docname-shaped values (§4.1) | `a\..\b` is rejected on Windows only — the component split is delegated to the platform. | `\` is refused anywhere in `mount_at`, `attach_to` and `entry_doc`, on every platform. | Splitting on `/` alone accepts on POSIX a value that *is* a parent traversal wherever `\` separates, so one file would describe two different projects depending on the reader's platform. |
 | A listed file named only a suffix (§5.2) | No docname; the **whole mount** is skipped (`mounts.empty_docname`). | The tail `".rst"` is minted and the file is mounted. | ubCode's mount tails come from its host-side suffix handling; the difference is recorded as a declared divergence rather than repaired. |
 | A docname collision, and `strict_mount_at` (§7) | Any collision skips the whole mount; `strict_mount_at` is a mount-level pre-check with the same reaction. | Per-**file** loss (`std.duplicate_docname`), and `strict_mount_at` itself is reported as a key ubCode does not model. | ubCode's collision handling is per docname across the whole project. The dangling-sibling cascade a whole-mount skip prevents is mitigated instead by naming the mount in the message. |

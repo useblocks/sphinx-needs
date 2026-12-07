@@ -146,6 +146,36 @@ class TestMountConfig:
         """
         assert getattr(MountConfig(dir=tmp_path, **{field: value}), field) == expected
 
+    @pytest.mark.parametrize("field", ["mount_at", "attach_to", "entry_doc"])
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [
+            # ``e`` + U+0301 COMBINING ACUTE ACCENT is what macOS and many
+            # editors write for "é"; U+00E9 is the composed form every docname
+            # Sphinx derives for the host carries.
+            pytest.param("café", "café", id="nfd-single-segment"),
+            pytest.param("docs/café/", "docs/café", id="nfd-and-slash"),
+            pytest.param("café", "café", id="already-nfc"),
+            pytest.param("a/b", "a/b", id="ascii-no-op"),
+        ],
+    )
+    def test_docname_fields_are_nfc_normalised(
+        self, tmp_path: Path, field: str, value: str, expected: str
+    ) -> None:
+        """All three docname fields are NFC-normalised (sphinx-needs#1855).
+
+        Sphinx NFCs every host docname (``path_stabilize``), so a prefix kept
+        in NFD produced docnames byte-distinct from — and rendered identically
+        to — the NFC form every ``:doc:`` and toctree entry uses: the mount was
+        unreferenceable with nothing to see. ubCode normalises these values
+        too, so without this the two readers derived different docnames from
+        one TOML. Normalising rather than rejecting, because the author often
+        cannot see the encoding their editor produced.
+        """
+        got = getattr(MountConfig(dir=tmp_path, **{field: value}), field)
+        assert got == expected
+        assert got.encode() == expected.encode()
+
     def test_bare_dot_mount_at_is_rejected(self, tmp_path: Path) -> None:
         """``mount_at = "."`` is the one shape whose old behaviour was worse
         than unreferenceable.

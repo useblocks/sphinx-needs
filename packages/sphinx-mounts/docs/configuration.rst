@@ -280,7 +280,10 @@ and never neither.
        relative (no leading slash, no ``..``). When omitted, the
        bundle mounts at the host project root — a bundle file
        ``tutorial.rst`` becomes docname ``tutorial``. See
-       :ref:`root-mount` below.
+       :ref:`root-mount` below. Like ``attach_to``, ``entry_doc`` and
+       the docname taken from each file's name, it is Unicode-normalised
+       (NFC), as Sphinx normalises every host docname, so an accented
+       name matches however your editor or filesystem encoded it.
    * - ``dir``
      - one of
      - **Directory mode.** Filesystem path to a directory containing
