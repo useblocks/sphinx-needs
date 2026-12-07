@@ -1,6 +1,9 @@
 # @Test suite for tree-sitter parsing utilities and language support, TEST_LANG_1, test, [IMPL_LANG_1, IMPL_EXTR_1]
+import io
+import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -2550,6 +2553,296 @@ def test_get_current_rev_detached_head(tmp_path: Path) -> None:
     (git_root / ".git" / "HEAD").write_text(f"{sha}\n")
 
     assert utils.get_current_rev(git_root) == sha
+
+
+@pytest.mark.parametrize(
+    "remote_url",
+    [
+        "https://example.local/Org/Department%20Name/_git/repo",
+        "https://example.local/Org/100%%25/_git/repo",
+    ],
+    ids=["percent-escape", "double-percent"],
+)
+def test_get_remote_url_with_percent(tmp_path: Path, remote_url: str) -> None:
+    """A `%` in the remote URL is read as git wrote it (useblocks/sphinx-needs#2617).
+
+    Git stores the value verbatim -- a percent-escaped path segment (as Azure DevOps
+    URLs carry for a name with a space) or a literal `%%` -- and `configparser`'s
+    default interpolation either refused the first (`InterpolationSyntaxError`, which
+    stopped every analysis of the repository) or read the second as a single `%`.
+    """
+    repo_path = init_git_repo(tmp_path, remote_url)
+    git_value = subprocess.run(
+        [get_git_path(), "config", "--get", "remote.origin.url"],
+        cwd=repo_path,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    assert git_value == remote_url, "git round-trips the URL unchanged"
+
+    assert utils.get_remote_url(repo_path) == remote_url
+
+
+def _locale_is_cp1252(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make every read that names no encoding decode as cp1252, as on Windows.
+
+    A read without an explicit encoding takes the locale's (`io.text_encoding`), and
+    on Windows outside UTF-8 mode that is the ANSI code page -- cp1252 for a Western
+    locale -- while git writes its files in UTF-8. Patching `io.text_encoding`
+    reproduces that on every platform, in process; an explicit encoding is unaffected.
+    """
+
+    def text_encoding(encoding: str | None, stacklevel: int = 2) -> str:
+        return "cp1252" if encoding is None else encoding
+
+    monkeypatch.setattr(io, "text_encoding", text_encoding)
+
+
+def test_get_remote_url_non_ascii_config_under_a_legacy_locale(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A non-ASCII value anywhere in `.git/config` does not stop the read.
+
+    `Ł` is `C5 81` in UTF-8 and `0x81` has no cp1252 character, so a config read in
+    the locale encoding raised `UnicodeDecodeError` on Windows (useblocks/sphinx-needs#2617).
+    """
+    remote_url = "https://github.com/test-user/test-repo.git"
+    repo_path = init_git_repo(tmp_path, remote_url)
+    git_path = get_git_path()
+    subprocess.run(
+        [git_path, "config", "user.name", "Łukasz"], cwd=repo_path, check=True
+    )
+    subprocess.run(
+        [git_path, "config", "branch.Ámbito.remote", "origin"],
+        cwd=repo_path,
+        check=True,
+    )
+    _locale_is_cp1252(monkeypatch)
+    with pytest.raises(UnicodeDecodeError):
+        # the simulation holds: a read in the locale encoding fails on this file
+        (repo_path / ".git" / "config").read_text()
+
+    assert utils.get_remote_url(repo_path) == remote_url
+
+
+def test_get_current_rev_non_ascii_branch_under_a_legacy_locale(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A branch whose name is not ASCII is followed from `HEAD` in any locale.
+
+    `HEAD` holds `ref: refs/heads/Ámbito`; `Á` is `C3 81` in UTF-8, which a read in
+    cp1252 refused (useblocks/sphinx-needs#2617).
+    """
+    repo_path = init_git_repo(tmp_path, "https://github.com/test-user/test-repo.git")
+    subprocess.run(
+        [get_git_path(), "checkout", "-b", "Ámbito"],
+        cwd=repo_path,
+        check=True,
+        capture_output=True,
+    )
+    rev = get_current_commit_hash(repo_path)
+    _locale_is_cp1252(monkeypatch)
+    with pytest.raises(UnicodeDecodeError):
+        (repo_path / ".git" / "HEAD").read_text()
+
+    assert utils.get_current_rev(repo_path) == rev
+
+
+class _Warnings:
+    """Stands in for the analysis' logger and keeps each warning's message and subtype."""
+
+    def __init__(self) -> None:
+        self.seen: list[tuple[str, str]] = []
+
+    def warning(
+        self, msg: str, *, subtype: str = "", location: str | None = None
+    ) -> None:
+        self.seen.append((msg, subtype))
+
+
+def test_get_remote_url_config_cannot_be_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A `config` that cannot be read is warned about and gives no URL, as a missing one.
+
+    A directory stands in for every unreadable file (one this user may not read, too):
+    the read raises `OSError` on every platform, and it must not stop the analysis.
+    """
+    repo_path = init_git_repo(tmp_path, "https://github.com/test-user/test-repo.git")
+    config = repo_path / ".git" / "config"
+    config.unlink()
+    config.mkdir()
+    warnings = _Warnings()
+    monkeypatch.setattr(utils, "logger", warnings)
+
+    assert utils.get_remote_url(repo_path) is None
+    assert len(warnings.seen) == 1, warnings.seen
+    message, subtype = warnings.seen[0]
+    assert subtype == "git_config"
+    assert message.startswith(f"{config} cannot be read: ")
+
+
+_RAW_BYTE_NAMES = pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="git for Windows writes ref names in UTF-8, so a name holding a byte that "
+    "is not UTF-8 cannot occur there",
+)
+
+
+def _git_bytes(repo_path: Path, *args: str | bytes) -> str:
+    """Run git with arguments that may be raw bytes (a ref name that is not UTF-8)."""
+    command = [os.fsencode(get_git_path()), b"-C", os.fsencode(repo_path)]
+    command += [arg if isinstance(arg, bytes) else arg.encode() for arg in args]
+    result = subprocess.run(command, check=True, capture_output=True)
+    return result.stdout.decode().strip()
+
+
+def _two_commits_two_branches(repo_path: Path) -> tuple[str, str]:
+    r"""Check out `\xc1mbito` at the second commit, with `\xc0mbito` at the first.
+
+    The two names differ only in a byte that is not UTF-8; a decode that replaces
+    such bytes reads both as `\ufffdmbito`. Returns (HEAD's commit, the other's).
+    """
+    _git_bytes(repo_path, "commit", "-q", "--allow-empty", "-m", "two")
+    two = _git_bytes(repo_path, "rev-parse", "HEAD")
+    one = _git_bytes(repo_path, "rev-parse", "HEAD~1")
+    _git_bytes(repo_path, "update-ref", b"refs/heads/\xc0mbito", one)
+    _git_bytes(repo_path, "update-ref", b"refs/heads/\xc1mbito", two)
+    _git_bytes(repo_path, "symbolic-ref", "HEAD", b"refs/heads/\xc1mbito")
+    assert _git_bytes(repo_path, "rev-parse", "HEAD") == two
+    return two, one
+
+
+@_RAW_BYTE_NAMES
+def test_get_current_rev_raw_byte_branch_packed(tmp_path: Path) -> None:
+    """In `packed-refs`, HEAD's branch is told from one differing in a non-UTF-8 byte.
+
+    Read with replacement both names were the same string, and the first line of
+    `packed-refs` -- the OTHER branch -- gave its commit, silently.
+    """
+    repo_path = init_git_repo(tmp_path, "https://github.com/test-user/test-repo.git")
+    head, _other = _two_commits_two_branches(repo_path)
+    _git_bytes(repo_path, "pack-refs", "--all")
+    assert not list((repo_path / ".git" / "refs" / "heads").iterdir())
+
+    assert utils.get_current_rev(repo_path) == head
+
+
+@_RAW_BYTE_NAMES
+def test_get_current_rev_raw_byte_branch_loose(tmp_path: Path) -> None:
+    """A loose ref whose name holds a non-UTF-8 byte is found by that name."""
+    repo_path = init_git_repo(tmp_path, "https://github.com/test-user/test-repo.git")
+    head, _other = _two_commits_two_branches(repo_path)
+
+    assert utils.get_current_rev(repo_path) == head
+
+
+@_RAW_BYTE_NAMES
+def test_get_current_rev_raw_byte_branch_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A HEAD naming a missing non-UTF-8 branch is warned about, in text that encodes.
+
+    The name is kept as a surrogate to find its file, and a surrogate cannot be
+    written out: the message shows the byte as U+FFFD instead.
+    """
+    repo_path = init_git_repo(tmp_path, "https://github.com/test-user/test-repo.git")
+    _git_bytes(repo_path, "symbolic-ref", "HEAD", b"refs/heads/\xc1mbito")
+    warnings = _Warnings()
+    monkeypatch.setattr(utils, "logger", warnings)
+
+    assert utils.get_current_rev(repo_path) is None
+    assert len(warnings.seen) == 1, warnings.seen
+    message, subtype = warnings.seen[0]
+    assert subtype == "git_ref"
+    assert "\ufffdmbito does not exist" in message
+    message.encode("utf-8")
+
+
+@pytest.fixture(scope="module")
+def latin1_locale(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
+    """The environment of a Python whose file-system encoding is Latin-1, not UTF-8.
+
+    Compiled into a scratch `LOCPATH`, so the machine needs `localedef` and glibc's
+    locale sources but no installed locale; skipped where they are missing, and off
+    Linux (macOS and Windows file names are UTF-8 in any locale).
+    """
+    if sys.platform != "linux":
+        pytest.skip("only a POSIX file-system encoding follows the locale (Linux)")
+    localedef = shutil.which("localedef")
+    if localedef is None:
+        pytest.skip("no localedef to compile a Latin-1 locale")
+    locpath = tmp_path_factory.mktemp("locale")
+    subprocess.run(
+        [
+            localedef,
+            "-i",
+            "en_US",
+            "-f",
+            "ISO-8859-1",
+            str(locpath / "en_US.ISO-8859-1"),
+        ],
+        capture_output=True,
+        check=False,
+    )
+    env = {
+        **os.environ,
+        "LOCPATH": str(locpath),
+        "LC_ALL": "en_US.ISO-8859-1",
+        "PYTHONUTF8": "0",
+        "PYTHONCOERCECLOCALE": "0",
+    }
+    encoding = subprocess.run(
+        [sys.executable, "-c", "import sys; print(sys.getfilesystemencoding())"],
+        env=env,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    if encoding != "iso8859-1":
+        pytest.skip(f"the Latin-1 locale could not be compiled (got {encoding!r})")
+    return env
+
+
+@_RAW_BYTE_NAMES
+@pytest.mark.parametrize("packed", [False, True], ids=["loose", "packed"])
+@pytest.mark.parametrize(
+    "name",
+    ["refs/heads/Ámbito".encode(), b"refs/heads/\xc1mbito"],
+    ids=["utf-8-name", "raw-byte-name"],
+)
+def test_get_current_rev_under_a_latin1_file_system_encoding(
+    tmp_path: Path, latin1_locale: dict[str, str], name: bytes, packed: bool
+) -> None:
+    """HEAD's branch is found where file names are not encoded in UTF-8.
+
+    The ref name is decoded from HEAD as UTF-8, but its loose ref is the file named by
+    the name's own bytes: built through a Latin-1 file-system encoding, the decoded
+    `Ámbito` named the bytes `C1 6D ...` rather than `C3 81 6D ...`, and the branch
+    was not found where a locale-encoding read of HEAD had found it.
+    """
+    repo_path = init_git_repo(tmp_path, "https://github.com/test-user/test-repo.git")
+    rev = _git_bytes(repo_path, "rev-parse", "HEAD")
+    _git_bytes(repo_path, "update-ref", name, rev)
+    _git_bytes(repo_path, "symbolic-ref", "HEAD", name)
+    if packed:
+        _git_bytes(repo_path, "pack-refs", "--all")
+    script = (
+        "import sys\n"
+        "from pathlib import Path\n"
+        "from sphinx_codelinks.analyse import utils\n"
+        "print(utils.get_current_rev(Path(sys.argv[1])))\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script, str(repo_path)],
+        env=latin1_locale,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.stdout.strip() == rev, result.stderr
 
 
 # ========== YAML-specific tests ==========
