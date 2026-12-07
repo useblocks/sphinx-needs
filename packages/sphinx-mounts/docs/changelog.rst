@@ -6,6 +6,13 @@ Changelog
 Unreleased
 ----------
 
+- ✨ A public Python API says which mount provided which document:
+  ``sphinx_mounts.mounted_docnames(app_or_env)`` maps each mount's index (its position in
+  the mounts array, as in every ``mounts[N]`` warning) to the docnames it provided to the
+  current build, and ``sphinx_mounts.mount_index(app_or_env, docname)`` gives the index for
+  one docname, or ``None``. A gated-off or skipped mount provided nothing. An integration
+  that attributes pages to bundles no longer has to read the project's private
+  ``_mount_entry_docnames``, which may change in any release. See :ref:`python-api`.
 - 🐛 Mounted docnames are NFC-normalised, as Sphinx normalises every host docname
   (`sphinx-needs#1855 <https://github.com/useblocks/sphinx-needs/issues/1855>`__):
   ``mount_at``, ``attach_to`` and ``entry_doc``, and the part of a docname taken from a

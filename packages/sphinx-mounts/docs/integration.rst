@@ -480,3 +480,64 @@ The payoff is that the bundle can be:
 sphinx-mounts does not yet enforce these constraints with a linter;
 following them is part of the same :ref:`bundle discipline
 <file-discovery>` the extension expects.
+
+.. _python-api:
+
+Python API
+----------
+
+An extension or a build integration sometimes has to know which mount provided a
+document — to tag each page with the bundle it came from, or to tell mounted pages
+from the host's own. Two functions answer that, so an integration does not have to
+read this extension's private state, which can change in any release:
+
+.. code-block:: python
+
+   from sphinx_mounts import mount_index, mounted_docnames
+
+   def tag_pages(app, env):
+       for index, docnames in mounted_docnames(env).items():
+           for docname in docnames:
+               ...  # docname came from the mount at position `index`
+       return []
+
+   def setup(app):
+       app.connect("env-updated", tag_pages)
+
+A mount is named by its **index**: its position in the mounts array as the build
+read it (``[[source.mounts]]``, or ``mounts`` in ``conf.py``), the same ``N`` every
+``mounts[N]`` warning names. An integration that writes that array keeps its own
+list in the same order and indexes into it.
+
+.. py:function:: sphinx_mounts.mounted_docnames(source)
+
+   The docnames each mount provided to the current build, as a read-only mapping
+   from mount index to a tuple of docnames.
+
+   Every mount has an entry, in array order. A mount that provided nothing maps
+   to an empty tuple: one :ref:`gated off <mount-gating>` by its ``if``, one
+   skipped as a whole (an absent root, a docname conflict, and the other
+   whole-mount skips under :ref:`warnings-and-errors`), and one whose tree holds
+   no source file. A mount's docnames are in its enumeration order: sorted by
+   path in directory mode, the order of ``files`` in file-list mode. A project
+   that declares no mounts gives an empty mapping.
+
+   :param source: the :class:`~sphinx.application.Sphinx` application, or its
+      :class:`~sphinx.environment.BuildEnvironment`; both answer the same.
+
+.. py:function:: sphinx_mounts.mount_index(source, docname)
+
+   The index of the mount that provided ``docname`` to the current build, or
+   ``None`` for a page of the host source directory, a docname the build does
+   not have, and a page of a gated-off mount.
+
+   :param source: the application, or its build environment.
+   :param docname: any docname.
+
+Both answer for the build in progress, on a fresh and an incremental build alike:
+mounts are discovered when Sphinx looks for source files at the start of each
+build's read phase, so the answer is current from the ``env-get-outdated`` event
+onwards — ``env-before-read-docs``, ``doctree-read``, ``env-updated``,
+``env-check-consistency`` and after the build. Earlier, at ``config-inited`` or
+``builder-inited``, it is empty (or, in an application that builds more than once,
+the previous build's).
