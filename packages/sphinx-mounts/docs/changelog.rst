@@ -3,8 +3,12 @@
 Changelog
 =========
 
-Unreleased
-----------
+.. _`release:0.5.0`:
+
+0.5.0
+-----
+
+:Released: 2026-12-07
 
 A ``ubproject.toml`` that ``extend``\ s another is read with the file it inherits from, as
 ubCode reads it (`sphinx-needs#2469 <https://github.com/useblocks/sphinx-needs/issues/2469>`__).
