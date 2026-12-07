@@ -140,8 +140,7 @@ def test_pending_signature_marks_a_missing_watched_directory(tmp_path: Path) -> 
 def test_unresolved_include_paths_signs_a_late_file_missing(tmp_path: Path) -> None:
     """A file appearing between clang's failed lookup and the signature is still
     signed missing, so the next build parses again."""
-    _write(tmp_path, {"main.cpp": '#include "late.h"
-'})
+    _write(tmp_path, {"main.cpp": '#include "late.h"\n'})
     args = [f"-working-directory={tmp_path}", "-std=c++17"]
     tu = libclang_parser.parse_translation_unit(tmp_path / "main.cpp", args)
     (tmp_path / "late.h").write_text("", encoding="utf-8")
