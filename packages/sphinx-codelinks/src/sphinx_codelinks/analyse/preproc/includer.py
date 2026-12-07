@@ -21,6 +21,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import NamedTuple
 
+from sphinx_codelinks.analyse.pending import (
+    PENDING_MISSING_DIRECTORY,
+    PENDING_UNSETTLED_DIRECTORY,
+    PendingValue,
+)
 from sphinx_codelinks.analyse.preproc.compile_db import (
     WORKING_DIRECTORY_FLAG,
     working_directory,
@@ -491,26 +496,47 @@ PENDING_PATH_CAP = 1024
 directories' times instead, so an armada of generated headers cannot make a
 record grow without bound."""
 
+PENDING_UNSETTLED_WINDOW_NS = 2_000_000_000
+"""How close a watched directory's modification time may be to the lookup's start
+before it is signed unsettled: two seconds, ubCode's clock-tick margin. A file
+created during the lookup is then never hidden by a directory time taken after it."""
 
-def pending_signature(candidates: Iterable[Path]) -> dict[Path, int | None]:
-    """The signature of the places a parse's unresolved includes would resolve
-    (useblocks/sphinx-needs#2584): each candidate path to ``None``, since clang
+
+def pending_signature(
+    candidates: Iterable[Path], *, lookup_started: int | None = None
+) -> dict[Path, PendingValue]:
+    """The signature of the places a lookup's unresolved includes would resolve
+    (useblocks/sphinx-needs#2584): each candidate path to ``None``, since the lookup
     found no file there and a file appearing later always means a re-parse. Past
-    :data:`PENDING_PATH_CAP` paths, each candidate directory to its ``st_mtime_ns``
-    when it exists, or to the negative missing-directory mark when it does not, so
-    a file created under one (or the directory itself appearing) is still seen."""
+    :data:`PENDING_PATH_CAP` paths, each candidate directory to its ``st_mtime_ns``,
+    or to an explicit state when it does not exist or when that time is within
+    :data:`PENDING_UNSETTLED_WINDOW_NS` of ``lookup_started`` (or later), so a file
+    created while the lookup ran still makes the next build parse again.
+
+    :param candidates: The paths the unresolved include names would resolve at.
+    :param lookup_started: When the lookup started, as ``time.time_ns``; ``None``
+        signs the directory times as they are, for a caller that has no such time.
+    """
     paths = {path.resolve() for path in candidates}
     if len(paths) > PENDING_PATH_CAP:
-        watched: dict[Path, int | None] = {}
+        watched: dict[Path, PendingValue] = {}
         for directory in {path.parent for path in paths}:
-            if directory.is_dir():
-                watched[directory] = directory.stat().st_mtime_ns
+            if not directory.is_dir():
+                watched[directory] = PENDING_MISSING_DIRECTORY
+                continue
+            try:
+                mtime = directory.stat().st_mtime_ns
+            except OSError:
+                watched[directory] = PENDING_MISSING_DIRECTORY
+                continue
+            if (
+                lookup_started is not None
+                and mtime >= lookup_started - PENDING_UNSETTLED_WINDOW_NS
+            ):
+                watched[directory] = PENDING_UNSETTLED_DIRECTORY
             else:
-                # -1 marks a missing watched directory. A real mtime is never
-                # negative, and the mark keeps a missing file candidate (None)
-                # distinct from a directory watch.
-                watched[directory] = -1
+                watched[directory] = mtime
         return watched
-    # Every candidate is a place clang found no file. Sign even one that has
-    # appeared since the parse as missing, so the next build parses again.
+    # Every candidate is a place the lookup found no file. Sign even one that has
+    # appeared since the lookup as missing, so the next build parses again.
     return dict.fromkeys(paths, None)

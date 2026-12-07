@@ -451,9 +451,16 @@ _COSTS = {"inclusions": 0, "walks": 0, "cursors": 0}
 
 def costs() -> dict[str, int]:
     """How many times this process listed a unit's inclusions (:func:`inclusions`),
-    walked a unit's top-level cursors for anchors (:func:`entry_starts`), and how many
-    cursors those walks took."""
+    walked a unit's top-level cursors for anchors (:func:`entry_starts`) or a counted
+    scan, and how many cursors those walks took."""
     return dict(_COSTS)
+
+
+def note_cursor_walk(cursors: int) -> None:
+    """Count one walk of a unit's top-level cursors made outside :func:`entry_starts`,
+    with how many cursors it took, so the cost fences see it."""
+    _COSTS["walks"] += 1
+    _COSTS["cursors"] += cursors
 
 
 def inclusions(tu: Any) -> Inclusions:

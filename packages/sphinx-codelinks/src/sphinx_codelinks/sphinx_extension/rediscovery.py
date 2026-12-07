@@ -55,6 +55,7 @@ from sphinx.environment import CONFIG_OK, BuildEnvironment
 from sphinx.util import logging
 
 from sphinx_codelinks.analyse.analyse import BuiltinHeaderWarnings, SourceAnalyse
+from sphinx_codelinks.analyse.pending import PendingValue, pending_value_holds
 from sphinx_codelinks.analyse.references import NeedIdRef
 from sphinx_codelinks.config import (
     CodeLinksConfig,
@@ -86,9 +87,9 @@ logger = logging.getLogger(__name__)
 Fingerprint = tuple[tuple[str, int, int], ...]
 """``(path relative to the scanned directory, POSIX; st_mtime_ns; st_size)``, sorted."""
 
-PendingFingerprint = tuple[tuple[str, int | None], ...]
-"""``(path, POSIX, absolute; st_mtime_ns or None)``, sorted: where a parse's
-unresolved includes would resolve (``SourceAnalyse.pending``,
+PendingFingerprint = tuple[tuple[str, PendingValue], ...]
+"""``(path, POSIX, absolute; st_mtime_ns, explicit state or None)``, sorted: where a
+parse's unresolved includes would resolve (``SourceAnalyse.pending``,
 useblocks/sphinx-needs#2584)."""
 
 ScopeKind = Literal["file", "directory"]
@@ -253,7 +254,7 @@ def dependencies_fingerprint(paths: Iterable[Path]) -> Fingerprint:
     return tuple(sorted(entries))
 
 
-def pending_fingerprint(pending: dict[Path, int | None]) -> PendingFingerprint:
+def pending_fingerprint(pending: dict[Path, PendingValue]) -> PendingFingerprint:
     """The fingerprint of a parse's unresolved-include places, by absolute POSIX
     path (``SourceAnalyse.pending``, useblocks/sphinx-needs#2584)."""
     return tuple(sorted((path.as_posix(), signed) for path, signed in pending.items()))
@@ -261,27 +262,12 @@ def pending_fingerprint(pending: dict[Path, int | None]) -> PendingFingerprint:
 
 def pending_changed(pending: PendingFingerprint) -> bool:
     """Whether one of a parse's unresolved-include places changed since it was
-    fingerprinted: a path signed ``None`` now holds a FILE -- a directory named
-    like the include does not count -- or a path (or, past the cap, a watched
-    directory) signed a time no longer carries it. The stat logic of
-    :func:`.preproc.headers.pending_holds`, on serialized paths, as nothing under
-    ``analyse.preproc`` imports without the ``libclang`` wheel."""
-    for spelled, signed in pending:
-        path = Path(spelled)
-        if signed is None:
-            if path.is_file():
-                return True
-        elif signed == -1:
-            if path.exists():
-                return True
-        else:
-            try:
-                mtime = path.stat().st_mtime_ns
-            except OSError:
-                mtime = None
-            if mtime != signed:
-                return True
-    return False
+    fingerprinted (:func:`sphinx_codelinks.analyse.pending.pending_value_holds` on
+    serialized paths, as nothing under ``analyse.preproc`` imports without the
+    ``libclang`` wheel)."""
+    return any(
+        not pending_value_holds(Path(spelled), signed) for spelled, signed in pending
+    )
 
 
 def file_fingerprint(src_dir: Path, file: str) -> Fingerprint:

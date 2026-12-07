@@ -35,6 +35,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from sphinx_codelinks.analyse.pending import PendingValue, pending_value_holds
 from sphinx_codelinks.analyse.preproc import includer
 from sphinx_codelinks.analyse.preproc.compile_db import working_directory
 
@@ -329,10 +330,11 @@ class UnitRecord:
     file."""
     deps: dict[Path, int] = field(default_factory=dict)
     """Each of those files' ``st_mtime_ns`` when it was read."""
-    pending: tuple[tuple[Path, int | None], ...] = ()
+    pending: tuple[tuple[Path, PendingValue], ...] = ()
     """Where the unit's includes that resolved nowhere would resolve
     (useblocks/sphinx-needs#2584): :func:`.includer.pending_signature` pairs --
-    ``None`` for a path that held no file, a directory's time past the cap."""
+    ``None`` for a path that held no file, a directory's time or explicit state
+    past the cap."""
 
     def fresh(self, fingerprint: tuple[Any, ...], main_mtime: int) -> bool:
         """Whether the record still holds: the same fingerprint, its main file and every
@@ -354,18 +356,8 @@ def mtime_ns(path: Path) -> int | None:
         return None
 
 
-def pending_holds(pending: Iterable[tuple[Path, int | None]]) -> bool:
-    """Whether none of a parse's unresolved-include places gained a file
-    (useblocks/sphinx-needs#2584): a path signed ``None`` still holds no FILE --
-    a directory named like the include does not count -- and a path (or, past the
-    cap, a watched directory) signed a time still carries it."""
-    for path, signed in pending:
-        if signed is None:
-            if path.is_file():
-                return False
-        elif signed == -1:
-            if path.exists():
-                return False
-        elif mtime_ns(path) != signed:
-            return False
-    return True
+def pending_holds(pending: Iterable[tuple[Path, PendingValue]]) -> bool:
+    """Whether none of a parse's unresolved-include places changed
+    (useblocks/sphinx-needs#2584), each tested as
+    :func:`sphinx_codelinks.analyse.pending.pending_value_holds` tests it."""
+    return all(pending_value_holds(path, signed) for path, signed in pending)

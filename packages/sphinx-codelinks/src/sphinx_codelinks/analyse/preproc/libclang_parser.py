@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from sphinx_codelinks.analyse.pending import PendingValue
 from sphinx_codelinks.analyse.preproc import compile_db, includer, loader
 from sphinx_codelinks.analyse.preproc.decided import Stated, decided_ranges
 from sphinx_codelinks.analyse.preproc.headers import (
@@ -63,13 +65,29 @@ def _is_in_skipped(line: int, skipped: list[tuple[int, int]]) -> bool:
     return any(start <= line <= end for start, end in skipped)
 
 
+_PARSE_STARTED = "codelinks_parse_started_ns"
+"""The translation-unit attribute holding when its parse started, as ``time.time_ns``."""
+
+
 def parse_translation_unit(file_path: Path, args: list[str]) -> Any:
-    """Parse ``file_path`` as a translation unit with ``args``.
+    """Parse ``file_path`` as a translation unit with ``args``, recording when the
+    parse started so an unresolved-include signature can tell a directory changed
+    while it ran.
 
     :raises clang.cindex.TranslationUnitLoadError: libclang could not load it; the
         error says why (:func:`.loader.parse_error`).
     """
-    return loader.parse_translation_unit(file_path, args, loader.PARSE_OPTIONS)
+    started = time.time_ns()
+    tu = loader.parse_translation_unit(file_path, args, loader.PARSE_OPTIONS)
+    setattr(tu, _PARSE_STARTED, started)
+    return tu
+
+
+def parse_started(tu: Any) -> int | None:
+    """When ``tu``'s parse started, as ``time.time_ns``; ``None`` for a unit the
+    engine did not parse through :func:`parse_translation_unit`."""
+    started = getattr(tu, _PARSE_STARTED, None)
+    return started if isinstance(started, int) else None
 
 
 # @Drop comments inside inactive preprocessor branches, IMPL_PREPROC_2, impl, [FE_PREPROC]
@@ -187,27 +205,28 @@ def _directive_at(
     return cache[file].get(line)
 
 
-def unresolved_include_paths(tu: Any, args: list[str]) -> dict[Path, int | None]:
-    """Where the parse's unresolved includes would resolve
+def unresolved_include_candidates(tu: Any, args: list[str]) -> set[Path]:
+    """The paths where the parse's unresolved includes would resolve
     (useblocks/sphinx-needs#2584): for every inclusion-directive cursor with no
     included file -- all of them, clang keeps preprocessing after the first
     "file not found" -- the directories of its lookup
     (:func:`.includer.lookup_directories`) joined with the include's name. A
     forced include (``-include``, ``-imacros``) names no including file; its
-    candidates start at the working directory ``args`` parses in. A parse that
-    could not resolve them read nothing there, so when a file appears at one the
-    parse must be made again.
-    """
+    candidates start at the working directory ``args`` parses in. A parse with no
+    error or fatal diagnostic has no unresolved inclusion directive, so its cursors
+    are not walked."""
     cx = loader.load_clang_cindex()
     if not any(
         diagnostic.severity >= cx.Diagnostic.Error for diagnostic in tu.diagnostics
     ):
-        return {}
+        return set()
     working = compile_db.working_directory(args)
     search = includer.compiler_search_path(args)
     cache: dict[Path, dict[int, includer.IncludeDirective]] = {}
-    candidates: list[Path] = []
-    for cursor in tu.cursor.get_children():
+    candidates: set[Path] = set()
+    children = list(tu.cursor.get_children())
+    loader.note_cursor_walk(len(children))
+    for cursor in children:
         if cursor.kind != cx.CursorKind.INCLUSION_DIRECTIVE:
             continue
         if loader.included_file(cursor) is not None:
@@ -224,11 +243,21 @@ def unresolved_include_paths(tu: Any, args: list[str]) -> dict[Path, int | None]
                 directive = includer.IncludeDirective(
                     cursor.spelling, angled=False, line=cursor.location.line
                 )
-        candidates += [
+        candidates.update(
             directory / directive.name
             for directory in includer.lookup_directories(directive, including, search)
-        ]
-    return includer.pending_signature(candidates)
+        )
+    return candidates
+
+
+def unresolved_include_paths(tu: Any, args: list[str]) -> dict[Path, PendingValue]:
+    """The signed places the parse's unresolved includes would resolve
+    (:func:`unresolved_include_candidates` through
+    :func:`.includer.pending_signature`). A parse that could not resolve them read
+    nothing there, so when a file appears at one the parse must be made again."""
+    return includer.pending_signature(
+        unresolved_include_candidates(tu, args), lookup_started=parse_started(tu)
+    )
 
 
 def included_files(

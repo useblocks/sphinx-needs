@@ -142,9 +142,10 @@ Fixes
   could not resolve -- each candidate path the compiler's lookup would have found the
   name at, in search order (an ``#include_next``'s directories after the one the
   including file was found in; a forced include's working directory first; past a cap on
-  their number, the directories' times) -- and the document tracing it, a config-only
-  project and a unit record each go stale the moment a file sits at one. A directory
-  named like the include does not count.
+  their number, the directories' times, with a directory changed within two seconds of
+  the lookup marked unsettled so the next build parses again) -- and the document tracing
+  it, a config-only project and a unit record each go stale the moment a file sits at
+  one. A directory named like the include does not count.
 
 .. _`release:2.2.0`:
 

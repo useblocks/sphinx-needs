@@ -15,6 +15,8 @@ cap that watches the directories' times instead.
 """
 
 import json
+import os
+import time
 from pathlib import Path
 
 import pytest
@@ -22,6 +24,11 @@ import pytest
 pytest.importorskip("clang.cindex")
 
 from sphinx_codelinks.analyse.analyse import SourceAnalyse
+from sphinx_codelinks.analyse.pending import (
+    PENDING_MISSING_DIRECTORY,
+    PENDING_UNSETTLED_DIRECTORY,
+    PendingValue,
+)
 from sphinx_codelinks.analyse.preproc import libclang_parser
 from sphinx_codelinks.analyse.preproc.headers import UnitRecord
 from sphinx_codelinks.analyse.preproc.includer import (
@@ -129,9 +136,13 @@ def test_pending_changed_reports_an_appearing_file_only(tmp_path: Path) -> None:
 
 def test_pending_signature_marks_a_missing_watched_directory(tmp_path: Path) -> None:
     """Past the cap a missing directory is watched where it is, not at an
-    ancestor: it stales the record when the directory appears."""
+    ancestor, in an explicit state: it stales the record when the directory appears."""
     many = [tmp_path / "missing" / "gen" / f"{n}.h" for n in range(1025)]
-    fingerprint = pending_fingerprint(pending_signature(many))
+    signature = pending_signature(many)
+    assert signature == {
+        (tmp_path / "missing" / "gen").resolve(): PENDING_MISSING_DIRECTORY
+    }
+    fingerprint = pending_fingerprint(signature)
     assert not pending_changed(fingerprint)
     (tmp_path / "missing" / "gen").mkdir(parents=True)
     assert pending_changed(fingerprint)
@@ -148,6 +159,43 @@ def test_unresolved_include_paths_signs_a_late_file_missing(tmp_path: Path) -> N
     assert libclang_parser.unresolved_include_paths(tu, args) == {
         (tmp_path / "late.h").resolve(): None
     }
+
+
+def test_unresolved_include_paths_marks_a_past_cap_late_file_unsettled(
+    tmp_path: Path,
+) -> None:
+    """Past the cap, a file appearing between clang's failed lookup and the
+    signature leaves its watched directory unsettled: the next build parses again,
+    where a post-parse directory time would already hide the file."""
+    include_dirs = [tmp_path / f"inc{n}" for n in range(4)]
+    for directory in include_dirs:
+        directory.mkdir()
+    names = [f"m{n}.h" for n in range(205)]
+    _write(
+        tmp_path,
+        {"main.cpp": "".join(f"#include <{name}>\n" for name in names)},
+    )
+    old = time.time_ns() - 10_000_000_000
+    for directory in [tmp_path, *include_dirs]:
+        os.utime(directory, ns=(old, old))
+    args = [
+        f"-working-directory={tmp_path}",
+        "-std=c++17",
+        "-ferror-limit=0",
+    ]
+    for directory in include_dirs:
+        args += ["-I", str(directory)]
+    tu = libclang_parser.parse_translation_unit(tmp_path / "main.cpp", args)
+
+    # the race the signature must not hide: the file appears after clang's lookup
+    # but before the watched directories are signed
+    (include_dirs[0] / names[0]).write_text("#define M0 1\n", encoding="utf-8")
+    pending = libclang_parser.unresolved_include_paths(tu, args)
+
+    assert pending[include_dirs[0].resolve()] == PENDING_UNSETTLED_DIRECTORY
+    for directory in [tmp_path, *include_dirs[1:]]:
+        assert isinstance(pending[directory.resolve()], int)
+    assert pending_changed(pending_fingerprint(pending)) is True
 
 
 def test_unresolved_include_paths_does_not_walk_without_an_error() -> None:
@@ -192,7 +240,7 @@ def test_unresolved_include_paths_names_each_miss(tmp_path: Path) -> None:
     tu = libclang_parser.parse_translation_unit(tmp_path / "main.cpp", args)
     pending = libclang_parser.unresolved_include_paths(tu, args)
 
-    expected: dict[Path, int | None] = {}
+    expected: dict[Path, PendingValue] = {}
     for name in ("a.h", "b.h"):
         for directory in (tmp_path, tmp_path / "q", tmp_path / "i"):
             expected[directory.resolve() / name] = None

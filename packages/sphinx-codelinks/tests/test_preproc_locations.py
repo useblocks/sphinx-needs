@@ -124,9 +124,9 @@ def test_a_file_entered_twice_is_looked_up(tmp_path: Path) -> None:
 @contextmanager
 def _costs() -> Iterator[dict[str, int]]:
     """What finding the starts costs inside: ``loader.inclusions`` calls, counted from
-    outside the engine, and the walks of a unit's top-level cursors
-    ``loader.entry_starts`` makes (the (d) anchors) with the cursors they took, from
-    the engine's own count (``loader.costs``)."""
+    outside the engine, and the counted walks of a unit's top-level cursors
+    (``loader.entry_starts``'s anchors, or an unresolved-include scan) with the
+    cursors they took, from the engine's own count (``loader.costs``)."""
     costs = {"inclusions": 0}
     inclusions = loader.inclusions
     before = loader.costs()
@@ -161,6 +161,23 @@ def test_a_unit_read_for_many_headers_finds_its_starts_once(tmp_path: Path) -> N
     assert len(analyse.oneline_needs) == len(leaves)
     assert costs["inclusions"] == 1
     assert costs["walks"] <= 1
+
+
+def test_the_unresolved_include_walk_is_counted(tmp_path: Path) -> None:
+    """When an error diagnostic makes the unresolved-include scan walk a unit's
+    cursors, the walk is in the same cost accounting as the anchor walk: a fence
+    sees it rather than only the no-diagnostic fast path."""
+    _write(tmp_path, {"main.c": '#include "missing.h"\n'})
+    args = [f"-working-directory={tmp_path}"]
+    tu = libclang_parser.parse_translation_unit(tmp_path / "main.c", args)
+
+    before = loader.costs()
+    pending = libclang_parser.unresolved_include_paths(tu, args)
+    after = loader.costs()
+
+    assert pending == {(tmp_path / "missing.h").resolve(): None}
+    assert after["walks"] - before["walks"] == 1
+    assert after["cursors"] - before["cursors"] > 0
 
 
 def test_an_empty_file_costs_no_walk(tmp_path: Path) -> None:

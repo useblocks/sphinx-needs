@@ -1,5 +1,6 @@
 import json
 import os
+import time
 from collections.abc import Generator, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -35,6 +36,7 @@ from sphinx_codelinks.analyse.oneline_parser import (
     opens_powershell_literal,
     swift_attribute,
 )
+from sphinx_codelinks.analyse.pending import PendingValue
 from sphinx_codelinks.analyse.references import _relative_posix
 from sphinx_codelinks.config import (
     UNIX_NEWLINE,
@@ -406,7 +408,7 @@ class SourceAnalyse:
         entry tried as a source's includer, the files its unit included that are not
         system headers, and the database. An edit to one of them can change what is
         extracted."""
-        self.pending: dict[Path, int | None] = {}
+        self.pending: dict[Path, PendingValue] = {}
         """Where includes a parse could not resolve would resolve
         (useblocks/sphinx-needs#2584): :func:`.preproc.includer.pending_signature`
         pairs. A parse that could not resolve them read nothing there, so when a
@@ -1253,23 +1255,37 @@ class SourceAnalyse:
             return libclang_parser.parse_translation_unit(main, attempt)
 
         pending_candidates: set[Path] = set()
-        unresolved: dict[Path, int | None] = {}
+        pending_started: int | None = None
+
+        def note_lookup_started(started: int) -> None:
+            nonlocal pending_started
+            pending_started = (
+                started if pending_started is None else min(pending_started, started)
+            )
+
+        def note_unresolved(tu: Any, parsed_with: list[str]) -> None:
+            pending_candidates.update(
+                libclang_parser.unresolved_include_candidates(tu, parsed_with)
+            )
+            started = libclang_parser.parse_started(tu)
+            if started is not None:
+                note_lookup_started(started)
 
         def as_written(
             tu: Any, how: headers.Contribution, parsed_with: list[str]
         ) -> dict[Path, Any]:
             if self._closure_memo is None:
                 self._closure_memo = headers.ClosureMemo()
+            closure_started = time.time_ns()
             files = headers.lexical_closure(
                 main, entry_args, keep, self._closure_memo, pending_candidates
             )
+            note_lookup_started(closure_started)
             if tu is not None:
                 working = compile_db.working_directory(parsed_with)
                 files |= libclang_parser.project_included_files(tu, working, keep)
                 files.discard(main)
-                unresolved.update(
-                    libclang_parser.unresolved_include_paths(tu, parsed_with)
-                )
+                note_unresolved(tu, parsed_with)
             return dict.fromkeys(files, how)
 
         triple: str | None = None
@@ -1307,12 +1323,11 @@ class SourceAnalyse:
                     contributions = libclang_parser.unit_contributions(
                         tu, compile_db.working_directory(used), main, keep
                     )
-                    unresolved.update(
-                        libclang_parser.unresolved_include_paths(tu, used)
-                    )
+                    note_unresolved(tu, used)
         del tu  # released before the next unit is parsed
-        pending = includer.pending_signature(pending_candidates)
-        pending.update(unresolved)
+        pending = includer.pending_signature(
+            pending_candidates, lookup_started=pending_started
+        )
         return headers.UnitRecord(
             fingerprint=fingerprint,
             main_mtime=main_mtime,

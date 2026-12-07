@@ -47,7 +47,8 @@ src/sphinx_codelinks/   # Main source code
 │   ├── models.py       # dataclasses/TypedDicts/Enums for analysis results
 │   ├── multiline_parser.py # Multi-line needs: comment runs, prefixes stripped by comment kind, the block grammar
 │   ├── oneline_parser.py # One-line comment parser
-│   ├── projects.py     # Project-specific analyzers (C++, Python, etc.)
+│   ├── pending.py       # The serialized states of unresolved-include watches (no libclang)
+│   ├── projects.py      # Project-specific analyzers (C++, Python, etc.)
 │   ├── references.py   # `NeedIdRef`: an @need-ids reference as plain, JSON-able data
 │   ├── utils.py        # Analysis utilities, including the git-root helpers
 │   └── preproc/        # the OPTIONAL libclang engine -- see below
