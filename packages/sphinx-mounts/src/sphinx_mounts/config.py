@@ -768,14 +768,22 @@ def _refuse_allow_spelling(item: str) -> None:
         raise MountConfigError(msg)
 
 
+class _AnchoredEntry(str):
+    """A ``path_check_allow`` entry from a TOML file, already judged as written
+    and anchored at its file (:func:`_anchor_toml_paths`), so it is not judged
+    again: its anchored form holds the directories it was anchored under."""
+
+    __slots__ = ()
+
+
 def _coerce_allow_list(raw: Any) -> tuple[Path, ...]:
     """Accept a list/tuple of exact file paths for ``path_check_allow``.
 
-    A string is the spelling the user wrote in ``conf.py``: a glob or a trailing
-    separator is refused here (:func:`_refuse_allow_spelling`), before
-    :class:`~pathlib.Path` would drop the separator. A TOML entry arrives as a
-    :class:`~pathlib.Path`, anchored at its file once its spelling was refused
-    (:func:`_anchor_toml_paths`).
+    A string or a path is the spelling the user wrote in ``conf.py``: a glob or
+    a trailing separator is refused here (:func:`_refuse_allow_spelling`),
+    before :class:`~pathlib.Path` would drop the separator. A TOML entry arrives
+    as an :class:`_AnchoredEntry`, anchored at its file once its spelling was
+    refused (:func:`_anchor_toml_paths`).
     """
     if isinstance(raw, str) or not isinstance(raw, list | tuple):
         msg = (
@@ -784,14 +792,11 @@ def _coerce_allow_list(raw: Any) -> tuple[Path, ...]:
         raise MountConfigError(msg)
     collected: list[Path] = []
     for item in raw:
-        if isinstance(item, str):
-            _refuse_allow_spelling(item)
+        if isinstance(item, _AnchoredEntry):
             collected.append(Path(item))
-        elif isinstance(item, Path):
-            # Already a path: anchored from the TOML, whose spelling was refused
-            # as written there, or built by code. Judging its string would
-            # judge the directories it was anchored under.
-            collected.append(item)
+        elif isinstance(item, str | os.PathLike):
+            _refuse_allow_spelling(os.fspath(item))
+            collected.append(Path(item))
         else:
             msg = (
                 f"path_check_allow entries must be strings; "
@@ -1348,7 +1353,7 @@ def _anchor_toml_paths(raw_mounts: list[dict[str, Any]], base_dir: Path) -> None
     types and shapes happens later in :meth:`MountConfig.from_dict`.
 
     A ``path_check_allow`` string is the one exception: its spelling is judged
-    HERE, as written, and it leaves as an anchored :class:`~pathlib.Path`."""
+    HERE, as written, and it leaves as an anchored :class:`_AnchoredEntry`."""
     for index, entry in enumerate(raw_mounts):
         if "dir" in entry:
             entry["dir"] = _anchor_one_path(entry["dir"], base_dir)
@@ -1360,7 +1365,7 @@ def _anchor_toml_paths(raw_mounts: list[dict[str, Any]], base_dir: Path) -> None
             # A glob, or an entry spelled with a trailing separator, is refused
             # as WRITTEN: anchoring prefixes the TOML's own directory, whose name
             # may hold a glob character, and collapses the separator. The
-            # anchored entry is a Path, so it is not judged again.
+            # anchored entry is marked, so it is not judged again.
             anchored: list[Any] = []
             for f in entry["path_check_allow"]:
                 if isinstance(f, str):
@@ -1369,7 +1374,7 @@ def _anchor_toml_paths(raw_mounts: list[dict[str, Any]], base_dir: Path) -> None
                     except MountConfigError as err:
                         msg = f"sphinx-mounts: mounts[{index}] {err}"
                         raise MountConfigError(msg) from None
-                    f = Path(_anchor_one_path(f, base_dir))
+                    f = _AnchoredEntry(_anchor_one_path(f, base_dir))
                 anchored.append(f)
             entry["path_check_allow"] = anchored
 

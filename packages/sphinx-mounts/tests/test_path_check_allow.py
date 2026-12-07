@@ -253,6 +253,17 @@ def test_a_glob_is_refused(tmp_path, entry):
     assert repr(entry) in str(caught.value)
 
 
+@pytest.mark.parametrize("entry", ["src/*.txt", "src/?.txt"])
+def test_a_glob_written_as_a_path_is_refused(tmp_path, entry):
+    """A ``pathlib.Path`` written in ``conf.py`` is a spelling the user wrote too, and
+    is judged the same way (revB's carried NIT); only a TOML entry, judged before it
+    was anchored, is not judged again."""
+    with pytest.raises(MountConfigError, match=r"glob characters"):
+        parse_mounts([{"dir": "docs", "path_check_allow": [Path(entry)]}], tmp_path)
+    with pytest.raises(MountConfigError, match=r"glob characters"):
+        MountConfig.from_dict({"dir": "/docs", "path_check_allow": [Path(entry)]})
+
+
 @pytest.mark.parametrize("name", ["[slug]", "{{cookiecutter.name}}", "a{b,c}"])
 def test_brackets_and_braces_are_literal(make_app, make_host_project, tmp_path, name):
     """``[`` and ``{`` are ordinary file-name characters (a framework's ``app/[slug]/``,

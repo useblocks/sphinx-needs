@@ -144,8 +144,9 @@ Unreleased
   resolves to the target of one of the bundle's own files -- any file symlink under the root,
   hidden or excluded alike, exactly as a real file under the root passes -- is now accepted,
   and nothing is walked for it unless a reference is outside the root. A
-  reference no file of the bundle points at, and one reached through a symlinked directory
-  pointing out of the bundle, are still escapes.
+  reference no file of the bundle points at is still an escape, and so is one reached only
+  through a symlinked directory pointing out of the bundle that the walk does not follow
+  (following is off, or the link is one the walk skips).
 - 🐛 A mount path that exists but is the wrong kind -- a ``dir`` that is a file, a ``files``
   entry that is a directory -- is reported as "exists but is not a directory" or "exists but
   is not a file" rather than "does not exist"
