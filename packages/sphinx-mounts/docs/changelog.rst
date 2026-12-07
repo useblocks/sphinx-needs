@@ -6,6 +6,21 @@ Changelog
 Unreleased
 ----------
 
+- ‼️ A file symlink inside a bundle that points out of it is no longer reported as an escape
+  (``mounts.path_escape``): it is exactly what a staged bundle is made of, and the two cannot
+  be told apart. ubCode, whose check is lexical, never reported it.
+- ‼️ A mount records its paths as written -- anchored, ``..`` collapsed, symlinks kept --
+  rather than resolved (`sphinx-needs#2450 <https://github.com/useblocks/sphinx-needs/issues/2450>`__),
+  as ubCode does. A page mounted from ``dir = "../bazel-bin/gen"`` is now at
+  ``../bazel-bin/gen/page.rst`` relative to the source directory, on every machine, where it
+  used to be at wherever the link pointed: that is the path Sphinx reads it through and
+  reports in warnings, and the one sphinx-needs records as a need's source (``c.source.path``),
+  so a filter on it selects the same needs in both tools. In file-list mode a listed symlink
+  keeps its listed name as its docname, and its relative references are looked up beside it.
+  Symlinks are still followed to confine references to the bundle, and a mount whose resolved
+  root moves between builds (``bazel-bin`` switched to another configuration) is re-read
+  whole. The build environment version changes, so the first build after upgrading reads
+  everything.
 - ✨ A public Python API says which mount provided which document:
   ``sphinx_mounts.mounted_docnames(app_or_env)`` maps each mount's index (its position in
   the mounts array, as in every ``mounts[N]`` warning) to the docnames it provided to the
@@ -13,6 +28,13 @@ Unreleased
   one docname, or ``None``. A gated-off or skipped mount provided nothing. An integration
   that attributes pages to bundles no longer has to read the project's private
   ``_mount_entry_docnames``, which may change in any release. See :ref:`python-api`.
+- 👌 Every path in a mount warning or error is printed relative to the directory holding
+  ``conf.py``, climbing out of it with ``..`` where needed -- ``mounts[0] (dir=../bundles/api)``
+  -- rather than absolute (`sphinx-needs#1854 <https://github.com/useblocks/sphinx-needs/issues/1854>`__):
+  the mount's label, a missing or unusable file, both claimants of a docname, and an escaping
+  reference with its bundle root. One defect now prints one message on every checkout, and a
+  pasted warning does not carry the machine's layout. A path is absolute only where no
+  relative form exists (another drive, on Windows).
 - 🐛 Mounted docnames are NFC-normalised, as Sphinx normalises every host docname
   (`sphinx-needs#1855 <https://github.com/useblocks/sphinx-needs/issues/1855>`__):
   ``mount_at``, ``attach_to`` and ``entry_doc``, and the part of a docname taken from a
@@ -69,28 +91,6 @@ Unreleased
   resolves to the target of one of the bundle's own files is now accepted. A reference no
   file of the bundle points at, and one reached through a symlinked directory pointing out of
   the bundle, are still escapes.
-- ‼️ A file symlink inside a bundle that points out of it is no longer reported as an escape
-  (``mounts.path_escape``): it is exactly what a staged bundle is made of, and the two cannot
-  be told apart. ubCode, whose check is lexical, never reported it.
-- ‼️ A mount records its paths as written -- anchored, ``..`` collapsed, symlinks kept --
-  rather than resolved (`sphinx-needs#2450 <https://github.com/useblocks/sphinx-needs/issues/2450>`__),
-  as ubCode does. A page mounted from ``dir = "../bazel-bin/gen"`` is now at
-  ``../bazel-bin/gen/page.rst`` relative to the source directory, on every machine, where it
-  used to be at wherever the link pointed: that is the path Sphinx reads it through and
-  reports in warnings, and the one sphinx-needs records as a need's source (``c.source.path``),
-  so a filter on it selects the same needs in both tools. In file-list mode a listed symlink
-  keeps its listed name as its docname, and its relative references are looked up beside it.
-  Symlinks are still followed to confine references to the bundle, and a mount whose resolved
-  root moves between builds (``bazel-bin`` switched to another configuration) is re-read
-  whole. The build environment version changes, so the first build after upgrading reads
-  everything.
-- 👌 Every path in a mount warning or error is printed relative to the directory holding
-  ``conf.py``, climbing out of it with ``..`` where needed -- ``mounts[0] (dir=../bundles/api)``
-  -- rather than absolute (`sphinx-needs#1854 <https://github.com/useblocks/sphinx-needs/issues/1854>`__):
-  the mount's label, a missing or unusable file, both claimants of a docname, and an escaping
-  reference with its bundle root. One defect now prints one message on every checkout, and a
-  pasted warning does not carry the machine's layout. A path is absolute only where no
-  relative form exists (another drive, on Windows).
 - 🐛 A mount path that exists but is the wrong kind -- a ``dir`` that is a file, a ``files``
   entry that is a directory -- is reported as "exists but is not a directory" or "exists but
   is not a file" rather than "does not exist"
