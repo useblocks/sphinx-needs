@@ -119,6 +119,67 @@ def test_a_page_outside_srcdir_names_the_source_sphinx_serves(tmp_path: Path) ->
     assert pages["index.html"]["rst_source_path"] == "_sources/index.rst.txt"
 
 
+#: What sphinx-mounts adds for such a page (its ``_on_html_page_context``): the page's
+#: source suffix and ``sourcename`` are rewritten to the LOGICAL name, ``docname +
+#: suffix``, before the builder copies the source, so Sphinx copies it to
+#: ``_sources/ext/page.rst.txt`` -- not to the name its own rule slices out of the
+#: absolute path.
+_LOGICAL_SOURCENAME_HANDLER = """
+
+def _logical(app, pagename, templatename, context, doctree):
+    if pagename == "ext/page" and "page_source_suffix" in context:
+        context["page_source_suffix"] = ".rst"
+        context["sourcename"] = "ext/page.rst.txt"
+
+
+def setup(app):
+    app.connect("builder-inited", _install)
+    app.connect("html-page-context", _logical, priority=100)
+"""
+
+
+def test_a_page_whose_sourcename_an_extension_rewrote(tmp_path: Path) -> None:
+    """The index names the file the site serves when the copy was renamed.
+
+    sphinx-mounts gives a mounted page its logical ``sourcename`` in the page context,
+    so Sphinx copies the source to ``_sources/ext/page.rst.txt``. Sphinx's rule applied
+    to ``doc2path`` would still slice the absolute path and name a file that was never
+    written, and ubCode would 404 the page.
+    """
+    external = tmp_path / "elsewhere" / "page.rst"
+    external.parent.mkdir()
+    external.write_text("External\n========\n\nEXTERNAL_MARKER\n", encoding="utf-8")
+    srcdir = tmp_path / "src"
+    srcdir.mkdir()
+    module = f"{_EXTENSION_MODULE}_logical"
+    extension = _EXTERNAL_PAGE_EXTENSION.format(external=str(external))
+    extension = extension.replace(
+        'def setup(app):\n    app.connect("builder-inited", _install)\n',
+        _LOGICAL_SOURCENAME_HANDLER,
+    )
+    (srcdir / f"{module}.py").write_text(extension, encoding="utf-8")
+    (srcdir / "conf.py").write_text(
+        "import os, sys\n"
+        "sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))\n"
+        "project = 'external'\n"
+        f"extensions = ['sphinx_ai_index', {module!r}]\n"
+        "html_theme = 'alabaster'\n",
+        encoding="utf-8",
+    )
+    (srcdir / "index.rst").write_text(
+        "Host\n====\n\n.. toctree::\n\n   ext/page\n", encoding="utf-8"
+    )
+
+    outdir, pages = _build(srcdir, tmp_path)
+
+    page = pages["ext/page.html"]
+    assert page["rst_source_path"] == "_sources/ext/page.rst.txt"
+    _assert_served(outdir, page["rst_source_path"])
+    assert "EXTERNAL_MARKER" in (outdir / page["rst_source_path"]).read_text(
+        encoding="utf-8"
+    )
+
+
 @pytest.mark.parametrize(
     ("source_suffix", "filename", "sourcelink_suffix", "expected"),
     [

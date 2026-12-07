@@ -161,6 +161,49 @@ def _copied_source_name(
     return name
 
 
+def _served_source_name(
+    env: BuildEnvironment, docname: str, sourcelink_suffix: str, sources_dir: Path
+) -> str:
+    """The name ``docname``'s source was actually copied to, under ``sources_dir``.
+
+    :func:`_copied_source_name` is the builder's own rule, but the builder copies the
+    source to whatever ``sourcename`` the page context holds AFTER ``html-page-context``
+    (``StandaloneHTMLBuilder.handle_page``), and an extension may rename it there:
+    sphinx-mounts gives a page it reads from outside ``srcdir`` the LOGICAL name
+    ``docname + suffix`` -- the name a page at that docname in ``srcdir`` would have --
+    where the rule slices an absolute path. That rename cannot be observed here: the
+    event fires while pages are written (in worker processes, for a parallel write) and
+    the environment is pickled before writing, so it is not on it for a page an
+    incremental build does not rewrite.
+
+    So the logical name is used when that file was copied, and the rule's otherwise.
+    The two are the same for every page in ``srcdir``; for one outside it they differ,
+    and only the one the builder wrote is on disk, unless a stale copy under the other
+    name survives from an earlier build -- which is why the logical name is checked
+    first: it is the one a renaming extension writes from now on.
+
+    :param env: The build environment.
+    :param docname: The document.
+    :param sourcelink_suffix: ``html_sourcelink_suffix``.
+    :param sources_dir: The builder's ``_sources`` directory in the output.
+    :returns: The copied source's path relative to ``_sources/``.
+    """
+    rule = _copied_source_name(env, docname, sourcelink_suffix)
+    filename = os.path.basename(os.fspath(env.doc2path(docname, False)))
+    suffix = next(
+        (s for s in getattr(env.project, "source_suffix", ()) if filename.endswith(s)),
+        None,
+    )
+    if suffix is None:
+        return rule
+    logical = docname + suffix
+    if suffix != sourcelink_suffix:
+        logical += sourcelink_suffix
+    if logical != rule and (sources_dir / logical).is_file():
+        return logical
+    return rule
+
+
 # ---------------------------------------------------------------------------
 # Sphinx event handlers
 # ---------------------------------------------------------------------------
@@ -226,7 +269,10 @@ def on_build_finished(app: Sphinx, exception: Exception | None) -> None:
         title = title_node.astext() if title_node else ""
 
         if html_copy_source:
-            rst_source_path = f"{sourcename}/{_copied_source_name(app.env, docname, sourcelink_suffix)}"
+            copied = _served_source_name(
+                app.env, docname, sourcelink_suffix, Path(app.outdir) / sourcename
+            )
+            rst_source_path = f"{sourcename}/{copied}"
         else:
             rst_source_path = ""
 
