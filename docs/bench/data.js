@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796637779755,
+  "lastUpdate": 1796639502463,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -32970,6 +32970,48 @@ window.BENCHMARK_DATA = {
             "value": 196.127337,
             "unit": "MB",
             "extra": "Commit: 1fc2b87597b28125455f5912c74b15f19313c6a3\nBranch: master\nTime: 2026-12-07T11:01:06+01:00\nCPU: AMD EPYC 9V74 80-Core Processor"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5821d64aeb4606de101e46c39a6e5d25de5386ab",
+          "message": "🐛 ub-needs-exchange 1.3.1: a retired draft name no longer stops sphinx-needs 9.3.0 (#2630)\n\n**The break.** sphinx-needs 9.3.0 calls\n`Document.select_version(version, drafts=(\"2a1\",))` on every\n`needimport` and\n`needs_external_needs` source, and its floor is\n`ub-needs-exchange>=1.2.0,<2`. ub-needs-exchange 1.3.0, published today,\nreplaced the draft \"2a1\" with \"2a2\" and raises `ValueError: unknown\ndrafts ['2a1']`. So a fresh install of sphinx-needs\n9.3.0 fails on every needimport and external-needs source.\n\n**The fix.** `select_version` removes a *retired* draft name\n(`_RETIRED_DRAFTS = {\"2a1\"}`) from `drafts` before anything\nreads it. sphinx-needs 9.3.0 works again for format-1 files. A \"2a1\"\n*file* is still refused with the same\n`ExchangeError` (`format_version_unsupported`) as without drafts, \"2a1\"\nis not an alias of \"2a2\", and any other unknown\nname still raises `ValueError`. The docstring and `design/v2a2-draft.md`\n§1.3 say so.\n\n**Release.** ub-needs-exchange 1.3.1 (`poe bump --to 1.3.1`).\nsphinx-needs' specifier moves to `>=1.3.1,<2` because the\nworkspace's tight-tracking check requires it. sphinx-needs 9.4.0 is\ntagged at 1fc2b8759 and keeps `>=1.3.0`.\n\n**Tests.** Pins were committed first and were red on 1.3.0's reader (9\nfailed). Consumer check: sphinx-needs 9.3.0 from\nPyPI in a throwaway env builds a needimport + needs_external_needs\nproject. Red with 1.3.0 (`unknown drafts ['2a1']`),\ngreen with the 1.3.1 wheel.\n\n**Review.** One reviewer, SHIP: reproduced the consumer check with the\nwheel built from the sdist (sphinx-needs 9.3.0 green with 1.3.1, red\nwith 1.3.0; also green with 9.4.0 built from its tag, 9.2.0 and 9.1.0);\na 2a1 file is a warning, not a crash; three mutations of the fix each\ncaught by the pins.\n\nUntil 1.3.1 is on PyPI, `release-plan` on master warns that the plan job\nwould refuse a 9.4.0 tag (the new floor): ignore it, 9.4.0 is already\ntagged with `>=1.3.0`.\n\n**Gates.** `poe lint` ✓ · `poe typecheck` ✓ · `poe\ntest-ub-needs-exchange` 835 passed ·\n`poe test-needs -k \"needimport or external or exchange or needsfile\"`\n457 passed, 3 Windows-only skips ·\n`import_check.py ub-needs-exchange` ✓\n\n**After merge**, from master:\n\ngit tag ub-needs-exchange-v1.3.1 <merge sha> && git push origin\nub-needs-exchange-v1.3.1",
+          "timestamp": "2026-12-07T11:30:22+01:00",
+          "tree_id": "dc2d5ecfbb29b924a6ddc21fb6495db18c79ca6c",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/5821d64aeb4606de101e46c39a6e5d25de5386ab"
+        },
+        "date": 1796639501382,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.04325366600001246,
+            "unit": "s",
+            "extra": "Commit: 5821d64aeb4606de101e46c39a6e5d25de5386ab\nBranch: master\nTime: 2026-12-07T11:30:22+01:00\nCPU: AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 11.065590232999995,
+            "unit": "s",
+            "extra": "Commit: 5821d64aeb4606de101e46c39a6e5d25de5386ab\nBranch: master\nTime: 2026-12-07T11:30:22+01:00\nCPU: AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 195.985573,
+            "unit": "MB",
+            "extra": "Commit: 5821d64aeb4606de101e46c39a6e5d25de5386ab\nBranch: master\nTime: 2026-12-07T11:30:22+01:00\nCPU: AMD EPYC 9V45 96-Core Processor"
           }
         ]
       }
