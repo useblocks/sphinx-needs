@@ -497,10 +497,20 @@ def test_without_the_opt_in_a_draft_is_refused_exactly_as_before():
     )
 
 
-@pytest.mark.parametrize("drafts", [(), ("2a2",)], ids=["without", "on-opt-in"])
+@pytest.mark.parametrize(
+    "drafts",
+    [
+        pytest.param((), id="without"),
+        pytest.param(("2a2",), id="on-opt-in"),
+        pytest.param(("2a1",), id="the-retired-name"),
+        pytest.param(("2a1", "2a2"), id="the-retired-name-beside-2a2"),
+    ],
+)
 def test_a_2a1_file_is_refused_exactly_as_without_the_opt_in(drafts):
     """The draft "2a2" replaces "2a1": a "2a1" file is refused with the shared
-    contract's code and message, whether "2a2" is asked for or not."""
+    contract's code and message, whether "2a2" is asked for or not -- and whether
+    the retired name "2a1" is passed or not, which is ignored (sphinx-needs 9.3.0
+    passes it): an ``ExchangeError``, never a ``ValueError``, and never read."""
     data = {**draft([{"id": "A", "type": "req"}]), "format_version": "2a1"}
     with pytest.raises(nx.ExchangeError) as info:
         nx.parse(json.dumps(data)).select_version(None, drafts=drafts)
@@ -534,21 +544,63 @@ def test_an_unhashable_format_version_is_invalid_whatever_the_drafts(stated):
 
 
 @pytest.mark.parametrize(
-    "drafts",
+    ("drafts", "named"),
     [
-        pytest.param(("2b1",), id="another-pre-release"),
-        pytest.param(("2a1",), id="the-replaced-draft"),
-        pytest.param(("2a2", "2a1"), id="the-replaced-draft-beside-2a2"),
-        pytest.param(("2a2", "2"), id="a-later-format"),
-        pytest.param("2a2", id="a-string-is-its-characters"),
+        pytest.param(("2b1",), "['2b1']", id="another-pre-release"),
+        pytest.param(("2a9",), "['2a9']", id="a-later-alpha"),
+        pytest.param(("2a2", "2"), "['2']", id="a-later-format"),
+        pytest.param(("2a1", "2a9"), "['2a9']", id="beside-the-retired-name"),
+        pytest.param("2a1", "['1', '2', 'a']", id="a-string-is-its-characters"),
     ],
 )
-def test_an_unknown_draft_is_a_programming_error(drafts):
+def test_an_unknown_draft_is_a_programming_error(drafts, named):
     """Not a finding about a file: refused before the file is looked at, a format-1
-    file included."""
+    file included. The message names only the unknown names: the retired "2a1" is
+    not among them."""
     doc = nx.parse(json.dumps(envelope({"A": record("A")})))
-    with pytest.raises(ValueError, match="unknown drafts"):
+    with pytest.raises(ValueError, match="unknown drafts") as info:
         doc.select_version(None, drafts=drafts)
+    assert str(info.value) == f"unknown drafts {named}: this reader knows ['2a2']"
+
+
+@pytest.mark.parametrize(
+    "drafts",
+    [
+        pytest.param(("2a1",), id="alone"),
+        pytest.param(["2a1"], id="a-list"),
+        pytest.param(frozenset({"2a1"}), id="a-frozenset"),
+        pytest.param(("2a1", "2a2"), id="beside-2a2"),
+    ],
+)
+def test_the_retired_draft_name_is_accepted_and_ignored_for_a_format_1_file(drafts):
+    """sphinx-needs 9.3.0 passes ``drafts=("2a1",)`` on every ``needimport`` and
+    ``needs_external_needs`` source: the retired name is accepted and ignored, so a
+    format-1 file is read exactly as without it (1.3.0 raised ``ValueError``)."""
+    data = envelope({"A": record("A")})
+    with_name = nx.parse(json.dumps(data)).select_version(None, drafts=drafts)
+    without = nx.parse(json.dumps(data)).select_version(None)
+    assert with_name == without
+    assert [r.key for r in with_name.records()] == ["A"]
+
+
+def test_the_retired_draft_name_beside_2a2_reads_a_2a2_file():
+    """The retired name changes nothing the draft it names beside it selects."""
+    doc = nx.parse(json.dumps(draft([{"id": "A", "type": "req"}])))
+    with_name = doc.select_version(None, drafts=("2a1", "2a2"))
+    assert with_name == doc.select_version(None, drafts=("2a2",))
+    assert [r.key for r in with_name.records()] == ["A"]
+
+
+def test_the_retired_draft_name_alone_does_not_read_a_2a2_file():
+    """Ignored means ignored: "2a1" is not an alias of "2a2", whose file is refused as
+    without the opt-in."""
+    doc = nx.parse(json.dumps(draft([{"id": "A", "type": "req"}])))
+    with pytest.raises(nx.ExchangeError) as info:
+        doc.select_version(None, drafts=("2a1",))
+    assert (info.value.code, info.value.message) == (
+        "format_version_unsupported",
+        'the file is of format version "2a2"; this reader reads format version 1 only',
+    )
 
 
 @pytest.mark.parametrize(
