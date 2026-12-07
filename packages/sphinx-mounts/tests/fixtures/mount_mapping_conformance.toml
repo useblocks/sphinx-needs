@@ -55,8 +55,8 @@
 #       findings   - the diagnostics, as a MULTISET of classes, sorted; `[]` for none.
 #                    Messages, locations and severities are not compared, and a
 #                    diagnostic of no class below is each tool's own and not compared
-#                    (ubCode's `config.mount_at_root` and `config.mount_unmodelled_key`,
-#                    Sphinx's `toc.not_included`). A case provokes no diagnostic of this
+#                    (ubCode's `config.mount_at_root`, `config.mount_unmodelled_key` and
+#                    `config.mount_gated_contested`, Sphinx's `toc.not_included`). A case provokes no diagnostic of this
 #                    reader that is not a class
 #   - the classes, with sphinx-mounts' code and ubCode's (`-`: that reader has none):
 #     class                sphinx-mounts                    ubCode
@@ -868,7 +868,7 @@ findings = []
 [[case]]
 name = "the-host-source-exclude-is-not-a-mount-key"
 section = "dir"
-why = "nesting under [source] implies no inheritance: [source] exclude does not reach a mount (section 1 rule 5)"
+why = "nesting under [source] implies no inheritance: [source] exclude does not reach a mount; with no [source] dir, ubCode anchors the pattern at the host and agrees (sections 1 rule 5, 11)"
 toml = '''
 [source]
 exclude = ["**/internal/**"]
@@ -878,10 +878,6 @@ dir = "../bundle"
 mount_at = "api"
 '''
 tree = { "bundle/page.rst" = "", "bundle/internal/secret.rst" = "" }
-[case.divergent.ubcode]
-row = "The host's exclusions on a `dir` mount (§5.1)"
-docnames = ["api/page", "index"]
-paths = { "api/page" = "../bundle/page.rst" }
 [case.expect]
 docnames = ["api/internal/secret", "api/page", "index"]
 paths = { "api/internal/secret" = "../bundle/internal/secret.rst", "api/page" = "../bundle/page.rst" }
@@ -1941,9 +1937,6 @@ dir = "../bundle"
 mount_at = "api"
 '''
 tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: linkdir/data.txt\n", "elsewhere/data.txt" = "elsewhere\n", "bundle/linkdir" = { link = "../elsewhere" } }
-[case.divergent.ubcode]
-row = "Symlinks in the containment check (§9)"
-findings = []
 [case.expect]
 docnames = ["api/page", "index"]
 paths = { "api/page" = "../bundle/page.rst" }
@@ -2333,7 +2326,7 @@ tree = { "bundle/page.rst" = "" }
 row = "A mount `if` outside the grammar (§13.3)"
 docnames = ["index"]
 paths = {}
-findings = ["invalid_condition"]
+findings = ["invalid_condition", "mount_gated"]
 [case.expect]
 refused = true
 
