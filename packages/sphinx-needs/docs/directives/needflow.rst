@@ -341,7 +341,9 @@ In this case, the link_type **"link"** also contains the copies of the specified
 there will be two identical connections in the needflow.
 You can avoid this by not setting **"links**" in the ``link_type`` option.
 
-You can set this option globally via the configuration option :ref:`needs_flow_link_types`.
+Without this option a needflow draws every link type but the summary ones
+(``summary = true`` in :ref:`needs_links`); the configuration option
+:ref:`needs_flow_link_types` does not change a diagram.
 
 See also :ref:`needs_links` for more details about specific link types.
 
@@ -671,7 +673,7 @@ so that a build does not have to be read page by page to find it;
 a project that caps deliberately can silence the warning with
 ``suppress_warnings = ["needs.max_items"]``.
 The limit counts the entries the filter returned, which are needs, and need parts alike where the filter tests
-them (:ref:`needs_views_include_parts`).
+them (:ref:`needs_views_include_parts`); with :ref:`needflow_show_parts`, it counts the needs among them alone.
 Since the limit is applied before the diagram is built,
 a link to a dropped need is not drawn at all,
 and a need whose parent was dropped is drawn as a root instead of nested.
@@ -692,6 +694,41 @@ Without the option, the diagram shows as many needs as that configuration allows
       :tags: flow_example
       :max_items: 2
 
+.. _needflow_show_parts:
+
+show_parts
+~~~~~~~~~~
+
+.. versionadded:: 9.4.0
+
+Draws each need of the needflow with every :ref:`need part <need_part>` it has, inside it, in the need's order of
+its parts (the order its content writes them, then the parts its record states), whether a link names the part or
+not.
+A link to a part drawn is an edge to the part's node, in the link type's ``style_part``, and a link to the need
+itself an edge to the need.
+Its result then holds needs alone: a part its filter selects is drawn only inside its need, as every part of the
+need is, and :ref:`needflow_max_items` counts needs.
+What it draws does not depend on :ref:`needs_views_include_parts` (:ref:`needflow_need_parts`), but for a filter
+that reads ``needs`` itself.
+A filter string that does, such as ``id in [n["id_parent"] for n in needs if n["is_part"]]``,
+:ref:`filter code <filter_code>` or a :ref:`filter function <filter_func>` is handed needs and parts under ``True``,
+and while the value is unset through 9.x, and needs alone under ``False``, as in every view, so what such a
+needflow selects, and so draws, can differ by value: the filter string above selects the needs that have parts
+under ``True``, each drawn with its parts, and no need under ``False``.
+
+.. syntax-example::
+
+   .. needflow::
+      :filter: id in ["my_car_1", "impl_my_car_1"]
+      :show_parts:
+
+.. dropdown:: Using Graphviz engine
+
+   .. needflow::
+      :engine: graphviz
+      :filter: id in ["my_car_1", "impl_my_car_1"]
+      :show_parts:
+
 common filters
 ~~~~~~~~~~~~~~
 
@@ -700,3 +737,125 @@ common filters
 * :ref:`option_types`
 * :ref:`option_filter`
 
+.. _needflow_styles:
+
+Style classes
+-------------
+
+.. versionadded:: 9.4.0
+
+A need's :ref:`style <need_style>` names style classes, and :ref:`needs_styles` gives a class a node look:
+a ``fill``, a ``text`` colour, a ``border`` colour and a ``shape``.
+Both engines draw its fill, text and border on a need drawn alone, on a need drawn with its parts or child needs
+inside it, and on a part; what shape each is drawn as is in the table of :ref:`needs_styles`.
+Property by property, the look is decided in this order, each later one above the earlier:
+
+.. list-table::
+   :header-rows: 1
+
+   - * property
+     * lowest first
+   - * fill
+     * the engine's default; the need type's ``color``; the classes' ``fill``
+   - * text
+     * the engine's default; the classes' ``text``
+   - * border
+     * the engine's default; the classes' ``border``; :ref:`needflow_border_color`; :ref:`needflow_highlight`
+   - * shape
+     * the need type's ``style`` (``node`` unless the type sets one); the classes' ``shape``
+
+Among the classes, the last of the need's list that sets a property wins.
+A need part drawn inside its need takes the fill, text and border of the need's classes, as it takes the need
+type's ``color``, and never their shape.
+No text colour is computed: a dark fill without a ``text`` is drawn with the engine's black text.
+What each shape is drawn as on each engine, and on a need holding others, is in :ref:`needs_styles`.
+
+This documentation's own configuration gives the class ``datastore`` a cylinder, and gives every open need tagged
+``styles_example`` the class ``open_outline``, through a predicate of the ``style`` field:
+
+.. code-block:: toml
+
+   [needs.styles.datastore]
+   node = { shape = "cylinder" }
+
+   [needs.styles.open_outline]
+   node = { fill = "#fff0f0", border = "#cc0000", text = "#660000" }
+
+   [needs.fields.style]
+   predicates = [['"styles_example" in tags and status == "open"', "open_outline"]]
+
+.. syntax-example::
+
+   .. spec:: Order store
+      :id: STYLE_EX_STORE
+      :tags: styles_example
+      :status: done
+      :style: datastore
+
+   .. spec:: Order service
+      :id: STYLE_EX_SERVICE
+      :tags: styles_example
+      :status: open
+      :links: STYLE_EX_STORE
+
+   .. needflow::
+      :tags: styles_example
+
+.. dropdown:: Using Graphviz engine
+
+   .. needflow::
+      :engine: graphviz
+      :tags: styles_example
+
+.. _needflow_link_look:
+
+How a link type is drawn
+------------------------
+
+.. versionadded:: 9.4.0
+
+Each edge is drawn as its link type says: its ``line`` (``solid``, ``dashed``, ``dotted``, ``thick``),
+its ``arrow`` (``normal``, ``none``, ``both``, ``circle``, ``diamond``) and its ``color`` (``#`` and three or six hex
+digits), keys of :ref:`needs_links` that both engines draw (:ref:`links_look`).
+A link type that sets none of them is drawn as its ``style``, ``style_start`` and ``style_end`` say,
+as before (but for a ``solid`` and a blank or an empty piece in ``style``, :ref:`links_style`,
+and some brackets written where PlantUML takes none, :ref:`needflow_style_start`),
+and an edge to a need part in its ``style_part``.
+
+.. code-block:: toml
+
+   [needs.links.verifies]
+   line = "dashed"
+   arrow = "diamond"
+   color = "#00AA00"
+
+.. _needflow_need_parts:
+
+Need parts
+----------
+
+Without :ref:`needflow_show_parts`, what a needflow draws for a link to a :ref:`need part <need_part>` follows
+:ref:`needs_views_include_parts`.
+
+With ``False``, the default from 10.0, a needflow draws needs alone, and a link to a part of a need it draws is an
+edge to that need, in the link type's ``style_part`` (dotted by default), labelled with the part's id.
+The links of one need, of one link type, to parts of one need are one edge, labelled with the ids of those parts,
+each once, in the need's order of its parts (the order its content writes them, then the parts its record states),
+joined by a comma and a space: a need linking ``REQ_1.zeta`` and ``REQ_1.alpha``, where ``REQ_1`` writes ``zeta``
+first, has one edge to ``REQ_1`` labelled ``zeta, alpha``.
+A link to the need itself stays an edge of its own, unlabelled, and each link type draws its own edge.
+With :ref:`needflow_show_link_names`, the edge has one label of two lines: the link type's name, then the part ids.
+A link to a part the need does not have, to a part of a need that does not exist,
+or to a part of a need the needflow does not draw is no edge.
+
+With ``True``, and while it is unset through 9.x, a part the needflow's filter selects, of a need it also selects,
+is drawn as a node inside that need, and a link to it as an edge to that node; a link to a part the filter does not
+select draws no edge.
+
+With :ref:`needflow_show_parts`, under every value, a needflow's result holds needs alone, and each need it draws
+is drawn with every part it has inside it, in its order of its parts, whatever the filter selects; a link to
+a part drawn is an edge to the part's node, labelled with no part id (with :ref:`needflow_show_link_names`, the
+link type's name alone).
+A link to a part the need does not have, to a part of a need that does not exist,
+or to a part of a need the needflow does not draw is no edge.
+What a filter that reads ``needs`` itself selects can still differ by value (:ref:`needflow_show_parts`).

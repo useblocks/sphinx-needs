@@ -17,6 +17,7 @@ from sphinx_codelinks.config import (
     DEFAULT_CONFIG_TOML,
     CodeLinksConfig,
     CodeLinksConfigType,
+    CodeLinksKeyTypeError,
     CodeLinksProjectConfigType,
     check_configuration,
     declared_link_types,
@@ -173,8 +174,14 @@ def setup(app: Sphinx) -> dict[str, Any]:
         # read through every entry that includes it (useblocks/ubcode#4866), so the
         # records an environment at 9 holds for such headers were extracted with the
         # `[preprocessor]` defines alone, and the environment holds what each entry
-        # contributes to the headers it includes
-        "env_version": 10,
+        # contributes to the headers it includes; 11: a header no entry includes leaves
+        # out only the arms its `[preprocessor]` table decides (useblocks/ubcode#4866,
+        # slice 2), so the records an environment at 10 holds for an unchanged such
+        # header lack the arms read now; 12: the target decision of each unit a header is
+        # read through carries the system headers its parse was given (the
+        # `[preprocessor] sysroot` setting, inserted for a cross target, or the entry's
+        # own), a field the unit records an environment at 11 holds lack
+        "env_version": 12,
         "parallel_read_safe": True,
         "parallel_write_safe": True,
     }
@@ -325,6 +332,15 @@ def load_config_from_toml(app: Sphinx, config: _SphinxConfig) -> None:
     cases. A file that exists but cannot be read or parsed warns either way, as
     any configured file did at 1.4.0: it is broken for every tool that reads it.
 
+    The file's top-level ``extend`` is followed through ub-project, from the file as
+    named (a symlink's own directory, as ubCode follows it), and ``[codelinks]`` is
+    taken whole from the nearest file of the chain that has one (ubCode's rule). A
+    table inherited from a base replaces ``src_trace_config_from_toml`` with that
+    base's path, so the table's relative paths are anchored at the base's directory.
+    A chain that cannot be followed warns, as a file that cannot be parsed does; a
+    ``[codelinks]`` key of the wrong type in any file of it stops the build, naming
+    that file, as such a key in the named file always did.
+
     Every warning here is ``codelinks.config``, so ``suppress_warnings`` can
     silence them.
     """
@@ -334,9 +350,11 @@ def load_config_from_toml(app: Sphinx, config: _SphinxConfig) -> None:
 
     default_file = src_trc_sphinx_config.config_from_toml == DEFAULT_CONFIG_TOML
 
-    # resolve relative to confdir
-    toml_file = Path(app.confdir, src_trc_sphinx_config.config_from_toml).resolve()
-    # toml_path = src_trc_sphinx_config.from_toml_table
+    # relative to confdir. `extend` is followed from the file as named, a symlink kept
+    # where it is, as ubCode follows it; a table the named file sets is anchored where
+    # it always was (``config_base_dir``: the directory of the name, the link's)
+    named_file = Path(app.confdir, src_trc_sphinx_config.config_from_toml)
+    toml_file = named_file.resolve()
 
     if not toml_file.exists():
         if not default_file:
@@ -347,9 +365,15 @@ def load_config_from_toml(app: Sphinx, config: _SphinxConfig) -> None:
             )
         return
     try:
-        toml_data = load_codelinks_table(toml_file)
+        table = load_codelinks_table(named_file)
+    except CodeLinksKeyTypeError:
+        # a key of the wrong type stops the build, naming the file that sets it -- a
+        # base the project's own table replaces included -- as such a key in a single
+        # file always did (``check_sphinx_configuration``): not the warning below
+        raise
     except ProjectConfigError as error:
-        # ub-project's message names the file itself
+        # ub-project's message names the file itself -- for an `extend` chain it cannot
+        # follow, the base and the file that named it
         logger.warning(
             f"Failed to load source tracing configuration: {error}",
             type="codelinks",
@@ -366,17 +390,25 @@ def load_config_from_toml(app: Sphinx, config: _SphinxConfig) -> None:
             subtype="config",
         )
         return
-    if toml_data is None:
+    if table.data is None:
         if not default_file:
             logger.warning(
-                f"Source tracing configuration file {toml_file} has no [codelinks] table. Using configuration from conf.py.",
+                f"Source tracing configuration file {toml_file} has no [codelinks] table"
+                f"{table.files_extended()}. Using configuration from conf.py.",
                 type="codelinks",
                 subtype="config",
             )
         return
 
+    if table.inherited and table.origin is not None:
+        # the table came from a file the named one extends: its relative paths are
+        # anchored at THAT file's directory, which ``config_base_dir`` reads from this
+        # confval -- and, the confval being ``rebuild="env"``, a table that moves to
+        # another file of the chain re-reads the environment. Set before the table's own
+        # keys, so a ``config_from_toml`` inside the table still wins, as it does today.
+        config["src_trace_config_from_toml"] = str(table.origin)
     set_config_to_sphinx(
-        src_trace_config=cast(CodeLinksConfigType, toml_data), config=config
+        src_trace_config=cast(CodeLinksConfigType, table.data), config=config
     )
 
 

@@ -310,8 +310,11 @@ Default: False
 
 hide
 ~~~~
-There is a **:hide:** option. If this is set to **True**, the need will not be printed in the documentation.
-But you can use it with **need filters**.
+There is a **:hide:** option. If this is set to **True**, the need is hidden: with :ref:`needs_hidden_needs`
+unset it is not shown where it is written, and under ``"collapsed"`` it is drawn there, closed in a builder
+writing HTML (see below).
+It is still a need of the project: every filter and view selects it, and it is in ``needs.json``.
+How a hidden need is read and drawn is :ref:`needs_hidden_needs`.
 
 Allowed values (case-insensitive):
 
@@ -319,6 +322,62 @@ Allowed values (case-insensitive):
 :False: ``false`` or ``no``
 
 Default: False
+
+**With** :ref:`needs_hidden_needs` **unset** (the default), a need hidden when it is created (by this option
+set to true, a field default or predicate, :ref:`needimport`'s ``:hide:``, a record's ``hide``) is not read, and
+is drawn nowhere. So it loses:
+
+* the parts its content marks (:ref:`need_part`): a reference to one is reported as not found
+  (``needs.link_ref``); it keeps the parts it is given;
+* every need written inside it, and every need a directive inside it (a :ref:`needimport`, say) would create:
+  they do not exist;
+* its anchor, and the labels in its content: a link to the need (a :ref:`role_need`, a needtable's id cell, a
+  needflow node) leads to a place the page does not have, without a warning, and a ``:ref:`` to a label in it is
+  an ``undefined label``;
+* the findings in its content: a markup error in it is not reported, and the references in it are not read (a
+  ``content_links`` rule of :ref:`needs_derive` and :ref:`links_from_content <links_content>` find none, and warn
+  ``no stored node``).
+
+A :ref:`needlist` writes it as plain text, and :ref:`needextract` cannot draw it (``needs.needextract``). A need
+whose ``hide`` is decided after it is created (by a :ref:`needextend`, or by a :ref:`dynamic function
+<dynamic_functions>` or a :ref:`variant <needs_variants>` in this option's value) is read as a visible need is, and
+only its card is left out.
+
+**With** ``needs_hidden_needs = "collapsed"``, a hidden need is read as a visible need is, however ``hide`` was set,
+and is drawn from its ``hide`` once every :ref:`needextend` is applied:
+
+* in a builder writing HTML (``html``, ``dirhtml``, ``singlehtml``, ``epub``), its card inside a closed disclosure.
+  The summary is the card's header (type, title and id). The need's own anchor is outside the disclosure, so a
+  link to the need lands on the closed card, and a link to a part, a nested need or a label inside it opens it, in a
+  browser that opens a ``<details>`` holding the target of a link;
+* in every other builder, which has no disclosure, its card as a visible need's card is written: what such a
+  builder writes for the project is what it writes for the same project with the ``hide`` taken off (but for
+  the need's templates and for what reads ``hide`` itself, below), so a toctree, a footnote, a citation or a need
+  inside the hidden need is written where it would be, and a ``gettext`` catalog holds the hidden need's text.
+
+A :ref:`needlist` links it, :ref:`needextract` draws its card whole where it extracts it, the children of a hidden
+:ref:`list2need` item are that item's children, and a need imported under :ref:`needimport`'s ``:hide:`` has the
+parts its content marks, before the parts its record gives.
+
+A project that sets the value can newly see:
+
+* needs that did not exist: every need written inside a hidden need, or created by a directive inside one, with
+  the hidden need as its parent;
+* a need refused for its id: a need nested in a hidden need, whose id another need already has, was never created,
+  and is now refused (``needs.create_need``);
+* findings reported for the first time: a markup error in a hidden need's content, and a ``:need:`` reference in it
+  to a need that does not exist, as the content of needs imported under ``:hide:`` may hold (``needs.link_ref``);
+* notices about what a hidden need now has: a ``needs.views_include_parts`` notice from a view whose filter selects
+  the parts of a hidden need, and a :ref:`needextract` of a hidden need whose content holds a footnote reference,
+  which it cannot resolve (``needs.needextract``);
+* a ``text`` or ``man`` build that ends where a hidden need holds a need nested in it, or where a
+  :ref:`needextract` draws such a need, as it ends for a visible need with a need nested in it (those writers draw
+  no table inside a table); and a ``latex`` build that ends where a :ref:`needextract` draws a hidden need holding
+  a ``toctree``, as it ends for a visible one.
+
+Left as they are, whatever the value: a hidden need's ``pre_template`` and ``post_template`` are not rendered;
+``hide`` stays the need's data, so a filter or a table column that reads it finds it set; and
+:ref:`delete <need_delete>` still makes a need not exist at all.
 
 .. _need_collapse:
 
@@ -470,6 +529,27 @@ layout
       Some **content** of LAYOUT_3
 
 Please take a look into :ref:`layouts` for more information.
+
+A name that no layout defines -- a typo, a layout of another project that an imported need
+carries, or a card of :ref:`needs_card_layouts` that was skipped -- is reported as a
+``needs.layout_unknown`` warning at the need (where it has a location), and
+:ref:`needs_default_layout` (or ``clean``, when that one is not defined either) is used in
+its place. The name is checked on the need,
+as a dead link is, and on the same builds: every need of the project that is not hidden and
+not external is reported once, however often it is drawn, also one no builder writes (inside
+an ``only`` whose expression is false, or on a page a builder leaves out). None is checked
+under :ref:`needs_include_needs` ``= False``, which draws no need. A hidden or an external
+need is reported only where it is drawn, while that page is written: by a view (a :ref:`needextract`), or,
+for a hidden need under :ref:`needs_hidden_needs` ``= "collapsed"``, where it is written.
+
+.. versionchanged:: 9.4.0
+
+   Such a name ended the build where the need was drawn. A need naming a layout that is not
+   defined and never drawn went unreported, and now gets one warning, which fails a ``-W``
+   build: in a project built only with the ``needs`` builder, which draws no need, or where a
+   layout is defined in :file:`conf.py` only under a tag and used by needs under
+   ``.. only::`` of that tag. Define the layout, or add ``"needs.layout_unknown"`` to
+   ``suppress_warnings``, which silences every such name, also of a need that is drawn.
 
 
 .. _need_style:

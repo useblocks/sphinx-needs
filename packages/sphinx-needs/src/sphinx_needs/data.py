@@ -42,15 +42,15 @@ if TYPE_CHECKING:
 
 LOGGER = getLogger(__name__)
 
-ENV_DATA_VERSION: Final = 33
+ENV_DATA_VERSION: Final = 38
 """Version of the data stored in the environment.
 
 Bumped whenever the shape of that data changes, so that Sphinx re-reads instead of
 handing a pickled doctree to code that no longer understands it.
 ``tests/test_env_data_fingerprint.py`` fails when the shape changes without a bump. A
 change of what the stored values mean, or of what is rendered from them (versions 8, 10
-to 12, 15, 17, 19 to 25, 27, 29, 30 and 32), leaves the shape as it was, so that test
-cannot see it, and the bump is needed all the same.
+to 12, 15, 17, 19 to 25, 27, 29, 30, 32, 35 and 38), leaves the shape as it was, so that
+test cannot see it, and the bump is needed all the same.
 
 Version 7 adds the resolved needflow presentation options to :class:`NeedsFlowType`.
 They are read while the diagram is rendered, i.e. from the doctree, so an unbumped
@@ -252,6 +252,43 @@ one line (each run of white space holding a line break, LF, VT, FF, CR, NEL, LS 
 one space), and shows them in a block after its content. A part pickled by version 32
 has no ``origin``, and the documents whose sources did not change would keep their needs
 without the parts their records state.
+
+Version 34 adds ``show_parts`` to :class:`NeedsFlowType`, the attributes of every needflow
+node stored in a doctree. A needflow is drawn from the doctree when its page is written,
+so an unbumped rebuild over an existing ``_build`` would hand the drawing a node pickled
+without the key, and end with a ``KeyError`` rather than re-reading the document.
+
+Version 35 changes what the needs a ``needimport`` stores mean: the directive reads the
+draft ``needs.json`` format ``"2a2"`` and refuses a ``"2a1"`` file, where version 34 read
+``"2a1"`` and refused ``"2a2"``, and a draft's link to the empty part (``{"id": "B",
+"part": ""}``) is the dead link ``B.``, where version 34 read it as a live link to ``B``.
+A needimport's file is read when its page is, and the shape is unchanged, so without the
+bump an upgraded build would keep, on the pages whose sources and files did not change,
+the needs of a ``"2a1"`` file it no longer reads, no need of a ``"2a2"`` file, and the
+live link.
+
+Version 36 appends ``line`` and ``arrow`` to
+:class:`~sphinx_needs.needs_schema.LinkDisplayConfig`, the display of every link type the
+schema stores, and changes what its ``color`` means: a needflow draws it, and the built-in
+link types ``links`` and ``parent_needs`` no longer hold ``#000000`` and ``#333333``. A
+slotted dataclass pickles its fields by position, so a display pickled by version 35 would
+be loaded into the new shape without the two fields, and the fingerprint fence requires the
+bump; the first build re-reads every document either way, the merged ``needs_links``
+having changed.
+
+Version 37 adds a field to every stored link type
+(:class:`~sphinx_needs.needs_schema.LinkSchema`): ``points_to``, where the linked need
+stands, as the link type's entry gives it (``"upstream"`` unless given), and, on a need
+type's declaration of a link type, as the type's entry or an ancestor's gives it. A
+schema pickled by version 36 has no such field.
+
+Version 38 changes what the stored values mean again: a ``needextend``'s ``:+style:``
+joins the need's ``style`` and each appended text with ``", "``, over the parts that are
+not empty, a computed part by the text it resolves to (blanks alone being empty), where
+version 37 joined them with a blank (``red`` and ``green_bar`` gave ``red green_bar``,
+one token that names no class) and kept the blank of an empty append. The sources do
+not change, so without the bump an upgraded build would keep the old classes, on the
+cards and in the diagrams, on the pages whose sources did not change.
 
 See https://www.sphinx-doc.org/en/master/extdev/index.html#extension-metadata
 """
@@ -952,6 +989,12 @@ class NeedsFlowType(NeedsFilteredDiagramBaseType):
     Whether a legend is shown at all is the ``show_legend`` flag of
     :class:`NeedsFilteredDiagramBaseType`; this only says which one."""
 
+    show_parts: bool
+    """Whether each need is drawn with every part it has inside it (``:show_parts:``),
+    the result then holding needs alone, whatever ``needs_views_include_parts`` says; a
+    filter that reads ``needs`` itself is still handed needs and parts under ``True``
+    and needs alone under ``False``, so what it selects can differ by value."""
+
 
 class NeedsGanttType(NeedsFilteredDiagramBaseType):
     """Data for a single (filtered) gantt chart."""
@@ -1201,7 +1244,7 @@ class SphinxNeedsData:
         """
         if self.needs_is_post_processed:
             raise RuntimeError("Needs have already been post-processed and frozen.")
-        return self._env_needs  # ty: ignore[invalid-return-type]
+        return self._env_needs  # ty: ignore[invalid-explicit-return]
 
     def get_needs_view(self) -> NeedsView:
         """Return a read-only view of all resolved needs.

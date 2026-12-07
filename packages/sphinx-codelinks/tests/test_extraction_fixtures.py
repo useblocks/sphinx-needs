@@ -184,6 +184,10 @@ def _build_preprocessor(case: dict, tmp_path: Path) -> PreprocessorConfig:
     intentionally absent, to exercise the fallback). Otherwise only the global
     ``defines`` apply. ``target`` is the ``[preprocessor] target`` setting, which
     the engine reads where the build names no target (see ``analyse/preproc/target.py``).
+    ``sysroot`` is the ``[preprocessor] sysroot`` setting, a path relative to
+    ``tmp_path`` (the case's directory, as the setting resolves against the
+    configuration file's), given to a cross target's parse (see
+    ``analyse/preproc/sysroot.py``).
     """
     defines = case.get("defines", [])
     compile_commands: Path | None = None
@@ -214,6 +218,7 @@ def _build_preprocessor(case: dict, tmp_path: Path) -> PreprocessorConfig:
         compile_commands=compile_commands,
         std=case.get("std", "c++17"),
         target=case.get("target"),
+        sysroot=(tmp_path / case["sysroot"]).resolve() if "sysroot" in case else None,
     )
 
 

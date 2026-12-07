@@ -9,6 +9,36 @@ Unreleased
 New and Improved
 ................
 
+- ✨ ``[codelinks]`` follows ``extend``: a ``ubproject.toml`` (or any :ref:`src_trace_config_from_toml` file) whose top-level
+  ``extend`` names a base file is read with the base, and every file the base extends in turn, through ub-project, by the
+  Sphinx extension and ``codelinks analyse`` alike. The ``[codelinks]`` table is taken whole from the nearest file of the
+  chain that has one, as ubCode takes it, so a table kept in a shared base is used, and a project's own table replaces the
+  base's rather than adding to it. Its relative paths (``src_dir``, ``git_root``, the preprocessor paths) are resolved at the
+  directory of the file the table came from (:ref:`a file that extends another <src_trace_config_extend>`). ``extend`` is
+  followed from the directory the file is named in, a symlinked ``ubproject.toml`` included, as ubCode follows it. A chain
+  that cannot be followed (a cycle, a missing or invalid base) is reported as an unreadable file is. Needs the next
+  release of ub-project.
+  (`#2469 <https://github.com/useblocks/sphinx-needs/issues/2469>`__)
+- 👌 Every file of an ``extend`` chain is held, on its own, to the type of each ``[codelinks]`` key (``set_local_url`` a
+  boolean, ``outdir`` a string, ``projects`` a table, ...), as ubCode reads every file before it merges them: a base's key
+  of the wrong type stops the Sphinx build, naming the base, even where the project's own table replaces it -- as such a
+  key in the project's own file always did.
+- ‼️ ``codelinks analyse`` refuses a ``[codelinks]`` key of the wrong type as a usage error, naming the file, in a
+  project without ``extend`` too, where it accepted it (or, for ``projects``, failed with a traceback).
+- ✨ C/C++: a cross build's C library headers. The ``[analyse.preprocessor]`` table takes a
+  ``sysroot`` setting, the system root of the cross toolchain (``arm-none-eabi-gcc
+  -print-sysroot``); a relative path resolves against the TOML file. A GCC cross compiler
+  finds its C library itself and ``compile_commands.json`` does not say where, so the
+  libclang engine read a file for a bare-metal target (``arm-none-eabi``) with no
+  ``<stdio.h>``, and one for a Linux target (``aarch64-linux-gnu``) with the machine's own
+  ``/usr/include``, and an ``#if`` on what the C library defines (``__NEWLIB__``) could take
+  the branch the build does not compile. The setting is passed as ``--sysroot`` to each
+  parse read for a target other than the machine the analysis runs on, beside an entry's
+  own ``-isystem`` directories (still searched first), and never overrides an entry that
+  replaces or removes its system directories (``--sysroot``, ``-isysroot``, ``-nostdinc``,
+  ``--no-standard-includes``, ``-nostdlibinc``) (:ref:`preprocessor_sysroot`; the twin of
+  useblocks/ubcode#5207). Without the setting nothing changes; the environment version is
+  bumped all the same, so the first build after the upgrade reads every document again.
 - ✨ Swift: ``comment_type = "swift"`` discovers ``.swift`` files and reads markers from
   their ``//``, ``///``, ``/* */`` and ``/** */`` comments (a nested block comment is one
   comment), parsed with the ``tree-sitter-swift`` grammar, a new dependency (``>=0.7.4``).
@@ -53,6 +83,20 @@ New and Improved
 Fixes
 .....
 
+- 🐛 The libclang engine no longer writes the dependency file or the compilation-database fragment a
+  ``compile_commands.json`` entry asks for, or prints its dependency rule. An entry carrying ``-Wp,-MD,<file>`` or
+  ``-Wp,-MMD,<file>`` (as a Kbuild-style build gives every compile command), ``-MJ <file>``, ``--write-dependencies``
+  or ``--write-user-dependencies`` made the analysis write such a file where its path names, a relative path (and
+  the ``<source stem>.d`` the last two write) from the directory ``sphinx-build`` or ``codelinks analyse`` was started
+  in: over the build's own file when the path is absolute or that directory is the build's. One carrying ``-M``,
+  ``-MM``, ``--dependencies`` or ``--user-dependencies`` printed the dependency rule on standard output. These
+  options are now left out of the parse, with ``-MV``, ``--print-missing-file-dependencies`` and any other ``-Wp,``
+  whose first non-empty value is ``-MD`` or ``-MMD`` (clang skips a ``-Wp,`` list's empty values, so
+  ``-Wp,,-MD,dep.d`` is one) (:ref:`preprocessor_compile_db`); every other ``-Wp,`` is kept. Nothing
+  extracted changes for a command a compiler accepts. (the twin of useblocks/ubcode#4861)
+- 🐛 A ``src-trace`` directive naming a project no configuration declares (a typo, or a project only a base file
+  declared while the project's own ``[codelinks]`` replaces the base's) is one ``codelinks.config`` warning at the
+  directive, naming the project and the file read, and the build goes on; it stopped the build with a ``KeyError``.
 - 🐛 A source file is decoded as UTF-8 whole, where only its first 2048 bytes were checked:
   a UTF-8 file whose 2048th byte starts a multi-byte character (an ``ü`` near the 2 KiB mark)
   was taken for a binary file and skipped without a word, and a byte that is not UTF-8 after
@@ -64,6 +108,32 @@ Fixes
   Both engines apply the rule, so the libclang engine now skips a file it read with the
   invalid bytes replaced when they came after the first 2048. The new warning fails a ``-W``
   build until the file is saved as UTF-8 or the warning type suppressed.
+- 🐛 The libclang engine no longer spends minutes on one macro-heavy header: reading a file
+  its translation unit entered once, or telling whether an included file is a system
+  header, no longer asks libclang for a location lookup, which for Zephyr's ``ctf_top.h``
+  took about two minutes, on every build that read it. Nothing extracted changes. A file
+  entered more than once, and every file of a unit that loaded a precompiled header, is
+  looked up as before (the twin of useblocks/ubcode#4982).
+- 🐛 A C/C++ header no ``compile_commands.json`` entry includes no longer hides the branches
+  its build may compile (:ref:`preprocessor_no_includer`). It is still parsed with the
+  ``[analyse.preprocessor]`` ``defines``, ``includes`` and ``target``, but of the ``#if``
+  branches that parse skips, only one whose whole chain they decide is left out: a branch on
+  a macro ``defines`` states, on a literal, on ``__has_include`` of a header name, or, with
+  ``target`` set, on the target's architecture, operating system or byte order (and on
+  whether a data-model macro such as ``__LP64__`` is defined). Every other branch is read
+  as written: one on a macro the entries pass (``#ifdef CONFIG_X``), on a target with no
+  ``target`` set (``#if defined(__arm__)``), on the compiler (``__GNUC__``), on a macro the
+  header defines itself, or on another flag (``__thumb__``). A build, or a
+  ``codelinks analyse`` run, prints one information line per compilation database naming
+  such headers (``codelinks.preprocessor_no_includer``), which does not fail a ``-W``
+  build; it names each header once per build. More markers can be extracted from such
+  headers than before, those of branches the build does not compile among them, and they
+  are checked as any other: the same id in two exclusive branches (``#ifdef BOARD_A`` …
+  ``#else`` …) is now a ``codelinks.duplicate_need`` warning, which fails a ``-W`` build
+  that passed. To leave such branches out, state the macros in ``defines`` and the
+  build's target in ``target`` (or give the markers distinct ids). ubCode reads the same
+  branches (the twin of useblocks/ubcode#4866). The first build after upgrading reads
+  every document again.
 - 🐛 A C/C++ parse made before an included file existed stayed fresh when the file
   appeared (`#2584 <https://github.com/useblocks/sphinx-needs/issues/2584>`__): an
   ``#include`` libclang reports as ``'x' file not found`` left no trace in what a build

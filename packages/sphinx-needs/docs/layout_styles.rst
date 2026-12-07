@@ -390,7 +390,11 @@ Available layout functions are:
 
 .. autofunction:: sphinx_needs.layout.LayoutHandler.permalink(image_url=None, image_height=None, image_width=None, text=None, prefix="")
 
-.. autofunction:: sphinx_needs.layout.LayoutHandler.collapse_button(target='meta', collapsed='Show', visible='Close', initial=False)
+.. autofunction:: sphinx_needs.layout.LayoutHandler.collapse_button(target='meta', collapsed='Show', visible='Close', initial=False, fixed=False)
+
+Since 9.4.0, ``fixed=True`` makes the button start as ``initial`` says whatever the need's
+``collapse`` says, which is what a :ref:`card layout <card_layouts>` with
+``collapse = "open"`` compiles to.
 
 .. _styles:
 
@@ -399,6 +403,12 @@ Styles
 Styles handle mostly colors for background, border and co. for a need.
 Their definition is done in css files, so that **Sphinx-Needs** only cares about setting the correct class in HTML
 output. This also means that styles do not have any impact to the need design in PDFs and other output formats.
+
+A style class may also carry a node look for diagrams, written in :ref:`needs_styles`:
+a :ref:`needflow`, and ``flow()`` in a :ref:`needuml` or :ref:`needarch`, then draw the need's node with the class's
+fill, text colour, border colour or shape (:ref:`needflow_styles`).
+The default styles below carry no node look: in a diagram a need with one of them is drawn as without it,
+unless :ref:`needs_styles` has an entry of that name.
 
 Default styles are:
 
@@ -600,17 +610,19 @@ HTML output
 For **html output** the used layout and style names are added as css-class to the need table object.
 Beside this also the used grid system is added::
 
-   <table class="need needs_grid_simple needs_layout_complex needs_style_blue docutils" id="SPEC_1">
+   <table class="need needs_grid_simple needs_layout_clean needs_style_blue needs_type_spec docutils align-default" id="SPEC_1">
 
-The above line contains the following css classes:
+The above line, written for a ``spec`` with ``:style: blue``, contains the following css
+classes of **Sphinx-Needs** (``docutils`` and ``align-default`` are Sphinx's own):
 
 * need: Each html table, which represents a ``need`` has the **need** class
 * needs_grid_simple: Used grid system of the layout
-* needs_layout_complex: Used layout
-* needs_style_needs_blue: Used style
+* needs_layout_clean: Used layout
+* needs_style_blue: Used style (one class per style, ``needs_style_none`` for none)
+* needs_type_spec: The need's type
 
 Please note, that the classes added by **Sphinx-Needs** always contain a prefix:
-``needs_grid_``, ``needs_layout_``, ``needs_style_``.
+``needs_grid_``, ``needs_layout_``, ``needs_style_``, ``needs_type_``.
 So if a user defined layout has the name ``specification_layout``, the related css class is
 ``needs_layout_specification_layout``
 
@@ -724,6 +736,25 @@ simple_side_right_partial
    +------+------+
    | content     |
    +-------------+
+
+.. _grid_simple_headless:
+
+simple_headless
++++++++++++++++
+
+.. versionadded:: 9.4.0
+
+The ``simple`` grid without its head row, which a :ref:`card layout <card_layouts>` with
+``header = false`` and a meta region is drawn on.
+
+.. table::
+   :class: needs_grid_example
+
+   +---------+
+   | meta    |
+   +---------+
+   | content |
+   +---------+
 
 Complex grids
 ~~~~~~~~~~~~~

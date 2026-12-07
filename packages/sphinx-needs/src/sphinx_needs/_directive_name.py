@@ -187,13 +187,13 @@ def other_owner(
             return f"the {domain_name} domain's directive '{domain_name}:{name}'", True
     # the registry Sphinx's own ``is_directive_registered`` reads, which docutils'
     # stubs do not declare
-    registry = rst_directives._directives  # ty: ignore[unresolved-attribute]
+    registry = rst_directives._directives  # ty: ignore[missing-attribute]
     registered = registry.get(name)
     if registered is NeedDirective:
         return None
     if registered is None:
         # docutils' table of the directives it loads on first use
-        lazy = rst_directives._directive_registry  # ty: ignore[unresolved-attribute]
+        lazy = rst_directives._directive_registry  # ty: ignore[missing-attribute]
         return (
             (f"docutils' directive {name!r}", False)
             if builtins and name in lazy
@@ -217,7 +217,7 @@ def register_need_directive(app: Sphinx, name: str) -> None:
     """
     from sphinx_needs.directives.need import NeedDirective  # avoid a cycle
 
-    registry = rst_directives._directives  # ty: ignore[unresolved-attribute]
+    registry = rst_directives._directives  # ty: ignore[missing-attribute]
     if registry.get(name) is NeedDirective:
         return
     mode, given = directive_name_of(app.config, name)

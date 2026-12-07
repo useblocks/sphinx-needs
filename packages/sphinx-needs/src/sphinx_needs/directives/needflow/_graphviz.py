@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import html
 import textwrap
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from functools import cache
 from typing import Literal
 from urllib.parse import urlparse
@@ -16,6 +16,7 @@ from sphinx.ext.graphviz import (
 )
 from sphinx.util.logging import getLogger
 
+from sphinx_needs._link_look import displaced_style
 from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import SphinxNeedsData
 from sphinx_needs.debug import measure_time
@@ -24,7 +25,11 @@ from sphinx_needs.directives.utils import no_needs_found_paragraph, report_max_i
 from sphinx_needs.errors import NoUri
 from sphinx_needs.logging import log_warning
 from sphinx_needs.need_item import NeedItem, NeedPartItem
-from sphinx_needs.utils import _ABSOLUTE_URL, remove_node_from_tree
+from sphinx_needs.utils import (
+    _ABSOLUTE_URL,
+    external_item_url,
+    remove_node_from_tree,
+)
 
 from ._model import (
     GraphEdge,
@@ -148,7 +153,7 @@ def process_needflow_graphviz(
         # calculate edge definitions
         content += "\n// edge definitions\n"
         for edge in graph.edges:
-            content += _render_edge(edge, graph.link_labels, cluster_ids)
+            content += _render_edge(edge, graph.link_labels, cluster_ids, graph.nodes)
 
         # note this lists only the need types that were actually drawn, whereas the
         # plantuml engine lists every configured type, so the same bare `:show_legend:`
@@ -192,7 +197,8 @@ def _get_link_to_need(
     (from sphinx 7.2 onwards, see: https://github.com/sphinx-doc/sphinx/pull/11078)
     """
     if need_info["is_external"]:
-        url = need_info["external_url"]
+        # a part links the part's anchor
+        url = external_item_url(need_info, NeedsSphinxConfig(app.config))
         if url and (urlparse(url).scheme or _ABSOLUTE_URL.match(url)):
             return url
     elif need_info["docname"]:
@@ -246,33 +252,49 @@ def _render_node(
     if _link := calc_link(need):
         params.extend([("href", _quote(_link)), ("target", _quote("_top"))])
 
-    # shape
+    look = presentation.look
+    # shape; a style the shape needs besides (``rounded``)
+    shape_style = ""
     if need["is_need"]:
-        if presentation.type_style not in _plantuml_shapes:
-            log_warning(
-                LOGGER,
-                f"Unknown node style {presentation.type_style!r} for graphviz engine",
-                "needflow",
-                None,
-                once=True,
+        if look.shape is not None:
+            shape, shape_style = _graphviz_shapes[look.shape]
+        else:
+            if presentation.type_style not in _plantuml_shapes:
+                log_warning(
+                    LOGGER,
+                    f"Unknown node style {presentation.type_style!r} for graphviz engine",
+                    "needflow",
+                    None,
+                    once=True,
+                )
+            shape = _plantuml_shapes.get(
+                presentation.type_style, presentation.type_style
             )
-        shape = _plantuml_shapes.get(presentation.type_style, presentation.type_style)
         params.append(("shape", _quote(shape)))
     else:
         params.append(("shape", "rectangle"))
 
-    # fill color
-    if presentation.type_color:
+    # fill color, the shape's style and the configured node style merged with it, as a
+    # style on the node replaces the configured one
+    fill = presentation.fill
+    if fill or shape_style:
         style = node.attributes["graphviz_style"].get("node", {}).get("style", "")
-        new_style = style + ",filled" if style else "filled"
+        new_style = ",".join(
+            part for part in (style, shape_style, "filled" if fill else "") if part
+        )
         params.append(("style", _quote(new_style)))
-        params.append(("fillcolor", _quote(presentation.type_color)))
+    if fill:
+        params.append(("fillcolor", _quote(fill)))
+    if look.text:
+        params.append(("fontcolor", _quote(look.text)))
 
     # outline color
     if presentation.highlight:
         params.append(("color", "red"))
     elif presentation.border_color:
         params.append(("color", _quote("#" + presentation.border_color)))
+    elif look.border:
+        params.append(("color", _quote(look.border)))
 
     id = _quote(need["id_complete"])
     param_str = ", ".join(f"{key}={value}" for key, value in params)
@@ -307,22 +329,27 @@ def _render_subgraph(
     if _link := calc_link(need):
         params.extend([("href", _quote(_link)), ("target", _quote("_top"))])
 
-    # shape
+    # shape; dot draws every cluster as a rectangle, so a class shape is not written
     if need["is_need"]:
         params.append(("shape", _quote(presentation.type_style)))
     else:
         params.append(("shape", "rectangle"))
 
+    look = presentation.look
     # fill color
-    if presentation.type_color:
+    if fill := presentation.fill:
         params.append(("style", "filled"))
-        params.append(("fillcolor", _quote(presentation.type_color)))
+        params.append(("fillcolor", _quote(fill)))
+    if look.text:
+        params.append(("fontcolor", _quote(look.text)))
 
     # outline color
     if presentation.highlight:
         params.append(("color", "red"))
     elif presentation.border_color:
         params.append(("color", _quote("#" + presentation.border_color)))
+    elif look.border:
+        params.append(("color", _quote(look.border)))
 
     # we need to create an invisible node to allow links to the subgraph
     id = _quote(need["id_complete"])
@@ -398,12 +425,14 @@ def _render_edge(
     edge: GraphEdge,
     link_labels: LinkLabels,
     cluster_ids: dict[str, str | None],
+    drawn: Mapping[str, GraphNode],
 ) -> str:
     """Render an edge in the graphviz format.
 
     :param edge: The edge to render.
     :param link_labels: What to label the edge with, if anything.
     :param cluster_ids: The cluster ids collected by :func:`_render_node`.
+    :param drawn: Every drawn node, by complete id.
     """
     if not (edge.source_drawn and edge.target_drawn):
         # if the start or end node is not rendered, we should not create a link
@@ -414,18 +443,40 @@ def _render_edge(
     if (label := edge.label(link_labels)) is not None:
         params.append(("label", _quote(label)))
 
-    params.extend(
-        # TODO also use link_type.display.color?
-        _style_params_from_link_type(
-            edge.style,
-            edge.link_type.display.style_start,
-            edge.link_type.display.style_end,
+    # the older keys through their translation, less what the link type's line and
+    # color take the place of (an edge to a need alone) and the whole start and end
+    # where its arrow is set; then the line, the colour and the arrow lowered. No line
+    # is read from the start and end: the translation never drew their `.`
+    # A value of the older keys that is no string is read as the look reads it: a
+    # `style` with no token, an empty start or end
+    look = edge.look
+    style = displaced_style(edge.style, look, part=edge.is_part, drop_solid=False)
+    params.extend(_style_params(style if isinstance(style, str) else ""))
+    if look.arrow_from != "key":
+        display = edge.link_type.display
+        params.extend(
+            _arrow_params(
+                *(
+                    value if isinstance(value, str) else ""
+                    for value in (display.style_start, display.style_end)
+                )
+            )
         )
-    )
+    if not edge.is_part:
+        if look.line_from == "key":
+            params.append(("style", _quote(_graphviz_lines[str(look.line)])))
+        if look.color_from == "key":
+            params.append(("color", _quote(str(look.color))))
+    if look.arrow_from == "key":
+        params.extend(_graphviz_arrows[str(look.arrow)])
 
     start_id = _quote(edge.source_id)
-    if (ltail := cluster_ids[edge.source_id]) is not None:
-        # the need has been created as a subgraph and so we also need to create a logical link to the cluster
+    if (ltail := cluster_ids[edge.source_id]) is not None and not _part_of(
+        drawn[edge.target_id], edge.source_id
+    ):
+        # the need has been created as a subgraph and so we also need to create a logical link to the cluster;
+        # not to one of its own parts, drawn inside that cluster (`dot` warns that the
+        # head is inside the tail cluster, and ignores the `ltail`)
         params.append(("ltail", _quote(ltail)))
 
     end_id = _quote(edge.target_id)
@@ -437,10 +488,14 @@ def _render_edge(
     return f"{start_id} -> {end_id} [{param_str}];\n"
 
 
+def _part_of(node: GraphNode, need_id: str, /) -> bool:
+    """Whether *node* is a part of the need *need_id*, drawn inside the need."""
+    return not node.need["is_need"] and node.need["id_parent"] == need_id
+
+
 @cache
-def _style_params_from_link_type(
-    styles: str, style_start: str, style_end: str
-) -> list[tuple[str, str]]:
+def _style_params(styles: str) -> list[tuple[str, str]]:
+    """The attributes a ``style`` (or ``style_part``) value is translated to."""
     params: list[tuple[str, str]] = []
 
     for style in styles.split(","):
@@ -459,12 +514,19 @@ def _style_params_from_link_type(
                 None,
                 once=True,
             )
+    return params
 
+
+@cache
+def _arrow_params(style_start: str, style_end: str) -> list[tuple[str, str]]:
+    """The attributes ``style_start`` and ``style_end`` are translated to."""
+    params: list[tuple[str, str]] = []
     # convert plantuml arrow start/end style to graphviz style.
     plantuml_arrow_ends = style_start + style_end
     # we are going to cheat a bit here and only look at the start and end characters
     # this means we ignore things like the direction of the arrow, e.g. `-up->`
-    plantuml_arrow_ends = plantuml_arrow_ends[0] + plantuml_arrow_ends[-1]
+    # (both empty, it is empty: no head the translation knows)
+    plantuml_arrow_ends = plantuml_arrow_ends[:1] + plantuml_arrow_ends[-1:]
     if (arrow_style := _plantuml_arrow_style.get(plantuml_arrow_ends)) is None:
         log_warning(
             LOGGER,
@@ -478,6 +540,40 @@ def _style_params_from_link_type(
 
     return params
 
+
+#: Each line of a link type, as dot draws it.
+_graphviz_lines = {
+    "solid": "solid",
+    "dashed": "dashed",
+    "dotted": "dotted",
+    "thick": "bold",
+}
+
+#: Each arrow of a link type, as dot draws it: a hollow circle is ``odot``, a hollow
+#: diamond ``odiamond``; ``vee`` is the head today's translation draws for ``->``.
+_graphviz_arrows: dict[str, tuple[tuple[str, str], ...]] = {
+    "normal": (("arrowhead", "vee"),),
+    "none": (("arrowhead", "none"),),
+    "both": (("dir", "both"), ("arrowtail", "vee"), ("arrowhead", "vee")),
+    "circle": (("arrowhead", "odot"),),
+    "diamond": (("arrowhead", "odiamond"),),
+}
+
+#: Each shape name of a stylesheet, the dot shape drawing it, and the style it needs
+#: besides: ``box`` alone has square corners (measured on dot 14.1.1), ``rounded``
+#: draws them round. ``document`` is drawn as a ``note`` (a folded corner).
+_graphviz_shapes: dict[str, tuple[str, str]] = {
+    "rectangle": ("rectangle", ""),
+    "rounded": ("box", "rounded"),
+    "circle": ("circle", ""),
+    "ellipse": ("ellipse", ""),
+    "diamond": ("diamond", ""),
+    "hexagon": ("hexagon", ""),
+    "cylinder": ("cylinder", ""),
+    "document": ("note", ""),
+    "folder": ("folder", ""),
+    "box3d": ("box3d", ""),
+}
 
 # in plantuml guide, see: 8.7 "Nestable elements"
 # we try to match most to https://graphviz.org/doc/info/shapes.html

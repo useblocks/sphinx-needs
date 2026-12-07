@@ -320,9 +320,12 @@ class List2NeedDirective(SphinxDirective):
                     node_list += need_nodes
                 for node in need_nodes:
                     if isinstance(node, Need):
-                        # a hidden need is taken out of the document once it has been
-                        # read, so a child placed inside one would be rendered nowhere
-                        # and referenced by an anchor that never reaches the page
+                        # a need that is not read (hidden, ``needs_hidden_needs``
+                        # unset) is a placeholder taken out of the document once it is
+                        # located, so a child placed inside one would be rendered
+                        # nowhere and referenced by an anchor that never reaches the
+                        # page. Under "collapsed" a hidden item is read and drawn, and
+                        # its children are its children (#2416).
                         if not node.get("hidden"):
                             open_needs.append((list_need["level"], node))
                         break

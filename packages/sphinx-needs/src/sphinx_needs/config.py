@@ -12,7 +12,9 @@ from typing import (
     Literal,
     NoReturn,
     SupportsIndex,
+    TypeAlias,
     TypedDict,
+    get_args,
 )
 
 from sphinx.application import Sphinx
@@ -604,6 +606,16 @@ Values can be:
 """
 
 
+LinkPointsTo: TypeAlias = Literal["upstream", "downstream", "peer"]
+"""Where the linked need stands against the need a link is written on, as a link
+type's ``points_to`` names it: it comes first (``"upstream"``), it comes after
+(``"downstream"``), or neither comes first (``"peer"``)."""
+
+#: The values of a link type's ``points_to``: the names of :data:`LinkPointsTo`, the
+#: one place they are written.
+LINK_POINTS_TO_VALUES: Final[tuple[LinkPointsTo, ...]] = get_args(LinkPointsTo)
+
+
 class NeedLinksConfig(TypedDict, total=False):
     """Defines a link type for needs (used in needs_links dict)"""
 
@@ -620,15 +632,25 @@ class NeedLinksConfig(TypedDict, total=False):
     ``links`` and this link type instead, and read it where the copies were read.
     """
     color: str
-    """Used for needflow. Default: #000000"""
+    """The colour a needflow draws the link type's edges to needs in: ``#`` and three or
+    six hex digits. Unset by default: the engine's own colour."""
     style: str
-    """Used for needflow. Default: solid"""
+    """Used for needflow, as PlantUML syntax; read as ``line`` and ``color`` where they
+    are not set. Default: empty"""
     style_part: str
     """Used for needflow. Default: '[dotted]'"""
     style_start: str
     """Used for needflow. Default: '-'"""
     style_end: str
     """Used for needflow. Default: '->'"""
+    line: str
+    """The line a needflow draws the link type's edges to needs with: ``solid``,
+    ``dashed``, ``dotted`` or ``thick``. Unset by default: what ``style``, ``style_start``
+    and ``style_end`` say, else the engine's own line."""
+    arrow: str
+    """The heads a needflow draws on the link type's edges, to needs and to need parts:
+    ``normal``, ``none``, ``both``, ``circle`` or ``diamond``. Unset by default: what
+    ``style_start`` and ``style_end`` say."""
     allow_dead_links: bool
     """If True, add a 'forbidden' class to dead links"""
     summary: NotRequired[bool]
@@ -641,6 +663,26 @@ class NeedLinksConfig(TypedDict, total=False):
     ``link_types``). A link type a ``copy`` or ``collect`` rule computes is one. Default:
     False. On a link type declared on need types alone, the first root declaration's
     ``summary`` sets it (the others may repeat it).
+    """
+    points_to: NotRequired[LinkPointsTo]
+    """Where the linked need stands against the need the link is written on.
+    ``"upstream"``: the linked need comes first, and the need the link is written on
+    is derived from it, refines it, verifies it or depends on it (a specification's
+    ``satisfies`` a requirement, a task's ``depends_on`` another task);
+    ``"downstream"``: the linked need comes after, derived from the need the link is
+    written on or depending on it (a requirement's ``satisfied_by`` a component);
+    ``"peer"``: neither comes first (a specification's ``related`` another).
+    Default: ``"upstream"``.
+
+    sphinx-needs checks it and keeps it (:attr:`.LinkSchema.points_to`), and does not
+    act on it; impact analysis reads it. A value that is none of the names is a
+    ``needs.config`` finding, and ignored. It is the link type's own value: a need
+    type's entry of the link type may give its own, for the links written on its
+    needs and on those of the types inheriting from it that give none
+    (:meth:`.FieldsSchema.points_to` answers for a need type). On a summary link type
+    (``summary = true``, or one a ``copy`` or ``collect`` computes) or a ``union`` it is
+    kept and means nothing: impact analysis does not follow such a link type, and
+    follows the link types a computed one is computed from.
     """
     target_types: NotRequired[list[str]]
     """
@@ -790,9 +832,11 @@ class NeedTypeFieldDeclaration(TypedDict, total=False):
 class NeedTypeLinkDeclaration(TypedDict, total=False):
     """A need type's declaration of a link type: a narrowing of its declaration.
 
-    The display, ``copy`` and ``allow_dead_links`` keys are a link type's on every need
-    type: a declaration gives them only of a link type declared on need types alone,
-    whose first root declaration sets them, as a ``needs_links`` entry would.
+    The display, ``copy``, ``allow_dead_links`` and ``summary`` keys are a link type's
+    on every need type: a declaration gives them only of a link type declared on need
+    types alone, whose first root declaration sets them, as a ``needs_links`` entry
+    would. ``points_to`` is no narrowing: a declaration may give any value, for the
+    links written on the type's needs (:meth:`.FieldsSchema.points_to`).
     """
 
     description: str
@@ -806,11 +850,15 @@ class NeedTypeLinkDeclaration(TypedDict, total=False):
     outgoing: str
     copy: bool
     allow_dead_links: bool
+    summary: bool
+    points_to: LinkPointsTo
     color: str
     style: str
     style_part: str
     style_start: str
     style_end: str
+    line: str
+    arrow: str
 
 
 class NeedTypeBackLinksDeclaration(TypedDict, total=False):
@@ -1162,23 +1210,19 @@ class NeedsSphinxConfig:
         return {name[1:] if name.startswith("_") else name for name in names}
 
     @classmethod
-    def _get_field(cls, name: str, prefix: str = "") -> Field[Any]:
+    def _get_field(cls, name: str) -> Field[Any]:
         """Get a config field by its name (without ``needs_`` prefix)."""
         try:
             return next(
-                field
-                for field in fields(cls)
-                if field.name in (f"{prefix}{name}", f"_{prefix}{name}")
+                field for field in fields(cls) if field.name in (name, f"_{name}")
             )
         except StopIteration:
             raise ValueError(f"Unknown config field: {name!r}")
 
     @classmethod
-    def convert_field_value(
-        cls, name: str, value: Any, base_path: Path, prefix: str = ""
-    ) -> Any:
+    def convert_field_value(cls, name: str, value: Any, base_path: Path) -> Any:
         """Convert a config field value from toml, if a converter is defined."""
-        converter = cls._get_field(name, prefix).metadata.get("toml_convert")
+        converter = cls._get_field(name).metadata.get("toml_convert")
         if converter:
             return converter(value, base_path)
         return value
@@ -1222,7 +1266,7 @@ class NeedsSphinxConfig:
     )
     """Enable schema validation for needs."""
     schema_definitions: SchemasFileRootType = field(
-        default_factory=dict,
+        default_factory=SchemasFileRootType,
         metadata={"rebuild": "env", "types": (dict,)},
     )
     """Schema definitions to write complex validations based on selectors."""
@@ -1542,6 +1586,16 @@ class NeedsSphinxConfig:
         default=0, metadata={"rebuild": "html", "types": (int,)}
     )
     """Maximum number of items shown by a view directive (0, the default, means no limit)."""
+    hidden_needs: str | None = field(
+        default=None, metadata={"rebuild": "env", "types": (str, type(None))}
+    )
+    """How a need with ``hide`` set is read and drawn. Unset, a need hidden when it is
+    created is not read (its content is not parsed: none of the parts its content
+    marks, no needs written inside it, no anchor) and is drawn nowhere. ``"collapsed"``
+    reads it as a visible need is read and, from its resolved ``hide``, draws its card
+    in a closed disclosure in an HTML-format builder, and as a visible need's card in
+    every other builder. Any other value is reported (``needs.config``) and read as
+    unset."""
     views_include_parts: bool | None = field(
         default=None, metadata={"rebuild": "html", "types": (bool, type(None))}
     )
@@ -1584,6 +1638,14 @@ class NeedsSphinxConfig:
     """Named legend configurations that the needflow ``:show_legend:`` option selects.
 
     .. versionadded:: 8.4.0
+    """
+    styles: dict[str, dict[str, Any]] = field(
+        default_factory=dict, metadata={"rebuild": "html", "types": ()}
+    )
+    """What a style class means, by class name: its ``node`` look in a diagram
+    (``fill``, ``text``, ``border``, ``shape``), read by :mod:`sphinx_needs._styles`.
+
+    .. versionadded:: 9.4.0
     """
     flow_show_legend: str = field(
         default="", metadata={"rebuild": "html", "types": (str,)}
@@ -1748,7 +1810,7 @@ class NeedsSphinxConfig:
         metadata={"rebuild": "env", "types": (int, str), "override_as_text": True},
     )
     """The format version of the ``needs.json`` the needs builders write: ``1`` (the
-    default; the text ``"1"`` too, which is what ``-D`` gives), or ``"2a1"``, the
+    default; the text ``"1"`` too, which is what ``-D`` gives), or ``"2a2"``, the
     experimental draft of version 2."""
     build_needumls: str = field(
         default="", metadata={"rebuild": "html", "types": (str,)}

@@ -535,7 +535,7 @@ def test_the_hops_of_every_need(
     ``signature`` is projected from. ``REQ_DOCSTRINGX`` is in a docstring: a ``code`` hop of the module's file,
     with no line, which names the function in sphinx-codelinks' Python vocabulary
     (``test_need_source_autodoc.py`` pins each case). ``REQ_MDINCX`` is in a MyST
-    include, whose lines myst-parser reports one late: no line.
+    include, whose lines myst-parser before 5.2 reports one late: no line.
     """
     titles: dict[str, str] = {}
     hops = _build(make_app, _copy(tmp_path), titles, freshenv=True)

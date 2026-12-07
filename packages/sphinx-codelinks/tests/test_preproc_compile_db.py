@@ -374,6 +374,9 @@ def test_filter_args_keeps_another_tools_argument_verbatim(option: str):
         pytest.param(["-MFdep.d"], False, id="MF-joined"),
         pytest.param(["-o", "out.o"], False, id="o"),
         pytest.param(["-MF", "dep.d"], False, id="MF"),
+        pytest.param(["-M"], False, id="M"),
+        pytest.param(["-MJ", "cdb.json"], False, id="MJ"),
+        pytest.param(["-Wp,-MD,dep.d"], False, id="Wp-MD"),
         pytest.param(["a.cpp"], False, id="input"),
         pytest.param(["-DFOO"], True, id="define"),
         pytest.param(["-nostdinc"], True, id="nostdinc"),
@@ -535,6 +538,158 @@ def test_an_xarch_dependency_file_option_writes_no_file(
 
     assert ids == {"IMPL_A"}
     assert sorted(tmp_path.rglob("*.d")) == []
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        # -Wp,<values> whose first non-empty value is -MD or -MMD: clang 18 skips the
+        # empty values, reads it as a dependency-file request, to the next value when
+        # exactly one more non-empty value follows, else to <stem>.d, and discards
+        # every value after it (a -D is not applied)
+        pytest.param(["-Wp,-MD,dep.d"], id="Wp-MD-file"),
+        pytest.param(["-Wp,-MMD,dep.d"], id="Wp-MMD-file"),
+        pytest.param(["-Wp,-MD,dep.d,-DX=1"], id="Wp-MD-file-define"),
+        pytest.param(["-Wp,-MMD,a.d,b.d"], id="Wp-MMD-three-values"),
+        pytest.param(["-Wp,-MD"], id="Wp-MD-alone"),
+        pytest.param(["-Wp,-MMD"], id="Wp-MMD-alone"),
+        pytest.param(["-Wp,-MD,"], id="Wp-MD-empty-value"),
+        # clang skips the empty values of a -Wp, list: the first non-empty one decides
+        pytest.param(["-Wp,,-MD,dep.d"], id="Wp-empty-MD-file"),
+        pytest.param(["-Wp,,-MMD"], id="Wp-empty-MMD"),
+        pytest.param(["-Wp,,,-MD"], id="Wp-two-empty-MD"),
+        # a compilation-database fragment, separate and joined
+        pytest.param(["-MJ", "cdb.json"], id="MJ"),
+        pytest.param(["-MJcdb.json"], id="MJ-joined"),
+        # the dependency rule on standard output, or a dependency file
+        pytest.param(["-M"], id="M"),
+        pytest.param(["-MM"], id="MM"),
+        pytest.param(["--dependencies"], id="dependencies"),
+        pytest.param(["--user-dependencies"], id="user-dependencies"),
+        pytest.param(["--write-dependencies"], id="write-dependencies"),
+        pytest.param(["--write-user-dependencies"], id="write-user-dependencies"),
+        # the dependency family's modifiers, left out with it as -MG and -MP are
+        pytest.param(
+            ["--print-missing-file-dependencies"], id="print-missing-file-dependencies"
+        ),
+        pytest.param(["-MV"], id="MV"),
+    ],
+)
+def test_filter_args_leaves_out_an_option_that_writes_or_prints(values: list[str]):
+    """An option with which the parse would write a file the compile command names
+    (a dependency file, a compilation-database fragment) or print the dependency
+    rule on the process' standard output is left out with its value, as ``-MD``,
+    ``-MF dep.d`` and ``-o out.o`` are: an analysis only reads. So are the dependency
+    family's modifiers (``-MV``, ``--print-missing-file-dependencies``), which write
+    and print nothing themselves."""
+    argv = ["gcc", "-DA", *values, "-DB", "-c", "a.c"]
+    assert compile_db.filter_args(argv, "a.c") == ["-DA", "-DB"]
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        # what decides an #if arm: applied by the parse
+        pytest.param("-Wp,-DX=1", id="define"),
+        pytest.param("-Wp,-DX=1,-DY=1", id="two-defines"),
+        pytest.param("-Wp,-UX", id="undefine"),
+        pytest.param("-Wp,-I,dir", id="include-dir"),
+        # harmless: writes nothing
+        pytest.param("-Wp,-MP", id="MP"),
+        pytest.param("-Wp,-MT,t", id="MT"),
+        # the first value is not -MD or -MMD: kept (the parse fails on these today)
+        pytest.param("-Wp,-DX=1,-MD,dep.d", id="define-then-MD"),
+        pytest.param("-Wp,-MF,dep.d", id="MF"),
+        # empty values are skipped: the first non-empty one is a define, or there is none
+        pytest.param("-Wp,,-DX=1", id="empty-then-define"),
+        pytest.param("-Wp,", id="no-value"),
+    ],
+)
+def test_filter_args_keeps_another_wp_argument_verbatim(value: str):
+    """A ``-Wp,`` argument whose first non-empty value is not ``-MD`` or ``-MMD`` is kept
+    as the entry has it: it can carry a ``-D``, ``-U`` or ``-I`` that decides an ``#if``."""
+    argv = ["gcc", "-DA", value, "-DB", "-c", "a.c"]
+    assert compile_db.filter_args(argv, "a.c") == ["-DA", value, "-DB"]
+
+
+def test_filter_args_trailing_mj_without_a_value():
+    """``-MJ`` as an entry's last argument is left out, as a trailing ``-o`` is, and
+    does not raise; passed on, the parse would take the engine's next argument for
+    its file name."""
+    argv = ["gcc", "-DA", "-c", "a.c", "-MJ"]
+    assert compile_db.filter_args(argv, "a.c") == ["-DA"]
+
+
+def test_filter_args_dependency_target_and_file_options_as_before():
+    """``-MT``, ``-MQ`` and ``-MF``, separate or joined, are still left out with their
+    values."""
+    argv = ["gcc", "-MD", "-MF", "dep.d", "-MT", "t", "-MQ", "q", "-MFx.d", "-MTy"]
+    argv += ["-DA", "-c", "a.c"]
+    assert compile_db.filter_args(argv, "a.c") == ["-DA"]
+
+
+_ARMS = "#ifdef X\n// @on, IMPL_ON, impl\n#else\n// @off, IMPL_OFF, impl\n#endif\n"
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        pytest.param(["-Wp,-MD,.case.o.d"], id="Wp-MD-file"),
+        pytest.param(["-Wp,-MMD,.case.o.d"], id="Wp-MMD-file"),
+        pytest.param(["-Wp,-MD,dep.d,-DX=1"], id="Wp-MD-file-define"),
+        pytest.param(["-Wp,-MD"], id="Wp-MD-alone"),
+        pytest.param(["-Wp,,-MD,dep.d"], id="Wp-empty-MD-file"),
+        pytest.param(["-MJ", "case.o.json"], id="MJ"),
+        pytest.param(["-MJcase.o.json"], id="MJ-joined"),
+        pytest.param(["--write-dependencies"], id="write-dependencies"),
+        pytest.param(["--write-user-dependencies"], id="write-user-dependencies"),
+        pytest.param(["-M"], id="M"),
+        pytest.param(["-MM"], id="MM"),
+        pytest.param(["--dependencies"], id="dependencies"),
+        pytest.param(["--user-dependencies"], id="user-dependencies"),
+    ],
+)
+def test_an_option_that_writes_or_prints_writes_and_prints_nothing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+    values: list[str],
+):
+    """Through libclang, from a working directory that is not the entry's: passed on,
+    each of these makes the parse write a file where its relative name resolves from
+    the process' working directory (``-working-directory`` does not move it; an
+    absolute name is written where it points) or print the dependency rule on file
+    descriptor 1. Left out, nothing is written or printed, and the file's markers
+    are extracted as before: for ``-Wp,-MD,dep.d,-DX=1`` too, whose ``-DX=1`` the
+    parse discarded when it was passed on (the ``X``-off arm either way)."""
+    project = tmp_path.resolve() / "project"
+    cwd = tmp_path.resolve() / "cwd"
+    cwd.mkdir()
+    monkeypatch.chdir(cwd)
+    arguments = ["clang++", "-std=c++17", *values, "-c", "-o", "case.o", "case.cpp"]
+    source = "// @a, IMPL_A, impl\n" + _ARMS
+
+    ids = _extract_ids(project, arguments, {"case.cpp": source})
+
+    assert ids == {"IMPL_A", "IMPL_OFF"}
+    assert list(cwd.iterdir()) == []
+    assert sorted(p.name for p in project.iterdir()) == [
+        "case.cpp",
+        "compile_commands.json",
+    ]
+    assert capfd.readouterr().out == ""
+
+
+def test_a_kept_wp_define_decides_an_arm(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """``-Wp,-DX=1`` is kept and applied by the parse: its ``X`` selects the arm."""
+    monkeypatch.chdir(tmp_path)
+    arguments = ["clang++", "-std=c++17", "-Wp,-DX=1", "-c", "case.cpp"]
+
+    ids = _extract_ids(tmp_path.resolve(), arguments, {"case.cpp": _ARMS})
+
+    assert ids == {"IMPL_ON"}
 
 
 def test_defines_to_args_pins_cpp_for_gnu_cpp_dialect():

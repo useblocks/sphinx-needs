@@ -7,6 +7,7 @@ from docutils import nodes
 from docutils.parsers.rst import directives
 from sphinx.application import Sphinx
 
+from sphinx_needs._hidden_needs import collapsed as hidden_needs_collapsed
 from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import NeedsListType, SphinxNeedsData
 from sphinx_needs.directives.utils import (
@@ -41,7 +42,7 @@ class Needlist(nodes.General, nodes.Element):
             **kwargs: Unpack[NeedsListType],
         ) -> None: ...
 
-        attributes: NeedsListType  # ty: ignore[invalid-attribute-override]
+        attributes: NeedsListType  # ty: ignore[incompatible-attribute-override]
 
 
 class NeedlistDirective(FilterBase):
@@ -102,6 +103,8 @@ def process_needlist(
 
     needs_config = NeedsSphinxConfig(env.config)
     include_needs = needs_config.include_needs
+    # a hidden need has an anchor to link to only when it is read and drawn collapsed
+    link_hidden = hidden_needs_collapsed(needs_config)
     # for node in doctree.findall(Needlist):
     for node in found_nodes:
         assert isinstance(node, Needlist)
@@ -141,7 +144,7 @@ def process_needlist(
                 title = nodes.Text(description)
 
                 # Create a reference
-                if need_info["hide"]:
+                if need_info["hide"] and not link_hidden:
                     para += title
                 elif need_info["is_external"]:
                     assert need_info["external_url"] is not None, (

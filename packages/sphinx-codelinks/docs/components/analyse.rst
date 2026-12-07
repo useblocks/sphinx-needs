@@ -1085,9 +1085,10 @@ discovered file is parsed:
        :ref:`preprocessor_headers`).
    * - A **header** not listed that no listed source includes
      - Parsed **standalone** using ``defines`` and ``includes`` (see below), for the
-       ``target`` setting.
+       ``target`` setting (and, for a cross one, the ``sysroot`` setting).
    * - Any file, when **no** database is found
-     - Parsed with ``defines`` and ``includes``, for the ``target`` setting.
+     - Parsed with ``defines`` and ``includes``, for the ``target`` setting (and, for a
+       cross one, the ``sysroot`` setting).
 
 .. _preprocessor_compile_db:
 
@@ -1106,6 +1107,21 @@ An entry of ``compile_commands.json`` is applied as the build applies it:
   of ``-I``, ``-isystem``, ``-iquote``, ``-idirafter``, ``-isysroot`` or ``-include``,
   ends nothing, and the options after it are read too. Nothing is promised for
   another option whose value is ``--`` (``-x --``, ``-D --``, ``-imacros --``).
+- **Without its outputs.** Left out of it are the entry's compiler, its input, ``-c``,
+  ``-o`` with its value, ``-MJ`` with its value (passed on, the parse writes a compilation-database fragment)
+  and the dependency options: ``-M``, ``-MM``, ``-MD``, ``-MMD``, ``-MG``, ``-MP``, ``-MV``,
+  ``-MF``, ``-MT`` and ``-MQ`` with their values, ``--dependencies``, ``--user-dependencies``,
+  ``--print-missing-file-dependencies``, ``--write-dependencies`` and ``--write-user-dependencies``.
+  Passed on, ``-M``, ``-MM``, ``--dependencies`` and ``--user-dependencies`` print the dependency rule on
+  standard output, and ``-MD``, ``-MMD``, ``--write-dependencies`` and ``--write-user-dependencies`` write a
+  dependency file; the others only name or shape that output.
+  Each option above (not the compiler) is left out behind ``-Xarch_<arch>`` too, one that takes
+  a value with the argument after it.
+  A ``-Wp,`` whose first non-empty value is ``-MD`` or ``-MMD`` (``-Wp,-MD,.a.o.d``, ``-Wp,,-MD,dep.d``)
+  is a dependency option and is left out whole; every other ``-Wp,`` is kept as written, since it can carry
+  a ``-D``, ``-U`` or ``-I``.
+  No other option is left out for what the parse might write: one handed on by ``-Xclang``
+  (``-Xclang -dependency-file``) still writes its file, and with ``-fmodules`` clang still writes its module cache.
 - **Through its includes.** A unity (or "jumbo") build compiles one entry whose source
   ``#include``\ s other sources, which then have no entry of their own. Such a source is
   read through its **includer**: an entry whose own source directly includes it.
@@ -1250,8 +1266,8 @@ kinds of refusal are told apart, by what libclang reports:
   ``std`` in the ``[preprocessor]`` table for a header) or a PGO profile that has moved
   (``-fprofile-use=`` naming a file that is not there). The warning names whose
   arguments they are, lists them (at most twelve, the rest counted; not the working
-  directory and builtin-header directory **Sphinx-CodeLinks** adds, nor a target it
-  inserted), and names the other input files among them. A target the build declares
+  directory and builtin-header directory **Sphinx-CodeLinks** adds, nor a target or a
+  sysroot it inserted), and names the other input files among them. A target the build declares
   (``arm-none-eabi-gcc -std=gnu2y``) is named too: clang refused its command, not the
   target, so such a file gets this warning rather than
   ``codelinks.preprocessor_target_unknown``.
@@ -1263,6 +1279,70 @@ as written by adding ``codelinks.preprocessor_parse_refused`` to Sphinx's
 ``#include``\ s is confirmed by that entry's ``#include`` lines and read as written
 through it, with the same warning naming that includer, unless an entry whose parse
 reads includes it in a branch that entry compiles: that one reads it, for its target.
+
+.. _preprocessor_sysroot:
+
+A cross build's system headers
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A GCC cross compiler finds its C library itself: ``arm-none-eabi-gcc -c main.c`` reads
+newlib's ``<stdio.h>`` from its own installation, and ``compile_commands.json`` says
+nothing of where. libclang reads such an entry for the target its compiler's name carries
+(:ref:`preprocessor_target`), but has no such installation, so without help a file read
+for a bare-metal target (``arm-none-eabi``) finds no ``<stdio.h>``, and one read for a
+Linux target (``aarch64-linux-gnu``) reads the machine's own ``/usr/include`` on a Linux
+machine: the wrong C library. An ``#if`` on what the C library defines
+(``#ifdef __NEWLIB__``) then takes the branch the build does not compile, silently.
+
+The ``sysroot`` setting of :ref:`analyse.preprocessor <preprocessor_config>` names the
+toolchain's system root, the output of ``-print-sysroot``:
+
+.. code-block:: toml
+
+   [codelinks.projects.firmware.analyse.preprocessor]
+   compile_commands = "build/compile_commands.json"
+   sysroot = "/opt/arm-gnu-toolchain/arm-none-eabi"
+
+It is passed as ``--sysroot`` to a parse when both hold:
+
+- the parse is read for a target the build declares (the entry's own ``--target``, its
+  compiler's name, or, for a header no entry includes and a file no entry applies to, the
+  ``target`` setting), and that target is not the machine the analysis runs on: libclang
+  reads it as another architecture, operating system or environment than the one it
+  reads with no target at all. A native compiler (``gcc``, ``cc``) names no target, and a
+  Debian-style ``x86_64-linux-gnu-gcc`` on an x86-64 Linux machine names the machine's
+  own; neither takes the setting;
+- the file's entry does not replace or remove its system directories itself: an entry
+  with ``--sysroot`` (joined or separate), ``-isysroot``, ``-nostdinc``,
+  ``--no-standard-includes`` or ``-nostdlibinc`` is read with its own, and the setting
+  never overrides it (libclang does not search ``-isysroot`` for a target that is not
+  Apple's, so such an entry's C library is not found). An entry's ``-isystem``
+  directories (CMake's ``SYSTEM`` include directories: CMSIS, a vendor SDK) replace
+  nothing: the build searches them first and its own C library after them, so the
+  setting is passed beside them, and a header in such a directory is still the one read.
+
+clang's bare-metal driver reads ``<sysroot>/include``, its Linux driver
+``<sysroot>/usr/include``. That gives a file read for a bare-metal target its C library's
+headers, a C++ file's too, but not a GNU toolchain's C++ standard headers (``<vector>``,
+``<cstdint>``): for C++, clang's bare-metal driver looks for libc++ under
+``<sysroot>/include/c++/v1``, not for GCC's ``<sysroot>/include/c++/<version>``. Such a
+header is still not found, and an ``#if`` on what it defines is read as without it
+(measured with libclang 18.1.1). An entry that passes ``-stdlib=libstdc++`` finds
+``<vector>`` there, but not the per-target headers it includes (``<bits/c++config.h>``).
+A header an entry includes is read in that entry's parse, so
+with that entry's sysroot. One sysroot serves every cross target of a project: a database
+with two cross toolchains needs two codelinks projects, or entries with their own
+``--sysroot``.
+
+A parse made again without its declared target, because clang refuses that target with
+the entry's flags (:ref:`preprocessor_target`), is made without the sysroot too: the file
+is read as written. One made again without the entry's ``-mcpu=``, ``-march=``,
+``-mtune=`` and ``-mabi=`` keeps it. A ``codelinks.preprocessor_parse_refused`` warning
+that lists a refused command's arguments does not list the ``--sysroot`` the engine
+passed. Without the setting, nothing is passed and every file is read as before.
+
+A ``sysroot`` that does not exist is passed all the same, with no warning, and its headers
+are not found.
 
 .. _preprocessor_headers:
 
@@ -1316,10 +1396,12 @@ When an entry is read for its target without the ``-mcpu=``, ``-march=``, ``-mtu
 the same ``codelinks.preprocessor_target_unknown`` warning as that entry's source, worded
 for its includer: those flags decide branches it leaves out.
 
-A header **no entry includes** keeps its **standalone** parse, using the ``defines`` and
-``includes`` you configure, for the ``target`` setting; so does every file when no
-database is found. Include guards resolve correctly, and ``#ifdef`` branches are evaluated
-against your ``defines``.
+A header **no entry includes** is parsed **standalone**, using the ``defines`` and
+``includes`` you configure, for the ``target`` setting, and leaves out only the branches
+that configuration decides (:ref:`preprocessor_no_includer`). Every file when no database
+is found is parsed the same way, every branch its parse skips left out: there the
+``defines`` are the build's own configuration. Include guards resolve correctly, and
+``#ifdef`` branches are evaluated against your ``defines``.
 
 The files a header's read depends on -- the database, the source of every entry and the
 project files each includes -- are dependencies of the ``src-trace`` directive's document,
@@ -1329,15 +1411,18 @@ only when its source or a project file it includes changes (or its flags, the lo
 libclang or the database do).
 
 .. note:: A header no entry includes sees only the global ``defines`` — **not** the
-   per-file ``-D`` flags from ``compile_commands.json``. To extract a particular
-   variant's needs from such headers, mirror that variant into ``defines``. Treat one
+   per-file ``-D`` flags from ``compile_commands.json``. A branch on a macro ``defines``
+   does not state is read whatever the build does with it; to leave out what a
+   particular variant leaves out, mirror that variant into ``defines``. Treat one
    analysis run as **one variant**: set ``defines`` to the variant you want, and both
    sources and headers evaluate their conditions consistently.
 
 What can still hide code in a header:
 
-- a header no entry includes is read with the ``defines`` alone, as above: a branch they
-  do not decide the way the build does is left out;
+- a header no entry includes is read with the ``defines`` and ``target`` you configure:
+  a branch on a macro ``defines`` states with another value than the build's, or on the
+  target's identity when ``target`` is not the build's effective triple, is left out as
+  they decide it, and so is one on a target macro another header ``#undef``\ s;
 - an include guard undefined between two inclusions (``#undef FOO_H`` and an
   ``#include`` again) leaves a second entry that compiles the body again; the header is
   read as written then, but a header given both by ``-include`` and ``#include`` is
@@ -1372,6 +1457,73 @@ The flags an entry whose branches no parse decides is read for, each joined
   entry's ``directory`` first, then on the include path; never ``-include-pch`` or
   another ``-include-*`` or ``--include-*`` flag.
 
+.. _preprocessor_no_includer:
+
+A header no entry includes
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Its parse is not the build's: the build may compile it with a ``-D`` the ``defines`` do
+not state, or for a target the ``target`` setting does not name. So of the branches its
+parse skips, only one whose whole ``#if`` chain the configuration **decides** is left out,
+and every other branch is read as written, markers and all. A chain is decided up to its
+first condition that is not, and an ``#elif`` or ``#else`` after a branch decided and
+taken is decided too. A condition is decided when every name it reads is:
+
+- a macro ``defines`` states (``-D``), whose value is decided in turn: ``"A=B"`` with
+  ``B`` unstated leaves ``#if A`` undecided, while ``#ifdef A`` and ``defined(A)`` read only
+  that ``A`` is defined;
+- with the ``target`` setting stated, a macro of the target's **identity**: its
+  architecture, operating system, object format and byte order (``__arm__``,
+  ``__x86_64__``, ``__linux__``, ``_WIN32``, ``__ELF__``, ``__BYTE_ORDER__``), which GCC and
+  clang set alike for one effective triple whatever the other flags, and the
+  **definedness** alone of the data model (``#ifdef __LP64__`` is decided,
+  ``#if __SIZEOF_LONG__ == 8`` is not). Without the setting the target is a guess (the
+  machine the analysis runs on), and none of them decides;
+- a literal (``#if 0``, ``#if (2 + 3) * 4 > 30``), and ``__has_include`` of a header name
+  (``<a.h>``, ``"a.h"``): the ``includes`` you configure say what is found. Of a macro
+  (``__has_include(CFG_HDR)``), as the macro is.
+
+Never decided: a macro the header itself ``#define``\ s or ``#undef``\ s (``defines``
+or not); a macro a build passes (``__ZEPHYR__``, ``_DEBUG``, ``NDEBUG``); the compiler's
+identity (``__clang__``, ``__GNUC__``: libclang is clang, the build's compiler may not be,
+and clang's own ``__LITTLE_ENDIAN__`` and ``__ILP32__`` with it); what another flag
+decides (``__thumb__``, ``__ARM_ARCH``, ``__OPTIMIZE__``); the language
+(``__cplusplus``, ``__STDC_VERSION__``); clang's other ``__has_*`` tests; and a condition
+the scan cannot read (a string). The directives are read from the header's text, through
+line splices, comments, string literals and the ``%:`` digraph.
+
+When such a header has a branch read for a condition the configuration does not decide,
+the build (or ``codelinks analyse``) prints one information line per compilation
+database, at its first line, naming the headers (at most five, relative to the
+database's directory, both canonical) and counting the branches. A header is named once
+per build, however many ``src-trace`` directives read it (once per reading chunk under
+``-j N``); a header looked for in several databases (it has none of its own) is noted
+without a location, by its full path:
+
+.. code-block:: text
+
+   build/compile_commands.json:1: codelinks: 1 header that no entry of this compilation
+   database includes is read with the `[preprocessor]` table, and 2 `#if` arms on a
+   condition the table does not decide are read as written rather than left out:
+   `../src/orphan.h`. To leave out what the build leaves out, state the macros in
+   `[preprocessor] defines` and the target in `target`, or include it from an entry's
+   file. [codelinks.preprocessor_no_includer]
+
+It is not a warning: it can over-report, never hide, so a ``-W`` build does not fail on
+it, and it needs no ``suppress_warnings``. **The markers in a branch read so can**: each is
+a need like any other, checked like any other. The same id in two exclusive branches
+(``#ifdef BOARD_A`` … ``#else`` …, one requirement implemented per board) is now created
+twice, and the second is a ``codelinks.duplicate_need`` warning, which fails a ``-W``
+build; so is a marker there whose id the project's ``needs_id_regex`` refuses. To remove
+it, state the macro in ``defines`` (``defines = ["BOARD_A"]``), or the target in
+``target`` for a branch on the target, so the chain is decided and one branch is left
+out again; or give the markers distinct ids. To read such a header as the build does, state
+the macros in ``defines`` and the build's **effective** triple in ``target`` (a ``-m32``,
+``-mx32``, ``-mbig-endian``, ``-EB``, ``-EL`` or ``-mabi=`` changes it), or include the
+header from a file the database compiles. The rule and its two lists of target macros
+are ubCode's (its ``codelinks.preprocessor_no_includer`` finding), so the two read the
+same branches.
+
 Example
 ~~~~~~~
 
@@ -1392,8 +1544,10 @@ Example
    #endif
 
 When no entry includes it, with ``defines = ["VARIANT_A"]`` both ``IMPL_BASE`` and
-``IMPL_VAR_A`` are extracted, and with ``defines = []`` only ``IMPL_BASE`` is extracted —
-the ``#ifdef VARIANT_A`` block is inactive, so its need is dropped. When an entry built
+``IMPL_VAR_A`` are extracted, and with ``defines = []`` both are extracted too: nothing
+states ``VARIANT_A``, so its ``#ifdef`` block is read, and the information line names the
+header. With no compilation database at all, ``defines = []`` extracts only ``IMPL_BASE``
+— the ``#ifdef VARIANT_A`` block is inactive, so its need is dropped. When an entry built
 with ``-DVARIANT_A`` includes it, ``IMPL_VAR_A`` is extracted whatever ``defines`` says. The include guard (``#ifndef FEATURE_HPP``) is always
 active when the header is parsed on its own, so ``IMPL_BASE`` is never suppressed by it,
 even when one of the header's own includes includes it back.
@@ -1487,7 +1641,9 @@ where a marker your build compiles is missing:
 - **headers**: a header no entry includes, and a file no entry applies to, is read for the
   ``target`` setting, else the machine the analysis runs on (a header an entry includes is
   read for the target and flags of every entry that includes it,
-  :ref:`preprocessor_headers`);
+  :ref:`preprocessor_headers`); of a header no entry includes, a branch on a target macro
+  is left out only when ``target`` is set and the macro is one of the target's identity
+  (:ref:`preprocessor_no_includer`);
 - **response files** (``@args.rsp``): libclang does not read them, so a ``--target``,
   ``-mcpu`` or ``-D`` inside one is not read;
 - **the type macros**: clang's ``arm-none-eabi`` makes ``__INT32_TYPE__`` an ``int``,

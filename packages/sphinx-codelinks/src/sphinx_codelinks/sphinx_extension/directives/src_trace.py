@@ -403,6 +403,17 @@ def report_oneline_warnings(src_analyse: SourceAnalyse, root: Path) -> None:
         )
 
 
+def _configuration_read(confdir: str | Path, config: CodeLinksConfig) -> str:
+    """What the projects were read from, for a message: :file:`conf.py`, and the TOML
+    file ``src_trace_config_from_toml`` names when it exists -- for a ``[codelinks]``
+    table inherited through ``extend``, the file the table came from."""
+    if config.config_from_toml:
+        toml_file = Path(confdir, config.config_from_toml)
+        if toml_file.is_file():
+            return f"conf.py or the [codelinks] table of {toml_file}"
+    return "conf.py"
+
+
 def validate_option(options: dict[str, str]) -> None:
     if "project" not in options:
         raise ValueError("Project option must be set.")
@@ -449,6 +460,18 @@ class SourceTracingDirective(SphinxDirective):
         src_trace_sphinx_config = CodeLinksConfig.from_sphinx(self.env.config)
 
         # load config
+        if project not in src_trace_sphinx_config.projects:
+            # a typo, or a project only a file the TOML `extend`s declared while the
+            # TOML has a [codelinks] table of its own, which replaces the base's whole
+            logger.warning(
+                f"src-trace: project {project!r} is not configured: no project of "
+                "that name in "
+                f"{_configuration_read(self.env.app.confdir, src_trace_sphinx_config)}",
+                location=self.get_location(),
+                type="codelinks",
+                subtype="config",
+            )
+            return []
         src_trace_conf: CodeLinksProjectConfigType = src_trace_sphinx_config.projects[
             project
         ]

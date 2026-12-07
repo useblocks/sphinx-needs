@@ -42,7 +42,7 @@ class Needbar(nodes.General, nodes.Element):
             **kwargs: Unpack[NeedsBarType],
         ) -> None: ...
 
-        attributes: NeedsBarType  # ty: ignore[invalid-attribute-override]
+        attributes: NeedsBarType  # ty: ignore[incompatible-attribute-override]
 
 
 class NeedbarDirective(FilterBase):

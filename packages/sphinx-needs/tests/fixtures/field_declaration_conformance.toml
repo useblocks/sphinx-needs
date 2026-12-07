@@ -54,6 +54,20 @@
 #     Beside such a `copy` or `collect`, `summary = false` is `derive_invalid` in any
 #     declaration, the first root's included, ignored (it sets no shape), and its entry
 #     used
+#   - `points_to` is pinned per need type: `[case.expect.points_to.<type>]` with
+#     `<link> = "<value>"`, the value that links of link type `<link>` written on a
+#     need of need type `<type>` have: the type's own entry's, else the nearest
+#     ancestor's along `inherits`, else the link type's own (its `[needs.links.<link>]`
+#     or `[[needs.extra_links]]` entry; a link type need types alone declare has none),
+#     else `"upstream"`. An entry that is refused (`type_conflict`, `type_widening`) and
+#     a value that is none of `"upstream"`, `"downstream"` and `"peer"` (each tool's
+#     configuration finding, not compared) count as not written. It is no part of a
+#     link type's shape: two declarations may give different values. It is no key of
+#     `needs.json`: sphinx-needs' runner reads it through `FieldsSchema.points_to`,
+#     ubCode's runner through the function its own readers call. A pair the table
+#     leaves out is not compared; a summary or union link type, and a pair whose need
+#     type does not carry the link type, are never pinned (the value means nothing
+#     there)
 #   - the walk order decides which is first: the types in the order the `config` gives
 #     them, but each parent before its children wherever it is given, and the members of a
 #     broken `inherits` cycle in the order of the walk up from the first type given that is
@@ -724,6 +738,160 @@ covers = []
 code = "derive_authored"
 need = "IMPL_1"
 field = "covers"
+
+[[case]]
+name = "needextend-appends-to-style-after-a-comma"
+why = "an append to style joins the value the need had and each appended text with a comma and a blank, over the non-empty parts in order: an empty append adds nothing, an append onto an unset style sets it as written, and an appended text is taken as written (not split, trimmed or de-duplicated, so a leading comma gives an empty token); a delete unsets it"
+config = '''
+[needs.types.req]
+title = "Requirement"
+prefix = "R_"
+'''
+source = '''
+.. req:: None, one class
+   :id: REQ_N1
+
+.. req:: None, two classes
+   :id: REQ_N2
+
+.. req:: None, a leading comma
+   :id: REQ_N3
+
+.. req:: None, two needextends
+   :id: REQ_N4
+
+.. req:: One class, one class
+   :id: REQ_R1
+   :style: red
+
+.. req:: One class, two classes
+   :id: REQ_R2
+   :style: red
+
+.. req:: One class, a leading comma
+   :id: REQ_R3
+   :style: red
+
+.. req:: One class, nothing
+   :id: REQ_R4
+   :style: red
+
+.. req:: One class, deleted
+   :id: REQ_R5
+   :style: red
+
+.. req:: One class, two needextends
+   :id: REQ_R6
+   :style: red
+
+.. req:: Two classes, one class
+   :id: REQ_B1
+   :style: red, blue_border
+
+.. req:: Two classes, nothing
+   :id: REQ_B2
+   :style: red, blue_border
+
+.. req:: A trailing comma, one class
+   :id: REQ_C1
+   :style: red,
+
+.. req:: Under one filter, none
+   :id: REQ_F1
+   :status: grouped
+
+.. req:: Under one filter, one class
+   :id: REQ_F2
+   :style: red
+   :status: grouped
+
+.. req:: Under one filter, two classes
+   :id: REQ_F3
+   :style: red, blue_border
+   :status: grouped
+
+.. needextend:: REQ_N1
+   :+style: green_bar
+
+.. needextend:: REQ_N2
+   :+style: green_bar, yellow_border
+
+.. needextend:: REQ_N3
+   :+style: , green_bar
+
+.. needextend:: REQ_N4
+   :+style: green_bar
+
+.. needextend:: REQ_N4
+   :+style: yellow_border
+
+.. needextend:: REQ_R1
+   :+style: green_bar
+
+.. needextend:: REQ_R2
+   :+style: green_bar, yellow_border
+
+.. needextend:: REQ_R3
+   :+style: , green_bar
+
+.. needextend:: REQ_R4
+   :+style:
+
+.. needextend:: REQ_R5
+   :-style:
+
+.. needextend:: REQ_R6
+   :+style: green_bar
+
+.. needextend:: REQ_R6
+   :+style: yellow_border
+
+.. needextend:: REQ_B1
+   :+style: green_bar
+
+.. needextend:: REQ_B2
+   :+style:
+
+.. needextend:: REQ_C1
+   :+style: green_bar
+
+.. needextend:: status == "grouped"
+   :+style: green_bar
+'''
+[case.expect]
+findings = []
+[case.expect.needs.REQ_N1]
+style = "green_bar"
+[case.expect.needs.REQ_N2]
+style = "green_bar, yellow_border"
+[case.expect.needs.REQ_N3]
+style = ", green_bar"
+[case.expect.needs.REQ_N4]
+style = "green_bar, yellow_border"
+[case.expect.needs.REQ_R1]
+style = "red, green_bar"
+[case.expect.needs.REQ_R2]
+style = "red, green_bar, yellow_border"
+[case.expect.needs.REQ_R3]
+style = "red, , green_bar"
+[case.expect.needs.REQ_R4]
+style = "red"
+[case.expect.needs.REQ_R6]
+style = "red, green_bar, yellow_border"
+[case.expect.needs.REQ_B1]
+style = "red, blue_border, green_bar"
+[case.expect.needs.REQ_B2]
+style = "red, blue_border"
+[case.expect.needs.REQ_C1]
+style = "red,, green_bar"
+[case.expect.needs.REQ_F1]
+style = "green_bar"
+[case.expect.needs.REQ_F2]
+style = "red, green_bar"
+[case.expect.needs.REQ_F3]
+style = "red, blue_border, green_bar"
+[case.expect.nulls]
+REQ_R5 = ["style"]
 
 # --- narrowing ------------------------------------------------------------------------
 
@@ -3236,6 +3404,676 @@ summary = true
 [[case.expect.findings]]
 code = "derive_invalid"
 field = "ev_trace"
+
+[[case]]
+name = "link-points-to-per-need-type"
+why = "a need type's entry of a link type [needs.links] declares gives its own points_to, for the links written on that type: an entry repeating the link type's value, or giving another, is no finding (points_to is no narrowing: any value may follow any); an entry silent on it, and a type with no entry, take the link type's value, as a [[needs.extra_links]] entry gives it too"
+config = '''
+[needs.links.trace]
+points_to = "downstream"
+
+[[needs.extra_links]]
+option = "blocks"
+points_to = "peer"
+
+[needs.types.req]
+title = "Requirement"
+prefix = "R_"
+
+[needs.types.req.links.trace]
+points_to = "downstream"
+
+[needs.types.spec]
+title = "Specification"
+prefix = "S_"
+
+[needs.types.spec.links.trace]
+points_to = "upstream"
+
+[needs.types.test]
+title = "Test"
+prefix = "T_"
+
+[needs.types.test.links.trace]
+target_types = ["spec"]
+
+[needs.types.comp]
+title = "Component"
+prefix = "C_"
+'''
+source = '''
+.. req:: Requirement, repeating the link type's value
+   :id: REQ_1
+   :trace: SPEC_1
+
+.. spec:: Specification, giving another
+   :id: SPEC_1
+   :trace: REQ_1
+
+.. test:: Test, an entry silent on it
+   :id: TEST_1
+   :trace: SPEC_1
+
+.. comp:: Component, no entry
+   :id: COMP_1
+   :trace: REQ_1
+   :blocks: REQ_1
+'''
+[case.expect]
+findings = []
+[case.expect.needs.REQ_1]
+trace = ["SPEC_1"]
+[case.expect.needs.SPEC_1]
+trace = ["REQ_1"]
+[case.expect.needs.TEST_1]
+trace = ["SPEC_1"]
+[case.expect.needs.COMP_1]
+trace = ["REQ_1"]
+blocks = ["REQ_1"]
+[case.expect.points_to.req]
+trace = "downstream"
+[case.expect.points_to.spec]
+trace = "upstream"
+[case.expect.points_to.test]
+trace = "downstream"
+[case.expect.points_to.comp]
+trace = "downstream"
+blocks = "peer"
+
+[[case]]
+name = "link-points-to-along-inherits"
+why = "a need type's points_to is its own entry's, else the nearest ancestor's along inherits, else the link type's, else upstream: down a chain of three, a child that states nothing takes its parent's, a child that gives another value overrides it for itself and its children, and a root with no entry, or an empty one, takes the link type's value, here the default"
+config = '''
+[needs.links.rel]
+
+[needs.types.a]
+title = "A"
+prefix = "A_"
+
+[needs.types.a.links.rel]
+points_to = "downstream"
+
+[needs.types.b]
+title = "B"
+prefix = "B_"
+inherits = "a"
+
+[needs.types.c]
+title = "C"
+prefix = "C_"
+inherits = "b"
+
+[needs.types.c.links.rel]
+points_to = "peer"
+
+[needs.types.d]
+title = "D"
+prefix = "D_"
+inherits = "c"
+
+[needs.types.d.links.rel]
+description = "Says nothing of points_to"
+
+[needs.types.e]
+title = "E"
+prefix = "E_"
+
+[needs.types.f]
+title = "F"
+prefix = "F_"
+
+[needs.types.f.links.rel]
+'''
+source = '''
+.. a:: Root, its own value
+   :id: A_001
+   :rel: E_001
+
+.. b:: Child stating nothing
+   :id: B_001
+   :rel: A_001
+
+.. c:: Grandchild overriding
+   :id: C_001
+   :rel: B_001
+
+.. d:: Great-grandchild, an entry silent on it
+   :id: D_001
+   :rel: C_001
+
+.. e:: Root, no entry
+   :id: E_001
+   :rel: A_001
+
+.. f:: Root, an empty entry
+   :id: F_001
+   :rel: A_001
+'''
+[case.expect]
+findings = []
+[case.expect.needs.B_001]
+rel = ["A_001"]
+[case.expect.needs.D_001]
+rel = ["C_001"]
+[case.expect.needs.E_001]
+rel = ["A_001"]
+[case.expect.points_to.a]
+rel = "downstream"
+[case.expect.points_to.b]
+rel = "downstream"
+[case.expect.points_to.c]
+rel = "peer"
+[case.expect.points_to.d]
+rel = "peer"
+[case.expect.points_to.e]
+rel = "upstream"
+[case.expect.points_to.f]
+rel = "upstream"
+
+[[case]]
+name = "type-local-link-points-to-per-need-type"
+why = "on a link type need types alone declare, points_to is no part of the shape: each declaring type gives its own, two roots giving different values are no type_conflict and both declare the link type, and a root silent on it is upstream (the link type has no value of its own), not the first root's value; a child stating nothing takes its parent's"
+config = '''
+[needs.types.req]
+title = "Requirement"
+prefix = "R_"
+
+[needs.types.req.links.refines]
+points_to = "downstream"
+
+[needs.types.sreq]
+title = "Sub-requirement"
+prefix = "SR_"
+inherits = "req"
+
+[needs.types.spec]
+title = "Specification"
+prefix = "S_"
+
+[needs.types.spec.links.refines]
+points_to = "upstream"
+
+[needs.types.memo]
+title = "Memo"
+prefix = "M_"
+
+[needs.types.memo.links.refines]
+
+[needs.types.comp]
+title = "Component"
+prefix = "C_"
+'''
+source = '''
+.. req:: First root: downstream
+   :id: REQ_1
+   :refines: SPEC_1
+
+.. sreq:: Its child, stating nothing
+   :id: SREQ_1
+   :refines: SPEC_1
+
+.. spec:: Second root: upstream
+   :id: SPEC_1
+   :refines: REQ_1
+
+.. memo:: Third root, silent
+   :id: MEMO_1
+   :refines: REQ_1
+
+.. comp:: Declares no refines
+   :id: COMP_1
+'''
+[case.expect]
+findings = []
+[case.expect.needs.REQ_1]
+refines = ["SPEC_1"]
+[case.expect.needs.SREQ_1]
+refines = ["SPEC_1"]
+[case.expect.needs.SPEC_1]
+refines = ["REQ_1"]
+[case.expect.needs.MEMO_1]
+refines = ["REQ_1"]
+[case.expect.needs.COMP_1]
+refines = []
+[case.expect.points_to.req]
+refines = "downstream"
+[case.expect.points_to.sreq]
+refines = "downstream"
+[case.expect.points_to.spec]
+refines = "upstream"
+[case.expect.points_to.memo]
+refines = "upstream"
+
+[[case]]
+name = "link-points-to-not-a-name"
+why = "a points_to that is not \"upstream\", \"downstream\" or \"peer\" (another string, a name in another case, a number, a boolean) is ignored (each tool's configuration finding, not compared) and the rest of its entry used: on a need type's entry the type then reads as if the key were not written (its ancestor's value, else the link type's), and on a [needs.links] entry the link type's value is the default"
+config = '''
+[needs.links.rel]
+points_to = "peer"
+
+[needs.links.other]
+points_to = "up"
+
+[needs.types.p]
+title = "P"
+prefix = "P_"
+
+[needs.types.p.links.rel]
+points_to = "downstream"
+
+[needs.types.c]
+title = "C"
+prefix = "C_"
+inherits = "p"
+
+[needs.types.c.links.rel]
+points_to = 1
+schema = { maxItems = 1 }
+
+[needs.types.d]
+title = "D"
+prefix = "D_"
+
+[needs.types.d.links.rel]
+points_to = "source"
+
+[needs.types.d.links.other]
+points_to = true
+
+[needs.types.q]
+title = "Q"
+prefix = "Q_"
+
+[needs.types.q.links.rel]
+points_to = "Downstream"
+'''
+source = '''
+.. p:: Parent
+   :id: P_001
+
+.. c:: Child: its number ignored, its schema used
+   :id: C_001
+   :rel: D_001, P_001
+
+.. d:: Root: its old name ignored
+   :id: D_001
+   :rel: P_001
+   :other: P_001
+
+.. q:: Root: a name in another case ignored
+   :id: Q_001
+   :rel: P_001
+'''
+[case.expect]
+[case.expect.needs.C_001]
+rel = ["D_001", "P_001"]
+[case.expect.needs.D_001]
+rel = ["P_001"]
+other = ["P_001"]
+[case.expect.needs.Q_001]
+rel = ["P_001"]
+[[case.expect.findings]]
+code = "link_fail"
+need = "C_001"
+field = "rel"
+[case.expect.points_to.p]
+rel = "downstream"
+other = "upstream"
+[case.expect.points_to.c]
+rel = "downstream"
+[case.expect.points_to.d]
+rel = "peer"
+other = "upstream"
+[case.expect.points_to.q]
+rel = "peer"
+
+[[case]]
+name = "link-points-to-of-a-refused-entry"
+why = "an entry refused for another key (a type_widening, a type_conflict) is ignored whole: its points_to counts neither for its type nor for the types inheriting from it, which read the declaration before it"
+config = '''
+[needs.links.rel]
+points_to = "downstream"
+
+[needs.types.p]
+title = "P"
+prefix = "P_"
+
+[needs.types.p.links.rel]
+points_to = "peer"
+schema = { maxItems = 1 }
+
+[needs.types.w]
+title = "W"
+prefix = "W_"
+inherits = "p"
+
+[needs.types.w.links.rel]
+points_to = "upstream"
+schema = { maxItems = 3 }
+
+[needs.types.ww]
+title = "WW"
+prefix = "WW_"
+inherits = "w"
+
+[needs.types.k]
+title = "K"
+prefix = "K_"
+
+[needs.types.k.links.rel]
+points_to = "upstream"
+default = 5
+'''
+source = '''
+.. p:: Parent
+   :id: P_001
+
+.. w:: Widening child
+   :id: W_001
+   :rel: P_001
+
+.. ww:: Its child
+   :id: WW_001
+   :rel: P_001
+
+.. k:: A default that cannot be used
+   :id: K_001
+   :rel: P_001
+'''
+[case.expect]
+[case.expect.needs.W_001]
+rel = ["P_001"]
+[case.expect.needs.WW_001]
+rel = ["P_001"]
+[case.expect.needs.K_001]
+rel = ["P_001"]
+[[case.expect.findings]]
+code = "type_widening"
+field = "rel"
+type = "w"
+[[case.expect.findings]]
+code = "type_conflict"
+field = "rel"
+type = "k"
+[case.expect.points_to.p]
+rel = "peer"
+[case.expect.points_to.w]
+rel = "peer"
+[case.expect.points_to.ww]
+rel = "peer"
+[case.expect.points_to.k]
+rel = "downstream"
+
+[[case]]
+name = "link-points-to-on-a-broken-inherits-cycle"
+why = "on a broken inherits cycle every member's inherits is ignored (type_inherits each), so each member is a root: one stating points_to has its own, one stating nothing the link type's, and no member takes another's, whatever the walk order"
+config = '''
+[needs.links.rel]
+
+[needs.types.a]
+title = "A"
+prefix = "A_"
+inherits = "b"
+
+[needs.types.b]
+title = "B"
+prefix = "B_"
+inherits = "a"
+
+[needs.types.b.links.rel]
+points_to = "peer"
+'''
+source = '''
+.. a:: A
+   :id: A_001
+   :rel: B_001
+
+.. b:: B
+   :id: B_001
+   :rel: A_001
+'''
+[case.expect]
+[case.expect.needs.A_001]
+rel = ["B_001"]
+[[case.expect.findings]]
+code = "type_inherits"
+type = "a"
+[[case.expect.findings]]
+code = "type_inherits"
+type = "b"
+[case.expect.points_to.a]
+rel = "upstream"
+[case.expect.points_to.b]
+rel = "peer"
+
+[[case]]
+name = "default-type-entry-gives-points-to"
+why = "a bare entry narrowing a default need type gives points_to for that type alone: the other default types read the link type's value"
+config = '''
+[needs.links.satisfies]
+
+[needs.types.spec.links.satisfies]
+points_to = "downstream"
+'''
+source = '''
+.. req:: Requirement
+   :id: R_REQ_1
+   :satisfies: SPEC_1
+
+.. spec:: Specification
+   :id: SPEC_1
+   :satisfies: R_REQ_1
+'''
+[case.expect]
+findings = []
+[case.expect.needs.SPEC_1]
+satisfies = ["R_REQ_1"]
+[case.expect.points_to.spec]
+satisfies = "downstream"
+[case.expect.points_to.req]
+satisfies = "upstream"
+
+[[case]]
+name = "link-points-to-beside-needs-links"
+why = "on a link type [needs.links] declares, a need type's entry giving points_to is used with the rest of the entry, with no finding: its schema holds, and its value is the type's"
+config = '''
+[needs.links.satisfies]
+points_to = "upstream"
+
+[needs.types.req]
+title = "Requirement"
+prefix = "R_"
+
+[needs.types.spec]
+title = "Specification"
+prefix = "S_"
+
+[needs.types.spec.links.satisfies]
+points_to = "downstream"
+schema = { maxItems = 1 }
+'''
+source = '''
+.. req:: Requirement
+   :id: REQ_1
+
+.. req:: Requirement
+   :id: REQ_2
+
+.. spec:: Over its type's maxItems
+   :id: SPEC_1
+   :satisfies: REQ_1, REQ_2
+'''
+[case.expect]
+[case.expect.needs.SPEC_1]
+satisfies = ["REQ_1", "REQ_2"]
+[[case.expect.findings]]
+code = "link_fail"
+need = "SPEC_1"
+field = "satisfies"
+[case.expect.points_to.req]
+satisfies = "upstream"
+[case.expect.points_to.spec]
+satisfies = "downstream"
+
+[[case]]
+name = "core-links-points-to-both-ways"
+why = "the core link type links, with no [needs.links.links] entry, written both ways: a need type's entry gives the value for the links written on its needs, so links point up from a specification and down from a requirement, and a type with no entry reads upstream"
+config = '''
+[needs.types.spec]
+title = "Specification"
+prefix = "S_"
+
+[needs.types.spec.links.links]
+target_types = ["req"]
+points_to = "upstream"
+
+[needs.types.req]
+title = "Requirement"
+prefix = "R_"
+
+[needs.types.req.links.links]
+target_types = ["spec"]
+points_to = "downstream"
+
+[needs.types.comp]
+title = "Component"
+prefix = "C_"
+'''
+source = '''
+.. spec:: Specification, pointing up
+   :id: SPEC_1
+   :links: REQ_1
+
+.. req:: Requirement, pointing down
+   :id: REQ_1
+   :links: SPEC_1
+
+.. comp:: Component, no entry
+   :id: COMP_1
+   :links: REQ_1
+'''
+[case.expect]
+findings = []
+[case.expect.needs.SPEC_1]
+links = ["REQ_1"]
+[case.expect.needs.REQ_1]
+links = ["SPEC_1"]
+[case.expect.needs.COMP_1]
+links = ["REQ_1"]
+[case.expect.points_to.spec]
+links = "upstream"
+[case.expect.points_to.req]
+links = "downstream"
+[case.expect.points_to.comp]
+links = "upstream"
+
+[[case]]
+name = "link-points-to-on-a-summary-or-union"
+why = "points_to on a summary link type -- summary = true, or one a copy or collect computes -- or on a union is accepted beside its rule, on a [needs.links] entry and on a need type's entry alike, different values on two types' entries of a union need types alone declare included: no derive_invalid, no type_conflict, and the rules compute their links as without it (not pinned: points_to means nothing there)"
+config = '''
+[needs.links.satisfies]
+
+[needs.links.satisfied_by]
+points_to = "downstream"
+
+[needs.links.trace]
+derive = { kind = "union", fields = ["satisfies", "satisfied_by"] }
+points_to = "peer"
+
+[needs.links.covers]
+summary = true
+points_to = "downstream"
+
+[needs.types.req]
+title = "Requirement"
+prefix = "R_"
+
+[needs.types.req.links.both_ways]
+derive = { kind = "union", fields = ["satisfies", "satisfied_by"] }
+points_to = "downstream"
+
+[needs.types.spec]
+title = "Specification"
+prefix = "S_"
+
+[needs.types.spec.links.trace]
+points_to = "upstream"
+
+[needs.types.spec.links.covers]
+points_to = "peer"
+
+[needs.types.spec.links.chain]
+derive = { kind = "copy", field = "id", over = "satisfies" }
+points_to = "downstream"
+
+[needs.types.spec.links.both_ways]
+derive = { kind = "union", fields = ["satisfies", "satisfied_by"] }
+points_to = "peer"
+'''
+source = '''
+.. req:: Requirement
+   :id: REQ_1
+   :satisfied_by: SPEC_1
+
+.. spec:: Specification
+   :id: SPEC_1
+   :satisfies: REQ_1
+   :satisfied_by: REQ_1
+   :covers: REQ_1
+'''
+[case.expect]
+findings = []
+[case.expect.needs.SPEC_1]
+trace = ["REQ_1"]
+chain = ["REQ_1"]
+both_ways = ["REQ_1"]
+covers = ["REQ_1"]
+[case.expect.needs.REQ_1]
+both_ways = ["SPEC_1"]
+[case.expect.schema.chain]
+summary = true
+[case.expect.schema.covers]
+summary = true
+
+[[case]]
+name = "link-points-to-on-a-computed-link-type"
+why = "a link type a derive of kind links computes is an ordinary link type for points_to: a need type's entry gives its own value beside the rule"
+config = '''
+[needs.links.satisfies]
+
+[needs.links.verified_by]
+derive = { kind = "links", where = "type == 'test'" }
+points_to = "downstream"
+
+[needs.links.verifies]
+
+[needs.types.req]
+title = "Requirement"
+prefix = "R_"
+
+[needs.types.req.links.verified_by]
+points_to = "peer"
+
+[needs.types.test]
+title = "Test"
+prefix = "T_"
+'''
+source = '''
+.. req:: Requirement
+   :id: REQ_1
+
+.. test:: Test
+   :id: TEST_1
+   :verifies: REQ_1
+'''
+[case.expect]
+findings = []
+[case.expect.needs.REQ_1]
+verified_by = ["TEST_1"]
+[case.expect.points_to.req]
+verified_by = "peer"
+[case.expect.points_to.test]
+verified_by = "downstream"
 
 [[case]]
 name = "link-shape-keys-on-a-narrowing"

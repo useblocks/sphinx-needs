@@ -17,6 +17,7 @@ from docutils.statemachine import StringList
 from sphinx.application import Sphinx
 from sphinx.environment import BuildEnvironment
 
+from sphinx_needs._hidden_needs import collapsed as hidden_needs_collapsed
 from sphinx_needs._jinja import render_template_string
 from sphinx_needs._namespaced_ids import (
     id_matched_by_patterns,
@@ -637,20 +638,25 @@ def _generate_need(
     )
 
     parts_objects = []
+    known_part_keys = {"id", "content"} | {k + "_back" for k in links}
+    # each given part's keys the format does not define, in the order given: one
+    # report for the need
+    unknown_part_keys: list[str] = []
     for part_id, part_data in (parts or {}).items():
-        if unknown_part_keys := set(part_data) - (
-            {"id", "content"} | {k + "_back" for k in links}
-        ):
-            log_warning(
-                logger,
-                f"Unused keys {sorted(unknown_part_keys)} in part {part_id!r} of need {need_id!r}.",
-                "part",
-                location,
-            )
+        if unknown := set(part_data) - known_part_keys:
+            unknown_part_keys.append(f"{sorted(unknown)} in part {part_id!r}")
         parts_objects.append(
             NeedPartData(
                 id=part_id, content=str(part_data.get("content", "")), origin="stated"
             )
+        )
+    if unknown_part_keys:
+        log_warning(
+            logger,
+            f"Unknown keys in the parts of need {need_id!r}: "
+            + ", ".join(unknown_part_keys),
+            "unknown_part_keys",
+            location,
         )
 
     extras_pre: dict[str, AllowedTypes | None] = {}
@@ -979,8 +985,9 @@ def add_need(
         mark, in the order given, shown after its content, each text taken on one line
         (each run of white space holding a line break, LF, VT, FF, CR, NEL, LS or PS,
         as one space), except a part whose id is not one word (it holds white space or
-        a control character), which it does not take; an external or a hidden need has
-        the given parts, as given.
+        a control character), which it does not take; an external need, or a hidden
+        need whose content is not read (``needs_hidden_needs`` unset), has the given
+        parts, as given.
 
         .. versionchanged:: 9.4.0 A need on a page keeps the given parts its content
            does not mark, where they were dropped with one ``needs.part`` warning.
@@ -1150,8 +1157,9 @@ def create_need(
         PS) is one space, every other character as given; where both give an id, the
         content's part is the part. A part id is one word: one holding white space or a
         control character is refused. The given parts a need on a page has are shown
-        after its content, each with its anchor ``NEED.part``. A hidden or an external
-        need has the given parts, as given.
+        after its content, each with its anchor ``NEED.part``. An external need, or a
+        hidden need whose content is not read (``needs_hidden_needs`` unset), has the
+        given parts, as given.
 
         .. versionadded:: 9.4.0
     :return: The need, as it is recorded in the project (the object, not a copy), and
@@ -1946,11 +1954,14 @@ def _create_need_node(
     # replaced before any writer sees it, so the attribute reaches no output.
     node_need["docname"] = data["docname"]
 
-    if data["hide"]:
-        # still add node to doctree, so we can later compute its relative location in the document
-        # (see analyse_need_locations function)
-        # TODO this is problematic because it will not populate ``parts`` or ``arch`` of the need,
-        # nor will it find/add any child needs
+    # a hidden need's templates are not rendered, whichever way it is read
+    hidden = bool(data["hide"])
+    if hidden and not hidden_needs_collapsed(NeedsSphinxConfig(env.config)):
+        # ``needs_hidden_needs`` unset: the need is not read. Its node is still added to
+        # the doctree, as a placeholder that is removed once the need is located (see
+        # analyse_need_locations), so it has no ``parts`` from its content, no ``arch``,
+        # no stored node and no anchor, and no need written inside it is created.
+        # "collapsed" reads it in full, below, and draws it at write time.
         node_need["hidden"] = True
         return [node_need]
 
@@ -1964,7 +1975,7 @@ def _create_need_node(
     )
     removed = 0
 
-    if pre_content := data.get("pre_content"):
+    if not hidden and (pre_content := data.get("pre_content")):
         node = nodes.Element()
         with (
             _reset_rst_titles(state),
@@ -2052,7 +2063,7 @@ def _create_need_node(
 
     return_nodes.append(node_need)
 
-    if post_content := data.get("post_content"):
+    if not hidden and (post_content := data.get("post_content")):
         node = nodes.Element()
         with (
             _reset_rst_titles(state),
@@ -2494,7 +2505,6 @@ def _get_links_default(
 ) -> LinksLiteralValue | LinksFunctionArray | None:
     if scheme is None:
         return None  # TODO except (and catch upstream)
-    # TODO if we stored default lists as tuples we could avoid the deepcopy here
     if (
         value := _match_predicate_default(
             scheme.predicate_defaults,
@@ -2507,10 +2517,28 @@ def _get_links_default(
             location,
         )
     ) is not None:
-        return deepcopy(value)
+        return _own_links(value)
     if scheme.default is not None:
-        return deepcopy(scheme.default)
+        return _own_links(scheme.default)
     return None
+
+
+def _own_links(
+    value: LinksLiteralValue | LinksFunctionArray,
+) -> LinksLiteralValue | LinksFunctionArray:
+    """A link type's stored default, as one need's own value.
+
+    A literal's list is the one thing a need changes (:func:`_copy_links` extends
+    ``links`` in place), so each need takes a new list of the same links: a
+    :class:`.NeedLink` is frozen and holds strings, and is shared as it is. Copying each
+    one deeply, for every link type of every need, was most of the time a project with
+    hundreds of link types spent creating its needs. A function array is still copied
+    deeply: it is frozen, but a dynamic function's list argument is handed to the
+    function as it is, and the function may change it.
+    """
+    if isinstance(value, LinksLiteralValue):
+        return LinksLiteralValue(list(value.value))
+    return deepcopy(value)
 
 
 def get_needs_view(app: Sphinx) -> NeedsView:

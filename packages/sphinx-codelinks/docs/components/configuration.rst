@@ -45,6 +45,35 @@ When using a TOML configuration file:
 
 .. caution:: Relative paths specified in the TOML file are resolved relative to the directory containing the TOML file, not the Sphinx project root.
 
+.. _`src_trace_config_extend`:
+
+**A file that extends another.** A top-level ``extend`` key names one base file, relative to the file that declares it,
+and the base may extend a further file, as in `ubCode <https://ubcode.useblocks.com/>`__:
+
+.. code-block:: toml
+
+   # ubproject.toml
+   extend = "../shared/ubproject.toml"   # the [codelinks] table lives there
+
+   [needs]
+   build_json = true
+
+**Sphinx-CodeLinks** and ``codelinks analyse`` read the whole chain, through `ub-project <https://pypi.org/project/ub-project/>`__,
+and take the ``[codelinks]`` table as ubCode does: **whole**, from the nearest file of the chain that has one.
+``extend`` is joined onto the directory the file is named in: for a symlinked ``ubproject.toml``, the link's directory, not its target's.
+A file's ``[codelinks]`` therefore replaces its base's entirely -- a key or a project only the base sets is not inherited.
+The table's relative paths (``src_dir``, ``git_root`` and the preprocessor paths) are resolved at the directory of the file
+the table came from, the base's own directory for a table only the base has;
+for such a table :ref:`src_trace_config_from_toml` is set to that base's path.
+``outdir`` is unchanged: it is relative to the working directory of ``codelinks analyse``, wherever the table is.
+Every file of the chain is held, on its own, to the type of each ``[codelinks]`` key (``set_local_url`` a boolean,
+``outdir`` a string, ``projects`` a table, ...), as ubCode reads every file before it merges them:
+a key of the wrong type stops the build, naming the file that sets it, as it does in a project without ``extend`` --
+a base's value included, even where the project's own table replaces it (``codelinks analyse``: a usage error).
+A cycle, a missing or invalid base, and an ``extend`` that is not one path naming a file
+are reported as a file that cannot be read is: a ``codelinks.config`` warning (the default file included) and nothing of the file is read,
+or a usage error of ``codelinks analyse``.
+
 .. _`set_local_url`:
 
 Global Options
@@ -746,7 +775,9 @@ limitations.
   database and no entry includes it. This is the fallback applied to a header no entry of
   the database includes (headers never appear in a database: one an entry includes is read
   through every entry that includes it, see :ref:`preprocessor_headers`) and to all files
-  when no database is found.
+  when no database is found. Of a header no entry includes, only the branches these
+  defines (and ``target``) decide are left out, every other one read as written; see
+  :ref:`preprocessor_no_includer`.
 - ``includes`` (``list[str]``) - ``-I`` include directories used together with
   ``defines`` on the fallback path.
 - ``resource_dir`` (``str``) - A clang resource directory, passed to every parse as
@@ -766,8 +797,25 @@ limitations.
   (the explicit one, or the one found upward) that names its own ``--target``, or whose
   compiler's name carries one (``arm-none-eabi-gcc``), is read for that target, never for
   this setting; the setting also applies to headers no entry includes and to files no
-  entry applies to (a header an entry includes is read for that entry's target).
-  Spaces around it are ignored. If omitted or empty (``""``), those files are read for
+  entry applies to (a header an entry includes is read for that entry's target). Of a
+  header no entry includes, it decides only the target's identity (architecture,
+  operating system, byte order, and whether a data-model macro is defined), and only when
+  set; name the build's effective triple. Spaces around it are ignored. If omitted or empty (``""``), those files are read for
   the machine the analysis runs on; a triple the loaded libclang does not model is not
   used, and a file that would take it is read as written, every ``#if`` branch kept; see
   :ref:`preprocessor_target`.
+- ``sysroot`` (``str``) - The system root of the cross toolchain the build uses, where
+  its C library's headers are (the output of ``arm-none-eabi-gcc -print-sysroot``).
+  Relative paths resolve against the TOML config file. It is passed as ``--sysroot`` to
+  every parse read for a target other than the machine the analysis runs on (an entry's
+  ``--target`` or compiler's name, or ``target`` for a file no entry applies to and a
+  header no entry includes), unless the file's ``compile_commands.json`` entry names its
+  own system headers (``--sysroot``, ``-isysroot``, ``-nostdinc``,
+  ``--no-standard-includes``, ``-nostdlibinc``); an entry's ``-isystem`` directories are
+  still searched first. One sysroot serves every cross target of a project. It gives the
+  C library's headers; for a bare-metal target, a GNU toolchain's C++ standard headers
+  (``<vector>``, ``<cstdint>``) are still not found (not in full when the entry passes
+  ``-stdlib=libstdc++``), and an ``#if`` on what they define is read as without them. A directory that does not exist is passed all the same, with no
+  warning. If omitted or empty (``""``), such a parse finds no C library for a bare-metal
+  target (``arm-none-eabi``) and, on a Linux machine, the machine's own ``/usr/include``
+  for a Linux one (``aarch64-linux-gnu``); see :ref:`preprocessor_sysroot`.

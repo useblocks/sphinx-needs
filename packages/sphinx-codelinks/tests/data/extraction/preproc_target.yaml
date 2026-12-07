@@ -17,6 +17,16 @@
 # same markers on every machine: none of them is read for the machine running it, or
 # each reads an arm no machine that runs the extraction takes (`__XTENSA__`), or it is
 # read as written.
+#
+# The `sysroot` cases (useblocks/ubcode#4870, key `sysroot` here: the
+# `[preprocessor] sysroot` setting, a path relative to the case's directory, as the
+# setting resolves against the configuration file's) give a cross target the C
+# library its toolchain finds itself: inserted as `--sysroot` into a parse read for a
+# target that is not the machine running it, unless the entry names its own system
+# headers (`--sysroot`, `-isysroot`, `-nostdinc`, `--no-standard-includes`,
+# `-nostdlibinc`; not `-isystem`). The fake C library is written with `files`, and is
+# no machine's: a parse that does not take the setting finds no `__NEWLIB__` wherever
+# it runs. clang's bare-metal driver reads `<sysroot>/include` for arm-none-eabi.
 
 cross_gcc_entry_takes_its_target_libclang:
   lang: c
@@ -488,3 +498,157 @@ refused_includer_confirms_by_its_include_lines_libclang:
   # decides which of its #include lines it compiles, so its #include line confirms
   # case.c, which is read as written through it, every marker kept, never skipped as
   # not in the compilation database: IMPL_T19_ALWAYS, IMPL_T19_ARM, IMPL_T19_NOT_ARM.
+
+cross_entry_takes_the_sysroot_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  sysroot: newlib
+  files:
+    newlib/include/stdio.h: "#pragma once\n#define __NEWLIB__ 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["arm-none-eabi-gcc", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_S1_ALWAYS, impl, [REQ]
+    #ifdef __NEWLIB__
+    // @newlib, IMPL_S1_NEWLIB, impl, [REQ]
+    #else
+    // @other, IMPL_S1_OTHER, impl, [REQ]
+    #endif
+  # The compiler's name carries arm-none-eabi, not the machine running it, and the entry
+  # names no system headers of its own: the setting is given as --sysroot, newlib's
+  # stdio.h is found: IMPL_S1_ALWAYS, IMPL_S1_NEWLIB. Without the setting, stdio.h is
+  # not found and the #else arm is read.
+
+cross_entry_without_the_sysroot_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    newlib/include/stdio.h: "#pragma once\n#define __NEWLIB__ 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["arm-none-eabi-gcc", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_S2_ALWAYS, impl, [REQ]
+    #ifdef __NEWLIB__
+    // @newlib, IMPL_S2_NEWLIB, impl, [REQ]
+    #else
+    // @other, IMPL_S2_OTHER, impl, [REQ]
+    #endif
+  # No setting: the reading before it existed. stdio.h is not found (the parse goes
+  # on past it), __NEWLIB__ is undefined: IMPL_S2_ALWAYS, IMPL_S2_OTHER.
+
+entry_vendor_isystem_takes_the_sysroot_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  sysroot: newlib
+  files:
+    newlib/include/stdio.h: "#pragma once\n#define __NEWLIB__ 1\n"
+    vendor/cmsis.h: "#pragma once\n#define __CMSIS_GENERIC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["arm-none-eabi-gcc", "-isystem", "vendor", "-c", "case.c"]
+  source: |
+    #include <cmsis.h>
+    #include <stdio.h>
+    // @Always, IMPL_S3_ALWAYS, impl, [REQ]
+    #ifdef __CMSIS_GENERIC
+    // @cmsis, IMPL_S3_CMSIS, impl, [REQ]
+    #endif
+    #ifdef __NEWLIB__
+    // @newlib, IMPL_S3_NEWLIB, impl, [REQ]
+    #else
+    // @other, IMPL_S3_OTHER, impl, [REQ]
+    #endif
+  # An entry's -isystem (CMake's SYSTEM include directories: CMSIS, a vendor SDK) adds a
+  # directory before the implicit ones and removes none: GCC searches it, then its own
+  # C library. The setting is given beside it, so the parse does the same: the vendor
+  # directory's cmsis.h and newlib's stdio.h are both found: IMPL_S3_ALWAYS,
+  # IMPL_S3_CMSIS, IMPL_S3_NEWLIB. (A stdio.h in the -isystem directory would still win.)
+
+entry_own_sysroot_is_not_overridden_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  sysroot: newlib
+  files:
+    newlib/include/stdio.h: "#pragma once\n#define __NEWLIB__ 1\n"
+    own/include/stdio.h: "#pragma once\n#define __OWN_LIBC__ 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["arm-none-eabi-gcc", "--sysroot=own", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_S6_ALWAYS, impl, [REQ]
+    #ifdef __NEWLIB__
+    // @newlib, IMPL_S6_NEWLIB, impl, [REQ]
+    #elif defined(__OWN_LIBC__)
+    // @own, IMPL_S6_OWN, impl, [REQ]
+    #else
+    // @other, IMPL_S6_OTHER, impl, [REQ]
+    #endif
+  # The entry replaces its system directories itself (--sysroot; so do -isysroot,
+  # -nostdinc, -nostdlibinc): the setting is not given, and the entry's own sysroot,
+  # relative to its directory (the case's), is read: IMPL_S6_ALWAYS, IMPL_S6_OWN.
+
+host_entry_ignores_the_sysroot_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  sysroot: newlib
+  files:
+    newlib/include/stdio.h: "#pragma once\n#define __NEWLIB__ 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["gcc", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_S4_ALWAYS, impl, [REQ]
+    #ifdef __NEWLIB__
+    // @newlib, IMPL_S4_NEWLIB, impl, [REQ]
+    #else
+    // @other, IMPL_S4_OTHER, impl, [REQ]
+    #endif
+  # A native compiler names no target: the file is read for the machine running it,
+  # which never takes the setting; its own stdio.h (or none) defines no __NEWLIB__:
+  # IMPL_S4_ALWAYS, IMPL_S4_OTHER.
+
+header_no_entry_includes_takes_the_sysroot_with_a_cross_target_libclang:
+  lang: cpp_header
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  target: arm-none-eabi
+  sysroot: newlib
+  files:
+    newlib/include/newlib.h: "#pragma once\n"
+  compile_commands:
+    - file: one.c
+      arguments: ["arm-none-eabi-gcc", "-c", "one.c"]
+  source: |
+    #pragma once
+    // @Always, IMPL_S5_ALWAYS, impl, [REQ]
+    #if __has_include(<newlib.h>)
+    // @has, IMPL_S5_HAS, impl, [REQ]
+    #else
+    // @not, IMPL_S5_NOT, impl, [REQ]
+    #endif
+  # No entry includes the header (one.c is not on disk): it is read with the
+  # [preprocessor] table for the target setting, a cross one, so it takes the sysroot;
+  # __has_include is a condition that reading decides: IMPL_S5_ALWAYS, IMPL_S5_HAS.

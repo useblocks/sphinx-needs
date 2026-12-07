@@ -440,6 +440,7 @@ def _config(**values: Any) -> NeedsSphinxConfig:
     config.filter_data = {}
     config.variant_data_proxy = None
     config.variants = {}
+    config.styles = {}
     for key, value in values.items():
         setattr(config, key, value)
     return config
@@ -614,6 +615,16 @@ def test_presentation_border_color_of_an_unmatched_variant_is_none():
     assert (
         _presentation(item, border_color="[type == 'spec']:FF0000").border_color is None
     )
+
+
+@pytest.mark.parametrize("border_color", ["v1:FF0000", "v1 :FF0000"])
+def test_presentation_border_color_names_a_variant_before_a_blank(border_color):
+    """``v1 :FF0000`` names the variant ``v1``, as ``v1:FF0000`` does."""
+    item = need("A", type="story")
+    presentation = _presentation(
+        item, border_color=border_color, variants={"v1": "type == 'story'"}
+    )
+    assert presentation.border_color == "FF0000"
 
 
 def test_presentation_highlight_wins_over_the_border_color():
