@@ -2760,6 +2760,91 @@ def test_get_current_rev_raw_byte_branch_missing(
     message.encode("utf-8")
 
 
+@pytest.fixture(scope="module")
+def latin1_locale(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
+    """The environment of a Python whose file-system encoding is Latin-1, not UTF-8.
+
+    Compiled into a scratch `LOCPATH`, so the machine needs `localedef` and glibc's
+    locale sources but no installed locale; skipped where they are missing, and off
+    Linux (macOS and Windows file names are UTF-8 in any locale).
+    """
+    if sys.platform != "linux":
+        pytest.skip("only a POSIX file-system encoding follows the locale (Linux)")
+    localedef = shutil.which("localedef")
+    if localedef is None:
+        pytest.skip("no localedef to compile a Latin-1 locale")
+    locpath = tmp_path_factory.mktemp("locale")
+    subprocess.run(
+        [
+            localedef,
+            "-i",
+            "en_US",
+            "-f",
+            "ISO-8859-1",
+            str(locpath / "en_US.ISO-8859-1"),
+        ],
+        capture_output=True,
+        check=False,
+    )
+    env = {
+        **os.environ,
+        "LOCPATH": str(locpath),
+        "LC_ALL": "en_US.ISO-8859-1",
+        "PYTHONUTF8": "0",
+        "PYTHONCOERCECLOCALE": "0",
+    }
+    encoding = subprocess.run(
+        [sys.executable, "-c", "import sys; print(sys.getfilesystemencoding())"],
+        env=env,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    if encoding != "iso8859-1":
+        pytest.skip(f"the Latin-1 locale could not be compiled (got {encoding!r})")
+    return env
+
+
+@_RAW_BYTE_NAMES
+@pytest.mark.parametrize("packed", [False, True], ids=["loose", "packed"])
+@pytest.mark.parametrize(
+    "name",
+    ["refs/heads/Ámbito".encode(), b"refs/heads/\xc1mbito"],
+    ids=["utf-8-name", "raw-byte-name"],
+)
+def test_get_current_rev_under_a_latin1_file_system_encoding(
+    tmp_path: Path, latin1_locale: dict[str, str], name: bytes, packed: bool
+) -> None:
+    """HEAD's branch is found where file names are not encoded in UTF-8.
+
+    The ref name is decoded from HEAD as UTF-8, but its loose ref is the file named by
+    the name's own bytes: built through a Latin-1 file-system encoding, the decoded
+    `Ámbito` named the bytes `C1 6D ...` rather than `C3 81 6D ...`, and the branch
+    was not found where a locale-encoding read of HEAD had found it.
+    """
+    repo_path = init_git_repo(tmp_path, "https://github.com/test-user/test-repo.git")
+    rev = _git_bytes(repo_path, "rev-parse", "HEAD")
+    _git_bytes(repo_path, "update-ref", name, rev)
+    _git_bytes(repo_path, "symbolic-ref", "HEAD", name)
+    if packed:
+        _git_bytes(repo_path, "pack-refs", "--all")
+    script = (
+        "import sys\n"
+        "from pathlib import Path\n"
+        "from sphinx_codelinks.analyse import utils\n"
+        "print(utils.get_current_rev(Path(sys.argv[1])))\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script, str(repo_path)],
+        env=latin1_locale,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.stdout.strip() == rev, result.stderr
+
+
 # ========== YAML-specific tests ==========
 
 

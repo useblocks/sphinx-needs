@@ -1,4 +1,5 @@
 import configparser
+import os
 import re
 from dataclasses import dataclass
 from enum import Enum
@@ -1259,6 +1260,21 @@ def _read_ref_file(path: Path) -> str:
     return path.read_text(encoding="utf-8", errors="surrogateescape")
 
 
+def _ref_file_name(ref: str) -> str:
+    """The file name of the loose ref ``ref`` (as :func:`_read_ref_file` decodes it).
+
+    The file is named by the ref's own bytes, so they are what the path must give
+    back: through the file-system encoding, which is not UTF-8 everywhere (a
+    Latin-1 locale), the decoded name would name other bytes. Where the encoding is
+    UTF-8 this is ``ref``; where the bytes do not decode (Windows, which takes no
+    such names), ``ref`` is kept.
+    """
+    try:
+        return os.fsdecode(ref.encode("utf-8", "surrogateescape"))
+    except UnicodeDecodeError:
+        return ref
+
+
 def _display(path: Path) -> str:
     """``path`` for a message, an undecodable byte shown as U+FFFD (a surrogate does
     not encode, and a message is written out)."""
@@ -1306,21 +1322,25 @@ def get_current_rev(git_root: Path) -> str | None:
 
     ref = head_content.split(":", 1)[1].strip()
     common_dir = _git_common_dir(git_dir)
-    ref_path = git_dir / ref
+    ref_file = _ref_file_name(ref)
+    ref_path = git_dir / ref_file
     if not ref_path.exists():
         # every branch is a SHARED ref, so in a worktree it lives in the common
         # directory; only refs/bisect and refs/worktree are per-worktree
-        ref_path = common_dir / ref
+        ref_path = common_dir / ref_file
     if ref_path.exists():
         # an ASCII sha; decoded as HEAD and packed-refs are, for one rule
         return _read_ref_file(ref_path).strip()
     packed = _packed_ref(common_dir, ref)
     if packed is not None:
         return packed
+    # named as decoded, not by its file-system spelling (`Ã\x81` for a UTF-8 `Á`
+    # under a Latin-1 locale)
+    shown = _display(common_dir / ref)
     logger.warning(
-        f"{_display(ref_path)} does not exist",
+        f"{shown} does not exist",
         subtype="git_ref",
-        location=_display(ref_path),
+        location=shown,
     )
     return None
 
