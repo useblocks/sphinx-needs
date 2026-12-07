@@ -48,6 +48,8 @@ from sphinx_mounts.mounter import (
     _match_suffix,
     _MountAwareProject,
     install_mount_aware_project,
+    logical_source_name,
+    use_logical_search_filenames,
 )
 from sphinx_mounts.variants import (
     VariantConditionError,
@@ -731,6 +733,58 @@ def _path_escape_message(
         f"when the path written in the directive is plainly bundle-relative. "
         f'Set path_check = "warn" or "off" on the mount to relax this check.'
     )
+
+
+def _on_html_page_context(
+    app: Sphinx,
+    pagename: str,
+    _templatename: str,
+    context: dict[str, Any],
+    _doctree: Any,
+) -> None:
+    """Give a mounted page the source suffix and source name a host page has.
+
+    ``StandaloneHTMLBuilder.get_doc_context`` computes ``page_source_suffix`` as
+    ``doc2path(docname, base=False)[len(docname):]``. For a mounted page that
+    path is the absolute one the file is read from, so the slice returned the
+    tail of the build machine's path, and ``sourcename`` — built from it — put
+    the "show source" copy in a junk directory chain under ``_sources/``. A
+    theme that builds an edit URL from ``pagename + page_source_suffix`` (the
+    pydata theme's edit button) produced garbage. Both values are recomputed
+    here exactly as Sphinx computes them for a host page, from the LOGICAL name
+    ``docname + suffix`` (:func:`~sphinx_mounts.mounter.logical_source_name`),
+    honouring ``html_copy_source`` and ``html_sourcelink_suffix``.
+
+    Connected at priority **100**: themes that read the suffix eagerly do it in
+    their own handler at the default 500 (pydata, sphinx-book-theme), so this
+    has to run first; a template-time reader sees the value either way. The
+    builders copy ``_sources/`` from ``context["sourcename"]`` AFTER the event,
+    the serialising ones (``json``, ``pickle``) included. Only pages whose
+    context carries ``page_source_suffix`` — document pages — are touched.
+    """
+    if "page_source_suffix" not in context:
+        return
+    name = logical_source_name(app.env.project, pagename)
+    if name is None:
+        return
+    suffix = name[len(pagename) :]
+    context["page_source_suffix"] = suffix
+    if getattr(app.config, "html_copy_source", True):
+        link_suffix = getattr(app.config, "html_sourcelink_suffix", ".txt")
+        context["sourcename"] = name if suffix == link_suffix else name + link_suffix
+    else:
+        context["sourcename"] = ""
+
+
+def _on_html_collect_pages(app: Sphinx) -> list[tuple[str, dict[str, Any], str]]:
+    """Name mounted pages logically in the search index, before it is dumped.
+
+    ``html-collect-pages`` is emitted from the builder's ``finish`` — a serial
+    task list that dumps the search index after it — in the main process, after
+    every page was indexed. Contributes no page.
+    """
+    use_logical_search_filenames(app.builder, app.env.project)
+    return []
 
 
 def _build_toctree_node(parent: str, entry: str) -> addnodes.toctree:
@@ -2698,6 +2752,11 @@ def setup(app: Sphinx) -> dict[str, Any]:
     app.connect("env-updated", _on_env_updated)
     app.connect("env-check-consistency", _on_check_consistency)
     app.connect("env-check-consistency", _on_check_path_confinement)
+    # Priority 100 (< 500): the eager theme handlers that read
+    # ``page_source_suffix`` run at the default priority and must see the
+    # logical value. See :func:`_on_html_page_context`.
+    app.connect("html-page-context", _on_html_page_context, priority=100)
+    app.connect("html-collect-pages", _on_html_collect_pages)
 
     return {
         "version": __version__,

@@ -370,6 +370,15 @@ A second implementation must iterate the *host project's registered order*,
 not a sorted or longest-first order.
 Where it cannot observe that order, it must say so rather than guess.
 
+A mounted document's **logical source name** is its docname followed by the
+suffix that was removed — `<mount_at>/<tail><suffix>` — the name a host file
+at that docname would have. The file is still READ from its physical path; the
+logical name is what this reader presents wherever Sphinx expects a
+srcdir-relative file name: the page's `page_source_suffix` and `sourcename`
+(so the "show source" copy and a theme's edit link) and the search index's file
+name. A second implementation with source or edit links states which name it
+uses (§11).
+
 Enumeration order of a mount's entries is deterministic and is part of the
 contract, because it decides which entry is reported first in a conflict and the
 order `attach_each` wires files:
@@ -613,6 +622,7 @@ implementation rather than one already in the field.
 | A listed file named only a suffix (§5.2) | No docname; the **whole mount** is skipped (`mounts.empty_docname`). | The tail `".rst"` is minted and the file is mounted. | ubCode's mount tails come from its host-side suffix handling; the difference is recorded as a declared divergence rather than repaired. |
 | A docname collision, and `strict_mount_at` (§7) | Any collision skips the whole mount; `strict_mount_at` is a mount-level pre-check with the same reaction. | Per-**file** loss (`std.duplicate_docname`), and `strict_mount_at` itself is reported as a key ubCode does not model. | ubCode's collision handling is per docname across the whole project. The dangling-sibling cascade a whole-mount skip prevents is mitigated instead by naming the mount in the message. |
 | A mount `dir` containing the host source directory (§5.1) | The host project is published a **second** time under the prefix, and nothing detects it. | Published **zero** times: the host claims every path first, so the mount contributes no docnames, no confinement reports, and nothing for the absent-root row's retention to hold. Its configuration diagnostics (absent root, root mount, unhonoured `attach_to`) still fire. | Neither result is a check firing. Both fall out of the precedence each reader already applies to a contested path, which is why §5.1 states the constraint instead of promising a diagnostic. |
+| A mounted page's source and edit link (§6) | Logical: `page_source_suffix` and `sourcename` are those of `<mount_at>/<tail><suffix>`, so a theme's edit button points at that path in the host's repository, which exists only when the bundle physically sits at `<srcdir>/<mount_at>`. | Physical: the link is the page's file relative to `srcdir`, and a page whose file is not under `srcdir` — most mounted pages — gets **no** edit or source link at all. | Sphinx's themes compute the edit URL themselves from the page context; this reader can only make the value well-formed, not withhold the button theme-neutrally. ubCode renders the link itself and prefers no link to one that may not resolve. |
 | Naming the mount in a collision message (§7.1) | The label renders `mounts[0] (dir=/abs/path)`, so the resolved root's absolute, machine-specific path appears in the diagnostic. | The label is index-only (`mounts[0]`), and every claimant path is rendered relative to the configuration folder in climbing (`../`) form, so no absolute path appears in the message. | Both name the root; they differ in where. Upstream puts it in the label, ubCode puts it in the claimant paths it prints. |
 | `include` / `exclude` on a `files` mount (§5.2) | Reported (`mounts.ignored_option`); the keys change nothing. | Reported (`config.mount_dead_option`); the keys change nothing. | **Parity**, adopted deliberately. A dead filter that neither reader silently honours is one less way for the two to disagree about a mount's file set. |
 | `attach_each` misuse (§4) | Hard `MountConfigError` in all three shapes: without `files`, without `attach_to`, and with a non-default `entry_doc`. | Reported and normalised away; where `attach_each` meets a non-default `entry_doc`, **`attach_each` wins**. | With no hard stop available an outcome has to be chosen, and `attach_each` wires a superset of what `entry_doc` would wire, so choosing it loses nothing. |

@@ -829,6 +829,68 @@ def _match_suffix(filename: str, suffixes: Iterable[str]) -> str | None:
     return None
 
 
+def logical_source_name(project: Project, docname: str) -> str | None:
+    """The LOGICAL source file name of a mounted document, ``docname + suffix``.
+
+    ``None`` for anything that is not a live mounted document, so the caller
+    leaves Sphinx's own value alone for host pages.
+
+    The stored path stays the absolute, physical one — that is how Sphinx reads
+    the file in place, and ``BuildEnvironment.relfn2path`` (every image,
+    ``literalinclude`` and download in a mounted page) and sphinx-needs' PlantUML
+    working directory rely on it. But consumers that SLICE
+    ``doc2path(docname, base=False)`` by the docname's length — the HTML builder's
+    ``page_source_suffix`` in ``StandaloneHTMLBuilder.get_doc_context`` — or that
+    publish it as a file name — the search index — need the name a host page
+    would have had at the same docname. This is that name. The suffix is the one
+    discovery matched, recovered the same way: the first registered suffix the
+    file name ends with (``_match_suffix``).
+
+    Reads ``Project._docname_to_path``, the private mapping this module owns the
+    writes to (see the module docstring).
+    """
+    if not isinstance(project, _MountAwareProject):
+        return None
+    if docname not in project._doc_roots:
+        return None
+    stored = project._docname_to_path.get(docname)
+    if stored is None:  # pragma: no cover - registered together in _attach_entries
+        return None
+    suffix = _match_suffix(PurePath(stored).name, tuple(project.source_suffix))
+    if suffix is None:  # pragma: no cover - discovery only keeps matched files
+        return None
+    return docname + suffix
+
+
+def use_logical_search_filenames(builder: Any, project: Project) -> None:
+    """Replace each mounted document's file name in the search index.
+
+    ``StandaloneHTMLBuilder.index_page`` feeds the indexer
+    ``env.doc2path(pagename, base=False)``, which for a mounted document is its
+    absolute path, and ``IndexBuilder.feed`` stores it in the private
+    ``IndexBuilder._filenames`` dict (``sphinx/search/__init__.py``; it is the
+    environment's ``_search_index_filenames`` from Sphinx 8 on, a plain
+    attribute before). ``IndexBuilder.freeze`` writes it out as the
+    ``"filenames"`` list of ``searchindex.js`` — publishing the build machine's
+    directory layout with the site. Every entry for a live mounted document is
+    rewritten to :func:`logical_source_name`, the name a host page at that
+    docname would have.
+
+    Called once per build, before the index is dumped, in the main process,
+    where ``index_page`` runs even in a parallel write
+    (``write_doc_serialized``). An indexer without the attribute — a future
+    Sphinx — is left alone: the leak returns, nothing breaks.
+    """
+    indexer = getattr(builder, "indexer", None)
+    filenames = getattr(indexer, "_filenames", None)
+    if not isinstance(filenames, dict):
+        return
+    for docname in list(filenames):
+        name = logical_source_name(project, docname)
+        if name is not None:
+            filenames[docname] = name
+
+
 def install_mount_aware_project(
     app_project: Project,
     mounts: tuple[MountConfig, ...],

@@ -42,6 +42,16 @@ Unreleased
   ``conf.py`` or with ``-D`` counted as set, so the default file was read and its mounts
   silently replaced the extension's. A value other than the default now counts as set
   whoever wrote it, for ``sources_from_toml`` too.
+- 🐛 A mounted page's source suffix and source name are its logical ones, ``docname +
+  suffix``, as a host page's are
+  (`sphinx-needs#1974 <https://github.com/useblocks/sphinx-needs/issues/1974>`__). Sphinx
+  sliced the absolute path the page is read from by the docname's length, so themes that
+  build an edit URL from ``page_source_suffix`` (the pydata theme's edit button) produced a
+  garbage URL, and the "show source" copy landed in a directory chain under ``_sources/``
+  named after the build machine's path. The search index named a mounted page by that
+  absolute path too, publishing it with the site; it now names it by the logical file name.
+  An edit link points at ``<mount_at>/<page><suffix>`` in the host's repository, which
+  exists only when the bundle sits there.
 
 .. _`release:0.5.0`:
 

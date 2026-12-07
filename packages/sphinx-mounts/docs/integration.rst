@@ -15,7 +15,8 @@ trees should follow to stay reusable.
 Event handlers
 --------------
 
-The extension registers seven event handlers in ``setup()``. Sphinx
+The extension registers these event handlers in ``setup()``, beside
+the variant reader's. Sphinx
 event priority is "lower number runs earlier"; the default is 500.
 
 .. list-table::
@@ -74,6 +75,17 @@ event priority is "lower number runs earlier"; the default is 500.
        mount's bundle root, reacting as the mount's ``path_check`` says.
        This is the handler behind the whole feature; see
        :ref:`path-confinement` for what it can and cannot catch.
+   * - ``html-page-context``
+     - **100**
+     - ``_on_html_page_context`` gives a mounted page the
+       ``page_source_suffix`` and ``sourcename`` a host page at the same
+       docname would have. See :ref:`logical-source-names`, which also says
+       why it runs before the default priority.
+   * - ``html-collect-pages``
+     - default
+     - ``_on_html_collect_pages`` names each mounted page by its logical
+       file name in the search index before it is written, and adds no
+       page. See :ref:`logical-source-names`.
 
 .. _doctree-read-priority:
 
@@ -232,6 +244,47 @@ these is exercised in ``tests/test_warning_locations.py``.
    stock display choice in Sphinx's asset collector, not something the
    mount controls — the location prefix that tooling jumps to is still
    the absolute path of the referencing document.
+
+.. _logical-source-names:
+
+Source names and edit links are logical
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Reading a file is not the only thing Sphinx does with
+``doc2path(docname, base=False)``: the HTML builder also slices it by the
+docname's length to get the page's source suffix, and the search index
+records it as the page's file name. Both assume a path relative to
+``srcdir``, which a mounted page does not have. So for a mounted page the
+extension replaces what those consumers see with the **logical** name, the
+docname plus the source suffix its file matched:
+
+- ``page_source_suffix`` and ``sourcename`` in the page context, computed
+  as Sphinx computes them for a host page, honouring ``html_copy_source``
+  and ``html_sourcelink_suffix``. The "show source" copy is therefore
+  ``_sources/<mount_at>/<page><suffix>.txt``, beside the host's own;
+- the file name in ``searchindex.js``, which used to publish the build
+  machine's absolute path.
+
+This runs in an ``html-page-context`` handler at priority 100, before themes
+that read the suffix in their own handler at the default priority (the
+pydata and book themes build their edit button there); a theme reading it in
+its template sees it either way. The ``html``, ``dirhtml`` and serialising
+(``json``, ``pickle``) builders are covered; ``singlehtml`` has no per-page
+source name.
+
+**An edit link points at the logical location.** A theme's "edit this page"
+button joins its repository settings to ``pagename + page_source_suffix``, so
+a mounted page links to ``<doc_path>/<mount_at>/<page><suffix>`` in the
+host's repository. That file exists there only when the bundle physically
+sits at ``<srcdir>/<mount_at>`` -- which a mounted bundle usually does not,
+since reading it from elsewhere is the point. Where the bundle lives
+elsewhere (a build-output directory, another repository), hide the button for
+those pages or point it somewhere else with your theme's own options.
+
+Physical consumers are unaffected: the stored path stays absolute, so images,
+``literalinclude`` and every other file reference in a mounted page still
+resolve next to the real file, and diagnostics still name it
+(:ref:`diagnostic-locations`).
 
 .. _env-and-caching:
 
