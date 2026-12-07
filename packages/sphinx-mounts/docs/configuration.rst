@@ -567,7 +567,8 @@ If ``toctree_index`` exceeds the number of toctrees actually present in
 ``attach_to``, a ``mounts.toctree_index`` warning is emitted and the mount
 is left unwired — the host doc is never restructured to fit an index the
 author did not write. Its documents are marked as orphans so the single
-warning is not joined by one "not included in any toctree" per file. Use
+warning is not joined by one "not included in any toctree" per file — on
+an incremental build that re-reads only a bundle page too. Use
 ``sphinx-build -W`` to make the misconfiguration fail the build; see
 :ref:`warnings-and-errors`.
 

@@ -120,6 +120,18 @@ _VARIANT_ATTRIBUTION_KEY = "_sphinx_mounts_variant_attribution"
 #: comparison span two builds.
 _WIRING_SIGNATURE_ATTR = "sphinx_mounts_wiring_signature"
 
+#: Name of the :class:`~sphinx.environment.BuildEnvironment` attribute holding,
+#: per ``attach_to`` host doc, the entries its last read left unwired because
+#: ``toctree_index`` was out of range.
+#:
+#: The orphan mark those entries need lives in THEIR metadata, which Sphinx clears
+#: whenever an entry doc is re-read — on a build that does not re-read the host.
+#: So the host's verdict is kept here, maintained like any per-document env data
+#: (``env-purge-doc`` drops a host's record before it is re-read,
+#: ``env-merge-info`` carries it out of a parallel reader), and the marks are
+#: (re)applied from it at ``env-updated``, after every document is read and merged.
+_UNWIRED_ENTRIES_ATTR = "sphinx_mounts_unwired_entries"
+
 #: Default file name for the declarative TOML configuration. The file is
 #: resolved relative to Sphinx's ``confdir``. ``ubproject.toml`` is the
 #: convention shared with other useblocks tooling (sphinx-needs,
@@ -324,13 +336,12 @@ def _on_doctree_read(app: Sphinx, doctree: nodes.document) -> None:
         )
         if target is None:
             # toctree_index was out of range — the mount is left unwired.
-            # Mark its docs as orphans so the build emits exactly one
-            # warning (mounts.toctree_index) instead of additionally
-            # reporting each of them as not included in any toctree
-            # (toc.not_included) — the induced error must leave the host
-            # project untouched.
-            for entry in entries:
-                app.env.metadata[entry]["orphan"] = True
+            # Its docs are marked as orphans (by _on_env_updated, from this
+            # record) so the build emits exactly one warning
+            # (mounts.toctree_index) instead of additionally reporting each of
+            # them as not included in any toctree (toc.not_included) — the
+            # induced error must leave the host project untouched.
+            _unwired_entries(app.env).setdefault(docname, []).extend(entries)
             continue
         added: list[str] = []
         for entry in entries:
@@ -347,6 +358,47 @@ def _on_doctree_read(app: Sphinx, doctree: nodes.document) -> None:
             added or entries,
             docname,
         )
+
+
+def _unwired_entries(env: Any) -> dict[str, list[str]]:
+    """The env's record of entries each host doc left unwired, created on first use."""
+    record: dict[str, list[str]] | None = getattr(env, _UNWIRED_ENTRIES_ATTR, None)
+    if record is None:
+        record = {}
+        setattr(env, _UNWIRED_ENTRIES_ATTR, record)
+    return record
+
+
+def _on_env_purge_doc(_app: Sphinx, env: Any, docname: str) -> None:
+    """Forget what a host doc left unwired; re-reading it records it afresh."""
+    _unwired_entries(env).pop(docname, None)
+
+
+def _on_env_merge_info(_app: Sphinx, env: Any, docnames: set[str], other: Any) -> None:
+    """Carry a parallel reader's unwired-entry records into the main environment."""
+    theirs: dict[str, list[str]] = getattr(other, _UNWIRED_ENTRIES_ATTR, {})
+    ours = _unwired_entries(env)
+    for docname in docnames:
+        if docname in theirs:
+            ours[docname] = theirs[docname]
+
+
+def _on_env_updated(_app: Sphinx, env: Any) -> list[str]:
+    """Mark every entry a host left unwired as an orphan, after all reading.
+
+    Applied here rather than while the host is read because the mark is the
+    ENTRY's metadata: an incremental build that re-reads only the entry doc clears
+    it, and used to leave a ``toc.not_included`` warning against the bundle file
+    beside the ``mounts.toctree_index`` the build is documented to emit alone. It
+    also lands in the merged environment of a parallel read, whichever worker read
+    the entry. Runs before Sphinx's consistency check, which is what reads it.
+    """
+    found: frozenset[str] = frozenset(getattr(env, "found_docs", ()))
+    for entries in _unwired_entries(env).values():
+        for entry in entries:
+            if entry in found:
+                env.metadata[entry]["orphan"] = True
+    return []
 
 
 def _mount_toctree_entries(
@@ -2625,6 +2677,13 @@ def setup(app: Sphinx) -> dict[str, Any]:
     # ``env.included`` — without that, Sphinx's ``toc.not_included``
     # consistency check would flag every mounted entry doc.
     app.connect("doctree-read", _on_doctree_read, priority=400)
+    # The orphan marks for entries an out-of-range ``toctree_index`` left
+    # unwired: recorded per host doc while it is read, kept like any per-doc env
+    # data, and applied once every document is read — before Sphinx's
+    # consistency check, which is what reads them.
+    app.connect("env-purge-doc", _on_env_purge_doc)
+    app.connect("env-merge-info", _on_env_merge_info)
+    app.connect("env-updated", _on_env_updated)
     app.connect("env-check-consistency", _on_check_consistency)
     app.connect("env-check-consistency", _on_check_path_confinement)
 
@@ -2669,7 +2728,13 @@ def setup(app: Sphinx) -> dict[str, Any]:
         #   present on a gated table and stripped from a live one — but the
         #   coupling is one an environment written by a version that did not
         #   read the key cannot know about.
-        "env_version": 3,
+        #
+        # 3 -> 4: the env carries a new attribute, the per-host record of
+        # entries an out-of-range `toctree_index` left unwired
+        # (`_UNWIRED_ENTRIES_ATTR`). An environment written before it has no
+        # record, so an incremental build re-reading only an unwired entry
+        # doc would lose that entry's orphan mark until the host is re-read.
+        "env_version": 4,
         "parallel_read_safe": True,
         "parallel_write_safe": True,
     }

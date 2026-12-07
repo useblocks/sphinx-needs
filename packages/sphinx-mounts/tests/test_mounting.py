@@ -2004,6 +2004,101 @@ def test_attach_to_targets_specific_toctree_by_index(
     )
 
 
+def _unwired_entry_project(make_host_project, tmp_path: Path) -> tuple[Path, Path]:
+    """A host whose ``attach_to`` asks for toctree 5 of one, and a two-page bundle.
+
+    Twenty host pages, so a parallel read has more than one chunk to merge.
+    """
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    (bundle / "index.rst").write_text(
+        "Bundle\n======\n\n.. toctree::\n\n   other\n", encoding="utf-8"
+    )
+    (bundle / "other.rst").write_text("Other\n=====\n", encoding="utf-8")
+    host = make_host_project()
+    pages = [f"p{n}" for n in range(1, 21)]
+    for page in pages:
+        (host / f"{page}.rst").write_text(f"{page}\n{'=' * len(page)}\n")
+    toctree = "".join(f"   {page}\n" for page in pages)
+    _set_index_rst(host, f"Host\n====\n\n.. toctree::\n\n{toctree}")
+    write_ubproject_toml(
+        host,
+        [
+            {
+                "dir": str(bundle),
+                "mount_at": "b",
+                "attach_to": "index",
+                "toctree_index": 5,
+            }
+        ],
+    )
+    return host, bundle
+
+
+def test_unwired_entry_stays_orphan_when_only_the_entry_doc_is_reread(
+    make_app, make_host_project, tmp_path
+):
+    """The orphan mark an out-of-range ``toctree_index`` puts on the unwired entry doc
+    survives an incremental build that re-reads the ENTRY doc and not the host.
+
+    The mark used to be written into the entry doc's metadata while the HOST doc was
+    read. Re-reading the entry clears its metadata, and nothing re-read the host, so the
+    next build reported ``document isn't included in any toctree`` against the bundle
+    file -- a ``toc.not_included`` the documented "exactly one warning" promise rules
+    out, and one ``-W`` fails on while naming the wrong cause.
+    """
+    host, bundle = _unwired_entry_project(make_host_project, tmp_path)
+
+    app = make_app(srcdir=host, freshenv=True)
+    app.build()
+    assert warning_count(app) == 1, app._warning.getvalue()
+    assert warning_count(app, "mounts.toctree_index") == 1
+
+    _bump_mtime(bundle / "index.rst")
+    offset = len(app._status.getvalue())
+    app.build()
+    reread = _docs_read_in_log(app._status.getvalue()[offset:])
+    assert reread == {"b/index"}, reread
+    # Nothing new: the host was not re-read, so its warning is not repeated either.
+    assert warning_count(app) == 1, app._warning.getvalue()
+    assert warning_count(app, "toc.not_included") == 0
+    assert app.env.metadata["b/index"].get("orphan")
+
+    # And a re-read of the host warns exactly once again, with nothing beside it.
+    _bump_mtime(host / "index.rst", 120)
+    app.build()
+    assert warning_count(app) == 2, app._warning.getvalue()
+    assert warning_count(app, "mounts.toctree_index") == 2
+
+    # Once the host HAS a sixth toctree the entry is wired, and the record of the
+    # old verdict goes with the host's re-read: the re-read entry is not orphan.
+    index = host / "index.rst"
+    index.write_text(
+        index.read_text(encoding="utf-8") + ".. toctree::\n\n" * 5, encoding="utf-8"
+    )
+    _bump_mtime(index, 180)
+    _bump_mtime(bundle / "index.rst", 180)
+    app.build()
+    assert warning_count(app) == 2, app._warning.getvalue()
+    assert not app.env.metadata["b/index"].get("orphan")
+    assert "b/index" in app.env.toctree_includes["index"]
+
+
+def test_unwired_entry_is_orphan_after_a_parallel_read(
+    make_app, make_host_project, tmp_path
+):
+    """With the host and the entry doc read by different workers, the mark still
+    reaches the merged environment: a parallel build gives exactly the one warning."""
+    host, _ = _unwired_entry_project(make_host_project, tmp_path)
+
+    app = make_app(srcdir=host, freshenv=True, parallel=4)
+    app.build()
+
+    assert warning_count(app) == 1, app._warning.getvalue()
+    assert warning_count(app, "mounts.toctree_index") == 1
+    assert app.env.metadata["b/index"].get("orphan")
+
+
 def test_attach_to_index_out_of_range_warns_and_skips(
     make_app, make_host_project, bundle_simple
 ):
@@ -2963,7 +3058,8 @@ def test_setup_declares_an_env_version(make_app, make_host_project, bundle_simpl
     the ``[[source.variant_sources]]`` reader landed and 2 -> 3 when ``if`` on
     a mount entry did, because each reader changes which docnames the project
     produces — and the second one also added a field to the pickled shape of
-    ``_MountAwareProject``.
+    ``_MountAwareProject``. 3 -> 4 when the env gained the per-host record of
+    entries an out-of-range ``toctree_index`` left unwired.
     """
     host = make_host_project()
     write_ubproject_toml(host, [{"dir": str(bundle_simple), "mount_at": "_g/m"}])
@@ -2972,8 +3068,8 @@ def test_setup_declares_an_env_version(make_app, make_host_project, bundle_simpl
     app = make_app(srcdir=host, freshenv=True)
     app.build()
 
-    assert app.extensions["sphinx_mounts"].metadata["env_version"] == 3
-    assert app.env.version["sphinx_mounts"] == 3
+    assert app.extensions["sphinx_mounts"].metadata["env_version"] == 4
+    assert app.env.version["sphinx_mounts"] == 4
 
 
 def test_env_pickle_carries_no_mount_config_objects(

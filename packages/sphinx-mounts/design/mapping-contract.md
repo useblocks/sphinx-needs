@@ -450,7 +450,9 @@ Two further codes mark an **INFO** record rather than a warning:
   has no toctree at all, one is created at the **end of its first top-level
   section** — after everything the author wrote. If the index exceeds the number of
   toctrees present, nothing is wired (`mounts.toctree_index`) and the mount's docs
-  are marked as orphans so the single warning is not joined by one per file.
+  are marked as orphans so the single warning is not joined by one per file. The
+  mark is kept for as long as the target's verdict stands, so an incremental
+  build that re-reads only the mount's docs does not lose it.
 - Wiring is **idempotent**: an entry the author already listed by hand is not
   added twice.
 - `attach_to` may name a **mounted** docname, so one mount can be wired into

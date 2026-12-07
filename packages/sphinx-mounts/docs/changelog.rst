@@ -23,6 +23,12 @@ Unreleased
   process that builds more than once was affected -- a test harness, or an editor or
   server driving Sphinx in process; a ``sphinx-build`` run was not. Filed as a Sphinx 7.4
   failure, it depended on the theme's sidebar, not on the Sphinx version.
+- 🐛 A mount left unwired by an out-of-range ``toctree_index`` keeps its documents
+  marked as orphans on an incremental build that re-reads only a bundle page. The
+  mark was set while the ``attach_to`` document was read, and lost when the entry
+  document was re-read on its own, so that build warned "document isn't included in
+  any toctree" against the bundle file -- failing ``-W`` with the wrong cause -- where
+  only ``mounts.toctree_index`` is documented.
 
 .. _`release:0.5.0`:
 
