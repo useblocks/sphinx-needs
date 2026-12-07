@@ -112,9 +112,9 @@ class DocRoot(NamedTuple):
     :param allowed: The owning mount's ``path_check_allow``: exact files
         outside the roots a doc may still reference, as recorded (lexical) and
         compared resolved (:func:`allowed_keys`).
-    :param walked: For a directory mount, every file its walk visited, at the
-        path the walk named it (through a followed link), after every filter the
-        walk and ``discover()`` apply: the source of its identity set
+    :param walked: For a directory mount, every file of its walked tree, at the
+        path the walk named it (through a followed link), after every filter
+        that prunes paths (``include`` is not one): the source of its identity set
         (:class:`BundleTargets`). ``None`` for a file-list mount, which has no
         walk.
     """
@@ -265,13 +265,14 @@ def _link_targets(root: Path) -> frozenset[str]:
 
 
 def _walked_targets(walked: Iterable[Path]) -> frozenset[str]:
-    """The identity set of a DIRECTORY mount: every file its walk visited,
+    """The identity set of a DIRECTORY mount: every file of its walked tree,
     resolved and normcased.
 
-    Exactly the walk's files — its hidden-entry rule, ignore files, ``include``
-    and ``exclude``, the host's exclusions and its follow setting already
-    applied, every file kind rather than only documents — so a link the walk
-    never entered legitimises nothing, and nothing is walked a second time.
+    The walk's files under every filter that prunes paths — its hidden-entry
+    rule, ignore files, ``exclude``, the host's exclusions, its follow setting
+    and the links it refuses to follow — of every file kind, and without
+    ``include``, which chooses documents rather than the bundle. So a link the
+    walk never entered legitimises nothing.
     """
     return frozenset(os.path.normcase(os.path.realpath(path)) for path in walked)
 
@@ -290,7 +291,7 @@ class BundleTargets:
 
     A dependency that is the resolved target of one of the bundle's files is
     the bundle's own file, whatever path it resolves to, so it is accepted. For
-    a directory mount the bundle's files are the ones its walk visited
+    a directory mount the bundle's files are its walked tree
     (:func:`_walked_targets`); for a file-list mount, the file symlinks under
     its roots (:func:`_link_targets`). The set is resolved only for a mount
     that has a dependency outside its roots, once per mount per check, because
@@ -747,10 +748,29 @@ def _attach_mount_dir(
     if not gated:
         project._followed_links[index] = list(walk.followed)
     # The identity set's files: everything walked that the host keeps, of every
-    # kind, through the same filter the documents just passed.
+    # kind, through every filter that prunes PATHS. Not `include`, which chooses
+    # the documents: a bundle narrowed to `*.rst` still owns the images staged
+    # beside its pages. A second walk only for a mount that sets it; its
+    # problems are the first walk's, already reported (`include` never prunes a
+    # directory, so both follow the same links).
+    tree = (
+        walk
+        if not mount.include
+        else walk_mount(
+            mount_dir,
+            include=(),
+            exclude=mount.exclude,
+            gitignore=mount.gitignore,
+            follow_links=project._follow_links,
+            srcdir=Path(project.srcdir),
+            host_excluded=lambda relative: _host_excludes(
+                project._host_exclude, relative
+            ),
+        )
+    )
     walked = tuple(
         path
-        for path in walk.files
+        for path in tree.files
         if not _host_excludes(
             project._host_exclude, path.relative_to(mount_dir).as_posix()
         )

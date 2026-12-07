@@ -50,7 +50,7 @@ Unreleased
   second half): ``[source] follow_links = true`` in ``ubproject.toml`` -- the key ubCode's
   walks already read -- or ``mounts_follow_links = True`` in ``conf.py`` for mounts declared
   there. A page behind a link is recorded at the path through it, and its references to the
-  files the walk visited beside it pass ``path_check``; a link the walk skips (hidden,
+  files of the walked tree beside it pass ``path_check``; a link the walk skips (hidden,
   gitignored, excluded) legitimises nothing. Off by default, and unchanged when off. Where
   the file declares the mounts it wins, and a ``mounts_follow_links`` set to something else
   is reported (``mounts.follow_links_conflict``). A link back to the host's source
@@ -141,7 +141,8 @@ Unreleased
   per-file symlinks into a cache, so every image or ``literalinclude`` resolved outside the
   root and ``path_check`` reported it (``"error"`` stopped the build). A reference that
   resolves to the target of one of the bundle's own files -- for a directory mount, a file
-  its walk visited, so not one that is hidden, gitignored or excluded -- is now accepted. A
+  of its walked tree, so not one that is hidden, gitignored or excluded, while ``include``
+  narrows only the documents -- is now accepted. A
   reference no file of the bundle points at, and one reached through a symlinked directory
   pointing out of the bundle, are still escapes.
 - 🐛 A mount path that exists but is the wrong kind -- a ``dir`` that is a file, a ``files``

@@ -8,8 +8,9 @@ from ``conf.py``. What has to hold, per ``design/mapping-contract.md`` §5.1, §
 
 * off by default, and unchanged when off;
 * a document reached through a link is recorded at the path THROUGH the link (lexical);
-* its references pass the confinement check, because the identity set is the files the
-  walk visited -- and only those: a link the walk skips legitimises nothing;
+* its references pass the confinement check, because the identity set is the walked tree
+  (every filter that prunes paths, not ``include``): a link the walk skips legitimises
+  nothing;
 * only a link the walk would enter is followed; one back to the host's source directory,
   the mount root or an ancestor of either is not, and is a warning (``mounts.walk_error``),
   as is a loop, naming the mount and the path relative to confdir; the skipped part is
@@ -334,16 +335,21 @@ def _escaping_bundle(tmp_path: Path) -> tuple[Path, Path]:
     return bundle, outside
 
 
-@pytest.mark.parametrize("shape", ["hidden", "gitignored", "excluded", "host-excluded"])
+@pytest.mark.parametrize(
+    "shape",
+    ["hidden", "gitignored", "excluded", "excluded-with-include", "host-excluded"],
+)
 def test_a_link_the_walk_skips_legitimises_nothing(
     make_app, make_host_project, tmp_path, shape
 ):
-    """The identity set is the files the WALK visited (revA k3b: a hidden
+    """The identity set is the WALKED tree (revA k3b: a hidden
     ``.cache -> /usr`` accepted any escape into ``/usr``, after walking all of it).
 
     The link points at the directory the escape lands in; the walk never enters it
     -- hidden, gitignored, excluded by the mount, excluded by the host -- so the
-    escape stays an escape, at ``path_check = "error"``.
+    escape stays an escape, at ``path_check = "error"``. ``exclude`` prunes the
+    bundle's tree even where ``include`` (which does not) makes the identity set a
+    walk of its own.
     """
     bundle, outside = _escaping_bundle(tmp_path)
     name = ".cache" if shape == "hidden" else "cache"
@@ -352,8 +358,10 @@ def test_a_link_the_walk_skips_legitimises_nothing(
     if shape == "gitignored":
         (bundle / ".git").mkdir()
         _write(bundle / ".gitignore", "cache\n")
-    if shape == "excluded":
+    if shape.startswith("excluded"):
         extra["exclude"] = ["cache"]
+    if shape == "excluded-with-include":
+        extra["include"] = ["*.rst"]
     host = make_host_project()
     _toml(host, _mounted(bundle, **extra), "follow_links = true")
     if shape == "host-excluded":
@@ -365,23 +373,38 @@ def test_a_link_the_walk_skips_legitimises_nothing(
         _build(make_app, host)
 
 
-def test_a_file_the_walk_skips_legitimises_nothing(
-    make_app, make_host_project, tmp_path
+@pytest.mark.parametrize("follow", [False, True])
+def test_include_narrows_the_documents_not_the_bundle(
+    make_app, make_host_project, tmp_path, follow
 ):
-    """Every file KIND the walk visits counts, and only those: ``include`` keeps the
-    walk to ``*.rst``, so the text file behind the followed link is not the bundle's."""
-    bundle, outside = _escaping_bundle(tmp_path)
-    (bundle / "cache").symlink_to(outside, target_is_directory=True)
+    """``include`` chooses which files are DOCUMENTS; it does not shrink the bundle.
+
+    A Bazel bundle narrows ``include`` to ``*.rst`` while its images are staged file
+    links into a cache: the image is still the bundle's own and passes at
+    ``path_check = "error"``. With following on, so is a text file behind a followed
+    link. The identity set takes every filter that prunes paths, but not ``include``.
+    """
+    cache = tmp_path / "cache"
+    _write(cache / "img.png", _tiny_png())
+    _write(cache / "assets" / "inc.txt", "BEHIND_A_FOLLOWED_LINK\n")
+    bundle = tmp_path / "bundle"
+    body = ".. image:: img.png\n"
+    if follow:
+        body += "\n.. literalinclude:: assets/inc.txt\n"
+        (bundle / "assets").parent.mkdir(parents=True, exist_ok=True)
+        (bundle / "assets").symlink_to(cache / "assets", target_is_directory=True)
+    _write(bundle / "index.rst", f"Bundle\n======\n\n{body}")
+    (bundle / "img.png").symlink_to(cache / "img.png")
     host = make_host_project()
     _toml(
         host,
         _mounted(bundle, path_check="error", include=["*.rst"]),
-        "follow_links = true",
+        f"follow_links = {str(follow).lower()}",
     )
     _replace_index_toctree(host, "ext/index")
+    app = _build(make_app, host)  # must not raise
 
-    with pytest.raises(ExtensionError, match="outside its bundle root"):
-        _build(make_app, host)
+    assert warning_count(app) == 0, build_warnings(app)
 
 
 def test_a_non_document_file_the_walk_visits_is_the_bundles_own(

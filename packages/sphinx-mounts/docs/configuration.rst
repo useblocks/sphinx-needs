@@ -1080,8 +1080,8 @@ mount is not walked.
   one, or one ``exclude`` or the host's ``exclude_patterns`` drop is not,
   and is never reported.
 - :ref:`Path confinement <path-confinement>` follows the same links: a page
-  reached through one may reference the files beside it that the walk
-  visited, wherever the link points. A file behind a link the walk did not
+  reached through one may reference the files beside it (any the walk keeps,
+  ``include`` aside), wherever the link points. A file behind a link the walk did not
   follow is not part of the bundle.
 - A link **back into the host or the bundle** -- to the host's source
   directory, to the mount root, or to a directory above either -- is not
@@ -1295,10 +1295,12 @@ mount root a real directory of per-file symlinks into a cache or an
 execroot with a different spelling, so every reference resolves into that
 other tree. A reference that resolves to the target of one of the bundle's
 own files *is* that file, wherever it lives, and is accepted. For a
-directory mount, the bundle's own files are the ones its walk visited --
+directory mount, the bundle's own files are the files of its walked tree --
 not a hidden, gitignored or excluded one, and behind a directory symlink
-only when :ref:`follow_links <follow-links>` followed it; for a file-list
-mount, the file symlinks beside the listed files. The check only resolves
+only when :ref:`follow_links <follow-links>` followed it. ``include`` does
+not narrow them: it chooses the documents, so a mount narrowed to
+``*.rst`` still owns the images staged beside its pages. For a file-list
+mount they are the file symlinks beside the listed files. The check only resolves
 them for a mount that has a reference outside its root.
 
 Three reference shapes escape the bundle root:
