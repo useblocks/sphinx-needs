@@ -319,7 +319,13 @@ re-anchored at its `dir`, and matching its `srcdir`-anchored translation
 against logical paths would also remove a mount at the same `mount_at`.
 Matching uses Sphinx's `Matcher` (which also matches a leading `**/` at the
 top level), the matcher Sphinx's toctree uses to recognise an excluded
-document, so a reference to such a file reads `toc.excluded`. The filter runs
+document, so a reference to such a file reads `toc.excluded`. The consequence
+is stated, not hidden: for a **root** mount, `**/internals/**` drops the
+bundle's top-level `internals/` too, while Sphinx's own host walk
+(`compile_matchers`, no `**/` expansion) keeps a top-level `internals/` of the
+host. Only a root mount can see the difference — a prefixed mount's logical
+paths never sit at the top level — and the toctree's verdict is the one a
+reader of the build sees. The filter runs
 before the collision checks of §7, so an excluded file can neither collide nor
 be reported, and in the gated pass of §13 alike.
 

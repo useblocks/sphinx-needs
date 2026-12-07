@@ -321,3 +321,28 @@ def test_a_gated_mount_is_attributed_through_the_same_filter(make_app, tmp_path)
     assert _mounted(app) == set()
     assert app.project._gated_entry_docnames == {0: ["ext/index", "ext/keep"]}
     assert _excluded_references(app) == 1, build_warnings(app)
+
+
+def test_a_leading_double_star_reaches_a_root_mounts_top_level(make_app, tmp_path):
+    """The documented consequence of matching with Sphinx's ``Matcher``.
+
+    For a root mount ``**/internals/**`` drops the bundle's top-level
+    ``internals/`` (``Matcher`` expands a leading ``**/``), while Sphinx's own
+    host walk keeps a top-level ``internals/`` of the host — it compiles the
+    patterns without that expansion. Pinned so the asymmetry stays a decision.
+    """
+    bundle = _bundle(tmp_path)
+    host = _host(
+        tmp_path,
+        exclude=["**/internals/**"],
+        toml=_dir_mount(bundle, None),
+        index_entries=(),
+    )
+    (host / "index.rst").unlink()
+    _write(host / "internals" / "hostpage.rst", "Host internals\n==============\n")
+    app = _build(make_app, host)
+    found = set(app.env.found_docs)
+    assert "internals/arch" not in found
+    assert "internals/deep/detail" not in found
+    assert "internals/hostpage" in found
+    assert "part/internals/secret" not in found

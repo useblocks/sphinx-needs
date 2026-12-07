@@ -962,7 +962,11 @@ A pattern means what it means for a host file, so a bare ``internals``
 names ``<srcdir>/internals`` only -- it reaches a mount's ``internals/``
 only for a root mount (no ``mount_at``), whose top-level files ARE at the
 root. The patterns are matched as Sphinx's toctree matches an excluded
-document, so a leading ``**/`` also matches at the top level.
+document, so a leading ``**/`` also matches at the top level: for a root
+mount, ``**/internals/**`` drops the bundle's top-level ``internals/`` too,
+although Sphinx's own walk keeps a top-level ``internals/`` of the host
+(it does not expand a leading ``**/``). Add ``internals/**`` to drop the
+host's as well.
 
 The patterns that apply are the ones Sphinx drops host files by: your
 ``exclude_patterns``, ``templates_path``, the builder's static and extra
