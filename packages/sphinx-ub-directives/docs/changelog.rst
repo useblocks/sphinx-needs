@@ -3,8 +3,12 @@
 Changelog
 =========
 
-Unreleased
-----------
+.. _`release:0.3.0`:
+
+0.3.0
+-----
+
+:Released: 2026-12-07
 
 A ``ubproject.toml`` that ``extend``\ s another is read with the files it inherits from,
 as ubCode reads it, and the ``extend_unsupported`` warning is gone. It needs the next
