@@ -3,8 +3,22 @@
 Changelog
 =========
 
-Unreleased
-----------
+.. _`release:2.3.0`:
+
+2.3.0
+-----
+
+:Released: 07.12.2026
+
+Swift is read, through a new ``tree-sitter-swift`` dependency, and a cross build's C library headers through a new
+``[analyse.preprocessor]`` ``sysroot`` setting. ``[codelinks]`` follows ``extend``, through ub-project, and is taken
+whole from the nearest file, as ubCode takes it. The tree-sitter floor moves to 0.26.1 (``<0.28``), whose core
+attaches more markers near a syntax error. The libclang engine no longer writes a compile command's dependency file,
+and a header no compilation-database entry includes keeps the branches its build may compile, so its markers can now
+clash as ``codelinks.duplicate_need``; a source file that is not UTF-8 is still skipped, now with a
+``codelinks.not_text`` warning, where it was skipped without a word or stopped the build. Both warnings fail a ``-W``
+build that passed, and ``codelinks analyse`` now refuses a ``[codelinks]`` key of the wrong type (the ‼️ entry).
+This release requires Sphinx-Needs 9.4.0 (``>=9.4.0,<10``) and ub-project 1.4.0 (``>=1.4.0,<2``).
 
 New and Improved
 ................
@@ -16,8 +30,8 @@ New and Improved
   base's rather than adding to it. Its relative paths (``src_dir``, ``git_root``, the preprocessor paths) are resolved at the
   directory of the file the table came from (:ref:`a file that extends another <src_trace_config_extend>`). ``extend`` is
   followed from the directory the file is named in, a symlinked ``ubproject.toml`` included, as ubCode follows it. A chain
-  that cannot be followed (a cycle, a missing or invalid base) is reported as an unreadable file is. Needs the next
-  release of ub-project.
+  that cannot be followed (a cycle, a missing or invalid base) is reported as an unreadable file is. It requires
+  ub-project 1.4.0.
   (`#2469 <https://github.com/useblocks/sphinx-needs/issues/2469>`__)
 - 👌 Every file of an ``extend`` chain is held, on its own, to the type of each ``[codelinks]`` key (``set_local_url`` a
   boolean, ``outdir`` a string, ``projects`` a table, ...), as ubCode reads every file before it merges them: a base's key
@@ -37,8 +51,7 @@ New and Improved
   own ``-isystem`` directories (still searched first), and never overrides an entry that
   replaces or removes its system directories (``--sysroot``, ``-isysroot``, ``-nostdinc``,
   ``--no-standard-includes``, ``-nostdlibinc``) (:ref:`preprocessor_sysroot`; the twin of
-  useblocks/ubcode#5207). Without the setting nothing changes; the environment version is
-  bumped all the same, so the first build after the upgrade reads every document again.
+  useblocks/ubcode#5207). Without the setting nothing changes.
 - ✨ Swift: ``comment_type = "swift"`` discovers ``.swift`` files and reads markers from
   their ``//``, ``///``, ``/* */`` and ``/** */`` comments (a nested block comment is one
   comment), parsed with the ``tree-sitter-swift`` grammar, a new dependency (``>=0.7.4``).
@@ -65,7 +78,7 @@ New and Improved
   the next ``*/``: silently when that ``*/`` is in another string (``"/*"`` … ``"*/"``),
   and as a syntax error losing the code after it too when it is anywhere else. Close the
   ``/*`` in the same string (:need:`FE_SWIFT`).
-- 📚 What may not precede a one-line start sequence, or the start sequence of a tag line
+- 👌 What may not precede a one-line start sequence, or the start sequence of a tag line
   (``docstring_tag``, ``jsdoc_tag``, ``doxygen_tag``, ``swift_attribute``), is now one
   named rule, :ref:`alphanumeric <oneline_alphanumeric>`: a letter or a number of any
   script by Unicode general category. A combining mark or a circled letter is neither.
@@ -130,10 +143,20 @@ Fixes
   headers than before, those of branches the build does not compile among them, and they
   are checked as any other: the same id in two exclusive branches (``#ifdef BOARD_A`` …
   ``#else`` …) is now a ``codelinks.duplicate_need`` warning, which fails a ``-W`` build
-  that passed. To leave such branches out, state the macros in ``defines`` and the
+  that passed, and the need is made from the first of its markers in the file, which can be
+  the branch the build does not compile. To leave such branches out, state the macros in ``defines`` and the
   build's target in ``target`` (or give the markers distinct ids). ubCode reads the same
-  branches (the twin of useblocks/ubcode#4866). The first build after upgrading reads
-  every document again.
+  branches (the twin of useblocks/ubcode#4866).
+
+The first build after upgrading reads every document again (the extension's
+``env_version`` is now 12, was 10).
+
+A known limitation, of the libclang engine as 2.2.0 shipped it: an incremental build can miss
+a change to a header a C/C++ source includes, when the header appears only after the source
+was read (`#2584 <https://github.com/useblocks/sphinx-needs/issues/2584>`__), and when it is
+edited and the source has its own ``compile_commands.json`` entry or the header lies outside
+the project root (`#2593 <https://github.com/useblocks/sphinx-needs/issues/2593>`__); a full
+build reads it right.
 
 .. _`release:2.2.0`:
 

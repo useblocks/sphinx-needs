@@ -3,11 +3,23 @@
 Changelog
 =========
 
-Unreleased
-----------
+.. _`release:0.5.0`:
 
-A ``ubproject.toml`` that ``extend``\ s another is read with the file it inherits from, as
-ubCode reads it (`sphinx-needs#2469 <https://github.com/useblocks/sphinx-needs/issues/2469>`__).
+0.5.0
+-----
+
+:Released: 2026-12-07
+
+A ``ubproject.toml`` that ``extend``\ s another is read with the files it inherits from,
+through ub-project, as ubCode reads it
+(`sphinx-needs#2469 <https://github.com/useblocks/sphinx-needs/issues/2469>`__): mounts,
+rules and variant data kept in a shared base are no longer ignored, and a relative path is
+resolved at the directory of the file that wrote it. Two refusals are new, also without
+``extend`` (the ‼️ entries): a ``source`` or ``project`` that is not a table, or a
+``[project] srcdir`` that is not a string beside ``[source] dir``, stops the build, naming
+the file, where it was ignored; and where sphinx-mounts reads the variant data itself, so
+does wrong-typed variant data, where it was a warning. It requires ub-project 1.4.0
+(``>=1.4.0,<2``).
 
 - ✨ The file ``sources_from_toml`` names is read with every file its top-level ``extend``
   names, through ub-project, and merged by ubCode's rule: ``[[source.mounts]]`` and

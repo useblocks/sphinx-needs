@@ -4,8 +4,37 @@
 Changelog
 =========
 
-Unreleased
-----------
+.. _`release:9.4.0`:
+
+9.4.0
+-----
+
+:Released: 07.12.2026
+:Full Changelog: `sphinx-needs-v9.3.0...sphinx-needs-v9.4.0 <https://github.com/useblocks/sphinx-needs/compare/sphinx-needs-v9.3.0...sphinx-needs-v9.4.0>`__
+
+Need parts lead this release: a part is read wherever a need is. Its address ``ID.part`` stands for its need
+wherever a need id is expected, a derived value and a join read through it, an imported need keeps the parts its
+record states (and :func:`~sphinx_needs.api.need.create_need` takes ``parts``), and with :ref:`needflow_show_parts`
+a needflow draws each need with its parts inside it. :ref:`needs_views_include_parts` says whether a view's filter
+selects need parts beside needs: unset, it is ``True`` in 9.x and ``False`` from 10.0. How needs and links are drawn
+is configurable: a style class can carry a diagram-node look (:ref:`needs_styles`), and a link type its ``line``,
+``arrow`` and ``color`` (:ref:`links_look`). With :ref:`needs_hidden_needs` set to ``"collapsed"`` a hidden need is
+read in full and drawn closed in HTML. :ref:`needimport_namespace` imports a supplier's needs under a namespace, a
+link type may say where the linked need stands (``points_to``), a :ref:`needs_from_toml` file follows ``extend``,
+through ub-project, and the draft ``needs.json`` "2a2" replaces "2a1" (experimental). Several changes alter output,
+and some stop a build or fail a ``-W`` build that passed. The widest-reaching: while
+:ref:`needs_views_include_parts` is unset, every view whose result holds a need part, an imported need's parts
+included, reports ``needs.views_include_parts``, so a ``-W`` build of a project with need parts in its views fails;
+set the value either way (``True`` keeps the parts, ``False`` selects needs alone). The report is made while the
+view's page is written, so a build that writes no such page (a no-op incremental build) does not make it again:
+build with ``-E`` to see each one. Also: a wrong-typed variant key beside ``[variants]`` is now a configuration
+error, where it was a warning (the ‼️ entry); a card's ``side`` region with no ``position`` is drawn on the right;
+``LinkDisplayConfig.color`` is empty by default, and a link type's ``color`` that is no hex colour is a warning; a
+field or link type whose name ends in ``_`` is a ``needs.option_name_underscore`` warning; the warning for unknown
+keys of a need's given parts is now ``needs.unknown_part_keys``, so a project that suppressed it as ``needs.part``
+sees it again; and a need naming a layout that is not defined is a ``needs.layout_unknown`` warning, also where no
+build drew it. ``ENV_DATA_VERSION`` is 38, was 28: the first build after upgrading reads every document again. This
+release requires ub-needs-exchange 1.3.0 and ub-project 1.4.0.
 
 Improvements
 ............
@@ -17,7 +46,7 @@ Improvements
   base file are known to the Sphinx build too, where every directive of such a type used to be an "Unknown directive type"
   error. A chain that cannot be followed (a cycle, a missing or invalid base) is one ``needs.config`` warning, as an unreadable
   file is; under :ref:`needs_from_toml_table <needs_from_toml>` ``extend`` is not followed, and is reported as a
-  ``needs.config`` warning. Needs the next release of ub-project. (:issue:`2469`)
+  ``needs.config`` warning. It requires ub-project 1.4.0. (:issue:`2469`)
 - ‼️ **A wrong-typed variant key in the ignored location fails the build**: a ``[needs] variant_data`` that is not a
   table, or a ``[needs] variant_data_file`` that is not a string, beside a ``[variants]`` table that is read is now a
   configuration error naming the file and the key, as ubCode refuses it, where it was a ``needs.variant_data_location``
@@ -117,12 +146,13 @@ Improvements
   that need, in the link type's ``style_part`` (dotted by default), and filter code and a filter function are
   handed needs alone (a part they build themselves is dropped, unless :ref:`needs_allow_unsafe_filters`). Unset, it
   is ``True`` in 9.x and ``False`` from 10.0. While it is unset, each view, chart line or cell and ``:need_count:``
-  whose result holds a need part reports ``needs.views_include_parts``, once, where it is written, saying how many
+  whose result holds a need part reports ``needs.views_include_parts``, once, at the place it is written, while that
+  page is written (an incremental build that writes no such page does not report it again), saying how many
   need parts its filter selects (a count: how many it counts), before any ``:max_items:`` cap; so does a needflow
   that from 10.0 draws links to parts of its needs as edges to the parts' needs, saying how many: those of the needs
   its ``max_items`` window keeps once it holds needs alone. Set the value either way (``True`` keeps the views as
-  they are, ``False`` selects needs alone now) or suppress the warning type to silence it, until which a ``-W``
-  build of such a project fails on this release. A needtable with ``:show_parts:`` reports the parts whose need it
+  they are, ``False`` selects needs alone now) or suppress the warning type to silence it; until then a ``-W``
+  build of such a project that writes such a page fails on this release. A needtable with ``:show_parts:`` reports the parts whose need it
   does not list, and is not reported where its matched parts are each listed under their need; :ref:`needextract`
   is not reported.
   The report is decided from each place's result: it cannot see a view whose filter string, filter code or filter
@@ -133,7 +163,7 @@ Improvements
   Functions and rules that take ``include_parts``, needextend, warning checks, constraints, the builder's filter
   and ``needs.json`` do not read the value; changing it re-reads no document.
   From 10.0 a view lists needs, not need parts, unless it asks: set ``needs_views_include_parts`` either way to
-  keep a project's views through that release.
+  keep a project's views through that release. (:pr:`2571`)
 
 - ✨ **A needflow's edge to a need names the parts it links**: with :ref:`needs_views_include_parts` ``False``
   (the default from 10.0) a :ref:`needflow` draws the links of one need, of one link type, to parts of one need it
@@ -288,7 +318,7 @@ Bug fixes
   ``KeyError``, and a ``schema`` that is not a table was an ``Error loading 'needs_from_toml' file`` warning and nothing
   of the file was read. The sub-table never set anything (its keys without the prefix were skipped), and ubCode does not
   read it. The ``schema_*`` options are keys of ``[needs]`` itself (``schema_definitions_from_json = "schemas.json"``),
-  as they always were; a ``schema`` key is now ignored, as any other unknown key of ``[needs]`` is.
+  as they always were; a ``schema`` key is now ignored, as any other unknown key of ``[needs]`` is. (:pr:`2619`)
 
 - 🐛 **A word ending in** ``_`` **in a need card's label no longer ends the HTML build** (:issue:`2613`): the need
   card parses its labels as inline reStructuredText -- a link type's ``outgoing`` and ``incoming`` labels (by
@@ -535,7 +565,7 @@ Bug fixes
   :ref:`needs_diagram_template` that reads ``{{title}}`` gets the part's text. The need's title is the title of the
   need a part's ``id_parent`` names: a filter meant for the parts of a need names that need, such as
   ``is_part and id_parent == "REQ_1"``. needs.json does not change, except through such a derived link and the back
-  links it gives.
+  links it gives. (:pr:`2570`)
 
 - 🐛 A :ref:`needtable` with :ref:`show_parts <needtable_show_parts>` lists a :ref:`need part <need_part>` once,
   under its need, where a filter matching the need and the part listed the part twice: as a row of its own, and
@@ -546,7 +576,7 @@ Bug fixes
   entry, so it can keep more needs than before, and its notice and ``needs.max_items`` warning give the smaller
   total. A part the filter matched is listed once, under its need, without the row style its own row had:
   ``:style_row:`` is not applied to a ``:show_parts:`` row. This fix changes no table without ``:show_parts:``; such
-  a table whose filter or sort reads ``title`` changes through the fix above.
+  a table whose filter or sort reads ``title`` changes through the fix above. (:pr:`2570`)
 
 - 🐛 A :ref:`needgantt` draws an element whose title holds a line break or brackets, or is empty, where PlantUML
   refused the whole chart. A need part's title is its text, where each of these is ordinary, and a need's title could
@@ -554,7 +584,7 @@ Bug fixes
   element's id when the title is empty, and each bracket written so that the chart draws it as a bracket.
 
   **Changed output**: a double space, a tab or a no-break space inside a title is drawn as one space. A title
-  with single spaces and no bracket is drawn as before.
+  with single spaces and no bracket is drawn as before. (:pr:`2570`)
 
 - 🐛 The text of a :ref:`need part <need_part>` role is on the page where the role makes no part. A second role
   with a part id its need already has, such as ``(p1) the second`` after ``(p1) the first``, and a role outside
@@ -600,7 +630,7 @@ Internal changes
   with no fields, no type and no outgoing links. Its cases, one project each, pin the role's grammar, which need a
   part belongs to, a repeated id, the address ``ID.part[condition]``, links to a part and their back links, and what
   a part answers in a filter that asks for parts; ``design/parts-contract.md`` states the rules and names what is
-  not on the page yet. This repository is the corpus's repository of record, and ubCode is to vendor it. One case is
+  not on the page yet. This repository is the corpus's repository of record, and ubCode vendors it. One case is
   marked as an expected failure of sphinx-needs: a hidden need has no parts (:issue:`1321`). No behaviour changes.
   (:pr:`2550`)
 
