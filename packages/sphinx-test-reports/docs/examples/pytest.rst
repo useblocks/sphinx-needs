@@ -3,6 +3,11 @@
 pytest
 ======
 
+.. page-summary::
+
+   An example of a pytest run of Sphinx's own test suite documented as needs, with counts and tables
+   of its failed and skipped test cases.
+
 The data is coming from a pytest-run on the tests of the sphinx project.
 
 | Test suites: :need_count:`'pytest_sphinx' in tags and type=='testsuite'`

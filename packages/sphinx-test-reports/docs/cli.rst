@@ -2,6 +2,12 @@
 
 Command line interface
 ======================
+
+.. page-summary::
+
+   How to convert test result XML into a ``needs.json`` without running Sphinx, with ub-test-reports'
+   ``test-reports`` command, and how a documentation build then imports the result.
+
 .. versionadded:: 2.0.0
 
 ``ub-test-reports`` ships a ``test-reports`` command that converts

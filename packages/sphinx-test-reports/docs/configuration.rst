@@ -2,6 +2,13 @@
 
 Configuration
 =============
+
+.. page-summary::
+
+   Every sphinx-test-reports option in ``conf.py`` or the ``[test_reports]`` table of
+   ``ubproject.toml`` -- directive names and need types, IDs, source locations, extra options, the JSON
+   mapping -- and every warning it can emit.
+
 The following options can be set inside the ``conf.py`` file of your Sphinx project.
 
 .. contents::

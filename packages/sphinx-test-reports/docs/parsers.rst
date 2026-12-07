@@ -1,6 +1,11 @@
 Parsers
 =======
 
+.. page-summary::
+
+   Which test result formats sphinx-test-reports reads -- JUnit XML in its pytest, GoogleTest and
+   CasperJS dialects, and JSON through a mapping -- and how a parser is chosen.
+
 ``Sphinx-Test-Reports`` provides different parsers for test result files.
 One for **XML-files**, following the **JUnit** format, and one for
 generic **JSON-files**, which are not following any standard.

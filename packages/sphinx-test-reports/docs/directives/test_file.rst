@@ -3,6 +3,11 @@
 test-file
 =========
 
+.. page-summary::
+
+   How to document a JUnit XML or JSON test result file as a need with ``test-file``, its options, and
+   how it documents every suite and case in the file automatically.
+
 ``test-file`` loads the data from a given file path in ``file``.
 
 Usage

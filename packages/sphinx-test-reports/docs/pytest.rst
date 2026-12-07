@@ -2,6 +2,12 @@
 
 pytest plugin
 =============
+
+.. page-summary::
+
+   How to make pytest write JUnit XML that sphinx-test-reports reads in full -- source locations,
+   requirement links and run-time metadata -- with ub-test-reports' pytest plugin.
+
 .. versionadded:: 2.0.0
 
 A stock pytest run writes a JUnit XML that this extension can only partly use.

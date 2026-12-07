@@ -1,6 +1,11 @@
 Dynamic functions
 =================
 
+.. page-summary::
+
+   How to link test cases to the needs they test automatically with the ``tr_link`` dynamic function,
+   including to need parts.
+
 Sphinx-Test-Reports provides dynamic functions for Sphinx-Needs.
 
 Read chapter `Dynamic function <https://sphinx-needs.readthedocs.io/en/latest/dynamic_functions.html>`_

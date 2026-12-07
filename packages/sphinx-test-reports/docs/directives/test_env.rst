@@ -3,6 +3,11 @@
 test-env
 ========
 
+.. page-summary::
+
+   How to show the test environments a tox-envreport JSON file describes as tables with ``test-env``,
+   and its options for choosing environments and variables or showing the raw data.
+
 Adds a table with information about the used test environment.
 This can be operating system, used python version, installed package and much more.
 

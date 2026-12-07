@@ -1,6 +1,11 @@
 Support
 =======
 
+.. page-summary::
+
+   Where to report a bug or ask for an improvement in sphinx-test-reports, and how to get professional
+   support from useblocks.
+
 If you find any bugs or have an idea for an improvement, feel free to open an entry on our issue-tracker at github:
 https://github.com/useblocks/sphinx-needs/issues
 

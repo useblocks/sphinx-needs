@@ -3,6 +3,11 @@
 Filtering Test Data
 ===================
 
+.. page-summary::
+
+   Which need types and fields sphinx-test-reports gives test data, and how to filter it into tables,
+   lists and flow charts with Sphinx-Needs' directives.
+
 You can filter the documented test-data by using the directives
 `needlist <https://sphinx-needs.readthedocs.io/en/latest/directives/needlist.html>`_,
 `needtable <https://sphinx-needs.readthedocs.io/en/latest/directives/needtable.html>`_ and

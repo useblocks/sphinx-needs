@@ -8,6 +8,11 @@
 Sphinx-Test-Reports
 ===================
 
+.. page-summary::
+
+   What sphinx-test-reports is -- a Sphinx extension that turns JUnit XML and JSON test results into
+   Sphinx-Needs items to link, filter and report on -- and where to start reading.
+
 .. grid::
    :class-row: sd-w-100
 

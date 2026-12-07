@@ -2,6 +2,12 @@
 
 test-report
 ===========
+
+.. page-summary::
+
+   How to generate a full report of a test result file -- its suites and cases as needs, with tables
+   and statistics -- with ``test-report``, and the template it is built from.
+
 ``test-report`` generate a complete report including test-cases, tables and statistics for a given test-file.
 
 .. code-block:: rst

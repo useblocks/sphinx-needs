@@ -3,6 +3,11 @@
 test-results
 ============
 
+.. page-summary::
+
+   How to add a table of the results in a JUnit XML file to a page with ``test-results``, one section
+   per suite.
+
 This directive adds a results table of a given junit xml file to the current page.
 
 .. code-block:: rst

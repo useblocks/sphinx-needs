@@ -1,6 +1,11 @@
 Installation
 ============
 
+.. page-summary::
+
+   Which distribution to install -- sphinx-test-reports for a documentation build, ub-test-reports for
+   the command line converter or the pytest plugin -- and how to enable the extension in ``conf.py``.
+
 Test reports come in two distributions, and each consumer installs the one it needs.
 
 A documentation project needs the Sphinx extension, **sphinx-test-reports**. It brings the

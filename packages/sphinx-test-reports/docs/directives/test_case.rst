@@ -3,6 +3,11 @@
 test-case
 ==========
 
+.. page-summary::
+
+   How to document one test case of a result file as a need with ``test-case``: its options, how the
+   suite and case are looked up, and the result and run time it records.
+
 ``test-case`` loads the data from a given file path in ``file`` for a specified test case.
 
 Usage

@@ -1,6 +1,11 @@
 Examples
 ========
 
+.. page-summary::
+
+   Worked examples of documenting test results: a JSON file with a mapping, pytest and nosetests JUnit
+   files, and filtering the documented tests.
+
 .. _json_example:
 
 JSON data example
