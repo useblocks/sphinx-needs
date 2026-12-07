@@ -560,17 +560,24 @@ def _attach_mount_dir(
     can still proceed (see :func:`parse_mounts`).
     """
     if not mount_dir.is_dir():
-        msg = (
-            f"sphinx-mounts: mount directory does not exist and the whole "
-            f"mount is skipped: {_shown(project, mount_dir)}"
-        )
+        # Wrong kind and absent are two remedies (fix the configuration, or
+        # wait for the generator), so two messages under one subtype. Both
+        # tests follow symlinks: a link is judged by its target, and a
+        # dangling one does not exist.
+        if mount_dir.exists():
+            msg = (
+                f"sphinx-mounts: mount directory exists but is not a directory, "
+                f"and the whole mount is skipped: {_shown(project, mount_dir)}"
+            )
+            reason = "the bundle root is not a directory"
+        else:
+            msg = (
+                f"sphinx-mounts: mount directory does not exist and the whole "
+                f"mount is skipped: {_shown(project, mount_dir)}"
+            )
+            reason = "the bundle root is not on disk"
         _mount_problem(
-            project,
-            index,
-            msg,
-            "missing_path",
-            gated=gated,
-            skip_reason="the bundle root is not on disk",
+            project, index, msg, "missing_path", gated=gated, skip_reason=reason
         )
         return []
     suffixes = tuple(project.source_suffix)
@@ -776,17 +783,22 @@ def _attach_mount_files(
     entries: list[tuple[str, Path]] = []
     for abs_path in listed:
         if not abs_path.is_file():
-            msg = (
-                f"sphinx-mounts: listed file does not exist and the whole "
-                f"mount is skipped: {_shown(project, abs_path)}"
-            )
+            # As for a directory mount: wrong kind and absent are reported
+            # apart, judged through symlinks.
+            if abs_path.exists():
+                msg = (
+                    f"sphinx-mounts: listed file exists but is not a file, and "
+                    f"the whole mount is skipped: {_shown(project, abs_path)}"
+                )
+                reason = "a listed file is not a file"
+            else:
+                msg = (
+                    f"sphinx-mounts: listed file does not exist and the whole "
+                    f"mount is skipped: {_shown(project, abs_path)}"
+                )
+                reason = "a listed file is not on disk"
             _mount_problem(
-                project,
-                index,
-                msg,
-                "missing_path",
-                gated=gated,
-                skip_reason="a listed file is not on disk",
+                project, index, msg, "missing_path", gated=gated, skip_reason=reason
             )
             return []
         suffix = _match_suffix(abs_path.name, suffixes)

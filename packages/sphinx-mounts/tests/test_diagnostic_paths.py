@@ -159,3 +159,77 @@ def test_a_path_escape_names_relative_paths(make_app, tmp_path, path_check):
     app = _build(make_app, host)
     assert expected in _messages(app)
     assert str(tmp_path) not in _messages(app)
+
+
+# ---------------------------------------------------------------------------
+# Missing versus the wrong kind (sphinx-needs#1853)
+# ---------------------------------------------------------------------------
+
+
+def _kind_host(tmp_path: Path, mount: str) -> Path:
+    return _host(tmp_path, f'[[source.mounts]]\n{mount}\nmount_at = "m"\n')
+
+
+@pytest.mark.parametrize(
+    ("make_target", "mount", "expected"),
+    [
+        pytest.param(
+            lambda t: None,
+            'dir = "../target"',
+            "mount directory does not exist and the whole mount is skipped: ../target",
+            id="dir-missing",
+        ),
+        pytest.param(
+            lambda t: t.write_text("an archive, not a tree\n", encoding="utf-8"),
+            'dir = "../target"',
+            "mount directory exists but is not a directory, and the whole mount is "
+            "skipped: ../target",
+            id="dir-is-a-file",
+        ),
+        pytest.param(
+            lambda t: t.symlink_to(t.parent / "nowhere"),
+            'dir = "../target"',
+            "mount directory does not exist and the whole mount is skipped: ../target",
+            id="dir-dangling-link",
+        ),
+        pytest.param(
+            lambda t: None,
+            'files = ["../target"]',
+            "listed file does not exist and the whole mount is skipped: ../target",
+            id="file-missing",
+        ),
+        pytest.param(
+            lambda t: t.mkdir(),
+            'files = ["../target"]',
+            "listed file exists but is not a file, and the whole mount is skipped: "
+            "../target",
+            id="file-is-a-directory",
+        ),
+        pytest.param(
+            lambda t: t.symlink_to(t.parent / "nowhere.rst"),
+            'files = ["../target"]',
+            "listed file does not exist and the whole mount is skipped: ../target",
+            id="file-dangling-link",
+        ),
+    ],
+)
+def test_a_wrong_kind_is_not_reported_as_missing(
+    make_app, tmp_path, make_target, mount, expected
+):
+    """Two remedies, one ``mounts.missing_path`` subtype, two messages.
+
+    "Does not exist" says wait for the generator; "not a directory" says fix
+    the configuration (or the generator changed what it emits).
+
+    A symlink is judged by its target, so a dangling one does not exist.
+    """
+    try:
+        make_target(tmp_path / "target")
+    except OSError:  # pragma: no cover - Windows only
+        if os.name == "nt":
+            pytest.skip("symlink creation needs elevated rights on Windows")
+        raise
+    host = _kind_host(tmp_path, mount)
+    app = _build(make_app, host)
+    assert warning_count(app, "mounts.missing_path") == 1, build_warnings(app)
+    assert expected in _messages(app), _messages(app)

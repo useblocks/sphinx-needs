@@ -1994,8 +1994,11 @@ at once), and escalated to a failed build:
      - a file-list mount sets ``include`` or ``exclude``, which only
        directory mounts read; the keys have no effect
    * - ``mounts.missing_path``
-     - a configured ``dir`` / ``files`` path does not exist on disk;
-       the whole mount is skipped
+     - a configured ``dir`` / ``files`` path does not exist on disk, or
+       exists but is the wrong kind -- a ``dir`` that is a file, a listed
+       file that is a directory -- and the message says which; the whole
+       mount is skipped. A symlink is judged by its target, so a dangling
+       one does not exist
    * - ``mounts.mount_at_occupied``
      - ``strict_mount_at`` is set and the host already has a directory
        at the mount point; the whole mount is skipped

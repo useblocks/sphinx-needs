@@ -91,6 +91,12 @@ Unreleased
   reference with its bundle root. One defect now prints one message on every checkout, and a
   pasted warning does not carry the machine's layout. A path is absolute only where no
   relative form exists (another drive, on Windows).
+- 🐛 A mount path that exists but is the wrong kind -- a ``dir`` that is a file, a ``files``
+  entry that is a directory -- is reported as "exists but is not a directory" or "exists but
+  is not a file" rather than "does not exist"
+  (`sphinx-needs#1853 <https://github.com/useblocks/sphinx-needs/issues/1853>`__), so the
+  message points at the configuration rather than at a generator that has not run. It is
+  still ``mounts.missing_path``, and a dangling symlink still does not exist.
 
 .. _`release:0.5.0`:
 
