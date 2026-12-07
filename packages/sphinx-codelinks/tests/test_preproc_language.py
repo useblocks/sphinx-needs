@@ -152,13 +152,13 @@ def test_only_the_last_suffix_counts() -> None:
         pytest.param(
             "a.c",
             PreprocessorConfig(defines=["A=1"], includes=[Path("/inc")]),
-            ["-x", "c", "-std=c17", "-DA=1", "-I/inc"],
+            ["-x", "c", "-std=c17", "-DA=1", f"-I{Path('/inc')}"],
             id="c_source",
         ),
         pytest.param(
             "a.cpp",
             PreprocessorConfig(defines=["A=1"], includes=[Path("/inc")]),
-            ["-x", "c++", "-std=c++17", "-DA=1", "-I/inc"],
+            ["-x", "c++", "-std=c++17", "-DA=1", f"-I{Path('/inc')}"],
             id="cpp_source",
         ),
         pytest.param(
