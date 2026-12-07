@@ -791,7 +791,9 @@ bag of keys.
 .. note::
 
    ``[source]`` keys other than ``mounts`` are **not** read by
-   sphinx-mounts, and a mount does not inherit anything from them. In
+   sphinx-mounts, and a mount does not inherit anything from them — with one
+   exception, ``follow_links`` (see :ref:`follow-links`), which every reader
+   of the file applies to every directory mount's walk. In
    particular ``[source].include`` / ``[source].exclude`` (owned by other
    tools) are a different pattern dialect from a mount's own
    ``include`` / ``exclude`` — see :ref:`file-discovery`. Nesting the
@@ -971,6 +973,9 @@ Walk policy used by sphinx-mounts:
   ``bazel-bin/docs/`` must still see every generated file.
 - The user's global git config and ``.git/info/exclude`` are **not**
   consulted, so builds are reproducible across machines.
+- Directory symlinks are **not** descended unless
+  :ref:`follow_links <follow-links>` is on; a file symlink is mounted either
+  way.
 - Hidden entries (dotfiles, ``.git/``) are skipped. File-list mode has no
   walker, so it has no such rule — but a listed file whose whole name is a
   suffix (``.rst``) would have no docname at all, and is rejected with
@@ -1002,6 +1007,63 @@ all ``include`` patterns are added before any ``exclude`` pattern. So
 
 mounts **nothing**. To keep one file out of a broad exclude, narrow the
 exclude rather than trying to out-specify it with an include.
+
+.. _follow-links:
+
+Following directory symlinks: ``[source] follow_links``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The walk does not descend into a symbolic link to a directory, so a bundle
+whose ``index`` lists ``linked/page`` -- ``linked`` a link to a directory
+elsewhere -- loses the page, and its toctree reports a missing document.
+Turn following on in the same ``[source]`` table the mounts live in:
+
+.. code-block:: toml
+
+   [source]
+   follow_links = true
+
+   [[source.mounts]]
+   dir = "../bundle"
+   mount_at = "ext"
+
+``ext/linked/page`` is then mounted, **recorded at the path through the
+link** (``../bundle/linked/page.rst``), as every mounted path is
+(:ref:`path-anchoring`). It applies to every directory mount; a file-list
+mount is not walked.
+
+- It is the same ``[source] follow_links`` `ubCode`_ applies to its own
+  walks, mounts included, so both read one file the same way. Across an
+  :ref:`extend <toml-extend>` chain the nearest file setting it wins.
+- :ref:`Path confinement <path-confinement>` follows the same links: a page
+  reached through one may reference the files beside it, wherever the link
+  points. A file reached through a directory link pointing out of the bundle
+  is an escape only while following is off — the link is then not part of
+  the bundle at all.
+- A **loop** -- a link to the bundle itself or to a directory above it --
+  is reported as ``mounts.walk_error`` naming the mount and the link; the
+  looped part is skipped and the rest of the mount is mounted. Following a
+  link to a directory *above* the bundle mounts that directory's other
+  contents too, until the walk reaches the bundle again, so point links at
+  the trees you mean to publish.
+- Repointing a followed link re-reads the pages behind it on the next build,
+  even when the new target's files are older than the last build.
+- Off (the default), a skipped directory link is noted in the ``-v`` log and
+  nothing is reported.
+
+**Mounts declared in conf.py** use the confval instead:
+
+.. code-block:: python
+
+   # conf.py
+   mounts_follow_links = True
+
+When the ``ubproject.toml`` describes the walk -- it declares the mounts, or
+``follow_links`` itself -- the file wins, ``false`` when it does not set the
+key, and a ``mounts_follow_links`` written to something else is ignored and
+reported as ``mounts.follow_links_conflict``: other tools reading the file
+cannot see ``conf.py``. Changing the setting either way rebuilds the
+environment.
 
 .. _host-exclude-patterns:
 
@@ -1194,7 +1256,8 @@ Three reference shapes escape the bundle root:
 - A file reached through a **directory symlink inside the bundle whose
   target is outside it**. The path written in the directive looks perfectly
   local; only its resolved form reveals the escape, which is why the warning
-  says so explicitly.
+  says so explicitly. With :ref:`follow_links <follow-links>` on, what is
+  behind the link is part of the bundle, and this is not an escape.
 
 A **file** symlink inside the bundle that points out of it is *not* reported:
 it is exactly what a staged bundle is made of, and the two cannot be told
@@ -2132,6 +2195,11 @@ at once), and escalated to a failed build:
      - a file-list entry's name is nothing but a registered suffix (e.g. a
        file called ``.rst``), so it has no docname; the whole mount is
        skipped
+   * - ``mounts.follow_links_conflict``
+     - ``mounts_follow_links`` is set in ``conf.py`` to something other than
+       what the ``ubproject.toml`` describing the mounts says (its
+       ``[source] follow_links``, ``false`` when unset); the file wins. See
+       :ref:`follow-links`
    * - ``mounts.host_excluded``
      - the host's ``exclude_patterns`` remove every file a directory mount
        would contribute; nothing of it is mounted
@@ -2179,6 +2247,11 @@ at once), and escalated to a failed build:
      - a variant rule's or a mount's condition could not be evaluated
        against the variant data (an unknown ``var.*`` key is the usual
        cause); the rule's files, or the whole mount, are **excluded**
+   * - ``mounts.walk_error``
+     - part of a directory mount's tree could not be walked — a directory
+       symlink loop while :ref:`following links <follow-links>`, or an
+       unreadable directory; that part is skipped and **the rest of the
+       mount is mounted**
 
 Four codes name a *hard* failure rather than a warning, so they cannot be
 suppressed and appear only in an ``Extension error`` message:

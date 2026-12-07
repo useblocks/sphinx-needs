@@ -45,6 +45,7 @@ WarningTopics = Literal[
     "deprecated_location",
     "docname_conflict",
     "empty_docname",
+    "follow_links_conflict",
     "host_excluded",
     "ignored_option",
     "missing_path",
@@ -57,6 +58,7 @@ WarningTopics = Literal[
     "variant_data_location",
     "variant_rule_dropped",
     "variant_rule_unevaluable",
+    "walk_error",
 ]
 
 #: Codes that name a *hard* failure or an *informational* record rather than a

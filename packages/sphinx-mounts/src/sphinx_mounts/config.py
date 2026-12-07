@@ -1149,9 +1149,11 @@ _SOURCE_TYPES: dict[str, type | tuple[type, ...]] = {
     "mounts": list,
     "variant_sources": list,
     "dir": str,
+    "follow_links": bool,
 }
 _SOURCE_TYPE_WORDS = {
     "mounts": "an array of tables",
+    "follow_links": "a boolean",
     "variant_sources": "an array of tables",
     "dir": (
         "a string: it names ONE source root, and sibling tools that read this "
@@ -1199,6 +1201,29 @@ def load_toml_project(toml_path: Path) -> ProjectChain:
         msg = f"sphinx-mounts: {e}"
         raise TomlConfigError(msg) from e
     return chain
+
+
+def load_follow_links_from_toml(toml_path: Path) -> bool | None:
+    """Read ``[source] follow_links`` from a TOML file and the files it extends.
+
+    The ONE ``[source]`` key a mount consults beyond the ones this reader owns
+    (``mapping-contract.md`` §1 rule 5, §10): ubCode's directory-mount walks
+    inherit it, so reading it here is what keeps one file describing one
+    document set when it says to follow directory symlinks. Merged key by key
+    across an ``extend`` chain, the nearest file winning, as ubCode merges
+    ``[source]``; every file is held to its type (a boolean).
+
+    :return: The value, or ``None`` when the file does not exist or no file of
+        the chain sets the key.
+    :raises TomlConfigError: As :func:`load_toml_project`.
+    """
+    if not toml_path.is_file():
+        return None
+    source = load_toml_project(toml_path).merge().data.get("source")
+    if not isinstance(source, Mapping):
+        return None
+    value = source.get("follow_links")
+    return value if isinstance(value, bool) else None
 
 
 def _declared_in(

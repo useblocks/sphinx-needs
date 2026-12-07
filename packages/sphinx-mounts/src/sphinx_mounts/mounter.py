@@ -17,10 +17,13 @@ to read from that external location transparently. This is the entire trick.
 from __future__ import annotations
 
 import os
+import re
 import unicodedata
 from pathlib import Path, PurePath
 from typing import TYPE_CHECKING, Any, NamedTuple
 
+from ignore import Error as WalkError
+from ignore import IOError as WalkIOError
 from ignore import Walk, WalkBuilder
 from ignore.overrides import OverrideBuilder
 from sphinx import version_info as _sphinx_version_info
@@ -38,7 +41,7 @@ from sphinx_mounts.config import (
 from sphinx_mounts.logging import log_warning
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Callable, Iterable, Iterator
 
     from sphinx_mounts.logging import WarningTopics
 
@@ -108,12 +111,16 @@ class DocRoot(NamedTuple):
         speaking of "the bundle root" in the abstract.
     :param allowed: The owning mount's ``path_check_allow``: exact files
         outside the roots a doc may still reference, as recorded (lexical).
+    :param follow_links: Whether the owning mount's walk followed directory
+        symlinks, so its identity set must follow them too
+        (:class:`BundleTargets`).
     """
 
     roots: tuple[Path, ...]
     path_check: str
     label: str
     allowed: tuple[Path, ...] = ()
+    follow_links: bool = False
 
 
 def _dir_root(mount_dir: Path) -> tuple[Path, ...]:
@@ -229,22 +236,36 @@ def is_allowed(keys: frozenset[str], recorded: Path, resolved: Path) -> bool:
     return lexical in keys or os.path.normcase(str(resolved)) in keys
 
 
-def _link_targets(root: Path) -> frozenset[str]:
+def _link_targets(root: Path, *, follow_links: bool = False) -> frozenset[str]:
     """The resolved targets of every file symlink under ``root``, normcased.
 
-    Walked with :func:`os.walk` and its default ``followlinks=False``: a
+    Walked with :func:`os.walk` and, by default, ``followlinks=False``: a
     directory symlink is listed but never descended, so a file reached only
     THROUGH one contributes nothing — a directory link can bring a whole
     outside tree into a bundle, and nothing a build system stages looks like
     that. A file symlink is listed as a file and contributes its target. A
     regular file contributes nothing either, because under a resolved root its
     resolved path is already under the root.
+
+    With ``follow_links`` — the mount's walk followed directory symlinks, so
+    documents were mounted from behind them — the identity set follows the
+    same links, and every file reached contributes its resolved path: a page
+    reached through a link and the files beside it are the bundle's own, as
+    the walk said. :func:`os.walk` does not detect a loop, so each real
+    directory is descended once.
     """
     targets: set[str] = set()
-    for dirpath, _dirnames, filenames in os.walk(root):
+    seen: set[str] = set()
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=follow_links):
+        if follow_links:
+            real = os.path.realpath(dirpath)
+            if real in seen:
+                dirnames[:] = []
+                continue
+            seen.add(real)
         for name in filenames:
             path = os.path.join(dirpath, name)
-            if os.path.islink(path):
+            if follow_links or os.path.islink(path):
                 targets.add(os.path.normcase(os.path.realpath(path)))
     return frozenset(targets)
 
@@ -272,18 +293,24 @@ class BundleTargets:
     """
 
     def __init__(self) -> None:
-        self._by_root: dict[str, frozenset[str]] = {}
+        self._by_root: dict[tuple[str, bool], frozenset[str]] = {}
 
-    def contains(self, roots: Iterable[Path], candidate: Path) -> bool:
-        """Whether ``candidate`` is the target of a file under any of ``roots``."""
+    def contains(
+        self, roots: Iterable[Path], candidate: Path, *, follow_links: bool = False
+    ) -> bool:
+        """Whether ``candidate`` is the target of a file under any of ``roots``.
+
+        ``follow_links`` is the owning mount's walk setting: the set is built
+        the way the documents were found, and cached per setting.
+        """
         key = os.path.normcase(str(candidate))
-        return any(key in self._targets(root) for root in roots)
+        return any(key in self._targets(root, follow_links) for root in roots)
 
-    def _targets(self, root: Path) -> frozenset[str]:
-        key = os.path.normcase(str(root))
+    def _targets(self, root: Path, follow_links: bool) -> frozenset[str]:
+        key = (os.path.normcase(str(root)), follow_links)
         cached = self._by_root.get(key)
         if cached is None:
-            cached = _link_targets(root)
+            cached = _link_targets(root, follow_links=follow_links)
             self._by_root[key] = cached
         return cached
 
@@ -386,6 +413,15 @@ class _MountAwareProject(Project):
         # The directory every path in a mount diagnostic is rendered relative
         # to (`render_path`). Set by `install_mount_aware_project`.
         self._confdir: Path | None = None
+        # Whether directory mounts' walks follow directory symlinks: the TOML's
+        # `[source] follow_links`, or `mounts_follow_links`. Set by the
+        # extension at builder-inited.
+        self._follow_links = False
+        # Per directory mount index, every directory symlink its walk FOLLOWED,
+        # as `(recorded path, resolved target)`, in walk order. Part of the
+        # mount's root signature, so repointing a followed link re-reads the
+        # documents behind it. Rebuilt each discover().
+        self._followed_links: dict[int, list[tuple[str, str]]] = {}
 
     def __getstate__(self) -> dict[str, Any]:
         """Keep mount state out of ``environment.pickle``.
@@ -405,7 +441,7 @@ class _MountAwareProject(Project):
         name, which would turn a rename into a hard failure inside someone
         else's CI rather than a cache miss.
 
-        The seven fields are *emptied* rather than removed from the state.
+        The fields are *emptied* rather than removed from the state.
         The unpickled instance is handed to ``Project.restore`` before it is
         discarded, and an emptied field keeps it structurally valid — whereas
         a missing attribute would make any future read a crash instead of a
@@ -424,6 +460,7 @@ class _MountAwareProject(Project):
         state["_gated_skips"] = {}
         state["_variant_host_patterns"] = ()
         state["_host_exclude"] = None
+        state["_followed_links"] = {}
         return state
 
     def discover(
@@ -473,6 +510,7 @@ class _MountAwareProject(Project):
         self._mount_entry_docnames = {}
         self._gated_entry_docnames = {}
         self._gated_skips = {}
+        self._followed_links = {}
         for index, mount in enumerate(self._mounts):
             if mount.gated_by is not None:
                 # Recorded as "produced nothing" rather than omitted, so
@@ -639,14 +677,26 @@ def _attach_mount_dir(
         include=mount.include,
         exclude=mount.exclude,
         gitignore=mount.gitignore,
+        follow_links=project._follow_links,
     )
 
     # Collect first, then process sorted, so docname order is
     # deterministic regardless of filesystem walk order.
     matched: list[tuple[Path, str]] = []
-    for entry in walker:
-        p = entry.path()
+    followed: list[tuple[str, str]] = []
+    for p in walk_paths(
+        walker, lambda err: _report_walk_error(project, mount, index, err, gated=gated)
+    ):
         if not p.is_file():
+            if p.is_symlink() and p.is_dir():
+                if project._follow_links:
+                    followed.append((str(p), os.path.realpath(p)))
+                else:
+                    logger.debug(
+                        "sphinx-mounts: directory symlink %s not followed "
+                        "([source] follow_links / mounts_follow_links is off)",
+                        p,
+                    )
             continue
         suffix = _match_suffix(p.name, suffixes)
         if suffix is None:
@@ -684,6 +734,8 @@ def _attach_mount_dir(
             f"pattern, and to drop it, remove the mount."
         )
         _mount_problem(project, index, msg, "host_excluded", gated=gated)
+    if not gated:
+        project._followed_links[index] = followed
     return _attach_entries(
         project, mount, entries, _dir_root(mount_dir), index, gated=gated
     )
@@ -706,6 +758,69 @@ class _HostExcludes(Matcher):
             if _host_excludes(Matcher([pattern]), path):
                 return pattern
         return None
+
+
+def walk_paths(walker: Walk, on_error: Callable[[Exception], None]) -> Iterator[Path]:
+    """Every path ``walker`` yields, with a walk error handed to ``on_error``.
+
+    The ``ignore`` iterator RAISES a walk error — a directory-symlink loop when
+    following links, an unreadable directory — instead of yielding it, and then
+    carries on with the rest of the tree (measured: the Rust walker yields the
+    error as one item and continues). Unhandled, one such error aborted the
+    whole build from inside ``discover()``; here it costs the part of the tree
+    it names and nothing else.
+    """
+    iterator = iter(walker)
+    while True:
+        try:
+            entry = next(iterator)
+        except StopIteration:
+            return
+        except (WalkError, WalkIOError) as err:
+            on_error(err)
+            continue
+        yield entry.path()
+
+
+#: The ``ignore`` crate's message for a directory-symlink loop.
+_LOOP_MESSAGE = re.compile(
+    r"File system loop found: (?P<link>.+) points to an ancestor (?P<ancestor>.+)"
+)
+
+
+def _report_walk_error(
+    project: _MountAwareProject,
+    mount: MountConfig,
+    index: int,
+    err: Exception,
+    *,
+    gated: bool,
+) -> None:
+    """Report one walk error of a directory mount: ``mounts.walk_error``.
+
+    Names the mount and the path. A loop's two paths are rendered relative to
+    confdir like every mount path (the crate prints them absolute), as is the
+    file an I/O error names; any other error is printed as the crate words it.
+    """
+    text = str(err)
+    loop = _LOOP_MESSAGE.fullmatch(text)
+    if loop is not None:
+        detail = (
+            f"the directory symlink {_shown(project, loop['link'])} points to "
+            f"its own ancestor {_shown(project, loop['ancestor'])}, a loop"
+        )
+    elif isinstance(err, WalkIOError) and getattr(err, "filename", None):
+        detail = (
+            f"{getattr(err, 'strerror', None) or text}: {_shown(project, err.filename)}"
+        )
+    else:
+        # Worded by the crate, whose other errors carry no separable path.
+        detail = text
+    msg = (
+        f"sphinx-mounts: {_label(project, mount, index)} could not walk part of "
+        f"its tree, which is skipped; the rest of the mount is mounted: {detail}."
+    )
+    _mount_problem(project, index, msg, "walk_error", gated=gated)
 
 
 def _host_exclude_matcher(
@@ -780,6 +895,7 @@ def _build_walker(
     include: tuple[str, ...],
     exclude: tuple[str, ...],
     gitignore: bool,
+    follow_links: bool = False,
 ) -> Walk:
     """Configure a ``WalkBuilder`` for a single mount and return its
     iterator.
@@ -799,6 +915,10 @@ def _build_walker(
     - The user's global git config and ``.git/info/exclude`` are NOT
       consulted — keeps builds reproducible across machines.
     - Hidden entries (dotfiles, ``.git/``) are skipped.
+    - Directory symlinks are descended only with ``follow_links``
+      (``[source] follow_links``, or ``mounts_follow_links``); a file under
+      one is then yielded at the path THROUGH the link. A loop is a walk
+      error, which :func:`walk_paths` hands on rather than raising.
     - ``include`` entries are added as positive overrides
       (allowlist); ``exclude`` entries are added as negated overrides
       (``!pattern``). Aligned with sphinx-codelinks'
@@ -811,6 +931,7 @@ def _build_walker(
     builder.git_global(False)
     builder.git_exclude(False)
     builder.hidden(True)
+    builder.follow_links(follow_links)
 
     if include or exclude:
         ob = OverrideBuilder(mount_dir)
@@ -1086,7 +1207,12 @@ def _attach_entries(
         return [docname for docname, _ in entries]
     added: list[str] = []
     doc_root = DocRoot(
-        roots, mount.path_check, _label(project, mount, index), mount.path_check_allow
+        roots,
+        mount.path_check,
+        _label(project, mount, index),
+        mount.path_check_allow,
+        # Only a directory mount walks; a listed file is taken as given.
+        follow_links=project._follow_links and mount.dir is not None,
     )
     for docname, abs_path in entries:
         project.docnames.add(docname)
@@ -1240,6 +1366,8 @@ def install_mount_aware_project(
         "_variant_host_patterns",
         "_host_exclude",
         "_confdir",
+        "_follow_links",
+        "_followed_links",
     }
     for name, value in getattr(app_project, "__dict__", {}).items():
         if name not in owned:

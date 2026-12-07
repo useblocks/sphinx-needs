@@ -32,6 +32,7 @@ from sphinx_mounts.config import (
     VariantRule,
     VariantRuleError,
     VariantSourcesConfig,
+    load_follow_links_from_toml,
     load_mounts_from_toml,
     load_variant_sources_from_toml,
     mount_gate_label,
@@ -55,6 +56,7 @@ from sphinx_mounts.mounter import (
     is_host_excluded,
     logical_source_name,
     use_logical_search_filenames,
+    walk_paths,
 )
 from sphinx_mounts.variants import (
     VariantConditionError,
@@ -174,9 +176,13 @@ def _on_load_toml(app: Sphinx, config: Config) -> None:
     """
     toml_setting = _resolve_toml_setting(app, config)
     if not toml_setting:
+        _decide_follow_links(config, None, Path(app.confdir), mounts_declared=False)
         return
     toml_path = _named_toml_file(app, toml_setting)
     raw = load_mounts_from_toml(toml_path, Path(app.confdir))
+    _decide_follow_links(
+        config, toml_path, Path(app.confdir), mounts_declared=raw is not None
+    )
     if raw is None:
         logger.debug(
             "sphinx-mounts: no mounts loaded from TOML (path=%s, exists=%s).",
@@ -190,6 +196,58 @@ def _on_load_toml(app: Sphinx, config: Config) -> None:
         len(raw),
         toml_path,
     )
+
+
+def _decide_follow_links(
+    config: Config, toml_path: Path | None, confdir: Path, *, mounts_declared: bool
+) -> None:
+    """Decide whether directory mounts follow directory symlinks, and fold the
+    answer into the ``mounts_follow_links`` config VALUE.
+
+    **The TOML governs when it describes the walk**: when it declares
+    ``[source] follow_links`` or the mounts array. Then its value is the
+    setting — absent means ``false``, ubCode's default, because ubCode reads
+    the same file and its mount walks inherit that key — and a
+    ``mounts_follow_links`` WRITTEN to a different value (in ``conf.py`` or
+    with ``-D``, :func:`_is_written`) is reported (``mounts.follow_links_conflict``)
+    and ignored: honouring it would build a document set the file does not
+    describe. One only another extension set is overridden too, silently, as
+    an extension-set ``sources_from_toml`` is never reported. Otherwise — no TOML read, or one
+    there only for other tools, with the mounts in ``conf.py`` — the confval is
+    the setting.
+
+    The value is written back so that a flip changes a ``rebuild="env"`` config
+    value and is a full re-read in both directions, as a gating flip is
+    (``mapping-contract.md`` §13.6).
+    """
+    confval = bool(getattr(config, "mounts_follow_links", False))
+    toml_value = None if toml_path is None else load_follow_links_from_toml(toml_path)
+    governs = toml_path is not None and (toml_value is not None or mounts_declared)
+    if not governs:
+        config["mounts_follow_links"] = confval
+        return
+    effective = bool(toml_value)
+    if confval != effective and not _is_written(config, "mounts_follow_links"):
+        logger.debug(
+            "[sphinx-mounts] `mounts_follow_links` = %r set by another extension "
+            "yields to the TOML's %r",
+            confval,
+            effective,
+        )
+    elif confval != effective:
+        spelled = (
+            f"`[source] follow_links = {str(effective).lower()}`"
+            if toml_value is not None
+            else "no `[source] follow_links` (false), while declaring the mounts"
+        )
+        msg = (
+            f"sphinx-mounts: `mounts_follow_links = {confval}` is ignored: "
+            f"{render_path(toml_path, confdir)} has {spelled}, and the file wins, because it is what "
+            f"every other reader of it walks by. Set `follow_links` under "
+            f"`[source]` in that file instead, and remove the confval."
+        )
+        log_warning(logger, msg, "follow_links_conflict")
+    config["mounts_follow_links"] = effective
 
 
 def _on_config_inited(app: Sphinx, config: Config) -> None:
@@ -316,6 +374,7 @@ def _on_builder_inited(app: Sphinx) -> None:
             "sphinx-mounts: installed mount-aware project with %d mount(s)",
             len(parsed),
         )
+    app.project._follow_links = bool(app.config.mounts_follow_links)
     state: _VariantState | None = getattr(app, _VARIANT_STATE_KEY, None)
     app.project._variant_host_patterns = (
         ()
@@ -556,7 +615,10 @@ def _on_env_get_outdated(
     mount_docnames: dict[int, list[str]] = getattr(
         getattr(env, "project", None), "_mount_entry_docnames", {}
     )
-    moved = _moved_root_docnames(env, parsed, mount_docnames)
+    followed: dict[int, list[tuple[str, str]]] = getattr(
+        getattr(env, "project", None), "_followed_links", {}
+    )
+    moved = _moved_root_docnames(env, parsed, mount_docnames, followed)
     current = _wiring_signature(parsed, mount_docnames)
     previous = getattr(env, _WIRING_SIGNATURE_ATTR, None)
     setattr(env, _WIRING_SIGNATURE_ATTR, current)
@@ -590,23 +652,39 @@ def _on_env_get_outdated(
     return reread
 
 
-def _root_signature(parsed: tuple[MountConfig, ...]) -> dict[int, tuple[str, ...]]:
+def _root_signature(
+    parsed: tuple[MountConfig, ...],
+    followed: dict[int, list[tuple[str, str]]] | None = None,
+) -> dict[int, tuple[str, ...]]:
     """Every mount's RESOLVED paths, by index: its ``dir``, or each listed file.
 
     The recorded paths are lexical, so this is where a repointed symlink shows
     up; see :data:`_ROOT_SIGNATURE_ATTR`. Listed files are taken one by one
     rather than through their parents, because a listed file can itself be the
     link that moved.
+
+    A directory mount whose walk FOLLOWED directory symlinks adds each one,
+    with its resolved target, from ``followed`` (what ``discover()`` saw): a
+    followed link that is repointed moves the documents behind it exactly as a
+    repointed root does, and records nothing different. Nothing is added for a
+    mount that followed nothing, so the signature of a project that does not
+    follow links is what it was.
     """
+    followed = followed or {}
     signature: dict[int, tuple[str, ...]] = {}
     for index, mount in enumerate(parsed):
         paths = (mount.dir,) if mount.dir is not None else (mount.files or ())
-        signature[index] = tuple(str(path.resolve()) for path in paths)
+        signature[index] = tuple(str(path.resolve()) for path in paths) + tuple(
+            f"{link} -> {target}" for link, target in followed.get(index, ())
+        )
     return signature
 
 
 def _moved_root_docnames(
-    env: Any, parsed: tuple[MountConfig, ...], mount_docnames: dict[int, list[str]]
+    env: Any,
+    parsed: tuple[MountConfig, ...],
+    mount_docnames: dict[int, list[str]],
+    followed: dict[int, list[tuple[str, str]]] | None = None,
 ) -> list[str]:
     """The docnames of every mount whose resolved roots moved since last build.
 
@@ -615,7 +693,7 @@ def _moved_root_docnames(
     existed, which ``env_version`` already invalidates), where every document is
     read regardless.
     """
-    current = _root_signature(parsed)
+    current = _root_signature(parsed, followed)
     previous = getattr(env, _ROOT_SIGNATURE_ATTR, None)
     setattr(env, _ROOT_SIGNATURE_ATTR, current)
     if previous is None or previous == current:
@@ -758,7 +836,9 @@ def _on_check_path_confinement(app: Sphinx, env: Any) -> None:
             # The bundle's own file, staged as a symlink into another tree
             # (sphinx-needs#1852). Only reached for a dependency outside every
             # root, so a bundle with none never walks.
-            if targets.contains(doc_root.roots, abs_dep):
+            if targets.contains(
+                doc_root.roots, abs_dep, follow_links=doc_root.follow_links
+            ):
                 continue
             msg = _path_escape_message(
                 docname,
@@ -2768,11 +2848,12 @@ def _mount_excluded_docnames(
     applied them to the mount, so they are read back from the project here.
     """
     excluded: dict[str, str] = {}
+    follow_links = bool(app.config.mounts_follow_links)
     for narrowed in state.narrowed_mounts:
         if narrowed.dir is None or not narrowed.dir.is_dir():
             continue
-        before = _walked_relatives(narrowed, narrowed.excludes_before)
-        after = _walked_relatives(narrowed, narrowed.excludes_after)
+        before = _walked_relatives(narrowed, narrowed.excludes_before, follow_links)
+        after = _walked_relatives(narrowed, narrowed.excludes_after, follow_links)
         for relative in sorted(before - after):
             docname = _docname_for(relative, suffixes)
             if docname is None:
@@ -2791,19 +2872,27 @@ def _mount_excluded_docnames(
     return excluded
 
 
-def _walked_relatives(narrowed: _NarrowedMount, excludes: tuple[str, ...]) -> set[str]:
-    """Mount-relative POSIX paths one walk configuration produces."""
+def _walked_relatives(
+    narrowed: _NarrowedMount, excludes: tuple[str, ...], follow_links: bool
+) -> set[str]:
+    """Mount-relative POSIX paths one walk configuration produces.
+
+    Walked as ``discover()`` walks the mount — following directory symlinks
+    when it does — and a walk error is skipped in silence: ``discover()`` has
+    already reported it, once.
+    """
     assert narrowed.dir is not None
     walker = _build_walker(
         narrowed.dir,
         include=narrowed.include,
         exclude=excludes,
         gitignore=narrowed.gitignore,
+        follow_links=follow_links,
     )
     return {
-        entry.path().relative_to(narrowed.dir).as_posix()
-        for entry in walker
-        if entry.path().is_file()
+        path.relative_to(narrowed.dir).as_posix()
+        for path in walk_paths(walker, lambda _err: None)
+        if path.is_file()
     }
 
 
@@ -2842,6 +2931,13 @@ def setup(app: Sphinx) -> dict[str, Any]:
         default=DEFAULT_TOML_FILENAME,
         rebuild="env",
         types=(str, type(None)),
+    )
+    # Whether directory mounts follow directory symlinks, for mounts that come
+    # from `conf.py`. When the TOML describes the walk its `[source]
+    # follow_links` wins, and the decision is written back here; see
+    # `_decide_follow_links`.
+    app.add_config_value(
+        "mounts_follow_links", default=False, rebuild="env", types=(bool,)
     )
     # Sphinx 7 only: read show_warning_types before the first handler that can warn
     app.connect("config-inited", mounts_logging.configure_warning_types, priority=0)
@@ -2949,7 +3045,9 @@ def setup(app: Sphinx) -> dict[str, Any]:
         #   before cannot carry — without the bump it would be read as "fresh"
         #   and a symlink repointed in between would go unnoticed.
         #   `_MountAwareProject` also gained two fields (the host's own
-        #   exclusions, and the variant host-arm patterns kept out of them).
+        #   exclusions, and the variant host-arm patterns kept out of them),
+        #   and two more for following directory symlinks (the setting, and
+        #   the links each walk followed, which join that root signature).
         "env_version": 4,
         "parallel_read_safe": True,
         "parallel_write_safe": True,

@@ -39,6 +39,17 @@ Unreleased
   (an entry may name a symlink or its target), and exempt one file each: a glob or a
   directory stops the build, and an unlisted neighbour is still an escape. The
   ``mounts.path_escape`` message names the key. See :ref:`path-check-allow`.
+- ✨ Directory mounts can follow directory symlinks
+  (`sphinx-needs#1975 <https://github.com/useblocks/sphinx-needs/issues/1975>`__, its
+  second half): ``[source] follow_links = true`` in ``ubproject.toml`` -- the key ubCode's
+  walks already read -- or ``mounts_follow_links = True`` in ``conf.py`` for mounts declared
+  there. A page behind a link is recorded at the path through it, and its references pass
+  ``path_check``. Off by default, and unchanged when off. Where the file declares the mounts
+  it wins, and a ``mounts_follow_links`` set to something else is reported
+  (``mounts.follow_links_conflict``). A directory symlink loop, or any other error the walk
+  raises, is reported as ``mounts.walk_error`` naming the mount and the path, that part of
+  the tree is skipped and the rest of the mount is mounted, instead of the error stopping
+  the build. See :ref:`follow-links`.
 - ✨ A public Python API says which mount provided which document:
   ``sphinx_mounts.mounted_docnames(app_or_env)`` maps each mount's index (its position in
   the mounts array, as in every ``mounts[N]`` warning) to the docnames it provided to the

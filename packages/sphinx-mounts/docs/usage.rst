@@ -113,6 +113,12 @@ because the docname-to-path mapping is rebuilt every time
 ``project.discover()`` runs. New files appear, deleted files disappear,
 and changed files are re-read. No extra configuration is required.
 
+A change that moves no recorded path is caught too: when a symlink a mount
+is reached through is repointed -- ``bazel-bin`` switched to another build
+configuration, or a directory link the walk :ref:`follows <follow-links>` --
+the documents behind it are re-read on the next build, even where the new
+target's files are older than the last build.
+
 ``attach_to`` wiring tracks those appearances and disappearances as well.
 Because the mapping is rebuilt on every build, the extension can compare
 the set of entries each mount *would* wire against what it wired last
