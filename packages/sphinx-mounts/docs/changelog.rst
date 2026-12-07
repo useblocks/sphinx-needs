@@ -78,13 +78,20 @@ Unreleased
   An edit link points at ``<mount_at>/<page><suffix>`` in the host's repository, which
   exists only when the bundle sits there.
 - 🐛 The host's ``exclude_patterns`` apply to directory mounts
-  (`sphinx-needs#1975 <https://github.com/useblocks/sphinx-needs/issues/1975>`__). A mounted
-  file whose logical path ``<mount_at>/<tail><suffix>``, or a directory above it, matches
-  one is no longer mounted, silently, as a host file is dropped; a toctree that still
-  references it reports ``toc.excluded``. ``exclude_patterns = ["**/internals/**"]`` used to
-  keep every bundle's ``internals/`` pages, each reported ``toc.not_included``. A ``files``
-  mount is an explicit request and is not filtered, the patterns a false variant rule adds
-  for the host are not applied to mounts, and ``include_patterns`` is not applied to mounts.
+  (`sphinx-needs#1975 <https://github.com/useblocks/sphinx-needs/issues/1975>`__), matched
+  against each file's path relative to the mount root, as ubCode does: a file whose path
+  there, or a directory above it, matches one is no longer mounted, as a host file is
+  dropped. ``exclude_patterns = ["**/internals/**"]`` used to keep every bundle's
+  ``internals/`` pages, each reported ``toc.not_included``. A pattern written against the
+  logical ``<mount_at>/...`` path does not reach the mount, so ``parent/**`` that keeps the
+  host walk off a bundle at ``<srcdir>/parent`` mounted at ``parent`` leaves that mount
+  whole. Patterns that remove every file of a mount are reported as
+  ``mounts.host_excluded``. A toctree that still references a removed page reports
+  ``toc.excluded`` when a pattern also matches its logical path with the first source
+  suffix, and ``toc.not_readable`` otherwise, as for a host page. A ``files`` mount is an
+  explicit request and is not filtered, the patterns a false variant rule adds for the host
+  are not applied to mounts as host exclusions, and ``include_patterns`` is not applied to
+  mounts.
 - 🐛 A bundle whose files are symlinks into another tree is no longer reported as escaping
   its root (`sphinx-needs#1852 <https://github.com/useblocks/sphinx-needs/issues/1852>`__).
   A build system that stages a bundle -- Bazel's sandbox and runfiles trees, its external

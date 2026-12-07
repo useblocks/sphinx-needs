@@ -328,9 +328,9 @@ class _MountAwareProject(Project):
         # ``dir``. Set by the extension at builder-inited.
         self._variant_host_patterns: tuple[str, ...] = ()
         # The host's own exclusions, as Sphinx folds them for the host walk,
-        # applied to each directory mount's LOGICAL paths. Rebuilt each
-        # discover().
-        self._host_exclude: Matcher | None = None
+        # applied to each directory mount's paths RELATIVE TO ITS ROOT.
+        # Rebuilt each discover().
+        self._host_exclude: _HostExcludes | None = None
         # The directory every path in a mount diagnostic is rendered relative
         # to (`render_path`). Set by `install_mount_aware_project`.
         self._confdir: Path | None = None
@@ -407,10 +407,10 @@ class _MountAwareProject(Project):
         tested against the *complete* document set.
 
         **The host's own ``exclude_patterns`` reach directory mounts.** A
-        mounted file whose logical path (``<mount_at>/<tail><suffix>``) — or
-        any directory above it — matches one is dropped, silently, as Sphinx
-        drops a host file; see :func:`_host_exclude_matcher` for which
-        patterns, and :func:`_attach_mount_dir` for where.
+        mounted file whose path relative to the mount root (``<tail><suffix>``)
+        — or any directory above it — matches one is dropped, as Sphinx drops
+        a host file; see :func:`_host_exclude_matcher` for which patterns, and
+        :func:`_attach_mount_dir` for where.
         """
         exclude_paths = list(exclude_paths)
         docs = super().discover(exclude_paths, include_paths)
@@ -603,49 +603,88 @@ def _attach_mount_dir(
     matched.sort(key=lambda pair: pair[0].as_posix())
 
     entries: list[tuple[str, Path]] = []
+    first_excluded: str | None = None
     for abs_path, suffix in matched:
-        rel_path = abs_path.relative_to(mount_dir)
-        # Strip the matched suffix (which may be multi-dot like ".rst.txt").
-        docname_tail = rel_path.as_posix()[: -len(suffix)]
-        docname = _join_mount(mount.mount_at, docname_tail)
-        if _host_excludes(project._host_exclude, docname + suffix):
+        rel_path = abs_path.relative_to(mount_dir).as_posix()
+        if _host_excludes(project._host_exclude, rel_path):
             # Before the collision checks, so an excluded file can neither
-            # collide nor be reported; silently, as Sphinx drops a host file.
+            # collide nor be reported; one by one silently, as Sphinx drops a
+            # host file. Matched below the mount root, as ubCode does.
             logger.debug(
-                "sphinx-mounts: %s is excluded by the host's exclude_patterns",
-                docname + suffix,
+                "sphinx-mounts: %s of %s is excluded by the host's exclude_patterns",
+                rel_path,
+                _label(project, mount, index),
             )
+            first_excluded = first_excluded or rel_path
             continue
+        # Strip the matched suffix (which may be multi-dot like ".rst.txt").
+        docname = _join_mount(mount.mount_at, rel_path[: -len(suffix)])
         entries.append((docname, abs_path))
+    if not entries and first_excluded is not None and project._host_exclude:
+        # Every file the mount would contribute is gone: a whole bundle
+        # vanishing without a word is never what a host pattern is for.
+        msg = (
+            f"sphinx-mounts: the host's exclude_patterns remove every file "
+            f"{_label(project, mount, index)} would mount (for example "
+            f"{first_excluded!r}, matched by "
+            f"{project._host_exclude.culprit(first_excluded)!r}). They are "
+            f"matched below the mount root; to mount the bundle, narrow the "
+            f"pattern, and to drop it, remove the mount."
+        )
+        _mount_problem(project, index, msg, "host_excluded", gated=gated)
     return _attach_entries(
         project, mount, entries, _dir_root(mount_dir), index, gated=gated
     )
 
 
+class _HostExcludes(Matcher):
+    """A :class:`~sphinx.util.matching.Matcher` that remembers its patterns.
+
+    ``Matcher`` keeps only the compiled forms; the authored ones are kept so a
+    mount the patterns empty can be reported naming the one that matched.
+    """
+
+    def __init__(self, patterns: list[str]) -> None:
+        super().__init__(patterns)
+        self.authored = tuple(patterns)
+
+    def culprit(self, path: str) -> str | None:
+        """The first authored pattern that drops ``path``, or ``None``."""
+        for pattern in self.authored:
+            if _host_excludes(Matcher([pattern]), path):
+                return pattern
+        return None
+
+
 def _host_exclude_matcher(
     exclude_paths: list[str], variant_patterns: tuple[str, ...]
-) -> Matcher:
-    """The host's own exclusions, for matching a mount's logical paths.
+) -> _HostExcludes:
+    """The host's own exclusions, for matching a mount's root-relative paths.
 
     ``exclude_paths`` is what ``BuildEnvironment.find_files`` hands
     ``discover()``: ``exclude_patterns + templates_path`` plus the builder's
     asset paths. ``Project.discover`` adds ``EXCLUDE_PATHS`` itself, so it is
     added here too — the same set Sphinx drops host files by.
 
+    They are matched against the path RELATIVE TO THE MOUNT ROOT, as ubCode
+    re-anchors the host's excludes at each mount root: one written pattern
+    means the same in every tree. Matching the logical ``<mount_at>/...`` path
+    instead removed a whole mount whose bundle sits at ``<srcdir>/<mount_at>``
+    — the host excludes that directory precisely so its own walk does not
+    claim the bundle's files.
+
     What is taken OUT is the variant reader's host arm: the patterns a false
     ``[[source.variant_sources]]`` rule appended to ``exclude_patterns`` at
-    config-inited. A rule glob is anchored at the source root, and reaches a
-    mount only through the mount arm, re-anchored at the mount's ``dir``;
-    matching its host translation against ``<mount_at>/...`` as well would make
-    ``guide/*.rst`` remove a mount at ``mount_at = "guide"`` too. They are
-    removed by count, last occurrence first — the fold appends them after the
-    user's own — so a pattern the user wrote that happens to equal one stays.
+    config-inited. A rule reaches a mount through the mount arm, re-anchored at
+    the mount's ``dir``, and is attributed there; counting its host translation
+    as a host exclusion too would read the page as removed in EVERY variant, so
+    a reference to it would no longer be credited to the rule. They are removed
+    by count, last occurrence first — the fold appends them after the user's
+    own — so a pattern the user wrote that happens to equal one stays.
 
     :class:`~sphinx.util.matching.Matcher` rather than ``compile_matchers``:
-    it is what Sphinx's toctree uses to recognise an excluded document
-    (``environment/adapters/toctree.py``), so a reference to a mounted page
-    these patterns removed reads ``toc.excluded``, and its ``**/`` expansion
-    lets ``**/internals/**`` reach a root mount's top-level ``internals/``.
+    its ``**/`` expansion lets ``**/internals/**`` reach a mount's top-level
+    ``internals/``, as a globset ``**/`` does in ubCode.
     """
     own = list(exclude_paths)
     for pattern in reversed(variant_patterns):
@@ -653,33 +692,34 @@ def _host_exclude_matcher(
             if own[position] == pattern:
                 del own[position]
                 break
-    return Matcher([*own, *EXCLUDE_PATHS])
+    return _HostExcludes([*own, *EXCLUDE_PATHS])
 
 
-def _host_excludes(matcher: Matcher | None, logical_path: str) -> bool:
+def _host_excludes(matcher: Matcher | None, relative_path: str) -> bool:
     """Whether the host's exclusions drop a mounted file.
 
-    ``logical_path`` is ``<mount_at>/<tail><suffix>``, the path the file would
-    have in ``srcdir``. Its directories are tested as well as the file itself,
-    because the host walk (``get_matching_files``) prunes a matching directory
-    with everything under it: ``exclude_patterns = ["ext/internals"]`` drops
-    every file below that directory, not only a file named so.
+    ``relative_path`` is ``<tail><suffix>``, the file's path below the mount
+    root. Its directories are tested as well as the file itself, because the
+    host walk (``get_matching_files``) prunes a matching directory with
+    everything under it: ``exclude_patterns = ["internals"]`` drops every file
+    below a mount's top-level ``internals/``, not only a file named so.
     """
     if matcher is None:
         return False
-    parts = logical_path.split("/")
+    parts = relative_path.split("/")
     return any(matcher("/".join(parts[:end])) for end in range(1, len(parts) + 1))
 
 
-def is_host_excluded(project: Project, logical_path: str) -> bool:
+def is_host_excluded(project: Project, relative_path: str) -> bool:
     """Whether the host's own exclusions dropped a mounted file at ``discover()``.
 
     For the variant attribution, which diffs walks of its own and must not
     attribute to a rule a file the host's patterns remove in every variant.
+    ``relative_path`` is the file's path below its mount root.
     """
     if not isinstance(project, _MountAwareProject):
         return False
-    return _host_excludes(project._host_exclude, logical_path)
+    return _host_excludes(project._host_exclude, relative_path)
 
 
 def _build_walker(

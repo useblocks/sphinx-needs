@@ -309,27 +309,41 @@ The walk policy is fixed:
 
 Only files whose name ends with a registered source suffix are kept (§5.3).
 
-**The host's own exclusions apply.** A walked file whose **logical path** —
-`<mount_at>/<tail><suffix>` (§6), the path it would have in `srcdir` — or any
-directory above it matches one of the host's exclusion patterns is not
-mounted, and nothing is reported, exactly as the host walk drops a host file.
+**The host's own exclusions apply.** A walked file whose path **relative to
+the mount root** — `<tail><suffix>` (§6) — or any directory above it matches
+one of the host's exclusion patterns is not mounted, exactly as the host walk
+drops a host file: the host's patterns are re-anchored at each mount root, as
+ubCode re-anchors them, so one written pattern means the same in every tree.
+A pattern written against the logical `<mount_at>/...` path does not reach the
+mount; that is what keeps a mount whole whose bundle sits at
+`<srcdir>/<mount_at>` while the host excludes that directory from its own walk
+(`parent/**` beside `dir = "parent"`, `mount_at = "parent"`).
 The patterns are the ones Sphinx drops host files by: `exclude_patterns`,
 `templates_path`, the builder's asset paths and Sphinx's built-in
 `EXCLUDE_PATHS` — **minus** the patterns a false variant rule's host arm
-appended (§12.3): a rule reaches a mount only through the mount arm,
-re-anchored at its `dir`, and matching its `srcdir`-anchored translation
-against logical paths would also remove a mount at the same `mount_at`.
-Matching uses Sphinx's `Matcher` (which also matches a leading `**/` at the
-top level), the matcher Sphinx's toctree uses to recognise an excluded
-document, so a reference to such a file reads `toc.excluded`. The consequence
-is stated, not hidden: for a **root** mount, `**/internals/**` drops the
-bundle's top-level `internals/` too, while Sphinx's own host walk
+appended (§12.3), removed by count so a user pattern of the same spelling
+stays: a rule reaches a mount only through the mount arm, re-anchored at its
+`dir`, and is attributed there (§12.6); counting its host translation as a host
+exclusion would read the page as removed in every variant.
+Matching uses Sphinx's `Matcher`, which also matches a leading `**/` at the top
+level, so `**/internals/**` drops a bundle's top-level `internals/` (as a
+globset `**/` does in ubCode), while Sphinx's own host walk
 (`compile_matchers`, no `**/` expansion) keeps a top-level `internals/` of the
-host. Only a root mount can see the difference — a prefixed mount's logical
-paths never sit at the top level — and the toctree's verdict is the one a
-reader of the build sees. The filter runs
-before the collision checks of §7, so an excluded file can neither collide nor
-be reported, and in the gated pass of §13 alike.
+host. A file removed one by one is not reported; a mount whose every walked,
+suffix-matched file the patterns remove is reported once (`mounts.host_excluded`,
+§7.1), naming the mount and one matching pattern, unless it is gated off (§13).
+The filter runs before the collision checks of §7, so an excluded file can
+neither collide nor be reported, and in the gated pass of §13 alike.
+
+A toctree reference to a removed page is judged by Sphinx, which tests
+`Matcher(exclude_patterns)` against the **logical** path with the first
+registered suffix, `<docname><first source_suffix>`, and nothing else — no
+directory above it, no other suffix. So such a reference reads `toc.excluded`
+only when a host pattern also matches that string (a `**/`-led pattern such as
+`**/internals/**`, or any matching pattern on a root mount); a page removed by a
+directory pattern, by a pattern for another suffix, or by a mount-relative
+pattern the logical path does not match reads `toc.not_readable` — as a host
+page removed by a directory pattern or another suffix does.
 
 It is a `dir`-mode rule only: a `files` list is an explicit request (§5.2).
 `include_patterns` is **not** applied to any mount — a mount is its own
@@ -494,6 +508,7 @@ or repurposed without a breaking release.
 | `mounts.deprecated_location` | the array is declared as top-level `[[mounts]]` | reported only; the mounts load identically |
 | `mounts.docname_conflict` | collision per rules 1-3 above | whole mount skipped |
 | `mounts.empty_docname` | a listed file's name is only a suffix | whole mount skipped |
+| `mounts.host_excluded` | the host's exclusion patterns remove every file a `dir` mount would contribute (§5.1) | nothing of the mount is mounted |
 | `mounts.ignored_option` | a file-list mount sets `include` or `exclude` | reported only; the keys have no effect |
 | `mounts.missing_path` | `dir` or a listed file is not on disk, or is the wrong kind (a `dir` that is a file, a listed file that is a directory); the message says which, judging a symlink by its target, so a dangling link does not exist | whole mount skipped |
 | `mounts.mount_at_occupied` | `strict_mount_at` set, host has a directory at `mount_at` | whole mount skipped |
@@ -710,7 +725,7 @@ implementation rather than one already in the field.
 | A mount `dir` containing the host source directory (§5.1) | The host project is published a **second** time under the prefix, and nothing detects it. | Published **zero** times: the host claims every path first, so the mount contributes no docnames, no confinement reports, and nothing for the absent-root row's retention to hold. Its configuration diagnostics (absent root, root mount, unhonoured `attach_to`) still fire. | Neither result is a check firing. Both fall out of the precedence each reader already applies to a contested path, which is why §5.1 states the constraint instead of promising a diagnostic. |
 | A mounted page's source and edit link (§6) | Logical: `page_source_suffix` and `sourcename` are those of `<mount_at>/<tail><suffix>`, so a theme's edit button points at that path in the host's repository, which exists only when the bundle physically sits at `<srcdir>/<mount_at>`. | Physical: the link is the page's file relative to `srcdir`, and a page whose file is not under `srcdir` — most mounted pages — gets **no** edit or source link at all. | Sphinx's themes compute the edit URL themselves from the page context; this reader can only make the value well-formed, not withhold the button theme-neutrally. ubCode renders the link itself and prefers no link to one that may not resolve. |
 | Naming the mount in a collision message (§7.1) | The label renders `mounts[0] (dir=../bundles/api)` and every claimant path is printed too, all relative to `confdir` in climbing form (§3). | The label is index-only (`mounts[0]`), and every claimant path is rendered relative to the configuration folder in climbing (`../`) form. | **Parity in rendering** — neither prints an absolute path, and both render relative to the configuration's folder (`confdir` here, the folder holding `ubproject.toml` there, which coincide in the usual layout). They differ only in whether the label repeats the root. |
-| The host's exclusions on a `dir` mount (§5.1) | Sphinx's `exclude_patterns` (from `conf.py`), plus `templates_path`, asset paths and Sphinx's built-ins, matched against the file's **logical** path `<mount_at>/<tail><suffix>` and its directories; never the variant rules' host arm; `include_patterns` never applied. | The host's `[source] exclude` and `extend_exclude` (from `ubproject.toml`, the latter carrying the variant rules), re-anchored at **each mount root**: a separator-less pattern applies in every tree, and a path-anchored one such as `internals/**` drops `internals/` under every mount root rather than under `<mount_at>/`. A mount with no `include` inherits the host's `[source] include`. | Both readers now keep a host exclusion out of mounted bundles and agree on `**/x/**` and separator-less forms. They read different settings (`conf.py` versus `[source]`), since this reader takes nothing else from `[source]` (§10), and anchor a path-anchored pattern differently: here at `srcdir`, as the host's own pattern means for a host file, there at each mount root. |
+| The host's exclusions on a `dir` mount (§5.1) | Sphinx's `exclude_patterns` (from `conf.py`), plus `templates_path`, asset paths and Sphinx's built-ins, re-anchored at **each mount root**; never the variant rules' host arm (the mount arm narrows instead, §12.3); `include_patterns` never applied. A mount the patterns empty is reported (`mounts.host_excluded`). | The host's `[source] exclude` and `extend_exclude` (from `ubproject.toml`, the latter carrying the variant rules), re-anchored at each mount root under `[source] dir`; under the deprecated `[project] srcdir` a path-anchored pattern is absolutized against the configuration folder instead and never matches outside the project (mount_walk.rs:516-523). A mount with no `include` inherits the host's `[source] include`. No diagnostic for an emptied mount. | Both readers anchor a host pattern at each mount root, so one pattern removes the same files in both. What differs is where the patterns are read (`conf.py` versus `[source]`, since this reader takes nothing else from `[source]`, §10), ubCode's physical anchoring under the deprecated `[project] srcdir`, the inherited `include`, and the report for an emptied mount, which only this reader emits. |
 | `include` / `exclude` on a `files` mount (§5.2) | Reported (`mounts.ignored_option`); the keys change nothing. | Reported (`config.mount_dead_option`); the keys change nothing. | **Parity**, adopted deliberately. A dead filter that neither reader silently honours is one less way for the two to disagree about a mount's file set. |
 | `attach_each` misuse (§4) | Hard `MountConfigError` in all three shapes: without `files`, without `attach_to`, and with a non-default `entry_doc`. | Reported and normalised away; where `attach_each` meets a non-default `entry_doc`, **`attach_each` wins**. | With no hard stop available an outcome has to be chosen, and `attach_each` wires a superset of what `entry_doc` would wire, so choosing it loses nothing. |
 | `path_check` severity (§9) | Per-mount `warn` / `error` / `off`. | One fixed-severity warning (`build.mount_path_escape`), suppressible project-wide with `lint.ignore`, per tree with `lint.per_file_ignores` globbed on the mount root, and escalatable with `[build.html] deny`. | A fourth severity mechanism inside ubCode would be a support burden for no gain. The **default** reaction agrees on both sides (`"warn"`). |

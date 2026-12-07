@@ -45,6 +45,7 @@ WarningTopics = Literal[
     "deprecated_location",
     "docname_conflict",
     "empty_docname",
+    "host_excluded",
     "ignored_option",
     "missing_path",
     "mount_at_occupied",

@@ -943,39 +943,57 @@ exclude rather than trying to out-specify it with an include.
 The host's ``exclude_patterns`` apply to directory mounts
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-A mounted file is named as if it lived at ``<mount_at>/<tail><suffix>`` in
-the host's ``srcdir``, and the host's :confval:`sphinx:exclude_patterns`
-apply to it there: a file whose logical path, or any directory above it,
-matches one is not mounted, silently, exactly as Sphinx drops a host file.
-A toctree that still references it reports ``toc.excluded``. With
-``mount_at = "ext"``:
+The host's :confval:`sphinx:exclude_patterns` apply inside every directory
+mount, matched against each file's path **relative to the mount root**
+(``<tail><suffix>``): a file whose path there, or any directory above it,
+matches one is not mounted, exactly as Sphinx drops a host file. One written
+pattern means the same thing in the host and in every bundle, as in ubCode:
 
 .. code-block:: python
 
    # conf.py
    exclude_patterns = [
        "_build",
-       "**/internals/**",  # no internals/ page of any bundle, nor of the host
-       "ext/drafts",       # the ext bundle's drafts/ directory
-       "ext/old.rst",      # one page of it
+       "**/internals/**",  # no internals/ page of any bundle, nor of the host below the top level
+       "drafts",           # drafts/ at the host root and at every mount root
    ]
 
-A pattern means what it means for a host file, so a bare ``internals``
-names ``<srcdir>/internals`` only -- it reaches a mount's ``internals/``
-only for a root mount (no ``mount_at``), whose top-level files ARE at the
-root. The patterns are matched as Sphinx's toctree matches an excluded
-document, so a leading ``**/`` also matches at the top level: for a root
-mount, ``**/internals/**`` drops the bundle's top-level ``internals/`` too,
-although Sphinx's own walk keeps a top-level ``internals/`` of the host
-(it does not expand a leading ``**/``). Add ``internals/**`` to drop the
-host's as well.
+A pattern written against the logical path, such as ``ext/drafts`` for a
+mount at ``mount_at = "ext"``, does **not** reach that mount: below the mount
+root the file is ``drafts/...``. That is what lets a host make room for a
+bundle that sits inside its own source directory -- ``exclude_patterns =
+["parent/**"]`` beside ``{"dir": "parent", "mount_at": "parent"}`` keeps the
+host walk from claiming the bundle's files, and the mount still publishes all
+of them. A leading ``**/`` also matches at a mount's top level, so
+``**/internals/**`` drops a bundle's top-level ``internals/`` too, although
+Sphinx's own walk keeps a top-level ``internals/`` of the host (it does not
+expand a leading ``**/``). Add ``internals/**`` to drop the host's as well.
+
+If the patterns remove **every** file a mount would contribute, the mount is
+reported as ``mounts.host_excluded``, naming it and one pattern that matched:
+a host pattern is not the way to switch a bundle off. A mount that keeps at
+least one file is not reported, and neither is a mount gated off by its
+``if``.
+
+A toctree that still references a removed page reports ``toc.excluded``
+only when one of the host's patterns also matches the page's **logical**
+path with the first registered suffix, ``<mount_at>/<tail><first
+source_suffix>`` -- that is the one string Sphinx's toctree tests. With the
+patterns above and a mount at ``mount_at = "ext"``, a reference to
+``ext/internals/arch`` reads ``toc.excluded``.
+A reference to a page removed by a directory pattern (``drafts``), by a
+pattern for another suffix, or by a pattern the logical path does not match
+reads ``toc.not_readable``, as a reference to a page that was never there
+does -- and as it does for a host page in the same situations.
 
 The patterns that apply are the ones Sphinx drops host files by: your
 ``exclude_patterns``, ``templates_path``, the builder's static and extra
-paths, and Sphinx's built-in ones. The patterns a false
-:ref:`variant rule <variant-sources>` adds for the host are **not** applied to
-mounts: a rule reaches a mount through its own exclusion, anchored at the
-mount's ``dir``.
+paths, and Sphinx's built-in ones -- so a bundle's own top-level
+``_templates/`` or ``_static/`` directory is dropped when the host lists one
+of that name, as the host's own is. The patterns a false
+:ref:`variant rule <variant-sources>` adds for the host are **not** applied
+as host exclusions to mounts: a rule reaches a mount through its own
+exclusion, anchored at the mount's ``dir``, and is reported as the rule's.
 
 Two things deliberately do **not** apply:
 
@@ -1996,6 +2014,9 @@ at once), and escalated to a failed build:
      - a file-list entry's name is nothing but a registered suffix (e.g. a
        file called ``.rst``), so it has no docname; the whole mount is
        skipped
+   * - ``mounts.host_excluded``
+     - the host's ``exclude_patterns`` remove every file a directory mount
+       would contribute; nothing of it is mounted
    * - ``mounts.ignored_option``
      - a file-list mount sets ``include`` or ``exclude``, which only
        directory mounts read; the keys have no effect

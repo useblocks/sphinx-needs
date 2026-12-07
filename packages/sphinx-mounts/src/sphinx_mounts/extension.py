@@ -2766,7 +2766,7 @@ def _mount_excluded_docnames(
             docname = _docname_for(relative, suffixes)
             if docname is None:
                 continue
-            if is_host_excluded(app.project, _join_mount(narrowed.mount_at, relative)):
+            if is_host_excluded(app.project, relative):
                 continue
             label = next(
                 (

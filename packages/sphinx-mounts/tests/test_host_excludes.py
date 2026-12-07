@@ -1,19 +1,26 @@
 """The host's own ``exclude_patterns`` reach a directory mount (sphinx-needs#1975).
 
-Sphinx drops a host file whose path matches ``exclude_patterns``, silently, and a
-toctree reference to it reads ``toc.excluded``. A mounted file is read from
-outside ``srcdir`` but is named as if it lived at ``<mount_at>/<tail><suffix>``,
-so a host that excludes ``**/internals/**`` expects that to hold for mounted
-bundles too. It did not: every mounted ``internals/`` page was injected, read and
-reported ``toc.not_included``.
+Sphinx drops a host file whose path matches ``exclude_patterns``, silently. A host
+that excludes ``**/internals/**`` expects that to hold for mounted bundles too. It
+did not: every mounted ``internals/`` page was injected, read and reported
+``toc.not_included``.
 
 What these tests pin, beyond "it is excluded now":
 
-* the match is on the LOGICAL path and its directories, with Sphinx's own
-  ``Matcher`` — so a bare ``internals`` stays host-only while a root mount's
-  top-level ``internals/`` is the host's too;
+* the match is on the path RELATIVE TO THE MOUNT ROOT and its directories, as
+  ubCode re-anchors the host's excludes at each mount root — so the "make room
+  for an in-tree bundle" pattern (``parent/**`` beside a mount of
+  ``<srcdir>/parent`` at ``parent``) leaves the mount whole, and a pattern written
+  against the logical ``<mount_at>/...`` path does not reach the mount at all;
+* a pattern that removes EVERY file a mount would contribute is reported
+  (``mounts.host_excluded``), naming the mount and one matching pattern, since a
+  whole bundle vanishing silently is the failure #1975's first fix shipped;
+* what a toctree reference to a removed page reads: Sphinx's toctree tests the
+  LOGICAL path ``<docname><first suffix>``, so only a pattern that matches that
+  too gives ``toc.excluded``; the rest read ``toc.not_readable``;
 * the patterns a false variant rule's HOST arm appended do not leak into mounts
-  (rules reach a mount only through its own, re-anchored arm);
+  (rules reach a mount only through its own, re-anchored arm), removed by count
+  so a user pattern equal to one stays;
 * a gated mount's attribution passes through the same filter;
 * a ``files`` mount is an explicit request and is untouched, and
   ``include_patterns`` is not applied to mounts at all.
@@ -113,17 +120,27 @@ def _mounted(app, prefix: str = "ext/") -> set[str]:
     return {d for d in app.env.found_docs if d.startswith(prefix)}
 
 
-def test_host_exclude_patterns_drop_mounted_pages(make_app, tmp_path):
-    """The reporter's shape: a ``**/`` pattern and an exact logical path.
+def _not_readable_references(app) -> int:
+    """``toc.not_readable`` records, by message, for the same reason."""
+    return sum(
+        "toctree contains reference to nonexisting document" in w
+        for w in build_warnings(app)
+    )
 
-    The bundle's own toctree references the excluded pages, and that reference
-    now reads ``toc.excluded`` — Sphinx's verdict for a reference to an excluded
-    document — rather than the pages being built and reported as not included.
+
+def test_host_exclude_patterns_drop_mounted_pages(make_app, tmp_path):
+    """The reporter's shape: a ``**/`` pattern and a mount-relative file path.
+
+    ``**/internals/**`` matches the logical path too, so the bundle's toctree
+    reference to the two internals pages reads ``toc.excluded``. ``drop.rst``
+    names the file at the mount root; the toctree tests ``ext/drop.rst``, which
+    it does not match, so that reference reads ``toc.not_readable`` — what a
+    reference to a page that is not built reads.
     """
     bundle = _bundle(tmp_path)
     host = _host(
         tmp_path,
-        exclude=["**/internals/**", "ext/drop.rst"],
+        exclude=["**/internals/**", "drop.rst"],
         toml=_dir_mount(bundle),
     )
     app = _build(make_app, host)
@@ -131,35 +148,73 @@ def test_host_exclude_patterns_drop_mounted_pages(make_app, tmp_path):
     assert _mounted(app) == {"ext/index", "ext/keep"}
     assert "part/internals/secret" not in app.env.found_docs
     assert not (Path(app.outdir) / "ext/internals").exists()
-    assert _excluded_references(app) == 3, build_warnings(app)
+    assert _excluded_references(app) == 2, build_warnings(app)
+    assert _not_readable_references(app) == 1, build_warnings(app)
     assert warning_count(app) == 3, build_warnings(app)
 
 
-@pytest.mark.parametrize(
-    ("mount_at", "expected"),
-    [
-        (
-            "ext",
-            {
-                "ext/index",
-                "ext/keep",
-                "ext/drop",
-                "ext/internals/arch",
-                "ext/internals/deep/detail",
-            },
-        ),
-        (None, {"index", "keep", "drop"}),
-    ],
-    ids=["prefixed-mount-untouched", "root-mount-excluded"],
-)
-def test_a_bare_pattern_is_the_hosts_own_directory(
-    make_app, tmp_path, mount_at, expected
-):
-    """``internals`` names ``<srcdir>/internals``, and nothing deeper.
+def test_a_logical_pattern_does_not_reach_the_mount(make_app, tmp_path):
+    """``ext/drop.rst`` is a host path; the mount's file is ``drop.rst`` there.
 
-    It reaches a mounted file only where the file's logical path IS under that
-    directory — a root mount's top-level ``internals/`` — exactly as a host
-    file there. The host index is the root mount's index in the second case.
+    The host walk never sees ``ext/`` (the mount is read from outside
+    ``srcdir``), so the pattern matches nothing, as in ubCode, where the host's
+    patterns are re-anchored at the mount root.
+    """
+    bundle = _bundle(tmp_path)
+    host = _host(
+        tmp_path,
+        exclude=["part", "ext/drop.rst", "ext/internals"],
+        toml=_dir_mount(bundle),
+    )
+    app = _build(make_app, host)
+    assert _mounted(app) == {
+        "ext/index",
+        "ext/keep",
+        "ext/drop",
+        "ext/internals/arch",
+        "ext/internals/deep/detail",
+    }
+    assert warning_count(app) == 0, build_warnings(app)
+
+
+def test_a_pattern_making_room_for_an_in_tree_bundle_keeps_the_mount(
+    make_app, tmp_path
+):
+    """The S-CORE shape: the bundle sits at ``<srcdir>/<mount_at>``.
+
+    The host excludes ``parent/**`` so its own walk does not claim the bundle's
+    files, and the mount publishes them under ``parent/``. Matching the host's
+    patterns against the logical path removed every file of the mount, silently;
+    against the mount-relative path ``parent/**`` matches nothing in it.
+    """
+    host = tmp_path / "host"
+    _write(
+        host / "conf.py",
+        """
+        project = "host"
+        extensions = ["sphinx_mounts"]
+        exclude_patterns = ["_build", "parent/**"]
+        sources_from_toml = None
+        mounts = [{"dir": "parent", "mount_at": "parent", "attach_to": "index"}]
+        """,
+    )
+    _write(host / "index.rst", "Host\n====\n")
+    _write(host / "parent/index.rst", "Parent\n======\n\n.. toctree::\n\n   sub/page\n")
+    _write(host / "parent/sub/page.rst", "Page\n====\n")
+    app = _build(make_app, host)
+    assert set(app.env.found_docs) == {"index", "parent/index", "parent/sub/page"}
+    assert warning_count(app) == 0, build_warnings(app)
+
+
+@pytest.mark.parametrize("mount_at", ["ext", None], ids=["prefixed", "root"])
+def test_a_bare_pattern_names_a_directory_under_every_root(
+    make_app, tmp_path, mount_at
+):
+    """``internals`` names ``internals/`` at the host root AND at each mount root.
+
+    The host's patterns are re-anchored at each mount root, so a pattern
+    without ``**/`` means the same in every tree: ``<srcdir>/internals`` and the
+    bundle's top-level ``internals/``, with everything below them.
     """
     bundle = _bundle(tmp_path)
     host = _host(
@@ -175,22 +230,114 @@ def test_a_bare_pattern_is_the_hosts_own_directory(
     app = _build(make_app, host)
     found = set(app.env.found_docs)
     assert "internals/secret" not in found
-    if mount_at is None:
-        assert found == expected
-    else:
-        assert _mounted(app) == expected
+    prefix = f"{mount_at}/" if mount_at else ""
+    assert {d for d in found if not d.startswith("top/")} == {
+        f"{prefix}index",
+        f"{prefix}keep",
+        f"{prefix}drop",
+    } | ({"index"} if mount_at else set())
 
 
 def test_a_directory_pattern_drops_the_subtree(make_app, tmp_path):
-    """A pattern naming a logical DIRECTORY prunes everything below it.
+    """A pattern naming a mount-relative DIRECTORY prunes everything below it.
 
-    The host walk prunes a matching directory, so ``ext/internals`` must drop
-    ``ext/internals/deep/detail.rst`` too, not only a file of that name.
+    The host walk prunes a matching directory, so ``internals/deep`` must drop
+    ``internals/deep/detail.rst`` too, not only a file of that name. The
+    toctree's reference to it reads ``toc.not_readable``: Sphinx's toctree tests
+    only ``<docname><first suffix>``, never a directory above it.
     """
     bundle = _bundle(tmp_path)
-    host = _host(tmp_path, exclude=["ext/internals"], toml=_dir_mount(bundle))
+    host = _host(tmp_path, exclude=["internals/deep"], toml=_dir_mount(bundle))
+    app = _build(make_app, host)
+    assert _mounted(app) == {"ext/index", "ext/keep", "ext/drop", "ext/internals/arch"}
+    assert _excluded_references(app) == 0, build_warnings(app)
+    assert _not_readable_references(app) == 1, build_warnings(app)
+
+
+def test_another_suffix_reads_not_readable(make_app, tmp_path):
+    """A logical file pattern with a suffix other than the first reads not_readable.
+
+    The toctree tests ``<docname><first source_suffix>`` only, so with ``.rst``
+    first a ``**/drop.md`` pattern removes the ``.md`` page and its reference
+    reads ``toc.not_readable``; ``**/keep.rst`` (the first suffix) reads
+    ``toc.excluded``.
+    """
+    bundle = _bundle(tmp_path)
+    (bundle / "drop.rst").rename(bundle / "drop.md")
+    (bundle / "drop.md").write_text("# Drop\n", encoding="utf-8")
+    host = _host(
+        tmp_path,
+        exclude=["**/drop.md", "**/keep.rst", "**/internals/**"],
+        toml=_dir_mount(bundle),
+        conf_extra=(
+            'extensions.append("myst_parser")\n'
+            'source_suffix = {".rst": "restructuredtext", ".md": "markdown"}\n'
+        ),
+    )
+    app = _build(make_app, host)
+    assert _mounted(app) == {"ext/index"}
+    assert _excluded_references(app) == 3, build_warnings(app)
+    assert _not_readable_references(app) == 1, build_warnings(app)
+
+
+@pytest.mark.parametrize("gated", [False, True], ids=["live", "gated"])
+def test_a_mount_emptied_by_host_patterns_is_reported(make_app, tmp_path, gated):
+    """Every file the mount would contribute removed: a ``mounts.host_excluded``.
+
+    A host pattern is not the place to switch a mount off, and a whole bundle
+    vanishing without a word is what the logical match did to the S-CORE shape.
+    The warning names the mount and one pattern that matched. A gated mount is
+    not reported, as for every whole-mount problem of a bundle nobody builds.
+    """
+    bundle = _bundle(tmp_path)
+    gate = (
+        'if = "var.edition == \'pro\'"\n\n[needs.variant_data]\nedition = "basic"\n'
+        if gated
+        else ""
+    )
+    # The host walk keeps its top-level index.rst (no `**/` expansion there);
+    # the mount's files are matched with Sphinx's `Matcher`, which expands it.
+    host = _host(
+        tmp_path, exclude=["**/*.rst"], toml=_dir_mount(bundle) + gate, index_entries=()
+    )
+    (host / "index.rst").write_text("Host\n====\n", encoding="utf-8")
+    app = _build(make_app, host)
+    assert _mounted(app) == set()
+    reported = warning_count(app, "mounts.host_excluded")
+    assert reported == (0 if gated else 1), build_warnings(app)
+    if not gated:
+        (message,) = [w for w in build_warnings(app) if "host_excluded" in w]
+        assert "mounts[0] (dir=../bundle)" in message, message
+        assert "'**/*.rst'" in message, message
+        assert str(tmp_path) not in message, message
+
+
+def test_a_partly_excluded_mount_is_not_reported(make_app, tmp_path):
+    """Only an EMPTIED mount is reported; removing some pages is the feature."""
+    bundle = _bundle(tmp_path)
+    host = _host(tmp_path, exclude=["**/internals/**"], toml=_dir_mount(bundle))
     app = _build(make_app, host)
     assert _mounted(app) == {"ext/index", "ext/keep", "ext/drop"}
+    assert warning_count(app, "mounts.host_excluded") == 0, build_warnings(app)
+
+
+def test_templates_path_reaches_a_mounts_top_level(make_app, tmp_path):
+    """``templates_path`` is among the patterns, re-anchored like the rest.
+
+    The host lists ``_templates``, so a bundle's own top-level ``_templates/``
+    is not mounted as pages, as the host's is not.
+    """
+    bundle = _bundle(tmp_path)
+    _write(bundle / "_templates/layout.rst", "Not a page\n==========\n")
+    host = _host(
+        tmp_path,
+        exclude=["part"],
+        toml=_dir_mount(bundle),
+        conf_extra='templates_path = ["_templates"]\n',
+    )
+    app = _build(make_app, host)
+    assert "ext/_templates/layout" not in app.env.found_docs
+    assert "ext/keep" in app.env.found_docs
 
 
 def test_a_file_list_mount_is_an_explicit_request(make_app, tmp_path):
@@ -203,7 +350,7 @@ def test_a_file_list_mount_is_an_explicit_request(make_app, tmp_path):
     bundle = _bundle(tmp_path)
     host = _host(
         tmp_path,
-        exclude=["**/internals/**", "ext/drop.rst", "ext/arch.rst"],
+        exclude=["**/internals/**", "drop.rst", "arch.rst", "ext/drop.rst"],
         toml=(
             "[[source.mounts]]\n"
             f'files = ["{(bundle / "drop.rst").as_posix()}", '
@@ -254,29 +401,47 @@ edition = "basic"
 def test_a_variant_rules_host_arm_does_not_leak_into_mounts(make_app, tmp_path):
     """A false rule's ``exclude_patterns`` translation stays the host's.
 
-    ``guide/*.rst`` is anchored at the source root: it removes the host's
-    ``guide/`` pages, and reaches a mount only through the mount arm, anchored
-    at the mount's ``dir`` (where it matches nothing here). Matching its host
-    translation against logical paths as well would remove the whole mount at
-    ``mount_at = "guide"``.
+    The rule removes ``drop.rst`` from the mount through the mount arm, and the
+    bundle's toctree reference to it is downgraded to the INFO record — the
+    rule's doing, in this variant only. Were the host arm (``drop.rst``,
+    ``**/drop.rst``) matched against the mount as a host exclusion too, the page
+    would read as removed in EVERY variant, the attribution would skip it, and
+    the reference would stay a warning that fails ``-W``.
     """
     bundle = _bundle(tmp_path)
     host = _host(
         tmp_path,
-        exclude=[],
-        toml=_dir_mount(bundle, "guide") + VARIANT_RULE.format(glob="guide/*.rst"),
-        index_entries=("guide/index",),
+        exclude=["part"],
+        toml=_dir_mount(bundle) + VARIANT_RULE.format(glob="drop.rst"),
     )
-    _write(host / "guide/hostpage.rst", "Host guide\n==========\n")
     app = _build(make_app, host)
-    assert "guide/hostpage" not in app.env.found_docs
-    assert _mounted(app, "guide/") == {
-        "guide/index",
-        "guide/keep",
-        "guide/drop",
-        "guide/internals/arch",
-        "guide/internals/deep/detail",
-    }
+    assert "ext/drop" not in _mounted(app)
+    assert "ext/keep" in _mounted(app)
+    assert warning_count(app) == 0, build_warnings(app)
+    assert "mounts.variant_excluded_reference" in app._status.getvalue()
+
+
+def test_a_user_pattern_equal_to_a_rules_stays(make_app, tmp_path):
+    """The rule's host arm is subtracted by COUNT, not by value.
+
+    The user wrote ``drop.rst`` themselves, and a false rule appends the same
+    string. Removing every occurrence would drop the user's own pattern from the
+    mount's filter: the page would then be credited to the rule and its
+    reference downgraded, though the host removes it in every variant.
+    """
+    bundle = _bundle(tmp_path)
+    host = _host(
+        tmp_path,
+        exclude=["part", "drop.rst"],
+        toml=_dir_mount(bundle) + VARIANT_RULE.format(glob="drop.rst"),
+    )
+    app = _build(make_app, host)
+    assert "ext/drop" not in _mounted(app)
+    # `toc.excluded`, not `not_readable`: the rule's `**/drop.rst` is in
+    # `exclude_patterns` too, which is what Sphinx's toctree tests.
+    assert _excluded_references(app) == 1, build_warnings(app)
+    assert warning_count(app) == 1, build_warnings(app)
+    assert "mounts.variant_excluded_reference" not in app._status.getvalue()
 
 
 def test_a_host_excluded_page_is_not_attributed_to_a_variant_rule(make_app, tmp_path):
@@ -284,19 +449,19 @@ def test_a_host_excluded_page_is_not_attributed_to_a_variant_rule(make_app, tmp_
 
     The rule removes ``drop.rst`` in this variant, but the host's own pattern
     removes it in every variant. Attributing it to the rule would downgrade the
-    genuine ``toc.excluded`` the bundle's toctree earns to an INFO record, and
-    ``-W`` would stop failing on it.
+    genuine warning the bundle's toctree earns to an INFO record, and ``-W``
+    would stop failing on it.
     """
     bundle = _bundle(tmp_path)
     host = _host(
         tmp_path,
-        exclude=["ext/drop.rst", "**/internals/**"],
+        exclude=["**/drop.rst", "**/internals/**"],
         toml=_dir_mount(bundle) + VARIANT_RULE.format(glob="drop.rst"),
     )
     app = _build(make_app, host)
     assert _mounted(app) == {"ext/index", "ext/keep"}
     assert _excluded_references(app) == 3, build_warnings(app)
-    assert "mounts.variant_excluded_reference" not in app._warning.getvalue()
+    assert "mounts.variant_excluded_reference" not in app._status.getvalue()
 
 
 def test_a_gated_mount_is_attributed_through_the_same_filter(make_app, tmp_path):
@@ -309,7 +474,7 @@ def test_a_gated_mount_is_attributed_through_the_same_filter(make_app, tmp_path)
     bundle = _bundle(tmp_path)
     host = _host(
         tmp_path,
-        exclude=["**/internals/**", "ext/drop.rst"],
+        exclude=["**/internals/**", "drop.rst"],
         toml=(
             _dir_mount(bundle)
             + "if = \"var.edition == 'pro'\"\n\n[needs.variant_data]\n"
@@ -323,26 +488,21 @@ def test_a_gated_mount_is_attributed_through_the_same_filter(make_app, tmp_path)
     assert _excluded_references(app) == 1, build_warnings(app)
 
 
-def test_a_leading_double_star_reaches_a_root_mounts_top_level(make_app, tmp_path):
-    """The documented consequence of matching with Sphinx's ``Matcher``.
+def test_a_leading_double_star_reaches_a_mounts_top_level(make_app, tmp_path):
+    """``**/internals/**`` drops a bundle's top-level ``internals/``.
 
-    For a root mount ``**/internals/**`` drops the bundle's top-level
-    ``internals/`` (``Matcher`` expands a leading ``**/``), while Sphinx's own
-    host walk keeps a top-level ``internals/`` of the host — it compiles the
-    patterns without that expansion. Pinned so the asymmetry stays a decision.
+    The mount's files are matched with Sphinx's ``Matcher``, which expands a
+    leading ``**/`` to also match at the top level — what ubCode's globset
+    reading of the same pattern does at each mount root. Sphinx's own host walk
+    compiles the patterns without that expansion and keeps a top-level
+    ``internals/`` of the host. Pinned so the asymmetry stays a decision.
     """
     bundle = _bundle(tmp_path)
-    host = _host(
-        tmp_path,
-        exclude=["**/internals/**"],
-        toml=_dir_mount(bundle, None),
-        index_entries=(),
-    )
-    (host / "index.rst").unlink()
+    host = _host(tmp_path, exclude=["**/internals/**"], toml=_dir_mount(bundle))
     _write(host / "internals" / "hostpage.rst", "Host internals\n==============\n")
     app = _build(make_app, host)
     found = set(app.env.found_docs)
-    assert "internals/arch" not in found
-    assert "internals/deep/detail" not in found
+    assert "ext/internals/arch" not in found
+    assert "ext/internals/deep/detail" not in found
     assert "internals/hostpage" in found
     assert "part/internals/secret" not in found
