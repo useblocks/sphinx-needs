@@ -3,9 +3,11 @@ extension reads.
 
 ``[[source.variant_sources]]``, ``[[source.mounts]]`` and the deprecated top-level
 ``[[mounts]]`` decide which documents a project has. sphinx-needs does not read them;
-sphinx-mounts does (``variant_sources`` from 0.2.0), and so does ubCode. A build that loads
-no reader for them publishes a different document set from the one ubCode reads from the
-same file, and said nothing: each test here pins one side of the warning that now says so.
+sphinx-mounts does -- ``[[mounts]]`` from 0.1.0, the two ``[source]`` arrays from 0.2.0, and
+a table a base file declares through ``extend`` from 0.5.0 -- and so does ubCode. A build
+that loads no reader for one may publish a different document set from the one ubCode reads
+from the same file, and said nothing: each test here pins one side of the warning that now
+says so.
 Every test is a real build, since the check runs during ``config-inited``.
 """
 
@@ -59,12 +61,18 @@ def _not_loaded(
     )
 
 
-def _too_old(version: str) -> str:
+def _too_old(
+    version: str,
+    tables: str = "[[source.variant_sources]]",
+    since: str = "0.2.0",
+    *,
+    them: bool = False,
+) -> str:
+    pronoun = "them" if them else "it"
     return (
-        "WARNING: 'needs_from_toml' file 'ubproject.toml' declares "
-        f"[[source.variant_sources]], which sphinx-mounts {version} does not read: "
-        f"this build ignores it, {TAIL} "
-        "Upgrade sphinx-mounts to 0.2.0 or later. [needs.source_unread]"
+        f"WARNING: 'needs_from_toml' file 'ubproject.toml' declares {tables}, which "
+        f"sphinx-mounts {version} does not read: this build ignores {pronoun}, {TAIL} "
+        f"Upgrade sphinx-mounts to {since} or later. [needs.source_unread]"
     )
 
 
@@ -124,7 +132,8 @@ def test_the_subtype_is_registered():
     this table."""
     assert WarningSubTypeDescription["source_unread"] == (
         "The needs_from_toml file declares [[source.variant_sources]], "
-        "[[source.mounts]] or [[mounts]], and no loaded extension reads them"
+        "[[source.mounts]] or [[mounts]], and no loaded extension reads them: "
+        "sphinx-mounts is not loaded, or is older than the release that reads them"
     )
 
 
@@ -178,7 +187,8 @@ def test_the_path_is_named_relative_to_the_confdir(build):
 
 
 def test_a_table_inherited_through_extend_warns(build):
-    """The merged file is what sphinx-mounts reads, so a base's rules count."""
+    """The merged file is what sphinx-mounts reads (from 0.5.0), so a base's rules
+    count."""
     app = build(
         {
             "conf.py": TOML_CONF,
@@ -233,6 +243,54 @@ def test_the_warning_is_suppressible_under_w(build):
 # --- nothing to report --------------------------------------------------------------------
 
 
+def test_sphinx_mounts_loaded_by_another_extension(build):
+    """What counts is what Sphinx loaded, not what ``extensions`` lists: an extension
+    whose ``setup`` loads sphinx-mounts is a reader too."""
+    app = build(
+        {
+            "conf.py": "import os, sys\n"
+            "sys.path.insert(0, os.path.dirname(__file__))\n"
+            + _conf(
+                'needs_from_toml = "ubproject.toml"',
+                'extensions.append("gate_loads_sphinx_mounts")',
+            ),
+            "gate_loads_sphinx_mounts.py": "def setup(app):\n"
+            '    app.setup_extension("sphinx_mounts")\n'
+            '    return {"parallel_read_safe": True}\n',
+            "ubproject.toml": VARIANT_SOURCES + SOURCE_MOUNTS,
+        }
+    )
+    assert_no_warnings(app)
+    assert Path(app.outdir, "ext", "page.html").is_file()
+
+
+def test_sphinx_mounts_loaded_from_conf_py_setup(build):
+    app = build(
+        {
+            "conf.py": _conf('needs_from_toml = "ubproject.toml"')
+            + "\ndef setup(app):\n    app.setup_extension('sphinx_mounts')\n",
+            "ubproject.toml": VARIANT_SOURCES + SOURCE_MOUNTS,
+        }
+    )
+    assert_no_warnings(app)
+    assert Path(app.outdir, "ext", "page.html").is_file()
+
+
+def test_sphinx_mounts_loaded_by_its_module_name(build):
+    """``sphinx_mounts.extension`` holds the ``setup`` the package re-exports; listing
+    it loads the same reader under another name."""
+    app = build(
+        {
+            "conf.py": _conf('needs_from_toml = "ubproject.toml"').replace(
+                '["sphinx_needs"]', '["sphinx_needs", "sphinx_mounts.extension"]'
+            ),
+            "ubproject.toml": VARIANT_SOURCES + SOURCE_MOUNTS,
+        }
+    )
+    assert_no_warnings(app)
+    assert Path(app.outdir, "ext", "page.html").is_file()
+
+
 def test_sphinx_mounts_loaded_reads_them(build):
     app = build(
         {"conf.py": MOUNTS_CONF, "ubproject.toml": VARIANT_SOURCES + SOURCE_MOUNTS}
@@ -285,22 +343,123 @@ def test_a_sphinx_mounts_before_0_2_0_with_variant_sources_warns(
     assert build_warnings(app) == [_too_old("0.1.4")]
 
 
-def test_a_sphinx_mounts_before_0_2_0_names_only_variant_sources(
+def test_a_sphinx_mounts_before_0_2_0_names_both_source_arrays(
     build, sphinx_mounts_version
 ):
-    """The mounts arrays are read by every release; only the rules are new in 0.2.0."""
+    """0.2.0 made ``[source]`` readable: 0.1.x reads the top-level ``[[mounts]]``
+    alone, so ``[[source.mounts]]`` is as unread there as the rules."""
     sphinx_mounts_version("0.1.4")
     app = build(
         {"conf.py": MOUNTS_CONF, "ubproject.toml": VARIANT_SOURCES + SOURCE_MOUNTS}
     )
-    assert build_warnings(app) == [_too_old("0.1.4")]
+    assert build_warnings(app) == [
+        _too_old("0.1.4", "[[source.variant_sources]] and [[source.mounts]]", them=True)
+    ]
 
 
-def test_a_sphinx_mounts_before_0_2_0_with_only_mounts_is_no_warning(
+def test_a_sphinx_mounts_before_0_2_0_with_source_mounts_warns(
     build, sphinx_mounts_version
 ):
     sphinx_mounts_version("0.1.4")
     app = build({"conf.py": MOUNTS_CONF, "ubproject.toml": NEEDS + SOURCE_MOUNTS})
+    assert build_warnings(app) == [_too_old("0.1.4", "[[source.mounts]]")]
+
+
+def test_the_top_level_mounts_is_read_by_every_release(build, sphinx_mounts_version):
+    sphinx_mounts_version("0.1.0")
+    app = build({"conf.py": MOUNTS_CONF, "ubproject.toml": NEEDS + TOP_LEVEL_MOUNTS})
+    # sphinx-mounts' own deprecation, and nothing of ours
+    assert warning_count(app, "needs.source_unread") == 0
+    assert warning_count(app, "mounts.deprecated_location") == 1
+
+
+# --- a table a base file declares: read through `extend` from 0.5.0 ---------------------
+
+EXTENDING = 'extend = "base.toml"\n\n' + NEEDS
+
+
+@pytest.mark.parametrize(
+    ("base", "tables"),
+    [
+        pytest.param(
+            VARIANT_SOURCES,
+            "[[source.variant_sources]] (inherited through extend)",
+            id="variant_sources",
+        ),
+        pytest.param(
+            NEEDS + SOURCE_MOUNTS,
+            "[[source.mounts]] (inherited through extend)",
+            id="source.mounts",
+        ),
+        pytest.param(
+            NEEDS + TOP_LEVEL_MOUNTS,
+            "[[mounts]] (inherited through extend)",
+            id="top-level mounts",
+        ),
+    ],
+)
+def test_a_sphinx_mounts_before_0_5_0_does_not_read_an_inherited_table(
+    build, sphinx_mounts_version, base, tables
+):
+    """0.2.0 to 0.4.x read the named file alone, so a table only a base declares is
+    lost there, even one the release reads in the named file."""
+    sphinx_mounts_version("0.4.0")
+    app = build(
+        {"conf.py": MOUNTS_CONF, "ubproject.toml": EXTENDING, "base.toml": base}
+    )
+    assert [w for w in build_warnings(app) if "[needs.source_unread]" in w] == [
+        _too_old("0.4.0", tables, "0.5.0")
+    ]
+
+
+def test_an_inherited_table_beside_an_own_one_names_only_the_inherited(
+    build, sphinx_mounts_version
+):
+    sphinx_mounts_version("0.4.0")
+    app = build(
+        {
+            "conf.py": MOUNTS_CONF,
+            "ubproject.toml": EXTENDING + SOURCE_MOUNTS,
+            "base.toml": VARIANT_SOURCES,
+        }
+    )
+    assert build_warnings(app) == [
+        _too_old(
+            "0.4.0", "[[source.variant_sources]] (inherited through extend)", "0.5.0"
+        )
+    ]
+
+
+def test_an_inherited_table_under_0_2_0_asks_for_0_5_0(build, sphinx_mounts_version):
+    sphinx_mounts_version("0.1.4")
+    app = build(
+        {
+            "conf.py": MOUNTS_CONF,
+            "ubproject.toml": EXTENDING + SOURCE_MOUNTS,
+            "base.toml": VARIANT_SOURCES,
+        }
+    )
+    assert build_warnings(app) == [
+        _too_old(
+            "0.1.4",
+            "[[source.variant_sources]] (inherited through extend) and [[source.mounts]]",
+            "0.5.0",
+            them=True,
+        )
+    ]
+
+
+def test_a_sphinx_mounts_from_0_5_0_reads_an_inherited_table(
+    build, sphinx_mounts_version
+):
+    sphinx_mounts_version("0.5.0")
+    app = build(
+        {
+            "conf.py": MOUNTS_CONF,
+            "ubproject.toml": EXTENDING,
+            "base.toml": VARIANT_SOURCES + SOURCE_MOUNTS,
+        }
+    )
     assert_no_warnings(app)
 
 
@@ -312,8 +471,8 @@ def test_a_sphinx_mounts_before_0_2_0_with_only_mounts_is_no_warning(
 def test_a_sphinx_mounts_reading_variant_sources_is_no_warning(
     build, sphinx_mounts_version, version
 ):
-    """From 0.2.0 on it reads them; with no distribution metadata the version is unknown,
-    and a loaded reader is given the benefit of the doubt."""
+    """From 0.2.0 on it reads them in the named file; with no distribution metadata the
+    version is unknown, and a loaded reader is given the benefit of the doubt."""
     sphinx_mounts_version(version)
     app = build({"conf.py": MOUNTS_CONF, "ubproject.toml": VARIANT_SOURCES})
     assert_no_warnings(app)
