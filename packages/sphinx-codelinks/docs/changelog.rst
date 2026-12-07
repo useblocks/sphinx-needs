@@ -20,8 +20,8 @@ New and Improved
   base's rather than adding to it. Its relative paths (``src_dir``, ``git_root``, the preprocessor paths) are resolved at the
   directory of the file the table came from (:ref:`a file that extends another <src_trace_config_extend>`). ``extend`` is
   followed from the directory the file is named in, a symlinked ``ubproject.toml`` included, as ubCode follows it. A chain
-  that cannot be followed (a cycle, a missing or invalid base) is reported as an unreadable file is. Needs the next
-  release of ub-project.
+  that cannot be followed (a cycle, a missing or invalid base) is reported as an unreadable file is. It requires
+  ub-project 1.4.0.
   (`#2469 <https://github.com/useblocks/sphinx-needs/issues/2469>`__)
 - 👌 Every file of an ``extend`` chain is held, on its own, to the type of each ``[codelinks]`` key (``set_local_url`` a
   boolean, ``outdir`` a string, ``projects`` a table, ...), as ubCode reads every file before it merges them: a base's key

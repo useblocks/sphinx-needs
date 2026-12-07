@@ -56,7 +56,7 @@ ubCode reads it (`sphinx-needs#2469 <https://github.com/useblocks/sphinx-needs/i
   corpus gains 24 ``extend-*`` cases in its existing vocabulary and two refusals of a
   wrong-typed ``[needs]`` key beside ``[variants]``; every case is now read with its
   ``extend`` chain followed, and every case without one by ``read_variants`` too. ubCode
-  owes a re-vendor.
+  vendors the corpus with these cases.
 
 .. _`release:1.3.0`:
 

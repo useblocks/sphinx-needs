@@ -996,7 +996,7 @@ once the schema is built it is complete, and nothing declares a field later.
 The executable half of this section is a conformance corpus,
 ``packages/sphinx-needs/tests/fixtures/field_declaration_conformance.toml`` in the sphinx-needs repository:
 one project per rule, with the values its needs hold and the warnings it gives,
-which sphinx-needs' test suite runs and ubCode is to vendor, and to be held to.
+which sphinx-needs' test suite runs and ubCode vendors and is held to.
 
 .. _`needs_fields`:
 
@@ -4282,7 +4282,8 @@ build that sets it after one that left the option unset reads the project again)
    so in one ``needs.beta`` warning (silence it with ``suppress_warnings = ["needs.beta"]``); a build
    that writes no ``needs.json`` is not warned. Sphinx-Needs 9.0.0 to 9.3.0 refuse such a file with
    a warning, as ubCode 0.40.0 does, and Sphinx-Needs 8.5.0 aborts the build on it (see
-   :ref:`needs_builder_format_draft`). Use it to try the format, not for a file another project relies on.
+   :ref:`needs_builder_format_draft`); ubCode 0.41.0 reads it, as Sphinx-Needs 9.4.0 does.
+   Use it to try the format, not for a file another project relies on.
 
 Of the other ``needs.json`` options, under ``"2a2"``:
 

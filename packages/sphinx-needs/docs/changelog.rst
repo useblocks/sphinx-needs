@@ -22,7 +22,7 @@ Improvements
   base file are known to the Sphinx build too, where every directive of such a type used to be an "Unknown directive type"
   error. A chain that cannot be followed (a cycle, a missing or invalid base) is one ``needs.config`` warning, as an unreadable
   file is; under :ref:`needs_from_toml_table <needs_from_toml>` ``extend`` is not followed, and is reported as a
-  ``needs.config`` warning. Needs the next release of ub-project. (:issue:`2469`)
+  ``needs.config`` warning. It requires ub-project 1.4.0. (:issue:`2469`)
 - ‼️ **A wrong-typed variant key in the ignored location fails the build**: a ``[needs] variant_data`` that is not a
   table, or a ``[needs] variant_data_file`` that is not a string, beside a ``[variants]`` table that is read is now a
   configuration error naming the file and the key, as ubCode refuses it, where it was a ``needs.variant_data_location``
@@ -138,7 +138,7 @@ Improvements
   Functions and rules that take ``include_parts``, needextend, warning checks, constraints, the builder's filter
   and ``needs.json`` do not read the value; changing it re-reads no document.
   From 10.0 a view lists needs, not need parts, unless it asks: set ``needs_views_include_parts`` either way to
-  keep a project's views through that release.
+  keep a project's views through that release. (:pr:`2571`)
 
 - ✨ **A needflow's edge to a need names the parts it links**: with :ref:`needs_views_include_parts` ``False``
   (the default from 10.0) a :ref:`needflow` draws the links of one need, of one link type, to parts of one need it
@@ -293,7 +293,7 @@ Bug fixes
   ``KeyError``, and a ``schema`` that is not a table was an ``Error loading 'needs_from_toml' file`` warning and nothing
   of the file was read. The sub-table never set anything (its keys without the prefix were skipped), and ubCode does not
   read it. The ``schema_*`` options are keys of ``[needs]`` itself (``schema_definitions_from_json = "schemas.json"``),
-  as they always were; a ``schema`` key is now ignored, as any other unknown key of ``[needs]`` is.
+  as they always were; a ``schema`` key is now ignored, as any other unknown key of ``[needs]`` is. (:pr:`2619`)
 
 - 🐛 **A word ending in** ``_`` **in a need card's label no longer ends the HTML build** (:issue:`2613`): the need
   card parses its labels as inline reStructuredText -- a link type's ``outgoing`` and ``incoming`` labels (by
@@ -540,7 +540,7 @@ Bug fixes
   :ref:`needs_diagram_template` that reads ``{{title}}`` gets the part's text. The need's title is the title of the
   need a part's ``id_parent`` names: a filter meant for the parts of a need names that need, such as
   ``is_part and id_parent == "REQ_1"``. needs.json does not change, except through such a derived link and the back
-  links it gives.
+  links it gives. (:pr:`2570`)
 
 - 🐛 A :ref:`needtable` with :ref:`show_parts <needtable_show_parts>` lists a :ref:`need part <need_part>` once,
   under its need, where a filter matching the need and the part listed the part twice: as a row of its own, and
@@ -551,7 +551,7 @@ Bug fixes
   entry, so it can keep more needs than before, and its notice and ``needs.max_items`` warning give the smaller
   total. A part the filter matched is listed once, under its need, without the row style its own row had:
   ``:style_row:`` is not applied to a ``:show_parts:`` row. This fix changes no table without ``:show_parts:``; such
-  a table whose filter or sort reads ``title`` changes through the fix above.
+  a table whose filter or sort reads ``title`` changes through the fix above. (:pr:`2570`)
 
 - 🐛 A :ref:`needgantt` draws an element whose title holds a line break or brackets, or is empty, where PlantUML
   refused the whole chart. A need part's title is its text, where each of these is ordinary, and a need's title could
@@ -559,7 +559,7 @@ Bug fixes
   element's id when the title is empty, and each bracket written so that the chart draws it as a bracket.
 
   **Changed output**: a double space, a tab or a no-break space inside a title is drawn as one space. A title
-  with single spaces and no bracket is drawn as before.
+  with single spaces and no bracket is drawn as before. (:pr:`2570`)
 
 - 🐛 The text of a :ref:`need part <need_part>` role is on the page where the role makes no part. A second role
   with a part id its need already has, such as ``(p1) the second`` after ``(p1) the first``, and a role outside
@@ -605,7 +605,7 @@ Internal changes
   with no fields, no type and no outgoing links. Its cases, one project each, pin the role's grammar, which need a
   part belongs to, a repeated id, the address ``ID.part[condition]``, links to a part and their back links, and what
   a part answers in a filter that asks for parts; ``design/parts-contract.md`` states the rules and names what is
-  not on the page yet. This repository is the corpus's repository of record, and ubCode is to vendor it. One case is
+  not on the page yet. This repository is the corpus's repository of record, and ubCode vendors it. One case is
   marked as an expected failure of sphinx-needs: a hidden need has no parts (:issue:`1321`). No behaviour changes.
   (:pr:`2550`)
 
