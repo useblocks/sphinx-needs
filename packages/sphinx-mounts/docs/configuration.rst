@@ -412,6 +412,13 @@ and never neither.
      - How to react when a directive inside a mounted doc references a
        file outside the bundle root. One of ``"warn"`` (default),
        ``"error"``, or ``"off"``. See :ref:`path-confinement` below.
+   * - ``path_check_allow``
+     - no
+     - Array of exact **files** outside the bundle root that the mount's
+       documents may reference anyway — a package's ``BUILD`` file shown
+       beside its documentation, say. Same :ref:`path anchoring
+       <path-anchoring>` as ``files``. Either mode. A glob or a directory
+       stops the build. See :ref:`path-check-allow` below.
    * - ``if``
      - no
      - A condition over the variant map. When it is **false** for the
@@ -1216,6 +1223,10 @@ with the host project's own files.
   is wanted without ``-W``.
 - ``"off"``: disable the check for this mount.
 
+To let a bundle reference one particular file outside it without relaxing the
+check for everything else, list the file in :ref:`path_check_allow
+<path-check-allow>`.
+
 ``"warn"`` is the default because it is what the rest of this extension does:
 :ref:`warnings-and-errors` states the doctrine that every mount-specific
 problem is a typed, suppressible warning which ``-W`` turns into a failure,
@@ -1280,6 +1291,44 @@ and the bundle roots are recomputed on each build.
    is nothing to configure here — but give bundles distinctive asset names
    (or a per-bundle asset subdirectory) if anything deep-links to
    ``_images``.
+
+.. _path-check-allow:
+
+Allowing named files outside the bundle: ``path_check_allow``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A bundle sometimes means to show one file from outside it — a package's
+``BUILD`` file, a shared schema — and the alternatives are a copy kept in step
+by hand, or ``path_check = "off"`` for the whole mount. ``path_check_allow``
+names the files instead:
+
+.. code-block:: toml
+
+   [[source.mounts]]
+   dir = "docs"
+   mount_at = "guide"
+   path_check = "error"
+   path_check_allow = ["src/example/BUILD"]
+
+A reference to ``src/example/BUILD`` now passes; a reference to its neighbour
+``src/example/OTHER`` is still an escape.
+
+- **Exact files only.** An entry containing a glob character (``*``, ``?``,
+  ``[`` or ``{``), naming an existing directory, or ending with a separator
+  stops the build: a pattern or a directory would admit a whole tree, which is
+  ``path_check = "off"`` by another name.
+- **Anchored like** ``files``: relative to the ``ubproject.toml`` that declares
+  the mount, or to ``confdir`` in ``conf.py``.
+- **Compared as the rest of the check compares**: an entry and a reference
+  that resolve to the same file match, so an entry may name a symlink or its
+  target.
+- An entry that does not exist is not reported — it may be generated later in
+  the build — and neither is an entry nothing references.
+- With ``path_check = "off"`` there is nothing to allow.
+
+`ubCode`_ honours the key too, comparing the paths as written. A tool that does
+not know it yet keeps reporting those references as escapes, but builds the
+same pages, so the key is safe to adopt before every tool has it.
 
 .. _needs-file-references:
 

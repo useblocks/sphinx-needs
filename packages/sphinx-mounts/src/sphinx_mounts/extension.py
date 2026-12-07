@@ -49,7 +49,9 @@ from sphinx_mounts.mounter import (
     _join_mount,
     _match_suffix,
     _MountAwareProject,
+    allowed_keys,
     install_mount_aware_project,
+    is_allowed,
     is_host_excluded,
     logical_source_name,
     use_logical_search_filenames,
@@ -739,12 +741,19 @@ def _on_check_path_confinement(app: Sphinx, env: Any) -> None:
         return
     srcdir = Path(env.srcdir)
     targets = BundleTargets()
+    allowed: dict[tuple[Path, ...], frozenset[str]] = {}
     for docname, doc_root in doc_roots.items():
         if doc_root.path_check == "off":
             continue
         for dep in env.dependencies.get(docname, ()):
             abs_dep = (srcdir / dep).resolve()
             if _is_within_any(doc_root.roots, abs_dep):
+                continue
+            # A file the mount names in `path_check_allow` (sphinx-needs#1858).
+            keys = allowed.get(doc_root.allowed)
+            if keys is None:
+                keys = allowed[doc_root.allowed] = allowed_keys(doc_root.allowed)
+            if is_allowed(keys, srcdir / dep, abs_dep):
                 continue
             # The bundle's own file, staged as a symlink into another tree
             # (sphinx-needs#1852). Only reached for a dependency outside every
@@ -834,8 +843,9 @@ def _path_escape_message(
         f"root (no leading '/', and no '..' climbing above the bundle). A "
         f"file reached through a directory symlink pointing out of the bundle "
         f"counts as an escape too, even when the path written in the directive "
-        f"is plainly bundle-relative. "
-        f'Set path_check = "warn" or "off" on the mount to relax this check.'
+        f"is plainly bundle-relative. To allow this one file, list it in the "
+        f"mount's path_check_allow; "
+        f'set path_check = "warn" or "off" on the mount to relax the whole check.'
     )
 
 

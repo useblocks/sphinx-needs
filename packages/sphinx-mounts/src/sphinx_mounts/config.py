@@ -201,6 +201,14 @@ class MountConfig:
             happened to read something.
 
             Set ``"error"`` where a hard stop is wanted without ``-W``.
+        path_check_allow: Exact FILES outside the bundle root that a
+            mounted doc may nevertheless reference — a package's ``BUILD``
+            file shown beside its docs, say. Anchored like ``files``; a
+            dependency equal to one of them (resolved, or as written)
+            passes the confinement check. Globs and directories are a
+            :class:`MountConfigError`; an entry that does not exist is
+            silent (it may be generated later). Moot with
+            ``path_check = "off"``.
         gated_by: The ``if`` condition that gated this whole mount **off**
             for the current variant, exactly as written — or ``None``, the
             default, meaning the mount is live.
@@ -234,6 +242,7 @@ class MountConfig:
     attach_each: bool = False
     strict_mount_at: bool = False
     path_check: str = "warn"
+    path_check_allow: tuple[Path, ...] = ()
     gated_by: str | None = None
 
     def __post_init__(self) -> None:
@@ -302,6 +311,7 @@ class MountConfig:
             raise MountConfigError(msg)
 
         _validate_path_check(self.path_check)
+        _validate_path_check_allow(self.path_check_allow)
 
         if self.gated_by is not None and not isinstance(self.gated_by, str):
             msg = (
@@ -384,6 +394,7 @@ class MountConfig:
         include = _coerce_pattern_list("include", entry.get("include", ()))
         exclude = _coerce_pattern_list("exclude", entry.get("exclude", ()))
         gitignore = entry.get("gitignore", True)
+        path_check_allow = _coerce_allow_list(entry.get("path_check_allow", ()))
 
         return cls(
             mount_at=entry.get("mount_at"),
@@ -399,6 +410,7 @@ class MountConfig:
             attach_each=entry.get("attach_each", False),
             strict_mount_at=entry.get("strict_mount_at", False),
             path_check=entry.get("path_check", "warn"),
+            path_check_allow=path_check_allow,
             gated_by=gated_by,
         )
 
@@ -725,6 +737,90 @@ def _validate_path_check(path_check: object) -> None:
         raise MountConfigError(msg)
 
 
+#: Characters that make a ``path_check_allow`` entry a pattern rather than a
+#: file name in at least one glob dialect a sibling reader uses.
+_GLOB_CHARACTERS = frozenset("*?[{")
+
+
+def _coerce_allow_list(raw: Any) -> tuple[Path, ...]:
+    """Accept a list/tuple of exact file paths for ``path_check_allow``.
+
+    An entry spelled with a trailing separator names a directory, and is
+    refused here, before :class:`~pathlib.Path` would drop the separator.
+    """
+    if isinstance(raw, str) or not isinstance(raw, list | tuple):
+        msg = (
+            f"path_check_allow must be a list of file paths; got {type(raw).__name__}."
+        )
+        raise MountConfigError(msg)
+    collected: list[Path] = []
+    for item in raw:
+        if isinstance(item, str):
+            if item.endswith(("/", os.sep)):
+                msg = (
+                    f"path_check_allow entries name files, not a directory; got "
+                    f"{item!r}. List each file the bundle references."
+                )
+                raise MountConfigError(msg)
+            collected.append(Path(item))
+        elif isinstance(item, Path):
+            collected.append(item)
+        else:
+            msg = (
+                f"path_check_allow entries must be strings; "
+                f"got {type(item).__name__} for {item!r}."
+            )
+            raise MountConfigError(msg)
+    return tuple(collected)
+
+
+def _validate_path_check_allow(allow: object) -> None:
+    """Enforce the type of ``path_check_allow``: a tuple of paths.
+
+    Patterns and directories are refused once the entries are anchored, by
+    :func:`_check_allow_entries`.
+    """
+    if not isinstance(allow, tuple):
+        msg = f"path_check_allow must be a tuple of paths; got {type(allow).__name__}."
+        raise MountConfigError(msg)
+    for entry in allow:
+        if not isinstance(entry, Path):
+            msg = (
+                f"path_check_allow entries must be Paths; "
+                f"got {type(entry).__name__} for {entry!r}."
+            )
+            raise MountConfigError(msg)
+
+
+def _check_allow_entries(mount: MountConfig, index: int, confdir: Path) -> None:
+    """Refuse a ``path_check_allow`` entry that is a pattern or an existing directory.
+
+    A glob would let a configured list widen the bound arbitrarily — ``../**``
+    is ``path_check = "off"`` by another name — which is what §9 of the mapping
+    contract refuses for the root set itself; so is a directory, which would
+    admit every file below it. An entry that does not exist is silent: it may
+    be generated after the configuration is read. Run once the entries are
+    anchored, so each is named relative to ``confdir``.
+    """
+    patterns = [e for e in mount.path_check_allow if _GLOB_CHARACTERS & set(str(e))]
+    if patterns:
+        listed = ", ".join(render_path(entry, confdir) for entry in patterns)
+        msg = (
+            f"sphinx-mounts: mounts[{index}] path_check_allow entries are exact "
+            f"file paths, not patterns: {listed}. List each file the bundle "
+            f"references."
+        )
+        raise MountConfigError(msg)
+    directories = [entry for entry in mount.path_check_allow if entry.is_dir()]
+    if directories:
+        listed = ", ".join(render_path(entry, confdir) for entry in directories)
+        msg = (
+            f"sphinx-mounts: mounts[{index}] path_check_allow names a directory, "
+            f"not a file: {listed}. List each file the bundle references."
+        )
+        raise MountConfigError(msg)
+
+
 def _normalise_docname(value: str) -> str:
     """Normalise a validated docname-shaped value: trailing ``/`` off, then NFC.
 
@@ -862,8 +958,12 @@ def parse_mounts(raw: Any, confdir: Path) -> tuple[MountConfig, ...]:
                 if mount.files_root is None
                 else lexical_path(mount.files_root, confdir)
             ),
+            path_check_allow=tuple(
+                lexical_path(entry, confdir) for entry in mount.path_check_allow
+            ),
         )
         _check_files_under_root(anchored, index, confdir)
+        _check_allow_entries(anchored, index, confdir)
         resolved.append(anchored)
     return tuple(resolved)
 
@@ -1187,7 +1287,8 @@ def _extract_toml_mounts(
 
 
 def _anchor_toml_paths(raw_mounts: list[dict[str, Any]], base_dir: Path) -> None:
-    """Make every relative ``dir`` / ``files`` / ``files_root`` path absolute against
+    """Make every relative ``dir`` / ``files`` / ``files_root`` /
+    ``path_check_allow`` path absolute against
     ``base_dir``. Mutates ``raw_mounts`` in place. Non-string values and
     already-absolute paths are left untouched; semantic validation of
     types and shapes happens later in :meth:`MountConfig.from_dict`."""
@@ -1198,6 +1299,15 @@ def _anchor_toml_paths(raw_mounts: list[dict[str, Any]], base_dir: Path) -> None
             entry["files_root"] = _anchor_one_path(entry["files_root"], base_dir)
         if "files" in entry and isinstance(entry["files"], list):
             entry["files"] = [_anchor_one_path(f, base_dir) for f in entry["files"]]
+        if "path_check_allow" in entry and isinstance(entry["path_check_allow"], list):
+            # An entry spelled with a trailing separator names a directory and
+            # is refused as written: anchoring would collapse the separator.
+            entry["path_check_allow"] = [
+                f
+                if isinstance(f, str) and f.endswith(("/", os.sep))
+                else _anchor_one_path(f, base_dir)
+                for f in entry["path_check_allow"]
+            ]
 
 
 def _anchor_one_path(value: Any, base_dir: Path) -> Any:

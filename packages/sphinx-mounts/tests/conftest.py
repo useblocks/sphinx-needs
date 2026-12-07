@@ -148,7 +148,7 @@ def write_ubproject_toml(
             lines.append(f"files_root = {_toml_string(str(mount['files_root']))}")
         if "mount_at" in mount:
             lines.append(f"mount_at = {_toml_string(mount['mount_at'])}")
-        for list_field in ("include", "exclude"):
+        for list_field in ("include", "exclude", "path_check_allow"):
             values = mount.get(list_field)
             if values:
                 rendered = ", ".join(_toml_string(p) for p in values)

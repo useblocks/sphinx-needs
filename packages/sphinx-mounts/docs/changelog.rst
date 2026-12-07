@@ -31,6 +31,14 @@ Unreleased
   build. ``files_root`` is also the mount's bundle root for ``path_check``, so a page may
   include a file from a directory under it that holds no listed page. It changes docnames,
   so ubCode reads it in the same release. See :ref:`files-root`.
+- ✨ ``path_check_allow`` names exact files outside a mount's bundle root that its documents
+  may reference anyway
+  (`sphinx-needs#1858 <https://github.com/useblocks/sphinx-needs/issues/1858>`__): a page
+  that shows its package's ``BUILD`` file no longer needs a copy, or ``path_check = "off"``
+  for the whole mount. Entries are anchored like ``files``, compared as the check compares
+  (an entry may name a symlink or its target), and exempt one file each: a glob or a
+  directory stops the build, and an unlisted neighbour is still an escape. The
+  ``mounts.path_escape`` message names the key. See :ref:`path-check-allow`.
 - ✨ A public Python API says which mount provided which document:
   ``sphinx_mounts.mounted_docnames(app_or_env)`` maps each mount's index (its position in
   the mounts array, as in every ``mounts[N]`` warning) to the docnames it provided to the
