@@ -117,7 +117,8 @@ class MountConfig:
             relative to ``files_root`` minus the matched suffix, so an
             explicit subset of a structured tree keeps its structure; the
             list is still the exact allowlist, and nothing is walked. It is
-            also the mount's confinement root. A listed file outside it, or
+            also a confinement root, beside the listed files' resolved
+            parents. A listed file outside it, or
             ``files_root`` on a directory mount, is a
             :class:`MountConfigError`.
         include: Tuple of gitignore-style glob patterns evaluated

@@ -716,9 +716,11 @@ mounts ``component/index`` and ``component/guide/intro``. Without
   under, wherever it points. A file outside ``files_root`` stops the build,
   naming every such file.
 - **It is the bundle root.** :ref:`Path confinement <path-confinement>`
-  checks references against ``files_root`` itself rather than against the
-  listed files' directories, so a page may include ``../snippets/example.py``
-  from a directory under ``files_root`` that holds no listed page.
+  checks references against ``files_root`` itself, so a page may include
+  ``../snippets/example.py`` from a directory under ``files_root`` that holds
+  no listed page. The listed files' own directories still count too, which
+  matters only for a file behind a directory symlink inside ``files_root``:
+  the files beside it are where the link points.
 - **Directory mode does not take it**: a walked tree's docnames are already its
   paths below ``dir``, so ``files_root`` on a ``dir`` mount stops the build.
 - Collisions follow the usual rules; with the tree kept, two listed files share
@@ -1202,8 +1204,9 @@ exactly as it would when the bundle is built standalone.
 
 **What the bundle root is.** In directory mode it is ``dir`` — one root.
 In file-list mode with :ref:`files_root <files-root>` it is ``files_root`` —
-one root, a directory you named, as ``dir`` is. Otherwise a file-list mount
-has one root **per listed file**: the parent
+a directory you named, as ``dir`` is — plus the rule below for any listed file
+whose directory resolves outside it (one behind a directory symlink).
+Otherwise a file-list mount has one root **per listed file**: the parent
 directory of each entry in ``files``, with duplicates collapsed (several
 entries in one directory contribute one root) and ``files`` order preserved.
 A reference is inside the bundle when it is under **any** of them.

@@ -13,8 +13,9 @@ What is fenced here, per the issue and ``design/mapping-contract.md`` (§4, §5.
   configuration error naming it, as is ``files_root`` on a ``dir`` mount;
 * order is the ``files`` order, and ``attach_each`` wires in it;
 * collisions follow the existing rules (two files with one tail skip the mount);
-* the confinement root is ``files_root`` itself, so a reference into a sibling directory
-  under it passes where the union of the listed files' parents would have refused it.
+* the confinement roots are ``files_root`` itself, so a reference into a sibling
+  directory under it passes where the union of the listed files' parents would have
+  refused it, plus that union, so a file behind a directory symlink keeps its neighbours.
 """
 
 from __future__ import annotations
@@ -491,3 +492,50 @@ def test_the_refusal_stops_the_build(make_app, make_host_project, tmp_path):
     )
     with pytest.raises(ExtensionError, match="not under"):
         make_app(srcdir=host, freshenv=True)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="symlinks need elevated rights on Windows")
+def test_a_file_under_a_symlinked_subdirectory_keeps_its_neighbours(
+    make_app, make_host_project, tmp_path
+):
+    """``files_root/linked`` is a directory link: the listed page behind it resolves
+    elsewhere, and so do the files beside it. The confinement roots are
+    ``files_root`` UNION the listed files' resolved parents, so its relative
+    references pass at ``path_check = "error"``, as they did without
+    ``files_root``. (A ``..`` reference out of the linked directory is not used
+    here: Sphinx before 8.1 collapses it lexically and 8.1 on resolves it, so it
+    names different files on different versions.)
+    """
+    elsewhere = tmp_path / "elsewhere"
+    _page(
+        elsewhere / "page.rst",
+        "Linked",
+        ".. literalinclude:: inc.txt\n",
+    )
+    (elsewhere / "inc.txt").write_text("BESIDE_THE_LINKED_PAGE\n", encoding="utf-8")
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "linked").symlink_to(elsewhere, target_is_directory=True)
+    host = make_host_project()
+    write_ubproject_toml(
+        host,
+        [
+            {
+                "files_root": str(docs),
+                "files": [str(docs / "linked" / "page.rst")],
+                "mount_at": "c",
+                "path_check": "error",
+            }
+        ],
+    )
+    _replace_index_toctree(host, "c/linked/page")
+    app = _build(make_app, host)  # must not raise
+
+    assert warning_count(app) == 0, build_warnings(app)
+    html = (Path(app.outdir) / "c" / "linked" / "page.html").read_text(encoding="utf-8")
+    assert "BESIDE_THE_LINKED_PAGE" in html
+    # files_root first, then the listed file's resolved parent outside it.
+    assert app.env.project._doc_roots["c/linked/page"].roots == (
+        docs.resolve(),
+        elsewhere.resolve(),
+    )

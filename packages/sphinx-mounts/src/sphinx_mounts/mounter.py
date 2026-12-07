@@ -128,18 +128,30 @@ def _dir_root(mount_dir: Path) -> tuple[Path, ...]:
     return (mount_dir.resolve(),)
 
 
-def _files_root_roots(files_root: Path) -> tuple[Path, ...]:
-    """The confinement root set of a file-list mount with ``files_root``: just it.
+def _files_root_roots(files_root: Path, listed: Iterable[Path]) -> tuple[Path, ...]:
+    """The confinement root set of a file-list mount with ``files_root``.
 
-    A directory the user NAMED, exactly as a directory mount's ``dir`` is, so
-    it satisfies the one bound :func:`_listed_roots` defends — no directory the
-    user did not name is ever admitted — while letting a listed page reach a
-    sibling directory under the root (``../snippets/x.py``) that is the parent
-    of no listed file. Resolved, like every root: identity is compared resolved
-    (``mapping-contract.md`` §3), and a staged bundle's files are reached
-    through the identity set (:class:`BundleTargets`).
+    ``files_root`` itself — a directory the user NAMED, exactly as a directory
+    mount's ``dir`` is — UNION the resolved parent of every listed file that
+    does not already lie under it (:func:`_listed_roots`, the rule a flat file
+    list keeps). Both halves are directories the user named, so the bound
+    :func:`_listed_roots` defends holds: no directory the user did not name is
+    ever admitted.
+
+    ``files_root`` lets a listed page reach a sibling directory under the root
+    (``../snippets/x.py``) that is the parent of no listed file. The parents
+    keep what the flat rule already accepted: a listed file under a DIRECTORY
+    symlink inside ``files_root`` resolves elsewhere, and so do the files
+    beside it, which only its resolved parent covers. Resolved, like every
+    root: identity is compared resolved (``mapping-contract.md`` §3), and a
+    staged bundle's files are reached through the identity set
+    (:class:`BundleTargets`).
     """
-    return (files_root.resolve(),)
+    root = files_root.resolve()
+    parents = (
+        parent for parent in _listed_roots(listed) if not _is_within(root, parent)
+    )
+    return (root, *parents)
 
 
 def _listed_roots(files: Iterable[Path]) -> tuple[Path, ...]:
@@ -992,8 +1004,8 @@ def _attach_mount_files(
 
     With ``files_root`` the tail is instead the file's LEXICAL path below it
     (:func:`~sphinx_mounts.config.files_root_tail`), so the list keeps its
-    tree's structure, and the root set is ``files_root`` alone
-    (:func:`_files_root_roots`). Every listed file was checked to lie below it
+    tree's structure, and the root set is ``files_root`` plus any listed
+    file's resolved parent outside it (:func:`_files_root_roots`). Every listed file was checked to lie below it
     when the configuration was parsed.
     """
     _warn_ignored_walk_options(project, mount, index, gated=gated)
@@ -1070,7 +1082,7 @@ def _attach_mount_files(
     roots = (
         _listed_roots(listed)
         if mount.files_root is None
-        else _files_root_roots(mount.files_root)
+        else _files_root_roots(mount.files_root, listed)
     )
     return _attach_entries(project, mount, entries, roots, index, gated=gated)
 

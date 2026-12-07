@@ -28,8 +28,9 @@ Unreleased
   selection and nothing is walked. Every listed file must lie under it, compared on the paths
   as written and never through a symlink, so a build system that stages each file as a link
   is named by where it is listed; a file outside it, or the key on a ``dir`` mount, stops the
-  build. ``files_root`` is also the mount's bundle root for ``path_check``, so a page may
-  include a file from a directory under it that holds no listed page. It changes docnames,
+  build. ``files_root`` is also a bundle root for ``path_check``, beside the listed files'
+  directories, so a page may include a file from a directory under it that holds no listed
+  page, and a reference the flat list accepted stays accepted. It changes docnames,
   so ubCode reads it in the same release. See :ref:`files-root`.
 - ✨ ``path_check_allow`` names exact files outside a mount's bundle root that its documents
   may reference anyway

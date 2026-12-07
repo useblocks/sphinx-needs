@@ -256,7 +256,7 @@ reader is the strict one.
 | `mount_at` | string \| absent | absent | Docname prefix; see §4.1 for the accepted shape. Absent means the bundle mounts at the project root, so a bundle file `tutorial.rst` becomes the docname `tutorial`. |
 | `dir` | string | — | **Directory mode.** Root of a tree to walk. Mutually exclusive with `files`. |
 | `files` | array of strings | — | **File-list mode.** Explicit files, at least one. Mutually exclusive with `dir`. |
-| `files_root` | string \| absent | absent | File-list mode only (a hard error on a `dir` mount). A directory every listed file lies **lexically** under (§3); each file's docname tail becomes its path below it (§6), and it is the mount's confinement root (§9). A listed file not under it is a hard error naming it (§5.2). Absent: today's flat basename tails. Changes docnames, so it ships in coordinated releases (above). |
+| `files_root` | string \| absent | absent | File-list mode only (a hard error on a `dir` mount). A directory every listed file lies **lexically** under (§3); each file's docname tail becomes its path below it (§6), and it is the mount's confinement root (§9), beside the listed files' resolved parents. A listed file not under it is a hard error naming it (§5.2). Absent: today's flat basename tails. Changes docnames, so it ships in coordinated releases (above). |
 | `include` | array of strings | `[]` | Allowlist patterns, directory mode only. See §5. |
 | `exclude` | array of strings | `[]` | Denylist patterns, directory mode only. See §5. |
 | `gitignore` | bool | `true` | Honour `.gitignore` / `.ignore` files **inside** the walked tree. Directory mode only. See §5. |
@@ -652,7 +652,7 @@ Each mount has a **root set**, shared by every document it provides:
 | --- | --- |
 | directory | exactly one root: the resolved `dir` |
 | file-list | one root per entry in `files`: that entry's resolved parent directory (duplicates collapsed, `files` order preserved) |
-| file-list with `files_root` | exactly one root: the resolved `files_root` |
+| file-list with `files_root` | the resolved `files_root`, then each listed file's resolved parent that is not already under it (duplicates collapsed, `files` order preserved) |
 
 A dependency is inside the bundle iff it is under — or equal to — **at least
 one** root of its document's mount.
@@ -684,12 +684,17 @@ correctly-implemented root set can get).
 Listing files from unrelated trees widens the bundle by exactly those trees'
 directories, and by nothing else.
 
-`files_root` replaces the union with one root, and stays inside the same bound:
-it is a directory the user **named**, as `dir` is, so nothing they did not name
-is admitted — but a listed page may now reach a sibling directory under it
+`files_root` widens the union by one root, and stays inside the same bound: it
+is a directory the user **named**, as `dir` is, so nothing they did not name is
+admitted — but a listed page may now reach a sibling directory under it
 (`../snippets/x.py`) that is the parent of no listed file, which the union
-refused. Every listed file is lexically under it (§5.2); the identity set below
-applies to it as to any root.
+refused. The union itself is kept: every listed file is lexically under
+`files_root` (§5.2), so its parent usually resolves under it too and adds
+nothing; but a listed file under a **directory symlink** inside `files_root`
+resolves elsewhere, and so do the files beside it, which only its resolved
+parent covers. Keeping the parents means adding `files_root` to a list never
+turns a reference the flat rule accepted into an escape. The identity set
+below applies to every root as to any other.
 There is no failure case to report: a set of one or more parents always exists,
 so no diagnostic accompanies root computation.
 
