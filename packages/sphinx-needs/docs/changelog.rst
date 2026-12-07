@@ -146,8 +146,8 @@ Improvements
   that need, in the link type's ``style_part`` (dotted by default), and filter code and a filter function are
   handed needs alone (a part they build themselves is dropped, unless :ref:`needs_allow_unsafe_filters`). Unset, it
   is ``True`` in 9.x and ``False`` from 10.0. While it is unset, each view, chart line or cell and ``:need_count:``
-  whose result holds a need part reports ``needs.views_include_parts``, once, where it is written, while its page is
-  written (an incremental build that writes no such page does not report it again), saying how many
+  whose result holds a need part reports ``needs.views_include_parts``, once, at the place it is written, while that
+  page is written (an incremental build that writes no such page does not report it again), saying how many
   need parts its filter selects (a count: how many it counts), before any ``:max_items:`` cap; so does a needflow
   that from 10.0 draws links to parts of its needs as edges to the parts' needs, saying how many: those of the needs
   its ``max_items`` window keeps once it holds needs alone. Set the value either way (``True`` keeps the views as
