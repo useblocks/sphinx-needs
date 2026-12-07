@@ -356,6 +356,10 @@ dir = "inner"
 mount_at = "again"
 '''
 tree = { "host/inner/page.rst" = "" }
+[case.divergent.ubcode]
+row = "A mount `dir` inside the host source directory (§5.1)"
+docnames = ["index", "inner/page"]
+paths = {}
 [case.expect]
 docnames = ["again/page", "index", "inner/page"]
 paths = { "again/page" = "inner/page.rst" }
@@ -1002,6 +1006,10 @@ files = ["../bundle/x.rst", "../bundle/absent.rst"]
 mount_at = "api"
 '''
 tree = { "bundle/x.rst" = "" }
+[case.divergent.ubcode]
+row = "A missing or wrong-kind listed file (§5.2, §7)"
+docnames = ["api/x", "index"]
+paths = { "api/x" = "../bundle/x.rst" }
 [case.expect]
 docnames = ["index"]
 paths = {}
@@ -1017,6 +1025,10 @@ files = ["../bundle/x.rst", "../bundle/sub"]
 mount_at = "api"
 '''
 tree = { "bundle/x.rst" = "", "bundle/sub/y.rst" = "" }
+[case.divergent.ubcode]
+row = "A missing or wrong-kind listed file (§5.2, §7)"
+docnames = ["api/x", "index"]
+paths = { "api/x" = "../bundle/x.rst" }
 [case.expect]
 docnames = ["index"]
 paths = {}
