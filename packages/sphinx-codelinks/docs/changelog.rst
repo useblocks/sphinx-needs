@@ -17,7 +17,7 @@ attaches more markers near a syntax error. The libclang engine no longer writes 
 and a header no compilation-database entry includes keeps the branches its build may compile, so its markers can now
 clash as ``codelinks.duplicate_need``; a source file that is not UTF-8 is still skipped, now with a
 ``codelinks.not_text`` warning, where it was skipped without a word or stopped the build. Both warnings fail a ``-W``
-build that passed, and ``codelinks analyse`` now refuses a ``[codelinks]`` key of the wrong type (the ‼️ entry). The first build after upgrading reads every document again.
+build that passed, and ``codelinks analyse`` now refuses a ``[codelinks]`` key of the wrong type (the ‼️ entry).
 This release requires Sphinx-Needs 9.4.0 (``>=9.4.0,<10``) and ub-project 1.4.0 (``>=1.4.0,<2``).
 
 New and Improved

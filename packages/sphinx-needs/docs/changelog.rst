@@ -16,21 +16,25 @@ Need parts lead this release: a part is read wherever a need is. Its address ``I
 wherever a need id is expected, a derived value and a join read through it, an imported need keeps the parts its
 record states (and :func:`~sphinx_needs.api.need.create_need` takes ``parts``), and with :ref:`needflow_show_parts`
 a needflow draws each need with its parts inside it. :ref:`needs_views_include_parts` says whether a view's filter
-selects need parts beside needs: unset, it is ``True`` in 9.x and ``False`` from 10.0, and a view whose result holds
-a part reports ``needs.views_include_parts``, which fails a ``-W`` build, until the value is set either way. How
-needs and links are drawn is configurable: a style class can carry a diagram-node look (:ref:`needs_styles`), and a
-link type its ``line``, ``arrow`` and ``color`` (:ref:`links_look`). With :ref:`needs_hidden_needs` set to
-``"collapsed"`` a hidden need is read in full and drawn closed in HTML. :ref:`needimport_namespace` imports a
-supplier's needs under a namespace, a link type may say where the linked need stands (``points_to``), a
-:ref:`needs_from_toml` file follows ``extend``, through ub-project, and the draft ``needs.json`` "2a2" replaces
-"2a1" (experimental). Several fixes change output, and some stop a build or fail a ``-W`` build that passed: a
-wrong-typed variant key beside ``[variants]`` is now a configuration error, where it was a warning (the ‼️ entry); a
-card's ``side`` region with no ``position`` is drawn on the right; ``LinkDisplayConfig.color`` is empty by default,
-and a link type's ``color`` that is no hex colour is a warning; a field or link type whose name ends in ``_`` is a
-``needs.option_name_underscore`` warning; and the warning for unknown keys of a need's given parts is now
-``needs.unknown_part_keys``, so a project that suppressed it as ``needs.part`` sees it again. ``ENV_DATA_VERSION``
-is 38, was 28: the first build after upgrading reads every document again. This release requires
-ub-needs-exchange 1.3.0 and ub-project 1.4.0.
+selects need parts beside needs: unset, it is ``True`` in 9.x and ``False`` from 10.0. How needs and links are drawn
+is configurable: a style class can carry a diagram-node look (:ref:`needs_styles`), and a link type its ``line``,
+``arrow`` and ``color`` (:ref:`links_look`). With :ref:`needs_hidden_needs` set to ``"collapsed"`` a hidden need is
+read in full and drawn closed in HTML. :ref:`needimport_namespace` imports a supplier's needs under a namespace, a
+link type may say where the linked need stands (``points_to``), a :ref:`needs_from_toml` file follows ``extend``,
+through ub-project, and the draft ``needs.json`` "2a2" replaces "2a1" (experimental). Several changes alter output,
+and some stop a build or fail a ``-W`` build that passed. The widest-reaching: while
+:ref:`needs_views_include_parts` is unset, every view whose result holds a need part, an imported need's parts
+included, reports ``needs.views_include_parts``, so a ``-W`` build of a project with need parts in its views fails;
+set the value either way (``True`` keeps the parts, ``False`` selects needs alone). The report is made while the
+view's page is written, so a build that writes no such page (a no-op incremental build) does not make it again:
+build with ``-E`` to see each one. Also: a wrong-typed variant key beside ``[variants]`` is now a configuration
+error, where it was a warning (the ‼️ entry); a card's ``side`` region with no ``position`` is drawn on the right;
+``LinkDisplayConfig.color`` is empty by default, and a link type's ``color`` that is no hex colour is a warning; a
+field or link type whose name ends in ``_`` is a ``needs.option_name_underscore`` warning; the warning for unknown
+keys of a need's given parts is now ``needs.unknown_part_keys``, so a project that suppressed it as ``needs.part``
+sees it again; and a need naming a layout that is not defined is a ``needs.layout_unknown`` warning, also where no
+build drew it. ``ENV_DATA_VERSION`` is 38, was 28: the first build after upgrading reads every document again. This
+release requires ub-needs-exchange 1.3.0 and ub-project 1.4.0.
 
 Improvements
 ............
@@ -142,12 +146,13 @@ Improvements
   that need, in the link type's ``style_part`` (dotted by default), and filter code and a filter function are
   handed needs alone (a part they build themselves is dropped, unless :ref:`needs_allow_unsafe_filters`). Unset, it
   is ``True`` in 9.x and ``False`` from 10.0. While it is unset, each view, chart line or cell and ``:need_count:``
-  whose result holds a need part reports ``needs.views_include_parts``, once, where it is written, saying how many
+  whose result holds a need part reports ``needs.views_include_parts``, once, where it is written, while its page is
+  written (an incremental build that writes no such page does not report it again), saying how many
   need parts its filter selects (a count: how many it counts), before any ``:max_items:`` cap; so does a needflow
   that from 10.0 draws links to parts of its needs as edges to the parts' needs, saying how many: those of the needs
   its ``max_items`` window keeps once it holds needs alone. Set the value either way (``True`` keeps the views as
-  they are, ``False`` selects needs alone now) or suppress the warning type to silence it, until which a ``-W``
-  build of such a project fails on this release. A needtable with ``:show_parts:`` reports the parts whose need it
+  they are, ``False`` selects needs alone now) or suppress the warning type to silence it; until then a ``-W``
+  build of such a project that writes such a page fails on this release. A needtable with ``:show_parts:`` reports the parts whose need it
   does not list, and is not reported where its matched parts are each listed under their need; :ref:`needextract`
   is not reported.
   The report is decided from each place's result: it cannot see a view whose filter string, filter code or filter

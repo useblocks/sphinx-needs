@@ -13,9 +13,10 @@ Changelog
 A ``ubproject.toml`` that ``extend``\ s another is read with the files it inherits from,
 as ubCode reads it, so presets, template directives and contexts kept in a shared base are
 registered in a Sphinx build too, and the ``ub_directives.extend_unsupported`` warning is
-gone. Variant data that ub-project refuses now stops the build where templates saw an empty
-``var`` (the ‼️ entry). It requires ub-project 1.4.0 (``>=1.4.0,<2``), and its ``needs``
-extra installs Sphinx-Needs 9.4.0 or later.
+gone. Where it reads the variant data itself (sphinx-needs not loaded), variant data that
+ub-project refuses now stops the build, where templates saw an empty ``var`` (the ‼️
+entry). It requires ub-project 1.4.0 (``>=1.4.0,<2``), and its ``needs`` extra
+Sphinx-Needs 9.4.0 (``>=9.4.0,<10``).
 
 - ✨ The project file's ``extend`` chain is followed, through ub-project, and merged as ubCode
   merges it: each ``[parse]`` key (``directive_presets``, ``directive_templates``,
