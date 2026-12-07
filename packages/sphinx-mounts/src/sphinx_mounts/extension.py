@@ -504,7 +504,28 @@ def _on_env_get_outdated(
             "sphinx-mounts: mount wiring changed — re-reading %r",
             actionable,
         )
+    if app.config.root_doc in actionable:
+        _forget_cached_root_doctree(env)
     return actionable
+
+
+def _forget_cached_root_doctree(env: Any) -> None:
+    """Drop the root document's cached doctree, so the re-read one is used.
+
+    The global toctree a sidebar renders (``globaltoc.html``, alabaster 0.7's
+    ``navigation.html``, most third-party themes) is resolved from
+    ``env.master_doctree``: a ``functools.cached_property`` in
+    ``sphinx/environment/__init__.py`` (7.4 through 9.x) that nothing in Sphinx
+    invalidates. So when the wiring re-reads the root document, a second build of
+    the SAME application still drew its navigation from the doctree of the first
+    build — an unwired entry stayed in the sidebar and warned ``toctree contains
+    reference to non-existing document`` once per page, and a newly wired one was
+    missing (sphinx-needs#1856). A ``sphinx-build`` run builds once, so only a
+    reused application (a test harness, an editor or server driving Sphinx in
+    process) ever saw it. Removing the cached value makes the next access read the
+    doctree written by this build; it is harmless when nothing is cached.
+    """
+    vars(env).pop("master_doctree", None)
 
 
 def _select_or_create_toctree(

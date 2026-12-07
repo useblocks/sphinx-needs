@@ -2539,16 +2539,6 @@ def _make_solo_bundle(tmp_path: Path, name: str = "solo") -> Path:
     return bundle
 
 
-@pytest.mark.xfail(
-    sphinx.version_info[0] < 8,
-    reason=(
-        "PRE-EXISTING on main, not introduced by variant sources. On Sphinx 7.4 the incremental unwire does not converge: three `toctree contains reference to nonexisting document` warnings survive where 8.x and 9.x emit none. "
-        "Surfaced only once the `sphinx7` tox leg was made to install Sphinx 7 "
-        "(it had been installing 9); follow-up issue drafted in the svar "
-        "build report."
-    ),
-    strict=True,
-)
 def test_disappearing_mount_entry_unwires_host_toctree_incrementally(
     make_app, make_host_project, tmp_path
 ):
@@ -2605,6 +2595,59 @@ def test_disappearing_mount_entry_unwires_host_toctree_incrementally(
     assert "no targets are out of date" in app._status.getvalue()[offset:], (
         "removal did not converge — the build still finds outdated targets"
     )
+
+
+@pytest.mark.parametrize("bundle_disappears", [True, False], ids=["unwire", "wire"])
+def test_rewiring_the_root_doc_refreshes_the_global_toctree_in_a_reused_app(
+    make_app, make_host_project, tmp_path, bundle_disappears: bool
+):
+    """A sidebar that renders the GLOBAL toctree follows the rewiring, on every Sphinx.
+
+    The global toctree is resolved from ``env.master_doctree``, a
+    ``functools.cached_property`` that nothing in Sphinx invalidates. A second
+    ``app.build()`` of one application therefore drew its sidebar from the root
+    document as it was on the FIRST build, even though the rewiring re-read it:
+    the unwired entry stayed in the navigation and warned ``toctree contains
+    reference to non-existing document`` once per page (sphinx-needs#1856), and a
+    wired one was missing from it. It was filed as a Sphinx 7.4 failure only
+    because alabaster 0.7, which the 7.4 cell resolves, puts ``navigation.html``
+    in its default sidebar and alabaster 1.0 does not; ``globaltoc.html`` shows
+    the same on Sphinx 8 and 9. A ``sphinx-build`` process builds once, so the
+    command line was never affected.
+    """
+    host = make_host_project()
+    bundle = tmp_path / "solo"
+    bundle.mkdir()
+    entry = bundle / "index.rst"
+    if bundle_disappears:
+        entry.write_text("Bundle entry\n============\n\nX\n", encoding="utf-8")
+    write_ubproject_toml(
+        host,
+        [{"dir": str(bundle), "mount_at": "_g/m", "attach_to": "index"}],
+    )
+    _set_index_rst(host, "Host\n====\n\nHost prose, no toctree of its own.\n")
+
+    app = make_app(
+        srcdir=host,
+        freshenv=True,
+        confoverrides={"html_sidebars": {"**": ["globaltoc.html"]}},
+    )
+    app.build()
+    assert warning_count(app) == 0, app._warning.getvalue()
+
+    if bundle_disappears:
+        entry.unlink()
+    else:
+        entry.write_text("Bundle entry\n============\n\nX\n", encoding="utf-8")
+    app.build()
+
+    assert warning_count(app) == 0, app._warning.getvalue()
+    # Only the sidebar is the global toctree: the body carries the wired toctree
+    # itself, which the re-read already refreshed.
+    index_html = (Path(app.outdir) / "index.html").read_text(encoding="utf-8")
+    sidebar = index_html.split('class="sphinxsidebarwrapper"', 1)[1]
+    sidebar = sidebar.split("</div>", 1)[0]
+    assert ("_g/m/index.html" in sidebar) is not bundle_disappears, sidebar
 
 
 def test_appearing_mount_entry_wires_host_toctree_incrementally(

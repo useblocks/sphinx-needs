@@ -460,7 +460,10 @@ Two further codes mark an **INFO** record rather than a warning:
   The set of entries each mount would wire is compared against a signature
   persisted on the build environment, and the `attach_to` document is re-read when
   they differ. Both directions converge on the build where the change happened,
-  without a full rebuild.
+  without a full rebuild — in the global toctree a sidebar draws as well, when
+  one application builds more than once: the host framework caches the root
+  document's doctree for that toctree and never invalidates it, so this reader
+  drops the cached value when the rewiring re-reads the root document.
 
   The guarantee is **conditional on the `attach_to` target existing**.
   The host framework intersects the reported names with the set of documents it

@@ -14,6 +14,15 @@ Unreleased
   correctly and that no ``:doc:`` role or toctree entry could reach; two ``mount_at``
   values differing only in that form are now one prefix for the collision check. The file
   read is still the one on disk. This matches ubCode, which already normalised them.
+- 🐛 When ``attach_to`` names the root document, a sidebar that draws the global toctree
+  now follows the rewiring on the next build of the same Sphinx application: an unwired
+  bundle no longer stays in the navigation with a "toctree contains reference to
+  non-existing document" warning per page, and a newly wired one is no longer missing
+  (`sphinx-needs#1856 <https://github.com/useblocks/sphinx-needs/issues/1856>`__). Sphinx
+  caches that document's doctree for the global toctree and never refreshes it, so only a
+  process that builds more than once was affected -- a test harness, or an editor or
+  server driving Sphinx in process; a ``sphinx-build`` run was not. Filed as a Sphinx 7.4
+  failure, it depended on the theme's sidebar, not on the Sphinx version.
 
 .. _`release:0.5.0`:
 

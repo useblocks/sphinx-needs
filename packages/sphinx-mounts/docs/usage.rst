@@ -125,6 +125,13 @@ Only documents named by an ``attach_to`` are re-read this way, and only
 when that mount's contribution actually changed, so an unrelated bundle
 churning does not drag host pages into the rebuild.
 
+The same holds for a sidebar that draws the whole site's navigation (the
+global toctree) when one Python process builds the same project more than
+once — a test harness, or an editor or server that drives Sphinx in process:
+when the ``attach_to`` document is the root document, the navigation of the
+next build follows the rewiring too. A ``sphinx-build`` command builds once
+per process and was always covered.
+
 .. important::
 
    The guarantee covers documents reached through ``attach_to``, and only
