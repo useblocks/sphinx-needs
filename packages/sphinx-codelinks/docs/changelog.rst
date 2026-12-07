@@ -3,8 +3,12 @@
 Changelog
 =========
 
-Unreleased
-----------
+.. _`release:2.3.0`:
+
+2.3.0
+-----
+
+:Released: 07.12.2026
 
 New and Improved
 ................
