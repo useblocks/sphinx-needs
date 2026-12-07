@@ -28,19 +28,19 @@
     "remote_url": null,
     "source_map": {
       "start": {
-        "row": 7,
+        "row": 9,
         "column": 4
       },
       "end": {
-        "row": 7,
-        "column": 39
+        "row": 9,
+        "column": 30
       }
     },
     "tagged_scope": null,
     "scope": null,
     "need": {
-      "title": "C17 or later",
-      "id": "IMPL_H_STDC_17",
+      "title": "C99",
+      "id": "IMPL_H_STDC_99",
       "type": "impl",
       "links": []
     },

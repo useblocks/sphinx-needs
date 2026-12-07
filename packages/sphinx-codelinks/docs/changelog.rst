@@ -6,10 +6,10 @@ Changelog
 Unreleased
 ----------
 
-New and Improved
-................
+Fixes
+.....
 
-- ✨ C/C++: a file outside the compilation database is read in the language its suffix names. The libclang engine
+- 🐛 C/C++: a file outside the compilation database is read in the language its suffix names. The libclang engine
   read every file no ``compile_commands.json`` entry covers (a file in a project without a database, a header no
   entry includes) in the language of the ``[analyse.preprocessor]`` ``std`` setting alone, and its default, ``c++17``,
   read every ``.c`` file as C++: ``#ifdef __cplusplus`` took the C++ branch and ``__STDC_VERSION__`` was undefined,
@@ -19,8 +19,11 @@ New and Improved
   setting, ``"c"`` or ``"c++"`` (default ``"c++"``, as before). A C ``std`` reads every such file as C, as before. A
   file an entry lists keeps the entry's own language and standard (:ref:`preprocessor_language`; the twin of
   useblocks/ubcode#4863). **On upgrade**, a C project's ``.c`` files outside the database are read as C, so markers in
-  ``#ifdef __cplusplus`` or ``__STDC_VERSION__`` branches can move; its ``.h`` headers stay C++ unless it sets
-  ``header_language = "c"``. ``env_version`` is 13, so the first build after the upgrade reads every document again.
+  ``#ifdef __cplusplus``, ``__STDC_VERSION__``, ``#if true``/``false`` or ``<stdbool.h>`` (``#ifdef bool``) branches
+  can move; its ``.h`` headers stay C++ unless it sets ``header_language = "c"``. A header no entry includes in a
+  project with a database keeps both branches of a condition on ``__cplusplus`` or ``__STDC_VERSION__`` whatever its
+  language (:ref:`preprocessor_no_includer`), so ``header_language`` changes a header's markers only where no
+  database applies. ``env_version`` is 13, so the first build after the upgrade reads every document again.
 
 .. _`release:2.3.0`:
 

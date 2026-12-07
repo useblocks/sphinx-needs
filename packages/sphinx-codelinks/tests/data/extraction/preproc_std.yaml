@@ -159,13 +159,15 @@ h_header_is_read_as_cpp_by_default_libclang:
     /* @Read as C, IMPL_H_AS_C, impl */
     #endif
 
-# `header_language = "c"` reads a `.h` header as C, with `c_std`.
+# `header_language = "c"` reads a `.h` header as C, with `c_std` (here C99, not `std`'s
+# C17 counterpart).
 h_header_language_c_libclang:
   lang: cpp_header
   engine: libclang
   config: default
   defines: []
   header_language: "c"
+  c_std: "c99"
   extract: [oneline]
   source: |
     #pragma once
@@ -176,6 +178,8 @@ h_header_language_c_libclang:
     #endif
     #if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201710L
     /* @C17 or later, IMPL_H_STDC_17, impl */
+    #elif defined(__STDC_VERSION__) && __STDC_VERSION__ == 199901L
+    /* @C99, IMPL_H_STDC_99, impl */
     #endif
 
 # A `.cpp` file is read as C++ with `std`, as before: `header_language` and `c_std` do not

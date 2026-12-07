@@ -1115,7 +1115,7 @@ is read with the ``[preprocessor]`` table, and its ``std``, ``c_std`` and
      - C, with ``c_std`` (default ``c17``)
      - C, with ``std``
    * - ``.cpp``, ``.cc``, ``.cxx``, ``.hpp``, ``.hh``, ``.hxx`` (in any case), ``.C``,
-       ``.H``
+       ``.H`` (as clang and GCC read them, on every system; MSVC reads a ``.C`` file as C)
      - C++, with ``std``
      - C, with ``std``
    * - ``.h``, and every other suffix (``.ci``, ``.ihl``)
@@ -1138,6 +1138,11 @@ a ``.c`` file, and ``#if __STDC_VERSION__ >= 201112L`` takes the branch the C st
 selects. What C++ would reject in C code (a function named ``new``, a parameter named
 ``class``, an implicit conversion from ``void *``, a K&R definition) changes nothing that
 is extracted: the engine reads comments, not declarations.
+
+For a header no entry includes in a project with a database, the language decides no
+branch: such a header keeps both branches of a condition on ``__cplusplus`` or
+``__STDC_VERSION__`` (:ref:`preprocessor_no_includer`), so ``header_language`` changes its
+markers only where no database applies (or the database cannot be read).
 
 A C ``std`` keeps the behaviour of earlier releases: every file outside the database is
 read as C with it, a ``.cpp`` file included, and ``c_std`` and ``header_language`` change

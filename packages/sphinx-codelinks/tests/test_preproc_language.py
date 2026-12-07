@@ -214,7 +214,9 @@ def test_anchoring_the_paths_keeps_the_settings(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("key", "value", "message"),
     [
-        pytest.param("c_std", 17, r"\[preprocessor\] c_std must be a string", id="c_std"),
+        pytest.param(
+            "c_std", 17, r"\[preprocessor\] c_std must be a string", id="c_std"
+        ),
         pytest.param(
             "header_language",
             ["c"],
@@ -415,13 +417,21 @@ def test_a_header_no_entry_includes(
     root = tmp_path.resolve()
     (root / "compile_commands.json").write_text(
         json.dumps(
-            [{"directory": str(root), "file": "main.c", "arguments": ["gcc", "-c", "main.c"]}]
+            [
+                {
+                    "directory": str(root),
+                    "file": "main.c",
+                    "arguments": ["gcc", "-c", "main.c"],
+                }
+            ]
         )
     )
     given: list[list[str]] = []
     decided = libclang_parser.extract_decided_comments
 
-    def recording(path: Path, args: list[str], *rest: object, **kwargs: object) -> object:
+    def recording(
+        path: Path, args: list[str], *rest: object, **kwargs: object
+    ) -> object:
         given.append(args)
         return decided(path, args, *rest, **kwargs)
 
@@ -446,9 +456,7 @@ def test_a_header_no_entry_includes(
             {"IMPL_CXX"},
             id="own_x",
         ),
-        pytest.param(
-            ["gcc", "-std=c99", "-c", "case.c"], {"IMPL_C"}, id="own_std"
-        ),
+        pytest.param(["gcc", "-std=c99", "-c", "case.c"], {"IMPL_C"}, id="own_std"),
     ],
 )
 def test_a_file_with_an_entry_is_read_as_its_entry_says(
