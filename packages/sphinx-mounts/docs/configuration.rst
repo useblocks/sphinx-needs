@@ -1082,7 +1082,9 @@ mount is not walked.
   one, or one ``exclude`` or the host's ``exclude_patterns`` drop is not,
   and is never reported. The ignore files that count are those inside the
   mount -- in the mount root and the directories below it on the way to the
-  link -- never one above the mount root. A
+  link -- never one above the mount root. A ``.gitignore`` counts only in a
+  repository, and one whose ``.git`` (or ``.jj``) is above the mount root is
+  one: the bundle's own ``.gitignore`` then decides. A
   ``bazel-*`` pattern in ``exclude_patterns`` therefore also keeps the walk
   out of an output base behind such a link.
 - :ref:`Path confinement <path-confinement>` follows the same links: a page

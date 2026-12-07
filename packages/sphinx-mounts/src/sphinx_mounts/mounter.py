@@ -1090,10 +1090,14 @@ def _would_enter(
     and the link as a plain directory, which is what a followed link is to the
     filters. A walk of that copy, configured as the mount's walk (no ignore file
     above its root, the mount's ``include`` and ``exclude``), enters the link if
-    it yields it. No probe can be run on the real tree: from the mount root the
-    link loops again before it is filtered, and from its own directory the crate
-    would read ignore files above the mount root, around the link's resolved
-    target (it canonicalizes the start).
+    it yields it. What the walk does see above its root is a repository, and the
+    copy has to see it too: the crate looks for a ``.git`` (or ``.jj``) in every
+    ancestor of the mount root, and honours a ``.gitignore`` only inside one, so
+    where it finds one the copy's root gets a ``.git`` of its own
+    (:func:`_in_enclosing_repository`). No probe can be run on the real tree:
+    from the mount root the link loops again before it is filtered, and from its
+    own directory the crate would read ignore files above the mount root, around
+    the link's resolved target (it canonicalizes the start).
     """
     if link.name.startswith("."):
         return False
@@ -1104,18 +1108,35 @@ def _would_enter(
             real = mount_dir.joinpath(*parts[:depth])
             copy = root.joinpath(*parts[:depth])
             copy.mkdir(exist_ok=True)
+            if depth == 0 and _in_enclosing_repository(mount_dir):
+                (copy / ".git").mkdir()
             for name in (".gitignore", ".ignore"):
                 if (real / name).is_file():
                     shutil.copyfile(real / name, copy / name)
             for name in (".git", ".jj"):
                 if (real / name).exists():
-                    (copy / name).mkdir()
+                    (copy / name).mkdir(exist_ok=True)
         entered = root.joinpath(*parts)
         entered.mkdir()
         walker = _build_walker(
             root, include=include, exclude=exclude, gitignore=gitignore
         )
         return any(entry.path() == entered for entry in walk_entries(walker))
+
+
+def _in_enclosing_repository(mount_dir: Path) -> bool:
+    """Whether the walk of ``mount_dir`` finds a repository above its root.
+
+    The crate canonicalizes the root and looks in each of its ancestors for a
+    ``.git`` or a ``.jj`` -- it reads no ignore file there (``parents`` is off),
+    but where it finds one it honours the ``.gitignore`` files inside the mount.
+    A copy of a path below the root stands in for the same walk only if it is in
+    a repository exactly when the root is. ``require_git(False)`` on the copy's
+    walker would not do: it also discounts a repository NESTED in the mount, at
+    whose root the crate stops reading the ``.gitignore`` files above.
+    """
+    ancestors = Path(os.path.realpath(mount_dir)).parents
+    return any((d / name).exists() for d in ancestors for name in (".git", ".jj"))
 
 
 def walk_entries(walker: Walk) -> Iterator[DirEntry]:

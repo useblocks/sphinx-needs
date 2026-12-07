@@ -792,6 +792,91 @@ def test_a_loop_only_an_ignore_file_above_the_mount_root_names_is_reported(
     assert warning_count(app) == 1, build_warnings(app)
 
 
+def _cache_loop(tmp_path: Path, shape: str) -> Path:
+    """revA's ``v4shapes`` s1 family: a real ``twin/cache`` and a loop ``sub/cache``
+    (to the mount root), at paths one ignore rule judges alike, in a bundle that is a
+    directory of a repository whose ``.git`` (or ``.jj``) is ABOVE the mount root.
+
+    Returns the directory to mount: for ``linked-root``, a link to the bundle from
+    outside the repository, which the walk canonicalizes."""
+    repo = tmp_path / "repo"
+    bundle = repo / "mid" / "bundle" if shape == "git-two-above" else repo / "bundle"
+    _write(bundle / "index.rst", "Bundle\n======\n")
+    marker = {"jj-above": ".jj", "no-repository": None}.get(shape, ".git")
+    if marker is not None:
+        (repo / marker).mkdir(parents=True)
+    nested = shape in {"nested", "nested-repository"}
+    below = bundle / "sub" if nested else bundle
+    if shape == "nested-repository":
+        below = bundle
+        (bundle / "sub" / ".git").mkdir(parents=True)
+    if shape == "info-exclude":
+        _write(repo / ".git" / "info" / "exclude", "cache\n")
+    else:
+        _write(below / ".gitignore", "cache\n")
+    twin = bundle / "sub" if nested else bundle
+    _write(twin / "twin" / "cache" / "p.rst", ":orphan:\n\nP\n=\n")
+    link = bundle / "sub" / "deep" / "cache" if nested else bundle / "sub" / "cache"
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.symlink_to(bundle, target_is_directory=True)
+    if shape == "linked-root":
+        (tmp_path / "bundle").symlink_to(bundle, target_is_directory=True)
+        return tmp_path / "bundle"
+    return bundle
+
+
+def _cache_docs(app) -> set[str]:
+    return {d for d in app.env.found_docs if d.endswith("cache/p")}
+
+
+@pytest.mark.parametrize(
+    "shape", ["git-above", "git-two-above", "jj-above", "nested", "linked-root"]
+)
+def test_a_loop_the_mounts_own_gitignore_names_in_an_enclosing_repository_is_silent(
+    make_app, make_host_project, tmp_path, shape
+):
+    """The walk reads no ignore file above the mount root, but it does see the
+    repository a ``.git`` (or ``.jj``) above the root makes, and so honours the
+    mount's own ``.gitignore``: it enters neither ``cache``, so the loop is silent.
+    The loop check walks a copy of the link's path, which has no such ancestor; it
+    must be told of the repository, or it reports the loop (revA MUST-V4-1)."""
+    bundle = _cache_loop(tmp_path, shape)
+    host = make_host_project()
+    _toml(host, _mounted(bundle), "follow_links = true")
+    _replace_index_toctree(host, "ext/index")
+    app = _build(make_app, host)
+
+    assert _cache_docs(app) == set()  # the walk honoured the .gitignore
+    assert warning_count(app) == 0, build_warnings(app)
+
+
+@pytest.mark.parametrize(
+    "shape", ["no-repository", "info-exclude", "nested-repository"]
+)
+def test_a_loop_the_walk_enters_outside_a_repository_is_reported(
+    make_app, make_host_project, tmp_path, shape
+):
+    """The controls. With no repository anywhere, the walk disregards the mount's
+    ``.gitignore``; a repository's ``.git/info/exclude`` it never reads; and below
+    a repository nested in the mount (``sub/.git``) it reads no ``.gitignore`` above
+    that repository's root. Each time it mounts the twin, so it enters the loop
+    too, and the loop is reported."""
+    if shape == "no-repository":
+        ancestors = [tmp_path, *tmp_path.parents]
+        assert not any((p / m).exists() for p in ancestors for m in (".git", ".jj"))
+    bundle = _cache_loop(tmp_path, shape)
+    host = make_host_project()
+    _toml(host, _mounted(bundle), "follow_links = true")
+    _replace_index_toctree(host, "ext/index")
+    app = _build(make_app, host)
+
+    nested = shape == "nested-repository"
+    assert _cache_docs(app) == {f"ext/{'sub/' if nested else ''}twin/cache/p"}
+    (walk_error,) = _of(app, "mounts.walk_error")
+    assert f"../repo/bundle/sub/{'deep/' if nested else ''}cache" in walk_error
+    assert warning_count(app) == 1, build_warnings(app)
+
+
 def test_a_loop_below_a_followed_link_is_judged_on_the_path_the_walk_takes(
     make_app, make_host_project, tmp_path
 ):
