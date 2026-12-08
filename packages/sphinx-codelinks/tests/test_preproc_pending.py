@@ -137,7 +137,9 @@ def test_merged_records_never_lose_a_watch() -> None:
     started = 100 * TICK_NS
     times = {Path("p"): started - 2 * TICK_NS, Path("q"): started}
     merged = Pending.merged(halves, started, times.get)
-    assert merged == Pending(dirs=((Path("p"), started - 2 * TICK_NS), (Path("q"), UNSETTLED)))
+    assert merged == Pending(
+        dirs=((Path("p"), started - 2 * TICK_NS), (Path("q"), UNSETTLED))
+    )
     # a directory a record kept already, with another time, is unsettled too
     kept = Pending(dirs=((Path("p"), started - 3 * TICK_NS),))
     assert Pending.merged([*halves, kept], started, times.get).dirs == (
@@ -153,7 +155,9 @@ def test_merged_records_never_lose_a_watch() -> None:
         pytest.param(b'#  include   "b.h"', (False, False), id="quoted"),
         pytest.param(b"#include_next <c.h>", (True, True), id="next"),
         pytest.param(b"# /* c */ include_next <x.h>", (True, True), id="comment"),
-        pytest.param(b'#include /* <x> */ "a.h"', (False, False), id="angles-in-comment"),
+        pytest.param(
+            b'#include /* <x> */ "a.h"', (False, False), id="angles-in-comment"
+        ),
         pytest.param(b"#include HDR", (False, False), id="computed"),
         pytest.param(b"#import <s4.h>", (True, False), id="import"),
         pytest.param(b"#include_nextish <d.h>", (True, False), id="not-next"),
@@ -195,7 +199,17 @@ def test_the_candidates_follow_the_search_order(tmp_path: Path) -> None:
     tu, args = _parse(
         tmp_path,
         "src/main.c",
-        ["-iquote", "q", "-Ia", "-isystem", "s", "-idirafter", "z", "-imacros", "cfg.h"],
+        [
+            "-iquote",
+            "q",
+            "-Ia",
+            "-isystem",
+            "s",
+            "-idirafter",
+            "z",
+            "-imacros",
+            "cfg.h",
+        ],
     )
 
     record = libclang_parser.pending_of(tu, args, time.time_ns())
@@ -248,7 +262,10 @@ def test_a_parse_with_no_error_costs_no_walk(tmp_path: Path) -> None:
     """A missing file is a fatal error: a unit with no error has none, and its cursors
     are not walked for one, neither by the record nor by the analysis that reads it. A
     unit with one is walked once, counted with the engine's other walks."""
-    _write(tmp_path, {"clean.cpp": "int c;\n", "missing.cpp": '#include "gone.h"\nint m;\n'})
+    _write(
+        tmp_path,
+        {"clean.cpp": "int c;\n", "missing.cpp": '#include "gone.h"\nint m;\n'},
+    )
     db = _db(tmp_path, [{"file": "clean.cpp", "args": []}])
     tu, args = _parse(tmp_path, "clean.cpp", [])
     before = _walks()
