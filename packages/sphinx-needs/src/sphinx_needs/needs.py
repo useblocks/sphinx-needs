@@ -709,6 +709,7 @@ def load_config_from_toml(app: Sphinx, config: Config) -> None:
     # project, not its document: where each table came from decides which release reads it
     if (
         message := unread_source_tables_message(
+            chain,
             merged,
             _confdir_relative(named_file, Path(app.confdir)),
             extensions=app.extensions,

@@ -20,7 +20,7 @@ import re
 from collections.abc import Iterable, Mapping
 
 from sphinx_needs._wording import joined
-from ub_project import MergedProject
+from ub_project import MergedProject, ProjectChain
 
 #: The Sphinx extension that reads the source tables, and its distribution.
 READER_EXTENSION = "sphinx_mounts"
@@ -61,7 +61,38 @@ def _value_at(doc: Mapping[str, object], key_path: tuple[str, ...]) -> bool:
     return isinstance(current, Mapping) and _declares(current, key_path[-1])
 
 
+def _has_key(doc: Mapping[str, object], key_path: tuple[str, ...]) -> bool:
+    """Whether *doc* holds *key_path* at all, an empty array included."""
+    current: object = doc
+    for key in key_path:
+        if not isinstance(current, Mapping) or key not in current:
+            return False
+        current = current[key]
+    return True
+
+
+def _mounts_setting(chain: ProjectChain) -> set[str]:
+    """The mounts spellings sphinx-mounts reads: those of the nearest file of the chain
+    that declares either (an empty array included).
+
+    sphinx-mounts reads ``[[source.mounts]]`` and the deprecated ``[[mounts]]`` as ONE
+    setting, taken whole from the nearest file declaring either spelling (its
+    ``_extract_toml_mounts``), where ub-project merges them as two keys: a base's
+    spelling the file shadows with the other is read by no release.
+    """
+    for file in chain.files:
+        spellings = {
+            table
+            for table, key_path, _ in TABLES
+            if table != VARIANT_SOURCES and _has_key(file.data, key_path)
+        }
+        if spellings:
+            return spellings
+    return set()
+
+
 def declared_source_tables(
+    chain: ProjectChain,
     merged: MergedProject,
 ) -> list[tuple[str, bool, Release]]:
     """The source tables the merged document declares, in a fixed order: each with
@@ -70,9 +101,15 @@ def declared_source_tables(
 
     They are read at the top level of the file, whatever ``needs_from_toml_table``
     says, as sphinx-mounts reads them.
+
+    :param chain: The file and the files it extends, nearest first.
+    :param merged: *chain* merged.
     """
+    mounts = _mounts_setting(chain)
     found: list[tuple[str, bool, Release]] = []
     for table, key_path, since in TABLES:
+        if table != VARIANT_SOURCES and table not in mounts:
+            continue
         if not _value_at(merged.data, key_path):
             continue
         origin = merged.origin(key_path)
@@ -112,6 +149,7 @@ def reader_loaded(extensions: Iterable[str]) -> bool:
 
 
 def unread_source_tables_message(
+    chain: ProjectChain,
     merged: MergedProject,
     toml_name: str,
     *,
@@ -120,12 +158,13 @@ def unread_source_tables_message(
     """The warning to give for the source tables the merged document declares that no
     loaded extension reads, or ``None`` when every one is read (or none is declared).
 
-    :param merged: The (merged) TOML document sphinx-needs reads.
+    :param chain: The TOML file sphinx-needs reads and the files it extends.
+    :param merged: *chain* merged.
     :param toml_name: How the file is named in the message (relative to the confdir).
     :param extensions: The names of the extensions Sphinx registered (not the
         ``extensions`` list: what another extension's ``setup`` loads counts).
     """
-    declared = declared_source_tables(merged)
+    declared = declared_source_tables(chain, merged)
     if not declared:
         return None
     if not reader_loaded(extensions):

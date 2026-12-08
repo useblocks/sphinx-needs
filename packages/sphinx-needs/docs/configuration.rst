@@ -167,6 +167,8 @@ a top-level ``extend``, or one in the prefixed table, is then reported once as a
 `sphinx-mounts <https://sphinx-mounts.useblocks.com/>`__ and by ubCode.
 sphinx-mounts reads ``[[mounts]]`` from its 0.1.0, the two ``[source]`` arrays from 0.2.0,
 and a table that a base file declares through ``extend`` from 0.5.0 (an earlier release reads the named file alone).
+As in sphinx-mounts, the two mounts spellings are one setting, taken from the nearest file that declares either,
+so a base's ``[[mounts]]`` that the file replaces with ``[[source.mounts]]`` (or the reverse) is not reported.
 When the file declares one of them (at its top level, whatever ``needs_from_toml_table`` says, as sphinx-mounts reads it)
 and ``sphinx_mounts`` is not loaded, or the installed sphinx-mounts is older than the release that reads it,
 the build may publish a different set of documents from the one ubCode reads from the same file;
