@@ -52,13 +52,11 @@ def _declares(table: Mapping[str, object], key: str) -> bool:
 
 
 def _value_at(doc: Mapping[str, object], key_path: tuple[str, ...]) -> bool:
-    """Whether *doc* declares the array at *key_path*, inside the tables it names."""
-    current: object = doc
-    for key in key_path[:-1]:
-        if not isinstance(current, Mapping):
-            return False
-        current = current.get(key)
-    return isinstance(current, Mapping) and _declares(current, key_path[-1])
+    """Whether *doc* declares the array at *key_path*: a top-level key, or a key of
+    the top-level table it names first (every path of :data:`TABLES` is one of the
+    two)."""
+    table = doc.get(key_path[0]) if len(key_path) == 2 else doc
+    return isinstance(table, Mapping) and _declares(table, key_path[-1])
 
 
 def _has_key(doc: Mapping[str, object], key_path: tuple[str, ...]) -> bool:
