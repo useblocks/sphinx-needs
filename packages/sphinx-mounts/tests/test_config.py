@@ -835,7 +835,7 @@ class TestNamespacedMountsTable:
         # BOTH locations are named, so the user knows what to delete.
         assert "[[source.mounts]]" in message
         assert "[[mounts]]" in message
-        assert str(toml) in message
+        assert toml.as_posix() in message
 
     def test_source_table_without_mounts_is_not_a_declaration(
         self, tmp_path: Path
