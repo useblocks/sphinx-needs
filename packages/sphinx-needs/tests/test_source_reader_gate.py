@@ -324,7 +324,11 @@ def test_no_needs_from_toml_is_no_warning(build):
             "[needs]\nbuild_json = true\n\n[source]\nvariant_sources = []\nmounts = []\n",
             id="empty arrays",
         ),
-        pytest.param("[needs]\nbuild_json = true\n\nmounts = []\n", id="empty mounts"),
+        # top-level keys come before the first table header, or they are the table's
+        pytest.param("mounts = []\n\n[needs]\nbuild_json = true\n", id="empty mounts"),
+        pytest.param(
+            'source = "docs"\n\n[needs]\nbuild_json = true\n', id="source not a table"
+        ),
     ],
 )
 def test_a_file_without_source_tables_is_no_warning(build, toml):
@@ -447,6 +451,60 @@ def test_an_inherited_table_under_0_2_0_asks_for_0_5_0(build, sphinx_mounts_vers
             them=True,
         )
     ]
+
+
+# The two mounts spellings are ONE setting in sphinx-mounts: the nearest file declaring
+# EITHER wins (`_extract_toml_mounts` in sphinx_mounts/config.py; its 0.5.0 changelog), while
+# ub-project merges them as two keys. So a base's spelling the file shadows is read by no
+# release, and is neither inherited nor unread.
+
+
+@pytest.mark.parametrize(
+    ("own", "base"),
+    [
+        pytest.param(SOURCE_MOUNTS, TOP_LEVEL_MOUNTS, id="file source.mounts"),
+        pytest.param(TOP_LEVEL_MOUNTS, SOURCE_MOUNTS, id="file top-level mounts"),
+    ],
+)
+def test_a_mounts_spelling_the_file_shadows_is_not_inherited(
+    build, sphinx_mounts_version, own, base
+):
+    """The migration shape: a file replaces its base's ``[[mounts]]`` with
+    ``[[source.mounts]]`` (or the reverse). Every release from the file's spelling on
+    reads the file's own array, so the document sets agree."""
+    sphinx_mounts_version("0.4.0")
+    app = build(
+        {
+            "conf.py": MOUNTS_CONF,
+            "ubproject.toml": EXTENDING + own,
+            "base.toml": NEEDS + base,
+        }
+    )
+    assert warning_count(app, "needs.source_unread") == 0
+
+
+def test_a_mounts_spelling_the_file_shadows_is_not_named(build):
+    app = build(
+        {
+            "conf.py": TOML_CONF,
+            "ubproject.toml": EXTENDING + SOURCE_MOUNTS,
+            "base.toml": NEEDS + TOP_LEVEL_MOUNTS,
+        }
+    )
+    assert build_warnings(app) == [_not_loaded("[[source.mounts]]")]
+
+
+def test_an_empty_mounts_in_the_file_shadows_the_base(build):
+    """``mounts = []`` declares the setting: the file says it has no mounts, and the
+    base's ``[[source.mounts]]`` is read by no release of sphinx-mounts."""
+    app = build(
+        {
+            "conf.py": TOML_CONF,
+            "ubproject.toml": 'extend = "base.toml"\nmounts = []\n\n' + NEEDS,
+            "base.toml": NEEDS + SOURCE_MOUNTS,
+        }
+    )
+    assert_no_warnings(app)
 
 
 def test_a_sphinx_mounts_from_0_5_0_reads_an_inherited_table(
