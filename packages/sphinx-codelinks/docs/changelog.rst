@@ -23,7 +23,7 @@ Fixes
   directory watches are kept apart when parses are merged, and a shared directory watch
   keeps the less trusted state. The document tracing it, a config-only project and a
   unit record each go stale the moment a file sits at one. A directory named like the
-  include does not count.
+  include does not count. The stored-record shape moves ``env_version`` to 14.
 
 - 🐛 C/C++: a file outside the compilation database is read in the language its suffix names. The libclang engine
   read every file it reads with the ``[preprocessor]`` table (a file no compilation database applies to, a header no
@@ -41,7 +41,7 @@ Fixes
   can move; its ``.h`` headers stay C++ unless it sets ``header_language = "c"``. A header no entry includes in a
   project with a database keeps both branches of a condition on ``__cplusplus`` or ``__STDC_VERSION__`` whatever its
   language (:ref:`preprocessor_no_includer`), so ``header_language`` changes a header's markers only in a project
-  without a database, or where the header's own database cannot be read. ``env_version`` is 13, so the first build after the upgrade reads every document again.
+  without a database, or where the header's own database cannot be read. The first build after the upgrade reads every document again.
 
 - 🐛 The git remote URL and the current branch are read as git writes them. Two kinds of repository were read wrongly,
   in the Sphinx build and ``codelinks analyse`` alike, remote URLs on or off: one whose remote URL holds a ``%`` (a

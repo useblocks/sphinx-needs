@@ -712,17 +712,17 @@ def test_an_environment_pickled_at_env_version_9_is_read_again(
     )
 
 
-def test_an_environment_pickled_at_env_version_12_is_read_again(
+def test_an_environment_pickled_at_env_version_13_is_read_again(
     tmp_path: Path, make_app: Callable[..., SphinxTestApp]
 ) -> None:
-    """An environment of ``env_version`` 12 holds records with no unresolved-include
+    """An environment of ``env_version`` 13 holds records with no unresolved-include
     pending signature. ``env_version`` 14 discards it so every document is read
     again and those places are watched."""
     _project(tmp_path, **HEADER_PROJECT)
     app = _build(tmp_path, make_app)
     pickled = Path(app.doctreedir, "environment.pickle")
     env = pickle.loads(pickled.read_bytes())
-    env.version["sphinx_codelinks"] = 12
+    env.version["sphinx_codelinks"] = 13
     pickled.write_bytes(pickle.dumps(env, pickle.HIGHEST_PROTOCOL))
 
     app = _build(tmp_path, make_app, freshenv=False)
