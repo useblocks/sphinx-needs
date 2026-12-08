@@ -327,7 +327,10 @@ def test_no_needs_from_toml_is_no_warning(build):
         # top-level keys come before the first table header, or they are the table's
         pytest.param("mounts = []\n\n[needs]\nbuild_json = true\n", id="empty mounts"),
         pytest.param(
-            'source = "docs"\n\n[needs]\nbuild_json = true\n', id="source not a table"
+            'source = "docs"\n\n[needs]\nbuild_json = true\n', id="source a string"
+        ),
+        pytest.param(
+            "source = 1\n\n[needs]\nbuild_json = true\n", id="source an integer"
         ),
     ],
 )
