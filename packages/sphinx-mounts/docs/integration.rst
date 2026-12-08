@@ -1,6 +1,12 @@
 Integration with Sphinx
 =======================
 
+.. page-summary::
+
+   How sphinx-mounts hooks into Sphinx's build -- its event handlers, the project subclass,
+   what it keeps in the environment cache, how a mounted file's docname is derived -- and
+   the Python API an extension uses to ask which mount provided a document.
+
 This page goes a layer below :doc:`usage` and documents how
 sphinx-mounts plugs into Sphinx's build pipeline, how docnames are
 derived from mount configuration, and the discipline mounted source
@@ -9,7 +15,8 @@ trees should follow to stay reusable.
 Event handlers
 --------------
 
-The extension registers seven event handlers in ``setup()``. Sphinx
+The extension registers these event handlers in ``setup()``, beside
+the variant reader's. Sphinx
 event priority is "lower number runs earlier"; the default is 500.
 
 .. list-table::
@@ -68,6 +75,17 @@ event priority is "lower number runs earlier"; the default is 500.
        mount's bundle root, reacting as the mount's ``path_check`` says.
        This is the handler behind the whole feature; see
        :ref:`path-confinement` for what it can and cannot catch.
+   * - ``html-page-context``
+     - **100**
+     - ``_on_html_page_context`` gives a mounted page the
+       ``page_source_suffix`` and ``sourcename`` a host page at the same
+       docname would have. See :ref:`logical-source-names`, which also says
+       why it runs before the default priority.
+   * - ``html-collect-pages``
+     - default
+     - ``_on_html_collect_pages`` names each mounted page by its logical
+       file name in the search index before it is written, and adds no
+       page. See :ref:`logical-source-names`.
 
 .. _doctree-read-priority:
 
@@ -227,6 +245,47 @@ these is exercised in ``tests/test_warning_locations.py``.
    mount controls — the location prefix that tooling jumps to is still
    the absolute path of the referencing document.
 
+.. _logical-source-names:
+
+Source names and edit links are logical
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Reading a file is not the only thing Sphinx does with
+``doc2path(docname, base=False)``: the HTML builder also slices it by the
+docname's length to get the page's source suffix, and the search index
+records it as the page's file name. Both assume a path relative to
+``srcdir``, which a mounted page does not have. So for a mounted page the
+extension replaces what those consumers see with the **logical** name, the
+docname plus the source suffix its file matched:
+
+- ``page_source_suffix`` and ``sourcename`` in the page context, computed
+  as Sphinx computes them for a host page, honouring ``html_copy_source``
+  and ``html_sourcelink_suffix``. The "show source" copy is therefore
+  ``_sources/<mount_at>/<page><suffix>.txt``, beside the host's own;
+- the file name in ``searchindex.js``, which used to publish the build
+  machine's absolute path.
+
+This runs in an ``html-page-context`` handler at priority 100, before themes
+that read the suffix in their own handler at the default priority (the
+pydata and book themes build their edit button there); a theme reading it in
+its template sees it either way. The ``html``, ``dirhtml`` and serialising
+(``json``, ``pickle``) builders are covered; ``singlehtml`` has no per-page
+source name.
+
+**An edit link points at the logical location.** A theme's "edit this page"
+button joins its repository settings to ``pagename + page_source_suffix``, so
+a mounted page links to ``<doc_path>/<mount_at>/<page><suffix>`` in the
+host's repository. That file exists there only when the bundle physically
+sits at ``<srcdir>/<mount_at>`` -- which a mounted bundle usually does not,
+since reading it from elsewhere is the point. Where the bundle lives
+elsewhere (a build-output directory, another repository), hide the button for
+those pages or point it somewhere else with your theme's own options.
+
+Physical consumers are unaffected: the stored path stays absolute, so images,
+``literalinclude`` and every other file reference in a mounted page still
+resolve next to the real file, and diagnostics still name it
+(:ref:`diagnostic-locations`).
+
 .. _env-and-caching:
 
 What ends up in the environment cache
@@ -338,6 +397,18 @@ Worked examples, again with ``mount_at = "_generated/notes"``:
      - ``_generated/notes/recap``
    * - ``../another/dir/intro.rst``
      - ``_generated/notes/intro``
+
+With :ref:`files_root <files-root>` set, the parent directories below it
+are kept instead:
+
+.. code-block:: text
+
+   docname_tail = path of file relative to files_root (POSIX-style)
+                  with the matched suffix stripped
+
+so with ``files_root = "/abs/path/release-notes"`` the second example above
+becomes ``_generated/notes/q1/recap``. The comparison and the tail use the
+paths as listed, never a symlink's target.
 
 Unlike directory mode, a listed file with an extension that does not
 match ``source_suffix`` makes the **whole mount skipped with a
@@ -480,3 +551,64 @@ The payoff is that the bundle can be:
 sphinx-mounts does not yet enforce these constraints with a linter;
 following them is part of the same :ref:`bundle discipline
 <file-discovery>` the extension expects.
+
+.. _python-api:
+
+Python API
+----------
+
+An extension or a build integration sometimes has to know which mount provided a
+document — to tag each page with the bundle it came from, or to tell mounted pages
+from the host's own. Two functions answer that, so an integration does not have to
+read this extension's private state, which can change in any release:
+
+.. code-block:: python
+
+   from sphinx_mounts import mount_index, mounted_docnames
+
+   def tag_pages(app, env):
+       for index, docnames in mounted_docnames(env).items():
+           for docname in docnames:
+               ...  # docname came from the mount at position `index`
+       return []
+
+   def setup(app):
+       app.connect("env-updated", tag_pages)
+
+A mount is named by its **index**: its position in the mounts array as the build
+read it (``[[source.mounts]]``, or ``mounts`` in ``conf.py``), the same ``N`` every
+``mounts[N]`` warning names. An integration that writes that array keeps its own
+list in the same order and indexes into it.
+
+.. py:function:: sphinx_mounts.mounted_docnames(source)
+
+   The docnames each mount provided to the current build, as a read-only mapping
+   from mount index to a tuple of docnames.
+
+   Every mount has an entry, in array order. A mount that provided nothing maps
+   to an empty tuple: one :ref:`gated off <mount-gating>` by its ``if``, one
+   skipped as a whole (an absent root, a docname conflict, and the other
+   whole-mount skips under :ref:`warnings-and-errors`), and one whose tree holds
+   no source file. A mount's docnames are in its enumeration order: sorted by
+   path in directory mode, the order of ``files`` in file-list mode. A project
+   that declares no mounts gives an empty mapping.
+
+   :param source: the :class:`~sphinx.application.Sphinx` application, or its
+      :class:`~sphinx.environment.BuildEnvironment`; both answer the same.
+
+.. py:function:: sphinx_mounts.mount_index(source, docname)
+
+   The index of the mount that provided ``docname`` to the current build, or
+   ``None`` for a page of the host source directory, a docname the build does
+   not have, and a page of a gated-off mount.
+
+   :param source: the application, or its build environment.
+   :param docname: any docname.
+
+Both answer for the build in progress, on a fresh and an incremental build alike:
+mounts are discovered when Sphinx looks for source files at the start of each
+build's read phase, so the answer is current from the ``env-get-outdated`` event
+onwards — ``env-before-read-docs``, ``doctree-read``, ``env-updated``,
+``env-check-consistency`` and after the build. Earlier, at ``config-inited`` or
+``builder-inited``, it is empty (or, in an application that builds more than once,
+the previous build's).

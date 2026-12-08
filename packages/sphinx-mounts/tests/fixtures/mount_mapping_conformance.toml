@@ -1,0 +1,2477 @@
+# Conformance corpus for the MOUNT MAPPING: how a `ubproject.toml` mount declaration and
+# the files on disk become a document set -- which docnames exist, which file each mounted
+# one is read from, and what is reported on the way -- the executable form of
+# `packages/sphinx-mounts/design/mapping-contract.md`.
+#
+# Repository of record: useblocks/sphinx-needs (public)
+# Canonical path:       packages/sphinx-mounts/tests/fixtures/mount_mapping_conformance.toml
+#
+# THIS copy is CANONICAL. ubCode is to vendor it byte-for-byte, with a provenance block
+# (this path, and the commit it was taken from) prepended and nothing else changed, and to
+# run it against its own reader. The corpus travels public -> private, so vendoring with a
+# recorded source commit is the sync mechanism.
+#
+# Do not reformat this file. `.gitattributes` pins its line endings, and the taplo hook
+# excludes it: every `toml` body and every file of a `tree` is the INPUT of a case, and a
+# docname is compared character for character, so a formatter touching one silently
+# changes what the case tests. A change here is a change to the contract, and owes ubCode
+# a re-vendor. A character that cannot be seen, or a combining mark, is written as an
+# escape (`\u0301`), so a key or a body holding one is a `"..."` string.
+#
+# To add a case: pick the section, write what the contract says (cite the section in
+# `why`), run it here, and raise the case count in the runner. A case that fails against
+# this reader is a finding, never an expectation to bend: either the reader is fixed, or
+# the case carries a `sphinx-mounts` marker naming the issue. A case that exercises a row
+# of the contract's section 11 table (ubCode's declared divergences) carries a `ubcode`
+# marker citing that row.
+#
+# Rules for every runner:
+#   - a case is one project in an empty directory, the CASE DIRECTORY. Its host project is
+#     `host/`: the directory holding its `ubproject.toml` (the case's `toml`, written
+#     byte for byte), its configuration directory and its source directory alike. The
+#     runner writes `host/index.rst`, the root document, as `Host`, a newline, `====` and
+#     a newline, unless the `tree` gives that file itself. Nothing else is configured: no
+#     host exclusion pattern, no variant data but what the `toml` declares, no other key
+#     of `[source]`. The Python runner adds a `host/conf.py` loading sphinx-mounts and
+#     registering the case's suffixes (every one with the reStructuredText parser), and
+#     builds with the `dummy` builder into a directory outside `host/`
+#   - `tree` is every other file of the case, keyed by its path relative to the case
+#     directory, `/`-separated; a key never leaves the case directory. A string value is
+#     the file's text (`""`: an empty file); `{ dir = true }` is an empty directory;
+#     `{ link = "<target>" }` is a symlink whose target is that string, written as given
+#     (relative to the link's own directory). A runner on a platform that cannot create a
+#     symlink SKIPS a case whose tree holds one, saying why; it never runs it without
+#   - `source_suffix` (optional) is the list of source suffixes the host project
+#     registers, IN ITS ORDER (section 6 is order-sensitive); absent, `[".rst"]`. A runner
+#     that cannot register an order says so rather than guessing
+#   - `expect` is what the CONTRACT says:
+#       refused    - `true`: the configuration is refused and nothing is built. A case
+#                    that refuses states nothing else
+#       docnames   - every docname of the project, host and mounted, sorted by code point
+#       paths      - for EVERY mounted docname (and no host one), the path it is recorded
+#                    at (section 3: anchored, `..` collapsed, symlinks KEPT), relative to
+#                    `host/` and `/`-separated, so a bundle beside the host reads
+#                    `../bundle/page.rst`
+#       findings   - the diagnostics, as a MULTISET of classes, sorted; `[]` for none.
+#                    Messages, locations and severities are not compared, and a
+#                    diagnostic of no class below is each tool's own and not compared
+#                    (ubCode's `config.mount_at_root`, `config.mount_unmodelled_key` and
+#                    `config.mount_gated_contested`, Sphinx's `toc.not_included`). A case provokes no diagnostic of this
+#                    reader that is not a class
+#   - the classes, with sphinx-mounts' code and ubCode's (`-`: that reader has none):
+#     class                sphinx-mounts                    ubCode
+#     missing_path         mounts.missing_path              config.mount_missing
+#     docname_conflict     mounts.docname_conflict          std.duplicate_docname
+#     deprecated_location  mounts.deprecated_location       config.mount_deprecated_location
+#     unknown_key          mounts.unknown_key               config.mount_unknown_key
+#     ignored_option       mounts.ignored_option            config.mount_dead_option
+#     unknown_suffix       mounts.unknown_suffix            -
+#     empty_docname        mounts.empty_docname             -
+#     mount_at_occupied    mounts.mount_at_occupied         -
+#     path_escape          mounts.path_escape               build.mount_path_escape
+#     walk_error           mounts.walk_error                config.mount_walk_error
+#     mount_gated          mounts.mount_gated               config.mount_gated
+#     gate_unevaluable     mounts.variant_rule_unevaluable  config.mount_condition_unevaluable
+#     invalid_mount        (a refusal)                      config.mount_invalid
+#     invalid_condition    (a refusal)                      config.mount_invalid_condition
+#     mount_overlap        -                                config.mount_overlap
+#     `mount_gated` is an informational record in both readers, and is compared like any
+#     other class. `mount_overlap` is ubCode's report of a mount whose walked files
+#     another root names -- the host source directory, or an earlier mount, gated off or
+#     not, whose own `include` and `exclude` take them -- which this reader names under
+#     the walking mount and does not report.
+#     `path_escape` is judged on the documents' dependencies, so its cases reference files
+#     with `literalinclude`, which both readers record as a dependency
+#   - a case carrying `divergent` is one a tool answers otherwise. Each key names a tool,
+#     its value a table of what that tool answers INSTEAD, in the keys of `expect` (a key
+#     it does not give is the case's), plus its reason:
+#       ubcode         - `row`, the first column of the row of the contract's section 11
+#                        table the case exercises, word for word: a DECLARED divergence.
+#                        A case exercises at most one such row
+#       sphinx-mounts  - `issue`, `sphinx-needs#N` or `not filed yet`: a deviation of this
+#                        reader from its own contract, until it is fixed
+#     The runner of a named tool requires the case to FAIL against `expect` and to PASS
+#     against the marker's answer, and fails it otherwise, so a fix removes the marker in
+#     the same change; every other runner runs the case as any case. ubCode's answers are
+#     those its runner measured, or read from its source (`rust/ubc_config/src/mounts.rs`,
+#     `rust/ubc_parser_ctrl/src/mount_walk.rs`, `mount_escape.rs`) for a case it has not
+#     run yet: ubCode's runner is what holds them
+#
+# `packages/sphinx-mounts/tests/test_mount_mapping_conformance.py` runs every case AND
+# asserts the case COUNT, so a truncated copy is a red test rather than reduced coverage,
+# and checks that every `ubcode` marker cites a section 11 row that exists.
+#
+# Sections, in this order: locations, anchoring, shape, dir, files, files-root, derivation,
+# collisions, links, confinement, gating.
+#
+# Each `[[case]]` has:
+#   name           - unique, kebab-case
+#   section        - the section it belongs to (the list above)
+#   why            - one line saying what the case pins, and where the contract says so
+#   toml           - the `host/ubproject.toml`
+#   tree           - optional; the other files, see the rules above
+#   source_suffix  - optional; the registered suffixes, in order
+#   divergent      - optional; { ubcode = {...}, sphinx-mounts = {...} }, see above
+#   [case.expect]  - refused, or docnames, paths and findings
+
+# --- locations ---------------------------------------------------------------------------
+
+[[case]]
+name = "canonical-location"
+section = "locations"
+why = "the array declared as [[source.mounts]] is read, and nothing is reported (section 1)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/index.rst" = "", "bundle/guide.rst" = "" }
+[case.expect]
+docnames = ["api/guide", "api/index", "index"]
+paths = { "api/guide" = "../bundle/guide.rst", "api/index" = "../bundle/index.rst" }
+findings = []
+
+[[case]]
+name = "deprecated-location-is-read-and-reported"
+section = "locations"
+why = "the top-level [[mounts]] reads identically and is reported (section 1 rule 1a)"
+toml = '''
+[[mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/index.rst" = "" }
+[case.expect]
+docnames = ["api/index", "index"]
+paths = { "api/index" = "../bundle/index.rst" }
+findings = ["deprecated_location"]
+
+[[case]]
+name = "both-locations-in-one-file-are-refused"
+section = "locations"
+why = "declaring both spellings in one file is refused, never merged or picked from (section 1 rule 1)"
+toml = '''
+[[mounts]]
+dir = "../bundle"
+mount_at = "old"
+
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "new"
+'''
+tree = { "bundle/index.rst" = "" }
+[case.expect]
+refused = true
+
+[[case]]
+name = "an-empty-array-declares-no-mounts"
+section = "locations"
+why = "mounts = [] is a declaration that the project has no mounts (section 1 rule 2)"
+toml = '''
+[source]
+mounts = []
+'''
+tree = { "bundle/index.rst" = "" }
+[case.expect]
+docnames = ["index"]
+paths = {}
+findings = []
+
+[[case]]
+name = "a-base-mounts-array-is-anchored-at-the-base"
+section = "locations"
+why = "a mounts array taken from an extended base anchors its paths at the base's directory (sections 1 rule 6, 3)"
+toml = '''
+extend = "../shared/base.toml"
+'''
+tree = { "shared/base.toml" = "[[source.mounts]]\ndir = \"bundle\"\nmount_at = \"api\"\n", "shared/bundle/index.rst" = "" }
+[case.expect]
+docnames = ["api/index", "index"]
+paths = { "api/index" = "../shared/bundle/index.rst" }
+findings = []
+
+[[case]]
+name = "a-child-array-replaces-the-base-array-whole"
+section = "locations"
+why = "the mounts array is taken whole from the nearest file declaring it, never merged entry by entry (section 1 rule 6)"
+toml = '''
+extend = "../shared/base.toml"
+
+[[source.mounts]]
+dir = "../child"
+mount_at = "child"
+'''
+tree = { "shared/base.toml" = "[[source.mounts]]\ndir = \"bundle\"\nmount_at = \"base\"\n", "shared/bundle/index.rst" = "", "child/index.rst" = "" }
+[case.expect]
+docnames = ["child/index", "index"]
+paths = { "child/index" = "../child/index.rst" }
+findings = []
+
+[[case]]
+name = "an-empty-child-array-clears-the-base-array"
+section = "locations"
+why = "an empty array in the child is a declaration, so the base's mounts are replaced by none (section 1 rules 2 and 6)"
+toml = '''
+extend = "../shared/base.toml"
+
+[source]
+mounts = []
+'''
+tree = { "shared/base.toml" = "[[source.mounts]]\ndir = \"bundle\"\nmount_at = \"base\"\n", "shared/bundle/index.rst" = "" }
+[case.expect]
+docnames = ["index"]
+paths = {}
+findings = []
+
+[[case]]
+name = "a-canonical-child-replaces-a-deprecated-base"
+section = "locations"
+why = "the array comes from the nearest file declaring either spelling, and only a deprecated winner is reported (section 1 rule 6)"
+toml = '''
+extend = "../shared/base.toml"
+
+[[source.mounts]]
+dir = "../child"
+mount_at = "child"
+'''
+tree = { "shared/base.toml" = "[[mounts]]\ndir = \"bundle\"\nmount_at = \"base\"\n", "shared/bundle/index.rst" = "", "child/index.rst" = "" }
+[case.expect]
+docnames = ["child/index", "index"]
+paths = { "child/index" = "../child/index.rst" }
+findings = []
+
+[[case]]
+name = "a-deprecated-child-replaces-a-canonical-base"
+section = "locations"
+why = "a child may replace a base's [[source.mounts]] with [[mounts]], which is then the winner and reported (section 1 rule 6)"
+toml = '''
+extend = "../shared/base.toml"
+
+[[mounts]]
+dir = "../child"
+mount_at = "child"
+'''
+tree = { "shared/base.toml" = "[[source.mounts]]\ndir = \"bundle\"\nmount_at = \"base\"\n", "shared/bundle/index.rst" = "", "child/index.rst" = "" }
+[case.expect]
+docnames = ["child/index", "index"]
+paths = { "child/index" = "../child/index.rst" }
+findings = ["deprecated_location"]
+
+[[case]]
+name = "a-base-declaring-both-locations-is-refused-even-when-replaced"
+section = "locations"
+why = "rule 1 applies per file of an extend chain: a base declaring both spellings is refused though the child replaces its array (section 1 rule 6)"
+toml = '''
+extend = "../shared/base.toml"
+
+[[source.mounts]]
+dir = "../child"
+mount_at = "child"
+'''
+tree = { "shared/base.toml" = "[[mounts]]\ndir = \"bundle\"\nmount_at = \"old\"\n\n[[source.mounts]]\ndir = \"bundle\"\nmount_at = \"new\"\n", "shared/bundle/index.rst" = "", "child/index.rst" = "" }
+[case.expect]
+refused = true
+
+[[case]]
+name = "an-extend-chain-that-cannot-be-followed-is-refused"
+section = "locations"
+why = "a chain naming a base that is not on disk is refused, as an invalid file is (section 1 rule 6)"
+toml = '''
+extend = "../shared/missing.toml"
+
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/index.rst" = "" }
+[case.expect]
+refused = true
+
+[[case]]
+name = "follow-links-is-merged-key-by-key-across-a-chain"
+section = "locations"
+why = "[source] follow_links from a base applies though the child declares the mounts array (sections 1 rules 5 and 6, 5.1)"
+toml = '''
+extend = "../shared/base.toml"
+
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "shared/base.toml" = "[source]\nfollow_links = true\n", "bundle/index.rst" = "", "sibling/page.rst" = "", "bundle/linked" = { link = "../sibling" } }
+[case.expect]
+docnames = ["api/index", "api/linked/page", "index"]
+paths = { "api/index" = "../bundle/index.rst", "api/linked/page" = "../bundle/linked/page.rst" }
+findings = []
+
+# --- anchoring ---------------------------------------------------------------------------
+
+[[case]]
+name = "dot-segments-are-collapsed-by-string"
+section = "anchoring"
+why = "a dir is normalised lexically, . and .. collapsed, and the page is recorded at the collapsed path (section 3 step 2)"
+toml = '''
+[[source.mounts]]
+dir = "./../bundle/./sub/.."
+mount_at = "api"
+'''
+tree = { "bundle/page.rst" = "", "bundle/sub/inner.rst" = "" }
+[case.expect]
+docnames = ["api/page", "api/sub/inner", "index"]
+paths = { "api/page" = "../bundle/page.rst", "api/sub/inner" = "../bundle/sub/inner.rst" }
+findings = []
+
+[[case]]
+name = "a-symlinked-root-is-recorded-through-the-link"
+section = "anchoring"
+why = "a page under a symlinked root is recorded at the path through the link, never at its target (section 3, sphinx-needs#2450)"
+toml = '''
+[[source.mounts]]
+dir = "../bazel-bin/gen"
+mount_at = "gen"
+'''
+tree = { "out/real/gen/page.rst" = "", "bazel-bin" = { link = "out/real" } }
+[case.expect]
+docnames = ["gen/page", "index"]
+paths = { "gen/page" = "../bazel-bin/gen/page.rst" }
+findings = []
+
+[[case]]
+name = "dotdot-after-a-symlink-is-collapsed-by-string"
+section = "anchoring"
+why = "link/.. is collapsed by string to the link's own directory, not to its target's parent as the operating system would (section 3 step 2)"
+toml = '''
+[[source.mounts]]
+dir = "../link/../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/page.rst" = "", "deep/x/README" = "", "link" = { link = "deep/x" } }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = []
+
+[[case]]
+name = "a-dir-inside-the-host-mounts-a-second-copy"
+section = "anchoring"
+why = "the host walk and a mount whose dir lies inside the source directory each name its files, so both docnames exist (sections 5.1, 6)"
+toml = '''
+[[source.mounts]]
+dir = "inner"
+mount_at = "again"
+'''
+tree = { "host/inner/page.rst" = "" }
+[case.divergent.ubcode]
+row = "A mount `dir` inside the host source directory (§5.1)"
+docnames = ["index", "inner/page"]
+paths = {}
+findings = ["mount_overlap"]
+[case.expect]
+docnames = ["again/page", "index", "inner/page"]
+paths = { "again/page" = "inner/page.rst" }
+findings = []
+
+[[case]]
+name = "a-dir-containing-the-host-publishes-it-twice"
+section = "anchoring"
+why = "a dir that contains the host source directory republishes every host page under mount_at, and nothing detects it (section 5.1)"
+toml = '''
+[[source.mounts]]
+dir = "."
+mount_at = "again"
+'''
+tree = { "host/guide.rst" = "" }
+[case.divergent.ubcode]
+row = "A mount `dir` containing the host source directory (§5.1)"
+docnames = ["guide", "index"]
+paths = {}
+findings = ["mount_overlap"]
+[case.expect]
+docnames = ["again/guide", "again/index", "guide", "index"]
+paths = { "again/guide" = "guide.rst", "again/index" = "index.rst" }
+findings = []
+
+# --- shape -------------------------------------------------------------------------------
+
+[[case]]
+name = "an-absent-mount-at-is-a-root-mount"
+section = "shape"
+why = "omitting mount_at mounts the bundle at the project root, its tail the whole docname (sections 4, 6)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+'''
+tree = { "bundle/guide.rst" = "", "bundle/sub/page.rst" = "" }
+[case.expect]
+docnames = ["guide", "index", "sub/page"]
+paths = { "guide" = "../bundle/guide.rst", "sub/page" = "../bundle/sub/page.rst" }
+findings = []
+
+[[case]]
+name = "an-empty-mount-at-is-refused"
+section = "shape"
+why = "the empty string is no docname; a root mount is spelled by omitting mount_at (section 4.1 rule 1)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = ""
+'''
+tree = { "bundle/guide.rst" = "" }
+[case.divergent.ubcode]
+row = "Spelling a root mount (§4.1)"
+docnames = ["guide", "index"]
+paths = { "guide" = "../bundle/guide.rst" }
+findings = []
+[case.expect]
+refused = true
+
+[[case]]
+name = "a-leading-slash-mount-at-is-refused"
+section = "shape"
+why = "a docname is always relative (section 4.1 rule 2)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "/api"
+'''
+tree = { "bundle/guide.rst" = "" }
+[case.divergent.ubcode]
+row = "Invalid `mount_at` (§4.1)"
+docnames = ["index"]
+paths = {}
+findings = ["invalid_mount"]
+[case.expect]
+refused = true
+
+[[case]]
+name = "a-double-slash-mount-at-is-refused-before-trimming"
+section = "shape"
+why = "the leading-slash test runs before any slash is trimmed, so //api is refused rather than repaired (section 4.1 rule 2)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "//api"
+'''
+tree = { "bundle/guide.rst" = "" }
+[case.divergent.ubcode]
+row = "Invalid `mount_at` (§4.1)"
+docnames = ["index"]
+paths = {}
+findings = ["invalid_mount"]
+[case.expect]
+refused = true
+
+[[case]]
+name = "a-parent-segment-in-mount-at-is-refused"
+section = "shape"
+why = "a .. component is refused (section 4.1 rule 3)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "a/../b"
+'''
+tree = { "bundle/guide.rst" = "" }
+[case.divergent.ubcode]
+row = "Invalid `mount_at` (§4.1)"
+docnames = ["index"]
+paths = {}
+findings = ["invalid_mount"]
+[case.expect]
+refused = true
+
+[[case]]
+name = "surrounding-whitespace-in-mount-at-is-refused"
+section = "shape"
+why = "leading or trailing whitespace is refused, never stripped (section 4.1 rule 4)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = " api"
+'''
+tree = { "bundle/guide.rst" = "" }
+[case.divergent.ubcode]
+row = "Invalid `mount_at` (§4.1)"
+docnames = ["index"]
+paths = {}
+findings = ["invalid_mount"]
+[case.expect]
+refused = true
+
+[[case]]
+name = "an-empty-segment-in-mount-at-is-refused"
+section = "shape"
+why = "an empty interior segment is refused (section 4.1 rule 5)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "a//b"
+'''
+tree = { "bundle/guide.rst" = "" }
+[case.divergent.ubcode]
+row = "Invalid `mount_at` (§4.1)"
+docnames = ["index"]
+paths = {}
+findings = ["invalid_mount"]
+[case.expect]
+refused = true
+
+[[case]]
+name = "a-dot-mount-at-is-refused"
+section = "shape"
+why = "a bare . is refused: it would name ./index beside the host's index (section 4.1 rule 5)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "."
+'''
+tree = { "bundle/guide.rst" = "" }
+[case.divergent.ubcode]
+row = "Invalid `mount_at` (§4.1)"
+docnames = ["index"]
+paths = {}
+findings = ["invalid_mount"]
+[case.expect]
+refused = true
+
+[[case]]
+name = "a-segment-with-whitespace-around-it-is-refused"
+section = "shape"
+why = "a segment with whitespace around it is refused (section 4.1 rule 5)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "a/ b"
+'''
+tree = { "bundle/guide.rst" = "" }
+[case.divergent.ubcode]
+row = "Invalid `mount_at` (§4.1)"
+docnames = ["index"]
+paths = {}
+findings = ["invalid_mount"]
+[case.expect]
+refused = true
+
+[[case]]
+name = "trailing-slashes-in-mount-at-are-stripped"
+section = "shape"
+why = "trailing slashes are the one repair: api// mounts at api (section 4.1 rule 6)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api//"
+'''
+tree = { "bundle/guide.rst" = "" }
+[case.expect]
+docnames = ["api/guide", "index"]
+paths = { "api/guide" = "../bundle/guide.rst" }
+findings = []
+
+[[case]]
+name = "a-decomposed-mount-at-is-normalised-to-nfc"
+section = "shape"
+why = "mount_at is NFC-normalised, so a decomposed prefix mounts under the composed one (section 4.1 rule 6)"
+toml = """
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "café"
+"""
+tree = { "bundle/guide.rst" = "" }
+[case.expect]
+docnames = ["café/guide", "index"]
+paths = { "café/guide" = "../bundle/guide.rst" }
+findings = []
+
+[[case]]
+name = "a-nested-mount-at-prefixes-every-tail"
+section = "shape"
+why = "a multi-segment mount_at is joined to the tail with one / (sections 4, 6)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "a/b/c"
+'''
+tree = { "bundle/guide.rst" = "", "bundle/sub/page.rst" = "" }
+[case.expect]
+docnames = ["a/b/c/guide", "a/b/c/sub/page", "index"]
+paths = { "a/b/c/guide" = "../bundle/guide.rst", "a/b/c/sub/page" = "../bundle/sub/page.rst" }
+findings = []
+
+[[case]]
+name = "an-unknown-key-is-reported-and-ignored"
+section = "shape"
+why = "a key this reader does not model is reported and the rest of the entry honoured (section 4)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+colour = "red"
+'''
+tree = { "bundle/guide.rst" = "" }
+[case.expect]
+docnames = ["api/guide", "index"]
+paths = { "api/guide" = "../bundle/guide.rst" }
+findings = ["unknown_key"]
+
+[[case]]
+name = "dir-and-files-together-are-refused"
+section = "shape"
+why = "exactly one of dir and files is present (section 4)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+files = ["../bundle/guide.rst"]
+mount_at = "api"
+'''
+tree = { "bundle/guide.rst" = "" }
+[case.expect]
+refused = true
+
+[[case]]
+name = "neither-dir-nor-files-is-refused"
+section = "shape"
+why = "exactly one of dir and files is present (section 4)"
+toml = '''
+[[source.mounts]]
+mount_at = "api"
+'''
+[case.expect]
+refused = true
+
+[[case]]
+name = "an-empty-file-list-is-refused"
+section = "shape"
+why = "files lists at least one file (section 4)"
+toml = '''
+[[source.mounts]]
+files = []
+mount_at = "api"
+'''
+[case.divergent.ubcode]
+row = "An empty `files` list (§4)"
+docnames = ["index"]
+paths = {}
+findings = ["invalid_mount"]
+[case.expect]
+refused = true
+
+[[case]]
+name = "an-unknown-path-check-value-is-refused"
+section = "shape"
+why = "path_check is one of warn, error and off (section 4)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+path_check = "loud"
+'''
+tree = { "bundle/guide.rst" = "" }
+[case.divergent.ubcode]
+row = "`path_check` severity (§9)"
+docnames = ["api/guide", "index"]
+paths = { "api/guide" = "../bundle/guide.rst" }
+findings = []
+[case.expect]
+refused = true
+
+[[case]]
+name = "attach-each-without-attach-to-is-refused"
+section = "shape"
+why = "attach_each requires attach_to (section 4)"
+toml = '''
+[[source.mounts]]
+files = ["../bundle/guide.rst"]
+mount_at = "api"
+attach_each = true
+'''
+tree = { "bundle/guide.rst" = "" }
+[case.divergent.ubcode]
+row = "`attach_each` misuse (§4)"
+docnames = ["api/guide", "index"]
+paths = { "api/guide" = "../bundle/guide.rst" }
+findings = ["ignored_option"]
+[case.expect]
+refused = true
+
+[[case]]
+name = "attach-each-on-a-dir-mount-is-refused"
+section = "shape"
+why = "attach_each requires files (section 4)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+attach_to = "index"
+attach_each = true
+'''
+tree = { "bundle/index.rst" = "" }
+[case.divergent.ubcode]
+row = "`attach_each` misuse (§4)"
+docnames = ["api/index", "index"]
+paths = { "api/index" = "../bundle/index.rst" }
+findings = ["ignored_option"]
+[case.expect]
+refused = true
+
+# --- dir ---------------------------------------------------------------------------------
+
+[[case]]
+name = "a-dir-mount-walks-nested-directories"
+section = "dir"
+why = "the tail is the path below dir, directory structure preserved (sections 5.1, 6)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/index.rst" = "", "bundle/a/b/c.rst" = "", "bundle/a/d.rst" = "" }
+[case.expect]
+docnames = ["api/a/b/c", "api/a/d", "api/index", "index"]
+paths = { "api/a/b/c" = "../bundle/a/b/c.rst", "api/a/d" = "../bundle/a/d.rst", "api/index" = "../bundle/index.rst" }
+findings = []
+
+[[case]]
+name = "only-registered-suffixes-are-mounted"
+section = "dir"
+why = "a walked file is kept only when its name ends with a registered source suffix (section 5.1)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/page.rst" = "", "bundle/notes.txt" = "", "bundle/data.json" = "{}", "bundle/rst" = "" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = []
+
+[[case]]
+name = "hidden-entries-are-skipped-in-a-walk"
+section = "dir"
+why = "dotfiles and dot-directories are not walked (section 5.1)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/page.rst" = "", "bundle/.hidden.rst" = "", "bundle/.dot/inner.rst" = "" }
+[case.divergent.ubcode]
+row = "Hidden entries in directory mode (§5.1)"
+docnames = ["api/.dot/inner", "api/.hidden", "api/page", "index"]
+paths = { "api/.dot/inner" = "../bundle/.dot/inner.rst", "api/.hidden" = "../bundle/.hidden.rst", "api/page" = "../bundle/page.rst" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = []
+
+[[case]]
+name = "an-empty-tree-mounts-nothing-silently"
+section = "dir"
+why = "a bundle that holds no source file contributes nothing, and that is no problem to report (section 5.1)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle" = { dir = true } }
+[case.expect]
+docnames = ["index"]
+paths = {}
+findings = []
+
+[[case]]
+name = "include-is-an-allowlist"
+section = "dir"
+why = "with include set only matching files are mounted (section 5.3)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+include = ["keep/**"]
+'''
+tree = { "bundle/keep/a.rst" = "", "bundle/keep/deep/b.rst" = "", "bundle/drop/c.rst" = "", "bundle/top.rst" = "" }
+[case.expect]
+docnames = ["api/keep/a", "api/keep/deep/b", "index"]
+paths = { "api/keep/a" = "../bundle/keep/a.rst", "api/keep/deep/b" = "../bundle/keep/deep/b.rst" }
+findings = []
+
+[[case]]
+name = "exclude-is-a-denylist"
+section = "dir"
+why = "a file matching exclude is not mounted (section 5.3)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+exclude = ["drop/**"]
+'''
+tree = { "bundle/keep/a.rst" = "", "bundle/drop/c.rst" = "", "bundle/top.rst" = "" }
+[case.expect]
+docnames = ["api/keep/a", "api/top", "index"]
+paths = { "api/keep/a" = "../bundle/keep/a.rst", "api/top" = "../bundle/top.rst" }
+findings = []
+
+[[case]]
+name = "a-broad-exclude-beats-a-narrow-include"
+section = "dir"
+why = "every exclude is applied after every include, so a broad exclude wins whatever the key order (section 5.3)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+exclude = ["keep/**"]
+include = ["keep/a.rst"]
+'''
+tree = { "bundle/keep/a.rst" = "", "bundle/other.rst" = "" }
+[case.expect]
+docnames = ["index"]
+paths = {}
+findings = []
+
+[[case]]
+name = "an-ignore-file-inside-the-tree-is-honoured"
+section = "dir"
+why = "an .ignore file inside the walked tree removes what it matches while gitignore is on, its default (sections 4, 5.1)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/.ignore" = "drop/\n", "bundle/keep.rst" = "", "bundle/drop/c.rst" = "" }
+[case.expect]
+docnames = ["api/keep", "index"]
+paths = { "api/keep" = "../bundle/keep.rst" }
+findings = []
+
+[[case]]
+name = "gitignore-false-disregards-ignore-files"
+section = "dir"
+why = "gitignore = false walks past the tree's own ignore files (sections 4, 5.1)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+gitignore = false
+'''
+tree = { "bundle/.ignore" = "drop/\n", "bundle/keep.rst" = "", "bundle/drop/c.rst" = "" }
+[case.expect]
+docnames = ["api/drop/c", "api/keep", "index"]
+paths = { "api/drop/c" = "../bundle/drop/c.rst", "api/keep" = "../bundle/keep.rst" }
+findings = []
+
+[[case]]
+name = "ignore-files-above-the-mount-root-are-never-consulted"
+section = "dir"
+why = "a mount under a directory whose ignore files exclude it is still walked (section 5.1)"
+toml = '''
+[[source.mounts]]
+dir = "../gen/bundle"
+mount_at = "gen"
+'''
+tree = { "gen/.ignore" = "*.rst\n", "gen/.gitignore" = "*.rst\n", "gen/bundle/page.rst" = "" }
+[case.divergent.ubcode]
+row = "Ignore files in parent directories (§5.1)"
+docnames = ["index"]
+paths = {}
+[case.expect]
+docnames = ["gen/page", "index"]
+paths = { "gen/page" = "../gen/bundle/page.rst" }
+findings = []
+
+[[case]]
+name = "the-host-source-exclude-is-not-a-mount-key"
+section = "dir"
+why = "nesting under [source] implies no inheritance: [source] exclude does not reach a mount; with no [source] dir, ubCode anchors the pattern at the host and agrees (sections 1 rule 5, 11)"
+toml = '''
+[source]
+exclude = ["**/internal/**"]
+
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/page.rst" = "", "bundle/internal/secret.rst" = "" }
+[case.expect]
+docnames = ["api/internal/secret", "api/page", "index"]
+paths = { "api/internal/secret" = "../bundle/internal/secret.rst", "api/page" = "../bundle/page.rst" }
+findings = []
+
+[[case]]
+name = "an-absent-dir-is-a-missing-path"
+section = "dir"
+why = "a dir that is not on disk skips the whole mount, reported, and the build goes on (sections 3, 7)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+[case.expect]
+docnames = ["index"]
+paths = {}
+findings = ["missing_path"]
+
+[[case]]
+name = "a-dir-that-is-a-file-is-a-missing-path"
+section = "dir"
+why = "a dir of the wrong kind is reported as missing_path too, its message telling the two apart (section 7.1, sphinx-needs#1853)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle.rst"
+mount_at = "api"
+'''
+tree = { "bundle.rst" = "" }
+[case.expect]
+docnames = ["index"]
+paths = {}
+findings = ["missing_path"]
+
+[[case]]
+name = "a-dangling-dir-link-is-a-missing-path"
+section = "dir"
+why = "a symlink is judged by its target, so a dangling one does not exist (section 7.1)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle" = { link = "nowhere" } }
+[case.expect]
+docnames = ["index"]
+paths = {}
+findings = ["missing_path"]
+
+[[case]]
+name = "a-missing-mount-does-not-stop-its-siblings"
+section = "dir"
+why = "a whole-mount skip is per mount: the next mount is still mounted (section 7)"
+toml = '''
+[[source.mounts]]
+dir = "../absent"
+mount_at = "gone"
+
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/page.rst" = "" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = ["missing_path"]
+
+# --- files -------------------------------------------------------------------------------
+
+[[case]]
+name = "a-file-list-mounts-flat-basenames"
+section = "files"
+why = "without files_root a listed file's tail is its basename, directories discarded (section 6)"
+toml = '''
+[[source.mounts]]
+files = ["../bundle/a/x.rst", "../bundle/b/y.rst"]
+mount_at = "api"
+'''
+tree = { "bundle/a/x.rst" = "", "bundle/b/y.rst" = "", "bundle/b/unlisted.rst" = "" }
+[case.expect]
+docnames = ["api/x", "api/y", "index"]
+paths = { "api/x" = "../bundle/a/x.rst", "api/y" = "../bundle/b/y.rst" }
+findings = []
+
+[[case]]
+name = "a-file-list-root-mount"
+section = "files"
+why = "a file-list mount without mount_at names each file by its basename alone (sections 4, 6)"
+toml = '''
+[[source.mounts]]
+files = ["../bundle/a/x.rst"]
+'''
+tree = { "bundle/a/x.rst" = "" }
+[case.expect]
+docnames = ["index", "x"]
+paths = { "x" = "../bundle/a/x.rst" }
+findings = []
+
+[[case]]
+name = "a-listed-dotfile-is-mounted"
+section = "files"
+why = "a file list has no walker and so no hidden-entry rule: a listed .hidden.rst mounts as .hidden (section 5.2)"
+toml = '''
+[[source.mounts]]
+files = ["../bundle/.hidden.rst"]
+mount_at = "api"
+'''
+tree = { "bundle/.hidden.rst" = "" }
+[case.expect]
+docnames = ["api/.hidden", "index"]
+paths = { "api/.hidden" = "../bundle/.hidden.rst" }
+findings = []
+
+[[case]]
+name = "a-missing-listed-file-skips-the-whole-mount"
+section = "files"
+why = "a listed file that is not on disk skips the whole mount, its listed siblings included (sections 5.2, 7)"
+toml = '''
+[[source.mounts]]
+files = ["../bundle/x.rst", "../bundle/absent.rst"]
+mount_at = "api"
+'''
+tree = { "bundle/x.rst" = "" }
+[case.divergent.ubcode]
+row = "A missing or wrong-kind listed file (§5.2, §7)"
+docnames = ["api/x", "index"]
+paths = { "api/x" = "../bundle/x.rst" }
+[case.expect]
+docnames = ["index"]
+paths = {}
+findings = ["missing_path"]
+
+[[case]]
+name = "a-listed-directory-is-a-missing-path"
+section = "files"
+why = "a listed file that is a directory is the wrong kind and skips the whole mount (sections 5.2, 7.1, sphinx-needs#1853)"
+toml = '''
+[[source.mounts]]
+files = ["../bundle/x.rst", "../bundle/sub"]
+mount_at = "api"
+'''
+tree = { "bundle/x.rst" = "", "bundle/sub/y.rst" = "" }
+[case.divergent.ubcode]
+row = "A missing or wrong-kind listed file (§5.2, §7)"
+docnames = ["api/x", "index"]
+paths = { "api/x" = "../bundle/x.rst" }
+[case.expect]
+docnames = ["index"]
+paths = {}
+findings = ["missing_path"]
+
+[[case]]
+name = "a-listed-file-without-a-registered-suffix-skips-the-mount"
+section = "files"
+why = "the user named the file, so an unregistered suffix is reported and skips the whole mount rather than being ignored (section 5.2)"
+toml = '''
+[[source.mounts]]
+files = ["../bundle/x.rst", "../bundle/notes.txt"]
+mount_at = "api"
+'''
+tree = { "bundle/x.rst" = "", "bundle/notes.txt" = "" }
+[case.divergent.ubcode]
+row = "A listed file with an unregistered suffix (§5.2)"
+docnames = ["api/notes", "api/x", "index"]
+paths = { "api/notes" = "../bundle/notes.txt", "api/x" = "../bundle/x.rst" }
+findings = []
+[case.expect]
+docnames = ["index"]
+paths = {}
+findings = ["unknown_suffix"]
+
+[[case]]
+name = "a-listed-file-named-only-a-suffix-skips-the-mount"
+section = "files"
+why = "a file called .rst has no docname, so the whole mount is skipped (section 5.2)"
+toml = '''
+[[source.mounts]]
+files = ["../bundle/x.rst", "../bundle/.rst"]
+mount_at = "api"
+'''
+tree = { "bundle/x.rst" = "", "bundle/.rst" = "" }
+[case.divergent.ubcode]
+row = "A listed file named only a suffix (§5.2)"
+docnames = ["api/.rst", "api/x", "index"]
+paths = { "api/.rst" = "../bundle/.rst", "api/x" = "../bundle/x.rst" }
+findings = []
+[case.expect]
+docnames = ["index"]
+paths = {}
+findings = ["empty_docname"]
+
+[[case]]
+name = "include-and-exclude-on-a-file-list-are-reported-and-ignored"
+section = "files"
+why = "a file list has no walker, so include and exclude are dead keys, reported and without effect (section 5.2)"
+toml = '''
+[[source.mounts]]
+files = ["../bundle/x.rst", "../bundle/y.rst"]
+mount_at = "api"
+exclude = ["y.rst"]
+'''
+tree = { "bundle/x.rst" = "", "bundle/y.rst" = "" }
+[case.expect]
+docnames = ["api/x", "api/y", "index"]
+paths = { "api/x" = "../bundle/x.rst", "api/y" = "../bundle/y.rst" }
+findings = ["ignored_option"]
+
+[[case]]
+name = "a-listed-file-symlink-keeps-its-listed-name"
+section = "files"
+why = "a listed symlink is named and recorded where it is listed, never at its target (section 3)"
+toml = '''
+[[source.mounts]]
+files = ["../bundle/x.rst"]
+mount_at = "api"
+'''
+tree = { "cache/blob-1234.rst" = "", "bundle/x.rst" = { link = "../cache/blob-1234.rst" } }
+[case.expect]
+docnames = ["api/x", "index"]
+paths = { "api/x" = "../bundle/x.rst" }
+findings = []
+
+# --- files-root --------------------------------------------------------------------------
+
+[[case]]
+name = "files-root-keeps-the-listed-tree"
+section = "files-root"
+why = "with files_root a listed file's tail is its path below the root, so equal basenames no longer collide (sections 5.2, 6, sphinx-needs#1976)"
+toml = '''
+[[source.mounts]]
+files = ["../bundle/a/x.rst", "../bundle/b/x.rst", "../bundle/top.rst"]
+files_root = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/a/x.rst" = "", "bundle/b/x.rst" = "", "bundle/top.rst" = "", "bundle/c/unlisted.rst" = "" }
+[case.expect]
+docnames = ["api/a/x", "api/b/x", "api/top", "index"]
+paths = { "api/a/x" = "../bundle/a/x.rst", "api/b/x" = "../bundle/b/x.rst", "api/top" = "../bundle/top.rst" }
+findings = []
+
+[[case]]
+name = "files-root-on-a-root-mount"
+section = "files-root"
+why = "an absent mount_at with files_root names each file by its path below the root alone (sections 4, 6)"
+toml = '''
+[[source.mounts]]
+files = ["../bundle/a/x.rst"]
+files_root = "../bundle"
+'''
+tree = { "bundle/a/x.rst" = "" }
+[case.expect]
+docnames = ["a/x", "index"]
+paths = { "a/x" = "../bundle/a/x.rst" }
+findings = []
+
+[[case]]
+name = "files-root-is-compared-lexically-after-collapsing"
+section = "files-root"
+why = "files_root and the listed files are anchored and collapsed before the comparison (sections 3, 5.2)"
+toml = '''
+[[source.mounts]]
+files = ["../bundle/a/../b/x.rst"]
+files_root = "../bundle/./"
+mount_at = "api"
+'''
+tree = { "bundle/b/x.rst" = "" }
+[case.expect]
+docnames = ["api/b/x", "index"]
+paths = { "api/b/x" = "../bundle/b/x.rst" }
+findings = []
+
+[[case]]
+name = "a-file-outside-files-root-is-refused"
+section = "files-root"
+why = "every listed file lies strictly below files_root, else the configuration is refused naming it (section 5.2)"
+toml = '''
+[[source.mounts]]
+files = ["../bundle/a/x.rst", "../other/y.rst"]
+files_root = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/a/x.rst" = "", "other/y.rst" = "" }
+[case.divergent.ubcode]
+row = "A listed file not under `files_root` (§5.2)"
+docnames = ["index"]
+paths = {}
+findings = ["invalid_mount"]
+[case.expect]
+refused = true
+
+[[case]]
+name = "a-file-climbing-out-of-files-root-is-refused"
+section = "files-root"
+why = "a .. climb is collapsed before the test, so a file that climbs out of files_root is outside it (sections 3, 5.2)"
+toml = '''
+[[source.mounts]]
+files = ["../bundle/../other/y.rst"]
+files_root = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/a.rst" = "", "other/y.rst" = "" }
+[case.divergent.ubcode]
+row = "A listed file not under `files_root` (§5.2)"
+docnames = ["index"]
+paths = {}
+findings = ["invalid_mount"]
+[case.expect]
+refused = true
+
+[[case]]
+name = "a-sibling-prefix-is-not-under-files-root"
+section = "files-root"
+why = "below is by path component, so bundle2 is not under bundle (section 5.2)"
+toml = '''
+[[source.mounts]]
+files = ["../bundle2/x.rst"]
+files_root = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/a.rst" = "", "bundle2/x.rst" = "" }
+[case.divergent.ubcode]
+row = "A listed file not under `files_root` (§5.2)"
+docnames = ["index"]
+paths = {}
+findings = ["invalid_mount"]
+[case.expect]
+refused = true
+
+[[case]]
+name = "files-root-on-a-dir-mount-is-refused"
+section = "files-root"
+why = "files_root is a file-list key, and on a dir mount it is a hard error (sections 4, 5.2)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+files_root = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/a/x.rst" = "" }
+[case.divergent.ubcode]
+row = "`files_root` on a `dir` mount (§4, §5.2)"
+docnames = ["api/a/x", "index"]
+paths = { "api/a/x" = "../bundle/a/x.rst" }
+findings = ["ignored_option"]
+[case.expect]
+refused = true
+
+[[case]]
+name = "files-root-names-a-listed-symlink-where-it-is-listed"
+section = "files-root"
+why = "a staged per-file symlink is under files_root by its recorded path, never by its target (sections 3, 5.2)"
+toml = '''
+[[source.mounts]]
+files = ["../bundle/a/x.rst"]
+files_root = "../bundle"
+mount_at = "api"
+'''
+tree = { "cache/blob-1234.rst" = "", "bundle/a/x.rst" = { link = "../../cache/blob-1234.rst" } }
+[case.expect]
+docnames = ["api/a/x", "index"]
+paths = { "api/a/x" = "../bundle/a/x.rst" }
+findings = []
+
+# --- derivation --------------------------------------------------------------------------
+
+[[case]]
+name = "the-first-registered-suffix-wins-not-the-longest"
+section = "derivation"
+why = "one suffix is removed, the first registered one the name ends with: a.rst.txt under .rst, .txt, .rst.txt is a.rst (section 6)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+source_suffix = [".rst", ".txt", ".rst.txt"]
+tree = { "bundle/a.rst.txt" = "" }
+[case.expect]
+docnames = ["api/a.rst", "index"]
+paths = { "api/a.rst" = "../bundle/a.rst.txt" }
+findings = []
+
+[[case]]
+name = "a-longer-suffix-registered-first-wins"
+section = "derivation"
+why = "under .rst, .rst.txt, .txt the same file is a: registration order decides (section 6)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+source_suffix = [".rst", ".rst.txt", ".txt"]
+tree = { "bundle/a.rst.txt" = "" }
+[case.divergent.ubcode]
+row = "Stripping the suffix (§6)"
+docnames = ["api/a.rst", "index"]
+paths = { "api/a.rst" = "../bundle/a.rst.txt" }
+[case.expect]
+docnames = ["api/a", "index"]
+paths = { "api/a" = "../bundle/a.rst.txt" }
+findings = []
+
+[[case]]
+name = "the-suffix-order-applies-to-a-file-list-too"
+section = "derivation"
+why = "a listed file's suffix is matched in registration order as a walked one is (section 6)"
+toml = '''
+[[source.mounts]]
+files = ["../bundle/a.rst.txt"]
+mount_at = "api"
+'''
+source_suffix = [".rst", ".txt", ".rst.txt"]
+tree = { "bundle/a.rst.txt" = "" }
+[case.expect]
+docnames = ["api/a.rst", "index"]
+paths = { "api/a.rst" = "../bundle/a.rst.txt" }
+findings = []
+
+[[case]]
+name = "every-registered-suffix-is-mounted"
+section = "derivation"
+why = "a walk keeps a file of any registered suffix, each with that suffix removed (sections 5.1, 6)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+source_suffix = [".rst", ".md"]
+tree = { "bundle/a.rst" = "", "bundle/b.md" = "", "bundle/c.txt" = "" }
+[case.expect]
+docnames = ["api/a", "api/b", "index"]
+paths = { "api/a" = "../bundle/a.rst", "api/b" = "../bundle/b.md" }
+findings = []
+
+[[case]]
+name = "a-decomposed-file-name-mounts-under-its-composed-docname"
+section = "derivation"
+why = "the tail is NFC-normalised, while the file read is the one on disk (section 6)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/café.rst" = "" }
+[case.expect]
+docnames = ["api/café", "index"]
+paths = { "api/café" = "../bundle/café.rst" }
+findings = []
+
+[[case]]
+name = "a-decomposed-directory-name-is-normalised-too"
+section = "derivation"
+why = "every component of the tail is NFC-normalised, directories included (section 6)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/café/page.rst" = "" }
+[case.expect]
+docnames = ["api/café/page", "index"]
+paths = { "api/café/page" = "../bundle/café/page.rst" }
+findings = []
+
+[[case]]
+name = "a-decomposed-listed-basename-is-normalised"
+section = "derivation"
+why = "a file list's basename tail is NFC-normalised as a walked tail is (section 6)"
+toml = """
+[[source.mounts]]
+files = ["../bundle/café.rst"]
+mount_at = "api"
+"""
+tree = { "bundle/café.rst" = "" }
+[case.expect]
+docnames = ["api/café", "index"]
+paths = { "api/café" = "../bundle/café.rst" }
+findings = []
+
+[[case]]
+name = "a-composed-file-name-is-kept"
+section = "derivation"
+why = "normalisation is to NFC, so a composed name is unchanged (section 6)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/café.rst" = "" }
+[case.expect]
+docnames = ["api/café", "index"]
+paths = { "api/café" = "../bundle/café.rst" }
+findings = []
+
+# --- collisions --------------------------------------------------------------------------
+
+[[case]]
+name = "the-host-wins-and-the-whole-mount-is-skipped"
+section = "collisions"
+why = "a docname the host provides is not taken over, and the mount is skipped whole, its other pages too (section 7 rule 1)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "host/api/page.rst" = "", "bundle/page.rst" = "", "bundle/other.rst" = "" }
+[case.divergent.ubcode]
+row = "A docname collision, and `strict_mount_at` (§7)"
+docnames = ["api/other", "api/page", "index"]
+paths = { "api/other" = "../bundle/other.rst" }
+findings = ["docname_conflict"]
+[case.expect]
+docnames = ["api/page", "index"]
+paths = {}
+findings = ["docname_conflict"]
+
+[[case]]
+name = "a-root-mount-meets-the-host-root-document"
+section = "collisions"
+why = "a root mount's index collides with the host's root document, which wins (section 7 rule 1)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+'''
+tree = { "bundle/index.rst" = "", "bundle/guide.rst" = "" }
+[case.divergent.ubcode]
+row = "A docname collision, and `strict_mount_at` (§7)"
+docnames = ["guide", "index"]
+paths = { "guide" = "../bundle/guide.rst" }
+findings = ["docname_conflict"]
+[case.expect]
+docnames = ["index"]
+paths = {}
+findings = ["docname_conflict"]
+
+[[case]]
+name = "the-first-mount-wins"
+section = "collisions"
+why = "a docname an earlier mount provides is not taken over, and the later mount is skipped whole (section 7 rule 2)"
+toml = '''
+[[source.mounts]]
+dir = "../one"
+mount_at = "api"
+
+[[source.mounts]]
+dir = "../two"
+mount_at = "api"
+'''
+tree = { "one/page.rst" = "", "two/page.rst" = "", "two/extra.rst" = "" }
+[case.divergent.ubcode]
+row = "A docname collision, and `strict_mount_at` (§7)"
+docnames = ["api/extra", "api/page", "index"]
+paths = { "api/extra" = "../two/extra.rst", "api/page" = "../one/page.rst" }
+findings = ["docname_conflict"]
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../one/page.rst" }
+findings = ["docname_conflict"]
+
+[[case]]
+name = "declaration-order-decides-which-mount-wins"
+section = "collisions"
+why = "first means first in the array, so swapping the mounts swaps the winner (section 7 rule 2)"
+toml = '''
+[[source.mounts]]
+dir = "../two"
+mount_at = "api"
+
+[[source.mounts]]
+dir = "../one"
+mount_at = "api"
+'''
+tree = { "one/page.rst" = "", "two/page.rst" = "", "two/extra.rst" = "" }
+[case.expect]
+docnames = ["api/extra", "api/page", "index"]
+paths = { "api/extra" = "../two/extra.rst", "api/page" = "../two/page.rst" }
+findings = ["docname_conflict"]
+
+[[case]]
+name = "two-suffixes-of-one-name-in-a-mount-skip-it"
+section = "collisions"
+why = "two files of one mount mapping to one docname skip the mount, never resolved by order (section 7 rule 3)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+source_suffix = [".rst", ".txt"]
+tree = { "bundle/index.rst" = "", "bundle/index.txt" = "", "bundle/other.rst" = "" }
+[case.divergent.ubcode]
+row = "A docname collision, and `strict_mount_at` (§7)"
+docnames = ["api/index", "api/other", "index"]
+paths = { "api/index" = "../bundle/index.rst", "api/other" = "../bundle/other.rst" }
+findings = ["docname_conflict"]
+[case.expect]
+docnames = ["index"]
+paths = {}
+findings = ["docname_conflict"]
+
+[[case]]
+name = "two-listed-files-sharing-a-basename-skip-the-mount"
+section = "collisions"
+why = "a file list is flat, so two listed files with one basename collide and skip the mount (section 7 rule 3)"
+toml = '''
+[[source.mounts]]
+files = ["../bundle/a/x.rst", "../bundle/b/x.rst", "../bundle/b/y.rst"]
+mount_at = "api"
+'''
+tree = { "bundle/a/x.rst" = "", "bundle/b/x.rst" = "", "bundle/b/y.rst" = "" }
+[case.divergent.ubcode]
+row = "A docname collision, and `strict_mount_at` (§7)"
+docnames = ["api/x", "api/y", "index"]
+paths = { "api/x" = "../bundle/a/x.rst", "api/y" = "../bundle/b/y.rst" }
+findings = ["docname_conflict"]
+[case.expect]
+docnames = ["index"]
+paths = {}
+findings = ["docname_conflict"]
+
+[[case]]
+name = "strict-mount-at-skips-a-mount-whose-point-is-occupied"
+section = "collisions"
+why = "with strict_mount_at a host directory at mount_at skips the whole mount, though no docname collides (section 7)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+strict_mount_at = true
+'''
+tree = { "host/api/hand-written.rst" = "", "bundle/page.rst" = "" }
+[case.divergent.ubcode]
+row = "A docname collision, and `strict_mount_at` (§7)"
+docnames = ["api/hand-written", "api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = []
+[case.expect]
+docnames = ["api/hand-written", "index"]
+paths = {}
+findings = ["mount_at_occupied"]
+
+[[case]]
+name = "strict-mount-at-mounts-at-a-free-point"
+section = "collisions"
+why = "strict_mount_at changes nothing where the host has no directory at mount_at (section 4)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+strict_mount_at = true
+'''
+tree = { "host/apix.rst" = "", "bundle/page.rst" = "" }
+[case.expect]
+docnames = ["api/page", "apix", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = []
+
+[[case]]
+name = "distinct-prefixes-share-a-bundle-without-conflict"
+section = "collisions"
+why = "one bundle mounted twice at different prefixes gives two docnames per file and no conflict (sections 6, 7)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "one"
+
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "two"
+'''
+tree = { "bundle/page.rst" = "" }
+[case.divergent.ubcode]
+row = "One file mounted twice (§6, §7)"
+docnames = ["index", "one/page"]
+paths = { "one/page" = "../bundle/page.rst" }
+findings = ["mount_overlap"]
+[case.expect]
+docnames = ["index", "one/page", "two/page"]
+paths = { "one/page" = "../bundle/page.rst", "two/page" = "../bundle/page.rst" }
+findings = []
+
+# --- links -------------------------------------------------------------------------------
+
+
+[[case]]
+name = "an-earlier-mount-that-excludes-a-subtree-leaves-it-to-the-next"
+section = "collisions"
+why = "a mount names only what its own walk yields, so a later mount whose root lies in a subtree an earlier mount excludes publishes it, once (sections 5.1, 6, 11)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "g"
+exclude = ["sub/**"]
+
+[[source.mounts]]
+dir = "../bundle/sub"
+mount_at = "h"
+'''
+tree = { "bundle/p.rst" = "", "bundle/sub/s.rst" = "" }
+[case.expect]
+docnames = ["g/p", "h/s", "index"]
+paths = { "g/p" = "../bundle/p.rst", "h/s" = "../bundle/sub/s.rst" }
+findings = []
+[[case]]
+name = "a-directory-symlink-is-not-followed-by-default"
+section = "links"
+why = "with follow_links off, its default, a directory link in the tree is not descended (section 5.1)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/index.rst" = "", "sibling/page.rst" = "", "bundle/linked" = { link = "../sibling" } }
+[case.expect]
+docnames = ["api/index", "index"]
+paths = { "api/index" = "../bundle/index.rst" }
+findings = []
+
+[[case]]
+name = "follow-links-false-is-the-default-spelled-out"
+section = "links"
+why = "[source] follow_links = false is what an absent key means (section 5.1)"
+toml = '''
+[source]
+follow_links = false
+
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/index.rst" = "", "sibling/page.rst" = "", "bundle/linked" = { link = "../sibling" } }
+[case.expect]
+docnames = ["api/index", "index"]
+paths = { "api/index" = "../bundle/index.rst" }
+findings = []
+
+[[case]]
+name = "a-followed-directory-symlink-is-recorded-through-the-link"
+section = "links"
+why = "with follow_links on, a page behind a directory link is mounted at and recorded through the link (sections 3, 5.1, sphinx-needs#1975)"
+toml = '''
+[source]
+follow_links = true
+
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/index.rst" = "", "sibling/page.rst" = "", "sibling/deeper/more.rst" = "", "bundle/linked" = { link = "../sibling" } }
+[case.expect]
+docnames = ["api/index", "api/linked/deeper/more", "api/linked/page", "index"]
+paths = { "api/index" = "../bundle/index.rst", "api/linked/deeper/more" = "../bundle/linked/deeper/more.rst", "api/linked/page" = "../bundle/linked/page.rst" }
+findings = []
+
+[[case]]
+name = "a-followed-loop-is-reported-and-the-rest-mounted"
+section = "links"
+why = "a directory link back to the mount root is not followed and is a walk error naming it, that part skipped and the rest of the mount mounted (sections 5.1, 7.1)"
+toml = '''
+[source]
+follow_links = true
+
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/index.rst" = "", "bundle/aaa/a.rst" = "", "bundle/zzz/z.rst" = "", "bundle/aaa/cycle" = { link = ".." } }
+[case.expect]
+docnames = ["api/aaa/a", "api/index", "api/zzz/z", "index"]
+paths = { "api/aaa/a" = "../bundle/aaa/a.rst", "api/index" = "../bundle/index.rst", "api/zzz/z" = "../bundle/zzz/z.rst" }
+findings = ["walk_error"]
+
+[[case]]
+name = "an-unfollowed-loop-is-no-error"
+section = "links"
+why = "a loop is only an error while following: not followed, the link is simply not descended (section 5.1)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/index.rst" = "", "bundle/aaa/a.rst" = "", "bundle/aaa/cycle" = { link = ".." } }
+[case.expect]
+docnames = ["api/aaa/a", "api/index", "index"]
+paths = { "api/aaa/a" = "../bundle/aaa/a.rst", "api/index" = "../bundle/index.rst" }
+findings = []
+
+[[case]]
+name = "a-file-symlink-is-mounted-under-its-own-name"
+section = "links"
+why = "a file symlink in a walked tree is mounted either way, named and recorded at the link (sections 3, 5.1)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "cache/blob-1234.rst" = "", "bundle/page.rst" = { link = "../cache/blob-1234.rst" } }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = []
+
+[[case]]
+name = "a-dangling-link-is-skipped-in-silence"
+section = "links"
+why = "while following, a link whose target is gone, a directory or a file, is skipped with no finding: an ordinary shape after a build system's clean (section 5.1); ubCode per fixround-u1 V1 (at 35a085deb9 it still reports config.mount_walk_error)"
+toml = '''
+[source]
+follow_links = true
+
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/index.rst" = "", "bundle/bazel-bin" = { link = "../gone" }, "bundle/stale.rst" = { link = "../gone.rst" } }
+[case.expect]
+docnames = ["api/index", "index"]
+paths = { "api/index" = "../bundle/index.rst" }
+findings = []
+
+[[case]]
+name = "a-link-to-the-host-source-directory-is-not-followed"
+section = "links"
+why = "while following, a directory link resolving to the host source directory would publish the host again under the prefix: not descended, a walk error (sections 5.1, 7.1); ubCode per fixround-u1 V2 (at 35a085deb9 it descends the link)"
+toml = '''
+[source]
+follow_links = true
+
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/index.rst" = "", "host/other.rst" = "", "bundle/back" = { link = "../host" } }
+[case.expect]
+docnames = ["api/index", "index", "other"]
+paths = { "api/index" = "../bundle/index.rst" }
+findings = ["walk_error"]
+
+[[case]]
+name = "a-link-to-an-ancestor-of-the-mount-root-is-not-followed"
+section = "links"
+why = "while following, a directory link resolving to an ancestor of the mount root would re-enter the mount: not descended, a walk error, and nothing beside the mount root behind it is mounted (sections 5.1, 7.1); ubCode per fixround-u1 V2 (at 35a085deb9 it descends the link and reports the loop it meets inside)"
+toml = '''
+[source]
+follow_links = true
+
+[[source.mounts]]
+dir = "../outer/bundle"
+mount_at = "api"
+'''
+tree = { "outer/bundle/index.rst" = "", "outer/beside.rst" = "", "outer/bundle/up" = { link = ".." } }
+[case.expect]
+docnames = ["api/index", "index"]
+paths = { "api/index" = "../outer/bundle/index.rst" }
+findings = ["walk_error"]
+
+[[case]]
+name = "links-back-into-the-host-with-glob-characters-in-their-names"
+section = "links"
+why = "a not-followed link is kept out of the walk whatever its name holds (#, !, [ ]), and the walk ends; one walk_error per link (sections 5.1, 7.1); ubCode per fixround-u1 V2 (at 35a085deb9 it descends the links)"
+toml = '''
+[source]
+follow_links = true
+
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/index.rst" = "", "bundle/h[1]" = { link = "../host" }, "bundle/#hash" = { link = "../host" }, "bundle/!bang" = { link = "../host" } }
+[case.expect]
+docnames = ["api/index", "index"]
+paths = { "api/index" = "../bundle/index.rst" }
+findings = ["walk_error", "walk_error", "walk_error"]
+
+[[case]]
+name = "a-loop-an-ancestors-gitignore-names-is-silent"
+section = "links"
+why = "a loop two levels down on a link the bundle root's .gitignore names is a link the walk never enters, so it is no finding (section 5.1); ubCode per fixround-u1 V1 (at 35a085deb9 it reports every walker error)"
+toml = '''
+[source]
+follow_links = true
+
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/.git" = { dir = true }, "bundle/.gitignore" = "cache\n", "bundle/index.rst" = "", "bundle/sub/deep/d.rst" = "", "bundle/sub/deep/cache" = { link = "../.." } }
+[case.expect]
+docnames = ["api/index", "api/sub/deep/d", "index"]
+paths = { "api/index" = "../bundle/index.rst", "api/sub/deep/d" = "../bundle/sub/deep/d.rst" }
+findings = []
+
+[[case]]
+name = "a-loop-only-a-parent-ignore-file-names-is-reported"
+section = "links"
+why = "the walk reads no ignore file above the mount root, so it enters a loop only such a file names, and that loop is a walk error (section 5.1)"
+toml = '''
+[source]
+follow_links = true
+
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { ".git" = { dir = true }, ".gitignore" = "cache\n", "bundle/index.rst" = "", "bundle/sub/deep/cache" = { link = ".." } }
+[case.divergent.ubcode]
+row = "Ignore files in parent directories (§5.1)"
+findings = []
+[case.expect]
+docnames = ["api/index", "index"]
+paths = { "api/index" = "../bundle/index.rst" }
+findings = ["walk_error"]
+
+[[case]]
+name = "a-loop-below-a-followed-link-is-judged-on-the-walks-path"
+section = "links"
+why = "a loop below a followed link is judged by the ignore files on the walk's lexical path through the link (the mount root's .gitignore names it), not those around the link's target: the walk never enters it, so no finding (section 5.1); ubCode per its paired fix round (shape P6)"
+toml = '''
+[source]
+follow_links = true
+
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/.git" = { dir = true }, "bundle/.gitignore" = "/linked/sub/loop\n", "bundle/index.rst" = "", "bundle/linked" = { link = "../sibling" }, "sibling/sub/s.rst" = "", "sibling/sub/loop" = { link = ".." } }
+[case.expect]
+docnames = ["api/index", "api/linked/sub/s", "index"]
+paths = { "api/index" = "../bundle/index.rst", "api/linked/sub/s" = "../bundle/linked/sub/s.rst" }
+findings = []
+
+[[case]]
+name = "a-loop-the-mounts-own-gitignore-names-in-an-enclosing-repository-is-silent"
+section = "links"
+why = "the walk reads no ignore file above the mount root, but a .git there makes the mount a repository's directory, so the mount's own .gitignore counts: the walk enters neither twin/cache nor the loop sub/cache, so no finding (section 5.1)"
+toml = '''
+[source]
+follow_links = true
+
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { ".git" = { dir = true }, "bundle/.gitignore" = "cache\n", "bundle/index.rst" = "", "bundle/twin/cache/p.rst" = "", "bundle/sub/cache" = { link = ".." } }
+[case.expect]
+docnames = ["api/index", "index"]
+paths = { "api/index" = "../bundle/index.rst" }
+findings = []
+
+# --- confinement -------------------------------------------------------------------------
+
+[[case]]
+name = "a-reference-inside-the-bundle-passes"
+section = "confinement"
+why = "a dependency under the bundle root is inside it (section 9)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: sub/data.txt\n", "bundle/sub/data.txt" = "data\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = []
+
+[[case]]
+name = "a-climb-out-of-the-bundle-escapes"
+section = "confinement"
+why = "a .. climb landing outside every root is an escape, reported at the default path_check (section 9 shape 2)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: ../outside.txt\n", "outside.txt" = "outside\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = ["path_escape"]
+
+[[case]]
+name = "a-leading-slash-reference-escapes-to-the-host"
+section = "confinement"
+why = "a leading / means the host source directory for a mounted document, which is outside the bundle (section 9 shape 1)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: /shared.txt\n", "host/shared.txt" = "shared\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = ["path_escape"]
+
+[[case]]
+name = "path-check-off-reports-no-escape"
+section = "confinement"
+why = "path_check = off turns the check off for the mount (sections 4, 9)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+path_check = "off"
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: ../outside.txt\n", "outside.txt" = "outside\n" }
+[case.divergent.ubcode]
+row = "`path_check` severity (§9)"
+findings = ["path_escape"]
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = []
+
+[[case]]
+name = "a-file-list-is-confined-to-the-union-of-its-parents"
+section = "confinement"
+why = "a file list's roots are its listed files' parents, so a page may reach the directory of another listed file (section 9)"
+toml = '''
+[[source.mounts]]
+files = ["../bundle/a/x.rst", "../bundle/b/y.rst"]
+mount_at = "api"
+'''
+tree = { "bundle/a/x.rst" = "X\n=\n\n.. literalinclude:: ../b/data.txt\n", "bundle/b/y.rst" = "", "bundle/b/data.txt" = "data\n" }
+[case.expect]
+docnames = ["api/x", "api/y", "index"]
+paths = { "api/x" = "../bundle/a/x.rst", "api/y" = "../bundle/b/y.rst" }
+findings = []
+
+[[case]]
+name = "a-file-list-admits-no-directory-it-did-not-name"
+section = "confinement"
+why = "the union of the listed parents never widens to their common ancestor, so a sibling directory is outside (section 9)"
+toml = '''
+[[source.mounts]]
+files = ["../bundle/a/x.rst", "../bundle/b/y.rst"]
+mount_at = "api"
+'''
+tree = { "bundle/a/x.rst" = "X\n=\n\n.. literalinclude:: ../c/data.txt\n", "bundle/b/y.rst" = "", "bundle/c/data.txt" = "data\n" }
+[case.expect]
+docnames = ["api/x", "api/y", "index"]
+paths = { "api/x" = "../bundle/a/x.rst", "api/y" = "../bundle/b/y.rst" }
+findings = ["path_escape"]
+
+[[case]]
+name = "files-root-is-a-confinement-root"
+section = "confinement"
+why = "files_root is a root the user named, so a page may reach a directory under it that holds no listed file (sections 5.2, 9)"
+toml = '''
+[[source.mounts]]
+files = ["../bundle/a/x.rst"]
+files_root = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/a/x.rst" = "X\n=\n\n.. literalinclude:: ../snippets/s.txt\n", "bundle/snippets/s.txt" = "snippet\n" }
+[case.expect]
+docnames = ["api/a/x", "index"]
+paths = { "api/a/x" = "../bundle/a/x.rst" }
+findings = []
+
+[[case]]
+name = "files-root-does-not-widen-past-itself"
+section = "confinement"
+why = "a climb out of files_root is still an escape (sections 5.2, 9)"
+toml = '''
+[[source.mounts]]
+files = ["../bundle/a/x.rst"]
+files_root = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/a/x.rst" = "X\n=\n\n.. literalinclude:: ../../outside.txt\n", "outside.txt" = "outside\n" }
+[case.expect]
+docnames = ["api/a/x", "index"]
+paths = { "api/a/x" = "../bundle/a/x.rst" }
+findings = ["path_escape"]
+
+[[case]]
+name = "a-staged-file-symlink-target-is-inside"
+section = "confinement"
+why = "a dependency that is a file symlink under the root pointing out of the bundle is its own file, not an escape (section 9 identity set, sphinx-needs#1852)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: data.txt\n", "cache/data.txt" = "staged\n", "bundle/data.txt" = { link = "../cache/data.txt" } }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = []
+
+[[case]]
+name = "a-staged-file-beside-an-include-narrowed-mount-is-inside"
+section = "confinement"
+why = "include chooses the documents, not the bundle: a staged file symlink the walk would keep but for include is still the bundle's own (section 9 identity set, sphinx-needs#1852)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+include = ["*.rst"]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: data.txt\n", "cache/data.txt" = "staged\n", "bundle/data.txt" = { link = "../cache/data.txt" } }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = []
+
+[[case]]
+name = "a-climb-to-a-staged-target-is-inside"
+section = "confinement"
+why = "the identity set accepts a dependency by its resolved target however it is spelled, a .. climb out of the root included (section 9, sphinx-needs#1852)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: ../cache/data.txt\n", "cache/data.txt" = "staged\n", "bundle/data.txt" = { link = "../cache/data.txt" } }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = []
+
+[[case]]
+name = "a-staged-listed-file-may-reach-its-staged-neighbour"
+section = "confinement"
+why = "the identity set applies to a file list's roots too: a listed page reaching a staged file beside it is inside (section 9, sphinx-needs#1852)"
+toml = '''
+[[source.mounts]]
+files = ["../bundle/page.rst"]
+mount_at = "api"
+'''
+tree = { "cache/page.rst" = "Page\n====\n\n.. literalinclude:: data.txt\n", "cache/data.txt" = "staged\n", "bundle/page.rst" = { link = "../cache/page.rst" }, "bundle/data.txt" = { link = "../cache/data.txt" } }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = []
+
+[[case]]
+name = "an-unfollowed-directory-symlink-pointing-out-escapes"
+section = "confinement"
+why = "a file reached through a directory link inside the bundle whose target is outside it escapes while following is off (section 9 shape 3)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: linkdir/data.txt\n", "elsewhere/data.txt" = "elsewhere\n", "bundle/linkdir" = { link = "../elsewhere" } }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = ["path_escape"]
+
+[[case]]
+name = "a-followed-directory-symlink-pointing-out-is-inside"
+section = "confinement"
+why = "following makes what is behind a directory link part of the bundle, so the identity set follows it too (sections 5.1, 9)"
+toml = '''
+[source]
+follow_links = true
+
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: linkdir/data.txt\n", "elsewhere/data.txt" = "elsewhere\n", "bundle/linkdir" = { link = "../elsewhere" } }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = []
+
+[[case]]
+name = "a-bundle-reached-through-a-symlinked-root-is-confined"
+section = "confinement"
+why = "a reference inside a bundle whose root is a symlink is inside it: confinement compares resolved paths (sections 3, 9)"
+toml = '''
+[[source.mounts]]
+dir = "../bazel-bin/gen"
+mount_at = "gen"
+'''
+tree = { "out/real/gen/page.rst" = "Page\n====\n\n.. literalinclude:: data.txt\n", "out/real/gen/data.txt" = "data\n", "bazel-bin" = { link = "out/real" } }
+[case.expect]
+docnames = ["gen/page", "index"]
+paths = { "gen/page" = "../bazel-bin/gen/page.rst" }
+findings = []
+
+[[case]]
+name = "path-check-allow-exempts-the-file-it-names"
+section = "confinement"
+why = "a dependency equal to a path_check_allow entry, anchored like files, is inside (sections 4, 9, sphinx-needs#1858)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+path_check_allow = ["../src/BUILD"]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: ../src/BUILD\n", "src/BUILD" = "build\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = []
+
+[[case]]
+name = "path-check-allow-exempts-exactly-one-file"
+section = "confinement"
+why = "an entry exempts the one file it names, never its directory: a neighbour still escapes (section 9)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+path_check_allow = ["../src/BUILD"]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: ../src/BUILD\n\n.. literalinclude:: ../src/OTHER\n", "src/BUILD" = "build\n", "src/OTHER" = "other\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = ["path_escape"]
+
+[[case]]
+name = "path-check-allow-is-compared-after-collapsing"
+section = "confinement"
+why = "an entry is anchored and its .. collapsed before it is compared (sections 3, 9)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+path_check_allow = ["../bundle/../src/BUILD"]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: ../src/BUILD\n", "src/BUILD" = "build\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = []
+
+[[case]]
+name = "a-staged-bundles-hidden-and-excluded-assets-are-inside"
+section = "confinement"
+why = "every file symlink under the root counts, unfiltered, as every real file under it does: a staged page's asset in a hidden directory and one the mount excludes are the bundle's own (section 9 identity set, sphinx-needs#1852)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+exclude = ["internals"]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: internals/snippet.txt\n\n.. literalinclude:: .assets/logo.txt\n", "cache/snippet.txt" = "internal\n", "cache/logo.txt" = "hidden\n", "bundle/internals/snippet.txt" = { link = "../../cache/snippet.txt" }, "bundle/.assets/logo.txt" = { link = "../../cache/logo.txt" } }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = []
+
+[[case]]
+name = "a-hidden-directory-link-pointing-out-escapes-while-following"
+section = "confinement"
+why = "following on, a hidden directory link is one the walk never follows, so what is behind it is not the bundle's own (sections 5.1, 9 identity set)"
+toml = '''
+[source]
+follow_links = true
+
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: .cache/data.txt\n", "elsewhere/data.txt" = "elsewhere\n", "bundle/.cache" = { link = "../elsewhere" } }
+[case.divergent.ubcode]
+row = "Hidden entries in directory mode (§5.1)"
+findings = []
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = ["path_escape"]
+
+[[case]]
+name = "a-path-check-allow-bracket-is-literal"
+section = "confinement"
+why = "[ and { are file-name characters, not a glob: the entry names that file exactly, in both readers (sections 4, 9)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+path_check_allow = ["../src/[slug]/BUILD"]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: ../src/[slug]/BUILD\n", "src/[slug]/BUILD" = "build\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = []
+
+[[case]]
+name = "path-check-allow-matches-the-resolved-file"
+section = "confinement"
+why = "an entry and a dependency are compared resolved, and only so: an entry naming a file link exempts the file it points to (section 9; the reverse, a spelling collapsing lexically onto an entry through a directory link, needs a directive that records a path uncollapsed)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+path_check_allow = ["../src/BUILD.link"]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: ../src/BUILD\n", "src/BUILD" = "build\n", "src/BUILD.link" = { link = "BUILD" } }
+[case.divergent.ubcode]
+row = "`path_check_allow` (§4, §9)"
+findings = ["path_escape"]
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = []
+
+[[case]]
+name = "a-path-check-allow-entry-not-on-disk-is-silent"
+section = "confinement"
+why = "an entry that does not exist, and one nothing references, is not reported (section 9)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+path_check_allow = ["../gen/later.txt"]
+'''
+tree = { "bundle/page.rst" = "" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = []
+
+[[case]]
+name = "path-check-allow-on-a-file-list"
+section = "confinement"
+why = "path_check_allow applies to a file-list mount as to a directory one (section 4)"
+toml = '''
+[[source.mounts]]
+files = ["../bundle/page.rst"]
+mount_at = "api"
+path_check_allow = ["../src/BUILD"]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: ../src/BUILD\n", "src/BUILD" = "build\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = []
+
+[[case]]
+name = "a-path-check-allow-glob-is-refused"
+section = "confinement"
+why = "an entry is an exact file, and a glob is a hard error (sections 4, 9)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+path_check_allow = ["../src/*"]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: ../src/BUILD\n", "src/BUILD" = "build\n" }
+[case.divergent.ubcode]
+row = "`path_check_allow` (§4, §9)"
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = ["path_escape"]
+[case.expect]
+refused = true
+
+[[case]]
+name = "a-path-check-allow-directory-is-refused"
+section = "confinement"
+why = "an entry naming an existing directory is a hard error, since it would exempt a tree (sections 4, 9)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+path_check_allow = ["../src"]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: ../src/BUILD\n", "src/BUILD" = "build\n" }
+[case.divergent.ubcode]
+row = "`path_check_allow` (§4, §9)"
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = ["invalid_mount", "path_escape"]
+[case.expect]
+refused = true
+
+# --- gating ------------------------------------------------------------------------------
+
+[[case]]
+name = "a-true-gate-mounts-the-bundle"
+section = "gating"
+why = "a mount whose if holds for the variant is built as if it had none (section 13)"
+toml = '''
+[variants]
+data = { edition = "pro" }
+
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "pro"
+if = "var.edition == 'pro'"
+'''
+tree = { "bundle/page.rst" = "" }
+[case.expect]
+docnames = ["index", "pro/page"]
+paths = { "pro/page" = "../bundle/page.rst" }
+findings = []
+
+[[case]]
+name = "a-false-gate-removes-the-bundle-and-says-so"
+section = "gating"
+why = "a mount whose if is false contributes nothing, and the gating is recorded whether or not anything references it (sections 13.2, 13.4)"
+toml = '''
+[variants]
+data = { edition = "basic" }
+
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "pro"
+if = "var.edition == 'pro'"
+'''
+tree = { "bundle/page.rst" = "" }
+[case.expect]
+docnames = ["index"]
+paths = {}
+findings = ["mount_gated"]
+
+[[case]]
+name = "a-gate-applies-to-a-file-list-too"
+section = "gating"
+why = "a whole-mount if gates a file-list mount exactly as a directory one (section 13.2)"
+toml = '''
+[variants]
+data = { edition = "basic" }
+
+[[source.mounts]]
+files = ["../bundle/page.rst"]
+mount_at = "pro"
+if = "var.edition == 'pro'"
+'''
+tree = { "bundle/page.rst" = "" }
+[case.expect]
+docnames = ["index"]
+paths = {}
+findings = ["mount_gated"]
+
+[[case]]
+name = "a-gated-mount-with-an-absent-root-reports-only-the-gate"
+section = "gating"
+why = "an absent bundle root of a gated-off mount is not reported: the bundle is not in this variant (sections 13.2, 11)"
+toml = '''
+[variants]
+data = { edition = "basic" }
+
+[[source.mounts]]
+dir = "../absent"
+mount_at = "pro"
+if = "var.edition == 'pro'"
+'''
+[case.expect]
+docnames = ["index"]
+paths = {}
+findings = ["mount_gated"]
+
+[[case]]
+name = "a-gated-mount-keeps-its-dead-keys-to-itself"
+section = "gating"
+why = "a gated-off mount's own problems, a dead include among them, go to the debug log (section 13.2)"
+toml = '''
+[variants]
+data = { edition = "basic" }
+
+[[source.mounts]]
+files = ["../bundle/page.rst"]
+mount_at = "pro"
+include = ["page.rst"]
+if = "var.edition == 'pro'"
+'''
+tree = { "bundle/page.rst" = "" }
+[case.divergent.ubcode]
+row = "Diagnostics about a gated-off mount's own keys (§13.2)"
+findings = ["ignored_option", "mount_gated"]
+[case.expect]
+docnames = ["index"]
+paths = {}
+findings = ["mount_gated"]
+
+[[case]]
+name = "exclusive-gates-share-one-mount-at"
+section = "gating"
+why = "two mounts at one mount_at under mutually exclusive conditions: the live one mounts, the other is gated (section 13)"
+toml = '''
+[variants]
+data = { edition = "basic" }
+
+[[source.mounts]]
+dir = "../pro"
+mount_at = "guides"
+if = "var.edition == 'pro'"
+
+[[source.mounts]]
+dir = "../basic"
+mount_at = "guides"
+if = "var.edition == 'basic'"
+'''
+tree = { "pro/page.rst" = "", "pro/extra.rst" = "", "basic/page.rst" = "" }
+[case.expect]
+docnames = ["guides/page", "index"]
+paths = { "guides/page" = "../basic/page.rst" }
+findings = ["mount_gated"]
+
+
+[[case]]
+name = "a-mount-inside-a-gated-off-mounts-root-keeps-its-pages"
+section = "gating"
+why = "a gated-off mount contributes nothing, so a later mount whose root lies inside its root publishes what its own walk finds (sections 13.2, 6)"
+toml = '''
+[variants]
+data = { edition = "basic" }
+
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "g"
+if = "var.edition == 'pro'"
+
+[[source.mounts]]
+dir = "../bundle/sub"
+mount_at = "h"
+'''
+tree = { "bundle/sub/s.rst" = "" }
+[case.divergent.ubcode]
+row = "A mount root inside a gated-off mount's root (§13)"
+docnames = ["index"]
+paths = {}
+findings = ["mount_gated", "mount_overlap"]
+[case.expect]
+docnames = ["h/s", "index"]
+paths = { "h/s" = "../bundle/sub/s.rst" }
+findings = ["mount_gated"]
+[[case]]
+name = "an-unevaluable-gate-gates-the-mount-off"
+section = "gating"
+why = "a condition that cannot be evaluated (an unknown var key) is fail-closed: reported, and the mount gated off and recorded as every gated-off mount is (sections 13.3, 13.4)"
+toml = '''
+[variants]
+data = { edition = "pro" }
+
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "pro"
+if = "var.tier == 'gold'"
+'''
+tree = { "bundle/page.rst" = "" }
+[case.expect]
+docnames = ["index"]
+paths = {}
+findings = ["gate_unevaluable", "mount_gated"]
+
+[[case]]
+name = "a-gate-outside-the-grammar-is-refused"
+section = "gating"
+why = "a condition the grammar does not derive (a name not rooted at var) refuses the configuration (section 13.3)"
+toml = '''
+[variants]
+data = { edition = "pro" }
+
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "pro"
+if = "edition == 'pro'"
+'''
+tree = { "bundle/page.rst" = "" }
+[case.divergent.ubcode]
+row = "A mount `if` outside the grammar (§13.3)"
+docnames = ["index"]
+paths = {}
+findings = ["invalid_condition", "mount_gated"]
+[case.expect]
+refused = true
+
+[[case]]
+name = "a-gate-reads-variant-data-from-an-extended-base"
+section = "gating"
+why = "the variant map is read from the merged chain, so a base's [variants] decides a child's gate (sections 1 rule 6, 12.6)"
+toml = '''
+extend = "../shared/base.toml"
+
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "pro"
+if = "var.edition == 'pro'"
+'''
+tree = { "shared/base.toml" = "[variants]\ndata = { edition = \"basic\" }\n", "bundle/page.rst" = "" }
+[case.expect]
+docnames = ["index"]
+paths = {}
+findings = ["mount_gated"]

@@ -25,6 +25,14 @@ which links here for the precise rules.
 Status: describes the implementation as it is, not as it might become.
 When behaviour changes, this document changes in the same commit.
 
+Its executable form is the conformance corpus
+[`tests/fixtures/mount_mapping_conformance.toml`](../tests/fixtures/mount_mapping_conformance.toml):
+each case a `ubproject.toml` and a file tree, and the docnames, the recorded path of every
+mounted docname and the diagnostics (by reader-neutral class, with each reader's code) that
+this document says they produce. This repository is its repository of record and ubCode
+vendors it byte-for-byte, so a change here that changes an outcome changes a case too, in
+the same commit.
+
 ## 1. Where the mounts array lives
 
 The array of tables may be declared in either of two locations:
@@ -58,23 +66,33 @@ Rules:
    shape, so ignoring it made one file describe two projects. Every file of an
    `extend` chain is held to the types of the keys this reader reads (rule 6).
 5. Nesting under `[source]` implies **no inheritance**.
-   A mount does not read, default from, or otherwise consult any other `[source]` key.
-   See §5 on why this matters for `include` / `exclude` specifically.
+   A mount does not read, default from, or otherwise consult any other `[source]` key
+   — with **one** exception, `[source] follow_links` (§5.1), which every
+   directory mount's walk follows. It is the one walk setting ubCode's mount
+   walks already take from the host's `[source]`, so honouring it is what keeps
+   one file describing one document set; it is a boolean, merged key by key
+   across an `extend` chain like `dir`. See §5 on why the no-inheritance rule
+   matters for `include` / `exclude` specifically.
 6. A file whose top-level `extend` names a base is read with that base and every
    file it extends, through ub-project's `load_project` and `merge` (its
    `design/reading-contract.md` §11), and the rules above apply to the MERGED
    document. The mounts array is one value, taken **whole** from the nearest
    file that declares it, as ubCode takes `[[source.mounts]]`
    (`Field::replace_unset`; ubCode's `extend_replaces_the_whole_mounts_list`).
-   The deprecated top-level `[[mounts]]`, which ubCode does not read, is the same
-   setting under its old name: the array is taken whole from the nearest file
-   that declares EITHER spelling, so a child can replace a base's `[[mounts]]`
-   with `[[source.mounts]]` and the reverse. Rule 1 applies per file: both
-   spellings in one file of the chain is its error, naming that file.
+   The deprecated top-level `[[mounts]]` is the same setting under its old
+   name, in both readers (ubCode reads it too, reporting
+   `config.mount_deprecated_location` only when the winning array is the
+   deprecated one, as this reader reports `mounts.deprecated_location`): the
+   array is taken whole from the nearest file that declares EITHER spelling, so
+   a child can replace a base's `[[mounts]]` with `[[source.mounts]]` and the
+   reverse. Rule 1 applies per file: both spellings in ANY file of the chain is
+   that file's error, naming it, even where a nearer file replaces its array —
+   the file is malformed whoever inherits it, and ubCode refuses it at parse.
    A chain that cannot be followed is a `TomlConfigError`, as an invalid file is.
    Every file of the chain is held, on its own, to the types of the keys this
    reader reads — `[source]` and `[project]` tables, `mounts` and
-   `variant_sources` arrays, `dir` and `srcdir` strings — through ub-project's
+   `variant_sources` arrays, `dir` and `srcdir` strings, the `follow_links`
+   boolean — through ub-project's
    `ProjectChain.check_types`, as ubCode reads each file against its typed
    schema before the fold: a wrong type in a base is refused even where a nearer
    file replaces it. A named file that is a symlink follows `extend` from the
@@ -111,17 +129,41 @@ A second reader may reject them, but must not assume they cannot occur.
 
 `mounts_from_toml` is the deprecated spelling of the same value and is still
 honoured; setting it explicitly is reported (`mounts.deprecated_confval`).
+"Explicitly" — here and below — means written in `conf.py` or given on the
+command line (`-D`); writing the default value there still counts.
 Setting both explicitly to different values is a hard configuration error, for
 the reason §1 rule 1 gives about the two array locations: the effective value
 must be readable off the file, not off a precedence rule.
+A value another extension sets in a `config-inited` handler before this reader
+runs (an integration that computes its own mounts and switches the TOML off) is
+**programmatic**: seen as a value that differs from what `conf.py` or `-D` wrote,
+or from the default where neither wrote the key. `config-inited` always runs
+after both, so a programmatic value **wins** — over an explicit value of the
+other key exactly as over the same key it overwrote — and when it sets both keys
+to different values the canonical `sources_from_toml` wins. It is never a warning
+and never one side of the hard error (its author is not the person building, and
+an integration's users build with `-W`); an INFO line names the key and value it
+overruled. `mounts.deprecated_confval` still fires when the author wrote
+`mounts_from_toml`, overruled or not.
+
+| `conf.py` / `-D` | programmatic | file read | reported |
+| --- | --- | --- | --- |
+| neither key | neither key | `ubproject.toml` | — |
+| `sources_from_toml` | — | its value | — |
+| `mounts_from_toml` | — | its value | `mounts.deprecated_confval` |
+| both, equal | — | that value | `mounts.deprecated_confval` |
+| both, different | — | — | hard error |
+| any | the key written | the programmatic value | `mounts.deprecated_confval` if `mounts_from_toml` was written |
+| one or both keys | the other key | the programmatic value | INFO naming the overruled key; `mounts.deprecated_confval` if `mounts_from_toml` was written |
+| any | both, different | programmatic `sources_from_toml` | INFO naming the overruled `mounts_from_toml` |
 `= None` disables **everything** this reader takes from the TOML — the mounts
 array and the variant rules of §12 alike.
 
-## 3. Path anchoring and resolution
+## 3. Path anchoring, recording and resolution
 
 Two separate steps, in this order.
 
-**Step 1 — anchor.** A relative `dir` or `files` entry is made absolute against:
+**Step 1 — anchor.** A relative `dir`, `files` or `files_root` entry is made absolute against:
 
 | Declared in | Anchor |
 | --- | --- |
@@ -132,29 +174,66 @@ Anchoring to the TOML's own directory — not to `confdir` — makes the file
 self-describing: moving it as a unit keeps its relative paths meaningful,
 and a TOML in a subdirectory of `confdir` does not silently re-anchor.
 
-**Step 2 — resolve.** Every `dir` and every `files` entry is then resolved:
-`..` segments collapsed and **symlinks followed**.
-This applies to paths that were already absolute, too.
-There is no opt-out.
+**Step 2 — normalise, lexically.** Every `dir`, every `files` entry and every
+`files_root` is then normalised **lexically**: `.` and `..` segments collapsed by string, **symlinks
+kept**. This applies to paths that were already absolute, too. The result is
+the **recorded** path — what the mount is read through, what
+`doc2path(docname)` returns for a mounted page, and what a consumer computing a
+page's path relative to `srcdir` gets (sphinx-needs' `c.source.path`, for
+one). A `dir = "bazel-bin/gen"` where `bazel-bin` links outside the repository
+records `<anchor>/bazel-bin/gen/page.rst`, the same on every machine, rather
+than wherever the link target happens to sit. Collapsing `..` by string after a
+symlink is not what the operating system does (`link/..` is the target's
+parent there); both readers collapse it by string, so one written path means one
+thing in both.
+
+**Identity is resolved.** Where a mount is *compared* rather than *recorded*,
+its paths are resolved (symlinks followed), internally and never recorded:
+
+- Path confinement (§9) compares resolved paths on both sides: the root set is
+  the resolved `dir` (or the listed files' resolved parents), and every
+  dependency is resolved before the comparison. This is what makes a bundle
+  reached through a symlinked directory work rather than being reported as an
+  escape — the case that matters whenever a build system exposes its outputs
+  through a symlink. A bundle whose FILES are symlinks into another tree is
+  handled by §9's identity rule, not by resolution.
+- Invalidation: the resolved `dir`, or each resolved listed file, is persisted
+  per mount on the build environment, and a mount whose resolved paths moved is
+  re-read whole. Repointing a symlink in a mount's path (switching `bazel-bin`
+  to another build configuration) changes no recorded path and no config value,
+  and the other configuration's files may be older than the last read, which
+  Sphinx's own modification-time check would miss.
 
 Consequences a second implementation must reproduce or knowingly deviate from:
 
-- Path confinement (§9) compares resolved paths on both sides.
-  This is what makes a bundle reached through a symlinked directory work rather
-  than being reported as an escape — the case that matters whenever a build
-  system exposes its outputs through a symlink.
-- Diagnostics name the **resolved** path, not the path the user wrote.
-  A mount configured through a symlink is reported by its target.
-- The resolved absolute paths are what reach Sphinx as the `mounts` config value,
+- Diagnostics name the **recorded** path — the one the user wrote, anchored —
+  wherever they name a mount or a mounted file; the confinement message also
+  names the resolved forms it compared (§9). Every such path is **rendered
+  relative to `confdir`**, in climbing form (`../bundles/api`) where it lies
+  outside it, with `/` as the separator on every platform, and absolute only
+  where no relative form exists (another drive, on Windows). Rendering changes what is printed, never what is compared: two
+  different paths always render differently. The TOML file a mounts-array error
+  or an unevaluable mount `if` names is rendered the same way. A path Sphinx
+  itself prints as a message's location (the document's file) is Sphinx's and
+  stays absolute, and so are the paths in ub-project's read and type errors and
+  in the variant-rule refusals of §12.4, which name files and directories as
+  resolved.
+- The recorded absolute paths are what reach Sphinx as the `mounts` config value,
   so **relocating the checkout changes that value** and invalidates the build
   environment even though nothing semantic changed.
   This is the same mechanism that makes an edit to `ubproject.toml` correctly
   invalidate the cache, so it is a deliberate trade.
   Comment-only edits change nothing.
+- In file-list mode a listed symlink keeps its own name: the docname tail is the
+  **listed** basename — or, with `files_root`, the listed path below it (§6) —
+  and a relative reference in the file is looked up beside the listed path,
+  among the files staged with it, not beside its target. Whether a listed file
+  is under `files_root` is decided on the recorded paths too, never resolved.
 
-Existence is **not** part of resolution.
-A path that resolves but is not on disk is not a configuration error;
-it is reported later, during discovery, as `mounts.missing_path` (§7).
+Existence is **not** part of normalisation.
+A path that is not on disk, or not of the kind its key needs, is not a
+configuration error; it is reported later, during discovery, as
+`mounts.missing_path` (§7), whose message tells the two apart.
 A build whose upstream bundle has not been produced yet still runs.
 
 ## 4. Per-key reference
@@ -186,6 +265,16 @@ still builds a document set the author did not ask for. So the key itself is
 introduced in coordinated releases of every reader, and tolerance is what makes
 the transition survivable rather than what makes it unnecessary.
 
+**So does any key that changes docnames.** A reader that ignores such a key
+mounts the same files under different names, so one file describes two
+document sets: toctree entries and `:doc:` roles resolve in one tool and dangle
+in the other, which is the harm a gating key does by another route. `if` (§13)
+gates; `files_root` renames. Both ship only in coordinated releases of both
+readers. A key that never changes the document set or its names — one that only
+relaxes or tightens a check, as `path_check_allow` does — may ship in one
+reader first: an older reader over-reports, it never builds a different
+project.
+
 The same posture applies to a `variant_sources` entry (§12) and matches ubCode's
 `config.mount_unknown_key` / `config.variant_source_unknown_key`, so neither
 reader is the strict one.
@@ -195,6 +284,7 @@ reader is the strict one.
 | `mount_at` | string \| absent | absent | Docname prefix; see §4.1 for the accepted shape. Absent means the bundle mounts at the project root, so a bundle file `tutorial.rst` becomes the docname `tutorial`. |
 | `dir` | string | — | **Directory mode.** Root of a tree to walk. Mutually exclusive with `files`. |
 | `files` | array of strings | — | **File-list mode.** Explicit files, at least one. Mutually exclusive with `dir`. |
+| `files_root` | string \| absent | absent | File-list mode only (a hard error on a `dir` mount). A directory every listed file lies **lexically** under (§3); each file's docname tail becomes its path below it (§6), and it is the mount's confinement root (§9), beside the listed files' resolved parents. A listed file not under it is a hard error naming it (§5.2). Absent: today's flat basename tails. Changes docnames, so it ships in coordinated releases (above). |
 | `include` | array of strings | `[]` | Allowlist patterns, directory mode only. See §5. |
 | `exclude` | array of strings | `[]` | Denylist patterns, directory mode only. See §5. |
 | `gitignore` | bool | `true` | Honour `.gitignore` / `.ignore` files **inside** the walked tree. Directory mode only. See §5. |
@@ -204,6 +294,7 @@ reader is the strict one.
 | `attach_each` | bool | `false` | Wire *every* file instead of `entry_doc`. Requires `files` **and** `attach_to`, and is mutually exclusive with a non-default `entry_doc`. |
 | `strict_mount_at` | bool | `false` | Skip the mount if the host srcdir already has a directory at `mount_at`. Requires an explicit `mount_at`. |
 | `path_check` | `"warn"` \| `"error"` \| `"off"` | `"warn"` | Reaction to a reference that escapes the bundle root (§9). |
+| `path_check_allow` | array of strings | `[]` | Either mode. Exact **files** outside the root set that the mount's documents may reference (§9), anchored like `files` (§3). A glob (an entry **written** with `*` or `?`; `[` and `{` are literal file-name characters) or a directory (an existing one, a link to one, or an entry written with a trailing separator) is a hard error; an entry that does not exist is silent. Never changes the document set, so it is not release-coupled (above). |
 | `if` | string \| absent | absent | A condition over the variant map (§12.5). When it is **false** for the current variant the whole mount is gated off (§13). Absent means the mount is always built. |
 
 ### 4.1 Docname-shaped values
@@ -222,11 +313,24 @@ rejected as absolute, not silently repaired:
 4. Has leading or trailing whitespace → hard error.
 5. Contains an empty interior segment (`a//b`), a `.` segment (`a/./b`, or a
    bare `.`), or a segment with whitespace around it (`a/ b`) → hard error.
-6. Otherwise accepted, with **trailing** slashes stripped: `a/b/` and `a/b//`
-   both normalise to `a/b`. This applies to all three fields alike.
+6. Otherwise accepted, with **trailing** slashes stripped — `a/b/` and `a/b//`
+   both normalise to `a/b` — and then **NFC-normalised**: a decomposed
+   `cafe\u0301` becomes the composed `caf\u00e9`. Both apply to all three
+   fields alike; for ASCII the second is a no-op.
 
 Only rule 6 normalises. Everything else rejects, per §7's doctrine that a
 configuration this extension cannot interpret is not suppressible.
+
+NFC is normalised rather than rejected because the author often cannot see, or
+control, the form their editor wrote (macOS and many editors write NFD), and
+because the host framework writes every docname NFC: Sphinx's `Project.discover`
+passes each one through `path_stabilize`, so every toctree entry and `:doc:`
+role is compared against NFC. A prefix kept in another form produced docnames
+that render identically to the referenced spelling and never compare equal to
+it — a mount nothing could reference, and a pair of prefixes rule 2 of §7 could
+not see as one. The derived tail is normalised the same way (§6). ubCode
+normalises the same three keys and the tail, so the two readers derive one
+docname from one file.
 
 Rules 4 and 5 exist because a docname is matched **literally**, never resolved
 as a filesystem path, so the alternative is worse than either accepting or
@@ -253,8 +357,125 @@ The walk policy is fixed:
 | ignore files in **parent** directories | never consulted | A mount often lives under a path the host workspace gitignores (a build-output directory). Honouring parents would silently produce zero files. |
 | global git config, `.git/info/exclude` | never consulted | Builds must not depend on a developer's machine. |
 | hidden entries (dotfiles, dot-directories) | skipped | |
+| directory symlinks | descended only when following is on (below) | It is configurable, but not per mount: it is the host's `[source] follow_links`, as in ubCode. |
 
 Only files whose name ends with a registered source suffix are kept (§5.3).
+
+**Following directory symlinks.** Off by default: a directory symlink in the
+tree is not descended, so nothing behind it is mounted (a file symlink is
+mounted either way). On, the walk descends it, and a file behind it is
+recorded at the path **through** the link (§3, lexical) — `<dir>/linked/page.rst`,
+docname `<mount_at>/linked/page`. The setting is:
+
+- `[source] follow_links` when the TOML file is read and **describes the walk**
+  — it declares the key, or it declares the mounts array; absent then means
+  `false`, ubCode's default for the same key. A `mounts_follow_links`
+  written in `conf.py` or with `-D` to a different value is reported
+  (`mounts.follow_links_conflict`) and ignored: the file is what every other
+  reader of it walks by. One only another extension set yields to the file
+  silently, as an extension-set `sources_from_toml` is never reported (§2);
+- otherwise — no TOML read, or one that declares neither — the
+  `mounts_follow_links` confval (default `false`), the route for mounts
+  declared in `conf.py`.
+
+The decision is written back into `mounts_follow_links`, a `rebuild="env"`
+value, so a flip re-reads the environment in both directions (as §13.6 does
+for a gate). The #1852 identity set (§9) reaches behind exactly the links the
+walk followed.
+
+Only a link the walk would **enter** is followed — one its hidden-entry rule,
+ignore files and `exclude` keep. What following leaves out, and what it
+reports:
+
+- A link the host's exclusions (below) drop, by its path below the mount root,
+  is not followed, in silence: nothing behind it would be mounted, and an
+  output base behind a `bazel-*` link would be walked on every build.
+
+- A link whose target **resolves to the host's source directory, to the mount
+  root, or to an ancestor of either** is not followed: it would publish the
+  host's pages, or the bundle's own, a second time under the prefix. It is
+  reported as `mounts.walk_error`, saying which; nothing behind it is walked.
+  (A link to some other directory — a subdirectory of the bundle, a sibling
+  tree — is followed, and what is behind it is mounted once per link that
+  reaches it, as in ubCode. Only the two roots and their ancestors are
+  guarded, so a link into a **subdirectory** of the host's source directory,
+  or to **another mount's root**, republishes those pages under the link, in
+  both readers; exclude such a link.)
+- A **loop** — a link to its own ancestor, met below the mount root — is not
+  followed, and is reported as `mounts.walk_error`, once — unless the walk
+  would not have entered the link anyway: hidden, excluded, or named by an
+  ignore file the walk read on its way to it, which is then silent. Those are
+  the ignore files of the directories on the link's LEXICAL path from the mount
+  root down — through a followed link as the walk went, never around the
+  link's target — and none above the mount root, which the walk never reads:
+  a loop only such a file names is entered, and reported. What the walk does
+  see above the mount root is a repository: a `.gitignore` counts only inside
+  one, and a `.git` (or `.jj`) in an ancestor of the canonical mount root makes
+  one, so the loop check sees the repository exactly when the walk does, never
+  because of where the system's temporary directory is. An ignore file the
+  walk cannot read, it and the loop check both disregard.
+- A **dangling** link, file or directory, is skipped in silence (a debug log):
+  it is an ordinary shape, a build system's convenience link after a clean.
+- Any other **walk error** — a directory the walk cannot read — is reported as
+  `mounts.walk_error`.
+
+Each report names the mount and the path (relative to `confdir`, §3); the
+part of the tree it names is skipped and **the rest of the mount is mounted**.
+It never stops the build, and it is not a whole-mount skip. A link the walk
+would not enter is never reported, whatever it points at.
+
+The walk always ends. A link that is not followed is kept out of the walk by
+an exclusion naming it exactly, whatever characters its name holds, and the
+walk starts again; each restart keeps out a link not kept out before. Should
+a link that was kept out come up again, the mount is walked once more
+following no directory link at all, reported as an ERROR-level
+`mounts.walk_error` — never a further restart. The same walk run
+for a gated mount (§13.2) or for a rule's attribution (§12.6) reports
+nothing.
+
+**The host's own exclusions apply.** A walked file whose path **relative to
+the mount root** — `<tail><suffix>` (§6) — or any directory above it matches
+one of the host's exclusion patterns is not mounted, exactly as the host walk
+drops a host file: the host's patterns are re-anchored at each mount root, as
+ubCode re-anchors them, so one written pattern means the same in every tree.
+A pattern written against the logical `<mount_at>/...` path does not reach the
+mount; that is what keeps a mount whole whose bundle sits at
+`<srcdir>/<mount_at>` while the host excludes that directory from its own walk
+(`parent/**` beside `dir = "parent"`, `mount_at = "parent"`).
+The patterns are the author's `exclude_patterns` and Sphinx's built-in
+`EXCLUDE_PATHS` — **not** `templates_path` or the builder's asset paths
+(`html_static_path`, `html_extra_path`), which Sphinx also keeps out of its
+host walk but which name host directories rather than exclusions, so a bundle's
+own `templates/` or `_static/` pages are mounted — and **minus** the patterns a false variant rule's host arm
+appended (§12.3), removed by count so a user pattern of the same spelling
+stays: a rule reaches a mount only through the mount arm, re-anchored at its
+`dir`, and is attributed there (§12.6); counting its host translation as a host
+exclusion would read the page as removed in every variant.
+Matching uses Sphinx's `Matcher`, which also matches a leading `**/` at the top
+level, so `**/internals/**` drops a bundle's top-level `internals/` (as a
+globset `**/` does in ubCode), while Sphinx's own host walk
+(`compile_matchers`, no `**/` expansion) keeps a top-level `internals/` of the
+host. A file removed one by one is not reported; a mount whose every walked,
+suffix-matched file the patterns remove is reported once (`mounts.host_excluded`,
+§7.1), naming the mount and one matching pattern, unless it is gated off (§13).
+The filter runs before the collision checks of §7, so an excluded file can
+neither collide nor be reported, and in the gated pass of §13 alike.
+
+A toctree reference to a removed page is judged by Sphinx, which tests
+`Matcher(exclude_patterns)` against the **logical** path with the first
+registered suffix, `<docname><first source_suffix>`, and nothing else — no
+directory above it, no other suffix. So such a reference reads `toc.excluded`
+only when a host pattern also matches that string (a `**/`-led pattern such as
+`**/internals/**`, or, on a root mount, any pattern matching the file's own
+path); a page removed by a
+directory pattern, by a pattern for another suffix, or by a mount-relative
+pattern the logical path does not match reads `toc.not_readable` — as a host
+page removed by a directory pattern or another suffix does.
+
+It is a `dir`-mode rule only: a `files` list is an explicit request (§5.2).
+`include_patterns` is **not** applied to any mount — a mount is its own
+inclusion, and a host narrowing `include_patterns` to its own pages would
+otherwise lose every mount.
 
 `dir` must not contain the host source directory.
 Nothing detects it: the docnames differ (every host page gains a second
@@ -265,18 +486,32 @@ host project is published a second time under the mount prefix.
 
 No walk. `include`, `exclude` and `gitignore` are therefore not read at all:
 they configure the walker, and there is none.
+Nor are the host's exclusion patterns (§5.1) applied: a listed file is
+mounted whatever its logical path.
 Setting `include` or `exclude` here is reported as
 `mounts.ignored_option` and changes nothing.
 
 Each listed file is taken as given, and:
 
-- a listed file that does not exist skips the **whole mount**
-  (`mounts.missing_path`);
+- a listed file that does not exist, or exists but is not a file (a
+  directory), skips the **whole mount** (`mounts.missing_path`);
 - a listed file with no registered suffix skips the **whole mount**
   (`mounts.unknown_suffix`) — the user named the file explicitly, so ignoring it
   silently would be wrong;
 - a listed file whose name is *nothing but* a suffix (a file called `.rst`) has no
   docname and skips the **whole mount** (`mounts.empty_docname`).
+
+With `files_root` set, every listed file must lie **strictly below** it,
+compared on the recorded (lexical) paths of §3 — anchored, `..` collapsed,
+symlinks **not** resolved, through `os.path.normcase` as §9 compares. A file
+outside it, or equal to it, has no tail and is a hard `MountConfigError` naming
+every such file, raised at configuration time: it is a configuration this
+reader cannot interpret, not a property of what is on disk. Resolving would be
+wrong for the shape the key exists for: a build system that stages each file as
+a symlink into a cache puts every target outside a staged `files_root`. The key
+on a `dir` mount is a hard error too, the posture `attach_each` misuse takes.
+The list stays the exact allowlist; nothing is walked, so §5.1's hidden-entry
+rule and host exclusions still do not apply.
 
 Because there is no walker, there is no hidden-entry rule:
 a listed dotfile such as `.hidden.rst` **is** mounted, as the docname tail
@@ -322,12 +557,18 @@ first making them the same dialect deliberately.
 A docname is `mount_at` joined to a *tail* with a single `/`
 (or the bare tail when `mount_at` is absent).
 
-The tail is the file's path with **one** matched source suffix removed:
+The tail is the file's path with **one** matched source suffix removed,
+then **NFC-normalised**, as Sphinx normalises every host docname. A file whose
+*name* is decomposed on disk (an NFD `cafe\u0301.rst`, which Linux keeps
+byte-for-byte) mounts under the composed docname; the path read for it is the
+file as it is on disk. Two files of one mount whose names differ only in
+normalisation therefore map to one docname, which is rule 3 of §7.
 
 | Mode | Tail |
 | --- | --- |
 | directory | the file's path relative to `dir` (POSIX separators), suffix removed — directory structure preserved |
 | file-list | the file's **basename**, suffix removed — directories discarded, flat namespace |
+| file-list with `files_root` | the file's path relative to `files_root` (POSIX separators, the listed spelling — a listed symlink is named where it is listed), suffix removed — directory structure preserved |
 
 The suffix removed is the **first** entry of Sphinx's `source_suffix` that the
 filename ends with, iterating in registration order.
@@ -346,12 +587,21 @@ A second implementation must iterate the *host project's registered order*,
 not a sorted or longest-first order.
 Where it cannot observe that order, it must say so rather than guess.
 
+A mounted document's **logical source name** is its docname followed by the
+suffix that was removed — `<mount_at>/<tail><suffix>` — the name a host file
+at that docname would have. The file is still READ from its physical path; the
+logical name is what this reader presents wherever Sphinx expects a
+srcdir-relative file name: the page's `page_source_suffix` and `sourcename`
+(so the "show source" copy and a theme's edit link) and the search index's file
+name. A second implementation with source or edit links states which name it
+uses (§11).
+
 Enumeration order of a mount's entries is deterministic and is part of the
 contract, because it decides which entry is reported first in a conflict and the
 order `attach_each` wires files:
 
 - directory mode: sorted by the file's absolute POSIX path;
-- file-list mode: the order of the `files` array.
+- file-list mode: the order of the `files` array, with or without `files_root`.
 
 ## 7. Tie-breaks and failure modes
 
@@ -394,12 +644,14 @@ or repurposed without a breaking release.
 | Subtype | Condition | Effect |
 | --- | --- | --- |
 | `mounts.attach_to_missing` | `attach_to` names a docname that does not exist | nothing wired |
-| `mounts.deprecated_confval` | `mounts_from_toml` is set explicitly | reported only; the value is honoured |
+| `mounts.deprecated_confval` | `mounts_from_toml` is set explicitly (§2) | reported only; the value is honoured |
 | `mounts.deprecated_location` | the array is declared as top-level `[[mounts]]` | reported only; the mounts load identically |
 | `mounts.docname_conflict` | collision per rules 1-3 above | whole mount skipped |
 | `mounts.empty_docname` | a listed file's name is only a suffix | whole mount skipped |
+| `mounts.follow_links_conflict` | the TOML describes the walk (§5.1) and `mounts_follow_links` is written in `conf.py` or with `-D` to a different value than its `[source] follow_links` | reported only; the TOML's value is used |
+| `mounts.host_excluded` | the host's exclusion patterns remove every file a `dir` mount would contribute (§5.1) | nothing of the mount is mounted |
 | `mounts.ignored_option` | a file-list mount sets `include` or `exclude` | reported only; the keys have no effect |
-| `mounts.missing_path` | `dir` or a listed file is not on disk | whole mount skipped |
+| `mounts.missing_path` | `dir` or a listed file is not on disk, or is the wrong kind (a `dir` that is a file, a listed file that is a directory); the message says which, judging a symlink by its target, so a dangling link does not exist | whole mount skipped |
 | `mounts.mount_at_occupied` | `strict_mount_at` set, host has a directory at `mount_at` | whole mount skipped |
 | `mounts.mount_gate_unevaluable` | a mount `if` is declared where this reader never evaluates one (§13) | whole mount gated off |
 | `mounts.path_escape` | a reference leaves the bundle root, `path_check = "warn"` (the default) | reported only |
@@ -409,6 +661,7 @@ or repurposed without a breaking release.
 | `mounts.variant_data_location` | sphinx-needs absent (not installed, or not in `extensions`), and the variant data is set both in `[variants]` and in the legacy `[needs]` keys (§12.6) | reported once per ignored `[needs]` key; `[variants]` is read |
 | `mounts.variant_rule_dropped` | a variant rule lists no files (§12) | rule dropped; document set unchanged |
 | `mounts.variant_rule_unevaluable` | a rule's or a mount's condition cannot be evaluated (§12, §13) | reported **and** what it gates is excluded |
+| `mounts.walk_error` | while following (§5.1), a directory link the walk would enter points back to the host's source directory, the mount root or an ancestor of either, or to its own ancestor (a loop); or the walk could not read a directory | that link, or the part of the tree, is skipped; the rest of the mount is mounted |
 
 Configuration problems — malformed TOML, wrong types, contradictory options,
 both mount locations declared — are **not** in this list.
@@ -432,7 +685,9 @@ Two further codes mark an **INFO** record rather than a warning:
   has no toctree at all, one is created at the **end of its first top-level
   section** — after everything the author wrote. If the index exceeds the number of
   toctrees present, nothing is wired (`mounts.toctree_index`) and the mount's docs
-  are marked as orphans so the single warning is not joined by one per file.
+  are marked as orphans so the single warning is not joined by one per file. The
+  mark is kept for as long as the target's verdict stands, so an incremental
+  build that re-reads only the mount's docs does not lose it.
 - Wiring is **idempotent**: an entry the author already listed by hand is not
   added twice.
 - `attach_to` may name a **mounted** docname, so one mount can be wired into
@@ -442,7 +697,10 @@ Two further codes mark an **INFO** record rather than a warning:
   The set of entries each mount would wire is compared against a signature
   persisted on the build environment, and the `attach_to` document is re-read when
   they differ. Both directions converge on the build where the change happened,
-  without a full rebuild.
+  without a full rebuild — in the global toctree a sidebar draws as well, when
+  one application builds more than once: the host framework caches the root
+  document's doctree for that toctree and never invalidates it, so this reader
+  drops the cached value when the rewiring re-reads the root document.
 
   The guarantee is **conditional on the `attach_to` target existing**.
   The host framework intersects the reported names with the set of documents it
@@ -464,6 +722,7 @@ Each mount has a **root set**, shared by every document it provides:
 | --- | --- |
 | directory | exactly one root: the resolved `dir` |
 | file-list | one root per entry in `files`: that entry's resolved parent directory (duplicates collapsed, `files` order preserved) |
+| file-list with `files_root` | the resolved `files_root`, then each listed file's resolved parent that is not already under it (duplicates collapsed, `files` order preserved) |
 
 A dependency is inside the bundle iff it is under — or equal to — **at least
 one** root of its document's mount.
@@ -494,11 +753,56 @@ filesystem root therefore names `/` as its root, which is the widest a
 correctly-implemented root set can get).
 Listing files from unrelated trees widens the bundle by exactly those trees'
 directories, and by nothing else.
+
+`files_root` widens the union by one root, and stays inside the same bound: it
+is a directory the user **named**, as `dir` is, so nothing they did not name is
+admitted — but a listed page may now reach a sibling directory under it
+(`../snippets/x.py`) that is the parent of no listed file, which the union
+refused. The union itself is kept: every listed file is lexically under
+`files_root` (§5.2), so its parent usually resolves under it too and adds
+nothing; but a listed file under a **directory symlink** inside `files_root`
+resolves elsewhere, and so do the files beside it, which only its resolved
+parent covers. Keeping the parents means adding `files_root` to a list never
+turns a reference the flat rule accepted into an escape. The identity set
+below applies to every root as to any other.
 There is no failure case to report: a set of one or more parents always exists,
 so no diagnostic accompanies root computation.
 
-Every file the document is recorded as depending on must resolve into that root
-set.
+Every file the document is recorded as depending on must, once resolved, either
+lie in that root set **or be the resolved target of one of the bundle's own
+files** — the mount's *identity set*.
+
+The identity set exists for staged bundles. A build system that stages a bundle
+(Bazel's sandbox and runfiles trees, its external repositories, generated data
+under `bazel-out`) makes the root a real directory of per-file symlinks into a
+cache or an execroot spelled differently, so every dependency resolves into
+that other tree although each is the bundle's own file. The rule mirrors the
+root check, which accepts a real file anywhere under a root, hidden, ignored
+or excluded alike:
+
+- **File symlinks**: the resolved target of every file symlink lexically under
+  a root, found without descending a directory link, with **no filter** —
+  hidden entries, ignore files, `include`, `exclude` and the host's exclusions
+  choose documents, not the bundle, and do not apply. A staged bundle's hidden
+  or excluded asset is its own exactly as the same asset in a real bundle is.
+- **Directory links** (a directory mount, following on, §5.1): only the links
+  the mount's walk actually **followed** — every pruning filter and every link
+  §5.1 does not follow already applied. Every file behind such a link, real or
+  link, contributes its resolved path, found the same way (no filter, no
+  directory link descended that the walk did not follow too). A directory link
+  the walk did not follow — hidden, ignored, excluded, host-excluded, or one
+  §5.1 refuses — legitimises nothing and is never walked for the set.
+- A **file-list mount**, which has no walk, has the first part only: the file
+  symlinks under its roots, whatever the follow setting.
+
+It is built lazily — nothing is walked or resolved for a mount with no
+dependency outside its roots — and once per mount per check. It accepts a dependency by its resolved **target**, however the
+reference was spelled — a `..` climb out of the root (`../../cache/docs/x.txt`)
+is accepted when one of the bundle's files is a link to that same target.
+Whether Sphinx recorded the dependency lexically (7.4 and 8.0 record the path
+as written, e.g. `<sandbox>/docs/img.png`) or resolved (8.1 on record
+`srcdir / relpath(<cache>/docs/img.png)`), the check resolves it first, so the
+verdict is the same on every supported version.
 The comparison is per path component, on both sides passed through the platform's
 case normalisation, because resolving a path does not fold case.
 That normalisation is `os.path.normcase`, which folds on **Windows only** — on
@@ -509,13 +813,42 @@ reported as an escape there, and matching the case is the fix.
 A second implementation must fold on Windows or it will reject legitimate
 references; on macOS it may match this behaviour or fold, but must say which.
 
+A dependency equal to one of the mount's `path_check_allow` entries (§4) is
+inside too. Equality is by the same canonicalisation the rest of the check
+uses — the dependency and the entry both **resolved**, and nothing else. Not
+the recorded spelling as well: `src/link/../BUILD`, with `link` a directory
+link elsewhere, collapses lexically onto an allowed `src/BUILD` but names, on
+disk, the `BUILD` beside the link's target — the file a reader opens — and it
+stays an escape. An entry exempts exactly one file, never a tree, so allowing
+`src/BUILD` leaves `src/OTHER` an escape. It is resolved when the check runs,
+not when the configuration is read, so an entry that does not exist yet (a file
+generated later in the build) is not an error and exempts the file it becomes;
+an entry nothing references is not reported either. With `path_check = "off"`
+the key is moot. Only exact files: a pattern or a directory would let a
+configured list widen the bound arbitrarily (`../**` is `"off"` by another
+name), which is what this section's bound exists to refuse. A pattern is judged
+on the entry as **written**, never as anchored, so a checkout whose own path
+holds a glob character cannot turn an entry into a refused one; and only `*`
+and `?` make one, since `[` and `{` are ordinary file-name characters
+(`app/[slug]/BUILD`, `{{cookiecutter.name}}/BUILD`) that an entry names
+literally.
+
 Three shapes escape:
 
 1. a leading `/`, which means "absolute from the source root" and for a mounted
    document is the **host** source directory, not the bundle;
 2. a `..` climb that lands outside every root in the set;
-3. a symlink inside the bundle whose target is outside it — the written path looks
-   local, and only its resolved form reveals the escape.
+3. a file reached through a **directory** symlink inside the bundle whose target
+   is outside it — the written path looks local, and only its resolved form
+   reveals the escape. Unless the walk followed the link (§5.1): following
+   makes what is behind it part of the bundle, documents and all.
+
+A **file** symlink inside the bundle whose target is outside it is *not* an
+escape: its target is in the identity set. That is the cost of the identity
+rule, taken deliberately — a staged file IS a file symlink pointing out of the
+bundle, so the two are structurally indistinguishable, and reporting the one
+reported every staged bundle. Up to 0.5.0 this was escape
+shape 3.
 
 Two limits are inherent to running this check after the read phase, and any
 second implementation should state its own position rather than inherit these
@@ -548,8 +881,9 @@ not this extension's.
 - The rendering of documents. sphinx-mounts does not parse anything; it only
   decides which docnames exist and where their bytes live.
 - Anything about `[source]` other than a nested `mounts` array (§1), a nested
-  `variant_sources` array and a `dir` value (§12). This is a three-key reader,
-  never a general `[source]` bridge.
+  `variant_sources` array and a `dir` value (§12), and the `follow_links` walk
+  setting (§5.1) — the one `[source]` key a mount consults. This is a four-key
+  reader, never a general `[source]` bridge.
 - A machine-readable schema. The key table in §4 is currently the only
   specification of types and defaults besides the implementation's own validator.
 
@@ -571,29 +905,53 @@ Every entry here is **declared**: chosen, reviewed, and written down. This is no
 a catalogue of drift found after the fact, and a divergence that is not in the
 table is a defect in one of the two implementations rather than a third position.
 
-Two rows concern `if` on a mount entry (§13). That key ships in a **coordinated
-release of both readers** — neither project releases a `[[source.mounts]]`
-reader carrying it until both have it — so those rows describe the paired
-implementation rather than one already in the field.
+The conformance corpus is the executable form of this table. A case that exercises
+a row carries a `ubcode` marker citing the row's first column word for word, with
+what ubCode answers instead; this repository's runner refuses a citation of a row
+that does not exist, and ubCode's runner holds its reader to the marker's answer.
+So renaming a row, adding one or closing one owes the corpus — and ubCode's
+vendored copy — the same change. A row no case exercises is one the corpus cannot
+express (an incremental build, a rendered link, a message's wording, a platform's
+path rules); a case answering otherwise in ubCode with no marker is the undeclared
+divergence the paragraph above calls a defect.
+
+Several rows concern `if` on a mount entry (§13) or `files_root` (§5.2). Both
+keys ship in a **coordinated release of both readers** (§4) — neither project
+releases a `[[source.mounts]]` reader carrying one until both have it — so those
+rows describe the paired implementation rather than one already in the field.
 
 | Point | sphinx-mounts | ubCode | Why the difference is deliberate |
 | --- | --- | --- | --- |
 | Invalid `mount_at` (§4.1) | Hard `MountConfigError`; the build stops. | Reported (`config.mount_invalid`) and the mount is **dropped**. | ubCode has no config-time equivalent of `-W`, so an unusable entry follows its established posture for unusable configuration — report and carry on — the same one its intersphinx handling takes. |
 | Spelling a root mount (§4.1) | A root mount is spelled by **omitting** `mount_at`; the empty string is a hard error (§4.1 rule 1). | `""` means exactly what an absent key means, and is reported (`config.mount_at_root`). | Both spellings have to mean one thing, and `[project] root_doc` already treats `""` as unset in the same shared TOML vocabulary. |
-| NFC normalisation of `mount_at` (§4.1) | Not normalised: a decomposed (NFD) prefix yields a docname distinct from its composed form. | NFC-normalised at resolve time. | ubCode writes docnames NFC throughout, so a prefix in any other normalisation would yield a docname nothing can reference. |
 | Backslashes in docname-shaped values (§4.1) | `a\..\b` is rejected on Windows only — the component split is delegated to the platform. | `\` is refused anywhere in `mount_at`, `attach_to` and `entry_doc`, on every platform. | Splitting on `/` alone accepts on POSIX a value that *is* a parent traversal wherever `\` separates, so one file would describe two different projects depending on the reader's platform. |
 | A listed file named only a suffix (§5.2) | No docname; the **whole mount** is skipped (`mounts.empty_docname`). | The tail `".rst"` is minted and the file is mounted. | ubCode's mount tails come from its host-side suffix handling; the difference is recorded as a declared divergence rather than repaired. |
 | A docname collision, and `strict_mount_at` (§7) | Any collision skips the whole mount; `strict_mount_at` is a mount-level pre-check with the same reaction. | Per-**file** loss (`std.duplicate_docname`), and `strict_mount_at` itself is reported as a key ubCode does not model. | ubCode's collision handling is per docname across the whole project. The dangling-sibling cascade a whole-mount skip prevents is mitigated instead by naming the mount in the message. |
-| A mount `dir` containing the host source directory (§5.1) | The host project is published a **second** time under the prefix, and nothing detects it. | Published **zero** times: the host claims every path first, so the mount contributes no docnames, no confinement reports, and nothing for the absent-root row's retention to hold. Its configuration diagnostics (absent root, root mount, unhonoured `attach_to`) still fire. | Neither result is a check firing. Both fall out of the precedence each reader already applies to a contested path, which is why §5.1 states the constraint instead of promising a diagnostic. |
-| Naming the mount in a collision message (§7.1) | The label renders `mounts[0] (dir=/abs/path)`, so the resolved root's absolute, machine-specific path appears in the diagnostic. | The label is index-only (`mounts[0]`), and every claimant path is rendered relative to the configuration folder in climbing (`../`) form, so no absolute path appears in the message. | Both name the root; they differ in where. Upstream puts it in the label, ubCode puts it in the claimant paths it prints. |
+| A mount `dir` containing the host source directory (§5.1) | The host project is published a **second** time under the prefix, and nothing detects it. | Published **zero** times: the host claims every path first, so the mount contributes no docnames, no confinement reports, and nothing for the absent-root row's retention to hold. Its configuration diagnostics (absent root, root mount, unhonoured `attach_to`) still fire, and so does `config.mount_overlap`, naming the host source directory. | Neither result is a check firing. Both fall out of the precedence each reader already applies to a contested path, which is why §5.1 states the constraint instead of promising a diagnostic; ubCode's report is of the lost files, not of the configuration. Corpus case `a-dir-containing-the-host-publishes-it-twice`. |
+| A mounted page's source and edit link (§6) | Logical: `page_source_suffix` and `sourcename` are those of `<mount_at>/<tail><suffix>`, so a theme's edit button points at that path in the host's repository, which exists only when the bundle physically sits at `<srcdir>/<mount_at>`. | Physical: the link is the page's file relative to `srcdir`, and a page whose file is not under `srcdir` — most mounted pages — gets **no** edit or source link at all. | Sphinx's themes compute the edit URL themselves from the page context; this reader can only make the value well-formed, not withhold the button theme-neutrally. ubCode renders the link itself and prefers no link to one that may not resolve. |
+| Naming the mount in a collision message (§7.1) | The label renders `mounts[0] (dir=../bundles/api)` and every claimant path is printed too, all relative to `confdir` in climbing form (§3). | The label is index-only (`mounts[0]`), and every claimant path is rendered relative to the configuration folder in climbing (`../`) form. | **Parity in rendering** — neither prints an absolute path, and both render relative to the configuration's folder (`confdir` here, the folder holding `ubproject.toml` there, which coincide in the usual layout). They differ only in whether the label repeats the root. |
+| The host's exclusions on a `dir` mount (§5.1) | Sphinx's `exclude_patterns` (from `conf.py`) and Sphinx's built-in `EXCLUDE_PATHS`, never `templates_path` or the builder's asset paths, re-anchored at **each mount root**; never the variant rules' host arm (the mount arm narrows instead, §12.3); `include_patterns` never applied. A mount the patterns empty is reported (`mounts.host_excluded`). | The host's `[source] exclude` and `extend_exclude` (from `ubproject.toml`, the latter carrying the variant rules), re-anchored at each mount root under `[source] dir`; under the deprecated `[project] srcdir` a path-anchored pattern is absolutized against the configuration folder instead and never matches outside the project (mount_walk.rs:516-523). A mount with no `include` inherits the host's `[source] include`. No diagnostic for an emptied mount. | Both readers anchor a host pattern at each mount root, so one pattern removes the same files in both. What differs is where the patterns are read (`conf.py` versus `[source]`, since this reader takes nothing else from `[source]`, §10), ubCode's physical anchoring under the deprecated `[project] srcdir`, the inherited `include`, and the report for an emptied mount, which only this reader emits. |
 | `include` / `exclude` on a `files` mount (§5.2) | Reported (`mounts.ignored_option`); the keys change nothing. | Reported (`config.mount_dead_option`); the keys change nothing. | **Parity**, adopted deliberately. A dead filter that neither reader silently honours is one less way for the two to disagree about a mount's file set. |
+| `files_root` on a `dir` mount (§4, §5.2) | Hard `MountConfigError`. | Reported (`config.mount_dead_option`) and ignored; the mount walks as if it were absent. | The cross-key posture of each reader, as for `attach_each` below: a walked tree's docnames are already its paths below `dir`, so the key can only be a mistake, and ubCode has no config-time hard stop. The document set agrees whenever the build here runs at all. |
+| A listed file not under `files_root` (§5.2) | Hard `MountConfigError` naming every such file; the build stops. | Reported (`config.mount_invalid`, one per such file) and the **mount is dropped**. | Identical to the invalid-`mount_at` row above, for the identical reason: a file with no path below the root has no docname, so neither reader guesses one. Both compare the recorded (lexical) paths, never resolved, and both fold case on **Windows only** — `os.path.normcase` here, ubCode's platform-gated fold there (`path_below_files_root`) — so they agree on which files are outside. As a confinement **root**, `files_root` is compared as written and resolved in both (§9 and the containment row below). |
 | `attach_each` misuse (§4) | Hard `MountConfigError` in all three shapes: without `files`, without `attach_to`, and with a non-default `entry_doc`. | Reported and normalised away; where `attach_each` meets a non-default `entry_doc`, **`attach_each` wins**. | With no hard stop available an outcome has to be chosen, and `attach_each` wires a superset of what `entry_doc` would wire, so choosing it loses nothing. |
+| `path_check_allow` (§4, §9) | Equal when both are **resolved**, never as recorded. An entry written with `*` or `?`, written with a trailing separator, or naming a directory (judged through a link) is a hard `MountConfigError`; `[` and `{` are literal. | Equal **as written** (`normalize_path_to`), never resolved, though the rest of its check resolves (the containment row below); a directory entry is reported (`config.mount_invalid`) and ignored while the rest of the list stands. A glob is not refused: compared literally, `*` and `?` name a file of that name, which a build system never writes, so the entry matches nothing; `[` and `{` are literal there too. A trailing separator is dropped by the normalisation, so the entry names the file of that name. | **Parity on every entry both accept**, `[` and `{` included: the readers agree on which escapes an exact file exempts, except where a symlink stands between the spelling and the file: this reader compares the entry and the reference resolved, ubCode the entry as written with the reference as its check holds it (an included file by its real path, an asset as written), so an entry naming a link, or a reference reaching the entry through one, can pass in one reader only. On a malformed entry each reader takes its own posture, and both fail closed: ubCode keeps reporting the references the entry meant to exempt. Not release-coupled (§4): ubCode without the key reports the exempted references as escapes, a warning, and builds the same documents. |
 | `path_check` severity (§9) | Per-mount `warn` / `error` / `off`. | One fixed-severity warning (`build.mount_path_escape`), suppressible project-wide with `lint.ignore`, per tree with `lint.per_file_ignores` globbed on the mount root, and escalatable with `[build.html] deny`. | A fourth severity mechanism inside ubCode would be a support burden for no gain. The **default** reaction agrees on both sides (`"warn"`). |
 | The escape diagnostic's name (§7.1) | `mounts.path_escape`. | `build.mount_path_escape`. | `build.*` is where ubCode's asset-resolution diagnostics already live; a `mounts.*` namespace for one code was not worth introducing. |
 | When the escape check runs (§9) | From `env-check-consistency`, so it is skipped on a build that reads no document (§9 states the limit). | A project-level scan on every pass, so it survives a warm rebuild. | Strictly stronger, and recorded as a deliberate improvement rather than a violation: §9 already asks a second implementation to state its own position on that limit instead of inheriting it silently. |
-| Ignore files in parent directories (§5.1) | Never consulted, so a gitignored parent cannot strip a mount. | Consulted — ubCode's shared walker reads them, so a mount root under a gitignored parent yields nothing unless the mount sets `gitignore = false`. | That walk is shared with ubCode's other per-tree features and is fenced there; the recipe is documented on its side. |
+| Ignore files in parent directories (§5.1) | Never consulted, by the walk or by its loop check, so a gitignored parent cannot strip a mount, and a loop only a parent's ignore file names is entered and reported (`mounts.walk_error`). A `.git` or `.jj` above the mount root is consulted, by both, as the repository that makes the mount's own `.gitignore` count. | Consulted — ubCode's shared walker reads them, so a mount root under a gitignored parent yields nothing unless the mount sets `gitignore = false`. | That walk is shared with ubCode's other per-tree features and is fenced there; the recipe is documented on its side. |
+| Following directory symlinks (§5.1) | `[source] follow_links` when the file describes the walk, else the `mounts_follow_links` confval; a disagreeing confval is reported (`mounts.follow_links_conflict`). Only a link the walk would enter is considered (judged with the ignore files the walk read on its lexical path from the mount root, none above it), and one the host's exclusions drop is not followed, silently. One pointing back to the host's source directory, the mount root or an ancestor of either is not followed and is reported (`mounts.walk_error`); so is a loop; a dangling link is skipped in silence; that part is skipped, the rest mounted. The walk always ends (§5.1). | `[source] follow_links`, the host's, inherited by every mount walk (`mount_source_config`, `rust/ubc_parser_ctrl/src/mount_walk.rs`); no `conf.py` route. The same rules: only a link the walk would enter is considered (judged with the ignore files on its lexical path from the mount root and, as its walker reads them, those above the mount root), a link back to the host's source root, the mount root or an ancestor of either is not followed and is reported, so is a loop, a dangling link is skipped in silence (a debug log), and the rest is mounted. Each report is a warning, `config.mount_walk_error`, at `source.mounts.N.dir`, naming the path relative to the **configuration directory**. The host walk's own errors go to a debug log only. | **Parity** on the document set and on the posture: one key, one default, a page behind a link recorded through it, the same links not followed and reported, dangling links silent, the skipped part skipped and the rest kept, and the same limit — a link into a subdirectory of the host's source directory, or to another mount's root, republishes those pages (§5.1). They differ in the code (`mounts.walk_error` against `config.mount_walk_error`), in which ignore files judge a loop (this reader reads none above the mount root; the parent-ignore-files row), in what is a link the walk enters (the hidden-entries row), and in that only this reader has a second, `conf.py` route, which yields to the file. |
 | Hidden entries in directory mode (§5.1) | Skipped. | Walked, exactly as ubCode's host walk treats them everywhere. | Internal consistency within one tool beats per-feature parity across two, and a dotfile that should not publish can be excluded. |
+| The path a mounted page is recorded at (§3) | Lexical: anchored, `..` collapsed by string, symlinks kept; resolved only for confinement and invalidation. | Lexical: `normalize_path_to`, never canonicalised. | **Parity**, adopted deliberately (it used to be resolved here): a page reached through a symlink has one path in both readers — `../bazel-bin/gen/page.rst`, not the machine-specific target — so a filter on a need's source path selects the same needs in both tools. |
+| Symlinks in the containment check (§9) | Both sides resolved, plus the identity set: a dependency that is the resolved target of a file symlink under a root (unfiltered), or of a file behind a directory link the walk followed, is accepted, however the reference was spelled — a `..` climb out of the root to a file link's target included; a file reached through a directory symlink the walk did not follow, pointing out of the bundle, is an escape. | An included file is compared by its real path with each root as written and with its real path. An asset reference (an image, a figure, a `:download:` target) is resolved against the document lexically and then by its real path, whether or not it leaves the roots as written, and asked the same two questions; plus the same identity set (the targets of the file symlinks under a root, unfiltered; the files behind a directory link the walk follows; a `files` mount's file links under its listed roots), computed when a reference first leaves the roots (`mount_escape.rs`). | **Parity**, adopted deliberately (ubCode used to compare as written, and reported neither shape): neither reader reports a staged bundle, both accept a `..` climb that lands on one of the bundle's own staged targets, and both report a file reached through a directory link the walk did not follow that points out of the bundle, for every kind of reference: an `include` or `literalinclude`, an image or figure, a `:download:` target. What "the walk follows" means differs only where the walks differ: ubCode walks hidden entries (the hidden-entries row), so a hidden directory link is followed there and its files are the bundle's own. |
 | Case folding in the containment check (§9) | Folds on **Windows only**: `os.path.normcase` is the identity on POSIX, macOS included. | Folds on Windows only, by an explicit platform-gated fold. | **Parity in behaviour.** §9 states the shared position: on macOS the comparison is case-sensitive even though the default filesystem is not, so the written case must match the root's spelling there. |
+| A missing or wrong-kind listed file (§5.2, §7) | The **whole mount** is skipped (`mounts.missing_path`), its other listed files included. | Only that entry is lost (`config.mount_missing`, at the entry); the rest of the list is mounted. | Each reader follows its own established posture, for the reasons the collision row above gives: a whole-mount skip here keeps a partial bundle from leaving its siblings dangling, while ubCode's discovery is per file and holds an absent entry's earlier pages under the absent-root retention below. Corpus cases `a-missing-listed-file-skips-the-whole-mount` and `a-listed-directory-is-a-missing-path`. |
+| A mount `dir` inside the host source directory (§5.1) | Each file is published **twice**: under the host's own docname and under `mount_at`, with no diagnostic — unless a source-directory-relative `exclude_patterns` entry in `conf.py` (`inner/**` beside `dir = "inner"`) keeps the folder out of the host walk, when it is published once, under `mount_at`. | Unless the host's own globs exclude the folder: published **once**, under the host's docname, and the mount is reported (`config.mount_overlap`, naming the host source directory). When they do — a `[source] exclude` (or `extend_exclude`) pattern in `ubproject.toml`, `inner` or `inner/**` — published once, under `mount_at`. Only those globs count: an ignore file, a hidden folder and `conf.py`'s `exclude_patterns`, which ubCode does not read, leave the host's claim standing. | A file is named by the first root that holds it and whose own `include` / `exclude` globs take it; a host exclusion is the configuration saying the folder is not a host document. Without one, the precedence each reader applies to a contested path decides, and ubCode reports the lost files rather than publishing them twice. With one, **parity** — but each reader reads its own: both agree only when `conf.py`'s `exclude_patterns` and the `ubproject.toml` `[source] exclude` both name the folder (host patterns reach a mount only re-anchored below its root, §5.1, so neither removes the mount's copy). Corpus case `a-dir-inside-the-host-mounts-a-second-copy`. |
+| An empty `files` list (§4) | Hard `MountConfigError`; the build stops. | Reported (`config.mount_invalid`) and the mount is **dropped**. | The posture of the invalid-`mount_at` row, for the same reason: ubCode has no config-time hard stop, so an unusable entry is reported and the rest builds. Neither reader publishes anything from the entry. Corpus case `an-empty-file-list-is-refused`. |
+| A listed file with an unregistered suffix (§5.2) | Reported (`mounts.unknown_suffix`) and the **whole mount** skipped. | Mounted (the list is the selection), with no report. | ubCode's discovery is per file (the missing-listed-file row), so it does not skip the whole mount, and that half is deliberate. Its silence is not: a report at the entry is a **candidate for convergence**. Corpus case `a-listed-file-without-a-registered-suffix-skips-the-mount`. |
+| Stripping the suffix (§6) | The **first** registered suffix the file name ends with, in the host project's registration order — Sphinx's own rule for its source directory: under `.rst`, `.rst.txt`, `.txt`, `a.rst.txt` is `a`, and under `.rst`, `.txt`, `.rst.txt` it is `a.rst`. | The **last** extension is dropped, for the host and every mount alike: `a.rst.txt` is `a.rst` whatever is registered. | ubCode derives every root's docnames by one rule, so it differs from Sphinx's host walk the same way; it is not mount-specific. A **candidate for convergence**, in ubCode's shared derivation. The readers agree whenever no registered suffix is a suffix of another. Corpus case `a-longer-suffix-registered-first-wins`. |
+| One file mounted twice (§6, §7) | Two documents: each mount names the file under its own prefix, with no finding. | One document, named by the first root that holds it and whose own `include` / `exclude` globs take it — an earlier mount whose `exclude` skips the file does not take it, and the walking mount names it — and a mount that loses files it walked is reported (`config.mount_overlap`, a warning, once per claimant: the host source directory or an earlier mount, with the number of files). One path as written is one file: a folder mounted under two names is two documents per file in both readers, unreported. | ubCode keys documents, and the needs and diagnostics they hold, by file path, so a second docname would duplicate every need the file defines. A mount that silently contributes nothing is a lost bundle, so it is reported rather than repaired. Where the earlier mount's `exclude` skips the file, **parity**. Corpus cases `distinct-prefixes-share-a-bundle-without-conflict` and, for the parity, `an-earlier-mount-that-excludes-a-subtree-leaves-it-to-the-next`. |
+| A mount root inside a gated-off mount's root (§13) | The gated mount contributes nothing; the later mount publishes the files its own walk finds, under its own prefix. | Where the gated-off mount's own walk would take a file, its claim stands: the file is **dropped**, not built, and the later mount is reported (`config.mount_overlap`, naming the gated mount). Where the gated-off mount's `include` / `exclude` would skip the file, it claims nothing and the later mount publishes it, as here. Nothing is published under a gated-off prefix in either reader. | A gated mount's claim is what ubCode's variant-exclusion attribution reads (a toctree entry naming such a page reports `toctree.variant_excluded`); taking gated mounts out of the naming would move that and every collision, so the claim is kept and the leak closed by dropping. Corpus case `a-mount-inside-a-gated-off-mounts-root-keeps-its-pages`. |
 | An absent mount root, across incremental builds (§7, §8) | The mount contributes nothing, and pages it previously contributed drop out of the build — Sphinx's environment owns deletion. | Contributes nothing, and the pages already indexed from that mount are **exempted from the deletion sweep** until the root returns or the mount leaves the configuration. | ubCode has a persistent index and chooses retention, so a temporarily unbuilt bundle does not thrash downstream consumers. Sphinx rebuilds its environment and cannot retain. |
 | A mount root's own spelling | `normcase` is applied and no spelling is ever rejected. | No config-time spelling diagnostic ships either. | **Parity**, recorded because a spelling check was considered and deliberately not shipped: a mount root is an OS path in every consumer, so refusing spellings would refuse legitimate absolute roots. Confinement (§9) is the only guard on where references may point. |
 | An ABSOLUTE `variant_sources` glob (§12.4) | Refused; the configuration does not resolve. | Accepted — its fence has only `{a,b}` and `..`, and an absolute pattern simply never matches a relative path. | Refusing a spelling that can never match is the safe direction for a gating key: the author who wrote it meant to gate something, and accepting it silently gates nothing. The divergence is in the build-STOPPING direction, which is why it is declared rather than assumed harmless — a project using the spelling builds there and aborts here. Making the other reader refuse it too is the better end state and is a candidate for the paired change. |
@@ -605,7 +963,7 @@ implementation rather than one already in the field.
 | A gated-off mount that provides `root_doc` (§13.7) | **Not guarded.** The mount is gated, the root document goes with it, and Sphinx aborts with a message blaming the source directory. | Refused (`config.mount_excludes_root`) when a gated mount is the only root that would CONTRIBUTE `root_doc` — decided at configuration time as an approximation of the walker's admission rule, answering "does not contribute" and standing down wherever the two could differ. It can refuse in two shapes only: a `files` mount in either mode (the list IS the selection), and a `dir` mount with `gitignore = false` in classic mode. A mount respecting ignore files is never refused over (ignore semantics are the walker's); in parser mode the router owns inclusion, so the guard stands down; and it stands down for any project declaring a rule that is false for this variant, because rule-driven removal is settled in a later fold. The suppressing side over-approximates the other way: any candidate file on disk under the host root, or under a live mount claiming the docname — symlinks and all — is reason enough to stay silent. | This reader's root-document guard runs at configuration time and cannot know what a mount will produce (§12.8 records the same limit for a rule-narrowed mount). ubCode's guard is deliberately NARROWER than "a gated mount has a file named like `root_doc`": an unsuppressible refusal is reserved for the shapes it can prove match the walk, and every undecidable input degrades to the ordinary missing-root-document path instead. |
 | The root-document guard (§12.4) | **Stronger on suffixes, WEAKER on mounts.** The candidate suffixes are the project's registered ones — the `source_suffix` confval UNION the extension registry — so the candidate paths are the real ones, including an extension-registered `.md`. But a root document provided by a MOUNT is not covered: the guard runs at configuration time and cannot know what a mount will produce (§12.8 states the same limitation). | Best-effort on suffixes — they are inferred from the project's discovery `include` globs, so a project whose only include glob is unreadable *and* whose root document has an exotic suffix keeps the pre-guard behaviour — and it DOES cover mount-resident root documents. | Neither guard is a superset of the other, and an earlier version of this row claimed one was. Each reader is stronger on the axis its own architecture makes cheap: registered suffixes here, a resolved document set there. |
 | Non-identity source-root layouts (§12.7) | Refused (`mounts.variant_layout`) when rules are declared and the source root is not `srcdir`. | Supported: rule globs are re-anchored per source root, and ubCode has no single `srcdir` to disagree with. | Sphinx has exactly one source directory, and a prefix-shifted rewrite has no correct form for a basename-matching rule. So some layouts that work in ubCode need one extra line (`[source] dir`) here. The alternative — gating only the root that happens to coincide — is the failure the key exists to prevent. |
-| Where the merged variant map comes from (§12.6) | sphinx-needs absent: read from `[variants]`, or the legacy `[needs] variant_data*` keys, through `ub-project`. sphinx-needs present: its resolved map, deep-merged again (a no-op once it has merged). | Computed by ubCode from the legacy `[needs]` keys; it does not read `[variants]` yet. | **Parity in result for the legacy location, by different routes.** The merge is idempotent, so when sphinx-needs is present its resolved value is this reader's *input* and the re-merge is a no-op. That is what lets sphinx-mounts never import, depend on, or version-gate against sphinx-needs while always agreeing with it. A file that declares its variant data only in `[variants]` is read here and not there until ubCode's reader of the table ships; `ub-project`'s conformance corpus is the contract both are to be held to. |
+| Where the merged variant map comes from (§12.6) | sphinx-needs absent: read from `[variants]`, or the legacy `[needs] variant_data*` keys, through `ub-project`. sphinx-needs present: its resolved map, deep-merged again (a no-op once it has merged). | Read by ubCode itself, from `[variants]` or the legacy `[needs]` keys by the same whole-location precedence (`rust/ubc_config/src/variants.rs`, `resolve_project_variant_data`), held to `ub-project`'s vendored reading corpus (`rust/ubc_config/tests/test_ubproject_reading_conformance.rs`). | **Parity in result for both locations, by different routes.** The merge is idempotent, so when sphinx-needs is present its resolved value is this reader's *input* and the re-merge is a no-op. That is what lets sphinx-mounts never import, depend on, or version-gate against sphinx-needs while always agreeing with it. ubCode computes the map itself, from the same file by the same rules; `ub-project`'s conformance corpus is the contract both are held to. |
 | A variant-excluded toctree reference (§12.6) | Sphinx's own record is downgraded to **INFO** and reworded, carrying `mounts.variant_excluded_reference`. | Its own informational `toctree.variant_excluded` code. | **Parity in severity**, different mechanism: ubCode emits its own diagnostic where this reader has to reclassify one Sphinx already emitted. Both name the rule that removed the document, and both are informational because a shared index listing every variant's pages is the normal 150% shape. |
 
 Two entries are worth reading twice, because the disagreement is about *which
@@ -644,7 +1002,8 @@ that cannot be parsed says nothing about which files the variant contains, and
 guessing is how a gating key fails open.
 
 Nesting under `[source]` implies no inheritance, per §1 rule 5. This reader
-takes `mounts`, `variant_sources` and `dir` out of `[source]` and nothing else.
+takes `mounts`, `variant_sources`, `dir` and `follow_links` out of `[source]`
+and nothing else.
 
 ### 12.2 Semantics, and evaluation order
 
@@ -1076,7 +1435,7 @@ do both halfway.
 data_file` or `[needs] variant_data_file` — is **joined** to the directory of
 the file that declares it (across an `extend` chain, `read_project_variants`
 reads the variant data of the merged document) by `ub-project` (the same anchor §3 gives mount paths, but not
-resolved: `..` and symlink segments the user wrote are kept, and the reader's
+normalised: `..` and symlink segments the user wrote are kept, and the reader's
 diagnostics name the joined path; the file opened is the same either way). One
 declared in `conf.py` or overridden with `-D` resolves against **confdir**.
 Reading only one of the two means reading the wrong file for one of the routes.
@@ -1090,8 +1449,8 @@ where an over-broad rule is visible.
 
 ### 12.7 Anchoring, and the supported layouts
 
-Rule globs are anchored at **one** source root, resolved as §3 resolves a mount
-path. The precedence is the sibling reader's:
+Rule globs are anchored at **one** source root, resolved as §3 resolves a mount's
+identity (not as it records a mount's path). The precedence is the sibling reader's:
 
 1. `[source] dir` — a **string**, never an array. It names one path, and the
    canonical reader declares it as one and fails to deserialize anything else,
@@ -1210,12 +1569,18 @@ The checks of §12.2 apply, with two scoping rules:
 | --- | --- |
 | the condition is **false** | mount gated off; `mounts.mount_gated` (INFO) |
 | the condition is **outside the grammar**, or is not a string | the whole configuration is refused, listing every offender from both keys |
-| the condition cannot be **evaluated** (unknown `var.*`, type mismatch) | mount gated off; `mounts.variant_rule_unevaluable` |
+| the condition cannot be **evaluated** (unknown `var.*`, type mismatch) | mount gated off; `mounts.variant_rule_unevaluable`, and `mounts.mount_gated` (INFO) as for every gated-off mount |
 | the condition is declared where **nothing evaluates** it | mount gated off; `mounts.mount_gate_unevaluable` |
 
 Every row ends with the bundle out of the build. Fail-closed is not a preference
 here: a reader that published a bundle whose gate it could not evaluate would be
 doing the one thing this key exists to prevent.
+
+An unevaluable condition is therefore reported **twice**, by two codes that answer
+two questions: `mounts.variant_rule_unevaluable` says the condition could not be
+evaluated, and `mounts.mount_gated` (§13.4) says the bundle is out of this build,
+as it says for every gated-off mount. The first is the fault to fix; the second is
+the record §13.4 requires whatever the reason the mount is gated.
 
 The last row covers four routes, and the invariant behind it is the one to
 reproduce: **every route that gates is a route that reports.** A gating key
