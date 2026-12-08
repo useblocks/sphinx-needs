@@ -1,5 +1,6 @@
 import json
 import os
+import time
 from collections.abc import Generator, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -35,6 +36,7 @@ from sphinx_codelinks.analyse.oneline_parser import (
     opens_powershell_literal,
     swift_attribute,
 )
+from sphinx_codelinks.analyse.pending import Pending
 from sphinx_codelinks.analyse.references import _relative_posix
 from sphinx_codelinks.config import (
     UNIX_NEWLINE,
@@ -406,6 +408,17 @@ class SourceAnalyse:
         entry tried as a source's includer, the files its unit included that are not
         system headers, and the database. An edit to one of them can change what is
         extracted."""
+        self.pending = Pending()
+        """Where the files the libclang engine's parses did not find would have been
+        found, every parse's and every kept header unit's in one record
+        (:meth:`.Pending.merged`, #2584): a file that appears at one of them can change
+        what is extracted. Set by :meth:`create_src_objects_libclang`."""
+        self._pending: list[Pending] = []
+        """The record of each parse made or header unit kept, merged into
+        :attr:`pending` once every file is read."""
+        self._started_ns = 0
+        """When :meth:`create_src_objects_libclang` began: before every parse it makes
+        and every check of a kept unit's record."""
 
     @property
     def oneline_warnings(self) -> list[AnalyseWarning]:
@@ -742,8 +755,13 @@ class SourceAnalyse:
         triples: list[str] = []
 
         def on_parse(tu: Any) -> None:
+            # read as written (its target unknown), no arm is left out: a file the
+            # parse did not find decides none, and is not recorded
             if not decision.unknown:
                 self._warn_missing_builtin_header(path, tu, args)
+                self._pending.append(
+                    libclang_parser.pending_of(tu, args, self._started_ns)
+                )
             triples.append(target.triple_of(tu))
 
         if orphan:
@@ -902,7 +920,19 @@ class SourceAnalyse:
                 read_for = target.triple_of(tu)
                 self._warn_missing_builtin_header(main, tu, args)
                 working_directory = compile_db.working_directory(args)
-                includes = libclang_parser.main_file_inclusions(tu, working_directory)
+                # what the parse did not find, collected by the same walk
+                unresolved: list[loader.Unresolved] | None = (
+                    [] if loader.has_error(tu) else None
+                )
+                includes = libclang_parser.main_file_inclusions(
+                    tu, working_directory, unresolved
+                )
+                if unresolved:
+                    self._pending.append(
+                        libclang_parser.pending_of(
+                            tu, args, self._started_ns, unresolved
+                        )
+                    )
                 starts = libclang_parser.unit_starts(tu)
                 self.dependencies.update(
                     libclang_parser.included_files(tu, working_directory, starts)
@@ -1024,6 +1054,11 @@ class SourceAnalyse:
             for database in databases:
                 if database not in units:
                     units[database] = self._units_of(database, root)
+                    # a file one of their parses did not find can change what includes
+                    # the header: each unit's record, once
+                    self._pending.extend(
+                        unit.record.pending for unit in units[database]
+                    )
                 in_scope.extend(units[database])
             in_scope.sort(key=lambda unit: unit.key.order())
             for unit in in_scope:
@@ -1254,6 +1289,7 @@ class SourceAnalyse:
             return dict.fromkeys(files, how)
 
         triple: str | None = None
+        pending = Pending()
         if decision.unknown:
             # a parse for the host, for what it includes only
             try:
@@ -1286,6 +1322,7 @@ class SourceAnalyse:
                     contributions = libclang_parser.unit_contributions(
                         tu, compile_db.working_directory(used), main, keep
                     )
+                    pending = libclang_parser.pending_of(tu, used, self._started_ns)
         del tu  # released before the next unit is parsed
         return headers.UnitRecord(
             fingerprint=fingerprint,
@@ -1298,6 +1335,7 @@ class SourceAnalyse:
                 for path in contributions
                 if (mtime := headers.mtime_ns(path)) is not None
             },
+            pending=pending,
         )
 
     def _read_from(
@@ -1413,6 +1451,8 @@ class SourceAnalyse:
     def create_src_objects_libclang(self) -> None:
         from sphinx_codelinks.analyse.preproc import compile_db
 
+        self._started_ns = time.time_ns()
+        self._pending = []
         src_files = self.analyse_config.src_files
         read: dict[int, list[LibclangComment]] = {}
         # the compiled sources the database has no entry for: read through the entry
@@ -1443,6 +1483,7 @@ class SourceAnalyse:
             )
         read.update(self._read_through_includers(waiting))
         read.update(self._read_headers(headers))
+        self.pending = Pending.merged(self._pending, self._started_ns)
 
         for position in sorted(read):
             src_path = src_files[position]

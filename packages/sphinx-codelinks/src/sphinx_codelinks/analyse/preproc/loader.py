@@ -451,8 +451,9 @@ _COSTS = {"inclusions": 0, "walks": 0, "cursors": 0}
 
 def costs() -> dict[str, int]:
     """How many times this process listed a unit's inclusions (:func:`inclusions`),
-    walked a unit's top-level cursors for anchors (:func:`entry_starts`), and how many
-    cursors those walks took."""
+    walked a unit's top-level cursors, for anchors (:func:`entry_starts`) or for the
+    includes it did not find (:func:`unresolved_inclusions`), and how many cursors
+    those walks took."""
     return dict(_COSTS)
 
 
@@ -700,6 +701,67 @@ def included_file(cursor: Any) -> Path | None:
     if not pointer:
         return None
     return Path(cx.File(ctypes.cast(pointer, cx.c_object_p)).name)
+
+
+class Unresolved(NamedTuple):
+    """An ``#include`` (or a ``-include`` / ``-imacros`` file of the command) the
+    parse's preprocessing record lists with no file: one it did not find (#2584)."""
+
+    name: str
+    """The name as the directive gives it."""
+    including: Path | None
+    """The file the directive is in, as libclang names it (relative to the parse's
+    working directory when the build named it so); ``None`` for one of the command's."""
+    start: int = 0
+    """The byte offset of the directive's ``#`` in ``including``."""
+    end: int = 0
+    """The byte offset of the directive's end in ``including``."""
+
+
+def unresolved_of(cursor: Any) -> Unresolved | None:
+    """``cursor``, an inclusion directive of the preprocessing record, as an
+    :class:`Unresolved` include when libclang did not find its file; else ``None``."""
+    if included_file(cursor) is not None:
+        return None
+    extent = cursor.extent
+    file = extent.start.file
+    if file is None:  # the command's own: no #include line
+        return Unresolved(cursor.spelling, None)
+    return Unresolved(
+        cursor.spelling, Path(file.name), extent.start.offset, extent.end.offset
+    )
+
+
+_ERROR = 3
+"""``CXDiagnostic_Error``; ``CXDiagnostic_Fatal`` is 4."""
+
+
+def has_error(tu: Any) -> bool:
+    """Whether ``tu`` has a diagnostic of severity error or fatal: without one, no
+    include of it went unresolved, as clang reports a file it cannot find as a fatal
+    ``'<name>' file not found`` (only the first, but one is enough)."""
+    return any(diagnostic.severity >= _ERROR for diagnostic in tu.diagnostics)
+
+
+def unresolved_inclusions(tu: Any) -> list[Unresolved]:
+    """Every include of ``tu`` its preprocessing record lists with no file
+    (:func:`unresolved_of`): in its main file and in every header it entered, and the
+    command's own, each one clang did not find, not only the first it reported (a
+    missing file is a fatal error, after which clang reports no other, but it
+    preprocesses on). None, and no walk, when ``tu`` has no error (:func:`has_error`);
+    a walk of its top-level cursors otherwise, counted with the others
+    (:func:`costs`)."""
+    if not has_error(tu):
+        return []
+    cx = load_clang_cindex()
+    inclusion = cx.CursorKind.INCLUSION_DIRECTIVE
+    _COSTS["walks"] += 1
+    found: list[Unresolved] = []
+    for cursor in tu.cursor.get_children():
+        _COSTS["cursors"] += 1
+        if cursor.kind == inclusion and (missing := unresolved_of(cursor)) is not None:
+            found.append(missing)
+    return found
 
 
 def get_all_skipped_ranges(tu: Any) -> list[SkippedRange]:

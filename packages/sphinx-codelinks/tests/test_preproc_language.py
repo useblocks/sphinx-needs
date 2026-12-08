@@ -527,7 +527,7 @@ def test_an_environment_pickled_at_env_version_12_is_read_again(
     app = _build(tmp_path, make_app)
     pickled = Path(app.doctreedir, "environment.pickle")
     env = pickle.loads(pickled.read_bytes())
-    assert env.version["sphinx_codelinks"] == 13
+    assert env.version["sphinx_codelinks"] >= 13
     env.version["sphinx_codelinks"] = 12
     pickled.write_bytes(pickle.dumps(env, pickle.HIGHEST_PROTOCOL))
 

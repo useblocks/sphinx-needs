@@ -184,8 +184,11 @@ def setup(app: Sphinx) -> dict[str, Any]:
         # outside every compilation-database entry is read in the language its suffix
         # names (a `.c` file as C, with the `[preprocessor] c_std` setting, and a header
         # in `header_language`, useblocks/ubcode#4863), where an environment at 12 holds
-        # the records of a `.c` file read as C++
-        "env_version": 13,
+        # the records of a `.c` file read as C++; 14: a scope record, a config-only scan
+        # and a header unit record keep where the files their parses did not find would
+        # have been found (#2584), which the records an environment at 13 holds lack, so
+        # a file that appears would not be read
+        "env_version": 14,
         "parallel_read_safe": True,
         "parallel_write_safe": True,
     }

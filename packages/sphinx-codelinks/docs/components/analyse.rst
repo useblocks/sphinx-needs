@@ -626,7 +626,7 @@ The ``src-trace`` directive attaches the ``@need-ids:`` references in the files 
 - **A comment that starts with a configured marker** is a reference and never a one-line need, even on the default one-line style, whose start sequence ``@`` would match ``// @need-ids: A, B`` too.
 - **Precedence.** The references replace any value the need's own directive or a ``needs_global_options`` default gave the field (ubCode's rule); a user's :external+needs:ref:`needextend <needextend>` overrides them, as the references are attached after every need is read and before any ``needextend`` is applied. ``:+code_url:`` appends to the attached list, but on a need nothing references it fails the build until `sphinx-needs #2038 <https://github.com/useblocks/sphinx-needs/issues/2038>`__ is fixed -- set the field (``:code_url:``) instead. The need is not marked as modified.
 - **Overlapping scans** attach each reference once: two directives over the same file, or two projects whose source directories overlap. When those two projects' patterns differ, the reference keeps the URL of the first project by name. Files under different roots are different files, each kept: ``src/main.cpp`` in two repositories gives two references. Two projects naming different fields fill each its own field. A one-line need two such scans find is created once (:ref:`oneline_overlap`).
-- **Incremental builds.** A file added to, removed from or edited in a directive's scope re-reads the document hosting the directive on the next build, for its references as for the needs it defines; the cost is one directory walk per scope per build, with no parsing: roughly 0.1 s per 2,000 discovered files on an Apple M2 Pro laptop, whatever their size -- the walk is the directive's own discovery plus a ``stat`` per file -- while parsing them costs tens of times more (2,000 200-line C++ files: ~0.1 s of walk against ~9 s of analysis). No build output is ever traced: the build's own output and doctree directories are skipped, and every builder writes an ``.ignore`` file (``*``) at the root of its output and doctree directories, so with ``gitignore = true`` (the default) nothing any builder writes -- the extension's source copies, Sphinx's ``_downloads/`` copies of a traced source, another builder's whole tree -- is traced, wherever the output sits: in ``_build/``, beside ``docs/`` in ``build/<builder>``, or inside a traced source directory, whose other files are traced as usual. With ``gitignore = false`` no ignore file is read, so the directory containing the output and doctree directories is skipped too when it lies inside the documentation source directory (``_build/`` in the Makefile layout), and an output directory elsewhere inside ``src_dir`` needs an ``exclude`` rule. A need whose references changed has its card rewritten, whichever document it is in: that document is written again, not read again. A ``needtable`` (or any other filter) in a third document that selects on the field is not rewritten -- the cross-document class ``needextend`` has today.
+- **Incremental builds.** A file added to, removed from or edited in a directive's scope re-reads the document hosting the directive on the next build, for its references as for the needs it defines; the cost is one directory walk per scope per build, with no parsing: roughly 0.1 s per 2,000 discovered files on an Apple M2 Pro laptop, whatever their size -- the walk is the directive's own discovery plus a ``stat`` per file -- while parsing them costs tens of times more (2,000 200-line C++ files: ~0.1 s of walk against ~9 s of analysis). With the libclang engine, so does a file one of the analysis' parses did not find, once it appears where the compiler would have found it, inside the scope or not (:ref:`preprocessor_missing_includes`). No build output is ever traced: the build's own output and doctree directories are skipped, and every builder writes an ``.ignore`` file (``*``) at the root of its output and doctree directories, so with ``gitignore = true`` (the default) nothing any builder writes -- the extension's source copies, Sphinx's ``_downloads/`` copies of a traced source, another builder's whole tree -- is traced, wherever the output sits: in ``_build/``, beside ``docs/`` in ``build/<builder>``, or inside a traced source directory, whose other files are traced as usual. With ``gitignore = false`` no ignore file is read, so the directory containing the output and doctree directories is skipped too when it lies inside the documentation source directory (``_build/`` in the Makefile layout), and an output directory elsewhere inside ``src_dir`` needs an ``exclude`` rule. A need whose references changed has its card rewritten, whichever document it is in: that document is written again, not read again. A ``needtable`` (or any other filter) in a third document that selects on the field is not rewritten -- the cross-document class ``needextend`` has today.
 
 **Migrating from** ``analyse`` **→** ``write rst`` **→** ``include``: remove the ``.. include::`` of the generated file (and the steps that generate it); the references now arrive by themselves, in ``code_url`` rather than in the ``remote-url`` (or ``remote_url``) field the generated ``needextend`` directives set, and as a list rather than one comma-joined string. A project that keeps including the generated file gets both. If you declared the field yourself for that route (``needs_fields``), remove the declaration: the extension registers it, and a declaration of your own warns -- the extension's ``codelinks.config`` warning names the cure -- and, as a string field, fails schema validation on every referenced need.
 
@@ -638,7 +638,7 @@ Projects without a src-trace directive
 A project that no ``src-trace`` directive traces still has its ``@need-ids:`` references attached, as in ubCode: its whole source directory (``src_dir`` of :ref:`discover_config`) is discovered and analysed, and the references reach the needs they name exactly as a directive's do -- the same field, URLs, warnings and ``codelinks [<project>]: N references attached, M unknown`` line. The gate is the directive's own, and there is no switch of its own: local or remote URLs on, references extracted, at least one marker, and a :ref:`ref_url_field` that is not ``""``. A project that at least one directive traces is left to its directives.
 
 - **No need is created.** One-line and multi-line needs in such a project's files are not rendered -- there is no directive, and so no document, to hold them. The project's line counts them: ``codelinks [src]: 12 files, 30 references, 2 one-line needs not created (no src-trace directive)``.
-- **When it is analysed.** Every build walks the project's source directory and compares the files, their modification times and sizes with the last analysis; it analyses the project again only when they differ or the configuration changed. The cost of an unchanged build is that walk, with no parsing (see *Incremental builds* above for what the walk costs). A build that analysed the project again rewrites the cards of the needs whose references changed -- or, when none did, writes the root document -- so that Sphinx keeps the result and the next build analyses nothing.
+- **When it is analysed.** Every build walks the project's source directory and compares the files, their modification times and sizes with the last analysis; it analyses the project again only when they differ, a file its C/C++ analysis read besides them changed, a file one of its parses did not find appeared (:ref:`preprocessor_missing_includes`), or the configuration changed. The cost of an unchanged build is that walk, with no parsing (see *Incremental builds* above for what the walk costs). A build that analysed the project again rewrites the cards of the needs whose references changed -- or, when none did, writes the root document -- so that Sphinx keeps the result and the next build analyses nothing.
 - **Errors do not stop the build.** A missing source directory, or a discovery or analysis failure, warns once per project and build (``codelinks.need_id_ref``), and that project's references are not attached. A file whose target lies outside the source directory is skipped with a ``codelinks.outside_src_dir`` warning on every build, since the directory is walked every build -- a directive's scope warns only when its document is read.
 
 .. _codelinks_doxygen:
@@ -1470,8 +1470,9 @@ The files a header's read depends on -- the database, the source of every entry 
 project files each includes -- are dependencies of the ``src-trace`` directive's document,
 so an edit to one of them reads the header again in an incremental build. What each entry
 contributes is kept in the Sphinx environment between builds, so an entry is parsed again
-only when its source or a project file it includes changes (or its flags, the loaded
-libclang or the database do).
+only when its source or a project file it includes changes, a file its parse did not find
+appears (:ref:`preprocessor_missing_includes`), or its flags, the loaded libclang or the
+database change.
 
 .. note:: A header no entry includes sees only the global ``defines`` — **not** the
    per-file ``-D`` flags from ``compile_commands.json``. A branch on a macro ``defines``
@@ -1655,6 +1656,62 @@ of its own, and each chunk warns once. To use your own clang's headers, set
 
 The shipped headers are clang's own, under the Apache License v2.0 with LLVM Exceptions;
 the licence is installed beside them (``sphinx_codelinks/analyse/preproc/clang_resource/``).
+
+.. _preprocessor_missing_includes:
+
+A file the parse did not find
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A parse goes on when clang cannot find a file an ``#include`` names, or a ``-include`` or
+``-imacros`` file of the command: clang reports ``'<name>' file not found`` as a fatal
+error and reads the rest without the file, so the macros that file would define decide none of its ``#if``
+branches. A generated configuration header (an ``autoconf.h`` or ``config.h`` that the
+first build writes) is the usual case: a project traced before its build ran is read
+without it.
+
+Such a parse is read again in an incremental build as soon as the file appears, though no
+traced file changed: the ``src-trace`` directive's document is read again, a project no
+directive traces is analysed again, and an entry a header is read through is parsed again.
+For every file the parse did not find (each one, not only the first clang reports; in the
+source, in a header it includes, or of the command), the analysis records each place the
+compiler would have found it, in the compiler's order:
+
+- an ``#include "…"``: the including file's directory, then the entry's ``-iquote``
+  directories, then its include path (:ref:`its every spelling
+  <preprocessor_header_spellings>`);
+- an ``#include <…>``: the same places, since clang looks a name it does not find on the
+  include path up again as a quoted one, and uses what that finds;
+- an ``#include_next``: the include-path directories after the one the including file was
+  found in; in a file found on no search directory its form searches (an
+  ``#include_next <…>`` in a header found through ``-iquote``), the places of an
+  ``#include``, which hold every place clang continues to. Never the including file
+  itself;
+- a ``-include`` or ``-imacros`` file: the entry's ``directory`` first, then the places
+  of an ``#include "…"``.
+
+The parse is read again once a file is at one of them (a directory of the include's name
+is not a file, as for clang). Nothing is read of the places when the parse is made, so a
+file written while the build runs makes the next build read again too. A file that never
+appears costs a check of each place per build, and nothing is read again; a parse with no
+error is not searched for missing files at all. Past 1,024 places for one parse (a missing
+file on a search path of a thousand directories), or for one analysis, the directories
+they are in are recorded instead, with their modification times: a file created or
+removed in any of them reads the parse again. A directory changed during the parse, or
+within two seconds before it, reads it again once more on the next build, as its time
+cannot tell whether the parse saw the change. A directory that does not exist yet reads
+the parse again once it is created; its parent is not watched.
+
+These places are not watched, so a file appearing there is read only when something else
+reads the parse again:
+
+- clang's own system directories, the host's or the sysroot's ``usr/include``, and its
+  resource directory;
+- frameworks (``-F``, ``-iframework``) and the MS-compatibility search through the
+  directories of every including file;
+- a name an ``__has_include`` test looks for, which the parse does not record.
+
+A file that was found and is then shadowed by a new one earlier on the search path is the
+other case: see *What can still hide code in a header* (:ref:`preprocessor_headers`).
 
 Variant handling is the caller's job
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

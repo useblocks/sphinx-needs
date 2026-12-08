@@ -309,6 +309,19 @@ class Found(NamedTuple):
     """The file, canonical."""
 
 
+def _search_directories(
+    directive: IncludeDirective, including_file: Path, path: SearchPath
+) -> list[Path]:
+    """Where the compiler looks ``directive`` in ``including_file`` up, in order: a
+    quoted name in the including file's directory first, then in the ``-iquote``
+    directories; both forms then in the ``-I`` and ``-isystem`` directories."""
+    directories: list[Path] = []
+    if not directive.angled:
+        directories += [including_file.parent, *path.quote]
+    directories += path.angled
+    return directories
+
+
 def find_include(
     directive: IncludeDirective, including_file: Path, path: SearchPath
 ) -> Found | None:
@@ -318,11 +331,7 @@ def find_include(
     ``-iquote`` directories; both forms then in the ``-I`` and ``-isystem``
     directories. The first existing file wins.
     """
-    directories: list[Path] = []
-    if not directive.angled:
-        directories += [including_file.parent, *path.quote]
-    directories += path.angled
-    for directory in directories:
+    for directory in _search_directories(directive, including_file, path):
         candidate = directory / directive.name
         if candidate.is_file():
             return Found(candidate, candidate.resolve())
@@ -338,17 +347,14 @@ def resolve_include(
     return found.canonical if found is not None else None
 
 
-def find_include_next(
+def _next_directories(
     directive: IncludeDirective, including_file: Path, path: SearchPath
-) -> Found | None:
-    """The file an ``#include_next`` ``directive`` in ``including_file`` (canonical)
-    names, as the compiler continues: in the search-path directories after the one the
-    including file was found in (the first whose join with the name is the including
-    file), never the including file itself, each directory once (the first of those
-    that resolve alike: a directory listed again, or a symbolic link to an earlier one,
-    is dropped, as clang drops it). In a file found on no search directory, as
-    :func:`find_include` looks a name up (clang warns that it searches from the start:
-    a quoted name in the file's own directory first)."""
+) -> list[Path] | None:
+    """The search-path directories after the one ``including_file`` (canonical) was
+    found in for the ``#include_next`` ``directive`` (the first whose join with the
+    name is the including file), each directory once (the first of those that resolve
+    alike: a directory listed again, or a symbolic link to an earlier one, is dropped,
+    as clang drops it); ``None`` when it was found in none of them."""
     listed = [*path.quote, *path.angled] if not directive.angled else [*path.angled]
     directories: list[Path] = []
     resolved: set[Path] = set()
@@ -366,13 +372,88 @@ def find_include_next(
         ),
         None,
     )
-    if start is None:
+    return None if start is None else directories[start:]
+
+
+def find_include_next(
+    directive: IncludeDirective, including_file: Path, path: SearchPath
+) -> Found | None:
+    """The file an ``#include_next`` ``directive`` in ``including_file`` (canonical)
+    names, as the compiler continues: in the search-path directories after the one the
+    including file was found in (:func:`_next_directories`), never the including file
+    itself. In a file found on no search directory, as :func:`find_include` looks a
+    name up (clang warns that it searches from the start: a quoted name in the file's
+    own directory first)."""
+    after = _next_directories(directive, including_file, path)
+    if after is None:
         return find_include(directive, including_file, path)
-    for directory in directories[start:]:
+    for directory in after:
         candidate = directory / directive.name
         if candidate.is_file() and (canonical := candidate.resolve()) != including_file:
             return Found(candidate, canonical)
     return None
+
+
+def candidates(
+    directive: IncludeDirective, including_file: Path, path: SearchPath
+) -> list[Path]:
+    """Where the compiler would have found the file ``directive`` in ``including_file``
+    names, in order, for a parse that did not find it
+    (#2584, :mod:`sphinx_codelinks.analyse.pending`):
+
+    - an ``#include_next``: the directories after the one the including file was
+      found in (:func:`_next_directories`); in a file found on no search directory its
+      form searches (an angled one in a file found through ``-iquote``, a file named
+      by a path), the whole lookup below, a superset of where clang continues. Never
+      the including file itself, which exists: were it a candidate, the record would
+      be stale for ever;
+    - an ``#include`` of either form: the including file's directory first, then the
+      ``-iquote`` directories, then the include path (:func:`_search_directories`). An
+      angled name is looked up on the include path alone, but when clang does not find
+      it there it looks it up again as a quoted one, and takes what that finds (an
+      error it recovers from): so both forms watch the quoted list.
+
+    For a file of the command (``-include``, ``-imacros``), ``including_file`` is a
+    name in the working directory, which is then looked in first. Nothing is read of
+    the candidates themselves.
+    """
+    quoted = IncludeDirective(directive.name, angled=False, line=directive.line)
+    if not directive.next:
+        return [
+            directory / directive.name
+            for directory in _search_directories(quoted, including_file, path)
+        ]
+    canonical = including_file.resolve()
+    after = _next_directories(directive, canonical, path)
+    if after is None:
+        after = _search_directories(quoted, including_file, path)
+    return [
+        candidate
+        for directory in after
+        if (candidate := directory / directive.name).resolve() != canonical
+    ]
+
+
+def directive_form(text: bytes) -> tuple[bool, bool]:
+    """Whether the directive whose text is ``text`` (from its ``#`` to its end, as
+    libclang's record gives its range) is angled, and whether it is an
+    ``#include_next``. The form is the directive's last byte, the closing ``>`` or
+    ``"`` (so a comment before the name, ``#include /* <x> */ "a.h"``, does not decide
+    it); comments between the ``#`` and the keyword are skipped. A name written through
+    a macro (``#include HDR``) ends in neither, and the record does not say how the
+    macro spelled it: it is taken as quoted, which looks in more places."""
+    rest = text[1:] if text.startswith(b"#") else text
+    while True:
+        rest = rest.lstrip()
+        if not rest.startswith(b"/*"):
+            break
+        end = rest.find(b"*/", 2)
+        rest = b"" if end < 0 else rest[end + 2 :]
+    after = rest[len(b"include_next") :]
+    is_next = rest.startswith(b"include_next") and not (
+        after[:1].isalnum() or after[:1] == b"_"
+    )
+    return text.rstrip().endswith(b">"), is_next
 
 
 _FORCED_INCLUDE_FLAGS = (

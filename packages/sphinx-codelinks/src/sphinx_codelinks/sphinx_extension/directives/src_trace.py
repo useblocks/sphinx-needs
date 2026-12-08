@@ -594,6 +594,7 @@ class SourceTracingDirective(SphinxDirective):
                 target=target,
                 fingerprint=found,
                 deferred=deferred,
+                pending=src_analyse.pending,
             )
         )
 
