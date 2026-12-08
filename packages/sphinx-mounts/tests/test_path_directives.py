@@ -29,9 +29,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-import sphinx
 from sphinx.errors import ExtensionError
 
+from sphinx_mounts.config import render_path
 from sphinx_needs_testkit import (
     plantuml_conf,
     resolve_plantuml_command,
@@ -48,6 +48,20 @@ def _build(make_app, host: Path) -> SphinxTestApp:
     app = make_app(srcdir=host, freshenv=True)
     app.build()
     return app
+
+
+def _assert_plantuml_drew(app: SphinxTestApp) -> None:
+    """Assert the build really drew a PlantUML diagram, with the opted-in renderer.
+
+    A uml test that only checks dependencies and warnings stays green when nothing was
+    drawn, so a build that bypassed :func:`_plantuml_extra_conf` -- and is made inert by
+    the suite's ``make_app`` -- would pass for the wrong reason (sphinx-needs#1910).
+    """
+    drawn = sorted((Path(app.outdir) / "_images").glob("plantuml-*"))
+    assert drawn, (
+        "no PlantUML diagram was drawn: the build did not take its renderer from "
+        "_plantuml_extra_conf, so the suite's make_app made PlantUML inert"
+    )
 
 
 def _resolved_deps(app: SphinxTestApp, docname: str) -> list[Path]:
@@ -131,7 +145,8 @@ def test_doc_roots_records_bundle_root_and_path_check(
     assert recorded.path_check == "warn"
     # The mount's label travels with the roots so an escape message can name
     # the mount whose config has to change.
-    assert recorded.label == f"mounts[0] (dir={bundle.resolve()})"
+    # Its path is rendered relative to confdir (sphinx-needs#1854).
+    assert recorded.label == f"mounts[0] (dir={render_path(bundle, host)})"
 
 
 def test_doc_roots_files_mode_uses_the_union_of_listed_parents(
@@ -368,6 +383,7 @@ def test_uml_file_resolves_within_bundle(
 
     assert (bundle / "d.puml").resolve() in _resolved_deps(app, "_g/api/index")
     assert warning_count(app) == 0, app._warning.getvalue()
+    _assert_plantuml_drew(app)
 
 
 def test_mermaid_file_resolves_within_bundle(make_app, make_host_project, tmp_path):
@@ -869,12 +885,14 @@ def test_files_mode_reference_into_the_unlisted_shared_parent_is_flagged(
 
     message = str(excinfo.value)
     assert "outside its bundle root" in message, message
-    assert str((tmp_path / "secret.txt").resolve()) in message, message
+    # Every path relative to confdir (sphinx-needs#1854).
+    shown_a, shown_b = render_path(a, host), render_path(b, host)
+    assert render_path(tmp_path / "secret.txt", host) in message, message
     # Both roots are named, so the author can see the set they may move into.
-    assert str(a.resolve()) in message, message
-    assert str(b.resolve()) in message, message
+    assert shown_a in message, message
+    assert shown_b in message, message
     # ...and the unlisted shared parent is not presented as a root.
-    assert f"roots ({a.resolve()}, {b.resolve()})" in message, message
+    assert f"roots ({shown_a}, {shown_b})" in message, message
 
 
 def test_files_mode_disjoint_branches_do_not_widen_to_the_filesystem_root(
@@ -986,8 +1004,8 @@ def test_path_escape_message_names_the_mount(make_app, make_host_project, tmp_pa
 
     warnings = app._warning.getvalue()
     # The SECOND mount is the offender, and it is named as such.
-    assert f"mounts[1] (dir={b.resolve()})" in warnings, warnings
-    assert f"dir={a.resolve()}" not in warnings, warnings
+    assert f"mounts[1] (dir={render_path(b, host)})" in warnings, warnings
+    assert f"dir={render_path(a, host)}" not in warnings, warnings
 
 
 def test_path_check_error_is_attributed_to_this_extension(
@@ -1050,79 +1068,23 @@ def test_path_escape_message_names_recorded_and_resolved_paths(
 
     warnings = app._warning.getvalue()
     assert "recorded dependency" in warnings, warnings
-    # The resolved target is named...
-    assert str((tmp_path / "outside.txt").resolve()) in warnings
-    # ...and so is the un-normalised form Sphinx actually stored.
+    # Both are rendered relative to confdir (sphinx-needs#1854). The recorded
+    # one is joined to srcdir but not normalised, so the `..` it climbs with
+    # still shows; here it renders as the resolved one does, so it is printed
+    # once rather than as "X resolves to X".
     recorded = list(app.env.dependencies["_g/api/index"])
     assert recorded, "no dependency recorded for the mounted doc"
-    assert any(str(dep) in warnings for dep in recorded), warnings
+    shown = {render_path(Path(app.srcdir) / dep, host) for dep in recorded}
+    assert shown == {render_path(tmp_path / "outside.txt", host)}
+    assert f"the recorded dependency {shown.pop()}, which is not under" in warnings
+    assert str(tmp_path) not in warnings.split("WARNING: ", 1)[1], warnings
 
 
-@pytest.mark.xfail(
-    sphinx.version_info[0] < 8,
-    reason=(
-        "PRE-EXISTING on main, not introduced by variant sources. On Sphinx 7.4 `env.dependencies` records the authored link path rather than the resolved symlink target, so the message this test looks for is not produced. "
-        "Surfaced only once the `sphinx7` tox leg was made to install Sphinx 7 "
-        "(it had been installing 9); follow-up issue drafted in the svar "
-        "build report."
-    ),
-    strict=True,
-)
-@pytest.mark.skipif(
-    os.name == "nt", reason="symlink creation needs elevated rights on Windows"
-)
-def test_path_escape_via_symlink_message_mentions_symlinks(
-    make_app, make_host_project, tmp_path
-):
-    """An escape through an in-bundle symlink must say so.
-
-    The author wrote a plain bundle-relative name — no leading ``/``, no
-    ``..`` — so advice to avoid those two things describes something they
-    never did. Nothing in the message used to explain why the reference was
-    rejected.
-
-    Naming the authored path is not an option here: Sphinx resolves the
-    symlink *before* recording the dependency, so ``env.dependencies`` holds
-    the link target expressed relative to srcdir and the name written in the
-    directive is not recoverable at check time (asserted below, so a future
-    Sphinx that keeps the link path makes this visible). That is exactly why
-    the message has to state the symlink rule outright.
-    """
-    bundle = tmp_path / "bundle"
-    bundle.mkdir()
-    outside = tmp_path / "outside.txt"
-    outside.write_text("OUTSIDE_VIA_LINK\n", encoding="utf-8")
-    (bundle / "looks_local.txt").symlink_to(outside)
-    (bundle / "index.rst").write_text(
-        "Bundle\n======\n\n.. literalinclude:: looks_local.txt\n", encoding="utf-8"
-    )
-
-    host = make_host_project()
-    write_ubproject_toml(
-        host, [{"dir": str(bundle), "mount_at": "_g/api", "path_check": "warn"}]
-    )
-    _replace_index_toctree(host, "_g/api/index")
-
-    app = _build(make_app, host)
-
-    warnings = app._warning.getvalue()
-    assert "outside its bundle root" in warnings, warnings
-    # Match the whole sentence, not the bare word "symlink": the warning
-    # quotes filesystem paths that contain pytest's tmp_path, which embeds
-    # this test's own name — asserting on the word alone passes vacuously.
-    assert "A symlink pointing out of the bundle counts as an escape" in warnings, (
-        warnings
-    )
-    # The escape really did land on the link's target...
-    assert str(outside.resolve()) in warnings, warnings
-    # ...and Sphinx recorded the target, not the authored link name, which is
-    # what makes the explicit symlink sentence necessary.
-    recorded = [str(d) for d in app.env.dependencies["_g/api/index"]]
-    assert recorded, "no dependency recorded for the mounted doc"
-    assert not any("looks_local.txt" in dep for dep in recorded), (
-        f"Sphinx now records the authored link path ({recorded}) — the message "
-        f"could name it directly"
-    )
+# `test_path_escape_via_symlink_message_mentions_symlinks` lived here. A FILE
+# symlink inside a bundle that points out of it is no longer an escape
+# (sphinx-needs#1852): it is what a staged bundle is made of. Its successor,
+# pinning the opposite verdict, is
+# `test_symlinked_bundles.py::test_a_file_link_out_of_the_bundle_is_no_longer_an_escape`.
 
 
 @pytest.mark.skipif(
@@ -1547,6 +1509,8 @@ def test_changed_include_target_rereads_mounted_doc(
     app = make_app(srcdir=host, freshenv=True)
     app.build()
     assert warning_count(app) == 0, app._warning.getvalue()
+    if requires == "sphinxcontrib.plantuml":
+        _assert_plantuml_drew(app)
 
     # Precondition (teeth): the directive recorded its target as a dependency
     # of the mounted doc, pointing at the external file. Without this, a later

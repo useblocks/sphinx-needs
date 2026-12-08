@@ -17,6 +17,7 @@ import re
 import shutil
 import struct
 import subprocess
+import textwrap
 import zlib
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -27,6 +28,7 @@ from docutils import nodes
 from sphinx import addnodes
 from sphinx.testing.fixtures import SharedResult  # noqa: F401  (registers fixture)
 
+from sphinx_mounts.config import render_path
 from sphinx_needs_testkit import build_warnings, warning_count
 from tests.conftest import patch_conf_py, write_ubproject_toml
 
@@ -339,7 +341,8 @@ def test_root_mount_shadowing_host_doc_warns(
     warnings = app._warning.getvalue()
     assert "docname conflict" in warnings
     assert "mounts[0]" in warnings
-    assert f"dir={bundle_simple}" in warnings
+    # Rendered relative to confdir, climbing out of it (sphinx-needs#1854).
+    assert f"dir={render_path(bundle_simple, host)}" in warnings
     assert "mounts.docname_conflict" in warnings
     # The whole mount was removed: no sibling docs were mounted.
     assert not (Path(app.outdir) / "intro.html").exists()
@@ -1112,8 +1115,8 @@ def test_intra_mount_basename_collision_warns_and_skips_the_mount(
     assert "'_g/fl/notes'" in warnings
     # BOTH contributing paths must be named — knowing only one is not
     # actionable, since either side could be the one to rename.
-    assert str(d1 / "notes.rst") in warnings
-    assert str(d2 / "notes.rst") in warnings
+    assert render_path(d1 / "notes.rst", host) in warnings
+    assert render_path(d2 / "notes.rst", host) in warnings
     # The consequence of the whole-mount skip is spelled out (DP1).
     assert "dropping all 2 files" in warnings
     # ...and the remedy is the one that applies to a FILE-LIST mount.
@@ -1170,8 +1173,8 @@ def test_intra_mount_suffix_collision_warns_and_skips_the_mount(
     warnings = app._warning.getvalue()
     assert "mounts.docname_conflict" in warnings
     assert "'_g/dm/index'" in warnings
-    assert str(bundle / "index.md") in warnings
-    assert str(bundle / "index.rst") in warnings
+    assert render_path(bundle / "index.md", host) in warnings
+    assert render_path(bundle / "index.rst", host) in warnings
     # A directory mount DOES have a walker, so include / exclude is the right
     # remedy to offer here.
     assert "include / exclude" in warnings, warnings
@@ -1932,6 +1935,226 @@ def test_sources_from_toml_disabled_with_none(
     assert not (outdir / "_generated/ignored/details.html").exists()
 
 
+@pytest.mark.parametrize("key", ["mounts_from_toml", "sources_from_toml"])
+@pytest.mark.parametrize("value", [None, "other.toml"], ids=["none", "other-file"])
+def test_an_extension_can_set_the_toml_confval(
+    make_app, make_host_project, bundle_simple, bundle_nested, key, value
+):
+    """A value set by another extension decides the file when conf.py is silent.
+
+    An integration that generates its own mount list sets it at
+    ``config-inited`` before this extension's TOML loader (priority 400) and
+    switches the TOML off, so a stale ``ubproject.toml`` cannot replace the
+    list it computed. From 0.2.0 the deprecated key set that way was ignored:
+    "explicit" was read only off ``conf.py`` and ``-D``, so the default file
+    was read and its mounts silently REPLACED the extension's.
+
+    The extension's write is honoured, but it is not the author's: the author
+    neither wrote the deprecated key nor can act on a nudge to rename it, and an
+    integration's users build with ``-W``. So no ``mounts.deprecated_confval``
+    fires for it, whichever key it wrote.
+    """
+    host = make_host_project()
+    write_ubproject_toml(host, [{"dir": str(bundle_simple), "mount_at": "fromtoml"}])
+    write_ubproject_toml(
+        host, [{"dir": str(bundle_simple), "mount_at": "fromother"}], "other.toml"
+    )
+    (host / "conf.py").write_text(
+        (host / "conf.py").read_text(encoding="utf-8")
+        + textwrap.dedent(
+            f"""
+            def _drive_mounts(app, config):
+                config.mounts = [{{"dir": r"{bundle_nested}", "mount_at": "fromcfg"}}]
+                setattr(config, {key!r}, {value!r})
+
+
+            def setup(app):
+                app.connect("config-inited", _drive_mounts, priority=300)
+            """
+        ),
+        encoding="utf-8",
+    )
+
+    app = make_app(srcdir=host, freshenv=True)
+    app.build()
+
+    expected = "fromcfg/index" if value is None else "fromother/index"
+    prefixes = {d.split("/")[0] for d in app.env.found_docs if "/" in d}
+    assert expected in app.env.found_docs, sorted(app.env.found_docs)
+    assert prefixes == {expected.split("/")[0]}, sorted(app.env.found_docs)
+    assert warning_count(app, "mounts.deprecated_confval") == 0
+
+
+#: ``(conf.py lines, what the extension sets, file read, deprecations, overruled)``.
+#: ``overruled`` is the key an INFO line must name as overruled, or ``None``.
+PROGRAMMATIC_MATRIX = [
+    # The integration shape (revA v1B): the author names the current spelling,
+    # an integration switches the TOML off through the deprecated one.
+    (
+        'sources_from_toml = "ubproject.toml"',
+        {"mounts_from_toml": None},
+        None,
+        0,
+        "sources_from_toml",
+    ),
+    (
+        'sources_from_toml = "other.toml"',
+        {"mounts_from_toml": None},
+        None,
+        0,
+        "sources_from_toml",
+    ),
+    # The author wrote the deprecated key: still nudged, and still overruled.
+    (
+        'mounts_from_toml = "other.toml"',
+        {"sources_from_toml": None},
+        None,
+        1,
+        "mounts_from_toml",
+    ),
+    # Both written and disagreeing: the extension's write settles it, no error.
+    (
+        'sources_from_toml = "ubproject.toml"\nmounts_from_toml = "other.toml"',
+        {"mounts_from_toml": None},
+        None,
+        1,
+        "sources_from_toml",
+    ),
+    # Nothing written, the extension sets both: the canonical key wins.
+    (
+        "",
+        {"sources_from_toml": "other.toml", "mounts_from_toml": None},
+        "other.toml",
+        0,
+        "mounts_from_toml",
+    ),
+    (
+        "",
+        {"mounts_from_toml": None, "sources_from_toml": "other.toml"},
+        "other.toml",
+        0,
+        "mounts_from_toml",
+    ),
+    # Agreeing writes overrule nothing.
+    (
+        'sources_from_toml = "other.toml"',
+        {"mounts_from_toml": "other.toml"},
+        "other.toml",
+        0,
+        None,
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("conf_lines", "ext_sets", "reads", "deprecated", "overruled"),
+    PROGRAMMATIC_MATRIX,
+    ids=[
+        "new-default-vs-ext-old",
+        "new-other-vs-ext-old",
+        "old-vs-ext-new",
+        "both-written-vs-ext-old",
+        "ext-both-new-first",
+        "ext-both-old-first",
+        "agreeing",
+    ],
+)
+def test_an_extension_written_key_wins_over_a_conf_py_one(
+    make_app,
+    make_host_project,
+    bundle_simple,
+    bundle_nested,
+    conf_lines,
+    ext_sets,
+    reads,
+    deprecated,
+    overruled,
+):
+    """``config-inited`` runs after ``conf.py`` and ``-D``: the later write wins.
+
+    An extension that overwrites the key the author wrote replaces its value, as
+    any ``config-inited`` write does; one that writes the OTHER spelling is the
+    same act, so it wins too, whichever spelling it used. Letting the author's
+    key win silently brought back the failure it was meant to fix: the
+    integration's mounts replaced by the TOML's. When the extension sets both
+    spellings to different values the canonical ``sources_from_toml`` wins.
+    Never a warning (an integration's users build with ``-W`` and can act on
+    neither) and never the "Keep exactly one" error — an INFO line names the
+    key and value that were overruled, so the swap is diagnosable.
+    """
+    host = make_host_project()
+    write_ubproject_toml(host, [{"dir": str(bundle_simple), "mount_at": "fromtoml"}])
+    write_ubproject_toml(
+        host, [{"dir": str(bundle_simple), "mount_at": "fromother"}], "other.toml"
+    )
+    assignments = "".join(
+        f"    setattr(config, {key!r}, {value!r})\n" for key, value in ext_sets.items()
+    )
+    (host / "conf.py").write_text(
+        (host / "conf.py").read_text(encoding="utf-8")
+        + "\n"
+        + conf_lines
+        + "\n\n\ndef _drive_mounts(app, config):\n"
+        + f'    config.mounts = [{{"dir": r"{bundle_nested}", "mount_at": "fromcfg"}}]\n'
+        + assignments
+        + "\n\ndef setup(app):\n"
+        + '    app.connect("config-inited", _drive_mounts, priority=300)\n',
+        encoding="utf-8",
+    )
+
+    app = make_app(srcdir=host, freshenv=True)
+    app.build()
+
+    expected = {None: "fromcfg", "other.toml": "fromother"}[reads]
+    prefixes = {d.split("/")[0] for d in app.env.found_docs if "/" in d}
+    assert prefixes == {expected}, sorted(app.env.found_docs)
+    assert warning_count(app, "mounts.deprecated_confval") == deprecated
+    mount_warnings = app._warning.getvalue().count("[mounts.")
+    assert mount_warnings == deprecated, app._warning.getvalue()
+    status = app._status.getvalue()
+    if overruled is None:
+        assert "overrul" not in status, status
+    else:
+        (line,) = [ln for ln in status.splitlines() if "overrul" in ln]
+        assert f"`{overruled}`" in line, line
+
+
+@pytest.mark.parametrize("extension_sets_old", [False, True], ids=["alone", "vs-ext"])
+def test_a_dash_d_key_is_written_not_programmatic(
+    make_app, make_host_project, bundle_simple, bundle_nested, extension_sets_old
+):
+    """``-D`` is the author's, like ``conf.py``; an extension still writes later.
+
+    A ``-D`` value alone is read with no INFO line — it is not mistaken for an
+    extension's write because Sphinx holds it as given — and an extension's
+    write of the other key at ``config-inited`` overrules it.
+    """
+    host = make_host_project()
+    write_ubproject_toml(
+        host, [{"dir": str(bundle_simple), "mount_at": "fromother"}], "other.toml"
+    )
+    if extension_sets_old:
+        (host / "conf.py").write_text(
+            (host / "conf.py").read_text(encoding="utf-8")
+            + "\n\ndef _drive(app, config):\n"
+            + f'    config.mounts = [{{"dir": r"{bundle_nested}", "mount_at": "fromcfg"}}]\n'
+            + "    config.mounts_from_toml = None\n"
+            + "\n\ndef setup(app):\n"
+            + '    app.connect("config-inited", _drive, priority=300)\n',
+            encoding="utf-8",
+        )
+    app = make_app(
+        srcdir=host,
+        freshenv=True,
+        confoverrides={"sources_from_toml": "other.toml"},
+    )
+    app.build()
+    prefixes = {d.split("/")[0] for d in app.env.found_docs if "/" in d}
+    assert prefixes == ({"fromcfg"} if extension_sets_old else {"fromother"})
+    overruled = [ln for ln in app._status.getvalue().splitlines() if "overrul" in ln]
+    assert len(overruled) == (1 if extension_sets_old else 0), overruled
+
+
 # ---------- attach_to: toctree integration ----------
 
 
@@ -2002,6 +2225,101 @@ def test_attach_to_targets_specific_toctree_by_index(
     assert entry in toctrees[1]["includefiles"], (
         "mount entry did not land in the second toctree"
     )
+
+
+def _unwired_entry_project(make_host_project, tmp_path: Path) -> tuple[Path, Path]:
+    """A host whose ``attach_to`` asks for toctree 5 of one, and a two-page bundle.
+
+    Twenty host pages, so a parallel read has more than one chunk to merge.
+    """
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    (bundle / "index.rst").write_text(
+        "Bundle\n======\n\n.. toctree::\n\n   other\n", encoding="utf-8"
+    )
+    (bundle / "other.rst").write_text("Other\n=====\n", encoding="utf-8")
+    host = make_host_project()
+    pages = [f"p{n}" for n in range(1, 21)]
+    for page in pages:
+        (host / f"{page}.rst").write_text(f"{page}\n{'=' * len(page)}\n")
+    toctree = "".join(f"   {page}\n" for page in pages)
+    _set_index_rst(host, f"Host\n====\n\n.. toctree::\n\n{toctree}")
+    write_ubproject_toml(
+        host,
+        [
+            {
+                "dir": str(bundle),
+                "mount_at": "b",
+                "attach_to": "index",
+                "toctree_index": 5,
+            }
+        ],
+    )
+    return host, bundle
+
+
+def test_unwired_entry_stays_orphan_when_only_the_entry_doc_is_reread(
+    make_app, make_host_project, tmp_path
+):
+    """The orphan mark an out-of-range ``toctree_index`` puts on the unwired entry doc
+    survives an incremental build that re-reads the ENTRY doc and not the host.
+
+    The mark used to be written into the entry doc's metadata while the HOST doc was
+    read. Re-reading the entry clears its metadata, and nothing re-read the host, so the
+    next build reported ``document isn't included in any toctree`` against the bundle
+    file -- a ``toc.not_included`` the documented "exactly one warning" promise rules
+    out, and one ``-W`` fails on while naming the wrong cause.
+    """
+    host, bundle = _unwired_entry_project(make_host_project, tmp_path)
+
+    app = make_app(srcdir=host, freshenv=True)
+    app.build()
+    assert warning_count(app) == 1, app._warning.getvalue()
+    assert warning_count(app, "mounts.toctree_index") == 1
+
+    _bump_mtime(bundle / "index.rst")
+    offset = len(app._status.getvalue())
+    app.build()
+    reread = _docs_read_in_log(app._status.getvalue()[offset:])
+    assert reread == {"b/index"}, reread
+    # Nothing new: the host was not re-read, so its warning is not repeated either.
+    assert warning_count(app) == 1, app._warning.getvalue()
+    assert warning_count(app, "toc.not_included") == 0
+    assert app.env.metadata["b/index"].get("orphan")
+
+    # And a re-read of the host warns exactly once again, with nothing beside it.
+    _bump_mtime(host / "index.rst", 120)
+    app.build()
+    assert warning_count(app) == 2, app._warning.getvalue()
+    assert warning_count(app, "mounts.toctree_index") == 2
+
+    # Once the host HAS a sixth toctree the entry is wired, and the record of the
+    # old verdict goes with the host's re-read: the re-read entry is not orphan.
+    index = host / "index.rst"
+    index.write_text(
+        index.read_text(encoding="utf-8") + ".. toctree::\n\n" * 5, encoding="utf-8"
+    )
+    _bump_mtime(index, 180)
+    _bump_mtime(bundle / "index.rst", 180)
+    app.build()
+    assert warning_count(app) == 2, app._warning.getvalue()
+    assert not app.env.metadata["b/index"].get("orphan")
+    assert "b/index" in app.env.toctree_includes["index"]
+
+
+def test_unwired_entry_is_orphan_after_a_parallel_read(
+    make_app, make_host_project, tmp_path
+):
+    """With the host and the entry doc read by different workers, the mark still
+    reaches the merged environment: a parallel build gives exactly the one warning."""
+    host, _ = _unwired_entry_project(make_host_project, tmp_path)
+
+    app = make_app(srcdir=host, freshenv=True, parallel=4)
+    app.build()
+
+    assert warning_count(app) == 1, app._warning.getvalue()
+    assert warning_count(app, "mounts.toctree_index") == 1
+    assert app.env.metadata["b/index"].get("orphan")
 
 
 def test_attach_to_index_out_of_range_warns_and_skips(
@@ -2539,16 +2857,6 @@ def _make_solo_bundle(tmp_path: Path, name: str = "solo") -> Path:
     return bundle
 
 
-@pytest.mark.xfail(
-    sphinx.version_info[0] < 8,
-    reason=(
-        "PRE-EXISTING on main, not introduced by variant sources. On Sphinx 7.4 the incremental unwire does not converge: three `toctree contains reference to nonexisting document` warnings survive where 8.x and 9.x emit none. "
-        "Surfaced only once the `sphinx7` tox leg was made to install Sphinx 7 "
-        "(it had been installing 9); follow-up issue drafted in the svar "
-        "build report."
-    ),
-    strict=True,
-)
 def test_disappearing_mount_entry_unwires_host_toctree_incrementally(
     make_app, make_host_project, tmp_path
 ):
@@ -2605,6 +2913,59 @@ def test_disappearing_mount_entry_unwires_host_toctree_incrementally(
     assert "no targets are out of date" in app._status.getvalue()[offset:], (
         "removal did not converge — the build still finds outdated targets"
     )
+
+
+@pytest.mark.parametrize("bundle_disappears", [True, False], ids=["unwire", "wire"])
+def test_rewiring_the_root_doc_refreshes_the_global_toctree_in_a_reused_app(
+    make_app, make_host_project, tmp_path, bundle_disappears: bool
+):
+    """A sidebar that renders the GLOBAL toctree follows the rewiring, on every Sphinx.
+
+    The global toctree is resolved from ``env.master_doctree``, a
+    ``functools.cached_property`` that nothing in Sphinx invalidates. A second
+    ``app.build()`` of one application therefore drew its sidebar from the root
+    document as it was on the FIRST build, even though the rewiring re-read it:
+    the unwired entry stayed in the navigation and warned ``toctree contains
+    reference to non-existing document`` once per page (sphinx-needs#1856), and a
+    wired one was missing from it. It was filed as a Sphinx 7.4 failure only
+    because alabaster 0.7, which the 7.4 cell resolves, puts ``navigation.html``
+    in its default sidebar and alabaster 1.0 does not; ``globaltoc.html`` shows
+    the same on Sphinx 8 and 9. A ``sphinx-build`` process builds once, so the
+    command line was never affected.
+    """
+    host = make_host_project()
+    bundle = tmp_path / "solo"
+    bundle.mkdir()
+    entry = bundle / "index.rst"
+    if bundle_disappears:
+        entry.write_text("Bundle entry\n============\n\nX\n", encoding="utf-8")
+    write_ubproject_toml(
+        host,
+        [{"dir": str(bundle), "mount_at": "_g/m", "attach_to": "index"}],
+    )
+    _set_index_rst(host, "Host\n====\n\nHost prose, no toctree of its own.\n")
+
+    app = make_app(
+        srcdir=host,
+        freshenv=True,
+        confoverrides={"html_sidebars": {"**": ["globaltoc.html"]}},
+    )
+    app.build()
+    assert warning_count(app) == 0, app._warning.getvalue()
+
+    if bundle_disappears:
+        entry.unlink()
+    else:
+        entry.write_text("Bundle entry\n============\n\nX\n", encoding="utf-8")
+    app.build()
+
+    assert warning_count(app) == 0, app._warning.getvalue()
+    # Only the sidebar is the global toctree: the body carries the wired toctree
+    # itself, which the re-read already refreshed.
+    index_html = (Path(app.outdir) / "index.html").read_text(encoding="utf-8")
+    sidebar = index_html.split('class="sphinxsidebarwrapper"', 1)[1]
+    sidebar = sidebar.split("</div>", 1)[0]
+    assert ("_g/m/index.html" in sidebar) is not bundle_disappears, sidebar
 
 
 def test_appearing_mount_entry_wires_host_toctree_incrementally(
@@ -2920,7 +3281,10 @@ def test_setup_declares_an_env_version(make_app, make_host_project, bundle_simpl
     the ``[[source.variant_sources]]`` reader landed and 2 -> 3 when ``if`` on
     a mount entry did, because each reader changes which docnames the project
     produces — and the second one also added a field to the pickled shape of
-    ``_MountAwareProject``.
+    ``_MountAwareProject``. It went 3 -> 4, once, for two changes released
+    together: the env gained the per-host record of entries an out-of-range
+    ``toctree_index`` left unwired, and mounts started recording lexical paths
+    with the resolved-root signature persisted beside them.
     """
     host = make_host_project()
     write_ubproject_toml(host, [{"dir": str(bundle_simple), "mount_at": "_g/m"}])
@@ -2929,8 +3293,8 @@ def test_setup_declares_an_env_version(make_app, make_host_project, bundle_simpl
     app = make_app(srcdir=host, freshenv=True)
     app.build()
 
-    assert app.extensions["sphinx_mounts"].metadata["env_version"] == 3
-    assert app.env.version["sphinx_mounts"] == 3
+    assert app.extensions["sphinx_mounts"].metadata["env_version"] == 4
+    assert app.env.version["sphinx_mounts"] == 4
 
 
 def test_env_pickle_carries_no_mount_config_objects(

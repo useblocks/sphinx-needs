@@ -3,6 +3,22 @@
 Changelog
 =========
 
+Unreleased
+----------
+
+- 🐛 ``rst_source_path`` now names the file Sphinx copied the page's source to, derived by
+  Sphinx's own rule for it. For a page whose source lives outside the source directory --
+  a page sphinx-mounts reads in place -- it was ``_sources//`` followed by the source's
+  absolute path, which no site serves and ubCode refuses, so ubCode could not fetch the
+  page. A source path that merely ends in ``html_sourcelink_suffix`` without that being
+  its suffix (``page.rst.txt`` with ``.txt``) is named with the suffix appended, as
+  Sphinx writes it.
+- 🐛 Where an extension renames a page's source copy in the page context, as sphinx-mounts
+  does for a mounted page (its logical name ``<mount_at>/<page>.rst.txt``), ``rst_source_path``
+  names that copy: the name Sphinx's rule gives is used only when no copy under the logical
+  name ``<docname><suffix>`` exists. Without it, every mounted page named a file the site does
+  not serve.
+
 .. _`release:1.0.0`:
 
 1.0.0

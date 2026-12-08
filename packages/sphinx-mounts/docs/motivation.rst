@@ -1,6 +1,12 @@
 Motivation
 ==========
 
+.. page-summary::
+
+   Why sphinx-mounts exists: reading build-system output such as Bazel's in place so that
+   a Sphinx build and an IDE see the same documents, and why staging or copying
+   workarounds fall short.
+
 sphinx-mounts exists to bridge the gap between modern build systems
 — particularly `Bazel <https://bazel.build/>`__ — and the
 IDE-extension layer that has grown up around Docs-as-Code workflows
