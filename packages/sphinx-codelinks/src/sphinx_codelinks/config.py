@@ -35,6 +35,15 @@ ESCAPE = "\\"
 # compile_commands.json entry supplies one.
 DEFAULT_CPP_STD = "c++17"
 
+# The standard a file outside every compilation-database entry is read with when it is
+# read as C beside a C++ ``std`` (``c_std``).
+DEFAULT_C_STD = "c17"
+
+#: The values of ``header_language``: the language of a file outside every
+#: compilation-database entry whose suffix names none (a ``.h`` header).
+HEADER_LANGUAGES: tuple[str, ...] = ("c", "c++")
+DEFAULT_HEADER_LANGUAGE = "c++"
+
 
 class CommentCategory(str, Enum):  # noqa: UP042  # StrEnum changes str(member), which reaches CLI warnings and error messages
     comment = "comment"
@@ -272,9 +281,31 @@ class PreprocessorConfig:
         default=DEFAULT_CPP_STD,
         metadata={"schema": {"type": "string"}},
     )
-    """C/C++ standard for the standalone/defines parse path (e.g. ``c++17``,
-    ``c++20``, ``c11``); libclang pins ``-x`` to match it. Files resolved from a
-    ``compile_commands.json`` entry use that entry's own ``-std`` instead."""
+    """C/C++ standard for a file outside every compilation-database entry (e.g.
+    ``c++17``, ``c++20``, ``c11``). A C++ standard (``c++…``, ``gnu++…``) is the one a
+    file read as C++ is read with, and such a file is read in the language its suffix
+    names (``c_std``, ``header_language``); a C standard reads every such file as C with
+    it. Files resolved from a ``compile_commands.json`` entry use that entry's own
+    ``-x`` and ``-std`` instead."""
+
+    c_std: str = field(
+        default=DEFAULT_C_STD,
+        metadata={"schema": {"type": "string"}},
+    )
+    """The C standard (``c17``, ``c11``, ``gnu99``) a file outside every
+    compilation-database entry is read with when it is read as C beside a C++ ``std``:
+    a ``.c`` file, and a header when ``header_language`` is ``c``. With a C ``std``, that
+    ``std`` is used and this changes nothing."""
+
+    header_language: str = field(
+        default=DEFAULT_HEADER_LANGUAGE,
+        metadata={"schema": {"type": "string", "enum": list(HEADER_LANGUAGES)}},
+    )
+    """The language, ``c`` or ``c++``, of a file outside every compilation-database
+    entry whose suffix names none, beside a C++ ``std``: a ``.h`` header, and a ``.ci``
+    or ``.ihl`` file. ``c`` reads it with ``c_std``, ``c++`` with ``std``. A ``.hpp``,
+    ``.hh``, ``.hxx`` or ``.H`` header is read as C++ whatever it says. With a C ``std``
+    every such file is read as C and this changes nothing."""
 
     resource_dir: Path | None = field(
         default=None, metadata={"schema": {"type": ["string", "null"]}}
@@ -1424,7 +1455,9 @@ def _validate_preprocessor_dict(preproc: dict[str, object]) -> None:
     becomes ``["c", "p", "p", "1", "7"]`` → five bogus ``-D`` flags. Fail loud.
 
     :param preproc: the raw ``[preprocessor]`` mapping from TOML.
-    :raises TypeError: if a key has the wrong type.
+    :raises TypeError: if a key has the wrong type, or ``header_language`` is neither
+        ``"c"`` nor ``"c++"`` (through the channel every other error of the section
+        takes).
     """
     for key in ("defines", "includes"):
         value = preproc.get(key)
@@ -1435,13 +1468,27 @@ def _validate_preprocessor_dict(preproc: dict[str, object]) -> None:
                 f"[preprocessor] {key} must be a list of strings, "
                 f"got {type(value).__name__}: {value!r}"
             )
-    for key in ("compile_commands", "std", "resource_dir", "target", "sysroot"):
+    for key in (
+        "compile_commands",
+        "std",
+        "c_std",
+        "header_language",
+        "resource_dir",
+        "target",
+        "sysroot",
+    ):
         value = preproc.get(key)
         if value is not None and not isinstance(value, str):
             raise TypeError(
                 f"[preprocessor] {key} must be a string, "
                 f"got {type(value).__name__}: {value!r}"
             )
+    header_language = preproc.get("header_language")
+    if header_language is not None and header_language not in HEADER_LANGUAGES:
+        raise TypeError(
+            f'[preprocessor] header_language must be "c" or "c++", '
+            f"got {header_language!r}"
+        )
 
 
 REMOVED_ANALYSE_KEYS: dict[str, str] = {
@@ -1579,6 +1626,10 @@ def convert_analyse_config(
                 defines=list(preprocessor_dict.get("defines", [])),  # ty: ignore[invalid-argument-type]
                 includes=[Path(str(p)) for p in preprocessor_dict.get("includes", [])],  # ty: ignore[not-iterable]
                 std=str(preprocessor_dict.get("std", DEFAULT_CPP_STD)),
+                c_std=str(preprocessor_dict.get("c_std", DEFAULT_C_STD)),
+                header_language=str(
+                    preprocessor_dict.get("header_language", DEFAULT_HEADER_LANGUAGE)
+                ),
                 resource_dir=(
                     Path(str(preprocessor_dict["resource_dir"]))
                     if preprocessor_dict.get("resource_dir")

@@ -324,8 +324,8 @@ def test_libclang_extracts_c_extension_header_via_cpp_language():
     pinning the language, ``-std=c++17`` makes clang reject the combo and return
     a NULL translation unit (``TranslationUnitLoadError``) — which previously
     aborted ``sphinx-build -b ubtrace -W``. The standalone flags now pin ``-x``
-    to the ``-std`` (see ``defines_to_args``), so the header parses as C++ and its
-    markers are extracted rather than lost.
+    (``header_language``, C++ by default, see ``standalone_language``), so the header
+    parses as C++ and its markers are extracted rather than lost.
     """
     cfg = SourceAnalyseConfig(
         src_files=[FIXTURE, PLAIN_H],

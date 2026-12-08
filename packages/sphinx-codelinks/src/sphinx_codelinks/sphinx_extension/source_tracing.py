@@ -180,8 +180,12 @@ def setup(app: Sphinx) -> dict[str, Any]:
         # header lack the arms read now; 12: the target decision of each unit a header is
         # read through carries the system headers its parse was given (the
         # `[preprocessor] sysroot` setting, inserted for a cross target, or the entry's
-        # own), a field the unit records an environment at 11 holds lack
-        "env_version": 12,
+        # own), a field the unit records an environment at 11 holds lack; 13: a file
+        # outside every compilation-database entry is read in the language its suffix
+        # names (a `.c` file as C, with the `[preprocessor] c_std` setting, and a header
+        # in `header_language`, useblocks/ubcode#4863), where an environment at 12 holds
+        # the records of a `.c` file read as C++
+        "env_version": 13,
         "parallel_read_safe": True,
         "parallel_write_safe": True,
     }

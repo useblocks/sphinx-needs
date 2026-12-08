@@ -2,9 +2,9 @@
 #
 # Each case parses a source that uses a construct introduced in a specific
 # standard, under the matching `std`, and asserts the marker still extracts. The
-# engine lexes comments at the token level and pins `-x` to the `std` (see
-# defines_to_args), so a source written to a given standard is parsed as that
-# standard and its markers survive. This documents which standards are exercised;
+# engine lexes comments at the token level and pins `-x` (see standalone_language),
+# so a source written to a given standard is parsed as that standard and its
+# markers survive. This documents which standards are exercised;
 # a regression that broke parsing under one of them would drop its marker here.
 
 cpp11_constexpr_std_cpp11:
@@ -75,3 +75,166 @@ gnucpp17_std_gnu_cpp17:
   source: |
     // @GNU C++17 dialect, IMPL_GNUCPP17, impl, [REQ]
     inline int global_counter = 0;
+
+# Which language a file outside every compilation-database entry is read in. With a C++
+# `std` (`c++17`, the default), the file's suffix decides: a `.c` file is read as C with
+# `c_std` (default `c17`), a C++ source or header (`.cpp`, `.cc`, `.cxx`, `.C`, `.hpp`,
+# `.hh`, `.hxx`, `.H`) as C++ with `std`, and every other file, a `.h` header included,
+# in `header_language` (default `c++`). With a C `std`, every such file is read as C with
+# `std`, as before. What the language changes is which arms the preprocessor reads:
+# `__cplusplus` and `__STDC_VERSION__` (each defined in one language only), and what
+# a header such as <stdbool.h> defines in each.
+
+# A `.c` file is read as C, though `std` is a C++ standard: `__cplusplus` is undefined, so
+# the C arm is read. Its code is C that C++ rejects (a function named `new` with a
+# parameter named `class`, an implicit conversion from `void *`), which changes nothing:
+# the engine lexes comments, so only the arms the language selects do.
+c_source_is_read_as_c_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  source: |
+    void *malloc(unsigned long size);
+    /* @Allocate a buffer, IMPL_C_ALLOC, impl */
+    static char *new(int class) { char *buffer = malloc(class); return buffer; }
+    #ifdef __cplusplus
+    /* @Read as C++, IMPL_C_AS_CXX, impl */
+    #else
+    /* @Read as C, IMPL_C_AS_C, impl */
+    #endif
+
+# A `.c` file is read with `c_std`, default `c17`: an arm on `__STDC_VERSION__`, which is
+# undefined in C++, takes the standard's branch.
+c_source_reads_stdc_version_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  source: |
+    #include <stdbool.h>
+    #if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201710L
+    /* @C17 or later, IMPL_STDC_17, impl */
+    #elif defined(__STDC_VERSION__)
+    /* @Before C17, IMPL_STDC_OLD, impl */
+    #else
+    /* @No C standard, IMPL_STDC_NONE, impl */
+    #endif
+    #ifdef bool
+    /* @bool is stdbool's macro, IMPL_STDBOOL_MACRO, impl */
+    #endif
+
+# `c_std` names the standard a `.c` file is read with: C99 takes the arm before C17.
+c_source_takes_c_std_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  c_std: "c99"
+  extract: [oneline]
+  source: |
+    #if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201710L
+    /* @C17 or later, IMPL_STDC_17, impl */
+    #elif defined(__STDC_VERSION__)
+    /* @Before C17, IMPL_STDC_OLD, impl */
+    #else
+    /* @No C standard, IMPL_STDC_NONE, impl */
+    #endif
+
+# A `.h` header is read in `header_language`, default `c++`, with `std`: its name does not
+# say which language it is, so it is read as it was.
+h_header_is_read_as_cpp_by_default_libclang:
+  lang: cpp_header
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  source: |
+    #pragma once
+    #ifdef __cplusplus
+    /* @Read as C++, IMPL_H_AS_CXX, impl */
+    #else
+    /* @Read as C, IMPL_H_AS_C, impl */
+    #endif
+
+# `header_language = "c"` reads a `.h` header as C, with `c_std` (here C99, not `std`'s
+# C17 counterpart).
+h_header_language_c_libclang:
+  lang: cpp_header
+  engine: libclang
+  config: default
+  defines: []
+  header_language: "c"
+  c_std: "c99"
+  extract: [oneline]
+  source: |
+    #pragma once
+    #ifdef __cplusplus
+    /* @Read as C++, IMPL_H_AS_CXX, impl */
+    #else
+    /* @Read as C, IMPL_H_AS_C, impl */
+    #endif
+    #if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201710L
+    /* @C17 or later, IMPL_H_STDC_17, impl */
+    #elif defined(__STDC_VERSION__) && __STDC_VERSION__ == 199901L
+    /* @C99, IMPL_H_STDC_99, impl */
+    #endif
+
+# A `.cpp` file is read as C++ with `std`, as before: `header_language` and `c_std` do not
+# apply to it.
+cpp_source_is_read_as_cpp_libclang:
+  lang: cpp
+  engine: libclang
+  config: default
+  defines: []
+  c_std: "c99"
+  header_language: "c"
+  extract: [oneline]
+  source: |
+    #ifdef __cplusplus
+    /* @Read as C++, IMPL_CPP_AS_CXX, impl */
+    #else
+    /* @Read as C, IMPL_CPP_AS_C, impl */
+    #endif
+    #if __cplusplus >= 201703L
+    /* @C++17 or later, IMPL_CPP_17, impl */
+    #endif
+
+# A C `std` reads every file outside the database as C with that standard, a `.cpp` file
+# included, as before; `c_std` and `header_language` change nothing.
+cpp_source_under_a_c_std_is_read_as_c_libclang:
+  lang: cpp
+  engine: libclang
+  config: default
+  defines: []
+  std: "c11"
+  c_std: "c99"
+  header_language: "c++"
+  extract: [oneline]
+  source: |
+    #ifdef __cplusplus
+    /* @Read as C++, IMPL_CPP_AS_CXX, impl */
+    #else
+    /* @Read as C, IMPL_CPP_AS_C, impl */
+    #endif
+    #if defined(__STDC_VERSION__) && __STDC_VERSION__ == 201112L
+    /* @C11, IMPL_CPP_STDC_11, impl */
+    #endif
+
+# The same for a `.c` file: `std = "c11"` decides, not `c_std`.
+c_source_under_a_c_std_ignores_c_std_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  std: "c11"
+  c_std: "c99"
+  extract: [oneline]
+  source: |
+    #if defined(__STDC_VERSION__) && __STDC_VERSION__ == 201112L
+    /* @C11, IMPL_C_STDC_11, impl */
+    #elif defined(__STDC_VERSION__) && __STDC_VERSION__ == 199901L
+    /* @C99, IMPL_C_STDC_99, impl */
+    #endif
