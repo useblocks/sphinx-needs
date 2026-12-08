@@ -76,8 +76,10 @@
 #     invalid_condition    (a refusal)                      config.mount_invalid_condition
 #     mount_overlap        -                                config.mount_overlap
 #     `mount_gated` is an informational record in both readers, and is compared like any
-#     other class. `mount_overlap` is ubCode's report of a mount whose files an earlier
-#     mount already walked, which this reader publishes twice and does not report.
+#     other class. `mount_overlap` is ubCode's report of a mount whose walked files
+#     another root names -- the host source directory, or an earlier mount, gated off or
+#     not, whose own `include` and `exclude` take them -- which this reader names under
+#     the walking mount and does not report.
 #     `path_escape` is judged on the documents' dependencies, so its cases reference files
 #     with `literalinclude`, which both readers record as a dependency
 #   - a case carrying `divergent` is one a tool answers otherwise. Each key names a tool,
@@ -363,6 +365,7 @@ tree = { "host/inner/page.rst" = "" }
 row = "A mount `dir` inside the host source directory (§5.1)"
 docnames = ["index", "inner/page"]
 paths = {}
+findings = ["mount_overlap"]
 [case.expect]
 docnames = ["again/page", "index", "inner/page"]
 paths = { "again/page" = "inner/page.rst" }
@@ -382,6 +385,7 @@ tree = { "host/guide.rst" = "" }
 row = "A mount `dir` containing the host source directory (§5.1)"
 docnames = ["guide", "index"]
 paths = {}
+findings = ["mount_overlap"]
 [case.expect]
 docnames = ["again/guide", "again/index", "guide", "index"]
 paths = { "again/guide" = "guide.rst", "again/index" = "index.rst" }
@@ -1568,6 +1572,26 @@ findings = []
 
 # --- links -------------------------------------------------------------------------------
 
+
+[[case]]
+name = "an-earlier-mount-that-excludes-a-subtree-leaves-it-to-the-next"
+section = "collisions"
+why = "a mount names only what its own walk yields, so a later mount whose root lies in a subtree an earlier mount excludes publishes it, once (sections 5.1, 6, 11)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "g"
+exclude = ["sub/**"]
+
+[[source.mounts]]
+dir = "../bundle/sub"
+mount_at = "h"
+'''
+tree = { "bundle/p.rst" = "", "bundle/sub/s.rst" = "" }
+[case.expect]
+docnames = ["g/p", "h/s", "index"]
+paths = { "g/p" = "../bundle/p.rst", "h/s" = "../bundle/sub/s.rst" }
+findings = []
 [[case]]
 name = "a-directory-symlink-is-not-followed-by-default"
 section = "links"
@@ -2365,6 +2389,34 @@ docnames = ["guides/page", "index"]
 paths = { "guides/page" = "../basic/page.rst" }
 findings = ["mount_gated"]
 
+
+[[case]]
+name = "a-mount-inside-a-gated-off-mounts-root-keeps-its-pages"
+section = "gating"
+why = "a gated-off mount contributes nothing, so a later mount whose root lies inside its root publishes what its own walk finds (sections 13.2, 6)"
+toml = '''
+[variants]
+data = { edition = "basic" }
+
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "g"
+if = "var.edition == 'pro'"
+
+[[source.mounts]]
+dir = "../bundle/sub"
+mount_at = "h"
+'''
+tree = { "bundle/sub/s.rst" = "" }
+[case.divergent.ubcode]
+row = "A mount root inside a gated-off mount's root (§13)"
+docnames = ["index"]
+paths = {}
+findings = ["mount_gated", "mount_overlap"]
+[case.expect]
+docnames = ["h/s", "index"]
+paths = { "h/s" = "../bundle/sub/s.rst" }
+findings = ["mount_gated"]
 [[case]]
 name = "an-unevaluable-gate-gates-the-mount-off"
 section = "gating"

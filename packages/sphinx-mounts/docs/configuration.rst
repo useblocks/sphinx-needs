@@ -1155,7 +1155,11 @@ root the file is ``drafts/...``. That is what lets a host make room for a
 bundle that sits inside its own source directory -- ``exclude_patterns =
 ["parent/**"]`` beside ``{"dir": "parent", "mount_at": "parent"}`` keeps the
 host walk from claiming the bundle's files, and the mount still publishes all
-of them. A leading ``**/`` also matches at a mount's top level, so
+of them. `ubCode`_ does not read ``conf.py``: it needs the same pattern in
+``ubproject.toml``'s ``[source] exclude``, and only that glob (not an ignore
+file) makes it name the files by the mount as well. Without it, ubCode names
+them by the host and reports the mount (``config.mount_overlap``).
+A leading ``**/`` also matches at a mount's top level, so
 ``**/internals/**`` drops a bundle's top-level ``internals/`` too, although
 Sphinx's own walk keeps a top-level ``internals/`` of the host (it does not
 expand a leading ``**/``). Add ``internals/**`` to drop the host's as well.

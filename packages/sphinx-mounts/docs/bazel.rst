@@ -320,10 +320,18 @@ same pattern does not touch the mount:
    # conf.py -- beside [[source.mounts]] dir = "generated", mount_at = "api"
    exclude_patterns = ["generated/**"]
 
-`ubCode`_ publishes such a file once, under the host's name
-(``generated/page``), whatever ``conf.py`` says, so with the pattern the two
-tools name it differently. Where both have to agree, generate bundles outside
-the source directory.
+`ubCode`_ does not read ``conf.py``. Without a pattern of its own it
+publishes such a file once, under the host's name (``generated/page``), and
+reports the mount (``config.mount_overlap``). Give it the same exclusion in
+``ubproject.toml``, and both tools publish the file once, as ``api/page``:
+
+.. code-block:: toml
+
+   [source]
+   exclude = ["generated/**"]
+
+Only a glob in ``[source] exclude`` (or ``extend_exclude``) counts for
+ubCode here; a ``.gitignore`` entry for the directory does not.
 
 .. _bazel-edit-links:
 
