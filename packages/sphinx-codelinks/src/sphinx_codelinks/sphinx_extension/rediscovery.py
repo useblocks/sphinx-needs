@@ -8,8 +8,9 @@ and its :func:`fingerprint`: the discovered files with their modification time a
 size. Sphinx's ``note_dependency`` already re-reads the document when a KNOWN file is
 edited or removed; a file ADDED to the scope is a dependency of nothing (#2040). So at
 ``env-get-outdated`` :func:`find_outdated_scopes` walks every recorded scope again (one
-directory walk per scope, no parsing) and returns the documents whose scope changed.
-The store is also how "a project owns a directive" is known, and where a directive
+directory walk per scope, no parsing) and returns the documents whose scope changed, or
+whose analysis' C/C++ parses missed a file that is there now (``ScopeRecord.pending``,
+#2584: a file an ``#include`` did not find is a dependency of nothing either). The store is also how "a project owns a directive" is known, and where a directive
 records the one-line needs it skipped because another document already defined them
 (``ScopeRecord.deferred``): that document changing or going re-reads the skipping one,
 so the need moves rather than vanishes.
@@ -55,6 +56,7 @@ from sphinx.environment import CONFIG_OK, BuildEnvironment
 from sphinx.util import logging
 
 from sphinx_codelinks.analyse.analyse import BuiltinHeaderWarnings, SourceAnalyse
+from sphinx_codelinks.analyse.pending import NOTHING, Pending
 from sphinx_codelinks.analyse.references import NeedIdRef
 from sphinx_codelinks.config import (
     CodeLinksConfig,
@@ -291,6 +293,10 @@ class ScopeRecord:
     """``(need id, owning document)`` of each one-line need the directive did not create
     because another document defines it (``""``: an external need). A default, so that
     a record pickled before the field existed loads and defers nothing."""
+    pending: Pending = NOTHING
+    """Where the files the analysis' C/C++ parses did not find would have been found
+    (``SourceAnalyse.pending``, #2584): one that appears there re-reads the document,
+    though no file of the scope changed. A default, as for ``deferred``."""
 
 
 def scope_store(env: BuildEnvironment) -> dict[str, list[ScopeRecord]]:
@@ -446,6 +452,10 @@ class ConfigOnlyScan:
     (``SourceAnalyse.dependencies``), by absolute POSIX path, with their modification
     times and sizes (:func:`dependencies_fingerprint`); a change to one analyses the
     project again. A plain default, as for ``pages``."""
+    pending: Pending = NOTHING
+    """Where the files the analysis' C/C++ parses did not find would have been found
+    (``SourceAnalyse.pending``, #2584): one that appears there analyses the project
+    again. A plain default, as for ``pages``."""
 
 
 def config_only_refs_store(env: BuildEnvironment) -> dict[str, ConfigOnlyScan]:
@@ -547,7 +557,8 @@ def scan_config_only_project(
 ) -> ConfigOnlyScan:
     """The records of a project's whole source directory, analysed again only when
     its fingerprint, or one of the other files the analysis read
-    (``ConfigOnlyScan.dependencies``), differs from ``previous``'s.
+    (``ConfigOnlyScan.dependencies``), differs from ``previous``'s, or a file one of
+    its parses did not find appeared (``ConfigOnlyScan.pending``).
 
     The analysis is the directive's, through the same preparation and record builder;
     its one-line needs are counted and never created.
@@ -571,6 +582,7 @@ def scan_config_only_project(
         and previous.fingerprint == found
         and dependencies_fingerprint(Path(path) for path, *_ in previous.dependencies)
         == previous.dependencies
+        and previous.pending.holds()
     ):
         return previous
     if not files:
@@ -616,6 +628,7 @@ def scan_config_only_project(
         records,
         tuple(pages),
         dependencies_fingerprint(src_analyse.dependencies),
+        src_analyse.pending,
     )
 
 
@@ -677,9 +690,12 @@ def _scope_changed(
     scope: ScopeRecord,
     memo: dict[tuple[str, ScopeKind, str], Fingerprint | None],
 ) -> bool:
-    """Whether ``scope``'s files differ from when it was recorded; a project no longer
-    configured, or a scope that cannot be walked, counts as changed (the re-read lets
-    the directive report it)."""
+    """Whether ``scope``'s files differ from when it was recorded, or a file one of
+    its analysis' parses did not find is there now (``ScopeRecord.pending``); a project
+    no longer configured, or a scope that cannot be walked, counts as changed (the
+    re-read lets the directive report it)."""
+    if not scope.pending.holds():
+        return True
     projects = codelinks_config.projects
     project_config = projects.get(scope.project) if isinstance(projects, dict) else None
     if not isinstance(project_config, dict):

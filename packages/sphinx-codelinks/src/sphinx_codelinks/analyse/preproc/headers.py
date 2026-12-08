@@ -35,6 +35,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from sphinx_codelinks.analyse.pending import NOTHING, Pending
 from sphinx_codelinks.analyse.preproc import includer
 from sphinx_codelinks.analyse.preproc.compile_db import working_directory
 
@@ -314,14 +315,18 @@ class UnitRecord:
     file."""
     deps: dict[Path, int] = field(default_factory=dict)
     """Each of those files' ``st_mtime_ns`` when it was read."""
+    pending: Pending = NOTHING
+    """Where the files its parse did not find would have been found (#2584); nothing
+    when no parse decides its arms (its target unknown, or every parse refused)."""
 
     def fresh(self, fingerprint: tuple[Any, ...], main_mtime: int) -> bool:
         """Whether the record still holds: the same fingerprint, its main file and every
-        file it includes unchanged."""
+        file it includes unchanged, and no file its parse did not find there now."""
         return (
             self.fingerprint == fingerprint
             and self.main_mtime == main_mtime
             and all(mtime_ns(path) == mtime for path, mtime in self.deps.items())
+            and self.pending.holds()
         )
 
 

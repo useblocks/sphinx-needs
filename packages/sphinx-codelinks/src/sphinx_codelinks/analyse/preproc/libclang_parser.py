@@ -7,7 +7,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from sphinx_codelinks.analyse.preproc import loader
+from sphinx_codelinks.analyse.pending import Pending
+from sphinx_codelinks.analyse.preproc import compile_db, includer, loader
 from sphinx_codelinks.analyse.preproc.decided import Stated, decided_ranges
 from sphinx_codelinks.analyse.preproc.headers import (
     Contribution,
@@ -16,7 +17,7 @@ from sphinx_codelinks.analyse.preproc.headers import (
     lexical,
     wholly_skipped,
 )
-from sphinx_codelinks.analyse.preproc.loader import SkippedRange
+from sphinx_codelinks.analyse.preproc.loader import SkippedRange, Unresolved
 
 
 @dataclass
@@ -142,7 +143,9 @@ def extract_decided_comments(
     return comments, undecided
 
 
-def main_file_inclusions(tu: Any, working_directory: Path) -> set[Path]:
+def main_file_inclusions(
+    tu: Any, working_directory: Path, unresolved: list[Unresolved] | None = None
+) -> set[Path]:
     """The files the translation unit's main file itself ``#include``s, canonical.
 
     libclang names a file found through a relative include directory relative to
@@ -153,6 +156,10 @@ def main_file_inclusions(tu: Any, working_directory: Path) -> set[Path]:
     the preprocessor skipped (``#if 0``) or in a comment is not one; an include of a
     file the parse did not find is not one either. Directives of included files are
     not the main file's (``clang_Location_isFromMainFile``).
+
+    :param unresolved: Given, the same walk collects into it every include of the
+        unit, the main file's or not, that the parse did not find, as
+        :func:`.loader.unresolved_inclusions` would (#2584).
     """
     cx = loader.load_clang_cindex()
     loader._bind()
@@ -161,13 +168,69 @@ def main_file_inclusions(tu: Any, working_directory: Path) -> set[Path]:
     for cursor in tu.cursor.get_children():
         if cursor.kind != cx.CursorKind.INCLUSION_DIRECTIVE:
             continue
-        if not is_from_main(cursor.location):
+        if unresolved is None and not is_from_main(cursor.location):
             continue
         included = loader.included_file(cursor)
         if included is None:
-            continue  # an include libclang could not find names no file
-        out.add((working_directory / included).resolve())
+            # an include libclang could not find names no file
+            if unresolved is not None and (missing := loader.unresolved_of(cursor)):
+                unresolved.append(missing)
+            continue
+        if unresolved is None or is_from_main(cursor.location):
+            out.add((working_directory / included).resolve())
     return out
+
+
+# @Record where an include the parse did not find would be found, IMPL_PREPROC_9, impl, [FE_PREPROC]
+def pending_of(
+    tu: Any,
+    args: list[str],
+    started_ns: int,
+    unresolved: list[Unresolved] | None = None,
+) -> Pending:
+    """Where the files ``tu``, parsed with ``args``, did not find would have been found
+    (#2584): every include its record lists with no file
+    (:func:`.loader.unresolved_inclusions`, or ``unresolved`` when the caller's own walk
+    collected them), each at every place the compiler looks it up, in order
+    (:func:`.includer.candidates`), recorded by :meth:`.Pending.of` against
+    ``started_ns``, a time no later than the parse's start.
+
+    An include's form, and whether it is an ``#include_next``, are read from its text
+    in the including file (:func:`.includer.directive_form`); the including file and a
+    relative directory are taken against the parse's working directory, as libclang
+    names them. A file of the command (``-include``, ``-imacros``) is looked up from the
+    working directory first.
+
+    Not watched: clang's default system directories (the host's, or the sysroot's
+    ``usr/include``), the resource directory, ``-F`` frameworks, the MS-compatibility
+    include stack, and ``__has_include``, which leaves no record.
+    """
+    if unresolved is None:
+        unresolved = loader.unresolved_inclusions(tu)
+    if not unresolved:
+        return Pending()
+    working = compile_db.working_directory(args)
+    search = includer.compiler_search_path(args)
+    texts: dict[Path, bytes] = {}
+    places: list[Path] = []
+    for missing in unresolved:
+        if missing.including is None:
+            including = working / "<command line>"
+            angled = is_next = False
+        else:
+            including = working / missing.including
+            if including not in texts:
+                try:
+                    texts[including] = including.read_bytes()
+                except OSError:
+                    texts[including] = b""
+            text = texts[including][missing.start : max(missing.end, missing.start)]
+            angled, is_next = includer.directive_form(text)
+        directive = includer.IncludeDirective(
+            missing.name, angled=angled, line=0, next=is_next
+        )
+        places.extend(includer.candidates(directive, including, search))
+    return Pending.of(places, started_ns)
 
 
 def included_files(

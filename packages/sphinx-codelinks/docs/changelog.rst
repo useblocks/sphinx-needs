@@ -36,6 +36,16 @@ Fixes
   URLs.
   (`#2617 <https://github.com/useblocks/sphinx-needs/issues/2617>`__)
 
+- 🐛 C/C++: a file the libclang engine did not find is read once it appears. A parse made while a file it includes
+  did not exist yet (a generated ``autoconf.h`` or ``config.h`` the first build writes, an ``-imacros`` configuration
+  header) stayed in use when the file appeared, so the markers behind the macros it defines stayed hidden until
+  something else changed. Each parse now records every place the compiler would have found each file it did not find,
+  in the compiler's search order, and an incremental build reads the ``src-trace`` document again, analyses a project
+  no directive traces again, or parses a header's entry again, as soon as a file is at one of them
+  (:ref:`preprocessor_missing_includes`; the twin of useblocks/ubcode#4971). ``env_version`` is 14, so the first
+  build after the upgrade reads every document again.
+  (`#2584 <https://github.com/useblocks/sphinx-needs/issues/2584>`__)
+
 .. _`release:2.3.0`:
 
 2.3.0
