@@ -1663,8 +1663,8 @@ A file the parse did not find
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 A parse goes on when clang cannot find a file an ``#include`` names, or a ``-include`` or
-``-imacros`` file of the command: clang warns ``'<name>' file not found`` and reads the
-rest without it, so the macros that file would define decide none of its ``#if``
+``-imacros`` file of the command: clang reports ``'<name>' file not found`` as a fatal
+error and reads the rest without the file, so the macros that file would define decide none of its ``#if``
 branches. A generated configuration header (an ``autoconf.h`` or ``config.h`` that the
 first build writes) is the usual case: a project traced before its build ran is read
 without it.
@@ -1682,8 +1682,10 @@ compiler would have found it, in the compiler's order:
 - an ``#include <…>``: the same places, since clang looks a name it does not find on the
   include path up again as a quoted one, and uses what that finds;
 - an ``#include_next``: the include-path directories after the one the including file was
-  found in, never the including file itself; in a file found on no search directory, the
-  places of an ``#include``;
+  found in; in a file found on no search directory its form searches (an
+  ``#include_next <…>`` in a header found through ``-iquote``), the places of an
+  ``#include``, which hold every place clang continues to. Never the including file
+  itself;
 - a ``-include`` or ``-imacros`` file: the entry's ``directory`` first, then the places
   of an ``#include "…"``.
 

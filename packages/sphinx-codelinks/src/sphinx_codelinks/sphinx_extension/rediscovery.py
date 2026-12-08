@@ -10,7 +10,8 @@ edited or removed; a file ADDED to the scope is a dependency of nothing (#2040).
 ``env-get-outdated`` :func:`find_outdated_scopes` walks every recorded scope again (one
 directory walk per scope, no parsing) and returns the documents whose scope changed, or
 whose analysis' C/C++ parses missed a file that is there now (``ScopeRecord.pending``,
-#2584: a file an ``#include`` did not find is a dependency of nothing either). The store is also how "a project owns a directive" is known, and where a directive
+#2584: a file an ``#include`` did not find is a dependency of nothing either).
+The store is also how "a project owns a directive" is known, and where a directive
 records the one-line needs it skipped because another document already defined them
 (``ScopeRecord.deferred``): that document changing or going re-reads the skipping one,
 so the need moves rather than vanishes.

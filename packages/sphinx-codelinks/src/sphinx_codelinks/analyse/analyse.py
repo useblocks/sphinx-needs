@@ -1054,14 +1054,17 @@ class SourceAnalyse:
             for database in databases:
                 if database not in units:
                     units[database] = self._units_of(database, root)
+                    # a file one of their parses did not find can change what includes
+                    # the header: each unit's record, once
+                    self._pending.extend(
+                        unit.record.pending for unit in units[database]
+                    )
                 in_scope.extend(units[database])
             in_scope.sort(key=lambda unit: unit.key.order())
             for unit in in_scope:
-                # an edit to any of them can change what includes the header, and so
-                # can a file one of their parses did not find
+                # an edit to any of them can change what includes the header
                 self.dependencies.update((unit.database, unit.key.main))
                 self.dependencies.update(unit.record.contributions)
-                self._pending.append(unit.record.pending)
             canonical = header.path.absolute().resolve()
             includers = [
                 (unit, unit.record.contributions[canonical])
