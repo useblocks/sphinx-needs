@@ -201,7 +201,7 @@ class TestMounts:
         assert raw is not None
         assert raw[0]["dir"] == str((base.parent / "bundle").resolve())
         assert len(reported) == 1, reported
-        assert f"in {base} is deprecated" in reported[0]
+        assert f"in {base.as_posix()} is deprecated" in reported[0]
 
     @pytest.mark.parametrize(
         ("base_body", "child_body", "expected", "deprecated_in"),
@@ -259,7 +259,7 @@ class TestMounts:
             assert reported == []
         else:
             assert len(reported) == 1, reported
-            assert f"in {child} is deprecated" in reported[0]
+            assert f"in {child.as_posix()} is deprecated" in reported[0]
 
     def test_three_hops_take_the_nearest_spelling(self, tmp_path: Path) -> None:
         """top-level / source / top-level: the middle file's array, from the middle."""
@@ -286,14 +286,40 @@ class TestMounts:
         with pytest.raises(TomlConfigError) as info:
             load_mounts_from_toml(child)
         message = str(info.value)
-        assert f"{base} declares mounts in two places" in message
+        assert f"{base.as_posix()} declares mounts in two places" in message
         assert "[[source.mounts]] and [[mounts]]" in message
+
+    @pytest.mark.parametrize(
+        "child_body",
+        [
+            '[[source.mounts]]\ndir = "c"\nmount_at = "child"\n',
+            "[source]\nmounts = []\n",
+        ],
+        ids=["child-array", "child-empty"],
+    )
+    def test_a_base_declaring_both_is_refused_even_when_a_child_replaces_it(
+        self, tmp_path: Path, child_body: str
+    ) -> None:
+        """Rule 1 applies PER FILE, not only to the file the array comes from.
+
+        The base is malformed whoever inherits it, and ubCode refuses it at
+        parse, before the fold; checking only the nearest declaring file let
+        one reader build a project the other refuses.
+        """
+        child, base = _chain(
+            tmp_path,
+            '[[mounts]]\ndir = "a"\n\n[[source.mounts]]\ndir = "b"\n',
+            child_body,
+        )
+        with pytest.raises(TomlConfigError) as info:
+            load_mounts_from_toml(child)
+        assert f"{base.as_posix()} declares mounts in two places" in str(info.value)
 
     def test_a_shape_error_names_the_base_that_wrote_it(self, tmp_path: Path) -> None:
         child, base = _chain(tmp_path, "[source]\nmounts = [1]\n", "")
         with pytest.raises(TomlConfigError) as info:
             load_mounts_from_toml(child)
-        assert f"entry 0 of `[[source.mounts]]` in {base}" in str(info.value)
+        assert f"entry 0 of `[[source.mounts]]` in {base.as_posix()}" in str(info.value)
 
 
 # ---------------------------------------------------------------------------
