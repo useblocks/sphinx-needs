@@ -15,6 +15,12 @@ packages/sphinx-needs/tests/conformance/needflow/** text eol=lf
 # canonical on Windows regardless.
 packages/sphinx-mounts/tests/fixtures/variant_condition_conformance.toml text eol=lf
 
+# The mount-mapping conformance corpus sits beside it, and this repository is ITS repository of
+# RECORD: ubCode is to vendor it byte-for-byte. Its `toml = '...'` bodies and its `tree` files
+# are case inputs and a docname is compared character for character, so a CRLF checkout would
+# change what the cases test.
+packages/sphinx-mounts/tests/fixtures/mount_mapping_conformance.toml text eol=lf
+
 # The `ubproject.toml` reading conformance corpus is the third, and the one this repository is the
 # repository of RECORD for: ubCode is to vendor it byte-for-byte, so its bytes must be the
 # same on every platform. Its `toml = '...'` bodies are case inputs, so a CRLF checkout would change

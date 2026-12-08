@@ -8,9 +8,12 @@ extension, and avoids the runtime weight of a full schema library.
 from __future__ import annotations
 
 import copy
+import os
+import unicodedata
 from collections.abc import Mapping
-from dataclasses import dataclass, fields
-from pathlib import Path
+from dataclasses import dataclass, fields, replace
+from pathlib import Path, PurePath
+from types import ModuleType
 from typing import Any
 
 from sphinx.errors import ExtensionError
@@ -106,8 +109,19 @@ class MountConfig:
             relative to confdir) to individual source files. Each file's
             *basename* (minus the matched ``source_suffix``) becomes the
             docname tail under ``mount_at``. Subdirectories in the file
-            paths are ignored — the result is a flat namespace. May
-            contain a single file. Mutually exclusive with ``dir``.
+            paths are ignored — the result is a flat namespace — unless
+            ``files_root`` is set. May contain a single file. Mutually
+            exclusive with ``dir``.
+        files_root: File-list mode only. A directory every listed file
+            lies under, LEXICALLY (anchored and ``..``-collapsed, symlinks
+            not resolved). When set, a file's docname tail is its path
+            relative to ``files_root`` minus the matched suffix, so an
+            explicit subset of a structured tree keeps its structure; the
+            list is still the exact allowlist, and nothing is walked. It is
+            also a confinement root, beside the listed files' resolved
+            parents. A listed file outside it, or
+            ``files_root`` on a directory mount, is a
+            :class:`MountConfigError`.
         include: Tuple of gitignore-style glob patterns evaluated
             relative to ``dir``. If non-empty, *only* files matching
             at least one pattern are walked; everything else is
@@ -189,6 +203,14 @@ class MountConfig:
             happened to read something.
 
             Set ``"error"`` where a hard stop is wanted without ``-W``.
+        path_check_allow: Exact FILES outside the bundle root that a
+            mounted doc may nevertheless reference — a package's ``BUILD``
+            file shown beside its docs, say. Anchored like ``files``; a
+            dependency equal to one of them (resolved, or as written)
+            passes the confinement check. Globs and directories are a
+            :class:`MountConfigError`; an entry that does not exist is
+            silent (it may be generated later). Moot with
+            ``path_check = "off"``.
         gated_by: The ``if`` condition that gated this whole mount **off**
             for the current variant, exactly as written — or ``None``, the
             default, meaning the mount is live.
@@ -212,6 +234,7 @@ class MountConfig:
     mount_at: str | None = None
     dir: Path | None = None
     files: tuple[Path, ...] | None = None
+    files_root: Path | None = None
     include: tuple[str, ...] = ()
     exclude: tuple[str, ...] = ()
     gitignore: bool = True
@@ -221,16 +244,18 @@ class MountConfig:
     attach_each: bool = False
     strict_mount_at: bool = False
     path_check: str = "warn"
+    path_check_allow: tuple[Path, ...] = ()
     gated_by: str | None = None
 
     def __post_init__(self) -> None:
         if self.mount_at is not None:
             _validate_relative_docname("mount_at", self.mount_at)
-            normalized = self.mount_at.strip("/")
+            normalized = _normalise_docname(self.mount_at)
             if normalized != self.mount_at:
                 object.__setattr__(self, "mount_at", normalized)
 
         _validate_dir_or_files(self.dir, self.files)
+        _validate_files_root(self.files_root, self.files)
 
         # ``bool`` is a subclass of ``int``; here we accept only a true
         # bool, not 1/0, to keep the config schema honest.
@@ -240,7 +265,7 @@ class MountConfig:
 
         if self.attach_to is not None:
             _validate_relative_docname("attach_to", self.attach_to)
-            normalized_attach = self.attach_to.strip("/")
+            normalized_attach = _normalise_docname(self.attach_to)
             if normalized_attach != self.attach_to:
                 object.__setattr__(self, "attach_to", normalized_attach)
 
@@ -264,9 +289,8 @@ class MountConfig:
         # docnames the mount produced, so the entry-doc gate dropped it and
         # the mount was mounted-but-unwired. The only symptom was a
         # ``toc.not_included`` pointing at the bundle file rather than at the
-        # configuration. A leading '/' is already rejected above, so rstrip is
-        # equivalent to strip here.
-        normalized_entry = self.entry_doc.rstrip("/")
+        # configuration.
+        normalized_entry = _normalise_docname(self.entry_doc)
         if normalized_entry != self.entry_doc:
             object.__setattr__(self, "entry_doc", normalized_entry)
 
@@ -289,6 +313,7 @@ class MountConfig:
             raise MountConfigError(msg)
 
         _validate_path_check(self.path_check)
+        _validate_path_check_allow(self.path_check_allow)
 
         if self.gated_by is not None and not isinstance(self.gated_by, str):
             msg = (
@@ -298,7 +323,9 @@ class MountConfig:
             raise MountConfigError(msg)
 
     @classmethod
-    def from_dict(cls, entry: Mapping[str, Any]) -> MountConfig:
+    def from_dict(
+        cls, entry: Mapping[str, Any], confdir: Path | None = None
+    ) -> MountConfig:
         """Construct a :class:`MountConfig` from a mapping (e.g. TOML table).
 
         Unknown keys are rejected. Exactly one of ``dir`` / ``files``
@@ -342,7 +369,7 @@ class MountConfig:
             advertised = sorted({*allowed, MOUNT_CONDITION_KEY})
             msg = (
                 f"sphinx-mounts: unknown mount key(s) {sorted(unknown)} on "
-                f"{_entry_label(entry)}; they are ignored. Supported keys are "
+                f"{_entry_label(entry, confdir)}; they are ignored. Supported keys are "
                 f"{advertised}. A key another tool reads is not an error "
                 f"here — but a misspelling is, so check the spelling if you "
                 f"expected this key to do something."
@@ -361,14 +388,21 @@ class MountConfig:
 
         mount_dir = _coerce_path(entry["dir"]) if "dir" in entry else None
         files = _coerce_files(entry["files"]) if "files" in entry else None
+        files_root = (
+            _coerce_path(entry["files_root"], "files_root")
+            if "files_root" in entry
+            else None
+        )
         include = _coerce_pattern_list("include", entry.get("include", ()))
         exclude = _coerce_pattern_list("exclude", entry.get("exclude", ()))
         gitignore = entry.get("gitignore", True)
+        path_check_allow = _coerce_allow_list(entry.get("path_check_allow", ()))
 
         return cls(
             mount_at=entry.get("mount_at"),
             dir=mount_dir,
             files=files,
+            files_root=files_root,
             include=include,
             exclude=exclude,
             gitignore=gitignore,
@@ -378,6 +412,7 @@ class MountConfig:
             attach_each=entry.get("attach_each", False),
             strict_mount_at=entry.get("strict_mount_at", False),
             path_check=entry.get("path_check", "warn"),
+            path_check_allow=path_check_allow,
             gated_by=gated_by,
         )
 
@@ -421,43 +456,96 @@ def _gate_from_entry(entry: dict[str, Any]) -> str | None:
     return normalise_condition(entry.pop(MOUNT_CONDITION_KEY))
 
 
-def _entry_label(entry: Mapping[str, Any]) -> str:
+def _entry_label(entry: Mapping[str, Any], confdir: Path | None = None) -> str:
     """Name a raw mount entry by its source, for a message about that entry.
 
     ``from_dict`` does not know the entry's position in the array, so the
     source path is the only handle a user has on it. Falls back to the whole
     key set when the entry declares neither ``dir`` nor ``files`` — a shape
-    that is about to be rejected anyway.
+    that is about to be rejected anyway. An absolute path (a TOML entry's,
+    anchored at load) is shown relative to ``confdir``, as every mount
+    diagnostic shows a path; a relative one is shown as written.
     """
+
+    def shown(raw: Any) -> Any:
+        if isinstance(raw, str | Path) and Path(raw).is_absolute():
+            return render_path(raw, confdir)
+        return raw
+
     if "dir" in entry:
-        return f"the mount with dir={entry['dir']!r}"
+        return f"the mount with dir={shown(entry['dir'])!r}"
     if "files" in entry:
-        return f"the mount with files={entry['files']!r}"
+        files = entry["files"]
+        if isinstance(files, list | tuple):
+            files = [shown(f) for f in files]
+        return f"the mount with files={files!r}"
     return f"the mount entry with keys {sorted(entry)}"
 
 
-def mount_label(mount: MountConfig, index: int) -> str:
+def render_path(path: str | os.PathLike[str], confdir: Path | None) -> str:
+    """How a mount diagnostic prints a path: relative to ``confdir``.
+
+    In climbing form where the path is outside it (``../bundles/api``), and
+    absolute only where no relative form exists — another drive on Windows —
+    or where no ``confdir`` is known. The path stays the one the mount records
+    (lexical, ``design/mapping-contract.md`` §3); only its printed form is
+    relative. An absolute path in a warning is the build machine's layout: the
+    same project and the same defect print a different message on every
+    checkout, which defeats comparing CI logs, deduplicating warnings and
+    pasting one into an issue. ubCode avoids absolute paths too, against two
+    bases: an escaping reference relative to the MOUNT ROOT it escapes
+    (``display_relative`` in ``ubc_parser_ctrl/src/mount_escape.rs``, through
+    ``to_climbing_relative_path``), and a contested docname's claimants
+    relative to the folder holding ``ubproject.toml``. This reader renders both
+    relative to ``confdir``.
+
+    Two different paths always render differently, so nothing that told two
+    mounts apart is lost. ``path`` must be absolute: a relative one would be
+    taken relative to the working directory. The separator is ``/`` on every
+    platform, so one defect prints one line on Windows too.
+    """
+    return _render_path(path, confdir, os.path)
+
+
+def _render_path(
+    path: str | os.PathLike[str], confdir: Path | None, pathmod: ModuleType
+) -> str:
+    """:func:`render_path` with the platform's path module passed in (``ntpath``
+    or ``posixpath``), so the Windows rendering is testable anywhere."""
+    if confdir is None:
+        rendered = os.fspath(path)
+    else:
+        try:
+            rendered = pathmod.relpath(path, confdir)
+        except ValueError:  # another drive: no relative form exists
+            rendered = os.fspath(path)
+    return rendered.replace(pathmod.sep, "/") if pathmod.sep != "/" else rendered
+
+
+def mount_label(mount: MountConfig, index: int, confdir: Path | None = None) -> str:
     """Human-readable identifier for a mount, used in warning messages.
 
     Names the mount's position in the ``mounts`` config list plus its
     source path, so a warning is actionable without counting config
-    blocks: ``mounts[0] (dir=/abs/path)`` in directory mode, or
-    ``mounts[1] (files=/a.rst, /b.rst)`` in file-list mode.
+    blocks: ``mounts[0] (dir=../bundles/api)`` in directory mode, or
+    ``mounts[1] (files=../a.rst, ../b.rst)`` in file-list mode — each path
+    rendered by :func:`render_path` against ``confdir``.
     """
     if mount.dir is not None:
-        source = f"dir={mount.dir}"
+        source = f"dir={render_path(mount.dir, confdir)}"
     else:
-        source = f"files={', '.join(map(str, mount.files or ()))}"
+        rendered = (render_path(f, confdir) for f in mount.files or ())
+        source = f"files={', '.join(rendered)}"
     return f"mounts[{index}] ({source})"
 
 
-def _coerce_path(raw: Any) -> Path:
+def _coerce_path(raw: Any, field_name: str = "dir") -> Path:
     """Accept Path or str; reject anything else."""
     if isinstance(raw, Path):
         return raw
     if isinstance(raw, str):
         return Path(raw)
-    msg = f"dir must be a string or Path; got {type(raw).__name__}."
+    msg = f"{field_name} must be a string or Path; got {type(raw).__name__}."
     raise MountConfigError(msg)
 
 
@@ -540,6 +628,75 @@ def _validate_dir_or_files(dir_: Path | None, files: tuple[Path, ...] | None) ->
             raise MountConfigError(msg)
 
 
+def _validate_files_root(
+    files_root: Path | None, files: tuple[Path, ...] | None
+) -> None:
+    """Enforce the type of ``files_root`` and that it is a file-list key.
+
+    On a directory mount it is a hard error, the posture this extension takes
+    for every cross-key misuse (``attach_each`` on a ``dir`` mount is the
+    precedent): a walked tree's docnames are already its paths below ``dir``,
+    so the key could only be a mistake. Whether every listed file is under it
+    is checked once the paths are anchored, in :func:`parse_mounts`.
+    """
+    if files_root is None:
+        return
+    if not isinstance(files_root, Path):
+        msg = f"files_root must be a Path; got {type(files_root).__name__}."
+        raise MountConfigError(msg)
+    if files is None:
+        msg = (
+            "files_root is only valid in file-list mode (files = [...]); a "
+            "directory mount's docnames are already its files' paths below dir."
+        )
+        raise MountConfigError(msg)
+
+
+def files_root_tail(files_root: Path, listed: Path) -> str | None:
+    """``listed``'s path below ``files_root``, POSIX-separated, or ``None``.
+
+    LEXICAL on both sides: neither path is resolved, so a listed file that is a
+    symlink (Bazel stages every file as one) is named by the path it is LISTED
+    under, wherever it points. ``None`` when ``listed`` is not strictly below
+    the root -- outside it, or the root itself. Compared through
+    :func:`os.path.normcase`, as the confinement check compares, so on Windows
+    a difference in case alone does not put a file outside; the tail keeps the
+    listed file's own spelling.
+    """
+    root_parts = PurePath(os.path.normcase(files_root)).parts
+    listed_parts = PurePath(os.path.normcase(listed)).parts
+    if len(listed_parts) <= len(root_parts):
+        return None
+    if listed_parts[: len(root_parts)] != root_parts:
+        return None
+    return PurePath(*listed.parts[len(root_parts) :]).as_posix()
+
+
+def _check_files_under_root(mount: MountConfig, index: int, confdir: Path) -> None:
+    """Refuse a mount listing a file that is not lexically below its ``files_root``.
+
+    A hard :class:`MountConfigError` naming every such file at once, so one
+    edit fixes the list: a file with no path below the root has no docname,
+    and this reader does not guess one for a configuration it cannot interpret.
+    Paths are compared once anchored (:func:`lexical_path`), never resolved.
+    """
+    if mount.files_root is None or mount.files is None:
+        return
+    outside = [f for f in mount.files if files_root_tail(mount.files_root, f) is None]
+    if not outside:
+        return
+    listed = ", ".join(render_path(f, confdir) for f in outside)
+    msg = (
+        f"sphinx-mounts: mounts[{index}] lists file(s) not under its files_root "
+        f"{render_path(mount.files_root, confdir)}: {listed}. A file's docname "
+        f"is its path below files_root, so a file outside it has none. List "
+        f"only files below files_root, or move files_root up to a directory "
+        f"that holds them all. The comparison is on the paths as written "
+        f"(anchored, '..' collapsed), never on where a symlink points."
+    )
+    raise MountConfigError(msg)
+
+
 def _validate_attach_each(
     attach_each: bool,
     files: tuple[Path, ...] | None,
@@ -593,6 +750,131 @@ def _validate_path_check(path_check: object) -> None:
         raise MountConfigError(msg)
 
 
+#: The characters a ``path_check_allow`` entry may not hold: a glob in every
+#: dialect a reader of the key uses. ``[`` and ``{`` are not among them — they are
+#: ordinary file-name characters (``app/[slug]/BUILD``), taken literally.
+_GLOB_CHARACTERS = frozenset("*?")
+
+
+def _refuse_allow_spelling(item: str) -> None:
+    """Refuse an entry AS WRITTEN: a glob, or a trailing separator.
+
+    Judged on the authored spelling, before anchoring, so a checkout whose own
+    path holds a glob character (``/src/proj[old]/``, or ``*`` on POSIX) never
+    turns an entry into a refused pattern, and a trailing separator is still
+    there to be seen.
+    """
+    if _GLOB_CHARACTERS & set(item):
+        msg = (
+            f"path_check_allow entries are exact file paths, not patterns: {item!r} "
+            f"holds the glob characters `*` or `?`, which would let one entry widen "
+            f"the check to many files. List each file the bundle references "
+            f"(`[` and `{{` are taken literally)."
+        )
+        raise MountConfigError(msg)
+    if item.endswith(("/", os.sep)):
+        msg = (
+            f"path_check_allow entries name files, not a directory; got "
+            f"{item!r}. List each file the bundle references."
+        )
+        raise MountConfigError(msg)
+
+
+class _AnchoredEntry(str):
+    """A ``path_check_allow`` entry from a TOML file, already judged as written
+    and anchored at its file (:func:`_anchor_toml_paths`), so it is not judged
+    again: its anchored form holds the directories it was anchored under."""
+
+    __slots__ = ()
+
+
+def _coerce_allow_list(raw: Any) -> tuple[Path, ...]:
+    """Accept a list/tuple of exact file paths for ``path_check_allow``.
+
+    A string or a path is the spelling the user wrote in ``conf.py``: a glob or
+    a trailing separator is refused here (:func:`_refuse_allow_spelling`),
+    before :class:`~pathlib.Path` would drop the separator. A TOML entry arrives
+    as an :class:`_AnchoredEntry`, anchored at its file once its spelling was
+    refused (:func:`_anchor_toml_paths`).
+    """
+    if isinstance(raw, str) or not isinstance(raw, list | tuple):
+        msg = (
+            f"path_check_allow must be a list of file paths; got {type(raw).__name__}."
+        )
+        raise MountConfigError(msg)
+    collected: list[Path] = []
+    for item in raw:
+        if isinstance(item, _AnchoredEntry):
+            collected.append(Path(item))
+        elif isinstance(item, str | os.PathLike):
+            _refuse_allow_spelling(os.fspath(item))
+            collected.append(Path(item))
+        else:
+            msg = (
+                f"path_check_allow entries must be strings; "
+                f"got {type(item).__name__} for {item!r}."
+            )
+            raise MountConfigError(msg)
+    return tuple(collected)
+
+
+def _validate_path_check_allow(allow: object) -> None:
+    """Enforce the type of ``path_check_allow``: a tuple of paths.
+
+    Patterns and directories are refused once the entries are anchored, by
+    :func:`_check_allow_entries`.
+    """
+    if not isinstance(allow, tuple):
+        msg = f"path_check_allow must be a tuple of paths; got {type(allow).__name__}."
+        raise MountConfigError(msg)
+    for entry in allow:
+        if not isinstance(entry, Path):
+            msg = (
+                f"path_check_allow entries must be Paths; "
+                f"got {type(entry).__name__} for {entry!r}."
+            )
+            raise MountConfigError(msg)
+
+
+def _check_allow_entries(mount: MountConfig, index: int, confdir: Path) -> None:
+    """Refuse a ``path_check_allow`` entry that is an existing directory.
+
+    A directory would admit every file below it — ``..`` is ``path_check =
+    "off"`` by another name — which is what §9 of the mapping contract refuses
+    for the root set itself. Judged through symlinks: a link to a directory is
+    refused like the directory. An entry that does not exist is silent: it may
+    be generated after the configuration is read. Run once the entries are
+    anchored, so each is named relative to ``confdir``; a glob was refused
+    earlier, on the spelling the user wrote (:func:`_refuse_allow_spelling`).
+    """
+    directories = [entry for entry in mount.path_check_allow if entry.is_dir()]
+    if directories:
+        listed = ", ".join(render_path(entry, confdir) for entry in directories)
+        msg = (
+            f"sphinx-mounts: mounts[{index}] path_check_allow names a directory, "
+            f"not a file: {listed}. List each file the bundle references."
+        )
+        raise MountConfigError(msg)
+
+
+def _normalise_docname(value: str) -> str:
+    """Normalise a validated docname-shaped value: trailing ``/`` off, then NFC.
+
+    The two normalisations the contract (§4.1 rule 6) applies to ``mount_at``,
+    ``attach_to`` and ``entry_doc`` alike. A leading ``/`` is rejected before
+    this runs, so stripping the right end is stripping both.
+
+    NFC because Sphinx NFC-normalises every host docname (``path_stabilize``),
+    so every ``:doc:`` role and toctree entry compares against NFC. A value kept
+    in a decomposed form (NFD, which macOS and many editors write) produced
+    docnames that render identically to, and never compare equal with, the
+    spelling every reference uses (sphinx-needs#1855). ubCode normalises the same
+    three keys, so this is also what makes both readers derive one docname from
+    one file. For ASCII it is a no-op.
+    """
+    return unicodedata.normalize("NFC", value.rstrip("/"))
+
+
 def _validate_relative_docname(field_name: str, value: object) -> None:
     """Validate a relative docname-shaped string field.
 
@@ -623,10 +905,11 @@ def _validate_relative_docname(field_name: str, value: object) -> None:
     Being strict here also keeps the accepted shape describable in a few lines
     for a second implementation, which "accepted but never usable" is not.
 
-    Trailing slashes are the one thing normalised rather than rejected
-    (``a/b/`` -> ``a/b``), because a docname written with a trailing separator
-    is a natural way to write it and means exactly one thing. This function
-    does not normalise; the caller does, uniformly for all three fields.
+    Trailing slashes are normalised rather than rejected (``a/b/`` -> ``a/b``),
+    because a docname written with a trailing separator is a natural way to
+    write it and means exactly one thing; so is the Unicode form (NFC). This
+    function does not normalise; the caller does, uniformly for all three
+    fields, through :func:`_normalise_docname`.
     """
     if not isinstance(value, str):
         msg = f"{field_name} must be a string; got {type(value).__name__}."
@@ -695,38 +978,39 @@ def parse_mounts(raw: Any, confdir: Path) -> tuple[MountConfig, ...]:
 
     resolved: list[MountConfig] = []
     for index, entry in enumerate(raw):
-        mount = _entry_to_mount_config(entry, index)
+        mount = _entry_to_mount_config(entry, index, confdir)
         resolved_dir = (
             _resolve_dir(mount.dir, confdir) if mount.dir is not None else None
         )
         resolved_files = (
             _resolve_files(mount.files, confdir) if mount.files is not None else None
         )
-        resolved.append(
-            MountConfig(
-                mount_at=mount.mount_at,
-                dir=resolved_dir,
-                files=resolved_files,
-                include=mount.include,
-                exclude=mount.exclude,
-                gitignore=mount.gitignore,
-                attach_to=mount.attach_to,
-                toctree_index=mount.toctree_index,
-                entry_doc=mount.entry_doc,
-                attach_each=mount.attach_each,
-                strict_mount_at=mount.strict_mount_at,
-                path_check=mount.path_check,
-                gated_by=mount.gated_by,
-            )
+        anchored = replace(
+            mount,
+            dir=resolved_dir,
+            files=resolved_files,
+            files_root=(
+                None
+                if mount.files_root is None
+                else lexical_path(mount.files_root, confdir)
+            ),
+            path_check_allow=tuple(
+                lexical_path(entry, confdir) for entry in mount.path_check_allow
+            ),
         )
+        _check_files_under_root(anchored, index, confdir)
+        _check_allow_entries(anchored, index, confdir)
+        resolved.append(anchored)
     return tuple(resolved)
 
 
-def _entry_to_mount_config(entry: Any, index: int) -> MountConfig:
+def _entry_to_mount_config(
+    entry: Any, index: int, confdir: Path | None = None
+) -> MountConfig:
     if isinstance(entry, MountConfig):
         return entry
     if isinstance(entry, Mapping):
-        return MountConfig.from_dict(entry)
+        return MountConfig.from_dict(entry, confdir)
     msg = (
         f"`mounts[{index}]` must be a mapping or MountConfig; "
         f"got {type(entry).__name__}."
@@ -734,24 +1018,38 @@ def _entry_to_mount_config(entry: Any, index: int) -> MountConfig:
     raise MountConfigError(msg)
 
 
+def lexical_path(path: Path, anchor: Path) -> Path:
+    """``path`` made absolute against ``anchor``, ``..`` collapsed, symlinks KEPT.
+
+    The path a mount records (``design/mapping-contract.md`` §3): what the user
+    wrote, anchored, with ``.`` and ``..`` segments removed by
+    :func:`os.path.normpath` — lexically, never by asking the filesystem, so a
+    ``bazel-bin`` link in it stays ``bazel-bin``. That is what makes a mounted
+    page's path the same on every machine, and what ubCode computes
+    (``normalize_path_to``). The resolved form, which depends on where a link
+    target sits, is computed where identity matters — the confinement root and
+    the invalidation signature — and never recorded.
+
+    Collapsing ``..`` lexically is not what the operating system does after a
+    symlink (``link/..`` is the link target's parent there); both readers
+    collapse it lexically, so one written path means one thing in both.
+    """
+    joined = path if path.is_absolute() else anchor / path
+    return Path(os.path.normpath(joined))
+
+
 def _resolve_dir(mount_dir: Path, confdir: Path) -> Path:
     # Existence is checked at mount time (warn + skip), so a missing
-    # directory does not fail the whole build here.
-    return (
-        (confdir / mount_dir).resolve()
-        if not mount_dir.is_absolute()
-        else mount_dir.resolve()
-    )
+    # directory does not fail the whole build here. Lexical: see
+    # `lexical_path`.
+    return lexical_path(mount_dir, confdir)
 
 
 def _resolve_files(files: tuple[Path, ...], confdir: Path) -> tuple[Path, ...]:
-    # Existence is checked per file at mount time (warn + skip).
-    return tuple(
-        (confdir / raw_file).resolve()
-        if not raw_file.is_absolute()
-        else raw_file.resolve()
-        for raw_file in files
-    )
+    # Existence is checked per file at mount time (warn + skip). Lexical, so a
+    # listed symlink keeps its own name: its docname tail is the LISTED
+    # basename, and a relative reference is looked up beside the listed file.
+    return tuple(lexical_path(raw_file, confdir) for raw_file in files)
 
 
 #: Spelling recommended for new projects: ``[source]`` is the table that owns
@@ -783,7 +1081,9 @@ def mount_gate_label(index: int, condition: str) -> str:
     return f"{NAMESPACED_MOUNTS_LOCATION}[{index}] (if = {condition!r})"
 
 
-def load_mounts_from_toml(toml_path: Path) -> list[dict[str, Any]] | None:
+def load_mounts_from_toml(
+    toml_path: Path, confdir: Path | None = None
+) -> list[dict[str, Any]] | None:
     """Load the raw ``mounts`` list from a TOML configuration file.
 
     The array of tables is declared under ``[source]``:
@@ -848,13 +1148,14 @@ def load_mounts_from_toml(toml_path: Path) -> list[dict[str, Any]] | None:
     :raises TomlConfigError: If the file or a file it extends cannot be
         read, is not valid TOML, or the ``extend`` chain cannot be followed; if
         the project declares both spellings, or if the mounts array has the
-        wrong shape.
+        wrong shape. Those messages name the file relative to ``confdir``
+        (:func:`render_path`), as every mount diagnostic names a path.
     """
     if not toml_path.is_file():
         return None
     chain = load_toml_project(toml_path)
 
-    extracted = _extract_toml_mounts(chain)
+    extracted = _extract_toml_mounts(chain, confdir)
     if extracted is None:
         return None
     raw_mounts, declared_in = extracted
@@ -884,9 +1185,11 @@ _SOURCE_TYPES: dict[str, type | tuple[type, ...]] = {
     "mounts": list,
     "variant_sources": list,
     "dir": str,
+    "follow_links": bool,
 }
 _SOURCE_TYPE_WORDS = {
     "mounts": "an array of tables",
+    "follow_links": "a boolean",
     "variant_sources": "an array of tables",
     "dir": (
         "a string: it names ONE source root, and sibling tools that read this "
@@ -936,6 +1239,29 @@ def load_toml_project(toml_path: Path) -> ProjectChain:
     return chain
 
 
+def load_follow_links_from_toml(toml_path: Path) -> bool | None:
+    """Read ``[source] follow_links`` from a TOML file and the files it extends.
+
+    The ONE ``[source]`` key a mount consults beyond the ones this reader owns
+    (``mapping-contract.md`` §1 rule 5, §10): ubCode's directory-mount walks
+    inherit it, so reading it here is what keeps one file describing one
+    document set when it says to follow directory symlinks. Merged key by key
+    across an ``extend`` chain, the nearest file winning, as ubCode merges
+    ``[source]``; every file is held to its type (a boolean).
+
+    :return: The value, or ``None`` when the file does not exist or no file of
+        the chain sets the key.
+    :raises TomlConfigError: As :func:`load_toml_project`.
+    """
+    if not toml_path.is_file():
+        return None
+    source = load_toml_project(toml_path).merge().data.get("source")
+    if not isinstance(source, Mapping):
+        return None
+    value = source.get("follow_links")
+    return value if isinstance(value, bool) else None
+
+
 def _declared_in(
     chain: ProjectChain, merged: MergedProject, key_path: tuple[str, ...]
 ) -> Path:
@@ -947,18 +1273,30 @@ def _declared_in(
     return merged.origin(key_path) or chain.nearest(key_path) or chain.path
 
 
+def _declared_mounts(data: Mapping[str, Any]) -> list[tuple[str, Any]]:
+    """The mounts arrays one file declares, as ``(location, value)`` pairs."""
+    declared: list[tuple[str, Any]] = []
+    source = data.get("source")
+    if isinstance(source, Mapping) and "mounts" in source:
+        declared.append((NAMESPACED_MOUNTS_LOCATION, source["mounts"]))
+    if "mounts" in data:
+        declared.append((TOP_LEVEL_MOUNTS_LOCATION, data["mounts"]))
+    return declared
+
+
 def _extract_toml_mounts(
-    chain: ProjectChain,
+    chain: ProjectChain, confdir: Path | None = None
 ) -> tuple[list[dict[str, Any]], Path] | None:
     """Pick the mounts array out of the chain and validate its shape.
 
     The two spellings are ONE setting with two names, so the array is taken
     whole from the nearest file that declares EITHER: a child's
     ``[[source.mounts]]`` replaces a base's deprecated ``[[mounts]]``, and the
-    reverse. That is ubCode's whole-list rule with the deprecated spelling,
-    which ubCode does not read, counted as the same key; a merge of the two
-    names as separate keys could never let a child migrate away from a base it
-    cannot edit. Both spellings in ONE file is still refused. Every message
+    reverse. That is ubCode's whole-list rule, with the two spellings counted
+    as one key, as ubCode counts them; a merge of the two names as separate
+    keys could never let a child migrate away from a base it cannot edit. Both
+    spellings in ONE file of the chain is refused, whichever file the array is
+    taken from, naming that file, as ubCode refuses it. Every other message
     names the file the array came from.
 
     :return: A copy of the raw list and the file it came from, or ``None`` when
@@ -966,37 +1304,36 @@ def _extract_toml_mounts(
     :raises TomlConfigError: If one file declares both spellings, or the
         declared one is not an array of tables.
     """
+    # Rule 1 holds per FILE: a file declaring both spellings is refused even
+    # where a nearer file replaces its array, as ubCode refuses it at parse.
+    nearest: tuple[Any, list[tuple[str, Any]]] | None = None
     for file in chain.files:
-        data = file.data
-        source = data.get("source")
-        declared: list[tuple[str, Any]] = []
-        if isinstance(source, Mapping) and "mounts" in source:
-            declared.append((NAMESPACED_MOUNTS_LOCATION, source["mounts"]))
-        if "mounts" in data:
-            declared.append((TOP_LEVEL_MOUNTS_LOCATION, data["mounts"]))
-        if declared:
-            break
-    else:
+        declared = _declared_mounts(file.data)
+        if len(declared) > 1:
+            locations = " and ".join(location for location, _ in declared)
+            msg = (
+                f"sphinx-mounts: {render_path(file.path, confdir)} declares "
+                f"mounts in two places: {locations}. Keep exactly one — merging "
+                f"them silently, or picking a winner, would make the effective "
+                f"mount list depend on a precedence rule nobody reading the file "
+                f"can see. {NAMESPACED_MOUNTS_LOCATION} is the recommended "
+                f"spelling."
+            )
+            raise TomlConfigError(msg)
+        if declared and nearest is None:
+            nearest = (file, declared)
+    if nearest is None:
         return None
+    file, declared = nearest
     toml_path = file.path
-
-    if len(declared) > 1:
-        locations = " and ".join(location for location, _ in declared)
-        msg = (
-            f"sphinx-mounts: {toml_path} declares mounts in two places: "
-            f"{locations}. Keep exactly one — merging them silently, or "
-            f"picking a winner, would make the effective mount list depend on "
-            f"a precedence rule nobody reading the file can see. "
-            f"{NAMESPACED_MOUNTS_LOCATION} is the recommended spelling."
-        )
-        raise TomlConfigError(msg)
+    shown = render_path(toml_path, confdir)
 
     location, raw_mounts = declared[0]
     # a copy: the paths are anchored in place, and the file's document is ub-project's
     raw_mounts = copy.deepcopy(raw_mounts)
     if location == TOP_LEVEL_MOUNTS_LOCATION:
         msg = (
-            f"sphinx-mounts: `{TOP_LEVEL_MOUNTS_LOCATION}` in {toml_path} is "
+            f"sphinx-mounts: `{TOP_LEVEL_MOUNTS_LOCATION}` in {shown} is "
             f"deprecated; rename the table header to "
             f"`{NAMESPACED_MOUNTS_LOCATION}`. Nothing else changes — the keys, "
             f"path anchoring and validation are identical. Suppress with "
@@ -1006,7 +1343,7 @@ def _extract_toml_mounts(
         log_warning(logger, msg, "deprecated_location")
     if not isinstance(raw_mounts, list):
         msg = (
-            f"sphinx-mounts: `{location}` in {toml_path} must be an "
+            f"sphinx-mounts: `{location}` in {shown} must be an "
             f"array of tables; got {type(raw_mounts).__name__}."
         )
         raise TomlConfigError(msg)
@@ -1014,33 +1351,56 @@ def _extract_toml_mounts(
         if not isinstance(entry, dict):
             msg = (
                 f"sphinx-mounts: entry {index} of `{location}` in "
-                f"{toml_path} must be a table; got {type(entry).__name__}."
+                f"{shown} must be a table; got {type(entry).__name__}."
             )
             raise TomlConfigError(msg)
     return raw_mounts, toml_path
 
 
 def _anchor_toml_paths(raw_mounts: list[dict[str, Any]], base_dir: Path) -> None:
-    """Make every relative ``dir`` / ``files`` path absolute against
+    """Make every relative ``dir`` / ``files`` / ``files_root`` /
+    ``path_check_allow`` path absolute against
     ``base_dir``. Mutates ``raw_mounts`` in place. Non-string values and
     already-absolute paths are left untouched; semantic validation of
-    types and shapes happens later in :meth:`MountConfig.from_dict`."""
-    for entry in raw_mounts:
+    types and shapes happens later in :meth:`MountConfig.from_dict`.
+
+    A ``path_check_allow`` string is the one exception: its spelling is judged
+    HERE, as written, and it leaves as an anchored :class:`_AnchoredEntry`."""
+    for index, entry in enumerate(raw_mounts):
         if "dir" in entry:
             entry["dir"] = _anchor_one_path(entry["dir"], base_dir)
+        if "files_root" in entry:
+            entry["files_root"] = _anchor_one_path(entry["files_root"], base_dir)
         if "files" in entry and isinstance(entry["files"], list):
             entry["files"] = [_anchor_one_path(f, base_dir) for f in entry["files"]]
+        if "path_check_allow" in entry and isinstance(entry["path_check_allow"], list):
+            # A glob, or an entry spelled with a trailing separator, is refused
+            # as WRITTEN: anchoring prefixes the TOML's own directory, whose name
+            # may hold a glob character, and collapses the separator. The
+            # anchored entry is marked, so it is not judged again.
+            anchored: list[Any] = []
+            for f in entry["path_check_allow"]:
+                if isinstance(f, str):
+                    try:
+                        _refuse_allow_spelling(f)
+                    except MountConfigError as err:
+                        msg = f"sphinx-mounts: mounts[{index}] {err}"
+                        raise MountConfigError(msg) from None
+                    f = _AnchoredEntry(_anchor_one_path(f, base_dir))
+                anchored.append(f)
+            entry["path_check_allow"] = anchored
 
 
 def _anchor_one_path(value: Any, base_dir: Path) -> Any:
     """Return ``value`` unchanged unless it is a relative path string,
-    in which case return its absolute form anchored to ``base_dir``."""
+    in which case return its absolute, LEXICAL form anchored to ``base_dir``
+    (:func:`lexical_path`: ``..`` collapsed, symlinks kept)."""
     if not isinstance(value, str):
         return value
     p = Path(value)
     if p.is_absolute():
         return value
-    return str((base_dir / p).resolve())
+    return str(lexical_path(p, base_dir))
 
 
 # ---------------------------------------------------------------------------
@@ -1238,8 +1598,9 @@ def _extract_source_root(
     divergence older than ``extend``, documented rather than changed.
 
     Anchored at the directory of the file that set it and then resolved,
-    exactly as a mount's ``dir`` is (``mapping-contract.md`` §3), so the two
-    cannot drift. Across an ``extend`` chain each key is taken from the
+    exactly as a mount's IDENTITY root is (``mapping-contract.md`` §3: the
+    path a mount records is lexical, the one it is compared by resolved), so
+    the two cannot drift. Across an ``extend`` chain each key is taken from the
     nearest file that sets it, as ubCode merges ``[source]`` and ``[project]``,
     and with neither set the root is the directory of the file the rule array
     came from: ubCode anchors each file's rule globs at that file's own

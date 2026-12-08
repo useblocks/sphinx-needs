@@ -8,6 +8,8 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from sphinx_needs_testkit import make_plantuml_inert
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
@@ -29,7 +31,34 @@ if TYPE_CHECKING:
 pytest_plugins = ["sphinx.testing.fixtures", "sphinx_needs_testkit.fixtures"]
 
 TESTS_DIR = Path(__file__).parent
+
+#: sphinxcontrib-plantuml's default ``plantuml`` setting: a bare word, resolved on ``PATH``.
+_PLANTUML_DEFAULT_COMMAND = "plantuml"
 FIXTURES_DIR = TESTS_DIR / "fixtures"
+
+
+@pytest.fixture()
+def make_app(make_app: Callable[..., Any]) -> Callable[..., Any]:
+    """Sphinx's ``make_app``, with PlantUML inert in any app that did not opt in.
+
+    This suite builds through sphinx's own ``make_app`` rather than the kit's
+    ``test_app``, so the kit's policy has to be applied here (sphinx-needs#1910). A
+    test that renders writes the resolved command into its ``conf.py`` (see
+    ``_plantuml_extra_conf`` in ``test_path_directives.py``); one whose ``plantuml``
+    is still sphinxcontrib's default -- the bare word, resolved on ``PATH`` -- did
+    not, so :func:`make_plantuml_inert` makes it refuse to render. Without this, a
+    build that bypassed the shared resolution rendered silently with whatever
+    unpinned ``plantuml`` the machine carried, and every uml test stayed green. The
+    condition is the one the kit's ``test_app`` uses.
+    """
+
+    def _make_app(*args: Any, **kwargs: Any) -> Any:
+        app = make_app(*args, **kwargs)
+        if getattr(app.config, "plantuml", None) == _PLANTUML_DEFAULT_COMMAND:
+            make_plantuml_inert(app)
+        return app
+
+    return _make_app
 
 
 @pytest.fixture()
@@ -115,9 +144,11 @@ def write_ubproject_toml(
         if "files" in mount:
             rendered = ", ".join(_toml_string(str(f)) for f in mount["files"])
             lines.append(f"files = [{rendered}]")
+        if "files_root" in mount:
+            lines.append(f"files_root = {_toml_string(str(mount['files_root']))}")
         if "mount_at" in mount:
             lines.append(f"mount_at = {_toml_string(mount['mount_at'])}")
-        for list_field in ("include", "exclude"):
+        for list_field in ("include", "exclude", "path_check_allow"):
             values = mount.get(list_field)
             if values:
                 rendered = ", ".join(_toml_string(p) for p in values)

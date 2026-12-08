@@ -1,6 +1,12 @@
 Configuration
 =============
 
+.. page-summary::
+
+   Every key sphinx-mounts reads from ``ubproject.toml`` and ``conf.py`` -- what a mount
+   entry accepts, how its paths resolve, which files it discovers, how it is wired into a
+   toctree, how variants gate sources and whole mounts -- and every warning it can emit.
+
 sphinx-mounts is configured through a **declarative TOML file** that lives
 alongside ``conf.py``. The TOML file is the primary, language-agnostic
 config target; ``conf.py`` only points at it.
@@ -103,6 +109,54 @@ Path (relative to ``confdir``) of the TOML file this extension reads.
    ``conf.py`` equivalent for variant rules; they live in the shared file
    by design, because a second tool has to be able to read them.
 
+Another extension may set it too, in a ``config-inited`` handler connected at a
+priority below 400 (where this extension reads the file): an integration that
+computes its own ``config.mounts`` can write ``config.sources_from_toml = None``
+there, so a stale ``ubproject.toml`` cannot replace the list it computed.
+``config-inited`` always runs after ``conf.py`` and ``-D``, so such a write
+wins, in this key or the deprecated :ref:`mounts_from_toml
+<mounts-from-toml>`, exactly as it wins when it overwrites the key you wrote.
+It is never a warning and never a configuration error; when it overrules a
+value of the other key, an INFO line names that key and value. Which file is
+read:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 30 40
+
+   * - ``conf.py`` or ``-D`` writes
+     - another extension sets
+     - the file read, and what is reported
+   * - nothing
+     - nothing
+     - ``ubproject.toml``
+   * - ``sources_from_toml``
+     - nothing
+     - that value
+   * - ``mounts_from_toml``
+     - nothing
+     - that value; ``mounts.deprecated_confval``
+   * - both, the same value
+     - nothing
+     - that value; ``mounts.deprecated_confval``
+   * - both, different values
+     - nothing
+     - a configuration error: keep exactly one
+   * - anything
+     - the key you wrote
+     - the extension's value (an ordinary overwrite);
+       ``mounts.deprecated_confval`` still fires if you wrote
+       ``mounts_from_toml``
+   * - one or both keys
+     - the other key
+     - the extension's value; an INFO line names the overruled key, and
+       ``mounts.deprecated_confval`` still fires if you wrote
+       ``mounts_from_toml``
+   * - anything
+     - both keys, different values
+     - the extension's ``sources_from_toml``; an INFO line names the
+       overruled ``mounts_from_toml``
+
 .. _toml-extend:
 
 A file that extends another: ``extend``
@@ -128,6 +182,8 @@ merges them the way `ubCode`_ does, the nearer file winning:
   switches the base's off. The deprecated top-level ``[[mounts]]`` is the same
   setting under its old name: the nearest file declaring **either** spelling
   wins, so a file can replace a base's ``[[mounts]]`` with ``[[source.mounts]]``.
+  A file that declares **both** stops the build, naming it, even when a nearer
+  file replaces its array.
 - ``[source] dir`` and ``[project] srcdir`` are read key by key: a key the file
   does not set comes from its base.
 - ``[variants]`` is read across the chain: ``data`` is deep-merged, the nearest
@@ -151,13 +207,15 @@ A ``ubproject.toml`` that is a symbolic link follows ``extend`` from the
 directory of the **link**, as ubCode does; its own relative paths are still
 resolved at the directory of the file it links to, as they always were.
 
+.. _mounts-from-toml:
+
 ``mounts_from_toml``
 ~~~~~~~~~~~~~~~~~~~~
 
 .. deprecated:: 0.2.0
 
    Renamed to :ref:`sources-from-toml`. The old name still works and reads
-   exactly the same file; setting it explicitly emits a
+   exactly the same file; writing it in ``conf.py`` or with ``-D`` emits a
    ``mounts.deprecated_confval`` warning.
 
    The rename is not cosmetic. This extension now also reads
@@ -169,6 +227,13 @@ resolved at the directory of the file it links to, as they always were.
    configuration error rather than a precedence puzzle: which file is read
    has to be readable off ``conf.py``. Setting only the old one is
    honoured.
+
+   "Explicitly" means written in ``conf.py`` or given with ``-D``. A value
+   another extension sets wins over both, is never reported as a warning and
+   is never one side of the conflict; see the table under
+   :ref:`sources-from-toml`. Releases 0.2.0 to 0.5.0 ignored it, so an
+   extension that switched the TOML off with
+   ``config.mounts_from_toml = None`` had its mounts replaced by the file's.
 
    If you cannot migrate yet and build with ``-W``:
 
@@ -280,7 +345,10 @@ and never neither.
        relative (no leading slash, no ``..``). When omitted, the
        bundle mounts at the host project root — a bundle file
        ``tutorial.rst`` becomes docname ``tutorial``. See
-       :ref:`root-mount` below.
+       :ref:`root-mount` below. Like ``attach_to``, ``entry_doc`` and
+       the docname taken from each file's name, it is Unicode-normalised
+       (NFC), as Sphinx normalises every host docname, so an accented
+       name matches however your editor or filesystem encoded it.
    * - ``dir``
      - one of
      - **Directory mode.** Filesystem path to a directory containing
@@ -303,8 +371,19 @@ and never neither.
        — see :ref:`warnings-and-errors`).
        Each file's *basename* (minus the matched suffix) becomes the
        docname tail under ``mount_at`` — subdirectories in the file
-       paths are ignored, the result is a flat namespace. May contain
-       a single file. Mutually exclusive with ``dir``.
+       paths are ignored, the result is a flat namespace — unless
+       ``files_root`` is set. May contain a single file. Mutually
+       exclusive with ``dir``.
+   * - ``files_root``
+     - no
+     - File-list mode only. A directory every listed file lies under.
+       When set, each file's docname tail is its path **relative to
+       files_root** (minus the matched suffix), so the files keep their
+       tree's structure; the list is still the exact selection. It is
+       also the mount's bundle root for :ref:`path confinement
+       <path-confinement>`. Same :ref:`path anchoring <path-anchoring>`
+       as ``files``. A listed file outside it, or the key on a ``dir``
+       mount, stops the build. See :ref:`files-root`.
    * - ``include``
      - no
      - Array of gitignore-style allowlist patterns evaluated relative
@@ -374,6 +453,13 @@ and never neither.
      - How to react when a directive inside a mounted doc references a
        file outside the bundle root. One of ``"warn"`` (default),
        ``"error"``, or ``"off"``. See :ref:`path-confinement` below.
+   * - ``path_check_allow``
+     - no
+     - Array of exact **files** outside the bundle root that the mount's
+       documents may reference anyway — a package's ``BUILD`` file shown
+       beside its documentation, say. Same :ref:`path anchoring
+       <path-anchoring>` as ``files``. Either mode. A glob or a directory
+       stops the build. See :ref:`path-check-allow` below.
    * - ``if``
      - no
      - A condition over the variant map. When it is **false** for the
@@ -564,7 +650,8 @@ If ``toctree_index`` exceeds the number of toctrees actually present in
 ``attach_to``, a ``mounts.toctree_index`` warning is emitted and the mount
 is left unwired — the host doc is never restructured to fit an index the
 author did not write. Its documents are marked as orphans so the single
-warning is not joined by one "not included in any toctree" per file. Use
+warning is not joined by one "not included in any toctree" per file — on
+an incremental build that re-reads only a bundle page too. Use
 ``sphinx-build -W`` to make the misconfiguration fail the build; see
 :ref:`warnings-and-errors`.
 
@@ -635,6 +722,55 @@ enforced at config validation:
 - **Mutually exclusive with ``entry_doc``.** ``attach_each`` attaches all
   files, so a single entry doc is meaningless; setting both is an error.
 
+.. _files-root:
+
+Keeping a file list's tree: ``files_root``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A file-list mount names each file by its basename, so the listed paths'
+directories are dropped. That suits a handful of unrelated files, but not an
+explicit subset of a structured tree — the exact files a build system declares
+as a documentation target, say — whose pages refer to each other by their
+paths. ``files_root`` keeps the structure:
+
+.. code-block:: toml
+
+   [[source.mounts]]
+   files_root = "/workspace/docs"
+   files = [
+     "/workspace/docs/index.rst",
+     "/workspace/docs/guide/intro.rst",
+   ]
+   mount_at = "component"
+
+mounts ``component/index`` and ``component/guide/intro``. Without
+``files_root`` the second would be ``component/intro``.
+
+- **The list is still the selection.** Nothing is walked: an unlisted file
+  under ``files_root`` is not mounted, each listed file is reported on its own
+  if it is missing, and the order of ``files`` is the order of the mount's
+  documents — the order :ref:`attach_each <attach-each>` wires them in.
+- **Every listed file must lie under it**, as written: the comparison is on
+  the paths after :ref:`anchoring <path-anchoring>` and ``..`` collapsing, and
+  never follows a symlink. A build system that stages each file as a link into
+  a cache is therefore fine — the docname is the path the file is *listed*
+  under, wherever it points. A file outside ``files_root`` stops the build,
+  naming every such file.
+- **It is the bundle root.** :ref:`Path confinement <path-confinement>`
+  checks references against ``files_root`` itself, so a page may include
+  ``../snippets/example.py`` from a directory under ``files_root`` that holds
+  no listed page. The listed files' own directories still count too, which
+  matters only for a file behind a directory symlink inside ``files_root``:
+  the files beside it are where the link points.
+- **Directory mode does not take it**: a walked tree's docnames are already its
+  paths below ``dir``, so ``files_root`` on a ``dir`` mount stops the build.
+- Collisions follow the usual rules; with the tree kept, two listed files share
+  a docname only when they differ in nothing but a registered suffix.
+
+`ubCode`_ reads ``files_root`` too. It changes docnames, so a reader that does
+not know it would name the same files differently: use it once both tools you
+build with support it.
+
 .. _where-mounts-live:
 
 Where the mounts array lives: ``[[source.mounts]]``
@@ -698,7 +834,9 @@ bag of keys.
 .. note::
 
    ``[source]`` keys other than ``mounts`` are **not** read by
-   sphinx-mounts, and a mount does not inherit anything from them. In
+   sphinx-mounts, and a mount does not inherit anything from them — with one
+   exception, ``follow_links`` (see :ref:`follow-links`), which every reader
+   of the file applies to every directory mount's walk. In
    particular ``[source].include`` / ``[source].exclude`` (owned by other
    tools) are a different pattern dialect from a mount's own
    ``include`` / ``exclude`` — see :ref:`file-discovery`. Nesting the
@@ -749,7 +887,7 @@ merely when the file exists:
 How relative paths in ``dir`` / ``files`` are resolved
 ------------------------------------------------------
 
-Relative paths are anchored to the *file that declared the mount*,
+Relative paths -- in ``files_root`` too -- are anchored to the *file that declared the mount*,
 never to the current working directory of the build:
 
 - Mounts declared in ``ubproject.toml`` anchor to the **directory
@@ -765,14 +903,31 @@ never to the current working directory of the build:
   ``confdir`` (the directory that holds ``conf.py``). This matches
   Sphinx's own conventions for ``conf.py``-relative paths.
 
-Once anchored, **every** ``dir`` and ``files`` path is resolved: made
-absolute, ``..`` segments collapsed, and symlinks followed. That applies to
-paths that were already absolute too. Resolution is what makes
-:ref:`path confinement <path-confinement>` correct for a bundle reached
-through a symlink — the canonical Bazel case, where ``bazel-bin`` is a
-symlink into the execroot — but it also means warnings and messages name
-the resolved location rather than the path you wrote. A mount configured as
-``bazel-bin/docs/api-foo`` is reported by its execroot path.
+Once anchored, **every** ``dir``, ``files`` and ``files_root`` path is normalised
+*lexically*: made absolute and ``..`` segments collapsed, but symlinks
+**kept**. That applies to paths that were already absolute too. The result
+is the path a mounted page is recorded at -- what Sphinx reads it through,
+what its warnings name, and what a tool computing the page's path relative
+to the source directory sees (sphinx-needs' ``c.source.path``, for one). A
+mount configured as ``../bazel-bin/gen`` records its pages as
+``../bazel-bin/gen/<page>.rst``, the same on every machine, and the same
+path `ubCode`_ computes, rather than the execroot path the ``bazel-bin``
+link happens to point at.
+
+Symlinks are followed only where a mount is *compared*, never recorded:
+:ref:`path confinement <path-confinement>` resolves the bundle root and the
+references it checks, which is what makes a bundle reached through a
+symlink -- the canonical Bazel case -- confined correctly; and a mount whose
+resolved root moves between two builds (``bazel-bin`` switched to another
+build configuration) is re-read whole, even where the other configuration's
+files are older than the last build.
+
+In file-list mode a listed symlink keeps its own name: its docname comes
+from the name you listed, and a relative reference in it is looked up beside
+that listed path, among the files staged with it.
+
+Up to 0.5.0 paths were recorded resolved (symlinks followed), so a mounted
+page's path, and every message about a mount, named the link's target.
 
 A path-resolution rule that surprises is worse than one that is verbose,
 so prefer absolute paths (or the TOML-anchored form) when a project is
@@ -780,7 +935,7 @@ bundled across unusual directory layouts.
 
 .. note::
 
-   Because the resolved, absolute paths are what the extension hands to
+   Because the anchored, absolute paths are what the extension hands to
    Sphinx as the ``mounts`` config value, **relocating or renaming the
    checkout changes that value and forces a full environment rebuild**,
    even when nothing about the project actually changed. That is the same
@@ -861,6 +1016,9 @@ Walk policy used by sphinx-mounts:
   ``bazel-bin/docs/`` must still see every generated file.
 - The user's global git config and ``.git/info/exclude`` are **not**
   consulted, so builds are reproducible across machines.
+- Directory symlinks are **not** descended unless
+  :ref:`follow_links <follow-links>` is on; a file symlink is mounted either
+  way.
 - Hidden entries (dotfiles, ``.git/``) are skipped. File-list mode has no
   walker, so it has no such rule — but a listed file whose whole name is a
   suffix (``.rst``) would have no docname at all, and is rejected with
@@ -893,6 +1051,156 @@ all ``include`` patterns are added before any ``exclude`` pattern. So
 mounts **nothing**. To keep one file out of a broad exclude, narrow the
 exclude rather than trying to out-specify it with an include.
 
+.. _follow-links:
+
+Following directory symlinks: ``[source] follow_links``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The walk does not descend into a symbolic link to a directory, so a bundle
+whose ``index`` lists ``linked/page`` -- ``linked`` a link to a directory
+elsewhere -- loses the page, and its toctree reports a missing document.
+Turn following on in the same ``[source]`` table the mounts live in:
+
+.. code-block:: toml
+
+   [source]
+   follow_links = true
+
+   [[source.mounts]]
+   dir = "../bundle"
+   mount_at = "ext"
+
+``ext/linked/page`` is then mounted, **recorded at the path through the
+link** (``../bundle/linked/page.rst``), as every mounted path is
+(:ref:`path-anchoring`). It applies to every directory mount; a file-list
+mount is not walked.
+
+- It is the same ``[source] follow_links`` `ubCode`_ applies to its own
+  walks, mounts included, so both read one file the same way. Across an
+  :ref:`extend <toml-extend>` chain the nearest file setting it wins.
+- Only a link the walk would enter is followed: a hidden one, a gitignored
+  one, or one ``exclude`` or the host's ``exclude_patterns`` drop is not,
+  and is never reported. The ignore files that count are those inside the
+  mount -- in the mount root and the directories below it on the way to the
+  link -- never one above the mount root. A ``.gitignore`` counts only in a
+  repository, and one whose ``.git`` (or ``.jj``) is above the mount root is
+  one: the bundle's own ``.gitignore`` then decides. A
+  ``bazel-*`` pattern in ``exclude_patterns`` therefore also keeps the walk
+  out of an output base behind such a link.
+- :ref:`Path confinement <path-confinement>` follows the same links: a page
+  reached through one may reference the files beside it, wherever the link
+  points. A file behind a link the walk did not follow is not part of the
+  bundle.
+- A link **back into the host or the bundle** -- to the host's source
+  directory, to the mount root, or to a directory above either -- is not
+  followed, whatever its name: it would publish the host's pages, or the
+  bundle's own, a second time under the mount. It is reported as
+  ``mounts.walk_error`` naming the mount and the link, and the rest of the
+  mount is mounted.
+- A **loop** -- a link to a directory it is inside -- is reported the same
+  way, once, and the looped part is skipped; a loop the walk would not enter
+  anyway (hidden, excluded, or named by an ignore file inside the mount) is
+  not reported.
+- A **dangling** link -- its target gone, as a build system's convenience
+  link is after a clean -- is skipped without a word.
+- A link to any other directory is followed for every link that reaches it,
+  so two links to one tree mount it twice; point links at the trees you
+  mean to publish.
+- Only the host's source directory, the mount root and the directories
+  above them are guarded, so a link into a **subdirectory** of the host's
+  source directory, or to **another mount's root**, publishes those pages a
+  second time under the link, in both readers; exclude such a link.
+- Repointing a followed link re-reads the pages behind it on the next build,
+  even when the new target's files are older than the last build.
+- Off (the default), a skipped directory link is noted in the ``-v`` log and
+  nothing is reported.
+
+**Mounts declared in conf.py** use the confval instead:
+
+.. code-block:: python
+
+   # conf.py
+   mounts_follow_links = True
+
+When the ``ubproject.toml`` describes the walk -- it declares the mounts, or
+``follow_links`` itself -- the file wins, ``false`` when it does not set the
+key, and a ``mounts_follow_links`` written to something else is ignored and
+reported as ``mounts.follow_links_conflict``: other tools reading the file
+cannot see ``conf.py``. Changing the setting either way rebuilds the
+environment.
+
+.. _host-exclude-patterns:
+
+The host's ``exclude_patterns`` apply to directory mounts
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The host's :confval:`sphinx:exclude_patterns` apply inside every directory
+mount, matched against each file's path **relative to the mount root**
+(``<tail><suffix>``): a file whose path there, or any directory above it,
+matches one is not mounted, exactly as Sphinx drops a host file. One written
+pattern means the same thing in the host and in every bundle, as in ubCode:
+
+.. code-block:: python
+
+   # conf.py
+   exclude_patterns = [
+       "_build",
+       "**/internals/**",  # no internals/ page of any bundle, nor of the host below the top level
+       "drafts",           # drafts/ at the host root and at every mount root
+   ]
+
+A pattern written against the logical path, such as ``ext/drafts`` for a
+mount at ``mount_at = "ext"``, does **not** reach that mount: below the mount
+root the file is ``drafts/...``. That is what lets a host make room for a
+bundle that sits inside its own source directory -- ``exclude_patterns =
+["parent/**"]`` beside ``{"dir": "parent", "mount_at": "parent"}`` keeps the
+host walk from claiming the bundle's files, and the mount still publishes all
+of them. `ubCode`_ does not read ``conf.py``: it needs the same pattern in
+``ubproject.toml``'s ``[source] exclude``, and only that glob (not an ignore
+file) makes it name the files by the mount as well. Without it, ubCode names
+them by the host and reports the mount (``config.mount_overlap``).
+A leading ``**/`` also matches at a mount's top level, so
+``**/internals/**`` drops a bundle's top-level ``internals/`` too, although
+Sphinx's own walk keeps a top-level ``internals/`` of the host (it does not
+expand a leading ``**/``). Add ``internals/**`` to drop the host's as well.
+
+If the patterns remove **every** file a mount would contribute, the mount is
+reported as ``mounts.host_excluded``, naming it, one pattern that matched,
+and whether that pattern is yours or one of Sphinx's built-in exclusions:
+a host pattern is not the way to switch a bundle off. A mount that keeps at
+least one file is not reported, and neither is a mount gated off by its
+``if``.
+
+A toctree that still references a removed page reports ``toc.excluded``
+only when one of the host's patterns also matches the page's **logical**
+path with the first registered suffix, ``<mount_at>/<tail><first
+source_suffix>`` -- that is the one string Sphinx's toctree tests. With the
+patterns above and a mount at ``mount_at = "ext"``, a reference to
+``ext/internals/arch`` reads ``toc.excluded``.
+A reference to a page removed by a directory pattern (``drafts``), by a
+pattern for another suffix, or by a pattern the logical path does not match
+reads ``toc.not_readable``, as a reference to a page that was never there
+does -- and as it does for a host page in the same situations.
+
+The patterns that apply are your ``exclude_patterns`` and Sphinx's built-in
+ones (such as ``**/_sources``). ``templates_path`` and the builder's static
+and extra paths (``html_static_path``, ``html_extra_path``) do **not**: they
+name directories of the host, not exclusions, so a bundle's own
+``templates/`` or ``_static/`` pages are mounted even when the host lists a
+directory of that name. The patterns a false
+:ref:`variant rule <variant-sources>` adds for the host are **not** applied
+as host exclusions to mounts: a rule reaches a mount through its own
+exclusion, anchored at the mount's ``dir``, and is reported as the rule's.
+
+Two things deliberately do **not** apply:
+
+- **A file-list mount** is an explicit request for the files it names, so
+  the host's patterns do not remove any of them. To filter a tree, use
+  ``dir``.
+- **include_patterns** is not applied to mounts. A mount is its own
+  inclusion: a host that narrows :confval:`sphinx:include_patterns` to its
+  own pages would otherwise lose every mount it did not also list there.
+
 .. _docname-derivation:
 
 How a docname is derived
@@ -907,6 +1215,8 @@ path with one matched source suffix removed:
   the listed paths are dropped, giving a flat namespace under
   ``mount_at`` — which is why two listed files with the same basename
   collide.
+- **File-list mode with** ``files_root``: the tail is the file's path
+  relative to ``files_root``, as listed — see :ref:`files-root`.
 
 The suffix removed is the **first** entry of
 :confval:`sphinx:source_suffix` that the filename ends with, in the order
@@ -961,7 +1271,10 @@ the bundle on disk, so a relative reference resolves *inside the bundle*,
 exactly as it would when the bundle is built standalone.
 
 **What the bundle root is.** In directory mode it is ``dir`` — one root.
-In file-list mode the mount has one root **per listed file**: the parent
+In file-list mode with :ref:`files_root <files-root>` it is ``files_root`` —
+a directory you named, as ``dir`` is — plus the rule below for any listed file
+whose directory resolves outside it (one behind a directory symlink).
+Otherwise a file-list mount has one root **per listed file**: the parent
 directory of each entry in ``files``, with duplicates collapsed (several
 entries in one directory contribute one root) and ``files`` order preserved.
 A reference is inside the bundle when it is under **any** of them.
@@ -989,9 +1302,24 @@ trees' directories, and nothing else.
 Bundle roots are always **resolved** (symlinks followed) before
 comparison, and so are the references being checked, so a bundle reached
 through a symlinked directory is not an escape. This is what makes the
-Bazel layout work, where ``bazel-bin`` is itself a symlink. The flip side
-is cosmetic: warnings name the *resolved* path, which for a Bazel mount is
-a deep execroot path rather than the ``bazel-bin/...`` path you wrote.
+Bazel layout work, where ``bazel-bin`` is itself a symlink. Warnings
+still name the mount by the path you configured, relative to ``confdir``
+(``../bazel-bin/...``); an escape message also prints the resolved form of
+the reference and of the root it was compared with, where those differ.
+
+**A bundle whose files are symlinks is not an escape either.** A build
+system that stages a bundle -- Bazel's sandbox and runfiles trees, its
+external repositories, generated data under ``bazel-out`` -- makes the
+mount root a real directory of per-file symlinks into a cache or an
+execroot with a different spelling, so every reference resolves into that
+other tree. A reference that resolves to the target of one of the bundle's
+own files *is* that file, wherever it lives, and is accepted. The bundle's
+own files are every file symlink under its root -- hidden, ignored or
+excluded alike, as a real file under the root passes whatever the filters
+say -- and, for a directory mount, every file behind a directory symlink
+:ref:`follow_links <follow-links>` followed. A directory symlink the walk
+did not follow brings in nothing. The check only looks for a mount that
+has a reference outside its root.
 
 Three reference shapes escape the bundle root:
 
@@ -1000,9 +1328,17 @@ Three reference shapes escape the bundle root:
   bundle would then read a different file in every host project.
 - A path that **climbs out** with ``..`` (e.g. ``../../foo``) resolves to
   a location above the bundle root.
-- A **symlink inside the bundle whose target is outside it**. The path
-  written in the directive looks perfectly local; only its resolved form
-  reveals the escape, which is why the warning says so explicitly.
+- A file reached through a **directory symlink inside the bundle whose
+  target is outside it**. The path written in the directive looks perfectly
+  local; only its resolved form reveals the escape, which is why the warning
+  says so explicitly. When :ref:`follow_links <follow-links>` followed the
+  link, what is behind it is part of the bundle, and this is not an
+  escape.
+
+A **file** symlink inside the bundle that points out of it is *not* reported:
+it is exactly what a staged bundle is made of, and the two cannot be told
+apart. Up to 0.5.0 it was reported, which made every staged
+bundle fail the check.
 
 Either way the bundle is no longer self-contained, and the outside file is
 dragged into the host build — for asset directives Sphinx even copies it
@@ -1025,6 +1361,10 @@ with the host project's own files.
 - ``"error"``: abort the build immediately instead. Use it where a hard stop
   is wanted without ``-W``.
 - ``"off"``: disable the check for this mount.
+
+To let a bundle reference one particular file outside it without relaxing the
+check for everything else, list the file in :ref:`path_check_allow
+<path-check-allow>`.
 
 ``"warn"`` is the default because it is what the rest of this extension does:
 :ref:`warnings-and-errors` states the doctrine that every mount-specific
@@ -1090,6 +1430,51 @@ and the bundle roots are recomputed on each build.
    is nothing to configure here — but give bundles distinctive asset names
    (or a per-bundle asset subdirectory) if anything deep-links to
    ``_images``.
+
+.. _path-check-allow:
+
+Allowing named files outside the bundle: ``path_check_allow``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A bundle sometimes means to show one file from outside it — a package's
+``BUILD`` file, a shared schema — and the alternatives are a copy kept in step
+by hand, or ``path_check = "off"`` for the whole mount. ``path_check_allow``
+names the files instead:
+
+.. code-block:: toml
+
+   [[source.mounts]]
+   dir = "docs"
+   mount_at = "guide"
+   path_check = "error"
+   path_check_allow = ["src/example/BUILD"]
+
+A reference to ``src/example/BUILD`` now passes; a reference to its neighbour
+``src/example/OTHER`` is still an escape.
+
+- **Exact files only.** An entry written with ``*`` or ``?``, ending with a
+  separator, or naming an existing directory (or a link to one) stops the
+  build: a pattern or a directory would admit a whole tree, which is
+  ``path_check = "off"`` by another name. ``[`` and ``{`` are ordinary
+  file-name characters — ``app/[slug]/BUILD`` names that file — and the entry
+  is judged as you wrote it, so a checkout whose own path holds one of these
+  characters is fine. In ``conf.py`` an entry built as an absolute path (from
+  ``__file__``, say) is written with the checkout's path in it, so there a
+  ``*`` or ``?`` in that path stops the build: write the entry relative.
+- **Anchored like** ``files``: relative to the ``ubproject.toml`` that declares
+  the mount, or to ``confdir`` in ``conf.py``.
+- **Compared as the rest of the check compares**: an entry and a reference
+  that resolve to the same file match, so an entry may name a symlink or its
+  target. Only the resolved files are compared: a reference spelled
+  ``src/link/../BUILD``, through a directory link elsewhere, is the file beside
+  the link's target, not ``src/BUILD``.
+- An entry that does not exist is not reported — it may be generated later in
+  the build — and neither is an entry nothing references.
+- With ``path_check = "off"`` there is nothing to allow.
+
+`ubCode`_ honours the key too, comparing the paths as written. A tool that does
+not know it yet keeps reporting those references as escapes, but builds the
+same pages, so the key is safe to adopt before every tool has it.
 
 .. _needs-file-references:
 
@@ -1843,6 +2228,26 @@ on every older sphinx-mounts, including builds the key would not have
 changed. A misspelled key is still a mistake, which is why it is reported
 rather than passed over in silence.
 
+**Paths in messages are relative to confdir.** Every path a mount warning
+or error names -- the mount's ``dir`` or ``files`` in its label
+(``mounts[0] (dir=../bundles/api)``), a missing or unusable file, both
+claimants of a docname, an escaping reference and its bundle root, the
+TOML file a mounts array or a mount ``if`` is read from -- is printed
+relative to the directory holding ``conf.py``, climbing out of it with
+``..`` where needed, with ``/`` as the separator on every platform, and
+absolute only where no relative form exists (a path on another drive, on
+Windows). Two kinds of message still print a
+path in full: a TOML file that cannot be read, or holds a key of the wrong
+type, is named as the shared ``ub-project`` reader names it; and the
+refusals of :ref:`variant rules <variant-sources>`
+(``mounts.variant_glob_dialect``, ``mounts.variant_layout``, a malformed
+``[[source.variant_sources]]``) name their files and directories as
+resolved. So one defect prints one message on
+every checkout and CI runner, and a pasted warning does not carry your
+machine's layout. Where Sphinx itself locates a message, at the start of the
+line, it keeps the document's absolute path (see
+:ref:`diagnostic-locations`).
+
 **Warnings — mount-specific problems.** Everything that affects a single
 mount is reported as a warning, the build continues with the **whole
 mount skipped** (so the host project is left completely untouched — no
@@ -1861,7 +2266,7 @@ at once), and escalated to a failed build:
    * - ``mounts.attach_to_missing``
      - ``attach_to`` references a docname that does not exist
    * - ``mounts.deprecated_confval``
-     - ``mounts_from_toml`` is set explicitly; it is honoured, and renaming
+     - ``mounts_from_toml`` is written in ``conf.py`` or with ``-D``; it is honoured, and renaming
        it to :ref:`sources-from-toml` is the whole migration
    * - ``mounts.deprecated_location``
      - the mounts array is declared as top-level ``[[mounts]]`` rather than
@@ -1874,12 +2279,23 @@ at once), and escalated to a failed build:
      - a file-list entry's name is nothing but a registered suffix (e.g. a
        file called ``.rst``), so it has no docname; the whole mount is
        skipped
+   * - ``mounts.follow_links_conflict``
+     - ``mounts_follow_links`` is set in ``conf.py`` to something other than
+       what the ``ubproject.toml`` describing the mounts says (its
+       ``[source] follow_links``, ``false`` when unset); the file wins. See
+       :ref:`follow-links`
+   * - ``mounts.host_excluded``
+     - the host's ``exclude_patterns`` remove every file a directory mount
+       would contribute; nothing of it is mounted
    * - ``mounts.ignored_option``
      - a file-list mount sets ``include`` or ``exclude``, which only
        directory mounts read; the keys have no effect
    * - ``mounts.missing_path``
-     - a configured ``dir`` / ``files`` path does not exist on disk;
-       the whole mount is skipped
+     - a configured ``dir`` / ``files`` path does not exist on disk, or
+       exists but is the wrong kind -- a ``dir`` that is a file, a listed
+       file that is a directory -- and the message says which; the whole
+       mount is skipped. A symlink is judged by its target, so a dangling
+       one does not exist
    * - ``mounts.mount_at_occupied``
      - ``strict_mount_at`` is set and the host already has a directory
        at the mount point; the whole mount is skipped
@@ -1915,6 +2331,12 @@ at once), and escalated to a failed build:
      - a variant rule's or a mount's condition could not be evaluated
        against the variant data (an unknown ``var.*`` key is the usual
        cause); the rule's files, or the whole mount, are **excluded**
+   * - ``mounts.walk_error``
+     - part of a directory mount's tree is not walked — while
+       :ref:`following links <follow-links>`, a link back to the host's
+       source directory, to the mount root or above either, or a loop; or an
+       unreadable directory; that part is skipped and **the rest of the
+       mount is mounted**
 
 Four codes name a *hard* failure rather than a warning, so they cannot be
 suppressed and appear only in an ``Extension error`` message:

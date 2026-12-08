@@ -3,6 +3,157 @@
 Changelog
 =========
 
+Unreleased
+----------
+
+- ‼️ A file symlink inside a bundle that points out of it is no longer reported as an escape
+  (``mounts.path_escape``): it is exactly what a staged bundle is made of, and the two cannot
+  be told apart. ubCode applies the same rule.
+- ‼️ A file of an ``extend`` chain that declares the mounts array in both spellings,
+  ``[[source.mounts]]`` and the deprecated top-level ``[[mounts]]``, stops the build naming
+  that file even when a nearer file replaces its array, as ubCode refuses it. Only the file
+  the array was taken from used to be checked.
+- ‼️ A mount records its paths as written -- anchored, ``..`` collapsed, symlinks kept --
+  rather than resolved (`sphinx-needs#2450 <https://github.com/useblocks/sphinx-needs/issues/2450>`__),
+  as ubCode does. A page mounted from ``dir = "../bazel-bin/gen"`` is now at
+  ``../bazel-bin/gen/page.rst`` relative to the source directory, on every machine, where it
+  used to be at wherever the link pointed: that is the path Sphinx reads it through and
+  reports in warnings, and the one sphinx-needs records as a need's source (``c.source.path``),
+  so a filter on it selects the same needs in both tools. In file-list mode a listed symlink
+  keeps its listed name as its docname, and its relative references are looked up beside it.
+  Symlinks are still followed to confine references to the bundle, and a mount whose resolved
+  root moves between builds (``bazel-bin`` switched to another configuration) is re-read
+  whole. The build environment version changes, so the first build after upgrading reads
+  everything.
+- ✨ ``files_root`` on a file-list mount keeps the listed files' tree
+  (`sphinx-needs#1976 <https://github.com/useblocks/sphinx-needs/issues/1976>`__): with
+  ``files_root = "docs"``, the listed ``docs/guide/intro.rst`` mounts as
+  ``<mount_at>/guide/intro`` rather than ``<mount_at>/intro``, while the list stays the exact
+  selection and nothing is walked. Every listed file must lie under it, compared on the paths
+  as written and never through a symlink, so a build system that stages each file as a link
+  is named by where it is listed; a file outside it, or the key on a ``dir`` mount, stops the
+  build. ``files_root`` is also a bundle root for ``path_check``, beside the listed files'
+  directories, so a page may include a file from a directory under it that holds no listed
+  page, and a reference the flat list accepted stays accepted. It changes docnames,
+  so ubCode reads it in the same release. See :ref:`files-root`.
+- ✨ ``path_check_allow`` names exact files outside a mount's bundle root that its documents
+  may reference anyway
+  (`sphinx-needs#1858 <https://github.com/useblocks/sphinx-needs/issues/1858>`__): a page
+  that shows its package's ``BUILD`` file no longer needs a copy, or ``path_check = "off"``
+  for the whole mount. Entries are anchored like ``files``, compared resolved, as the check
+  compares (an entry may name a symlink or its target), and exempt one file each: an entry
+  written with ``*`` or ``?``, or naming a directory, stops the build (``[`` and ``{`` are
+  literal), and an unlisted neighbour is still an escape. The ``mounts.path_escape`` message
+  names the key. See :ref:`path-check-allow`.
+- ✨ Directory mounts can follow directory symlinks
+  (`sphinx-needs#1975 <https://github.com/useblocks/sphinx-needs/issues/1975>`__, its
+  second half): ``[source] follow_links = true`` in ``ubproject.toml`` -- the key ubCode's
+  walks already read -- or ``mounts_follow_links = True`` in ``conf.py`` for mounts declared
+  there. A page behind a link is recorded at the path through it, and its references to the
+  files beside it pass ``path_check``; a link the walk does not follow (hidden, gitignored,
+  excluded, or dropped by the host's ``exclude_patterns``, which is then not followed at
+  all) legitimises nothing. Off by default, and unchanged when off. Where
+  the file declares the mounts it wins, and a ``mounts_follow_links`` set to something else
+  is reported (``mounts.follow_links_conflict``). A link back to the host's source
+  directory, to the mount root or above either is not followed, whatever its name, a loop is
+  not either, and both are reported as ``mounts.walk_error`` naming the mount and the link, as is a
+  directory the walk cannot read; that part is skipped and the rest of the mount is
+  mounted, instead of the error stopping the build. A dangling link is skipped without a
+  word. See :ref:`follow-links`.
+- ✨ A public Python API says which mount provided which document:
+  ``sphinx_mounts.mounted_docnames(app_or_env)`` maps each mount's index (its position in
+  the mounts array, as in every ``mounts[N]`` warning) to the docnames it provided to the
+  current build, and ``sphinx_mounts.mount_index(app_or_env, docname)`` gives the index for
+  one docname, or ``None``. A gated-off or skipped mount provided nothing. An integration
+  that attributes pages to bundles no longer has to read the project's private
+  ``_mount_entry_docnames``, which may change in any release. See :ref:`python-api`.
+- 👌 Every path in a mount warning or error is printed relative to the directory holding
+  ``conf.py``, climbing out of it with ``..`` where needed -- ``mounts[0] (dir=../bundles/api)``
+  -- rather than absolute (`sphinx-needs#1854 <https://github.com/useblocks/sphinx-needs/issues/1854>`__):
+  the mount's label, a missing or unusable file, both claimants of a docname, an escaping
+  reference with its bundle root, and the TOML file a mounts array or a mount ``if`` is read
+  from. One defect now prints one message on every checkout, with ``/`` as the separator on
+  Windows too, and a pasted warning does not carry the machine's layout. A path is absolute
+  only where no relative form exists (another drive, on Windows). A TOML file that cannot be read or holds a wrongly typed key, and the
+  variant-rule refusals, still name their paths in full.
+- 🐛 Mounted docnames are NFC-normalised, as Sphinx normalises every host docname
+  (`sphinx-needs#1855 <https://github.com/useblocks/sphinx-needs/issues/1855>`__):
+  ``mount_at``, ``attach_to`` and ``entry_doc``, and the part of a docname taken from a
+  bundle file's name. A value or a filename written in a decomposed form (NFD, which macOS
+  and many editors produce for an accented letter) used to give a page that rendered
+  correctly and that no ``:doc:`` role or toctree entry could reach; two ``mount_at``
+  values differing only in that form are now one prefix for the collision check. The file
+  read is still the one on disk. This matches ubCode, which already normalised them.
+- 🐛 When ``attach_to`` names the root document, a sidebar that draws the global toctree
+  now follows the rewiring on the next build of the same Sphinx application: an unwired
+  bundle no longer stays in the navigation with a "toctree contains reference to
+  non-existing document" warning per page, and a newly wired one is no longer missing
+  (`sphinx-needs#1856 <https://github.com/useblocks/sphinx-needs/issues/1856>`__). Sphinx
+  caches that document's doctree for the global toctree and never refreshes it, so only a
+  process that builds more than once was affected -- a test harness, or an editor or
+  server driving Sphinx in process; a ``sphinx-build`` run was not. Filed as a Sphinx 7.4
+  failure, it depended on the theme's sidebar, not on the Sphinx version.
+- 🐛 A mount left unwired by an out-of-range ``toctree_index`` keeps its documents
+  marked as orphans on an incremental build that re-reads only a bundle page. The
+  mark was set while the ``attach_to`` document was read, and lost when the entry
+  document was re-read on its own, so that build warned "document isn't included in
+  any toctree" against the bundle file -- failing ``-W`` with the wrong cause -- where
+  only ``mounts.toctree_index`` is documented.
+- 🐛 ``mounts_from_toml`` set by another extension -- ``config.mounts_from_toml = None`` in a
+  ``config-inited`` handler that runs before this one, to stop ``ubproject.toml`` replacing
+  the mounts it computed -- is honoured again. Since 0.2.0 only a value written in
+  ``conf.py`` or with ``-D`` counted as set, so the default file was read and its mounts
+  silently replaced the extension's. A value another extension sets at ``config-inited``,
+  in either key, now wins over what ``conf.py`` and ``-D`` wrote -- that handler runs after
+  both, as it does when it overwrites the same key -- and the canonical
+  ``sources_from_toml`` wins when it sets both. It is never a warning (no
+  ``mounts.deprecated_confval``, since the author did not write the key) and never one
+  side of the "Keep exactly one" error; an INFO line names the key and value it overruled.
+- 🐛 A mounted page's source suffix and source name are its logical ones, ``docname +
+  suffix``, as a host page's are
+  (`sphinx-needs#1974 <https://github.com/useblocks/sphinx-needs/issues/1974>`__). Sphinx
+  sliced the absolute path the page is read from by the docname's length, so themes that
+  build an edit URL from ``page_source_suffix`` (the pydata theme's edit button) produced a
+  garbage URL, and the "show source" copy landed in a directory chain under ``_sources/``
+  named after the build machine's path. The search index named a mounted page by that
+  absolute path too, publishing it with the site; it now names it by the logical file name.
+  An edit link points at ``<mount_at>/<page><suffix>`` in the host's repository, which
+  exists only when the bundle sits there.
+- 🐛 The host's ``exclude_patterns`` apply to directory mounts
+  (`sphinx-needs#1975 <https://github.com/useblocks/sphinx-needs/issues/1975>`__), matched
+  against each file's path relative to the mount root, as ubCode does: a file whose path
+  there, or a directory above it, matches one is no longer mounted, as a host file is
+  dropped. ``exclude_patterns = ["**/internals/**"]`` used to keep every bundle's
+  ``internals/`` pages, each reported ``toc.not_included``. A pattern written against the
+  logical ``<mount_at>/...`` path does not reach the mount, so ``parent/**`` that keeps the
+  host walk off a bundle at ``<srcdir>/parent`` mounted at ``parent`` leaves that mount
+  whole. Patterns that remove every file of a mount are reported as
+  ``mounts.host_excluded``. A toctree that still references a removed page reports
+  ``toc.excluded`` when a pattern also matches its logical path with the first source
+  suffix, and ``toc.not_readable`` otherwise, as for a host page. A ``files`` mount is an
+  explicit request and is not filtered, the patterns a false variant rule adds for the host
+  are not applied to mounts as host exclusions, and neither ``templates_path`` nor the
+  builder's asset paths (``html_static_path``, ``html_extra_path``) nor
+  ``include_patterns`` is applied to mounts.
+- 🐛 A bundle whose files are symlinks into another tree is no longer reported as escaping
+  its root (`sphinx-needs#1852 <https://github.com/useblocks/sphinx-needs/issues/1852>`__).
+  A build system that stages a bundle -- Bazel's sandbox and runfiles trees, its external
+  repositories, generated data under ``bazel-out`` -- makes the mount root a directory of
+  per-file symlinks into a cache, so every image or ``literalinclude`` resolved outside the
+  root and ``path_check`` reported it (``"error"`` stopped the build). A reference that
+  resolves to the target of one of the bundle's own files -- any file symlink under the root,
+  hidden or excluded alike, exactly as a real file under the root passes -- is now accepted,
+  and nothing is walked for it unless a reference is outside the root. A
+  reference no file of the bundle points at is still an escape, and so is one reached only
+  through a symlinked directory pointing out of the bundle that the walk does not follow
+  (following is off, or the link is one the walk skips).
+- 🐛 A mount path that exists but is the wrong kind -- a ``dir`` that is a file, a ``files``
+  entry that is a directory -- is reported as "exists but is not a directory" or "exists but
+  is not a file" rather than "does not exist"
+  (`sphinx-needs#1853 <https://github.com/useblocks/sphinx-needs/issues/1853>`__), so the
+  message points at the configuration rather than at a generator that has not run. It is
+  still ``mounts.missing_path``, and a dangling symlink still does not exist.
+
 .. _`release:0.5.0`:
 
 0.5.0
