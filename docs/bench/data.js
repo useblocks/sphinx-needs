@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796677861192,
+  "lastUpdate": 1796751582861,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -33096,6 +33096,48 @@ window.BENCHMARK_DATA = {
             "value": 196.128941,
             "unit": "MB",
             "extra": "Commit: 172534cd627bf5aa5d786c127e5e5926e4ed74ee\nBranch: master\nTime: 2026-12-07T22:09:12+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "285cd8a98478842410e9873d8fa2bda2e681b596",
+          "message": "🐛 sphinx-mounts: fixes for staged (Bazel) bundles, files_root, path_check_allow, following directory links, and a mount mapping corpus (#2634)",
+          "timestamp": "2026-12-08T18:38:07+01:00",
+          "tree_id": "500bbec566da449cf8b3895228dd575f44d5ae16",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/285cd8a98478842410e9873d8fa2bda2e681b596"
+        },
+        "date": 1796751581743,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.049427699000002434,
+            "unit": "s",
+            "extra": "Commit: 285cd8a98478842410e9873d8fa2bda2e681b596\nBranch: master\nTime: 2026-12-08T18:38:07+01:00\nCPU: AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 12.898861543999999,
+            "unit": "s",
+            "extra": "Commit: 285cd8a98478842410e9873d8fa2bda2e681b596\nBranch: master\nTime: 2026-12-08T18:38:07+01:00\nCPU: AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 195.985573,
+            "unit": "MB",
+            "extra": "Commit: 285cd8a98478842410e9873d8fa2bda2e681b596\nBranch: master\nTime: 2026-12-08T18:38:07+01:00\nCPU: AMD EPYC 9V45 96-Core Processor"
           }
         ]
       }
