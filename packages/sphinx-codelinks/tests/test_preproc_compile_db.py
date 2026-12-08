@@ -237,7 +237,10 @@ def test_working_directory_reads_the_flag_else_the_process_directory(
 
 
 def test_defines_to_args(tmp_path: Path):
-    out = compile_db.defines_to_args(["VARIANT_A", "X=2"], [tmp_path / "inc"])
+    out = compile_db.defines_to_args(
+        Path("a.cpp"),
+        PreprocessorConfig(defines=["VARIANT_A", "X=2"], includes=[tmp_path / "inc"]),
+    )
     assert "-DVARIANT_A" in out
     assert "-DX=2" in out
     assert f"-I{(tmp_path / 'inc')}" in out
@@ -695,13 +698,19 @@ def test_a_kept_wp_define_decides_an_arm(
 def test_defines_to_args_pins_cpp_for_gnu_cpp_dialect():
     """A GNU C++ dialect (gnu++17/gnu++20) is a C++ standard; pairing it with
     ``-x c`` makes clang reject it and return a NULL TU. It must resolve to C++."""
-    assert compile_db.defines_to_args([], [], "gnu++17") == [
+    assert compile_db.defines_to_args(
+        Path("a.h"), PreprocessorConfig(std="gnu++17")
+    ) == [
         "-x",
         "c++",
         "-std=gnu++17",
     ]
     # A GNU C dialect stays C.
-    assert compile_db.defines_to_args([], [], "gnu11") == ["-x", "c", "-std=gnu11"]
+    assert compile_db.defines_to_args(Path("a.h"), PreprocessorConfig(std="gnu11")) == [
+        "-x",
+        "c",
+        "-std=gnu11",
+    ]
 
 
 def test_malformed_compile_commands_warns_and_falls_back(

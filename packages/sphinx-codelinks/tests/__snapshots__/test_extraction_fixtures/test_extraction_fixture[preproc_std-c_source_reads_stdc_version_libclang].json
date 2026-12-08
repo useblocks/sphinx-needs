@@ -1,0 +1,50 @@
+[
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 2,
+        "column": 4
+      },
+      "end": {
+        "row": 2,
+        "column": 37
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "C17 or later",
+      "id": "IMPL_STDC_17",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 9,
+        "column": 4
+      },
+      "end": {
+        "row": 9,
+        "column": 54
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "bool is stdbool's macro",
+      "id": "IMPL_STDBOOL_MACRO",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  }
+]

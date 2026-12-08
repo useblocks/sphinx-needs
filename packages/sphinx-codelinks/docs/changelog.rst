@@ -25,6 +25,33 @@ Fixes
   unit record each go stale the moment a file sits at one. A directory named like the
   include does not count.
 
+- 🐛 C/C++: a file outside the compilation database is read in the language its suffix names. The libclang engine
+  read every file it reads with the ``[preprocessor]`` table (a file no compilation database applies to, a header no
+  entry includes, every file when the database cannot be read) in the language of the ``[analyse.preprocessor]`` ``std`` setting alone, and its default, ``c++17``,
+  read every ``.c`` file as C++: ``#ifdef __cplusplus`` took the C++ branch and ``__STDC_VERSION__`` was undefined,
+  so a C project's markers in the other branch were lost, silently. With a C++ ``std``, a ``.c`` file is now read as C
+  with a new ``c_std`` setting (default ``c17``), a ``.cpp``, ``.cc``, ``.cxx``, ``.hpp``, ``.hh``, ``.hxx``, ``.C`` or
+  ``.H`` file as C++ with ``std``, and a ``.h`` header (or a ``.ci`` or ``.ihl`` file) in a new ``header_language``
+  setting, ``"c"`` or ``"c++"`` (default ``"c++"``, as before). A C ``std`` reads every such file as C, as before. A
+  file an entry lists keeps the entry's own language and standard (:ref:`preprocessor_language`; the twin of
+  useblocks/ubcode#4863). **On upgrade**, a ``.c`` file no compilation database applies to (in a project without one, in a
+  directory no ``compile_commands.json`` is found from, or when the database cannot be read) is read as C, while a
+  ``.c`` file a readable database does not list is still read through the entry that includes it, or skipped, as
+  before; so markers in ``#ifdef __cplusplus``, ``__STDC_VERSION__``, ``#if true`` or ``<stdbool.h>`` (``#ifdef bool``) branches
+  can move; its ``.h`` headers stay C++ unless it sets ``header_language = "c"``. A header no entry includes in a
+  project with a database keeps both branches of a condition on ``__cplusplus`` or ``__STDC_VERSION__`` whatever its
+  language (:ref:`preprocessor_no_includer`), so ``header_language`` changes a header's markers only in a project
+  without a database, or where the header's own database cannot be read. ``env_version`` is 13, so the first build after the upgrade reads every document again.
+
+- 🐛 The git remote URL and the current branch are read as git writes them. Two kinds of repository were read wrongly,
+  in the Sphinx build and ``codelinks analyse`` alike, remote URLs on or off: one whose remote URL holds a ``%`` (a
+  percent-escaped path, ``.../Department%20Name/_git/repo``, stopped the analysis with ``InterpolationSyntaxError``, and
+  a ``%%`` was read as ``%``), and, under a locale whose encoding is not UTF-8 (as on Windows), one whose
+  ``.git/config`` or branch name holds a non-ASCII character: some, such as ``Ł`` or ``Á``, stopped the analysis
+  (``UnicodeDecodeError``); others, such as ``é``, were misread, giving a wrong remote URL, or no commit for the remote
+  URLs.
+  (`#2617 <https://github.com/useblocks/sphinx-needs/issues/2617>`__)
+
 .. _`release:2.3.0`:
 
 2.3.0

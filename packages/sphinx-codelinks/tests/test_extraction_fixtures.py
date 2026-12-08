@@ -35,7 +35,8 @@ LANG_MAP: dict[str, tuple[CommentType, str]] = {
     "cpp": (CommentType.cpp, "cpp"),
     "c": (CommentType.cpp, "c"),
     # A C/C++ header (.h): libclang infers C from the extension, so the engine
-    # must pin the language to the -std or -std=c++17 yields a NULL TU.
+    # pins the language with -x (C++ unless `header_language` is "c"), or
+    # -std=c++17 yields a NULL TU.
     "cpp_header": (CommentType.cpp, "h"),
     "python": (CommentType.python, "py"),
     "csharp": (CommentType.cs, "cs"),
@@ -187,7 +188,10 @@ def _build_preprocessor(case: dict, tmp_path: Path) -> PreprocessorConfig:
     ``sysroot`` is the ``[preprocessor] sysroot`` setting, a path relative to
     ``tmp_path`` (the case's directory, as the setting resolves against the
     configuration file's), given to a cross target's parse (see
-    ``analyse/preproc/sysroot.py``).
+    ``analyse/preproc/sysroot.py``). ``std``, ``c_std`` and ``header_language`` are
+    the ``[preprocessor]`` settings of those names, which decide the language and the
+    standard a file outside every compilation-database entry is read in (see
+    ``compile_db.standalone_language``); an absent one keeps its default.
     """
     defines = case.get("defines", [])
     compile_commands: Path | None = None
@@ -219,6 +223,7 @@ def _build_preprocessor(case: dict, tmp_path: Path) -> PreprocessorConfig:
         std=case.get("std", "c++17"),
         target=case.get("target"),
         sysroot=(tmp_path / case["sysroot"]).resolve() if "sysroot" in case else None,
+        **{key: case[key] for key in ("c_std", "header_language") if key in case},
     )
 
 

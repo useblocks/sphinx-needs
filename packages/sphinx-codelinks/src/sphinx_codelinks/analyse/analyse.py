@@ -587,19 +587,20 @@ class SourceAnalyse:
 
         return self._decisions_cache.get(db_path, {}).get(main, target.HOST)
 
-    def _defines_args(self) -> tuple[list[str], "Decision"]:
-        """The ``defines`` path's arguments, for the ``target`` setting's target, else
-        the host's: a file with no entry of its own reads the setting alone (not the
-        target the database's entries declare, which without their flags would blank
-        arms their build compiles), and, for a cross one, the ``sysroot`` setting
-        (:func:`.preproc.sysroot.give`)."""
+    def _defines_args(self, src_path: Path) -> tuple[list[str], "Decision"]:
+        """The ``defines`` path's arguments for ``src_path``, in the language and the
+        standard :func:`.preproc.compile_db.standalone_language` gives it, for the
+        ``target`` setting's target, else the host's: a file with no entry of its own
+        reads the setting alone (not the target the database's entries declare, which
+        without their flags would blank arms their build compiles), and, for a cross
+        one, the ``sysroot`` setting (:func:`.preproc.sysroot.give`)."""
         from sphinx_codelinks.analyse.preproc import compile_db, sysroot, target
 
         preproc = self.analyse_config.preprocessor
         if preproc is None:
             return [], target.HOST
         args, decision = target.decide(
-            compile_db.defines_to_args(preproc.defines, preproc.includes, preproc.std),
+            compile_db.defines_to_args(src_path, preproc),
             entry=False,
             setting=preproc.target,
             modelled=target.modelled_by,
@@ -652,7 +653,7 @@ class SourceAnalyse:
             if flags is None:
                 # Present-but-malformed/unreadable DB (warned once in the helper):
                 # fall back to the configured defines so extraction still runs.
-                return *self._defines_args(), False
+                return *self._defines_args(src_path), False
             self._databases_found.setdefault(db_path, None)
             key = src_path.absolute().resolve()
             args = flags.get(key)
@@ -675,11 +676,11 @@ class SourceAnalyse:
                 f"codelinks: compile_commands path {db_path} is not a readable "
                 f"file; falling back to the configured defines"
             )
-            return *self._defines_args(), False
+            return *self._defines_args(src_path), False
         if not compile_db.is_translation_unit_source(src_path):
             # a header: through the entries of the databases the analysis found
             return None
-        return *self._defines_args(), False
+        return *self._defines_args(src_path), False
 
     def _with_builtin_headers(self, args: list[str]) -> list[str]:
         """``args`` with the resource directory that gives a parse clang's builtin
@@ -1068,7 +1069,7 @@ class SourceAnalyse:
                 # with none, the defines are the build's own configuration
                 read[header.position], arms = self._read_alone(
                     header.path,
-                    *self._defines_args(),
+                    *self._defines_args(header.path),
                     from_entry=False,
                     orphan=bool(databases),
                 )

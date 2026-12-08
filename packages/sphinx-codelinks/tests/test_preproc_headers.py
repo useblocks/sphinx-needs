@@ -716,7 +716,7 @@ def test_an_environment_pickled_at_env_version_12_is_read_again(
     tmp_path: Path, make_app: Callable[..., SphinxTestApp]
 ) -> None:
     """An environment of ``env_version`` 12 holds records with no unresolved-include
-    pending signature. ``env_version`` 13 discards it so every document is read
+    pending signature. ``env_version`` 14 discards it so every document is read
     again and those places are watched."""
     _project(tmp_path, **HEADER_PROJECT)
     app = _build(tmp_path, make_app)
