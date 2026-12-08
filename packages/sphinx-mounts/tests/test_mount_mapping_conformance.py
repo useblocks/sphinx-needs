@@ -36,7 +36,7 @@ import tomllib
 from collections import Counter
 from collections.abc import Mapping
 from io import StringIO
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePath, PurePosixPath, PureWindowsPath
 from typing import Any, NamedTuple
 
 import pytest
@@ -323,21 +323,75 @@ def _conf_py(suffixes: list[str]) -> str:
     return f'extensions = ["sphinx_mounts"]\nsource_suffix = {{{registered}}}\n'
 
 
+def _make_links(links: list[tuple[Path, str]]) -> None:
+    """Create each ``(path, target)`` link as Windows needs it, where POSIX does not
+    care: the target with the platform's separator (Windows resolves no ``/`` in a
+    relative link target, so ``../cache/x.rst`` would dangle), and a link to a
+    directory made as a directory link (a file link to one cannot be entered).
+
+    Links whose targets exist are made first, round by round, so a link to a link
+    knows its kind; what is left at the end dangles, and is made as a file link.
+    """
+    pending = list(links)
+    while pending:
+        ready = [(p, t) for p, t in pending if (p.parent / t).exists()] or pending
+        for path, target in ready:
+            path.symlink_to(
+                str(PurePath(target)),
+                target_is_directory=(path.parent / target).is_dir(),
+            )
+            pending.remove((path, target))
+
+
+def test_links_are_made_as_windows_needs_them(tmp_path, monkeypatch) -> None:
+    """The runner's links on Windows (sphinx-needs#2634's Windows cell): a relative
+    target with the platform's separator, and a link to a directory made as a
+    directory link -- with ``/`` and as a file link, every case whose outcome
+    goes through a link failed there (``missing_path``, links not followed).
+    Driven with ``PureWindowsPath`` and a recording ``symlink_to`` on any platform."""
+    (tmp_path / "cache").mkdir()
+    (tmp_path / "cache" / "x.rst").write_text("", encoding="utf-8")
+    (tmp_path / "sibling").mkdir()
+    (tmp_path / "bundle").mkdir()
+    made: dict[str, tuple[str, bool]] = {}
+
+    def record(self: Path, target: str, target_is_directory: bool = False) -> None:
+        made[self.name] = (target, target_is_directory)
+
+    monkeypatch.setitem(globals(), "PurePath", PureWindowsPath)
+    monkeypatch.setattr(Path, "symlink_to", record)
+    bundle = tmp_path / "bundle"
+    _make_links(
+        [
+            (bundle / "x.rst", "../cache/x.rst"),
+            (bundle / "linked", "../sibling"),
+            (bundle / "gone", "../nowhere"),
+        ]
+    )
+    assert made == {
+        "x.rst": ("..\\cache\\x.rst", False),
+        "linked": ("..\\sibling", True),
+        "gone": ("..\\nowhere", False),
+    }
+
+
 def _materialise(case: Mapping[str, Any], root: Path) -> Path:
     """Write the case into *root*: its tree, its ``ubproject.toml``, the runner's
     ``conf.py`` and, unless the tree gives one, the root document. Returns ``host/``."""
     tree = dict(case.get("tree", {}))
     tree.setdefault(*HOST_INDEX)
     # directories and files first, links last, so a link may name anything in the tree
-    for relative, entry in sorted(tree.items(), key=lambda kv: isinstance(kv[1], dict)):
+    links: list[tuple[Path, str]] = []
+    for relative, entry in tree.items():
         target = root / _inside(relative)
         target.parent.mkdir(parents=True, exist_ok=True)
         if entry == {"dir": True}:
             target.mkdir(exist_ok=True)
         elif isinstance(entry, dict):
-            target.symlink_to(entry["link"])
+            links.append((target, entry["link"]))
         else:
             target.write_text(entry, encoding="utf-8")
+    _make_links(links)
     host = root / "host"
     host.mkdir(exist_ok=True)
     (host / "ubproject.toml").write_text(case["toml"], encoding="utf-8")
