@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796751582861,
+  "lastUpdate": 1796770462994,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -33138,6 +33138,48 @@ window.BENCHMARK_DATA = {
             "value": 195.985573,
             "unit": "MB",
             "extra": "Commit: 285cd8a98478842410e9873d8fa2bda2e681b596\nBranch: master\nTime: 2026-12-08T18:38:07+01:00\nCPU: AMD EPYC 9V45 96-Core Processor"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "75f943a9eea6ad7435a090b1dd8e96d38ae032c7",
+          "message": "🐛 sphinx-codelinks: read a C/C++ parse again once a missing include appears (#2637)\n\n## What\n\nThe sphinx-codelinks twin of useblocks/ubcode#5098\n(useblocks/ubcode#4971), in `packages/sphinx-codelinks`.\n\nA libclang parse now records where each file it did not find would have\nbeen found, and the build reads it again\nonce a file is at one of those places.\n\n- **What is recorded.** Every include the parse could not resolve, read\nfrom libclang's preprocessing record\n(`INCLUSION_DIRECTIVE` cursors with no file): later includes in the same\nfile, since clang keeps going after the\nfirst \"file not found\"; includes in headers it entered; each `-include`\n/ `-imacros`.\n- **Where each one is looked for**, in the compiler's order\n(`includer.candidates`):\n  - quoted: the includer's directory, `-iquote`, then the include path;\n- angled: the same list, since clang retries a failed angled lookup as a\nquoted one;\n- `#include_next`: the directories after the one the including file was\nfound in. In a file found on no\ndirectory its form searches (an angled `#include_next` in a header found\nthrough `-iquote`), the quoted\nlookup below, which holds every place clang continues to. Either way,\nnever the including file itself:\n    it exists, so the record would never hold;\n  - `-include` / `-imacros`: the working directory first.\n  A directory named like the include does not count as a file.\n- **The record** (`analyse/pending.py`, `Pending`, libclang-free so\nstored records load without the wheel): up to\n1,024 paths, each recorded with no `stat` at signing time. Past that,\nthe directories, each with its mtime;\na missing directory as missing, stale once it appears and never watched\nthrough an ancestor; a directory whose\nmtime is within 2 s of the parse's start, or later, as unsettled, so the\nnext build parses again. These mirror\nubCode's `Absent::MAX`, `Absent::of` and `TICK_MS`. An analysis merges\nits parses' records into one\n(`Pending.merged`) under the same cap. The merge never loses a watch: a\ndirectory seen with two times is\nunsettled, and paths past the cap become their directories, read against\nthe analysis' start.\n- **The walk.** It happens only when the unit has a diagnostic of\nseverity error or fatal, so a clean unit costs\nnothing. clang always reports a missing include as a fatal `'x' file not\nfound`. It is counted with the engine's other cursor walks\n(`loader.costs()`), so the \"walks its cursors at most once\" fences see\nit. On the includer route it shares the\n  walk `main_file_inclusions` already makes.\n- **Staleness** is checked the way the scope fingerprint is: a\n`src-trace` scope record (`env-get-outdated`), a\nconfig-only scan and a memoized header unit record (`UnitRecord.fresh`)\ngo stale as soon as the record no\n  longer holds.\n- `env_version` 13 → 14.\n\n## Why\n\nCloses #2584.\n\n`dependencies_fingerprint` and `note_dependency` cover the files a parse\nfound. A file libclang reported as not\nfound left no trace, so when it appeared nothing was read again. Code\nbehind that include stayed hidden until\nsomething else changed: an `#ifdef` its macros decide, or an `-imacros`\nconfiguration header the first build\nwrites, such as Zephyr's generated `autoconf.h` on a tree indexed before\nits first build.\n\n## Tests\n\n- **`tests/test_preproc_pending.py`** (33 cases), mirroring ubCode\n#5098's:\n  - an include that appears;\n- `-imacros`, and a second `-include` while the first is still missing;\n  - a file appearing in the second of two `-I` directories;\n- `#include_next` behind a libc-style wrapper, where the wrapper is not\na place;\n  - `#include_next` behind two wrappers;\n  - an angled `#include_next` in a header found through `-iquote`;\n- an angled include found as quoted, next to its includer and in an\n`-iquote` directory;\n  - a missing include of an entered header;\n  - two missing includes;\n  - a directory named like the include;\n  - the includer route;\n  - the directory fallback past the cap, beside the same case within it.\n\n  Plus:\n  - the search order of the candidates;\n- the including file of an `#include_next` is never a place, on every\nroute including the fallback;\n  - the directive form;\n- the no-`stat` race below the cap: a file written after clang's lookup\nstill makes the record stale;\n- the cap's directory states: unsettled, settled, missing, no ancestor;\n  - the merged-record cap and its conflict rule;\n  - unit-record staleness for a header read through its includer;\n  - \"no diagnostic, no walk\";\n- an incremental `src-trace` build where a header outside the scope is\ngenerated and the marker behind its\n    define is extracted;\n  - the same for a config-only project;\n  - an environment pickled at 13 being read again.\n- **Mutations, each red:**\n- pending ignored at staleness time: 3, the unit record and both builds;\n  - candidates `stat`-ed at signing: 1, the race;\n  - the no-diagnostic skip removed: 2, the new fence and the existing\n    `test_a_unit_read_for_many_headers_finds_its_starts_once`;\n- `#include_next` using the whole lookup: 2 (the two-wrapper case and\nthe search order);\n- the including file left in the fallback places: 3 (the `-iquote`\nwrapper case and two cases of the unit test).\n- **Checks** at `ac7cb095` (master merged in):\n- `uv run poe test-codelinks -n 4`: 4,099 passed, 3 skipped. The skips\nare permission tests; nothing under\n    `preproc` skipped.\n- `uv run poe lint`, `uv run poe typecheck` and `uv run poe\ndocs-codelinks` exit 0.\n- **Shared extraction corpus:** no case added. A single parse cannot\nshow a file appearing, and the corpus has no\n  key for a second run.\n\n## Not in this PR\n\n- A unit whose target is unknown, or whose every parse was refused,\nrecords nothing, as in ubCode. It is read as\nwritten, so a file that appears decides none of its arms, but the host\nparse that lists what such a unit includes\n  could include more.\n- clang's default system directories, the resource directory, `-F` /\n`-iframework`, the MS-compatibility include\nstack and `__has_include` are not watched (documented under *A file the\nparse did not find*).\n- On the own-entry route, edits to a header found after it appears are\nstill not dependencies (#2593).\n\n## Checklist\n\n- [x] I wrote this change myself and have read every line of it; it was\nnot generated automatically from an issue.\n- [ ] I ran the package's tests (`uv run poe test-codelinks`) and they\npass.\n- [ ] Documentation is updated where behaviour or options change.\n- [ ] The package's `docs/changelog.rst` has an entry under\n*Unreleased*.",
+          "timestamp": "2026-12-08T23:52:48+01:00",
+          "tree_id": "027553ba11d52086af6aef55b223275c88859979",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/75f943a9eea6ad7435a090b1dd8e96d38ae032c7"
+        },
+        "date": 1796770461789,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.055159705000001225,
+            "unit": "s",
+            "extra": "Commit: 75f943a9eea6ad7435a090b1dd8e96d38ae032c7\nBranch: master\nTime: 2026-12-08T23:52:48+01:00\nCPU: AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 11.984562052999998,
+            "unit": "s",
+            "extra": "Commit: 75f943a9eea6ad7435a090b1dd8e96d38ae032c7\nBranch: master\nTime: 2026-12-08T23:52:48+01:00\nCPU: AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 195.985573,
+            "unit": "MB",
+            "extra": "Commit: 75f943a9eea6ad7435a090b1dd8e96d38ae032c7\nBranch: master\nTime: 2026-12-08T23:52:48+01:00\nCPU: AMD EPYC 9V74 80-Core Processor"
           }
         ]
       }
