@@ -1097,12 +1097,15 @@ def _would_enter(
 
     The copy is in a repository exactly when the walk is, wherever the system's
     temporary directory lives: its root gets a ``.git`` when the mount root is
-    inside a repository (:func:`_in_enclosing_repository`), and when the walk
-    sees no repository at all on its way to the link -- so it honours no
-    ``.gitignore`` -- none is copied, since one above the temporary directory
-    would make the copy honour it. An ignore file the walk cannot read it
-    disregards in silence, and so does the copy; a copy that cannot be made at
-    all leaves the loop reported.
+    inside a repository (:func:`_in_enclosing_repository`), and otherwise no
+    ``.gitignore`` above the first ``.git`` (or ``.jj``) on the way to the link is
+    copied -- none at all if there is no such marker -- since the walk honours
+    none there, and a repository above the temporary directory would make the
+    copy honour it. An ignore file the walk cannot read it disregards in silence,
+    and so does the copy. A copy that cannot be made at all leaves the loop
+    reported, which can be wrong only for a loop the walk would not enter, and
+    only when no temporary directory is writable (``tempfile`` falls back from
+    ``TMPDIR`` to ``/tmp``, ``/var/tmp`` and the working directory).
 
     No probe can be run on the real tree, because the binding has no entry
     filter: from the mount root, a walk that follows links loops again before it
@@ -1118,7 +1121,11 @@ def _would_enter(
     chain = [mount_dir.joinpath(*parts[:depth]) for depth in range(len(parts))]
     markers = [[name for name in (".git", ".jj") if (d / name).exists()] for d in chain]
     enclosing = _in_enclosing_repository(mount_dir)
-    names = (".gitignore", ".ignore") if enclosing or any(markers) else (".ignore",)
+    # The first directory on the chain whose .gitignore the walk honours: the
+    # root inside an enclosing repository, else the topmost one with a marker.
+    honoured = (
+        0 if enclosing else next((d for d, m in enumerate(markers) if m), len(chain))
+    )
     try:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -1129,8 +1136,9 @@ def _would_enter(
                 copy.mkdir(exist_ok=True)
                 for name in found:
                     (copy / name).mkdir(exist_ok=True)
-                for name in names:
-                    _copy_ignore_file(real / name, copy / name)
+                for name in (".gitignore", ".ignore"):
+                    if name == ".ignore" or depth >= honoured:
+                        _copy_ignore_file(real / name, copy / name)
             entered = root.joinpath(*parts)
             entered.mkdir()
             walker = _build_walker(

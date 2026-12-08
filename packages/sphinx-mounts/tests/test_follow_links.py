@@ -801,6 +801,7 @@ _ENTERS_CACHE = {
     "jj-above": False,
     "nested": False,
     "linked-root": False,
+    "git-file-above": False,
     # the other ignore rules the walk reads
     "jj-at-root": False,
     "dir-only": False,
@@ -813,6 +814,10 @@ _ENTERS_CACHE = {
     "nested-repository": True,
     "gitignore-off": True,
     "tmpdir-in-repository": True,
+    "linked-root-out-of-repository": True,
+    # a .gitignore above a nested repository, with none above the mount root
+    "nested-repository-root-names-sub": True,
+    "nested-repository-root-names-sub-tmpdir-in-repository": True,
 }
 
 
@@ -821,16 +826,29 @@ def _cache_loop(tmp_path: Path, shape: str, monkeypatch) -> tuple[Path, dict]:
     every ignore rule here judges alike (revA's ``v4shapes``, revB's ``probe_v7``):
     the walk enters the loop exactly when it mounts the twin's page.
 
-    Returns the directory to mount (for ``linked-root``, a link to the bundle from
-    outside its repository, which the walk canonicalizes) and the mount's keys."""
+    Returns the directory to mount and the mount's keys. For ``linked-root`` the
+    directory is a link to the bundle from outside its repository, and for
+    ``linked-root-out-of-repository`` a link from inside a repository to a bundle
+    outside one: the walk canonicalizes either."""
     repo = tmp_path / "repo"
     bundle = repo / "mid" / "bundle" if shape == "git-two-above" else repo / "bundle"
+    if shape == "linked-root-out-of-repository":
+        bundle = tmp_path / "outside" / "bundle"
     _write(bundle / "index.rst", "Bundle\n======\n")
-    nested = shape in {"nested", "nested-repository", "dot-ignore-nested"}
+    names_sub = shape.startswith("nested-repository-root-names-sub")
+    nested = names_sub or shape in {"nested", "nested-repository", "dot-ignore-nested"}
     below = bundle / "sub" if nested else bundle
     extra: dict = {}
-    if shape in {"git-above", "git-two-above", "nested", "linked-root"}:
+    if shape in {
+        "git-above",
+        "git-two-above",
+        "nested",
+        "linked-root",
+        "linked-root-out-of-repository",
+    }:
         (repo / ".git").mkdir(parents=True)
+    if shape == "git-file-above":  # a worktree's or a submodule's
+        _write(repo / ".git", "gitdir: ../main/.git/worktrees/repo\n")
     if shape == "jj-above":
         (repo / ".jj").mkdir(parents=True)
     if shape == "jj-at-root":
@@ -843,7 +861,9 @@ def _cache_loop(tmp_path: Path, shape: str, monkeypatch) -> tuple[Path, dict]:
         below = bundle
     if shape == "gitignore-off":
         extra["gitignore"] = False
-    if shape == "tmpdir-in-repository":
+    if names_sub:
+        (bundle / "sub" / ".git").mkdir(parents=True)
+    if shape.endswith("tmpdir-in-repository"):
         temporary = tmp_path / "other" / "tmp"
         temporary.mkdir(parents=True)
         (tmp_path / "other" / ".git").mkdir()
@@ -856,6 +876,8 @@ def _cache_loop(tmp_path: Path, shape: str, monkeypatch) -> tuple[Path, dict]:
         _write(below / ".gitignore", "cache/\n")
     elif shape == "exclude-dir-only":
         extra["exclude"] = ["cache/"]
+    elif names_sub:
+        _write(bundle / ".gitignore", "sub\n")
     else:
         _write(below / ".gitignore", "cache\n")
     twin = bundle / "sub" if nested else bundle
@@ -866,6 +888,9 @@ def _cache_loop(tmp_path: Path, shape: str, monkeypatch) -> tuple[Path, dict]:
     if shape == "linked-root":
         (tmp_path / "bundle").symlink_to(bundle, target_is_directory=True)
         return tmp_path / "bundle", extra
+    if shape == "linked-root-out-of-repository":
+        (repo / "bundle").symlink_to(bundle, target_is_directory=True)
+        return repo / "bundle", extra
     return bundle, extra
 
 
