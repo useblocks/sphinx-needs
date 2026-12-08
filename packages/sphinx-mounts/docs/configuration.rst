@@ -2234,8 +2234,9 @@ or error names -- the mount's ``dir`` or ``files`` in its label
 claimants of a docname, an escaping reference and its bundle root, the
 TOML file a mounts array or a mount ``if`` is read from -- is printed
 relative to the directory holding ``conf.py``, climbing out of it with
-``..`` where needed, and absolute only where no relative form exists (a
-path on another drive, on Windows). Two kinds of message still print a
+``..`` where needed, with ``/`` as the separator on every platform, and
+absolute only where no relative form exists (a path on another drive, on
+Windows). Two kinds of message still print a
 path in full: a TOML file that cannot be read, or holds a key of the wrong
 type, is named as the shared ``ub-project`` reader names it; and the
 refusals of :ref:`variant rules <variant-sources>`

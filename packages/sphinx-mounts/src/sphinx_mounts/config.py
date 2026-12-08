@@ -13,6 +13,7 @@ import unicodedata
 from collections.abc import Mapping
 from dataclasses import dataclass, fields, replace
 from pathlib import Path, PurePath
+from types import ModuleType
 from typing import Any
 
 from sphinx.errors import ExtensionError
@@ -500,14 +501,25 @@ def render_path(path: str | os.PathLike[str], confdir: Path | None) -> str:
 
     Two different paths always render differently, so nothing that told two
     mounts apart is lost. ``path`` must be absolute: a relative one would be
-    taken relative to the working directory.
+    taken relative to the working directory. The separator is ``/`` on every
+    platform, so one defect prints one line on Windows too.
     """
+    return _render_path(path, confdir, os.path)
+
+
+def _render_path(
+    path: str | os.PathLike[str], confdir: Path | None, pathmod: ModuleType
+) -> str:
+    """:func:`render_path` with the platform's path module passed in (``ntpath``
+    or ``posixpath``), so the Windows rendering is testable anywhere."""
     if confdir is None:
-        return str(path)
-    try:
-        return os.path.relpath(path, confdir)
-    except ValueError:  # pragma: no cover - a different drive, Windows only
-        return str(path)
+        rendered = os.fspath(path)
+    else:
+        try:
+            rendered = pathmod.relpath(path, confdir)
+        except ValueError:  # another drive: no relative form exists
+            rendered = os.fspath(path)
+    return rendered.replace(pathmod.sep, "/") if pathmod.sep != "/" else rendered
 
 
 def mount_label(mount: MountConfig, index: int, confdir: Path | None = None) -> str:

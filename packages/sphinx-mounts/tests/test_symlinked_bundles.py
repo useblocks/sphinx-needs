@@ -35,6 +35,7 @@ import pytest
 from sphinx.errors import ExtensionError
 
 from sphinx_mounts import mounter
+from sphinx_mounts.config import render_path
 from sphinx_needs_testkit import build_warnings, warning_count
 from tests.conftest import write_ubproject_toml
 from tests.test_path_directives import _replace_index_toctree, _tiny_png
@@ -186,7 +187,7 @@ def test_a_directory_link_out_of_the_bundle_is_still_an_escape(
 
     app = _build(make_app, host)
     assert warning_count(app, "mounts.path_escape") == 1, build_warnings(app)
-    shown = os.path.relpath(outside / "secret.txt", host)
+    shown = render_path(outside / "secret.txt", host)
     assert shown in app._warning.getvalue()
 
 

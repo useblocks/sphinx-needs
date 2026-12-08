@@ -10,6 +10,7 @@ form (``../bundle``) where it lies outside confdir — as ubCode renders them.
 
 from __future__ import annotations
 
+import ntpath
 import os
 import textwrap
 from pathlib import Path
@@ -17,7 +18,7 @@ from pathlib import Path
 import pytest
 from sphinx.errors import ExtensionError
 
-from sphinx_mounts.config import MountConfig, mount_label, render_path
+from sphinx_mounts.config import MountConfig, _render_path, mount_label, render_path
 from sphinx_needs_testkit import build_warnings, warning_count
 
 
@@ -51,14 +52,32 @@ def _messages(app) -> str:
 
 def test_render_path_climbs_out_of_confdir(tmp_path):
     confdir = tmp_path / "docs"
-    assert render_path(tmp_path / "bundles" / "api", confdir) == os.path.join(
-        "..", "bundles", "api"
-    )
-    assert render_path(confdir / "sub" / "x.rst", confdir) == os.path.join(
-        "sub", "x.rst"
-    )
+    assert render_path(tmp_path / "bundles" / "api", confdir) == "../bundles/api"
+    assert render_path(confdir / "sub" / "x.rst", confdir) == "sub/x.rst"
     # No confdir known: the path as it is.
-    assert render_path(tmp_path / "x", None) == str(tmp_path / "x")
+    assert render_path(tmp_path / "x", None) == (tmp_path / "x").as_posix()
+
+
+@pytest.mark.parametrize(
+    ("path", "confdir", "rendered"),
+    [
+        # climbing out of confdir, with the separator Windows writes
+        (r"C:\work\bundles\api", r"C:\work\docs", "../bundles/api"),
+        (r"C:\work\docs\sub\x.rst", r"C:\work\docs", "sub/x.rst"),
+        # another drive has no relative form: absolute, and still with "/"
+        (r"D:\a\bundle", r"C:\Users\me\docs", "D:/a/bundle"),
+        # no confdir known
+        (r"D:\a\bundle", None, "D:/a/bundle"),
+    ],
+)
+def test_render_path_on_windows_uses_slashes_and_survives_another_drive(
+    path, confdir, rendered
+):
+    """A diagnostic prints a path with ``/`` on every platform, so one defect is
+    one line on Windows too (sphinx-needs#1854), and a path on another drive than
+    confdir -- where ``ntpath.relpath`` raises ``ValueError`` -- is printed whole
+    rather than crashing the build. Driven through ``ntpath`` on any platform."""
+    assert _render_path(path, confdir and Path(confdir), ntpath) == rendered
 
 
 def test_mount_label_renders_every_path_relative(tmp_path):
@@ -67,12 +86,10 @@ def test_mount_label_renders_every_path_relative(tmp_path):
     by_files = MountConfig(
         files=(tmp_path / "rn" / "a.rst", tmp_path / "rn" / "b.rst"), mount_at="rn"
     )
-    assert mount_label(by_dir, 0, confdir) == (
-        f"mounts[0] (dir={os.path.join('..', 'bundles', 'api')})"
+    assert mount_label(by_dir, 0, confdir) == "mounts[0] (dir=../bundles/api)"
+    assert mount_label(by_files, 1, confdir) == (
+        "mounts[1] (files=../rn/a.rst, ../rn/b.rst)"
     )
-    a = os.path.join("..", "rn", "a.rst")
-    b = os.path.join("..", "rn", "b.rst")
-    assert mount_label(by_files, 1, confdir) == f"mounts[1] (files={a}, {b})"
 
 
 def test_mount_warnings_carry_no_absolute_path(make_app, tmp_path):

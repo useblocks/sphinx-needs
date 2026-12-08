@@ -210,8 +210,8 @@ Consequences a second implementation must reproduce or knowingly deviate from:
   wherever they name a mount or a mounted file; the confinement message also
   names the resolved forms it compared (§9). Every such path is **rendered
   relative to `confdir`**, in climbing form (`../bundles/api`) where it lies
-  outside it, and absolute only where no relative form exists (another drive,
-  on Windows). Rendering changes what is printed, never what is compared: two
+  outside it, with `/` as the separator on every platform, and absolute only
+  where no relative form exists (another drive, on Windows). Rendering changes what is printed, never what is compared: two
   different paths always render differently. The TOML file a mounts-array error
   or an unevaluable mount `if` names is rendered the same way. A path Sphinx
   itself prints as a message's location (the document's file) is Sphinx's and
