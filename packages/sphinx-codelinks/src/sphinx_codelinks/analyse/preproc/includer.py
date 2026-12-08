@@ -402,9 +402,11 @@ def candidates(
     (#2584, :mod:`sphinx_codelinks.analyse.pending`):
 
     - an ``#include_next``: the directories after the one the including file was
-      found in (:func:`_next_directories`), never the including file itself, which
-      exists (were it a candidate, the record would be stale for ever); in a file found
-      on no search directory, the whole lookup below, as clang makes it;
+      found in (:func:`_next_directories`); in a file found on no search directory its
+      form searches (an angled one in a file found through ``-iquote``, a file named
+      by a path), the whole lookup below, a superset of where clang continues. Never
+      the including file itself, which exists: were it a candidate, the record would
+      be stale for ever;
     - an ``#include`` of either form: the including file's directory first, then the
       ``-iquote`` directories, then the include path (:func:`_search_directories`). An
       angled name is looked up on the include path alone, but when clang does not find
@@ -415,19 +417,20 @@ def candidates(
     name in the working directory, which is then looked in first. Nothing is read of
     the candidates themselves.
     """
-    if directive.next:
-        canonical = including_file.resolve()
-        after = _next_directories(directive, canonical, path)
-        if after is not None:
-            return [
-                candidate
-                for directory in after
-                if (candidate := directory / directive.name).resolve() != canonical
-            ]
     quoted = IncludeDirective(directive.name, angled=False, line=directive.line)
+    if not directive.next:
+        return [
+            directory / directive.name
+            for directory in _search_directories(quoted, including_file, path)
+        ]
+    canonical = including_file.resolve()
+    after = _next_directories(directive, canonical, path)
+    if after is None:
+        after = _search_directories(quoted, including_file, path)
     return [
-        directory / directive.name
-        for directory in _search_directories(quoted, including_file, path)
+        candidate
+        for directory in after
+        if (candidate := directory / directive.name).resolve() != canonical
     ]
 
 

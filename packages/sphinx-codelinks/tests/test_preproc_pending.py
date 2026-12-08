@@ -31,7 +31,12 @@ from sphinx_codelinks.analyse.pending import (
 )
 from sphinx_codelinks.analyse.preproc import libclang_parser, loader
 from sphinx_codelinks.analyse.preproc.headers import UnitKey, UnitRecord
-from sphinx_codelinks.analyse.preproc.includer import directive_form
+from sphinx_codelinks.analyse.preproc.includer import (
+    IncludeDirective,
+    SearchPath,
+    candidates,
+    directive_form,
+)
 from sphinx_codelinks.config import PreprocessorConfig, SourceAnalyseConfig
 
 from .test_need_id_refs import _build, _json, _project
@@ -235,6 +240,38 @@ def test_the_candidates_follow_the_search_order(tmp_path: Path) -> None:
     assert not record.dirs
 
 
+@pytest.mark.parametrize(
+    ("form", "found_in"),
+    [
+        pytest.param("<foo.h>", "q", id="angled-in-an-iquote-directory"),
+        pytest.param('"foo.h"', "q", id="quoted-in-an-iquote-directory"),
+        pytest.param("<foo.h>", "a", id="angled-in-an-include-directory"),
+        pytest.param("<foo.h>", "elsewhere", id="on-no-search-directory"),
+    ],
+)
+def test_the_including_file_of_an_include_next_is_never_a_place(
+    tmp_path: Path, form: str, found_in: str
+) -> None:
+    """The file an ``#include_next`` is in exists: were it a place, the record would
+    be stale from the start. So it is never one, also where the lookup starts from the
+    beginning because the file was found on no directory its form searches (an angled
+    one in a header found through ``-iquote``)."""
+    including = tmp_path / found_in / "foo.h"
+    _write(tmp_path, {f"{found_in}/foo.h": f"#include_next {form}\n"})
+    search = SearchPath(
+        quote=(tmp_path / "q",), angled=(tmp_path / "a", tmp_path / "s")
+    )
+    directive = IncludeDirective(
+        "foo.h", angled=form.startswith("<"), line=1, next=True
+    )
+
+    places = candidates(directive, including, search)
+
+    assert including not in places
+    assert places, "the other places are kept"
+    assert all(place.name == "foo.h" for place in places)
+
+
 def test_a_file_that_appears_after_the_lookup_still_makes_the_record_stale(
     tmp_path: Path,
 ) -> None:
@@ -378,6 +415,27 @@ FEATURE_MAIN = "#ifdef FEATURE\n// @On, IMPL_ON, impl\n#endif\nint f;\n"
             ["-nostdinc", "-Iwrap", "-Isys"],
             "sys/stdlib.h",
             id="include-next-behind-a-wrapper",
+        ),
+        pytest.param(
+            {
+                "main.cpp": f"#include <stdlib.h>\n{FEATURE_MAIN}",
+                "wrap1/stdlib.h": "#pragma once\n#include_next <stdlib.h>\n",
+                "wrap2/stdlib.h": "#pragma once\n#include_next <stdlib.h>\n",
+                "sys/.keep": "",
+            },
+            ["-nostdinc", "-Iwrap1", "-Iwrap2", "-Isys"],
+            "sys/stdlib.h",
+            id="include-next-behind-two-wrappers",
+        ),
+        pytest.param(
+            {
+                "main.cpp": f'#include "foo.h"\n{FEATURE_MAIN}',
+                "q/foo.h": "#pragma once\n#include_next <foo.h>\n",
+                "a/.keep": "",
+            },
+            ["-iquote", "q", "-Ia"],
+            "a/foo.h",
+            id="angled-include-next-behind-an-iquote-wrapper",
         ),
     ],
 )
