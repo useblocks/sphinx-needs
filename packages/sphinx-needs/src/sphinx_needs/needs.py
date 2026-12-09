@@ -4,6 +4,7 @@ import contextlib
 import dataclasses
 import difflib
 import json
+import os
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from copy import deepcopy
@@ -34,6 +35,7 @@ from sphinx_needs._incremental import get_updated_docs, stash_purged_doc
 from sphinx_needs._link_look import PROPERTIES as LINK_LOOK_PROPERTIES
 from sphinx_needs._link_look import is_empty, read_link_look
 from sphinx_needs._needsfile_draft import check_json_format_config
+from sphinx_needs._source_reader_gate import unread_source_tables_message
 from sphinx_needs._styles import BLANKS, validate_styles
 from sphinx_needs._wording import joined, title_hint
 from sphinx_needs.api import get_needs_view
@@ -700,6 +702,20 @@ def load_config_from_toml(app: Sphinx, config: Config) -> None:
         )
     merged = chain.merge()
     toml_doc = merged.data
+    # every extension of `extensions` (and every one their `setup` and conf.py's loads)
+    # is in `app.extensions` before `config-inited` is emitted, so this is the earliest
+    # point that knows both the file and the extensions; checked before the `[needs]`
+    # table is looked for, which a file holding only source tables may lack. The merged
+    # project, not its document: where each table came from decides which release reads it
+    if (
+        message := unread_source_tables_message(
+            chain,
+            merged,
+            _confdir_relative(named_file, Path(app.confdir)),
+            extensions=app.extensions,
+        )
+    ) is not None:
+        log_warning(LOGGER, message, "source_unread", None)
     try:
         toml_data: Any = toml_doc
         for key in (*toml_path, "needs"):
@@ -766,6 +782,15 @@ def load_config_from_toml(app: Sphinx, config: Config) -> None:
         Path(app.confdir),
         named_directory,
     )
+
+
+def _confdir_relative(path: Path, confdir: Path) -> str:
+    """*path* as a message names it: relative to *confdir* (``..`` where it climbs),
+    or as it is where no relative path reaches it (another drive, on Windows)."""
+    try:
+        return Path(os.path.relpath(path, confdir)).as_posix()
+    except ValueError:
+        return path.as_posix()
 
 
 def _origin_directory(

@@ -166,6 +166,22 @@ With :ref:`needs_from_toml_table <needs_from_toml>` set, ``extend`` is **not** f
 since ubCode's ``extend`` is a top-level key of a ``ubproject.toml``;
 a top-level ``extend``, or one in the prefixed table, is then reported once as a ``needs.config`` warning.
 
+.. _`needs_from_toml_source`:
+
+**Source tables need a reader.** Sphinx-Needs does not read the ``[source]`` table, which says which documents a project has:
+``[[source.variant_sources]]``, ``[[source.mounts]]`` and the deprecated top-level ``[[mounts]]`` are read by
+`sphinx-mounts <https://sphinx-mounts.useblocks.com/>`__ and by ubCode.
+sphinx-mounts reads ``[[mounts]]`` from its 0.1.0, the two ``[source]`` arrays from 0.2.0,
+and a table that a base file declares through ``extend`` from 0.5.0 (an earlier release reads the named file alone).
+As in sphinx-mounts, the two mounts spellings are one setting, taken from the nearest file that declares either,
+so a base's ``[[mounts]]`` that the file replaces with ``[[source.mounts]]`` (or the reverse) is not reported.
+When the file declares one of them (at its top level, whatever ``needs_from_toml_table`` says, as sphinx-mounts reads it)
+and ``sphinx_mounts`` is not loaded, or the installed sphinx-mounts is older than the release that reads it,
+the build may publish a different set of documents from the one ubCode reads from the same file;
+it is reported once, as a ``needs.source_unread`` warning naming the tables and the fix.
+An extension that loads ``sphinx_mounts`` from its own ``setup`` counts as loading it.
+An empty array (``mounts = []``) is not reported.
+
 .. _`needs_from_toml_variants`:
 
 Variant data: the ``[variants]`` table
