@@ -2,6 +2,12 @@
 
 Services
 ========
+
+.. page-summary::
+
+   How to create needs from external services such as GitHub with ``needservice``: configuring
+   services, running several instances of one, and writing a service of your own.
+
 .. versionadded:: 0.6.0
 
 Services are used by **Sphinx-Needs** to get information from external services and create need objects based on this

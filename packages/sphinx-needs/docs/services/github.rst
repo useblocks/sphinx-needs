@@ -3,6 +3,11 @@
 GitHub services
 ===============
 
+.. page-summary::
+
+   How to create needs from GitHub issues, pull requests and commits: configuring the three GitHub
+   services, querying, the layout and need type they bring, and examples.
+
 As GitHub provides different kinds of information (e.g. issues, prs or commits), there is a specialised service
 for each information type:
 

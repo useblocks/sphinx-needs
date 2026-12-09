@@ -4,6 +4,12 @@
 Schema validation
 =================
 
+.. page-summary::
+
+   How to declare the types of need fields and validate needs and the links between them against
+   JSON-schema rules: configuration, severities, reading and suppressing violations, and migrating from
+   ``needs_constraints`` and ``needs_warnings``.
+
 This is the documentation of the schema validation implementation as proposed in
 the `Github discussion #1451 <https://github.com/useblocks/sphinx-needs/discussions/1451>`__.
 

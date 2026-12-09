@@ -3,6 +3,11 @@
 Sphinx-Needs across the V-model
 ===============================
 
+.. page-summary::
+
+   Which Sphinx-Needs features and sibling extensions serve each step of the V-model -- define,
+   implement, verify, iterate and prove -- and which page describes each.
+
 Engineering along the V-model runs in five steps:
 **define** what the system must do, **implement** it, **verify** it, **iterate** when something changes,
 and **prove**, at a release, how each requirement is implemented, verified and traced.

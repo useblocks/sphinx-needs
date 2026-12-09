@@ -5,6 +5,12 @@
 needuml
 =======
 
+.. page-summary::
+
+   How to draw PlantUML diagrams from need data with ``needuml``: its options, saving a diagram to a
+   need field, and the Jinja context (``needs``, ``flow``, ``filter``, ``ref``, ``uml``) for combining
+   and reusing needs' diagrams.
+
 ``needuml`` behaves exactly like the ``uml`` directive from the Sphinx extension
 `Sphinxcontrib-PlantUML <https://github.com/sphinx-contrib/plantuml/>`_.
 So it allows to define PlantUML diagrams.

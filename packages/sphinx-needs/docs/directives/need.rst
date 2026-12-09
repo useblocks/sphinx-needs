@@ -3,6 +3,12 @@
 need items
 ==========
 
+.. page-summary::
+
+   How to write a need with its type's directive or the qualified ``need:<type>`` spelling, and every
+   option a need takes -- id, status, tags, links and conditional links, hide, collapse, layout, style,
+   templates, duration, completion -- plus a need's own PlantUML diagram.
+
 Creates a **need** object with a specified type.
 You can define the type using the correct directive, like ``.. req::`` or ``.. test::``.
 

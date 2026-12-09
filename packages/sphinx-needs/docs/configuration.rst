@@ -3,6 +3,12 @@
 Configuration
 =============
 
+.. page-summary::
+
+   Every ``needs_*`` option of ``conf.py`` or a ``ubproject.toml`` file -- need types, fields and link
+   types, IDs, variants, diagrams, tables, layouts, imports, ``needs.json`` export, constraints and
+   schema validation -- plus the warnings a build can emit and how to keep incremental builds working.
+
 All root configurations take place in your project's :external+sphinx:ref:`conf.py file <build-config>`.
 
 Activation

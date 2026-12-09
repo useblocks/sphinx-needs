@@ -3,6 +3,11 @@
 needtable
 =========
 
+.. page-summary::
+
+   How to show the needs a filter selects as a table with ``needtable``: choosing and titling columns,
+   the plain and interactive styles, need parts as rows, row styling, sorting, and paging.
+
 .. versionadded:: 0.2.0
 
 **needtable** generates a table, based on the result of given filters.

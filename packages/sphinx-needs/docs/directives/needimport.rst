@@ -2,6 +2,13 @@
 
 needimport
 ==========
+
+.. page-summary::
+
+   How to import the needs of a ``needs.json`` file, local or remote, with ``needimport``: path forms,
+   ID prefixes and namespaces, version and filter selection, and overriding tags, layout and templates
+   on import.
+
 .. versionadded:: 0.1.33
 
 ``needimport`` allows the import of needs from a JSON file.

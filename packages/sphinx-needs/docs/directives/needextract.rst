@@ -3,6 +3,11 @@
 needextract
 ===========
 
+.. page-summary::
+
+   How to render copies of the needs a filter selects elsewhere in the documentation with
+   ``needextract``, with their own layout and style.
+
 .. versionadded:: 0.5.1
 
 ``needextract`` generates copies of filtered needs with custom layout and style.

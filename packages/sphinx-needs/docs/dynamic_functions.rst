@@ -2,6 +2,12 @@
 Delayed field evaluation
 ========================
 
+.. page-summary::
+
+   How to compute a need field's value after all needs are collected -- with a derive rule, an inline
+   dynamic function, or a variant -- which to choose, the built-in functions, registering your own,
+   and the order the values are computed in.
+
 Sphinx-needs offers the possibility to delay the evaluation of certain need field values until all needs have been collected, and thus can be based on this data.
 
 There are three mechanisms to achieve this, and which one to use depends on what the value depends on:

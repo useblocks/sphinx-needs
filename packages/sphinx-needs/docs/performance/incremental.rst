@@ -3,6 +3,11 @@
 Incremental builds
 ==================
 
+.. page-summary::
+
+   Which pages an incremental build re-writes or re-reads when a need, a ``needextend``, a computed
+   value or the need types change, and when to build with ``-E``.
+
 On an incremental build, Sphinx re-reads the documents whose sources changed, and writes those.
 A page can also show needs from other documents, though,
 so when a need changes, Sphinx-Needs has Sphinx re-write (not re-read) every page that shows it:

@@ -3,6 +3,12 @@
 needflow
 ========
 
+.. page-summary::
+
+   How to draw a flow diagram of the needs a filter selects and the links between them with
+   ``needflow``, using PlantUML or Graphviz: every option, how style classes and link types set the
+   look, and how need parts are drawn.
+
 .. versionadded:: 0.2.0
 
 **needflow** creates a flowchart of filtered needs.

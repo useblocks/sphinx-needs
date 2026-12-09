@@ -4,6 +4,11 @@
 Introduction
 ============
 
+.. page-summary::
+
+   What Sphinx-Needs is -- a Sphinx extension for defining, linking and analysing requirements,
+   specifications, tests and other engineering objects in documentation -- and where to start reading.
+
 .. grid::
    :gutter: 2 3 3 3
    :margin: 4 4 1 2
