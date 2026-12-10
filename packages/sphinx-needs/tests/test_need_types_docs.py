@@ -231,6 +231,19 @@ NEED_TYPES_WARNINGS = [
             "  Schema message: [] has less than 1 item [sn_schema_violation.link_fail]",
         ],
     ),
+    # A test's typed count of the requirements it verifies, apart from the total.
+    _schema_record(
+        "ERROR: Need 'T_002' has schema violations:",
+        severity="violation",
+        field="verifies",
+        need_path="T_002",
+        rest=[
+            "  Schema path:    links > schema > properties > verifies > to > req > "
+            "minItems",
+            "  Schema message: [] has less than 1 item to need type 'req' (or a type "
+            "inheriting from it) [sn_schema_violation.link_fail]",
+        ],
+    ),
     # A field spec declares not nullable at severity warning: reported, the need kept.
     _schema_record(
         "WARNING: Need 'S_001' has schema warnings:",
@@ -241,6 +254,19 @@ NEED_TYPES_WARNINGS = [
             "  Schema path:    fields > nullable",
             "  Schema message: Field 'owner' is not nullable, but no value or default "
             "was given. [sn_schema_warning.field_fail]",
+        ],
+    ),
+    # T_003's one link meets the total, and is to a spec: to.req counts nothing.
+    _schema_record(
+        "ERROR: Need 'T_003' has schema violations:",
+        severity="violation",
+        field="verifies",
+        need_path="T_003",
+        rest=[
+            "  Schema path:    links > schema > properties > verifies > to > req > "
+            "minItems",
+            "  Schema message: [] has less than 1 item to need type 'req' (or a type "
+            "inheriting from it) [sn_schema_violation.link_fail]",
         ],
     ),
     # A spec declares how many tests verify it; S_001's one refused link counts.
@@ -493,7 +519,7 @@ def _schema_page_section() -> str:
     ("page", "pinned", "count"),
     [
         ("schema", SCHEMA_PER_TYPE_WARNINGS, 8),
-        ("need_types", NEED_TYPES_WARNINGS, 9),
+        ("need_types", NEED_TYPES_WARNINGS, 10),
     ],
 )
 def test_docs_quote_the_pinned_warnings(

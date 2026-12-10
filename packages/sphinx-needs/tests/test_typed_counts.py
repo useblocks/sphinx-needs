@@ -789,3 +789,103 @@ def test_a_count_follows_the_type_of_the_need_at_the_other_end(
         for name, text in _history_files(target_type).items():
             (cold / name).write_text(text, encoding="utf-8")
         assert _history_build(make_app, cold, fresh=True)[0] == findings, step
+
+
+DOCS = Path(__file__).parents[1] / "docs"
+
+#: the findings the "Typed counts" section of ``configuration.rst`` quotes
+QUOTED_COUNTS = """\
+[needs.links.satisfies]
+
+[needs.types.req]
+title = "Requirement"
+prefix = "R_"
+
+[needs.types.req.back_links.satisfies.from.specs]
+schema = { minItems = 1 }
+
+[needs.types.req.back_links.satisfies.from.test]
+schema = { minItems = 1 }
+severty = "warning"
+
+[needs.types.req.back_links.satisfies.from.spec]
+schema = { minItems = 1 }
+
+[needs.types.spec]
+title = "Specification"
+prefix = "S_"
+
+[needs.types.test]
+title = "Test"
+prefix = "T_"
+"""
+
+#: the entry-level finding the "Incoming links" paragraph quotes
+QUOTED_ENTRY = """\
+[needs.links.satisfies]
+
+[needs.types.req]
+title = "Requirement"
+prefix = "R_"
+
+[needs.types.req.back_links.satisfies]
+schema = { minItems = 1 }
+default = ["S_1"]
+"""
+
+
+QUOTED_KEYWORD = QUOTED_ENTRY.replace(
+    'default = ["S_1"]', "schema = { minItems = 1, uniqueItems = true }"
+).replace("schema = { minItems = 1 }\n", "", 1)
+
+
+def _quoted_build(make_app: Any, src: Path, toml: str) -> list[str]:
+    src.mkdir()
+    for name, text in (
+        ("conf.py", TOML_CONF),
+        ("ubproject.toml", toml),
+        ("index.rst", TOTAL_AND_COUNT_INDEX),
+    ):
+        (src / name).write_text(text, encoding="utf-8")
+    app = make_app("needs", srcdir=src, freshenv=True)
+    app.build()
+    return build_warnings(app)
+
+
+def test_the_configuration_page_quotes_what_a_build_reports(
+    make_app: Any, tmp_path: Path
+) -> None:
+    """Every finding the "Typed counts" section of ``configuration.rst`` quotes, and
+    the "Incoming links" finding the typed counts changed, is one a build reports,
+    word for word: a ``::`` line is a warning without its severity and subtype, the
+    ``text`` block a whole schema record."""
+    rst = (DOCS / "configuration.rst").read_text(encoding="utf-8")
+    start = rst.index("**Incoming links.**")
+    section = rst[start : rst.index("A name belongs to one declaration,", start)]
+    warnings = [
+        *_quoted_build(make_app, tmp_path / "counts", QUOTED_COUNTS),
+        *_quoted_build(make_app, tmp_path / "entry", QUOTED_ENTRY),
+        *_quoted_build(make_app, tmp_path / "keyword", QUOTED_KEYWORD),
+    ]
+    bare = {
+        re.sub(r" \[needs\.[a-z_]+\]$", "", w.removeprefix("WARNING: "))
+        for w in warnings
+    }
+    quoted = [
+        line.removeprefix("   ")
+        for line in section.splitlines()
+        if line.startswith("   needs_types[")
+    ]
+    assert len(quoted) == 4
+    assert [line for line in quoted if line not in bare] == []
+    blocks = re.findall(
+        r"\.\. code-block:: text\n\n((?:   .*\n)+)", section, flags=re.MULTILINE
+    )
+    records = ["\n".join(line[3:] for line in b.splitlines()) for b in blocks]
+    assert len(records) == 2
+    # the total's record (above the typed counts) and the count's, as the build gives
+    # them: the second is this build's own
+    assert records[1] in warnings
+    assert records[0] == records[1].replace(" > from > spec", "").replace(
+        " from need type 'spec' (or a type inheriting from it)", ""
+    )

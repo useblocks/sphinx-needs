@@ -586,7 +586,7 @@ A need type may declare fields and link types anew for its needs, in its entry:
 * ``links``: a dictionary from the name of a link type -- one of :ref:`needs_links`, or ``links``,
   or a name nothing else declares, a link type of this type's needs alone -- to the type's declaration of it;
 * ``back_links``: a dictionary from the name of a link type ``l`` to how many links of ``l`` point to a need of the type,
-  its back links ``<l>_back`` (below);
+  its back links ``<l>_back``, and how many of them come from needs of a given type (its ``from``, below);
 * ``inherits``: the directive name of one other need type, whose declarations this type starts from;
   a filter's ``c.is_a`` follows it (:ref:`filter_is_a`).
 
@@ -650,6 +650,9 @@ and a declaration in ``links`` these, as :ref:`needs_links` takes them:
      - whether the link type is a summary (:ref:`needs_derive_summary`): likewise
    * - ``color``, ``line``, ``arrow``, ``style``, ``style_part``, ``style_start``, ``style_end``
      - how a :ref:`needflow` draws the links (see :ref:`links_look` and :ref:`links_style`): likewise
+   * - ``to``
+     - how many of the links of the type's needs point to needs of a given type: a typed count per need type
+       (see **Typed counts** below; new in 9.5.0)
 
 A link type's ``incoming``, ``outgoing``, ``copy``, ``allow_dead_links``, ``summary``, ``color``, ``line``, ``arrow`` and ``style*`` are the same on every need type:
 the first declaration of a link type declared on need types alone without a declaring ancestor sets them,
@@ -910,15 +913,16 @@ point to a need of the type, its back links ``<l>_back``: ``schema = { minItems 
 ``l`` is any link type, one ``<t>`` declares or not (the links come from needs of other types);
 an entry naming no link type is one ``needs.type_conflict`` warning, and is ignored,
 naming the link type it is close to, if any (``needs_types['req'].back_links['implemnts'] counts the back links of 'implemnts', which is not a link type; the entry is ignored; did you mean 'implements'?``).
-It takes a ``description``, a ``schema`` of ``minItems`` and ``maxItems`` alone (each a non-negative integer) and a ``severity``;
+It takes a ``description``, a ``schema`` of ``minItems`` and ``maxItems`` alone (each a non-negative integer), a ``severity``,
+and the typed counts of ``from`` (below);
 any other key, or another schema keyword, is one ``needs.type_conflict`` warning, and the entry is ignored as a whole::
 
-   needs_types['req'].back_links['satisfies'] sets 'default', but a need type declares only the description, schema (minItems, maxItems) and severity of a link type's back links ('satisfies_back'); the entry is ignored
+   needs_types['req'].back_links['satisfies'] sets 'default', but a need type declares only the description, schema (minItems, maxItems), severity and typed counts ('from') of a link type's back links ('satisfies_back'); the entry is ignored
    needs_types['req'].back_links['satisfies'] gives the schema 'uniqueItems', but the schema of a link type's back links ('satisfies_back') takes only 'minItems' and 'maxItems'; the entry is ignored
 
 The count is the length of the need's ``<l>_back``: every link of ``l`` to it, whatever the type of the need it comes from,
 a link that need's ``target_types`` refuses included -- as ``minItems`` counts the outgoing links.
-"At least one ``test``" among sources of several types takes a schema rule (:ref:`network_back_validation`).
+"At least one ``test``" among sources of several types is a typed count (below).
 It holds for the declaring type and every type inheriting from it, which may narrow it as any declaration
 (a ``minItems`` not lower, a ``maxItems`` not higher, a ``severity`` not lower; ``needs.type_widening`` otherwise).
 It is checked by the :ref:`schema validation <schema_validation>` once every link is final,
@@ -939,6 +943,91 @@ so its count would be partial; a need :ref:`needimport` imports is this project'
 A link to a part of the need (``<id>.<part>``) counts for the need, and so does a link to a part the need lacks:
 that link is a dead link where it is written (``needs.link_outgoing``), and still one of the need's back links.
 The :ref:`needs.json <needs_builder_format>` writes nothing new: the back links are in it as before.
+
+**Typed counts.**
+
+.. versionadded:: 9.5.0
+
+A count can take only the links whose need at the other end is of a given type.
+A ``back_links`` entry may hold a table ``from``, and a ``links`` entry a table ``to``:
+each key is a need type ``s``, and each value a count, which takes a ``description``,
+a ``schema`` of ``minItems`` and ``maxItems`` alone (each a non-negative integer) and a ``severity``, as a ``back_links`` entry does:
+
+.. code-block:: toml
+
+   # every requirement is satisfied by at least one specification
+   [needs.types.req.back_links.satisfies.from.spec]
+   schema = { minItems = 1 }
+
+   # every architecture element is verified by a unit test, and (at warning) by an integration test
+   [needs.types.arch.back_links.verifies.from.unit_test]
+   schema = { minItems = 1 }
+
+   [needs.types.arch.back_links.verifies.from.integration_test]
+   schema = { minItems = 1 }
+   severity = "warning"
+
+   # the outgoing mirror: every specification satisfies at least one requirement
+   [needs.types.spec.links.satisfies.to.req]
+   schema = { minItems = 1 }
+
+``from.<s>`` counts the back links of ``l``, as the total above counts them, whose *source* is a need of type ``s``
+or of a type inheriting from ``s``: it counts source needs, and one source counts once, whatever it writes.
+``to.<s>`` counts the links of ``l`` the need holds whose *target* is an existing need of type ``s`` or of a type inheriting from ``s``:
+it counts links, as the :ref:`needs.json <needs_builder_format>` writes them, de-duplicated,
+so ``R_1, R_1`` is one link, while ``R_1`` and ``R_1.p`` are two links to one requirement, which ``to.req`` with ``maxItems = 1`` reports.
+A link to a part of such a need counts, and so does a link to a part it lacks; a link to no need (a dead link) counts in no ``to``,
+and neither does a link to a need of another type (which ``target_types`` may refuse apart).
+A ``to`` on a derived link type, or on one a ``copy`` or ``collect`` computes, counts the computed links, as its total does.
+The type at the other end is read with this project's ``inherits``, so a count keyed by a subtype counts no need of its parent type.
+An entry may hold typed counts and no total.
+A ``links`` entry holding only ``to`` is still an entry of its link type: for a link type declared on need types alone,
+it declares that link type on its need type, as any entry does.
+
+Each count is checked on its own, apart from the total, on the needs of the type and of the types inheriting from it,
+by the :ref:`schema validation <schema_validation>` once every link is final.
+A need failing it is a ``link_fail`` of the field ``<l>_back`` (a ``from`` count) or ``<l>`` (a ``to`` count), at the count's ``severity``
+(``violation`` by default), one per count and keyword, whose message lists the links counted and names the type:
+
+.. code-block:: text
+
+   ERROR: Need 'REQ_1' has schema violations:
+     Severity:       violation
+     Field:          satisfies_back
+     Need path:      REQ_1
+     Schema path:    links > schema > properties > satisfies_back > from > spec > minItems
+     Schema message: [] has less than 1 item from need type 'spec' (or a type inheriting from it) [sn_schema_violation.link_fail]
+
+``schema_violations.json`` names the type in the finding's ``details``: ``source_type`` for a ``from`` count, ``target_type`` for a ``to`` count.
+A typed count is never checked on a need from :ref:`needs_external_needs`, ``from`` and ``to`` alike --
+unlike the outgoing total, which is -- as such a need's links mostly point into its own project, which is not loaded here.
+So "every requirement of project A is satisfied in project B" is no typed count while A's requirements are external needs in B;
+a need :ref:`needimport` imports is this project's, and is checked.
+Nothing a need stores changes, nor anything the :ref:`needs.json <needs_builder_format>` writes: the links counted are computed where the count is checked.
+
+A type inherits every typed count of the types it inherits from, and may narrow one per key
+(a ``minItems`` not lower, a ``maxItems`` not higher, a ``severity`` not lower):
+a count widening the one it inherits is one ``needs.type_widening`` warning, that count's declaration is ignored and the inherited one holds.
+An entry may add counts, and none removes one; an entry ignored as a whole (above, a widening of its total included) declares none.
+Inside ``from`` or ``to`` a count stands or falls alone: a key that is no need type, a count that is not a table,
+a key other than ``description``, ``schema`` and ``severity``, another schema keyword, or a value not of its shape
+is one ``needs.type_conflict`` warning, and that count is ignored, the entry's total and its other counts standing::
+
+   needs_types['req'].back_links['satisfies'].from['specs'] counts the links from need type 'specs', which is not a need type; the count is ignored; did you mean 'spec'?
+   needs_types['req'].back_links['satisfies'].from['test'] sets 'severty', but a typed count takes only a description, a schema (minItems, maxItems) and a severity; the count is ignored
+
+A ``from`` or ``to`` that is not a table is one ``needs.config`` warning, the key ignored and the rest of the entry used.
+So a ``severity`` that is none of the three costs the total its key (the entry stands, at ``violation``) and a count the whole count.
+A count whose ``minItems`` is above its ``maxItems`` is kept, as the total is: no need can meet it, and no warning says so.
+
+Two things a typed count does not say.
+A count that depends on a field's value ("verified by a passed test") stays a schema rule (:ref:`network_back_validation`).
+"A ``spec`` or a ``review``", two types neither of which inherits from the other, has no spelling: a parent type both inherit from says it
+(``from.<parent>``).
+
+Sphinx-Needs 9.4 reads a ``back_links`` entry holding ``from`` as one with an unknown key: it ignores the whole entry, its total included,
+with one ``needs.type_conflict`` warning. It ignores only the ``to`` of a ``links`` entry, with one ``needs.config`` warning,
+and still checks that entry's total. Either way it checks no typed count, so a project that uses them requires Sphinx-Needs 9.5.0.
 
 A name belongs to one declaration, and the back links of a link type ``l`` claim ``l_back``.
 Where two declarations claim one name, the back links of ``links`` and ``parent_needs`` win over any other declaration,

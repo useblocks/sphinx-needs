@@ -4,6 +4,29 @@
 Changelog
 =========
 
+Unreleased
+----------
+
+Improvements
+............
+
+- ✨ **Counts by the type at the other end**: a need type can now say "every requirement is satisfied by at least one
+  specification", which a ``back_links`` count could not, as it took a link from a need of any type. A
+  ``back_links`` entry takes a table ``from``, keyed by need type (``[needs.types.req.back_links.satisfies.from.spec]``
+  with ``schema = { minItems = 1 }``), and a type's ``links`` entry the outgoing mirror ``to``
+  (``[needs.types.spec.links.satisfies.to.req]``: "every specification satisfies at least one requirement", which a
+  link to a test or to no need no longer meets). Each count takes the need type named and the types inheriting from
+  it, is inherited and narrowed per key as a ``back_links`` count is, and is checked by the schema validation apart
+  from the total: a need failing one is a ``link_fail`` naming the type, in its message and as ``source_type`` or
+  ``target_type`` in ``schema_violations.json``. A ``from`` count counts source needs, a ``to`` count links as the
+  ``needs.json`` writes them; neither is checked on a need from :ref:`needs_external_needs`. A count that cannot be
+  used is one ``needs.type_conflict`` or ``needs.type_widening`` warning and is ignored alone, the rest of the entry
+  standing. Nothing a need stores, and nothing the ``needs.json`` writes, changes. Sphinx-Needs 9.4 ignores a
+  ``back_links`` entry holding ``from`` whole, its total included, and only the ``to`` of a ``links`` entry, so a
+  project that uses typed counts requires this release. See
+  :ref:`need_types_typed_counts` and :ref:`needs_types_fields`. ``ENV_DATA_VERSION`` is 39: the first build after
+  upgrading reads every document again.
+
 .. _`release:9.4.0`:
 
 9.4.0
