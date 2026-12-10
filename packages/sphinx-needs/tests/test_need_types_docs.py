@@ -312,6 +312,7 @@ def test_need_types_example(test_app: SphinxTestApp) -> None:
         "T_001",
         "T_002",
         "T_003",
+        "T_004",
     ]
 
     needs = SphinxNeedsData(test_app.env).get_needs_view()
@@ -339,6 +340,9 @@ def test_need_types_example(test_app: SphinxTestApp) -> None:
     # The count of a spec's verifies back links: a link target_types refuses counts.
     assert needs["S_001"]["verifies_back"] == ["T_003"]
     assert needs["S_002"]["verifies_back"] == []
+    # T_004 links a safety_req alone, which counts for its to.req (no finding above).
+    assert needs["T_004"]["verifies"] == ["SR_001"]
+    assert needs["SR_001"]["verifies_back"] == ["T_001", "T_004"]
 
     # Each of the three tables lists SR_001 alone: the unguarded filter warns once
     # and leaves out the needs it raised on, but still lists the ones it matched.

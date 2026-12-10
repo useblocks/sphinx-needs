@@ -357,6 +357,9 @@ schema = { minItems = 1 }
 [needs.types.req.back_links.satisfies.from.zzz]
 schema = { minItems = 1 }
 
+[needs.types.req.back_links.satisfies.from.spce]
+schema = { minItems = 1 }
+
 [needs.types.spec]
 title = "Specification"
 prefix = "S_"
@@ -385,7 +388,8 @@ schema = { minItems = 1, maxItems = 0 }
 def test_a_count_of_no_need_type_names_the_type_meant(test_app: Any) -> None:
     """A key that is no need type is one ``needs.type_conflict`` per count, which names
     the need type whose title it is, else the need type close to it ("did you mean"),
-    else nothing; that count alone is ignored. A count the dataclass refuses (a
+    else nothing (``spce``, two letters swapped, is below the cutoff, where ``specs`` is
+    above it); that count alone is ignored. A count the dataclass refuses (a
     ``maxItems`` below the ``minItems`` is no such refusal: both are kept, as the
     total keeps them) is checked as written."""
     app = test_app
@@ -399,6 +403,10 @@ def test_a_count_of_no_need_type_names_the_type_meant(test_app: Any) -> None:
         "the count is ignored; did you mean 'spec'? [needs.type_conflict]",
         "WARNING: needs_types['req'].back_links['satisfies'].from['zzz'] counts the "
         "links from need type 'zzz', which is not a need type; the count is ignored "
+        "[needs.type_conflict]",
+        # Two letters swapped is below the did-you-mean cutoff (ratio 0.75 < 0.8).
+        "WARNING: needs_types['req'].back_links['satisfies'].from['spce'] counts the "
+        "links from need type 'spce', which is not a need type; the count is ignored "
         "[needs.type_conflict]",
         "WARNING: needs_types['spec'].links['satisfies'].to['reqs'] counts the links "
         "to need type 'reqs', which is not a need type; the count is ignored; did you "
@@ -889,3 +897,136 @@ def test_the_configuration_page_quotes_what_a_build_reports(
     assert records[0] == records[1].replace(" > from > spec", "").replace(
         " from need type 'spec' (or a type inheriting from it)", ""
     )
+
+
+#: the need types and link types the "Typed counts" example of ``configuration.rst``
+#: names, which the page leaves out of its TOML block
+EXAMPLE_TYPES = """\
+[needs.links.satisfies]
+
+[needs.links.verifies]
+"""
+
+#: one need of each kind the example tells apart: a requirement nobody satisfies, an
+#: architecture element a unit test alone verifies, a specification satisfying nothing
+EXAMPLE_INDEX = """\
+Example
+=======
+
+.. req:: Satisfied by nothing
+   :id: REQ_1
+
+.. arch:: Verified by a unit test alone
+   :id: ARCH_1
+
+.. spec:: Satisfies nothing
+   :id: SPEC_1
+
+.. unit_test:: Verifies the architecture element
+   :id: UTEST_1
+   :verifies: ARCH_1
+"""
+
+
+def _example_toml(rst: str) -> str:
+    """The TOML block of the "Typed counts" part of ``configuration.rst``, unindented."""
+    start = rst.index("**Typed counts.**")
+    block = rst.index(".. code-block:: toml\n\n", start)
+    lines: list[str] = []
+    for line in rst[block:].splitlines()[2:]:
+        if line and not line.startswith("   "):
+            break
+        lines.append(line.removeprefix("   "))
+    return "\n".join(lines).strip() + "\n"
+
+
+def test_the_configuration_page_example_reports_what_it_says(
+    make_app: Any, tmp_path: Path
+) -> None:
+    """The TOML example of the "Typed counts" part of ``configuration.rst``, built as
+    written beside the need types it names, gives no configuration finding (each count
+    declared) and the three ``link_fail`` its comments imply: the requirement no
+    specification satisfies, the architecture element no integration test verifies (at
+    ``warning``: its unit test meets the other count), the specification satisfying no
+    requirement. A misspelt type, key, keyword or value in the example is red here."""
+    toml = _example_toml((DOCS / "configuration.rst").read_text(encoding="utf-8"))
+    types = "".join(
+        f'\n[needs.types.{name}]\ntitle = "{name}"\nprefix = "{prefix}"\n'
+        for name, prefix in [
+            ("req", "REQ_"),
+            ("arch", "ARCH_"),
+            ("spec", "SPEC_"),
+            ("unit_test", "UTEST_"),
+            ("integration_test", "IT_"),
+        ]
+    )
+    src = tmp_path / "example"
+    src.mkdir()
+    for name, text in (
+        ("conf.py", TOML_CONF),
+        ("ubproject.toml", f"{EXAMPLE_TYPES}{types}\n{toml}"),
+        ("index.rst", EXAMPLE_INDEX),
+    ):
+        (src / name).write_text(text, encoding="utf-8")
+    app = make_app("needs", srcdir=src, freshenv=True)
+    app.build()
+    warnings = build_warnings(app)
+    assert [w for w in warnings if "[needs." in w] == []
+    assert len(warnings) == 3
+    schema = SphinxNeedsData(app.env).get_schema()
+    assert sorted(
+        c.key
+        for need_type in ("req", "arch", "spec")
+        for c in schema.for_type(need_type).typed_counts()
+    ) == [
+        ("from", "satisfies", "spec"),
+        ("from", "verifies", "integration_test"),
+        ("from", "verifies", "unit_test"),
+        ("to", "satisfies", "req"),
+    ]
+    assert {
+        need_id: [
+            (
+                v["subtype"],
+                v["details"]["severity"],
+                v["details"]["field"],
+                v["details"]["schema_path"],
+                v["details"].get("source_type"),
+                v["details"].get("target_type"),
+            )
+            for v in found
+        ]
+        for need_id, found in _violations(app).items()
+    } == {
+        "REQ_1": [
+            (
+                "link_fail",
+                "violation",
+                "satisfies_back",
+                "links > schema > properties > satisfies_back > from > spec > minItems",
+                "spec",
+                None,
+            )
+        ],
+        "ARCH_1": [
+            (
+                "link_fail",
+                "warning",
+                "verifies_back",
+                "links > schema > properties > verifies_back > from > integration_test"
+                " > minItems",
+                "integration_test",
+                None,
+            )
+        ],
+        "SPEC_1": [
+            (
+                "link_fail",
+                "violation",
+                "satisfies",
+                "links > schema > properties > satisfies > to > req > minItems",
+                None,
+                "req",
+            )
+        ],
+    }

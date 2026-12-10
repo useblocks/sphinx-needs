@@ -453,12 +453,13 @@ It is reported apart from the total, at the test, naming the type it counts:
      Schema path:    links > schema > properties > verifies > to > req > minItems
      Schema message: [] has less than 1 item to need type 'req' (or a type inheriting from it) [sn_schema_violation.link_fail]
 
-``SR_001``, verified by ``T_001``, meets its ``from.test``; the count is the ``safety_req`` type's, so a ``req`` such as ``R_001`` has none.
-``T_001``'s link to ``SR_001`` counts for its ``to.req``, as a ``safety_req`` inherits from ``req``.
+``SR_001``, verified by ``T_001`` and ``T_004``, meets its ``from.test``; the count is the ``safety_req`` type's, so a ``req`` such as ``R_001`` has none.
+``T_004``, whose one link is to ``SR_001``, meets its ``to.req``, as a ``safety_req`` inherits from ``req``.
 A ``from`` count counts source needs, one source counting once;
 a ``to`` count counts links, as the :ref:`needs.json <needs_builder_format>` writes them, de-duplicated:
 ``R_001`` and ``R_001.p1`` are two links to one requirement, and a link to no need counts in no ``to``.
-A count is checked like the total, and a type inheriting it may narrow it per need type.
+A count is checked like the total, and a type inheriting it may narrow it per need type
+(a ``severity`` not lower than one an ancestor gives).
 It is never checked on a need from :ref:`needs_external_needs`, ``from`` and ``to`` alike:
 "every requirement of project A is verified in project B" is no typed count while A's requirements are external needs in B;
 an imported need is checked.

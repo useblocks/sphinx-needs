@@ -924,7 +924,7 @@ The count is the length of the need's ``<l>_back``: every link of ``l`` to it, w
 a link that need's ``target_types`` refuses included -- as ``minItems`` counts the outgoing links.
 "At least one ``test``" among sources of several types is a typed count (below).
 It holds for the declaring type and every type inheriting from it, which may narrow it as any declaration
-(a ``minItems`` not lower, a ``maxItems`` not higher, a ``severity`` not lower; ``needs.type_widening`` otherwise).
+(a ``minItems`` not lower, a ``maxItems`` not higher, a ``severity`` not lower than one an ancestor gives; ``needs.type_widening`` otherwise).
 It is checked by the :ref:`schema validation <schema_validation>` once every link is final,
 and a need failing it is a ``link_fail`` of the field ``<l>_back`` at that need, at the entry's ``severity`` (``violation`` by default):
 
@@ -1006,7 +1006,7 @@ a need :ref:`needimport` imports is this project's, and is checked.
 Nothing a need stores changes, nor anything the :ref:`needs.json <needs_builder_format>` writes: the links counted are computed where the count is checked.
 
 A type inherits every typed count of the types it inherits from, and may narrow one per key
-(a ``minItems`` not lower, a ``maxItems`` not higher, a ``severity`` not lower):
+(a ``minItems`` not lower, a ``maxItems`` not higher, a ``severity`` not lower than one an ancestor gives):
 a count widening the one it inherits is one ``needs.type_widening`` warning, that count's declaration is ignored and the inherited one holds.
 An entry may add counts, and none removes one; an entry ignored as a whole (above, a widening of its total included) declares none.
 Inside ``from`` or ``to`` a count stands or falls alone: a key that is no need type, a count that is not a table,
