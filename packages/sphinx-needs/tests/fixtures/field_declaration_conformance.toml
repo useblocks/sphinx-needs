@@ -253,9 +253,10 @@
 #     one an ancestor gives (under an ancestor count that gives none, any), else a
 #     `type_widening`, THAT count's declaration ignored and the inherited one holding;
 #     the keywords and the severity it does not restate are the inherited count's. A
-#     count gives its own severity, `violation` unless it gives one, whatever the
-#     entry's total gives. An entry may add counts, and none removes one. An entry refused whole (the rules
-#     above, a widening of its total included) drops its typed counts with it. Inside
+#     count gives its own severity, `violation` unless it, or the count it inherits,
+#     gives one, whatever the entry's total gives. An entry may add counts, and none
+#     removes one. An entry refused whole (the rules above, a widening of its total
+#     included) drops its typed counts with it. Inside
 #     `from` or `to`, a key that is no need type, a count that is not a table, a key of a
 #     count other than `description`, `schema` and `severity`, a schema keyword other
 #     than `minItems` and `maxItems`, and a value not of its shape are each a
@@ -8951,7 +8952,7 @@ target_type = "req"
 
 [[case]]
 name = "typed-count-follows-inherits-down-the-chain-and-counts-a-source-once"
-why = "a type inheriting from s counts at any depth: a req satisfied only by a subsubspec (inherits subspec, which inherits spec) meets from.spec, and a spec satisfying only a subsubreq meets to.req; one source linking the need and a part of it counts once (ARCH_1 under from.spec maxItems 1 is clean)"
+why = "a type inheriting from s counts at any depth: a req satisfied only by a subsubspec (inherits subspec, which inherits spec) meets from.spec, and a spec whose only link to a req or a type inheriting from it goes to a subsubreq meets to.req; one source linking the need and a part of it counts once (ARCH_1 under from.spec maxItems 1 is clean)"
 config = '''
 [needs.links.satisfies]
 
