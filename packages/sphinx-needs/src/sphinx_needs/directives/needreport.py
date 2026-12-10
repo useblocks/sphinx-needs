@@ -10,6 +10,7 @@ from docutils.parsers.rst import directives
 from sphinx.util import logging
 from sphinx.util.docutils import SphinxDirective
 
+from sphinx_needs._imported_content import refused_in_imported_content
 from sphinx_needs._jinja import render_template_string
 from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import SphinxNeedsData
@@ -111,6 +112,9 @@ class NeedReportDirective(SphinxDirective):
             return None
 
     def run(self) -> Sequence[nodes.raw]:
+        # never run in an imported need's content (#1320)
+        if refused_in_imported_content(self):
+            return []
         env = self.env
         needs_config = NeedsSphinxConfig(env.config)
         needs_schema = SphinxNeedsData(env).get_schema()

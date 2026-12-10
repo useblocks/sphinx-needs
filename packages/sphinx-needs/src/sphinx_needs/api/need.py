@@ -4,7 +4,7 @@ import hashlib
 import os
 import warnings
 from collections.abc import Generator, Iterable, Mapping, Sequence
-from contextlib import contextmanager, nullcontext
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from copy import copy, deepcopy
 from dataclasses import replace
 from pathlib import Path
@@ -18,6 +18,7 @@ from sphinx.application import Sphinx
 from sphinx.environment import BuildEnvironment
 
 from sphinx_needs._hidden_needs import collapsed as hidden_needs_collapsed
+from sphinx_needs._imported_content import imported_content
 from sphinx_needs._jinja import render_template_string
 from sphinx_needs._namespaced_ids import (
     id_matched_by_patterns,
@@ -1753,37 +1754,21 @@ def _reset_rst_titles(state: RSTState) -> Generator[None]:
     state.memo.section_level = surrounding_section_level
 
 
-# set on the document's settings for the duration of a restricted parse: a
-# ``needimport`` met there refuses to read (docutils' own switch can be off for a whole
-# project)
-_RESTRICTED_MARKER = "_sphinx_needs_import_restricted"
-
-
 @contextmanager
 def _restricted_parse(settings: Any) -> Generator[None]:
     """docutils' ``file_insertion_enabled`` and ``raw_enabled`` off for the duration of
-    one parse, with this module's marker set, and all three put back as they were after
-    it, whatever happens inside."""
+    one parse, and both put back as they were after it, whatever happens inside. (A
+    ``needimport`` met there refuses to read whether or not the parse is restricted:
+    it is in imported content, :mod:`sphinx_needs._imported_content`.)"""
     previous = (
         getattr(settings, "file_insertion_enabled", True),
         getattr(settings, "raw_enabled", True),
     )
-    outer = getattr(settings, _RESTRICTED_MARKER, None)
     settings.file_insertion_enabled = settings.raw_enabled = False
-    setattr(settings, _RESTRICTED_MARKER, True)
     try:
         yield
     finally:
         settings.file_insertion_enabled, settings.raw_enabled = previous
-        if outer is None:
-            delattr(settings, _RESTRICTED_MARKER)
-        else:
-            setattr(settings, _RESTRICTED_MARKER, outer)
-
-
-def _in_restricted_parse(settings: Any) -> bool:
-    """Whether an imported need's content is being parsed restricted."""
-    return bool(getattr(settings, _RESTRICTED_MARKER, False))
 
 
 # the raw nodes myst-parser itself makes for ordinary Markdown, as ``(format, text)``:
@@ -1975,11 +1960,20 @@ def _create_need_node(
     )
     removed = 0
 
+    # an imported need's content, and the text its templates render, run no generative
+    # directive, whatever the option (#1320): the need written inside it is a record
+    # of the file, or nowhere
+    def imported() -> AbstractContextManager[None]:
+        if not data["is_import"]:
+            return nullcontext()
+        return imported_content(state.document.settings, data["id"])
+
     if not hidden and (pre_content := data.get("pre_content")):
         node = nodes.Element()
         with (
             _reset_rst_titles(state),
             _restricted_parse(state.document.settings) if restricted else nullcontext(),
+            imported(),
         ):
             state.nested_parse(
                 StringList(pre_content.splitlines(), source=source),
@@ -2000,7 +1994,10 @@ def _create_need_node(
         content_offset = data["lineno_content"] - 1
     else:
         content_offset = _template_parse_offset(data)
-    with _restricted_parse(state.document.settings) if restricted else nullcontext():
+    with (
+        _restricted_parse(state.document.settings) if restricted else nullcontext(),
+        imported(),
+    ):
         if content_parser is not None:
             _parse_declared_content(
                 data,
@@ -2068,6 +2065,7 @@ def _create_need_node(
         with (
             _reset_rst_titles(state),
             _restricted_parse(state.document.settings) if restricted else nullcontext(),
+            imported(),
         ):
             state.nested_parse(
                 StringList(post_content.splitlines(), source=source),

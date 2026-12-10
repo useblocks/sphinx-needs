@@ -12,6 +12,7 @@ from sphinx.util.docutils import SphinxDirective
 from sphinx_needs._directive_name import need_type_of
 from sphinx_needs._hidden_needs import collapsed as hidden_needs_collapsed
 from sphinx_needs._hidden_needs import draw_collapsed
+from sphinx_needs._imported_content import refused_need_directive
 from sphinx_needs._namespaced_ids import LocalIdHints, reset_local_id_hints
 from sphinx_needs._need_source import (
     enclosing_need,
@@ -110,6 +111,10 @@ class NeedDirective(SphinxDirective):
 
     @measure_time("need")
     def run(self) -> Sequence[nodes.Node]:
+        # written in an imported need's content: the record is the need, and the
+        # directive creates none and draws nothing (#1320)
+        if refused_need_directive(self, _written_id(self.options)):
+            return []
         needs_schema = SphinxNeedsData(self.env).get_schema()
         # the options of a need of this type (the directive's name, ``need:``-qualified
         # or bare: the qualified one keeps its name, which locates a MyST fence)
@@ -267,6 +272,15 @@ class NeedDirective(SphinxDirective):
             return []
         add_doc(self.env, self.env.docname)
         return need_nodes
+
+
+def _written_id(options: dict[str, str | None]) -> str | None:
+    """The ``:id:`` a need directive is written with, its name matched ignoring case
+    (as :func:`~sphinx_needs.utils.match_option_names` matches it), stripped."""
+    for name, value in options.items():
+        if name.lower() == "id" and value and value.strip():
+            return value.strip()
+    return None
 
 
 def _get_title(

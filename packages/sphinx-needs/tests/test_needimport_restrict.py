@@ -98,9 +98,13 @@ RAW_ROLE = "raw (and derived) roles disabled"
 RESTRICT_ON = "needs_import_restrict_content is on"
 
 
-def refused(path: str) -> str:
-    """The warning of a ``needimport`` met in imported content under the option."""
-    return f"Could not load needs import file {path}: {RESTRICT_ON}"
+def refused(path: str, parent: str) -> str:
+    """The warning of a ``needimport`` met in the content of the imported need
+    ``parent``, the option on or off."""
+    return (
+        f"Could not load needs import file {path}: it is written in the content of "
+        f"imported need {parent!r}"
+    )
 
 
 def removed(need_id: str, count: int) -> str:
@@ -186,7 +190,7 @@ CONSTRUCTS: dict[str, Construct] = {
         {"nested_local.json": nested("NESTED_LOCAL")},
         "NESTED_LOCAL",
         "need",
-        refused("{OUT}/nested_local.json"),
+        refused("{OUT}/nested_local.json", "IMP_NEEDIMPORT"),
         "CANARY_NESTED_LOCAL",
     ),
     "needimport_url": Construct(
@@ -195,7 +199,7 @@ CONSTRUCTS: dict[str, Construct] = {
         {"nested_url.json": nested("NESTED_URL")},
         "NESTED_URL",
         "need",
-        refused("{OUTURL}/nested_url.json"),
+        refused("{OUTURL}/nested_url.json", "IMP_NEEDIMPORT_URL"),
         "CANARY_NESTED_URL",
     ),
     "m_include": Construct(
@@ -282,7 +286,7 @@ CONSTRUCTS: dict[str, Construct] = {
         {"m_nested_local.json": nested("M_NESTED_LOCAL")},
         "M_NESTED_LOCAL",
         "need",
-        refused("{OUT}/m_nested_local.json"),
+        refused("{OUT}/m_nested_local.json", "IMP_M_NEEDIMPORT"),
         "CANARY_M_NESTED_LOCAL",
     ),
     "m_needimport_url": Construct(
@@ -291,7 +295,7 @@ CONSTRUCTS: dict[str, Construct] = {
         {"m_nested_url.json": nested("M_NESTED_URL")},
         "M_NESTED_URL",
         "need",
-        refused("{OUTURL}/m_nested_url.json"),
+        refused("{OUTURL}/m_nested_url.json", "IMP_M_NEEDIMPORT_URL"),
         "CANARY_M_NESTED_URL",
     ),
 }
@@ -470,9 +474,11 @@ def test_each_construct_in_each_route(
     monkeypatch: pytest.MonkeyPatch,
 ):
     """On, no canary is read or written, and each construct is reported once by its own
-    warning; off (in ``conf.py``), every canary is, and nothing is reported. A nested
-    needimport leaves no trace when it is refused: its file and URL are not opened, its
-    path is not looked for, and it is not noted as a dependency of the page."""
+    warning; off (in ``conf.py``), every canary is, and nothing is reported -- but for a
+    nested needimport, which is a generative directive and so never runs in imported
+    content, on or off (#1320). It leaves no trace when it is refused: its file and URL
+    are not opened, its path is not looked for, and it is not noted as a dependency of
+    the page."""
     constructs = write_import(test_app, ROUTES[route][2])
     outside = Path(test_app.srcdir).parent / "outside"
     opened: list[str] = []
@@ -497,15 +503,9 @@ def test_each_construct_in_each_route(
     test_app.build()
     monkeypatch.undo()
     reached_ = {name: present(test_app, c) for name, c in constructs.items()}
+    generative = {name for name, c in constructs.items() if c.kind == "need"}
     nested_files = {
         file for c in constructs.values() if c.kind == "need" for file in c.files
-    }
-    local_files = {
-        file
-        for c in constructs.values()
-        if c.kind == "need"
-        and c.body.startswith((".. needimport:: {OUT}/", "```{needimport} {OUT}/"))
-        for file in c.files
     }
     nested = sorted(
         Path(name).name for name in opened if not name.endswith("imported.json")
@@ -514,18 +514,20 @@ def test_each_construct_in_each_route(
         Path(p).name for p in test_app.env.dependencies.get("index", ())
     } & nested_files
     looked_for = {Path(p).name for p in probed} & nested_files
-    if not restricted:
-        assert reached_ == dict.fromkeys(constructs, True)
-        assert nested == sorted(nested_files)
-        assert noted == local_files
-        assert local_files <= looked_for
-        assert_no_warnings(test_app)
-        return
-    assert reached_ == dict.fromkeys(constructs, False)
+    assert reached_ == {
+        name: not restricted and name not in generative for name in constructs
+    }
     assert nested == []
     assert noted == set()
     assert looked_for == set()
-    assert_warnings(test_app, [fill(c.warning, outside) for c in constructs.values()])
+    assert_warnings(
+        test_app,
+        [
+            fill(c.warning, outside)
+            for name, c in constructs.items()
+            if restricted or name in generative
+        ],
+    )
 
 
 def not_created(need_id: str, directive: str, parent: str) -> str:
@@ -912,7 +914,7 @@ def test_a_project_without_file_insertion_still_imports(
 ):
     """A project that switches file insertion off itself (``docutils.conf``) still
     imports with a page-level ``needimport``, with the option off and on: the directive
-    refuses only inside imported content, and there only under the option. A second
+    refuses only inside imported content (there whatever the option, #1320). A second
     page-level import, after the first one's content was parsed, still reads."""
     outside = write_records(
         test_app,
@@ -935,12 +937,10 @@ def test_a_project_without_file_insertion_still_imports(
     assert "SECOND" in needs
     # the project's own switch is in force on the page itself
     assert not reached(test_app, "CANARY_PAGE", "text")
-    if not restricted:
-        assert "NESTED_LOCAL" in needs
-        assert_warnings(test_app, [INCLUDE_RST])
-        return
     assert "NESTED_LOCAL" not in needs
-    assert_warnings(test_app, [INCLUDE_RST, refused("../outside/nested_local.json")])
+    assert_warnings(
+        test_app, [INCLUDE_RST, refused("../outside/nested_local.json", "IMP_TOP")]
+    )
 
 
 def nested_need(doctype: str) -> str:
@@ -982,10 +982,11 @@ def nested_need(doctype: str) -> str:
 def test_a_need_written_inside_imported_content(
     test_app: SphinxTestApp, route: str, restricted: bool
 ):
-    """A need written inside an imported need's content is parsed restricted too: its
-    ``include`` reads nothing, and its raw markup (a ``raw`` block in reStructuredText,
-    an HTML block in MyST) is stopped or removed, and counted into the warning of the
-    imported need that holds it."""
+    """A need written inside an imported need's content is not created, the option on
+    or off (#1320): its id is no record of the file, so it is reported once, and its own
+    content is not parsed at all -- its ``include`` reads nothing and its raw markup
+    reaches nothing. The imported need's own content around it is parsed as before: in
+    MyST, its HTML block is kept with the option off and removed with it on."""
     doctype = ROUTES[route][2]
     outside = write_records(
         test_app,
@@ -1001,25 +1002,23 @@ def test_a_need_written_inside_imported_content(
     )
     (outside / "inner.txt").write_text("CANARY_INNER\n", encoding="utf-8")
     test_app.build()
-    assert "INNER" in SphinxNeedsData(test_app.env).get_needs_view()
+    assert "INNER" not in SphinxNeedsData(test_app.env).get_needs_view()
+    assert not reached(test_app, "CANARY_INNER", "text")
     if doctype == ".rst":
-        canaries = [reached(test_app, "CANARY_RAW_INNER", "raw")]
+        assert not reached(test_app, "CANARY_RAW_INNER", "raw")
     else:
-        canaries = [
-            reached(
-                test_app, f"CANARY_RAW_{name}", "raw", html=f"<div>CANARY_RAW_{name}"
-            )
-            for name in ("INNER", "OUTER")
-        ]
-    canaries.append(reached(test_app, "CANARY_INNER", "text"))
-    assert canaries == [not restricted] * len(canaries)
-    if not restricted:
-        assert_no_warnings(test_app)
-    elif doctype == ".rst":
-        assert_warnings(test_app, [INCLUDE_RST, RAW])
+        assert not reached(
+            test_app, "CANARY_RAW_INNER", "raw", html="<div>CANARY_RAW_INNER"
+        )
+        assert reached(
+            test_app, "CANARY_RAW_OUTER", "raw", html="<div>CANARY_RAW_OUTER"
+        ) == (not restricted)
+    inner = not_created("INNER", "spec", "IMP")
+    if doctype == ".md" and restricted:
+        # the outer content's HTML block alone
+        assert_warnings(test_app, [inner, removed("IMP", 1)])
     else:
-        # the inner need's HTML block is counted into the imported need's warning
-        assert_warnings(test_app, [INCLUDE_MYST, removed("IMP", 2)])
+        assert_warnings(test_app, [inner])
 
 
 def templates_project(page: str, restricted: bool) -> dict[str, Any]:

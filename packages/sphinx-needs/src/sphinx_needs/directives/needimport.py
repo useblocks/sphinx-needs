@@ -15,6 +15,7 @@ from sphinx.util.docutils import SphinxDirective
 
 import ub_needs_exchange as exchange
 from sphinx_needs._hidden_needs import collapsed as hidden_needs_collapsed
+from sphinx_needs._imported_content import import_records, in_imported_content
 from sphinx_needs._namespaced_ids import import_prefix, report_import_namespace
 from sphinx_needs._need_source import (
     NeedSourceHop,
@@ -27,7 +28,6 @@ from sphinx_needs._need_source import (
 )
 from sphinx_needs._needsfile_draft import READ_DRAFTS
 from sphinx_needs.api import InvalidNeedException, ingest_need_record
-from sphinx_needs.api.need import _in_restricted_parse
 from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import SphinxNeedsData
 from sphinx_needs.debug import measure_time
@@ -93,14 +93,14 @@ class NeedimportDirective(SphinxDirective):
         # imports records (#1349), and where its own warnings are located (#2463)
         written_source, resolved = directive_line(self)
         location = self._written_location(written_source, resolved)
-        if _in_restricted_parse(self.state.document.settings):
-            # met in an imported need's content under ``needs_import_restrict_content``:
-            # it reads a file into the page, so it reads, notes and looks for none
-            # there. Not docutils' own switch: a project can turn that off for its
-            # pages, and their own imports still read
+        if (imported := in_imported_content(self.state.document.settings)) is not None:
+            # met in an imported need's content, whatever needs_import_restrict_content
+            # says: a generative directive is never run there (#1320), so it reads,
+            # notes and looks for no file. Not docutils' own switch: a project can turn
+            # that off for its pages, and their own imports still read
             return self._refuse(
-                f"Could not load needs import file {need_import_path}: "
-                "needs_import_restrict_content is on",
+                f"Could not load needs import file {need_import_path}: it is written "
+                f"in the content of imported need {imported.parent!r}",
                 location,
             )
 
@@ -310,69 +310,78 @@ class NeedimportDirective(SphinxDirective):
         # then the file and page the directive is written on
         hops = directive_hops(self, first=(imported,))
         need_nodes = []
-        for key, need_params in needs_list.items():
-            record = dict(need_params)
-            # ``ingest_need_record`` drops the keys the project does not know AFTER
-            # these are written; every override option (and ``hide``) is a field the
-            # project knows and imports, so they survive the drop, as they did when
-            # it happened before them here
-            for override_option in override_options:
-                if override_option in self.options:
-                    record[override_option] = self.options[override_option]
-            if "hide" in self.options:
-                record["hide"] = True
+        # every record of the file, selected or not, as its needs are named and as their
+        # content names them: a need directive in a record's content whose id is one of
+        # them is not reported (it is a record, created here or deliberately not)
+        records = frozenset(id_prefix + key for key in all_needs)
+        with import_records(self.state.document.settings, records):
+            for key, need_params in needs_list.items():
+                record = dict(need_params)
+                # ``ingest_need_record`` drops the keys the project does not know AFTER
+                # these are written; every override option (and ``hide``) is a field the
+                # project knows and imports, so they survive the drop, as they did when
+                # it happened before them here
+                for override_option in override_options:
+                    if override_option in self.options:
+                        record[override_option] = self.options[override_option]
+                if "hide" in self.options:
+                    record["hide"] = True
 
-            # Replace id, to get unique ids; an empty key is no id, whatever the prefix
-            # (the record path refuses it only before the prefix is added)
-            key_is_empty = not record["id"]
-            need_id = record["id"] = id_prefix + record["id"]
-            if key_is_empty:
-                log_warning(
-                    logger,
-                    f"Need {need_id!r} could not be imported: id is empty",
-                    "import_need",
-                    location=location,
+                # Replace id, to get unique ids; an empty key is no id, whatever the prefix
+                # (the record path refuses it only before the prefix is added)
+                key_is_empty = not record["id"]
+                need_id = record["id"] = id_prefix + record["id"]
+                if key_is_empty:
+                    log_warning(
+                        logger,
+                        f"Need {need_id!r} could not be imported: id is empty",
+                        "import_need",
+                        location=location,
+                    )
+                    continue
+
+                # its line is the one the directive is written on, as a need directive's
+                # (#1349); the parser's line anchors the text parsed for the need
+                need_source = NeedItemSource(
+                    hops,
+                    lineno=resolved or self.lineno,
+                    parser_lineno=self.lineno,
+                    is_import=True,
+                    upstream=upstream_hops(upstream[key], origin=origin),
                 )
-                continue
 
-            # its line is the one the directive is written on, as a need directive's
-            # (#1349); the parser's line anchors the text parsed for the need
-            need_source = NeedItemSource(
-                hops,
-                lineno=resolved or self.lineno,
-                parser_lineno=self.lineno,
-                is_import=True,
-                upstream=upstream_hops(upstream[key], origin=origin),
-            )
+                # a template is a file of the importing project, written in the page's
+                # markup: a need rendered through one is parsed as the page's, as its
+                # pre and post templates always are
+                content_markup = None
+                if (
+                    parse_by_doctype
+                    and not record.get("template")
+                    and not project_template
+                ):
+                    content_markup = self._content_markup(record, refusals, fallbacks)
 
-            # a template is a file of the importing project, written in the page's
-            # markup: a need rendered through one is parsed as the page's, as its
-            # pre and post templates always are
-            content_markup = None
-            if parse_by_doctype and not record.get("template") and not project_template:
-                content_markup = self._content_markup(record, refusals, fallbacks)
-
-            try:
-                need_node, _ = ingest_need_record(
-                    self.env.app,
-                    self.state,
-                    record,
-                    need_source=need_source,
-                    content_markup=content_markup,
-                    content_source=content_source if content_markup else None,
-                    allow_type_coercion=allow_type_coercion,
-                    # a need that cannot be created still reports its unknown keys
-                    unknown_keys=unknown_keys,
-                )
-            except InvalidNeedException as err:
-                log_warning(
-                    logger,
-                    f"Need {need_id!r} could not be imported: {err.message}",
-                    "import_need",
-                    location=location,
-                )
-            else:
-                need_nodes.extend(need_node)
+                try:
+                    need_node, _ = ingest_need_record(
+                        self.env.app,
+                        self.state,
+                        record,
+                        need_source=need_source,
+                        content_markup=content_markup,
+                        content_source=content_source if content_markup else None,
+                        allow_type_coercion=allow_type_coercion,
+                        # a need that cannot be created still reports its unknown keys
+                        unknown_keys=unknown_keys,
+                    )
+                except InvalidNeedException as err:
+                    log_warning(
+                        logger,
+                        f"Need {need_id!r} could not be imported: {err.message}",
+                        "import_need",
+                        location=location,
+                    )
+                else:
+                    need_nodes.extend(need_node)
 
         for doctype, reason in fallbacks.items():
             log_warning(
