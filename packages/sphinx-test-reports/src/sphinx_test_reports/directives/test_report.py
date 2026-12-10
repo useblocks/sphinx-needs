@@ -7,7 +7,11 @@ from typing import Any
 from docutils import nodes
 from docutils.parsers.rst import directives
 
-from sphinx_test_reports.directives.test_common import TestCommonDirective, error_node
+from sphinx_test_reports.directives.test_common import (
+    TestCommonDirective,
+    error_node,
+    refused_in_imported_content,
+)
 from sphinx_test_reports.exceptions import InvalidConfigurationError
 
 # fmt: on
@@ -58,6 +62,9 @@ class TestReportDirective(TestCommonDirective):
         super().__init__(*args, **kwargs)
 
     def run(self) -> list[nodes.Node]:
+        # never run in an imported need's content (sphinx-needs#1320)
+        if refused_in_imported_content(self):
+            return []
         self.prepare_basic_options()
         # A refused option (no `:file:`, an invalid `:collapse:`) is reported here, not
         # handed on to a generated test-file that would carry it.

@@ -1,3 +1,4 @@
+from sphinx_needs._imported_content import refused_in_imported_content
 from sphinx_needs._need_source import (
     NeedSourceHop,
     NeedSourcePhysical,
@@ -50,5 +51,6 @@ __all__ = (
     "get_needs_view",
     "ingest_need_record",
     "reads",
+    "refused_in_imported_content",
     "resolve_need_option",
 )

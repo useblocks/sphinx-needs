@@ -4,7 +4,7 @@ from pathlib import Path, PurePath, PurePosixPath
 from typing import Any, ClassVar, Literal
 
 from docutils import nodes
-from docutils.parsers.rst import directives
+from docutils.parsers.rst import Directive, directives
 from sphinx.application import Sphinx
 from sphinx.util import logging
 from sphinx.util.docutils import SphinxDirective
@@ -60,6 +60,16 @@ from sphinx_needs.api import (
 from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import SphinxNeedsData
 from sphinx_needs.utils import add_doc, coerce_to_boolean
+
+try:
+    from sphinx_needs.api import refused_in_imported_content
+except ImportError:  # sphinx-needs before 9.5.0: src-trace runs in imported content
+
+    def refused_in_imported_content(directive: Directive) -> bool:
+        """Never: this sphinx-needs does not say whether a directive is in imported
+        content."""
+        return False
+
 
 logger = logging.getLogger(__name__)
 
@@ -452,6 +462,10 @@ class SourceTracingDirective(SphinxDirective):
 
     @measure_time("src-trace")
     def run(self) -> list[nodes.Node]:
+        # written in the content of an imported need: a generative directive, never run
+        # there (sphinx-needs#1320), and reported once by sphinx-needs
+        if refused_in_imported_content(self):
+            return []
         validate_option(self.options)
 
         project = self.options["project"]

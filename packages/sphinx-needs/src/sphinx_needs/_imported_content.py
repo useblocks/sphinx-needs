@@ -11,7 +11,8 @@ in imported content, in any markup it is read as:
   a directive preset of either, which runs as its base);
 - ``list2need``, ``needimport`` and ``needreport`` (which creates no need, but generates
   a document of its own);
-- and, through :func:`refused_in_imported_content`, sphinx-codelinks' ``src-trace`` and
+- and, through :func:`refused_in_imported_content` (public as
+  ``sphinx_needs.api.refused_in_imported_content``), sphinx-codelinks' ``src-trace`` and
   sphinx-test-reports' ``test-file``, ``test-suite``, ``test-case`` and ``test-report``.
 
 Each refused directive draws nothing where it stood. A need directive whose ``:id:`` is
@@ -129,12 +130,32 @@ def refused_need_directive(directive: Directive, need_id: str | None) -> bool:
 
 
 def refused_in_imported_content(directive: Directive) -> bool:
-    """Whether a generative directive (one that creates needs, or generates a document)
-    is in imported content, and so is not run: one ``needs.import_nested`` warning when
-    it is. The directive returns no node then.
+    """Whether a directive is written in the content of a need
+    :ref:`needimport <needimport>` creates, where a generative directive (one that
+    creates needs, or generates a document) is never run: one ``needs.import_nested``
+    warning when it is.
 
-    For an extension's own generative directive; sphinx-codelinks' ``src-trace`` and
-    sphinx-test-reports' directives call it first thing in their ``run``.
+    Call it first thing in the ``run`` of a generative directive, and return no node
+    when it answers ``True``:
+
+    .. code-block:: python
+
+       from sphinx_needs.api import refused_in_imported_content
+
+       def run(self):
+           if refused_in_imported_content(self):
+               return []
+           ...
+
+    sphinx-codelinks' ``src-trace`` and sphinx-test-reports' ``test-file``,
+    ``test-suite``, ``test-case`` and ``test-report`` do. Every need type's directive,
+    ``list2need``, ``needimport`` and ``needreport`` are refused there by sphinx-needs
+    itself.
+
+    :param directive: The directive being run.
+    :return: Whether it is in imported content (and was reported).
+
+    .. versionadded:: 9.5.0
     """
     if (context := in_imported_content(directive.state.document.settings)) is None:
         return False

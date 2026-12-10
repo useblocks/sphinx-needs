@@ -38,6 +38,18 @@ from ub_test_reports.junitparser import JUnitParser, ReportReadError
 
 # fmt: on
 
+try:
+    # a test directive is generative: never run in an imported need's content
+    # (sphinx-needs#1320), where sphinx-needs reports it once
+    from sphinx_needs.api import refused_in_imported_content
+except ImportError:  # sphinx-needs before 9.5.0: the directives run in imported content
+
+    def refused_in_imported_content(directive: Directive) -> bool:
+        """Never: this sphinx-needs does not say whether a directive is in imported
+        content."""
+        return False
+
+
 logger = logging.getLogger(__name__)
 
 
