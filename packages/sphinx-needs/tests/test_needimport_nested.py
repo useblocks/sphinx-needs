@@ -107,6 +107,7 @@ def project(
     file: str = "needs_extended.json",
     text: str | None = None,
     conf: str = "",
+    files: Sequence[tuple[Path, str]] = (),
 ) -> dict[str, Any]:
     """``test_app`` parameters: ``body`` on ``page``, importing ``file`` (or ``text``)
     as ``needs.json``."""
@@ -117,6 +118,7 @@ def project(
             (Path("conf.py"), CONF + conf),
             (Path(page), f"{head}{body}\n"),
             (Path("needs.json"), read(file) if text is None else text),
+            *files,
         ],
     }
 
@@ -525,3 +527,40 @@ def test_an_import_inside_a_need(test_app: SphinxTestApp):
     needs = SphinxNeedsData(test_app.env).get_needs_view()
     assert needs["HOST_1"]["parent_needs"] == []
     assert findings(test_app) == []
+
+
+# ------------------------------------------------------------------------------------
+# the text a template renders for an imported need
+
+TEMPLATE = (
+    Path("needs_templates/nest.need"),
+    ".. spec:: From the template\n   :id: TPL_{{ id }}\n",
+)
+
+
+@pytest.mark.parametrize(
+    "test_app",
+    [
+        pytest.param(
+            project(
+                needimport("index.rst", [":ids: T0_TARGET", f":{option}: nest"]),
+                files=[TEMPLATE],
+            ),
+            id=option,
+        )
+        for option in ("pre_template", "template", "post_template")
+    ],
+    indirect=True,
+)
+def test_a_need_directive_a_template_renders(test_app: SphinxTestApp):
+    """The text a ``template``, ``pre_template`` or ``post_template`` renders for an
+    imported need is parsed as its content is: a need directive there creates no need,
+    and, its id being no record of the file, is reported once."""
+    test_app.build()
+    assert set(SphinxNeedsData(test_app.env).get_needs_view()) == {"T0_TARGET"}
+    assert findings(test_app) == [
+        (
+            "needs.import_nested",
+            not_created("TPL_T0_TARGET", "spec", "T0_TARGET"),
+        )
+    ]
