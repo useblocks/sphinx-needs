@@ -373,7 +373,8 @@ sphinx-test-reports is. ``needreport`` creates no need, but generates a document
 own. The parent's stored ``content`` is unchanged: it still holds the child's directive
 text (with each id of the file prefixed under ``:id_prefix:`` or ``:namespace:``). A need
 an extension makes through the API (``add_need``, ``ingest_need_record``) is not made by
-``needimport``, and runs its content as written.
+``needimport``, and runs its content as written, unless the directive making it is itself
+written in an imported need's content.
 
 An imported need keeps the ``parent_needs`` its record names when the same ``needimport``
 creates that parent (its id prefixed as the directive prefixes it). Otherwise -- a parent

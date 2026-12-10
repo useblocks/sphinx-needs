@@ -16,7 +16,8 @@ in imported content, in any markup it is read as:
   sphinx-test-reports' ``test-file``, ``test-suite``, ``test-case`` and ``test-report``.
 
 Only a need ``needimport`` creates has its content fenced: one an extension makes with
-``add_need`` or ``ingest_need_record``, imported or not, runs its content as written.
+``add_need`` or ``ingest_need_record``, imported or not, runs its content as written
+(unless the directive making it is itself written in such content, which is fenced).
 
 Each refused directive draws nothing where it stood. A need directive whose ``:id:`` is
 a record of the file (any record, selected by the import or not) is refused silently:
@@ -104,7 +105,7 @@ def import_records(
 def imported_content(settings: Any, parent: str) -> AbstractContextManager[None]:
     """The context of one parse of the content of the need ``parent`` (or of the text
     its templates render), when a ``needimport`` is creating it; else none: a need made
-    otherwise runs its content as written."""
+    otherwise, outside a fenced content, runs its content as written."""
     scope = getattr(settings, _IMPORT, None)
     if not isinstance(scope, ImportScope):
         return nullcontext()
