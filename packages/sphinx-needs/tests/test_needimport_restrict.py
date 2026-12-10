@@ -342,14 +342,18 @@ def write_records(app: SphinxTestApp, records: list[dict[str, Any]]) -> Path:
 
 
 def write_import(
-    app: SphinxTestApp, doctype: str, names: list[str] | None = None
+    app: SphinxTestApp,
+    doctype: str,
+    names: list[str] | None = None,
+    constructs: dict[str, Construct] | None = None,
 ) -> dict[str, Construct]:
     """Write the canary files outside the project, and ``imported.json``: a need per
-    construct of ``doctype`` (or of ``names``), each holding that construct alone."""
+    construct of ``doctype`` (or of ``names``) of ``constructs`` (by default
+    :data:`CONSTRUCTS`), each holding that construct alone."""
     outside = Path(app.srcdir).parent / "outside"
     chosen = {
         name: c
-        for name, c in CONSTRUCTS.items()
+        for name, c in (CONSTRUCTS if constructs is None else constructs).items()
         if (c.markup == doctype if names is None else name in names)
     }
     records = []
@@ -522,6 +526,134 @@ def test_each_construct_in_each_route(
     assert noted == set()
     assert looked_for == set()
     assert_warnings(test_app, [fill(c.warning, outside) for c in constructs.values()])
+
+
+def not_created(need_id: str, directive: str, parent: str) -> str:
+    """The warning of a need directive in imported content whose id is no record."""
+    return (
+        f"Need {need_id!r} ({directive!r}) in the content of imported need "
+        f"{parent!r} was not created: the file has no record of that id"
+    )
+
+
+def not_run(directive: str, parent: str) -> str:
+    """The warning of another generative directive in imported content."""
+    return (
+        f"Directive {directive!r} in the content of imported need {parent!r} was not "
+        "run: a generative directive is never run in imported content"
+    )
+
+
+#: the generative directives other than ``needimport`` (whose constructs are in
+#: :data:`CONSTRUCTS`), in each markup: never run in imported content, the option on or
+#: off. A need directive written without ``:id:`` is not reported (``warning`` empty)
+GENERATIVE: dict[str, Construct] = {
+    "spec": Construct(
+        ".rst",
+        ".. spec:: CANARY_NESTED_SPEC\n   :id: NESTED_SPEC",
+        {},
+        "NESTED_SPEC",
+        "need",
+        not_created("NESTED_SPEC", "spec", "IMP_SPEC"),
+        "CANARY_NESTED_SPEC",
+    ),
+    "need_spec": Construct(
+        ".rst",
+        ".. need:spec:: CANARY_NESTED_NEED_SPEC\n   :id: NESTED_NEED_SPEC",
+        {},
+        "NESTED_NEED_SPEC",
+        "need",
+        not_created("NESTED_NEED_SPEC", "need:spec", "IMP_NEED_SPEC"),
+        "CANARY_NESTED_NEED_SPEC",
+    ),
+    "spec_no_id": Construct(
+        ".rst",
+        ".. spec:: No id\n\n   CANARY_NESTED_NO_ID",
+        {},
+        "CANARY_NESTED_NO_ID",
+        "text",
+        "",
+    ),
+    "list2need": Construct(
+        ".rst",
+        ".. list2need::\n   :types: spec\n\n   * (NESTED_L2N)CANARY_NESTED_L2N",
+        {},
+        "NESTED_L2N",
+        "need",
+        not_run("list2need", "IMP_LIST2NEED"),
+        "CANARY_NESTED_L2N",
+    ),
+    "needreport": Construct(
+        ".rst",
+        ".. needreport::\n   :types:",
+        {},
+        "Need Types",
+        "text",
+        not_run("needreport", "IMP_NEEDREPORT"),
+    ),
+    "m_spec": Construct(
+        ".md",
+        "```{spec} CANARY_M_NESTED_SPEC\n:id: M_NESTED_SPEC\n```",
+        {},
+        "M_NESTED_SPEC",
+        "need",
+        not_created("M_NESTED_SPEC", "spec", "IMP_M_SPEC"),
+        "CANARY_M_NESTED_SPEC",
+    ),
+    "m_need_spec": Construct(
+        ".md",
+        "```{need:spec} CANARY_M_NESTED_NEED_SPEC\n:id: M_NESTED_NEED_SPEC\n```",
+        {},
+        "M_NESTED_NEED_SPEC",
+        "need",
+        not_created("M_NESTED_NEED_SPEC", "need:spec", "IMP_M_NEED_SPEC"),
+        "CANARY_M_NESTED_NEED_SPEC",
+    ),
+    "m_spec_no_id": Construct(
+        ".md",
+        "```{spec} No id\nCANARY_M_NESTED_NO_ID\n```",
+        {},
+        "CANARY_M_NESTED_NO_ID",
+        "text",
+        "",
+    ),
+    "m_list2need": Construct(
+        ".md",
+        "```{list2need}\n:types: spec\n\n* (M_NESTED_L2N)CANARY_M_NESTED_L2N\n```",
+        {},
+        "M_NESTED_L2N",
+        "need",
+        not_run("list2need", "IMP_M_LIST2NEED"),
+        "CANARY_M_NESTED_L2N",
+    ),
+    "m_needreport": Construct(
+        ".md",
+        "```{needreport}\n:types:\n```",
+        {},
+        "Need Types",
+        "text",
+        not_run("needreport", "IMP_M_NEEDREPORT"),
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    ("test_app", "route", "restricted"), matrix_params(), indirect=["test_app"]
+)
+def test_a_generative_directive_in_each_route(
+    test_app: SphinxTestApp, route: str, restricted: bool
+):
+    """A need directive (its bare name and its ``need:`` spelling), ``list2need`` and
+    ``needreport`` in an imported need's content are never run, in every route and with
+    the option on or off: nothing they would make reaches the doctree or the HTML. Each
+    is reported once, but for a need directive written without ``:id:``, which cannot
+    be told from a record of the file."""
+    constructs = write_import(test_app, ROUTES[route][2], constructs=GENERATIVE)
+    test_app.build()
+    assert {name: present(test_app, c) for name, c in constructs.items()} == (
+        dict.fromkeys(constructs, False)
+    )
+    assert_warnings(test_app, [c.warning for c in constructs.values() if c.warning])
 
 
 SCOPE_FILES = {
