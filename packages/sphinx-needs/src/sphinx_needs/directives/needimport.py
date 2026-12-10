@@ -11,6 +11,7 @@ import requests
 from docutils import nodes
 from docutils.parsers.rst import directives
 from requests_file import FileAdapter
+from sphinx.environment import BuildEnvironment
 from sphinx.util.docutils import SphinxDirective
 
 import ub_needs_exchange as exchange
@@ -18,6 +19,7 @@ from sphinx_needs._hidden_needs import collapsed as hidden_needs_collapsed
 from sphinx_needs._imported_content import import_records, in_imported_content
 from sphinx_needs._namespaced_ids import import_prefix, report_import_namespace
 from sphinx_needs._need_source import (
+    IMPORTED_PARENT_NEEDS,
     NeedSourceHop,
     NeedSourcePhysical,
     directive_hops,
@@ -35,6 +37,7 @@ from sphinx_needs.filter_common import filter_import_item
 from sphinx_needs.logging import log_warning
 from sphinx_needs.need_content import resolve_content_parser
 from sphinx_needs.need_item import NeedItemSource
+from sphinx_needs.nodes import Need
 from sphinx_needs.utils import (
     add_doc,
     coerce_to_boolean,
@@ -383,6 +386,8 @@ class NeedimportDirective(SphinxDirective):
                 else:
                     need_nodes.extend(need_node)
 
+        _keep_record_parents(self.env, need_nodes)
+
         for doctype, reason in fallbacks.items():
             log_warning(
                 logger,
@@ -481,6 +486,30 @@ class NeedimportDirective(SphinxDirective):
     @property
     def docname(self) -> str:
         return self.env.docname
+
+
+def _keep_record_parents(env: BuildEnvironment, need_nodes: list[nodes.Node]) -> None:
+    """Mark each need a ``needimport`` created whose record names a parent it created
+    too, so that the need keeps that parent (#1320): ``analyse_need_locations`` sets
+    every other need's ``parent_needs`` to the need its node stands in.
+
+    Decided once every record is created, so the order of the records does not matter.
+    The record's ``parent_needs`` is prefixed as the import names its needs; of a record
+    with several, the parents this import created are kept. A parent the import did not
+    create (one ``:ids:`` or ``:filter:`` left out, or refused as a duplicate) is not
+    kept, and the need is located as before: the need the ``needimport`` is written in,
+    or none.
+    """
+    created = {node["refid"]: node for node in need_nodes if isinstance(node, Need)}
+    needs = SphinxNeedsData(env).get_needs_mutable()
+    for need_id, node in created.items():
+        parents = [
+            link.id
+            for link in needs[need_id].get_links("parent_needs", as_str=False)
+            if link.part is None and link.id in created
+        ]
+        if parents:
+            node[IMPORTED_PARENT_NEEDS] = parents
 
 
 def _names_a_namespace(text: str) -> bool:

@@ -15,6 +15,7 @@ from sphinx_needs._hidden_needs import draw_collapsed
 from sphinx_needs._imported_content import refused_need_directive
 from sphinx_needs._namespaced_ids import LocalIdHints, reset_local_id_hints
 from sphinx_needs._need_source import (
+    IMPORTED_PARENT_NEEDS,
     enclosing_need,
     placement_semantic,
     project_legacy,
@@ -357,7 +358,12 @@ def analyse_need_locations(app: Sphinx, doctree: nodes.document) -> None:
         sections, signature = project_legacy(semantic)
         need_info["sections"] = sections
         need_info["signature"] = signature
-        need_info["parent_needs"] = enclosing_need(need_node)
+        # an imported need keeps the parent its record names when the same import created
+        # it (``needimport`` marks the node); every other need is the child of the need
+        # its node stands in
+        need_info["parent_needs"] = need_node.get(
+            IMPORTED_PARENT_NEEDS
+        ) or enclosing_need(need_node)
 
         if need_node.get("hidden"):
             hidden_needs.append(need_node)
