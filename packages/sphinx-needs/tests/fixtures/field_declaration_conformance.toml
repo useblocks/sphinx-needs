@@ -226,17 +226,23 @@
 #     `from.<s>` counts the back links of `l` exactly as the total counts them (above),
 #     whose SOURCE need is of type `s` or of a type inheriting from `s` (one source
 #     counts once); `to.<s>` counts the links of `l` the need holds, as `needs.json`
-#     writes them (de-duplicated: a target written twice is one, a target and a part of
-#     it two, a link with a `[condition]` another), whose TARGET is an EXISTING need of
-#     type `s` or of a type inheriting from `s`: a link to a part of such a need counts,
-#     so does a link to a part it lacks, and a link to no need (a dead link) counts in no
-#     `to`, nor does a link to a need of another type. A `to` on a derived link type
-#     counts its computed links, as its total does. A source's or target's type is its
-#     type name among this project's need types, this project's `inherits` applying: a
-#     count keyed by a subtype counts no need of the parent type. Both tools refuse at
-#     load an external or imported need whose type is no need type of the project (each
-#     tool's own finding), so such a need links nothing and counts nowhere, the total
-#     included. Typed counts, `from` and `to` alike, are never checked on a need from
+#     writes them (de-duplicated, as the outgoing total counts them: a target written
+#     twice is one link, a target and a part of it two, a link with a `[condition]`
+#     another), whose TARGET is an EXISTING need of type `s` or of a type inheriting
+#     from `s`: a link to a part of such a need counts, so does a link to a part it
+#     lacks, and a link to no need (a dead link) counts in no `to`, nor does a link to a
+#     need of another type. The UNIT differs by side: a `to` count counts LINKS, not
+#     needs -- `R_1` and `R_1.p` are two links to one requirement, so `to.req` with
+#     `maxItems = 1` reports them -- while a `from` count counts SOURCE NEEDS, one
+#     source counting once. A `to` on a derived link type, or on one a `copy` or a
+#     `collect` computes, counts its computed links, as its total does. A source's or
+#     target's type is its type name among this project's need types, this project's
+#     `inherits` applying: a count keyed by a subtype counts no need of the parent type.
+#     Neither tool can hold an external or imported need whose type is no need type of
+#     the project: both refuse it at load (sphinx-needs `needs.load_external_need` and
+#     `needs.import_need`, ubCode `needs.external` and `needs.import`, each tool's own
+#     finding, not compared), so its links count nowhere, in no typed count and in no
+#     total. Typed counts, `from` and `to` alike, are never checked on a need from
 #     `needs_external_needs` (an imported need is checked): an external need's links
 #     mostly point into its own project, which is not loaded here; this differs from the
 #     outgoing total, which is checked on such a need. A type inherits every typed count
@@ -251,7 +257,12 @@
 #     than `minItems` and `maxItems`, and a value not of its shape are each a
 #     `type_conflict`, THAT count ignored, the entry's total and its other counts
 #     standing; a `from` or `to` that is not a table is each tool's configuration
-#     finding (not compared), the key ignored and the rest of the entry standing. A
+#     finding (not compared), the key ignored and the rest of the entry standing. So a
+#     `severity` that is none of the three is read two ways in one entry: on the total a
+#     key not of its shape (the configuration finding, the key ignored, the entry
+#     standing at `violation`), on a count a value not of its shape (`type_conflict`,
+#     that count ignored). A count whose `minItems` is above its `maxItems` is kept as
+#     written, as the total is: no finding says it can never be met. A
 #     finding about a count names the entry's `type` and `field` as one about its entry
 #     does. A need failing a count is a `link_fail` at the need, at the count's
 #     `severity` (else `violation`), one per count per failed keyword, apart from the
@@ -8448,6 +8459,260 @@ need = "SPEC_1"
 field = "covers"
 severity = "violation"
 target_type = "arch"
+
+[[case]]
+name = "typed-count-to-on-copied-and-collected-link-types"
+why = "a to count on a link type a copy computes (reqs: copy of id over satisfies) or a collect computes (seen: collect of satisfies over implements) counts its computed links, as its total does: a spec whose reqs hold a req, an impl whose seen holds one, are clean; a spec whose reqs hold only an arch, and an impl whose seen does, fail to.req (link_fail, field reqs or seen, target_type req)"
+config = '''
+[needs.links.satisfies]
+
+[needs.links.implements]
+
+[needs.links.reqs]
+derive = { kind = "copy", field = "id", over = "satisfies" }
+
+[needs.links.seen]
+derive = { kind = "collect", field = "satisfies", over = "implements" }
+
+[needs.types.req]
+title = "Requirement"
+prefix = "R_"
+
+[needs.types.arch]
+title = "Architecture"
+prefix = "A_"
+
+[needs.types.spec]
+title = "Specification"
+prefix = "S_"
+
+[needs.types.spec.links.reqs.to.req]
+schema = { minItems = 1 }
+
+[needs.types.impl]
+title = "Implementation"
+prefix = "I_"
+
+[needs.types.impl.links.seen.to.req]
+schema = { minItems = 1 }
+'''
+source = '''
+.. req:: A requirement
+   :id: REQ_1
+
+.. arch:: An arch
+   :id: ARCH_1
+
+.. spec:: Satisfies a req
+   :id: SPEC_1
+   :satisfies: REQ_1
+
+.. spec:: Satisfies an arch
+   :id: SPEC_2
+   :satisfies: ARCH_1
+
+.. impl:: Implements the first spec
+   :id: IMPL_1
+   :implements: SPEC_1
+
+.. impl:: Implements the second spec
+   :id: IMPL_2
+   :implements: SPEC_2
+'''
+[case.expect]
+[case.expect.needs.SPEC_1]
+reqs = ["REQ_1"]
+[case.expect.needs.SPEC_2]
+reqs = ["ARCH_1"]
+[case.expect.needs.IMPL_1]
+seen = ["REQ_1"]
+[case.expect.needs.IMPL_2]
+seen = ["ARCH_1"]
+[[case.expect.findings]]
+code = "link_fail"
+need = "SPEC_2"
+field = "reqs"
+severity = "violation"
+target_type = "req"
+[[case.expect.findings]]
+code = "link_fail"
+need = "IMPL_2"
+field = "seen"
+severity = "violation"
+target_type = "req"
+
+[[case]]
+name = "a-bad-severity-costs-the-total-its-key-and-a-count-itself"
+why = "inside one entry, a severity that is none of the three is read two ways: on the TOTAL it is a key not of its shape (each tool's configuration finding, not compared), the key ignored and the entry standing, so the total reports at violation; on a COUNT it is a value not of its shape, a type_conflict, that count ignored (no finding naming source_type spec or target_type req), on the back_links and on the links side alike"
+config = '''
+[needs.links.satisfies]
+
+[needs.types.req]
+title = "Requirement"
+prefix = "R_"
+
+[needs.types.req.back_links.satisfies]
+schema = { minItems = 1 }
+severity = "loud"
+
+[needs.types.req.back_links.satisfies.from.spec]
+schema = { minItems = 1 }
+severity = "loud"
+
+[needs.types.spec]
+title = "Specification"
+prefix = "S_"
+
+[needs.types.spec.links.satisfies]
+schema = { minItems = 1 }
+severity = "loud"
+
+[needs.types.spec.links.satisfies.to.req]
+schema = { minItems = 1 }
+severity = "loud"
+'''
+source = '''
+.. req:: Satisfied by nothing
+   :id: REQ_1
+
+.. spec:: Satisfies nothing
+   :id: SPEC_1
+'''
+[case.expect]
+[case.expect.needs.REQ_1]
+satisfies_back = []
+[case.expect.needs.SPEC_1]
+satisfies = []
+[[case.expect.findings]]
+code = "link_fail"
+need = "REQ_1"
+field = "satisfies_back"
+severity = "violation"
+[[case.expect.findings]]
+code = "link_fail"
+need = "SPEC_1"
+field = "satisfies"
+severity = "violation"
+[[case.expect.findings]]
+code = "type_conflict"
+type = "req"
+field = "satisfies_back"
+[[case.expect.findings]]
+code = "type_conflict"
+type = "spec"
+field = "satisfies"
+
+[[case]]
+name = "typed-count-min-items-above-max-items-is-kept-as-the-total"
+why = "a count whose minItems is above its maxItems is kept as written, as the total is: no configuration finding (a count that can never be met is not reported here), and a need fails whichever keyword its count misses -- one link fails minItems 2, two fail maxItems 1 -- the total and the count alike"
+config = '''
+[needs.links.satisfies]
+
+[needs.types.req]
+title = "Requirement"
+prefix = "R_"
+
+[needs.types.req.back_links.satisfies]
+schema = { minItems = 2, maxItems = 1 }
+
+[needs.types.req.back_links.satisfies.from.spec]
+schema = { minItems = 2, maxItems = 1 }
+
+[needs.types.spec]
+title = "Specification"
+prefix = "S_"
+'''
+source = '''
+.. req:: Satisfied once
+   :id: REQ_1
+
+.. req:: Satisfied twice
+   :id: REQ_2
+
+.. spec:: Satisfies both
+   :id: SPEC_1
+   :satisfies: REQ_1, REQ_2
+
+.. spec:: Satisfies the second
+   :id: SPEC_2
+   :satisfies: REQ_2
+'''
+[case.expect]
+[case.expect.needs.REQ_1]
+satisfies_back = ["SPEC_1"]
+[case.expect.needs.REQ_2]
+satisfies_back = ["SPEC_1", "SPEC_2"]
+[[case.expect.findings]]
+code = "link_fail"
+need = "REQ_1"
+field = "satisfies_back"
+severity = "violation"
+[[case.expect.findings]]
+code = "link_fail"
+need = "REQ_1"
+field = "satisfies_back"
+severity = "violation"
+source_type = "spec"
+[[case.expect.findings]]
+code = "link_fail"
+need = "REQ_2"
+field = "satisfies_back"
+severity = "violation"
+[[case.expect.findings]]
+code = "link_fail"
+need = "REQ_2"
+field = "satisfies_back"
+severity = "violation"
+source_type = "spec"
+
+[[case]]
+name = "links-total-counts-a-target-written-twice-once"
+why = "the total of a need type's links entry counts the links as needs.json writes them, de-duplicated: a target written twice is one link (SPEC_1 under maxItems 1 is clean), and so is a dead link written twice (SPEC_2: clean for the count; the dead-link finding is each tool's own); two targets are two (SPEC_3 fails maxItems 1). A to count counts the same list"
+config = '''
+[needs.links.satisfies]
+
+[needs.types.req]
+title = "Requirement"
+prefix = "R_"
+
+[needs.types.spec]
+title = "Specification"
+prefix = "S_"
+
+[needs.types.spec.links.satisfies]
+schema = { maxItems = 1 }
+'''
+source = '''
+.. req:: A requirement
+   :id: REQ_1
+
+.. req:: Another
+   :id: REQ_2
+
+.. spec:: A req written twice
+   :id: SPEC_1
+   :satisfies: REQ_1, REQ_1
+
+.. spec:: A dead link written twice
+   :id: SPEC_2
+   :satisfies: NOPE_1, NOPE_1
+
+.. spec:: Two reqs
+   :id: SPEC_3
+   :satisfies: REQ_1, REQ_2
+'''
+[case.expect]
+[case.expect.needs.SPEC_1]
+satisfies = ["REQ_1"]
+[case.expect.needs.SPEC_2]
+satisfies = ["NOPE_1"]
+[case.expect.needs.SPEC_3]
+satisfies = ["REQ_1", "REQ_2"]
+[[case.expect.findings]]
+code = "link_fail"
+need = "SPEC_3"
+field = "satisfies"
+severity = "violation"
 
 # --- the ids of a need type -----------------------------------------------------------
 
