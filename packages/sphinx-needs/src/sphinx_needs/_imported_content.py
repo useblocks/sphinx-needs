@@ -15,6 +15,9 @@ in imported content, in any markup it is read as:
   ``sphinx_needs.api.refused_in_imported_content``), sphinx-codelinks' ``src-trace`` and
   sphinx-test-reports' ``test-file``, ``test-suite``, ``test-case`` and ``test-report``.
 
+Only a need ``needimport`` creates has its content fenced: one an extension makes with
+``add_need`` or ``ingest_need_record``, imported or not, runs its content as written.
+
 Each refused directive draws nothing where it stood. A need directive whose ``:id:`` is
 a record of the file (any record, selected by the import or not) is refused silently:
 the record is created, or deliberately left out, by the import. One whose ``:id:`` is no
@@ -22,7 +25,10 @@ record of the file is reported once (``needs.import_nested``), since the need it
 exists nowhere else; one written without ``:id:`` is not, since its id is minted from
 the importing project's configuration, which need not be the writer's. Each other
 generative directive is reported once; a ``needimport`` keeps its own refusal
-(``needs.needimport``).
+(``needs.needimport``). Every finding is located where the ``needimport`` is written, as
+its other findings are. A directive is judged only where it stands directly in a
+record's content: one written inside a refused directive's body is never parsed, and is
+lost with it.
 
 The context is on the document's settings, which every route a content is parsed on
 shares (the host state's ``nested_parse`` on a reStructuredText or MyST page, and the
@@ -32,7 +38,7 @@ declared-markup parsers of ``:parse_by_doctype:``), for the duration of one pars
 from __future__ import annotations
 
 from collections.abc import Generator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass
 from typing import Any
 
@@ -43,23 +49,32 @@ from sphinx_needs.logging import get_logger, log_warning
 LOGGER = get_logger(__name__)
 
 # set on the document's settings by a ``needimport`` for the duration of its records'
-# creation: the ids of the file's records, as its needs are named (prefixed)
-_RECORDS = "_sphinx_needs_import_records"
+# creation (an :class:`ImportScope`)
+_IMPORT = "_sphinx_needs_import_scope"
 # set on the document's settings for the duration of an imported need's content parse
 _CONTENT = "_sphinx_needs_imported_content"
 
 
 @dataclass(frozen=True, slots=True)
+class ImportScope:
+    """A ``needimport`` creating its needs."""
+
+    records: frozenset[str]
+    """The ids of every record of its file, before ``:ids:`` and ``:filter:``, prefixed
+    as the import names them (and as its content names them: the import prefixes each
+    whole id of the file in it)."""
+    location: str | tuple[str, int]
+    """Where the ``needimport`` is written: where each of its findings is located."""
+
+
+@dataclass(frozen=True, slots=True)
 class ImportedContent:
-    """The imported need whose content is being parsed."""
+    """The need ``needimport`` creates whose content is being parsed."""
 
     parent: str
     """The need's id (prefixed, as it is created)."""
-    records: frozenset[str] | None
-    """The ids of every record of the file it is imported from, before ``:ids:`` and
-    ``:filter:``, prefixed as the import names them (and as its content names them:
-    the import prefixes each whole id of the file in it); ``None`` for a need imported
-    by another caller than ``needimport``, which has no file."""
+    scope: ImportScope
+    """The ``needimport`` creating it."""
 
 
 @contextmanager
@@ -78,17 +93,22 @@ def _setting(settings: Any, name: str, value: object) -> Generator[None]:
             setattr(settings, name, outer)
 
 
-def import_records(settings: Any, records: frozenset[str]) -> Any:
+def import_records(
+    settings: Any, records: frozenset[str], location: str | tuple[str, int]
+) -> Any:
     """The context of a ``needimport`` creating its needs: the ids of its file's
-    records, as its needs are named."""
-    return _setting(settings, _RECORDS, records)
+    records, as its needs are named, and where it is written."""
+    return _setting(settings, _IMPORT, ImportScope(records, location))
 
 
-def imported_content(settings: Any, parent: str) -> Any:
-    """The context of one parse of the imported need ``parent``'s content (or of the
-    text its templates render)."""
-    records = getattr(settings, _RECORDS, None)
-    return _setting(settings, _CONTENT, ImportedContent(parent, records))
+def imported_content(settings: Any, parent: str) -> AbstractContextManager[None]:
+    """The context of one parse of the content of the need ``parent`` (or of the text
+    its templates render), when a ``needimport`` is creating it; else none: a need made
+    otherwise runs its content as written."""
+    scope = getattr(settings, _IMPORT, None)
+    if not isinstance(scope, ImportScope):
+        return nullcontext()
+    return _setting(settings, _CONTENT, ImportedContent(parent, scope))
 
 
 def in_imported_content(settings: Any) -> ImportedContent | None:
@@ -97,34 +117,21 @@ def in_imported_content(settings: Any) -> ImportedContent | None:
     return context if isinstance(context, ImportedContent) else None
 
 
-def _location(directive: Directive) -> str:
-    """Where a directive is written, as a Sphinx directive's ``get_location`` says."""
-    source, line = directive.state_machine.get_source_and_line(directive.lineno)
-    if source and line:
-        return f"{source}:{line}"
-    if source:
-        return f"{source}:"
-    if line:
-        return f"<unknown>:{line}"
-    return ""
-
-
 def refused_need_directive(directive: Directive, need_id: str | None) -> bool:
     """Whether a need directive is in imported content, and so creates no need.
 
-    It is reported when ``need_id`` is no record of the file the content is imported
-    from; a directive without an id, or in the content of a need not imported by
-    ``needimport``, is not.
+    It is reported, at the ``needimport``, when ``need_id`` is no record of the file the
+    content is imported from; a directive without an id is not.
     """
     if (context := in_imported_content(directive.state.document.settings)) is None:
         return False
-    if need_id and context.records is not None and need_id not in context.records:
+    if need_id and need_id not in context.scope.records:
         log_warning(
             LOGGER,
             f"Need {need_id!r} ({directive.name!r}) in the content of imported need "
             f"{context.parent!r} was not created: the file has no record of that id",
             "import_nested",
-            location=_location(directive),
+            location=context.scope.location,
         )
     return True
 
@@ -165,6 +172,6 @@ def refused_in_imported_content(directive: Directive) -> bool:
         f"{context.parent!r} was not run: a generative directive is never run in "
         "imported content",
         "import_nested",
-        location=_location(directive),
+        location=context.scope.location,
     )
     return True

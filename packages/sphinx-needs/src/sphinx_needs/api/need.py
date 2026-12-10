@@ -1615,11 +1615,7 @@ def ingest_need_record(
     has a field or a link type of that name. The need is created from the rest
     through the same path as :func:`create_need`: ``type`` as its ``need_type``, and
     its fields and links as one mapping, so a record key named like an argument of
-    that path is the field of its name. The content of a need recorded as imported
-    (``is_import``) runs no generative directive -- a need directive written in it
-    creates no need, and ``list2need``, ``needimport`` and the like do not run
-    (:ref:`needimport_nested`); one with an ``:id:`` is reported only under
-    :ref:`needimport`, which knows the file's records.
+    that path is the field of its name.
 
     :param app: The Sphinx application.
     :param state: The parser state of the document the need is rendered in.
@@ -1758,21 +1754,37 @@ def _reset_rst_titles(state: RSTState) -> Generator[None]:
     state.memo.section_level = surrounding_section_level
 
 
+# set on the document's settings for the duration of a restricted parse: a
+# ``needimport`` met there refuses to read (docutils' own switch can be off for a whole
+# project)
+_RESTRICTED_MARKER = "_sphinx_needs_import_restricted"
+
+
 @contextmanager
 def _restricted_parse(settings: Any) -> Generator[None]:
     """docutils' ``file_insertion_enabled`` and ``raw_enabled`` off for the duration of
-    one parse, and both put back as they were after it, whatever happens inside. (A
-    ``needimport`` met there refuses to read whether or not the parse is restricted:
-    it is in imported content, :mod:`sphinx_needs._imported_content`.)"""
+    one parse, with this module's marker set, and all three put back as they were after
+    it, whatever happens inside."""
     previous = (
         getattr(settings, "file_insertion_enabled", True),
         getattr(settings, "raw_enabled", True),
     )
+    outer = getattr(settings, _RESTRICTED_MARKER, None)
     settings.file_insertion_enabled = settings.raw_enabled = False
+    setattr(settings, _RESTRICTED_MARKER, True)
     try:
         yield
     finally:
         settings.file_insertion_enabled, settings.raw_enabled = previous
+        if outer is None:
+            delattr(settings, _RESTRICTED_MARKER)
+        else:
+            setattr(settings, _RESTRICTED_MARKER, outer)
+
+
+def _in_restricted_parse(settings: Any) -> bool:
+    """Whether an imported need's content is being parsed restricted."""
+    return bool(getattr(settings, _RESTRICTED_MARKER, False))
 
 
 # the raw nodes myst-parser itself makes for ordinary Markdown, as ``(format, text)``:
@@ -1964,9 +1976,9 @@ def _create_need_node(
     )
     removed = 0
 
-    # an imported need's content, and the text its templates render, run no generative
-    # directive, whatever the option (#1320): the need written inside it is a record
-    # of the file, or nowhere
+    # the content of a need ``needimport`` creates, and the text its templates render,
+    # run no generative directive, whatever the option (#1320): the need written inside
+    # it is a record of the file, or nowhere
     def imported() -> AbstractContextManager[None]:
         if not data["is_import"]:
             return nullcontext()

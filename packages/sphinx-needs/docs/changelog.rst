@@ -15,7 +15,7 @@ Bug fixes
   text, so the child was made again from its parent's content, and its record -- its own status, tags, links and
   every field a ``needextend`` gave it -- was refused as a duplicate (or, its record sorting before its parent's, the
   text was refused); under ``:id_prefix:`` a child written without ``:id:`` was even created twice. Now a
-  generative directive in an imported need's content is never run, whatever
+  generative directive in the content of a need made by ``needimport`` is never run, whatever
   :ref:`needs_import_restrict_content` says and in every markup: every need type's directive (bare, ``need:<type>``,
   or a directive preset of either), ``list2need``, ``needimport``, ``needreport``, and, with the sibling releases,
   ``src-trace`` and ``test-file``, ``test-suite``, ``test-case`` and ``test-report`` (``needreport`` creates no need, but
@@ -25,8 +25,9 @@ Bug fixes
   The parent's stored ``content`` is unchanged. A need directive whose ``:id:`` is a record of the file is silent,
   whether or not ``:ids:`` or ``:filter:`` select it, and so is one without ``:id:``; one whose ``:id:`` is no record of
   the file is one new ``needs.import_nested`` warning, as is each other generative directive there, and a nested
-  ``needimport`` is its ``needs.needimport`` warning also with the option off. So a ``-W`` build that imports such a
-  file fails where it passed; add ``"needs.import_nested"`` to ``suppress_warnings`` to silence it
+  ``needimport`` is its ``needs.needimport`` warning also with the option off, each located at the ``needimport``. So a
+  ``-W`` build that imports a file with a reported directive fails where it passed (a file whose nested needs are all
+  records of the file reports nothing); add ``"needs.import_nested"`` to ``suppress_warnings`` to silence it
   (:ref:`needimport_nested`). Extensions get :func:`~sphinx_needs.api.refused_in_imported_content` for a generative
   directive of their own. ``ENV_DATA_VERSION`` is 39: the first build after upgrading reads every document again.
   (:issue:`1320`) **(changed output)**

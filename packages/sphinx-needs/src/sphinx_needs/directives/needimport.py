@@ -30,6 +30,7 @@ from sphinx_needs._need_source import (
 )
 from sphinx_needs._needsfile_draft import READ_DRAFTS
 from sphinx_needs.api import InvalidNeedException, ingest_need_record
+from sphinx_needs.api.need import _in_restricted_parse
 from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import SphinxNeedsData
 from sphinx_needs.debug import measure_time
@@ -96,14 +97,25 @@ class NeedimportDirective(SphinxDirective):
         # imports records (#1349), and where its own warnings are located (#2463)
         written_source, resolved = directive_line(self)
         location = self._written_location(written_source, resolved)
-        if (imported := in_imported_content(self.state.document.settings)) is not None:
-            # met in an imported need's content, whatever needs_import_restrict_content
-            # says: a generative directive is never run there (#1320), so it reads,
-            # notes and looks for no file. Not docutils' own switch: a project can turn
-            # that off for its pages, and their own imports still read
+        settings = self.state.document.settings
+        if (imported := in_imported_content(settings)) is not None:
+            # met in the content of a need a needimport creates, whatever
+            # needs_import_restrict_content says: a generative directive is never run
+            # there (#1320), so it reads, notes and looks for no file; reported where
+            # the importing needimport is written, as its own findings are
             return self._refuse(
                 f"Could not load needs import file {need_import_path}: it is written "
                 f"in the content of imported need {imported.parent!r}",
+                imported.scope.location,
+            )
+        if _in_restricted_parse(settings):
+            # met in the content of another imported need (one an extension made)
+            # under ``needs_import_restrict_content``: it reads a file into the page, so
+            # it reads, notes and looks for none there. Not docutils' own switch: a
+            # project can turn that off for its pages, and their own imports still read
+            return self._refuse(
+                f"Could not load needs import file {need_import_path}: "
+                "needs_import_restrict_content is on",
                 location,
             )
 
@@ -317,7 +329,7 @@ class NeedimportDirective(SphinxDirective):
         # content names them: a need directive in a record's content whose id is one of
         # them is not reported (it is a record, created here or deliberately not)
         records = frozenset(id_prefix + key for key in all_needs)
-        with import_records(self.state.document.settings, records):
+        with import_records(self.state.document.settings, records, location):
             for key, need_params in needs_list.items():
                 record = dict(need_params)
                 # ``ingest_need_record`` drops the keys the project does not know AFTER
