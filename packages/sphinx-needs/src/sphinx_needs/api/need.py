@@ -1615,7 +1615,11 @@ def ingest_need_record(
     has a field or a link type of that name. The need is created from the rest
     through the same path as :func:`create_need`: ``type`` as its ``need_type``, and
     its fields and links as one mapping, so a record key named like an argument of
-    that path is the field of its name.
+    that path is the field of its name. The content of a need recorded as imported
+    (``is_import``) runs no generative directive -- a need directive written in it
+    creates no need, and ``list2need``, ``needimport`` and the like do not run
+    (:ref:`needimport_nested`); one with an ``:id:`` is reported only under
+    :ref:`needimport`, which knows the file's records.
 
     :param app: The Sphinx application.
     :param state: The parser state of the document the need is rendered in.

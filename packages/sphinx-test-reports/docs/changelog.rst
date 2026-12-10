@@ -1,6 +1,22 @@
 Changelog
 =========
 
+Unreleased
+----------
+
+Fixed
+.....
+
+- 🐛 ``test-file``, ``test-suite``, ``test-case`` and ``test-report`` written in the content
+  of a need that Sphinx-Needs' ``needimport`` creates are not run, and draw nothing: they
+  create needs, and Sphinx-Needs runs no such directive in an imported need's content, where
+  the needs.json's records are the needs. Sphinx-Needs reports each once
+  (``needs.import_nested``), so a ``-W`` build that imports such a file fails where it
+  passed; add ``"needs.import_nested"`` to ``suppress_warnings`` to silence it. It takes the
+  Sphinx-Needs release that adds ``refused_in_imported_content``; with an earlier one the
+  directives run there as before
+  (`#1320 <https://github.com/useblocks/sphinx-needs/issues/1320>`__).
+
 .. _`release:4.1.0`:
 
 4.1.0

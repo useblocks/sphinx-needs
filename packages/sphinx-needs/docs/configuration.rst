@@ -3840,17 +3840,17 @@ With it, in that content and in the text a ``template``, ``pre_template`` or
   ``"include" directive disabled.``; in MyST content, the same holds for ``{include}``,
   ``{literalinclude}``, ``{raw}``, ``{csv-table}`` and an ``{eval-rst}`` block holding any
   of them;
-- a ``needimport`` does not read its file: one ``needs.needimport`` warning;
 - MyST's HTML blocks and inline HTML, which myst-parser does not switch off, are removed,
-  with one ``needs.import_restrict`` warning per imported need (a need written inside its
-  content counts into it). A raw node whose text is exactly what myst-parser writes for a
+  with one ``needs.import_restrict`` warning per imported need. A raw node whose text is exactly what myst-parser writes for a
   hard line break or a task-list checkbox is kept, and so are ``<s>`` and ``</s>`` as a
   matched pair within one paragraph (strikethrough); any other raw markup is removed.
 
 The same holds for the project's own template files when they render for an imported need:
 an ``include`` or a ``raw`` in a ``template``, ``pre_template`` or ``post_template`` file
 does not run for it (it still runs for a need written in the project). The needs written
-in the project are untouched, and so is the ``needs.json`` the directive reads. External
+in the project are untouched, and so is the ``needs.json`` the directive reads. A
+``needimport``, a need directive or any other generative directive in that content does not
+run with the option off either (:ref:`needimport_nested`). External
 needs (:ref:`needs_external_needs`) render no content.
 
 It narrows what imported content can do. It does not make a ``needs.json`` from a source
