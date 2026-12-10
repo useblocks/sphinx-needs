@@ -61,7 +61,7 @@ CORPUS_PATH = Path(__file__).parent / "fixtures" / "field_declaration_conformanc
 #:
 #: Raising it is the normal consequence of adding a case; lowering it needs a reason in
 #: the commit message, and ubCode's vendored copy has to follow either way.
-EXPECTED_CASE_COUNT = 156
+EXPECTED_CASE_COUNT = 162
 
 #: The cases of the section "an entry naming a default type", the only ones whose
 #: ``needs_types`` may hold an entry with neither a ``title`` nor a ``prefix``.
@@ -460,6 +460,10 @@ def _violations(subtype: str) -> Reader:
     "test_app,case", params(CASES, files=_files, skip=_skip), indirect=["test_app"]
 )
 def test_case(test_app: Any, case: dict[str, Any]) -> None:
+    # a pinned finding naming a key this runner does not read fails the case itself,
+    # before anything is built: ``match_findings`` would ignore the key
+    for finding in case["expect"]["findings"]:
+        _check_finding_shape(case["name"], finding)
     app = test_app
     app.build()
     data = json.loads(Path(app.outdir, "needs.json").read_text(encoding="utf-8"))

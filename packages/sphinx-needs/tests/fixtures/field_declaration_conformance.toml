@@ -141,7 +141,8 @@
 #     `needs.json` writes it
 #   - findings are compared as a MULTISET of `code`, and of `need`, `field`, `type`,
 #     `severity`, `source_type` and `target_type` where the finding names them; a key a
-#     finding leaves out is not compared, and a key a runner does not know fails the case.
+#     finding leaves out is not compared, and a key a runner does not know fails the case
+#     (sphinx-needs' runner checks every pinned finding's keys before it builds the case).
 #     `code` is the BARE subcode (`type_conflict`, not `needs.type_conflict`). Messages are
 #     NOT compared. A `severity` is compared only where a pin gives one, and only a finding
 #     of a need failing its type's declaration has one: `field_fail` and `link_fail` at the
@@ -248,9 +249,12 @@
 #     outgoing total, which is checked on such a need. A type inherits every typed count
 #     of the types it inherits from (a project's entry over an extension's type too); an
 #     entry naming an inherited count (the same table, link type and key) narrows it per
-#     key: a `minItems` not lower, a `maxItems` not higher, a `severity` not lower, else
-#     a `type_widening`, THAT count's declaration ignored and the inherited one holding;
-#     an entry may add counts, and none removes one. An entry refused whole (the rules
+#     key: a `minItems` not lower, a `maxItems` not higher, a `severity` not lower than
+#     one an ancestor gives (under an ancestor count that gives none, any), else a
+#     `type_widening`, THAT count's declaration ignored and the inherited one holding;
+#     the keywords and the severity it does not restate are the inherited count's. A
+#     count gives its own severity, `violation` unless it gives one, whatever the
+#     entry's total gives. An entry may add counts, and none removes one. An entry refused whole (the rules
 #     above, a widening of its total included) drops its typed counts with it. Inside
 #     `from` or `to`, a key that is no need type, a count that is not a table, a key of a
 #     count other than `description`, `schema` and `severity`, a schema keyword other
@@ -270,7 +274,8 @@
 #     count, and it names the type at the other end, `source_type` (the `from` key) or
 #     `target_type` (the `to` key), which no other finding names. sphinx-needs' runner
 #     reads them from the finding's `details` in `schema_violations.json`, ubCode's from
-#     its diagnostic's data. Nothing a need stores, and nothing `needs.json` writes,
+#     the finding it stores for the need (its validation error), which its diagnostic
+#     also carries as data. Nothing a need stores, and nothing `needs.json` writes,
 #     changes
 #   - `link_target_type` is the finding of a resolved link to a need whose type is not one
 #     of the `target_types` of its link type, as the source need's type declares it -- a
@@ -8713,6 +8718,415 @@ code = "link_fail"
 need = "SPEC_3"
 field = "satisfies"
 severity = "violation"
+
+[[case]]
+name = "typed-count-severity-is-narrowed-as-every-declaration"
+why = "a typed count's severity narrows as every declaration's does: a severity lower than one an ancestor gives (lax: info under spec's warning) is type_widening, that count's declaration ignored and the warning holding; a higher one is taken (strict: violation); under an ancestor count that gives none, any severity is taken (free: info under plain)"
+config = '''
+[needs.links.satisfies]
+
+[needs.types.req]
+title = "Requirement"
+prefix = "R_"
+
+[needs.types.spec]
+title = "Specification"
+prefix = "S_"
+
+[needs.types.spec.links.satisfies.to.req]
+schema = { minItems = 1 }
+severity = "warning"
+
+[needs.types.lax]
+title = "Lax"
+prefix = "L_"
+inherits = "spec"
+
+[needs.types.lax.links.satisfies.to.req]
+severity = "info"
+
+[needs.types.strict]
+title = "Strict"
+prefix = "ST_"
+inherits = "spec"
+
+[needs.types.strict.links.satisfies.to.req]
+severity = "violation"
+
+[needs.types.plain]
+title = "Plain"
+prefix = "P_"
+
+[needs.types.plain.links.satisfies.to.req]
+schema = { minItems = 1 }
+
+[needs.types.free]
+title = "Free"
+prefix = "F_"
+inherits = "plain"
+
+[needs.types.free.links.satisfies.to.req]
+severity = "info"
+'''
+source = '''
+.. lax:: Satisfies nothing
+   :id: LAX_1
+
+.. strict:: Satisfies nothing
+   :id: STRICT_1
+
+.. free:: Satisfies nothing
+   :id: FREE_1
+'''
+[case.expect]
+[case.expect.needs.LAX_1]
+satisfies = []
+[[case.expect.findings]]
+code = "link_fail"
+need = "LAX_1"
+field = "satisfies"
+severity = "warning"
+target_type = "req"
+[[case.expect.findings]]
+code = "link_fail"
+need = "STRICT_1"
+field = "satisfies"
+severity = "violation"
+target_type = "req"
+[[case.expect.findings]]
+code = "link_fail"
+need = "FREE_1"
+field = "satisfies"
+severity = "info"
+target_type = "req"
+[[case.expect.findings]]
+code = "type_widening"
+type = "lax"
+field = "satisfies"
+
+[[case]]
+name = "typed-count-to-counts-every-kind-of-target"
+why = "a to count counts a target as the back links count a source: a hidden req, an imported req and an external req are each an existing need of the type (to.req minItems 1 maxItems 1: clean); a req and the same req with a [condition] are two links (link_fail, maxItems)"
+config = '''
+[needs]
+external_needs = [{ base_url = "http://example.org", json_path = "ext.json" }]
+
+[needs.links.satisfies]
+
+[needs.types.req]
+title = "Requirement"
+prefix = "R_"
+
+[needs.types.spec]
+title = "Specification"
+prefix = "S_"
+
+[needs.types.spec.links.satisfies.to.req]
+schema = { minItems = 1, maxItems = 1 }
+'''
+source = '''
+.. req:: Hidden
+   :id: REQ_H
+   :hide:
+
+.. req:: Open
+   :id: REQ_C
+   :status: open
+
+.. spec:: To a hidden req
+   :id: SPEC_1
+   :satisfies: REQ_H
+
+.. spec:: To an imported req
+   :id: SPEC_2
+   :satisfies: REQ_IMP
+
+.. spec:: To an external req
+   :id: SPEC_3
+   :satisfies: REQ_EXT
+
+.. spec:: To a req and to the same req with a condition
+   :id: SPEC_4
+   :satisfies: REQ_C, REQ_C[status == 'open']
+
+.. needimport:: imp.json
+'''
+files = { "ext.json" = '''
+{
+  "current_version": "1.0",
+  "versions": {
+    "1.0": {
+      "needs": {
+        "REQ_EXT": {"id": "REQ_EXT", "type": "req", "title": "External"}
+      }
+    }
+  }
+}
+''', "imp.json" = '''
+{
+  "current_version": "1.0",
+  "versions": {
+    "1.0": {
+      "needs": {
+        "REQ_IMP": {"id": "REQ_IMP", "type": "req", "title": "Imported"}
+      }
+    }
+  }
+}
+''' }
+[case.expect]
+[case.expect.needs.SPEC_1]
+satisfies = ["REQ_H"]
+[case.expect.needs.SPEC_2]
+satisfies = ["REQ_IMP"]
+[case.expect.needs.SPEC_3]
+satisfies = ["REQ_EXT"]
+[[case.expect.findings]]
+code = "link_fail"
+need = "SPEC_4"
+field = "satisfies"
+severity = "violation"
+target_type = "req"
+
+[[case]]
+name = "typed-count-keeps-what-it-does-not-restate"
+why = "a count reports at its own severity, violation unless it gives one, whatever the entry's total gives (REQ_1: the total at warning, from.spec at violation); a count narrowing an inherited one keeps the keywords and the severity it does not restate (child: maxItems 2 over spec's to.req minItems 1 at warning, so CHILD_1, linking nothing, fails minItems at warning)"
+config = '''
+[needs.links.satisfies]
+
+[needs.types.req]
+title = "Requirement"
+prefix = "R_"
+
+[needs.types.req.back_links.satisfies]
+schema = { minItems = 1 }
+severity = "warning"
+
+[needs.types.req.back_links.satisfies.from.spec]
+schema = { minItems = 1 }
+
+[needs.types.spec]
+title = "Specification"
+prefix = "S_"
+
+[needs.types.spec.links.satisfies.to.req]
+schema = { minItems = 1 }
+severity = "warning"
+
+[needs.types.child]
+title = "Child"
+prefix = "C_"
+inherits = "spec"
+
+[needs.types.child.links.satisfies.to.req]
+schema = { maxItems = 2 }
+'''
+source = '''
+.. req:: Satisfied by nothing
+   :id: REQ_1
+
+.. child:: Satisfies nothing
+   :id: CHILD_1
+'''
+[case.expect]
+[case.expect.needs.REQ_1]
+satisfies_back = []
+[[case.expect.findings]]
+code = "link_fail"
+need = "REQ_1"
+field = "satisfies_back"
+severity = "warning"
+[[case.expect.findings]]
+code = "link_fail"
+need = "REQ_1"
+field = "satisfies_back"
+severity = "violation"
+source_type = "spec"
+[[case.expect.findings]]
+code = "link_fail"
+need = "CHILD_1"
+field = "satisfies"
+severity = "warning"
+target_type = "req"
+
+[[case]]
+name = "typed-count-follows-inherits-down-the-chain-and-counts-a-source-once"
+why = "a type inheriting from s counts at any depth: a req satisfied only by a subsubspec (inherits subspec, which inherits spec) meets from.spec, and a spec satisfying only a subsubreq meets to.req; one source linking the need and a part of it counts once (ARCH_1 under from.spec maxItems 1 is clean)"
+config = '''
+[needs.links.satisfies]
+
+[needs.types.req]
+title = "Requirement"
+prefix = "R_"
+
+[needs.types.req.back_links.satisfies.from.spec]
+schema = { minItems = 1 }
+
+[needs.types.subreq]
+title = "Sub-requirement"
+prefix = "SR_"
+inherits = "req"
+
+[needs.types.subsubreq]
+title = "Sub-sub-requirement"
+prefix = "SSR_"
+inherits = "subreq"
+
+[needs.types.arch]
+title = "Architecture"
+prefix = "A_"
+
+[needs.types.arch.back_links.satisfies.from.spec]
+schema = { maxItems = 1 }
+
+[needs.types.spec]
+title = "Specification"
+prefix = "S_"
+
+[needs.types.spec.links.satisfies.to.req]
+schema = { minItems = 1 }
+
+[needs.types.subspec]
+title = "Sub-specification"
+prefix = "SS_"
+inherits = "spec"
+
+[needs.types.subsubspec]
+title = "Sub-sub-specification"
+prefix = "SSS_"
+inherits = "subspec"
+'''
+source = '''
+.. req:: Satisfied by a subsubspec alone
+   :id: REQ_1
+
+.. subsubreq:: Satisfied by a spec
+   :id: SUBSUBREQ_1
+
+.. arch:: With a part
+   :id: ARCH_1
+
+   A part :np:`(p1) here`.
+
+.. subsubspec:: Satisfies a req
+   :id: SUBSUBSPEC_1
+   :satisfies: REQ_1
+
+.. spec:: Satisfies a subsubreq, an arch and its part
+   :id: SPEC_1
+   :satisfies: SUBSUBREQ_1, ARCH_1, ARCH_1.p1
+'''
+[case.expect]
+findings = []
+[case.expect.needs.REQ_1]
+satisfies_back = ["SUBSUBSPEC_1"]
+[case.expect.needs.ARCH_1]
+satisfies_back = ["SPEC_1"]
+[case.expect.needs.SPEC_1]
+satisfies = ["ARCH_1", "ARCH_1.p1", "SUBSUBREQ_1"]
+
+[[case]]
+name = "typed-count-on-a-links-entry-holding-only-to-declares-its-link-type"
+why = "a links entry holding only to is an entry of its link type: on a link type need types declare alone (verifies, declared by no other entry), it declares that link type on its type, as any entry does, and the count applies (TEST_2, verifying nothing, fails to.req); a need of another type does not carry it (REQ_1: [])"
+config = '''
+[needs.types.req]
+title = "Requirement"
+prefix = "R_"
+
+[needs.types.test]
+title = "Test"
+prefix = "T_"
+
+[needs.types.test.links.verifies.to.req]
+schema = { minItems = 1 }
+'''
+source = '''
+.. req:: A requirement
+   :id: REQ_1
+
+.. test:: Verifies a req
+   :id: TEST_1
+   :verifies: REQ_1
+
+.. test:: Verifies nothing
+   :id: TEST_2
+'''
+[case.expect]
+[case.expect.needs.TEST_1]
+verifies = ["REQ_1"]
+[case.expect.needs.REQ_1]
+verifies = []
+verifies_back = ["TEST_1"]
+[[case.expect.findings]]
+code = "link_fail"
+need = "TEST_2"
+field = "verifies"
+severity = "violation"
+target_type = "req"
+
+[[case]]
+name = "typed-counts-on-an-extensions-type"
+why = "a need type an extension registers is a type like any other for typed counts: as the other end (test: to.testcase, met by the test linking a test case, failed by the one linking only a req) and as the subject, through a bare entry narrowing it (testcase: from.test, met by the test case a test links, failed by the one nobody links)"
+extensions = ["sphinx_test_reports"]
+config = '''
+[needs.types.req]
+title = "Requirement"
+prefix = "R_"
+
+[needs.types.test]
+title = "Test"
+prefix = "T_"
+
+[needs.types.test.links.links.to.testcase]
+schema = { minItems = 1 }
+
+[needs.types.testcase.back_links.links.from.test]
+schema = { minItems = 1 }
+'''
+source = '''
+.. req:: A requirement
+   :id: R_0001
+
+.. test:: Links a test case
+   :id: T_0001
+   :links: TF_0001_F0D_61F00
+
+.. test:: Links a requirement alone
+   :id: T_0002
+   :links: R_0001
+
+.. test-file:: Report
+   :id: TF_0001
+   :file: report.xml
+   :auto_suites:
+   :auto_cases:
+'''
+files = { "report.xml" = '''
+<?xml version="1.0" encoding="utf-8"?>
+<testsuites>
+<testsuite name="suite_a" tests="2" errors="0" failures="1" skipped="0" time="0.5">
+<testcase classname="tests.test_x" name="test_pass" time="0.1"/>
+<testcase classname="tests.test_x" name="test_fail[a-b]" time="0.2"><failure message="boom">trace</failure></testcase>
+</testsuite>
+</testsuites>
+''' }
+[case.expect]
+[case.expect.needs.TF_0001_F0D_61F00]
+links_back = ["T_0001"]
+[case.expect.needs.TF_0001_F0D_85463]
+links_back = []
+[[case.expect.findings]]
+code = "link_fail"
+need = "T_0002"
+field = "links"
+severity = "violation"
+target_type = "testcase"
+[[case.expect.findings]]
+code = "link_fail"
+need = "TF_0001_F0D_85463"
+field = "links_back"
+severity = "violation"
+source_type = "test"
 
 # --- the ids of a need type -----------------------------------------------------------
 
