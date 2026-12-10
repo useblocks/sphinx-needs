@@ -1325,6 +1325,97 @@ class BackLinksSchema:
         return {"type": "array", "items": {"type": "string"}, **self.schema}
 
 
+#: Which end of a link a typed count reads the need type of: ``from``, the source of a
+#: back link (a ``back_links`` entry's), ``to``, the target of a link (a ``links``
+#: entry's).
+TypedCountDirection: TypeAlias = Literal["from", "to"]
+
+
+@dataclass(frozen=True, kw_only=True, slots=True)
+class TypedCountSchema:
+    """A need type's typed count: how many of the links of a link type, counted on a
+    need of the type, have a need of one need type, or of a type inheriting from it, at
+    the other end (a key of the ``from`` of a ``[needs.types.<t>.back_links.<l>]``
+    entry, or of the ``to`` of a ``[needs.types.<t>.links.<l>]`` entry).
+
+    A ``from`` count counts the need's back links ``<l>_back`` -- every link of the link
+    type to it, as :class:`BackLinksSchema` counts them -- whose SOURCE is of one of
+    :attr:`types`; a ``to`` count counts the need's links ``<l>``, as they are stored
+    (de-duplicated), whose TARGET is an existing need of one of :attr:`types`: a link to
+    a part of such a need counts, a part it lacks too, and a link to no need counts in
+    none. Nothing is stored on a need: the counted list is computed where the count is
+    checked, by the schema validation, once every link is final, on the needs of the
+    declaring type and of the types inheriting from it, but those from
+    ``needs_external_needs``. A need that fails it is a ``link_fail`` of the field
+    :attr:`field` at the :attr:`severity` the declaration gives (``violation`` when it
+    gives none), naming :attr:`need_type`.
+
+    .. versionadded:: 9.5.0
+    """
+
+    link_type: str
+    """The link type whose links are counted."""
+    direction: TypedCountDirection
+    """``from``: the back links, by their source's type; ``to``: the links, by their
+    target's type."""
+    need_type: str
+    """The need type the count is keyed by, at the other end of the links."""
+    types: frozenset[str]
+    """The need types a link's other end may be of to count: :attr:`need_type` and
+    every type inheriting from it, read from the configuration once."""
+    description: str = ""
+    schema: Mapping[str, int]
+    """The ``minItems`` and ``maxItems`` given, each a non-negative integer."""
+    severity: Severity | None = None
+    """The severity a need failing the count is reported at; ``None``: violation."""
+
+    def __post_init__(self) -> None:
+        if self.direction not in ("from", "to"):
+            raise ValueError("direction must be 'from' or 'to'.")
+        for name in ("link_type", "need_type"):
+            if not isinstance(value := getattr(self, name), str) or not value:
+                raise ValueError(f"{name} must be a non-empty string.")
+        if not isinstance(self.types, frozenset) or self.need_type not in self.types:
+            raise ValueError(
+                "types must be a frozenset of need type names holding need_type."
+            )
+        if not isinstance(self.description, str):
+            raise ValueError("description must be a string.")
+        if not isinstance(self.schema, Mapping) or any(
+            key not in BACK_LINKS_KEYWORDS
+            or isinstance(value, bool)
+            or not isinstance(value, int)
+            or value < 0
+            for key, value in self.schema.items()
+        ):
+            raise ValueError(
+                "schema must give only 'minItems' and 'maxItems', each a "
+                "non-negative integer."
+            )
+        _check_severity(self.severity)
+
+    @property
+    def field(self) -> str:
+        """The field a need failing the count is reported on: the back links
+        ``<l>_back`` for a ``from`` count, the link type ``<l>`` for a ``to`` count."""
+        return f"{self.link_type}_back" if self.direction == "from" else self.link_type
+
+    @property
+    def key(self) -> tuple[TypedCountDirection, str, str]:
+        """What names the count on a need type: its direction, its link type and its
+        need type; a type inheriting it narrows the count of the same key."""
+        return (self.direction, self.link_type, self.need_type)
+
+    @property
+    def failure_severity(self) -> Severity:
+        """The severity a need failing the count is reported at."""
+        return self.severity or "violation"
+
+    def json_schema(self) -> dict[str, Any]:
+        """The schema the counted links of a need of the type are validated against."""
+        return {"type": "array", "items": {"type": "string"}, **self.schema}
+
+
 class FieldShape(Protocol):
     """The shape of a field: what is the same on every need type.
 
@@ -1424,6 +1515,7 @@ class FieldsSchema:
         "_project_fields",
         "_type_overlays",
         "_type_views",
+        "_typed_counts",
         "_view_of",
     )
 
@@ -1437,6 +1529,10 @@ class FieldsSchema:
         self._type_overlays: dict[str, dict[str, FieldSchema | LinkSchema]] = {}
         #: need type -> back links name -> the type's declaration of those back links
         self._back_links: dict[str, dict[str, BackLinksSchema]] = {}
+        #: need type -> (direction, link type, need type) -> the type's typed count
+        self._typed_counts: dict[
+            str, dict[tuple[TypedCountDirection, str, str], TypedCountSchema]
+        ] = {}
         #: need type -> the (declaring need type, ``id_regex``) its needs' ids match
         self._id_patterns: dict[str, tuple[tuple[str, str], ...]] = {}
         #: field name -> its declaration on a need type that does not declare it, one
@@ -1521,7 +1617,12 @@ class FieldsSchema:
             return
         self._frozen = True
         self._derived_names = self._collect_derived_names()
-        for need_type in (*self._type_overlays, *self._back_links, *self._lacking()):
+        for need_type in (
+            *self._type_overlays,
+            *self._back_links,
+            *self._typed_counts,
+            *self._lacking(),
+        ):
             self._resolved(need_type)
         self._resolved(None)
 
@@ -1613,7 +1714,11 @@ class FieldsSchema:
         if self._need_types is not None:
             raise ValueError("The need types of the fields schema are already set.")
         need_types = frozenset(names)
-        for need_type in (*self._type_overlays, *self._back_links):
+        for need_type in (
+            *self._type_overlays,
+            *self._back_links,
+            *self._typed_counts,
+        ):
             if need_type not in need_types:
                 raise ValueError(
                     f"Need type {need_type!r} declares fields anew, but {need_type!r} "
@@ -1687,6 +1792,41 @@ class FieldsSchema:
             )
         self._back_links.setdefault(need_type, {})[back_links.name] = back_links
 
+    def add_typed_count(self, need_type: str, count: TypedCountSchema) -> None:
+        """Declare a typed count of one need type (:class:`TypedCountSchema`): how many
+        links of a link type, counted on its needs, have a need of
+        :attr:`~TypedCountSchema.need_type` (or of a type inheriting from it) at the
+        other end.
+
+        It is read by :meth:`typed_counts` of the schema of that need type
+        (:meth:`for_type`); a second count of the same key for the same need type
+        replaces the first. Registered for each type it reaches -- the declaring type
+        and every type inheriting from it -- as an overlay is.
+
+        :raises ValueError: if the need type, or a type the count counts, is not
+            configured, or the schema has no link type whose links it counts
+        :raises TypeError: if the schema is frozen, or the schema of one need type
+        """
+        self._mutating()
+        if not isinstance(need_type, str) or not need_type:
+            raise ValueError("need_type must be a non-empty string.")
+        where = (
+            f"Cannot declare the count {count.direction}[{count.need_type!r}] of "
+            f"{count.link_type!r} for need type {need_type!r}"
+        )
+        if self._need_types is not None and (
+            unknown := sorted(
+                t for t in {need_type, *count.types} if t not in self._need_types
+            )
+        ):
+            raise ValueError(
+                f"{where}: {joined([repr(t) for t in unknown])} "
+                f"{'is not a configured need type' if len(unknown) == 1 else 'are not configured need types'}."
+            )
+        if count.link_type not in self._link_fields:
+            raise ValueError(f"{where}: there is no link type {count.link_type!r}.")
+        self._typed_counts.setdefault(need_type, {})[count.key] = count
+
     def set_id_patterns(
         self, need_type: str, patterns: Iterable[tuple[str, str]]
     ) -> None:
@@ -1720,6 +1860,15 @@ class FieldsSchema:
             return MappingProxyType({})
         base, need_type = self._view_of
         return MappingProxyType(dict(base._back_links.get(need_type, {})))
+
+    def typed_counts(self) -> tuple[TypedCountSchema, ...]:
+        """The typed counts of the need type this is the schema of (:meth:`for_type`),
+        in the order they were declared (a type's inherited ones first): empty for the
+        global view, and for the schema itself, which is the schema of no need type."""
+        if self._view_of is None or self._view_of[1] is None:
+            return ()
+        base, need_type = self._view_of
+        return tuple(base._typed_counts.get(need_type, {}).values())
 
     def for_type(self, need_type: str | None) -> TypeFieldsSchema:
         """The schema of the needs of ``need_type``, every field in full.
@@ -1775,6 +1924,7 @@ class FieldsSchema:
         if need_type is not None and (
             need_type in self._type_overlays
             or need_type in self._back_links
+            or need_type in self._typed_counts
             or self._lacks_local(need_type)
         ):
             if (view := self._type_views.get(need_type)) is None:

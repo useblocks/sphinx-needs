@@ -471,7 +471,7 @@ FINDINGS = [
             "needs_types entry 1 ('req').links['links'] has an unknown key "
             "'nullable'; known keys are allow_dead_links, arrow, color, copy, default, "
             "derive, description, incoming, line, outgoing, points_to, predicates, schema, severity, "
-            "style, style_end, style_part, style_start, summary, target_types; the key "
+            "style, style_end, style_part, style_start, summary, target_types, to; the key "
             "is ignored",
             # a link type's display is a key of every links entry, and refused when
             # the schema is built on a link type declared otherwise

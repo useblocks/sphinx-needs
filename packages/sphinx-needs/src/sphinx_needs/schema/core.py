@@ -39,6 +39,7 @@ if TYPE_CHECKING:
     from sphinx_needs.needs_schema import (
         FieldSchema,
         FieldsSchema,
+        TypedCountSchema,
         TypeFieldsSchema,
     )
 
@@ -70,6 +71,10 @@ class _FieldValidation:
     #: the back links the need type declares a count of (``<l>_back``), validated as
     #: its link types are, but on a need from ``needs_external_needs``
     back_links: frozenset[str]
+    #: the need type's typed counts, each with the validator of its counted links
+    #: (:func:`_typed_count_warnings`), never checked on a need from
+    #: ``needs_external_needs``
+    typed_counts: tuple[tuple[TypedCountSchema, SchemaValidator], ...] = ()
 
 
 def _field_validation(fields_schema: TypeFieldsSchema) -> _FieldValidation | None:
@@ -141,7 +146,87 @@ def _field_validation(fields_schema: TypeFieldsSchema) -> _FieldValidation | Non
         severities=severities,
         required=frozenset(required),
         back_links=frozenset(back_links),
+        typed_counts=tuple(
+            (count, _count_validator(count)) for count in fields_schema.typed_counts()
+        ),
     )
+
+
+def _count_validator(count: TypedCountSchema) -> SchemaValidator:
+    """The validator of the links a typed count counts, as the property ``field``."""
+    properties: dict[str, Any] = {count.field: count.json_schema()}
+    schema: NeedFieldsSchemaType = {"type": "object", "properties": properties}
+    return compile_validator(schema)
+
+
+def _counted(count: TypedCountSchema, need: NeedItem, needs: NeedsView) -> list[str]:
+    """The links of ``need`` a typed count counts, as the need's link lists hold them:
+    for a ``from`` count, its back links ``<l>_back`` (each its source's id) whose
+    source is of one of the count's types; for a ``to`` count, its links ``<l>`` (each
+    ``id[.part]``, de-duplicated as stored) whose target is an existing need of one of
+    them -- a part the target lacks included, as for its back links -- and never a link
+    to no need. Nothing is stored: the lists of the need are read, not changed."""
+    if count.direction == "from":
+        return [
+            source
+            for source in need.get_backlinks(count.link_type)
+            if (found := needs.get(source)) is not None and found["type"] in count.types
+        ]
+    return [
+        link.to_filter_string()
+        for link in need.get_links(count.link_type, as_str=False)
+        if (found := needs.get(link.id)) is not None and found["type"] in count.types
+    ]
+
+
+def _typed_count_warnings(
+    need: NeedItem, needs: NeedsView, validation: _FieldValidation
+) -> list[OntologyWarning]:
+    """The ``link_fail`` findings of ``need`` against its type's typed counts: one per
+    count per failed keyword, at the count's severity, naming the need type at the
+    other end (``source_type`` for a ``from`` count, ``target_type`` for a ``to``
+    count). The message is the validator's own over the COUNTED links, and says which
+    type they were counted by; the schema path ends ``<field> > from|to > <type> >
+    <keyword>``. A need from ``needs_external_needs`` has none: its links mostly point
+    into its own project, which is not loaded here."""
+    if need["is_external"]:
+        return []
+    warnings: list[OntologyWarning] = []
+    for count, validator in validation.typed_counts:
+        instance = {count.field: _counted(count, need, needs)}
+        for err in validator.compiled.iter_errors(instance=instance):
+            keyword = str(err.schema_path[-1])
+            warning: OntologyWarning = {
+                "rule": MessageRuleEnum.link_fail,
+                "severity": get_severity(
+                    MessageRuleEnum.link_fail,
+                    None if count.severity is None else SeverityEnum[count.severity],
+                ),
+                "validation_message": (
+                    f"{err.message} {count.direction} need type {count.need_type!r} "
+                    "(or a type inheriting from it)"
+                ),
+                "need": need,
+                "reduced_need": instance,
+                "final_schema": validator.raw,
+                "schema_path": [
+                    "links",
+                    "schema",
+                    "properties",
+                    count.field,
+                    count.direction,
+                    count.need_type,
+                    keyword,
+                ],
+                "need_path": [need["id"]],
+                "field": count.field,
+            }
+            if count.direction == "from":
+                warning["source_type"] = count.need_type
+            else:
+                warning["target_type"] = count.need_type
+            warnings.append(warning)
+    return warnings
 
 
 def validate_field_link_schemas(
@@ -170,7 +255,9 @@ def validate_field_link_schemas(
     The back links a need type declares a count of (``<l>_back``) are validated as a
     link type is, a ``link_fail`` of that name, but on a need from
     ``needs_external_needs``: its own project's links to it are not loaded here, so
-    its count would be partial.
+    its count would be partial. Each typed count of the need's type
+    (:class:`~sphinx_needs.needs_schema.TypedCountSchema`) is validated on its own,
+    over the links it counts, after the need's fields (:func:`_typed_count_warnings`).
 
     :param config: The Sphinx-Needs configuration.
     :param fields_schema: The fields schema containing core, extra, and link field definitions.
@@ -282,6 +369,7 @@ def validate_field_link_schemas(
             if err_field := ".".join([str(x) for x in err.instance_path]):
                 warning["field"] = err_field
             warnings.append(warning)
+        warnings.extend(_typed_count_warnings(need, needs, validation))
 
         save_debug_files(config, warnings)
         if warnings:

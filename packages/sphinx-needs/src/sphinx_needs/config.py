@@ -829,6 +829,23 @@ class NeedTypeFieldDeclaration(TypedDict, total=False):
     severity: Literal["violation", "warning", "info"]
 
 
+class NeedTypeTypedCountDeclaration(TypedDict, total=False):
+    """A typed count: how many links of a link type have a need of one need type, or
+    of a type inheriting from it, at the other end -- the value of a key of the
+    ``from`` of a need type's ``back_links`` entry (the links pointing to a need of the
+    type, by their source's type) or of the ``to`` of its ``links`` entry (the links a
+    need of the type holds, by their target's type). Narrowed per key by the types
+    inheriting from the type.
+
+    .. versionadded:: 9.5.0
+    """
+
+    description: str
+    schema: dict[str, int]
+    """``minItems`` and ``maxItems`` alone."""
+    severity: Literal["violation", "warning", "info"]
+
+
 class NeedTypeLinkDeclaration(TypedDict, total=False):
     """A need type's declaration of a link type: a narrowing of its declaration.
 
@@ -836,7 +853,9 @@ class NeedTypeLinkDeclaration(TypedDict, total=False):
     on every need type: a declaration gives them only of a link type declared on need
     types alone, whose first root declaration sets them, as a ``needs_links`` entry
     would. ``points_to`` is no narrowing: a declaration may give any value, for the
-    links written on the type's needs (:meth:`.FieldsSchema.points_to`).
+    links written on the type's needs (:meth:`.FieldsSchema.points_to`). ``to`` holds
+    the typed counts of the links a need of the type holds, by their target's type
+    (need type name to its count).
     """
 
     description: str
@@ -859,17 +878,25 @@ class NeedTypeLinkDeclaration(TypedDict, total=False):
     style_end: str
     line: str
     arrow: str
+    to: dict[str, NeedTypeTypedCountDeclaration]
 
 
-class NeedTypeBackLinksDeclaration(TypedDict, total=False):
-    """A need type's declaration of how many links of a link type point to each of its
-    needs: a count of the link type's back links, narrowed by the types inheriting
-    from the type. Any other key refuses the declaration."""
-
-    description: str
-    schema: dict[str, int]
-    """``minItems`` and ``maxItems`` alone."""
-    severity: Literal["violation", "warning", "info"]
+#: A need type's declaration of how many links of a link type point to each of its
+#: needs: a count of the link type's back links (``description``, ``schema`` of
+#: ``minItems`` and ``maxItems`` alone, ``severity``), and the typed counts of those
+#: links by their source's type (``from``: need type name to its count), narrowed by
+#: the types inheriting from the type. Any other key refuses the declaration. Spelled
+#: in the functional form, since ``from`` is a Python keyword.
+NeedTypeBackLinksDeclaration = TypedDict(
+    "NeedTypeBackLinksDeclaration",
+    {
+        "description": str,
+        "schema": dict[str, int],
+        "severity": Literal["violation", "warning", "info"],
+        "from": dict[str, NeedTypeTypedCountDeclaration],
+    },
+    total=False,
+)
 
 
 class NeedFields(TypedDict):

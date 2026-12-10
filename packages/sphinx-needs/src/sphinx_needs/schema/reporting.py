@@ -38,6 +38,12 @@ class OntologyWarning(TypedDict):
     schema_path: NotRequired[list[str]]
     need_path: list[str]
     field: NotRequired[str]
+    source_type: NotRequired[str]
+    """The need type a typed count counts the back links of by their source's type
+    (a ``from`` count's ``link_fail``)."""
+    target_type: NotRequired[str]
+    """The need type a typed count counts the links of by their target's type (a
+    ``to`` count's ``link_fail``)."""
     children: NotRequired[list[OntologyWarning]]
 
 
@@ -137,6 +143,8 @@ class WarningDetails(TypedDict):
     schema_path: NotRequired[str]
     validation_msg: NotRequired[str]
     user_msg: NotRequired[str]
+    source_type: NotRequired[str]
+    target_type: NotRequired[str]
 
 
 class JSONFormattedWarningChild(TypedDict):
@@ -419,6 +427,11 @@ def get_json_warning_details(base_lvl: int, warning: OntologyWarning) -> Warning
         warning_details["user_msg"] = warning["user_message"]
     if "validation_message" in warning:
         warning_details["validation_msg"] = warning["validation_message"]
+    # the need type at the other end, that a typed count's finding names
+    if "source_type" in warning:
+        warning_details["source_type"] = warning["source_type"]
+    if "target_type" in warning:
+        warning_details["target_type"] = warning["target_type"]
 
     return warning_details
 

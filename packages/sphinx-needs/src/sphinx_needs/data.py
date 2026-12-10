@@ -42,7 +42,7 @@ if TYPE_CHECKING:
 
 LOGGER = getLogger(__name__)
 
-ENV_DATA_VERSION: Final = 38
+ENV_DATA_VERSION: Final = 39
 """Version of the data stored in the environment.
 
 Bumped whenever the shape of that data changes, so that Sphinx re-reads instead of
@@ -289,6 +289,12 @@ version 37 joined them with a blank (``red`` and ``green_bar`` gave ``red green_
 one token that names no class) and kept the blank of an empty append. The sources do
 not change, so without the bump an upgraded build would keep the old classes, on the
 cards and in the diagrams, on the pages whose sources did not change.
+
+Version 39 adds the typed counts of the need types to the stored schema
+(:class:`~sphinx_needs.needs_schema.FieldsSchema`): a slot ``_typed_counts``, each need
+type's :class:`~sphinx_needs.needs_schema.TypedCountSchema` by its direction, link type and
+need type, the ``from`` of a ``back_links`` entry and the ``to`` of a ``links`` entry. A
+schema pickled by version 38 has no such slot. Nothing a need stores changes.
 
 See https://www.sphinx-doc.org/en/master/extdev/index.html#extension-metadata
 """
