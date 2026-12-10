@@ -564,3 +564,274 @@ def test_a_need_directive_a_template_renders(test_app: SphinxTestApp):
             not_created("TPL_T0_TARGET", "spec", "T0_TARGET"),
         )
     ]
+
+
+# ------------------------------------------------------------------------------------
+# where a finding is located
+
+
+def inline_file(records: dict[str, dict[str, Any]]) -> str:
+    """A needs.json of ``records`` (``id`` -> fields), each a ``req`` titled by its id."""
+    needs = {
+        key: {"id": key, "type": "req", "title": key, **fields}
+        for key, fields in records.items()
+    }
+    return json.dumps({"current_version": "1.0", "versions": {"1.0": {"needs": needs}}})
+
+
+GENERATIVE_RECORDS = inline_file(
+    {
+        "P_NEED": {"content": ".. spec:: Lost\n   :id: NOREC", "doctype": ".rst"},
+        "P_L2N": {
+            "content": ".. list2need::\n   :types: spec\n\n   * (L2N_1) one",
+            "doctype": ".rst",
+        },
+        "P_NI": {"content": ".. needimport:: other.json", "doctype": ".rst"},
+    }
+)
+
+
+#: the same in MyST, read on a MyST page as the page's own markup
+GENERATIVE_RECORDS_MD = inline_file(
+    {
+        "P_NEED": {"content": "```{spec} Lost\n:id: NOREC\n```", "doctype": ".md"},
+        "P_L2N": {
+            "content": "```{list2need}\n:types: spec\n\n* (L2N_1) one\n```",
+            "doctype": ".md",
+        },
+        "P_NI": {"content": "```{needimport} other.json\n```", "doctype": ".md"},
+    }
+)
+
+
+@pytest.mark.parametrize(
+    ("test_app", "where"),
+    [
+        pytest.param(
+            project(needimport("index.rst"), text=GENERATIVE_RECORDS),
+            "<srcdir>/index.rst:4",
+            id="rst-page",
+        ),
+        pytest.param(
+            project(
+                needimport("index.md"), page="index.md", text=GENERATIVE_RECORDS_MD
+            ),
+            "<srcdir>/index.md:3",
+            id="md-page",
+        ),
+        pytest.param(
+            project(
+                needimport("index.md", [":parse_by_doctype: true"]),
+                page="index.md",
+                text=GENERATIVE_RECORDS,
+            ),
+            "<srcdir>/index.md:3",
+            id="md-page-by-doctype",
+        ),
+    ],
+    indirect=["test_app"],
+)
+def test_a_finding_is_located_at_the_needimport(test_app: SphinxTestApp, where: str):
+    """Every finding about a generative directive in imported content is located where
+    every other finding of the import is: at the line the ``needimport`` is written on,
+    not at the directive's line inside the record's content, which the page does not
+    have."""
+    test_app.build()
+    assert sorted(build_warnings(test_app)) == sorted(
+        [
+            f"{where}: WARNING: "
+            + not_created("NOREC", "spec", "P_NEED")
+            + " [needs.import_nested]",
+            f"{where}: WARNING: Directive 'list2need' in the content of imported need "
+            "'P_L2N' was not run: a generative directive is never run in imported "
+            "content [needs.import_nested]",
+            f"{where}: WARNING: Could not load needs import file other.json: it is "
+            "written in the content of imported need 'P_NI' [needs.needimport]",
+        ]
+    )
+
+
+# ------------------------------------------------------------------------------------
+# a need written inside a refused directive's body
+
+
+def without(*keys: str) -> str:
+    """``needs.json`` with the records ``keys`` deleted."""
+    data = json.loads(read("needs.json"))
+    for key in keys:
+        del data["versions"]["1.0"]["needs"][key]
+    return json.dumps(data)
+
+
+@pytest.mark.parametrize(
+    "test_app",
+    [
+        pytest.param(
+            project(
+                needimport("index.rst"), text=without("S3_B_CHILD", "S3_C_GRANDCHILD")
+            ),
+            id="rst-page",
+        )
+    ],
+    indirect=True,
+)
+def test_a_need_inside_a_refused_directive_is_lost_with_it(test_app: SphinxTestApp):
+    """A need directive is judged only where it stands directly in a record's content:
+    the grandchild written inside the child's directive is lost with the child, whose
+    body is never parsed, and gets no finding of its own. With both records removed,
+    the child is reported, once."""
+    test_app.build()
+    table(test_app, ALL - {"S3_B_CHILD", "S3_C_GRANDCHILD"}, file=PLAIN)
+    assert findings(test_app) == [
+        (
+            "needs.import_nested",
+            not_created("S3_B_CHILD", "spec", "S3_A_GRANDPARENT"),
+        )
+    ]
+
+
+# ------------------------------------------------------------------------------------
+# a record parent that names a part
+
+
+@pytest.mark.parametrize(
+    "test_app",
+    [
+        pytest.param(
+            project(
+                needimport("index.rst"),
+                text=inline_file(
+                    {
+                        "PP": {"content": "Text :np:`(p1) part one`."},
+                        "CH_PART": {"parent_needs": ["PP.p1"]},
+                        "CH_NEED": {"parent_needs": ["PP"]},
+                    }
+                ),
+            ),
+            id="rst-page",
+        )
+    ],
+    indirect=True,
+)
+def test_a_record_parent_naming_a_part_is_not_kept(test_app: SphinxTestApp):
+    """A record's parent that names a need part (``PP.p1``) is not kept, even of a need
+    the import creates: the need is located by today's rule, here no parent; the parent
+    naming the need itself is kept."""
+    test_app.build()
+    needs = SphinxNeedsData(test_app.env).get_needs_view()
+    assert needs["CH_PART"]["parent_needs"] == []
+    assert needs["CH_NEED"]["parent_needs"] == ["PP"]
+    assert needs["PP"]["parent_needs"] == []
+
+
+# ------------------------------------------------------------------------------------
+# a need made through the API, not by needimport
+
+API_EXTENSION = """
+from sphinx.util.docutils import SphinxDirective
+from sphinx_needs.api import add_need, ingest_need_record
+from sphinx_needs.need_item import NeedItemSource
+
+CONTENT = (
+    "Parent text.\\n\\n.. spec:: Nested via API\\n   :id: API_CHILD\\n\\n   child text\\n\\n"
+    ".. list2need::\\n   :types: req\\n\\n   * (API_L1) listed\\n"
+)
+
+
+class AddNeedImport(SphinxDirective):
+    def run(self):
+        return add_need(
+            self.env.app, self.state, self.env.docname, self.lineno, "req",
+            "Via add_need", id="API_ADD", content=CONTENT.replace("API_", "ADD_"),
+            is_import=True,
+        )
+
+
+class IngestImport(SphinxDirective):
+    def run(self):
+        source = NeedItemSource(
+            NeedItemSource.on_page(self.env.docname).hops, lineno=self.lineno,
+            is_import=True,
+        )
+        record = {"id": "API_ING", "type": "req", "title": "Via ingest",
+                  "content": CONTENT.replace("API_", "ING_")}
+        return ingest_need_record(self.env.app, self.state, record, need_source=source)[0]
+
+
+class RestrictedImport(SphinxDirective):
+    def run(self):
+        return add_need(
+            self.env.app, self.state, self.env.docname, self.lineno, "req",
+            "Restricted", id="API_RES", content=".. needimport:: missing.json",
+            is_import=True,
+        )
+
+
+def setup(app):
+    app.add_directive("addneedimport", AddNeedImport)
+    app.add_directive("ingestimport", IngestImport)
+    app.add_directive("restrictedimport", RestrictedImport)
+    return {"parallel_read_safe": True}
+"""
+API_CONF = "import os, sys\nsys.path.insert(0, os.path.dirname(__file__))\n"
+
+
+@pytest.mark.parametrize(
+    "test_app",
+    [
+        pytest.param(
+            project(
+                ".. addneedimport::\n\n.. ingestimport::",
+                conf=API_CONF + "extensions.append('apiext')\n",
+                files=[(Path("apiext.py"), API_EXTENSION)],
+            ),
+            id="api",
+        )
+    ],
+    indirect=True,
+)
+def test_a_need_made_through_the_api_runs_its_content_as_before(
+    test_app: SphinxTestApp,
+):
+    """The fence is ``needimport``'s: a need ``add_need`` or ``ingest_need_record`` makes
+    with ``is_import`` outside ``needimport`` has its content parsed as before, so a
+    need directive and a ``list2need`` written there run (#2130 is another question)."""
+    test_app.build()
+    assert set(SphinxNeedsData(test_app.env).get_needs_view()) == {
+        "API_ADD",
+        "ADD_CHILD",
+        "ADD_L1",
+        "API_ING",
+        "ING_CHILD",
+        "ING_L1",
+    }
+    assert findings(test_app) == []
+
+
+@pytest.mark.parametrize(
+    "test_app",
+    [
+        pytest.param(
+            project(
+                ".. restrictedimport::",
+                conf=API_CONF
+                + "extensions.append('apiext')\nneeds_import_restrict_content = True\n",
+                files=[(Path("apiext.py"), API_EXTENSION)],
+            ),
+            id="api-restricted",
+        )
+    ],
+    indirect=True,
+)
+def test_a_needimport_in_an_api_need_is_refused_as_before(test_app: SphinxTestApp):
+    """Under ``needs_import_restrict_content``, a ``needimport`` in the content of a need
+    made through the API with ``is_import`` refuses to read, as before, with the
+    option's own warning."""
+    test_app.build()
+    assert findings(test_app) == [
+        (
+            "needs.needimport",
+            "Could not load needs import file missing.json: "
+            "needs_import_restrict_content is on",
+        )
+    ]
