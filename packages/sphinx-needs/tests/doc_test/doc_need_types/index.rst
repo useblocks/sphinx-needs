@@ -65,3 +65,7 @@ Tests of the wrong type
 .. spec:: A specification no test verifies
    :id: S_002
    :owner: alice
+
+.. test:: A test that verifies a safety requirement alone
+   :id: T_004
+   :verifies: SR_001

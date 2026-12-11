@@ -42,14 +42,14 @@ if TYPE_CHECKING:
 
 LOGGER = getLogger(__name__)
 
-ENV_DATA_VERSION: Final = 39
+ENV_DATA_VERSION: Final = 40
 """Version of the data stored in the environment.
 
 Bumped whenever the shape of that data changes, so that Sphinx re-reads instead of
 handing a pickled doctree to code that no longer understands it.
 ``tests/test_env_data_fingerprint.py`` fails when the shape changes without a bump. A
 change of what the stored values mean, or of what is rendered from them (versions 8, 10
-to 12, 15, 17, 19 to 25, 27, 29, 30, 32, 35, 38 and 39), leaves the shape as it was, so that
+to 12, 15, 17, 19 to 25, 27, 29, 30, 32, 35, 38 and 40), leaves the shape as it was, so that
 test cannot see it, and the bump is needed all the same.
 
 Version 7 adds the resolved needflow presentation options to :class:`NeedsFlowType`.
@@ -290,13 +290,19 @@ one token that names no class) and kept the blank of an empty append. The source
 not change, so without the bump an upgraded build would keep the old classes, on the
 cards and in the diagrams, on the pages whose sources did not change.
 
-Version 39 changes what the needs a ``needimport`` stores mean (#1320): no need directive,
+Version 39 adds the typed counts of the need types to the stored schema
+(:class:`~sphinx_needs.needs_schema.FieldsSchema`): a slot ``_typed_counts``, each need
+type's :class:`~sphinx_needs.needs_schema.TypedCountSchema` by its direction, link type and
+need type, the ``from`` of a ``back_links`` entry and the ``to`` of a ``links`` entry. A
+schema pickled by version 38 has no such slot. Nothing a need stores changes.
+
+Version 40 changes what the needs a ``needimport`` stores mean (#1320): no need directive,
 nor any other generative directive, written in an imported need's content is run, whatever
 ``needs_import_restrict_content`` says, so a need written inside another is made once,
-from its own record, where version 38 made it again from its parent's text and refused the
+from its own record, where version 39 made it again from its parent's text and refused the
 record as a duplicate (or, the record sorting first, refused the text); and an imported
 need keeps the ``parent_needs`` its record names when the same ``needimport`` creates that
-parent, where version 38 replaced it by the need the directive stands in, or none. A
+parent, where version 39 replaced it by the need the directive stands in, or none. A
 needimport's file is read when its page is, and the shape is unchanged (the kept parent
 is a node attribute, read when the document is), so without the bump an upgraded build
 would keep, on the pages whose sources and files did not change, the children made from

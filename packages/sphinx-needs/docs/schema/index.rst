@@ -309,8 +309,8 @@ When and how violations are reported
      - not switched off by :ref:`needs_schema_validation_enabled`; silenced by ``suppress_warnings``
    * - external needs
      - checked too: a need from :ref:`needs_external_needs` is validated as its type declares;
-       a type's entry cannot leave such needs out, but for a ``back_links`` count,
-       which is not checked on them (:ref:`need_types_incoming`)
+       a type's entry cannot leave such needs out, but for a ``back_links`` count and the typed counts (``from``, ``to``),
+       which are not checked on them (:ref:`need_types_incoming`, :ref:`need_types_typed_counts`)
      - applied too, with warnings that give no place in a document
        (``needs.load_external_need`` for a need that is not created), see :ref:`needs_types_fields`;
        but a type's ``id_regex``, which is not checked on them, as :ref:`needs_id_regex` is not
@@ -332,12 +332,15 @@ These need schema rules:
 - **anything about linked needs beyond their type**: their status or other fields,
   or "a ``req`` but not a ``safety_req``" (:ref:`network_validation`);
   which need types a link may point to is the link type's ``target_types`` (:ref:`needs_links`), which accepts subtypes;
-- **how many links point to a need of a given type**, such as "at least one ``req``" among links that may point to several types:
+- **how many links point to needs with given fields**, such as "at least one approved ``req``":
   a network rule's ``contains`` with ``minContains`` (:ref:`schema_link_count_constraints`);
-  a link type's ``minItems`` and ``maxItems`` count every link, whatever its target's type, a dead link too;
-- **incoming links from needs of a given type, or with given fields**, such as "every requirement is verified by a test"
+  how many point to needs of a given type, such as "at least one ``req``" among links that may point to several types,
+  is a typed count of the type's ``links`` entry (``to``, :ref:`need_types_typed_counts`), which follows ``inherits``
+  and counts no dead link, while a link type's ``minItems`` and ``maxItems`` count every link, whatever its target's type, a dead link too;
+- **incoming links from needs with given fields**, such as "every requirement is verified by a passed test"
   (:ref:`network_back_validation`); how many links point to a need, whatever their source, is a type's
-  ``back_links`` entry (:ref:`need_types_incoming`);
+  ``back_links`` entry (:ref:`need_types_incoming`), and how many come from needs of a given type,
+  such as "every requirement is verified by a test", its typed count (``from``, :ref:`need_types_typed_counts`);
 - **conditions between fields**, such as "``approval`` is required when ``efforts`` is greater than 15";
 - **multi-hop chains** (:ref:`nested network validation <network_validation>`);
 - a **pattern for the IDs** of one type that reports a need and keeps it:
@@ -385,7 +388,9 @@ and the need path gives the chain: the ``verifies`` link of ``T_005`` to ``R_002
    With ``"type": { "const": "req" }`` in its ``local`` properties, a test verifying a ``safety_req`` would be reported.
    To restrict the types of the needs a link points to, give the link type ``target_types`` instead,
    which accepts the types inheriting from those it lists;
-   use a rule for what it cannot say, such as "a ``req`` but not a ``safety_req``", listing the types literally.
+   to count the links to or from needs of a type, give the need type a typed count (``to``, ``from``, :ref:`need_types_typed_counts`),
+   which follows ``inherits`` too;
+   use a rule for what neither can say, such as "a ``req`` but not a ``safety_req``", listing the types literally.
 
 The next sections guide through an example and how to use the type and schema system to enforce
 constraints on need items and links between them.
@@ -889,7 +894,11 @@ for example *"every requirement must be covered by at least one test"*.
    ``[needs.types.req.back_links.verifies]`` with ``schema = { minItems = 1 }``
    (see :ref:`need_types_incoming` and :ref:`needs_types_fields`).
    It is inherited by the types inheriting from ``req``, and not checked on needs from :ref:`needs_external_needs`.
-   A rule on ``network_back`` is still the way to say which types the sources must have, or anything about their fields.
+   Where the sources must be of a given type -- "every requirement is verified by at least one ``test``" --
+   its ``from`` says it: ``[needs.types.req.back_links.verifies.from.test]``, which counts the sources of type ``test``
+   and of the types inheriting from it (see :ref:`need_types_typed_counts`; new in 9.5.0).
+   A rule on ``network_back`` is still the way to say anything about the sources' fields, such as their status,
+   or to name unrelated types together, literally.
 
 The ``network_back`` key mirrors ``network`` but traverses the *incoming* links of a need:
 the needs that link **to** this need via the given outgoing link type

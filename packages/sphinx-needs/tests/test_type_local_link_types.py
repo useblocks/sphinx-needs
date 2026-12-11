@@ -971,7 +971,7 @@ def test_what_a_declaration_of_a_link_type_cannot_give(test_app: Any) -> None:
         "'parse_dynamic_functions', 'parse_conditions', 'derive_by_type'; known keys "
         "are allow_dead_links, arrow, color, copy, default, derive, description, incoming, "
         "line, outgoing, points_to, predicates, schema, severity, style, style_end, style_part, "
-        "style_start, summary, target_types; "
+        "style_start, summary, target_types, to; "
         "the keys are ignored [needs.config]",
     ]
     union = _schema(app).get_link_field("rel")

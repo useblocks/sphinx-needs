@@ -485,6 +485,7 @@ Schema
    :members: FieldsSchema, TypeFieldsSchema, FieldShape, LinkShape, FieldSchema,
              FieldFunctionArray, LinksFunctionArray, FieldLiteralValue, LinkSchema,
              LinkDisplayConfig, LinkTargetTypes, LinksLiteralValue, BackLinksSchema,
+             TypedCountSchema,
              AllowedTypes, narrowing_problems
 
 .. automodule:: sphinx_needs.derive

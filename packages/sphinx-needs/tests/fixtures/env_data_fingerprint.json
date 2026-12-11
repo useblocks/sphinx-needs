@@ -1,5 +1,5 @@
 {
-  "ENV_DATA_VERSION": 39,
+  "ENV_DATA_VERSION": 40,
   "env": {
     "_need_all_needextend": "dict[str, NeedsExtendType]",
     "_needs_all_docs": "dict[str, list[str]]",
@@ -658,6 +658,7 @@
         "_project_fields: set[str]",
         "_type_overlays: dict[str, dict[str, FieldSchema | LinkSchema]]",
         "_type_views: dict[str, TypeFieldsSchema]",
+        "_typed_counts: dict[str, dict[tuple[TypedCountDirection, str, str], TypedCountSchema]]",
         "_view_of: tuple[FieldsSchema, str | None] | None"
       ]
     },
@@ -742,8 +743,22 @@
         "_project_fields: set[str]",
         "_type_overlays: dict[str, dict[str, FieldSchema | LinkSchema]]",
         "_type_views: dict[str, TypeFieldsSchema]",
+        "_typed_counts: dict[str, dict[tuple[TypedCountDirection, str, str], TypedCountSchema]]",
         "_view_of: tuple[FieldsSchema, str | None] | None",
         "_undeclared: frozenset[str]"
+      ]
+    },
+    "sphinx_needs.needs_schema.TypedCountSchema": {
+      "kind": "dataclass",
+      "slots": true,
+      "fields": [
+        "link_type: str",
+        "direction: TypedCountDirection",
+        "need_type: str",
+        "types: frozenset[str]",
+        "description: str",
+        "schema: Mapping[str, int]",
+        "severity: Severity | None"
       ]
     },
     "sphinx_needs.nodes.Need": {
