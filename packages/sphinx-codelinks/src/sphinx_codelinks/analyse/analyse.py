@@ -342,8 +342,17 @@ class SourceAnalyse:
         name: str = "",
         builtin_header_warnings: BuiltinHeaderWarnings | None = None,
         unit_memo: "dict[UnitKey, UnitRecord] | None" = None,
+        remote_url_pattern: str | None = None,
+        derive_remote_url: bool = True,
     ) -> None:
         """
+        :param remote_url_pattern: The project's ``remote_url_pattern``, where remote URLs
+            are on: each record's ``remote_url`` is then the pattern filled in, as the
+            Sphinx build fills it (none without a git root or a commit).
+        :param derive_remote_url: Without a pattern, whether ``remote_url`` is derived
+            from the git remote's URL (:func:`~.utils.git_host`). The Sphinx build turns
+            it off: it forms its links from the pattern alone and reads no record's
+            ``remote_url``, so deriving one would only warn.
         :param builtin_header_warnings: What was already warned about clang's builtin
             headers, shared with other analyses so that each warning is made once
             across them all; by default this analysis' own.
@@ -372,6 +381,11 @@ class SourceAnalyse:
             utils.get_current_rev(self.git_root) if self.git_root else None
         )
         self.project_path: Path = self.git_root or self.analyse_config.src_dir
+        self.remote_url_pattern = remote_url_pattern
+        self.derive_remote_url = derive_remote_url
+        # the remote URL the derivation was decided for, and whether it derives a link:
+        # decided once per analysis, so an unsupported host warns once, not per marker
+        self._derived_host: tuple[str, bool] | None = None
         self.warnings: list[AnalyseWarning] = []
         """The analysis' warnings, one-line and multi-line alike, in extraction order."""
         # Per-run memo of parsed compile_commands.json, keyed by DB path, so the
@@ -1577,15 +1591,7 @@ class SourceAnalyse:
         ) in self.extract_marker(text):
             lineno = first_row + row_offset + 1
             line_column = first_column if row_offset == 0 else 0
-            remote_url = self.git_remote_url
-            if self.git_remote_url and self.git_commit_rev:
-                remote_url = utils.form_https_url(
-                    self.git_remote_url,
-                    self.git_commit_rev,
-                    self.project_path,
-                    filepath,
-                    lineno,
-                )
+            remote_url = self.remote_url(filepath, lineno)
             source_map: SourceMap = {
                 "start": {
                     "row": lineno - 1,
@@ -1765,15 +1771,7 @@ class SourceAnalyse:
             line_column = first_column if row_offset == 0 else 0
             start_column = line_column + cast("int", resolved["start_column"])
             end_column = line_column + cast("int", resolved["end_column"])
-            remote_url = self.git_remote_url
-            if self.git_remote_url and self.git_commit_rev:
-                remote_url = utils.form_https_url(
-                    self.git_remote_url,
-                    self.git_commit_rev,
-                    self.project_path,
-                    filepath,
-                    lineno,
-                )
+            remote_url = self.remote_url(filepath, lineno)
             source_map: SourceMap = {
                 "start": {
                     "row": lineno - 1,
@@ -1865,15 +1863,7 @@ class SourceAnalyse:
         )
         tagged_scope, scope, unattached = self._associate(src_comment, filepath)
         lineno = block.open_row + 1
-        remote_url = self.git_remote_url
-        if self.git_remote_url and self.git_commit_rev:
-            remote_url = utils.form_https_url(
-                self.git_remote_url,
-                self.git_commit_rev,
-                self.project_path,
-                filepath,
-                lineno,
-            )
+        remote_url = self.remote_url(filepath, lineno)
         source_map: SourceMap = {
             "start": {"row": block.open_row, "column": block.open_col},
             "end": {"row": block.close_row, "column": block.end_col},
@@ -2049,6 +2039,53 @@ class SourceAnalyse:
         ]
         with output_path.open("w") as f:
             json.dump(to_dump, f)
+
+    def remote_url(self, filepath: Path, lineno: int) -> str | None:
+        """The ``remote_url`` of a record at ``lineno`` of ``filepath``.
+
+        The project's ``remote_url_pattern`` filled in, when one is given (none without a
+        git root or a commit, as the Sphinx build forms none); else, when the derivation
+        is on, a link derived from the git remote's URL for a host
+        :func:`~.utils.git_host` recognises, and ``None`` for any other host, which is
+        warned about ONCE per analysis (``codelinks.git_host``). Without a commit there
+        is no link either way (``None``).
+        """
+        if self.remote_url_pattern is not None:
+            if self.git_root is None or self.git_commit_rev is None:
+                return None
+            return utils.fill_remote_url(
+                self.remote_url_pattern,
+                self.git_commit_rev,
+                filepath.absolute().relative_to(self.project_path),
+                lineno,
+            )
+        if not self.derive_remote_url or not self.git_remote_url:
+            return None
+        if not self.git_commit_rev:
+            # no commit, no link -- and never the remote URL itself, which can carry a
+            # credential (``https://oauth2:<token>@host/...``)
+            return None
+        if not self._derives_link(self.git_remote_url):
+            return None
+        return utils.form_https_url(
+            self.git_remote_url,
+            self.git_commit_rev,
+            self.project_path,
+            filepath,
+            lineno,
+        )
+
+    def _derives_link(self, git_url: str) -> bool:
+        """Whether a link is derived from ``git_url``; decided, and an unsupported host
+        warned about, once per analysis."""
+        if self._derived_host is None or self._derived_host[0] != git_url:
+            host = utils.git_host(git_url)
+            if host.template is None:
+                logger.warning(
+                    utils.unsupported_git_host_message(host), subtype="git_host"
+                )
+            self._derived_host = (git_url, host.template is not None)
+        return self._derived_host[1]
 
     def run(self, *, log_summary: bool = True) -> None:
         """Parse the source files and extract their markers.

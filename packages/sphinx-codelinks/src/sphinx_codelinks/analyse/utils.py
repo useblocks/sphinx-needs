@@ -3,7 +3,9 @@ import os
 import re
 from dataclasses import dataclass
 from enum import Enum
-from pathlib import Path
+from pathlib import Path, PurePath
+from typing import Literal
+from urllib.parse import urlsplit
 from urllib.request import pathname2url
 
 from giturlparse import parse
@@ -51,9 +53,11 @@ from sphinx_codelinks.source_discover.config import CommentType
 logger = get_logger(__name__)
 
 GIT_HOST_URL_TEMPLATE = {
-    "github": "https://github.com/{owner}/{repo}/blob/{rev}/{path}#L{lineno}",
-    "gitlab": "https://gitlab.com/{owner}/{repo}/-/blob/{rev}/{path}#L{lineno}",
+    "github": "https://{host}/{project}/blob/{rev}/{path}#L{lineno}",
+    "gitlab": "https://{host}/{project}/-/blob/{rev}/{path}#L{lineno}",
 }
+"""The blob-URL template of each host :func:`git_host` recognises. ``{host}`` is the
+remote's own host, never a hard-coded one (#2653)."""
 
 PYTHON_QUERY = """
                 ; Match comments
@@ -1345,22 +1349,315 @@ def get_current_rev(git_root: Path) -> str | None:
     return None
 
 
+def _is_azure_devops(host: str, git_url: str) -> bool:
+    """Whether a remote is Azure DevOps (cloud or Server): giturlparse reads one as
+    ``gitlab``, and its links have another shape (``?path=...&version=GC<commit>``).
+
+    Asked only of hosts other than github.com and gitlab.com, where a group or
+    repository may be named ``_git``."""
+    return (
+        host in ("dev.azure.com", "ssh.dev.azure.com")
+        or host.endswith(".visualstudio.com")
+        or "/_git/" in git_url
+    )
+
+
+#: why :func:`git_host` derives no link: the host is not one it derives links for, the
+#: remote URL names no host, or the host is one but the URL's form is not one it reads
+GitHostRefusal = Literal["host", "no-host", "form"]
+
+
+@dataclass(frozen=True)
+class GitHost:
+    """Where a remote URL is hosted, as far as a blob link can be derived from it."""
+
+    host: str
+    """The host, lower-cased, with no user information and no port: what a warning
+    names (``""`` when the remote URL names no host, a local path for one)."""
+    template: str | None
+    """The blob-URL template with ``{rev}``, ``{path}`` and ``{lineno}`` left to fill,
+    or ``None`` when no link is derived."""
+    refusal: GitHostRefusal | None = None
+    """Why no link is derived, when none is. A host is named (``host`` is not ``""``)
+    only for a remote read cleanly: never for one whose text after the authority holds
+    an ``@``, whose host is no DNS name or IP address, or that giturlparse cannot read,
+    where what looks like a host may be a credential."""
+
+
+def _host_kind(host: str) -> Literal["github", "gitlab"] | None:
+    """Which link template a (lower-cased) host takes, if any."""
+    if host == "github.com":
+        return "github"
+    if host == "gitlab.com" or host.split(".", 1)[0] == "gitlab":
+        return "gitlab"
+    return None
+
+
+@dataclass(frozen=True)
+class _RemoteText:
+    """A remote URL as its text spells it: scheme, host and port read off the text,
+    never off giturlparse, so the letter case or user information of a URL cannot
+    change what is decided about it."""
+
+    scheme: str
+    """Lower-cased; ``ssh`` for an scp-style ``[user@]host:path`` remote."""
+    host: str
+    """Lower-cased, without user information or port; ``""`` when the URL names none."""
+    port: int | None
+    """The port the URL names (``-1`` for one that is not a number), or ``None``."""
+    scp: bool
+    """Whether the remote is scp-style (no ``://``)."""
+    canonical: str
+    """The URL with its scheme and host lower-cased (``git+ssh`` and ``ssh+git`` written
+    ``ssh``), an ``https`` URL's default port ``443`` left out, and its user information
+    replaced by a fixed ``git`` -- never the real one: what giturlparse is given.
+    giturlparse splits the authority at its FIRST ``@``, so a user name holding one
+    (``user@corp.example:<token>@host``) would put the token into the path it reads."""
+    unreadable: bool = False
+    """Whether the text has a ``://`` but no host that can be read (a bracketed name)."""
+    userinfo: str = ""
+    """The user information as written (everything before the authority's LAST ``@``):
+    what no derived link may carry (:func:`_without_userinfo`)."""
+    path: str = ""
+    """The text after the authority, which is all a derived link's path comes from."""
+
+
+#: one owner, group or repository name as GitHub and GitLab spell them (letters, digits,
+#: ``.``, ``_``, ``-``, and the ``~`` of an ssh home path); a path giturlparse splits into
+#: anything else (a ``:``, an ``@``, a space) is not one a link is formed from
+_NAME = re.compile(r"[A-Za-z0-9._~-]+")
+
+#: a host name a warning may print: a DNS name or an IP address (lower-cased)
+_HOSTNAME = re.compile(r"[a-z0-9._-]+|[0-9a-f:.]+")
+
+#: the schemes git accepts as spellings of ``ssh``
+_SSH_ALIASES = ("git+ssh", "ssh+git")
+
+
+def _remote_text(git_url: str) -> _RemoteText:
+    """Read the scheme, host and port of ``git_url`` off its text."""
+    if "://" in git_url:
+        scheme, rest = git_url.split("://", 1)
+        scheme = scheme.lower()
+        if scheme in _SSH_ALIASES:
+            # git's own spellings of ssh, read as ssh as giturlparse reads them
+            scheme = "ssh"
+        netloc, slash, path = rest.partition("/")
+        userinfo, at, hostport = netloc.rpartition("@")
+        try:
+            split = urlsplit(f"{scheme}://{netloc}")
+            host = (split.hostname or "").lower()
+        except ValueError:
+            # a bracketed host that is no IP address, an unclosed bracket: unreadable
+            return _RemoteText(scheme, "", None, False, git_url, unreadable=True)
+        try:
+            port = split.port
+        except ValueError:
+            # not a number, or out of range (``:abc``, ``:-1``, ``:443443``)
+            port = -1
+        if port is None or (scheme == "https" and port == 443):
+            hostport = host
+        else:
+            hostport = hostport.lower()
+        user = "git@" if at else ""
+        canonical = f"{scheme}://{user}{hostport}{slash}{path}"
+        return _RemoteText(
+            scheme, host, port, False, canonical, userinfo=userinfo, path=path
+        )
+    head, colon, path = git_url.partition(":")
+    userinfo, at, host = head.rpartition("@")
+    if not colon or "/" in head or "\\" in head or len(head) == 1:
+        # a local path (``/srv/repo.git``, ``C:\\repo``), not ``[user@]host:path``
+        return _RemoteText("", "", None, False, git_url)
+    host = host.lower()
+    user = "git@" if at else ""
+    return _RemoteText(
+        "ssh", host, None, True, f"{user}{host}:{path}", userinfo=userinfo, path=path
+    )
+
+
+def git_host(git_url: str) -> GitHost:
+    """The host of ``git_url`` and the blob-URL template a link to it is formed from.
+
+    Total: no remote URL makes it raise. One it cannot read at all is a form no link is
+    derived from (``GitHost("", None, "form")``).
+
+    See :func:`_git_host` for which remotes get a template.
+    """
+    try:
+        return _git_host(git_url)
+    except Exception:
+        # whatever giturlparse or urllib raise on a string no one anticipated: the
+        # analysis must go on, and a missing link beats a crash
+        return GitHost("", None, "form")
+
+
+def _git_host(git_url: str) -> GitHost:
+    """The decision behind :func:`git_host`.
+
+    A template only where the host and the path are certain, because a missing link
+    beats a wrong one:
+
+    - ``github.com``;
+    - ``gitlab.com``, and a self-hosted GitLab whose host's first label is ``gitlab``
+      (``gitlab.example.com``), each with its OWN host -- and, for an ``https`` remote,
+      its port, unless it is the default ``443``. giturlparse reports ``gitlab`` for
+      every host it does not know (``git.example.com``, a Gitea, an Azure DevOps server),
+      so its platform alone cannot tell a self-hosted GitLab from anything else: any
+      other host gets none;
+    - never Azure DevOps (``dev.azure.com``, ``*.visualstudio.com``, a ``/_git/`` path
+      on any host but github.com and gitlab.com), nor Bitbucket, whose links have other
+      shapes.
+
+    The scheme, host and port are read off the URL's text (:func:`_remote_text`), in any
+    letter case and with or without user information, so the spelling never changes
+    the answer. For one of those hosts, a remote URL whose form is not one a link is
+    derived from gets none either (``refusal="form"``): a scheme other than ``https``,
+    ``ssh`` and ``git`` (``http://``, even with user information, which giturlparse
+    reads as ``ssh``); a github.com URL that names a port other than an ``https``
+    ``443``; a port that is not a number; an scp-style remote for which giturlparse
+    reports a port -- it reads a numeric first path segment as one; a URL giturlparse
+    does not split into owner and repository; and a github.com path deeper than owner
+    and repository.
+
+    A GitLab subgroup stays in the link's path (``group/sub/repo``).
+    """
+    remote = _remote_text(git_url)
+    host = remote.host
+    if remote.unreadable:
+        return GitHost("", None, "form")
+    if not host:
+        return GitHost("", None, "no-host")
+    if "@" in remote.path or not _HOSTNAME.fullmatch(host):
+        # what was read as the host may not be one: user information cut short by a raw
+        # `/` (``https://TOK/EN@host``), a credential where scp reads the host
+        # (``TOKEN:x-oauth-basic@host:path``) -- a warning must not print it
+        return GitHost("", None, "form")
+    kind = _host_kind(host)
+    if kind is None:
+        if not parse(remote.canonical).valid:
+            # not a remote giturlparse reads at all: nothing certain to name
+            return GitHost("", None, "form")
+        return GitHost(host, None, "host")
+    if host not in ("github.com", "gitlab.com") and _is_azure_devops(host, git_url):
+        return GitHost(host, None, "host")
+    port = remote.port
+    if (
+        remote.scheme not in ("https", "ssh", "git")
+        or port == -1
+        or (kind == "github" and port is not None and port != 443)
+    ):
+        return GitHost(host, None, "form")
+    parsed = parse(remote.canonical)
+    if (
+        not parsed.valid
+        or parsed.platform not in ("github", "gitlab")
+        or not parsed.owner
+        or not parsed.repo
+        or (remote.scp and parsed.port)
+        or (kind == "github" and parsed.groups)
+        or not all(
+            _NAME.fullmatch(name)
+            for name in (parsed.owner, *parsed.groups, parsed.repo)
+        )
+    ):
+        return GitHost(host, None, "form")
+    if kind == "github":
+        project = f"{parsed.owner}/{parsed.repo}"
+        return _without_userinfo(
+            remote,
+            GitHost(host, _fill_host(GIT_HOST_URL_TEMPLATE["github"], host, project)),
+            host,
+        )
+    netloc = host
+    if port is not None and port != 443 and remote.scheme == "https":
+        # an ssh or git port is not the web server's; an https one is, unless the default
+        netloc = f"{host}:{port}"
+    project = "/".join([parsed.owner, *parsed.groups, parsed.repo])
+    return _without_userinfo(
+        remote,
+        GitHost(host, _fill_host(GIT_HOST_URL_TEMPLATE["gitlab"], netloc, project)),
+        netloc,
+    )
+
+
+def _without_userinfo(remote: _RemoteText, found: GitHost, netloc: str) -> GitHost:
+    """``found``, unless its link carries the remote's credential: the last line of
+    defence, behind the canonical URL that never gives giturlparse the user information.
+
+    The credential is the user information's password (after its first ``:``), or the
+    whole of it when it has none (``https://<token>@host``), from 3 characters on. A
+    link's host is the validated host and its path comes from the text after the
+    authority, so the credential can only be in the link by leaking when it is in the
+    link's path but not in the remote's own path (``git@github.com:o/my_git_repo`` keeps
+    its link: ``git`` is in that path, written there).
+    """
+    if found.template is None or not remote.userinfo:
+        return found
+    _user, colon, password = remote.userinfo.partition(":")
+    secret = password if colon else remote.userinfo
+    link_path = found.template.removeprefix(f"https://{netloc}")
+    if len(secret) >= 3 and secret in link_path and secret not in remote.path:
+        return GitHost(found.host, None, "form")
+    return found
+
+
+def _fill_host(template: str, host: str, project: str) -> str:
+    """``template`` with its host and project filled in, the rest left to fill."""
+    return template.replace("{host}", host).replace("{project}", project)
+
+
+_GIT_HOST_CURE = (
+    "no remote_url is derived for this analysis' markers. To link them, set the "
+    "project's remote_url_pattern, with set_remote_url = true"
+)
+
+
+def unsupported_git_host_message(host: GitHost) -> str:
+    """The ``codelinks.git_host`` warning for a remote no link is derived for."""
+    if host.refusal == "form":
+        named = f" (host {host.host})" if host.host else ""
+        return (
+            f"The remote URL's form is not one a link is derived from{named}; "
+            f"{_GIT_HOST_CURE}"
+        )
+    if host.refusal == "no-host" or not host.host:
+        return f"The remote URL names no host; {_GIT_HOST_CURE}"
+    return f"Unsupported Git host: {host.host}; {_GIT_HOST_CURE}"
+
+
 def form_https_url(
     git_url: str, rev: str, project_path: Path, filepath: Path, lineno: int
 ) -> str | None:
-    parsed_url = parse(git_url)
-    template = GIT_HOST_URL_TEMPLATE.get(parsed_url.platform)
-    if not template:
-        logger.warning(
-            f"Unsupported Git host: {parsed_url.platform}",
-            subtype="git_host",
-        )
-        return git_url
-    https_url = template.format(
-        owner=parsed_url.owner,
-        repo=parsed_url.repo,
+    """Build the blob URL for one traced source line, from the remote URL.
+
+    :param git_url: The remote URL, in any form giturlparse accepts.
+    :param rev: The commit the link should point at.
+    :param project_path: The root ``filepath`` is made relative to.
+    :param filepath: The traced file, under ``project_path``.
+    :param lineno: The line to anchor on.
+    :return: The URL, or ``None`` if :func:`git_host` derives no link for the host
+        (the caller warns, once per analysis).
+    """
+    template = git_host(git_url).template
+    if template is None:
+        return None
+    return template.format(
         rev=rev,
         path=pathname2url(str(filepath.absolute().relative_to(project_path))),
         lineno=str(lineno),
     )
-    return https_url
+
+
+def fill_remote_url(
+    remote_url_pattern: str, commit: str | None, remote_path: PurePath, line: int | str
+) -> str:
+    """A project's ``remote_url_pattern`` filled in for one file and line.
+
+    ``{path}`` is POSIX on every platform, as a URL path is. The one place a created
+    need's ``remote-url``, a reference's remote URL and ``codelinks analyse``'s
+    ``remote_url`` are formed from the pattern.
+    """
+    return remote_url_pattern.format(
+        commit=commit, path=remote_path.as_posix(), line=line
+    )

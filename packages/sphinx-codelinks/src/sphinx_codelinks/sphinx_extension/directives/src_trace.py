@@ -547,6 +547,9 @@ class SourceTracingDirective(SphinxDirective):
             name=project,
             builtin_header_warnings=builtin_header_warnings(self.env),
             unit_memo=header_units_store(self.env),
+            # the build forms its links from remote_url_pattern (url_context), never
+            # from the remote URL: deriving one per marker would only warn (#2653)
+            derive_remote_url=False,
         )
         src_analyse.run(log_summary=False)
         # and the files the extraction read besides the discovered ones: a source

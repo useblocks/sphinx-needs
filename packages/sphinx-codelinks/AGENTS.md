@@ -198,7 +198,7 @@ def form_https_url(
     :param project_path: The root `filepath` is made relative to.
     :param filepath: The traced file, ABSOLUTE and under `project_path`.
     :param lineno: The line to anchor on.
-    :return: The URL, or the unchanged `git_url` if the host is unsupported.
+    :return: The URL, or ``None`` if no link is derived for the host.
     """
     ...
 ```

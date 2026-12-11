@@ -115,6 +115,8 @@ set_remote_url
 
 Enables the generation of remote repository links to source code locations. When enabled, Sphinx Directive **src-trace** will add a custom field, which contains the URL to the remote repository (e.g., GitHub, GitLab) where the source file is hosted, to needs.
 
+The links are always the project's :ref:`remote_url_pattern <remote_url_pattern>` filled in: the Sphinx build never derives one from the git remote's URL, whatever its host. ``codelinks analyse`` fills the pattern too while this is on; see :ref:`remote_url_in_analyse` for what it writes while it is off.
+
 **Type:** ``bool``
 **Default:** ``False``
 
@@ -171,10 +173,12 @@ Defines configuration for individual source code projects. Each project is ident
    [codelinks.projects.another_project]
    # Configuration for "another_project"
 
+.. _`remote_url_pattern`:
+
 remote_url_pattern
 ~~~~~~~~~~~~~~~~~~
 
-Defines the URL pattern for Sphinx Directive ``src-trace`` to generate links to remote source code repositories (e.g., GitHub, GitLab). This pattern uses placeholders that are dynamically replaced with actual values.
+Defines the URL pattern of a project's links to its source code in a remote repository: Sphinx Directive ``src-trace`` and the references attached during the build form theirs from it, and so does ``codelinks analyse`` while :ref:`set_remote_url` is on (see :ref:`remote_url_in_analyse`). This pattern uses placeholders that are dynamically replaced with actual values.
 
 **Type:** ``str``
 **Default:** Not set
@@ -202,6 +206,48 @@ A pattern containing ``,`` or ``;`` -- gitweb's ``?p=repo.git;a=blob;f={path};hb
 Each need a ``src-trace`` directive creates holds, in :ref:`remote_url_field <set_remote_url>`, its own project's pattern filled in for its marker -- a full URL, which is also the value in ``needs.json``.
 
 .. note:: This option integrates with :external+needs:ref:`need_string_links<needs_string_links>` to automatically generate clickable links in the documentation: the field's link points at the URL, and is named by the part after the commit (``src/main.cpp#L3``), or by the whole URL when the pattern has no commit in its path.
+
+.. _`remote_url_in_analyse`:
+
+The ``remote_url`` of ``codelinks analyse``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Each record ``codelinks analyse`` writes to ``marked_content.json`` has a ``remote_url``:
+
+- With :ref:`set_remote_url` on and a ``remote_url_pattern`` for the project, it is that pattern filled in for the
+  record's line, exactly as the Sphinx build fills it, for any host; ``null`` outside a git repository or in one
+  without a commit.
+- Otherwise it is derived from the URL of the repository's ``origin`` remote, for these hosts only (in any letter
+  case), each link pointing at the remote's own host:
+
+  - **GitHub:** ``github.com`` -- ``https://github.com/<owner>/<repo>/blob/<commit>/<path>#L<line>``;
+  - **GitLab:** ``gitlab.com``, and a self-hosted GitLab whose host name's first label is ``gitlab``
+    (``gitlab.example.com``; the port of an ``https`` remote is kept unless it is ``443``, an ``ssh`` or ``git``
+    one's is not) -- ``https://<host>/<group>/<subgroups>/<repo>/-/blob/<commit>/<path>#L<line>``.
+
+  The remote URL has to be an ``https``, ``ssh`` (``ssh://``, ``git+ssh://``, ``ssh+git://`` or ``user@host:path``) or
+  ``git://`` URL whose path is the owner (or group) and the repository; its scheme, host and port are read in any
+  letter case. No link is derived from a remote with any other scheme -- ``http://``, with or without user information
+  in it, among them --, a github.com remote that names a port (other than an ``https`` remote's ``443``), a port that
+  is not a number from 0 to 65535, a ``host:path`` remote that names no user, a path whose owner, group or repository
+  name holds a character other than letters, digits, ``.``, ``_``, ``-`` and ``~``, a ``user@host:path`` remote whose
+  path starts with digits the URL parser takes for a port (``git@gitlab.com:12345/r.git``), or a URL whose host cannot
+  be read at all (``https://[gitlab.example.com]/...``): for those, ``remote_url`` is ``null`` and the analysis warns
+  once per project (``codelinks.git_host``) that the remote URL's form is not one a link is derived from, naming the
+  host where it can. No part of the remote URL's user information -- a user name or a token,
+  ``https://oauth2:<token>@host/...`` -- is ever written into ``remote_url`` or a warning: a link is formed from the
+  host and the path alone.
+
+  For any other host -- Bitbucket, Azure DevOps (``dev.azure.com``, ``*.visualstudio.com``, or a ``/_git/`` path on
+  any host but github.com and gitlab.com), a GitLab whose host name's first label is not ``gitlab``, any other
+  server -- no link is derived either: ``remote_url`` is ``null``, and the analysis warns once per project
+  (``codelinks.git_host``), naming the host.
+
+  Without a commit, or outside a git repository, ``remote_url`` is ``null``.
+
+To link any of those, turn :ref:`set_remote_url` on and write the project a ``remote_url_pattern`` for its host: the
+web address of one line of one file at one commit, with ``{commit}``, ``{path}`` (the file's path from the repository
+root, POSIX) and ``{line}`` where the commit, the path and the line number go.
 
 .. _`ref_url_field`:
 

@@ -665,17 +665,23 @@ def test_analyse_too_deeply_nested_toml_is_a_bad_parameter(tmp_path: Path) -> No
     assert exit_code == 2
 
 
-def _fake_git_repo(root: Path) -> None:
-    """A repository on GitHub with one commit: ``config``, ``HEAD`` and one ref."""
+def _fake_git_repo(
+    root: Path,
+    remote: str = "https://github.com/test/repo.git",
+    rev: str | None = "abc123def456",
+) -> None:
+    """A repository on GitHub (or ``remote``) with one commit: ``config``, ``HEAD`` and
+    one ref -- or, with ``rev=None``, no commit yet (no ref)."""
     (root / ".git" / "refs" / "heads").mkdir(parents=True)
     (root / ".git" / "config").write_text(
-        '[remote "origin"]\n    url = https://github.com/test/repo.git\n',
+        f'[remote "origin"]\n    url = {remote}\n',
         encoding="utf-8",
     )
     (root / ".git" / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
-    (root / ".git" / "refs" / "heads" / "main").write_text(
-        "abc123def456\n", encoding="utf-8"
-    )
+    if rev is not None:
+        (root / ".git" / "refs" / "heads" / "main").write_text(
+            f"{rev}\n", encoding="utf-8"
+        )
 
 
 def test_analyse_writes_a_multiline_need_record(tmp_path: Path) -> None:
@@ -902,3 +908,205 @@ def test_analyse_when_its_outdir_appears_after_the_check(
     assert result.exit_code == 0, (result.output, result.exception)
     marked = json.loads((outdir / "marked_content.json").read_text(encoding="utf-8"))
     assert "a" in marked
+
+
+def _analyse_remote(
+    tmp_path: Path,
+    remote: str,
+    codelinks: str = "",
+    project: str = "",
+    rev: str | None = "abc123def456",
+    source: str = (
+        "// @First, IMPL_1, impl\nvoid first() {}\n"
+        "// @Second, IMPL_2, impl\nvoid second() {}\n"
+    ),
+) -> tuple[list[str | None], str]:
+    """``codelinks analyse`` over two one-line needs (lines 1 and 3 of ``src/a.c``) in a
+    repository whose ``origin`` is ``remote``: each record's ``remote_url``, and the
+    output (stdout and stderr). ``marked_content.json`` is in ``tmp_path / "out"``."""
+    repo = tmp_path / "repo"
+    _fake_git_repo(repo, remote, rev)
+    (repo / "src").mkdir()
+    (repo / "src" / "a.c").write_text(source, encoding="utf-8")
+    config = repo / "ubproject.toml"
+    config.write_text(
+        f"[codelinks]\n{codelinks}"
+        f"[codelinks.projects.demo]\n{project}"
+        "[codelinks.projects.demo.source_discover]\n"
+        'src_dir = "src"\n'
+        'comment_type = "cpp"\n'
+        "gitignore = false\n"
+        "[codelinks.projects.demo.analyse]\n"
+        "get_oneline_needs = true\n",
+        encoding="utf-8",
+    )
+    outdir = tmp_path / "out"
+    outdir.mkdir()
+
+    result = runner.invoke(app, ["analyse", str(config), "--outdir", str(outdir)])
+
+    assert result.exit_code == 0, result.output
+    marked = json.loads((outdir / "marked_content.json").read_text(encoding="utf-8"))
+    return [record["remote_url"] for record in marked["demo"]], result.output
+
+
+BITBUCKET_PATTERN = "https://bitbucket.org/test/repo/src/{commit}/{path}#lines-{line}"
+
+
+@pytest.mark.parametrize(
+    "remote",
+    ["https://bitbucket.org/test/repo.git", "https://github.com/test/mirror.git"],
+)
+def test_analyse_fills_the_remote_url_pattern(tmp_path: Path, remote: str) -> None:
+    """With ``set_remote_url`` on, ``codelinks analyse`` fills the project's
+    ``remote_url_pattern`` as the Sphinx build does, whatever the remote's host (#2653):
+    a Bitbucket remote gets its links and no warning, and a pattern naming another
+    host than the remote's (a mirror) wins."""
+    urls, output = _analyse_remote(
+        tmp_path,
+        remote,
+        codelinks="set_remote_url = true\n",
+        project=f'remote_url_pattern = "{BITBUCKET_PATTERN}"\n',
+    )
+
+    assert urls == [
+        f"https://bitbucket.org/test/repo/src/abc123def456/src/a.c#lines-{n}"
+        for n in (1, 3)
+    ]
+    assert "Unsupported Git host" not in output
+
+
+def test_analyse_ignores_the_pattern_with_remote_urls_off(tmp_path: Path) -> None:
+    """``set_remote_url`` off (the default): the pattern is not used, as in the Sphinx
+    build, and a github.com remote's links are derived as before."""
+    urls, _output = _analyse_remote(
+        tmp_path,
+        "git@github.com:test/repo.git",
+        project=f'remote_url_pattern = "{BITBUCKET_PATTERN}"\n',
+    )
+
+    assert urls == [
+        f"https://github.com/test/repo/blob/abc123def456/src/a.c#L{n}" for n in (1, 3)
+    ]
+
+
+def test_analyse_warns_once_for_an_unsupported_host(tmp_path: Path) -> None:
+    """No pattern and a Bitbucket remote: no ``remote_url`` (not the remote URL as a
+    link), and one warning for the analysis naming the host and the cure, not one per
+    marker (#2653)."""
+    urls, output = _analyse_remote(tmp_path, "git@bitbucket.org:test/repo.git")
+
+    assert urls == [None, None]
+    assert _normalize_output(output).count("Unsupported Git host: bitbucket.org;") == 1
+    assert "remote_url_pattern" in _normalize_output(output)
+
+
+def test_write_rst_reads_a_record_without_a_remote_url(tmp_path: Path) -> None:
+    """``codelinks analyse`` writes ``remote_url: null`` for an unsupported host;
+    ``codelinks write rst`` reads that output and writes no ``remote_url`` line for those
+    needs (#2653) -- its schema said ``nullable``, which JSON Schema ignores."""
+    urls, _output = _analyse_remote(
+        tmp_path,
+        "git@bitbucket.org:test/repo.git",
+        # `write rst` reads (and validates) the references only
+        source="// @need-ids: REQ_1\nvoid a() {}\n// @need-ids: REQ_2\nvoid b() {}\n",
+    )
+    assert urls == [None, None]
+    outpath = tmp_path / "needextend.rst"
+
+    result = runner.invoke(
+        app,
+        [
+            "write",
+            "rst",
+            str(tmp_path / "out" / "marked_content.json"),
+            "--outpath",
+            str(outpath),
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    # no URL for either reference, so no needextend that would set one
+    assert "needextend" not in outpath.read_text(encoding="utf-8")
+
+
+#: remotes with a credential in them, and the link each gets with a commit
+_CREDENTIAL_REMOTES = {
+    "https://oauth2:TOKEN@gitlab.example.com/g/r.git": (
+        "https://gitlab.example.com/g/r/-/blob/abc123def456/src/a.c#L{n}"
+    ),
+    "https://x-token-auth:TOKEN@bitbucket.org/test/repo.git": None,
+    # a supported host, but a form no link is derived from (http)
+    "http://u:TOKEN@gitlab.example.com:8080/g/r.git": None,
+    # a user name holding a raw `@` (an e-mail address) before the token
+    "ssh://user@corp.example:TOKEN@gitlab.com:22/g/r.git": (
+        "https://gitlab.com/g/r/-/blob/abc123def456/src/a.c#L{n}"
+    ),
+    "git+ssh://a@b:TOKEN@gitlab.example.com/g/r.git": (
+        "https://gitlab.example.com/g/r/-/blob/abc123def456/src/a.c#L{n}"
+    ),
+    "git://x@y:TOKEN@github.com/o/r.git": (
+        "https://github.com/o/r/blob/abc123def456/src/a.c#L{n}"
+    ),
+    # scp: the host is what follows the last `@` before the first `:` -- `corp`
+    "user@corp:TOKEN@gitlab.com:g/r.git": None,
+    # malformed: the credential sits where the host is read (scp's text before the
+    # first `:`; an https authority cut short by a raw `/` in the token)
+    "TOKEN:x-oauth-basic@github.com:o/r.git": None,
+    "https://TOK/EN@gitlab.com/g/r.git": None,
+}
+
+
+@pytest.mark.parametrize("rev", ["abc123def456", None], ids=["commit", "no-commit"])
+@pytest.mark.parametrize(
+    "remote",
+    list(_CREDENTIAL_REMOTES),
+    ids=[
+        "supported",
+        "unsupported",
+        "http",
+        "ssh-at-in-user",
+        "git+ssh-at-in-user",
+        "git-at-in-user",
+        "scp-at-in-user",
+        "token-where-scp-reads-the-host",
+        "slash-in-token",
+    ],
+)
+def test_a_credential_in_the_remote_url_is_written_nowhere(
+    tmp_path: Path, remote: str, rev: str | None
+) -> None:
+    """A remote URL with a credential in it: the token reaches neither
+    ``marked_content.json`` nor the console (the warning included), with a commit or
+    without one -- where the remote URL itself used to be written as ``remote_url`` --
+    and whatever the user name holds (a raw ``@`` put the token into the link)."""
+    urls, output = _analyse_remote(tmp_path, remote, rev=rev)
+
+    marked = (tmp_path / "out" / "marked_content.json").read_text(encoding="utf-8")
+    # in any letter case: a warning lower-cases a host it names
+    assert "tok" not in marked.lower()
+    assert "tok" not in output.lower()
+    link = _CREDENTIAL_REMOTES[remote]
+    if rev is not None and link is not None:
+        assert urls == [link.format(n=n) for n in (1, 3)]
+    else:
+        assert urls == [None, None]
+
+
+@pytest.mark.parametrize(
+    "remote", ["https://[gitlab.example.com]/g/r.git", "https://[::1/g/r.git"]
+)
+def test_analyse_survives_a_remote_url_it_cannot_read(
+    tmp_path: Path, remote: str
+) -> None:
+    """A remote URL whose host cannot be read stops nothing: ``codelinks analyse`` exits
+    0, writes no ``remote_url`` and warns once."""
+    urls, output = _analyse_remote(tmp_path, remote)
+
+    assert urls == [None, None]
+    assert (
+        _normalize_output(output).count(
+            "The remote URL's form is not one a link is derived from;"
+        )
+        == 1
+    )
