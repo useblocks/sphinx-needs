@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 
+from sphinx_codelinks.analyse import utils
 from sphinx_codelinks.analyse.analyse import SourceAnalyse
 from sphinx_codelinks.config import SourceAnalyseConfig
 
@@ -147,6 +148,10 @@ def _git_host_warnings(caplog: pytest.LogCaptureFixture) -> list[str]:
         ),
         # the default https port is left out, as before
         pytest.param("https://gitlab.com:443/g/r.git", GITLAB, None, id="gitlab-443"),
+        pytest.param("https://github.com:443/o/r.git", GITHUB, None, id="github-443"),
+        pytest.param(
+            "https://GitHub.com:443/o/r.git", GITHUB, None, id="github-443-mixed-case"
+        ),
         # github.com is decided on the host: any letter case, with user information
         pytest.param("https://GitHub.com/o/r", GITHUB, None, id="github-upper-case"),
         pytest.param(
@@ -293,10 +298,34 @@ FORM = "The remote URL's form is not one a link is derived from (host {host});"
             id="http",
         ),
         # a port giturlparse leaves in the host, or refuses the URL for
+        # http, also with user information (which giturlparse reads as ssh), and in
+        # capitals; any other scheme
         pytest.param(
-            "https://github.com:443/o/r.git",
+            "http://u:TOKEN@gitlab.example.com:8080/g/r.git",
+            FORM.format(host="gitlab.example.com"),
+            id="http-userinfo-port",
+        ),
+        pytest.param(
+            "http://user@github.com/o/r.git",
             FORM.format(host="github.com"),
-            id="github-https-443",
+            id="http-userinfo-github",
+        ),
+        pytest.param(
+            "HTTP://gitlab.com/g/r.git", FORM.format(host="gitlab.com"), id="http-caps"
+        ),
+        pytest.param(
+            "ftp://u:p@gitlab.com/g/r.git", FORM.format(host="gitlab.com"), id="ftp"
+        ),
+        # a github.com remote naming a port other than https's 443, in any spelling
+        pytest.param(
+            "https://github.com:8443/o/r",
+            FORM.format(host="github.com"),
+            id="github-https-port",
+        ),
+        pytest.param(
+            "https://GitHub.com:8443/o/r",
+            FORM.format(host="github.com"),
+            id="github-https-port-mixed-case",
         ),
         pytest.param(
             "ssh://git@github.com:22/o/r.git",
@@ -321,6 +350,7 @@ def test_no_link_for_a_remote_url_of_another_form(
     assert len(warnings) == 1
     assert warnings[0].startswith(message)
     assert "Unsupported" not in warnings[0]
+    assert "TOKEN" not in warnings[0]
 
 
 @pytest.mark.parametrize(
@@ -337,3 +367,56 @@ def test_no_url_without_a_commit(
 
     assert [need.remote_url for need in analyse.oneline_needs] == [None, None]
     assert _git_host_warnings(caplog) == []
+
+
+def _spellings(url: str) -> list[str]:
+    """``url`` with its scheme and host upper-cased and capitalised: the same remote."""
+    scheme, sep, rest = url.partition("://")
+    if not sep:  # scp: user@host:path
+        head, colon, path = url.partition(":")
+        user, at, host = head.rpartition("@")
+        return [f"{user}{at}{h}{colon}{path}" for h in (host.upper(), host.title())]
+    netloc, slash, path = rest.partition("/")
+    user, at, host = netloc.rpartition("@")
+    return [
+        f"{sc}://{user}{at}{h}{slash}{path}"
+        for sc, h in ((scheme.upper(), host.upper()), (scheme.title(), host.title()))
+    ]
+
+
+@pytest.mark.parametrize(
+    "remote",
+    [
+        "https://github.com/o/r.git",
+        "git@github.com:o/r.git",
+        "ssh://git@github.com/o/r.git",
+        "git://github.com/o/r.git",
+        "https://github.com:443/o/r.git",
+        "https://github.com:8443/o/r",
+        "ssh://git@github.com:22/o/r.git",
+        "http://user@github.com/o/r.git",
+        "https://gitlab.com/g/r.git",
+        "git@gitlab.com:g/r.git",
+        "ssh://git@gitlab.com:22/g/r.git",
+        "https://gitlab.com:443/g/r.git",
+        "http://gitlab.com/g/r.git",
+        "https://gitlab.example.com/g/r.git",
+        "https://gitlab.example.com:8443/g/r.git",
+        "ssh://git@gitlab.example.com:2222/g/r.git",
+        "git@gitlab.example.com:g/r.git",
+        "git@gitlab.example.com:123/r.git",
+        "http://u:p@gitlab.example.com:8080/g/r.git",
+    ],
+)
+def test_spelling_does_not_change_the_answer(tmp_path: Path, remote: str) -> None:
+    """The letter case of a remote URL's scheme and host decides nothing: every
+    spelling gets the same link, or the same refusal naming the same host."""
+    expected = (
+        utils.git_host(remote),
+        utils.form_https_url(remote, REV, tmp_path, tmp_path / "src" / "a.c", 7),
+    )
+    for spelling in _spellings(remote):
+        assert (
+            utils.git_host(spelling),
+            utils.form_https_url(spelling, REV, tmp_path, tmp_path / "src" / "a.c", 7),
+        ) == expected, spelling

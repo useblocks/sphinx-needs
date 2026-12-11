@@ -1381,13 +1381,6 @@ class GitHost:
     """Why no link is derived, when none is."""
 
 
-def _hostname(host: str) -> str:
-    """giturlparse's host without user information or a trailing ``:<port>``, lower-cased."""
-    host = host.rpartition("@")[2].lower()
-    name, colon, port = host.rpartition(":")
-    return name if colon and port.isdigit() else host
-
-
 def _host_kind(host: str) -> Literal["github", "gitlab"] | None:
     """Which link template a (lower-cased) host takes, if any."""
     if host == "github.com":
@@ -1397,13 +1390,60 @@ def _host_kind(host: str) -> Literal["github", "gitlab"] | None:
     return None
 
 
+@dataclass(frozen=True)
+class _RemoteText:
+    """A remote URL as its text spells it: scheme, host and port read off the text,
+    never off giturlparse, so the letter case or user information of a URL cannot
+    change what is decided about it."""
+
+    scheme: str
+    """Lower-cased; ``ssh`` for an scp-style ``[user@]host:path`` remote."""
+    host: str
+    """Lower-cased, without user information or port; ``""`` when the URL names none."""
+    port: int | None
+    """The port the URL names (``-1`` for one that is not a number), or ``None``."""
+    scp: bool
+    """Whether the remote is scp-style (no ``://``)."""
+    canonical: str
+    """The URL with its scheme and host lower-cased and an ``https`` URL's default
+    port ``443`` left out: what giturlparse is given."""
+
+
+def _remote_text(git_url: str) -> _RemoteText:
+    """Read the scheme, host and port of ``git_url`` off its text."""
+    if "://" in git_url:
+        scheme, rest = git_url.split("://", 1)
+        scheme = scheme.lower()
+        netloc, slash, path = rest.partition("/")
+        userinfo, at, hostport = netloc.rpartition("@")
+        split = urlsplit(f"{scheme}://{netloc}")
+        host = (split.hostname or "").lower()
+        try:
+            port = split.port
+        except ValueError:
+            port = -1
+        if port is None or (scheme == "https" and port == 443):
+            hostport = host
+        else:
+            hostport = hostport.lower()
+        canonical = f"{scheme}://{userinfo}{at}{hostport}{slash}{path}"
+        return _RemoteText(scheme, host, port, False, canonical)
+    head, colon, path = git_url.partition(":")
+    userinfo, at, host = head.rpartition("@")
+    if not colon or "/" in head or "\\" in head or len(head) == 1:
+        # a local path (``/srv/repo.git``, ``C:\\repo``), not ``[user@]host:path``
+        return _RemoteText("", "", None, False, git_url)
+    host = host.lower()
+    return _RemoteText("ssh", host, None, True, f"{userinfo}{at}{host}:{path}")
+
+
 def git_host(git_url: str) -> GitHost:
     """The host of ``git_url`` and the blob-URL template a link to it is formed from.
 
     A template only where the host and the path are certain, because a missing link
     beats a wrong one:
 
-    - ``github.com`` (any letter case, with or without user information);
+    - ``github.com``;
     - ``gitlab.com``, and a self-hosted GitLab whose host's first label is ``gitlab``
       (``gitlab.example.com``), each with its OWN host -- and, for an ``https`` remote,
       its port, unless it is the default ``443``. giturlparse reports ``gitlab`` for
@@ -1414,45 +1454,51 @@ def git_host(git_url: str) -> GitHost:
       on any host but github.com and gitlab.com), nor Bitbucket, whose links have other
       shapes.
 
-    For one of those hosts, a remote URL whose form giturlparse does not split into
-    owner, groups and repository reliably gets none either (``refusal="form"``): a plain
-    ``http://`` remote, an ``https`` port giturlparse leaves in the host, an scp-style
-    remote (no ``://``) for which giturlparse reports a port -- it reads a numeric first
-    path segment as one -- and a github.com path deeper than owner and repository.
+    The scheme, host and port are read off the URL's text (:func:`_remote_text`), in any
+    letter case and with or without user information, so the spelling never changes
+    the answer. For one of those hosts, a remote URL whose form is not one a link is
+    derived from gets none either (``refusal="form"``): a scheme other than ``https``,
+    ``ssh`` and ``git`` (``http://``, even with user information, which giturlparse
+    reads as ``ssh``); a github.com URL that names a port other than an ``https``
+    ``443``; a port that is not a number; an scp-style remote for which giturlparse
+    reports a port -- it reads a numeric first path segment as one; a URL giturlparse
+    does not split into owner and repository; and a github.com path deeper than owner
+    and repository.
 
     A GitLab subgroup stays in the link's path (``group/sub/repo``).
     """
-    parsed = parse(git_url)
-    if not parsed.valid:
-        # giturlparse refuses some URLs of a known host (``ssh://git@github.com:22/...``):
-        # name the host if the URL has one, and say whether it is the form or the host
-        host = (urlsplit(git_url).hostname or "") if "://" in git_url else ""
-        if not host:
-            return GitHost("", None, "no-host")
-        return GitHost(host, None, "form" if _host_kind(host) else "host")
-    host = _hostname(parsed.host)
+    remote = _remote_text(git_url)
+    host = remote.host
+    if not host:
+        return GitHost("", None, "no-host")
     kind = _host_kind(host)
     if kind is None:
         return GitHost(host, None, "host")
-    github = kind == "github"
     if host not in ("github.com", "gitlab.com") and _is_azure_devops(host, git_url):
         return GitHost(host, None, "host")
-    port = parsed.port.lstrip(":")
+    port = remote.port
     if (
-        parsed.platform not in ("github", "gitlab")
-        or parsed.protocol not in ("https", "ssh", "git")
-        or not parsed.owner
-        or not parsed.repo
-        or ("://" not in git_url and port)
-        or (github and parsed.groups)
+        remote.scheme not in ("https", "ssh", "git")
+        or port == -1
+        or (kind == "github" and port is not None and port != 443)
     ):
         return GitHost(host, None, "form")
-    if github:
+    parsed = parse(remote.canonical)
+    if (
+        not parsed.valid
+        or parsed.platform not in ("github", "gitlab")
+        or not parsed.owner
+        or not parsed.repo
+        or (remote.scp and parsed.port)
+        or (kind == "github" and parsed.groups)
+    ):
+        return GitHost(host, None, "form")
+    if kind == "github":
         project = f"{parsed.owner}/{parsed.repo}"
         return GitHost(host, _fill_host(GIT_HOST_URL_TEMPLATE["github"], host, project))
     netloc = host
-    if port and port != "443" and parsed.protocol == "https":
-        # an ssh port is not the web server's; an https one is, unless the default
+    if port is not None and port != 443 and remote.scheme == "https":
+        # an ssh or git port is not the web server's; an https one is, unless the default
         netloc = f"{host}:{port}"
     project = "/".join([parsed.owner, *parsed.groups, parsed.repo])
     return GitHost(host, _fill_host(GIT_HOST_URL_TEMPLATE["gitlab"], netloc, project))

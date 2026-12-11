@@ -61,11 +61,13 @@ Fixes
   (``gitlab.example.com``), each linking to the remote's own host, with a GitLab subgroup kept in the path
   (:ref:`remote_url_in_analyse`). A github.com or gitlab.com remote given as an ``https``, ``git@host:path``,
   ``ssh://`` or ``git://`` URL, with or without ``.git`` or a trailing ``/``, gets the same link as before; so does
-  ``https://gitlab.com:443/...``, and a github.com remote spelled ``GitHub.com`` or with user information
+  ``https://gitlab.com:443/...``; ``https://github.com:443/...`` now gets its github.com link where it got the remote
+  URL itself, and a github.com remote spelled ``GitHub.com`` or with user information
   (``https://user@github.com/...``) now gets its github.com link where it got a gitlab.com one. For any other host --
   Bitbucket, Azure DevOps, ``www.github.com``, any other server -- and for a remote URL whose form no link is derived
-  from -- a plain ``http://`` remote, a github.com remote that names a port, a ``git@host:path`` remote whose path
-  starts with digits the URL parser takes for a port (it built ``https://gitlab.com/5/r/...`` for
+  from -- a remote whose scheme is not ``https``, ``ssh`` or ``git`` (``http://``, with or without user information),
+  a github.com remote that names a port other than ``https``'s ``443``, a ``git@host:path`` remote whose path starts
+  with digits the URL parser takes for a port (it built ``https://gitlab.com/5/r/...`` for
   ``git@gitlab.com:12345/r.git``) -- ``remote_url`` is ``null`` where it was a wrong link or the remote URL itself,
   and the analysis warns once per project, ``codelinks.git_host``, naming the host. **On upgrade**, in a repository
   without a commit, ``remote_url`` is ``null`` too where it was the remote URL as configured, which can carry a

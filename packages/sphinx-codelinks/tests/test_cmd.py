@@ -1036,8 +1036,10 @@ def test_write_rst_reads_a_record_without_a_remote_url(tmp_path: Path) -> None:
     [
         "https://oauth2:TOKEN@gitlab.example.com/g/r.git",
         "https://x-token-auth:TOKEN@bitbucket.org/test/repo.git",
+        # a supported host, but a form no link is derived from (http)
+        "http://u:TOKEN@gitlab.example.com:8080/g/r.git",
     ],
-    ids=["supported", "unsupported"],
+    ids=["supported", "unsupported", "http"],
 )
 def test_a_credential_in_the_remote_url_is_written_nowhere(
     tmp_path: Path, remote: str, rev: str | None
@@ -1050,7 +1052,7 @@ def test_a_credential_in_the_remote_url_is_written_nowhere(
     marked = (tmp_path / "out" / "marked_content.json").read_text(encoding="utf-8")
     assert "TOKEN" not in marked
     assert "TOKEN" not in output
-    if rev is not None and "gitlab" in remote:
+    if rev is not None and remote.startswith("https://oauth2:"):
         assert urls == [
             f"https://gitlab.example.com/g/r/-/blob/abc123def456/src/a.c#L{n}"
             for n in (1, 3)
