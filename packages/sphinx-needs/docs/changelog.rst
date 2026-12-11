@@ -17,7 +17,7 @@ Improvements
   :func:`~sphinx_needs.api.get_resolved_model`, which returns it as one JSON-ready value. It is experimental until
   format 2 of ``needs.json`` is final. A new shared conformance corpus pins the model of a set of projects, so that
   another tool reading the same configuration can be held to the same answer. Nothing a need stores, and nothing the
-  ``needs.json`` writes, changes. See :ref:`api_resolved_model`.
+  ``needs.json`` writes, changes. See :ref:`api_resolved_model`. (:pr:`2651`)
 
 - ✨ **Counts by the type at the other end**: a need type can now say "every requirement is satisfied by at least one
   specification", which a ``back_links`` count could not, as it took a link from a need of any type. A
