@@ -347,6 +347,120 @@ def setup(app):
     assert "x" not in model["defaults"]["a"]["fields"]
 
 
+OWNER = """\
+[needs.types.req]
+title = "R"
+prefix = "R_"
+"""
+
+
+def test_a_global_options_computed_default_and_predicate_are_printed_as_written(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path
+):
+    """``needs_global_options`` (``conf.py`` only) sets a field's computed default and
+    a computed predicate value: each is in force, so each is printed as written."""
+    model, _warnings = _model_of(
+        make_app,
+        tmp_path / "src",
+        OWNER
+        + """
+[needs.fields.owner]
+schema = { type = "string" }
+nullable = true
+""",
+        conf="""\
+needs_global_options = {
+    "owner": {
+        "default": "[[ copy('id') ]]",
+        "predicates": [("type == 'req'", "[[copy( 'title' )]]")],
+    }
+}
+""",
+    )
+    owner = model["declarations"]["fields"]["owner"]
+    assert owner["default_computed"] == "[[ copy('id') ]]"
+    assert owner["predicates"] == [
+        ["type == 'req'", {"computed": "[[copy( 'title' )]]"}]
+    ]
+
+
+ADD_OWNER = """\
+def setup(app):
+    from sphinx_needs.api import add_field
+
+    add_field(
+        "owner",
+        "an extension field",
+        schema={{"type": "string"}},
+        nullable=True,
+        {keyword},
+    )
+"""
+
+
+def test_a_refused_global_default_leaves_the_text_in_force(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path
+):
+    """A ``needs_global_options`` default the field refuses is not set, so the
+    extension's computed default stays in force, and its text is the one printed."""
+    model, warnings = _model_of(
+        make_app,
+        tmp_path / "src",
+        OWNER,
+        conf='needs_global_options = {"owner": {"default": 5}}\n'
+        + ADD_OWNER.format(keyword="default=\"[[copy('id')]]\""),
+    )
+    assert "needs_global_options['owner']['default'] value is incorrect" in warnings
+    assert (
+        model["declarations"]["fields"]["owner"]["default_computed"] == "[[copy('id')]]"
+    )
+
+
+def test_refused_global_predicates_leave_the_texts_in_force(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path
+):
+    """``needs_global_options`` predicates the field refuses (an empty filter) are not
+    set, so the extension's predicates stay in force, and their texts are printed."""
+    model, warnings = _model_of(
+        make_app,
+        tmp_path / "src",
+        OWNER,
+        conf='needs_global_options = {"owner": {"predicates": [("", "[[copy(\'id\')]]")]}}\n'
+        + ADD_OWNER.format(
+            keyword="predicates=[(\"type == 'req'\", \"[[copy('title')]]\")]"
+        ),
+    )
+    assert "needs_global_options['owner']['predicates'] value is incorrect" in warnings
+    assert model["declarations"]["fields"]["owner"]["predicates"] == [
+        ["type == 'req'", {"computed": "[[copy('title')]]"}]
+    ]
+
+
+def test_a_predicate_whose_value_reads_as_no_value_is_dropped_with_its_text(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path
+):
+    """A predicate pair whose value reads as no value (``None``: ``conf.py`` only, as
+    TOML has no null) is dropped where it is set; the texts printed stay aligned with
+    the pairs held, so the one left prints its own text."""
+    model, _warnings = _model_of(
+        make_app,
+        tmp_path / "src",
+        OWNER,
+        conf="""\
+needs_fields = {
+    "owner": {
+        "schema": {"type": "string"},
+        "nullable": True,
+        "predicates": [("type == 'x'", None), ("type == 'req'", "[[copy('id')]]")],
+    }
+}
+""",
+    )
+    assert model["declarations"]["fields"]["owner"]["predicates"] == [
+        ["type == 'req'", {"computed": "[[copy('id')]]"}]
+    ]
+
+
 NESTED_EXT = '''\
 """Asks for the model, builds another project, and asks again."""
 

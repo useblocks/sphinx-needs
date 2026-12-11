@@ -111,7 +111,7 @@
 #           type the rule does not reach has no entry for the field. A type's own `derive`
 #           reaches its subtypes; a `derive_by_type` key reaches its one type. So the two
 #           spellings give one model exactly when the `derive_by_type` spelling names
-#           every type the other reaches.
+#           exactly the types the other reaches: one type more is another model.
 #       (g) Where a rule is in force the default never applies: an entry that carries
 #           `derive` writes no `default`, `default_computed` or `predicates`. A
 #           project-wide declaration with `derive_by_type` keeps its `default`: it is what
@@ -2603,7 +2603,7 @@ model = '''
 
 [[case]]
 name = "computed-defaults-as-authored"
-why = "A function default, changed by a type to another function, which its subtype inherits; a variant default; a computed default written as a TOML array: default_computed holds each authored value, a string or an array as written (M6), the type's entry and its subtype's are present, none is in defaults (M18)."
+why = "A function default, changed by a type to another function, which its subtype inherits beside predicates of its own (a type's entry merges with its ancestor's key by key); a variant default; a computed default written as a TOML array: default_computed holds each authored value, a string or an array as written (M6), the type's entry and its subtype's are present, none is in defaults (M18)."
 config = '''
 [needs.variants]
 open_one = "status == 'open'"
@@ -2628,6 +2628,9 @@ default = "[[copy('id')]]"
 
 [needs.types.test.fields.owner]
 default = "[[copy('title')]]"
+
+[needs.types.subtest.fields.owner]
+predicates = [["status == 'open'", "x"]]
 
 [needs.fields.platform]
 schema = { type = "string" }
@@ -2756,6 +2759,12 @@ model = '''
      "owner": {
       "default_computed": "[[copy('title')]]",
       "nullable": true,
+      "predicates": [
+       [
+        "status == 'open'",
+        "x"
+       ]
+      ],
       "schema": {
        "type": "string"
       }
@@ -2863,7 +2872,7 @@ model = '''
 
 [[case]]
 name = "predicates-as-authored"
-why = "A predicate written with unusual spacing is printed verbatim; a predicate whose value is a function is {computed: ...}; the same text with parse_dynamic_functions = false is a literal string (M5)."
+why = "A predicate written with unusual spacing is printed verbatim; a predicate whose value is a function is {computed: ...}; the same text with parse_dynamic_functions = false is a literal string (M5); a built-in field, status, given a computed default and a computed predicate by its needs.fields entry prints both as written (M5, M6)."
 config = '''
 [needs.types.req]
 title = "Requirement"
@@ -2884,6 +2893,10 @@ schema = { type = "string" }
 nullable = true
 parse_dynamic_functions = false
 predicates = [["status == 'open'", "[[copy('id')]]"]]
+
+[needs.fields.status]
+default = "[[copy('id')]]"
+predicates = [["type == 'req'", "[[ copy('title') ]]"]]
 '''
 model = '''
 {
@@ -2922,7 +2935,16 @@ model = '''
     }
    },
    "status": {
+    "default_computed": "[[copy('id')]]",
     "nullable": true,
+    "predicates": [
+     [
+      "type == 'req'",
+      {
+       "computed": "[[ copy('title') ]]"
+      }
+     ]
+    ],
     "schema": {
      "type": "string"
     }
@@ -3063,7 +3085,7 @@ model = '''
 
 [[case]]
 name = "one-filter-in-two-predicates-each-text-as-authored"
-why = "Two predicates with one filter, whose values are two spellings of one function: each value is printed as authored, the first with the first and the second with the second, though both read alike (M5)."
+why = "Three predicates with one filter, whose values are three spellings of one function: each value is printed as authored, by its position, though all read alike (M5)."
 config = '''
 [needs.types.req]
 title = "R"
@@ -3071,7 +3093,7 @@ prefix = "R_"
 
 [needs.fields.who]
 schema = { type = "string" }
-predicates = [["status == 'x'", "[[copy('id')]]"], ["status == 'x'", "[[ copy( 'id' ) ]]"]]
+predicates = [["status == 'x'", "[[copy('id')]]"], ["status == 'x'", "[[ copy( 'id' ) ]]"], ["status == 'x'", "[[copy( 'id')]]"]]
 '''
 model = '''
 {
@@ -3138,6 +3160,12 @@ model = '''
       "status == 'x'",
       {
        "computed": "[[ copy( 'id' ) ]]"
+      }
+     ],
+     [
+      "status == 'x'",
+      {
+       "computed": "[[copy( 'id')]]"
       }
      ]
     ],
