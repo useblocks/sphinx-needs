@@ -2153,7 +2153,7 @@ model = '''
 
 [[case]]
 name = "a-type-narrows-a-built-in-field"
-why = "A type narrows the built-in status with an enum and a default: the entry under the type, the default in its defaults (M11, M17)."
+why = "A type narrows the built-in status with an enum, a default and a severity: the entry under the type, its severity in it, the default in its defaults (M11, M17)."
 config = '''
 [needs.types.req]
 title = "Requirement"
@@ -2162,6 +2162,7 @@ prefix = "R_"
 [needs.types.req.fields.status]
 schema = { enum = ["open", "closed"] }
 default = "open"
+severity = "warning"
 
 [needs.types.spec]
 title = "Specification"
@@ -2262,7 +2263,8 @@ model = '''
         "closed"
        ],
        "type": "string"
-      }
+      },
+      "severity": "warning"
      }
     }
    },
@@ -2593,7 +2595,7 @@ model = '''
 
 [[case]]
 name = "computed-defaults-as-authored"
-why = "A function default, changed by a type to another function; a variant default; a computed default written as a TOML array: default_computed holds each authored value, a string or an array as written (M6), the type's entry is present, none is in defaults (M18)."
+why = "A function default, changed by a type to another function, which its subtype inherits; a variant default; a computed default written as a TOML array: default_computed holds each authored value, a string or an array as written (M6), the type's entry and its subtype's are present, none is in defaults (M18)."
 config = '''
 [needs.variants]
 open_one = "status == 'open'"
@@ -2605,6 +2607,11 @@ prefix = "R_"
 [needs.types.test]
 title = "Test"
 prefix = "T_"
+
+[needs.types.subtest]
+title = "Subtest"
+prefix = "ST_"
+inherits = "test"
 
 [needs.fields.owner]
 schema = { type = "string" }
@@ -2736,6 +2743,18 @@ model = '''
   },
   "types": {
    "req": {},
+   "subtest": {
+    "fields": {
+     "owner": {
+      "default_computed": "[[copy('title')]]",
+      "nullable": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    },
+    "inherits": "test"
+   },
    "test": {
     "fields": {
      "owner": {
@@ -2751,6 +2770,17 @@ model = '''
  },
  "defaults": {
   "req": {
+   "fields": {
+    "collapse": false,
+    "hide": false,
+    "tags": []
+   },
+   "links": {
+    "links": [],
+    "parent_needs": []
+   }
+  },
+  "subtest": {
    "fields": {
     "collapse": false,
     "hide": false,
@@ -2805,6 +2835,12 @@ model = '''
     "prefix": "R_",
     "style": "node",
     "title": "Requirement"
+   },
+   "subtest": {
+    "color": "",
+    "prefix": "ST_",
+    "style": "node",
+    "title": "Subtest"
    },
    "test": {
     "color": "",
@@ -3011,6 +3047,176 @@ model = '''
     "prefix": "R_",
     "style": "node",
     "title": "Requirement"
+   }
+  }
+ }
+}
+'''
+
+[[case]]
+name = "one-filter-in-two-predicates-each-text-as-authored"
+why = "Two predicates with one filter, whose values are two spellings of one function: each value is printed as authored, the first with the first and the second with the second, though both read alike (M5)."
+config = '''
+[needs.types.req]
+title = "R"
+prefix = "R_"
+
+[needs.fields.who]
+schema = { type = "string" }
+predicates = [["status == 'x'", "[[copy('id')]]"], ["status == 'x'", "[[ copy( 'id' ) ]]"]]
+'''
+model = '''
+{
+ "declarations": {
+  "fields": {
+   "collapse": {
+    "default": false,
+    "nullable": false,
+    "schema": {
+     "type": "boolean"
+    }
+   },
+   "hide": {
+    "default": false,
+    "nullable": false,
+    "schema": {
+     "type": "boolean"
+    }
+   },
+   "layout": {
+    "nullable": true,
+    "schema": {
+     "type": "string"
+    }
+   },
+   "status": {
+    "nullable": true,
+    "schema": {
+     "type": "string"
+    }
+   },
+   "style": {
+    "nullable": true,
+    "schema": {
+     "type": "string"
+    }
+   },
+   "tags": {
+    "default": [],
+    "nullable": false,
+    "schema": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "title": {
+    "nullable": false,
+    "schema": {
+     "type": "string"
+    }
+   },
+   "who": {
+    "nullable": true,
+    "predicates": [
+     [
+      "status == 'x'",
+      {
+       "computed": "[[copy('id')]]"
+      }
+     ],
+     [
+      "status == 'x'",
+      {
+       "computed": "[[ copy( 'id' ) ]]"
+      }
+     ]
+    ],
+    "schema": {
+     "type": "string"
+    }
+   }
+  },
+  "id_regex": "^[A-Z0-9_]{5,}",
+  "link_types": {
+   "links": {
+    "allow_dead_links": false,
+    "copy": false,
+    "default": [],
+    "parse_conditions": true,
+    "points_to": "upstream",
+    "schema": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "summary": false
+   },
+   "parent_needs": {
+    "allow_dead_links": false,
+    "copy": false,
+    "default": [],
+    "points_to": "upstream",
+    "schema": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "summary": false
+   }
+  },
+  "types": {
+   "req": {}
+  }
+ },
+ "defaults": {
+  "req": {
+   "fields": {
+    "collapse": false,
+    "hide": false,
+    "tags": []
+   },
+   "links": {
+    "links": [],
+    "parent_needs": []
+   }
+  }
+ },
+ "presentation": {
+  "link_types": {
+   "links": {
+    "arrow": "",
+    "color": "",
+    "incoming": "links incoming",
+    "line": "",
+    "outgoing": "links outgoing",
+    "style": "",
+    "style_end": "->",
+    "style_part": "dotted",
+    "style_start": "-"
+   },
+   "parent_needs": {
+    "arrow": "",
+    "color": "",
+    "incoming": "child needs",
+    "line": "",
+    "outgoing": "parent needs",
+    "style": "",
+    "style_end": "->",
+    "style_part": "dotted",
+    "style_start": "-"
+   }
+  },
+  "styles": {},
+  "types": {
+   "req": {
+    "color": "",
+    "prefix": "R_",
+    "style": "node",
+    "title": "R"
    }
   }
  }
@@ -4114,6 +4320,380 @@ model = '''
     "prefix": "S_",
     "style": "node",
     "title": "Specification"
+   }
+  }
+ }
+}
+'''
+
+[[case]]
+name = "every-derive-key-at-a-value-it-does-not-mean-when-absent"
+why = "Each optional derive key at a value other than the one it means when absent: a join with equals and include_self, a from, a select on a field copy with over, transitive and include_self on min, empty true on any and false on all, include_self and include_parts on links, a from on content_links. Each key is printed (M7). A link copy takes select = list alone, its absent value, so no case writes another."
+config = '''
+[needs.links.verifies]
+outgoing = "verifies"
+
+[needs.types.req]
+title = "Requirement"
+prefix = "R_"
+
+[needs.fields.effort]
+schema = { type = "number" }
+nullable = true
+
+[needs.fields.done]
+schema = { type = "boolean" }
+nullable = false
+default = false
+
+[needs.fields.k]
+schema = { type = "string" }
+nullable = true
+
+[needs.fields.c_join]
+schema = { type = "string" }
+derive = { kind = "copy", field = "title", join = { field = "k", equals = "id" }, include_self = true }
+
+[needs.fields.c_from]
+schema = { type = "string" }
+derive = { kind = "copy", field = "title", from = "R_1" }
+
+[needs.fields.c_select]
+schema = { type = "array", items = { type = "string" } }
+derive = { kind = "copy", field = "tags", over = "links", select = "unique" }
+
+[needs.fields.c_min]
+schema = { type = "number" }
+derive = { kind = "min", field = "effort", over = "links", transitive = true, include_self = true }
+
+[needs.fields.c_any]
+schema = { type = "boolean" }
+derive = { kind = "any", over = "links", field = "done", empty = true }
+
+[needs.fields.c_all]
+schema = { type = "boolean" }
+derive = { kind = "all", over = "links", field = "done", empty = false }
+
+[needs.links.l_links]
+derive = { kind = "links", where = "type == 'req'", include_self = true, include_parts = true }
+
+[needs.links.l_content]
+derive = { kind = "content_links", from = "R_1" }
+'''
+model = '''
+{
+ "declarations": {
+  "fields": {
+   "c_all": {
+    "derive": {
+     "empty": false,
+     "field": "done",
+     "kind": "all",
+     "over": "links"
+    },
+    "nullable": true,
+    "schema": {
+     "type": "boolean"
+    }
+   },
+   "c_any": {
+    "derive": {
+     "empty": true,
+     "field": "done",
+     "kind": "any",
+     "over": "links"
+    },
+    "nullable": true,
+    "schema": {
+     "type": "boolean"
+    }
+   },
+   "c_from": {
+    "derive": {
+     "field": "title",
+     "from": "R_1",
+     "kind": "copy"
+    },
+    "nullable": true,
+    "schema": {
+     "type": "string"
+    }
+   },
+   "c_join": {
+    "derive": {
+     "field": "title",
+     "include_self": true,
+     "join": {
+      "equals": "id",
+      "field": "k"
+     },
+     "kind": "copy"
+    },
+    "nullable": true,
+    "schema": {
+     "type": "string"
+    }
+   },
+   "c_min": {
+    "derive": {
+     "field": "effort",
+     "include_self": true,
+     "kind": "min",
+     "over": "links",
+     "transitive": true
+    },
+    "nullable": true,
+    "schema": {
+     "type": "number"
+    }
+   },
+   "c_select": {
+    "derive": {
+     "field": "tags",
+     "kind": "copy",
+     "over": "links",
+     "select": "unique"
+    },
+    "nullable": true,
+    "schema": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "collapse": {
+    "default": false,
+    "nullable": false,
+    "schema": {
+     "type": "boolean"
+    }
+   },
+   "done": {
+    "default": false,
+    "nullable": false,
+    "schema": {
+     "type": "boolean"
+    }
+   },
+   "effort": {
+    "nullable": true,
+    "schema": {
+     "type": "number"
+    }
+   },
+   "hide": {
+    "default": false,
+    "nullable": false,
+    "schema": {
+     "type": "boolean"
+    }
+   },
+   "k": {
+    "nullable": true,
+    "schema": {
+     "type": "string"
+    }
+   },
+   "layout": {
+    "nullable": true,
+    "schema": {
+     "type": "string"
+    }
+   },
+   "status": {
+    "nullable": true,
+    "schema": {
+     "type": "string"
+    }
+   },
+   "style": {
+    "nullable": true,
+    "schema": {
+     "type": "string"
+    }
+   },
+   "tags": {
+    "default": [],
+    "nullable": false,
+    "schema": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "title": {
+    "nullable": false,
+    "schema": {
+     "type": "string"
+    }
+   }
+  },
+  "id_regex": "^[A-Z0-9_]{5,}",
+  "link_types": {
+   "l_content": {
+    "allow_dead_links": false,
+    "copy": false,
+    "derive": {
+     "from": "R_1",
+     "kind": "content_links"
+    },
+    "parse_conditions": true,
+    "points_to": "upstream",
+    "schema": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "summary": false
+   },
+   "l_links": {
+    "allow_dead_links": false,
+    "copy": false,
+    "derive": {
+     "include_parts": true,
+     "include_self": true,
+     "kind": "links",
+     "where": "type == 'req'"
+    },
+    "parse_conditions": true,
+    "points_to": "upstream",
+    "schema": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "summary": false
+   },
+   "links": {
+    "allow_dead_links": false,
+    "copy": false,
+    "default": [],
+    "parse_conditions": true,
+    "points_to": "upstream",
+    "schema": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "summary": false
+   },
+   "parent_needs": {
+    "allow_dead_links": false,
+    "copy": false,
+    "default": [],
+    "points_to": "upstream",
+    "schema": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "summary": false
+   },
+   "verifies": {
+    "allow_dead_links": false,
+    "copy": false,
+    "default": [],
+    "parse_conditions": true,
+    "points_to": "upstream",
+    "schema": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "summary": false
+   }
+  },
+  "types": {
+   "req": {}
+  }
+ },
+ "defaults": {
+  "req": {
+   "fields": {
+    "collapse": false,
+    "done": false,
+    "hide": false,
+    "tags": []
+   },
+   "links": {
+    "links": [],
+    "parent_needs": [],
+    "verifies": []
+   }
+  }
+ },
+ "presentation": {
+  "link_types": {
+   "l_content": {
+    "arrow": "",
+    "color": "",
+    "incoming": "l_content incoming",
+    "line": "",
+    "outgoing": "l_content",
+    "style": "",
+    "style_end": "->",
+    "style_part": "dotted",
+    "style_start": "-"
+   },
+   "l_links": {
+    "arrow": "",
+    "color": "",
+    "incoming": "l_links incoming",
+    "line": "",
+    "outgoing": "l_links",
+    "style": "",
+    "style_end": "->",
+    "style_part": "dotted",
+    "style_start": "-"
+   },
+   "links": {
+    "arrow": "",
+    "color": "",
+    "incoming": "links incoming",
+    "line": "",
+    "outgoing": "links outgoing",
+    "style": "",
+    "style_end": "->",
+    "style_part": "dotted",
+    "style_start": "-"
+   },
+   "parent_needs": {
+    "arrow": "",
+    "color": "",
+    "incoming": "child needs",
+    "line": "",
+    "outgoing": "parent needs",
+    "style": "",
+    "style_end": "->",
+    "style_part": "dotted",
+    "style_start": "-"
+   },
+   "verifies": {
+    "arrow": "",
+    "color": "",
+    "incoming": "verifies incoming",
+    "line": "",
+    "outgoing": "verifies",
+    "style": "",
+    "style_end": "->",
+    "style_part": "dotted",
+    "style_start": "-"
+   }
+  },
+  "styles": {},
+  "types": {
+   "req": {
+    "color": "",
+    "prefix": "R_",
+    "style": "node",
+    "title": "Requirement"
    }
   }
  }

@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 from sphinx.testing.util import SphinxTestApp
+from sphinx.util.console import strip_colors
 
 import sphinx_needs.api
 from sphinx_needs._resolved_model import KEY_PLACES, rule_of
@@ -26,6 +27,7 @@ from sphinx_needs.needs import (
     NEED_TYPE_FIELD_KEYS,
     NEED_TYPE_TYPED_COUNT_KEYS,
 )
+from tests.test_resolved_model_conformance import check_defaults
 
 #: The keys each kind of entry accepts, as the configuration's readers list them.
 ACCEPTED = {
@@ -39,6 +41,16 @@ ACCEPTED = {
 
 
 def test_every_kind_of_entry_has_a_table():
+    # the six kinds of entry the contract names (M4): a kind dropped from both tables
+    # would otherwise pass
+    assert set(ACCEPTED) == {
+        "field",
+        "link_type",
+        "type_field",
+        "type_link",
+        "back_links",
+        "typed_count",
+    }
     assert set(KEY_PLACES) == set(ACCEPTED)
 
 
@@ -157,3 +169,249 @@ def test_a_hash_after_derived_is_another_rule():
         "kind": "hash",
     }
     assert rule_of(without) == {"fields": ["title"], "kind": "hash"}
+
+
+def _model_of(
+    make_app: Callable[..., SphinxTestApp],
+    srcdir: Path,
+    toml: str,
+    conf: str = "",
+) -> tuple[dict[str, Any], str]:
+    """The model of a project (its ``ubproject.toml``, and *conf* added to its
+    ``conf.py``), read in ``build-finished``, and the warnings of its build."""
+    srcdir.mkdir()
+    (srcdir / "conf.py").write_text(
+        'extensions = ["sphinx_needs"]\nneeds_from_toml = "ubproject.toml"\n' + conf,
+        encoding="utf-8",
+    )
+    (srcdir / "ubproject.toml").write_text(toml, encoding="utf-8")
+    (srcdir / "index.rst").write_text("Model\n=====\n", encoding="utf-8")
+    app = make_app("html", srcdir=srcdir)
+    seen: dict[str, Any] = {}
+
+    def observe(app: Any, exception: Exception | None) -> None:
+        if exception is None:
+            seen["model"] = get_resolved_model(app)
+
+    app.connect("build-finished", observe, priority=500)
+    app.build()
+    return seen["model"], strip_colors(app.warning.getvalue())
+
+
+def test_a_refused_type_entry_whose_text_reads_alike_gives_the_type_no_entry(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path
+):
+    """The type's entry is refused (its schema changes the field's type), so the
+    project-wide computed default is the one in force on the type, and the type has no
+    entry, although the refused text reads as the same function."""
+    model, warnings = _model_of(
+        make_app,
+        tmp_path / "src",
+        """\
+[needs.fields.owner]
+schema = {type = "string"}
+default = "[[copy('id')]]"
+
+[needs.types.req]
+title = "R"
+prefix = "R_"
+
+[needs.types.req.fields.owner]
+default = "[[ copy( 'id' ) ]]"
+schema = {type = "integer"}
+""",
+    )
+    assert "needs_types['req'].fields['owner'] cannot be declared" in warnings
+    assert model["declarations"]["types"]["req"] == {}
+    assert (
+        model["declarations"]["fields"]["owner"]["default_computed"] == "[[copy('id')]]"
+    )
+
+
+def test_a_refused_type_default_of_another_type_gives_the_type_no_entry(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path
+):
+    """A type's ``default = 5`` on a string field is refused: the type keeps the
+    project-wide computed default, and has no entry."""
+    model, warnings = _model_of(
+        make_app,
+        tmp_path / "src",
+        """\
+[needs.fields.owner]
+schema = { type = "string" }
+nullable = true
+default = "[[copy('id')]]"
+
+[needs.types.test]
+title = "Test"
+prefix = "T_"
+
+[needs.types.test.fields.owner]
+default = 5
+""",
+    )
+    assert "needs_types['test'].fields['owner'] sets a 'default'" in warnings
+    assert model["declarations"]["types"]["test"] == {}
+
+
+def test_a_link_types_computed_default_is_the_text_in_force(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path
+):
+    """A ``needs_extra_links`` entry wins over the ``needs_links`` entry of the same
+    name: its text is the one printed, although the other reads as the same
+    function."""
+    model, _warnings = _model_of(
+        make_app,
+        tmp_path / "src",
+        '[needs.types.req]\ntitle = "R"\nprefix = "R_"\n',
+        conf="""\
+needs_links = {
+    "checks": {
+        "incoming": "checked by",
+        "outgoing": "checks",
+        "default": ["[[copy('id')]]"],
+    }
+}
+needs_extra_links = [
+    {
+        "option": "checks",
+        "incoming": "checked by",
+        "outgoing": "checks",
+        "default": ["[[ copy( 'id' ) ]]"],
+    }
+]
+""",
+    )
+    assert model["declarations"]["link_types"]["checks"]["default_computed"] == [
+        "[[ copy( 'id' ) ]]"
+    ]
+
+
+def test_a_services_generated_descriptions_are_not_printed(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path
+):
+    """A service registers its options as fields with a generated description,
+    ``Added by service <name>``: not the author's, so not printed (M14)."""
+    model, _warnings = _model_of(
+        make_app,
+        tmp_path / "src",
+        '[needs.types.req]\ntitle = "R"\nprefix = "R_"\n',
+        conf='needs_services = {"github-issues": {}}\n',
+    )
+    fields = model["declarations"]["fields"]
+    assert "url" in fields
+    assert {
+        name: entry["description"]
+        for name, entry in fields.items()
+        if "description" in entry
+    } == {}
+
+
+def test_an_extension_field_derived_on_some_of_its_types_keeps_defaults_whole(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path
+):
+    """An extension may declare a field on need types alone, derived on some of them
+    (``add_field``'s ``types`` and ``derive_by_type``). The type without a rule holds
+    the literal default, as its printed entry says: ``defaults`` lists it (the
+    runner's check (i))."""
+    model, _warnings = _model_of(
+        make_app,
+        tmp_path / "src",
+        """\
+[needs.types.a]
+title = "A"
+prefix = "A_"
+
+[needs.types.b]
+title = "B"
+prefix = "B_"
+""",
+        conf="""\
+def setup(app):
+    from sphinx_needs.api import add_field
+
+    add_field(
+        "x",
+        "an extension field",
+        schema={"type": "integer"},
+        default=5,
+        types=["a", "b"],
+        derive_by_type={"a": {"kind": "count", "over": "links"}},
+    )
+""",
+    )
+    assert "derive" in model["declarations"]["types"]["a"]["fields"]["x"]
+    assert model["declarations"]["types"]["b"]["fields"]["x"]["default"] == 5
+    assert check_defaults(model) == []
+    assert model["defaults"]["b"]["fields"]["x"] == 5
+    assert "x" not in model["defaults"]["a"]["fields"]
+
+
+NESTED_EXT = '''\
+"""Asks for the model, builds another project, and asks again."""
+
+from sphinx.application import Sphinx
+from sphinx.util.docutils import docutils_namespace
+
+from sphinx_needs.api import get_resolved_model
+
+OTHER = {other!r}
+
+
+def before(app, exception):
+    app.__dict__["model_before"] = get_resolved_model(app)
+
+
+def build_other(app, exception):
+    with docutils_namespace():
+        other = Sphinx(
+            OTHER, OTHER, OTHER + "/_build", OTHER + "/_build/.doctrees", "html",
+            status=None, warning=None, freshenv=True,
+        )
+        other.build()
+
+
+def after(app, exception):
+    app.__dict__["model_after"] = get_resolved_model(app)
+
+
+def setup(app):
+    app.connect("build-finished", before, priority=300)
+    app.connect("build-finished", build_other, priority=400)
+    app.connect("build-finished", after, priority=500)
+    return {{"parallel_read_safe": True}}
+'''
+
+
+def test_another_build_in_the_window_does_not_change_the_model(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path
+):
+    """The parent map and the authored values are this build's, kept with its schema
+    on the application: a project built inside the window (an in-process tool, a test)
+    does not change the first application's model."""
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / "conf.py").write_text(
+        'extensions = ["sphinx_needs"]\n'
+        "needs_types = {\n"
+        '    "alpha": {"title": "Alpha", "prefix": "A_"},\n'
+        '    "beta": {"title": "Beta", "prefix": "B_", "inherits": "alpha"},\n'
+        '    "gamma": {"title": "Gamma", "prefix": "G_", "inherits": "beta"},\n'
+        "}\n",
+        encoding="utf-8",
+    )
+    (other / "index.rst").write_text("Other\n=====\n", encoding="utf-8")
+    srcdir = tmp_path / "src"
+    srcdir.mkdir()
+    (srcdir / "conf.py").write_text(
+        CONF.replace("probe_model_ext", "nested_model_ext"), encoding="utf-8"
+    )
+    (srcdir / "nested_model_ext.py").write_text(
+        NESTED_EXT.format(other=str(other)), encoding="utf-8"
+    )
+    (srcdir / "index.rst").write_text("Model\n=====\n", encoding="utf-8")
+    app = make_app("html", srcdir=srcdir)
+    app.build()
+    before, after = app.__dict__["model_before"], app.__dict__["model_after"]
+    assert before["declarations"]["types"]["sub"] == {"inherits": "req"}
+    assert after == before

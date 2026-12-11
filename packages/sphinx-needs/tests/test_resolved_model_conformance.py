@@ -46,7 +46,7 @@ CORPUS_PATH = Path(__file__).parent / "fixtures" / "resolved_model_conformance.t
 #:
 #: Raising it is the normal consequence of adding a case; lowering it needs a reason in
 #: the commit message, and ubCode's vendored copy has to follow either way.
-EXPECTED_CASE_COUNT = 26
+EXPECTED_CASE_COUNT = 28
 
 #: The configuration the runner gives every case besides its ``ubproject.toml``.
 CONF_PY = """\
@@ -129,12 +129,14 @@ def test_every_case_has_a_complete_expectation() -> None:
         ), f"{name}: the model is not in its canonical form"
         assert set(model) == {"declarations", "defaults", "presentation"}, name
         assert _excluded_matches(model) == set(), name
+        # compared as every case is, type-strictly: ``==`` would make ``1`` and ``1.0``,
+        # ``true`` and ``1``, one value
         if (other := case.get("same_as")) is not None:
             assert other in models, (name, other)
-            assert models[other] == model, (name, other)
+            assert differences(model, models[other]) == [], (name, other)
         if (other := case.get("differs_from")) is not None:
             assert other in models, (name, other)
-            assert models[other] != model, (name, other)
+            assert differences(model, models[other]) != [], (name, other)
         models[name] = model
 
 
@@ -200,6 +202,19 @@ def differences(actual: Any, expected: Any, path: str = "$") -> list[str]:
     if not same(actual, expected):
         return [f"{path}: {actual!r}, expected {expected!r}"]
     return []
+
+
+@pytest.mark.parametrize(
+    ("actual", "expected"),
+    [(3, 3.0), (3.0, 3), (True, 1), (1, True), (False, 0), ([1], [1.0])],
+)
+def test_the_comparison_tells_numbers_of_two_types_apart(
+    actual: Any, expected: Any
+) -> None:
+    """The runner's comparison is the corpus's (M2): an integer is not a float, nor a
+    boolean an integer, wherever they sit."""
+    assert differences(actual, expected) != []
+    assert differences({"k": [actual]}, {"k": [expected]}) != []
 
 
 def check_defaults(model: Mapping[str, Any]) -> list[str]:
