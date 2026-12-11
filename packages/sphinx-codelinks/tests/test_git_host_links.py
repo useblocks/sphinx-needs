@@ -524,8 +524,22 @@ def _generated_remotes(count: int) -> list[str]:
         )
         if rng.random() < 0.3:
             host = host + _junk(rng, 2)
+        if rng.random() < 0.4:
+            # a credential, planted in user information holding raw `@`, `:` and `/`
+            secret = _SECRET.format(rng.randint(0, 9999))
+            user = (
+                rng.choice(["u", "user@corp.example", "a/b", "x:y", "", "@", ":"])
+                + rng.choice([":", "@", ""])
+                + secret
+                + "@"
+            )
         remotes.append(f"{scheme}{user}{host}{port}{sep}{path}")
     return remotes
+
+
+#: a planted credential: `S`, `C` and `R` are in no other generated text, so it can only
+#: be in a link by coming from the user information
+_SECRET = "SCR{:04d}"
 
 
 def test_git_host_is_total() -> None:
@@ -539,3 +553,53 @@ def test_git_host_is_total() -> None:
         assert host.host in remote.lower(), remote
         netloc = host.template.removeprefix("https://").split("/", 1)[0]
         assert netloc == host.host or netloc.startswith(f"{host.host}:"), remote
+        assert "SCR" not in host.template, remote
+
+
+def test_the_generated_remotes_reach_credentials_in_user_information() -> None:
+    """The property test is not vacuous: it plants credentials behind raw `@`, `:` and
+    `/` in user information, and some of those remotes do get a link."""
+    remotes = [r for r in _generated_remotes(600) if "SCR" in r]
+    assert sum("@" in r.split("SCR")[0].split("://")[-1] for r in remotes) > 20
+    assert sum(":" in r.split("SCR")[0].split("://")[-1] for r in remotes) > 20
+    assert sum("/" in r.split("SCR")[0].split("://")[-1] for r in remotes) > 5
+    assert sum(utils.git_host(r).template is not None for r in remotes) > 10
+
+
+@pytest.mark.parametrize(
+    "remote",
+    [
+        "ssh://user@corp.example:TOKEN@gitlab.com:22/g/r.git",
+        "git+ssh://a@b:TOKEN@gitlab.example.com/g/r.git",
+        "git://x@y:TOKEN@github.com/o/r.git",
+        "user@corp:TOKEN@gitlab.com:g/r.git",
+        "https://user@corp.example:TOKEN@gitlab.com/g/r.git",
+    ],
+)
+def test_a_credential_never_reaches_a_link(
+    caplog: pytest.LogCaptureFixture, remote: str
+) -> None:
+    """Whatever the user information holds (a raw ``@`` before the token), the token is
+    in neither the link nor the warning: the link is assembled from the validated host
+    and the text after the authority only, and a last check refuses a link that would
+    carry the credential anyway."""
+    host = utils.git_host(remote)
+    assert "TOKEN" not in (host.template or "")
+    assert "TOKEN" not in utils.unsupported_git_host_message(host)
+
+
+@pytest.mark.parametrize(
+    ("remote", "link"),
+    [
+        ("ssh://user@corp.example:TOKEN@gitlab.com:22/g/r.git", GITLAB),
+        ("git+ssh://a@b:TOKEN@gitlab.example.com/g/r.git", SELF_HOSTED),
+        ("git://x@y:TOKEN@github.com/o/r.git", GITHUB),
+    ],
+)
+def test_a_user_name_with_an_at_sign_links_cleanly(
+    tmp_path: Path, remote: str, link: str
+) -> None:
+    """The host is what follows the authority's LAST ``@``, and the link is that host's,
+    with no part of the user information in it."""
+    url = utils.form_https_url(remote, REV, tmp_path, tmp_path / "src" / "a.c", 7)
+    assert url == link.format(line=7)

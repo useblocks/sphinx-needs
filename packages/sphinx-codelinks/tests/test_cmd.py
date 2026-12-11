@@ -1030,33 +1030,58 @@ def test_write_rst_reads_a_record_without_a_remote_url(tmp_path: Path) -> None:
     assert "needextend" not in outpath.read_text(encoding="utf-8")
 
 
+#: remotes with a credential in them, and the link each gets with a commit
+_CREDENTIAL_REMOTES = {
+    "https://oauth2:TOKEN@gitlab.example.com/g/r.git": (
+        "https://gitlab.example.com/g/r/-/blob/abc123def456/src/a.c#L{n}"
+    ),
+    "https://x-token-auth:TOKEN@bitbucket.org/test/repo.git": None,
+    # a supported host, but a form no link is derived from (http)
+    "http://u:TOKEN@gitlab.example.com:8080/g/r.git": None,
+    # a user name holding a raw `@` (an e-mail address) before the token
+    "ssh://user@corp.example:TOKEN@gitlab.com:22/g/r.git": (
+        "https://gitlab.com/g/r/-/blob/abc123def456/src/a.c#L{n}"
+    ),
+    "git+ssh://a@b:TOKEN@gitlab.example.com/g/r.git": (
+        "https://gitlab.example.com/g/r/-/blob/abc123def456/src/a.c#L{n}"
+    ),
+    "git://x@y:TOKEN@github.com/o/r.git": (
+        "https://github.com/o/r/blob/abc123def456/src/a.c#L{n}"
+    ),
+    # scp: the host is what follows the last `@` before the first `:` -- `corp`
+    "user@corp:TOKEN@gitlab.com:g/r.git": None,
+}
+
+
 @pytest.mark.parametrize("rev", ["abc123def456", None], ids=["commit", "no-commit"])
 @pytest.mark.parametrize(
     "remote",
-    [
-        "https://oauth2:TOKEN@gitlab.example.com/g/r.git",
-        "https://x-token-auth:TOKEN@bitbucket.org/test/repo.git",
-        # a supported host, but a form no link is derived from (http)
-        "http://u:TOKEN@gitlab.example.com:8080/g/r.git",
+    list(_CREDENTIAL_REMOTES),
+    ids=[
+        "supported",
+        "unsupported",
+        "http",
+        "ssh-at-in-user",
+        "git+ssh-at-in-user",
+        "git-at-in-user",
+        "scp-at-in-user",
     ],
-    ids=["supported", "unsupported", "http"],
 )
 def test_a_credential_in_the_remote_url_is_written_nowhere(
     tmp_path: Path, remote: str, rev: str | None
 ) -> None:
     """A remote URL with a credential in it: the token reaches neither
     ``marked_content.json`` nor the console (the warning included), with a commit or
-    without one -- where the remote URL itself used to be written as ``remote_url``."""
+    without one -- where the remote URL itself used to be written as ``remote_url`` --
+    and whatever the user name holds (a raw ``@`` put the token into the link)."""
     urls, output = _analyse_remote(tmp_path, remote, rev=rev)
 
     marked = (tmp_path / "out" / "marked_content.json").read_text(encoding="utf-8")
     assert "TOKEN" not in marked
     assert "TOKEN" not in output
-    if rev is not None and remote.startswith("https://oauth2:"):
-        assert urls == [
-            f"https://gitlab.example.com/g/r/-/blob/abc123def456/src/a.c#L{n}"
-            for n in (1, 3)
-        ]
+    link = _CREDENTIAL_REMOTES[remote]
+    if rev is not None and link is not None:
+        assert urls == [link.format(n=n) for n in (1, 3)]
     else:
         assert urls == [None, None]
 

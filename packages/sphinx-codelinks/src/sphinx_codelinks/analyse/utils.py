@@ -1406,11 +1406,23 @@ class _RemoteText:
     """Whether the remote is scp-style (no ``://``)."""
     canonical: str
     """The URL with its scheme and host lower-cased (``git+ssh`` and ``ssh+git`` written
-    ``ssh``) and an ``https`` URL's default port ``443`` left out: what giturlparse is
-    given."""
+    ``ssh``), an ``https`` URL's default port ``443`` left out, and its user information
+    replaced by a fixed ``git`` -- never the real one: what giturlparse is given.
+    giturlparse splits the authority at its FIRST ``@``, so a user name holding one
+    (``user@corp.example:<token>@host``) would put the token into the path it reads."""
     unreadable: bool = False
     """Whether the text has a ``://`` but no host that can be read (a bracketed name)."""
+    userinfo: str = ""
+    """The user information as written (everything before the authority's LAST ``@``):
+    what no derived link may carry (:func:`_without_userinfo`)."""
+    path: str = ""
+    """The text after the authority, which is all a derived link's path comes from."""
 
+
+#: one owner, group or repository name as GitHub and GitLab spell them (letters, digits,
+#: ``.``, ``_``, ``-``, and the ``~`` of an ssh home path); a path giturlparse splits into
+#: anything else (a ``:``, an ``@``, a space) is not one a link is formed from
+_NAME = re.compile(r"[A-Za-z0-9._~-]+")
 
 #: the schemes git accepts as spellings of ``ssh``
 _SSH_ALIASES = ("git+ssh", "ssh+git")
@@ -1441,15 +1453,21 @@ def _remote_text(git_url: str) -> _RemoteText:
             hostport = host
         else:
             hostport = hostport.lower()
-        canonical = f"{scheme}://{userinfo}{at}{hostport}{slash}{path}"
-        return _RemoteText(scheme, host, port, False, canonical)
+        user = "git@" if at else ""
+        canonical = f"{scheme}://{user}{hostport}{slash}{path}"
+        return _RemoteText(
+            scheme, host, port, False, canonical, userinfo=userinfo, path=path
+        )
     head, colon, path = git_url.partition(":")
     userinfo, at, host = head.rpartition("@")
     if not colon or "/" in head or "\\" in head or len(head) == 1:
         # a local path (``/srv/repo.git``, ``C:\\repo``), not ``[user@]host:path``
         return _RemoteText("", "", None, False, git_url)
     host = host.lower()
-    return _RemoteText("ssh", host, None, True, f"{userinfo}{at}{host}:{path}")
+    user = "git@" if at else ""
+    return _RemoteText(
+        "ssh", host, None, True, f"{user}{host}:{path}", userinfo=userinfo, path=path
+    )
 
 
 def git_host(git_url: str) -> GitHost:
@@ -1524,17 +1542,50 @@ def _git_host(git_url: str) -> GitHost:
         or not parsed.repo
         or (remote.scp and parsed.port)
         or (kind == "github" and parsed.groups)
+        or not all(
+            _NAME.fullmatch(name)
+            for name in (parsed.owner, *parsed.groups, parsed.repo)
+        )
     ):
         return GitHost(host, None, "form")
     if kind == "github":
         project = f"{parsed.owner}/{parsed.repo}"
-        return GitHost(host, _fill_host(GIT_HOST_URL_TEMPLATE["github"], host, project))
+        return _without_userinfo(
+            remote,
+            GitHost(host, _fill_host(GIT_HOST_URL_TEMPLATE["github"], host, project)),
+            host,
+        )
     netloc = host
     if port is not None and port != 443 and remote.scheme == "https":
         # an ssh or git port is not the web server's; an https one is, unless the default
         netloc = f"{host}:{port}"
     project = "/".join([parsed.owner, *parsed.groups, parsed.repo])
-    return GitHost(host, _fill_host(GIT_HOST_URL_TEMPLATE["gitlab"], netloc, project))
+    return _without_userinfo(
+        remote,
+        GitHost(host, _fill_host(GIT_HOST_URL_TEMPLATE["gitlab"], netloc, project)),
+        netloc,
+    )
+
+
+def _without_userinfo(remote: _RemoteText, found: GitHost, netloc: str) -> GitHost:
+    """``found``, unless its link carries the remote's credential: the last line of
+    defence, behind the canonical URL that never gives giturlparse the user information.
+
+    The credential is the user information's password (after its first ``:``), or the
+    whole of it when it has none (``https://<token>@host``), from 3 characters on. A
+    link's host is the validated host and its path comes from the text after the
+    authority, so the credential can only be in the link by leaking when it is in the
+    link's path but not in the remote's own path (``git@github.com:o/my_git_repo`` keeps
+    its link: ``git`` is in that path, written there).
+    """
+    if found.template is None or not remote.userinfo:
+        return found
+    _user, colon, password = remote.userinfo.partition(":")
+    secret = password if colon else remote.userinfo
+    link_path = found.template.removeprefix(f"https://{netloc}")
+    if len(secret) >= 3 and secret in link_path and secret not in remote.path:
+        return GitHost(found.host, None, "form")
+    return found
 
 
 def _fill_host(template: str, host: str, project: str) -> str:
