@@ -420,8 +420,55 @@ A need from :ref:`needs_external_needs` is not counted: its own project's links 
 so its count would be partial; an imported need is.
 A link to a part of a need (``S_001.p1``) counts for the need,
 and so does a link to a part the need lacks, which is reported as a dead link where it is written.
-"Verified by at least one ``test``" among sources of several types takes a schema rule
-(:ref:`network_back_validation`); the rules in full are in :ref:`needs_types_fields`.
+"Verified by at least one ``test``" among sources of several types is a typed count (below);
+the rules in full are in :ref:`needs_types_fields`.
+
+.. _`need_types_typed_counts`:
+
+Links from or to needs of a given type
+--------------------------------------
+
+.. versionadded:: 9.5.0
+
+A count can take only the links whose need at the other end is of a given type:
+a ``from`` table in a ``back_links`` entry counts the links *from* needs of a type,
+a ``to`` table in a ``links`` entry the links *to* needs of a type,
+each keyed by the need type, the types inheriting from it included.
+Every safety requirement is verified by at least one test, and every test verifies at least one requirement:
+
+.. literalinclude:: ../tests/doc_test/doc_need_types/ubproject.toml
+   :language: toml
+   :start-after: # [typed]
+   :end-before: # [/typed]
+
+``T_003`` meets the total of ``verifies`` (one link, above), and not ``to.req``: its one link is to a specification.
+It is reported apart from the total, at the test, naming the type it counts:
+
+.. code-block:: text
+
+   ERROR: Need 'T_003' has schema violations:
+     Severity:       violation
+     Field:          verifies
+     Need path:      T_003
+     Schema path:    links > schema > properties > verifies > to > req > minItems
+     Schema message: [] has less than 1 item to need type 'req' (or a type inheriting from it) [sn_schema_violation.link_fail]
+
+``SR_001``, verified by ``T_001`` and ``T_004``, meets its ``from.test``; the count is the ``safety_req`` type's, so a ``req`` such as ``R_001`` has none.
+``T_004``, whose one link is to ``SR_001``, meets its ``to.req``, as a ``safety_req`` inherits from ``req``.
+A ``from`` count counts source needs, one source counting once;
+a ``to`` count counts links, as the :ref:`needs.json <needs_builder_format>` writes them, de-duplicated:
+``R_001`` and ``R_001.p1`` are two links to one requirement, and a link to no need counts in no ``to``.
+A count is checked like the total, and a type inheriting it may narrow it per need type
+(a ``severity`` not lower than one an ancestor gives).
+It is never checked on a need from :ref:`needs_external_needs`, ``from`` and ``to`` alike:
+"every requirement of project A is verified in project B" is no typed count while A's requirements are external needs in B;
+an imported need is checked.
+A count that depends on a field's value ("verified by a passed test") stays a schema rule (:ref:`network_back_validation`),
+and "a ``spec`` or a ``review``", two types neither of which inherits from the other, takes a parent type both inherit from.
+Sphinx-Needs 9.4 ignores a ``back_links`` entry holding ``from`` as a whole, its total included,
+and only the ``to`` of a ``links`` entry, each with one warning, and checks no typed count:
+a project that uses them requires Sphinx-Needs 9.5.0.
+The rules in full are in :ref:`needs_types_fields` (**Typed counts**).
 
 Defaults per type
 -----------------

@@ -61,7 +61,7 @@ CORPUS_PATH = Path(__file__).parent / "fixtures" / "field_declaration_conformanc
 #:
 #: Raising it is the normal consequence of adding a case; lowering it needs a reason in
 #: the commit message, and ubCode's vendored copy has to follow either way.
-EXPECTED_CASE_COUNT = 140
+EXPECTED_CASE_COUNT = 162
 
 #: The cases of the section "an entry naming a default type", the only ones whose
 #: ``needs_types`` may hold an entry with neither a ``title`` nor a ``prefix``.
@@ -117,8 +117,9 @@ EXTENSIONS = {"sphinx_test_reports": frozenset({"testfile", "testsuite", "testca
 #: The title the runner puts above every case's ``source``.
 TITLE = "Case\n====\n\n"
 
-#: The positions of a found finding.
-KEYS = ("code", "need", "field", "type", "severity")
+#: The positions of a found finding: ``source_type`` and ``target_type`` are the need
+#: type at the other end that a typed count's ``link_fail`` names (``from`` and ``to``).
+KEYS = ("code", "need", "field", "type", "severity", "source_type", "target_type")
 
 #: The codes whose findings have a severity: a need failing its type's declaration.
 SEVERITY_CODES = frozenset({"field_fail", "link_fail", "create_need"})
@@ -250,8 +251,7 @@ def test_every_case_has_a_complete_expectation() -> None:
         for need_id in expect.get("missing", []):
             assert f":id: {need_id}\n" in case["source"], (name, need_id)
         for finding in expect["findings"]:
-            assert set(finding) <= set(KEYS), name
-            assert finding["code"] in SHARED_CODES, name
+            _check_finding_shape(name, finding)
             # a code only ubCode reports is pinned by a case only ubCode runs
             if finding["code"] in UBCODE_ONLY_CODES:
                 assert case.get("ubcode_only"), name
@@ -259,6 +259,38 @@ def test_every_case_has_a_complete_expectation() -> None:
             if "severity" in finding:
                 assert finding["code"] in SEVERITY_CODES, name
                 assert finding["severity"] in SEVERITY_OF_LOG_TYPE.values(), name
+
+
+def _check_finding_shape(name: str, finding: Mapping[str, Any]) -> None:
+    """A pinned finding names only keys this runner reads (:data:`KEYS`), so a key it
+    does not know fails the case rather than match anything (``match_findings`` would
+    ignore it); its code is one of the contract's, and only a typed count's
+    ``link_fail`` names the type at the other end."""
+    assert set(finding) <= set(KEYS), (name, sorted(set(finding) - set(KEYS)))
+    assert finding["code"] in SHARED_CODES, name
+    if "source_type" in finding or "target_type" in finding:
+        assert finding["code"] == "link_fail", name
+        assert not ("source_type" in finding and "target_type" in finding), name
+
+
+def test_a_finding_key_the_runner_does_not_know_fails_the_case() -> None:
+    """A pin naming a key outside :data:`KEYS` is a red shape check, and a typed
+    count's pin is compared on the type it names: a finding naming another type, or
+    none, does not match it."""
+    pin = {"code": "link_fail", "need": "REQ_1", "source_type": "spec"}
+    _check_finding_shape("pin", pin)
+    with pytest.raises(AssertionError, match="other_type"):
+        _check_finding_shape("pin", {**pin, "other_type": "spec"})
+    with pytest.raises(AssertionError):
+        _check_finding_shape("pin", {"code": "field_fail", "source_type": "spec"})
+    found = ("link_fail", "REQ_1", "satisfies_back", None, "violation")
+    assert match_findings(Counter([(*found, "spec", None)]), [pin], keys=KEYS) == []
+    assert match_findings(Counter([(*found, "test", None)]), [pin], keys=KEYS)[0] == (
+        f"missing {pin}"
+    )
+    assert match_findings(Counter([(*found, None, None)]), [pin], keys=KEYS)[0] == (
+        f"missing {pin}"
+    )
 
 
 def test_the_corpus_header_records_where_it_is_canonical() -> None:
@@ -362,8 +394,12 @@ def test_an_omitted_pin_needs_a_version_that_says_it_left_defaults_out() -> None
     ]
 
 
-def _describe(code: str, message: str) -> tuple[str | None, str | None, str | None]:
-    """The field and the need type a finding names, and its severity.
+def _describe(
+    code: str, message: str
+) -> tuple[str | None, str | None, str | None, None, None]:
+    """The field and the need type a finding names, and its severity; no finding of the
+    warning stream names a ``source_type`` or a ``target_type`` (a typed count's
+    ``link_fail`` alone does, read by :func:`_violations`).
 
     A finding of the schema's build names its entry, ``needs_types['<t>']``, and the
     field or link type in it, ``.fields['<f>']`` or ``.links['<f>']``, or the back links
@@ -381,10 +417,10 @@ def _describe(code: str, message: str) -> tuple[str | None, str | None, str | No
     entry = _ENTRY.search(message)
     if entry is not None:
         if entry[2] == "back_links":
-            return f"{entry[3]}_back", entry[1], severity
-        return entry[3] or field_name, entry[1], severity
+            return f"{entry[3]}_back", entry[1], severity, None, None
+        return entry[3] or field_name, entry[1], severity, None, None
     need_type = _TYPE[code].search(message) if code in _TYPE else None
-    return field_name, need_type[1] if need_type else None, severity
+    return field_name, need_type[1] if need_type else None, severity, None, None
 
 
 def _violations(subtype: str) -> Reader:
@@ -393,7 +429,8 @@ def _violations(subtype: str) -> Reader:
     ``needs.json`` (``sphinx_needs.schema.process``): its ``validation_warnings`` maps a
     need id to that need's violations, each with its ``subtype`` and the field or link
     type in its ``details``, and the type it is logged under, which is its severity
-    (:data:`SEVERITY_OF_LOG_TYPE`). The file is written on every build that validates, so its
+    (:data:`SEVERITY_OF_LOG_TYPE`); a typed count's ``link_fail`` names the type at the
+    other end in its ``details`` too (``source_type``, ``target_type``). The file is written on every build that validates, so its
     absence fails the case; a build whose configuration switches the validation off
     (``schema_validation_enabled = false``) has neither the file nor these findings."""
 
@@ -412,6 +449,8 @@ def _violations(subtype: str) -> Reader:
                         violation["details"].get("field"),
                         None,
                         SEVERITY_OF_LOG_TYPE[violation["type"]],
+                        violation["details"].get("source_type"),
+                        violation["details"].get("target_type"),
                     )
 
     return read
@@ -421,6 +460,10 @@ def _violations(subtype: str) -> Reader:
     "test_app,case", params(CASES, files=_files, skip=_skip), indirect=["test_app"]
 )
 def test_case(test_app: Any, case: dict[str, Any]) -> None:
+    # a pinned finding naming a key this runner does not read fails the case itself,
+    # before anything is built: ``match_findings`` would ignore the key
+    for finding in case["expect"]["findings"]:
+        _check_finding_shape(case["name"], finding)
     app = test_app
     app.build()
     data = json.loads(Path(app.outdir, "needs.json").read_text(encoding="utf-8"))

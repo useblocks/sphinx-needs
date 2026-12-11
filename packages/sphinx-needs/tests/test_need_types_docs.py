@@ -231,6 +231,19 @@ NEED_TYPES_WARNINGS = [
             "  Schema message: [] has less than 1 item [sn_schema_violation.link_fail]",
         ],
     ),
+    # A test's typed count of the requirements it verifies, apart from the total.
+    _schema_record(
+        "ERROR: Need 'T_002' has schema violations:",
+        severity="violation",
+        field="verifies",
+        need_path="T_002",
+        rest=[
+            "  Schema path:    links > schema > properties > verifies > to > req > "
+            "minItems",
+            "  Schema message: [] has less than 1 item to need type 'req' (or a type "
+            "inheriting from it) [sn_schema_violation.link_fail]",
+        ],
+    ),
     # A field spec declares not nullable at severity warning: reported, the need kept.
     _schema_record(
         "WARNING: Need 'S_001' has schema warnings:",
@@ -241,6 +254,19 @@ NEED_TYPES_WARNINGS = [
             "  Schema path:    fields > nullable",
             "  Schema message: Field 'owner' is not nullable, but no value or default "
             "was given. [sn_schema_warning.field_fail]",
+        ],
+    ),
+    # T_003's one link meets the total, and is to a spec: to.req counts nothing.
+    _schema_record(
+        "ERROR: Need 'T_003' has schema violations:",
+        severity="violation",
+        field="verifies",
+        need_path="T_003",
+        rest=[
+            "  Schema path:    links > schema > properties > verifies > to > req > "
+            "minItems",
+            "  Schema message: [] has less than 1 item to need type 'req' (or a type "
+            "inheriting from it) [sn_schema_violation.link_fail]",
         ],
     ),
     # A spec declares how many tests verify it; S_001's one refused link counts.
@@ -286,6 +312,7 @@ def test_need_types_example(test_app: SphinxTestApp) -> None:
         "T_001",
         "T_002",
         "T_003",
+        "T_004",
     ]
 
     needs = SphinxNeedsData(test_app.env).get_needs_view()
@@ -313,6 +340,9 @@ def test_need_types_example(test_app: SphinxTestApp) -> None:
     # The count of a spec's verifies back links: a link target_types refuses counts.
     assert needs["S_001"]["verifies_back"] == ["T_003"]
     assert needs["S_002"]["verifies_back"] == []
+    # T_004 links a safety_req alone, which counts for its to.req (no finding above).
+    assert needs["T_004"]["verifies"] == ["SR_001"]
+    assert needs["SR_001"]["verifies_back"] == ["T_001", "T_004"]
 
     # Each of the three tables lists SR_001 alone: the unguarded filter warns once
     # and leaves out the needs it raised on, but still lists the ones it matched.
@@ -493,7 +523,7 @@ def _schema_page_section() -> str:
     ("page", "pinned", "count"),
     [
         ("schema", SCHEMA_PER_TYPE_WARNINGS, 8),
-        ("need_types", NEED_TYPES_WARNINGS, 9),
+        ("need_types", NEED_TYPES_WARNINGS, 10),
     ],
 )
 def test_docs_quote_the_pinned_warnings(

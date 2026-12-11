@@ -47,9 +47,19 @@ needs_types = [
         "prefix": "R_",
         "fields": {"owner": {"schema": {"type": "string"}}},
         "back_links": {
-            "links": {"description": "the specs", "schema": {"minItems": 0}}
+            "links": {
+                "description": "the specs",
+                "schema": {"minItems": 0},
+                "from": {"spec": {"schema": {"minItems": 0}}},
+            }
         },
-        "links": {"refines": {"incoming": "refined by", "outgoing": "refines"}},
+        "links": {
+            "refines": {
+                "incoming": "refined by",
+                "outgoing": "refines",
+                "to": {"req": {"schema": {"maxItems": 9}, "severity": "info"}},
+            }
+        },
     },
     {"directive": "spec", "title": "Specification", "prefix": "S_"},
 ]

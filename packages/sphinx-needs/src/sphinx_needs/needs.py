@@ -11,7 +11,7 @@ from functools import partial
 from itertools import chain
 from pathlib import Path
 from timeit import default_timer as timer  # Used for timing measurements
-from typing import Any, Final, Literal, TypedDict, TypeVar, cast
+from typing import Any, Final, Literal, NamedTuple, TypedDict, TypeVar, cast
 
 from docutils import nodes
 from sphinx.application import Sphinx
@@ -199,6 +199,8 @@ from sphinx_needs.needs_schema import (
     LinkSchema,
     LinksLiteralValue,
     LinkTargetTypes,
+    TypedCountDirection,
+    TypedCountSchema,
     _inherit_keywords,
     create_inherited_field,
     narrowing_problems,
@@ -948,9 +950,16 @@ NEED_TYPE_LINK_KEYS = (
 #: The keys of an entry of a need type's ``back_links`` table, named after a link type
 #: ``l``: how many links of ``l`` point to a need of the type, its back links
 #: ``<l>_back`` (``schema``, of :data:`~sphinx_needs.needs_schema.BACK_LINKS_KEYWORDS`
-#: alone), and the severity of a need failing the count. Any other key refuses the
-#: entry.
-NEED_TYPE_BACK_LINK_KEYS = ("description", "schema", "severity")
+#: alone), the severity of a need failing the count, and ``from``, its typed counts by
+#: the source's type (:data:`NEED_TYPE_TYPED_COUNT_KEYS` each). Any other key refuses
+#: the entry.
+NEED_TYPE_BACK_LINK_KEYS = ("description", "schema", "severity", "from")
+
+#: The keys of a typed count, a value of the ``from`` of a ``back_links`` entry or of
+#: the ``to`` of a ``links`` entry (:class:`~sphinx_needs.needs_schema.TypedCountSchema`):
+#: its ``schema`` takes :data:`~sphinx_needs.needs_schema.BACK_LINKS_KEYWORDS` alone.
+#: Any other key refuses the count, and that count alone.
+NEED_TYPE_TYPED_COUNT_KEYS = ("description", "schema", "severity")
 
 #: The keys of a link type that are the same on every need type -- how its links are
 #: drawn, whether they are copied into ``links``, whether a dead link is allowed,
@@ -972,8 +981,10 @@ NEED_TYPE_LINK_SHAPE_KEYS = (
     "arrow",
 )
 
-#: The keys of an entry of a need type's ``links`` table, of a link type's declaration.
-_NEED_TYPE_LINK_ENTRY_KEYS = (*NEED_TYPE_LINK_KEYS, *NEED_TYPE_LINK_SHAPE_KEYS)
+#: The keys of an entry of a need type's ``links`` table, of a link type's declaration,
+#: and ``to``, its typed counts by the target's type
+#: (:data:`NEED_TYPE_TYPED_COUNT_KEYS` each), which declares nothing of the link type.
+_NEED_TYPE_LINK_ENTRY_KEYS = (*NEED_TYPE_LINK_KEYS, *NEED_TYPE_LINK_SHAPE_KEYS, "to")
 
 
 def _type_name(value: object) -> str:
@@ -1029,6 +1040,8 @@ _SHAPES: Mapping[str, tuple[str, Callable[[object], bool]]] = {
     "fields": ("a mapping", lambda v: isinstance(v, Mapping)),
     "links": ("a mapping", lambda v: isinstance(v, Mapping)),
     "back_links": ("a mapping", lambda v: isinstance(v, Mapping)),
+    "from": ("a mapping", lambda v: isinstance(v, Mapping)),
+    "to": ("a mapping", lambda v: isinstance(v, Mapping)),
     "description": ("a string", lambda v: isinstance(v, str)),
     "schema": ("a mapping", lambda v: isinstance(v, Mapping)),
     "nullable": ("a boolean", lambda v: isinstance(v, bool)),
@@ -1192,6 +1205,9 @@ def _normalise_declarations(
 
     A ``back_links`` entry is a count, which refuses the whole entry for a key it does
     not take (:func:`_declare_back_links`): such a key is kept, and not reported here.
+    A ``from`` (of a ``back_links`` entry) or ``to`` (of a ``links`` entry) that is not
+    a mapping is a key not of its shape; what it holds, the typed counts, is checked
+    where each is declared (:func:`_declare_typed_counts`), one count at a time.
     """
     known = {
         "fields": NEED_TYPE_FIELD_KEYS,
@@ -4338,9 +4354,13 @@ def _resolve_type_declarations(
     names: dict[str, set[str]] = {}
     #: need type -> name -> the type whose entry gave the severity it has, if one did
     severity_by: dict[str, dict[str, str]] = {}
+    #: need type -> (direction, link type, need type) -> the type's typed count, the
+    #: type whose entry made it, and the type whose entry gave its severity, if one did
+    count_declared: dict[str, dict[tuple[TypedCountDirection, str, str], _Count]] = {}
     for need_type in order:
         own = dict(declared[p]) if (p := parent.get(need_type)) else {}
         back_own = dict(back_declared[p]) if p else {}
+        count_own = dict(count_declared[p]) if p else {}
         severity_own = dict(severity_by[p]) if p else {}
         names[need_type] = set(names[p]) if p else set()
         names[need_type].update(
@@ -4462,6 +4482,17 @@ def _resolve_type_declarations(
                     names[need_type].add(name)
                     if "severity" in keys:
                         severity_own[name] = need_type
+                    if table == "links" and "to" in keys:
+                        # an entry refused whole declares no typed count either
+                        _declare_typed_counts(
+                            count_own,
+                            keys["to"],
+                            direction="to",
+                            link_type=name,
+                            where=where,
+                            need_type=need_type,
+                            type_tree=type_tree,
+                        )
         # how many links of each link type point to the type's needs
         for link_name, keys in types[need_type].get("back_links", {}).items():
             where = f"needs_types[{need_type!r}].back_links[{link_name!r}]"
@@ -4489,13 +4520,27 @@ def _resolve_type_declarations(
                 back_own[name] = (back, need_type)
                 if "severity" in keys:
                     severity_own[name] = need_type
+                if "from" in keys:
+                    # an entry refused whole declares no typed count either
+                    _declare_typed_counts(
+                        count_own,
+                        keys["from"],
+                        direction="from",
+                        link_type=link_name,
+                        where=where,
+                        need_type=need_type,
+                        type_tree=type_tree,
+                    )
         declared[need_type] = own
         back_declared[need_type] = back_own
         severity_by[need_type] = severity_own
+        count_declared[need_type] = count_own
         for field, _ in own.values():
             schema.add_type_overlay(need_type, field)
         for back, _ in back_own.values():
             schema.add_back_links(need_type, back)
+        for count in count_own.values():
+            schema.add_typed_count(need_type, count.count)
     for name in local:
         schema._localise(name, [t for t in order if name in names[t]])
 
@@ -4752,8 +4797,9 @@ def _declare_back_links(
         log_warning(
             LOGGER,
             f"{where} sets {joined([repr(key) for key in other])}, but a need type "
-            "declares only the description, schema (minItems, maxItems) and severity "
-            f"of a link type's back links ({name!r}); the entry is ignored",
+            "declares only the description, schema (minItems, maxItems), severity "
+            f"and typed counts ('from') of a link type's back links ({name!r}); the "
+            "entry is ignored",
             "type_conflict",
             None,
         )
@@ -4810,6 +4856,182 @@ def _declare_back_links(
             )
         return None
     return back
+
+
+class _Count(NamedTuple):
+    """A typed count as a need type holds it, while the declarations are resolved."""
+
+    count: TypedCountSchema
+    #: the need type whose entry made it
+    declared_by: str
+    #: the need type whose entry gave its severity, if one did
+    severity_by: str | None
+
+
+def _not_a_need_type(name: object, titles: Mapping[str, str]) -> str:
+    """What the finding of a typed count keyed by ``name``, which is no need type, ends
+    on: the need type whose title ``name`` is, else the need type closest to ``name``,
+    if one is close (``difflib.get_close_matches``, cutoff 0.8), as a "did you mean",
+    or nothing.
+
+    :param name: The key.
+    :param titles: Each need type's title, by its name.
+    """
+    if not isinstance(name, str):
+        return ""
+    if hint := title_hint(name, titles):
+        # `` (did you mean 'x'?)``, phrased as a link type's "did you mean"
+        return f"; {hint.strip()[1:-1]}"
+    if close := difflib.get_close_matches(name, list(titles), n=1, cutoff=0.8):
+        return f"; did you mean {close[0]!r}?"
+    return ""
+
+
+def _declare_typed_counts(
+    own: dict[tuple[TypedCountDirection, str, str], _Count],
+    counts: Mapping[Any, Any],
+    *,
+    direction: TypedCountDirection,
+    link_type: str,
+    where: str,
+    need_type: str,
+    type_tree: tuple[Mapping[str, frozenset[str]], Mapping[str, str]],
+) -> None:
+    """Declare the typed counts an entry gives (its ``from`` or ``to``) in ``own``, the
+    need type's counts, each over the count of the same key it inherits, if any.
+
+    Each count is taken or refused on its own, and a refusal costs that count alone:
+    the entry's total and its other counts stand. A key that is no need type, a count
+    that is not a mapping, a key of a count outside :data:`NEED_TYPE_TYPED_COUNT_KEYS`,
+    a value not of its shape, and a schema keyword other than ``minItems`` and
+    ``maxItems`` are a ``needs.type_conflict``; a count widening the one it inherits
+    (a ``minItems`` lower, a ``maxItems`` higher, a ``severity`` lower) is a
+    ``needs.type_widening``, and the inherited one holds. The keys a count leaves out
+    are kept from the count it inherits.
+
+    :param own: The need type's typed counts so far, inherited ones included.
+    :param counts: The entry's ``from`` or ``to``, a mapping.
+    :param direction: ``from`` or ``to``.
+    :param link_type: The link type the entry names.
+    :param where: The entry, as the configuration names it.
+    :param need_type: The need type whose entry it is.
+    :param type_tree: Each need type with the types inheriting from it, and each need
+        type's title (:func:`_resolve_type_declarations`).
+    """
+    below, titles = type_tree
+    for key, value in counts.items():
+        at = f"{where}.{direction}[{key!r}]"
+        if not isinstance(key, str) or key not in below:
+            log_warning(
+                LOGGER,
+                f"{at} counts the links {direction} need type {key!r}, which is not "
+                f"a need type; the count is ignored{_not_a_need_type(key, titles)}",
+                "type_conflict",
+                None,
+            )
+            continue
+        if not isinstance(value, Mapping):
+            log_warning(
+                LOGGER,
+                f"{at} is not a mapping (got {_type_name(value)}); the count is "
+                "ignored",
+                "type_conflict",
+                None,
+            )
+            continue
+        if other := [k for k in value if k not in NEED_TYPE_TYPED_COUNT_KEYS]:
+            log_warning(
+                LOGGER,
+                f"{at} sets {joined([repr(k) for k in other])}, but a typed count "
+                "takes only a description, a schema (minItems, maxItems) and a "
+                "severity; the count is ignored",
+                "type_conflict",
+                None,
+            )
+            continue
+        if wrong := [
+            k
+            for k in NEED_TYPE_TYPED_COUNT_KEYS
+            if k in value and not _SHAPES[k][1](value[k])
+        ]:
+            log_warning(
+                LOGGER,
+                f"{at} has "
+                + " and ".join(
+                    f"{'an' if k[0] in 'aeiou' else 'a'} {k!r} that is not "
+                    f"{_SHAPES[k][0]} (got {_got(k, value[k])})"
+                    for k in wrong
+                )
+                + "; the count is ignored",
+                "type_conflict",
+                None,
+            )
+            continue
+        given = dict(value.get("schema", {}))
+        if other := [k for k in given if k not in BACK_LINKS_KEYWORDS]:
+            log_warning(
+                LOGGER,
+                f"{at} gives the schema {joined([repr(k) for k in other])}, but the "
+                "schema of a typed count takes only 'minItems' and 'maxItems'; the "
+                "count is ignored",
+                "type_conflict",
+                None,
+            )
+            continue
+        previous = own.get((direction, link_type, key))
+        before = None if previous is None else previous.count
+        try:
+            count = TypedCountSchema(
+                link_type=link_type,
+                direction=direction,
+                need_type=key,
+                types=below[key],
+                description=value.get(
+                    "description", "" if before is None else before.description
+                ),
+                schema={**({} if before is None else before.schema), **given},
+                severity=value.get(
+                    "severity", None if before is None else before.severity
+                ),
+            )
+        except ValueError as exc:
+            log_warning(
+                LOGGER,
+                f"{at} cannot be declared: {_reason(exc)}; the count is ignored",
+                "type_conflict",
+                None,
+            )
+            continue
+        if previous is not None and (
+            problems := [
+                *schema_narrowing_problems(
+                    previous.count.json_schema(),
+                    count.json_schema(),
+                    dropped_is_widening=False,
+                ),
+                *severity_problems(previous.count.severity, count.severity),
+            ]
+        ):
+            for reason in problems:
+                as_declared = _as_declared(
+                    previous.severity_by
+                    if _is_severity_reason(reason)
+                    else previous.declared_by
+                )
+                log_warning(
+                    LOGGER,
+                    f"{at} widens the count{as_declared}: {reason}",
+                    "type_widening",
+                    None,
+                )
+            continue
+        own[count.key] = _Count(
+            count,
+            need_type,
+            need_type
+            if "severity" in value
+            else (None if previous is None else previous.severity_by),
+        )
 
 
 def _as_declared(need_type: str | None) -> str:
