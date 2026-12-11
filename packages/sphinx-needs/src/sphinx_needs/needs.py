@@ -2476,6 +2476,8 @@ def create_schema(app: Sphinx, env: BuildEnvironment, _docnames: list[str]) -> N
     # and as ``c.is_a`` reads them, in every filter of this build: set at its start, as
     # the ``var`` proxy is (``NeedsSphinxConfig.is_a_types``)
     _NEEDS_CONFIG.build.is_a_types = below
+    # and the parent of each type, as the resolved model prints it
+    _NEEDS_CONFIG.build.type_parents = dict(parent)
     # a name of no need type in a filter's ``c.is_a`` is reported once per build
     _NEEDS_CONFIG.build.is_a_reported.clear()
     # and one reading a namespace value while namespaced ids are off
