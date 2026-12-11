@@ -11,12 +11,15 @@ import requests
 from docutils import nodes
 from docutils.parsers.rst import directives
 from requests_file import FileAdapter
+from sphinx.environment import BuildEnvironment
 from sphinx.util.docutils import SphinxDirective
 
 import ub_needs_exchange as exchange
 from sphinx_needs._hidden_needs import collapsed as hidden_needs_collapsed
+from sphinx_needs._imported_content import import_records, in_imported_content
 from sphinx_needs._namespaced_ids import import_prefix, report_import_namespace
 from sphinx_needs._need_source import (
+    IMPORTED_PARENT_NEEDS,
     NeedSourceHop,
     NeedSourcePhysical,
     directive_hops,
@@ -35,6 +38,7 @@ from sphinx_needs.filter_common import filter_import_item
 from sphinx_needs.logging import log_warning
 from sphinx_needs.need_content import resolve_content_parser
 from sphinx_needs.need_item import NeedItemSource
+from sphinx_needs.nodes import Need
 from sphinx_needs.utils import (
     add_doc,
     coerce_to_boolean,
@@ -93,11 +97,22 @@ class NeedimportDirective(SphinxDirective):
         # imports records (#1349), and where its own warnings are located (#2463)
         written_source, resolved = directive_line(self)
         location = self._written_location(written_source, resolved)
-        if _in_restricted_parse(self.state.document.settings):
-            # met in an imported need's content under ``needs_import_restrict_content``:
-            # it reads a file into the page, so it reads, notes and looks for none
-            # there. Not docutils' own switch: a project can turn that off for its
-            # pages, and their own imports still read
+        settings = self.state.document.settings
+        if (imported := in_imported_content(settings)) is not None:
+            # met in the content of a need a needimport creates, whatever
+            # needs_import_restrict_content says: a generative directive is never run
+            # there (#1320), so it reads, notes and looks for no file; reported where
+            # the importing needimport is written, as its own findings are
+            return self._refuse(
+                f"Could not load needs import file {need_import_path}: it is written "
+                f"in the content of imported need {imported.parent!r}",
+                imported.scope.location,
+            )
+        if _in_restricted_parse(settings):
+            # met in the content of another imported need (one an extension made)
+            # under ``needs_import_restrict_content``: it reads a file into the page, so
+            # it reads, notes and looks for none there. Not docutils' own switch: a
+            # project can turn that off for its pages, and their own imports still read
             return self._refuse(
                 f"Could not load needs import file {need_import_path}: "
                 "needs_import_restrict_content is on",
@@ -310,69 +325,80 @@ class NeedimportDirective(SphinxDirective):
         # then the file and page the directive is written on
         hops = directive_hops(self, first=(imported,))
         need_nodes = []
-        for key, need_params in needs_list.items():
-            record = dict(need_params)
-            # ``ingest_need_record`` drops the keys the project does not know AFTER
-            # these are written; every override option (and ``hide``) is a field the
-            # project knows and imports, so they survive the drop, as they did when
-            # it happened before them here
-            for override_option in override_options:
-                if override_option in self.options:
-                    record[override_option] = self.options[override_option]
-            if "hide" in self.options:
-                record["hide"] = True
+        # every record of the file, selected or not, as its needs are named and as their
+        # content names them: a need directive in a record's content whose id is one of
+        # them is not reported (it is a record, created here or deliberately not)
+        records = frozenset(id_prefix + key for key in all_needs)
+        with import_records(self.state.document.settings, records, location):
+            for key, need_params in needs_list.items():
+                record = dict(need_params)
+                # ``ingest_need_record`` drops the keys the project does not know AFTER
+                # these are written; every override option (and ``hide``) is a field the
+                # project knows and imports, so they survive the drop, as they did when
+                # it happened before them here
+                for override_option in override_options:
+                    if override_option in self.options:
+                        record[override_option] = self.options[override_option]
+                if "hide" in self.options:
+                    record["hide"] = True
 
-            # Replace id, to get unique ids; an empty key is no id, whatever the prefix
-            # (the record path refuses it only before the prefix is added)
-            key_is_empty = not record["id"]
-            need_id = record["id"] = id_prefix + record["id"]
-            if key_is_empty:
-                log_warning(
-                    logger,
-                    f"Need {need_id!r} could not be imported: id is empty",
-                    "import_need",
-                    location=location,
+                # Replace id, to get unique ids; an empty key is no id, whatever the prefix
+                # (the record path refuses it only before the prefix is added)
+                key_is_empty = not record["id"]
+                need_id = record["id"] = id_prefix + record["id"]
+                if key_is_empty:
+                    log_warning(
+                        logger,
+                        f"Need {need_id!r} could not be imported: id is empty",
+                        "import_need",
+                        location=location,
+                    )
+                    continue
+
+                # its line is the one the directive is written on, as a need directive's
+                # (#1349); the parser's line anchors the text parsed for the need
+                need_source = NeedItemSource(
+                    hops,
+                    lineno=resolved or self.lineno,
+                    parser_lineno=self.lineno,
+                    is_import=True,
+                    upstream=upstream_hops(upstream[key], origin=origin),
                 )
-                continue
 
-            # its line is the one the directive is written on, as a need directive's
-            # (#1349); the parser's line anchors the text parsed for the need
-            need_source = NeedItemSource(
-                hops,
-                lineno=resolved or self.lineno,
-                parser_lineno=self.lineno,
-                is_import=True,
-                upstream=upstream_hops(upstream[key], origin=origin),
-            )
+                # a template is a file of the importing project, written in the page's
+                # markup: a need rendered through one is parsed as the page's, as its
+                # pre and post templates always are
+                content_markup = None
+                if (
+                    parse_by_doctype
+                    and not record.get("template")
+                    and not project_template
+                ):
+                    content_markup = self._content_markup(record, refusals, fallbacks)
 
-            # a template is a file of the importing project, written in the page's
-            # markup: a need rendered through one is parsed as the page's, as its
-            # pre and post templates always are
-            content_markup = None
-            if parse_by_doctype and not record.get("template") and not project_template:
-                content_markup = self._content_markup(record, refusals, fallbacks)
+                try:
+                    need_node, _ = ingest_need_record(
+                        self.env.app,
+                        self.state,
+                        record,
+                        need_source=need_source,
+                        content_markup=content_markup,
+                        content_source=content_source if content_markup else None,
+                        allow_type_coercion=allow_type_coercion,
+                        # a need that cannot be created still reports its unknown keys
+                        unknown_keys=unknown_keys,
+                    )
+                except InvalidNeedException as err:
+                    log_warning(
+                        logger,
+                        f"Need {need_id!r} could not be imported: {err.message}",
+                        "import_need",
+                        location=location,
+                    )
+                else:
+                    need_nodes.extend(need_node)
 
-            try:
-                need_node, _ = ingest_need_record(
-                    self.env.app,
-                    self.state,
-                    record,
-                    need_source=need_source,
-                    content_markup=content_markup,
-                    content_source=content_source if content_markup else None,
-                    allow_type_coercion=allow_type_coercion,
-                    # a need that cannot be created still reports its unknown keys
-                    unknown_keys=unknown_keys,
-                )
-            except InvalidNeedException as err:
-                log_warning(
-                    logger,
-                    f"Need {need_id!r} could not be imported: {err.message}",
-                    "import_need",
-                    location=location,
-                )
-            else:
-                need_nodes.extend(need_node)
+        _keep_record_parents(self.env, need_nodes)
 
         for doctype, reason in fallbacks.items():
             log_warning(
@@ -472,6 +498,30 @@ class NeedimportDirective(SphinxDirective):
     @property
     def docname(self) -> str:
         return self.env.docname
+
+
+def _keep_record_parents(env: BuildEnvironment, need_nodes: list[nodes.Node]) -> None:
+    """Mark each need a ``needimport`` created whose record names a parent it created
+    too, so that the need keeps that parent (#1320): ``analyse_need_locations`` sets
+    every other need's ``parent_needs`` to the need its node stands in.
+
+    Decided once every record is created, so the order of the records does not matter.
+    The record's ``parent_needs`` is prefixed as the import names its needs; of a record
+    with several, the parents this import created are kept. A parent the import did not
+    create (one ``:ids:`` or ``:filter:`` left out, or refused as a duplicate) is not
+    kept, and the need is located as before: the need the ``needimport`` is written in,
+    or none.
+    """
+    created = {node["refid"]: node for node in need_nodes if isinstance(node, Need)}
+    needs = SphinxNeedsData(env).get_needs_mutable()
+    for need_id, node in created.items():
+        parents = [
+            link.id
+            for link in needs[need_id].get_links("parent_needs", as_str=False)
+            if link.part is None and link.id in created
+        ]
+        if parents:
+            node[IMPORTED_PARENT_NEEDS] = parents
 
 
 def _names_a_namespace(text: str) -> bool:

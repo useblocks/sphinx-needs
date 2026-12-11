@@ -10,6 +10,7 @@ from sphinx_test_reports.directives.test_common import (
     TestCommonDirective,
     error_node,
     find_suite,
+    refused_in_imported_content,
 )
 from ub_test_reports.identity import case_name_and_parameter
 
@@ -50,6 +51,9 @@ class TestCaseDirective(TestCommonDirective):
         for one of that suite's cases; a hand-written ``test-case`` passes none, and the
         suite is the one its ``:suite:`` names.
         """
+        # never run in an imported need's content (sphinx-needs#1320)
+        if refused_in_imported_content(self):
+            return []
         self.prepare_basic_options()
 
         suite_name: str = self.options.get("suite", "")

@@ -98,9 +98,13 @@ RAW_ROLE = "raw (and derived) roles disabled"
 RESTRICT_ON = "needs_import_restrict_content is on"
 
 
-def refused(path: str) -> str:
-    """The warning of a ``needimport`` met in imported content under the option."""
-    return f"Could not load needs import file {path}: {RESTRICT_ON}"
+def refused(path: str, parent: str) -> str:
+    """The warning of a ``needimport`` met in the content of the imported need
+    ``parent``, the option on or off."""
+    return (
+        f"Could not load needs import file {path}: it is written in the content of "
+        f"imported need {parent!r}"
+    )
 
 
 def removed(need_id: str, count: int) -> str:
@@ -186,7 +190,7 @@ CONSTRUCTS: dict[str, Construct] = {
         {"nested_local.json": nested("NESTED_LOCAL")},
         "NESTED_LOCAL",
         "need",
-        refused("{OUT}/nested_local.json"),
+        refused("{OUT}/nested_local.json", "IMP_NEEDIMPORT"),
         "CANARY_NESTED_LOCAL",
     ),
     "needimport_url": Construct(
@@ -195,7 +199,7 @@ CONSTRUCTS: dict[str, Construct] = {
         {"nested_url.json": nested("NESTED_URL")},
         "NESTED_URL",
         "need",
-        refused("{OUTURL}/nested_url.json"),
+        refused("{OUTURL}/nested_url.json", "IMP_NEEDIMPORT_URL"),
         "CANARY_NESTED_URL",
     ),
     "m_include": Construct(
@@ -282,7 +286,7 @@ CONSTRUCTS: dict[str, Construct] = {
         {"m_nested_local.json": nested("M_NESTED_LOCAL")},
         "M_NESTED_LOCAL",
         "need",
-        refused("{OUT}/m_nested_local.json"),
+        refused("{OUT}/m_nested_local.json", "IMP_M_NEEDIMPORT"),
         "CANARY_M_NESTED_LOCAL",
     ),
     "m_needimport_url": Construct(
@@ -291,7 +295,7 @@ CONSTRUCTS: dict[str, Construct] = {
         {"m_nested_url.json": nested("M_NESTED_URL")},
         "M_NESTED_URL",
         "need",
-        refused("{OUTURL}/m_nested_url.json"),
+        refused("{OUTURL}/m_nested_url.json", "IMP_M_NEEDIMPORT_URL"),
         "CANARY_M_NESTED_URL",
     ),
 }
@@ -342,14 +346,18 @@ def write_records(app: SphinxTestApp, records: list[dict[str, Any]]) -> Path:
 
 
 def write_import(
-    app: SphinxTestApp, doctype: str, names: list[str] | None = None
+    app: SphinxTestApp,
+    doctype: str,
+    names: list[str] | None = None,
+    constructs: dict[str, Construct] | None = None,
 ) -> dict[str, Construct]:
     """Write the canary files outside the project, and ``imported.json``: a need per
-    construct of ``doctype`` (or of ``names``), each holding that construct alone."""
+    construct of ``doctype`` (or of ``names``) of ``constructs`` (by default
+    :data:`CONSTRUCTS`), each holding that construct alone."""
     outside = Path(app.srcdir).parent / "outside"
     chosen = {
         name: c
-        for name, c in CONSTRUCTS.items()
+        for name, c in (CONSTRUCTS if constructs is None else constructs).items()
         if (c.markup == doctype if names is None else name in names)
     }
     records = []
@@ -466,9 +474,11 @@ def test_each_construct_in_each_route(
     monkeypatch: pytest.MonkeyPatch,
 ):
     """On, no canary is read or written, and each construct is reported once by its own
-    warning; off (in ``conf.py``), every canary is, and nothing is reported. A nested
-    needimport leaves no trace when it is refused: its file and URL are not opened, its
-    path is not looked for, and it is not noted as a dependency of the page."""
+    warning; off (in ``conf.py``), every canary is, and nothing is reported -- but for a
+    nested needimport, which is a generative directive and so never runs in imported
+    content, on or off (#1320). It leaves no trace when it is refused: its file and URL
+    are not opened, its path is not looked for, and it is not noted as a dependency of
+    the page."""
     constructs = write_import(test_app, ROUTES[route][2])
     outside = Path(test_app.srcdir).parent / "outside"
     opened: list[str] = []
@@ -493,15 +503,9 @@ def test_each_construct_in_each_route(
     test_app.build()
     monkeypatch.undo()
     reached_ = {name: present(test_app, c) for name, c in constructs.items()}
+    generative = {name for name, c in constructs.items() if c.kind == "need"}
     nested_files = {
         file for c in constructs.values() if c.kind == "need" for file in c.files
-    }
-    local_files = {
-        file
-        for c in constructs.values()
-        if c.kind == "need"
-        and c.body.startswith((".. needimport:: {OUT}/", "```{needimport} {OUT}/"))
-        for file in c.files
     }
     nested = sorted(
         Path(name).name for name in opened if not name.endswith("imported.json")
@@ -510,18 +514,148 @@ def test_each_construct_in_each_route(
         Path(p).name for p in test_app.env.dependencies.get("index", ())
     } & nested_files
     looked_for = {Path(p).name for p in probed} & nested_files
-    if not restricted:
-        assert reached_ == dict.fromkeys(constructs, True)
-        assert nested == sorted(nested_files)
-        assert noted == local_files
-        assert local_files <= looked_for
-        assert_no_warnings(test_app)
-        return
-    assert reached_ == dict.fromkeys(constructs, False)
+    assert reached_ == {
+        name: not restricted and name not in generative for name in constructs
+    }
     assert nested == []
     assert noted == set()
     assert looked_for == set()
-    assert_warnings(test_app, [fill(c.warning, outside) for c in constructs.values()])
+    assert_warnings(
+        test_app,
+        [
+            fill(c.warning, outside)
+            for name, c in constructs.items()
+            if restricted or name in generative
+        ],
+    )
+
+
+def not_created(need_id: str, directive: str, parent: str) -> str:
+    """The warning of a need directive in imported content whose id is no record."""
+    return (
+        f"Need {need_id!r} ({directive!r}) in the content of imported need "
+        f"{parent!r} was not created: the file has no record of that id"
+    )
+
+
+def not_run(directive: str, parent: str) -> str:
+    """The warning of another generative directive in imported content."""
+    return (
+        f"Directive {directive!r} in the content of imported need {parent!r} was not "
+        "run: a generative directive is never run in imported content"
+    )
+
+
+#: the generative directives other than ``needimport`` (whose constructs are in
+#: :data:`CONSTRUCTS`), in each markup: never run in imported content, the option on or
+#: off. A need directive written without ``:id:`` is not reported (``warning`` empty)
+GENERATIVE: dict[str, Construct] = {
+    "spec": Construct(
+        ".rst",
+        ".. spec:: CANARY_NESTED_SPEC\n   :id: NESTED_SPEC",
+        {},
+        "NESTED_SPEC",
+        "need",
+        not_created("NESTED_SPEC", "spec", "IMP_SPEC"),
+        "CANARY_NESTED_SPEC",
+    ),
+    "need_spec": Construct(
+        ".rst",
+        ".. need:spec:: CANARY_NESTED_NEED_SPEC\n   :id: NESTED_NEED_SPEC",
+        {},
+        "NESTED_NEED_SPEC",
+        "need",
+        not_created("NESTED_NEED_SPEC", "need:spec", "IMP_NEED_SPEC"),
+        "CANARY_NESTED_NEED_SPEC",
+    ),
+    "spec_no_id": Construct(
+        ".rst",
+        ".. spec:: No id\n\n   CANARY_NESTED_NO_ID",
+        {},
+        "CANARY_NESTED_NO_ID",
+        "text",
+        "",
+    ),
+    "list2need": Construct(
+        ".rst",
+        ".. list2need::\n   :types: spec\n\n   * (NESTED_L2N)CANARY_NESTED_L2N",
+        {},
+        "NESTED_L2N",
+        "need",
+        not_run("list2need", "IMP_LIST2NEED"),
+        "CANARY_NESTED_L2N",
+    ),
+    "needreport": Construct(
+        ".rst",
+        ".. needreport::\n   :types:",
+        {},
+        "Need Types",
+        "text",
+        not_run("needreport", "IMP_NEEDREPORT"),
+    ),
+    "m_spec": Construct(
+        ".md",
+        "```{spec} CANARY_M_NESTED_SPEC\n:id: M_NESTED_SPEC\n```",
+        {},
+        "M_NESTED_SPEC",
+        "need",
+        not_created("M_NESTED_SPEC", "spec", "IMP_M_SPEC"),
+        "CANARY_M_NESTED_SPEC",
+    ),
+    "m_need_spec": Construct(
+        ".md",
+        "```{need:spec} CANARY_M_NESTED_NEED_SPEC\n:id: M_NESTED_NEED_SPEC\n```",
+        {},
+        "M_NESTED_NEED_SPEC",
+        "need",
+        not_created("M_NESTED_NEED_SPEC", "need:spec", "IMP_M_NEED_SPEC"),
+        "CANARY_M_NESTED_NEED_SPEC",
+    ),
+    "m_spec_no_id": Construct(
+        ".md",
+        "```{spec} No id\nCANARY_M_NESTED_NO_ID\n```",
+        {},
+        "CANARY_M_NESTED_NO_ID",
+        "text",
+        "",
+    ),
+    "m_list2need": Construct(
+        ".md",
+        "```{list2need}\n:types: spec\n\n* (M_NESTED_L2N)CANARY_M_NESTED_L2N\n```",
+        {},
+        "M_NESTED_L2N",
+        "need",
+        not_run("list2need", "IMP_M_LIST2NEED"),
+        "CANARY_M_NESTED_L2N",
+    ),
+    "m_needreport": Construct(
+        ".md",
+        "```{needreport}\n:types:\n```",
+        {},
+        "Need Types",
+        "text",
+        not_run("needreport", "IMP_M_NEEDREPORT"),
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    ("test_app", "route", "restricted"), matrix_params(), indirect=["test_app"]
+)
+def test_a_generative_directive_in_each_route(
+    test_app: SphinxTestApp, route: str, restricted: bool
+):
+    """A need directive (its bare name and its ``need:`` spelling), ``list2need`` and
+    ``needreport`` in an imported need's content are never run, in every route and with
+    the option on or off: nothing they would make reaches the doctree or the HTML. Each
+    is reported once, but for a need directive written without ``:id:``, which cannot
+    be told from a record of the file."""
+    constructs = write_import(test_app, ROUTES[route][2], constructs=GENERATIVE)
+    test_app.build()
+    assert {name: present(test_app, c) for name, c in constructs.items()} == (
+        dict.fromkeys(constructs, False)
+    )
+    assert_warnings(test_app, [c.warning for c in constructs.values() if c.warning])
 
 
 SCOPE_FILES = {
@@ -780,7 +914,7 @@ def test_a_project_without_file_insertion_still_imports(
 ):
     """A project that switches file insertion off itself (``docutils.conf``) still
     imports with a page-level ``needimport``, with the option off and on: the directive
-    refuses only inside imported content, and there only under the option. A second
+    refuses only inside imported content (there whatever the option, #1320). A second
     page-level import, after the first one's content was parsed, still reads."""
     outside = write_records(
         test_app,
@@ -803,12 +937,10 @@ def test_a_project_without_file_insertion_still_imports(
     assert "SECOND" in needs
     # the project's own switch is in force on the page itself
     assert not reached(test_app, "CANARY_PAGE", "text")
-    if not restricted:
-        assert "NESTED_LOCAL" in needs
-        assert_warnings(test_app, [INCLUDE_RST])
-        return
     assert "NESTED_LOCAL" not in needs
-    assert_warnings(test_app, [INCLUDE_RST, refused("../outside/nested_local.json")])
+    assert_warnings(
+        test_app, [INCLUDE_RST, refused("../outside/nested_local.json", "IMP_TOP")]
+    )
 
 
 def nested_need(doctype: str) -> str:
@@ -850,10 +982,11 @@ def nested_need(doctype: str) -> str:
 def test_a_need_written_inside_imported_content(
     test_app: SphinxTestApp, route: str, restricted: bool
 ):
-    """A need written inside an imported need's content is parsed restricted too: its
-    ``include`` reads nothing, and its raw markup (a ``raw`` block in reStructuredText,
-    an HTML block in MyST) is stopped or removed, and counted into the warning of the
-    imported need that holds it."""
+    """A need written inside an imported need's content is not created, the option on
+    or off (#1320): its id is no record of the file, so it is reported once, and its own
+    content is not parsed at all -- its ``include`` reads nothing and its raw markup
+    reaches nothing. The imported need's own content around it is parsed as before: in
+    MyST, its HTML block is kept with the option off and removed with it on."""
     doctype = ROUTES[route][2]
     outside = write_records(
         test_app,
@@ -869,25 +1002,23 @@ def test_a_need_written_inside_imported_content(
     )
     (outside / "inner.txt").write_text("CANARY_INNER\n", encoding="utf-8")
     test_app.build()
-    assert "INNER" in SphinxNeedsData(test_app.env).get_needs_view()
+    assert "INNER" not in SphinxNeedsData(test_app.env).get_needs_view()
+    assert not reached(test_app, "CANARY_INNER", "text")
     if doctype == ".rst":
-        canaries = [reached(test_app, "CANARY_RAW_INNER", "raw")]
+        assert not reached(test_app, "CANARY_RAW_INNER", "raw")
     else:
-        canaries = [
-            reached(
-                test_app, f"CANARY_RAW_{name}", "raw", html=f"<div>CANARY_RAW_{name}"
-            )
-            for name in ("INNER", "OUTER")
-        ]
-    canaries.append(reached(test_app, "CANARY_INNER", "text"))
-    assert canaries == [not restricted] * len(canaries)
-    if not restricted:
-        assert_no_warnings(test_app)
-    elif doctype == ".rst":
-        assert_warnings(test_app, [INCLUDE_RST, RAW])
+        assert not reached(
+            test_app, "CANARY_RAW_INNER", "raw", html="<div>CANARY_RAW_INNER"
+        )
+        assert reached(
+            test_app, "CANARY_RAW_OUTER", "raw", html="<div>CANARY_RAW_OUTER"
+        ) == (not restricted)
+    inner = not_created("INNER", "spec", "IMP")
+    if doctype == ".md" and restricted:
+        # the outer content's HTML block alone
+        assert_warnings(test_app, [inner, removed("IMP", 1)])
     else:
-        # the inner need's HTML block is counted into the imported need's warning
-        assert_warnings(test_app, [INCLUDE_MYST, removed("IMP", 2)])
+        assert_warnings(test_app, [inner])
 
 
 def templates_project(page: str, restricted: bool) -> dict[str, Any]:

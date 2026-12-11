@@ -337,7 +337,8 @@ Imported content
 ----------------
 
 An imported need's content is parsed as if it had been written on the importing page:
-every directive and role in it runs in the importing build. An ``include`` in a record of
+every directive and role in it runs in the importing build, but for the generative
+directives, which never run there (:ref:`needimport_nested`). An ``include`` in a record of
 the ``needs.json`` reads a file of the machine that builds the importing project, and a
 ``raw`` block writes its markup into the output. A ``needs.json`` is trusted input,
 whatever :ref:`needs_import_restrict_content` says: import only files you trust.
@@ -347,6 +348,69 @@ whatever :ref:`needs_import_restrict_content` says: import only files you trust.
    Set :ref:`needs_import_restrict_content` to parse the content of every imported need
    with docutils' file insertion and raw markup switched off. It is off by default in
    9.x; its entry lists what it stops, and what it does not.
+
+.. _needimport_nested:
+
+Needs written inside needs
+--------------------------
+
+A need may be written inside another need. The parent's ``content`` in a ``needs.json``
+then holds the child's whole directive text, and the child is a record of the file of its
+own, whose ``parent_needs`` names the parent. Importing such a file, each need the
+directive selects is made from its record, whatever the order of the records in the file:
+the child keeps its own fields, and is drawn once.
+
+So a **generative directive** written in the content of a need made by ``needimport`` (or
+in the text its ``template``, ``pre_template`` or ``post_template`` renders) is never run,
+whatever :ref:`needs_import_restrict_content` says and in whichever markup the content is
+read, and nothing is drawn where it stands. A file of this project that the content
+includes (``include``, with :ref:`needs_import_restrict_content` off) is part of that
+content, so a generative directive there is refused the same way. The generative directives are every need type's
+directive (its bare name, its ``need:<type>`` spelling, and a directive preset of either);
+``list2need``; ``needimport``; ``needreport``; ``src-trace``, when sphinx-codelinks is
+loaded; and ``test-file``, ``test-suite``, ``test-case`` and ``test-report``, when
+sphinx-test-reports is. ``needreport`` creates no need, but generates a document of its
+own. The parent's stored ``content`` is unchanged: it still holds the child's directive
+text (with each id of the file prefixed under ``:id_prefix:`` or ``:namespace:``). A need
+an extension makes through the API (``add_need``, ``ingest_need_record``) is not made by
+``needimport``, and runs its content as written, unless the directive making it is itself
+written in an imported need's content.
+
+An imported need keeps the ``parent_needs`` its record names when the same ``needimport``
+creates that parent (its id prefixed as the directive prefixes it). Otherwise -- a parent
+``:ids:`` or ``:filter:`` leaves out, one refused as a duplicate, or a parent that names a
+need part (``REQ_1.p1``) -- the need's parent is
+the need the ``needimport`` is written in, or none, as for every other imported need. So
+with a ``needimport`` written inside a need, the file's roots get that need as their
+parent, and the file's children keep the parents the file gives them.
+
+What is reported, at the line the ``needimport`` is written on, as its other warnings are:
+
+- a need directive whose ``:id:`` is a record of the file, selected by ``:ids:`` and
+  ``:filter:`` or not: nothing, since the record is the need;
+- a need directive whose ``:id:`` is no record of the file (a file edited by hand, say):
+  one ``needs.import_nested`` warning naming the need, its directive and its parent, since
+  the need it wrote exists nowhere else;
+- a need directive written without ``:id:``: nothing, since its id would be made from
+  this project's configuration, which need not be the one of the project that wrote it;
+- ``list2need``, ``needreport``, ``src-trace`` and the test directives: one
+  ``needs.import_nested`` warning each;
+- a ``needimport``: one ``needs.needimport`` warning, and it reads no file.
+
+A directive is judged only where it stands directly in a record's content: one written
+inside the body of another refused directive (a grandchild inside a child's directive) is
+never read, is lost with it, and gets no warning of its own.
+
+Under ``-W`` a file holding a reported directive fails a build that passed before; a file
+whose nested needs are all records of the file reports nothing and still passes. Add
+``"needs.import_nested"`` to ``suppress_warnings`` to silence it.
+
+.. versionchanged:: 9.5.0
+
+   A generative directive in imported content was run before: a child written inside its
+   parent was made again from the parent's text, and its own record was refused as a
+   duplicate (or, its record sorting before the parent's, the text was refused), and
+   every imported need's ``parent_needs`` was the need the ``needimport`` is written in.
 
 Customization
 -------------

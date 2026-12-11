@@ -1342,6 +1342,12 @@ def project_legacy(
     return sections, signature
 
 
+#: The attribute of a need node ``needimport`` created whose record names a parent the same
+#: ``needimport`` created: those parents, which ``parent_needs`` keeps (#1320). The node is
+#: replaced before any writer sees it, so the attribute reaches no output.
+IMPORTED_PARENT_NEEDS: Final = "imported_parent_needs"
+
+
 def enclosing_need(need_node: nodes.Node) -> list[str]:
     """The legacy ``parent_needs`` of a need node: the nearest need node above it.
 

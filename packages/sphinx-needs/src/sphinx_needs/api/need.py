@@ -4,7 +4,7 @@ import hashlib
 import os
 import warnings
 from collections.abc import Generator, Iterable, Mapping, Sequence
-from contextlib import contextmanager, nullcontext
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from copy import copy, deepcopy
 from dataclasses import replace
 from pathlib import Path
@@ -18,6 +18,7 @@ from sphinx.application import Sphinx
 from sphinx.environment import BuildEnvironment
 
 from sphinx_needs._hidden_needs import collapsed as hidden_needs_collapsed
+from sphinx_needs._imported_content import imported_content
 from sphinx_needs._jinja import render_template_string
 from sphinx_needs._namespaced_ids import (
     id_matched_by_patterns,
@@ -1975,11 +1976,20 @@ def _create_need_node(
     )
     removed = 0
 
+    # the content of a need ``needimport`` creates, and the text its templates render,
+    # run no generative directive, whatever the option (#1320): the need written inside
+    # it is a record of the file, or nowhere
+    def imported() -> AbstractContextManager[None]:
+        if not data["is_import"]:
+            return nullcontext()
+        return imported_content(state.document.settings, data["id"])
+
     if not hidden and (pre_content := data.get("pre_content")):
         node = nodes.Element()
         with (
             _reset_rst_titles(state),
             _restricted_parse(state.document.settings) if restricted else nullcontext(),
+            imported(),
         ):
             state.nested_parse(
                 StringList(pre_content.splitlines(), source=source),
@@ -2000,7 +2010,10 @@ def _create_need_node(
         content_offset = data["lineno_content"] - 1
     else:
         content_offset = _template_parse_offset(data)
-    with _restricted_parse(state.document.settings) if restricted else nullcontext():
+    with (
+        _restricted_parse(state.document.settings) if restricted else nullcontext(),
+        imported(),
+    ):
         if content_parser is not None:
             _parse_declared_content(
                 data,
@@ -2068,6 +2081,7 @@ def _create_need_node(
         with (
             _reset_rst_titles(state),
             _restricted_parse(state.document.settings) if restricted else nullcontext(),
+            imported(),
         ):
             state.nested_parse(
                 StringList(post_content.splitlines(), source=source),

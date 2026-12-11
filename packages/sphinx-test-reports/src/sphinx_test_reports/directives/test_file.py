@@ -12,6 +12,7 @@ from sphinx_test_reports.directives.test_common import (
     TestCommonDirective,
     _links_with,
     error_node,
+    refused_in_imported_content,
     suite_collision,
     warn,
 )
@@ -117,6 +118,9 @@ class TestFileDirective(TestCommonDirective):
         return nodes_
 
     def run(self) -> list[nodes.Node]:
+        # never run in an imported need's content (sphinx-needs#1320)
+        if refused_in_imported_content(self):
+            return []
         self.prepare_basic_options()
         if self.refusal is not None:
             return self.refuse(*self.refusal)
