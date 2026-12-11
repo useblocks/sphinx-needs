@@ -5,6 +5,7 @@ which is stored in the Sphinx environment.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import (
     TYPE_CHECKING,
@@ -1133,9 +1134,40 @@ incremental build it is unset until the schema is built again, while the environ
 still holds the previous build's."""
 
 
-def _mark_schema_of_this_build(app: Sphinx, schema: FieldsSchema) -> None:
-    """Record ``schema`` as the one this build built (``create_schema`` calls it)."""
+#: (the need type, or ``None`` for the project-wide declaration; the name of the field
+#: or link type; ``"default"`` or ``"predicates"``) -> the value as the configuration
+#: wrote it: a default as written; for ``"predicates"``, the value of each predicate
+#: the declaration holds, as written, in order
+AuthoredValues = Mapping[tuple[str | None, str, str], Any]
+
+
+@dataclass(frozen=True)
+class _ModelSources:
+    """What the resolved model of a build reads beside its schema, which the schema
+    does not hold: kept with the schema on the application, so it is never pickled and
+    is this build's alone (:func:`sphinx_needs.api.get_resolved_model`)."""
+
+    parents: Mapping[str, str]
+    """The parent of each need type that has one, once ``inherits`` is checked: an
+    ``inherits`` naming no need type, or on a cycle, is ignored, its type a root."""
+    authored: AuthoredValues
+    """The value the configuration wrote for each ``default`` and ``predicates`` the
+    schema's builder set, where it set it: a need type's entry is recorded for the type
+    and for every type inheriting the declaration it makes; an entry it refused is
+    not recorded."""
+
+
+_MODEL_SOURCES_OF_THIS_BUILD: Final = "_needs_model_sources_of_this_build"
+"""The attribute of the application holding this build's :class:`_ModelSources`."""
+
+
+def _mark_schema_of_this_build(
+    app: Sphinx, schema: FieldsSchema, sources: _ModelSources | None = None
+) -> None:
+    """Record ``schema`` as the one this build built, and ``sources``, what the
+    resolved model reads beside it (``create_schema`` calls it)."""
     setattr(app, _SCHEMA_OF_THIS_BUILD, schema)
+    setattr(app, _MODEL_SOURCES_OF_THIS_BUILD, sources)
 
 
 def _forget_schema_of_this_build(app: Sphinx, _exception: Exception | None) -> None:
@@ -1144,6 +1176,7 @@ def _forget_schema_of_this_build(app: Sphinx, _exception: Exception | None) -> N
     its environment and that schema in memory, and must not answer from them before its
     next build has built its own."""
     setattr(app, _SCHEMA_OF_THIS_BUILD, None)
+    setattr(app, _MODEL_SOURCES_OF_THIS_BUILD, None)
 
 
 def _schema_of_this_build(app: Sphinx) -> FieldsSchema | None:
@@ -1153,6 +1186,15 @@ def _schema_of_this_build(app: Sphinx) -> FieldsSchema | None:
     if schema is None or getattr(app.env, "_needs_schema", None) is not schema:
         return None
     return schema
+
+
+def _model_sources_of_this_build(app: Sphinx) -> _ModelSources | None:
+    """What the resolved model reads beside the schema this build built, or ``None``
+    where :func:`_schema_of_this_build` is ``None``."""
+    if _schema_of_this_build(app) is None:
+        return None
+    sources: _ModelSources | None = getattr(app, _MODEL_SOURCES_OF_THIS_BUILD, None)
+    return sources
 
 
 class SphinxNeedsData:

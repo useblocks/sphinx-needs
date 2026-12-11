@@ -44,7 +44,8 @@ does not end their provisional status.
 What this documentation labels **experimental** may change, or be removed, in a minor release before it is
 declared stable: the namespace names of :ref:`namespaced_ids` -- the filter names ``c.id.ns``, ``c.id.local``
 and ``c.in_namespace()``, and the attributes ``id_ns``, ``id_ns_segments`` and ``id_local`` of a need and of a need
-part. The configuration value :ref:`needs_namespaced_ids` is stable; its default, ``False`` in 9.x, becomes ``True``
+part; and the output of :func:`~sphinx_needs.api.get_resolved_model` (:ref:`api_resolved_model`), until format 2
+of ``needs.json`` is final. The configuration value :ref:`needs_namespaced_ids` is stable; its default, ``False`` in 9.x, becomes ``True``
 in 10.0.
 
 Anything else is internal, and may change in a minor release without a deprecation: a name
@@ -103,6 +104,26 @@ Reading the configuration
    :members: __name__,__call__
 
 .. autoclass:: sphinx_needs.functions.functions.Reads
+
+.. _api_resolved_model:
+
+The resolved model
+~~~~~~~~~~~~~~~~~~
+
+What a build makes of the configuration -- each need type's parent, the fields and link types every
+need type has, what a type declares anew, the defaults, the derive rules, how types and link types are
+drawn -- can be printed whole, as one JSON-ready value, for a project to check or to compare with
+another tool. It is **experimental**: its output may change until format 2 of ``needs.json`` is
+final.
+
+The model prints what the build resolved, not what the configuration says: an ``inherits`` on a cycle
+is no parent, a narrowing a child repeats from its parent prints the same as one it inherits, an entry
+the build refuses is not printed, and two spellings of one ``derive`` rule print the same. Its rules,
+and a project for each of them with the model it gives, are the `resolved-model conformance corpus
+<https://github.com/useblocks/sphinx-needs/blob/master/packages/sphinx-needs/tests/fixtures/resolved_model_conformance.toml>`__,
+which ubCode is held to as well.
+
+.. autofunction:: sphinx_needs.api.get_resolved_model
 
 Need
 ----

@@ -752,6 +752,9 @@ each is one ``needs.type_inherits`` warning, every type on a cycle reported::
    Need type 'a' inherits 'b' on a cycle (a -> b -> a); its inherits is ignored.
    Need type 'e' inherits 'nope', which is not a need type; its inherits is ignored.
 
+The parent each type resolves to, and every declaration it reads in the end, can be printed with
+:func:`~sphinx_needs.api.get_resolved_model` (:ref:`api_resolved_model`).
+
 **Fields declared on need types alone.**
 A ``fields`` entry naming a field that nothing else declares -- no :ref:`needs_fields` entry, no core field, no link type,
 no field an extension or a service registers, nor a link type's back links, ``<l>_back`` -- declares a field of the types that declare it:

@@ -10,6 +10,15 @@ Unreleased
 Improvements
 ............
 
+- ✨ **Print the rules a configuration resolves to**: a project, or an extension, can now print what its
+  configuration means once Sphinx-Needs has resolved it, per need type -- the parent it inherits, every field and link
+  type it has with its schema, default, predicates and ``derive`` rule, its typed counts and ``id_regex`` patterns, the
+  value an absent field reads as, and how its needs and links are drawn -- with the new
+  :func:`~sphinx_needs.api.get_resolved_model`, which returns it as one JSON-ready value. It is experimental until
+  format 2 of ``needs.json`` is final. A new shared conformance corpus pins the model of a set of projects, so that
+  another tool reading the same configuration can be held to the same answer. Nothing a need stores, and nothing the
+  ``needs.json`` writes, changes. See :ref:`api_resolved_model`. (:pr:`2651`)
+
 - ✨ **Counts by the type at the other end**: a need type can now say "every requirement is satisfied by at least one
   specification", which a ``back_links`` count could not, as it took a link from a need of any type. A
   ``back_links`` entry takes a table ``from``, keyed by need type (``[needs.types.req.back_links.satisfies.from.spec]``

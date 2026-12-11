@@ -68,6 +68,7 @@ from sphinx_needs.data import (
     SphinxNeedsData,
     _forget_schema_of_this_build,
     _mark_schema_of_this_build,
+    _ModelSources,
     merge_data,
 )
 from sphinx_needs.defaults import (
@@ -2476,6 +2477,9 @@ def create_schema(app: Sphinx, env: BuildEnvironment, _docnames: list[str]) -> N
     # and as ``c.is_a`` reads them, in every filter of this build: set at its start, as
     # the ``var`` proxy is (``NeedsSphinxConfig.is_a_types``)
     _NEEDS_CONFIG.build.is_a_types = below
+    #: each default and list of predicates set below, as the configuration wrote it,
+    #: where it is set: the resolved model prints it (kept with the schema)
+    as_written: dict[tuple[str | None, str, str], Any] = {}
     # a name of no need type in a filter's ``c.is_a`` is reported once per build
     _NEEDS_CONFIG.build.is_a_reported.clear()
     # and one reading a namespace value while namespaced ids are off
@@ -2661,6 +2665,7 @@ def create_schema(app: Sphinx, env: BuildEnvironment, _docnames: list[str]) -> N
                         core_override["default"],
                         "needs_fields",
                         allow_coercion=True,
+                        authored=as_written,
                     )
                 if "predicates" in core_override:
                     _set_predicates_on_field(
@@ -2668,6 +2673,7 @@ def create_schema(app: Sphinx, env: BuildEnvironment, _docnames: list[str]) -> N
                         core_override["predicates"],
                         "needs_fields",
                         allow_coercion=True,
+                        authored=as_written,
                     )
             except Exception as exc:
                 raise NeedsConfigException(
@@ -2825,6 +2831,7 @@ def create_schema(app: Sphinx, env: BuildEnvironment, _docnames: list[str]) -> N
                         field_data.default,
                         field_data.source,
                         allow_coercion=True,
+                        authored=as_written,
                     )
                 if field_data.predicates is not None:
                     _set_predicates_on_field(
@@ -2832,6 +2839,7 @@ def create_schema(app: Sphinx, env: BuildEnvironment, _docnames: list[str]) -> N
                         field_data.predicates,
                         field_data.source,
                         allow_coercion=True,
+                        authored=as_written,
                     )
             schema.add_extra_field(
                 field,
@@ -3161,6 +3169,7 @@ def create_schema(app: Sphinx, env: BuildEnvironment, _docnames: list[str]) -> N
                         link["default"],
                         config_source,
                         allow_coercion=True,
+                        authored=as_written,
                     )
                 if "predicates" in link:
                     _set_predicates_on_field(
@@ -3168,6 +3177,7 @@ def create_schema(app: Sphinx, env: BuildEnvironment, _docnames: list[str]) -> N
                         link["predicates"],
                         config_source,
                         allow_coercion=True,
+                        authored=as_written,
                     )
             schema.add_link_field(link_field)
         except Exception as exc:
@@ -3215,6 +3225,7 @@ def create_schema(app: Sphinx, env: BuildEnvironment, _docnames: list[str]) -> N
             default_config,
             allow_coercion=True,
             declared=_declared_defaults(needs_config, registered, links, name),
+            authored=as_written,
         )
 
     _report_derive_problems(
@@ -3244,13 +3255,17 @@ def create_schema(app: Sphinx, env: BuildEnvironment, _docnames: list[str]) -> N
         {"fields": shape_refused, "links": link_refused},
         type_tree=(below, need_types),
         declared_by_extensions=extension_local,
+        authored=as_written,
     )
     _resolve_id_patterns(schema, type_entries, order, parent)
     # the schema is complete: nothing declares a field once it is built
     schema.freeze()
 
     SphinxNeedsData(env)._set_schema(schema)
-    _mark_schema_of_this_build(app, schema)
+    # with what the resolved model reads beside it: never pickled, and this build's
+    _mark_schema_of_this_build(
+        app, schema, _ModelSources(parents=dict(parent), authored=as_written)
+    )
 
 
 def _copy_deprecation(where: str, name: str, schema: FieldsSchema) -> str:
@@ -4282,6 +4297,7 @@ def _resolve_type_declarations(
     *,
     type_tree: tuple[Mapping[str, frozenset[str]], Mapping[str, str]] = ({}, {}),
     declared_by_extensions: Mapping[str, frozenset[str]] | None = None,
+    authored: dict[tuple[str | None, str, str], Any] | None = None,
 ) -> None:
     """Declare the fields and link types of each need type anew, as its ``needs_types``
     entry says: ``inherits``, ``fields`` and ``links``.
@@ -4333,6 +4349,9 @@ def _resolve_type_declarations(
         can be used: one refused (a type conflict, a widening) adds nothing, unlike an
         entry of a field the project's types declare alone, whose shape is refused
         before (``refused``) and whose other refusals still declare it.
+    :param authored: Where the ``default`` and ``predicates`` of each entry used are
+        recorded as written (:func:`_record_authored`), for the type and for every
+        type inheriting the declaration it makes, if anywhere.
     """
     entry_findings, inherits_findings, shape_findings = findings
     #: a need type's ``links`` takes no target types beside them either
@@ -4357,8 +4376,13 @@ def _resolve_type_declarations(
     #: need type -> (direction, link type, need type) -> the type's typed count, the
     #: type whose entry made it, and the type whose entry gave its severity, if one did
     count_declared: dict[str, dict[tuple[TypedCountDirection, str, str], _Count]] = {}
+    #: need type -> name -> the ``default`` and ``predicates`` its declaration of the
+    #: field or link type holds, as the entry that set each wrote it (its own, or an
+    #: ancestor's)
+    written_declared: dict[str, dict[str, dict[str, Any]]] = {}
     for need_type in order:
         own = dict(declared[p]) if (p := parent.get(need_type)) else {}
+        written_own = dict(written_declared[p]) if p else {}
         back_own = dict(back_declared[p]) if p else {}
         count_own = dict(count_declared[p]) if p else {}
         severity_own = dict(severity_by[p]) if p else {}
@@ -4480,6 +4504,16 @@ def _resolve_type_declarations(
                 ) is not None:
                     own[name] = (field, need_type)
                     names[need_type].add(name)
+                    # as the entry wrote them, read by the declaration that took them
+                    written = {}
+                    if "default" in keys:
+                        written["default"] = keys["default"]
+                    if "predicates" in keys:
+                        written["predicates"] = _kept_predicate_values(
+                            field, keys["predicates"]
+                        )
+                    if written:
+                        written_own[name] = {**written_own.get(name, {}), **written}
                     if "severity" in keys:
                         severity_own[name] = need_type
                     if table == "links" and "to" in keys:
@@ -4535,6 +4569,11 @@ def _resolve_type_declarations(
         back_declared[need_type] = back_own
         severity_by[need_type] = severity_own
         count_declared[need_type] = count_own
+        written_declared[need_type] = written_own
+        if authored is not None:
+            for name, written in written_own.items():
+                for key, value in written.items():
+                    authored[need_type, name, key] = deepcopy(value)
         for field, _ in own.values():
             schema.add_type_overlay(need_type, field)
         for back, _ in back_own.values():
@@ -5104,6 +5143,7 @@ def _set_global_default(
     *,
     allow_coercion: bool,
     declared: tuple[str, Mapping[str, Any]] | None = None,
+    authored: dict[tuple[str | None, str, str], Any] | None = None,
 ) -> None:
     """Set a field's or link type's ``needs_global_options`` default and predicates.
 
@@ -5111,6 +5151,8 @@ def _set_global_default(
         the ``default`` and ``predicates`` its entry sets (:func:`_declared_defaults`):
         those win, and a key set in both is ignored here and reported, in one warning
         for the field or link type (:issue:`2264`, :issue:`2317`). ``None`` is none.
+    :param authored: Where each value set is recorded as written
+        (:func:`_record_authored`), if anywhere.
     """
     declared_in, keys = declared if declared is not None else ("", {})
     if not isinstance(values, dict):
@@ -5168,18 +5210,71 @@ def _set_global_default(
     # field: a field in the schema is not changed in place (FieldsSchema.freeze)
     field = dataclasses.replace(field_for_default)
     if set_default:
-        _set_default_on_field(field, values["default"], config_name, allow_coercion)
+        _set_default_on_field(
+            field,
+            values["default"],
+            config_name,
+            allow_coercion,
+            authored=authored,
+        )
     if set_predicates:
         _set_predicates_on_field(
-            field, values["predicates"], config_name, allow_coercion
+            field,
+            values["predicates"],
+            config_name,
+            allow_coercion,
+            authored=authored,
         )
     schema.replace_field(field)
 
 
-def _set_default_on_field(
-    field: FieldSchema | LinkSchema, value: Any, config_name: str, allow_coercion: bool
+def _kept_predicate_values(
+    field: FieldSchema | LinkSchema,
+    predicates: Sequence[Sequence[Any]],
+    *,
+    allow_coercion: bool = True,
+) -> list[Any]:
+    """The value of each of *predicates*, as written, that *field* has just taken, in
+    order: one per pair it holds, as a pair whose value reads as no value is dropped
+    where it is set (``_set_predicate_defaults``)."""
+    return [
+        pair[1]
+        for pair in predicates
+        if field.convert_or_type_check(pair[1], allow_coercion=allow_coercion)
+        is not None
+    ]
+
+
+def _record_authored(
+    authored: dict[tuple[str | None, str, str], Any] | None,
+    field: FieldSchema | LinkSchema,
+    key: Literal["default", "predicates"],
+    value: Any,
+    *,
+    allow_coercion: bool,
 ) -> None:
-    """Set default value on field, with errors turned into warnings."""
+    """Record *value*, as the configuration wrote it, as the ``default`` or the
+    ``predicates`` just set on *field*'s project-wide declaration, if *authored* is
+    given (a need type's are recorded by :func:`_resolve_type_declarations`). The
+    resolved model prints a computed value from this record, never from the parsed
+    one."""
+    if authored is None:
+        return
+    if key == "predicates":
+        value = _kept_predicate_values(field, value, allow_coercion=allow_coercion)
+    authored[None, field.name, key] = deepcopy(value)
+
+
+def _set_default_on_field(
+    field: FieldSchema | LinkSchema,
+    value: Any,
+    config_name: str,
+    allow_coercion: bool,
+    *,
+    authored: dict[tuple[str | None, str, str], Any] | None = None,
+) -> None:
+    """Set default value on field, with errors turned into warnings; once set, record
+    it as written in *authored* (:func:`_record_authored`), if given."""
     try:
         field._set_default(value, allow_coercion=allow_coercion)
     except Exception as exc:
@@ -5189,6 +5284,10 @@ def _set_default_on_field(
             "config",
             None,
         )
+    else:
+        _record_authored(
+            authored, field, "default", value, allow_coercion=allow_coercion
+        )
 
 
 def _set_predicates_on_field(
@@ -5196,8 +5295,11 @@ def _set_predicates_on_field(
     predicates: list[tuple[str, Any]],
     config_name: str,
     allow_coercion: bool,
+    *,
+    authored: dict[tuple[str | None, str, str], Any] | None = None,
 ) -> None:
-    """Set predicate defaults on field, with errors turned into warnings."""
+    """Set predicate defaults on field, with errors turned into warnings; once set,
+    record them as written in *authored* (:func:`_record_authored`), if given."""
     try:
         field._set_predicate_defaults(predicates, allow_coercion=allow_coercion)
     except Exception as exc:
@@ -5206,6 +5308,14 @@ def _set_predicates_on_field(
             f"{config_name}[{field.name!r}]['predicates'] value is incorrect: {exc}",
             "config",
             None,
+        )
+    else:
+        _record_authored(
+            authored,
+            field,
+            "predicates",
+            predicates,
+            allow_coercion=allow_coercion,
         )
 
 
