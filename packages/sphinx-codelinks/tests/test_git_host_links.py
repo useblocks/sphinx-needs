@@ -9,6 +9,7 @@ once per marker. The Sphinx build derives nothing (its links come from
 
 import logging
 import random
+import re
 from pathlib import Path
 from typing import Any
 
@@ -554,6 +555,14 @@ def test_git_host_is_total() -> None:
         netloc = host.template.removeprefix("https://").split("/", 1)[0]
         assert netloc == host.host or netloc.startswith(f"{host.host}:"), remote
         assert "SCR" not in host.template, remote
+    for remote in _generated_remotes(600):
+        planted = re.search(r"SCR\d{4}", remote)
+        host = utils.git_host(remote)
+        if planted is None or host.template is not None:
+            continue
+        # in any letter case: a warning lower-cases the host it names
+        message = utils.unsupported_git_host_message(host).lower()
+        assert planted.group().lower() not in message, remote
 
 
 def test_the_generated_remotes_reach_credentials_in_user_information() -> None:
@@ -574,6 +583,10 @@ def test_the_generated_remotes_reach_credentials_in_user_information() -> None:
         "git://x@y:TOKEN@github.com/o/r.git",
         "user@corp:TOKEN@gitlab.com:g/r.git",
         "https://user@corp.example:TOKEN@gitlab.com/g/r.git",
+        # malformed, the credential where the host is read: named by no warning
+        "TOKEN:x-oauth-basic@github.com:o/r.git",
+        "https://TOK/EN@gitlab.com/g/r.git",
+        "https://user:abc/TOKEN@bitbucket.org/o/r.git",
     ],
 )
 def test_a_credential_never_reaches_a_link(
@@ -584,8 +597,8 @@ def test_a_credential_never_reaches_a_link(
     and the text after the authority only, and a last check refuses a link that would
     carry the credential anyway."""
     host = utils.git_host(remote)
-    assert "TOKEN" not in (host.template or "")
-    assert "TOKEN" not in utils.unsupported_git_host_message(host)
+    assert "tok" not in (host.template or "").lower()
+    assert "tok" not in utils.unsupported_git_host_message(host).lower()
 
 
 @pytest.mark.parametrize(
@@ -603,3 +616,38 @@ def test_a_user_name_with_an_at_sign_links_cleanly(
     with no part of the user information in it."""
     url = utils.form_https_url(remote, REV, tmp_path, tmp_path / "src" / "a.c", 7)
     assert url == link.format(line=7)
+
+
+@pytest.mark.parametrize(
+    ("userinfo", "secret"),
+    [("TOKEN", "TOKEN"), ("user:TOKEN", "TOKEN")],
+    ids=["token-only", "password"],
+)
+def test_the_last_check_refuses_a_link_carrying_the_credential(
+    userinfo: str, secret: str
+) -> None:
+    """The guard behind the canonical URL, on its own: a link whose path holds the
+    credential -- the whole user information when it has no ``:``
+    (``https://<token>@host``), else the password -- is refused, unless the remote's own
+    path holds it too."""
+    remote = utils._RemoteText(
+        "https", "gitlab.com", None, False, "", userinfo=userinfo, path="g/r.git"
+    )
+    leaked = utils.GitHost(
+        "gitlab.com",
+        f"https://gitlab.com/{secret}/r/-/blob/{{rev}}/{{path}}#L{{lineno}}",
+    )
+    refused = utils._without_userinfo(remote, leaked, "gitlab.com")
+    assert refused.template is None
+    assert secret not in utils.unsupported_git_host_message(refused)
+    # the remote's own path names it: written there, not leaked
+    own = utils._RemoteText(
+        "https",
+        "gitlab.com",
+        None,
+        False,
+        "",
+        userinfo=userinfo,
+        path=f"{secret}/r.git",
+    )
+    assert utils._without_userinfo(own, leaked, "gitlab.com") == leaked

@@ -1378,7 +1378,10 @@ class GitHost:
     """The blob-URL template with ``{rev}``, ``{path}`` and ``{lineno}`` left to fill,
     or ``None`` when no link is derived."""
     refusal: GitHostRefusal | None = None
-    """Why no link is derived, when none is."""
+    """Why no link is derived, when none is. A host is named (``host`` is not ``""``)
+    only for a remote read cleanly: never for one whose text after the authority holds
+    an ``@``, whose host is no DNS name or IP address, or that giturlparse cannot read,
+    where what looks like a host may be a credential."""
 
 
 def _host_kind(host: str) -> Literal["github", "gitlab"] | None:
@@ -1423,6 +1426,9 @@ class _RemoteText:
 #: ``.``, ``_``, ``-``, and the ``~`` of an ssh home path); a path giturlparse splits into
 #: anything else (a ``:``, an ``@``, a space) is not one a link is formed from
 _NAME = re.compile(r"[A-Za-z0-9._~-]+")
+
+#: a host name a warning may print: a DNS name or an IP address (lower-cased)
+_HOSTNAME = re.compile(r"[a-z0-9._-]+|[0-9a-f:.]+")
 
 #: the schemes git accepts as spellings of ``ssh``
 _SSH_ALIASES = ("git+ssh", "ssh+git")
@@ -1522,8 +1528,16 @@ def _git_host(git_url: str) -> GitHost:
         return GitHost("", None, "form")
     if not host:
         return GitHost("", None, "no-host")
+    if "@" in remote.path or not _HOSTNAME.fullmatch(host):
+        # what was read as the host may not be one: user information cut short by a raw
+        # `/` (``https://TOK/EN@host``), a credential where scp reads the host
+        # (``TOKEN:x-oauth-basic@host:path``) -- a warning must not print it
+        return GitHost("", None, "form")
     kind = _host_kind(host)
     if kind is None:
+        if not parse(remote.canonical).valid:
+            # not a remote giturlparse reads at all: nothing certain to name
+            return GitHost("", None, "form")
         return GitHost(host, None, "host")
     if host not in ("github.com", "gitlab.com") and _is_azure_devops(host, git_url):
         return GitHost(host, None, "host")

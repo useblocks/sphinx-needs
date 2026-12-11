@@ -1050,6 +1050,10 @@ _CREDENTIAL_REMOTES = {
     ),
     # scp: the host is what follows the last `@` before the first `:` -- `corp`
     "user@corp:TOKEN@gitlab.com:g/r.git": None,
+    # malformed: the credential sits where the host is read (scp's text before the
+    # first `:`; an https authority cut short by a raw `/` in the token)
+    "TOKEN:x-oauth-basic@github.com:o/r.git": None,
+    "https://TOK/EN@gitlab.com/g/r.git": None,
 }
 
 
@@ -1065,6 +1069,8 @@ _CREDENTIAL_REMOTES = {
         "git+ssh-at-in-user",
         "git-at-in-user",
         "scp-at-in-user",
+        "token-where-scp-reads-the-host",
+        "slash-in-token",
     ],
 )
 def test_a_credential_in_the_remote_url_is_written_nowhere(
@@ -1077,8 +1083,9 @@ def test_a_credential_in_the_remote_url_is_written_nowhere(
     urls, output = _analyse_remote(tmp_path, remote, rev=rev)
 
     marked = (tmp_path / "out" / "marked_content.json").read_text(encoding="utf-8")
-    assert "TOKEN" not in marked
-    assert "TOKEN" not in output
+    # in any letter case: a warning lower-cases a host it names
+    assert "tok" not in marked.lower()
+    assert "tok" not in output.lower()
     link = _CREDENTIAL_REMOTES[remote]
     if rev is not None and link is not None:
         assert urls == [link.format(n=n) for n in (1, 3)]
