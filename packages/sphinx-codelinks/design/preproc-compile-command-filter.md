@@ -35,7 +35,7 @@ values of clang-cl's `/clang:<v>` and `-clang:<v>` (read as one command line of 
 |---|---|---|
 | outputs | `-c`, `-o <v>` | an output |
 | dependency options | `-M`, `-MM`, `-MD`, `-MMD`, `-MG`, `-MP`, `-MV`, `-MF <v>`, `-MT <v>`, `-MQ <v>`, `-MJ <v>` (and `-MF…`, `-MT…`, `-MQ…`, `-MJ…` joined, with a non-empty value), `--dependencies`, `--user-dependencies`, `--print-missing-file-dependencies`, `--write-dependencies`, `--write-user-dependencies` | a dependency file or a compilation-database fragment written, or the rule printed on fd 1 |
-| configuration | `--config <v>`, `--config=…`, `--config-user-dir=…`, `--config-system-dir=…` | clang applies the options of the file (or of a default file in the directory) unseen by the filter |
+| configuration | `--config <v>`, `--config=…` naming no directory or a file not read (see [Configuration files](#configuration-files)); `--config-user-dir=…`, `--config-system-dir=…` | clang applies the options of the file (or of a default file in the directory) unseen by the filter |
 | driver writers | `-gen-cdb-fragment-path <v>`, `-diagnostic-log-file <v>` | write a cdb fragment (a relative directory lands under the entry's directory) / a diagnostic log |
 | precompiled header | `-include-pch <v>` | a binary AST file of the repository the parse would deserialise |
 | driver queries | every `-print-…` and `--print-…` (`--print-file-name <v>`, `--print-prog-name <v>` with their value), `--autocomplete=…`, `--help`, `--help-hidden`, `-help`, `--version`, `-dumpversion`, `-dumpmachine`, `-mcpu=help`, `-mtune=help` | the measured ones print on fd 1 and refuse the parse; `-mcpu=help`, `-mtune=help` and `-print-supported-cpus` read the translation unit from fd 0. The prefixes also catch `-print-ivar-layout`, an Objective-C code-generation flag that prints nothing |
@@ -106,6 +106,38 @@ values, in order (`-Wp,-DX,-MF,dep.d` → `-Wp,-DX`); none: left out.
 The allowlist fails closed: a carried option that changes what is read but is not listed is
 left out, and its `#if` arm is read as without it. Nothing reports it.
 
+## Configuration files
+
+`--config=<v>` and `--config <v>` (the separate form only in the GNU mode: clang-cl does not
+know it) found at an option's place on the command line (not as a pass-through option's value,
+not behind `/clang:`, which clang-cl does not honour there) name a configuration file. Read as
+clang 18.1.1 reads it (`config_file.py`, whose docstring states the grammar):
+
+- only a `<v>` with a directory separator; relative, against the entry's directory (clang takes
+  its working directory, which is the entry's when a build runs it). A bare name is left out;
+- a UTF-16 file with a byte order mark is decoded, a UTF-8 mark is skipped;
+- whitespace between lines is skipped, and a line starting with `#` is a comment; `\` before
+  a line end joins the next line; each line is split as `TokenizeGNUCommandLine` splits it
+  (backslash escapes, `"` and `'` quotes, an unterminated quote ending the word);
+- `<CFGDIR>` becomes the file's directory (`ExpandBasePaths`: path-append semantics);
+- `@<f>` (relative: against the file's directory) and `--config=<path>` (always appended to the
+  file's directory, an absolute one included, as clang 18 does) are read in place, recursively;
+  a nested `--config=<name>` without a directory, a missing nested file and a file nested in
+  itself make the configuration file one clang would not read;
+- a file (nested or not) that is not a regular file, over 1 MiB, nested deeper than 16, or
+  more than 100 000 words, or not UTF-8, is not read.
+
+A file not read is left out, where clang would refuse the compile. Each file read is a command
+line of its own (clang parses each on its own: a carrier at its end takes nothing from the
+command line), without `-working-directory` (the engine's, after it, decides) and
+`--driver-mode=` (clang reads the mode from the command line only), filtered with the command
+line's driver mode and with `--config` left out inside it (clang 18 ignores a separate
+`--config` in a file; a joined one is the nested inclusion above). The kept options of every file,
+in the command line's order, come before the command line's own, as clang puts them (measured:
+`--config=a.cfg -UX` with `-DX=1` in the file leaves `X` undefined, `-DX --config=a.cfg` with
+`-UX` in it defines `X`); their `/clang:` values come before the command line's. The forced reads
+of either are looked up through the include folders of both.
+
 ## Control flow
 
 `filter_args`, in order:
@@ -118,23 +150,25 @@ left out, and its `#if` arm is read as without it. Nothing reports it.
    2. `/clang:<v>`, `-clang:<v>`: `<v>` is put aside (see *Driver values*).
    3. In clang-cl mode, an option clang-cl ignores (the last row of the driver table) is left out
       alone.
-   4. `-Xclang`, `-Xpreprocessor`: the pair rules above.
-   5. Another pass-through option (`passes_next_argument`: `-Xlinker`, `-mllvm`, `-Xassembler`,
+   4. `--config` naming a file by a path: read (see [Configuration files](#configuration-files)).
+   5. `-Xclang`, `-Xpreprocessor`: the pair rules above.
+   6. Another pass-through option (`passes_next_argument`: `-Xlinker`, `-mllvm`, `-Xassembler`,
       `-Xanalyzer`, `-Xcuda-*`, `-z`, `-Xoffload-linker*`, `-Xarch_<arch>`, `-Xopenmp-target*`):
       at the end, with no value, it is passed on alone; with a `--` value both are left out;
       `-Xarch_`/`-Xopenmp-target` values follow *Driver values*; any other value is kept
       verbatim.
-   6. The drop rules, in this order: with a value (`-o`, `-MF`, `--config`, …: two arguments),
+   7. The drop rules, in this order: with a value (`-o`, `-MF`, `--config`, …: two arguments),
       exact or by prefix (one), joined `-MF…`/`-MT…`/`-MQ…`/`-MJ…` with a non-empty value, then the
       input: a word not starting with `-` whose file name is the entry's file's (`other/a.c`
       too).
-   7. `-Wp,…`: the splitter.
-   8. A joined forced read of no regular file; a separate one with its value.
-   9. `-I`, `-include`, `-isystem`, `-iquote`, `-idirafter`, `-isysroot`, `-x`
+   8. `-Wp,…`: the splitter.
+   9. A joined forced read of no regular file; a separate one with its value.
+   10. `-I`, `-include`, `-isystem`, `-iquote`, `-idirafter`, `-isysroot`, `-x`
       (`_KEEP_WITH_VALUE`): the separate value is kept verbatim, never taken for the input; a
       `--` value is joined to its option (`-I--`), which the driver reads the same.
-   10. Anything else is kept.
-4. The kept `/clang:` values follow, filtered as one GNU command line.
+   11. Anything else is kept.
+4. The configuration files' kept options are put first; the kept `/clang:` values follow
+   everything, filtered as one GNU command line.
 
 Known edges, unchanged: an option that takes a separate value and is not in `_KEEP_WITH_VALUE`
 (`-imacros`, `-D`, `-iprefix`, …) whose value has the input's file name loses that value as the
@@ -173,8 +207,8 @@ test's to the same names.
 | `-Xopenmp-target` | gnu | driver-value rules |
 | `-Xopenmp-target=<triple>` | gnu | driver-value rules |
 | `/clang:` | gnu | clang-cl pass-through rules |
-| `--config=` | gnu | dropped (--config= prefix) |
-| `--config` | gnu | dropped with its value |
+| `--config=` | gnu | read in its place, filtered |
+| `--config` | gnu | read in its place, filtered |
 | `--config-user-dir=` | gnu | dropped (--config-user-dir= prefix) |
 | `--config-system-dir=` | gnu | dropped (--config-system-dir= prefix) |
 | `-Xanalyzer` | gnu | inert |
@@ -213,7 +247,7 @@ test's to the same names.
 | `-mllvm` | cl | inert |
 | `-mllvm=` | cl | inert |
 | `/link` | cl | inert |
-| `--config=` | cl | dropped (--config= prefix) |
+| `--config=` | cl | read in its place, filtered |
 | `--config` | cl | ignored by clang-cl: dropped with its value |
 | `--config-user-dir=` | cl | dropped (--config-user-dir= prefix) |
 | `--config-system-dir=` | cl | dropped (--config-system-dir= prefix) |

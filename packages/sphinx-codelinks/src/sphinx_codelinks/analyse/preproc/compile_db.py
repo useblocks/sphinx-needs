@@ -6,12 +6,18 @@ import json
 import shlex
 import stat
 from dataclasses import dataclass
+from itertools import chain
 from pathlib import Path
 
 from sphinx_codelinks.analyse.preproc.builtin_headers import passes_next_argument
 from sphinx_codelinks.analyse.preproc.cc1_options import (
     CC1_PLUGIN_ARG_PREFIX,
     CC1_TAKES_A_VALUE,
+)
+from sphinx_codelinks.analyse.preproc.config_file import (
+    ConfigFileError,
+    names_a_path,
+    read_config_file,
 )
 from sphinx_codelinks.config import (
     DEFAULT_C_STD,
@@ -38,7 +44,9 @@ _DROP_WITH_VALUE = {
     "-MT",
     "-MQ",
     "-MJ",
-    # a configuration file: clang applies every option in it, unseen by this filter
+    # a configuration file that is not read in its place (named without a directory,
+    # or one clang would not read: _filter reads the others): clang applies every
+    # option in it, unseen by this filter
     "--config",
     # driver writers: a compilation-database fragment into the directory named, a
     # diagnostic log into the file named
@@ -98,8 +106,9 @@ _DROP_EXACT = {
 }
 # Prefixes of driver options left out, joined values included.
 _DROP_PREFIXES = (
-    # a configuration file, joined (--config=<file>), and the directories the driver
-    # loads a default configuration file from (clang.cfg, <triple>-clang.cfg)
+    # a configuration file, joined (--config=<file>), not read in its place (see
+    # _DROP_WITH_VALUE), and the directories the driver loads a default configuration
+    # file from (clang.cfg, <triple>-clang.cfg)
     "--config=",
     "--config-user-dir=",
     "--config-system-dir=",
@@ -134,6 +143,10 @@ _DROP_PREFIXES = (
 # option that is not one is left out with its carrier, and with the carried value
 # after it when it takes one (cc1_options.CC1_TAKES_A_VALUE).
 _CARRIERS = frozenset({"-Xclang", "-Xpreprocessor"})
+# A configuration file, separate and joined: one named by a path is read in its place
+# (config_file); one named without a directory is left out.
+_CONFIG = "--config"
+_CONFIG_EQ = "--config="
 _JOINED_XCLANG = "-Xclang="
 _WP = "-Wp,"
 # The options whose value the DRIVER reads as one of its own options, one argument:
@@ -527,9 +540,12 @@ def filter_args(
     - ``-c``, ``-o`` and the dependency options, with which the parse would write a
       dependency file or a compilation-database fragment (``-MD``, ``-MF dep.d``,
       ``-MJ cdb.json``), or print the dependency rule (``-M``);
-    - ``--config`` and ``--config=`` with their file, whose options clang applies
-      unseen by this filter, and ``--config-user-dir=`` and ``--config-system-dir=``,
-      from which it loads a default configuration file; ``-gen-cdb-fragment-path``
+    - ``--config`` and ``--config=`` naming their file without a directory (clang
+      looks for it in its own folders) or naming one clang would not read; one named
+      by a path is read in its place (:mod:`.config_file`), and its options come
+      first, each file filtered by these rules as a command line of its own;
+      ``--config-user-dir=`` and ``--config-system-dir=``, from which clang loads a
+      default configuration file; ``-gen-cdb-fragment-path``
       and ``-diagnostic-log-file`` with their value, which write; ``-include-pch``
       with its precompiled header;
     - the driver's queries (``-print-*``, ``--help``, ``--version``, ``-dumpversion``,
@@ -592,8 +608,65 @@ def filter_args(
         start += 1
     arguments = _normalise(argv[start:])
     base = directory if directory is not None else Path.cwd()
+    cl = _is_cl(arguments)
     reads = _include_directories(arguments, base)
-    return _filter(arguments, input_file, reads, cl_pass_through=True)
+    configs: list[str] = []
+    cl_values: list[str] = []
+    out = _filter(
+        arguments, input_file, reads, cl=cl, cl_values=cl_values, configs=configs
+    )
+    files = []
+    for name in configs:
+        try:
+            words = read_config_file(name, base)
+        except ConfigFileError:
+            continue  # left out, as clang would refuse the compile
+        files.append(_normalise(_from_the_command_line_only(words)))
+    if files:
+        # the configuration files' options come first, as clang puts them, each file
+        # filtered as one command line of its own (clang parses each on its own), and
+        # their /clang: values ahead of the command line's
+        reads = _include_directories([*chain.from_iterable(files), *arguments], base)
+        cl_values = []
+        out = _filter(
+            arguments, input_file, reads, cl=cl, cl_values=cl_values, configs=[]
+        )
+        from_files: list[str] = []
+        file_values: list[str] = []
+        for words in files:
+            from_files += _filter(
+                words, input_file, reads, cl=cl, cl_values=file_values, configs=None
+            )
+        out = from_files + out
+        cl_values = file_values + cl_values
+    if cl_values:
+        kept = _filter(
+            cl_values, input_file, reads, cl=False, cl_values=None, configs=None
+        )
+        out += [f"{_CL_PASS_THROUGH[0]}{value}" for value in kept]
+    return out
+
+
+#: Options clang reads from the command line alone, not from a configuration file:
+#: the driver mode, and the working directory (the engine's own, which comes after a
+#: configuration file's and so decides).
+_COMMAND_LINE_ONLY = ("--driver-mode=", "-working-directory=")
+
+
+def _from_the_command_line_only(words: list[str]) -> list[str]:
+    """``words``, a configuration file's, without :data:`_COMMAND_LINE_ONLY` (joined,
+    or ``-working-directory`` with its separate value)."""
+    out: list[str] = []
+    index = 0
+    while index < len(words):
+        word = words[index]
+        if word == "-working-directory":
+            index += 2
+            continue
+        if not word.startswith(_COMMAND_LINE_ONLY):
+            out.append(word)
+        index += 1
+    return out
 
 
 #: The driver mode option; the last one on the command line decides (measured).
@@ -626,29 +699,37 @@ def _is_cl(argv: list[str]) -> bool:
 
 
 def _filter(
-    argv: list[str], input_file: str, reads: _Reads, *, cl_pass_through: bool
+    argv: list[str],
+    input_file: str,
+    reads: _Reads,
+    *,
+    cl: bool,
+    cl_values: list[str] | None,
+    configs: list[str] | None,
 ) -> list[str]:
     """:func:`filter_args` on ``argv``, its leading words already left out and every
-    ``-Xclang=`` written as a pair; the values of ``/clang:`` are filtered as one
-    command line of their own (only at the top level: ``cl_pass_through``), in the
-    GNU driver's terms. In clang-cl mode (at the top level only) an option clang-cl
+    ``-Xclang=`` written as a pair. In clang-cl mode (``cl``) an option clang-cl
     ignores (:func:`_cl_ignores`) is left out alone, and the argument after it is read
-    as an option."""
-    cl = cl_pass_through and _is_cl(argv)
+    as an option. The values of ``/clang:`` are put in ``cl_values`` (``None``: they
+    are not read here, and are left out), and the configuration files named by a path
+    in ``configs`` (``None``: every ``--config`` is left out)."""
     out: list[str] = []
-    cl_values: list[str] = []
     count = len(argv)
     index = 0
     while index < count:
         arg = argv[index]
         if arg == END_OF_OPTIONS:
             break
-        if cl_pass_through and arg.startswith(_CL_PASS_THROUGH):
+        if cl_values is not None and arg.startswith(_CL_PASS_THROUGH):
             cl_values.append(arg.split(":", 1)[1])
             index += 1
             continue
         if cl and _cl_ignores(arg):
             index += 1
+            continue
+        if configs is not None and (named := _config_named(argv, index, cl=cl)):
+            configs.append(named[0])
+            index += named[1]
             continue
         if arg in _CARRIERS:
             index += _carry(argv, index, out, reads)
@@ -705,10 +786,22 @@ def _filter(
             continue
         out.append(arg)
         index += 1
-    if cl_values:
-        kept_values = _filter(cl_values, input_file, reads, cl_pass_through=False)
-        out += [f"{_CL_PASS_THROUGH[0]}{value}" for value in kept_values]
     return out
+
+
+def _config_named(argv: list[str], index: int, *, cl: bool) -> tuple[str, int] | None:
+    """The configuration file the option ``argv[index]`` names by a path, and how many
+    arguments it takes: ``--config=<path>``, or ``--config <path>`` (which clang-cl
+    does not know). ``None`` for another argument, and for a file named without a
+    directory, which clang looks for in its own program's folders."""
+    arg = argv[index]
+    if arg.startswith(_CONFIG_EQ):
+        name, taken = arg[len(_CONFIG_EQ) :], 1
+    elif arg == _CONFIG and not cl and index + 1 < len(argv):
+        name, taken = argv[index + 1], 2
+    else:
+        return None
+    return (name, taken) if names_a_path(name) else None
 
 
 def _reads_a_driver_option(option: str) -> bool:

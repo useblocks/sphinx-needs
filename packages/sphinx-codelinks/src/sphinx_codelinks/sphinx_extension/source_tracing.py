@@ -188,11 +188,12 @@ def setup(app: Sphinx) -> dict[str, Any]:
         # and a header unit record keep where the files their parses did not find would
         # have been found (#2584), which the records an environment at 13 holds lack, so
         # a file that appears would not be read; 15: the compile-command filter keeps
-        # behind -Xclang, -Xpreprocessor and -Wp, only what changes what is read, and
-        # leaves out --config, the driver's queries and the modules family, so an
-        # entry refused at 14 (a carried precompiled header or plugin) is parsed, one
-        # with -mcpu=help reads its own file rather than standard input, and a modular
-        # or --config entry is read without its modules or its configuration file
+        # behind -Xclang, -Xpreprocessor and -Wp, only what changes what is read, reads
+        # a --config file in its place through the same rules, and leaves out
+        # -include-pch, the driver's queries and the modules family, so an entry
+        # refused at 14 (a carried precompiled header or plugin) is parsed, one with
+        # -mcpu=help reads its own file rather than standard input, and a modular entry
+        # is read without its modules
         "env_version": 15,
         "parallel_read_safe": True,
         "parallel_write_safe": True,

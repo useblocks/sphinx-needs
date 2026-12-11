@@ -2,8 +2,9 @@
 delete a file, print on standard output or read standard input.
 
 The compile-command filter (``compile_db.filter_args``) keeps behind ``-Xclang``,
-``-Xpreprocessor`` and in a ``-Wp,`` list only what changes what the parse reads, and
-leaves out ``--config``, two driver writers, the driver's queries and the modules family.
+``-Xpreprocessor`` and in a ``-Wp,`` list only what changes what the parse reads, reads
+a ``--config`` file in its place through the same rules, and leaves out two driver
+writers, the driver's queries and the modules family.
 The acceptance test runs the real engine in a subprocess, once per route measured to
 write, delete, print or read standard input on libclang 18.1.1 when it was passed on.
 """
@@ -286,7 +287,8 @@ _BYPASS_ROWS = [
 
 ROWS = [
     *_writer_rows(),
-    # a configuration file, whose options clang applies
+    # a configuration file, whose options clang applies (read in its place now, and
+    # filtered)
     pytest.param(
         ["--config={ABS}/c.cfg"],
         {"files": {"abs/c.cfg": "-MD -MF {ABS}/cfg.d\n"}},
@@ -706,7 +708,8 @@ def test_a_wp_argument_keeps_its_kept_values(value: str, kept: str | None):
 
 #: Driver options left out alone, and with the separate value they take.
 DRIVER_LEFT_OUT = [
-    # a configuration file, joined and separate, and the default-configuration folders
+    # a configuration file named without a directory, joined and separate, and the
+    # default-configuration folders
     pytest.param(["--config=c.cfg"], id="config-joined"),
     pytest.param(["--config", "c.cfg"], id="config-separate"),
     pytest.param(["--config-user-dir=/abs/cfg"], id="config-user-dir"),
@@ -773,8 +776,8 @@ DRIVER_VALUE_OPTIONS = [
 def test_a_driver_option_that_writes_prints_or_reads_stdin_is_left_out(
     values: list[str],
 ):
-    """``--config`` (clang applies its file's options, which this filter never sees)
-    and the folders of a default one, the two driver writers, a precompiled header,
+    """``--config`` naming a file without a directory (clang looks for it in its own
+    folders) and the folders of a default one, the two driver writers, a precompiled header,
     the driver's queries, clang-cl's printers, three actions that create a temporary
     file, and the modules family are left out with their values."""
     argv = ["clang", "-DA", *values, "-DB", "-c", "a.c"]

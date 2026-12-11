@@ -1189,11 +1189,16 @@ An entry of ``compile_commands.json`` is applied as the build applies it:
   written in a source or header file (the repository's own text, read as named), are not part of
   that claim. Also left out of an entry are:
 
-  - ``--config`` and ``--config=`` with their file, whose options clang would apply unseen, and
-    ``--config-user-dir=`` and ``--config-system-dir=``, from which it would load a default
-    configuration file. So a ``-D`` or ``-I`` that lives in a ``--config`` file is not applied, as one
-    in an ``@`` response file is not (libclang does not read response files). Every parse is also given
-    ``--no-default-config``;
+  - ``--config-user-dir=`` and ``--config-system-dir=``, from which clang would load a default
+    configuration file (every parse is also given ``--no-default-config``), and a ``--config`` file named
+    without a directory (``--config=board.cfg``), which clang looks for in the folders of its own program,
+    which the analysis has not. A ``--config`` file named by a path (``--config=tc/armv7em.cfg``, a
+    relative one in the entry's directory) is read in its place, as clang 18 reads it (comment lines,
+    continued lines, quotes, ``<CFGDIR>``, nested ``@`` files), and its options go through these same
+    rules, ahead of the entry's own, so the target, macros and include folders an embedded toolchain sets
+    there are applied. One clang would not read (missing, nested in itself, not a regular file), or over
+    1 MiB or 16 nested files, is left out. An ``@`` response file on the command line itself is not read,
+    as libclang does not read it;
   - ``-gen-cdb-fragment-path`` and ``-diagnostic-log-file`` with their values, which write a
     compilation-database fragment (a relative path under the entry's directory) and a diagnostic log;
   - ``-include-pch`` with its file, written directly or behind ``-Xclang``: a precompiled header is a

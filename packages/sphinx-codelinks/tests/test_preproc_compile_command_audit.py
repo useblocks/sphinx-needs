@@ -24,7 +24,7 @@ import pytest
 # the libclang engine is optional: see test_preproc_compile_db.py
 pytest.importorskip("clang.cindex")
 
-from sphinx_codelinks.analyse.preproc import loader  # noqa: E402
+from sphinx_codelinks.analyse.preproc import loader
 
 #: Filter a compile command and parse its file the way the engine does; write whether
 #: the parse loaded, then what is left of standard input.
@@ -111,7 +111,9 @@ def _config(option: str, *, separate: bool = False, directory: bool = False):
     def spell(values: list[str]) -> list[object]:
         content = "\n".join(values) + "\n"
         if directory:
-            files: list[object] = [(f"cfg/{name}", content) for name in _DEFAULT_CONFIGS]
+            files: list[object] = [
+                (f"cfg/{name}", content) for name in _DEFAULT_CONFIGS
+            ]
             return [*files, f"{option}{{ROOT}}/cfg"]
         named = [f"{option}{{ROOT}}/cfg/c.cfg"]
         if separate:
@@ -132,7 +134,13 @@ _CARRIERS = [
     ("-Wp,", "gnu", _comma("-Wp,"), [], "-Wp, splitter (carrier allowlist)"),
     ("-Xarch_host", "gnu", _separate("-Xarch_host"), [], "driver-value rules"),
     ("-Xarch_device", "gnu", _separate("-Xarch_device"), [], "driver-value rules"),
-    ("-Xopenmp-target", "gnu", _separate("-Xopenmp-target"), _OMP, "driver-value rules"),
+    (
+        "-Xopenmp-target",
+        "gnu",
+        _separate("-Xopenmp-target"),
+        _OMP,
+        "driver-value rules",
+    ),
     (
         "-Xopenmp-target=<triple>",
         "gnu",
@@ -141,8 +149,14 @@ _CARRIERS = [
         "driver-value rules",
     ),
     ("/clang:", "gnu", _joined("/clang:"), [], "clang-cl pass-through rules"),
-    ("--config=", "gnu", _config("--config="), [], "dropped (--config= prefix)"),
-    ("--config", "gnu", _config("--config", separate=True), [], "dropped with its value"),
+    ("--config=", "gnu", _config("--config="), [], "read in its place, filtered"),
+    (
+        "--config",
+        "gnu",
+        _config("--config", separate=True),
+        [],
+        "read in its place, filtered",
+    ),
     (
         "--config-user-dir=",
         "gnu",
@@ -188,16 +202,64 @@ _CARRIERS = [
     ),
     ("-Xflang", "cl", _separate("-Xflang"), [], "inert"),
     ("-mmlir", "cl", _separate("-mmlir"), [], "inert"),
-    ("-Xpreprocessor", "cl", _separate("-Xpreprocessor"), [], "ignored by clang-cl: left out alone"),
+    (
+        "-Xpreprocessor",
+        "cl",
+        _separate("-Xpreprocessor"),
+        [],
+        "ignored by clang-cl: left out alone",
+    ),
     ("-Wp,", "cl", _comma("-Wp,"), [], "inert"),
-    ("-Xarch_host", "cl", _separate("-Xarch_host"), [], "ignored by clang-cl: left out alone"),
-    ("-Xopenmp-target", "cl", _separate("-Xopenmp-target"), [], "ignored by clang-cl: left out alone"),
-    ("-Xanalyzer", "cl", _separate("-Xanalyzer"), [], "ignored by clang-cl: left out alone"),
-    ("-Xassembler", "cl", _separate("-Xassembler"), [], "ignored by clang-cl: left out alone"),
-    ("-Xlinker", "cl", _separate("-Xlinker"), [], "ignored by clang-cl: left out alone"),
+    (
+        "-Xarch_host",
+        "cl",
+        _separate("-Xarch_host"),
+        [],
+        "ignored by clang-cl: left out alone",
+    ),
+    (
+        "-Xopenmp-target",
+        "cl",
+        _separate("-Xopenmp-target"),
+        [],
+        "ignored by clang-cl: left out alone",
+    ),
+    (
+        "-Xanalyzer",
+        "cl",
+        _separate("-Xanalyzer"),
+        [],
+        "ignored by clang-cl: left out alone",
+    ),
+    (
+        "-Xassembler",
+        "cl",
+        _separate("-Xassembler"),
+        [],
+        "ignored by clang-cl: left out alone",
+    ),
+    (
+        "-Xlinker",
+        "cl",
+        _separate("-Xlinker"),
+        [],
+        "ignored by clang-cl: left out alone",
+    ),
     ("-z", "cl", _separate("-z"), [], "ignored by clang-cl: left out alone"),
-    ("-Xoffload-linker", "cl", _separate("-Xoffload-linker"), [], "ignored by clang-cl: left out alone"),
-    ("-Xcuda-ptxas", "cl", _separate("-Xcuda-ptxas"), [], "ignored by clang-cl: left out alone"),
+    (
+        "-Xoffload-linker",
+        "cl",
+        _separate("-Xoffload-linker"),
+        [],
+        "ignored by clang-cl: left out alone",
+    ),
+    (
+        "-Xcuda-ptxas",
+        "cl",
+        _separate("-Xcuda-ptxas"),
+        [],
+        "ignored by clang-cl: left out alone",
+    ),
     ("-Xclang", "cl", _separate("-Xclang"), [], "carrier allowlist"),
     ("-Xclang=", "cl", _joined("-Xclang="), [], "carrier allowlist (alias)"),
     ("/clang:", "cl", _joined("/clang:"), [], "clang-cl pass-through rules"),
@@ -205,7 +267,7 @@ _CARRIERS = [
     ("-mllvm", "cl", _separate("-mllvm"), [], "inert"),
     ("-mllvm=", "cl", _joined("-mllvm="), [], "inert"),
     ("/link", "cl", _remaining("/link"), [], "inert"),
-    ("--config=", "cl", _config("--config="), [], "dropped (--config= prefix)"),
+    ("--config=", "cl", _config("--config="), [], "read in its place, filtered"),
     (
         "--config",
         "cl",
@@ -345,7 +407,9 @@ def _snapshot(root: Path) -> dict[str, tuple[int, int, bool]]:
     return snapshot
 
 
-def _run(root: Path, mode: str, options: list[object], how: str) -> tuple[list[str], bytes, bytes, list[str]]:
+def _run(
+    root: Path, mode: str, options: list[object], how: str
+) -> tuple[list[str], bytes, bytes, list[str]]:
     """Run one compile command in a child; return what changed under ``root``, what
     it printed on fd 1, what it left of standard input, and the arguments parsed."""
     for name in ("project", "cwd", "home", "cache", "tmp", "abs", "out"):
@@ -377,8 +441,15 @@ def _run(root: Path, mode: str, options: list[object], how: str) -> tuple[list[s
     before = _snapshot(root)
 
     process = subprocess.run(
-        [sys.executable, "-c", _CHILD, str(root / "project"), str(result)]
-        + [json.dumps(argv), how],
+        [
+            sys.executable,
+            "-c",
+            _CHILD,
+            str(root / "project"),
+            str(result),
+            json.dumps(argv),
+            how,
+        ],
         cwd=root / "cwd",
         env=env,
         input=_STDIN,
@@ -434,7 +505,7 @@ def test_each_trigger_acts_without_the_filter(
     nothing."""
     if effect == "stdin" and sys.platform == "win32":
         pytest.skip("standard input has no path on Windows")
-    values = [value for value in _TRIGGERS[level][effect]]
+    values = list(_TRIGGERS[level][effect])
     if level == "cc1":
         values = _separate("-Xclang")(values)
     changed, stdout, stdin, args = _run(tmp_path.resolve(), mode, values, "raw")

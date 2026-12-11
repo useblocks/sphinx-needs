@@ -19,7 +19,7 @@ Fixes
   compilation-database fragment (``-gen-cdb-fragment-path``, a relative one under the entry's directory);
   write a module cache, beside the entry or in the user's cache directory, and delete old modules from it
   (``-fmodules``); apply whatever a ``--config`` file, or a default configuration file in a
-  ``--config-user-dir=`` or ``--config-system-dir=``, holds; print on standard output (``-Xclang
+  ``--config-user-dir=`` or ``--config-system-dir=``, holds, writers included; print on standard output (``-Xclang
   -dependency-dot -Xclang -``, ``-Xclang -fdump-record-layouts-complete``, ``-Xclang --show-includes``, the
   driver's ``-print-…`` queries, ``--version``, ``--autocomplete=``, clang-cl's ``/showIncludes`` and
   ``/?``); read the translation unit from standard input instead of its own file (``-mcpu=help``,
@@ -29,7 +29,8 @@ Fixes
   filter's design note, each closed by a rule or measured to do none of these; a ``#include`` in a source
   file is read as named. Behind ``-Xclang`` and ``-Xpreprocessor``, and in a ``-Wp,`` list, only what changes
   what the parse reads is now kept (:ref:`preprocessor_compile_db` lists it), a ``-Wp,`` list keeps those
-  values and loses the others, and every parse is given ``--no-default-config``. What changes, **on
+  values and loses the others, a ``--config`` file named by a path is read in its place, as clang 18 reads
+  it, and filtered like the command line, and every parse is given ``--no-default-config``. What changes, **on
   upgrade**:
 
   - read now, where the parse was refused and the file read as written: an entry using a CMake precompiled
@@ -40,7 +41,9 @@ Fixes
     loses what the header defined;
   - a modular build is read with textual inclusion, so a macro a module does not export can be visible to a
     file, and one a module's header undefines can be hidden;
-  - a ``-D`` or ``-I`` in a ``--config`` file is not applied, as one in an ``@`` response file is not;
+  - a ``--config`` file named without a directory, which clang looks for in its own folders, is left out,
+    and so is one clang would not read; one named by a path is read in its place and filtered like the
+    command line;
   - a carried option that changes what is read but is not on the list (``-Xclang -ffast-math``) is left out,
     so its arm is read as without it;
   - ``-Wp,-DX,-MD,dep.d``, which a compile refuses, is read with ``X`` defined.
