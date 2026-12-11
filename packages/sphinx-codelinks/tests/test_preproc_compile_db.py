@@ -348,14 +348,21 @@ def test_filter_args_double_dash_handed_to_another_tool_ends_nothing(option: str
 XARCH_OPTIONS = [o for o in PASS_THROUGH_OPTIONS if o.startswith("-Xarch_")]
 
 
+#: The options that hand their value to the compiler, behind which only what changes
+#: what the parse reads is kept (``test_preproc_compile_command_filter.py``).
+CARRIERS = ["-Xclang", "-Xpreprocessor"]
+
+
 @pytest.mark.parametrize(
-    "option", [o for o in PASS_THROUGH_OPTIONS if o not in XARCH_OPTIONS]
+    "option",
+    [o for o in PASS_THROUGH_OPTIONS if o not in XARCH_OPTIONS and o not in CARRIERS],
 )
 def test_filter_args_keeps_another_tools_argument_verbatim(option: str):
     """Any other value of such an option is kept with it, verbatim: it is not read
     as one of the driver's own options (``-c``, ``-o``) or as the input. (Not
     ``-Xarch_<arch>``, whose value is the driver's own option: see
-    :func:`test_filter_args_reads_an_xarch_value_as_a_bare_option`.)"""
+    :func:`test_filter_args_reads_an_xarch_value_as_a_bare_option`; nor ``-Xclang``
+    and ``-Xpreprocessor``, behind which an ``-o`` is left out.)"""
     argv = ["clang++", option, "-o", option, "a.cpp", "-DX", "-c", "a.cpp"]
     assert compile_db.filter_args(argv, "a.cpp") == [
         option,
@@ -576,6 +583,12 @@ def test_an_xarch_dependency_file_option_writes_no_file(
             ["--print-missing-file-dependencies"], id="print-missing-file-dependencies"
         ),
         pytest.param(["-MV"], id="MV"),
+        # a -Wp, with any value that does not change what is read is left out whole:
+        # these write nothing themselves, and were kept until every value was judged
+        pytest.param(["-Wp,-MP"], id="Wp-MP"),
+        pytest.param(["-Wp,-MT,t"], id="Wp-MT"),
+        pytest.param(["-Wp,-DX=1,-MD,dep.d"], id="Wp-define-then-MD"),
+        pytest.param(["-Wp,-MF,dep.d"], id="Wp-MF"),
     ],
 )
 def test_filter_args_leaves_out_an_option_that_writes_or_prints(values: list[str]):
@@ -597,20 +610,16 @@ def test_filter_args_leaves_out_an_option_that_writes_or_prints(values: list[str
         pytest.param("-Wp,-DX=1,-DY=1", id="two-defines"),
         pytest.param("-Wp,-UX", id="undefine"),
         pytest.param("-Wp,-I,dir", id="include-dir"),
-        # harmless: writes nothing
-        pytest.param("-Wp,-MP", id="MP"),
-        pytest.param("-Wp,-MT,t", id="MT"),
-        # the first value is not -MD or -MMD: kept (the parse fails on these today)
-        pytest.param("-Wp,-DX=1,-MD,dep.d", id="define-then-MD"),
-        pytest.param("-Wp,-MF,dep.d", id="MF"),
+        pytest.param("-Wp,-include,h.h,-Idir,-std=c11", id="include-joined-std"),
         # empty values are skipped: the first non-empty one is a define, or there is none
         pytest.param("-Wp,,-DX=1", id="empty-then-define"),
         pytest.param("-Wp,", id="no-value"),
     ],
 )
 def test_filter_args_keeps_another_wp_argument_verbatim(value: str):
-    """A ``-Wp,`` argument whose first non-empty value is not ``-MD`` or ``-MMD`` is kept
-    as the entry has it: it can carry a ``-D``, ``-U`` or ``-I`` that decides an ``#if``."""
+    """A ``-Wp,`` argument each non-empty value of which changes what the parse reads
+    (a ``-D``, ``-U``, ``-I``, ``-include``, ``-std=``...) is kept as the entry has it:
+    it can decide an ``#if``."""
     argv = ["gcc", "-DA", value, "-DB", "-c", "a.c"]
     assert compile_db.filter_args(argv, "a.c") == ["-DA", value, "-DB"]
 

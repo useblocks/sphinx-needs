@@ -17,10 +17,37 @@ from sphinx_codelinks.config import (
 _DB_NAME = "compile_commands.json"
 _BOUNDARY_MARKERS = (".git", "ubproject.toml", "pyproject.toml")
 
-# Flags that take a following value we must also drop.
-_DROP_WITH_VALUE = {"-o", "-MF", "-MT", "-MQ", "-MJ"}
-# Exact flags to drop: -c, and the dependency options, with which the parse would
-# write a dependency file (-MD, --write-dependencies, ...) or print the dependency
+# The rule table: which arguments of a compile command are left out of the parse, and
+# which arguments handed on to the compiler are kept. An analysis only reads: no
+# argument passed on may make the parse write, modify or delete a file, print on the
+# process' standard output (a language server's protocol channel) or read its
+# standard input. design/preproc-compile-command-filter.md states the table as a whole.
+
+# Driver options left out with the argument after them, their value.
+_DROP_WITH_VALUE = {
+    # an output, or the dependency file and its target names
+    "-o",
+    "-MF",
+    "-MT",
+    "-MQ",
+    "-MJ",
+    # a configuration file: clang reads it and applies every option in it (a -MD,
+    # an -Xclang pair, a -fmodules), none of which this filter sees
+    "--config",
+    # driver writers: a compilation-database fragment into the directory named, a
+    # diagnostic log into the file named
+    "-gen-cdb-fragment-path",
+    "-diagnostic-log-file",
+    # the separate-valued members of the modules family (see _DROP_PREFIXES)
+    "-fmodule-implementation-of",
+    "-fmodule-feature",
+    "-fmodules-user-build-path",
+    # driver queries that print their answer on standard output (see _DROP_PREFIXES)
+    "--print-file-name",
+    "--print-prog-name",
+}
+# Exact driver options left out: -c, and the dependency options, with which the parse
+# would write a dependency file (-MD, --write-dependencies, ...) or print the dependency
 # rule on the process' standard output (-M, --dependencies, ...).
 _DROP_EXACT = {
     "-c",
@@ -36,12 +63,122 @@ _DROP_EXACT = {
     "--print-missing-file-dependencies",
     "--write-dependencies",
     "--write-user-dependencies",
+    # the CPU and tuning lists: the driver prints them, and the parse reads its
+    # translation unit from standard input instead of the entry's file
+    "-mcpu=help",
+    "-mtune=help",
+    # driver queries that print their answer on standard output (the parse is refused)
+    "--help",
+    "--help-hidden",
+    "-help",
+    "--version",
+    "-dumpmachine",
+    "-dumpversion",
 }
-# The first non-empty values of a -Wp,<values> argument that make it a dependency-file
-# request: clang skips the list's empty values, reads such an argument as -MD (or -MMD),
-# with -MF <next value> when exactly one more follows, and discards the values after it.
-_WP_DEPENDENCY_VALUES = {"-MD", "-MMD"}
+# Prefixes of driver options left out, joined values included.
+_DROP_PREFIXES = (
+    # a configuration file, joined (--config=<file>)
+    "--config=",
+    # every driver query that prints (-print-search-dirs, -print-file-name=...), and
+    # -print-supported-cpus, which also reads the translation unit from standard input
+    "-print-",
+    "--print-",
+    # the modules family: with modules on, the parse writes a module cache (under the
+    # user's cache directory when no path is named) and prunes old modules from it.
+    # A modular build is read with textual inclusion instead.
+    "-fmodules",
+    "-fmodule-",
+    "-fcxx-modules",
+    "-fimplicit-module-maps",
+    "-fimplicit-modules",
+    "-fprebuilt-module-path=",
+    "-fprebuilt-implicit-modules",
+    "-fapinotes-modules",
+    "-fbuild-session-",
+    "-fbuiltin-module-map",
+)
+
+# The options that hand the argument after them to the compiler (cc1) as it is,
+# unread by the driver; a -Wp,<values> argument does the same with each of its
+# comma-separated values. Behind them only what changes what the parse READS is kept
+# (an allowlist): a carried option that is not one is left out with its carrier, and
+# with the carried value after it when that is its value (see _carried_value_follows).
+_CARRIERS = frozenset({"-Xclang", "-Xpreprocessor"})
 _WP = "-Wp,"
+# Carried options kept, that take no value.
+_CARRIED_FLAGS = frozenset(
+    {
+        # the Microsoft and GNU language extensions, which predefine macros
+        "-fms-extensions",
+        "-fno-ms-extensions",
+        "-fms-compatibility",
+        "-fno-ms-compatibility",
+        "-fdeclspec",
+        "-fno-declspec",
+        "-fblocks",
+        "-fno-blocks",
+        "-fchar8_t",
+        "-fno-char8_t",
+        # clang's builtin headers left out (see builtin_headers)
+        "-nobuiltininc",
+    }
+)
+# Carried options kept, whose value is the next carried argument.
+_CARRIED_SEPARATE = frozenset(
+    {
+        # macros
+        "-D",
+        "-U",
+        # the include search
+        "-I",
+        "-isystem",
+        "-iquote",
+        "-idirafter",
+        "-isysroot",
+        "-iprefix",
+        "-iwithprefix",
+        "-iwithprefixbefore",
+        "-internal-isystem",
+        "-internal-externc-isystem",
+        # files read before the source
+        "-include",
+        "-imacros",
+        # the language, a target feature
+        "-x",
+        "-target-feature",
+        # clang's builtin headers (see builtin_headers)
+        "-resource-dir",
+    }
+)
+# Carried options kept, with their value joined (-DX, -Idir, -std=c11). The longest
+# is tried first, so -iwithprefixbefore<dir> is not -iwithprefix with "before<dir>".
+_CARRIED_JOINED = tuple(
+    sorted(
+        (
+            "-D",
+            "-U",
+            "-I",
+            "-isystem",
+            "-iquote",
+            "-idirafter",
+            "-isysroot",
+            "-iprefix",
+            "-iwithprefix",
+            "-iwithprefixbefore",
+            "-include",
+            "-imacros",
+            "-x",
+            "-std=",
+            "-fms-compatibility-version=",
+            "-fgnuc-version=",
+        ),
+        key=len,
+        reverse=True,
+    )
+)
+# Other options that start like a joined one above and are not it: -include-pch reads
+# a precompiled header, which this libclang may well refuse (a PCH of another clang).
+_NOT_JOINED = ("-include-pch", "-isystem-after")
 # Separate-form flags whose following VALUE token must be kept verbatim (never
 # treated as the input source and stripped by basename).
 _KEEP_WITH_VALUE = {
@@ -87,30 +224,101 @@ def find_compile_db(start: Path, project_root: Path | None = None) -> Path | Non
         current = current.parent
 
 
-def _first_wp_value(arg: str) -> str | None:
-    """The first non-empty value of a ``-Wp,<values>`` argument ``arg``, or ``None``:
-    clang skips the empty values of the list (``-Wp,,-MD,dep.d`` is ``-Wp,-MD,dep.d``)."""
-    return next((value for value in arg[len(_WP) :].split(",") if value), None)
+def _carried(value: str) -> int:
+    """Whether a value handed on to the compiler (behind ``-Xclang`` or
+    ``-Xpreprocessor``, or in a ``-Wp,`` list) is kept: 0 when it is not, 1 when it is
+    kept alone (``-fms-extensions``, ``-DX``, ``-Idir``, ``-std=c11``), 2 when it is
+    kept with the carried value after it, its value (``-include``, ``-I``, ``-x``)."""
+    if value in _CARRIED_FLAGS:
+        return 1
+    if value in _CARRIED_SEPARATE:
+        return 2
+    if value.startswith(_NOT_JOINED):
+        return 0
+    joined = any(
+        value.startswith(option) and len(value) > len(option)
+        for option in _CARRIED_JOINED
+    )
+    return 1 if joined else 0
+
+
+def _carried_value_follows(value: str) -> bool:
+    """Whether the carried ``value`` after a carried option that is left out is taken
+    for that option's value, and left out with it: a word that is no option, or ``-``
+    (standard output: ``-Xclang -dependency-dot -Xclang -``)."""
+    return value == "-" or not value.startswith("-")
+
+
+def _wp_kept(arg: str) -> bool:
+    """Whether the ``-Wp,<values>`` argument ``arg`` is kept: when each of its non-empty
+    values is a carried option that is kept (:func:`_carried`), one that takes a value
+    followed by it (``-Wp,-DX=1,-I,dir``). Any other is left out whole: a value that is
+    not (``-Wp,-MD,dep.d``, ``-Wp,-DX,-dependency-dot,f``) would reach the compiler."""
+    values = [value for value in arg[len(_WP) :].split(",") if value]
+    index = 0
+    while index < len(values):
+        kind = _carried(values[index])
+        if kind == 0 or index + kind > len(values):
+            return False
+        index += kind
+    return True
 
 
 def _left_out(arg: str, input_file: str) -> int:
     """How many arguments, ``arg`` first, :func:`filter_args` leaves out at ``arg``:
-    2 for an option whose separate value names an output (``-o out.o``, ``-MF dep.d``,
-    ``-MJ cdb.json``), 1 for one that asks for an output or none (``-c``, ``-MD``,
-    ``-M``, ``-MFdep.d``, ``-MJcdb.json``, a ``-Wp,`` whose first non-empty value is
-    ``-MD`` or ``-MMD``) and for the entry's own input, else 0."""
+    2 for an option whose separate value it leaves out with it (``-o out.o``,
+    ``-MF dep.d``, ``--config file.cfg``; :data:`_DROP_WITH_VALUE`), 1 for one left
+    out alone (``-c``, ``-MD``, ``-MFdep.d``, ``--config=file.cfg``, ``-fmodules``,
+    ``-print-search-dirs``, a ``-Wp,`` that is not kept: :data:`_DROP_EXACT`,
+    :data:`_DROP_PREFIXES`, :func:`_wp_kept`) and for the entry's own input, else 0."""
     if arg in _DROP_WITH_VALUE:
         return 2
-    if arg in _DROP_EXACT:
+    if arg in _DROP_EXACT or arg.startswith(_DROP_PREFIXES):
         return 1
     if arg.startswith(("-MF", "-MT", "-MQ", "-MJ")) and len(arg) > _MIN_JOINED_FLAG_LEN:
         return 1  # joined form, e.g. -MFdep.d
-    if arg.startswith(_WP) and _first_wp_value(arg) in _WP_DEPENDENCY_VALUES:
-        return 1  # -Wp,-MD,dep.d: every other -Wp, is kept (a -D, -U or -I in it)
+    if arg.startswith(_WP) and not _wp_kept(arg):
+        return 1
     # the TU source positional (exact match, or same basename)
     if is_input(arg, input_file):
         return 1
     return 0
+
+
+def _carry(argv: list[str], index: int, out: list[str]) -> int:
+    """Read the carrier ``argv[index]`` (``-Xclang``, ``-Xpreprocessor``) and its
+    value; append what is kept of them to ``out``, and return how many arguments were
+    read: 2 for the pair, 4 for the pair and the next pair of the same carrier, the
+    carried option's value.
+
+    A carried option that is kept (:func:`_carried`) is kept with its carrier, and,
+    when it takes a value, with the next pair of the same carrier, which holds it
+    (``-Xclang -include -Xclang pch.h``); without that pair it is left out. Any other
+    is left out with its carrier, and with the next pair of the same carrier when that
+    holds its value (:func:`_carried_value_follows`). A ``--`` value is left out with
+    its carrier, and a carrier with no value is left out.
+    """
+    carrier = argv[index]
+    if index + 1 >= len(argv):
+        return 1
+    value = argv[index + 1]
+    if value == END_OF_OPTIONS:
+        return 2
+    has_pair = index + 3 < len(argv) and argv[index + 2] == carrier
+    following = argv[index + 3] if has_pair else None
+    kind = _carried(value)
+    if kind == 1:
+        out += [carrier, value]
+        return 2
+    if kind == 2:
+        if following is None:
+            return 2
+        if following != END_OF_OPTIONS:
+            out += [carrier, value, carrier, following]
+        return 4
+    if following is not None and _carried_value_follows(following):
+        return 4
+    return 2
 
 
 def is_input(arg: str, input_file: str) -> bool:
@@ -125,13 +333,29 @@ def is_input(arg: str, input_file: str) -> bool:
 def filter_args(argv: list[str], input_file: str) -> list[str]:
     """Keep only flags libclang needs; drop the compiler, -c/-o, depfiles, input.
 
-    An analysis only reads: ``-MJ`` and the dependency options, with which the parse
-    would write a compilation-database fragment or a dependency file, or print the
-    dependency rule on the process' standard output, are left out (see
-    :func:`_left_out`; an option handed on by ``-Xclang`` and ``-fmodules`` are not).
-    That includes a ``-Wp,`` argument whose first non-empty value is ``-MD`` or
-    ``-MMD``, which clang reads as a dependency-file request whatever follows (it skips
-    empty values and discards the others); every other ``-Wp,`` is kept verbatim.
+    An analysis only reads: no argument passed on may make the parse write, modify or
+    delete a file, print on the process' standard output or read its standard input.
+    So these are left out (:func:`_left_out`, the rule table above it):
+
+    - ``-c``, ``-o`` and the dependency options, with which the parse would write a
+      dependency file or a compilation-database fragment (``-MD``, ``-MF dep.d``,
+      ``-MJ cdb.json``), or print the dependency rule (``-M``);
+    - ``--config`` and ``--config=`` with their file, whose options clang applies
+      unseen by this filter; ``-gen-cdb-fragment-path`` and ``-diagnostic-log-file``
+      with their value, which write;
+    - the driver's queries (``-print-*``, ``--help``, ``--version``, ``-dumpversion``,
+      ``-mcpu=help``...), which print their answer, and of which ``-mcpu=help``,
+      ``-mtune=help`` and ``-print-supported-cpus`` make the parse read standard input;
+    - the modules family (``-fmodules``, ``-fmodules-cache-path=``,
+      ``-fmodule-map-file=``, ``-fmodule-file=``, ``-fcxx-modules``...), with which the
+      parse writes and prunes a module cache: a modular build is read with textual
+      inclusion;
+    - behind ``-Xclang`` and ``-Xpreprocessor``, which hand the argument after them to
+      the compiler, every option that does not change what the parse reads
+      (:func:`_carry`, :func:`_carried`: kept are the macros, the include search, the
+      files read first, the language, a target feature, some language extensions and
+      the builtin headers' options), and so a ``-Wp,`` argument any value of which is
+      not one of those (:func:`_wp_kept`).
 
     A ``--`` ends the options: every argument after it is an input, so it is left
     out with them (the entry's own file is parsed on its own, and any other input
@@ -155,67 +379,66 @@ def filter_args(argv: list[str], input_file: str) -> list[str]:
     (``-D --``, ``-imacros --``): the ``--`` is taken for the end of the options.
 
     Any other value of a pass-through option is kept with it, verbatim, except that
-    of ``-Xarch_<arch>``, which the driver reads as one of its own options: it goes
-    through the same rules as a bare option, so ``-Xarch_host -MD`` is left out like
-    ``-MD`` (or the parse would write a dependency file).
+    of ``-Xclang`` and ``-Xpreprocessor`` (above) and that of ``-Xarch_<arch>``,
+    which the driver reads as one of its own options: it goes through the same rules
+    as a bare option, so ``-Xarch_host -MD`` is left out like ``-MD`` (or the parse
+    would write a dependency file), and one that is itself a pass-through option
+    (``-Xarch_host -Xclang``) is left out.
     """
     out: list[str] = []
-    skip_next = False
-    keep_next_value = False
-    pass_through: str | None = None
+    count = len(argv)
     # Skip leading non-flag tokens. argv[0] is the compiler, but a build may prefix
     # it with a launcher (ccache/sccache/distcc), so drop every leading non-flag
     # token up to the first flag — otherwise the real compiler leaks in as a
     # positional and libclang treats it as a second input (a NULL TU that silently
     # drops the file). The input source (also a non-flag positional) is stripped by
     # name below.
-    in_leading = True
-    for arg in argv:
-        if in_leading:
-            if not arg.startswith("-"):
-                continue
-            in_leading = False
-        if skip_next:
-            skip_next = False
-            continue
-        if keep_next_value:
-            # Value of a separate-form -include/-isystem/-I/... — keep verbatim,
-            # joined to its option when it is a `--` (see the docstring).
-            keep_next_value = False
-            if arg == END_OF_OPTIONS:
-                out[-1] += arg
-            else:
-                out.append(arg)
-            continue
-        if pass_through is not None:
-            # Value of -Xclang/-Xlinker/-mllvm/... — kept verbatim with its option,
-            # or left out with it when it is a `--`; the value of -Xarch_<arch> is
-            # one of the driver's own options, and left out as one would be.
-            if arg == END_OF_OPTIONS:
-                pass
-            elif pass_through.startswith("-Xarch_") and (
-                left_out := _left_out(arg, input_file)
-            ):
-                skip_next = left_out == 2
-            else:
-                out += [pass_through, arg]
-            pass_through = None
-            continue
+    index = 0
+    while index < count and not argv[index].startswith("-"):
+        index += 1
+    while index < count:
+        arg = argv[index]
         if arg == END_OF_OPTIONS:
             break
+        if arg in _CARRIERS:
+            index += _carry(argv, index, out)
+            continue
         if passes_next_argument(arg):
-            pass_through = arg
+            if index + 1 >= count:
+                out.append(arg)  # missing its value: passed on as the entry has it
+                break
+            value = argv[index + 1]
+            index += 2
+            # the value of -Xlinker/-mllvm/... is kept verbatim with its option, or
+            # left out with it when it is a `--`; the value of -Xarch_<arch> is one of
+            # the driver's own options, and left out as one would be
+            if value == END_OF_OPTIONS:
+                continue
+            if arg.startswith("-Xarch_"):
+                if passes_next_argument(value):
+                    continue
+                if left_out := _left_out(value, input_file):
+                    index += left_out - 1
+                    continue
+            out += [arg, value]
             continue
         if left_out := _left_out(arg, input_file):
-            skip_next = left_out == 2
+            index += left_out
             continue
         if arg in _KEEP_WITH_VALUE:
+            # a separate-form -include/-isystem/-I/... and its value, kept verbatim,
+            # joined to its option when it is a `--` (see the docstring)
             out.append(arg)
-            keep_next_value = True
+            if index + 1 < count:
+                value = argv[index + 1]
+                if value == END_OF_OPTIONS:
+                    out[-1] += value
+                else:
+                    out.append(value)
+            index += 2
             continue
         out.append(arg)
-    if pass_through is not None:
-        out.append(pass_through)  # missing its value: passed on as the entry has it
+        index += 1
     return out
 
 

@@ -9,6 +9,33 @@ Unreleased
 Fixes
 .....
 
+- 🐛 C/C++: no option of a ``compile_commands.json`` entry makes the libclang engine write, modify or delete a file,
+  print on standard output or read standard input. Measured with libclang 18.1.1, an entry could, through options
+  the engine passed on: make the parse write a dependency file, an include graph, a header-include list, or a
+  directory holding a copy of every header the parse read (``-dependency-file``, ``-dependency-dot``,
+  ``-header-include-file`` and ``-module-dependency-dir``, handed on by ``-Xclang``, ``-Xpreprocessor`` or in a
+  ``-Wp,`` list), a diagnostic log (``-diagnostic-log-file``) or a compilation-database fragment
+  (``-gen-cdb-fragment-path``), a relative path from the directory ``sphinx-build`` or ``codelinks analyse`` was
+  started in; write a module cache, beside the entry or in the user's cache directory, and delete old modules from
+  it (``-fmodules``); apply whatever a ``--config`` file holds; print on standard output (``-Xclang
+  -dependency-dot -Xclang -``, ``-Xclang -fdump-record-layouts-complete``, ``-Xclang --show-includes``, the
+  driver's ``-print-…`` queries, ``--version``); and read the translation unit from standard input instead of
+  its own file (``-mcpu=help``, ``-mtune=help``, ``-print-supported-cpus``). Behind ``-Xclang`` and
+  ``-Xpreprocessor``, and in a ``-Wp,`` list, only what changes what the parse reads is now kept (the macros,
+  the include search, the files read first, the language, a target feature, some Microsoft and GNU
+  extensions, the builtin headers' options), and a ``-Wp,`` with any other value is left out whole; this takes
+  over the rule that left out a ``-Wp,`` whose first value is ``-MD`` or ``-MMD``. ``--config``, the two
+  driver writers, the driver's queries and the modules family are left out (:ref:`preprocessor_compile_db`).
+  Read now, where the parse was refused and the file read as written: an entry using a CMake precompiled
+  header this libclang cannot load (``-Xclang -include-pch``), one with Chromium's ``-Xclang -add-plugin`` and
+  ``-plugin-arg-…``, and one naming a C++20 module (``-fmodule-file=``) this libclang cannot load. **On
+  upgrade**, a modular build is read with textual inclusion, so a macro a module does not export can be visible
+  to a file; a ``-D`` or ``-I`` in a ``--config`` file is not applied, as one in an ``@`` response file is not;
+  and a carried option that changes what is read but is not on the list (``-Xclang -undef``, ``-Xclang
+  -fno-signed-char``) is left out, so its arm is read as without it. Nothing extracted changes for any other
+  entry a compiler accepts. ``env_version`` is 15, so the first build after the upgrade reads every document
+  again.
+
 - 🐛 ``src-trace`` written in the content of a need that Sphinx-Needs' ``needimport`` creates is not run, and draws
   nothing: it creates needs, and Sphinx-Needs runs no such directive in an imported need's content, where the
   needs.json's records are the needs. Sphinx-Needs reports it once (``needs.import_nested``), so a ``-W`` build that

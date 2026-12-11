@@ -1180,11 +1180,49 @@ An entry of ``compile_commands.json`` is applied as the build applies it:
   dependency file; the others only name or shape that output.
   Each option above (not the compiler) is left out behind ``-Xarch_<arch>`` too, one that takes
   a value with the argument after it.
-  A ``-Wp,`` whose first non-empty value is ``-MD`` or ``-MMD`` (``-Wp,-MD,.a.o.d``, ``-Wp,,-MD,dep.d``)
-  is a dependency option and is left out whole; every other ``-Wp,`` is kept as written, since it can carry
-  a ``-D``, ``-U`` or ``-I``.
-  No other option is left out for what the parse might write: one handed on by ``-Xclang``
-  (``-Xclang -dependency-file``) still writes its file, and with ``-fmodules`` clang still writes its module cache.
+- **Without what writes, prints or reads standard input.** The analysis only reads, so no option an entry
+  carries may make the parse write, modify or delete a file, print on standard output (the channel a language
+  server speaks on) or read standard input. Also left out of it are:
+
+  - ``--config`` and ``--config=`` with their file: clang applies the options in that file, unseen.
+    So a ``-D`` or ``-I`` that lives in a ``--config`` file is not applied, as one in an ``@`` response file
+    is not (libclang does not read response files);
+  - ``-gen-cdb-fragment-path`` and ``-diagnostic-log-file`` with their values, which write a
+    compilation-database fragment and a diagnostic log;
+  - the driver's queries, which print their answer and leave the file unparsed: every ``-print-…`` and
+    ``--print-…`` option, ``--help``, ``--version``, ``-dumpversion`` and ``-dumpmachine``; and
+    ``-mcpu=help``, ``-mtune=help`` and ``-print-supported-cpus``, with which the parse reads its source
+    from standard input instead of the entry's file;
+  - the modules family: ``-fmodules``, ``-fcxx-modules``, every ``-fmodules-…`` and ``-fmodule-…`` option
+    (``-fmodules-cache-path=``, ``-fmodule-map-file=``, ``-fmodule-name=``, ``-fmodule-file=``),
+    ``-fimplicit-module-maps``, ``-fprebuilt-module-path=``, ``-fapinotes-modules`` and
+    ``-fbuild-session-…``. With modules on, the parse writes a module cache (under the user's cache
+    directory when no path is named) and deletes old modules from it. A modular build is read with textual
+    inclusion instead: each header is read where it is included, so a macro a module does not export can be
+    visible to the file, where the build hid it. A C++20 named module (``import m;``) exports no macros,
+    and its file is read as before; one whose ``-fmodule-file=`` named a module this libclang could not load
+    was read as written, and is now parsed;
+  - behind ``-Xclang`` and ``-Xpreprocessor``, which hand the next argument to the compiler, everything but
+    what changes what the parse reads: the macros (``-D``, ``-U``), the include search (``-I``,
+    ``-isystem``, ``-iquote``, ``-idirafter``, ``-isysroot``, ``-iprefix``, ``-iwithprefix``,
+    ``-iwithprefixbefore``, ``-internal-isystem``, ``-internal-externc-isystem``), the files read first
+    (``-include``, ``-imacros``), the language (``-std=``, ``-x``), ``-target-feature``, the Microsoft and
+    GNU extensions ``-fms-extensions``, ``-fms-compatibility``, ``-fms-compatibility-version=``,
+    ``-fgnuc-version=``, ``-fdeclspec``, ``-fblocks`` and ``-fchar8_t`` (and the ``-fno-`` form of each
+    flag), and ``-resource-dir`` and ``-nobuiltininc``. Those are kept with their values, joined
+    (``-Xclang -DX``) or in the next pair (``-Xclang -include -Xclang pch.h``); any other is left out with
+    its value (``-Xclang -dependency-dot -Xclang deps.dot``, ``-Xclang -include-pch -Xclang a.pch``,
+    ``-Xclang -add-plugin -Xclang name``). Another option that changes what is read is left out too, so
+    its arm is read as without it (``-Xclang -undef``, ``-Xclang -fno-signed-char``);
+  - a ``-Wp,`` any non-empty value of which is not one of those, whole: ``-Wp,-MD,.a.o.d`` (as Kbuild
+    writes), ``-Wp,-DX,-dependency-dot,deps.dot``. One whose every value is (``-Wp,-DX=1,-I,inc``) is kept as
+    written.
+
+  Each option above is left out behind ``-Xarch_<arch>`` too. Measured with libclang 18.1.1, an entry
+  carrying any of the options that wrote, deleted, printed or read standard input when passed on (each
+  carrier's dependency file, include graph, header list and header copy, relative and absolute; the two driver
+  writers; ``--config``; the module cache, its pruning included; the record-layout dump and
+  ``--show-includes``; the driver's queries) now writes, deletes and prints nothing, and its own file is read.
 - **Through its includes.** A unity (or "jumbo") build compiles one entry whose source
   ``#include``\ s other sources, which then have no entry of their own. Such a source is
   read through its **includer**: an entry whose own source directly includes it.
