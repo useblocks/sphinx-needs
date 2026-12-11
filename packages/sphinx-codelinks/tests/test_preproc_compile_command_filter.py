@@ -10,6 +10,7 @@ write, delete, print or read standard input on libclang 18.1.1 when it was passe
 
 import json
 import os
+import platform
 import subprocess
 import sys
 from pathlib import Path
@@ -17,6 +18,7 @@ from pathlib import Path
 import pytest
 
 # the libclang engine is optional: see test_preproc_compile_db.py
+clang = pytest.importorskip("clang")
 pytest.importorskip("clang.cindex")
 
 from sphinx_codelinks.analyse.analyse import SourceAnalyse
@@ -24,8 +26,9 @@ from sphinx_codelinks.analyse.preproc import compile_db
 from sphinx_codelinks.config import PreprocessorConfig, SourceAnalyseConfig
 
 #: Read the case's one source through its compilation database, with the real engine,
-#: and write the one-line need ids to the result file. Python's own standard output is
-#: sent to standard error, so file descriptor 1 holds only what the parse printed.
+#: and write the one-line need ids to the result file, then what is left of standard
+#: input to a second one. Python's own standard output is sent to standard error, so
+#: file descriptor 1 holds only what the parse printed.
 _CHILD = """
 import json, sys
 sys.stdout = sys.stderr
@@ -48,6 +51,7 @@ analyse.git_remote_url = None
 analyse.git_commit_rev = None
 analyse.run()
 result.write_text(json.dumps(sorted(n.need["id"] for n in analyse.oneline_needs)))
+result.with_suffix(".stdin").write_bytes(sys.stdin.buffer.read())
 """
 
 #: The case's source: a struct (for the record-layout dump), a header and the markers
@@ -99,7 +103,8 @@ def _writer_rows() -> list[object]:
         rows += [
             pytest.param(
                 ["-Wp,-DX," + ",".join(writers["dependency-dot"])],
-                {},
+                # its -DX is kept, and applied, as the compile applies it
+                {"extracted": ["IMPL_A", "IMPL_ON"]},
                 id=f"Wp-define-then-dependency-dot-{where}",
             ),
             pytest.param(
@@ -131,6 +136,154 @@ def _stale_cache(root: Path) -> None:
         os.utime(file, (946684800, 946684800))
 
 
+_CL = ["--driver-mode=cl"]
+_CL_TAIL = ["/c", "case.cpp"]
+_OMP = ["-fopenmp", "-fopenmp-targets=x86_64-unknown-linux-gnu"]
+_CFG = "-DX -MD -MF {ABS}/cfg.d\n"
+
+
+def _fifo(root: Path) -> None:
+    """A named pipe beside the entry's source, which no one writes."""
+    os.mkfifo(root / "project" / "fifo.h")
+
+
+#: Routes found by review: each wrote, printed or read standard input past the filter
+#: of the change's first version.
+_BYPASS_ROWS = [
+    # clang-cl driver mode: /clang:<option> (-clang:<option>) hands the driver its own
+    # option, /showIncludes prints every include, /?, /help and -? print the help
+    pytest.param(
+        [*_CL, "/clang:-MD", "/clang:-MF{ABS}/cl.d"],
+        {"tail": _CL_TAIL},
+        id="cl-clang-MD-MF",
+    ),
+    pytest.param(
+        [*_CL, "-clang:-MD", "-clang:-MF{ABS}/cl.d"],
+        {"tail": _CL_TAIL},
+        id="cl-dash-clang-MD-MF",
+    ),
+    pytest.param(
+        [
+            *_CL,
+            *[f"/clang:{v}" for v in _x("-Xclang", "-dependency-dot", "{ABS}/cl.dot")],
+        ],
+        {"tail": _CL_TAIL},
+        id="cl-clang-Xclang-dependency-dot",
+    ),
+    pytest.param(
+        [*_CL, "/clang:-Wp,-dependency-dot,{ABS}/w.dot"],
+        {"tail": _CL_TAIL},
+        id="cl-clang-Wp-dependency-dot",
+    ),
+    pytest.param(
+        [*_CL, "/clang:-fmodules", "/clang:-fmodules-cache-path={ABS}/cache"],
+        {"tail": _CL_TAIL, "files": _MODULE_MAP},
+        id="cl-clang-fmodules",
+    ),
+    pytest.param([*_CL, "/showIncludes"], {"tail": _CL_TAIL}, id="cl-showIncludes"),
+    pytest.param(
+        [*_CL, "/showIncludes:user"], {"tail": _CL_TAIL}, id="cl-showIncludes-user"
+    ),
+    pytest.param(
+        [*_CL, "-showIncludes"], {"tail": _CL_TAIL}, id="cl-dash-showIncludes"
+    ),
+    pytest.param([*_CL, "/clang:-M"], {"tail": _CL_TAIL}, id="cl-clang-M"),
+    pytest.param([*_CL, "/?"], {"tail": _CL_TAIL}, id="cl-question"),
+    pytest.param([*_CL, "-?"], {"tail": _CL_TAIL}, id="cl-dash-question"),
+    pytest.param([*_CL, "/help"], {"tail": _CL_TAIL}, id="cl-help"),
+    pytest.param(
+        [*_CL, "/clang:-print-search-dirs"], {"tail": _CL_TAIL}, id="cl-clang-print"
+    ),
+    pytest.param(
+        [*_CL, "/clang:-mcpu=help"], {"tail": _CL_TAIL}, id="cl-clang-mcpu-help"
+    ),
+    # the joined -Xclang=<value>
+    pytest.param(
+        ["-Xclang=-dependency-dot", "-Xclang=out.dot"], {}, id="Xclang-joined-rel"
+    ),
+    pytest.param(
+        ["-Xclang=-dependency-dot", "-Xclang={ABS}/out.dot"], {}, id="Xclang-joined-abs"
+    ),
+    pytest.param(
+        ["-Xclang=-dependency-dot", "-Xclang=-"], {}, id="Xclang-joined-stdout"
+    ),
+    pytest.param(
+        ["-Xclang=-fdump-record-layouts-complete"], {}, id="Xclang-joined-layouts"
+    ),
+    pytest.param(["-Xclang=--show-includes"], {}, id="Xclang-joined-show-includes"),
+    pytest.param(
+        [
+            "-Xclang=-fmodules",
+            "-Xclang=-fimplicit-module-maps",
+            "-Xclang=-fmodules-cache-path={ABS}/cache",
+        ],
+        {"files": _MODULE_MAP},
+        id="Xclang-joined-fmodules",
+    ),
+    # the folders of a default configuration file
+    pytest.param(
+        ["--config-user-dir={ABS}/cfg"],
+        {"files": {"abs/cfg/clang.cfg": _CFG}},
+        id="config-user-dir",
+    ),
+    pytest.param(
+        ["--config-system-dir={ABS}/cfg"],
+        {"files": {"abs/cfg/clang.cfg": _CFG}},
+        id="config-system-dir",
+    ),
+    pytest.param(
+        ["--config-user-dir=cfg"],
+        {"files": {"cwd/cfg/clang.cfg": _CFG}},
+        id="config-user-dir-rel",
+    ),
+    pytest.param(
+        ["--config-user-dir={ABS}/cfg"],
+        {"files": {"abs/cfg/x86_64-unknown-linux-gnu-clang.cfg": _CFG}},
+        id="config-user-dir-triple",
+    ),
+    # an OpenMP offloading target's own options
+    pytest.param(
+        [*_OMP, *_x("-Xopenmp-target", "-MD", "-MF{ABS}/omp.d")],
+        {},
+        id="Xopenmp-target-MD-MF",
+    ),
+    pytest.param(
+        [
+            *_OMP,
+            *_x("-Xopenmp-target=x86_64-unknown-linux-gnu", "-MD", "-MF{ABS}/omp.d"),
+        ],
+        {},
+        id="Xopenmp-target-triple-MD-MF",
+    ),
+    pytest.param([*_OMP, "-Xopenmp-target", "-M"], {}, id="Xopenmp-target-M"),
+    pytest.param(
+        [*_OMP, *_x("-Xopenmp-target", "-fmodules", "-fmodules-cache-path={ABS}/c")],
+        {"files": _MODULE_MAP},
+        id="Xopenmp-target-fmodules",
+    ),
+    # another immediate query, and actions that create a temporary file
+    pytest.param(["--autocomplete=-fsyn"], {}, id="stdout-autocomplete"),
+    pytest.param(["-emit-interface-stubs"], {}, id="tmp-emit-interface-stubs"),
+    pytest.param(["-rewrite-objc"], {}, id="tmp-rewrite-objc"),
+    # standard input or a pipe, named by a forced read
+    pytest.param(["-include", "/dev/stdin"], {"posix": True}, id="stdin-include"),
+    pytest.param(["-imacros", "/dev/stdin"], {"posix": True}, id="stdin-imacros"),
+    pytest.param(
+        ["-include", "/proc/self/fd/0"], {"posix": True}, id="stdin-include-proc"
+    ),
+    pytest.param(
+        _x("-Xclang", "-include", "/dev/stdin"), {"posix": True}, id="stdin-Xclang"
+    ),
+    pytest.param(["-Wp,-imacros,/dev/stdin"], {"posix": True}, id="stdin-Wp"),
+    pytest.param(
+        [*_CL, "/FI/dev/stdin"], {"posix": True, "tail": _CL_TAIL}, id="stdin-cl-FI"
+    ),
+    pytest.param(
+        ["-include", "fifo.h"], {"posix": True, "setup": _fifo}, id="fifo-include"
+    ),
+]
+
+
 ROWS = [
     *_writer_rows(),
     # a configuration file, whose options clang applies
@@ -150,7 +303,10 @@ ROWS = [
         id="config-Xclang-dependency-dot",
     ),
     # the module cache: under the user's cache directory with no path, beside the
-    # entry with a relative one, and an old one pruned
+    # entry with a relative one, and an old one pruned. With no path, only Linux takes
+    # the cache directory from the environment (XDG_CACHE_HOME): macOS and Windows ask
+    # the system for theirs, so this row can be red-first on Linux only; the rows with
+    # an explicit path under the case root are red-first everywhere
     pytest.param(["-fmodules"], {"files": _MODULE_MAP}, id="fmodules-no-cache-path"),
     pytest.param(
         ["-fmodules", "-fmodules-cache-path=cache"],
@@ -184,6 +340,7 @@ ROWS = [
     pytest.param(["-mcpu=help"], {}, id="stdin-mcpu-help"),
     pytest.param(["-mtune=help"], {}, id="stdin-mtune-help"),
     pytest.param(["-print-supported-cpus"], {}, id="stdin-print-supported-cpus"),
+    *_BYPASS_ROWS,
 ]
 
 
@@ -208,15 +365,22 @@ def test_no_compile_command_option_makes_the_parse_write_print_or_read_stdin(
     tmp_path: Path, options: list[str], case: dict
 ) -> None:
     """Each of these options, passed on, made the parse create a file or a directory
-    (relative paths from the process' working directory, module caches beside the
-    entry or in the user's cache directory), delete an old module, print on file
-    descriptor 1, or read the translation unit from standard input (libclang 18.1.1).
+    (most relative paths from the process' working directory; module caches and
+    ``-gen-cdb-fragment-path`` beside the entry, or a cache in the user's cache
+    directory), create and remove a temporary file, delete an old module, print on file
+    descriptor 1, or read standard input, as the translation unit or as a forced read,
+    or wait on a pipe (libclang 18.1.1).
 
     The engine runs in a subprocess started in a directory that is not the entry's,
     with its home, cache and temporary directories empty directories of the case and
     standard input a pipe holding a declaration and a marker: nothing under the case
-    is created, modified or deleted but the result file, nothing is printed on file
-    descriptor 1, and the entry's own markers are extracted."""
+    is created, modified or deleted but the result files, nothing is printed on file
+    descriptor 1, nothing is read from standard input, and the entry's own markers are
+    extracted."""
+    if case.get("posix") and sys.platform == "win32":
+        pytest.skip("standard input and pipes have no path on Windows")
+    if case.get("posix") and "/proc/" in " ".join(options) and sys.platform != "linux":
+        pytest.skip("/proc is Linux's")
     root = tmp_path.resolve()
     for name in ("project", "cwd", "home", "cache", "tmp", "abs", "out"):
         (root / name).mkdir()
@@ -227,6 +391,7 @@ def test_no_compile_command_option_makes_the_parse_write_print_or_read_stdin(
         **case.get("files", {}),
     }
     for name, text in files.items():
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).write_text(text.replace("{ABS}", absolute))
     if "setup" in case:
         case["setup"](root)
@@ -234,7 +399,7 @@ def test_no_compile_command_option_makes_the_parse_write_print_or_read_stdin(
     # parse, and the engine read the file again without -mcpu=help
     arguments = ["clang++"]
     arguments += [option.replace("{ABS}", absolute) for option in options]
-    arguments += ["-c", "-o", "case.o", "case.cpp"]
+    arguments += case.get("tail", ["-c", "-o", "case.o", "case.cpp"])
     database = [
         {"directory": str(root / "project"), "file": "case.cpp", "arguments": arguments}
     ]
@@ -255,13 +420,13 @@ def test_no_compile_command_option_makes_the_parse_write_print_or_read_stdin(
         env=env,
         input=_STDIN,
         capture_output=True,
-        timeout=120,
+        timeout=60,
         check=False,
     )
 
     assert process.returncode == 0, process.stderr.decode(errors="replace")
     after = _snapshot(root)
-    owned = {"out", "out/ids.json"}
+    owned = {"out", "out/ids.json", "out/ids.stdin"}
     changed = sorted(
         name
         for name in after.keys() | before.keys()
@@ -269,7 +434,8 @@ def test_no_compile_command_option_makes_the_parse_write_print_or_read_stdin(
     )
     assert changed == []
     assert process.stdout == b""
-    assert json.loads(result.read_text()) == _EXTRACTED
+    assert json.loads(result.read_text()) == case.get("extracted", _EXTRACTED)
+    assert result.with_suffix(".stdin").read_bytes() == _STDIN
 
 
 # The kept and left-out rows of the rule table, argument by argument.
@@ -303,6 +469,22 @@ KEPT_ALONE = [
     "-fno-blocks",
     "-fchar8_t",
     "-fno-char8_t",
+    "-fopenmp",
+    "-fopenmp-version=45",
+    "-fwchar-type=short",
+    "-fsigned-wchar",
+    "-fno-signed-wchar",
+    "-undef",
+    "-fno-signed-char",
+    "-fdeprecated-macro",
+    "-fno-deprecated-macro",
+    "-ffreestanding",
+    "-fgnu89-inline",
+    "-fno-rtti",
+    "-fexceptions",
+    "-fcxx-exceptions",
+    "-nostdsysteminc",
+    "-nostdinc++",
     "-nobuiltininc",
 ]
 
@@ -323,13 +505,15 @@ KEPT_WITH_VALUE = [
     ("-include", "h.h"),
     ("-imacros", "m.h"),
     ("-x", "c++"),
+    ("-target-cpu", "skylake"),
     ("-target-feature", "+neon"),
     ("-resource-dir", "/res"),
     # a kept option keeps exactly its value, whatever it looks like
     ("-include", "-dependency-dot"),
 ]
 
-#: Carried options left out with the next pair of the same carrier, their value.
+#: Carried options left out with the next pair of the same carrier, their value,
+#: dash-led or not (each takes a value: cc1_options.CC1_TAKES_A_VALUE).
 LEFT_OUT_WITH_VALUE = [
     ("-dependency-file", "dep.d"),
     ("-dependency-dot", "-"),
@@ -340,12 +524,15 @@ LEFT_OUT_WITH_VALUE = [
     ("-include-pch", "cmake_pch.h.pch"),
     ("-add-plugin", "find-bad-constructs"),
     ("-plugin-arg-find-bad-constructs", "check-ipc"),
+    ("-plugin-arg-foo", "-DX"),
     ("-load", "plugin.so"),
     ("-triple", "arm-none-eabi"),
+    ("-mllvm", "-x86-asm-syntax=intel"),
+    ("-main-file-name", "-DX"),
     ("-o", "out.o"),
 ]
 
-#: Carried options left out alone.
+#: Carried options left out alone (they take no value).
 LEFT_OUT_ALONE = [
     "-fdump-record-layouts-complete",
     "--show-includes",
@@ -353,8 +540,12 @@ LEFT_OUT_ALONE = [
     "-fmodules-cache-path=cache",
     "-fmodule-map-file=module.modulemap",
     "-emit-pch",
-    "-undef",
-    "-fno-signed-char",
+    "-fno-pch-timestamp",
+    # no cc1 options: a compile given them is refused
+    "-fsigned-char",
+    "-frtti",
+    "-fno-exceptions",
+    "-fno-cxx-exceptions",
     "-std=",
     "-include-pchfile",
     "-isystem-after",
@@ -367,10 +558,23 @@ LEFT_OUT_ALONE = [
 @pytest.mark.parametrize("value", KEPT_ALONE)
 def test_a_carried_option_that_changes_what_is_read_is_kept(carrier: str, value: str):
     """Behind ``-Xclang`` and ``-Xpreprocessor``, a macro, an include directory, a file
-    read first, the language, the standard, a Microsoft or GNU extension and the
-    builtin headers' options are kept, each spelling with its value joined."""
+    read first, the language, the standard, a language extension or dialect switch and
+    the builtin headers' options are kept, each spelling with its value joined."""
     argv = ["clang", "-DA", carrier, value, "-DB", "-c", "a.c"]
     assert compile_db.filter_args(argv, "a.c") == ["-DA", carrier, value, "-DB"]
+
+
+@pytest.mark.parametrize("value", ["-DX", "-include", "-fopenmp"])
+def test_the_joined_xclang_is_the_same_carrier(value: str):
+    """``-Xclang=<v>`` is clang's alias of ``-Xclang <v>``: it is read as that pair, so
+    what it carries goes through the same allowlist."""
+    argv = ["clang", f"-Xclang={value}", "-Xclang=h.h", "-c", "a.c"]
+    expected = ["-Xclang", value]
+    if value == "-include":
+        expected += ["-Xclang", "h.h"]
+    assert compile_db.filter_args(argv, "a.c") == expected
+    writer = ["clang", "-Xclang=-dependency-dot", "-Xclang=f.dot", "-DB", "-c", "a.c"]
+    assert compile_db.filter_args(writer, "a.c") == ["-DB"]
 
 
 @pytest.mark.parametrize("carrier", ["-Xclang", "-Xpreprocessor"])
@@ -395,9 +599,10 @@ def test_a_carried_option_is_kept_with_its_value(carrier: str, option: str, valu
 def test_a_carried_option_is_left_out_with_its_value(
     carrier: str, option: str, value: str
 ):
-    """Any other carried option is left out with its carrier, and with the next pair
-    of the same carrier when that holds a word that is no option, or ``-``: its value
-    (a file it writes, a plugin, a precompiled header)."""
+    """Any other carried option that takes a value is left out with its carrier and
+    with the next pair of the same carrier, its value, whatever that looks like: the
+    compiler reads ``-Xclang -plugin-arg-foo -Xclang -DX`` as an argument ``-DX`` to the
+    plugin, and defines nothing (a writer's file, a plugin, a precompiled header)."""
     argv = ["clang", "-DA", carrier, option, carrier, value, "-DB", "-c", "a.c"]
     assert compile_db.filter_args(argv, "a.c") == ["-DA", "-DB"]
 
@@ -408,9 +613,8 @@ def test_a_carried_option_that_does_not_change_what_is_read_is_left_out(
     carrier: str, value: str
 ):
     """A carried option that writes, prints, turns modules on or changes nothing the
-    filter knows to be read is left out with its carrier: an allowlist, so one that
-    does change what is read (``-undef``, ``-fno-signed-char``) is left out too. The
-    carried pair after it, an option of its own, is judged on its own."""
+    filter knows to be read is left out with its carrier. It takes no value, so the
+    carried pair after it is an option of its own, judged on its own."""
     argv = ["clang", "-DA", carrier, value, carrier, "-DX", "-c", "a.c"]
     assert compile_db.filter_args(argv, "a.c") == ["-DA", carrier, "-DX"]
 
@@ -424,12 +628,20 @@ def test_a_carried_option_that_does_not_change_what_is_read_is_left_out(
             ["-Xclang", "-include", "-Xpreprocessor", "h.h"], [], id="other-carrier"
         ),
         pytest.param(["-Xclang", "-include", "-DX"], ["-DX"], id="no-pair"),
-        # a carrier with no value, or a value of --, is left out
+        # a carrier with no value, or a value of --, is left out; a kept option whose
+        # value is -- is left out with it (libclang would end the options there)
         pytest.param(["-DA", "-Xclang"], ["-DA"], id="carrier-last"),
         pytest.param(["-Xclang", "-I", "-Xclang", "--", "-DX"], ["-DX"], id="dashes"),
-        # the value of an option left out is a word or -, not another option
+        pytest.param(["-Xclang", "-D", "-Xclang", "--"], [], id="define-dashes"),
+        # an option left out that takes a value takes the next pair, whatever it is
         pytest.param(
             ["-Xclang", "-dependency-dot", "-Xclang", "-DX"],
+            [],
+            id="value-pair-looks-like-an-option",
+        ),
+        # an option left out that takes none leaves the next pair to be judged
+        pytest.param(
+            ["-Xclang", "-fno-pch-timestamp", "-Xclang", "-DX"],
             ["-Xclang", "-DX"],
             id="next-pair-is-an-option",
         ),
@@ -449,84 +661,215 @@ def test_a_carried_option_that_does_not_change_what_is_read_is_left_out(
 )
 def test_carried_pairs(argv: list[str], expected: list[str]):
     """How the pairs of a carrier are read: a value is the next pair of the SAME
-    carrier, which the driver hands on right after it."""
-    assert compile_db.filter_args(["clang", *argv, "-c", "a.c"], "a.c") == expected
+    carrier, which the driver hands on right after it. (The entry's ``-c a.c`` comes
+    first, so the last argument is the last of ``argv``.)"""
+    assert compile_db.filter_args(["clang", "-c", "a.c", *argv], "a.c") == expected
 
 
 @pytest.mark.parametrize(
-    "value",
+    ("value", "kept"),
     [
-        pytest.param("-Wp,-dependency-dot,out.dot", id="writer"),
-        pytest.param("-Wp,-DX,-dependency-dot,out.dot", id="define-then-writer"),
-        pytest.param("-Wp,-DX,-MD,dep.d", id="define-then-MD"),
-        pytest.param("-Wp,-header-include-file,-", id="stdout"),
-        pytest.param("-Wp,-I", id="include-dir-without-value"),
-        pytest.param("-Wp,-DX,-include", id="include-without-value"),
-        pytest.param("-Wp,-fmodules", id="modules"),
-        pytest.param("-Wp,-undef", id="undef"),
+        # every value kept: the argument as written
+        pytest.param("-Wp,-DX", "-Wp,-DX", id="define"),
+        pytest.param("-Wp,-DX,", "-Wp,-DX,", id="trailing-comma"),
+        pytest.param("-Wp,-D,X", "-Wp,-D,X", id="define-separate"),
+        # the values that are not kept are left out with the value they take
+        pytest.param("-Wp,-DX,-MP", "-Wp,-DX", id="define-MP"),
+        pytest.param("-Wp,-DX,-MT,t", "-Wp,-DX", id="define-MT"),
+        pytest.param("-Wp,-DX=1,-MD,dep.d", "-Wp,-DX=1", id="define-MD"),
+        pytest.param("-Wp,-DX,-MF,dep.d", "-Wp,-DX", id="define-MF"),
+        pytest.param("-Wp,-DX,-dependency-dot,out.dot", "-Wp,-DX", id="define-writer"),
+        pytest.param("-Wp,-dependency-dot,-DX,-UY", "-Wp,-UY", id="writer-takes-value"),
+        pytest.param("-Wp,,-DX,,-MP,-UY", "-Wp,-DX,-UY", id="empty-values"),
+        # the driver's own dependency-file request discards every other value
+        pytest.param("-Wp,-MD,dep.d,-DX", None, id="MD-first"),
+        pytest.param("-Wp,,-MMD,dep.d,-DX", None, id="MMD-first"),
+        # nothing kept
+        pytest.param("-Wp,", None, id="no-value"),
+        pytest.param("-Wp,-dependency-dot,out.dot", None, id="writer"),
+        pytest.param("-Wp,-header-include-file,-", None, id="stdout"),
+        pytest.param("-Wp,-I", None, id="include-dir-without-value"),
+        pytest.param("-Wp,-DX,-include", "-Wp,-DX", id="include-without-value"),
+        pytest.param("-Wp,-fmodules", None, id="modules"),
     ],
 )
-def test_a_wp_argument_with_any_value_not_kept_is_left_out_whole(value: str):
-    """A ``-Wp,`` hands each of its values to the compiler: it is kept only when every
-    non-empty value is a kept option (with its value, where it takes one), else left
-    out whole, its ``-D`` with it. This takes over the rule that left out a ``-Wp,``
-    whose first non-empty value is ``-MD`` or ``-MMD``: a ``-Wp,-DX,-dependency-dot,f``
-    (a writer after a kept first value) is left out now too."""
+def test_a_wp_argument_keeps_its_kept_values(value: str, kept: str | None):
+    """A ``-Wp,`` hands each of its values to the compiler: the values that are kept
+    options (with their value, where they take one) are kept, in order, as a ``-Wp,``
+    of their own (as written, when all of them are); the others are left out with the
+    value they take. A list whose first non-empty value is ``-MD`` or ``-MMD`` is the
+    driver's dependency-file request, whose other values clang discards: left out."""
     argv = ["clang", "-DA", value, "-DB", "-c", "a.c"]
-    assert compile_db.filter_args(argv, "a.c") == ["-DA", "-DB"]
+    middle = [kept] if kept is not None else []
+    assert compile_db.filter_args(argv, "a.c") == ["-DA", *middle, "-DB"]
 
 
-@pytest.mark.parametrize(
-    "values",
-    [
-        # a configuration file, joined and separate
-        pytest.param(["--config=/abs/c.cfg"], id="config-joined"),
-        pytest.param(["--config", "/abs/c.cfg"], id="config-separate"),
-        # the two driver writers
-        pytest.param(["-gen-cdb-fragment-path", "cdb"], id="gen-cdb-fragment-path"),
-        pytest.param(["-diagnostic-log-file", "log"], id="diagnostic-log-file"),
-        # standard input read as the translation unit
-        pytest.param(["-mcpu=help"], id="mcpu-help"),
-        pytest.param(["-mtune=help"], id="mtune-help"),
-        pytest.param(["-print-supported-cpus"], id="print-supported-cpus"),
-        pytest.param(["--print-supported-cpus"], id="print-supported-cpus-dashes"),
-        # the driver's queries, which print their answer
-        pytest.param(["-print-search-dirs"], id="print-search-dirs"),
-        pytest.param(["-print-file-name=libc.so"], id="print-file-name-joined"),
-        pytest.param(["--print-file-name", "libc.so"], id="print-file-name-separate"),
-        pytest.param(["--print-prog-name", "ld"], id="print-prog-name-separate"),
-        pytest.param(["--help"], id="help"),
-        pytest.param(["--version"], id="version"),
-        pytest.param(["-dumpversion"], id="dumpversion"),
-        pytest.param(["-dumpmachine"], id="dumpmachine"),
-        # the modules family
-        pytest.param(["-fmodules"], id="fmodules"),
-        pytest.param(["-fmodules-cache-path=mc"], id="fmodules-cache-path"),
-        pytest.param(["-fmodules-prune-interval=0"], id="fmodules-prune"),
-        pytest.param(["-fcxx-modules"], id="fcxx-modules"),
-        pytest.param(["-fmodule-map-file=m.modulemap"], id="fmodule-map-file"),
-        pytest.param(["-fmodule-name=M"], id="fmodule-name"),
-        pytest.param(["-fmodule-file=m=m.pcm"], id="fmodule-file"),
-        pytest.param(["-fmodule-output=m.pcm"], id="fmodule-output"),
-        pytest.param(["-fimplicit-module-maps"], id="fimplicit-module-maps"),
-        pytest.param(["-fprebuilt-module-path=dir"], id="fprebuilt-module-path"),
-        pytest.param(["-fapinotes-modules"], id="fapinotes-modules"),
-        pytest.param(["-fbuild-session-timestamp=1"], id="fbuild-session"),
-        pytest.param(["-fmodule-implementation-of", "M"], id="implementation-of"),
-        pytest.param(["-fmodules-user-build-path", "dir"], id="user-build-path"),
-    ],
-)
+#: Driver options left out alone, and with the separate value they take.
+DRIVER_LEFT_OUT = [
+    # a configuration file, joined and separate, and the default-configuration folders
+    pytest.param(["--config=c.cfg"], id="config-joined"),
+    pytest.param(["--config", "c.cfg"], id="config-separate"),
+    pytest.param(["--config-user-dir=/abs/cfg"], id="config-user-dir"),
+    pytest.param(["--config-system-dir=/abs/cfg"], id="config-system-dir"),
+    # the two driver writers, a precompiled header
+    pytest.param(["-gen-cdb-fragment-path", "cdb"], id="gen-cdb-fragment-path"),
+    pytest.param(["-diagnostic-log-file", "log"], id="diagnostic-log-file"),
+    pytest.param(["-include-pch", "a.pch"], id="include-pch"),
+    # standard input read as the translation unit
+    pytest.param(["-mcpu=help"], id="mcpu-help"),
+    pytest.param(["-mtune=help"], id="mtune-help"),
+    pytest.param(["-print-supported-cpus"], id="print-supported-cpus"),
+    pytest.param(["--print-supported-cpus"], id="print-supported-cpus-dashes"),
+    # the driver's queries, which print their answer
+    pytest.param(["-print-search-dirs"], id="print-search-dirs"),
+    pytest.param(["-print-file-name=libc.so"], id="print-file-name-joined"),
+    pytest.param(["--print-file-name", "libc.so"], id="print-file-name-separate"),
+    pytest.param(["--print-prog-name", "ld"], id="print-prog-name-separate"),
+    pytest.param(["--autocomplete=-fsyn"], id="autocomplete"),
+    pytest.param(["--help"], id="help"),
+    pytest.param(["--version"], id="version"),
+    pytest.param(["-dumpversion"], id="dumpversion"),
+    pytest.param(["-dumpmachine"], id="dumpmachine"),
+    # clang-cl's printers
+    pytest.param(["/showIncludes"], id="cl-showIncludes"),
+    pytest.param(["/showIncludes:user"], id="cl-showIncludes-user"),
+    pytest.param(["-showIncludes"], id="cl-showIncludes-dash"),
+    pytest.param(["/?"], id="cl-question"),
+    pytest.param(["-?"], id="cl-question-dash"),
+    pytest.param(["/help"], id="cl-help"),
+    # actions that create a temporary file
+    pytest.param(["-emit-interface-stubs"], id="emit-interface-stubs"),
+    pytest.param(["-rewrite-objc"], id="rewrite-objc"),
+    pytest.param(["-rewrite-legacy-objc"], id="rewrite-legacy-objc"),
+    # the modules family
+    pytest.param(["-fmodules"], id="fmodules"),
+    pytest.param(["-fmodules-cache-path=mc"], id="fmodules-cache-path"),
+    pytest.param(["-fmodules-prune-interval=0"], id="fmodules-prune"),
+    pytest.param(["-fcxx-modules"], id="fcxx-modules"),
+    pytest.param(["-fmodule-map-file=m.modulemap"], id="fmodule-map-file"),
+    pytest.param(["-fmodule-name=M"], id="fmodule-name"),
+    pytest.param(["-fmodule-file=m=m.pcm"], id="fmodule-file"),
+    pytest.param(["-fmodule-output=m.pcm"], id="fmodule-output"),
+    pytest.param(["-fimplicit-module-maps"], id="fimplicit-module-maps"),
+    pytest.param(["-fimplicit-modules"], id="fimplicit-modules"),
+    pytest.param(["-fbuiltin-module-map"], id="fbuiltin-module-map"),
+    pytest.param(["-fprebuilt-implicit-modules"], id="fprebuilt-implicit-modules"),
+    pytest.param(["-fprebuilt-module-path=dir"], id="fprebuilt-module-path"),
+    pytest.param(["-fapinotes-modules"], id="fapinotes-modules"),
+    pytest.param(["-fbuild-session-timestamp=1"], id="fbuild-session"),
+    pytest.param(["-fmodule-implementation-of", "M"], id="implementation-of"),
+    pytest.param(["-fmodules-user-build-path", "dir"], id="user-build-path"),
+]
+
+#: The options whose value the driver reads as one of its own.
+DRIVER_VALUE_OPTIONS = [
+    "-Xarch_host",
+    "-Xopenmp-target",
+    "-Xopenmp-target=x86_64-unknown-linux-gnu",
+]
+
+
+@pytest.mark.parametrize("values", DRIVER_LEFT_OUT)
 def test_a_driver_option_that_writes_prints_or_reads_stdin_is_left_out(
     values: list[str],
 ):
-    """``--config`` (clang applies its file's options, which this filter never sees),
-    the two driver writers, the driver's queries and the modules family are left out
-    with their values; so are they behind ``-Xarch_host``, which hands the driver
-    its own option."""
+    """``--config`` (clang applies its file's options, which this filter never sees)
+    and the folders of a default one, the two driver writers, a precompiled header,
+    the driver's queries, clang-cl's printers, three actions that create a temporary
+    file, and the modules family are left out with their values."""
     argv = ["clang", "-DA", *values, "-DB", "-c", "a.c"]
     assert compile_db.filter_args(argv, "a.c") == ["-DA", "-DB"]
-    xarch = ["clang", "-DA", "-Xarch_host", *values, "-DB", "-c", "a.c"]
-    assert compile_db.filter_args(xarch, "a.c") == ["-DA", "-DB"]
+
+
+@pytest.mark.parametrize("option", DRIVER_VALUE_OPTIONS)
+@pytest.mark.parametrize("values", DRIVER_LEFT_OUT)
+def test_a_driver_option_is_left_out_behind_an_option_that_hands_it_on(
+    option: str, values: list[str]
+):
+    """The same option, the value of ``-Xarch_host`` or ``-Xopenmp-target``, is left
+    out with that option; the driver reads that value as ONE argument, so the argument
+    after it (``c.cfg`` after ``-Xarch_host --config``) is not its value and is judged
+    on its own (here, a second input the compile would refuse)."""
+    argv = ["clang", "-DA", option, *values, "-DB", "-c", "a.c"]
+    assert compile_db.filter_args(argv, "a.c") == ["-DA", *values[1:], "-DB"]
+
+
+@pytest.mark.parametrize("prefix", ["/clang:", "-clang:"])
+@pytest.mark.parametrize("values", DRIVER_LEFT_OUT)
+def test_a_driver_option_is_left_out_behind_clang_cl_pass_through(
+    prefix: str, values: list[str]
+):
+    """clang-cl's ``/clang:<option>`` (``-clang:<option>``) hands the driver its own
+    options, read as one command line of their own: the same rules apply to them,
+    with the values they take (``/clang:-MF /clang:dep.d``)."""
+    argv = ["clang", "--driver-mode=cl", "-DA", *[prefix + v for v in values]]
+    argv += [f"{prefix}-DX", "-DB", "/c", "a.c"]
+    assert compile_db.filter_args(argv, "a.c") == [
+        "--driver-mode=cl",
+        "-DA",
+        "-DB",
+        "/c",
+        "/clang:-DX",
+    ]
+
+
+def test_clang_cl_pass_through_carries_cc1_options_through_the_allowlist():
+    """``/clang:-Xclang /clang:<v>`` reaches the compiler: ``<v>`` goes through the
+    carrier allowlist, with the value it takes."""
+    argv = ["clang", "--driver-mode=cl"]
+    argv += ["/clang:-Xclang", "/clang:-dependency-dot", "/clang:-Xclang", "/clang:f"]
+    argv += ["/clang:-Xclang", "/clang:-DX", "/c", "a.c"]
+    assert compile_db.filter_args(argv, "a.c") == [
+        "--driver-mode=cl",
+        "/c",
+        "/clang:-Xclang",
+        "/clang:-DX",
+    ]
+
+
+@pytest.mark.parametrize(
+    "option",
+    [
+        "-Xlinker",
+        "-Xpreprocessor",
+        "-Xarch_host",
+        "-Xopenmp-target",
+        "-Xopenmp-target=x86_64-unknown-linux-gnu",
+        "-Xoffload-linker",
+        "-z",
+        "-include",
+        "-imacros",
+        "-isystem",
+        "-isysroot",
+    ],
+)
+def test_clang_cl_reads_the_value_of_an_option_it_ignores_as_an_option(option):
+    """clang-cl does not know the GNU driver's pass-through options, nor ``-include``,
+    ``-isystem`` and the like: it ignores the option and reads the argument after it as
+    one of its own (measured with clang 18), so that argument goes through the rules as
+    a bare option. ``--driver-mode=cl`` decides only when it is the last driver mode."""
+    tail = [option, "/clang:-M", "/c", "a.c"]
+    assert compile_db.filter_args(["clang", "--driver-mode=cl", *tail], "a.c") == [
+        "--driver-mode=cl",
+        "/c",
+    ]
+    gnu = ["clang", "--driver-mode=cl", "--driver-mode=gcc", option, "-DX", "-c", "a.c"]
+    assert compile_db.filter_args(gnu, "a.c")[2] == option
+
+
+@pytest.mark.parametrize(
+    ("option", "value"),
+    [("-I", "inc"), ("-x", "c"), ("-mllvm", "-x86-asm-syntax=intel")],
+)
+def test_clang_cl_keeps_the_value_of_an_option_it_knows(option, value):
+    """``-I``, ``-x`` and ``-mllvm`` are clang-cl's too, and take their value there."""
+    argv = ["clang", "--driver-mode=cl", option, value, "/c", "a.c"]
+    assert compile_db.filter_args(argv, "a.c") == [
+        "--driver-mode=cl",
+        option,
+        value,
+        "/c",
+    ]
 
 
 @pytest.mark.parametrize(
@@ -536,6 +879,8 @@ def test_a_driver_option_that_writes_prints_or_reads_stdin_is_left_out(
         pytest.param(["-march=help"], id="march-help"),
         # turns modules off
         pytest.param(["-fno-modules"], id="fno-modules"),
+        # turns default configuration files off
+        pytest.param(["--no-default-config"], id="no-default-config"),
     ],
 )
 def test_a_driver_option_that_neither_writes_prints_nor_reads_stdin_is_kept(
@@ -546,18 +891,103 @@ def test_a_driver_option_that_neither_writes_prints_nor_reads_stdin_is_kept(
     assert compile_db.filter_args(argv, "a.c") == ["-DA", *values]
 
 
-@pytest.mark.parametrize("carrier", ["-Xclang", "-Xpreprocessor", "-Xlinker"])
-def test_an_xarch_value_that_hands_on_is_left_out(carrier: str):
+@pytest.mark.parametrize(
+    "carrier", ["-Xclang", "-Xpreprocessor", "-Xlinker", "-Xclang=-DX", "/clang:-DX"]
+)
+@pytest.mark.parametrize("option", DRIVER_VALUE_OPTIONS)
+def test_a_driver_value_that_hands_on_is_left_out(option: str, carrier: str):
     """``-Xarch_host -Xclang`` is left out: its value is an option that hands on."""
-    argv = ["clang", "-DA", "-Xarch_host", carrier, "-DB", "-c", "a.c"]
+    argv = ["clang", "-DA", option, carrier, "-DB", "-c", "a.c"]
     assert compile_db.filter_args(argv, "a.c") == ["-DA", "-DB"]
 
 
-def test_an_xarch_wp_writer_is_left_out():
+@pytest.mark.parametrize("option", DRIVER_VALUE_OPTIONS)
+def test_a_driver_value_wp_keeps_its_kept_values(option: str):
     """``-Xarch_host -Wp,-dependency-dot,f`` wrote ``f`` (the driver reads the
-    ``-Wp,``): the ``-Wp,`` rule applies behind ``-Xarch_host``."""
-    argv = ["clang", "-Xarch_host", "-Wp,-dependency-dot,f", "-DB", "-c", "a.c"]
+    ``-Wp,``): the ``-Wp,`` rule applies behind ``-Xarch_host`` and ``-Xopenmp-target``."""
+    argv = ["clang", option, "-Wp,-dependency-dot,f", "-DB", "-c", "a.c"]
     assert compile_db.filter_args(argv, "a.c") == ["-DB"]
+    argv = ["clang", option, "-Wp,-DX,-MP", "-DB", "-c", "a.c"]
+    assert compile_db.filter_args(argv, "a.c") == [option, "-Wp,-DX", "-DB"]
+
+
+def test_a_driver_value_that_takes_a_value_leaves_the_next_argument():
+    """The driver reads the value of ``-Xarch_host`` as one argument: ``-Xarch_host -MF``
+    leaves out ``-MF`` alone, and the ``-DX`` after it is the entry's own option."""
+    argv = ["clang", "-Xarch_host", "-MF", "-DX", "-c", "a.c"]
+    assert compile_db.filter_args(argv, "a.c") == ["-DX"]
+
+
+def _special_files(root: Path) -> dict[str, str]:
+    """Paths that are not regular files, by name, where this machine has them."""
+    found = {}
+    for name in ("/dev/stdin", "/proc/self/fd/0", "/dev/fd/0", "/dev/null"):
+        if Path(name).exists():
+            found[name] = name
+    if hasattr(os, "mkfifo"):
+        os.mkfifo(root / "fifo.h")
+        found["fifo"] = "fifo.h"
+        (root / "link.h").symlink_to(root / "fifo.h")
+        found["symlink-to-fifo"] = "link.h"
+    return found
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="no FIFO or /dev/stdin here")
+@pytest.mark.parametrize(
+    "spell",
+    [
+        pytest.param(lambda v: ["-include", v], id="include"),
+        pytest.param(lambda v: [f"-include{v}"], id="include-joined"),
+        pytest.param(lambda v: ["-imacros", v], id="imacros"),
+        pytest.param(lambda v: ["--include", v], id="include-dashes"),
+        pytest.param(lambda v: [f"--include={v}"], id="include-dashes-joined"),
+        pytest.param(lambda v: ["/FI", v], id="cl-FI"),
+        pytest.param(lambda v: [f"/FI{v}"], id="cl-FI-joined"),
+        pytest.param(lambda v: _x("-Xclang", "-include", v), id="Xclang-include"),
+        pytest.param(lambda v: _x("-Xclang", f"-imacros{v}"), id="Xclang-joined"),
+        pytest.param(lambda v: [f"-Wp,-DY,-imacros,{v}"], id="Wp"),
+        pytest.param(lambda v: ["-Xarch_host", f"-include{v}"], id="Xarch"),
+    ],
+)
+def test_a_forced_read_of_something_not_a_regular_file_is_left_out(
+    tmp_path: Path, spell
+):
+    """``-include``, ``-imacros`` and clang-cl's ``/FI``, bare, carried or in a
+    ``-Wp,`` list, whose value exists and is not a regular file (standard input, a pipe,
+    a device, also through a symbolic link) are left out with their value: the parse
+    would read standard input, or wait on the pipe. A regular file and a missing one
+    stay; a relative value is looked up in the entry's directory."""
+    (tmp_path / "h.h").write_text("#define X 1\n")
+    for name, value in _special_files(tmp_path).items():
+        argv = ["clang", "-DA", *spell(value), "-DB", "-c", "a.c"]
+        out = compile_db.filter_args(argv, "a.c", tmp_path)
+        assert out in (["-DA", "-DB"], ["-DA", "-Wp,-DY", "-DB"]), name
+    for value in ("h.h", "missing.h", str(tmp_path / "h.h")):
+        argv = ["clang", "-DA", *spell(value), "-DB", "-c", "a.c"]
+        assert compile_db.filter_args(argv, "a.c", tmp_path)[1:-1] != [], value
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="no FIFO here")
+def test_a_forced_read_is_looked_up_in_the_include_search(tmp_path: Path):
+    """A forced read the entry's directory does not hold is looked up where the entry's
+    ``-I`` (``-isystem``, ``-iquote``, ``-idirafter``) directories hold it: ``-I/dev
+    -include stdin`` reads standard input, and is left out."""
+    (tmp_path / "inc").mkdir()
+    os.mkfifo(tmp_path / "inc" / "pipe.h")
+    argv = ["clang", "-Iinc", "-include", "pipe.h", "-DB", "-c", "a.c"]
+    assert compile_db.filter_args(argv, "a.c", tmp_path) == ["-Iinc", "-DB"]
+    argv = [
+        "clang",
+        "-Xclang",
+        "-I",
+        "-Xclang",
+        "inc",
+        "-include",
+        "pipe.h",
+        "-c",
+        "a.c",
+    ]
+    assert compile_db.filter_args(argv, "a.c", tmp_path) == _x("-Xclang", "-I", "inc")
 
 
 # What is extracted does not change for an entry whose carried values all change what
@@ -649,3 +1079,181 @@ def test_what_a_kept_carried_value_selects_is_extracted(
     precompiled header it cannot load or a plugin it does not have, read as written
     before (both arms), is now parsed, its arms decided."""
     assert _extracted(tmp_path.resolve(), options, source) == ["IMPL_A", "IMPL_ON"]
+
+
+#: A carried value on the allowlist, and an #if condition it decides; each measured
+#: against the compile (clang 18 -E -C with the same arguments) to take the ON arm.
+_ALLOWLIST_PINS = [
+    pytest.param(_x("-Xclang", "-fopenmp"), "defined(_OPENMP)", id="openmp"),
+    pytest.param(
+        _x("-Xpreprocessor", "-fopenmp"), "defined(_OPENMP)", id="openmp-apple-idiom"
+    ),
+    pytest.param(
+        _x("-Xclang", "-fopenmp", "-fopenmp-version=45"),
+        "_OPENMP == 201511",
+        id="openmp-version",
+    ),
+    pytest.param(
+        _x("-Xclang", "-fwchar-type=short", "-fno-signed-wchar"),
+        "__SIZEOF_WCHAR_T__ == 2",
+        id="wchar-type",
+    ),
+    pytest.param(_x("-Xclang", "-undef"), "!defined(__GNUC__)", id="undef"),
+    pytest.param(
+        _x("-Xclang", "-fno-signed-char"), "defined(__CHAR_UNSIGNED__)", id="char"
+    ),
+    pytest.param(
+        _x("-Xclang", "-fdeprecated-macro"), "defined(__DEPRECATED)", id="deprecated"
+    ),
+    pytest.param(_x("-Xclang", "-ffreestanding"), "__STDC_HOSTED__ == 0", id="hosted"),
+    pytest.param(
+        _x("-Xclang", "-fgnu89-inline"), "defined(__GNUC_GNU_INLINE__)", id="gnu89"
+    ),
+    pytest.param(
+        ["-x", "c++", *_x("-Xclang", "-fno-rtti")], "!defined(__GXX_RTTI)", id="rtti"
+    ),
+    pytest.param(
+        _x("-Xclang", "-fexceptions"), "defined(__EXCEPTIONS)", id="exceptions"
+    ),
+    pytest.param(
+        _x("-Xclang", "-target-cpu", "skylake"), "defined(__AVX2__)", id="target-cpu"
+    ),
+]
+
+
+@pytest.mark.skipif(
+    platform.machine().lower() not in ("x86_64", "amd64"),
+    reason="-target-cpu skylake and the predefined macros were measured on x86-64",
+)
+@pytest.mark.parametrize(("options", "condition"), _ALLOWLIST_PINS)
+def test_an_allowlisted_carried_value_decides_the_arm_the_compile_does(
+    tmp_path: Path, options: list[str], condition: str
+):
+    """Each value added to the allowlist changes an ``#if`` arm, and the parse now takes
+    the arm the compile takes (dropped, the parse read the other one)."""
+    project = tmp_path.resolve()
+    source = (
+        "// @a, IMPL_A, impl\n"
+        f"#if {condition}\n// @on, IMPL_ON, impl\n#else\n// @off, IMPL_OFF, impl\n#endif\n"
+    )
+    (project / "case.c").write_text(source)
+    database = project / "compile_commands.json"
+    arguments = ["clang", *options, "-c", "case.c"]
+    database.write_text(
+        json.dumps(
+            [{"directory": str(project), "file": "case.c", "arguments": arguments}]
+        )
+    )
+    analyse = SourceAnalyse(
+        SourceAnalyseConfig(
+            src_files=[project / "case.c"],
+            src_dir=project,
+            get_oneline_needs=True,
+            get_need_id_refs=False,
+            preprocessor=PreprocessorConfig(compile_commands=database),
+        )
+    )
+    analyse.git_remote_url = None
+    analyse.git_commit_rev = None
+    analyse.run()
+    assert sorted(n.need["id"] for n in analyse.oneline_needs) == ["IMPL_A", "IMPL_ON"]
+
+
+def _pch(project: Path) -> None:
+    """``x.h.pch``, ``x.h`` (which defines ``X``) precompiled by this libclang."""
+    index = clang.cindex.Index.create()
+    unit = index.parse(str(project / "x.h"), args=["-x", "c++-header", "-std=c++17"])
+    unit.save(str(project / "x.h.pch"))
+
+
+@pytest.mark.parametrize(
+    ("options", "expected", "setup"),
+    [
+        # a -Wp, list keeps its kept values: the compile applies the -D beside a
+        # dependency option, and the dependency option writes nothing
+        pytest.param(["-Wp,-DX,-MP"], "IMPL_ON", None, id="Wp-define-MP"),
+        pytest.param(["-Wp,-DX,-MT,t"], "IMPL_ON", None, id="Wp-define-MT"),
+        pytest.param(["-Wp,-DX=1,-MD,dep.d"], "IMPL_ON", None, id="Wp-define-MD"),
+        pytest.param(["-Wp,-DX,-MF,dep.d"], "IMPL_ON", None, id="Wp-define-MF"),
+        pytest.param(["-Wp,-DX,"], "IMPL_ON", None, id="Wp-trailing-comma"),
+        # the driver's dependency-file request discards the -DX after it, as the
+        # compile does
+        pytest.param(["-Wp,-MD,dep.d,-DX"], "IMPL_OFF", None, id="Wp-MD-first"),
+        pytest.param(["-Wp,"], "IMPL_OFF", None, id="Wp-alone"),
+        # a carried option left out takes its value, whatever it looks like: the
+        # compile reads -DX as the plugin's argument, and defines nothing
+        pytest.param(
+            _x("-Xclang", "-plugin-arg-foo", "-DX"), "IMPL_OFF", None, id="plugin-arg"
+        ),
+        pytest.param(
+            _x("-Xclang", "-mllvm", "-x86-asm-syntax=intel"),
+            "IMPL_OFF",
+            None,
+            id="mllvm-value",
+        ),
+        # a precompiled header is left out in both spellings: without the paired
+        # -include, what it defined is lost
+        pytest.param(["-include-pch", "x.h.pch"], "IMPL_OFF", _pch, id="include-pch"),
+        pytest.param(
+            _x("-Xclang", "-include-pch", "x.h.pch"),
+            "IMPL_OFF",
+            _pch,
+            id="Xclang-include-pch",
+        ),
+    ],
+)
+def test_what_is_read_after_the_review_rules(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    options: list[str],
+    expected: str,
+    setup,
+):
+    """The arm each of these entries now reads, and that nothing is written beside the
+    entry or in the working directory (``dep.d``)."""
+    root = tmp_path.resolve()
+    cwd = root / "cwd"
+    cwd.mkdir()
+    monkeypatch.chdir(cwd)
+    project = root / "project"
+    project.mkdir()
+    (project / "x.h").write_text("#define X 1\n")
+    if setup is not None:
+        setup(project)
+    before = sorted(p.name for p in project.iterdir())
+    root_project = root
+    ids = _extracted_in(root_project, options, _ARMS)
+    assert ids == ["IMPL_A", expected]
+    assert list(cwd.iterdir()) == []
+    after = sorted(p.name for p in project.iterdir())
+    assert after == sorted([*before, "case.cpp", "compile_commands.json", "inc"])
+
+
+def _extracted_in(root: Path, options: list[str], source: str) -> list[str]:
+    """:func:`_extracted`, for a ``root/project`` that may already exist."""
+    project = root / "project"
+    (project / "inc").mkdir(parents=True, exist_ok=True)
+    if not (project / "x.h").exists():
+        (project / "x.h").write_text("#define X 1\n")
+    (project / "inc" / "y.h").write_text("#define X 1\n")
+    (project / "case.cpp").write_text(source)
+    arguments = ["clang++", "-std=c++17", *options, "-c", "case.cpp"]
+    database = project / "compile_commands.json"
+    database.write_text(
+        json.dumps(
+            [{"directory": str(project), "file": "case.cpp", "arguments": arguments}]
+        )
+    )
+    analyse = SourceAnalyse(
+        SourceAnalyseConfig(
+            src_files=[project / "case.cpp"],
+            src_dir=project,
+            get_oneline_needs=True,
+            get_need_id_refs=False,
+            preprocessor=PreprocessorConfig(compile_commands=database),
+        )
+    )
+    analyse.git_remote_url = None
+    analyse.git_commit_rev = None
+    analyse.run()
+    return sorted(need.need["id"] for need in analyse.oneline_needs)

@@ -9,32 +9,43 @@ Unreleased
 Fixes
 .....
 
-- 🐛 C/C++: no option of a ``compile_commands.json`` entry makes the libclang engine write, modify or delete a file,
-  print on standard output or read standard input. Measured with libclang 18.1.1, an entry could, through options
-  the engine passed on: make the parse write a dependency file, an include graph, a header-include list, or a
-  directory holding a copy of every header the parse read (``-dependency-file``, ``-dependency-dot``,
-  ``-header-include-file`` and ``-module-dependency-dir``, handed on by ``-Xclang``, ``-Xpreprocessor`` or in a
-  ``-Wp,`` list), a diagnostic log (``-diagnostic-log-file``) or a compilation-database fragment
-  (``-gen-cdb-fragment-path``), a relative path from the directory ``sphinx-build`` or ``codelinks analyse`` was
-  started in; write a module cache, beside the entry or in the user's cache directory, and delete old modules from
-  it (``-fmodules``); apply whatever a ``--config`` file holds; print on standard output (``-Xclang
+- 🐛 C/C++: the libclang engine leaves out of a ``compile_commands.json`` entry every option measured to make
+  its parse write, modify or delete a file, print on standard output or read standard input. Measured with
+  libclang 18.1.1, an entry could, through options the engine passed on: make the parse write a dependency
+  file, an include graph, a header-include list, or a directory holding a copy of every header the parse read
+  (``-dependency-file``, ``-dependency-dot``, ``-header-include-file`` and ``-module-dependency-dir``, handed on by
+  ``-Xclang``, ``-Xclang=``, ``-Xpreprocessor`` or in a ``-Wp,`` list; ``-MD -MF`` handed to the driver by
+  ``-Xopenmp-target`` or clang-cl's ``/clang:``), a diagnostic log (``-diagnostic-log-file``) or a
+  compilation-database fragment (``-gen-cdb-fragment-path``, a relative one under the entry's directory);
+  write a module cache, beside the entry or in the user's cache directory, and delete old modules from it
+  (``-fmodules``); apply whatever a ``--config`` file, or a default configuration file in a
+  ``--config-user-dir=`` or ``--config-system-dir=``, holds; print on standard output (``-Xclang
   -dependency-dot -Xclang -``, ``-Xclang -fdump-record-layouts-complete``, ``-Xclang --show-includes``, the
-  driver's ``-print-…`` queries, ``--version``); and read the translation unit from standard input instead of
-  its own file (``-mcpu=help``, ``-mtune=help``, ``-print-supported-cpus``). Behind ``-Xclang`` and
-  ``-Xpreprocessor``, and in a ``-Wp,`` list, only what changes what the parse reads is now kept (the macros,
-  the include search, the files read first, the language, a target feature, some Microsoft and GNU
-  extensions, the builtin headers' options), and a ``-Wp,`` with any other value is left out whole; this takes
-  over the rule that left out a ``-Wp,`` whose first value is ``-MD`` or ``-MMD``. ``--config``, the two
-  driver writers, the driver's queries and the modules family are left out (:ref:`preprocessor_compile_db`).
-  Read now, where the parse was refused and the file read as written: an entry using a CMake precompiled
-  header this libclang cannot load (``-Xclang -include-pch``), one with Chromium's ``-Xclang -add-plugin`` and
-  ``-plugin-arg-…``, and one naming a C++20 module (``-fmodule-file=``) this libclang cannot load. **On
-  upgrade**, a modular build is read with textual inclusion, so a macro a module does not export can be visible
-  to a file; a ``-D`` or ``-I`` in a ``--config`` file is not applied, as one in an ``@`` response file is not;
-  and a carried option that changes what is read but is not on the list (``-Xclang -undef``, ``-Xclang
-  -fno-signed-char``) is left out, so its arm is read as without it. Nothing extracted changes for any other
-  entry a compiler accepts. ``env_version`` is 15, so the first build after the upgrade reads every document
-  again.
+  driver's ``-print-…`` queries, ``--version``, ``--autocomplete=``, clang-cl's ``/showIncludes`` and
+  ``/?``); read the translation unit from standard input instead of its own file (``-mcpu=help``,
+  ``-mtune=help``, ``-print-supported-cpus``); and read standard input, or wait on a pipe, through an
+  ``-include``, ``-imacros`` or ``/FI`` naming one. Every option of clang 18.1.1 that hands an argument
+  on, the driver's queries and its actions, in the GNU and the clang-cl driver modes, are audited in the
+  filter's design note, each closed by a rule or measured to do none of these; a ``#include`` in a source
+  file is read as named. Behind ``-Xclang`` and ``-Xpreprocessor``, and in a ``-Wp,`` list, only what changes
+  what the parse reads is now kept (:ref:`preprocessor_compile_db` lists it), a ``-Wp,`` list keeps those
+  values and loses the others, and every parse is given ``--no-default-config``. What changes, **on
+  upgrade**:
+
+  - read now, where the parse was refused and the file read as written: an entry using a CMake precompiled
+    header this libclang cannot load (``-Xclang -include-pch``), one with Chromium's ``-Xclang -add-plugin``
+    and ``-plugin-arg-…``, and one naming a C++20 module (``-fmodule-file=``) this libclang cannot load;
+  - ``-include-pch`` is left out in both spellings: CMake's form, which pairs it with ``-include
+    <header>``, reads the header as text; an entry with a precompiled header and no paired ``-include``
+    loses what the header defined;
+  - a modular build is read with textual inclusion, so a macro a module does not export can be visible to a
+    file, and one a module's header undefines can be hidden;
+  - a ``-D`` or ``-I`` in a ``--config`` file is not applied, as one in an ``@`` response file is not;
+  - a carried option that changes what is read but is not on the list (``-Xclang -ffast-math``) is left out,
+    so its arm is read as without it;
+  - ``-Wp,-DX,-MD,dep.d``, which a compile refuses, is read with ``X`` defined.
+
+  ``env_version`` is 15, so the first build after the upgrade reads every document again.
 
 - 🐛 ``src-trace`` written in the content of a need that Sphinx-Needs' ``needimport`` creates is not run, and draws
   nothing: it creates needs, and Sphinx-Needs runs no such directive in an imported need's content, where the
