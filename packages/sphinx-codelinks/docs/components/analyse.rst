@@ -1267,7 +1267,9 @@ An entry of ``compile_commands.json`` is applied as the build applies it:
     the parse would wait, or a device, also through a link (``--sysroot=/dev/null`` is kept); and an
     ``-include``, ``-imacros`` or clang-cl's ``/FI`` whose relative file names such a thing in the
     entry's folder or in any folder one of its kept arguments names. A missing file is kept, and the
-    parse reports it. A folder the driver builds from two options (``-iprefix`` with
+    parse reports it. A macro definition's value is text the parse never opens, so ``-DTTY=/dev/tty``
+    (``-D``, ``-U``, ``--define-macro``, ``--undefine-macro``, clang-cl's ``/D`` and ``/U``, also behind a
+    carrier or in a ``-Wp,`` list) is kept. A folder the driver builds from two options (``-iprefix`` with
     ``-iwithprefix``), the default system folders and what headers include are not covered.
 
   Each option above is left out behind ``-Xarch_<arch>`` and ``-Xopenmp-target`` too, and behind

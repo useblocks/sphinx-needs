@@ -575,9 +575,13 @@ def filter_args(
         else []
     )
     paths = _Paths.at(base)
-    groups = [group for group in groups if not paths.names_a_special_file(group)]
-    passed = [group for group in passed if not paths.names_a_special_file(group)]
-    directories = paths.directories([*groups, *passed])
+    groups = [g for g in groups if not paths.names_a_special_file(g, cl=cl)]
+    passed = [g for g in passed if not paths.names_a_special_file(g, cl=False)]
+    directories = tuple(
+        dict.fromkeys(
+            paths.directories(groups, cl=cl) + paths.directories(passed, cl=False)
+        )
+    )
     out = [f"{_DRIVER_MODE}{mode}"] if mode != "gcc" else []
     for group in groups:
         if not paths.reads_a_special_file(group, directories):
@@ -771,6 +775,46 @@ def _forced_reads(group: list[str]) -> list[str]:
     return names
 
 
+#: Options whose value is text, never a path: a macro definition or undefinition never
+#: opens its value, so the path rules (:class:`_Paths`) do not look at it
+#: (``-DTTY=/dev/tty`` is kept). Separate, then joined; the clang-cl spellings only in
+#: clang-cl mode, where a word starting with ``/D`` or ``/U`` is an option rather than
+#: a path.
+_TEXT_VALUED_SEPARATE = frozenset({"-D", "-U", "--define-macro", "--undefine-macro"})
+_TEXT_VALUED_JOINED = ("-D", "-U", "--define-macro=", "--undefine-macro=")
+_CL_TEXT_VALUED_SEPARATE = frozenset({"/D", "/U", "-D", "-U"})
+_CL_TEXT_VALUED_JOINED = ("/D", "/U")
+
+
+def _path_words(group: list[str], *, cl: bool) -> list[str]:
+    """The words of ``group`` the path rules look at: every word, carriers and a
+    ``-Wp,`` list read through, except an option whose value is text
+    (:data:`_TEXT_VALUED_SEPARATE`, :data:`_TEXT_VALUED_JOINED`) with its value."""
+    words: list[str] = []
+    for word in group:
+        if word in _CARRIERS:
+            continue
+        if word.startswith(_WP):
+            words += [value for value in word[len(_WP) :].split(",") if value]
+        else:
+            words.append(word)
+    separate = _TEXT_VALUED_SEPARATE | (_CL_TEXT_VALUED_SEPARATE if cl else frozenset())
+    joined = _TEXT_VALUED_JOINED + (_CL_TEXT_VALUED_JOINED if cl else ())
+    kept: list[str] = []
+    skip = False
+    for word in words:
+        if skip:
+            skip = False
+            continue
+        if word in separate:
+            skip = True
+            continue
+        if word.startswith(joined):
+            continue
+        kept.append(word)
+    return kept
+
+
 @dataclass(frozen=True)
 class _Kind:
     """What a path names: ``special`` (it exists and is neither a regular file, a
@@ -838,18 +882,20 @@ class _Paths:
     def at(cls, base: Path) -> _Paths:
         return cls(str(base))
 
-    def names_a_special_file(self, group: list[str]) -> bool:
+    def names_a_special_file(self, group: list[str], *, cl: bool) -> bool:
         """G1: whether a candidate path of an argument of ``group`` names an existing
         path that is neither a regular file, a directory nor the null device (standard
         input, a pipe, a device), symbolic links followed."""
-        return any(_word_paths(self.base, word)[0] for word in group)
+        return any(
+            _word_paths(self.base, word)[0] for word in _path_words(group, cl=cl)
+        )
 
-    def directories(self, groups: list[list[str]]) -> tuple[str, ...]:
+    def directories(self, groups: list[list[str]], *, cl: bool) -> tuple[str, ...]:
         """The entry's directory, and every directory a candidate path of a kept
-        argument names."""
+        argument names (not the value of an option whose value is text)."""
         found = dict.fromkeys([self.base])
         for group in groups:
-            for word in group:
+            for word in _path_words(group, cl=cl):
                 found.update(dict.fromkeys(_word_paths(self.base, word)[1]))
         return tuple(found)
 

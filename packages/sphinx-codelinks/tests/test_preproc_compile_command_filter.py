@@ -1342,6 +1342,83 @@ def test_the_null_device_is_kept(tmp_path: Path, options: list[str]):
     assert _extracted_in(tmp_path, options, "// @a, IMPL_A, impl\n") == ["IMPL_A"]
 
 
+#: A macro whose value names a device, in every spelling the path rules exempt: a
+#: macro definition never opens its value (the four first rows are the ones measured
+#: dropped before the exemption).
+_TEXT_VALUED = [
+    pytest.param(["-DTTY=/dev/tty", "-DA=1"], id="D-tty"),
+    pytest.param(["-DDEV=/dev/urandom"], id="D-urandom"),
+    pytest.param(["-D", "CONSOLE=/dev/console"], id="D-separate-console"),
+    pytest.param(["-DX=/dev/stdin"], id="D-stdin"),
+    pytest.param(["-UX=/dev/tty"], id="U"),
+    pytest.param(["--define-macro=X=/dev/tty"], id="define-macro-joined"),
+    pytest.param(["--define-macro", "X=/dev/tty"], id="define-macro-separate"),
+    pytest.param(["-Xclang", "-D", "-Xclang", "X=/dev/tty"], id="Xclang-D-pair"),
+    pytest.param(["-Xclang", "-DX=/dev/tty"], id="Xclang-D-joined"),
+    pytest.param(["-Xpreprocessor", "-DX=/dev/tty"], id="Xpreprocessor-D"),
+    pytest.param(["-Wp,-DX=/dev/tty"], id="Wp-D"),
+    pytest.param(["--driver-mode=cl", "/DX=/dev/tty"], id="cl-D-joined"),
+    pytest.param(["--driver-mode=cl", "/D", "X=/dev/tty"], id="cl-D-separate"),
+    pytest.param(["--driver-mode=cl", "/UX=/dev/tty"], id="cl-U"),
+    pytest.param(["--driver-mode=cl", "/clang:-DX=/dev/tty"], id="cl-clang-D"),
+]
+
+
+@pytest.mark.parametrize("options", _TEXT_VALUED)
+def test_a_macro_whose_value_names_a_device_is_kept(tmp_path: Path, options: list[str]):
+    """The path rules do not look at the value of an option that only defines or
+    undefines a macro (``-DTTY=/dev/tty``): it is text the parse never opens, and an
+    embedded project defining a device name that way would otherwise lose the macro."""
+    if os.name == "nt":
+        pytest.skip("POSIX device paths")
+    mode = [o for o in options if o.startswith("--driver-mode=")]
+    rest = [o for o in options if o not in mode]
+    argv = ["clang", *mode, "-DA", *rest, "-c", "case.c"]
+    assert compile_db.filter_args(argv, "case.c", tmp_path) == [*mode, "-DA", *rest]
+
+
+def test_a_macro_whose_value_names_a_device_is_extracted(tmp_path: Path):
+    """``-DTTY=/dev/tty`` reaches the parse: the arm it selects is extracted."""
+    if os.name == "nt":
+        pytest.skip("POSIX device paths")
+    source = "#ifdef TTY\n// @a, IMPL_ON, impl\n#else\n// @b, IMPL_OFF, impl\n#endif\n"
+    assert _extracted_in(tmp_path, ["-DTTY=/dev/tty"], source) == ["IMPL_ON"]
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        ["-include", "/dev/stdin"],
+        ["-fprofile-use=/dev/stdin"],
+        ["-DX=1", "-include", "/dev/stdin"],
+        ["-Xclang", "-include", "-Xclang", "/dev/stdin"],
+    ],
+)
+def test_a_path_value_naming_stdin_is_still_left_out(options: list[str]):
+    """The exemption is for text-valued options only: a forced read or a profile
+    naming standard input is still left out. Run with standard input a pipe, since
+    under the test runner it is the null device, which is kept."""
+    if os.name == "nt":
+        pytest.skip("POSIX standard input")
+    argv = ["clang", "-DA", *options, "-c", "case.c"]
+    code = (
+        "import json, sys\n"
+        "from sphinx_codelinks.analyse.preproc import compile_db\n"
+        "print(json.dumps(compile_db.filter_args(json.loads(sys.argv[1]), 'case.c')))\n"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", code, json.dumps(argv)],
+        stdin=subprocess.PIPE,
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=60,
+    )
+    kept = json.loads(done.stdout)
+    assert "/dev/stdin" not in kept and "-fprofile-use=/dev/stdin" not in kept
+    assert kept[0] == "-DA"
+
+
 def test_the_residue_of_the_path_rules_is_documented():
     """A directory the driver derives from two options (``-iprefix`` with
     ``-iwithprefix``) is outside the two path rules; the design note says so."""

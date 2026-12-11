@@ -135,6 +135,31 @@ option, so a new option, a carrier or a joined spelling cannot route round them.
   directory D, the entry's directory or one a candidate of any kept argument names, has a D/N that
   exists and is special in G1's sense (`-include stdin` with `-I/dev`).
 
+**Options whose value is text, never a path** (`_TEXT_VALUED_SEPARATE`, `_TEXT_VALUED_JOINED` and, in
+clang-cl mode only, `_CL_TEXT_VALUED_SEPARATE`, `_CL_TEXT_VALUED_JOINED`): G1 and G2's directory scan do not
+look at the value of an option that only defines or undefines a macro, since the parse never opens it, and
+a project that defines a device name (`-DTTY=/dev/tty`) keeps its macro.
+
+| option | spellings |
+|---|---|
+| define a macro | `-D<v>`, `-D <v>`, `--define-macro=<v>`, `--define-macro <v>`; clang-cl `/D<v>`, `/D <v>` |
+| undefine a macro | `-U<v>`, `-U <v>`, `--undefine-macro=<v>`, `--undefine-macro <v>`; clang-cl `/U<v>`, `/U <v>` |
+
+The same spellings are exempt behind a carrier (`-Xclang -D -Xclang X=/dev/tty`, `-Xclang -DX=/dev/tty`), in
+a `-Wp,` list (`-Wp,-DX=/dev/tty`) and in a `/clang:` value (`/clang:-DX=/dev/tty`). Considered and left
+out: the prefix maps (`-ffile-prefix-map=`, `-fmacro-prefix-map=`, `-fdebug-prefix-map=`,
+`-fcoverage-prefix-map=`) and `-fdebug-compilation-dir=`, `-fcoverage-compilation-dir=`, whose values are
+also never opened but name directories or `<old>=<new>` prefixes, which G1 keeps (a directory is not
+special, and no suffix of `<old>=<new>` is `<old>`); `-mllvm`, `-Xlinker` and `-Wa,` values, handed on to
+another tool: they stay under G1, since a tool given one may open it, and no build naming a device in one
+is known.
+
+**What "every suffix" costs.** A kept word is left out by accident only when one of its suffixes names an
+existing special file: an absolute device path inside the word (`/dev/…`, `/proc/…/fd/…`) or a relative
+name that resolves to a FIFO, socket or device under the entry's directory. The text-valued options above
+are the measured case of the first; any other word that ends in such a path is left out, and the
+`#if` arm it selects is read as without it.
+
 Each `stat` is memoised for the run (`_kind`, and the candidates of a word per directory,
 `_word_paths`), since most arguments repeat across the entries of a database.
 
