@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796952419142,
+  "lastUpdate": 1796997465314,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -33306,6 +33306,48 @@ window.BENCHMARK_DATA = {
             "value": 197.928798,
             "unit": "MB",
             "extra": "Commit: 3fa16aa684f4b9032a5efda7ef3e3806925582fc\nBranch: master\nTime: 2026-12-11T02:25:32+01:00\nCPU: AMD EPYC 9V74 80-Core Processor"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0e214ea3a8bb1057797bb225e7824f42b1550bf5",
+          "message": "✨ sphinx-needs: print the model a configuration resolves to (get_resolved_model) (#2651)\n\nA project can now print what its configuration means once Sphinx-Needs\nhas resolved it: per need type, the\nparent it inherits, every field and link type it has with its schema,\ndefault, predicates and `derive` rule,\nits typed counts and `id_regex` patterns, the value an absent field of a\nrecord reads as, and how its needs\nand links are drawn. The new `sphinx_needs.api.get_resolved_model(app)`\nreturns it as one JSON-ready value,\nfrom an `env-before-read-docs` handler above priority 500 to\n`build-finished`. It is **experimental** until\nformat 2 of `needs.json` is final.\n\nThe model prints what the build resolved, not what the configuration\nsays: an `inherits` on a cycle is no\nparent, a narrowing a child repeats from its parent prints the same as\none it inherits, an entry the build\nrefuses is not printed, two spellings of one `derive` rule print the\nsame, a computed default or predicate\nvalue is printed as it was written (the one in force, each predicate's\nits own), and a `number` field's\nvalues are floats.\n\n**A new shared conformance corpus**,\n`tests/fixtures/resolved_model_conformance.toml` (28 projects), pins the\nmodel each project must give; its header is the contract (the rules, the\nderive table, and the names\nexcluded from comparison). ubCode is to vendor it and hold `ubc schema\nshow` to the same models. Its runner\ncompares value for value (an integer and a float distinct, in every\ncheck) and checks, by its own code,\nthat `defaults` follows from `declarations` and that leaving out the\nentries a type shares with the project\nloses nothing. A second test holds every key a configuration entry\naccepts to one place in the model.\n\nNothing a need stores, nothing the `needs.json` writes, and nothing the\nenvironment pickles changes\n(`ENV_DATA_VERSION` stays 40): `create_schema` keeps, beside this\nbuild's schema on the application, the\nparent of each need type and each default and predicate value as the\nconfiguration wrote it, where it set\nthem; none of it is pickled.\n\nDocs: a section on the API page (and the experimental paragraph of \"What\nis public\"), a pointer where the\nconfiguration explains `inherits`, one changelog bullet; the corpus is\nlisted in `AGENTS.md` and protected\nlike the other shared corpora (`.gitattributes`, taplo and yamlfmt\nexcludes).\n\nSeen, not fixed:\n- a description that starts with `Added by service ` or `Declared by\nneed types ` is taken for a generated\n  one and not printed, whoever wrote it;\n- through `add_field`, a rule in `derive_by_type` naming a need type\noutside `types` gives that type's needs\na derived value the model prints nowhere; `master` builds the same\nneeds.",
+          "timestamp": "2026-12-11T14:56:13+01:00",
+          "tree_id": "3977b3acd035c6a71203b93677e52866b7a71b6e",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/0e214ea3a8bb1057797bb225e7824f42b1550bf5"
+        },
+        "date": 1796997464071,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.05517145900000031,
+            "unit": "s",
+            "extra": "Commit: 0e214ea3a8bb1057797bb225e7824f42b1550bf5\nBranch: master\nTime: 2026-12-11T14:56:13+01:00\nCPU: AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 11.876721674000002,
+            "unit": "s",
+            "extra": "Commit: 0e214ea3a8bb1057797bb225e7824f42b1550bf5\nBranch: master\nTime: 2026-12-11T14:56:13+01:00\nCPU: AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 199.878276,
+            "unit": "MB",
+            "extra": "Commit: 0e214ea3a8bb1057797bb225e7824f42b1550bf5\nBranch: master\nTime: 2026-12-11T14:56:13+01:00\nCPU: AMD EPYC 9V74 80-Core Processor"
           }
         ]
       }
