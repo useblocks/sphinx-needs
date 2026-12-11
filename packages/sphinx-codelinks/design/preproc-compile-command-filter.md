@@ -17,10 +17,10 @@ mode. What is claimed comes in three levels.
    `tests/test_preproc_compile_command_audit.py`, each red against the filter it replaced), in the
    modelled modes: with a writer and a printer on fd 1 behind it at the level it hands to, the
    parse writes, modifies or deletes no file and prints nothing on fd 1.
-2. **Hardening, not a guarantee**: the parse does not read standard input or wait on a pipe for an
-   option of the entry. The path rules G1 and G2 (below) leave out an option that names one; they
-   cannot make it a guarantee, because a source file or a header can `#include` such a path
-   itself.
+2. **Hardening, not a guarantee**, on POSIX only: the parse does not read standard input or wait on
+   a pipe for an option of the entry. The path rules G1 and G2 (below) leave out an option that
+   names one; they cannot make it a guarantee, because a source file or a header can `#include`
+   such a path itself. On Windows they do not apply (see [Path rules](#path-rules)).
 3. **Out**: anything the source text asks for. A `#include` written in a source or header file is
    the repository's own text and is read as named (a FIFO or a device included that way is read,
    or waited on, as the build would). Also out: an option no row names, another libclang, and the
@@ -34,13 +34,18 @@ under [Control flow](#control-flow).
 
 Every word read as an option is read by one function, `_filter`, whatever led to it being read
 so: the command line, a configuration file, the value clang-cl reads after an option it ignores,
-the values of `/clang:`, the value of `-Xarch_<arch>` and `-Xopenmp-target`. A carrier is
+the values of `/clang:`. The one value of `-Xarch_<arch>` and `-Xopenmp-target` is one word, read by
+`_driver_value` with the same tables (see *Driver values*): left out when it hands an argument on
+(a carrier among them), when the drop rules leave it out, or when it is a `--driver-mode=`; a
+`-Wp,` value goes through the splitter; else it is kept with its option. A carrier is
 recognised in one place, `_carrier_at` (`-Xclang <v>`, `-Xclang=<v>`, `-Xpreprocessor <v>`), so a
 carrier behind any pass-through option (`-Xlinker -Xclang -Xclang <writer>` in clang-cl mode,
 `-mllvm -Xclang=<writer>`) is read as the same carrier, and goes through the same allowlist.
 `test_a_carrier_behind_any_pass_through_option_writes_and_prints_nothing` runs every pass-through
-option, in every carrier spelling (`-Xclang v`, `-Xclang=v`, `-Xpreprocessor`, `-Wp,`, `/clang:`),
-in both modes, with a writer and a printer on fd 1.
+option, in every carrier spelling (`-Xclang v`, `-Xclang=v`, `-Xpreprocessor`, `-Wp,`, and
+`/clang:` and `-clang:`, joined and as a pair), in both modes, with a writer and a printer on fd 1;
+`test_a_carrier_behind_any_option_clang_cl_ignores_writes_and_prints_nothing` does the same behind
+each of the 132 options clang-cl ignores.
 
 ## Driver mode
 
@@ -103,7 +108,18 @@ derived, not written: for every `Separate` and `JoinedOrSeparate` name of clang 
 `Options.td`, `clang -### -c x.c <name>` (with `--driver-mode=cl` for clang-cl) was run, and a name
 is kept in `GNU_TAKES_A_VALUE` (163 names) or `CL_TAKES_A_VALUE` (67) when the driver reports its
 value missing; `CL_IGNORES` holds the 132 GNU ones clang-cl reports as unknown. A `--` or a
-`--driver-mode=` value is left out with its option.
+`--driver-mode=` value is left out with its option, whichever table the option is in: a
+pass-through option, a driver option of these sets, or one of `_KEEP_WITH_VALUE` (`-I
+--driver-mode=cl` leaves both words out; `-I --` is joined, `-I--`).
+
+**Input-valued options** (`_INPUT_VALUED`, clang-cl mode): `/Tp <v>`, `/Tc <v>`, `-Tp <v>`,
+`-Tc <v>` and their joined forms take an input file of the language they name; measured, they are
+the only options of either mode whose value clang 18's driver reads as an input. When `<v>` is the
+entry's own file (as the input rule matches it), the pair becomes `/TP` (`/TC`), the language for
+every input, in its place: libclang appends the source itself, so the pair would make the source a
+second input and the parse refused, and `/TP` is the same for an entry whose one input is its source,
+wherever later arguments (the resource directory, a target) put it. A `<v>` naming another file
+stays with its option.
 
 ### Driver values
 
@@ -112,7 +128,8 @@ value missing; `CL_IGNORES` holds the 132 GNU ones clang-cl reports as unknown. 
   the argument after the pair is not its value, and is read on its own: `-Xarch_host -MF -DX`
   keeps `-DX`), or when it hands an argument on itself; a `-Wp,` value keeps what the splitter
   keeps. Else the pair is kept.
-- `/clang:<v>`, `-clang:<v>` (in either mode; only clang-cl reads them): the values, in order, are
+- `/clang:<v>`, `-clang:<v>` are collected in the GNU mode too (only clang-cl reads them, and the
+  GNU driver takes them for inputs; collecting them in both modes keeps one rule): the values, in order, are
   one unit, filtered as a GNU command line, and each kept one is passed on as `/clang:<kept>`,
   after the entry's other arguments, where clang-cl puts them.
 
@@ -123,13 +140,21 @@ option, so a new option, a carrier or a joined spelling cannot route round them.
 
 - **G0**: the entry's own `-working-directory` (separate or joined) is left out; the engine's comes
   first, and is the only one.
+G1 and G2 apply on POSIX only (`PATH_RULES = os.name == "posix"`, one module-level switch). On
+Windows every folder holds the reserved device names (`con`, `aux`, `nul`, `prn`, `com1`, …), so a
+suffix of an ordinary word (`-Ithird_party/silicon` ends in `con`) would name the console, and the
+null device has no identity to compare; keeping standard input unread is hardening, not a guarantee,
+so it is not attempted there. G0 and every rule of level 1 apply everywhere.
+
 - **G1**: for every kept argument, its candidate path values are every suffix of the word (the word
   itself, the part after its first `=`, the part from a path separator, the part after the option's
   letters: `-Iinc`), each taken against the entry's directory when relative. If a candidate names an
   existing path that is neither a regular file nor a directory, symbolic links followed (standard
   input, `/proc/self/fd/0`, a FIFO, a device), the argument is left out with the group it stands in
   (an option and its separate value, a carried pair). The null device is exempt and kept
-  (`--sysroot=/dev/null`, `-isysroot /dev/null`, `-include /dev/null`: it reads as empty).
+  (`--sysroot=/dev/null`, `-isysroot /dev/null`, `-include /dev/null`: it reads as empty): it is
+  identified by its `(st_dev, st_ino)`, those of `os.devnull` taken once when the module is
+  imported, so a link to it is exempt and another character device (`/dev/zero`) is not.
 - **G2**: a forced read (`-include`, `-imacros`, `--include`, `--imacros`, `/FI`, `-FI`, separate,
   joined, carried or in a `-Wp,` list) whose value N is relative is left out with its group when any
   directory D, the entry's directory or one a candidate of any kept argument names, has a D/N that
@@ -160,8 +185,10 @@ name that resolves to a FIFO, socket or device under the entry's directory. The 
 are the measured case of the first; any other word that ends in such a path is left out, and the
 `#if` arm it selects is read as without it.
 
-Each `stat` is memoised for the run (`_kind`, and the candidates of a word per directory,
-`_word_paths`), since most arguments repeat across the entries of a database.
+Each `stat` is memoised for one read of a database (`_kind`, and the candidates of a word per
+directory, `_word_paths`), since most arguments repeat across its entries: `load_entries` clears
+both (`clear_path_checks`) each time it reads a database, so a long-lived process sees a FIFO
+made since its last read.
 
 **Not covered** (hardening, level 2): a directory the driver derives from two options
 (`-iprefix /` with `-iwithprefix dev` makes `/dev` an include directory; `--sysroot` with a
@@ -231,9 +258,12 @@ reads it (`config_file.py`, whose docstring states the grammar):
 
 **One budget per entry** (`Budget`): every file read for the entry, nested or not, counts toward
 `MAX_FILES` (256), and every word, `@` and `--config=` words included, toward `MAX_WORDS`
-(100 000); past either, the file being read is not read. So a fan of 30 files each naming the next
-30 levels down returns at once rather than reading 30⁶ files. The words of a file are cached per
-(path, `st_mtime_ns`, size), so a configuration file shared by every entry is read once.
+(100 000). The budget is not refunded: when a cap is passed, the configuration file named on the
+command line that was being read is left out whole (its nested files included, not a prefix of
+it), and so is every later configuration file of the entry; those read before are kept. So a fan of
+30 files each naming the next 30 levels down returns at once rather than reading 30⁶ files. The
+words of a file are cached for the process per (path, `st_mtime_ns`, size), so a configuration file
+shared by every entry is read once, and an edited one is read again.
 
 A file not read is left out, where clang would refuse the compile. Each file read is a unit (see
 [Units and seams](#units-and-seams)): an option waiting for its value at its end is left out,
@@ -269,27 +299,31 @@ line's. The path rules see the kept options of both.
       at the end of the unit it is left out; with a `--` or a `--driver-mode=` value both are left
       out; `-Xarch_`/`-Xopenmp-target` values follow *Driver values*; any other value is kept
       verbatim.
-   8. The drop rules, in this order: with a value (`-o`, `-MF`, `--config`, `-working-directory`,
+   8. In clang-cl mode, an input-valued option whose value is the entry's file: `/TP` or `/TC` in
+      its place (see *Input-valued options*).
+   9. The drop rules, in this order: with a value (`-o`, `-MF`, `--config`, `-working-directory`,
       …: two arguments), exact or by prefix (one), joined `-MF…`/`-MT…`/`-MQ…`/`-MJ…` with a
       non-empty value, then the input: a word not starting with `-` whose file name is the entry's
       file's (`other/a.c` too).
-   9. `-Wp,…`: the splitter.
-   10. `-I`, `-include`, `-isystem`, `-iquote`, `-idirafter`, `-isysroot`, `-x`
+   10. `-Wp,…`: the splitter.
+   11. `-I`, `-include`, `-isystem`, `-iquote`, `-idirafter`, `-isysroot`, `-x`
       (`_KEEP_WITH_VALUE`): the separate value is kept verbatim, never taken for the input; a
       `--` value is joined to its option (`-I--`), which the driver reads the same; at the end of
       the unit the option is left out.
-   11. Another option that takes a separate value in the mode (`driver_options.py`): kept with its
+   12. Another option that takes a separate value in the mode (`driver_options.py`): kept with its
       value; with a `--` or a `--driver-mode=` value both are left out; at the end of the unit it
       is left out.
-   12. Anything else is kept.
-4. G1, then G2 over every kept group (see [Path rules](#path-rules)).
+   13. Anything else is kept.
+4. On POSIX, G1, then G2 over every kept group (see [Path rules](#path-rules)).
 5. The modelled mode first when it is not `gcc`; then the configuration files' kept options, the
    command line's, and the kept `/clang:` values, each as `/clang:<kept>`.
 
 Known edges:
 
 - An option that takes a separate value whose value has the input's file name keeps it as its
-  value, as the driver does; only a word read as an argument of its own is taken for the input.
+  value, as the driver does (`-include a.c` with `a.c` the input includes it and reads it again);
+  only a word read as an argument of its own is taken for the input. The exceptions are the
+  input-valued `/Tp` and `/Tc` (see *Input-valued options*).
 - **`x.h.pch` beside a forced `-include x.h`.** The driver looks for `x.h.pch` (and `x.h.gch`)
   beside a driver `-include` and loads it in place of the header, as the build's compile does;
   measured with this libclang, a valid one is loaded, a stale one is read silently, and garbage

@@ -28,7 +28,8 @@ searches the folders of its own program, which a parse does not have), and a fil
 nested or not, that is not a regular file (a pipe would make the parse wait; standard
 input would be read). One :class:`Budget` bounds the whole expansion of an entry: every
 file read counts toward :data:`MAX_FILES`, every word (an ``@`` word included) toward
-:data:`MAX_WORDS`.
+:data:`MAX_WORDS`; it is not refunded, so when a cap is passed the configuration file
+being read is left out whole, and so is every later one of the entry.
 
 A file that is not valid UTF-8 is read with its undecodable bytes kept as they are
 (``surrogateescape``): the loader hands every argument to libclang as the bytes it was
@@ -223,7 +224,7 @@ def _read(path: Path) -> str:
 
 def _words_of(path: Path) -> tuple[str, ...]:
     """The words of the file ``path`` (:func:`_read_words`), read once per path, size
-    and modification time for the run."""
+    and modification time, for the process: an edited file has a new key."""
     try:
         info = path.stat()
     except (OSError, ValueError) as error:

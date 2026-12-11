@@ -518,7 +518,11 @@ def filter_args(
     (:mod:`.driver_options`) takes the argument after it, which is never read as an
     option.
 
-    Then two rules over what is kept, whatever the option (:class:`_Paths`): an option
+    In clang-cl mode, ``/Tp <file>`` and ``/Tc <file>`` (:data:`_INPUT_VALUED`) naming the
+    entry's own file become ``/TP`` and ``/TC``: libclang appends that file itself.
+
+    Then, on POSIX (:data:`PATH_RULES`), two rules over what is kept, whatever the
+    option (:class:`_Paths`): an option
     whose argument names an existing path that is neither a regular file, a directory
     nor the null device is left out with its value; and a forced read (``-include``,
     ``-imacros``, ``/FI``) whose relative value names such a path in a directory any
@@ -574,7 +578,30 @@ def filter_args(
         if values
         else []
     )
-    paths = _Paths.at(base)
+    if PATH_RULES:
+        groups, passed = _apply_path_rules(_Paths.at(base), groups, passed, cl=cl)
+    out = [f"{_DRIVER_MODE}{mode}"] if mode != "gcc" else []
+    for group in groups:
+        out += group
+    for group in passed:
+        out += [f"{_CL_PASS_THROUGH[0]}{word}" for word in group]
+    return out
+
+
+#: Whether the path rules G1 and G2 apply: on POSIX only. On Windows every folder
+#: holds the reserved device names (``con``, ``aux``, ``nul``, ``com1``, ...), so a
+#: suffix of an ordinary word (``-Ithird_party/silicon``) would name a device, and the
+#: null device has no identity to compare. Keeping standard input unread is hardening,
+#: not a guarantee, so it is not attempted there; G0 and every rule that keeps the
+#: parse from writing or printing apply everywhere.
+PATH_RULES = os.name == "posix"
+
+
+def _apply_path_rules(
+    paths: _Paths, groups: list[list[str]], passed: list[list[str]], *, cl: bool
+) -> tuple[list[list[str]], list[list[str]]]:
+    """G1 over the kept groups (``passed``: the ``/clang:`` values, read as GNU
+    words), then G2 over what G1 kept."""
     groups = [g for g in groups if not paths.names_a_special_file(g, cl=cl)]
     passed = [g for g in passed if not paths.names_a_special_file(g, cl=False)]
     directories = tuple(
@@ -582,14 +609,10 @@ def filter_args(
             paths.directories(groups, cl=cl) + paths.directories(passed, cl=False)
         )
     )
-    out = [f"{_DRIVER_MODE}{mode}"] if mode != "gcc" else []
-    for group in groups:
-        if not paths.reads_a_special_file(group, directories):
-            out += group
-    for group in passed:
-        if not paths.reads_a_special_file(group, directories):
-            out += [f"{_CL_PASS_THROUGH[0]}{word}" for word in group]
-    return out
+    return (
+        [g for g in groups if not paths.reads_a_special_file(g, directories)],
+        [g for g in passed if not paths.reads_a_special_file(g, directories)],
+    )
 
 
 #: Of the options :func:`_filter` takes a separate value for, those clang-cl knows
@@ -680,6 +703,14 @@ def _filter(
                 continue
             groups.append([arg, value])
             continue
+        if cl and (taken := _names_the_input(argv, index, input_file)):
+            # /Tp a.c, /Tpa.c: the option's value is the entry's input, which libclang
+            # appends itself (kept, the source would be read twice and the parse
+            # refused): /TP (/TC), the language for every input, which is the same
+            # for an entry whose one input is its source, wherever it stands
+            groups.append([taken[0]])
+            index += taken[1]
+            continue
         if left_out := _left_out(arg, input_file):
             index += left_out
             continue
@@ -712,6 +743,31 @@ def _filter(
         groups.append([arg])
         index += 1
     return groups
+
+
+#: The clang-cl options whose value is an input file, of the language they name, and
+#: the option that gives every input that language (measured: of every option that
+#: takes a separate value in either mode, clang 18's driver reads only these four's
+#: value as an input).
+_INPUT_VALUED = {"/Tp": "/TP", "/Tc": "/TC", "-Tp": "/TP", "-Tc": "/TC"}
+
+
+def _names_the_input(
+    argv: list[str], index: int, input_file: str
+) -> tuple[str, int] | None:
+    """What stands for the option of :data:`_INPUT_VALUED` at ``argv[index]`` (``/TP``,
+    ``/TC``) and how many arguments it takes, when its value (separate or joined) is
+    the entry's input; else ``None``."""
+    arg = argv[index]
+    for option in _INPUT_VALUED:
+        if arg == option and index + 1 < len(argv):
+            if is_input(argv[index + 1], input_file):
+                return _INPUT_VALUED[option], 2
+            return None
+        if arg.startswith(option) and len(arg) > len(option):
+            value = arg[len(option) :]
+            return (_INPUT_VALUED[option], 1) if is_input(value, input_file) else None
+    return None
 
 
 def _config_named(argv: list[str], index: int, *, cl: bool) -> tuple[str, int] | None:
@@ -840,8 +896,9 @@ _NULL_DEVICE = _null_device()
 
 @lru_cache(maxsize=1 << 16)
 def _kind(path: str) -> _Kind:
-    """What the path ``path`` names, symbolic links followed (memoised for the run:
-    most arguments repeat across the entries of a database)."""
+    """What the path ``path`` names, symbolic links followed (memoised for one read of a
+    database, since most arguments repeat across its entries: see
+    :func:`clear_path_checks`)."""
     try:
         info = os.stat(path)
     except (OSError, ValueError):
@@ -859,7 +916,7 @@ def _word_paths(base: str, word: str) -> tuple[bool, tuple[str, ...]]:
     its candidates name. The candidates are every suffix of the word (the word itself,
     the part after its first ``=``, the part from a path separator, the part after an
     option's letters: ``-Iinc``), each taken against ``base`` when relative; derived
-    without knowing the option (memoised for the run)."""
+    without knowing the option (memoised for one read of a database)."""
     special = False
     directories: list[str] = []
     for start in range(len(word)):
@@ -869,6 +926,14 @@ def _word_paths(base: str, word: str) -> tuple[bool, tuple[str, ...]]:
         if kind.directory:
             directories.append(candidate)
     return special, tuple(directories)
+
+
+def clear_path_checks() -> None:
+    """Forget every path check (:func:`_kind`, :func:`_word_paths`), so that a path
+    made or replaced since (a FIFO created after a first build) is seen as it is:
+    :func:`load_entries` calls it at each read of a database."""
+    _kind.cache_clear()
+    _word_paths.cache_clear()
 
 
 @dataclass(frozen=True)
@@ -951,6 +1016,7 @@ def load_entries(db_path: Path) -> list[tuple[Path, DatabaseEntry]]:
     carries.
     """
     entries = json.loads(db_path.read_text())
+    clear_path_checks()  # each read of a database sees the file system as it is now
     db_dir = db_path.absolute().parent
     database: list[tuple[Path, DatabaseEntry]] = []
     for entry in entries:

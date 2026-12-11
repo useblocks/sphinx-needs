@@ -25,6 +25,7 @@ import pytest
 pytest.importorskip("clang.cindex")
 
 from sphinx_codelinks.analyse.preproc import loader
+from sphinx_codelinks.analyse.preproc.driver_options import CL_IGNORES
 
 #: Filter a compile command and parse its file the way the engine does; write whether
 #: the parse loaded, then what is left of standard input.
@@ -664,6 +665,13 @@ _CARRIER_SPELLINGS = {
     "Xpreprocessor": lambda o, v: ["-Xpreprocessor", o, "-Xpreprocessor", v],
     "Wp": lambda o, v: [f"-Wp,{o},{v}"],
     "clang:": lambda o, v: [f"/clang:-Xclang={o}", f"/clang:-Xclang={v}"],
+    "clang:pair": lambda o, v: [
+        "/clang:-Xclang",
+        f"/clang:{o}",
+        "/clang:-Xclang",
+        f"/clang:{v}",
+    ],
+    "-clang:": lambda o, v: [f"-clang:-Xclang={o}", f"-clang:-Xclang={v}"],
 }
 
 #: A writer and a printer on fd 1, as carried values.
@@ -691,6 +699,21 @@ def test_a_carrier_behind_any_pass_through_option_writes_and_prints_nothing(
     words = _CARRIER_SPELLINGS[spelling]("-dependency-dot", _CARRIED_EFFECTS[effect])
     options = [*prefix, *(part for word in words for part in (option, word))]
     changed, stdout, _stdin, args = _run(tmp_path.resolve(), mode, options, "filtered")
+    assert changed == [], args
+    assert stdout == b"", args
+
+
+@pytest.mark.parametrize("effect", list(_CARRIED_EFFECTS))
+@pytest.mark.parametrize("option", sorted(CL_IGNORES))
+def test_a_carrier_behind_any_option_clang_cl_ignores_writes_and_prints_nothing(
+    tmp_path: Path, option: str, effect: str
+) -> None:
+    """Every option clang-cl ignores (and reads the argument after as one of its own),
+    before each word of a carried writer or fd-1 printer: nothing written, fd 1
+    empty."""
+    words = ["-Xclang=-dependency-dot", f"-Xclang={_CARRIED_EFFECTS[effect]}"]
+    options = [part for word in words for part in (option, word)]
+    changed, stdout, _stdin, args = _run(tmp_path.resolve(), "cl", options, "filtered")
     assert changed == [], args
     assert stdout == b"", args
 
@@ -821,7 +844,8 @@ _REVIEWED = [
     ("gnu", ["-working-directory", "/dev", "-include", "stdin"]),
     ("gnu", ["--sysroot=/", "-I=/dev", "-include", "stdin"]),
     ("gnu", ["-isysroot", "/", "-iwithsysroot", "/dev", "-include", "stdin"]),
-    ("gnu", ["-cxx-isystem", "/dev", "-include", "stdin"]),
+    # C++ (-x c++): -cxx-isystem is inert on a C source
+    ("gnu", ["-x", "c++", "-cxx-isystem", "/dev", "-include", "stdin"]),
     # a pipe through a directory any kept argument names
     (
         "gnu",

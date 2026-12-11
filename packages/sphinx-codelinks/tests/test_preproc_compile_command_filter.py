@@ -1349,7 +1349,6 @@ _TEXT_VALUED = [
     pytest.param(["-DTTY=/dev/tty", "-DA=1"], id="D-tty"),
     pytest.param(["-DDEV=/dev/urandom"], id="D-urandom"),
     pytest.param(["-D", "CONSOLE=/dev/console"], id="D-separate-console"),
-    pytest.param(["-DX=/dev/stdin"], id="D-stdin"),
     pytest.param(["-UX=/dev/tty"], id="U"),
     pytest.param(["--define-macro=X=/dev/tty"], id="define-macro-joined"),
     pytest.param(["--define-macro", "X=/dev/tty"], id="define-macro-separate"),
@@ -1400,7 +1399,23 @@ def test_a_path_value_naming_stdin_is_still_left_out(options: list[str]):
     under the test runner it is the null device, which is kept."""
     if os.name == "nt":
         pytest.skip("POSIX standard input")
-    argv = ["clang", "-DA", *options, "-c", "case.c"]
+    kept = _filtered_with_stdin_a_pipe(["clang", "-DA", *options, "-c", "case.c"])
+    assert "/dev/stdin" not in kept and "-fprofile-use=/dev/stdin" not in kept
+    assert kept[0] == "-DA"
+
+
+def test_a_macro_whose_value_names_stdin_is_kept():
+    """``-DX=/dev/stdin`` is text: kept with standard input a pipe, where
+    ``/dev/stdin`` is no null device (under the test runner it is one, and kept
+    whatever the rule)."""
+    if os.name == "nt":
+        pytest.skip("POSIX standard input")
+    argv = ["clang", "-DA", "-DX=/dev/stdin", "-c", "case.c"]
+    assert _filtered_with_stdin_a_pipe(argv) == ["-DA", "-DX=/dev/stdin"]
+
+
+def _filtered_with_stdin_a_pipe(argv: list[str]) -> list[str]:
+    """``filter_args(argv, "case.c")`` in a child whose standard input is a pipe."""
     code = (
         "import json, sys\n"
         "from sphinx_codelinks.analyse.preproc import compile_db\n"
@@ -1414,9 +1429,154 @@ def test_a_path_value_naming_stdin_is_still_left_out(options: list[str]):
         check=True,
         timeout=60,
     )
-    kept = json.loads(done.stdout)
-    assert "/dev/stdin" not in kept and "-fprofile-use=/dev/stdin" not in kept
-    assert kept[0] == "-DA"
+    return json.loads(done.stdout)
+
+
+_CL = ["--driver-mode=cl", "/c"]
+
+
+@pytest.mark.parametrize(
+    ("words", "expected"),
+    [
+        pytest.param(["/Tp", "case.c"], [*_CL, "/TP", "/DA"], id="Tp-separate"),
+        pytest.param(["/Tpcase.c"], [*_CL, "/TP", "/DA"], id="Tp-joined"),
+        pytest.param(["/Tc", "case.c"], [*_CL, "/TC", "/DA"], id="Tc-separate"),
+        pytest.param(["/Tccase.c"], [*_CL, "/TC", "/DA"], id="Tc-joined"),
+        pytest.param(["-Tp", "src/case.c"], [*_CL, "/TP", "/DA"], id="dash-Tp-path"),
+        pytest.param(
+            ["/Tp", "other.c"], [*_CL, "/Tp", "other.c", "/DA"], id="Tp-another-file"
+        ),
+    ],
+)
+def test_an_option_whose_value_is_the_input_becomes_the_language_of_every_input(
+    words: list[str], expected: list[str]
+):
+    """clang-cl's `/Tp` and `/Tc` (`-Tp`, `-Tc`) take an input file of the language
+    they name. When that file is the entry's own, which libclang appends itself, the
+    pair becomes `/TP` (`/TC`), the language for every input: the same for an entry
+    whose one input is its source, wherever later arguments put it (kept as a pair,
+    the source would be read twice and the parse refused). Another file stays with
+    its option."""
+    argv = ["clang-cl", "--driver-mode=cl", "/c", *words, "/DA"]
+    assert compile_db.filter_args(argv, "case.c") == expected
+
+
+@pytest.mark.parametrize(
+    ("file", "words", "expected"),
+    [
+        pytest.param("case.c", ["/Tp", "case.c"], "IMPL_CXX", id="Tp-separate"),
+        pytest.param("case.c", ["/Tpcase.c"], "IMPL_CXX", id="Tp-joined"),
+        pytest.param("case.cpp", ["/Tc", "case.cpp"], "IMPL_C", id="Tc-separate"),
+        pytest.param("case.cpp", ["/Tccase.cpp"], "IMPL_C", id="Tc-joined"),
+    ],
+)
+def test_an_option_whose_value_is_the_input_selects_its_language(
+    tmp_path: Path, file: str, words: list[str], expected: str
+):
+    """A clang-cl entry ``/Tp case.c`` reads the C file as C++, and ``/Tc case.cpp``
+    the C++ file as C, as the compile does."""
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / file).write_text(
+        "#ifdef __cplusplus\n// @a, IMPL_CXX, impl\n#else\n// @b, IMPL_C, impl\n#endif\n"
+    )
+    arguments = ["clang-cl", "--driver-mode=cl", "/c", *words]
+    database = project / "compile_commands.json"
+    database.write_text(
+        json.dumps([{"directory": str(project), "file": file, "arguments": arguments}])
+    )
+    analyse = SourceAnalyse(
+        SourceAnalyseConfig(
+            src_files=[project / file],
+            src_dir=project,
+            get_oneline_needs=True,
+            get_need_id_refs=False,
+            preprocessor=PreprocessorConfig(compile_commands=database),
+        )
+    )
+    analyse.git_remote_url = None
+    analyse.git_commit_rev = None
+    analyse.run()
+    assert sorted(n.need["id"] for n in analyse.oneline_needs) == [expected]
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="needs a FIFO")
+def test_each_read_of_a_database_checks_the_paths_again(tmp_path: Path):
+    """The path checks are memoised for one read of a database: a FIFO made after a
+    first read (where its name named nothing, and was kept) is seen by the next."""
+    database = tmp_path / "compile_commands.json"
+    (tmp_path / "case.c").write_text("int a;\n")
+    entry = {
+        "directory": str(tmp_path),
+        "file": "case.c",
+        "arguments": [
+            "clang",
+            "-include",
+            "late.h",
+            "-fprofile-use=prof",
+            "-c",
+            "case.c",
+        ],
+    }
+    database.write_text(json.dumps([entry]))
+    ((_, first),) = compile_db.load_entries(database)
+    assert "late.h" in first.args and "-fprofile-use=prof" in first.args
+    os.mkfifo(tmp_path / "late.h")
+    os.mkfifo(tmp_path / "prof")
+    ((_, second),) = compile_db.load_entries(database)
+    assert "late.h" not in second.args and "-fprofile-use=prof" not in second.args
+
+
+def test_the_path_rules_are_off_where_they_are_not_posix(monkeypatch, tmp_path: Path):
+    """Off POSIX (``PATH_RULES`` false) no path is examined, so a word ending in a
+    reserved device name (``-Isilicon``: ``con`` names the console in every Windows
+    folder) is kept; here a FIFO named ``con`` stands in for that device."""
+
+    def examined(*_args: object) -> object:
+        raise AssertionError("a path was examined")
+
+    monkeypatch.setattr(compile_db, "PATH_RULES", False)
+    monkeypatch.setattr(compile_db, "_kind", examined)
+    monkeypatch.setattr(compile_db, "_word_paths", examined)
+    if hasattr(os, "mkfifo"):
+        os.mkfifo(tmp_path / "con")
+    argv = ["clang", "-Isilicon", "-include", "/dev/zero", "-c", "case.c"]
+    assert compile_db.filter_args(argv, "case.c", tmp_path) == argv[1:4]
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="POSIX path rules")
+def test_a_word_ending_in_a_special_file_name_is_left_out_on_posix(tmp_path: Path):
+    """The same entry on POSIX: ``silicon`` ends in ``con``, a FIFO in the entry's
+    folder, so G1 leaves ``-Isilicon`` out (the stated cost of every suffix)."""
+    os.mkfifo(tmp_path / "con")
+    argv = ["clang", "-DA", "-Isilicon", "-c", "case.c"]
+    assert compile_db.filter_args(argv, "case.c", tmp_path) == ["-DA"]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX path rules")
+def test_a_symbolic_link_to_a_regular_file_is_kept(tmp_path: Path):
+    """G1 follows symbolic links: one to a regular header is kept."""
+    (tmp_path / "real.h").write_text("#define X 1\n")
+    (tmp_path / "link.h").symlink_to(tmp_path / "real.h")
+    argv = ["clang", "-DA", "-include", "link.h", "-c", "case.c"]
+    assert compile_db.filter_args(argv, "case.c", tmp_path) == [
+        "-DA",
+        "-include",
+        "link.h",
+    ]
+
+
+@pytest.mark.skipif(not Path("/dev/zero").exists(), reason="needs /dev/zero")
+@pytest.mark.parametrize(
+    "options", [["-include", "/dev/zero"], ["-fprofile-use=/dev/zero"]]
+)
+def test_a_character_device_other_than_the_null_device_is_left_out(
+    tmp_path: Path, options: list[str]
+):
+    """Only the null device is exempt: ``/dev/zero``, a character device too, would
+    be read for ever, and is left out."""
+    argv = ["clang", "-DA", *options, "-c", "case.c"]
+    assert compile_db.filter_args(argv, "case.c", tmp_path) == ["-DA"]
 
 
 def test_the_residue_of_the_path_rules_is_documented():

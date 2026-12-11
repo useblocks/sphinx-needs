@@ -33,11 +33,11 @@ Fixes
      no file and prints nothing on standard output. Every word read as an option goes through the same rules,
      wherever it comes from, and an option waiting for its value at the end of the command line or of a
      configuration file is left out rather than take the next one's first word.
-  2. **Hardening, not a guarantee**: an option naming standard input, a pipe or a device (``/dev/null``
-     excepted; a macro definition such as ``-DTTY=/dev/tty`` is text, and is kept), and an ``-include`` whose
-     relative file is one in a folder the entry names, are left out, so the parse does not read standard input
-     or wait on a pipe for an option of the entry; a source file or a header can still ``#include`` such a path
-     itself.
+  2. **Hardening, not a guarantee**, on Linux and macOS (on Windows no path is examined): an option naming
+     standard input, a pipe or a device (``/dev/null`` excepted; a macro definition such as ``-DTTY=/dev/tty``
+     is text, and is kept), and an ``-include`` whose relative file is one in a folder the entry names, are left
+     out, so the parse does not read standard input or wait on a pipe for an option of the entry; a source file
+     or a header can still ``#include`` such a path itself.
   3. **Out**: anything the source text asks for, which is read as named.
 
   Behind ``-Xclang`` and ``-Xpreprocessor``, and in a ``-Wp,`` list, only what changes what the parse reads is

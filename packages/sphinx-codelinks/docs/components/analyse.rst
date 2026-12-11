@@ -1190,9 +1190,11 @@ An entry of ``compile_commands.json`` is applied as the build applies it:
      the driver's queries and its actions), and for every route measured before, the parse writes,
      modifies and deletes no file and prints nothing on standard output (the channel a language
      server speaks on).
-  2. **Hardening, not a guarantee**: an option naming standard input, a pipe or a device is left out,
-     so the parse does not read standard input or wait on a pipe for an option of the entry. That
-     cannot be a guarantee, because a source file or a header can ``#include`` such a path itself.
+  2. **Hardening, not a guarantee**, on Linux and macOS: an option naming standard input, a pipe or a
+     device is left out, so the parse does not read standard input or wait on a pipe for an option of
+     the entry. That cannot be a guarantee, because a source file or a header can ``#include`` such a
+     path itself. On Windows, where every folder holds the reserved device names (``con``, ``nul``,
+     ``aux``, …), no path is examined, so that an ordinary include folder is never mistaken for one.
   3. **Out**: anything the source text asks for (a ``#include`` is the repository's own text, read as
      named), and an option no row of the audit names.
 
@@ -1212,8 +1214,9 @@ An entry of ``compile_commands.json`` is applied as the build applies it:
     rules, ahead of the entry's own, so the target, macros and include folders an embedded toolchain sets
     there are applied. A byte that is not UTF-8 (a Latin-1 comment) is passed on unchanged. One clang
     would not read (missing, nested in itself, not a regular file), or over 1 MiB or 16 nested files, is
-    left out, and so are the files of an entry past 256 files or 100 000 words in all. An ``@`` response file on the command line itself is not read,
-    as libclang does not read it;
+    left out. An entry's configuration files share 256 files and 100 000 words in all: the one being read
+    when a cap is passed is left out whole, and so is every later one of the entry. An ``@`` response file
+    on the command line itself is not read, as libclang does not read it;
   - ``-gen-cdb-fragment-path`` and ``-diagnostic-log-file`` with their values, which write a
     compilation-database fragment (a relative path under the entry's directory) and a diagnostic log;
   - ``-include-pch`` with its file, written directly or behind ``-Xclang``: a precompiled header is a
