@@ -14,6 +14,8 @@ from collections.abc import Iterator, Mapping, Sequence
 from copy import deepcopy
 from typing import TYPE_CHECKING, Any, Final, cast
 
+from sphinx.application import Sphinx
+
 from sphinx_needs.config import _NEEDS_CONFIG, NeedsSphinxConfig
 from sphinx_needs.data import NeedsCoreFields
 from sphinx_needs.derive import Derive, DeriveInvalid
@@ -30,8 +32,6 @@ from sphinx_needs.needs_schema import (
 )
 
 if TYPE_CHECKING:
-    from sphinx.application import Sphinx
-
     from sphinx_needs.need_item import NeedLink
 
 __all__ = ("KEY_PLACES", "get_resolved_model")
