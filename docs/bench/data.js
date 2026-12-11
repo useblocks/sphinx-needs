@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796807896666,
+  "lastUpdate": 1796950251091,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -33222,6 +33222,48 @@ window.BENCHMARK_DATA = {
             "value": 192.232756,
             "unit": "MB",
             "extra": "Commit: 670d1867699c7e1c63e79d0a532be5d172abe21c\nBranch: master\nTime: 2026-12-09T10:16:27+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "710c5815253299bbb9218a4f4278c847a55520f4",
+          "message": "✨ sphinx-needs: count a need type's links by the type at the other end (`from` / `to`) (#2644)",
+          "timestamp": "2026-12-11T01:49:24+01:00",
+          "tree_id": "0b9635a2846b78b61e86ccac983732da7af1596b",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/710c5815253299bbb9218a4f4278c847a55520f4"
+        },
+        "date": 1796950250195,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.046129927999999154,
+            "unit": "s",
+            "extra": "Commit: 710c5815253299bbb9218a4f4278c847a55520f4\nBranch: master\nTime: 2026-12-11T01:49:24+01:00\nCPU: AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 11.336128685000006,
+            "unit": "s",
+            "extra": "Commit: 710c5815253299bbb9218a4f4278c847a55520f4\nBranch: master\nTime: 2026-12-11T01:49:24+01:00\nCPU: AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 197.050312,
+            "unit": "MB",
+            "extra": "Commit: 710c5815253299bbb9218a4f4278c847a55520f4\nBranch: master\nTime: 2026-12-11T01:49:24+01:00\nCPU: AMD EPYC 9V45 96-Core Processor"
           }
         ]
       }
