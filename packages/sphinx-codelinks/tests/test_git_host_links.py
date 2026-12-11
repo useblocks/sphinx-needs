@@ -528,12 +528,17 @@ def _generated_remotes(count: int) -> list[str]:
         if rng.random() < 0.4:
             # a credential, planted in user information holding raw `@`, `:` and `/`
             secret = _SECRET.format(rng.randint(0, 9999))
-            user = (
-                rng.choice(["u", "user@corp.example", "a/b", "x:y", "", "@", ":"])
-                + rng.choice([":", "@", ""])
-                + secret
-                + "@"
-            )
+            if rng.random() < 0.5:
+                user = (
+                    rng.choice(["u", "user@corp.example", "a/b", "x:y", "", "@", ":"])
+                    + rng.choice([":", "@", ""])
+                    + secret
+                    + "@"
+                )
+            else:
+                # the credential first, where a malformed remote has its host read
+                # (before scp's first `:`, before a raw `/` ending the authority)
+                user = secret + rng.choice([":x-oauth-basic", "/EN", ":p/q", ""]) + "@"
         remotes.append(f"{scheme}{user}{host}{port}{sep}{path}")
     return remotes
 
