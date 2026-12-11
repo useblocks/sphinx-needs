@@ -4,6 +4,7 @@ from sphinx_needs._need_source import (
     NeedSourcePhysical,
     NeedSourceSemantic,
 )
+from sphinx_needs._resolved_model import get_resolved_model
 from sphinx_needs.exceptions import InvalidNeedException
 from sphinx_needs.need_content import MarkupContent
 from sphinx_needs.need_item import NeedItemSource
@@ -49,6 +50,7 @@ __all__ = (
     "generate_need_id",
     "get_need_types",
     "get_needs_view",
+    "get_resolved_model",
     "ingest_need_record",
     "reads",
     "refused_in_imported_content",

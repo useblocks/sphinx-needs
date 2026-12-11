@@ -24,6 +24,7 @@ repos:
             packages/sphinx-needs/tests/fixtures/parts_conformance\.toml|
             packages/sphinx-needs/tests/fixtures/stylesheet_conformance\.toml|
             packages/sphinx-needs/tests/fixtures/link_look_conformance\.toml|
+            packages/sphinx-needs/tests/fixtures/resolved_model_conformance\.toml|
             packages/ub-needs-exchange/tests/fixtures/needs_json_reading_conformance\.toml|
             packages/ub-needs-exchange/tests/fixtures/needs_json_2a2_draft_conformance\.toml|
             packages/ub-needs-exchange/tests/fixtures/need_id_conformance\.toml|
@@ -58,6 +59,7 @@ repos:
             packages/sphinx-needs/tests/fixtures/parts_conformance\.toml$|
             packages/sphinx-needs/tests/fixtures/stylesheet_conformance\.toml$|
             packages/sphinx-needs/tests/fixtures/link_look_conformance\.toml$|
+            packages/sphinx-needs/tests/fixtures/resolved_model_conformance\.toml$|
             packages/ub-needs-exchange/tests/fixtures/needs_json_reading_conformance\.toml$|
             packages/ub-needs-exchange/tests/fixtures/needs_json_2a2_draft_conformance\.toml$|
             packages/ub-needs-exchange/tests/fixtures/need_id_conformance\.toml$|
