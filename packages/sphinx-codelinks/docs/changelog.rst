@@ -63,8 +63,7 @@ Fixes
   - ``-Wp,-DX,-MD,dep.d``, which a compile refuses, is read with ``X`` defined.
   - an entry whose ``--driver-mode=`` is ``flang``, ``dxc`` or an unknown value is read in the GNU mode, and an
     option waiting for its value at the end of the command line (``-Xlinker``, ``-mllvm``) is left out rather
-    than passed on alone;
-  - a ``--config`` file with a byte that is not UTF-8 is read, where it was left out whole.
+    than passed on alone.
 
   ``env_version`` is 15, so the first build after the upgrade reads every document again.
 
