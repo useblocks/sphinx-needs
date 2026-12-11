@@ -11,7 +11,7 @@ extracts with the file read here and filtered.
 import json
 import os
 import sys
-import time
+import threading
 from pathlib import Path
 
 import pytest
@@ -154,10 +154,22 @@ def test_the_files_of_an_entry_are_bounded_and_fan_out_returns(tmp_path: Path):
         _write(tmp_path / f"f{level}.rsp", f"@f{level + 1}.rsp\n" * 30)
     _write(tmp_path / "f6.rsp", "")
     _write(tmp_path / "a.cfg", "@f0.rsp\n")
-    started = time.monotonic()
-    with pytest.raises(ConfigFileError, match="files"):
-        config_file.read_config_file(str(tmp_path / "a.cfg"), tmp_path)
-    assert time.monotonic() - started < 5
+    raised: list[BaseException] = []
+
+    def read() -> None:
+        try:
+            config_file.read_config_file(str(tmp_path / "a.cfg"), tmp_path)
+        except BaseException as error:  # asserted below
+            raised.append(error)
+
+    # in a thread, so a reader that fans out fails the test rather than hanging it
+    reader = threading.Thread(target=read, daemon=True)
+    reader.start()
+    reader.join(timeout=10)
+    assert not reader.is_alive(), "the fan of files was expanded, not bounded"
+    assert len(raised) == 1
+    assert isinstance(raised[0], ConfigFileError)
+    assert "files" in str(raised[0])
 
 
 def test_the_budget_is_shared_by_the_files_of_an_entry(tmp_path: Path):
