@@ -85,10 +85,13 @@
 # declarations
 #   M5  Texts are written as the author wrote them, spacing included: a predicate's
 #       filter, a `where` or a `test` of a derive rule, a computed default. A predicate is
-#       `[filter, value]`; a value that is computed is `{"computed": <as authored>}`.
+#       `[filter, value]`; a value that is computed is `{"computed": <as authored>}`, the
+#       one written in that predicate, by its position: two values that read alike are
+#       two texts.
 #   M6  A computed default (a function, a variant) is written as authored, under
 #       `default_computed`: a string as a string, an array (`["x", "[[copy('id')]]"]`) as
-#       an array. It is never in `defaults`.
+#       an array: the value in force, so not that of an entry the tool refused. It is
+#       never in `defaults`.
 #   M7  A derive rule is written in the configuration's keys, NORMALISED: the keys of the
 #       rule in force, a key left out when it holds the value the rule reads with the key
 #       absent (the table below), a `where` or `test` as written.
@@ -106,7 +109,9 @@
 #       (f) A type's entry never carries `derive_by_type`; it carries its rule as
 #           `derive`. "Differs" (M11) is computed with `derive_by_type` set aside, so a
 #           type the rule does not reach has no entry for the field. A type's own `derive`
-#           reaches its subtypes; a `derive_by_type` key reaches its one type.
+#           reaches its subtypes; a `derive_by_type` key reaches its one type. So the two
+#           spellings give one model exactly when the `derive_by_type` spelling names
+#           every type the other reaches.
 #       (g) Where a rule is in force the default never applies: an entry that carries
 #           `derive` writes no `default`, `default_computed` or `predicates`. A
 #           project-wide declaration with `derive_by_type` keeps its `default`: it is what
@@ -136,6 +141,8 @@
 #       also `description`, `schema`, `points_to`, `severity` and `to.<s>`. A link type
 #       need types alone declare is NOT in `link_types`: it is under each type that has
 #       it, its full entry, and its labels and look are in `presentation.link_types` once.
+#       A type's `links` entry holding only `to`, for a link type declared nowhere else,
+#       declares it on that type: it is a link type need types alone declare.
 #       A link default is written as a record writes a link: a plain id as a string, a
 #       link with a part or a condition as `{"id", "part", "condition"}`. Every link type
 #       has a default, `[]` when the project gives none. A type's `back_links.<l>` holds
@@ -153,7 +160,8 @@
 #       listed, as `{}` when it has nothing of its own.
 #   M12 `target_types` holds the declared names, in the declared order.
 #   M13 `fields` lists the fields the tool declares project-wide, the built-in ones
-#       included; a field's `schema` is the effective one, its `type` always written (and
+#       included. `doctype` and `external_url` are record keys of the format and are not
+#       fields: no model lists them. A field's `schema` is the effective one, its `type` always written (and
 #       `items` for an array); a link type's is `{"items": {"type": "string"}, "type":
 #       "array"}` and its keywords.
 #   M14 `description` is the authored text only: a built-in field's own text and a

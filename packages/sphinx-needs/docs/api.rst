@@ -117,8 +117,8 @@ another tool. It is **experimental**: its output may change until format 2 of ``
 final.
 
 The model prints what the build resolved, not what the configuration says: an ``inherits`` on a cycle
-is no parent, a narrowing a child repeats from its parent is no entry of the child's, and two spellings
-of one ``derive`` rule print the same. Its rules, and a project for each of them with the model it gives,
+is no parent, a narrowing a child repeats from its parent prints the same as one it inherits, an entry
+the build refuses is not printed, and two spellings of one ``derive`` rule print the same. Its rules, and a project for each of them with the model it gives,
 are the `resolved-model conformance corpus
 <https://github.com/useblocks/sphinx-needs/blob/master/packages/sphinx-needs/tests/fixtures/resolved_model_conformance.toml>`__,
 which ubCode is held to as well.

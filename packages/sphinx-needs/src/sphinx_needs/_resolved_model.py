@@ -1,8 +1,9 @@
 """The resolved model of a build: per need type, what its fields and link types may hold.
 
-The model is read from what the build resolved -- the schema ``create_schema`` built, the
-parent of each need type it kept, and the configuration for the texts an author wrote --
-and printed in the keys and nesting of ``ubproject.toml``. It is not a dump of the schema
+The model is read from what the build resolved -- the schema ``create_schema`` built, and
+what it kept beside it (:class:`~sphinx_needs.data._ModelSources`): the parent of each
+need type, and each default and predicate value as the configuration wrote it, recorded
+where it was set -- and printed in the keys and nesting of ``ubproject.toml``. It is not a dump of the schema
 and not a second resolver. Its rules are the header of the shared corpus
 ``tests/fixtures/resolved_model_conformance.toml``, which holds ubCode's printer to the
 same model; :func:`get_resolved_model` is the public door.
