@@ -25,7 +25,7 @@ Improvements
   ``back_links`` entry holding ``from`` whole, its total included, and only the ``to`` of a ``links`` entry, so a
   project that uses typed counts requires this release. See
   :ref:`need_types_typed_counts` and :ref:`needs_types_fields`. ``ENV_DATA_VERSION`` is 39: the first build after
-  upgrading reads every document again.
+  upgrading reads every document again. (:pr:`2644`)
 
 .. _`release:9.4.0`:
 
