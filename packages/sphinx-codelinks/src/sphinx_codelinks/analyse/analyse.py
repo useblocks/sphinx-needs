@@ -2047,8 +2047,8 @@ class SourceAnalyse:
         git root or a commit, as the Sphinx build forms none); else, when the derivation
         is on, a link derived from the git remote's URL for a host
         :func:`~.utils.git_host` recognises, and ``None`` for any other host, which is
-        warned about ONCE per analysis (``codelinks.git_host``). Without a commit the
-        derivation gives the remote URL itself, as it always has.
+        warned about ONCE per analysis (``codelinks.git_host``). Without a commit there
+        is no link either way (``None``).
         """
         if self.remote_url_pattern is not None:
             if self.git_root is None or self.git_commit_rev is None:
@@ -2062,7 +2062,9 @@ class SourceAnalyse:
         if not self.derive_remote_url or not self.git_remote_url:
             return None
         if not self.git_commit_rev:
-            return self.git_remote_url
+            # no commit, no link -- and never the remote URL itself, which can carry a
+            # credential (``https://oauth2:<token>@host/...``)
+            return None
         if not self._derives_link(self.git_remote_url):
             return None
         return utils.form_https_url(

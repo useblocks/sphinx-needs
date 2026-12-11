@@ -50,7 +50,7 @@ def _git_host_warnings(caplog: pytest.LogCaptureFixture) -> list[str]:
         record.getMessage()
         for record in caplog.records
         if record.levelno == logging.WARNING
-        and "Unsupported Git host" in record.getMessage()
+        and "set the project's remote_url_pattern" in record.getMessage()
     ]
 
 
@@ -123,6 +123,44 @@ def _git_host_warnings(caplog: pytest.LogCaptureFixture) -> list[str]:
         # a host giturlparse also calls gitlab, but nothing says it is one
         pytest.param(
             "https://git.example.com/o/r.git", None, "git.example.com", id="unknown"
+        ),
+        # a group or repository named `_git` on github.com / gitlab.com is not Azure
+        # DevOps: linked byte for byte as before
+        pytest.param(
+            "https://gitlab.com/_git/r.git",
+            "https://gitlab.com/_git/r/-/blob/abc123/src/a.c#L{line}",
+            None,
+            id="gitlab-group-named-_git",
+        ),
+        pytest.param(
+            "https://github.com/o/_git/",
+            "https://github.com/o/_git/blob/abc123/src/a.c#L{line}",
+            None,
+            id="github-repo-named-_git",
+        ),
+        # ... while on any other host a `/_git/` path is Azure DevOps Server's
+        pytest.param(
+            "https://gitlab.example.com/org/proj/_git/repo",
+            None,
+            "gitlab.example.com",
+            id="azure-devops-path-on-a-gitlab-host",
+        ),
+        # the default https port is left out, as before
+        pytest.param("https://gitlab.com:443/g/r.git", GITLAB, None, id="gitlab-443"),
+        # github.com is decided on the host: any letter case, with user information
+        pytest.param("https://GitHub.com/o/r", GITHUB, None, id="github-upper-case"),
+        pytest.param(
+            "https://user@github.com/o/r.git", GITHUB, None, id="github-userinfo"
+        ),
+        pytest.param(
+            "https://www.github.com/o/r.git", None, "www.github.com", id="www-github"
+        ),
+        # a numeric owner on github.com is read right by giturlparse: kept
+        pytest.param(
+            "git@github.com:123/r.git",
+            "https://github.com/123/r/blob/abc123/src/a.c#L{line}",
+            None,
+            id="github-scp-numeric-owner",
         ),
     ],
 )
@@ -223,3 +261,79 @@ def test_a_pattern_forms_no_url_without_a_root_or_a_commit(
     analyse.run()
 
     assert [need.remote_url for need in analyse.oneline_needs] == [None, None]
+
+
+FORM = "The remote URL's form is not one a link is derived from (host {host});"
+
+
+@pytest.mark.parametrize(
+    ("remote", "message"),
+    [
+        # scp form with a numeric first path segment: giturlparse reads it as a port
+        # and the path comes out wrong (`/3/r`, `/5/r`, the group `42` lost)
+        pytest.param(
+            "git@gitlab.example.com:123/r.git",
+            FORM.format(host="gitlab.example.com"),
+            id="scp-numeric-self-hosted",
+        ),
+        pytest.param(
+            "git@gitlab.com:12345/r.git",
+            FORM.format(host="gitlab.com"),
+            id="scp-numeric-gitlab",
+        ),
+        pytest.param(
+            "git@gitlab.com:42/sub/r.git",
+            FORM.format(host="gitlab.com"),
+            id="scp-numeric-group",
+        ),
+        # plain http: giturlparse does not split it into owner and repository
+        pytest.param(
+            "http://gitlab.example.com/g/r.git",
+            FORM.format(host="gitlab.example.com"),
+            id="http",
+        ),
+        # a port giturlparse leaves in the host, or refuses the URL for
+        pytest.param(
+            "https://github.com:443/o/r.git",
+            FORM.format(host="github.com"),
+            id="github-https-443",
+        ),
+        pytest.param(
+            "ssh://git@github.com:22/o/r.git",
+            FORM.format(host="github.com"),
+            id="github-ssh-port",
+        ),
+        # a local repository as the remote
+        pytest.param("/srv/repo.git", "The remote URL names no host;", id="local-path"),
+    ],
+)
+def test_no_link_for_a_remote_url_of_another_form(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, remote: str, message: str
+) -> None:
+    """A remote URL giturlparse does not read reliably gets no link (a missing link
+    beats a wrong one), and one warning that names the host without calling a
+    supported host unsupported."""
+    analyse = _analyse(tmp_path, remote)
+    analyse.run()
+
+    assert [need.remote_url for need in analyse.oneline_needs] == [None, None]
+    warnings = _git_host_warnings(caplog)
+    assert len(warnings) == 1
+    assert warnings[0].startswith(message)
+    assert "Unsupported" not in warnings[0]
+
+
+@pytest.mark.parametrize(
+    "remote",
+    ["https://oauth2:TOKEN@gitlab.example.com/g/r.git", "https://github.com/o/r.git"],
+)
+def test_no_url_without_a_commit(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, remote: str
+) -> None:
+    """Without a commit there is no link, and the remote URL -- which can carry a
+    credential -- is never written in its place."""
+    analyse = _analyse(tmp_path, remote, rev=None)
+    analyse.run()
+
+    assert [need.remote_url for need in analyse.oneline_needs] == [None, None]
+    assert _git_host_warnings(caplog) == []

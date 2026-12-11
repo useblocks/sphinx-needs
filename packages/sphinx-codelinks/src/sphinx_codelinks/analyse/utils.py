@@ -4,6 +4,8 @@ import re
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path, PurePath
+from typing import Literal
+from urllib.parse import urlsplit
 from urllib.request import pathname2url
 
 from giturlparse import parse
@@ -1349,7 +1351,10 @@ def get_current_rev(git_root: Path) -> str | None:
 
 def _is_azure_devops(host: str, git_url: str) -> bool:
     """Whether a remote is Azure DevOps (cloud or Server): giturlparse reads one as
-    ``gitlab``, and its links have another shape (``?path=...&version=GC<commit>``)."""
+    ``gitlab``, and its links have another shape (``?path=...&version=GC<commit>``).
+
+    Asked only of hosts other than github.com and gitlab.com, where a group or
+    repository may be named ``_git``."""
     return (
         host in ("dev.azure.com", "ssh.dev.azure.com")
         or host.endswith(".visualstudio.com")
@@ -1357,56 +1362,100 @@ def _is_azure_devops(host: str, git_url: str) -> bool:
     )
 
 
+#: why :func:`git_host` derives no link: the host is not one it derives links for, the
+#: remote URL names no host, or the host is one but the URL's form is not one it reads
+GitHostRefusal = Literal["host", "no-host", "form"]
+
+
 @dataclass(frozen=True)
 class GitHost:
     """Where a remote URL is hosted, as far as a blob link can be derived from it."""
 
     host: str
-    """The host, lower-cased, with no user information: what a warning names (``""``
-    when the remote URL is not one giturlparse reads, a local path for one)."""
+    """The host, lower-cased, with no user information and no port: what a warning
+    names (``""`` when the remote URL names no host, a local path for one)."""
     template: str | None
     """The blob-URL template with ``{rev}``, ``{path}`` and ``{lineno}`` left to fill,
-    or ``None`` when no link is derived for this host."""
+    or ``None`` when no link is derived."""
+    refusal: GitHostRefusal | None = None
+    """Why no link is derived, when none is."""
+
+
+def _hostname(host: str) -> str:
+    """giturlparse's host without user information or a trailing ``:<port>``, lower-cased."""
+    host = host.rpartition("@")[2].lower()
+    name, colon, port = host.rpartition(":")
+    return name if colon and port.isdigit() else host
+
+
+def _host_kind(host: str) -> Literal["github", "gitlab"] | None:
+    """Which link template a (lower-cased) host takes, if any."""
+    if host == "github.com":
+        return "github"
+    if host == "gitlab.com" or host.split(".", 1)[0] == "gitlab":
+        return "gitlab"
+    return None
 
 
 def git_host(git_url: str) -> GitHost:
     """The host of ``git_url`` and the blob-URL template a link to it is formed from.
 
-    A template only where the host is certain, because a missing link beats a wrong one:
+    A template only where the host and the path are certain, because a missing link
+    beats a wrong one:
 
-    - ``github.com``;
+    - ``github.com`` (any letter case, with or without user information);
     - ``gitlab.com``, and a self-hosted GitLab whose host's first label is ``gitlab``
-      (``gitlab.example.com``), each with its OWN host -- and, for an ``http(s)`` remote,
-      its port. giturlparse reports ``gitlab`` for every host it does not know
-      (``git.example.com``, a Gitea, an Azure DevOps server), so its platform alone
-      cannot tell a self-hosted GitLab from anything else: any other host gets none;
-    - never Azure DevOps (``dev.azure.com``, ``*.visualstudio.com``, a ``/_git/`` path),
-      nor Bitbucket, whose links have other shapes.
+      (``gitlab.example.com``), each with its OWN host -- and, for an ``https`` remote,
+      its port, unless it is the default ``443``. giturlparse reports ``gitlab`` for
+      every host it does not know (``git.example.com``, a Gitea, an Azure DevOps server),
+      so its platform alone cannot tell a self-hosted GitLab from anything else: any
+      other host gets none;
+    - never Azure DevOps (``dev.azure.com``, ``*.visualstudio.com``, a ``/_git/`` path
+      on any host but github.com and gitlab.com), nor Bitbucket, whose links have other
+      shapes.
+
+    For one of those hosts, a remote URL whose form giturlparse does not split into
+    owner, groups and repository reliably gets none either (``refusal="form"``): a plain
+    ``http://`` remote, an ``https`` port giturlparse leaves in the host, an scp-style
+    remote (no ``://``) for which giturlparse reports a port -- it reads a numeric first
+    path segment as one -- and a github.com path deeper than owner and repository.
 
     A GitLab subgroup stays in the link's path (``group/sub/repo``).
     """
     parsed = parse(git_url)
     if not parsed.valid:
-        return GitHost("", None)
-    host = parsed.host.rpartition("@")[2].lower()
-    if _is_azure_devops(host, git_url):
-        return GitHost(host, None)
-    if parsed.platform == "github" and host == "github.com":
+        # giturlparse refuses some URLs of a known host (``ssh://git@github.com:22/...``):
+        # name the host if the URL has one, and say whether it is the form or the host
+        host = (urlsplit(git_url).hostname or "") if "://" in git_url else ""
+        if not host:
+            return GitHost("", None, "no-host")
+        return GitHost(host, None, "form" if _host_kind(host) else "host")
+    host = _hostname(parsed.host)
+    kind = _host_kind(host)
+    if kind is None:
+        return GitHost(host, None, "host")
+    github = kind == "github"
+    if host not in ("github.com", "gitlab.com") and _is_azure_devops(host, git_url):
+        return GitHost(host, None, "host")
+    port = parsed.port.lstrip(":")
+    if (
+        parsed.platform not in ("github", "gitlab")
+        or parsed.protocol not in ("https", "ssh", "git")
+        or not parsed.owner
+        or not parsed.repo
+        or ("://" not in git_url and port)
+        or (github and parsed.groups)
+    ):
+        return GitHost(host, None, "form")
+    if github:
         project = f"{parsed.owner}/{parsed.repo}"
         return GitHost(host, _fill_host(GIT_HOST_URL_TEMPLATE["github"], host, project))
-    if parsed.platform == "gitlab" and (
-        host == "gitlab.com" or host.split(".", 1)[0] == "gitlab"
-    ):
-        netloc = host
-        port = parsed.port.lstrip(":")
-        if port and parsed.protocol in ("http", "https"):
-            # an ssh port is not the web server's; an https one is
-            netloc = f"{host}:{port}"
-        project = "/".join([parsed.owner, *parsed.groups, parsed.repo])
-        return GitHost(
-            host, _fill_host(GIT_HOST_URL_TEMPLATE["gitlab"], netloc, project)
-        )
-    return GitHost(host, None)
+    netloc = host
+    if port and port != "443" and parsed.protocol == "https":
+        # an ssh port is not the web server's; an https one is, unless the default
+        netloc = f"{host}:{port}"
+    project = "/".join([parsed.owner, *parsed.groups, parsed.repo])
+    return GitHost(host, _fill_host(GIT_HOST_URL_TEMPLATE["gitlab"], netloc, project))
 
 
 def _fill_host(template: str, host: str, project: str) -> str:
@@ -1414,14 +1463,22 @@ def _fill_host(template: str, host: str, project: str) -> str:
     return template.replace("{host}", host).replace("{project}", project)
 
 
+_GIT_HOST_CURE = (
+    "no remote_url is derived for this analysis' markers. To link them, set the "
+    "project's remote_url_pattern, with set_remote_url = true"
+)
+
+
 def unsupported_git_host_message(host: GitHost) -> str:
     """The ``codelinks.git_host`` warning for a remote no link is derived for."""
-    shown = host.host or "a remote URL that is not a host's"
-    return (
-        f"Unsupported Git host: {shown}; no remote_url is derived for this analysis' "
-        "markers. To link them, set the project's remote_url_pattern, with "
-        "set_remote_url = true"
-    )
+    if host.refusal == "form":
+        return (
+            f"The remote URL's form is not one a link is derived from (host "
+            f"{host.host}); {_GIT_HOST_CURE}"
+        )
+    if host.refusal == "no-host" or not host.host:
+        return f"The remote URL names no host; {_GIT_HOST_CURE}"
+    return f"Unsupported Git host: {host.host}; {_GIT_HOST_CURE}"
 
 
 def form_https_url(

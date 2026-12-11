@@ -666,19 +666,22 @@ def test_analyse_too_deeply_nested_toml_is_a_bad_parameter(tmp_path: Path) -> No
 
 
 def _fake_git_repo(
-    root: Path, remote: str = "https://github.com/test/repo.git"
+    root: Path,
+    remote: str = "https://github.com/test/repo.git",
+    rev: str | None = "abc123def456",
 ) -> None:
     """A repository on GitHub (or ``remote``) with one commit: ``config``, ``HEAD`` and
-    one ref."""
+    one ref -- or, with ``rev=None``, no commit yet (no ref)."""
     (root / ".git" / "refs" / "heads").mkdir(parents=True)
     (root / ".git" / "config").write_text(
         f'[remote "origin"]\n    url = {remote}\n',
         encoding="utf-8",
     )
     (root / ".git" / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
-    (root / ".git" / "refs" / "heads" / "main").write_text(
-        "abc123def456\n", encoding="utf-8"
-    )
+    if rev is not None:
+        (root / ".git" / "refs" / "heads" / "main").write_text(
+            f"{rev}\n", encoding="utf-8"
+        )
 
 
 def test_analyse_writes_a_multiline_need_record(tmp_path: Path) -> None:
@@ -908,19 +911,23 @@ def test_analyse_when_its_outdir_appears_after_the_check(
 
 
 def _analyse_remote(
-    tmp_path: Path, remote: str, codelinks: str = "", project: str = ""
+    tmp_path: Path,
+    remote: str,
+    codelinks: str = "",
+    project: str = "",
+    rev: str | None = "abc123def456",
+    source: str = (
+        "// @First, IMPL_1, impl\nvoid first() {}\n"
+        "// @Second, IMPL_2, impl\nvoid second() {}\n"
+    ),
 ) -> tuple[list[str | None], str]:
     """``codelinks analyse`` over two one-line needs (lines 1 and 3 of ``src/a.c``) in a
     repository whose ``origin`` is ``remote``: each record's ``remote_url``, and the
-    output."""
+    output (stdout and stderr). ``marked_content.json`` is in ``tmp_path / "out"``."""
     repo = tmp_path / "repo"
-    _fake_git_repo(repo, remote)
+    _fake_git_repo(repo, remote, rev)
     (repo / "src").mkdir()
-    (repo / "src" / "a.c").write_text(
-        "// @First, IMPL_1, impl\nvoid first() {}\n"
-        "// @Second, IMPL_2, impl\nvoid second() {}\n",
-        encoding="utf-8",
-    )
+    (repo / "src" / "a.c").write_text(source, encoding="utf-8")
     config = repo / "ubproject.toml"
     config.write_text(
         f"[codelinks]\n{codelinks}"
@@ -992,3 +999,61 @@ def test_analyse_warns_once_for_an_unsupported_host(tmp_path: Path) -> None:
     assert urls == [None, None]
     assert _normalize_output(output).count("Unsupported Git host: bitbucket.org;") == 1
     assert "remote_url_pattern" in _normalize_output(output)
+
+
+def test_write_rst_reads_a_record_without_a_remote_url(tmp_path: Path) -> None:
+    """``codelinks analyse`` writes ``remote_url: null`` for an unsupported host;
+    ``codelinks write rst`` reads that output and writes no ``remote_url`` line for those
+    needs (#2653) -- its schema said ``nullable``, which JSON Schema ignores."""
+    urls, _output = _analyse_remote(
+        tmp_path,
+        "git@bitbucket.org:test/repo.git",
+        # `write rst` reads (and validates) the references only
+        source="// @need-ids: REQ_1\nvoid a() {}\n// @need-ids: REQ_2\nvoid b() {}\n",
+    )
+    assert urls == [None, None]
+    outpath = tmp_path / "needextend.rst"
+
+    result = runner.invoke(
+        app,
+        [
+            "write",
+            "rst",
+            str(tmp_path / "out" / "marked_content.json"),
+            "--outpath",
+            str(outpath),
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    # no URL for either reference, so no needextend that would set one
+    assert "needextend" not in outpath.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("rev", ["abc123def456", None], ids=["commit", "no-commit"])
+@pytest.mark.parametrize(
+    "remote",
+    [
+        "https://oauth2:TOKEN@gitlab.example.com/g/r.git",
+        "https://x-token-auth:TOKEN@bitbucket.org/test/repo.git",
+    ],
+    ids=["supported", "unsupported"],
+)
+def test_a_credential_in_the_remote_url_is_written_nowhere(
+    tmp_path: Path, remote: str, rev: str | None
+) -> None:
+    """A remote URL with a credential in it: the token reaches neither
+    ``marked_content.json`` nor the console (the warning included), with a commit or
+    without one -- where the remote URL itself used to be written as ``remote_url``."""
+    urls, output = _analyse_remote(tmp_path, remote, rev=rev)
+
+    marked = (tmp_path / "out" / "marked_content.json").read_text(encoding="utf-8")
+    assert "TOKEN" not in marked
+    assert "TOKEN" not in output
+    if rev is not None and "gitlab" in remote:
+        assert urls == [
+            f"https://gitlab.example.com/g/r/-/blob/abc123def456/src/a.c#L{n}"
+            for n in (1, 3)
+        ]
+    else:
+        assert urls == [None, None]

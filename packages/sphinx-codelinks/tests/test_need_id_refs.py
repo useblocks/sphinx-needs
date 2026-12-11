@@ -774,22 +774,31 @@ def test_a_non_html_build_writes_no_source_copies(
     assert Path(app.outdir, "index.html").exists()
 
 
+@pytest.mark.parametrize("config_only", [False, True], ids=["src-trace", "config-only"])
 @pytest.mark.parametrize("remote_urls", [False, True], ids=["remote-off", "remote-on"])
 def test_an_unsupported_remote_host_does_not_warn_in_the_build(
-    tmp_path: Path, remote_urls: bool
+    tmp_path: Path, remote_urls: bool, config_only: bool
 ) -> None:
     """A repository whose ``origin`` is on Bitbucket, a host no link is derived for,
     builds under ``-W`` (#2653): the build forms its links from ``remote_url_pattern``
     alone, so it never derives one from the remote URL -- with remote URLs off, and on
-    (where the pattern's links are attached, whatever the remote's host)."""
+    (where the pattern's links are attached, whatever the remote's host); in a
+    ``src-trace`` directive's analysis, and in the configuration-only scan of a project
+    no directive traces."""
     refs = (FIXTURE / "src" / "refs.cpp").read_text(encoding="utf-8")
+    files = {"src/refs.cpp": refs.replace("// @need-ids: NOSUCH_ID\n", "")}
+    if config_only:
+        index = (FIXTURE / "docs" / "index.rst").read_text(encoding="utf-8")
+        directive = ".. src-trace::\n   :project: src\n"
+        assert directive in index
+        files["docs/index.rst"] = index.replace(directive, "")
     commit = _project(
         tmp_path,
         toml_replace=None
         if remote_urls
         else ("set_remote_url = true", "set_remote_url = false"),
         # three references, none dangling: a -W build has nothing else to fail on
-        files={"src/refs.cpp": refs.replace("// @need-ids: NOSUCH_ID\n", "")},
+        files=files,
         remote="https://bitbucket.org/example/demo.git",
     )
     out = tmp_path / "out"

@@ -27,9 +27,7 @@ class MarkedContentSchema:
     )
     """filepath where the marked content is located."""
 
-    remote_url: str | None = field(
-        metadata={"schema": {"type": "string", "nullable": True}}
-    )
+    remote_url: str | None = field(metadata={"schema": {"type": ["string", "null"]}})
     """remote url which can be directed to the the marked content."""
 
     source_map: SourceMap = field(
