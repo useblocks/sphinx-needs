@@ -141,8 +141,11 @@ def parse_translation_unit(file_path: Path, args: list[str], options: int) -> An
         _PARSE2 = function
     index = cx.Index.create()
     args = [NO_DEFAULT_CONFIG, *args]
-    # encoded as ``clang.cindex`` encodes them
-    arguments = (ctypes.c_char_p * len(args))(*(arg.encode("utf-8") for arg in args))
+    # encoded as ``clang.cindex`` encodes them; an undecodable byte a configuration
+    # file held (config_file) goes back as the byte it was
+    arguments = (ctypes.c_char_p * len(args))(
+        *(arg.encode("utf-8", "surrogateescape") for arg in args)
+    )
     unit = cx.c_object_p()
     code = _PARSE2(
         index,

@@ -412,12 +412,12 @@ def test_filter_args_reads_an_xarch_value_as_a_bare_option(
     assert compile_db.filter_args(argv, "a.cpp") == ["-DX", *middle, "-DY"]
 
 
-def test_filter_args_keeps_a_pass_through_option_missing_its_value():
-    """An entry that ends with ``-Xlinker`` is passed on as it is."""
-    assert compile_db.filter_args(["clang++", "-DX", "-Xlinker"], "a.cpp") == [
-        "-DX",
-        "-Xlinker",
-    ]
+@pytest.mark.parametrize("last", ["-Xlinker", "-mllvm", "-I", "-D", "-include", "-x"])
+def test_filter_args_leaves_out_an_option_missing_its_value(last):
+    """An entry that ends with an option still waiting for its value leaves it out: a
+    compile refuses it ("argument to '-Xlinker' is missing"), and passed on it would
+    take the source libclang appends for its value."""
+    assert compile_db.filter_args(["clang++", "-DX", last], "a.cpp") == ["-DX"]
 
 
 @pytest.mark.parametrize(

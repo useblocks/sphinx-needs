@@ -242,7 +242,13 @@ _REFUSED = frozenset({NotRead.parse_refused, NotRead.command_refused})
 
 def _spelled(flags: tuple[str, ...]) -> str:
     """``flags`` as a finding names them: each in backticks, joined by ``, ``."""
-    return ", ".join(f"`{flag}`" for flag in flags)
+    return ", ".join(f"`{_printable(flag)}`" for flag in flags)
+
+
+def _printable(flag: str) -> str:
+    """``flag`` with an undecodable byte a configuration file held (kept as a
+    surrogate, :mod:`.config_file`) shown as the replacement character."""
+    return flag.encode("utf-8", "surrogateescape").decode("utf-8", "replace")
 
 
 _LISTED_ARGUMENTS = 12

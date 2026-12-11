@@ -23,25 +23,36 @@ and ``ExpansionContext`` in ``llvm/lib/Support/CommandLine.cpp``):
 
 Where clang would refuse the compile (a file it cannot read), the configuration file is
 left out instead, and so is one this module bounds: a file over :data:`MAX_BYTES`, more
-than :data:`MAX_DEPTH` nested ``@`` files, more than :data:`MAX_WORDS` words, a nested
-``--config=`` naming no path (clang searches the folders of its own program, which a
-parse does not have), a file that is not UTF-8 or UTF-16, and a file, nested or not,
-that is not a regular file (a pipe would make the parse wait; standard input would be
-read).
+than :data:`MAX_DEPTH` nested ``@`` files, a nested ``--config=`` naming no path (clang
+searches the folders of its own program, which a parse does not have), and a file,
+nested or not, that is not a regular file (a pipe would make the parse wait; standard
+input would be read). One :class:`Budget` bounds the whole expansion of an entry: every
+file read counts toward :data:`MAX_FILES`, every word (an ``@`` word included) toward
+:data:`MAX_WORDS`.
+
+A file that is not valid UTF-8 is read with its undecodable bytes kept as they are
+(``surrogateescape``): the loader hands every argument to libclang as the bytes it was
+read from, as clang reads the file.
 """
 
 from __future__ import annotations
 
 import os
 import stat
+from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 #: The largest configuration (or nested ``@``) file read, in bytes.
 MAX_BYTES = 1 << 20
 #: The deepest nesting of ``@`` files read inside a configuration file.
 MAX_DEPTH = 16
-#: The most words one configuration file may expand to.
+#: The most words the configuration files of one entry may expand to, ``@`` words
+#: included.
 MAX_WORDS = 100_000
+#: The most files (configuration and nested ``@`` files, each time one is read) the
+#: configuration files of one entry may read.
+MAX_FILES = 256
 
 _CFGDIR = "<CFGDIR>"
 _CONFIG_EQ = "--config="
@@ -52,6 +63,25 @@ _WHITESPACE = " \t\r\n"
 
 class ConfigFileError(Exception):
     """A configuration file that is left out, and why."""
+
+
+@dataclass
+class Budget:
+    """What the configuration files of one entry have used of :data:`MAX_FILES` and
+    :data:`MAX_WORDS`."""
+
+    files: int = 0
+    words: int = 0
+
+    def read(self) -> None:
+        self.files += 1
+        if self.files > MAX_FILES:
+            raise ConfigFileError(f"more than {MAX_FILES} files")
+
+    def word(self) -> None:
+        self.words += 1
+        if self.words > MAX_WORDS:
+            raise ConfigFileError(f"more than {MAX_WORDS} words")
 
 
 def names_a_path(name: str) -> bool:
@@ -186,15 +216,29 @@ def _read(path: Path) -> str:
             return data.decode("utf-16")
         if data.startswith(b"\xef\xbb\xbf"):
             data = data[3:]
-        return data.decode("utf-8")
+        return data.decode("utf-8", "surrogateescape")
     except UnicodeDecodeError as error:
         raise ConfigFileError(f"cannot decode {path}: {error}") from error
 
 
-def _words_of(path: Path) -> list[str]:
-    """The words of the file ``path``, ``<CFGDIR>`` replaced and every ``@<file>`` and
+def _words_of(path: Path) -> tuple[str, ...]:
+    """The words of the file ``path`` (:func:`_read_words`), read once per path, size
+    and modification time for the run."""
+    try:
+        info = path.stat()
+    except (OSError, ValueError) as error:
+        raise ConfigFileError(f"cannot open {path}: {error}") from error
+    return _read_words(str(path), info.st_mtime_ns, info.st_size)
+
+
+@lru_cache(maxsize=256)
+def _read_words(name: str, mtime_ns: int, size: int) -> tuple[str, ...]:
+    """The words of the file ``name``, ``<CFGDIR>`` replaced and every ``@<file>`` and
     ``--config=<path>`` made an ``@`` of an absolute name, as clang's
-    ``expandResponseFile`` makes them inside a configuration file."""
+    ``expandResponseFile`` makes them inside a configuration file (``mtime_ns`` and
+    ``size`` key the cache)."""
+    del mtime_ns, size
+    path = Path(name)
     base = str(path.parent)
     words = []
     for word in tokenize(_read(path)):
@@ -209,18 +253,16 @@ def _words_of(path: Path) -> list[str]:
                 raise ConfigFileError(f"{path} names the configuration file {name!r}")
             word = "@" + _append(base, name)
         words.append(word)
-    return words
+    return tuple(words)
 
 
-def _expand(words: list[str], stack: list[Path], count: list[int]) -> list[str]:
+def _expand(words: tuple[str, ...], stack: list[Path], budget: Budget) -> list[str]:
     """``words`` with every ``@<file>`` replaced by that file's words, recursively."""
     out: list[str] = []
     for word in words:
+        budget.word()
         if not word.startswith("@"):
             out.append(word)
-            count[0] += 1
-            if count[0] > MAX_WORDS:
-                raise ConfigFileError(f"more than {MAX_WORDS} words")
             continue
         path = Path(word[1:])
         if not path.exists():
@@ -229,7 +271,8 @@ def _expand(words: list[str], stack: list[Path], count: list[int]) -> list[str]:
             raise ConfigFileError(f"recursive expansion of {path}")
         if len(stack) > MAX_DEPTH:
             raise ConfigFileError(f"more than {MAX_DEPTH} nested files")
-        out += _expand(_words_of(path), [*stack, path], count)
+        budget.read()
+        out += _expand(_words_of(path), [*stack, path], budget)
     return out
 
 
@@ -240,14 +283,18 @@ def _same(one: Path, other: Path) -> bool:
         return False
 
 
-def read_config_file(name: str, directory: Path) -> list[str]:
+def read_config_file(
+    name: str, directory: Path, budget: Budget | None = None
+) -> list[str]:
     """The options of the configuration file ``name`` (a ``--config`` value naming a
     path; a relative one is taken against ``directory``, the entry's), every nested
-    file read in.
+    file read in, counted in ``budget`` (the entry's, shared by its files).
 
     :raises ConfigFileError: The file is left out (see the module's docstring).
     """
+    budget = budget if budget is not None else Budget()
     path = Path(name)
     if not path.is_absolute():
         path = directory / path
-    return _expand(_words_of(path), [path], [0])
+    budget.read()
+    return _expand(_words_of(path), [path], budget)

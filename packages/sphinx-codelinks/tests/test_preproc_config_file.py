@@ -11,6 +11,7 @@ extracts with the file read here and filtered.
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -107,9 +108,9 @@ def test_nested_files_are_read_relative_to_the_file_naming_them(tmp_path: Path):
         # a bare name is searched for in clang's own folders, which a parse has not
         pytest.param({"a.cfg": "--config=b.cfg\n"}, "names the", id="nested-bare-name"),
         pytest.param({"a.cfg": "@a.cfg\n"}, "recursive", id="recursive"),
-        pytest.param({"a.cfg": b"-D\xff\n"}, "cannot decode", id="not-utf-8"),
         pytest.param(
-            {"a.cfg": "-DX " * (config_file.MAX_BYTES // 4 + 1)},
+            # the documented bound, 1 MiB, written out: one byte over it
+            {"a.cfg": "-DX " * (1024 * 1024 // 4) + " "},
             "over",
             id="too-large",
         ),
@@ -125,6 +126,58 @@ def test_a_configuration_file_clang_would_not_read_is_left_out(
         _write(tmp_path / name, data)
     with pytest.raises(ConfigFileError, match=why):
         config_file.read_config_file(str(tmp_path / "a.cfg"), tmp_path)
+
+
+def test_a_file_at_the_documented_size_is_read(tmp_path: Path):
+    """A file of exactly 1 MiB is read (the bound is the documented one)."""
+    _write(tmp_path / "a.cfg", "#" * (1024 * 1024 - 5) + "\n-DX")
+    assert config_file.read_config_file(str(tmp_path / "a.cfg"), tmp_path) == ["-DX"]
+
+
+def test_the_words_of_an_entry_are_bounded(tmp_path: Path):
+    """No more than ``MAX_WORDS`` (100 000) words, ``@`` words included, are read for
+    one entry: a file of 100 001 words is not read."""
+    _write(tmp_path / "a.cfg", "-DX\n" * 100_001)
+    with pytest.raises(ConfigFileError, match="words"):
+        config_file.read_config_file(str(tmp_path / "a.cfg"), tmp_path)
+    _write(tmp_path / "b.cfg", "-DX\n" * 100_000)
+    assert len(config_file.read_config_file(str(tmp_path / "b.cfg"), tmp_path)) == (
+        100_000
+    )
+
+
+def test_the_files_of_an_entry_are_bounded_and_fan_out_returns(tmp_path: Path):
+    """Every file read counts toward one budget per entry, a nested one each time it is
+    read: a file naming the next 30 times, six deep (30 ** 6 reads), is left out at
+    once rather than expanded."""
+    for level in range(6):
+        _write(tmp_path / f"f{level}.rsp", f"@f{level + 1}.rsp\n" * 30)
+    _write(tmp_path / "f6.rsp", "")
+    _write(tmp_path / "a.cfg", "@f0.rsp\n")
+    started = time.monotonic()
+    with pytest.raises(ConfigFileError, match="files"):
+        config_file.read_config_file(str(tmp_path / "a.cfg"), tmp_path)
+    assert time.monotonic() - started < 5
+
+
+def test_the_budget_is_shared_by_the_files_of_an_entry(tmp_path: Path):
+    """Two configuration files of one entry share one budget (``filter_args`` passes
+    one ``Budget`` to each)."""
+    _write(tmp_path / "a.cfg", "-DX\n")
+    budget = config_file.Budget()
+    for _ in range(config_file.MAX_FILES):
+        config_file.read_config_file(str(tmp_path / "a.cfg"), tmp_path, budget)
+    with pytest.raises(ConfigFileError, match="files"):
+        config_file.read_config_file(str(tmp_path / "a.cfg"), tmp_path, budget)
+
+
+def test_a_file_that_is_not_utf_8_is_read_with_its_bytes(tmp_path: Path):
+    """An undecodable byte is kept as it is (``surrogateescape``), so the file's other
+    options survive, and goes back to libclang as that byte."""
+    _write(tmp_path / "a.cfg", b"-DX\n# caf\xe9\n-DY=\xe9\n")
+    words = config_file.read_config_file(str(tmp_path / "a.cfg"), tmp_path)
+    assert words == ["-DX", "-DY=\udce9"]
+    assert words[1].encode("utf-8", "surrogateescape") == b"-DY=\xe9"
 
 
 def test_nested_files_are_bounded_in_depth(tmp_path: Path):
@@ -217,6 +270,25 @@ def test_a_configuration_file_is_filtered_as_a_command_line_of_its_own(tmp_path:
     assert got == ["-DA", "-Xclang", "-DB"]
 
 
+@pytest.mark.parametrize("last", ["-mllvm", "-I", "-Xarch_host", "-D", "-Xlinker"])
+def test_a_files_last_option_waiting_for_its_value_is_left_out(
+    tmp_path: Path, last: str
+):
+    """clang parses a configuration file on its own, so an option at its end still
+    waiting for its value takes nothing from the command line (clang refuses the
+    file): it is left out, and the command line's first word stays its own."""
+    _write(tmp_path / "a.cfg", f"-DA {last}\n")
+    _write(tmp_path / "b.cfg", "-M\n")
+    got = compile_db.filter_args(
+        ["clang", "--config=./a.cfg", "-Xlinker", "-M", "-c", "a.c"], "a.c", tmp_path
+    )
+    assert got == ["-DA", "-Xlinker", "-M"]
+    got = compile_db.filter_args(
+        ["clang", "--config=./a.cfg", "--config=./b.cfg", "-c", "a.c"], "a.c", tmp_path
+    )
+    assert got == ["-DA"]
+
+
 # The oracle: libclang reading the file itself, and the expansion.
 
 _SOURCE = """\
@@ -291,6 +363,26 @@ _SAMPLES = [
         ["--config=./a.cfg"],
         ["IMPL_A", "IMPL_HOST", "IMPL_PRE", "IMPL_X", "IMPL_Z2"],
         id="grammar",
+    ),
+    # the seams clang reads as one stream: an @ file's last word takes the file's next
+    pytest.param(
+        {"a.cfg": "@sub/b.rsp X\n", "sub/b.rsp": "-D\n"},
+        ["--config=./a.cfg"],
+        ["IMPL_A", "IMPL_HOST", "IMPL_X"],
+        id="at-file-seam",
+    ),
+    pytest.param(
+        {"a.cfg": "--config=sub/n.cfg X\n", "sub/n.cfg": "-D\n"},
+        ["--config=./a.cfg"],
+        ["IMPL_A", "IMPL_HOST", "IMPL_X"],
+        id="nested-config-seam",
+    ),
+    # a file that is not UTF-8: a Latin-1 comment line
+    pytest.param(
+        {"a.cfg": b"-DX\n# caf\xe9 cr\xe8me\n"},
+        ["--config=./a.cfg"],
+        ["IMPL_A", "IMPL_HOST", "IMPL_X"],
+        id="cfg-binary",
     ),
     pytest.param(
         {"a.cfg": b"\xef\xbb\xbf-DY\n"},

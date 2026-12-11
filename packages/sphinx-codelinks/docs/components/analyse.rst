@@ -1180,14 +1180,28 @@ An entry of ``compile_commands.json`` is applied as the build applies it:
   dependency file; the others only name or shape that output.
   Each option above (not the compiler) is left out behind ``-Xarch_<arch>`` and ``-Xopenmp-target``
   too, with that option only: the driver reads the one argument after it as its option.
-- **Without what writes, prints or reads standard input.** The analysis only reads. For every option of
-  a compile command that the design note of the filter audits (every option of clang 18.1.1 that hands
-  an argument on to another stage or reads it as options, the driver's queries and its actions, in clang's
-  GNU and clang-cl driver modes), and for every route measured before, a parse with libclang 18.1.1
-  writes, modifies and deletes no file, prints nothing on standard output (the channel a language
-  server speaks on) and leaves standard input unread. An option no row names, and a ``#include``
-  written in a source or header file (the repository's own text, read as named), are not part of
-  that claim. Also left out of an entry are:
+- **Without what writes, prints or reads standard input.** The analysis only reads. What is claimed
+  comes in three levels, measured with libclang 18.1.1 in the driver modes the filter models
+  (``gcc``, ``g++`` and ``cpp``, and clang-cl's ``cl``; an entry with any other ``--driver-mode=`` is
+  read in the GNU mode):
+
+  1. **Guaranteed**: for every option of a compile command that the design note of the filter audits
+     (every option of clang 18.1.1 that hands an argument on to another stage or reads it as options,
+     the driver's queries and its actions), and for every route measured before, the parse writes,
+     modifies and deletes no file and prints nothing on standard output (the channel a language
+     server speaks on).
+  2. **Hardening, not a guarantee**: an option naming standard input, a pipe or a device is left out,
+     so the parse does not read standard input or wait on a pipe for an option of the entry. That
+     cannot be a guarantee, because a source file or a header can ``#include`` such a path itself.
+  3. **Out**: anything the source text asks for (a ``#include`` is the repository's own text, read as
+     named), and an option no row of the audit names.
+
+  Every word read as an option is read by the same rules, wherever it comes from: the command line,
+  a configuration file, the value of ``-Xarch_<arch>``, ``-Xopenmp-target`` or ``/clang:``, or the
+  argument after an option clang-cl ignores. An option still waiting for its value at the end of the
+  command line or of a configuration file is left out, as clang refuses it. Also left out of an
+  entry are:
+
 
   - ``--config-user-dir=`` and ``--config-system-dir=``, from which clang would load a default
     configuration file (every parse is also given ``--no-default-config``), and a ``--config`` file named
@@ -1196,8 +1210,9 @@ An entry of ``compile_commands.json`` is applied as the build applies it:
     relative one in the entry's directory) is read in its place, as clang 18 reads it (comment lines,
     continued lines, quotes, ``<CFGDIR>``, nested ``@`` files), and its options go through these same
     rules, ahead of the entry's own, so the target, macros and include folders an embedded toolchain sets
-    there are applied. One clang would not read (missing, nested in itself, not a regular file), or over
-    1 MiB or 16 nested files, is left out. An ``@`` response file on the command line itself is not read,
+    there are applied. A byte that is not UTF-8 (a Latin-1 comment) is passed on unchanged. One clang
+    would not read (missing, nested in itself, not a regular file), or over 1 MiB or 16 nested files, is
+    left out, and so are the files of an entry past 256 files or 100 000 words in all. An ``@`` response file on the command line itself is not read,
     as libclang does not read it;
   - ``-gen-cdb-fragment-path`` and ``-diagnostic-log-file`` with their values, which write a
     compilation-database fragment (a relative path under the entry's directory) and a diagnostic log;
@@ -1205,8 +1220,8 @@ An entry of ``compile_commands.json`` is applied as the build applies it:
     binary file the parse would load. CMake pairs it with ``-include <header>``, and that header is read
     as text instead, with the same macros; an entry that names a precompiled header with no paired
     ``-include`` loses what the header defined. A plain ``-include x.h`` with an ``x.h.pch`` beside it
-    still loads that file (the driver looks for it, as the build's does), and is refused when the file is
-    not one this libclang can load;
+    still loads that file (the driver looks for it, as the build's does): a stale one is read silently,
+    and the parse is refused when the file is not one this libclang can load;
   - the driver's queries, which print their answer and leave the file unparsed: every ``-print-…`` and
     ``--print-…`` option (not every one prints: ``-print-ivar-layout`` is a code-generation flag),
     ``--autocomplete=``, ``--help``, ``--version``, ``-dumpversion`` and ``-dumpmachine``; ``-mcpu=help``,
@@ -1245,10 +1260,15 @@ An entry of ``compile_commands.json`` is applied as the build applies it:
     each other is left out with the value it takes (``-Wp,-DX,-MF,dep.d`` is read as ``-Wp,-DX``). A list
     whose first value is ``-MD`` or ``-MMD`` (``-Wp,-MD,.a.o.d``, as Kbuild writes) is a dependency
     request whose other values the compile discards too, and is left out whole;
-  - ``-include``, ``-imacros`` and clang-cl's ``/FI`` (directly, behind a carrier or in a ``-Wp,`` list)
-    naming something that exists and is not a regular file: standard input (``/dev/stdin``,
-    ``/proc/self/fd/0``), a pipe, on which the parse would wait, or a device, also through a link. A
-    missing file is kept, and the parse reports it.
+  - the entry's own ``-working-directory``, and every ``--driver-mode=`` (the mode the filter reads
+    the entry in is given to the parse first);
+  - an option any of whose arguments names something that exists and is neither a regular file, a
+    folder nor the null device: standard input (``/dev/stdin``, ``/proc/self/fd/0``), a pipe, on which
+    the parse would wait, or a device, also through a link (``--sysroot=/dev/null`` is kept); and an
+    ``-include``, ``-imacros`` or clang-cl's ``/FI`` whose relative file names such a thing in the
+    entry's folder or in any folder one of its kept arguments names. A missing file is kept, and the
+    parse reports it. A folder the driver builds from two options (``-iprefix`` with
+    ``-iwithprefix``), the default system folders and what headers include are not covered.
 
   Each option above is left out behind ``-Xarch_<arch>`` and ``-Xopenmp-target`` too, and behind
   clang-cl's ``/clang:``, whose values are read as the driver reads them. In clang-cl mode (the last

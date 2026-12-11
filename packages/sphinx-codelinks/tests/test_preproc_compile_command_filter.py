@@ -11,7 +11,6 @@ write, delete, print or read standard input on libclang 18.1.1 when it was passe
 
 import json
 import os
-import platform
 import subprocess
 import sys
 from pathlib import Path
@@ -24,6 +23,7 @@ pytest.importorskip("clang.cindex")
 
 from sphinx_codelinks.analyse.analyse import SourceAnalyse
 from sphinx_codelinks.analyse.preproc import compile_db
+from sphinx_codelinks.analyse.preproc.cc1_options import CC1_TAKES_A_VALUE
 from sphinx_codelinks.config import PreprocessorConfig, SourceAnalyseConfig
 
 #: Read the case's one source through its compilation database, with the real engine,
@@ -857,7 +857,7 @@ def test_clang_cl_reads_the_value_of_an_option_it_ignores_as_an_option(option):
         "/c",
     ]
     gnu = ["clang", "--driver-mode=cl", "--driver-mode=gcc", option, "-DX", "-c", "a.c"]
-    assert compile_db.filter_args(gnu, "a.c")[2] == option
+    assert compile_db.filter_args(gnu, "a.c")[0] == option
 
 
 @pytest.mark.parametrize(
@@ -924,8 +924,10 @@ def test_a_driver_value_that_takes_a_value_leaves_the_next_argument():
 def _special_files(root: Path) -> dict[str, str]:
     """Paths that are not regular files, by name, where this machine has them."""
     found = {}
-    for name in ("/dev/stdin", "/proc/self/fd/0", "/dev/fd/0", "/dev/null"):
-        if Path(name).exists():
+    null = os.stat(os.devnull)
+    for name in ("/dev/stdin", "/proc/self/fd/0", "/dev/fd/0"):
+        # standard input, unless it is the null device (as under a test runner)
+        if Path(name).exists() and not os.path.samestat(os.stat(name), null):
             found[name] = name
     if hasattr(os, "mkfifo"):
         os.mkfifo(root / "fifo.h")
@@ -944,8 +946,8 @@ def _special_files(root: Path) -> dict[str, str]:
         pytest.param(lambda v: ["-imacros", v], id="imacros"),
         pytest.param(lambda v: ["--include", v], id="include-dashes"),
         pytest.param(lambda v: [f"--include={v}"], id="include-dashes-joined"),
-        pytest.param(lambda v: ["/FI", v], id="cl-FI"),
-        pytest.param(lambda v: [f"/FI{v}"], id="cl-FI-joined"),
+        pytest.param(lambda v: ["--driver-mode=cl", "/FI", v], id="cl-FI"),
+        pytest.param(lambda v: ["--driver-mode=cl", f"/FI{v}"], id="cl-FI-joined"),
         pytest.param(lambda v: _x("-Xclang", "-include", v), id="Xclang-include"),
         pytest.param(lambda v: _x("-Xclang", f"-imacros{v}"), id="Xclang-joined"),
         pytest.param(lambda v: [f"-Wp,-DY,-imacros,{v}"], id="Wp"),
@@ -959,15 +961,19 @@ def test_a_forced_read_of_something_not_a_regular_file_is_left_out(
     ``-Wp,`` list, whose value exists and is not a regular file (standard input, a pipe,
     a device, also through a symbolic link) are left out with their value: the parse
     would read standard input, or wait on the pipe. A regular file and a missing one
-    stay; a relative value is looked up in the entry's directory."""
+    stay, and so does the null device (it never blocks and reads empty); a relative
+    value is looked up in the entry's directory."""
     (tmp_path / "h.h").write_text("#define X 1\n")
     for name, value in _special_files(tmp_path).items():
         argv = ["clang", "-DA", *spell(value), "-DB", "-c", "a.c"]
         out = compile_db.filter_args(argv, "a.c", tmp_path)
+        out = [arg for arg in out if arg != "--driver-mode=cl"]
         assert out in (["-DA", "-DB"], ["-DA", "-Wp,-DY", "-DB"]), name
-    for value in ("h.h", "missing.h", str(tmp_path / "h.h")):
+    for value in ("h.h", "missing.h", str(tmp_path / "h.h"), os.devnull):
         argv = ["clang", "-DA", *spell(value), "-DB", "-c", "a.c"]
-        assert compile_db.filter_args(argv, "a.c", tmp_path)[1:-1] != [], value
+        out = compile_db.filter_args(argv, "a.c", tmp_path)
+        out = [arg for arg in out if arg != "--driver-mode=cl"]
+        assert out[1:-1] != [], value
 
 
 @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="no FIFO here")
@@ -1124,16 +1130,29 @@ _ALLOWLIST_PINS = [
 ]
 
 
-@pytest.mark.skipif(
-    platform.machine().lower() not in ("x86_64", "amd64"),
-    reason="-target-cpu skylake and the predefined macros were measured on x86-64",
-)
+def _without_carried(options: list[str]) -> list[str]:
+    """``options`` without their carried pairs (``-Xclang <v>``)."""
+    out: list[str] = []
+    words = iter(options)
+    for word in words:
+        if word in ("-Xclang", "-Xpreprocessor"):
+            next(words, None)
+        else:
+            out.append(word)
+    return out
+
+
+@pytest.mark.parametrize("carried", [True, False], ids=["carried", "control"])
 @pytest.mark.parametrize(("options", "condition"), _ALLOWLIST_PINS)
 def test_an_allowlisted_carried_value_decides_the_arm_the_compile_does(
-    tmp_path: Path, options: list[str], condition: str
+    tmp_path: Path, options: list[str], condition: str, carried: bool
 ):
     """Each value added to the allowlist changes an ``#if`` arm, and the parse now takes
-    the arm the compile takes (dropped, the parse read the other one)."""
+    the arm the compile takes; without the carried value (the control) it takes the
+    other one, so no pin passes vacuously. The entry names its target, so the
+    predefined macros are the same on every machine (the wheel's default target on
+    Windows is the MSVC one, which predefines neither ``__GNUC_GNU_INLINE__`` nor
+    ``__EXCEPTIONS`` and leaves ``__GNUC__`` undefined)."""
     project = tmp_path.resolve()
     source = (
         "// @a, IMPL_A, impl\n"
@@ -1141,7 +1160,8 @@ def test_an_allowlisted_carried_value_decides_the_arm_the_compile_does(
     )
     (project / "case.c").write_text(source)
     database = project / "compile_commands.json"
-    arguments = ["clang", *options, "-c", "case.c"]
+    used = options if carried else _without_carried(options)
+    arguments = ["clang", "--target=x86_64-unknown-linux-gnu", *used, "-c", "case.c"]
     database.write_text(
         json.dumps(
             [{"directory": str(project), "file": "case.c", "arguments": arguments}]
@@ -1159,7 +1179,42 @@ def test_an_allowlisted_carried_value_decides_the_arm_the_compile_does(
     analyse.git_remote_url = None
     analyse.git_commit_rev = None
     analyse.run()
-    assert sorted(n.need["id"] for n in analyse.oneline_needs) == ["IMPL_A", "IMPL_ON"]
+    arm = "IMPL_ON" if carried else "IMPL_OFF"
+    assert sorted(n.need["id"] for n in analyse.oneline_needs) == ["IMPL_A", arm]
+
+
+@pytest.mark.parametrize("name", sorted(CC1_TAKES_A_VALUE))
+def test_every_cc1_option_that_takes_a_value_takes_its_pair(name: str):
+    """For every entry of the derived table: behind ``-Xclang``, the next carried
+    argument is the option's value, so ``-Xclang <name> -Xclang -DX`` never defines
+    ``X`` (the option is left out with its value, or kept with it when it is on the
+    allowlist). Each entry is pinned, so one dropped from the table is seen."""
+    argv = ["clang", "-Xclang", name, "-Xclang", "-DX", "-c", "a.c"]
+    got = compile_db.filter_args(argv, "a.c")
+    assert got in ([], ["-Xclang", name, "-Xclang", "-DX"]), got
+
+
+@pytest.mark.parametrize(
+    "options",
+    [["--sysroot=/dev/null"], ["-isysroot", "/dev/null"], ["-include", "/dev/null"]],
+)
+def test_the_null_device_is_kept(tmp_path: Path, options: list[str]):
+    """The null device never blocks and reads empty, and ``--sysroot=/dev/null`` and
+    ``-isysroot /dev/null`` are real idioms: an argument naming it is kept, and the
+    file is extracted as without it."""
+    if os.name == "nt":
+        pytest.skip("POSIX null device")
+    argv = ["clang", "-DA", *options, "-c", "case.c"]
+    assert compile_db.filter_args(argv, "case.c", tmp_path) == ["-DA", *options]
+    assert _extracted_in(tmp_path, options, "// @a, IMPL_A, impl\n") == ["IMPL_A"]
+
+
+def test_the_residue_of_the_path_rules_is_documented():
+    """A directory the driver derives from two options (``-iprefix`` with
+    ``-iwithprefix``) is outside the two path rules; the design note says so."""
+    note = Path(__file__).parents[1] / "design" / "preproc-compile-command-filter.md"
+    text = note.read_text(encoding="utf-8")
+    assert "`-iprefix /` with `-iwithprefix dev`" in text
 
 
 def _pch(project: Path) -> None:

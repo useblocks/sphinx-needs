@@ -10,27 +10,40 @@ Fixes
 .....
 
 - 🐛 C/C++: the libclang engine leaves out of a ``compile_commands.json`` entry every option measured to make
-  its parse write, modify or delete a file, print on standard output or read standard input. Measured with
-  libclang 18.1.1, an entry could, through options the engine passed on: make the parse write a dependency
-  file, an include graph, a header-include list, or a directory holding a copy of every header the parse read
-  (``-dependency-file``, ``-dependency-dot``, ``-header-include-file`` and ``-module-dependency-dir``, handed on by
-  ``-Xclang``, ``-Xclang=``, ``-Xpreprocessor`` or in a ``-Wp,`` list; ``-MD -MF`` handed to the driver by
+  its parse write, modify or delete a file or print on standard output, and hardens it against reading standard
+  input. Measured with libclang 18.1.1, an entry could, through options the engine passed on: make the parse write
+  a dependency file, an include graph, a header-include list, or a directory holding a copy of every header the
+  parse read (``-dependency-file``, ``-dependency-dot``, ``-header-include-file`` and ``-module-dependency-dir``,
+  handed on by ``-Xclang``, ``-Xclang=``, ``-Xpreprocessor`` or in a ``-Wp,`` list, also behind another
+  pass-through option such as ``-Xlinker`` in clang-cl mode; ``-MD -MF`` handed to the driver by
   ``-Xopenmp-target`` or clang-cl's ``/clang:``), a diagnostic log (``-diagnostic-log-file``) or a
-  compilation-database fragment (``-gen-cdb-fragment-path``, a relative one under the entry's directory);
-  write a module cache, beside the entry or in the user's cache directory, and delete old modules from it
-  (``-fmodules``); apply whatever a ``--config`` file, or a default configuration file in a
-  ``--config-user-dir=`` or ``--config-system-dir=``, holds, writers included; print on standard output (``-Xclang
-  -dependency-dot -Xclang -``, ``-Xclang -fdump-record-layouts-complete``, ``-Xclang --show-includes``, the
-  driver's ``-print-…`` queries, ``--version``, ``--autocomplete=``, clang-cl's ``/showIncludes`` and
-  ``/?``); read the translation unit from standard input instead of its own file (``-mcpu=help``,
-  ``-mtune=help``, ``-print-supported-cpus``); and read standard input, or wait on a pipe, through an
-  ``-include``, ``-imacros`` or ``/FI`` naming one. Every option of clang 18.1.1 that hands an argument
-  on, the driver's queries and its actions, in the GNU and the clang-cl driver modes, are audited in the
-  filter's design note, each closed by a rule or measured to do none of these; a ``#include`` in a source
-  file is read as named. Behind ``-Xclang`` and ``-Xpreprocessor``, and in a ``-Wp,`` list, only what changes
-  what the parse reads is now kept (:ref:`preprocessor_compile_db` lists it), a ``-Wp,`` list keeps those
-  values and loses the others, a ``--config`` file named by a path is read in its place, as clang 18 reads
-  it, and filtered like the command line, and every parse is given ``--no-default-config``. What changes, **on
+  compilation-database fragment (``-gen-cdb-fragment-path``, a relative one under the entry's directory, or under
+  the entry's own ``-working-directory``); write a module cache, beside the entry or in the user's cache
+  directory, and delete old modules from it (``-fmodules``); apply whatever a ``--config`` file, or a default
+  configuration file in a ``--config-user-dir=`` or ``--config-system-dir=``, holds, writers included; print on
+  standard output (``-Xclang -dependency-dot -Xclang -``, ``-Xclang -fdump-record-layouts-complete``, ``-Xclang
+  --show-includes``, the driver's ``-print-…`` queries, ``--version``, ``--autocomplete=``, clang-cl's
+  ``/showIncludes`` and ``/?``); read the translation unit from standard input instead of its own file
+  (``-mcpu=help``, ``-mtune=help``, ``-print-supported-cpus``); and read standard input, or wait on a pipe,
+  through an option naming one. What is claimed now comes in three levels, in the driver modes the filter
+  models (``gcc``, ``g++``, ``cpp`` and ``cl``; an entry with another ``--driver-mode=`` is read in the GNU mode):
+
+  1. **Guaranteed**: for every option the filter's design note audits (every option of clang 18.1.1 that hands
+     an argument on, the driver's queries and its actions) and every route measured before, the parse writes
+     no file and prints nothing on standard output. Every word read as an option goes through the same rules,
+     wherever it comes from, and an option waiting for its value at the end of the command line or of a
+     configuration file is left out rather than take the next one's first word.
+  2. **Hardening, not a guarantee**: an option naming standard input, a pipe or a device (``/dev/null``
+     excepted), and an ``-include`` whose relative file is one in a folder the entry names, are left out, so
+     the parse does not read standard input or wait on a pipe for an option of the entry; a source file or a
+     header can still ``#include`` such a path itself.
+  3. **Out**: anything the source text asks for, which is read as named.
+
+  Behind ``-Xclang`` and ``-Xpreprocessor``, and in a ``-Wp,`` list, only what changes what the parse reads is
+  now kept (:ref:`preprocessor_compile_db` lists it), a ``-Wp,`` list keeps those values and loses the others,
+  a ``--config`` file named by a path is read in its place, as clang 18 reads it (a byte that is not UTF-8
+  passed on unchanged, at most 256 files and 100 000 words for an entry), and filtered like the command line,
+  and every parse is given ``--no-default-config``. What changes, **on
   upgrade**:
 
   - read now, where the parse was refused and the file read as written: an entry using a CMake precompiled
@@ -47,6 +60,10 @@ Fixes
   - a carried option that changes what is read but is not on the list (``-Xclang -ffast-math``) is left out,
     so its arm is read as without it;
   - ``-Wp,-DX,-MD,dep.d``, which a compile refuses, is read with ``X`` defined.
+  - an entry whose ``--driver-mode=`` is ``flang``, ``dxc`` or an unknown value is read in the GNU mode, and an
+    option waiting for its value at the end of the command line (``-Xlinker``, ``-mllvm``) is left out rather
+    than passed on alone;
+  - a ``--config`` file with a byte that is not UTF-8 is read, where it was left out whole.
 
   ``env_version`` is 15, so the first build after the upgrade reads every document again.
 

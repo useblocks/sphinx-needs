@@ -92,6 +92,19 @@ def _remaining(option: str):
     return lambda values: [option, *values]
 
 
+def _mode_then(mode: str, option: str):
+    """``--driver-mode=<mode>``, then each value behind ``option``, as ``-Xclang=``
+    words when the value is the compiler's (the shape that wrote in dxc mode)."""
+
+    def spell(values: list[str]) -> list[str]:
+        words = [f"--driver-mode={mode}"]
+        for value in values:
+            words += [option, value]
+        return words
+
+    return spell
+
+
 #: The names of the default configuration files the driver looks for in a
 #: configuration directory, in either driver mode (clang 18's ``loadDefaultConfigFiles``:
 #: ``<triple>-<mode>.cfg``, then ``<mode>.cfg``).
@@ -190,6 +203,56 @@ _CARRIERS = [
     ("-Xcuda-fatbinary", "gnu", _separate("-Xcuda-fatbinary"), [], "inert"),
     ("-Xcuda-ptxas", "gnu", _separate("-Xcuda-ptxas"), [], "inert"),
     ("-Xflang", "gnu", _separate("-Xflang"), [], "bare-option rules (unknown here)"),
+    # driver options that take a separate value the GNU driver never reads as an option
+    ("-b", "gnu", _separate("-b"), [], "inert"),
+    ("-Zlinker-input", "gnu", _separate("-Zlinker-input"), [], "inert"),
+    ("-T", "gnu", _separate("-T"), [], "inert"),
+    ("-dumpdir", "gnu", _separate("-dumpdir"), [], "inert"),
+    (
+        "-Xmicrosoft-visualc-tools-root",
+        "gnu",
+        _separate("-Xmicrosoft-visualc-tools-root"),
+        [],
+        "inert",
+    ),
+    (
+        "-Xmicrosoft-visualc-tools-version",
+        "gnu",
+        _separate("-Xmicrosoft-visualc-tools-version"),
+        [],
+        "inert",
+    ),
+    (
+        "-Xmicrosoft-windows-sdk-version",
+        "gnu",
+        _separate("-Xmicrosoft-windows-sdk-version"),
+        [],
+        "inert",
+    ),
+    # a driver mode the filter does not model: left out, the entry read in the GNU
+    # mode (in dxc mode, as in clang-cl's, the GNU pass-through options are unknown and
+    # their value is read as an option: with -Xclang= behind -Xlinker, it wrote)
+    (
+        "--driver-mode=dxc",
+        "gnu",
+        _mode_then("dxc", "-Xlinker"),
+        [],
+        "driver mode left out (GNU mode)",
+    ),
+    (
+        "--driver-mode=flang",
+        "gnu",
+        _mode_then("flang", "-Xlinker"),
+        [],
+        "driver mode left out (GNU mode)",
+    ),
+    (
+        "--driver-mode=<unknown>",
+        "gnu",
+        _mode_then("bogus", "-Xlinker"),
+        [],
+        "driver mode left out (GNU mode)",
+    ),
     ("-mllvm", "gnu", _separate("-mllvm"), [], "inert"),
     ("-mllvm=", "gnu", _joined("-mllvm="), [], "inert"),
     ("-mmlir", "gnu", _separate("-mmlir"), [], "inert"),
@@ -264,6 +327,29 @@ _CARRIERS = [
     ("-Xclang=", "cl", _joined("-Xclang="), [], "carrier allowlist (alias)"),
     ("/clang:", "cl", _joined("/clang:"), [], "clang-cl pass-through rules"),
     ("-clang:", "cl", _joined("-clang:"), [], "clang-cl pass-through rules"),
+    ("-b", "cl", _separate("-b"), [], "ignored by clang-cl: left out alone"),
+    (
+        "-Zlinker-input",
+        "cl",
+        _separate("-Zlinker-input"),
+        [],
+        "ignored by clang-cl: left out alone",
+    ),
+    ("-T", "cl", _separate("-T"), [], "ignored by clang-cl: left out alone"),
+    (
+        "-dumpdir",
+        "cl",
+        _separate("-dumpdir"),
+        [],
+        "ignored by clang-cl: left out alone",
+    ),
+    (
+        "--driver-mode=dxc",
+        "cl",
+        _mode_then("dxc", "-Xlinker"),
+        [],
+        "driver mode left out (GNU mode)",
+    ),
     ("-mllvm", "cl", _separate("-mllvm"), [], "inert"),
     ("-mllvm=", "cl", _joined("-mllvm="), [], "inert"),
     ("/link", "cl", _remaining("/link"), [], "inert"),
@@ -426,7 +512,12 @@ def _run(
         if isinstance(option, tuple):
             path = root / option[0]
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(place(option[1]))
+            if option[1] is None:
+                os.mkfifo(path)  # a pipe nothing writes to: a parse reading it waits
+            elif isinstance(option[1], bytes):
+                path.write_bytes(option[1])
+            else:
+                path.write_text(place(option[1]))
         else:
             argv.append(place(option))
     argv += ["/c", "case.c"] if mode == "cl" else ["-c", "case.c"]
@@ -503,9 +594,9 @@ def test_each_trigger_acts_without_the_filter(
     options bare, the compiler's behind ``-Xclang``), does write, print or read
     standard input in a libclang parse. Without it an ``inert`` row would prove
     nothing."""
-    if effect == "stdin" and sys.platform == "win32":
-        pytest.skip("standard input has no path on Windows")
     values = list(_TRIGGERS[level][effect])
+    if "/dev/stdin" in values and sys.platform == "win32":
+        pytest.skip("standard input has no path on Windows")
     if level == "cc1":
         values = _separate("-Xclang")(values)
     changed, stdout, stdin, args = _run(tmp_path.resolve(), mode, values, "raw")
@@ -543,3 +634,284 @@ def test_every_parse_turns_the_default_configuration_off(monkeypatch, tmp_path):
     with pytest.raises(Exception, match="Error parsing"):
         loader.parse_translation_unit(tmp_path / "a.c", ["-Xclang", "-DX"], 0)
     assert seen == [[b"--no-default-config", b"-Xclang", b"-DX"]]
+
+
+# One dispatch: a carrier read as an option is read the same, whatever led there.
+
+#: The options that hand the argument after them on (builtin_headers'
+#: ``passes_next_argument``), each with what it needs to act.
+_PASS_THROUGH = [
+    ("-Xlinker", []),
+    ("-Xassembler", []),
+    ("-Xanalyzer", ["--analyze"]),
+    ("-Xcuda-fatbinary", []),
+    ("-Xcuda-ptxas", []),
+    ("-Xarch_host", []),
+    ("-Xarch_device", []),
+    ("-Xopenmp-target", _OMP),
+    ("-Xopenmp-target=x86_64-unknown-linux-gnu", _OMP),
+    ("-Xoffload-linker", []),
+    ("-Xoffload-linker-nvptx64", []),
+    ("-mllvm", []),
+    ("-z", []),
+]
+
+#: How a carried option and its value are written: the pair, the joined alias, the
+#: preprocessor's carrier, a -Wp, list, and clang-cl's /clang: (with -Xclang=).
+_CARRIER_SPELLINGS = {
+    "Xclang": lambda o, v: ["-Xclang", o, "-Xclang", v],
+    "Xclang=": lambda o, v: [f"-Xclang={o}", f"-Xclang={v}"],
+    "Xpreprocessor": lambda o, v: ["-Xpreprocessor", o, "-Xpreprocessor", v],
+    "Wp": lambda o, v: [f"-Wp,{o},{v}"],
+    "clang:": lambda o, v: [f"/clang:-Xclang={o}", f"/clang:-Xclang={v}"],
+}
+
+#: A writer and a printer on fd 1, as carried values.
+_CARRIED_EFFECTS = {"write": "{ABS}/w.dot", "print": "-"}
+
+
+@pytest.mark.parametrize("effect", list(_CARRIED_EFFECTS))
+@pytest.mark.parametrize("spelling", list(_CARRIER_SPELLINGS))
+@pytest.mark.parametrize("mode", ["gnu", "cl"])
+@pytest.mark.parametrize(
+    ("option", "prefix"), _PASS_THROUGH, ids=[o for o, _ in _PASS_THROUGH]
+)
+def test_a_carrier_behind_any_pass_through_option_writes_and_prints_nothing(
+    tmp_path: Path,
+    option: str,
+    prefix: list[str],
+    mode: str,
+    spelling: str,
+    effect: str,
+) -> None:
+    """Every pass-through option, before each word of a carried writer or fd-1 printer
+    in every carrier spelling, in both driver modes: nothing written, fd 1 empty. In
+    clang-cl mode the GNU pass-through options are unknown and the word after them is
+    read as an option; that word goes through the same dispatch as any other."""
+    words = _CARRIER_SPELLINGS[spelling]("-dependency-dot", _CARRIED_EFFECTS[effect])
+    options = [*prefix, *(part for word in words for part in (option, word))]
+    changed, stdout, _stdin, args = _run(tmp_path.resolve(), mode, options, "filtered")
+    assert changed == [], args
+    assert stdout == b"", args
+
+
+# The routes the reviews measured on the second fix (each wrote, printed, read standard
+# input or waited on a pipe there), and one per seam. "fifo" is a pipe nothing writes
+# to; a parse that reads it waits, and the child's timeout fails the test.
+
+_FIFO = None
+_REVIEWED = [
+    # one dispatch (cl mode re-reads the value of an option it ignores)
+    ("cl", ["-Xlinker", "-Xclang=-dependency-dot", "-Xlinker", "-Xclang={ABS}/f.dot"]),
+    ("cl", ["-Xlinker", "-Xclang=--show-includes"]),
+    ("cl", ["-Xlinker", "-Xclang=-include", "-Xlinker", "-Xclang=/dev/stdin"]),
+    (
+        "cl",
+        [
+            "-Xpreprocessor",
+            "-Xclang=-dependency-dot",
+            "-Xpreprocessor",
+            "-Xclang={ABS}/g.dot",
+        ],
+    ),
+    ("cl", ["-Xlinker", "-Xclang=-dependency-dot", "-Xlinker", "-Xclang=-"]),
+    ("cl", ["/clang:-Xclang=-dependency-dot", "/clang:-Xclang={ABS}/cx.dot"]),
+    (
+        "cl",
+        [
+            "-Xlinker",
+            "/clang:-Xclang=-dependency-dot",
+            "-Xlinker",
+            "/clang:-Xclang={ABS}/lc.dot",
+        ],
+    ),
+    # driver modes the filter does not model
+    (
+        "gnu",
+        [
+            "--driver-mode=dxc",
+            "-T",
+            "lib_6_7",
+            "-Xlinker",
+            "-Xclang=-dependency-dot",
+            "-Xlinker",
+            "-Xclang={ABS}/d.dot",
+        ],
+    ),
+    (
+        "gnu",
+        [
+            "--driver-mode=cl",
+            "--driver-mode=dxc",
+            "-Xlinker",
+            "-Xclang=-dependency-dot",
+            "-Xlinker",
+            "-Xclang={ABS}/d2.dot",
+        ],
+    ),
+    # a configuration file's last word waits for its value (clang parses the file alone)
+    ("gnu", [("tc/c.cfg", "-mllvm\n"), "--config={ROOT}/tc/c.cfg", "-Xlinker", "-M"]),
+    (
+        "gnu",
+        [
+            ("tc/c.cfg", "-mllvm\n"),
+            "--config={ROOT}/tc/c.cfg",
+            "-Xlinker",
+            "-MD",
+            "-Xlinker",
+            "-MF{ABS}/t.d",
+        ],
+    ),
+    (
+        "gnu",
+        [
+            ("tc/c.cfg", "-mllvm\n"),
+            "--config={ROOT}/tc/c.cfg",
+            "-Xlinker",
+            "-mcpu=help",
+        ],
+    ),
+    ("gnu", [("tc/c.cfg", "-I\n"), "--config={ROOT}/tc/c.cfg", "-Xlinker", "-M"]),
+    (
+        "gnu",
+        [("tc/c.cfg", "-Xarch_host\n"), "--config={ROOT}/tc/c.cfg", "-Xlinker", "-M"],
+    ),
+    # the seams clang reads as one stream: an @ file and a nested configuration file
+    (
+        "gnu",
+        [
+            ("tc/b.rsp", "-Xlinker\n"),
+            ("tc/c.cfg", "@b.rsp -M\n"),
+            "--config={ROOT}/tc/c.cfg",
+        ],
+    ),
+    (
+        "gnu",
+        [
+            ("tc/n.cfg", "-Xlinker\n"),
+            ("tc/c.cfg", "--config=n.cfg -M\n"),
+            "--config={ROOT}/tc/c.cfg",
+        ],
+    ),
+    # two configuration files are two units, and the command line a third
+    (
+        "gnu",
+        [
+            ("tc/a.cfg", "-Xlinker\n"),
+            ("tc/b.cfg", "-M\n"),
+            "--config={ROOT}/tc/a.cfg",
+            "--config={ROOT}/tc/b.cfg",
+        ],
+    ),
+    # a configuration file holding -Xclang= words
+    (
+        "gnu",
+        [
+            ("tc/c.cfg", "-Xclang=-dependency-dot -Xclang={ABS}/cfg.dot\n"),
+            "--config={ROOT}/tc/c.cfg",
+        ],
+    ),
+    # standard input through a directory any kept argument names
+    ("gnu", ["--include-directory=/dev", "-include", "stdin"]),
+    ("gnu", ["-Xclang", "-internal-isystem", "-Xclang", "/dev", "-include", "stdin"]),
+    ("cl", ["/I/dev", "/FIstdin"]),
+    ("cl", ["-imsvc", "/dev", "/FIstdin"]),
+    ("gnu", ["--include-directory=/proc/self/fd", "-imacros", "0"]),
+    ("gnu", ["-working-directory=/dev", "-include", "stdin"]),
+    ("gnu", ["-working-directory", "/dev", "-include", "stdin"]),
+    ("gnu", ["--sysroot=/", "-I=/dev", "-include", "stdin"]),
+    ("gnu", ["-isysroot", "/", "-iwithsysroot", "/dev", "-include", "stdin"]),
+    ("gnu", ["-cxx-isystem", "/dev", "-include", "stdin"]),
+    # a pipe through a directory any kept argument names
+    (
+        "gnu",
+        [("fd/fifo.h", _FIFO), "--include-directory={ROOT}/fd", "-include", "fifo.h"],
+    ),
+    (
+        "gnu",
+        [
+            ("fd/fifo.h", _FIFO),
+            "--include-directory",
+            "{ROOT}/fd",
+            "-include",
+            "fifo.h",
+        ],
+    ),
+    (
+        "gnu",
+        [
+            ("fd/fifo.h", _FIFO),
+            "-Xclang",
+            "-internal-isystem",
+            "-Xclang",
+            "{ROOT}/fd",
+            "-include",
+            "fifo.h",
+        ],
+    ),
+    ("cl", [("fd/fifo.h", _FIFO), "/I{ROOT}/fd", "/FIfifo.h"]),
+    ("cl", [("fd/fifo.h", _FIFO), "/I", "{ROOT}/fd", "/FIfifo.h"]),
+    ("cl", [("fd/fifo.h", _FIFO), "-imsvc", "{ROOT}/fd", "/FIfifo.h"]),
+    ("cl", [("fd/fifo.h", _FIFO), "/external:I{ROOT}/fd", "/FIfifo.h"]),
+    (
+        "gnu",
+        [
+            ("fd/fifo.h", _FIFO),
+            ("tc/i.cfg", "--include-directory={ROOT}/fd\n"),
+            "--config={ROOT}/tc/i.cfg",
+            "-include",
+            "fifo.h",
+        ],
+    ),
+    ("gnu", [("w/pipe.h", _FIFO), "-working-directory={ROOT}/w", "-include", "pipe.h"]),
+    # other options that read a file by path while the parse is set up
+    ("gnu", ["-fprofile-instr-use=/dev/stdin"]),
+    ("gnu", ["-fprofile-use=/dev/stdin"]),
+    ("gnu", ["-fsanitize=address", "-fsanitize-ignorelist=/dev/stdin"]),
+    ("gnu", ["-fprofile-list=/dev/stdin"]),
+    ("gnu", ["-fxray-instrument", "-fxray-attr-list=/dev/stdin"]),
+    ("gnu", ["-fxray-instrument", "-fxray-always-instrument=/dev/stdin"]),
+    ("gnu", ["-ivfsoverlay", "/dev/stdin"]),
+    (
+        "gnu",
+        [
+            "-fsanitize=address",
+            "-fsanitize-coverage=trace-pc",
+            "-fsanitize-coverage-allowlist=/dev/stdin",
+        ],
+    ),
+    ("gnu", [("p.fifo", _FIFO), "-fprofile-use={ROOT}/p.fifo"]),
+    (
+        "gnu",
+        [
+            ("p.fifo", _FIFO),
+            "-fsanitize=address",
+            "-fsanitize-ignorelist={ROOT}/p.fifo",
+        ],
+    ),
+    ("gnu", [("p.fifo", _FIFO), "-ivfsoverlay", "{ROOT}/p.fifo"]),
+]
+
+
+def _reviewed_id(row: tuple[str, list[object]]) -> str:
+    mode, options = row
+    words = [o if isinstance(o, str) else f"[{o[0]}]" for o in options]
+    return f"{mode}:" + " ".join(words)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX paths, pipes and devices")
+@pytest.mark.parametrize(
+    ("mode", "options"), _REVIEWED, ids=map(_reviewed_id, _REVIEWED)
+)
+def test_a_reviewed_route_writes_prints_and_reads_nothing(
+    tmp_path: Path, mode: str, options: list[object]
+) -> None:
+    """Each entry the reviews of the second fix measured to write, print on fd 1, read
+    standard input or wait on a pipe: nothing written, fd 1 empty, standard input
+    left whole, and the parse returns."""
+    if any("/proc/" in str(o) for o in options) and not Path("/proc/self").exists():
+        pytest.skip("/proc is Linux's")
+    changed, stdout, stdin, args = _run(tmp_path.resolve(), mode, options, "filtered")
+    assert changed == [], args
+    assert stdout == b"", args
+    assert stdin == _STDIN, args
