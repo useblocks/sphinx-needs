@@ -9,6 +9,7 @@ once per marker. The Sphinx build derives nothing (its links come from
 
 import logging
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -27,7 +28,7 @@ SELF_HOSTED = "https://gitlab.example.com/g/r/-/blob/abc123/src/a.c#L{line}"
 
 
 def _analyse(
-    tmp_path: Path, remote: str | None, *, rev: str | None = REV, **kwargs: object
+    tmp_path: Path, remote: str | None, *, rev: str | None = REV, **kwargs: Any
 ) -> SourceAnalyse:
     source = tmp_path / "src" / "a.c"
     source.parent.mkdir(parents=True, exist_ok=True)
@@ -35,7 +36,7 @@ def _analyse(
     config = SourceAnalyseConfig(
         src_files=[source], src_dir=tmp_path, get_oneline_needs=True
     )
-    analyse = SourceAnalyse(config, **kwargs)  # ty: ignore[invalid-argument-type]
+    analyse = SourceAnalyse(config, **kwargs)
     # a tmp_path is not a repository: give the analysis a remote and a commit, and the
     # root the record paths are relative to
     analyse.git_remote_url = remote
