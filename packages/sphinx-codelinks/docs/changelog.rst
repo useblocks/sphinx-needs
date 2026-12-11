@@ -73,13 +73,15 @@ Fixes
   (``https://[gitlab.example.com]/...``) -- ``remote_url`` is ``null`` where it was a wrong link or the remote URL
   itself, and the analysis warns once per project, ``codelinks.git_host``, naming the host where it can read one. **On
   upgrade**, in a repository without a commit, ``remote_url`` is ``null`` too where it was the remote URL as
-  configured, which can carry a credential (``https://oauth2:<token>@...``). ``codelinks write rst`` reads a ``null``
-  ``remote_url``, which it refused (exit 2) for a record outside a git repository, and writes no ``needextend`` for a
-  need none of whose references has one. With :ref:`set_remote_url` on, ``codelinks analyse`` fills the project's
-  :ref:`remote_url_pattern <remote_url_pattern>` instead, as the Sphinx build does, so any host can be linked. The
-  Sphinx build, whose links come from ``remote_url_pattern`` alone, no longer derives a link from the remote URL at
-  all: a repository whose ``origin`` is on Bitbucket warned ``codelinks.git_host`` once per marker, remote URLs on or
-  off, and failed a ``-W`` build.
+  configured, which can carry a credential (``https://oauth2:<token>@...``); and no derived link carries any part of
+  the user information, where an ``ssh://``, ``git://`` or ``git+ssh://`` remote whose user name holds an ``@``
+  (``user@corp.example:<token>@gitlab.com``) put the token into the link's path. ``codelinks write rst`` reads a
+  ``null`` ``remote_url``, which it refused (exit 2) for a record outside a git repository, and writes no
+  ``needextend`` for a need none of whose references has one. With :ref:`set_remote_url` on, ``codelinks analyse``
+  fills the project's :ref:`remote_url_pattern <remote_url_pattern>` instead, as the Sphinx build does, so any host
+  can be linked. The Sphinx build, whose links come from ``remote_url_pattern`` alone, no longer derives a link from
+  the remote URL at all: a repository whose ``origin`` is on Bitbucket warned ``codelinks.git_host`` once per marker,
+  remote URLs on or off, and failed a ``-W`` build.
   (`#2653 <https://github.com/useblocks/sphinx-needs/issues/2653>`__)
 
 .. _`release:2.3.0`:

@@ -229,11 +229,14 @@ Each record ``codelinks analyse`` writes to ``marked_content.json`` has a ``remo
   ``git://`` URL whose path is the owner (or group) and the repository; its scheme, host and port are read in any
   letter case. No link is derived from a remote with any other scheme -- ``http://``, with or without user information
   in it, among them --, a github.com remote that names a port (other than an ``https`` remote's ``443``), a port that
-  is not a number from 0 to 65535, a ``host:path`` remote that names no user, a ``user@host:path`` remote whose path
-  starts with digits the URL parser takes for a port (``git@gitlab.com:12345/r.git``), or a URL whose host cannot be
-  read at all (``https://[gitlab.example.com]/...``): for those, ``remote_url`` is ``null`` and the analysis warns
+  is not a number from 0 to 65535, a ``host:path`` remote that names no user, a path whose owner, group or repository
+  name holds a character other than letters, digits, ``.``, ``_``, ``-`` and ``~``, a ``user@host:path`` remote whose
+  path starts with digits the URL parser takes for a port (``git@gitlab.com:12345/r.git``), or a URL whose host cannot
+  be read at all (``https://[gitlab.example.com]/...``): for those, ``remote_url`` is ``null`` and the analysis warns
   once per project (``codelinks.git_host``) that the remote URL's form is not one a link is derived from, naming the
-  host where it can.
+  host where it can. No part of the remote URL's user information -- a user name or a token,
+  ``https://oauth2:<token>@host/...`` -- is ever written into ``remote_url`` or a warning: a link is formed from the
+  host and the path alone.
 
   For any other host -- Bitbucket, Azure DevOps (``dev.azure.com``, ``*.visualstudio.com``, or a ``/_git/`` path on
   any host but github.com and gitlab.com), a GitLab whose host name's first label is not ``gitlab``, any other
