@@ -1059,3 +1059,22 @@ def test_a_credential_in_the_remote_url_is_written_nowhere(
         ]
     else:
         assert urls == [None, None]
+
+
+@pytest.mark.parametrize(
+    "remote", ["https://[gitlab.example.com]/g/r.git", "https://[::1/g/r.git"]
+)
+def test_analyse_survives_a_remote_url_it_cannot_read(
+    tmp_path: Path, remote: str
+) -> None:
+    """A remote URL whose host cannot be read stops nothing: ``codelinks analyse`` exits
+    0, writes no ``remote_url`` and warns once."""
+    urls, output = _analyse_remote(tmp_path, remote)
+
+    assert urls == [None, None]
+    assert (
+        _normalize_output(output).count(
+            "The remote URL's form is not one a link is derived from;"
+        )
+        == 1
+    )

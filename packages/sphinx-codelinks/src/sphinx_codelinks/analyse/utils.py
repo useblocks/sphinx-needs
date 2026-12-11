@@ -1405,8 +1405,15 @@ class _RemoteText:
     scp: bool
     """Whether the remote is scp-style (no ``://``)."""
     canonical: str
-    """The URL with its scheme and host lower-cased and an ``https`` URL's default
-    port ``443`` left out: what giturlparse is given."""
+    """The URL with its scheme and host lower-cased (``git+ssh`` and ``ssh+git`` written
+    ``ssh``) and an ``https`` URL's default port ``443`` left out: what giturlparse is
+    given."""
+    unreadable: bool = False
+    """Whether the text has a ``://`` but no host that can be read (a bracketed name)."""
+
+
+#: the schemes git accepts as spellings of ``ssh``
+_SSH_ALIASES = ("git+ssh", "ssh+git")
 
 
 def _remote_text(git_url: str) -> _RemoteText:
@@ -1414,13 +1421,21 @@ def _remote_text(git_url: str) -> _RemoteText:
     if "://" in git_url:
         scheme, rest = git_url.split("://", 1)
         scheme = scheme.lower()
+        if scheme in _SSH_ALIASES:
+            # git's own spellings of ssh, read as ssh as giturlparse reads them
+            scheme = "ssh"
         netloc, slash, path = rest.partition("/")
         userinfo, at, hostport = netloc.rpartition("@")
-        split = urlsplit(f"{scheme}://{netloc}")
-        host = (split.hostname or "").lower()
+        try:
+            split = urlsplit(f"{scheme}://{netloc}")
+            host = (split.hostname or "").lower()
+        except ValueError:
+            # a bracketed host that is no IP address, an unclosed bracket: unreadable
+            return _RemoteText(scheme, "", None, False, git_url, unreadable=True)
         try:
             port = split.port
         except ValueError:
+            # not a number, or out of range (``:abc``, ``:-1``, ``:443443``)
             port = -1
         if port is None or (scheme == "https" and port == 443):
             hostport = host
@@ -1439,6 +1454,22 @@ def _remote_text(git_url: str) -> _RemoteText:
 
 def git_host(git_url: str) -> GitHost:
     """The host of ``git_url`` and the blob-URL template a link to it is formed from.
+
+    Total: no remote URL makes it raise. One it cannot read at all is a form no link is
+    derived from (``GitHost("", None, "form")``).
+
+    See :func:`_git_host` for which remotes get a template.
+    """
+    try:
+        return _git_host(git_url)
+    except Exception:
+        # whatever giturlparse or urllib raise on a string no one anticipated: the
+        # analysis must go on, and a missing link beats a crash
+        return GitHost("", None, "form")
+
+
+def _git_host(git_url: str) -> GitHost:
+    """The decision behind :func:`git_host`.
 
     A template only where the host and the path are certain, because a missing link
     beats a wrong one:
@@ -1469,6 +1500,8 @@ def git_host(git_url: str) -> GitHost:
     """
     remote = _remote_text(git_url)
     host = remote.host
+    if remote.unreadable:
+        return GitHost("", None, "form")
     if not host:
         return GitHost("", None, "no-host")
     kind = _host_kind(host)
@@ -1518,9 +1551,10 @@ _GIT_HOST_CURE = (
 def unsupported_git_host_message(host: GitHost) -> str:
     """The ``codelinks.git_host`` warning for a remote no link is derived for."""
     if host.refusal == "form":
+        named = f" (host {host.host})" if host.host else ""
         return (
-            f"The remote URL's form is not one a link is derived from (host "
-            f"{host.host}); {_GIT_HOST_CURE}"
+            f"The remote URL's form is not one a link is derived from{named}; "
+            f"{_GIT_HOST_CURE}"
         )
     if host.refusal == "no-host" or not host.host:
         return f"The remote URL names no host; {_GIT_HOST_CURE}"

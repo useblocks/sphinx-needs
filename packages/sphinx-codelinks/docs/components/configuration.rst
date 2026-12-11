@@ -225,13 +225,15 @@ Each record ``codelinks analyse`` writes to ``marked_content.json`` has a ``remo
     (``gitlab.example.com``; the port of an ``https`` remote is kept unless it is ``443``, an ``ssh`` or ``git``
     one's is not) -- ``https://<host>/<group>/<subgroups>/<repo>/-/blob/<commit>/<path>#L<line>``.
 
-  The remote URL has to be an ``https``, ``ssh`` (``ssh://`` or ``git@host:path``) or ``git://`` URL whose path is the
-  owner (or group) and the repository; its scheme, host and port are read in any letter case. No link is derived from
-  a remote with any other scheme -- ``http://``, with or without user information in it, among them --, a github.com
-  remote that names a port (other than an ``https`` remote's ``443``), or a ``git@host:path`` remote whose path starts
-  with digits the URL parser takes for a port (``git@gitlab.com:12345/r.git``): for those, ``remote_url`` is ``null``
-  and the analysis warns once per project (``codelinks.git_host``) that the remote URL's form is not one a link is
-  derived from, naming the host.
+  The remote URL has to be an ``https``, ``ssh`` (``ssh://``, ``git+ssh://``, ``ssh+git://`` or ``user@host:path``) or
+  ``git://`` URL whose path is the owner (or group) and the repository; its scheme, host and port are read in any
+  letter case. No link is derived from a remote with any other scheme -- ``http://``, with or without user information
+  in it, among them --, a github.com remote that names a port (other than an ``https`` remote's ``443``), a port that
+  is not a number from 0 to 65535, a ``host:path`` remote that names no user, a ``user@host:path`` remote whose path
+  starts with digits the URL parser takes for a port (``git@gitlab.com:12345/r.git``), or a URL whose host cannot be
+  read at all (``https://[gitlab.example.com]/...``): for those, ``remote_url`` is ``null`` and the analysis warns
+  once per project (``codelinks.git_host``) that the remote URL's form is not one a link is derived from, naming the
+  host where it can.
 
   For any other host -- Bitbucket, Azure DevOps (``dev.azure.com``, ``*.visualstudio.com``, or a ``/_git/`` path on
   any host but github.com and gitlab.com), a GitLab whose host name's first label is not ``gitlab``, any other

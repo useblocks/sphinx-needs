@@ -60,20 +60,22 @@ Fixes
   for github.com, gitlab.com and a self-hosted GitLab whose host name's first label is ``gitlab``
   (``gitlab.example.com``), each linking to the remote's own host, with a GitLab subgroup kept in the path
   (:ref:`remote_url_in_analyse`). A github.com or gitlab.com remote given as an ``https``, ``git@host:path``,
-  ``ssh://`` or ``git://`` URL, with or without ``.git`` or a trailing ``/``, gets the same link as before; so does
-  ``https://gitlab.com:443/...``; ``https://github.com:443/...`` now gets its github.com link where it got the remote
-  URL itself, and a github.com remote spelled ``GitHub.com`` or with user information
+  ``ssh://`` (also spelled ``git+ssh://``, or ``ssh+git://`` on gitlab.com) or ``git://`` URL, with or without
+  ``.git`` or a trailing ``/``, gets the same link as before; so does ``https://gitlab.com:443/...``;
+  ``https://github.com:443/...`` and ``ssh+git://`` on github.com now get their github.com link where they got the
+  remote URL itself, and a github.com remote spelled ``GitHub.com`` or with user information
   (``https://user@github.com/...``) now gets its github.com link where it got a gitlab.com one. For any other host --
   Bitbucket, Azure DevOps, ``www.github.com``, any other server -- and for a remote URL whose form no link is derived
   from -- a remote whose scheme is not ``https``, ``ssh`` or ``git`` (``http://``, with or without user information),
   a github.com remote that names a port other than ``https``'s ``443``, a ``git@host:path`` remote whose path starts
   with digits the URL parser takes for a port (it built ``https://gitlab.com/5/r/...`` for
-  ``git@gitlab.com:12345/r.git``) -- ``remote_url`` is ``null`` where it was a wrong link or the remote URL itself,
-  and the analysis warns once per project, ``codelinks.git_host``, naming the host. **On upgrade**, in a repository
-  without a commit, ``remote_url`` is ``null`` too where it was the remote URL as configured, which can carry a
-  credential (``https://oauth2:<token>@...``). ``codelinks write rst`` reads a ``null`` ``remote_url``, which it
-  refused (exit 2) for a record outside a git repository, and writes no ``needextend`` for a need none of whose
-  references has one. With :ref:`set_remote_url` on, ``codelinks analyse`` fills the project's
+  ``git@gitlab.com:12345/r.git``), a port that is not a number, a URL whose host cannot be read
+  (``https://[gitlab.example.com]/...``) -- ``remote_url`` is ``null`` where it was a wrong link or the remote URL
+  itself, and the analysis warns once per project, ``codelinks.git_host``, naming the host where it can read one. **On
+  upgrade**, in a repository without a commit, ``remote_url`` is ``null`` too where it was the remote URL as
+  configured, which can carry a credential (``https://oauth2:<token>@...``). ``codelinks write rst`` reads a ``null``
+  ``remote_url``, which it refused (exit 2) for a record outside a git repository, and writes no ``needextend`` for a
+  need none of whose references has one. With :ref:`set_remote_url` on, ``codelinks analyse`` fills the project's
   :ref:`remote_url_pattern <remote_url_pattern>` instead, as the Sphinx build does, so any host can be linked. The
   Sphinx build, whose links come from ``remote_url_pattern`` alone, no longer derives a link from the remote URL at
   all: a repository whose ``origin`` is on Bitbucket warned ``codelinks.git_host`` once per marker, remote URLs on or

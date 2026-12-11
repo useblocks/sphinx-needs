@@ -8,6 +8,7 @@ once per marker. The Sphinx build derives nothing (its links come from
 """
 
 import logging
+import random
 from pathlib import Path
 from typing import Any
 
@@ -159,6 +160,23 @@ def _git_host_warnings(caplog: pytest.LogCaptureFixture) -> list[str]:
         ),
         pytest.param(
             "https://www.github.com/o/r.git", None, "www.github.com", id="www-github"
+        ),
+        # git's spellings of ssh, linked as master linked them
+        pytest.param(
+            "git+ssh://git@gitlab.com/g/r.git", GITLAB, None, id="git+ssh-gitlab"
+        ),
+        pytest.param(
+            "ssh+git://git@gitlab.com/g/r.git", GITLAB, None, id="ssh+git-gitlab"
+        ),
+        pytest.param(
+            "git+ssh://git@github.com/o/r.git", GITHUB, None, id="git+ssh-github"
+        ),
+        pytest.param(
+            "GIT+SSH://git@GitLab.com/g/r.git", GITLAB, None, id="git+ssh-capitals"
+        ),
+        # an empty port is the default one (RFC 3986): the host's own link
+        pytest.param(
+            "https://gitlab.example.com:/g/r.git", SELF_HOSTED, None, id="empty-port"
         ),
         # a numeric owner on github.com is read right by giturlparse: kept
         pytest.param(
@@ -332,6 +350,37 @@ FORM = "The remote URL's form is not one a link is derived from (host {host});"
             FORM.format(host="github.com"),
             id="github-ssh-port",
         ),
+        # a port that is not a number, or out of range: never a link with a bogus port
+        pytest.param(
+            "https://gitlab.example.com:443443/g/r.git",
+            FORM.format(host="gitlab.example.com"),
+            id="port-out-of-range",
+        ),
+        pytest.param(
+            "https://gitlab.example.com:abc/g/r.git",
+            FORM.format(host="gitlab.example.com"),
+            id="port-not-a-number",
+        ),
+        pytest.param(
+            "https://gitlab.example.com:-1/g/r.git",
+            FORM.format(host="gitlab.example.com"),
+            id="port-negative",
+        ),
+        # a host the URL text cannot be read for: no host named, no exception
+        pytest.param(
+            "https://[gitlab.example.com]/g/r.git",
+            "The remote URL's form is not one a link is derived from;",
+            id="bracketed-name",
+        ),
+        pytest.param(
+            "https://[::1/g/r.git",
+            "The remote URL's form is not one a link is derived from;",
+            id="unclosed-bracket",
+        ),
+        # an scp remote without a user: master wrote the remote URL itself, no link
+        pytest.param(
+            "gitlab.com:g/r.git", FORM.format(host="gitlab.com"), id="scp-no-user"
+        ),
         # a local repository as the remote
         pytest.param("/srv/repo.git", "The remote URL names no host;", id="local-path"),
     ],
@@ -420,3 +469,73 @@ def test_spelling_does_not_change_the_answer(tmp_path: Path, remote: str) -> Non
             utils.git_host(spelling),
             utils.form_https_url(spelling, REV, tmp_path, tmp_path / "src" / "a.c", 7),
         ) == expected, spelling
+
+
+#: what the generated remote URLs are made of
+_ALPHABET = "[]:/@#?%\\ .-_~" + "abcdefgGHLTUBXYZ" + "0123456789"
+_PIECES = [
+    "https://",
+    "http://",
+    "ssh://",
+    "git://",
+    "git+ssh://",
+    "git@",
+    "github.com",
+    "gitlab.com",
+    "gitlab.example.com",
+    ":443",
+    ":22",
+    "/o/r.git",
+    "/_git/",
+]
+
+
+def _junk(rng: random.Random, most: int) -> str:
+    return "".join(rng.choice(_ALPHABET) for _ in range(rng.randint(0, most)))
+
+
+def _generated_remotes(count: int) -> list[str]:
+    """``count`` remote-URL-like strings, the same on every run (seeded): half a free
+    mix of the pieces and the alphabet, half shaped like a remote (scheme, user
+    information, a known host in a random letter case, a port, a path) with junk spliced
+    into each part, so that some of them do get a link."""
+    rng = random.Random(2653)
+    remotes = []
+    for index in range(count):
+        if index % 2:
+            parts = [
+                rng.choice(_PIECES) if rng.random() < 0.5 else _junk(rng, 6)
+                for _ in range(rng.randint(1, 8))
+            ]
+            remotes.append("".join(parts))
+            continue
+        host = "".join(
+            c.upper() if rng.random() < 0.3 else c
+            for c in rng.choice(["github.com", "gitlab.com", "gitlab.example.com"])
+        )
+        scheme = rng.choice(
+            ["https://", "ssh://", "git://", "git+ssh://", "HTTP://", ""]
+        )
+        user = rng.choice(["", "git@", "u:TOKEN@", _junk(rng, 3) + "@"])
+        port = rng.choice(["", "", ":443", ":8443", ":", ":" + _junk(rng, 4)])
+        sep = "/" if scheme else ":"
+        path = rng.choice(["o/r.git", "g/sub/r", "123/r.git", "o/_git/r"]) + _junk(
+            rng, 3
+        )
+        if rng.random() < 0.3:
+            host = host + _junk(rng, 2)
+        remotes.append(f"{scheme}{user}{host}{port}{sep}{path}")
+    return remotes
+
+
+def test_git_host_is_total() -> None:
+    """No remote URL makes the decision raise, and a link is only ever to the host the
+    URL's text names (lower-cased), never to another."""
+    for remote in _generated_remotes(600):
+        host = utils.git_host(remote)  # must not raise
+        if host.template is None:
+            continue
+        assert host.host, remote
+        assert host.host in remote.lower(), remote
+        netloc = host.template.removeprefix("https://").split("/", 1)[0]
+        assert netloc == host.host or netloc.startswith(f"{host.host}:"), remote
