@@ -1,0 +1,224 @@
+"""The ``remote_url`` an analysis derives from the git remote's URL (#2653).
+
+A link is derived only for a host that is certain -- github.com, gitlab.com and a
+self-hosted GitLab, each with its OWN host -- and for any other host the record's
+``remote_url`` is ``None`` and the analysis warns ONCE (``codelinks.git_host``), never
+once per marker. The Sphinx build derives nothing (its links come from
+``remote_url_pattern``), and with a pattern given the analysis fills that instead.
+"""
+
+import logging
+from pathlib import Path
+
+import pytest
+
+from sphinx_codelinks.analyse.analyse import SourceAnalyse
+from sphinx_codelinks.config import SourceAnalyseConfig
+
+REV = "abc123"
+
+#: two one-line needs, on lines 7 and 9 of ``src/a.c``
+SOURCE = "\n" * 6 + "// @First, IMPL_1, impl\nvoid first() {}\n"
+SOURCE += "// @Second, IMPL_2, impl\nvoid second() {}\n"
+
+GITHUB = "https://github.com/o/r/blob/abc123/src/a.c#L{line}"
+GITLAB = "https://gitlab.com/g/r/-/blob/abc123/src/a.c#L{line}"
+SELF_HOSTED = "https://gitlab.example.com/g/r/-/blob/abc123/src/a.c#L{line}"
+
+
+def _analyse(
+    tmp_path: Path, remote: str | None, *, rev: str | None = REV, **kwargs: object
+) -> SourceAnalyse:
+    source = tmp_path / "src" / "a.c"
+    source.parent.mkdir(parents=True, exist_ok=True)
+    source.write_text(SOURCE, encoding="utf-8")
+    config = SourceAnalyseConfig(
+        src_files=[source], src_dir=tmp_path, get_oneline_needs=True
+    )
+    analyse = SourceAnalyse(config, **kwargs)  # ty: ignore[invalid-argument-type]
+    # a tmp_path is not a repository: give the analysis a remote and a commit, and the
+    # root the record paths are relative to
+    analyse.git_remote_url = remote
+    analyse.git_commit_rev = rev
+    analyse.project_path = tmp_path
+    return analyse
+
+
+def _git_host_warnings(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [
+        record.getMessage()
+        for record in caplog.records
+        if record.levelno == logging.WARNING
+        and "Unsupported Git host" in record.getMessage()
+    ]
+
+
+@pytest.mark.parametrize(
+    ("remote", "link", "host"),
+    [
+        # the issue's table, row by row: github.com and gitlab.com unchanged (pinned)
+        pytest.param("https://github.com/o/r.git", GITHUB, None, id="github-https"),
+        pytest.param("git@github.com:o/r.git", GITHUB, None, id="github-ssh"),
+        pytest.param("https://gitlab.com/g/r.git", GITLAB, None, id="gitlab-https"),
+        # a self-hosted GitLab links to its OWN host, never gitlab.com
+        pytest.param(
+            "https://gitlab.example.com/g/r.git", SELF_HOSTED, None, id="self-hosted"
+        ),
+        # Azure DevOps: giturlparse calls it gitlab; no link, one warning
+        pytest.param(
+            "https://dev.azure.com/org/Project%20Name/_git/repo",
+            None,
+            "dev.azure.com",
+            id="azure-devops",
+        ),
+        pytest.param(
+            "https://example.local/Org/Department%20Name/_git/repo",
+            None,
+            "example.local",
+            id="azure-devops-server",
+        ),
+        # Bitbucket: no link (not the remote URL presented as one), one warning
+        pytest.param(
+            "https://bitbucket.org/o/r.git", None, "bitbucket.org", id="bitbucket-https"
+        ),
+        pytest.param(
+            "git@bitbucket.org:o/r.git", None, "bitbucket.org", id="bitbucket-ssh"
+        ),
+        # beyond the issue's table
+        pytest.param("git@gitlab.com:g/r.git", GITLAB, None, id="gitlab-ssh"),
+        pytest.param(
+            "git@gitlab.example.com:g/r.git", SELF_HOSTED, None, id="self-hosted-ssh"
+        ),
+        pytest.param(
+            "ssh://git@gitlab.example.com:2222/g/r.git",
+            SELF_HOSTED,  # the ssh port is not the web server's
+            None,
+            id="self-hosted-ssh-port",
+        ),
+        pytest.param(
+            "https://gitlab.example.com:8443/g/r.git",
+            "https://gitlab.example.com:8443/g/r/-/blob/abc123/src/a.c#L{line}",
+            None,
+            id="self-hosted-https-port",
+        ),
+        pytest.param(
+            "https://gitlab.com/g/sub/r.git",
+            "https://gitlab.com/g/sub/r/-/blob/abc123/src/a.c#L{line}",
+            None,
+            id="gitlab-subgroup",
+        ),
+        pytest.param(
+            "git@ssh.dev.azure.com:v3/org/Project/repo",
+            None,
+            "ssh.dev.azure.com",
+            id="azure-devops-ssh",
+        ),
+        pytest.param(
+            "https://org.visualstudio.com/Project/_git/repo",
+            None,
+            "org.visualstudio.com",
+            id="azure-devops-visualstudio",
+        ),
+        # a host giturlparse also calls gitlab, but nothing says it is one
+        pytest.param(
+            "https://git.example.com/o/r.git", None, "git.example.com", id="unknown"
+        ),
+    ],
+)
+def test_remote_url_per_git_host(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    remote: str,
+    link: str | None,
+    host: str | None,
+) -> None:
+    """Each remote's records link to its own host, or carry no link and the analysis
+    warns once, naming the host and the cure -- for two markers, not two warnings."""
+    analyse = _analyse(tmp_path, remote)
+    analyse.run()
+
+    urls = [need.remote_url for need in analyse.oneline_needs]
+    assert urls == (
+        [None, None] if link is None else [link.format(line=n) for n in (7, 9)]
+    )
+    warnings = _git_host_warnings(caplog)
+    if host is None:
+        assert warnings == []
+    else:
+        assert len(warnings) == 1
+        assert f"Unsupported Git host: {host};" in warnings[0]
+        assert "remote_url_pattern" in warnings[0]
+
+
+def test_an_unsupported_host_warns_once_per_analysis(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Every kind of record in two files -- one-line needs, ``@need-ids`` references
+    and a multi-line need -- and still exactly one warning."""
+    source = tmp_path / "src" / "b.c"
+    source.parent.mkdir(parents=True)
+    source.write_text(
+        "// @need-ids: REQ_1\nvoid a() {}\n"
+        "// @need impl: Block need\n// :id: IMPL_BLOCK\n// @endneed\nvoid b() {}\n",
+        encoding="utf-8",
+    )
+    analyse = _analyse(tmp_path, "https://bitbucket.org/o/r.git")
+    analyse.analyse_config.src_files.append(source)
+    analyse.analyse_config.get_multiline_needs = True
+    analyse.run()
+
+    kinds = {type(record).__name__ for record in analyse.all_marked_content}
+    assert kinds == {"OneLineNeed", "NeedIdRefs", "MultilineNeed"}
+    assert len(analyse.all_marked_content) == 4
+    assert [record.remote_url for record in analyse.all_marked_content] == [None] * 4
+    assert len(_git_host_warnings(caplog)) == 1
+
+
+@pytest.mark.parametrize(
+    "remote", ["https://bitbucket.org/o/r.git", "https://github.com/o/r.git"]
+)
+def test_no_derivation_when_it_is_off(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, remote: str
+) -> None:
+    """``derive_remote_url=False`` (the Sphinx build's): no link and no warning, for a
+    supported host and an unsupported one alike."""
+    analyse = _analyse(tmp_path, remote, derive_remote_url=False)
+    analyse.run()
+
+    assert [need.remote_url for need in analyse.oneline_needs] == [None, None]
+    assert _git_host_warnings(caplog) == []
+
+
+def test_a_pattern_wins_over_the_remote(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """With a ``remote_url_pattern`` the records' ``remote_url`` is the pattern filled
+    in -- the remote's host is not looked at, so an unsupported one does not warn."""
+    pattern = "https://bitbucket.org/o/r/src/{commit}/{path}#lines-{line}"
+    analyse = _analyse(
+        tmp_path, "https://bitbucket.org/o/r.git", remote_url_pattern=pattern
+    )
+    analyse.git_root = tmp_path
+    analyse.run()
+
+    assert [need.remote_url for need in analyse.oneline_needs] == [
+        f"https://bitbucket.org/o/r/src/abc123/src/a.c#lines-{n}" for n in (7, 9)
+    ]
+    assert _git_host_warnings(caplog) == []
+
+
+@pytest.mark.parametrize(("git_root", "rev"), [(False, REV), (True, None)])
+def test_a_pattern_forms_no_url_without_a_root_or_a_commit(
+    tmp_path: Path, git_root: bool, rev: str | None
+) -> None:
+    """As in the Sphinx build: the pattern needs a git root and a commit (#2045)."""
+    analyse = _analyse(
+        tmp_path,
+        "https://github.com/o/r.git",
+        rev=rev,
+        remote_url_pattern="https://example.com/{commit}/{path}#L{line}",
+    )
+    analyse.git_root = tmp_path if git_root else None
+    analyse.run()
+
+    assert [need.remote_url for need in analyse.oneline_needs] == [None, None]

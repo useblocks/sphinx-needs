@@ -14,10 +14,13 @@ from __future__ import annotations
 
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass, replace
-from pathlib import Path, PurePath
+from pathlib import Path
 
 from sphinx_codelinks.analyse.analyse import SourceAnalyse
 from sphinx_codelinks.analyse.references import NeedIdRef, need_id_ref_records
+
+# the formatter lives with the analysis, which `codelinks analyse` runs without Sphinx
+from sphinx_codelinks.analyse.utils import fill_remote_url as fill_remote_url
 from sphinx_codelinks.config import (
     CodeLinksConfig,
     CodeLinksProjectConfigType,
@@ -29,19 +32,6 @@ from sphinx_codelinks.config import (
     locate_src_dir,
 )
 from ub_project import anchor
-
-
-def fill_remote_url(
-    remote_url_pattern: str, commit: str | None, remote_path: PurePath, line: int | str
-) -> str:
-    """A project's ``remote_url_pattern`` filled in for one file and line.
-
-    ``{path}`` is POSIX on every platform, as a URL path is. The one place both a
-    created need's ``remote-url`` and a reference's remote URL are formed.
-    """
-    return remote_url_pattern.format(
-        commit=commit, path=remote_path.as_posix(), line=line
-    )
 
 
 def _checked_git_root(

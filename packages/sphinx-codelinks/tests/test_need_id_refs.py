@@ -772,3 +772,41 @@ def test_a_non_html_build_writes_no_source_copies(
     # a second application in one process also re-registers Sphinx' own nodes
     assert [w for w in build_warnings(app) if "@need-ids" in w] == [DANGLING]
     assert Path(app.outdir, "index.html").exists()
+
+
+@pytest.mark.parametrize("remote_urls", [False, True], ids=["remote-off", "remote-on"])
+def test_an_unsupported_remote_host_does_not_warn_in_the_build(
+    tmp_path: Path, remote_urls: bool
+) -> None:
+    """A repository whose ``origin`` is on Bitbucket, a host no link is derived for,
+    builds under ``-W`` (#2653): the build forms its links from ``remote_url_pattern``
+    alone, so it never derives one from the remote URL -- with remote URLs off, and on
+    (where the pattern's links are attached, whatever the remote's host)."""
+    refs = (FIXTURE / "src" / "refs.cpp").read_text(encoding="utf-8")
+    commit = _project(
+        tmp_path,
+        toml_replace=None
+        if remote_urls
+        else ("set_remote_url = true", "set_remote_url = false"),
+        # three references, none dangling: a -W build has nothing else to fail on
+        files={"src/refs.cpp": refs.replace("// @need-ids: NOSUCH_ID\n", "")},
+        remote="https://bitbucket.org/example/demo.git",
+    )
+    out = tmp_path / "out"
+    result = subprocess.run(
+        sphinx_build_command("-b", "html", "-E", "-q", "-W", tmp_path / "docs", out),
+        capture_output=True,
+        check=False,
+    )
+
+    stderr = result.stderr.decode("utf-8", "replace")
+    assert result.returncode == 0, stderr
+    assert "git_host" not in stderr
+    needs = json.loads((out / "needs.json").read_text(encoding="utf-8"))
+    code_urls = needs["versions"][needs["current_version"]]["needs"]["REQ_001"][
+        "code_url"
+    ]
+    if remote_urls:
+        assert code_urls == [_url(commit, 1), _url(commit, 3)]
+    else:
+        assert code_urls == ["src/refs.cpp#L1", "src/refs.cpp#L3"]

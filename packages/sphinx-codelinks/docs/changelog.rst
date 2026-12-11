@@ -54,6 +54,19 @@ Fixes
   build after the upgrade reads every document again.
   (`#2584 <https://github.com/useblocks/sphinx-needs/issues/2584>`__)
 
+- 🐛 ``codelinks analyse`` no longer writes links to the wrong host, and no build warns once per marker about the git
+  host. The ``remote_url`` it derived from the git remote pointed at gitlab.com for a self-hosted GitLab, and for an
+  Azure DevOps remote, which giturlparse reads as GitLab; it is now derived only for github.com, gitlab.com and a
+  self-hosted GitLab whose host name's first label is ``gitlab`` (``gitlab.example.com``), each linking to the
+  remote's own host, with a GitLab subgroup kept in the path. For any other host -- Bitbucket, Azure DevOps, any other
+  host -- ``remote_url`` is ``null`` (it was the remote URL itself, or a wrong link) and the analysis warns once per
+  project, ``codelinks.git_host``, naming the host. With :ref:`set_remote_url` on, ``codelinks analyse`` fills the
+  project's :ref:`remote_url_pattern <remote_url_pattern>` instead, as the Sphinx build does, so any host can be
+  linked. The Sphinx build, whose links come from ``remote_url_pattern`` alone, no longer derives a link from the
+  remote URL at all: a repository whose ``origin`` is on Bitbucket warned ``codelinks.git_host`` once per marker,
+  remote URLs on or off, and failed a ``-W`` build.
+  (`#2653 <https://github.com/useblocks/sphinx-needs/issues/2653>`__)
+
 .. _`release:2.3.0`:
 
 2.3.0

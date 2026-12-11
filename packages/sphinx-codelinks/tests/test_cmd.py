@@ -665,11 +665,14 @@ def test_analyse_too_deeply_nested_toml_is_a_bad_parameter(tmp_path: Path) -> No
     assert exit_code == 2
 
 
-def _fake_git_repo(root: Path) -> None:
-    """A repository on GitHub with one commit: ``config``, ``HEAD`` and one ref."""
+def _fake_git_repo(
+    root: Path, remote: str = "https://github.com/test/repo.git"
+) -> None:
+    """A repository on GitHub (or ``remote``) with one commit: ``config``, ``HEAD`` and
+    one ref."""
     (root / ".git" / "refs" / "heads").mkdir(parents=True)
     (root / ".git" / "config").write_text(
-        '[remote "origin"]\n    url = https://github.com/test/repo.git\n',
+        f'[remote "origin"]\n    url = {remote}\n',
         encoding="utf-8",
     )
     (root / ".git" / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
@@ -902,3 +905,90 @@ def test_analyse_when_its_outdir_appears_after_the_check(
     assert result.exit_code == 0, (result.output, result.exception)
     marked = json.loads((outdir / "marked_content.json").read_text(encoding="utf-8"))
     assert "a" in marked
+
+
+def _analyse_remote(
+    tmp_path: Path, remote: str, codelinks: str = "", project: str = ""
+) -> tuple[list[str | None], str]:
+    """``codelinks analyse`` over two one-line needs (lines 1 and 3 of ``src/a.c``) in a
+    repository whose ``origin`` is ``remote``: each record's ``remote_url``, and the
+    output."""
+    repo = tmp_path / "repo"
+    _fake_git_repo(repo, remote)
+    (repo / "src").mkdir()
+    (repo / "src" / "a.c").write_text(
+        "// @First, IMPL_1, impl\nvoid first() {}\n"
+        "// @Second, IMPL_2, impl\nvoid second() {}\n",
+        encoding="utf-8",
+    )
+    config = repo / "ubproject.toml"
+    config.write_text(
+        f"[codelinks]\n{codelinks}"
+        f"[codelinks.projects.demo]\n{project}"
+        "[codelinks.projects.demo.source_discover]\n"
+        'src_dir = "src"\n'
+        'comment_type = "cpp"\n'
+        "gitignore = false\n"
+        "[codelinks.projects.demo.analyse]\n"
+        "get_oneline_needs = true\n",
+        encoding="utf-8",
+    )
+    outdir = tmp_path / "out"
+    outdir.mkdir()
+
+    result = runner.invoke(app, ["analyse", str(config), "--outdir", str(outdir)])
+
+    assert result.exit_code == 0, result.output
+    marked = json.loads((outdir / "marked_content.json").read_text(encoding="utf-8"))
+    return [record["remote_url"] for record in marked["demo"]], result.output
+
+
+BITBUCKET_PATTERN = "https://bitbucket.org/test/repo/src/{commit}/{path}#lines-{line}"
+
+
+@pytest.mark.parametrize(
+    "remote",
+    ["https://bitbucket.org/test/repo.git", "https://github.com/test/mirror.git"],
+)
+def test_analyse_fills_the_remote_url_pattern(tmp_path: Path, remote: str) -> None:
+    """With ``set_remote_url`` on, ``codelinks analyse`` fills the project's
+    ``remote_url_pattern`` as the Sphinx build does, whatever the remote's host (#2653):
+    a Bitbucket remote gets its links and no warning, and a pattern naming another
+    host than the remote's (a mirror) wins."""
+    urls, output = _analyse_remote(
+        tmp_path,
+        remote,
+        codelinks="set_remote_url = true\n",
+        project=f'remote_url_pattern = "{BITBUCKET_PATTERN}"\n',
+    )
+
+    assert urls == [
+        f"https://bitbucket.org/test/repo/src/abc123def456/src/a.c#lines-{n}"
+        for n in (1, 3)
+    ]
+    assert "Unsupported Git host" not in output
+
+
+def test_analyse_ignores_the_pattern_with_remote_urls_off(tmp_path: Path) -> None:
+    """``set_remote_url`` off (the default): the pattern is not used, as in the Sphinx
+    build, and a github.com remote's links are derived as before."""
+    urls, _output = _analyse_remote(
+        tmp_path,
+        "git@github.com:test/repo.git",
+        project=f'remote_url_pattern = "{BITBUCKET_PATTERN}"\n',
+    )
+
+    assert urls == [
+        f"https://github.com/test/repo/blob/abc123def456/src/a.c#L{n}" for n in (1, 3)
+    ]
+
+
+def test_analyse_warns_once_for_an_unsupported_host(tmp_path: Path) -> None:
+    """No pattern and a Bitbucket remote: no ``remote_url`` (not the remote URL as a
+    link), and one warning for the analysis naming the host and the cure, not one per
+    marker (#2653)."""
+    urls, output = _analyse_remote(tmp_path, "git@bitbucket.org:test/repo.git")
+
+    assert urls == [None, None]
+    assert _normalize_output(output).count("Unsupported Git host: bitbucket.org;") == 1
+    assert "remote_url_pattern" in _normalize_output(output)

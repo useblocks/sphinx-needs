@@ -3,7 +3,7 @@ import os
 import re
 from dataclasses import dataclass
 from enum import Enum
-from pathlib import Path
+from pathlib import Path, PurePath
 from urllib.request import pathname2url
 
 from giturlparse import parse
@@ -51,9 +51,11 @@ from sphinx_codelinks.source_discover.config import CommentType
 logger = get_logger(__name__)
 
 GIT_HOST_URL_TEMPLATE = {
-    "github": "https://github.com/{owner}/{repo}/blob/{rev}/{path}#L{lineno}",
-    "gitlab": "https://gitlab.com/{owner}/{repo}/-/blob/{rev}/{path}#L{lineno}",
+    "github": "https://{host}/{project}/blob/{rev}/{path}#L{lineno}",
+    "gitlab": "https://{host}/{project}/-/blob/{rev}/{path}#L{lineno}",
 }
+"""The blob-URL template of each host :func:`git_host` recognises. ``{host}`` is the
+remote's own host, never a hard-coded one (#2653)."""
 
 PYTHON_QUERY = """
                 ; Match comments
@@ -1345,22 +1347,115 @@ def get_current_rev(git_root: Path) -> str | None:
     return None
 
 
+def _is_azure_devops(host: str, git_url: str) -> bool:
+    """Whether a remote is Azure DevOps (cloud or Server): giturlparse reads one as
+    ``gitlab``, and its links have another shape (``?path=...&version=GC<commit>``)."""
+    return (
+        host in ("dev.azure.com", "ssh.dev.azure.com")
+        or host.endswith(".visualstudio.com")
+        or "/_git/" in git_url
+    )
+
+
+@dataclass(frozen=True)
+class GitHost:
+    """Where a remote URL is hosted, as far as a blob link can be derived from it."""
+
+    host: str
+    """The host, lower-cased, with no user information: what a warning names (``""``
+    when the remote URL is not one giturlparse reads, a local path for one)."""
+    template: str | None
+    """The blob-URL template with ``{rev}``, ``{path}`` and ``{lineno}`` left to fill,
+    or ``None`` when no link is derived for this host."""
+
+
+def git_host(git_url: str) -> GitHost:
+    """The host of ``git_url`` and the blob-URL template a link to it is formed from.
+
+    A template only where the host is certain, because a missing link beats a wrong one:
+
+    - ``github.com``;
+    - ``gitlab.com``, and a self-hosted GitLab whose host's first label is ``gitlab``
+      (``gitlab.example.com``), each with its OWN host -- and, for an ``http(s)`` remote,
+      its port. giturlparse reports ``gitlab`` for every host it does not know
+      (``git.example.com``, a Gitea, an Azure DevOps server), so its platform alone
+      cannot tell a self-hosted GitLab from anything else: any other host gets none;
+    - never Azure DevOps (``dev.azure.com``, ``*.visualstudio.com``, a ``/_git/`` path),
+      nor Bitbucket, whose links have other shapes.
+
+    A GitLab subgroup stays in the link's path (``group/sub/repo``).
+    """
+    parsed = parse(git_url)
+    if not parsed.valid:
+        return GitHost("", None)
+    host = parsed.host.rpartition("@")[2].lower()
+    if _is_azure_devops(host, git_url):
+        return GitHost(host, None)
+    if parsed.platform == "github" and host == "github.com":
+        project = f"{parsed.owner}/{parsed.repo}"
+        return GitHost(host, _fill_host(GIT_HOST_URL_TEMPLATE["github"], host, project))
+    if parsed.platform == "gitlab" and (
+        host == "gitlab.com" or host.split(".", 1)[0] == "gitlab"
+    ):
+        netloc = host
+        port = parsed.port.lstrip(":")
+        if port and parsed.protocol in ("http", "https"):
+            # an ssh port is not the web server's; an https one is
+            netloc = f"{host}:{port}"
+        project = "/".join([parsed.owner, *parsed.groups, parsed.repo])
+        return GitHost(
+            host, _fill_host(GIT_HOST_URL_TEMPLATE["gitlab"], netloc, project)
+        )
+    return GitHost(host, None)
+
+
+def _fill_host(template: str, host: str, project: str) -> str:
+    """``template`` with its host and project filled in, the rest left to fill."""
+    return template.replace("{host}", host).replace("{project}", project)
+
+
+def unsupported_git_host_message(host: GitHost) -> str:
+    """The ``codelinks.git_host`` warning for a remote no link is derived for."""
+    shown = host.host or "a remote URL that is not a host's"
+    return (
+        f"Unsupported Git host: {shown}; no remote_url is derived for this analysis' "
+        "markers. To link them, set the project's remote_url_pattern, with "
+        "set_remote_url = true"
+    )
+
+
 def form_https_url(
     git_url: str, rev: str, project_path: Path, filepath: Path, lineno: int
 ) -> str | None:
-    parsed_url = parse(git_url)
-    template = GIT_HOST_URL_TEMPLATE.get(parsed_url.platform)
-    if not template:
-        logger.warning(
-            f"Unsupported Git host: {parsed_url.platform}",
-            subtype="git_host",
-        )
-        return git_url
-    https_url = template.format(
-        owner=parsed_url.owner,
-        repo=parsed_url.repo,
+    """Build the blob URL for one traced source line, from the remote URL.
+
+    :param git_url: The remote URL, in any form giturlparse accepts.
+    :param rev: The commit the link should point at.
+    :param project_path: The root ``filepath`` is made relative to.
+    :param filepath: The traced file, under ``project_path``.
+    :param lineno: The line to anchor on.
+    :return: The URL, or ``None`` if :func:`git_host` derives no link for the host
+        (the caller warns, once per analysis).
+    """
+    template = git_host(git_url).template
+    if template is None:
+        return None
+    return template.format(
         rev=rev,
         path=pathname2url(str(filepath.absolute().relative_to(project_path))),
         lineno=str(lineno),
     )
-    return https_url
+
+
+def fill_remote_url(
+    remote_url_pattern: str, commit: str | None, remote_path: PurePath, line: int | str
+) -> str:
+    """A project's ``remote_url_pattern`` filled in for one file and line.
+
+    ``{path}`` is POSIX on every platform, as a URL path is. The one place a created
+    need's ``remote-url``, a reference's remote URL and ``codelinks analyse``'s
+    ``remote_url`` are formed from the pattern.
+    """
+    return remote_url_pattern.format(
+        commit=commit, path=remote_path.as_posix(), line=line
+    )
