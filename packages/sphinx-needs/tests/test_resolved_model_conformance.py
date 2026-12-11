@@ -35,8 +35,8 @@ from typing import Any
 import pytest
 
 from sphinx_needs._resolved_model import _Printer, get_resolved_model
-from sphinx_needs.config import _NEEDS_CONFIG, NeedsSphinxConfig
-from sphinx_needs.data import SphinxNeedsData
+from sphinx_needs.config import NeedsSphinxConfig
+from sphinx_needs.data import SphinxNeedsData, _model_sources_of_this_build
 from sphinx_needs_testkit.conformance import case_files, params, same
 from ub_project import loads_toml
 
@@ -326,9 +326,9 @@ def _observe(app: Any) -> dict[str, Any]:
     """The printed model, and per need type the printer's serialisation of each entry
     the type has, from the effective declaration on it (for (ii))."""
     schema = SphinxNeedsData(app.env).get_schema()
-    printer = _Printer(
-        schema, NeedsSphinxConfig(app.config), _NEEDS_CONFIG.build.type_parents or {}
-    )
+    sources = _model_sources_of_this_build(app)
+    assert sources is not None
+    printer = _Printer(schema, NeedsSphinxConfig(app.config), sources)
     entries: dict[str, dict[str, Any]] = {}
     for need_type in NeedsSphinxConfig(app.config).types:
         name_of_type = need_type["directive"]

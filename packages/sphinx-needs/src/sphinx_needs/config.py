@@ -140,11 +140,6 @@ class _BuildData:
     is_a_types: Mapping[str, frozenset[str]] | None = None
     """Each need type with itself and every type inheriting from it, as ``c.is_a``
     reads them: set by ``create_schema``, None until a build has."""
-    type_parents: Mapping[str, str] | None = None
-    """The parent of each need type that has one, once ``inherits`` is checked: an
-    ``inherits`` naming no need type, or on a cycle, is ignored and its type is a root.
-    Set by ``create_schema``, None until a build has; the resolved model prints it
-    (:func:`sphinx_needs.api.get_resolved_model`)."""
     is_a_reported: set[tuple[str, object, str]] = field(default_factory=set)
     """The filters whose ``c.is_a`` literal naming no need type is reported, each as its
     string, where it is written (None where no caller says) and the origin its caller

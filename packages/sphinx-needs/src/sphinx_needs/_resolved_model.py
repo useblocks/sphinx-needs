@@ -10,14 +10,14 @@ same model; :func:`get_resolved_model` is the public door.
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from copy import deepcopy
-from typing import TYPE_CHECKING, Any, Final, cast
+from typing import TYPE_CHECKING, Any, Final, Literal
 
 from sphinx.application import Sphinx
 
-from sphinx_needs.config import _NEEDS_CONFIG, NeedsSphinxConfig
-from sphinx_needs.data import NeedsCoreFields
+from sphinx_needs.config import NeedsSphinxConfig
+from sphinx_needs.data import NeedsCoreFields, _ModelSources
 from sphinx_needs.derive import Derive, DeriveInvalid
 from sphinx_needs.needs_schema import (
     BackLinksSchema,
@@ -140,7 +140,8 @@ KEY_PLACES: Final[Mapping[str, Mapping[str, str]]] = {
 }
 
 #: The descriptions the tool writes where the project writes none: not the author's, so
-#: not printed (a core field's own text is not either, nor ``Declared by need types``).
+#: not printed (a core field's own text is not either, nor those of
+#: :data:`_GENERATED_PREFIXES`).
 _GENERATED_DESCRIPTIONS: Final = frozenset(
     {
         "Link field",
@@ -150,7 +151,9 @@ _GENERATED_DESCRIPTIONS: Final = frozenset(
         "Added for needgantt functionality",
     }
 )
-_DECLARED_BY_TYPES: Final = "Declared by need types "
+#: The starts of the descriptions the tool writes with a name in them: a field or link
+#: type need types alone declare, and a field a service registers for its options
+_GENERATED_PREFIXES: Final = ("Declared by need types ", "Added by service ")
 
 #: The keywords of a schema that hold a value of the field, or a bound of one: a float in
 #: a ``number`` field (M15). A keyword counting items or characters is not one.
@@ -206,14 +209,17 @@ def get_resolved_model(app: Sphinx) -> dict[str, Any]:
     :param app: Sphinx application object.
     :return: The model: ``{"declarations": ..., "defaults": ..., "presentation": ...}``.
     :raises RuntimeError: If it is called before sphinx-needs has built this build's
-        schema, or after the build (see above).
+        schema, or after the build (see above); or if the schema holds a computed
+        default or predicate value that no configuration value set (an extension that
+        put a parsed value on the schema itself), whose text as written is not known.
 
     .. versionadded:: 9.5.0
     """
-    from sphinx_needs.data import _schema_of_this_build
+    from sphinx_needs.data import _model_sources_of_this_build, _schema_of_this_build
 
     schema = _schema_of_this_build(app)
-    if schema is None or _NEEDS_CONFIG.build.type_parents is None:
+    sources = _model_sources_of_this_build(app)
+    if schema is None or sources is None:
         raise RuntimeError(
             "get_resolved_model is available once sphinx-needs has built this "
             "build's schema, in its own 'env-before-read-docs' handler (priority "
@@ -226,9 +232,7 @@ def get_resolved_model(app: Sphinx) -> dict[str, Any]:
                 else " (is sphinx_needs in extensions?)"
             )
         )
-    return _Printer(
-        schema, NeedsSphinxConfig(app.config), _NEEDS_CONFIG.build.type_parents
-    ).model()
+    return _Printer(schema, NeedsSphinxConfig(app.config), sources).model()
 
 
 def _as_float(value: Any) -> Any:
@@ -334,17 +338,19 @@ def _count_of(count: BackLinksSchema | TypedCountSchema) -> dict[str, Any]:
 
 
 class _Printer:
-    """The model of one build: its schema, its configuration and its parent map."""
+    """The model of one build: its schema, its configuration, and what the model reads
+    beside them (the parent of each need type, the values as authored)."""
 
     def __init__(
         self,
         schema: FieldsSchema,
         needs_config: NeedsSphinxConfig,
-        parents: Mapping[str, str],
+        sources: _ModelSources,
     ) -> None:
         self.schema = schema
         self.config = needs_config
-        self.parents = parents
+        self.parents = sources.parents
+        self.authored = sources.authored
         #: each need type's entry, by directive, in the order they are listed
         self.types: dict[str, Mapping[str, Any]] = {
             t["directive"]: t for t in needs_config.types
@@ -352,78 +358,36 @@ class _Printer:
 
     # -- the texts an author wrote ---------------------------------------------------
 
-    def _chain(self, need_type: str | None) -> Iterator[str]:
-        """*need_type*, then its ancestors, the parent first."""
-        seen: set[str] = set()
-        node = need_type
-        while node is not None and node not in seen:
-            seen.add(node)
-            yield node
-            node = self.parents.get(node)
-
-    def _authored(
-        self, need_type: str | None, field: FieldSchema | LinkSchema, key: str
-    ) -> Iterator[Any]:
-        """The values of *key* (``default`` or ``predicates``) the configuration gives
-        *field*, the nearest first: the need type's entry and its ancestors', then the
-        field's or link type's own entry, then ``needs_global_options``."""
-        table = "links" if isinstance(field, LinkSchema) else "fields"
-        entries: list[object] = []
-        for name in self._chain(need_type):
-            declared = self.types.get(name, {}).get(table)
-            if isinstance(declared, Mapping):
-                entries.append(declared.get(field.name))
-        if isinstance(field, LinkSchema):
-            entries.append(self.config._links.get(field.name))
-            entries.extend(
-                extra
-                for extra in self.config._extra_links
-                if isinstance(extra, Mapping) and extra.get("option") == field.name
-            )
-        else:
-            entries.append(self.config._fields.get(field.name))
-            if (params := _NEEDS_CONFIG.fields.get(field.name)) is not None:
-                entries.append({key: getattr(params, key, None)})
-        entries.append(self.config._global_options.get(field.name))
-        for entry in entries:
-            if isinstance(entry, Mapping) and entry.get(key) is not None:
-                yield cast(Mapping[str, Any], entry)[key]
-
     def _computed_text(
         self,
         need_type: str | None,
         field: FieldSchema | LinkSchema,
-        held: FieldFunctionArray | LinksFunctionArray,
-        *,
-        filter_: str | None = None,
+        key: Literal["default", "predicates"],
+        position: int = 0,
     ) -> Any:
-        """The authored value of a computed default (or, with *filter_*, of the value of
-        that predicate) that *field* holds as *held*: a string or an array, as written
-        (M6). The nearest authored value that reads as *held* is the one in force."""
-        key = "default" if filter_ is None else "predicates"
-        for value in self._authored(need_type, field, key):
-            candidates = (
-                [value]
-                if filter_ is None
-                else [
-                    pair[1]
-                    for pair in (value if isinstance(value, list | tuple) else ())
-                    if isinstance(pair, list | tuple)
-                    and len(pair) == 2
-                    and pair[0] == filter_
-                ]
+        """The value as authored of the computed default *field* holds on *need_type*
+        (``None``: project-wide), or with *key* ``predicates`` of the computed value of
+        its predicate at *position*: a string or an array, as written (M6). It is the
+        one the schema's builder recorded where it set the value in force: on the
+        type's declaration (its own entry, or an ancestor's it inherits), else on the
+        project-wide one."""
+        for owner in (need_type, None) if need_type is not None else (None,):
+            if (owner, field.name, key) in self.authored:
+                value = self.authored[owner, field.name, key]
+                break
+        else:
+            raise RuntimeError(
+                f"the computed {key} of {field.name!r} was set by no configuration "
+                "value, so it has no text as written"
             )
-            for candidate in candidates:
-                try:
-                    read = field.convert_or_type_check(candidate, allow_coercion=True)
-                except Exception:
-                    continue
-                if read == held:
-                    return deepcopy(candidate)
-        raise RuntimeError(
-            f"the authored text of the computed {key} of {field.name!r} is not in the "
-            "configuration"
-        )
+        if key == "predicates":
+            if len(value) != len(field.predicate_defaults):
+                raise RuntimeError(
+                    f"the predicates of {field.name!r} are not the ones the "
+                    "configuration set, so they have no text as written"
+                )
+            value = value[position]
+        return deepcopy(value)
 
     @staticmethod
     def _description(name: str, description: str) -> str | None:
@@ -431,7 +395,7 @@ class _Printer:
         if (
             not description
             or description in _GENERATED_DESCRIPTIONS
-            or description.startswith(_DECLARED_BY_TYPES)
+            or description.startswith(_GENERATED_PREFIXES)
             or (
                 name in NeedsCoreFields
                 and description == NeedsCoreFields[name].get("description")
@@ -463,7 +427,7 @@ class _Printer:
         if isinstance(default, FieldLiteralValue | LinksLiteralValue):
             out["default"] = value_of(default.value)
         elif isinstance(default, FieldFunctionArray | LinksFunctionArray):
-            out["default_computed"] = self._computed_text(need_type, field, default)
+            out["default_computed"] = self._computed_text(need_type, field, "default")
         if field.predicate_defaults:
             out["predicates"] = [
                 [
@@ -472,11 +436,11 @@ class _Printer:
                     if isinstance(value, FieldLiteralValue | LinksLiteralValue)
                     else {
                         "computed": self._computed_text(
-                            need_type, field, value, filter_=filter_
+                            need_type, field, "predicates", position
                         )
                     },
                 ]
-                for filter_, value in field.predicate_defaults
+                for position, (filter_, value) in enumerate(field.predicate_defaults)
             ]
 
     def field_entry(
@@ -624,7 +588,11 @@ class _Printer:
     def _defaults(self, need_type: str) -> dict[str, Any]:
         """The value an absent key of a record of *need_type* reads as (M17, M18):
         each literal default of a field or link type the type has, ``[]`` included,
-        but where a predicate, a computed default or a rule (on any type) decides."""
+        but where a predicate, a computed default or a rule decides. A rule decides on
+        the types it reaches, and, for a field or link type declared project-wide, on
+        every type (its ``derive_by_type`` is printed there): one that need types
+        alone declare has no such declaration, and a type it is not derived on holds
+        its literal default, as that type's printed entry says."""
         view = self.schema.for_type(need_type)
         fields, links = self._names(need_type)
         out: dict[str, dict[str, Any]] = {"fields": {}, "links": {}}
@@ -633,7 +601,8 @@ class _Printer:
                 field = view.get_any_field(name)
                 assert field is not None, name
                 if (
-                    field.derived
+                    field.rule_for(need_type) is not None
+                    or (field.derived and not self._is_local(name))
                     or field.predicate_defaults
                     or not isinstance(
                         field.default, FieldLiteralValue | LinksLiteralValue
