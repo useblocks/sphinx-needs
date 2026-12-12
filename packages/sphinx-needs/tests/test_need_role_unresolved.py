@@ -481,3 +481,58 @@ def test_a_part_of_a_bracketed_local_id_keeps_its_report(
         f"<srcdir>/index.rst:{BRACKETED_LINE}: WARNING: linked need {target} not found "
         "[needs.link_ref]"
     ]
+
+
+NAMESPACED = """\
+Namespaced
+==========
+
+.. req:: Requirement one
+   :id: nc::REQ_1
+
+   With :np:`(p1) the part`.
+
+.. req:: Short
+   :id: nc::B
+
+Target: :{role}:`{target}`
+"""
+
+#: the line of the ``Target:`` paragraph of :data:`NAMESPACED`
+NAMESPACED_LINE = NAMESPACED.splitlines().index("Target: :{role}:`{target}`") + 1
+
+
+@pytest.mark.parametrize(
+    "test_app,role,target",
+    [
+        pytest.param(
+            {
+                "buildername": "html",
+                "files": [
+                    (
+                        Path("conf.py"),
+                        BRACKETED_CONF + "needs_namespaced_ids = True\n",
+                    ),
+                    (Path("index.rst"), NAMESPACED.format(role=role, target=target)),
+                ],
+            },
+            role,
+            target,
+            id=f"{role}-{target}",
+        )
+        for role in ROLES
+        for target in ("REQ_1.p1[x]", "B.p[x]")
+    ],
+    indirect=["test_app"],
+)
+def test_a_condition_after_a_local_id_is_reported_as_one(
+    test_app: Sphinx, role: str, target: str
+):
+    """With namespaced ids, ``REQ_1`` and ``B`` are local ids, holding no bracket: the
+    brackets after the part are a condition, reported as one."""
+    app = test_app
+    app.build()
+    assert build_warnings(app) == [
+        f"<srcdir>/index.rst:{NAMESPACED_LINE}: WARNING: :{role}:`{target}` is not "
+        "resolved: need roles take no condition [needs.link_ref]"
+    ]
