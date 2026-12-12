@@ -1035,7 +1035,8 @@ def drawn_inside(source: str) -> dict[str, str | None]:
             inside[match[1]] = stack[-1] if stack else None
             if match[2]:
                 stack.append(match[1])
-        elif line.strip() in ("}", "};"):
+        elif line.strip() in ("}", "};") and stack:
+            # the last ``}`` of a graphviz source closes the graph, no need
             stack.pop()
     return inside
 
