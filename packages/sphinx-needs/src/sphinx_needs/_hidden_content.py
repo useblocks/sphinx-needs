@@ -133,13 +133,13 @@ def _generative_directives_alone() -> Generator[None]:
         function, messages = outer_role(name, language_module, lineno, reporter)
         return (None if function is None else _no_role), messages
 
-    directives.directive = directive  # type: ignore[assignment]
-    roles.role = role  # type: ignore[assignment]
+    directives.directive = directive  # ty: ignore[invalid-assignment]
+    roles.role = role  # ty: ignore[invalid-assignment]
     try:
         yield
     finally:
-        directives.directive = outer_directive  # type: ignore[assignment]
-        roles.role = outer_role  # type: ignore[assignment]
+        directives.directive = outer_directive
+        roles.role = outer_role
 
 
 @contextmanager

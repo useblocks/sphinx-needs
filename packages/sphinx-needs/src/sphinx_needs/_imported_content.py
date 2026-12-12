@@ -166,7 +166,7 @@ def refusing_in_imported_content(
                 return refusal(self, context)
             return run(self, *args, **kwargs)
 
-        cls.run = run_unless_imported
+        cls.run = run_unless_imported  # ty: ignore[invalid-assignment]
         setattr(cls, _REFUSAL, refusal)
         return cls
 
