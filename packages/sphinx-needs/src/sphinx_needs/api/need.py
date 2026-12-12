@@ -17,6 +17,7 @@ from docutils.statemachine import StringList
 from sphinx.application import Sphinx
 from sphinx.environment import BuildEnvironment
 
+from sphinx_needs._hidden_content import look_through
 from sphinx_needs._hidden_needs import collapsed as hidden_needs_collapsed
 from sphinx_needs._imported_content import imported_content
 from sphinx_needs._jinja import render_template_string
@@ -49,7 +50,9 @@ from sphinx_needs.filter_common import (
 from sphinx_needs.functions.functions import DynamicFunctionParsed
 from sphinx_needs.logging import get_logger, log_warning
 from sphinx_needs.need_content import (
+    ContentRoute,
     MarkupContent,
+    content_route,
     parse_need_content,
     resolve_content_parser,
 )
@@ -1957,12 +1960,48 @@ def _create_need_node(
 
     # a hidden need's templates are not rendered, whichever way it is read
     hidden = bool(data["hide"])
+    page_route: ContentRoute = "rst" if isinstance(state, RSTState) else "myst"
+
+    def look_through_hidden(
+        text: str | StringList | None,
+        route: ContentRoute,
+        *,
+        on_page: bool,
+        match_titles: bool,
+    ) -> None:
+        # a text of a hidden need ``needimport`` creates that a drawn one would parse
+        # is looked through for the generative directives, and nothing else of it runs
+        # (#2658): what is lost there is reported as a drawn need's content reports it
+        if hidden and data["is_import"]:
+            look_through(
+                state,
+                data["id"],
+                text,
+                route,
+                on_page=on_page,
+                match_titles=match_titles,
+            )
+
     if hidden and not hidden_needs_collapsed(NeedsSphinxConfig(env.config)):
         # ``needs_hidden_needs`` unset: the need is not read. Its node is still added to
         # the doctree, as a placeholder that is removed once the need is located (see
         # analyse_need_locations), so it has no ``parts`` from its content, no ``arch``,
         # no stored node and no anchor, and no need written inside it is created.
         # "collapsed" reads it in full, below, and draws it at write time.
+        look_through_hidden(
+            data.get("pre_content"), page_route, on_page=True, match_titles=True
+        )
+        look_through_hidden(
+            content,
+            page_route
+            if content_parser is None
+            else content_route(content_parser) or page_route,
+            on_page=content_parser is None,
+            match_titles=False,
+        )
+        look_through_hidden(
+            data.get("post_content"), page_route, on_page=True, match_titles=True
+        )
         node_need["hidden"] = True
         return [node_need]
 
@@ -2000,6 +2039,10 @@ def _create_need_node(
         if restricted:
             removed += _remove_raw(node)
         return_nodes.extend(node.children)
+    else:
+        look_through_hidden(
+            data.get("pre_content"), page_route, on_page=True, match_titles=True
+        )
 
     # Calculate target id, to be able to set a link back
     return_nodes.append(
@@ -2092,6 +2135,10 @@ def _create_need_node(
         if restricted:
             removed += _remove_raw(node)
         return_nodes.extend(node.children)
+    else:
+        look_through_hidden(
+            data.get("post_content"), page_route, on_page=True, match_titles=True
+        )
 
     if removed:
         # one warning per imported need, a need written inside its content counted in

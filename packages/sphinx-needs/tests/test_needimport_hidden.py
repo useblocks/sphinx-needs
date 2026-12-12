@@ -15,13 +15,17 @@ warning) are a visible import's alone, before and after.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
+from docutils.parsers.rst import directives
 from sphinx.testing.util import SphinxTestApp
 
+import sphinx_needs
+from sphinx_needs._imported_content import is_generative
 from sphinx_needs.data import SphinxNeedsData
 from sphinx_needs_testkit import build_warnings
 from tests.test_needimport_nested import (
@@ -410,3 +414,68 @@ def test_myst_eval_rst_is_read_hidden_too(
         + " [needs.import_nested]"
     ]
     assert findings(":hide:") == visible
+
+
+# ------------------------------------------------------------------------------------
+# one set: the directives a visible import refuses are those a hidden one looks for
+
+ONE_SET_CONF = """\
+extensions = ["sphinx_needs", "myst_parser"]
+needs_types = [
+    {"directive": "req", "title": "Requirement", "prefix": "R_"},
+    {"directive": "story", "title": "Story", "prefix": "US_"},
+]
+"""
+
+
+def test_the_generative_directives_are_one_set(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path
+):
+    """Every directive of a build is marked generative exactly when it is one of the
+    set: each need type's, bare and ``need:``-qualified, ``list2need``, ``needimport``
+    and ``needreport``. The mark is what a hidden import looks for, and the decorator
+    that makes it is what refuses the directive in a visible import's content, so a
+    directive cannot join one of the two alone."""
+    srcdir = tmp_path / "src"
+    srcdir.mkdir()
+    (srcdir / "conf.py").write_text(ONE_SET_CONF, encoding="utf-8")
+    (srcdir / "index.rst").write_text("Page\n====\n", encoding="utf-8")
+    app = make_app("html", srcdir=srcdir, freshenv=True)
+    try:
+        app.build()
+        registered: dict[str, Any] = {
+            name: cls
+            for name, cls in directives._directives.items()  # ty: ignore[unresolved-attribute]
+            if isinstance(cls, type)
+        }
+        for domain in app.env.domains.values():
+            for name in [
+                *domain.directives,
+                *(("req", "story") if domain.name == "need" else ()),
+            ]:
+                registered[f"{domain.name}:{name}"] = domain.directive(name)
+        marked = {name for name, cls in registered.items() if is_generative(cls)}
+    finally:
+        app.cleanup()
+    assert marked == {
+        "req",
+        "story",
+        "need:req",
+        "need:story",
+        "list2need",
+        "needimport",
+        "needreport",
+    }
+
+
+def test_only_the_mark_refuses():
+    """No module of sphinx-needs asks whether a directive is in imported content but the
+    one whose decorator marks the class it refuses: a directive refused in a visible
+    import's content is one a hidden import looks for."""
+    package = Path(sphinx_needs.__file__).parent
+    asking = sorted(
+        str(path.relative_to(package))
+        for path in package.rglob("*.py")
+        if re.search(r"\bin_imported_content\(", path.read_text("utf-8"))
+    )
+    assert asking == ["_imported_content.py"]

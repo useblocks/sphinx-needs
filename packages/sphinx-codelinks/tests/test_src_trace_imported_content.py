@@ -1,10 +1,11 @@
 """``src-trace`` written in the content of a need ``needimport`` creates (sphinx-needs#1320).
 
 ``src-trace`` creates needs, so it is a generative directive, and sphinx-needs never runs
-one in imported content: the record is the need, not the text. The directive asks
-sphinx-needs (``refused_in_imported_content``) and draws nothing there; sphinx-needs
-reports it once, as ``needs.import_nested``. The same directive written on the page is
-the control: it traces the marker of ``doc_test/minimum_config``.
+one in imported content: the record is the need, not the text. Its class is marked with
+sphinx-needs' ``generative_directive``, so it draws nothing there, and sphinx-needs
+reports it once, as ``needs.import_nested``, whether the imported need is drawn or
+hidden (sphinx-needs#2658). The same directive written on the page is the control: it
+traces the marker of ``doc_test/minimum_config``.
 """
 
 import json
@@ -59,3 +60,14 @@ def test_src_trace_in_imported_content(
         "Directive 'src-trace' in the content of imported need 'IMP_1' was not run: "
         "a generative directive is never run in imported content"
     ) in nested[0]
+
+
+def test_src_trace_is_generative() -> None:
+    """``src-trace`` is marked generative by sphinx-needs' decorator: the mark a hidden
+    import looks for is the one that refuses it in a visible import's content."""
+    from sphinx_codelinks.sphinx_extension.directives.src_trace import (
+        SourceTracingDirective,
+    )
+    from sphinx_needs._imported_content import is_generative
+
+    assert is_generative(SourceTracingDirective)
