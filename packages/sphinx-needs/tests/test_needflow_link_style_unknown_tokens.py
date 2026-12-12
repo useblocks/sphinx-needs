@@ -7,8 +7,8 @@ token with a no-break space (U+00A0) at either end, or inside it, is therefore n
 word and no colour, and each engine treats it as it treats any other unknown token,
 here ``wobbly`` (#2657):
 
-- **Graphviz** warns ``Unknown link style ... for graphviz engine`` naming the token as
-  written, and draws the edge solid. It used to trim the token with ``str.strip()``,
+- **Graphviz** warns ``Unknown link style ... for graphviz engine`` naming the token
+  trimmed of the ASCII blanks, and draws the edge solid. It used to trim the token with ``str.strip()``,
   which also strips U+00A0, so ``"\\u00a0dashed"`` was drawn dashed with no warning while
   the link look read it as no line.
 - **PlantUML** writes the token in the arrow's brackets as it is, and the jar loses the

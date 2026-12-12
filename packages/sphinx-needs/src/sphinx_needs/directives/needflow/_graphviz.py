@@ -499,7 +499,9 @@ def _style_params(styles: str) -> list[tuple[str, str]]:
     """The attributes a ``style`` (or ``style_part``) value is translated to.
 
     Each token is trimmed of :data:`~sphinx_needs._styles.BLANKS` alone, as the link look
-    trims it: a token holding any other character (a no-break space) is an unknown one.
+    trims it: a word token holding any other blank (a no-break space, U+2009, U+001C ...)
+    is an unknown one. A token starting with ``#`` is passed to dot as a colour as written,
+    any character after its digits included; it is not checked.
     """
     params: list[tuple[str, str]] = []
 
