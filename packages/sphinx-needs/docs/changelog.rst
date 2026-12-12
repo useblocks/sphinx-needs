@@ -61,6 +61,14 @@ Bug fixes
   directive of their own. ``ENV_DATA_VERSION`` is 40: the first build after upgrading reads every document again.
   (:issue:`1320`) **(changed output)**
 
+- 🐛 **Graphviz reads a link style with a no-break space as the link look does**: the Graphviz ``needflow`` trimmed each
+  token of a link type's ``style`` (and ``style_part``) of every Unicode blank, so ``"\u00a0dashed"`` (a no-break
+  space, U+00A0, before the word) drew the edge dashed, while the link look, which trims the six ASCII blanks alone,
+  read it as no line word. Now Graphviz trims the same six blanks, so a token holding a no-break space is an unknown
+  token, as it already was to the link look and to PlantUML: Graphviz warns ``Unknown link style ... for graphviz
+  engine`` (``needs.needflow``), naming the token as written, and draws the edge solid. Nothing a need stores
+  changes. (:issue:`2657`) **(changed output)**
+
 .. _`release:9.4.0`:
 
 9.4.0
