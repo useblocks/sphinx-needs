@@ -3,7 +3,6 @@ import inspect
 import os
 from collections.abc import Iterable
 from pathlib import Path
-from typing import TypeVar, cast
 
 from docutils.parsers.rst import Directive, directives
 from sphinx.application import Sphinx
@@ -66,9 +65,6 @@ from ub_test_reports.projectconfig import (
 # fmt: on
 
 VERSION = __version__
-
-#: a directive class
-_D = TypeVar("_D", bound=type[Directive])
 
 
 def _register_field(app: Sphinx, name: str, role: str | None = None) -> None:
@@ -509,7 +505,9 @@ def tr_preparation(app: Sphinx, *args: object) -> None:
     )
 
 
-def _with_extra_options(directive: _D, extras: Iterable[str]) -> _D:
+def _with_extra_options(
+    directive: type[Directive], extras: Iterable[str]
+) -> type[Directive]:
     """``directive`` taking the extra options ``extras`` too, for ONE application.
 
     A subclass with an ``option_spec`` of its own, made afresh for each application, so an
@@ -530,19 +528,19 @@ def _with_extra_options(directive: _D, extras: Iterable[str]) -> _D:
     spec = ExtraOptionSpec(directive.option_spec or {})
     for option_name in lowered:
         spec[option_name] = directives.unchanged
-    return cast(
-        "_D",
-        type(
-            directive.__name__,
-            (directive,),
-            {
-                "option_spec": spec,
-                "__module__": directive.__module__,
-                "__qualname__": directive.__qualname__,
-                "__doc__": directive.__doc__,
-            },
-        ),
+
+    # named as the directive, in messages and reprs
+    with_extras: type[Directive] = type(
+        directive.__name__,
+        (directive,),
+        {
+            "option_spec": spec,
+            "__module__": directive.__module__,
+            "__qualname__": directive.__qualname__,
+            "__doc__": directive.__doc__,
+        },
     )
+    return with_extras
 
 
 def check_field_name_collisions(config: Config) -> None:
