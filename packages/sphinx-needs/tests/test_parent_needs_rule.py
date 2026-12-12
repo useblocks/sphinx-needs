@@ -1243,8 +1243,8 @@ def test_a_warm_rebuild_reports_as_every_warning_of_its_kind(
     """The option is decided where the need is read, so its warning is a read-time
     warning: a warm rebuild of an unchanged project does not read the page again, and
     does not repeat it, as it does not repeat the directive's ``Unknown option``. The
-    decisions of post-processing -- a needextend's, a cycle's -- are repeated on every
-    build, as a dead link is. The stored values are the same in both builds."""
+    decisions of post-processing -- a needextend's, a cycle's -- are reported again
+    exactly when a dead link is. The stored values are the same in both builds."""
     srcdir = tmp_path / "src"
     srcdir.mkdir()
     (srcdir / "conf.py").write_text(_conf("rst"), encoding="utf-8")
@@ -1298,7 +1298,12 @@ def test_a_warm_rebuild_reports_as_every_warning_of_its_kind(
     assert {i: needs[i]["parent_needs"] for i in parents} == parents
 
     warnings, needs = build(fresh=False)
-    assert sorted(warnings) == sorted(every_build)
+    # whether post-processing reports again over an unchanged project is Sphinx's to
+    # decide (Sphinx 7's needs builder does not, 8 and 9 do): its findings come exactly
+    # when the dead link's do, and the read-time ones never
+    assert sorted(warnings) == sorted(
+        every_build if every_build[-1] in warnings else []
+    )
     assert {i: needs[i]["parent_needs"] for i in parents} == parents
 
 
