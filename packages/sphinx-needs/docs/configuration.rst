@@ -1001,6 +1001,7 @@ A need failing it is a ``link_fail`` of the field ``<l>_back`` (a ``from`` count
      Schema path:    links > schema > properties > satisfies_back > from > spec > minItems
      Schema message: [] has less than 1 item from need type 'spec' (or a type inheriting from it) [sn_schema_violation.link_fail]
 
+A count takes its own ``severity``, never its entry's: beside a total at ``warning``, a count that gives none reports at ``violation``.
 ``schema_violations.json`` names the type in the finding's ``details``: ``source_type`` for a ``from`` count, ``target_type`` for a ``to`` count.
 A typed count is never checked on a need from :ref:`needs_external_needs`, ``from`` and ``to`` alike --
 unlike the outgoing total, which is -- as such a need's links mostly point into its own project, which is not loaded here.

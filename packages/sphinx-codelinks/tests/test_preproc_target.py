@@ -1829,16 +1829,17 @@ REFUSED_COMMAND_CLOSING = (
             + REFUSED_COMMAND_CLOSING.format(fix_in="the compilation database"),
             id="declared-target-unknown-std",
         ),
-        # the value of `-include-pch` is no input file
+        # the value of `-isysroot` is no input file (`-include-pch`, the case this
+        # row had, is left out of an entry by the compile-command filter)
         pytest.param(
-            ["gcc", "-include-pch", "pre.pch", "-std=gnu2y", "-c", "case.c"],
+            ["gcc", "-isysroot", "root", "-std=gnu2y", "-c", "case.c"],
             "case.c",
             "c11",
             "the arguments of its compilation-database entry, which hold a flag or an "
             "input file it does not take (libclang does not say which): "
-            "`-include-pch`, `pre.pch`, `-std=gnu2y`. "
+            "`-isysroot`, `root`, `-std=gnu2y`. "
             + REFUSED_COMMAND_CLOSING.format(fix_in="the compilation database"),
-            id="include-pch",
+            id="isysroot",
         ),
         # CXError_ASTReadError: a PGO profile that has moved, whatever the target
         pytest.param(

@@ -74,6 +74,13 @@ Bug fixes
   namespace hint is offered for
   (:ref:`a target that does not resolve <role_need_unresolved>`). (:issue:`2649`, :issue:`2650`) **(changed output)**
 
+Documentation
+.............
+
+- 📚 The typed counts under :ref:`needs_types_fields` now say that a count takes its own ``severity``, never its
+  entry's: beside a total at ``warning``, a count that gives none reports at ``violation``. The behaviour is
+  unchanged. (:issue:`2655`)
+
 .. _`release:9.4.0`:
 
 9.4.0
