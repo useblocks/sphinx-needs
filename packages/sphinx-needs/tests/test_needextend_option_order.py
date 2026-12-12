@@ -56,7 +56,8 @@ CASES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "O_1": ((":tags: a",), (":+tags: z",)),
 }
 
-#: What each need holds once extended: ``(tags, status, links)``.
+#: What each need holds once extended: ``(tags, status, links)``. A need's links are
+#: sorted once every needextend is applied, so ``L_2`` holds both, in that order.
 EXPECTED: dict[str, tuple[list[str], str | None, list[str]]] = {
     "N_1": ([], None, []),
     "N_2": (["z"], None, []),
@@ -65,7 +66,7 @@ EXPECTED: dict[str, tuple[list[str], str | None, list[str]]] = {
     "S_1": ([], "closed", []),
     "S_2": ([], "closed now", []),
     "L_1": ([], None, ["T_3"]),
-    "L_2": ([], None, ["T_3", "T_2"]),
+    "L_2": ([], None, ["T_2", "T_3"]),
     "X_1": (["z"], None, []),
     "X_2": (["y"], None, []),
     "O_1": (["a", "z"], None, []),
