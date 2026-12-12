@@ -10,8 +10,15 @@ need outside it reaches was drawn nowhere (PlantUML then reports the empty diagr
 Each need of such a cycle is now drawn once: the first need of the cycle the walk from
 the diagram's roots reaches holds the others, nested as their parents say, and the edge
 that would close the cycle is left out; a cycle no root reaches is headed by its need
-that comes first in the diagram. No warning is given: the needflow is a view of the
+that comes first in the diagram. The needflow gives no warning: it is a view of the
 needs, not where their data is checked.
+
+Where the needs come from this project (``needimport``, ``needextend``), a need has at
+most one parent (sphinx-needs#2661): a need given two keeps the first, so a rooted cycle
+becomes a chain below its root, drawn as before, and each need left on a cycle is one
+``needs.parent_needs`` warning (:func:`_rule_findings`). A need of
+``needs_external_needs`` keeps every parent its record states, with no warning, so on
+that route the cycles stay whole.
 
 Every walker of ``parent_needs`` and its back links that terminated on a cycle already
 is pinned here too, on the same needs, so that it keeps terminating.
@@ -31,7 +38,7 @@ from sphinx.testing.util import SphinxTestApp
 from sphinxcontrib.plantuml import plantuml
 
 from sphinx_needs.data import SphinxNeedsData
-from sphinx_needs_testkit import assert_no_warnings
+from sphinx_needs_testkit import build_warnings
 
 CONF_PY = """\
 extensions = ["sphinx_needs", "sphinxcontrib.plantuml"]
@@ -70,6 +77,86 @@ CYCLES: dict[str, tuple[dict[str, list[str]], Shape]] = {
 }
 
 ROUTES = ("needimport", "needs_external_needs", "needextend")
+
+#: What the parent rule (sphinx-needs#2661) decides of each cycle where the needs come
+#: from this project: each need given more than one parent (the first written kept),
+#: and each need left on a cycle, with the cycle its warning names. The nesting drawn
+#: is the same: a rooted cycle's second parent closed the cycle the needflow leaves out.
+RULE: dict[str, tuple[dict[str, list[str]], dict[str, str]]] = {
+    "bare-self": ({}, {"S1": "S1 -> S1"}),
+    "rooted-self": ({"SELF2": ["SR", "SELF2"]}, {}),
+    "bare-two": ({}, {"A": "A -> B -> A", "B": "B -> A -> B"}),
+    "bare-two-reversed": ({}, {"B": "B -> A -> B", "A": "A -> B -> A"}),
+    "rooted-two": ({"A": ["R", "B"]}, {}),
+    "bare-three": (
+        {},
+        {
+            "X1": "X1 -> X3 -> X2 -> X1",
+            "X2": "X2 -> X1 -> X3 -> X2",
+            "X3": "X3 -> X2 -> X1 -> X3",
+        },
+    ),
+}
+
+
+def _line(text: str, start: str) -> int:
+    """The 1-based line of ``text`` that is ``start``."""
+    (number,) = [i + 1 for i, line in enumerate(text.splitlines()) if line == start]
+    return number
+
+
+def _rule_findings(
+    route: str, cycle: str, text: str | None = None, rule: tuple[Any, Any] | None = None
+) -> list[str]:
+    """The ``needs.parent_needs`` warnings of a build of ``cycle`` given by ``route``
+    (``text``: the page, if not :func:`_index`'s), sorted: none for
+    ``needs_external_needs``, whose needs keep what their records state (P6)."""
+    if route == "needs_external_needs":
+        return []
+    several, cycles = rule or RULE[cycle]
+    if text is None:
+        text = _index(route, CYCLES[cycle][0], "")
+
+    def at(need_id: str, message: str) -> str:
+        # an imported need is located at the needimport, any other at its directive
+        line = (
+            _line(text, ".. needimport:: needs.json")
+            if route == "needimport"
+            else _line(text, f".. req:: {need_id}")
+        )
+        return f"<srcdir>/index.rst:{line}: WARNING: {message} [needs.parent_needs]"
+
+    found = []
+    for need_id, parents in several.items():
+        listed = ", ".join(f"'{p}'" for p in parents)
+        given = (
+            "is imported with more than one parent"
+            if route == "needimport"
+            else "is given more than one parent"
+        )
+        by = (
+            ""
+            if route == "needimport"
+            else f" by a needextend (index:{_line(text, f'.. needextend:: {need_id}')})"
+        )
+        found.append(
+            at(
+                need_id,
+                f"Need '{need_id}' {given} ({listed}){by}: it keeps the first, "
+                f"'{parents[0]}'",
+            )
+        )
+    for need_id, path in cycles.items():
+        found.append(
+            at(
+                need_id,
+                f"Need '{need_id}' is its own ancestor ({path}): it keeps its parent "
+                f"'{path.split(' -> ')[1]}'",
+            )
+        )
+    return sorted(found)
+
+
 ENGINES = ("plantuml", "graphviz")
 
 
@@ -186,10 +273,11 @@ def _times_drawn(shape: Shape) -> Counter[str]:
 
 
 @pytest.mark.parametrize(
-    ("test_app", "cycle"),
+    ("test_app", "route", "cycle"),
     [
         pytest.param(
             _flow_params(route, cycle, engine),
+            route,
             cycle,
             id=f"{route}-{cycle}-{engine}",
         )
@@ -200,13 +288,14 @@ def _times_drawn(shape: Shape) -> Counter[str]:
     indirect=["test_app"],
 )
 def test_needflow_draws_each_need_of_a_cycle_of_parents_once(
-    test_app: SphinxTestApp, cycle: str
+    test_app: SphinxTestApp, route: str, cycle: str
 ):
-    """The build finishes with no warning, each need of the cycle is drawn exactly
-    once, and the nesting is the one the module docstring names."""
+    """The build finishes with no warning but the parent rule's, each need of the
+    cycle is drawn exactly once, and the nesting is the one the module docstring
+    names."""
     app = test_app
     app.build()
-    assert_no_warnings(app)
+    assert sorted(build_warnings(app)) == _rule_findings(route, cycle)
 
     parents, expected = CYCLES[cycle]
     drawn = _nesting(_debug_source(Path(app.outdir)), app.config.needs_flow_engine)
@@ -224,7 +313,7 @@ def test_plantuml_renders_a_cycle_no_need_outside_it_holds(test_app: SphinxTestA
     ("Empty description"): the cycle's needs are drawn, so it renders."""
     app = test_app
     app.build()
-    assert_no_warnings(app)
+    assert sorted(build_warnings(app)) == _rule_findings("needimport", "bare-two")
     assert len(list(Path(app.outdir).glob("_images/plantuml-*.svg"))) == 1
 
 
@@ -260,12 +349,18 @@ SEQUENCE_MESSAGES = {
     "rooted-two": [["A -> A: B"], ["B -> B: A", "B -> R: A"]],
 }
 
+#: Imported, the rooted cycle is a chain (sphinx-needs#2661): ``A`` keeps ``R`` alone,
+#: so the sequence from ``A`` has nothing to send (no diagram, its "no needs" text),
+#: and the one from ``B`` reaches ``R`` through ``A``.
+SEQUENCE_MESSAGES_IMPORTED = {**SEQUENCE_MESSAGES, "rooted-two": [["B -> R: A"]]}
+
 
 @pytest.mark.parametrize(
-    ("test_app", "cycle"),
+    ("test_app", "route", "cycle"),
     [
         pytest.param(
             {"buildername": "html", "files": _files(route, CYCLES[cycle][0], SEQUENCE)},
+            route,
             cycle,
             id=f"{route}-{cycle}",
         )
@@ -275,7 +370,7 @@ SEQUENCE_MESSAGES = {
     indirect=["test_app"],
 )
 def test_needsequence_over_parents_from_a_need_of_a_cycle(
-    test_app: SphinxTestApp, cycle: str
+    test_app: SphinxTestApp, route: str, cycle: str
 ):
     """``needsequence`` walks the link types it is given from its start need, and
     does not walk again from a need it has already drawn: over ``parent_needs`` (it
@@ -284,14 +379,14 @@ def test_needsequence_over_parents_from_a_need_of_a_cycle(
     app = test_app
     sources = capture_sequences(app)
     app.build()
-    assert_no_warnings(app)
-    assert [
-        re.findall(r"^\w+ -> \w+: .*$", source, re.M) for source in sources
-    ] == SEQUENCE_MESSAGES[cycle]
+    assert sorted(build_warnings(app)) == _rule_findings(route, cycle)
+    assert [re.findall(r"^\w+ -> \w+: .*$", source, re.M) for source in sources] == (
+        SEQUENCE_MESSAGES_IMPORTED if route == "needimport" else SEQUENCE_MESSAGES
+    )[cycle]
 
 
 @pytest.mark.parametrize(
-    "test_app",
+    ("test_app", "route"),
     [
         pytest.param(
             {
@@ -304,19 +399,20 @@ def test_needsequence_over_parents_from_a_need_of_a_cycle(
                 ),
                 "confoverrides": {"needs_flow_engine": engine},
             },
+            route,
             id=f"{route}-{engine}",
         )
         for route in ("needimport", "needs_external_needs")
         for engine in ENGINES
     ],
-    indirect=True,
+    indirect=["test_app"],
 )
-def test_needflow_root_walk_from_a_need_of_a_cycle(test_app: SphinxTestApp):
+def test_needflow_root_walk_from_a_need_of_a_cycle(test_app: SphinxTestApp, route: str):
     """``:root_id:`` walks the drawn link types from its need, never ``parent_needs``:
     from a need of a cycle, with no other link, only that need is drawn."""
     app = test_app
     app.build()
-    assert_no_warnings(app)
+    assert sorted(build_warnings(app)) == _rule_findings(route, "rooted-two")
     assert _nesting(_debug_source(Path(app.outdir)), app.config.needs_flow_engine) == [
         ("A", [])
     ]
@@ -368,7 +464,29 @@ Derived
 
 .. needextend:: B
    :parent_needs: A
+
+.. req:: C
+   :id: C
+   :level: 4
+
+.. req:: D
+   :id: D
+   :level: 5
+
+.. needextend:: C
+   :parent_needs: D
+
+.. needextend:: D
+   :parent_needs: C
 """
+
+#: What the parent rule (sphinx-needs#2661) decides of ``DERIVE_INDEX``: ``A``, given
+#: ``R`` and ``B``, keeps ``R``, so ``R``, ``A`` and ``B`` are a chain; ``C`` and ``D``
+#: stay a cycle, which the transitive rules walk.
+DERIVE_RULE = (
+    {"A": ["R", "B"]},
+    {"C": "C -> D -> C", "D": "D -> C -> D"},
+)
 
 
 @pytest.mark.parametrize(
@@ -387,15 +505,14 @@ Derived
 def test_derived_fields_over_a_cycle_of_parents(test_app: SphinxTestApp):
     """A transitive ``max`` over ``parent_needs`` and over its back links reads each need
     of the cycle once (the cycle is one strongly connected component); a ``copy`` and a
-    ``count`` read one hop. The values are those of a build before the needflow fix."""
+    ``count`` read one hop. Under the parent rule (sphinx-needs#2661) the rooted cycle
+    ``R``, ``A``, ``B`` is a chain, and ``C``, ``D`` is the cycle."""
     app = test_app
     app.build()
-    assert_no_warnings(app)
-    assert _derived(app) == {
-        "R": (1, 3, None, 1),
-        "A": (3, 3, 3, 1),
-        "B": (3, 3, 2, 1),
-    }
+    assert sorted(build_warnings(app)) == _rule_findings(
+        "needextend", "", DERIVE_INDEX, DERIVE_RULE
+    )
+    assert _derived(app) == DERIVED[0]
 
 
 SCHEMA_CONF = """\
@@ -441,10 +558,32 @@ needs_schema_definitions = {
 )
 def test_schema_network_over_a_cycle_of_parents(test_app: SphinxTestApp):
     """A schema's ``network`` follows ``parent_needs`` one hop per level it nests, so a
-    cycle is walked no deeper than the schema is; every need of it passes."""
+    cycle is walked no deeper than the schema is; every need of it passes. Imported,
+    the rooted cycle keeps its first parent (sphinx-needs#2661): the rule's one
+    warning, and no schema warning."""
     app = test_app
     app.build()
-    assert_no_warnings(app)
+    assert sorted(build_warnings(app)) == _rule_findings("needimport", "rooted-two")
+
+
+#: The derived values of ``DERIVE_INDEX``, then with ``R``'s level 5:
+#: ``top``, ``bottom``, ``parent_level``, ``nested``.
+DERIVED = [
+    {
+        "R": (1, 3, None, 1),
+        "A": (2, 3, 1, 1),
+        "B": (3, None, 2, 0),
+        "C": (5, 5, 5, 1),
+        "D": (5, 5, 4, 1),
+    },
+    {
+        "R": (5, 3, None, 1),
+        "A": (5, 3, 5, 1),
+        "B": (5, None, 2, 0),
+        "C": (5, 5, 5, 1),
+        "D": (5, 5, 4, 1),
+    },
+]
 
 
 def _derived(app: SphinxTestApp) -> dict[str, tuple[Any, ...]]:
@@ -473,11 +612,10 @@ def test_incremental_build_over_a_cycle_of_parents(make_app, tmp_path: Path):
         app = make_app("html", srcdir=tmp_path, freshenv=fresh)
         try:
             app.build()
-            assert_no_warnings(app)
+            assert sorted(build_warnings(app)) == _rule_findings(
+                "needextend", "", DERIVE_INDEX, DERIVE_RULE
+            )
             values.append(_derived(app))
         finally:
             app.cleanup()
-    assert values == [
-        {"R": (1, 3, None, 1), "A": (3, 3, 3, 1), "B": (3, 3, 2, 1)},
-        {"R": (5, 3, None, 1), "A": (5, 3, 3, 1), "B": (5, 3, 2, 1)},
-    ]
+    assert values == DERIVED
