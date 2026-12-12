@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797023942458,
+  "lastUpdate": 1797081896120,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -33390,6 +33390,48 @@ window.BENCHMARK_DATA = {
             "value": 199.878276,
             "unit": "MB",
             "extra": "Commit: 178deef5dd62b4430f002a3383e7080e0b35ff75\nBranch: master\nTime: 2026-12-11T22:17:17+01:00\nCPU: INTEL(R) XEON(R) PLATINUM 8573C"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "041fed2c1752ac0c6924fbfe4c5bc01523ea2373",
+          "message": "🐛 sphinx-codelinks: a compile database can no longer make the libclang parse write files or print (#2662)",
+          "timestamp": "2026-12-12T14:22:57+01:00",
+          "tree_id": "b6c412ed7192b1d336db2b6ceb474f7f1afe1568",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/041fed2c1752ac0c6924fbfe4c5bc01523ea2373"
+        },
+        "date": 1797081895279,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.07874663600000531,
+            "unit": "s",
+            "extra": "Commit: 041fed2c1752ac0c6924fbfe4c5bc01523ea2373\nBranch: master\nTime: 2026-12-12T14:22:57+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 16.983625238999934,
+            "unit": "s",
+            "extra": "Commit: 041fed2c1752ac0c6924fbfe4c5bc01523ea2373\nBranch: master\nTime: 2026-12-12T14:22:57+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 200.003723,
+            "unit": "MB",
+            "extra": "Commit: 041fed2c1752ac0c6924fbfe4c5bc01523ea2373\nBranch: master\nTime: 2026-12-12T14:22:57+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
           }
         ]
       }
