@@ -17,8 +17,16 @@ What a cloud environment for this repository needs, measured on the Ubuntu 24.04
   `docs-needs` and `test-mounts` render offline. That is one of the reasons it is committed —
   the allowlist lives on the environment, not in this repository, and nothing under
   `.claude/` can add a host to it.
-- **Setup script**: `apt-get install -y graphviz` — `dot` is absent from the image and the
-  needflow tests fail rather than skip. Nothing else is needed: `prek` and `poe` come from
+- **Setup script**: `apt-get update && apt-get install -y graphviz` — `dot` is absent from the
+  image and the needflow tests fail rather than skip. The update is not optional: without it
+  the install exits 100, "Package 'graphviz' has no installation candidate" (the update takes
+  about 5 s). What it installs is the image's own graphviz, package 2.42.2, whose `dot -V`
+  says 2.43.0 — older than 9.0.0, and the image's apt sources (noble, noble-updates,
+  noble-backports, noble-security) carry nothing newer. So
+  `tests/test_link_look_engines.py::test_dot_draws_every_row` is red in a cloud session, both
+  its rows (`parts-in-the-flow`, `show-parts`), by design: "this test needs graphviz 9.0.0 or
+  newer, the first dot to read a three-digit colour such as #0A0". That red is expected here
+  and is not a regression of yours. Nothing else is needed: `prek` and `poe` come from
   `uv sync`. `libclang` is not a system package here and does not belong in this script:
   it is a 23 MiB wheel behind the root `codelinks-libclang` dependency group, which
   `poe test-codelinks` adds for you. Without it the libclang-gated tests of
