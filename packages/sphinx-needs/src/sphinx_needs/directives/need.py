@@ -16,10 +16,12 @@ from sphinx_needs._imported_content import refused_need_directive
 from sphinx_needs._namespaced_ids import LocalIdHints, reset_local_id_hints
 from sphinx_needs._need_source import (
     IMPORTED_PARENT_NEEDS,
+    STATED_PARENT_NEEDS,
     enclosing_need,
     placement_semantic,
     project_legacy,
 )
+from sphinx_needs._parent_needs import settle_read_parent
 from sphinx_needs._wording import joined
 from sphinx_needs.api import InvalidNeedException, create_need
 from sphinx_needs.config import NeedsSphinxConfig
@@ -241,7 +243,7 @@ class NeedDirective(SphinxDirective):
         source = NeedItemSource.from_directive(self)
 
         try:
-            _, need_nodes = create_need(
+            need_item, need_nodes = create_need(
                 self.env.app,
                 self.state,
                 source,
@@ -271,6 +273,11 @@ class NeedDirective(SphinxDirective):
                 f"Need could not be created: {err.message}", "create_need"
             )
             return []
+        if "parent_needs" in links:
+            # the parent it states is decided where its place is known
+            for node in need_nodes:
+                if isinstance(node, Need) and node["refid"] == need_item.id:
+                    node[STATED_PARENT_NEEDS] = True
         add_doc(self.env, self.env.docname)
         return need_nodes
 
@@ -360,10 +367,15 @@ def analyse_need_locations(app: Sphinx, doctree: nodes.document) -> None:
         need_info["signature"] = signature
         # an imported need keeps the parent its record names when the same import created
         # it (``needimport`` marks the node); every other need is the child of the need
-        # its node stands in
-        need_info["parent_needs"] = need_node.get(
-            IMPORTED_PARENT_NEEDS
-        ) or enclosing_need(need_node)
+        # its node stands in, and a need in no need's content keeps the parent its
+        # directive states (#2661)
+        nesting = enclosing_need(need_node)
+        settle_read_parent(
+            need_info,
+            nested_in=nesting[0] if nesting else None,
+            stated=bool(need_node.get(STATED_PARENT_NEEDS)),
+            record=need_node.get(IMPORTED_PARENT_NEEDS),
+        )
 
         if need_node.get("hidden"):
             hidden_needs.append(need_node)

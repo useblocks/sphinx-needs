@@ -7,6 +7,7 @@ from docutils import nodes
 from docutils.parsers.rst import directives
 from sphinx.util.docutils import SphinxDirective
 
+from sphinx_needs._parent_needs import PARENT_NEEDS, extend_parent
 from sphinx_needs._part_address import need_at
 from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import ExtendType, NeedsExtendType, NeedsMutable, SphinxNeedsData
@@ -377,6 +378,12 @@ def extend_needs_data(
                 if _refused_on_type(
                     type_schema, need, option_name, etype, location, refused
                 ):
+                    continue
+                if option_name == PARENT_NEEDS and not need["is_external"]:
+                    # a need has one parent: decided here, as the extends apply
+                    extend_parent(
+                        need, etype, link_value, f"{location[0]}:{location[1]}"
+                    )
                     continue
                 match (etype, link_value):
                     case (ExtendType.APPEND, LinksLiteralValue()):

@@ -43,7 +43,7 @@ if TYPE_CHECKING:
 
 LOGGER = getLogger(__name__)
 
-ENV_DATA_VERSION: Final = 41
+ENV_DATA_VERSION: Final = 42
 """Version of the data stored in the environment.
 
 Bumped whenever the shape of that data changes, so that Sphinx re-reads instead of
@@ -317,6 +317,14 @@ reverse spelling (``:+tags: z`` then ``:-tags:`` kept ``z``). Each needextend's
 which is now the order written; the shape is unchanged, so without the bump an upgraded
 build would keep, on the pages whose sources did not change, the values of the old order.
 The first build after upgrading reads every document again.
+
+Version 42 changes both the shape and what the stored values mean: a need has at most one
+parent (#2661). :class:`~sphinx_needs.need_item.NeedItem` gains a slot ``_nested_in``, the
+need it is written in, which ``analyse_need_locations`` sets and a ``needextend`` reads to
+keep that parent; a need pickled by version 41 has no such slot. A ``:parent_needs:``
+written on a need directive is kept, where version 41 dropped it, and a need given more
+than one parent keeps the first, so without the bump an upgraded build would keep, on the
+pages whose sources did not change, the dropped parents and the second ones.
 
 See https://www.sphinx-doc.org/en/master/extdev/index.html#extension-metadata
 """

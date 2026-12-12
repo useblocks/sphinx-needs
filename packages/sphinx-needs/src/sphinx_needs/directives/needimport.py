@@ -29,6 +29,7 @@ from sphinx_needs._need_source import (
     writing_project,
 )
 from sphinx_needs._needsfile_draft import READ_DRAFTS
+from sphinx_needs._parent_needs import keep_first_record_parent
 from sphinx_needs.api import InvalidNeedException, ingest_need_record
 from sphinx_needs.api.need import _in_restricted_parse
 from sphinx_needs.config import NeedsSphinxConfig
@@ -507,10 +508,11 @@ def _keep_record_parents(env: BuildEnvironment, need_nodes: list[nodes.Node]) ->
 
     Decided once every record is created, so the order of the records does not matter.
     The record's ``parent_needs`` is prefixed as the import names its needs; of a record
-    with several, the parents this import created are kept. A parent the import did not
-    create (one ``:ids:`` or ``:filter:`` left out, or refused as a duplicate) is not
-    kept, and the need is located as before: the need the ``needimport`` is written in,
-    or none.
+    with several, the parents this import created are kept, and of those the first, as
+    the record lists them: a need has one parent (#2661), and more than one kept is
+    reported. A parent the import did not create (one ``:ids:`` or ``:filter:`` left
+    out, or refused as a duplicate) is not kept, and the need is located as before: the
+    need the ``needimport`` is written in, or none.
     """
     created = {node["refid"]: node for node in need_nodes if isinstance(node, Need)}
     needs = SphinxNeedsData(env).get_needs_mutable()
@@ -521,7 +523,9 @@ def _keep_record_parents(env: BuildEnvironment, need_nodes: list[nodes.Node]) ->
             if link.part is None and link.id in created
         ]
         if parents:
-            node[IMPORTED_PARENT_NEEDS] = parents
+            node[IMPORTED_PARENT_NEEDS] = keep_first_record_parent(
+                needs[need_id], parents
+            )
 
 
 def _names_a_namespace(text: str) -> bool:

@@ -874,6 +874,7 @@ class NeedItem:
         "_id_ns",
         "_links",
         "_modifications",
+        "_nested_in",
         "_parts",
         "_source",
     )
@@ -896,6 +897,7 @@ class NeedItem:
         | None = None,
         derived: Iterable[str] = (),
         _id_split: tuple[tuple[str, ...], str] | None = None,
+        _nested_in: str | None = None,
         _validate: bool = True,
     ) -> None:
         """Initialize the NeedItem instance.
@@ -918,6 +920,9 @@ class NeedItem:
             id, as the creation of the need read them from its id
             (:ref:`needs_namespaced_ids`); ``None`` is a plain id, ``((), id)``.
             Internal: read once, where a need is created, and kept by every copy.
+        :param _nested_in: The id of the need this need is written in, ``None`` for a
+            need written in no need. Internal: set where the need's place is read
+            (``analyse_need_locations``), and kept by every copy.
         :param _validate: Perform runtime type validation of initialisation inputs
         """
         if _validate:
@@ -993,6 +998,7 @@ class NeedItem:
         self._id_ns, self._id_local = (
             ((), core["id"]) if _id_split is None else _id_split
         )
+        self._nested_in: str | None = _nested_in
         self._content: NeedsContent = content
         self._source: NeedItemSourceProtocol = (
             source if source is not None else NeedItemSource()
@@ -1137,6 +1143,20 @@ class NeedItem:
         self._source = source._with_placement_semantic(semantic)
 
     @property
+    def nested_in(self) -> str | None:
+        """The id of the need this need is written in (its content holds the need's
+        directive), or ``None`` for a need written in no need: its parent is then the
+        one it states, if any (#2661). **Experimental.**"""
+        return self._nested_in
+
+    def _set_nested_in(self, need_id: str | None) -> None:
+        """Record the need this need is written in.
+
+        Internal: the doctree-read walk (``analyse_need_locations``) is its one caller.
+        """
+        self._nested_in = need_id
+
+    @property
     def content(self) -> NeedsContent:
         """Return the content of the need item."""
         return self._content
@@ -1184,6 +1204,7 @@ class NeedItem:
             dynamic_fields=self._dynamic_fields,
             derived=self._derived,
             _id_split=(self._id_ns, self._id_local),
+            _nested_in=self._nested_in,
             _validate=False,
         )
 
@@ -1218,6 +1239,7 @@ class NeedItem:
             and self._modifications == other._modifications
             and self._constraint_results == other._constraint_results
             and self._dynamic_fields == other._dynamic_fields
+            and self._nested_in == other._nested_in
         )
 
     def __ne__(self, other: object) -> bool:
