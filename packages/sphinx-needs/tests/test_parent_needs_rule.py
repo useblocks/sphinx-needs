@@ -1339,3 +1339,57 @@ def test_an_environment_from_before_is_read_again(
 
     needs, _ = build(fresh=False)
     assert needs["R_CHILD"]["parent_needs"] == ["R_PAR"]
+
+
+# --------------------------------------------------------------------------------------
+# A long chain: the cycle pass is iterative
+# --------------------------------------------------------------------------------------
+
+#: Longer than Python's default recursion limit (1000): a recursive walk overflows.
+CHAIN = 3000
+
+
+def chain_project() -> list[tuple[Path, str]]:
+    """A needs.json of ``CHAIN`` needs, each the parent of the one before, the last its
+    own parent."""
+    records = {
+        f"C_{i:04}": {
+            "id": f"C_{i:04}",
+            "type": "req",
+            "title": f"Link {i}",
+            "parent_needs": [f"C_{min(i + 1, CHAIN - 1):04}"],
+        }
+        for i in range(CHAIN)
+    }
+    return [
+        (Path("conf.py"), _conf("rst")),
+        (Path("index.rst"), "Chain\n=====\n\n.. needimport:: chain.json\n"),
+        (
+            Path("chain.json"),
+            json.dumps(
+                {"current_version": "1.0", "versions": {"1.0": {"needs": records}}}
+            ),
+        ),
+    ]
+
+
+@pytest.mark.parametrize(
+    "test_app", [{"buildername": "needs", "files": chain_project()}], indirect=True
+)
+def test_a_long_chain_below_a_cycle(test_app: Sphinx) -> None:
+    """A chain of needs longer than the recursion limit, its top its own parent: the
+    build finishes, and the one need on the cycle is reported, none below it."""
+    app = test_app
+    app.build()
+    last = f"C_{CHAIN - 1:04}"
+    assert build_warnings(app) == [
+        finding(
+            "rst",
+            4,
+            f"Need '{last}' is its own ancestor ({last} -> {last}): it keeps its "
+            f"parent '{last}'",
+        )
+    ]
+    needs = needs_by_id(app)
+    assert needs["C_0000"]["parent_needs"] == ["C_0001"]
+    assert needs[last]["parent_needs"] == [last]
