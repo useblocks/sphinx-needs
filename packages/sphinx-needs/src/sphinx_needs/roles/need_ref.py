@@ -10,12 +10,12 @@ from sphinx.application import Sphinx
 from sphinx.util.nodes import make_refnode
 
 from sphinx_needs._jinja import compile_template
-from sphinx_needs._namespaced_ids import local_id_hints
 from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import SphinxNeedsData
 from sphinx_needs.errors import NoUri
 from sphinx_needs.logging import get_logger, log_warning
 from sphinx_needs.need_item import NeedItem, NeedLink
+from sphinx_needs.roles._unresolved import report_unresolved, unresolved_node
 from sphinx_needs.utils import check_and_calc_base_url_rel_path, external_part_url
 
 log = get_logger(__name__)
@@ -143,16 +143,6 @@ def process_need_ref(
 
     # for node_need_ref in doctree.findall(NeedRef):
     for node_need_ref in found_nodes:
-        # Let's create a dummy node, for the case we will not be able to create a real reference
-        new_node_ref = make_refnode(
-            builder,
-            fromdocname,
-            fromdocname,
-            "Unknown need",
-            node_need_ref[0].deepcopy(),
-            node_need_ref["reftarget"] + "?",
-        )
-
         # It is possible to change the prefix / postfix easily here.
         prefix = "[["
         postfix = "]]"
@@ -163,24 +153,12 @@ def process_need_ref(
         need_id_part = need_link.part
         need_id_complete = need_link.to_link_string()
 
-        if need_id_main not in all_needs:
-            hint = local_id_hints(app, all_needs).hint(need_id_main, need_id_part)
-            log_warning(
-                log,
-                f"linked need {node_need_ref['reftarget']} not found{hint}",
-                "link_ref",
-                location=node_need_ref,
-            )
-        elif (
+        if need_id_main not in all_needs or (
             need_id_part is not None
             and need_id_part not in all_needs[need_id_main]["parts"]
         ):
-            log_warning(
-                log,
-                f"linked need part {node_need_ref['reftarget']} not found",
-                "link_ref",
-                location=node_need_ref,
-            )
+            report_unresolved(app, all_needs, node_need_ref)
+            new_node_ref = unresolved_node(node_need_ref)
         else:
             target_need = all_needs[need_id_main]
 
@@ -277,6 +255,8 @@ def process_need_ref(
 
             node_need_ref[0].children[0] = nodes.Text(link_text)  # ty: ignore[invalid-assignment]
 
+            # the text alone where the builder has no URI for the need's page
+            new_node_ref = node_need_ref[0].deepcopy()
             with contextlib.suppress(NoUri):
                 if not target_need["is_external"] and (
                     _docname := target_need["docname"]

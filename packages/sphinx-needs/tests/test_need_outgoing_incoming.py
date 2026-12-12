@@ -92,11 +92,9 @@ def _paragraph(html: str, label: str) -> str:
 
 
 def _unresolved(role: str, target: str) -> str:
-    """``:need:``'s rendering of a reference that does not resolve."""
-    return (
-        f'<a class="reference internal" href="#Unknown need" title="{target}?">'
-        f'<em class="xref {role}">{target}</em></a>'
-    )
+    """``:need:``'s rendering of a reference that does not resolve: its text, not a
+    link, in the dead-link class (#2650)."""
+    return f'<span class="needs_dead_link"><em class="xref {role}">{target}</em></span>'
 
 
 def _not_found(
@@ -401,7 +399,7 @@ def test_need_incoming_by_link_type_on_a_part(test_app: Sphinx):
                 # the need does not exist: it ended the build too (changed output)
                 ("need-missing", "NOPE_1", False),
                 ("part-of-a-missing-need", "NOPE_1.p1", False),
-                # a condition is not taken off: ``p1[…]`` is a part REQ_1 does not have
+                # a role takes no condition: it is reported as one (#2649)
                 ("condition-after-the-part", "REQ_1.p1[is_need]", True),
             )
         ),
@@ -427,6 +425,11 @@ def test_an_address_that_does_not_resolve(
     app = test_app
     app.build()
     expected = [_not_found(target, part=part, hint=hint)]
+    if "[" in target:
+        expected = [
+            f"<srcdir>/index.rst:{TARGET_LINE}: WARNING: :{role}:`{target}` is not "
+            "resolved: need roles take no condition [needs.link_ref]"
+        ]
     if ns:
         # ``:need:`` given the same target is reported first, with the same hint
         expected.insert(0, _not_found(target, part=part, hint=hint, line=REF_LINE))

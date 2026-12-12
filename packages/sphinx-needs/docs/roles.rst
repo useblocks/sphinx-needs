@@ -56,6 +56,28 @@ The possible variables are listed in the configuration documentation for :ref:`n
    It links the part's anchor on the external page when the need's url ends in its id, as the default one does,
    and the need's url otherwise (see ``target_url`` in :ref:`needs_external_needs`).
 
+.. _role_need_unresolved:
+
+**A target that does not resolve**
+
+A target that names no need, or a part its need does not have, is reported as a ``needs.link_ref`` warning,
+and the role is written as its text, not as a link, with the CSS class ``needs_dead_link``
+that a dead link in a link field has (see :ref:`allow_dead_links`).
+``:need_outgoing:`` and ``:need_incoming:`` report and write such a target the same way.
+
+A need role takes a need id or a part address, never a condition.
+Where a :ref:`conditional link <need_conditional_links>` reads ``REQ_1[status == "open"]`` as the need ``REQ_1``
+and a condition, ``:need:`REQ_1[status == "open"]``` stays unresolved, and is reported as
+``:need:`REQ_1[status == "open"]` is not resolved: need roles take no condition``.
+A need whose id holds the brackets is still found, as its id is looked up as written first.
+
+.. versionchanged:: 9.5.0
+
+   A role that does not resolve is written as its text in the class ``needs_dead_link``;
+   it was a link to the anchor ``#Unknown need``, which no page has.
+   A target that is an id followed by ``[…]`` is reported as a condition;
+   it was reported as an id that names no need.
+
 
 .. _role_need_outgoing:
 

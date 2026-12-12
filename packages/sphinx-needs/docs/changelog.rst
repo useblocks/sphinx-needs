@@ -61,6 +61,18 @@ Bug fixes
   directive of their own. ``ENV_DATA_VERSION`` is 40: the first build after upgrading reads every document again.
   (:issue:`1320`) **(changed output)**
 
+- 🐛 **A need role that does not resolve is text, not a link, and a condition in its target is named as one**: a
+  ``:need:``, ``:need_outgoing:`` or ``:need_incoming:`` whose target names no need, or a part its need does not
+  have, was drawn as a link to the anchor ``#Unknown need``, which no page has; it is now its text, not a link, with
+  the CSS class ``needs_dead_link`` that a dead link in a link field has (and LaTeX no longer writes a
+  ``\hyperref`` to a missing label). The ``needs.link_ref`` warning stays. And a target that is
+  an id followed by ``[…]``, such as ``:need:`REQ_1[status == "open"]```, was reported as ``linked need … not
+  found`` even where ``REQ_1`` exists, while the same text in a link option is a link with a condition: it is now
+  reported as ``:need:`REQ_1[status == "open"]` is not resolved: need roles take no condition``, under the same
+  ``needs.link_ref``. The role stays unresolved, so a build that warned does not start resolving it, and a need
+  whose id holds the brackets is still found
+  (:ref:`a target that does not resolve <role_need_unresolved>`). (:issue:`2649`, :issue:`2650`) **(changed output)**
+
 .. _`release:9.4.0`:
 
 9.4.0
