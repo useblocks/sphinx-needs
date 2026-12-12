@@ -10060,3 +10060,243 @@ code = "link_fail"
 need = "TF_0001_F0D_85463"
 field = "links_back"
 severity = "violation"
+
+# --- a need's parent: stated, or the need it is written in ----------------------------
+
+[[case]]
+name = "parent-stated-on-a-need-not-nested"
+why = "a need written in no need may state its parent with the parent_needs option: it takes that parent, and the parent's back links list it"
+config = '''
+[needs.types.req]
+title = "Requirement"
+prefix = "R_"
+'''
+source = '''
+.. req:: The parent
+   :id: R_PAR
+
+.. req:: A child written after it
+   :id: R_CHILD
+   :parent_needs: R_PAR
+'''
+[case.expect]
+findings = []
+[case.expect.needs.R_CHILD]
+parent_needs = ["R_PAR"]
+parent_need = "R_PAR"
+[case.expect.needs.R_PAR]
+parent_needs = []
+parent_needs_back = ["R_CHILD"]
+
+[[case]]
+name = "parent-of-a-nested-need-is-the-nesting"
+why = "a needextend replacing the parent of a nested need, or appending one, leaves the need it is written in as its one parent; the other need lists no child"
+config = '''
+[needs.types.req]
+title = "Requirement"
+prefix = "R_"
+'''
+source = '''
+.. req:: The parent
+   :id: R_PAR
+
+   .. req:: Nested, replaced
+      :id: R_NEST1
+
+   .. req:: Nested, appended
+      :id: R_NEST2
+
+.. req:: Another need
+   :id: R_OTH
+
+.. needextend:: R_NEST1
+   :parent_needs: R_OTH
+
+.. needextend:: R_NEST2
+   :+parent_needs: R_OTH
+'''
+[case.expect]
+findings = []
+[case.expect.needs.R_NEST1]
+parent_needs = ["R_PAR"]
+parent_need = "R_PAR"
+[case.expect.needs.R_NEST2]
+parent_needs = ["R_PAR"]
+parent_need = "R_PAR"
+[case.expect.needs.R_PAR]
+parent_needs_back = ["R_NEST1", "R_NEST2"]
+[case.expect.needs.R_OTH]
+parent_needs_back = []
+
+[[case]]
+name = "parent-stated-twice-keeps-the-first-written"
+why = "a need not nested given two parents keeps the first as written, by every route: two ids in the option, two in a needextend, a needextend appending to the one it has, a needs.json record a needimport reads; the first written sorts after the second, so the stored order cannot pass for it"
+config = '''
+[needs.types.req]
+title = "Requirement"
+prefix = "R_"
+'''
+source = '''
+.. req:: First written
+   :id: R_PAR
+
+.. req:: Second written
+   :id: R_OTH
+
+.. req:: Two ids in the option
+   :id: R_TWO1
+   :parent_needs: R_PAR, R_OTH
+
+.. req:: Two ids in a needextend
+   :id: R_TWO2
+
+.. req:: An appended one
+   :id: R_TWO3
+
+.. needextend:: R_TWO2
+   :parent_needs: R_PAR, R_OTH
+
+.. needextend:: R_TWO3
+   :parent_needs: R_PAR
+
+.. needextend:: R_TWO3
+   :+parent_needs: R_OTH
+
+.. needimport:: imported.json
+'''
+files = { "imported.json" = '''{"current_version": "1.0", "project": "p", "versions": {"1.0": {"needs": {
+"R_IPAR": {"id": "R_IPAR", "type": "req", "title": "Imported, first written", "content": "", "parent_needs": []},
+"R_IOTH": {"id": "R_IOTH", "type": "req", "title": "Imported, second written", "content": "", "parent_needs": []},
+"R_ITWO": {"id": "R_ITWO", "type": "req", "title": "Imported with two", "content": "", "parent_needs": ["R_IPAR", "R_IOTH"]}
+}}}}''' }
+[case.expect]
+findings = []
+[case.expect.needs.R_TWO1]
+parent_needs = ["R_PAR"]
+[case.expect.needs.R_TWO2]
+parent_needs = ["R_PAR"]
+[case.expect.needs.R_TWO3]
+parent_needs = ["R_PAR"]
+[case.expect.needs.R_ITWO]
+parent_needs = ["R_IPAR"]
+parent_need = "R_IPAR"
+[case.expect.needs.R_PAR]
+parent_needs_back = ["R_TWO1", "R_TWO2", "R_TWO3"]
+[case.expect.needs.R_OTH]
+parent_needs_back = []
+[case.expect.needs.R_IOTH]
+parent_needs_back = []
+
+[[case]]
+name = "parent-stated-cycles-stay-as-stated"
+why = "parents stated in a cycle of one, two and three needs are kept as stated, with their back links"
+config = '''
+[needs.types.req]
+title = "Requirement"
+prefix = "R_"
+'''
+source = '''
+.. req:: Its own parent
+   :id: R_SELF
+   :parent_needs: R_SELF
+
+.. req:: One of two
+   :id: R_TWO_A
+   :parent_needs: R_TWO_B
+
+.. req:: Two of two
+   :id: R_TWO_B
+   :parent_needs: R_TWO_A
+
+.. req:: One of three
+   :id: R_THREE_A
+   :parent_needs: R_THREE_B
+
+.. req:: Two of three
+   :id: R_THREE_B
+   :parent_needs: R_THREE_C
+
+.. req:: Three of three
+   :id: R_THREE_C
+   :parent_needs: R_THREE_A
+'''
+[case.expect]
+findings = []
+[case.expect.needs.R_SELF]
+parent_needs = ["R_SELF"]
+parent_needs_back = ["R_SELF"]
+[case.expect.needs.R_TWO_A]
+parent_needs = ["R_TWO_B"]
+parent_needs_back = ["R_TWO_B"]
+[case.expect.needs.R_TWO_B]
+parent_needs = ["R_TWO_A"]
+parent_needs_back = ["R_TWO_A"]
+[case.expect.needs.R_THREE_A]
+parent_needs = ["R_THREE_B"]
+parent_needs_back = ["R_THREE_C"]
+[case.expect.needs.R_THREE_B]
+parent_needs = ["R_THREE_C"]
+parent_needs_back = ["R_THREE_A"]
+[case.expect.needs.R_THREE_C]
+parent_needs = ["R_THREE_A"]
+parent_needs_back = ["R_THREE_B"]
+
+[[case]]
+name = "parent-stated-that-does-not-exist"
+why = "a stated parent naming no need is kept as written, a dead link (the dead-link finding is each tool's own)"
+config = '''
+[needs.types.req]
+title = "Requirement"
+prefix = "R_"
+'''
+source = '''
+.. req:: A child of nothing
+   :id: R_CHILD
+   :parent_needs: R_NONE
+'''
+[case.expect]
+findings = []
+[case.expect.needs.R_CHILD]
+parent_needs = ["R_NONE"]
+parent_need = "R_NONE"
+
+[[case]]
+name = "parent-stated-checked-by-target-types"
+why = "a stated parent is checked by the target_types of parent_needs as a nested one is: a parent of a type they do not accept is one link_target_type, and it is kept"
+config = '''
+[needs.types.req]
+title = "Requirement"
+prefix = "R_"
+
+[needs.types.spec]
+title = "Specification"
+prefix = "S_"
+
+[needs.types.spec.links.parent_needs]
+target_types = ["req"]
+'''
+source = '''
+.. req:: An accepted parent
+   :id: REQ_1
+
+.. spec:: An unaccepted parent
+   :id: SPEC_1
+
+.. spec:: Stating an accepted parent
+   :id: SPEC_2
+   :parent_needs: REQ_1
+
+.. spec:: Stating an unaccepted parent
+   :id: SPEC_3
+   :parent_needs: SPEC_1
+'''
+[case.expect]
+[case.expect.needs.SPEC_2]
+parent_needs = ["REQ_1"]
+[case.expect.needs.SPEC_3]
+parent_needs = ["SPEC_1"]
+[[case.expect.findings]]
+code = "link_target_type"
+need = "SPEC_3"
+field = "parent_needs"
+type = "spec"
