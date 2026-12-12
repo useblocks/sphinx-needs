@@ -23,6 +23,11 @@
 # (keys sorted, an indent of one). A case has no document: the model is the
 # configuration's. `same_as` names an earlier case whose model this case's must equal (two
 # spellings, one meaning), `differs_from` one whose model it must not.
+# Every case declares its own need types, each with a `title` and a `prefix`, and
+# none named `need`. `need` is a default need type of sphinx-needs only: where a
+# project takes default types (`types` not set, or no entry that gives a `title` or
+# a `prefix`), and where an entry named `need` gives neither, sphinx-needs has
+# `need` in its model and ubCode does not, so such a project gives two models.
 #
 # Comparison is by value, where an integer and a float are different values (`3` is not
 # `3.0`), as are `true` and `1`; key order does not count. Bytes are compared later, with
@@ -3253,6 +3258,245 @@ model = '''
     "prefix": "R_",
     "style": "node",
     "title": "R"
+   }
+  }
+ }
+}
+'''
+
+[[case]]
+name = "global-options-defaults-and-predicates"
+why = "[needs.global_options], the legacy form of a default: its default and predicates are the declaration's own, on a declared field, on core fields (status, tags) and on link types (links, checks), each in defaults as M17 and M18 say; a default the declaring entry gives too is the entry's (asil) (M3, M8, M18)."
+config = '''
+[needs.fields.owner]
+schema = { type = "string" }
+
+[needs.fields.asil]
+schema = { type = "string" }
+default = "QM"
+
+[needs.links.checks]
+outgoing = "checks"
+
+[needs.types.req]
+title = "Requirement"
+prefix = "R_"
+
+[needs.global_options.owner]
+default = "nobody"
+predicates = [["status == 'open'", "team"]]
+
+[needs.global_options.asil]
+default = "ASIL-B"
+
+[needs.global_options.status]
+default = "draft"
+
+[needs.global_options.checks]
+predicates = [["status == 'open'", ["R_1"]]]
+
+[needs.global_options.links]
+default = ["R_9"]
+
+[needs.global_options.tags]
+default = ["safety"]
+'''
+model = '''
+{
+ "declarations": {
+  "fields": {
+   "asil": {
+    "default": "QM",
+    "nullable": true,
+    "schema": {
+     "type": "string"
+    }
+   },
+   "collapse": {
+    "default": false,
+    "nullable": false,
+    "schema": {
+     "type": "boolean"
+    }
+   },
+   "hide": {
+    "default": false,
+    "nullable": false,
+    "schema": {
+     "type": "boolean"
+    }
+   },
+   "layout": {
+    "nullable": true,
+    "schema": {
+     "type": "string"
+    }
+   },
+   "owner": {
+    "default": "nobody",
+    "nullable": true,
+    "predicates": [
+     [
+      "status == 'open'",
+      "team"
+     ]
+    ],
+    "schema": {
+     "type": "string"
+    }
+   },
+   "status": {
+    "default": "draft",
+    "nullable": true,
+    "schema": {
+     "type": "string"
+    }
+   },
+   "style": {
+    "nullable": true,
+    "schema": {
+     "type": "string"
+    }
+   },
+   "tags": {
+    "default": [
+     "safety"
+    ],
+    "nullable": false,
+    "schema": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "title": {
+    "nullable": false,
+    "schema": {
+     "type": "string"
+    }
+   }
+  },
+  "id_regex": "^[A-Z0-9_]{5,}",
+  "link_types": {
+   "checks": {
+    "allow_dead_links": false,
+    "copy": false,
+    "default": [],
+    "parse_conditions": true,
+    "points_to": "upstream",
+    "predicates": [
+     [
+      "status == 'open'",
+      [
+       "R_1"
+      ]
+     ]
+    ],
+    "schema": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "summary": false
+   },
+   "links": {
+    "allow_dead_links": false,
+    "copy": false,
+    "default": [
+     "R_9"
+    ],
+    "parse_conditions": true,
+    "points_to": "upstream",
+    "schema": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "summary": false
+   },
+   "parent_needs": {
+    "allow_dead_links": false,
+    "copy": false,
+    "default": [],
+    "points_to": "upstream",
+    "schema": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "summary": false
+   }
+  },
+  "types": {
+   "req": {}
+  }
+ },
+ "defaults": {
+  "req": {
+   "fields": {
+    "asil": "QM",
+    "collapse": false,
+    "hide": false,
+    "status": "draft",
+    "tags": [
+     "safety"
+    ]
+   },
+   "links": {
+    "links": [
+     "R_9"
+    ],
+    "parent_needs": []
+   }
+  }
+ },
+ "presentation": {
+  "link_types": {
+   "checks": {
+    "arrow": "",
+    "color": "",
+    "incoming": "checks incoming",
+    "line": "",
+    "outgoing": "checks",
+    "style": "",
+    "style_end": "->",
+    "style_part": "dotted",
+    "style_start": "-"
+   },
+   "links": {
+    "arrow": "",
+    "color": "",
+    "incoming": "links incoming",
+    "line": "",
+    "outgoing": "links outgoing",
+    "style": "",
+    "style_end": "->",
+    "style_part": "dotted",
+    "style_start": "-"
+   },
+   "parent_needs": {
+    "arrow": "",
+    "color": "",
+    "incoming": "child needs",
+    "line": "",
+    "outgoing": "parent needs",
+    "style": "",
+    "style_end": "->",
+    "style_part": "dotted",
+    "style_start": "-"
+   }
+  },
+  "styles": {},
+  "types": {
+   "req": {
+    "color": "",
+    "prefix": "R_",
+    "style": "node",
+    "title": "Requirement"
    }
   }
  }
@@ -6558,6 +6802,278 @@ model = '''
 '''
 
 [[case]]
+name = "extra-links-the-legacy-list-form"
+why = "[[needs.extra_links]], the legacy list form of [needs.links]: the link type its option names, its rule keys (description, allow_dead_links, default, predicates) in link_types and its labels and look in presentation.link_types; a type's links entry holding only target_types is whole (M3 a, M4, M8, M16)."
+config = '''
+[[needs.extra_links]]
+option = "tests"
+incoming = "is tested by"
+outgoing = "tests"
+description = "what a test tests"
+allow_dead_links = true
+color = "#00AA00"
+style = "dashed"
+style_part = "dotted,#00AA00"
+style_start = "<-"
+style_end = "-"
+
+[[needs.extra_links]]
+option = "mirrors"
+default = ["R_2"]
+predicates = [["status == 'open'", ["R_1"]]]
+
+[needs.types.req]
+title = "Requirement"
+prefix = "R_"
+
+[needs.types.test]
+title = "Test"
+prefix = "T_"
+
+[needs.types.test.links.tests]
+target_types = ["req"]
+'''
+model = '''
+{
+ "declarations": {
+  "fields": {
+   "collapse": {
+    "default": false,
+    "nullable": false,
+    "schema": {
+     "type": "boolean"
+    }
+   },
+   "hide": {
+    "default": false,
+    "nullable": false,
+    "schema": {
+     "type": "boolean"
+    }
+   },
+   "layout": {
+    "nullable": true,
+    "schema": {
+     "type": "string"
+    }
+   },
+   "status": {
+    "nullable": true,
+    "schema": {
+     "type": "string"
+    }
+   },
+   "style": {
+    "nullable": true,
+    "schema": {
+     "type": "string"
+    }
+   },
+   "tags": {
+    "default": [],
+    "nullable": false,
+    "schema": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "title": {
+    "nullable": false,
+    "schema": {
+     "type": "string"
+    }
+   }
+  },
+  "id_regex": "^[A-Z0-9_]{5,}",
+  "link_types": {
+   "links": {
+    "allow_dead_links": false,
+    "copy": false,
+    "default": [],
+    "parse_conditions": true,
+    "points_to": "upstream",
+    "schema": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "summary": false
+   },
+   "mirrors": {
+    "allow_dead_links": false,
+    "copy": false,
+    "default": [
+     "R_2"
+    ],
+    "parse_conditions": true,
+    "points_to": "upstream",
+    "predicates": [
+     [
+      "status == 'open'",
+      [
+       "R_1"
+      ]
+     ]
+    ],
+    "schema": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "summary": false
+   },
+   "parent_needs": {
+    "allow_dead_links": false,
+    "copy": false,
+    "default": [],
+    "points_to": "upstream",
+    "schema": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "summary": false
+   },
+   "tests": {
+    "allow_dead_links": true,
+    "copy": false,
+    "default": [],
+    "description": "what a test tests",
+    "parse_conditions": true,
+    "points_to": "upstream",
+    "schema": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "summary": false
+   }
+  },
+  "types": {
+   "req": {},
+   "test": {
+    "links": {
+     "tests": {
+      "allow_dead_links": true,
+      "copy": false,
+      "default": [],
+      "description": "what a test tests",
+      "parse_conditions": true,
+      "points_to": "upstream",
+      "schema": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "summary": false,
+      "target_types": [
+       "req"
+      ]
+     }
+    }
+   }
+  }
+ },
+ "defaults": {
+  "req": {
+   "fields": {
+    "collapse": false,
+    "hide": false,
+    "tags": []
+   },
+   "links": {
+    "links": [],
+    "parent_needs": [],
+    "tests": []
+   }
+  },
+  "test": {
+   "fields": {
+    "collapse": false,
+    "hide": false,
+    "tags": []
+   },
+   "links": {
+    "links": [],
+    "parent_needs": [],
+    "tests": []
+   }
+  }
+ },
+ "presentation": {
+  "link_types": {
+   "links": {
+    "arrow": "",
+    "color": "",
+    "incoming": "links incoming",
+    "line": "",
+    "outgoing": "links outgoing",
+    "style": "",
+    "style_end": "->",
+    "style_part": "dotted",
+    "style_start": "-"
+   },
+   "mirrors": {
+    "arrow": "",
+    "color": "",
+    "incoming": "mirrors incoming",
+    "line": "",
+    "outgoing": "mirrors",
+    "style": "",
+    "style_end": "->",
+    "style_part": "dotted",
+    "style_start": "-"
+   },
+   "parent_needs": {
+    "arrow": "",
+    "color": "",
+    "incoming": "child needs",
+    "line": "",
+    "outgoing": "parent needs",
+    "style": "",
+    "style_end": "->",
+    "style_part": "dotted",
+    "style_start": "-"
+   },
+   "tests": {
+    "arrow": "",
+    "color": "#00AA00",
+    "incoming": "is tested by",
+    "line": "",
+    "outgoing": "tests",
+    "style": "dashed",
+    "style_end": "-",
+    "style_part": "dotted,#00AA00",
+    "style_start": "<-"
+   }
+  },
+  "styles": {},
+  "types": {
+   "req": {
+    "color": "",
+    "prefix": "R_",
+    "style": "node",
+    "title": "Requirement"
+   },
+   "test": {
+    "color": "",
+    "prefix": "T_",
+    "style": "node",
+    "title": "Test"
+   }
+  }
+ }
+}
+'''
+
+[[case]]
 name = "a-per-type-link-entry-and-back-links-inherited"
 why = "A per-type links entry (target_types, schema, points_to, severity) and a back_links count, inherited by a child: effective on every type they reach, each links entry whole (M3 a, M11), target_types as the declared names (M12)."
 config = '''
@@ -7197,6 +7713,245 @@ model = '''
     "prefix": "S_",
     "style": "node",
     "title": "Specification"
+   },
+   "sysreq": {
+    "color": "",
+    "prefix": "SR_",
+    "style": "node",
+    "title": "System requirement"
+   },
+   "test": {
+    "color": "",
+    "prefix": "T_",
+    "style": "node",
+    "title": "Test"
+   }
+  }
+ }
+}
+'''
+
+[[case]]
+name = "back-links-entries-with-no-key"
+why = "A back_links entry with no key, for a link type the project declares and for links: listed as {} on the type that declares it and on its subtype (M3 b, M11)."
+config = '''
+[needs.links.verifies]
+outgoing = "verifies"
+
+[needs.types.req]
+title = "Requirement"
+prefix = "R_"
+
+[needs.types.req.back_links.verifies]
+
+[needs.types.sysreq]
+title = "System requirement"
+prefix = "SR_"
+inherits = "req"
+
+[needs.types.test]
+title = "Test"
+prefix = "T_"
+
+[needs.types.test.back_links.links]
+'''
+model = '''
+{
+ "declarations": {
+  "fields": {
+   "collapse": {
+    "default": false,
+    "nullable": false,
+    "schema": {
+     "type": "boolean"
+    }
+   },
+   "hide": {
+    "default": false,
+    "nullable": false,
+    "schema": {
+     "type": "boolean"
+    }
+   },
+   "layout": {
+    "nullable": true,
+    "schema": {
+     "type": "string"
+    }
+   },
+   "status": {
+    "nullable": true,
+    "schema": {
+     "type": "string"
+    }
+   },
+   "style": {
+    "nullable": true,
+    "schema": {
+     "type": "string"
+    }
+   },
+   "tags": {
+    "default": [],
+    "nullable": false,
+    "schema": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "title": {
+    "nullable": false,
+    "schema": {
+     "type": "string"
+    }
+   }
+  },
+  "id_regex": "^[A-Z0-9_]{5,}",
+  "link_types": {
+   "links": {
+    "allow_dead_links": false,
+    "copy": false,
+    "default": [],
+    "parse_conditions": true,
+    "points_to": "upstream",
+    "schema": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "summary": false
+   },
+   "parent_needs": {
+    "allow_dead_links": false,
+    "copy": false,
+    "default": [],
+    "points_to": "upstream",
+    "schema": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "summary": false
+   },
+   "verifies": {
+    "allow_dead_links": false,
+    "copy": false,
+    "default": [],
+    "parse_conditions": true,
+    "points_to": "upstream",
+    "schema": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "summary": false
+   }
+  },
+  "types": {
+   "req": {
+    "back_links": {
+     "verifies": {}
+    }
+   },
+   "sysreq": {
+    "back_links": {
+     "verifies": {}
+    },
+    "inherits": "req"
+   },
+   "test": {
+    "back_links": {
+     "links": {}
+    }
+   }
+  }
+ },
+ "defaults": {
+  "req": {
+   "fields": {
+    "collapse": false,
+    "hide": false,
+    "tags": []
+   },
+   "links": {
+    "links": [],
+    "parent_needs": [],
+    "verifies": []
+   }
+  },
+  "sysreq": {
+   "fields": {
+    "collapse": false,
+    "hide": false,
+    "tags": []
+   },
+   "links": {
+    "links": [],
+    "parent_needs": [],
+    "verifies": []
+   }
+  },
+  "test": {
+   "fields": {
+    "collapse": false,
+    "hide": false,
+    "tags": []
+   },
+   "links": {
+    "links": [],
+    "parent_needs": [],
+    "verifies": []
+   }
+  }
+ },
+ "presentation": {
+  "link_types": {
+   "links": {
+    "arrow": "",
+    "color": "",
+    "incoming": "links incoming",
+    "line": "",
+    "outgoing": "links outgoing",
+    "style": "",
+    "style_end": "->",
+    "style_part": "dotted",
+    "style_start": "-"
+   },
+   "parent_needs": {
+    "arrow": "",
+    "color": "",
+    "incoming": "child needs",
+    "line": "",
+    "outgoing": "parent needs",
+    "style": "",
+    "style_end": "->",
+    "style_part": "dotted",
+    "style_start": "-"
+   },
+   "verifies": {
+    "arrow": "",
+    "color": "",
+    "incoming": "verifies incoming",
+    "line": "",
+    "outgoing": "verifies",
+    "style": "",
+    "style_end": "->",
+    "style_part": "dotted",
+    "style_start": "-"
+   }
+  },
+  "styles": {},
+  "types": {
+   "req": {
+    "color": "",
+    "prefix": "R_",
+    "style": "node",
+    "title": "Requirement"
    },
    "sysreq": {
     "color": "",

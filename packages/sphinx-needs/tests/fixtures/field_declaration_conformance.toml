@@ -9233,6 +9233,61 @@ field = "satisfies_back"
 severity = "violation"
 source_type = "spec"
 
+[[case]]
+name = "typed-count-of-links-is-not-met-by-a-mention-in-an-imported-needs-content"
+why = "the same over the built-in link type: an imported spec whose content names a req through the need role (:need:) and whose record states no links is no back link of it, so the req fails back_links.links.from.spec (link_fail on links_back, source_type spec); a req an imported spec names in its links is clean"
+config = '''
+[needs.types.req]
+title = "Requirement"
+prefix = "R_"
+
+[needs.types.req.back_links.links.from.spec]
+schema = { minItems = 1 }
+
+[needs.types.spec]
+title = "Specification"
+prefix = "S_"
+'''
+source = '''
+.. req:: Named in an imported spec's content alone
+   :id: REQ_1
+
+.. req:: Linked by an imported spec
+   :id: REQ_2
+
+.. needimport:: imp.json
+   :filter: id == 'SPEC_IMP'
+
+.. needimport:: imp.json
+   :filter: id == 'SPEC_IMP2'
+'''
+files = { "imp.json" = '''
+{
+  "current_version": "1.0",
+  "versions": {
+    "1.0": {
+      "needs": {
+        "SPEC_IMP": {"id": "SPEC_IMP", "type": "spec", "title": "Names a req in its content", "content": "This specification satisfies :need:`REQ_1`, in prose alone."},
+        "SPEC_IMP2": {"id": "SPEC_IMP2", "type": "spec", "title": "Links a req", "links": ["REQ_2"]}
+      }
+    }
+  }
+}
+''' }
+[case.expect]
+[case.expect.needs.REQ_1]
+links_back = []
+[case.expect.needs.REQ_2]
+links_back = ["SPEC_IMP2"]
+[case.expect.needs.SPEC_IMP]
+links = []
+[[case.expect.findings]]
+code = "link_fail"
+need = "REQ_1"
+field = "links_back"
+severity = "violation"
+source_type = "spec"
+
 # --- the ids of a need type -----------------------------------------------------------
 
 [[case]]

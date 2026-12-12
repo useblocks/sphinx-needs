@@ -46,7 +46,7 @@ CORPUS_PATH = Path(__file__).parent / "fixtures" / "resolved_model_conformance.t
 #:
 #: Raising it is the normal consequence of adding a case; lowering it needs a reason in
 #: the commit message, and ubCode's vendored copy has to follow either way.
-EXPECTED_CASE_COUNT = 28
+EXPECTED_CASE_COUNT = 31
 
 #: The configuration the runner gives every case besides its ``ubproject.toml``.
 CONF_PY = """\
