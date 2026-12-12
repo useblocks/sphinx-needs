@@ -108,6 +108,16 @@ Bug fixes
   namespace hint is offered for
   (:ref:`a target that does not resolve <role_need_unresolved>`). (:issue:`2649`, :issue:`2650`) **(changed output)**
 
+- 🐛 **A needflow over a cycle of parents is drawn**: a :ref:`needflow` showing needs whose ``parent_needs`` form a
+  cycle -- a need naming itself, or two needs naming each other, as a ``needs.json`` read by :ref:`needimport` or
+  :ref:`needs_external_needs` can, or as a :ref:`needextend` can set -- recursed until Python's recursion limit and
+  failed the build, when a need of the cycle was also nested in a need outside it, and drew none of the cycle's
+  needs when none was (PlantUML then reports the empty diagram as an error). Now each need of the cycle is drawn,
+  nested as its parents say, and the nesting that would close the cycle is left out: the first need of the
+  cycle the diagram reaches holds the others, and a cycle no need outside it holds is headed by its need that comes
+  first in the diagram. A diagram without such a cycle is drawn as before, and nothing a need stores changes.
+  (:issue:`2656`)
+
 Documentation
 .............
 

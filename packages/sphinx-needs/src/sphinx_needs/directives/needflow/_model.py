@@ -678,6 +678,17 @@ def build_node_tree(
     whose parent is not part of the result becomes a root, and a need part whose need is
     not part of the result is not drawn at all.
 
+    ``parent_needs`` may form a cycle (a ``needs.json`` or a ``needextend`` can make a
+    need its own parent), and the nesting is then drawn as a tree, each need of a cycle
+    once (sphinx-needs#2656). Walking down from the roots, a need nested in itself or in
+    a need above it on the path is not drawn there: that is the nesting that closes the
+    cycle. A cycle that no root reaches (each of its needs' first parent is a need of
+    the result on the cycle) is headed by its need that comes first in the result,
+    placed among the roots by that position, its own nesting into the cycle left out.
+    Neither rule changes a result without such a cycle. A need with two parents in the
+    result is drawn inside each of them, as before, so a cycle one of whose needs has
+    another parent in the result is drawn once per path that reaches it.
+
     :param found_needs: The needs and need parts that passed the filter.
     :param presentation: How to resolve the presentation of a single need.
     :param show_parts: Whether each need is drawn with every part it has, in its stored
@@ -686,6 +697,8 @@ def build_node_tree(
     """
     found_by_id = {need["id_complete"]: need for need in found_needs}
     drawn: dict[str, GraphNode] = {}
+    # the ids of the needs open on the current path, from a root down
+    path: set[str] = set()
 
     def _build(need: NeedItem | NeedPartItem, *, leaf: bool = False) -> GraphNode:
         node = GraphNode(need=need, presentation=presentation(need))
@@ -700,12 +713,73 @@ def build_node_tree(
             for part_id in need["parts"]:
                 if (part := found_by_id.get(f"{need['id']}.{part_id}")) is not None:
                     node.parts.append(_build(part, leaf=True))
+        path.add(need["id"])
         for child_id in need["parent_needs_back"]:
+            if child_id in path:
+                # the need itself, or a need above it: the nesting closing a cycle
+                continue
             if (child := found_by_id.get(child_id)) is not None:
                 node.children.append(_build(child))
+        path.discard(need["id"])
         return node
 
-    return [_build(root) for root in get_root_needs(found_needs)], drawn
+    roots = [_build(root) for root in get_root_needs(found_needs)]
+    if all(
+        need["id_complete"] in drawn
+        for need in found_needs
+        if isinstance(need, NeedItem)
+    ):
+        return roots, drawn
+    return _draw_unreached_cycles(found_needs, roots, drawn, _build), drawn
+
+
+def _draw_unreached_cycles(
+    found_needs: list[NeedItem | NeedPartItem],
+    roots: list[GraphNode],
+    drawn: Mapping[str, GraphNode],
+    build: Callable[[NeedItem], GraphNode],
+    /,
+) -> list[GraphNode]:
+    """Draw each cycle of parents that no root reaches, and the needs nested in it.
+
+    Each need of such a cycle has its first parent (``parent_need``) in the result, on
+    the cycle, so none of them is a root, and nothing drawn holds them. The cycle is
+    headed by its need that comes first in the result, built as a root (the nesting
+    of the head into the cycle is then the one that closes it), and placed among the
+    roots by that position. A need left undrawn whose first parents lead out of the
+    result, or to a need drawn already, rather than into a cycle stays undrawn, as
+    before.
+
+    :param found_needs: The needs and need parts that passed the filter.
+    :param roots: The nodes of the roots, in result order.
+    :param drawn: The nodes drawn so far, by complete id; ``build`` adds to it.
+    :param build: Draw a need as a root, and everything nested in it.
+    :return: The root nodes, the heads of the cycles among them.
+    """
+    position = {need["id_complete"]: index for index, need in enumerate(found_needs)}
+    placed = [(position[node.need["id_complete"]], node) for node in roots]
+    by_id = {need["id"]: need for need in found_needs if isinstance(need, NeedItem)}
+    for need in found_needs:
+        if not isinstance(need, NeedItem) or need["id_complete"] in drawn:
+            continue
+        # follow the first parents up, until a need repeats (a cycle), or one is not
+        # in the result or is drawn already (no cycle no root reaches)
+        chain: dict[str, None] = {}
+        current: NeedItem | None = need
+        while (
+            current is not None
+            and current["id"] not in chain
+            and current["id_complete"] not in drawn
+        ):
+            chain[current["id"]] = None
+            current = by_id.get(current["parent_need"] or "")
+        if current is None or current["id"] not in chain:
+            continue
+        walked = list(chain)
+        cycle = walked[walked.index(current["id"]) :]
+        head = min(cycle, key=lambda need_id: position[need_id])
+        placed.append((position[head], build(by_id[head])))
+    return [node for _, node in sorted(placed, key=lambda item: item[0])]
 
 
 def _needs_by_id(

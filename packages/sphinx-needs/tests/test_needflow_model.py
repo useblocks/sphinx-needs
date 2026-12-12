@@ -10,6 +10,7 @@ reported as a rule that changed rather than as a diagram that moved.
 from __future__ import annotations
 
 import logging
+from collections import Counter
 from typing import Any
 from unittest.mock import Mock
 
@@ -70,7 +71,7 @@ def need(
     *,
     links: list[str] | None = None,
     blocks: list[str] | None = None,
-    parent: str | None = None,
+    parent: str | list[str] | None = None,
     children: list[str] | None = None,
     incoming: list[str] | None = None,
     blocked_by: list[str] | None = None,
@@ -84,7 +85,8 @@ def need(
 
     :param links: The ids the need links to.
     :param blocks: The ids the need blocks, a second link type.
-    :param parent: The id of the need this one is nested in.
+    :param parent: The id of the need this one is nested in, or the ids of its parents,
+        the one a build stores first (its ``parent_need``) first.
     :param children: The ids of the needs nested in this one.
     :param incoming: The ids of the needs linking to this one.
     :param blocked_by: The ids of the needs blocking this one.
@@ -102,7 +104,7 @@ def need(
         links={
             "links": links or [],
             "blocks": blocks or [],
-            "parent_needs": [parent] if parent else [],
+            "parent_needs": [parent] if isinstance(parent, str) else parent or [],
         },
         backlinks={
             "links": incoming or [],
@@ -712,6 +714,145 @@ def test_tree_nests_grandchildren():
     roots, drawn = _tree(parent, child, grandchild)
     assert [g.need["id"] for g in roots[0].children[0].children] == ["G"]
     assert set(drawn) == {"P", "C", "G"}
+
+
+# --- the node tree over a cycle of parents (sphinx-needs#2656) --------------------------
+
+
+Shape = list[tuple[str, "Shape"]]
+
+
+def _shape(nodes: list[GraphNode]) -> Shape:
+    """The nesting of a drawn tree: each node's id, with the shape of its children."""
+    return [(node.need["id"], _shape(node.children)) for node in nodes]
+
+
+def _times_drawn(nodes: list[GraphNode]) -> Counter[str]:
+    """How often each id is drawn as a node of the tree."""
+    counts: Counter[str] = Counter()
+    for node in nodes:
+        counts[node.need["id"]] += 1
+        counts += _times_drawn(node.children)
+    return counts
+
+
+#: Each case: the needs of the result, in result order, as a build stores them (the
+#: ``parent_needs`` sorted, so ``parent_need`` is the first), and the nesting drawn.
+PARENT_CYCLES: dict[str, tuple[list[NeedItem], Shape]] = {
+    # the issue's file: a need that is its own parent, and also nested in a root
+    "issue": (
+        [
+            need("SR", children=["SELF2"]),
+            need("SELF2", parent=["SELF2", "SR"], children=["SELF2"]),
+        ],
+        [("SR", [("SELF2", [])])],
+    ),
+    # a need that is its own only parent: no root reaches it
+    "bare-self": (
+        [need("S1", parent="S1", children=["S1"])],
+        [("S1", [])],
+    ),
+    # two needs nested in each other, and in nothing else
+    "bare-two": (
+        [
+            need("A", parent="B", children=["B"]),
+            need("B", parent="A", children=["A"]),
+        ],
+        [("A", [("B", [])])],
+    ),
+    # the same cycle, one of its needs also nested in a root
+    "rooted-two": (
+        [
+            need("R", children=["A"]),
+            need("A", parent=["B", "R"], children=["B"]),
+            need("B", parent="A", children=["A"]),
+        ],
+        [("R", [("A", [("B", [])])])],
+    ),
+    # the need first in the result heads a cycle no root reaches, not the smallest id
+    "bare-two-reversed": (
+        [
+            need("B", parent="A", children=["A"]),
+            need("A", parent="B", children=["B"]),
+        ],
+        [("B", [("A", [])])],
+    ),
+    "bare-three": (
+        [
+            need("X1", parent="X3", children=["X2"]),
+            need("X2", parent="X1", children=["X3"]),
+            need("X3", parent="X2", children=["X1"]),
+        ],
+        [("X1", [("X2", [("X3", [])])])],
+    ),
+    "bare-three-from-the-middle": (
+        [
+            need("X2", parent="X1", children=["X3"]),
+            need("X3", parent="X2", children=["X1"]),
+            need("X1", parent="X3", children=["X2"]),
+        ],
+        [("X2", [("X3", [("X1", [])])])],
+    ),
+    # a need nested in a cycle no root reaches, first in the result: the cycle is
+    # headed by its own need first in the result, and the need is drawn inside it
+    "below-a-bare-cycle": (
+        [
+            need("C", parent="B"),
+            need("B", parent="A", children=["A", "C"]),
+            need("A", parent="B", children=["B"]),
+        ],
+        [("B", [("A", []), ("C", [])])],
+    ),
+    # a cycle no root reaches is drawn among the roots, where its head is in the result
+    "two-bare-cycles-and-a-root": (
+        [
+            need("C", parent="D", children=["D"]),
+            need("R"),
+            need("A", parent="B", children=["B"]),
+            need("B", parent="A", children=["A"]),
+            need("D", parent="C", children=["C"]),
+        ],
+        [("C", [("D", [])]), ("R", []), ("A", [("B", [])])],
+    ),
+}
+
+
+@pytest.mark.parametrize("case", list(PARENT_CYCLES))
+def test_tree_draws_each_need_of_a_cycle_of_parents_once(case: str):
+    """A cycle of parents is drawn as a tree, each of its needs once (sphinx-needs#2656).
+
+    Walking down from the roots, an edge into the need itself or into a need above it
+    on the path is the edge that closes the cycle, and is not drawn: the walk used to
+    recurse until Python's recursion limit. A cycle that no root reaches used to be
+    drawn nowhere; it is drawn headed by its need that comes first in the result, the
+    edge nesting that need into the cycle left out.
+    """
+    found, expected = PARENT_CYCLES[case]
+    roots, drawn = _tree(*found)
+    assert _shape(roots) == expected
+    assert _times_drawn(roots) == Counter(n["id"] for n in found)
+    assert set(drawn) == {n["id"] for n in found}
+
+
+def test_tree_draws_a_need_with_two_drawn_parents_inside_each():
+    """The fix for cycles keeps how a need with two parents in the result is drawn:
+    inside each of them, as before (a need is drawn once per path it is reached by)."""
+    first = need("P1", children=["C"])
+    second = need("P2", children=["C"])
+    child = need("C", parent=["P1", "P2"])
+    roots, drawn = _tree(first, second, child)
+    assert _shape(roots) == [("P1", [("C", [])]), ("P2", [("C", [])])]
+    assert set(drawn) == {"P1", "P2", "C"}
+
+
+def test_tree_draws_a_cycle_reached_from_two_parents_once_per_path():
+    """The limit of "each need once": a need of a cycle that has another parent in the
+    result is reached by two paths, and drawn on each, as a need with two parents is."""
+    root = need("R", children=["A", "B"])
+    a = need("A", parent=["B", "R"], children=["B"])
+    b = need("B", parent=["A", "R"], children=["A"])
+    roots, _ = _tree(root, a, b)
+    assert _shape(roots) == [("R", [("A", [("B", [])]), ("B", [("A", [])])])]
 
 
 # --- the edges -----------------------------------------------------------------------
