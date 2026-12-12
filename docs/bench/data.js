@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797091862079,
+  "lastUpdate": 1797106014836,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -33474,6 +33474,48 @@ window.BENCHMARK_DATA = {
             "value": 199.456953,
             "unit": "MB",
             "extra": "Commit: ac502464a6fc94ded79e7ea3f1b6d6dab39c44f0\nBranch: master\nTime: 2026-12-12T17:09:21+01:00\nCPU: AMD EPYC 9V74 80-Core Processor"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "107f1acbe84ae030f9b95d68ea979b699e0334c0",
+          "message": "⬆️ sphinx-needs: allow jsonschema-rs up to 0.66 (#2674)\n\n## What\n\n`packages/sphinx-needs`: the `jsonschema-rs` cap moves from `<0.65` to\n`<0.67` (`>=0.37.1,<0.67`).\nThe lock moves from 0.64.1 to 0.66.0; no other package changes.\nThe Unreleased changelog entry for the earlier cap moves (#2596, #2626)\nis extended rather than duplicated.\n\n## Why\n\nubCode validates with the same Rust crate and now takes it at 0.66\n(useblocks/ubcode#5487),\nso the two would otherwise disagree on one class of schema.\njsonschema-rs 0.65 compiles a `pattern` or `patternProperties` that uses\nthe escape `\\0` (NUL) or `[\\b]`\n(backspace, inside a class) and checks it, where it was refused as `\"…\"\nis not a \"regex\"` and checked nothing;\n`\\0` followed by a digit, and lookarounds, are still refused.\nNo message wording changes in 0.65 or 0.66; they otherwise fix memory,\nstack and run-time blow-ups of `$ref`\nunder `unevaluatedProperties` / `unevaluatedItems`, and speed up\n`required`, `enum`, `const` and `uniqueItems`.\nThe changelog entry keeps its **(changed output)** marker for the 0.62\nwording it already describes.\n\n## Tests\n\n- `tests/schema` on Python 3.12, the interpreter the snapshot test is\ngated to: 191 passed, 252 snapshots passed,\n  none re-recorded.\n- `uv run poe test-needs -n 4` on 3.13: 7314 passed, 340 snapshots\npassed.\nThe two failures are\n`test_link_look_engines.py::test_dot_draws_every_row` (both rows),\nwhich need graphviz 9 and are expected on the cloud image's graphviz\n2.43, as `CLAUDE.md` records.\n- The lock was written with the repository's pinned uv (0.13.9), so only\nthe jsonschema-rs entries and its specifier move.\n\n## Checklist\n\n- [x] I wrote this change myself and have read every line of it; it was\nnot generated automatically from an issue.\n- [x] I ran the package's tests (`uv run poe test-<package>`) and they\npass.\n`test-needs` on 3.13 (apart from the two graphviz-9 cases above) and\n`tests/schema` on 3.12.\n- [ ] Documentation is updated where behaviour or options change.\n  Not applicable: no option or documented behaviour changes.\n- [x] The package's `docs/changelog.rst` has an entry under\n*Unreleased*.\n- [x] `uv run poe lint` and `uv run poe typecheck` pass.",
+          "timestamp": "2026-12-12T21:05:02+01:00",
+          "tree_id": "23ff34ab7fed19d9ce5fa13fe23b083288bb4a85",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/107f1acbe84ae030f9b95d68ea979b699e0334c0"
+        },
+        "date": 1797106013979,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.07555692999999764,
+            "unit": "s",
+            "extra": "Commit: 107f1acbe84ae030f9b95d68ea979b699e0334c0\nBranch: master\nTime: 2026-12-12T21:05:02+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 15.967088566000001,
+            "unit": "s",
+            "extra": "Commit: 107f1acbe84ae030f9b95d68ea979b699e0334c0\nBranch: master\nTime: 2026-12-12T21:05:02+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 199.847956,
+            "unit": "MB",
+            "extra": "Commit: 107f1acbe84ae030f9b95d68ea979b699e0334c0\nBranch: master\nTime: 2026-12-12T21:05:02+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
           }
         ]
       }
