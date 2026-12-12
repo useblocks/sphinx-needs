@@ -6,14 +6,18 @@ from docutils import nodes
 from sphinx.application import Sphinx
 from sphinx.util.nodes import make_refnode
 
-from sphinx_needs._namespaced_ids import local_id_hints
 from sphinx_needs._part_address import NeedAndPart, need_and_part_at
 from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import SphinxNeedsData
 from sphinx_needs.errors import NoUri
-from sphinx_needs.logging import get_logger, log_warning
-from sphinx_needs.need_item import NeedItem, NeedLink
+from sphinx_needs.logging import get_logger
+from sphinx_needs.need_item import NeedItem
 from sphinx_needs.needs_schema import FieldsSchema
+from sphinx_needs.roles._unresolved import (
+    DEAD_LINK_CLASS,
+    report_unresolved,
+    unresolved_node,
+)
 from sphinx_needs.utils import (
     check_and_calc_base_url_rel_path,
     external_part_url,
@@ -37,31 +41,15 @@ def role_target_need(
     """The need the target of the role *node* names, and the part when it names one
     (:func:`~sphinx_needs._part_address.need_and_part_at`).
 
-    A target that does not resolve is reported and rendered as ``:need:`` reports and
-    renders one: a ``link_ref`` warning naming the target as written (``linked need part``
-    when the need exists and lacks the part), and the role replaced by a reference to no
-    need; ``None`` is returned. It ended the build.
+    A target that does not resolve is reported and drawn as ``:need:`` reports and
+    draws one (:mod:`~sphinx_needs.roles._unresolved`): a ``link_ref`` warning naming the
+    target as written, and the role replaced by its text in the dead-link class;
+    ``None`` is returned. It ended the build.
     """
-    target = node["reftarget"]
-    if (found := need_and_part_at(needs, target)) is not None:
+    if (found := need_and_part_at(needs, node["reftarget"])) is not None:
         return found
-    link = NeedLink.parse_address(target)
-    if link.id not in needs:
-        hint = local_id_hints(app, needs).hint(link.id, link.part)
-        message = f"linked need {target} not found{hint}"
-    else:
-        message = f"linked need part {target} not found"
-    log_warning(log, message, "link_ref", location=node)
-    node.replace_self(
-        make_refnode(
-            app.builder,
-            fromdocname,
-            fromdocname,
-            "Unknown need",
-            node[0].deepcopy(),
-            target + "?",
-        )
-    )
+    report_unresolved(app, needs, node)
+    node.replace_self(unresolved_node(node))
     return None
 
 
@@ -193,7 +181,7 @@ def process_need_outgoing(
                 if need_id_part:
                     link_text += f".{need_id_part}"
                 dead_link_text = nodes.Text(link_text)
-                dead_link_para = nodes.inline(classes=["needs_dead_link"])
+                dead_link_para = nodes.inline(classes=[DEAD_LINK_CLASS])
                 dead_link_para.append(dead_link_text)
                 node_link_container += dead_link_para
 
