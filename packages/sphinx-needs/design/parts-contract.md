@@ -89,8 +89,9 @@ content marks, and a link to one of them is live.
 
 ## 5. The address (corpus: `addressing`, `stated`)
 
-A link or a reference names a part as `ID.part`, optionally followed by a condition,
-`ID.part[condition]`. The condition is taken off first; the rest is split at its FIRST `.`:
+A link names a part as `ID.part`, optionally followed by a condition, `ID.part[condition]`;
+the condition is taken off first. A reference (a need role) names a part as `ID.part` and
+takes no condition. The address is split at its FIRST `.`:
 the text before it is the need's id, the text after it the part's id. So a part id may hold
 a `.` (a record may state one), `EXT_1.a.b` naming the part `a.b` of `EXT_1`, and a `.` in
 a condition is never a separator. An address ending in `.` names the empty part, which no
