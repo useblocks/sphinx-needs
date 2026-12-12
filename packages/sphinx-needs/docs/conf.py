@@ -82,6 +82,8 @@ nitpick_ignore = [
     ("py:class", "sphinx_needs.debug.T"),
     # the type variable of ``sphinx_needs.api.reads``, the decorated function's type
     ("py:class", "sphinx_needs.api.configuration._FunctionT"),
+    # the type variable of ``sphinx_needs.api.generative_directive``, the decorated class
+    ("py:class", "sphinx_needs._imported_content.DirectiveClass"),
     ("py:class", "sphinx_needs.views._LazyIndexes"),
     # the type of the built-ins' reserved ``reads`` keyword, which only the resolver passes
     ("py:class", "sphinx_needs.functions.functions.UnresolvedReads"),

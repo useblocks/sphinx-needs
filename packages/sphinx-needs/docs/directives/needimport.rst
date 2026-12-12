@@ -251,7 +251,7 @@ You can use the ``:hide:`` option to set the **hide** tag for all imported needs
 With :ref:`needs_hidden_needs` unset they are neither read nor rendered on the page;
 under ``"collapsed"`` they are read, and each is drawn as a hidden need is
 (:ref:`need_hide`). Either way, a need written in their content that the file does not
-hold is reported as it is without ``:hide:`` (:ref:`needimport_nested_hidden`).
+hold is reported as it is without ``:hide:`` (:ref:`hidden imported needs <needimport_nested_hidden>`).
 
 collapse
 ~~~~~~~~

@@ -2260,7 +2260,8 @@ How a need with :ref:`hide <need_hide>` set is read and drawn.
 * Unset (the default): a need hidden when it is created is not read, and is drawn nowhere. Its content is not
   parsed, so it has none of the parts its content marks, no need written inside it exists, and it has no anchor
   (:ref:`need_hide` lists what it loses). The content of a hidden need :ref:`needimport` creates is still looked
-  through for a need written in it that the file does not hold, which is reported (:ref:`needimport_nested_hidden`).
+  through for a need written in it that the file does not hold, which is reported
+  (:ref:`hidden imported needs <needimport_nested_hidden>`).
 * ``"collapsed"``: a hidden need is read as a visible need is read, however ``hide`` was set (the ``:hide:``
   option, a field default or predicate, :ref:`needimport`'s ``:hide:``, a record's ``hide``, a :ref:`list2need`
   item, a need another extension creates). What is drawn is decided when a page is written, from the need's
