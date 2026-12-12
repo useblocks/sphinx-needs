@@ -373,7 +373,7 @@ Improvements
   (:pr:`2554`)
 
 - ⬆️ ``jsonschema-rs`` is allowed up to 0.66 (``>=0.37.1,<0.67``; it was capped below 0.59)
-  **(changed output)** (:pr:`2596`, :pr:`2626`, :pr:`NNNN`)
+  **(changed output)** (:pr:`2596`, :pr:`2626`, :pr:`2674`)
 
   A link schema's ``minContains`` or ``maxContains`` violation now says how many links matched: where it said
   ``None of ["SPEC_1"] are valid under the given schema``, which was untrue whenever some links matched, it says
