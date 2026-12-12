@@ -53,8 +53,11 @@ def _needs_json() -> str:
 def _write_project(srcdir: Path, where: str) -> None:
     if where == "page":
         body = "\n\n".join(DIRECTIVES.values())
-    else:
+    elif where == "imported":
         body = ".. needimport:: needs.json"
+    else:
+        # a hidden import reports what the visible one does (sphinx-needs#2658)
+        body = ".. needimport:: needs.json\n   :hide:"
     srcdir.mkdir()
     (srcdir / "conf.py").write_text(CONF)
     (srcdir / "ctest.xml").write_text(CTEST)
@@ -62,7 +65,7 @@ def _write_project(srcdir: Path, where: str) -> None:
     (srcdir / "index.rst").write_text(f"Page\n====\n\n{body}\n")
 
 
-@pytest.mark.parametrize("where", ["page", "imported"])
+@pytest.mark.parametrize("where", ["page", "imported", "imported-hidden"])
 def test_the_test_directives_in_imported_content(
     tmp_path: Path, make_app: Callable[..., SphinxTestApp], where: str
 ) -> None:

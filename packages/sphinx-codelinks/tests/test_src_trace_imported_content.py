@@ -29,7 +29,7 @@ def _needs_json(content: str) -> str:
     )
 
 
-@pytest.mark.parametrize("where", ["page", "imported"])
+@pytest.mark.parametrize("where", ["page", "imported", "imported-hidden"])
 def test_src_trace_in_imported_content(
     tmp_path: Path, make_app: Callable[..., SphinxTestApp], where: str
 ) -> None:
@@ -39,7 +39,11 @@ def test_src_trace_in_imported_content(
         (srcdir / "index.rst").write_text(f"Page\n====\n\n{SRC_TRACE}\n")
     else:
         (srcdir / "needs.json").write_text(_needs_json(SRC_TRACE))
-        (srcdir / "index.rst").write_text("Page\n====\n\n.. needimport:: needs.json\n")
+        # a hidden import reports what the visible one does (sphinx-needs#2658)
+        hide = "\n   :hide:" if where == "imported-hidden" else ""
+        (srcdir / "index.rst").write_text(
+            f"Page\n====\n\n.. needimport:: needs.json{hide}\n"
+        )
     app = make_app(srcdir=srcdir, freshenv=True)
     app.build()
 
