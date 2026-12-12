@@ -10,6 +10,18 @@ Unreleased
 Improvements
 ............
 
+- ✨ **A need states its parent, and has at most one**: a need written in no need may now state its parent with
+  ``:parent_needs:`` on its directive, which was ignored before: the need gains that parent, the parent lists it in
+  ``parent_needs_back``, and a :ref:`needflow` draws the need inside its parent. A need written inside another keeps
+  that need as its parent. A need given a parent beside the need it is written in, more than one parent (two ids in
+  its option or in a ``needextend``, a ``needextend`` appending to the parent it has, a ``needs.json`` record a
+  :ref:`needimport` reads), or that is its own ancestor (a cycle of ``parent_needs``) now warns,
+  ``needs.parent_needs``, which fails a build under ``-W``: the need it is written in, or the first parent as written,
+  is kept, and a cycle stays as stated. Add ``"needs.parent_needs"`` to ``suppress_warnings`` to silence it. A need
+  of :ref:`needs_external_needs` keeps every parent its record states, with no warning. See
+  :ref:`need_parent_needs`. ``ENV_DATA_VERSION`` is 42: the first build after upgrading reads every document again.
+  (:issue:`2661`) **(changed output)**
+
 - ✨ **Print the rules a configuration resolves to**: a project, or an extension, can now print what its
   configuration means once Sphinx-Needs has resolved it, per need type -- the parent it inherits, every field and link
   type it has with its schema, default, predicates and ``derive`` rule, its typed counts and ``id_regex`` patterns, the

@@ -63,6 +63,19 @@ The options of one ``needextend`` are applied in the order they are written:
 
    The options of one ``needextend`` used to be applied last written first.
 
+A need has at most one parent (:ref:`need_parent_needs`), and ``needextend`` keeps it so.
+On a need written inside another, ``:parent_needs:``, ``:+parent_needs:`` and ``:-parent_needs:`` cannot change
+its parent, the need it is written in: each that would is ignored, and is one ``needs.parent_needs`` warning.
+On a need written in no need, ``:parent_needs:`` replaces its parent with the first id it gives,
+``:+parent_needs:`` sets one only where the need has none (else it is ignored, with the warning),
+and ``:-parent_needs:`` deletes it; an id beyond the first is ignored, with the warning.
+A need of :ref:`needs_external_needs` is extended as any other field of it is, with no warning.
+
+.. versionchanged:: 9.5.0
+
+   A ``needextend`` used to replace, append to or delete the parent of a nested need,
+   and to give a need several parents.
+
 .. syntax-example::
 
    .. req:: needextend Example 1

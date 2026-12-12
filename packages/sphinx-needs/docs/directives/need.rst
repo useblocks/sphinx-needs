@@ -269,6 +269,57 @@ By using :ref:`needs_links <needs_links>`, you can use the configured link-types
 
       Perform some tests
 
+.. _need_parent_needs:
+
+parent_needs
+~~~~~~~~~~~~
+
+.. versionadded:: 9.5.0
+
+   A need may state its parent, and a need has at most one parent.
+
+A need has at most one parent, which its ``parent_needs`` holds and its ``parent_need`` names;
+the parent lists the need in its ``parent_needs_back``.
+
+A need written inside the content of another need is that need's child: the need it is written in is its parent.
+A need written in no need may state its parent with ``:parent_needs:``, whose value is one need id:
+
+.. syntax-example::
+
+   .. req:: A parent
+      :id: PARENT_EX_1
+
+   .. req:: A child, stating its parent
+      :id: PARENT_EX_2
+      :parent_needs: PARENT_EX_1
+
+A :ref:`needextend` may state it too, and a :ref:`needimport` keeps the parent a record names
+when the same import creates that parent (:ref:`needimport_nested`).
+A :ref:`needflow` draws a need inside its parent, stated or nested.
+
+Each of these is reported as one ``needs.parent_needs`` warning, at the need it names, and decided as follows:
+
+- a parent stated for a need written inside another (by its option or a ``needextend``, which replaces, appends to
+  or deletes it) that is not the need it is written in: the need it is written in stays its parent;
+  a stated parent equal to it is silent and changes nothing;
+- more than one parent stated for a need written in no need (two ids in its option, in a ``needextend``,
+  or in the record a ``needimport`` reads, of those the import keeps): the first, as written, is its parent;
+- a parent a ``needextend`` appends to a need written in no need that has one: the need keeps the parent it has;
+- a need that is its own ancestor (a cycle of ``parent_needs``): one warning for each need on the cycle,
+  whose parents stay as stated.
+
+A ``needextend`` replacing the stated parent of a need written in no need is no finding: the need has one parent,
+the new one; one deleting it leaves the need with none.
+A need of :ref:`needs_external_needs` keeps every parent its record states, with no warning:
+it belongs to another project.
+A stated parent that does not exist is reported as every link to an unknown need is (``needs.link_outgoing``),
+and the ``target_types`` of ``parent_needs`` (:ref:`needs_links`) check a stated parent as they check a nested one.
+A ``parent_needs`` default (:ref:`needs_links`) is not a stated parent, and is ignored as before.
+
+Under ``-W`` a project that gives a need two parents, or a parent beside the need it is written in,
+or a cycle, fails a build that passed before.
+Add ``"needs.parent_needs"`` to ``suppress_warnings`` to silence the warning; the parent is decided all the same.
+
 .. _need_delete:
 
 delete

@@ -683,6 +683,8 @@ them (:ref:`needs_views_include_parts`); with :ref:`needflow_show_parts`, it cou
 Since the limit is applied before the diagram is built,
 a link to a dropped need is not drawn at all,
 and a need whose parent was dropped is drawn as a root instead of nested.
+A need is drawn inside its parent, whether it is written inside it or states it
+(:ref:`need_parent_needs`).
 
 ``:max_items: 0`` means no limit, also for a project that sets :ref:`needs_views_max_items`.
 Without the option, the diagram shows as many needs as that configuration allows.
