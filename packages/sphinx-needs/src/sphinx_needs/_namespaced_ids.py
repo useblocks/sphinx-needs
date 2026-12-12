@@ -270,12 +270,7 @@ class LocalIdHints:
         """
         if SEPARATOR in need_id or need_id in self._needs:
             return ""
-        if self._index is None:
-            self._index = {}
-            for key, need in self._needs.items():
-                if need.id_ns_segments:
-                    self._index.setdefault(need.id_local, []).append(key)
-        candidates = self._index.get(need_id, ())
+        candidates = self._local_ids().get(need_id, ())
         if len(candidates) != 1:
             return ""
         (target,) = candidates
@@ -284,6 +279,24 @@ class LocalIdHints:
         if part not in (self._needs[target]["parts"] or {}):
             return ""
         return f" (did you mean {f'{target}.{part}'!r}?)"
+
+    def is_local_id(self, need_id: str) -> bool:
+        """Whether *need_id* is the local id of a need in a non-empty namespace (one or
+        more): so its text is an id's, whatever it holds.
+
+        :param need_id: The target's id, its part stripped.
+        """
+        return SEPARATOR not in need_id and need_id in self._local_ids()
+
+    def _local_ids(self) -> dict[str, list[str]]:
+        """The needs in a non-empty namespace, by local id: built once, when first
+        asked."""
+        if self._index is None:
+            self._index = {}
+            for key, need in self._needs.items():
+                if need.id_ns_segments:
+                    self._index.setdefault(need.id_local, []).append(key)
+        return self._index
 
 
 def reset_local_id_hints(app: Sphinx, needs: Mapping[str, NeedItem], /) -> LocalIdHints:

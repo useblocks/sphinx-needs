@@ -38,11 +38,12 @@ def report_unresolved(
     need exists is reported as a part the need does not have, unless the part
     written is a part id followed by ``[…]``: a condition. A target whose need does
     not exist is reported as an id naming no need when a namespace hint offers one;
-    otherwise, when it is an id followed by ``[…]``, as a condition, which need roles
-    do not take, naming the role and the target as written; otherwise as an id naming
-    no need. So a condition is named only where no truer report exists, a need whose
-    id holds the brackets keeping its own. Called only once the target as written was
-    looked up, so such a need is found before this is reached.
+    otherwise, when it is an id followed by ``[…]`` and its id is no need's local id
+    (with namespaced ids), as a condition, which need roles do not take, naming the
+    role and the target as written; otherwise as an id naming no need. So a condition
+    is named only where no truer report exists, a need whose id holds the brackets
+    keeping its own. Called only once the target as written was looked up, so such a
+    need is found before this is reached.
     """
     target = node["reftarget"]
     link = NeedLink.parse_address(target)
@@ -51,9 +52,9 @@ def report_unresolved(
             message = _condition_message(node, target)
         else:
             message = f"linked need part {target} not found"
-    elif hint := local_id_hints(app, needs).hint(link.id, link.part):
+    elif hint := (hints := local_id_hints(app, needs)).hint(link.id, link.part):
         message = f"linked need {target} not found{hint}"
-    elif _WITH_CONDITION.match(target):
+    elif _WITH_CONDITION.match(target) and not hints.is_local_id(link.id):
         message = _condition_message(node, target)
     else:
         message = f"linked need {target} not found"
