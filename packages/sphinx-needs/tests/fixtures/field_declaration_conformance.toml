@@ -9129,6 +9129,110 @@ field = "links_back"
 severity = "violation"
 source_type = "test"
 
+[[case]]
+name = "typed-count-is-not-met-by-a-mention-in-content"
+why = "a count counts links, never a mention: a spec naming a req only in its content, through the need role (:need:), is no back link of it, so a req nothing else satisfies fails from.spec (link_fail, source_type spec); a req a spec names in its satisfies is clean"
+config = '''
+[needs.links.satisfies]
+
+[needs.types.req]
+title = "Requirement"
+prefix = "R_"
+
+[needs.types.req.back_links.satisfies.from.spec]
+schema = { minItems = 1 }
+
+[needs.types.spec]
+title = "Specification"
+prefix = "S_"
+'''
+source = '''
+.. req:: Named in a spec's content alone
+   :id: REQ_1
+
+.. req:: Satisfied by a spec
+   :id: REQ_2
+
+.. spec:: Names a req in its content
+   :id: SPEC_1
+
+   This specification satisfies :need:`REQ_1`, in prose alone.
+
+.. spec:: Satisfies a req
+   :id: SPEC_2
+   :satisfies: REQ_2
+'''
+[case.expect]
+[case.expect.needs.REQ_1]
+satisfies_back = []
+[case.expect.needs.REQ_2]
+satisfies_back = ["SPEC_2"]
+[case.expect.needs.SPEC_1]
+satisfies = []
+[[case.expect.findings]]
+code = "link_fail"
+need = "REQ_1"
+field = "satisfies_back"
+severity = "violation"
+source_type = "spec"
+
+[[case]]
+name = "typed-count-is-not-met-by-a-mention-in-an-imported-needs-content"
+why = "a count counts links, never a mention, for a need a needimport imports too: an imported spec whose content names a req through the need role (:need:) and whose satisfies is empty is no back link of it, so the req fails from.spec (link_fail, source_type spec); a req an imported spec names in its satisfies is clean"
+config = '''
+[needs.links.satisfies]
+
+[needs.types.req]
+title = "Requirement"
+prefix = "R_"
+
+[needs.types.req.back_links.satisfies.from.spec]
+schema = { minItems = 1 }
+
+[needs.types.spec]
+title = "Specification"
+prefix = "S_"
+'''
+source = '''
+.. req:: Named in an imported spec's content alone
+   :id: REQ_1
+
+.. req:: Satisfied by an imported spec
+   :id: REQ_2
+
+.. needimport:: imp.json
+   :filter: id == 'SPEC_IMP'
+
+.. needimport:: imp.json
+   :filter: id == 'SPEC_IMP2'
+'''
+files = { "imp.json" = '''
+{
+  "current_version": "1.0",
+  "versions": {
+    "1.0": {
+      "needs": {
+        "SPEC_IMP": {"id": "SPEC_IMP", "type": "spec", "title": "Names a req in its content", "content": "This specification satisfies :need:`REQ_1`, in prose alone."},
+        "SPEC_IMP2": {"id": "SPEC_IMP2", "type": "spec", "title": "Satisfies a req", "satisfies": ["REQ_2"]}
+      }
+    }
+  }
+}
+''' }
+[case.expect]
+[case.expect.needs.REQ_1]
+satisfies_back = []
+[case.expect.needs.REQ_2]
+satisfies_back = ["SPEC_IMP2"]
+[case.expect.needs.SPEC_IMP]
+satisfies = []
+[[case.expect.findings]]
+code = "link_fail"
+need = "REQ_1"
+field = "satisfies_back"
+severity = "violation"
+source_type = "spec"
+
 # --- the ids of a need type -----------------------------------------------------------
 
 [[case]]
