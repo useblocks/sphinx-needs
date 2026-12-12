@@ -803,6 +803,16 @@ PARENT_CYCLES: dict[str, tuple[list[NeedItem], Shape]] = {
         ],
         [("B", [("A", []), ("C", [])])],
     ),
+    # the same, the need first in the result entering the cycle at its later need: the
+    # cycle is still headed by its own need first in the result, not where it is entered
+    "below-a-bare-cycle-entered-late": (
+        [
+            need("C", parent="A"),
+            need("B", parent="A", children=["A"]),
+            need("A", parent="B", children=["B", "C"]),
+        ],
+        [("B", [("A", [("C", [])])])],
+    ),
     # a cycle no root reaches is drawn among the roots, where its head is in the result
     "two-bare-cycles-and-a-root": (
         [
@@ -845,14 +855,42 @@ def test_tree_draws_a_need_with_two_drawn_parents_inside_each():
     assert set(drawn) == {"P1", "P2", "C"}
 
 
-def test_tree_draws_a_cycle_reached_from_two_parents_once_per_path():
-    """The limit of "each need once": a need of a cycle that has another parent in the
-    result is reached by two paths, and drawn on each, as a need with two parents is."""
+def test_tree_draws_a_cycle_reached_from_two_parents_once():
+    """A need of a cycle that has another parent in the result is reached by two
+    paths, and drawn on the first alone: a need of a cycle is drawn once, unlike a need
+    with two parents that is on no cycle."""
     root = need("R", children=["A", "B"])
     a = need("A", parent=["B", "R"], children=["B"])
     b = need("B", parent=["A", "R"], children=["A"])
     roots, _ = _tree(root, a, b)
-    assert _shape(roots) == [("R", [("A", [("B", [])]), ("B", [("A", [])])])]
+    assert _shape(roots) == [("R", [("A", [("B", [])])])]
+
+
+def _all_to_all(count: int) -> list[NeedItem]:
+    """``count`` needs, each a parent of every other: the densest cycle of parents."""
+    ids = [f"N{index}" for index in range(1, count + 1)]
+    return [
+        need(
+            need_id,
+            parent=[other for other in ids if other != need_id],
+            children=[other for other in ids if other != need_id],
+        )
+        for need_id in ids
+    ]
+
+
+@pytest.mark.parametrize("count", [4, 10])
+def test_tree_draws_a_dense_cycle_of_parents_once(count: int):
+    """Each need of a cycle is drawn once, however many of its parents are in the
+    result: with every need a parent of every other, the walk used to draw a node per
+    simple path (about e * (n - 1)! of them: 13700 for 8 needs, and 10 needs did not
+    finish in minutes), so the number of nodes is bounded by the number of needs."""
+    found = _all_to_all(count)
+    roots, drawn = _tree(*found)
+    assert _times_drawn(roots) == Counter(n["id"] for n in found)
+    if count == 4:
+        assert _shape(roots) == [("N1", [("N2", [("N3", [("N4", [])])])])]
+    assert set(drawn) == {n["id"] for n in found}
 
 
 # --- the edges -----------------------------------------------------------------------

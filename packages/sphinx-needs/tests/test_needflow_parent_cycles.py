@@ -31,7 +31,7 @@ from sphinx.testing.util import SphinxTestApp
 from sphinxcontrib.plantuml import plantuml
 
 from sphinx_needs.data import SphinxNeedsData
-from sphinx_needs_testkit import assert_no_warnings
+from sphinx_needs_testkit import assert_no_warnings, build_warnings
 
 CONF_PY = """\
 extensions = ["sphinx_needs", "sphinxcontrib.plantuml"]
@@ -62,6 +62,12 @@ CYCLES: dict[str, tuple[dict[str, list[str]], Shape]] = {
     "rooted-two": (
         {"R": [], "A": ["R", "B"], "B": ["A"]},
         [("R", [("A", [("B", [])])])],
+    ),
+    # a need below a bare cycle, written first, entering the cycle at its need written
+    # last: the cycle is headed by its need written first, not where it is entered
+    "below-a-bare-cycle-entered-late": (
+        {"E": ["D"], "D": ["B"], "A": ["B"], "B": ["A"]},
+        [("A", [("B", [("D", [("E", [])])])])],
     ),
     "bare-three": (
         {"X1": ["X3"], "X2": ["X1"], "X3": ["X2"]},
@@ -228,6 +234,41 @@ def test_plantuml_renders_a_cycle_no_need_outside_it_holds(test_app: SphinxTestA
     assert len(list(Path(app.outdir).glob("_images/plantuml-*.svg"))) == 1
 
 
+#: nine needs, each a parent of every other: the densest cycle of parents
+DENSE = {
+    f"N{index}": [f"N{other}" for other in range(1, 10) if other != index]
+    for index in range(1, 10)
+}
+
+
+@pytest.mark.parametrize(
+    "test_app",
+    [
+        pytest.param(
+            {
+                "buildername": "html",
+                "files": _files(route, DENSE, FLOW),
+                "confoverrides": {"needs_flow_engine": engine},
+            },
+            id=f"{route}-{engine}",
+        )
+        for route in ("needimport", "needs_external_needs")
+        for engine in ENGINES
+    ],
+    indirect=True,
+)
+def test_needflow_draws_a_dense_cycle_of_parents_once(test_app: SphinxTestApp):
+    """However many of its parents are in the diagram, a need of a cycle is drawn once:
+    with every need a parent of every other, a node was drawn per simple path into it
+    (for these nine needs a page of hundreds of megabytes). The nodes drawn are as
+    many as the needs."""
+    app = test_app
+    app.build()
+    assert_no_warnings(app)
+    drawn = _nesting(_debug_source(Path(app.outdir)), app.config.needs_flow_engine)
+    assert _times_drawn(drawn) == Counter(DENSE.keys())
+
+
 # --- the other walkers of parent_needs and parent_needs_back, on the same cycles --------
 
 
@@ -251,13 +292,26 @@ SEQUENCE = """\
 .. needsequence:: From B
    :start: B
    :link_types: parent_needs
+
+.. needsequence:: From A, down
+   :start: A
+   :link_types: parent_needs_back
+
+.. needsequence:: From B, down
+   :start: B
+   :link_types: parent_needs_back
 """
 
 
 #: per cycle, the messages each sequence draws, as ``sender -> receiver: message``
 SEQUENCE_MESSAGES = {
-    "bare-two": [["A -> A: B"], ["B -> B: A"]],
-    "rooted-two": [["A -> A: B"], ["B -> B: A", "B -> R: A"]],
+    "bare-two": [["A -> A: B"], ["B -> B: A"], ["A -> A: B"], ["B -> B: A"]],
+    "rooted-two": [
+        ["A -> A: B"],
+        ["B -> B: A", "B -> R: A"],
+        ["A -> A: B"],
+        ["B -> B: A"],
+    ],
 }
 
 
@@ -278,13 +332,20 @@ def test_needsequence_over_parents_from_a_need_of_a_cycle(
     test_app: SphinxTestApp, cycle: str
 ):
     """``needsequence`` walks the link types it is given from its start need, and
-    does not walk again from a need it has already drawn: over ``parent_needs`` (it
-    takes no back links), from either need of a cycle, the walk ends. The messages
-    are those of a build before the needflow fix."""
+    does not walk again from a need it has already drawn: over ``parent_needs``, and
+    over ``parent_needs_back`` (which it warns is an unknown link type, and walks as
+    written, as the back links), from either need of a cycle, the walk ends. The
+    messages are those of a build before the needflow fix."""
     app = test_app
     sources = capture_sequences(app)
     app.build()
-    assert_no_warnings(app)
+    warnings = build_warnings(app)
+    assert len(warnings) == 2
+    assert all(
+        "Unknown link type PARENT_NEEDS_BACK in needsequence" in warning
+        and warning.endswith("[needs.needsequence]")
+        for warning in warnings
+    )
     assert [
         re.findall(r"^\w+ -> \w+: .*$", source, re.M) for source in sources
     ] == SEQUENCE_MESSAGES[cycle]
