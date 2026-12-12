@@ -26,7 +26,6 @@ It needs both tools, ``java`` with the committed jar and graphviz's ``dot``.
 
 from __future__ import annotations
 
-import re
 import shlex
 import subprocess
 from pathlib import Path
@@ -126,15 +125,21 @@ def _sources(app: SphinxTestApp) -> dict[str, str]:
     return sources
 
 
-def _images(app: SphinxTestApp, name: str, prefix: str) -> list[str]:
-    """The SVGs the document *name* shows, whose file names start with *prefix*."""
-    html = Path(app.outdir, f"{name}.html").read_text(encoding="utf-8")
-    # an image is referenced more than once (the ``<object>`` and its fallback)
-    found = dict.fromkeys(re.findall(rf'_images/({prefix}[^"]*\.svg)"', html))
-    return [
-        Path(app.outdir, "_images", image).read_text(encoding="utf-8")
-        for image in found
-    ]
+def _dot_drawn(app: SphinxTestApp) -> dict[str, list[tuple[Any, ...]]]:
+    """Each row's edge as dot drew it, by row: read from the SVGs the build wrote,
+    whichever needflow drew it (each row's needflow draws its own edge alone).
+
+    Found in the output's ``_images`` directory, never through the HTML: Sphinx writes an
+    image's path there with the platform's separator (``_images\\needflow-...svg`` on
+    Windows), and the edge is found by its source node, as ``test_dot_draws_every_row``
+    finds it."""
+    edges: dict[str, str] = {}
+    for path in sorted(Path(app.outdir, "_images").glob("needflow*.svg")):
+        edges.update(_graphviz_edges(path.read_text(encoding="utf-8")))
+    return {
+        name: [_look_graphviz(edges[f"S_{name}"])] if f"S_{name}" in edges else []
+        for name in STYLES
+    }
 
 
 def _normalised(text: str, name: str) -> str:
@@ -175,14 +180,7 @@ def test_graphviz_draws_a_no_break_space_token_as_any_unknown_token(
         name: graphviz_edges(sources[name])[(f"S_{name}", f"T_{name}")]
         for name in STYLES
     }
-    drawn = {
-        name: [
-            _look_graphviz(edge)
-            for svg in _images(test_app, name, "needflow")
-            for edge in _graphviz_edges(svg).values()
-        ]
-        for name in STYLES
-    }
+    drawn = _dot_drawn(test_app)
     rows = {name: (warned[name], written[name], drawn[name]) for name in STYLES}
     # the control: one warning naming the token, the edge written and drawn solid
     assert rows[CONTROL] == (
