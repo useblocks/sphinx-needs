@@ -61,6 +61,19 @@ Bug fixes
   directive of their own. ``ENV_DATA_VERSION`` is 40: the first build after upgrading reads every document again.
   (:issue:`1320`) **(changed output)**
 
+- 🐛 **Graphviz reads a link style with a no-break space as the link look does**: the Graphviz ``needflow`` trimmed each
+  token of a link type's ``style`` (and ``style_part``) of every Unicode blank, so ``"\u00a0dashed"`` (a no-break
+  space, U+00A0, before the word) drew the edge dashed, while the link look, which trims the six ASCII blanks alone,
+  read it as no line word. Now Graphviz trims the same six blanks, so a word token holding a no-break space is an
+  unknown token, as it already was to the link look and to PlantUML: Graphviz warns ``Unknown link style ... for
+  graphviz engine`` (``needs.needflow``), naming the token trimmed of the ASCII blanks, and draws the edge solid. The
+  same holds for the other characters ``str.strip()`` used to trim and the link look does not, such as U+2009, U+3000,
+  U+001C and U+0085: a word token holding one is unknown on Graphviz too. A token starting with ``#`` is still passed to
+  dot as a colour, now as written: ``"#AA0000\u00a0"`` was trimmed to ``#AA0000`` and is now passed with its no-break
+  space, which dot draws red all the same, with no warning (the link look reads no colour from it); a token whose ``#``
+  follows a no-break space is a word token, and unknown. Nothing a need stores changes. (:issue:`2657`)
+  **(changed output)**
+
 - 🐛 **A need role that does not resolve is text, not a link, and a condition in its target is named as one**: a
   ``:need:``, ``:need_outgoing:`` or ``:need_incoming:`` whose target names no need, or a part its need does not
   have, was drawn as a link to the anchor ``#Unknown need``, which no page has; it is now its text, not a link, with

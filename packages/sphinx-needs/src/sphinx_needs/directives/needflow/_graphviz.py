@@ -17,6 +17,7 @@ from sphinx.ext.graphviz import (
 from sphinx.util.logging import getLogger
 
 from sphinx_needs._link_look import displaced_style
+from sphinx_needs._styles import BLANKS
 from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import SphinxNeedsData
 from sphinx_needs.debug import measure_time
@@ -495,11 +496,17 @@ def _part_of(node: GraphNode, need_id: str, /) -> bool:
 
 @cache
 def _style_params(styles: str) -> list[tuple[str, str]]:
-    """The attributes a ``style`` (or ``style_part``) value is translated to."""
+    """The attributes a ``style`` (or ``style_part``) value is translated to.
+
+    Each token is trimmed of :data:`~sphinx_needs._styles.BLANKS` alone, as the link look
+    trims it: a word token holding any other blank (a no-break space, U+2009, U+001C ...)
+    is an unknown one. A token starting with ``#`` is passed to dot as a colour as written,
+    any character after its digits included; it is not checked.
+    """
     params: list[tuple[str, str]] = []
 
     for style in styles.split(","):
-        if not (style := style.strip()):
+        if not (style := style.strip(BLANKS)):
             continue
         if style.startswith("#"):
             # assume this is a color
