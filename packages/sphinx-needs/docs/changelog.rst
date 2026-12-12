@@ -372,14 +372,19 @@ Improvements
   ``needs.json``. ``ENV_DATA_VERSION`` is 37: the first build after upgrading reads every document again.
   (:pr:`2554`)
 
-- ⬆️ ``jsonschema-rs`` is allowed up to 0.64 (``>=0.37.1,<0.65``; it was capped below 0.59)
-  **(changed output)** (:pr:`2596`, :pr:`2626`)
+- ⬆️ ``jsonschema-rs`` is allowed up to 0.66 (``>=0.37.1,<0.67``; it was capped below 0.59)
+  **(changed output)** (:pr:`2596`, :pr:`2626`, :pr:`NNNN`)
 
   A link schema's ``minContains`` or ``maxContains`` violation now says how many links matched: where it said
   ``None of ["SPEC_1"] are valid under the given schema``, which was untrue whenever some links matched, it says
   ``["SPEC_1"] has less than 2 items valid under the given schema`` (or ``has more than 1 item``).
   0.64 changes no message; it fixes ``multipleOf`` for numbers past ``f64`` precision, and rejects a
   ``contentEncoding: base16`` string holding a character whose uppercase form is a hex digit.
+  0.65 compiles a schema ``pattern`` or ``patternProperties`` that uses the escape ``\0`` (NUL) or ``[\b]``
+  (backspace, inside a class) and checks it, where it was reported as ``"…" is not a "regex"`` and checked nothing;
+  ``\0`` followed by a digit is still refused. No other message changes; 0.65 and 0.66 otherwise fix memory, stack
+  and run-time blow-ups of ``$ref`` under ``unevaluatedProperties`` or ``unevaluatedItems``, and make ``required``,
+  ``enum``, ``const`` and ``uniqueItems`` faster.
 
 - ⚡️ A need that does not set a link type takes the link type's default (or a predicate's) as a new list of the
   same links, rather than a deep copy of each link: a project of 1452 needs and 484 link types builds about 15 %
