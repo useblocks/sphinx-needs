@@ -35,6 +35,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from typing import TYPE_CHECKING, Final
 
 from sphinx_needs.data import ExtendType
+from sphinx_needs.functions.order import strongly_connected
 from sphinx_needs.logging import get_logger, log_warning
 from sphinx_needs.need_item import NeedItem, NeedLink
 from sphinx_needs.needs_schema import LinksFunctionArray, LinksLiteralValue
@@ -267,94 +268,57 @@ def report_parent_cycles(needs: Mapping[str, NeedItem]) -> None:
     found and its other members reported. Iterative (no recursion), so no chain is too
     long; a need below a cycle is not on it.
     """
-    edges = {
-        key: sorted(
-            {link.id for link in need.get_links(PARENT_NEEDS, as_str=False)}
-            & needs.keys()
+    keys = list(needs)
+    position = {key: number for number, key in enumerate(keys)}
+    # each need's parents that exist, in id order
+    edges = [
+        sorted(
+            {
+                position[link.id]
+                for link in need.get_links(PARENT_NEEDS, as_str=False)
+                if link.id in position
+            },
+            key=keys.__getitem__,
         )
-        for key, need in needs.items()
-    }
-    component = _components(edges)
-    for key, need in needs.items():
-        if need["is_external"]:
+        for need in needs.values()
+    ]
+    component = [0] * len(keys)
+    for number, members in enumerate(strongly_connected(edges)):
+        for member in members:
+            component[member] = number
+    for vertex, need in enumerate(needs.values()):
+        if need["is_external"] or not any(
+            component[parent] == component[vertex] for parent in edges[vertex]
+        ):
             continue
-        on_cycle = key in edges[key] or any(
-            component[other] == component[key] for other in edges[key] if other != key
-        )
-        if not on_cycle:
-            continue
-        cycle = _shortest_cycle(key, edges, component)
+        cycle = [keys[v] for v in _shortest_cycle(vertex, edges, component)]
         _warn(
             need,
-            f"Need '{key}' is its own ancestor ({' -> '.join(cycle)}): it keeps its "
-            f"parent '{cycle[1]}'",
+            f"Need '{need.id}' is its own ancestor ({' -> '.join(cycle)}): it keeps "
+            f"its parent '{cycle[1]}'",
         )
-
-
-def _components(edges: Mapping[str, Sequence[str]]) -> dict[str, int]:
-    """Each node's strongly connected component (Tarjan's algorithm, iterative)."""
-    index: dict[str, int] = {}
-    low: dict[str, int] = {}
-    on_stack: set[str] = set()
-    stack: list[str] = []
-    component: dict[str, int] = {}
-    counter = 0
-    components = 0
-    for root in edges:
-        if root in index:
-            continue
-        work: list[tuple[str, int]] = [(root, 0)]
-        while work:
-            node, position = work.pop()
-            if position == 0:
-                index[node] = low[node] = counter
-                counter += 1
-                stack.append(node)
-                on_stack.add(node)
-            successors = edges[node]
-            if position < len(successors):
-                work.append((node, position + 1))
-                successor = successors[position]
-                if successor not in index:
-                    work.append((successor, 0))
-                elif successor in on_stack:
-                    low[node] = min(low[node], index[successor])
-                continue
-            # every successor is done: fold their low links in, close a component
-            for successor in successors:
-                if successor in on_stack:
-                    low[node] = min(low[node], low[successor])
-            if low[node] == index[node]:
-                while True:
-                    member = stack.pop()
-                    on_stack.discard(member)
-                    component[member] = components
-                    if member == node:
-                        break
-                components += 1
-    return component
 
 
 def _shortest_cycle(
-    start: str, edges: Mapping[str, Sequence[str]], component: Mapping[str, int]
-) -> list[str]:
-    """The shortest cycle from ``start`` back to it, inside its component, its
-    successors taken in id order: ``[start, …, start]``."""
+    start: int, edges: Sequence[Sequence[int]], component: Sequence[int]
+) -> list[int]:
+    """The shortest cycle from ``start`` back to it, inside its component, each
+    need's parents taken in id order: ``[start, …, start]``."""
     if start in edges[start]:
         return [start, start]
-    came_from: dict[str, str] = {}
+    came_from: dict[int, int] = {}
     queue = deque([start])
     while queue:
-        node = queue.popleft()
-        for successor in edges[node]:
-            if component[successor] != component[start]:
+        vertex = queue.popleft()
+        for parent in edges[vertex]:
+            if component[parent] != component[start]:
                 continue
-            if successor == start:
-                path = [node]
+            if parent == start:
+                path = [vertex]
                 while path[-1] != start:
                     path.append(came_from[path[-1]])
                 return [*reversed(path), start]
-            if successor not in came_from:
-                came_from[successor] = node
-                queue.append(successor)
-    return [start, start]  # not reached: ``start`` is on a cycle
+            if parent not in came_from:
+                came_from[parent] = vertex
+                queue.append(parent)
+    raise AssertionError("a need on a cycle is its own ancestor")
