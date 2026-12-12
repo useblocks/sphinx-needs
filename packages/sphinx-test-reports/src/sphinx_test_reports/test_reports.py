@@ -1,9 +1,10 @@
 # fmt: off
 import inspect
 import os
+from collections.abc import Iterable
 from pathlib import Path
 
-from docutils.parsers.rst import directives
+from docutils.parsers.rst import Directive, directives
 from sphinx.application import Sphinx
 from sphinx.config import Config
 from sphinx.util import logging
@@ -258,8 +259,8 @@ def setup(app: Sphinx) -> dict[str, object]:
     }
 
 
-#: The three need directives' OWN option names, read before any `tr_extra_options` is
-#: registered into their (class-level, mutated) `option_spec`.
+#: The three need directives' OWN option names. The classes are never given an extra
+#: option: each application registers subclasses of its own (`_with_extra_options`).
 _BUILT_IN_OPTIONS = {
     "test-file": frozenset(TestFileDirective.option_spec or {}),
     "test-suite": frozenset(TestSuiteDirective.option_spec or {}),
@@ -307,7 +308,11 @@ def _fields_the_directives_set(config: Config) -> dict[str, str]:
 
 
 def register_tr_extra_options(app: Sphinx) -> None:
-    """Register extra options with directives."""
+    """Check the ``tr_extra_options`` names before the build reads a document.
+
+    The options themselves are registered by :func:`tr_preparation`, on directive classes
+    of this application's own (:func:`_with_extra_options`).
+    """
 
     log = logging.getLogger(__name__)
     tr_extra_options = getattr(app.config, "tr_extra_options", [])
@@ -358,22 +363,6 @@ def register_tr_extra_options(app: Sphinx) -> None:
                 f"case (:{lowered}:, :{option_name}:, ...); the need field stays "
                 f"'{option_name}'."
             )
-
-    if tr_extra_options:
-        for direc in [TestSuiteDirective, TestFileDirective, TestCaseDirective]:
-            # docutils types `option_spec` as optional on the directive base
-            # class. All three define one, so this keeps mutating the existing
-            # mapping; the assignment only matters in the case the type allows
-            # for and the classes do not produce.
-            # an extra option is found by any case of its name, in MyST too
-            spec = direc.option_spec or {}
-            if not isinstance(spec, ExtraOptionSpec):
-                spec = ExtraOptionSpec(spec)
-            for option_name in tr_extra_options:
-                spec[option_name.lower()] = directives.unchanged
-                log.debug(f"Registered {option_name} with {direc}")
-                log.debug(f"{direc}.option_spec now has keys: {list(spec.keys())}")
-            direc.option_spec = spec
 
 
 def _command_line_overrides(config: Config) -> set[str]:
@@ -504,9 +493,54 @@ def tr_preparation(app: Sphinx, *args: object) -> None:
     types[app.config.tr_suite[0]] = app.config.tr_suite[1:]
     types[app.config.tr_case[0]] = app.config.tr_case[1:]
 
-    app.add_directive(app.config.tr_file[0], TestFileDirective)
-    app.add_directive(app.config.tr_suite[0], TestSuiteDirective)
-    app.add_directive(app.config.tr_case[0], TestCaseDirective)
+    extras = app.config.tr_extra_options or []
+    app.add_directive(
+        app.config.tr_file[0], _with_extra_options(TestFileDirective, extras)
+    )
+    app.add_directive(
+        app.config.tr_suite[0], _with_extra_options(TestSuiteDirective, extras)
+    )
+    app.add_directive(
+        app.config.tr_case[0], _with_extra_options(TestCaseDirective, extras)
+    )
+
+
+def _with_extra_options(
+    directive: type[Directive], extras: Iterable[str]
+) -> type[Directive]:
+    """``directive`` taking the extra options ``extras`` too, for ONE application.
+
+    A subclass with an ``option_spec`` of its own, made afresh for each application, so an
+    application accepts exactly its own ``tr_extra_options`` (#2643): they used to be
+    written into the class's own ``option_spec``, which every later application in the
+    process shared, whatever it configured. docutils looks a directive's options up on the
+    class it was registered as, and the subclass is registered under the directive's
+    configured name by ``app.add_directive``, into docutils' registry, which the next
+    application registers its own into. Without ``extras``, the directive itself.
+
+    Each extra option is registered in lower case, as docutils looks a reStructuredText
+    option up after lowercasing its name (#2115); :class:`ExtraOptionSpec` finds one
+    written in another case, in MyST.
+    """
+    lowered = [option_name.lower() for option_name in extras]
+    if not lowered:
+        return directive
+    spec = ExtraOptionSpec(directive.option_spec or {})
+    for option_name in lowered:
+        spec[option_name] = directives.unchanged
+
+    # named as the directive, in messages and reprs
+    with_extras: type[Directive] = type(
+        directive.__name__,
+        (directive,),
+        {
+            "option_spec": spec,
+            "__module__": directive.__module__,
+            "__qualname__": directive.__qualname__,
+            "__doc__": directive.__doc__,
+        },
+    )
+    return with_extras
 
 
 def check_field_name_collisions(config: Config) -> None:
