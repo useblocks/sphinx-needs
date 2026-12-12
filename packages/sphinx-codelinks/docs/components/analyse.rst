@@ -1179,13 +1179,108 @@ An entry of ``compile_commands.json`` is applied as the build applies it:
   Passed on, ``-M``, ``-MM``, ``--dependencies`` and ``--user-dependencies`` print the dependency rule on
   standard output, and ``-MD``, ``-MMD``, ``--write-dependencies`` and ``--write-user-dependencies`` write a
   dependency file; the others only name or shape that output.
-  Each option above (not the compiler) is left out behind ``-Xarch_<arch>`` too, one that takes
-  a value with the argument after it.
-  A ``-Wp,`` whose first non-empty value is ``-MD`` or ``-MMD`` (``-Wp,-MD,.a.o.d``, ``-Wp,,-MD,dep.d``)
-  is a dependency option and is left out whole; every other ``-Wp,`` is kept as written, since it can carry
-  a ``-D``, ``-U`` or ``-I``.
-  No other option is left out for what the parse might write: one handed on by ``-Xclang``
-  (``-Xclang -dependency-file``) still writes its file, and with ``-fmodules`` clang still writes its module cache.
+  Each option above (not the compiler) is left out behind ``-Xarch_<arch>`` and ``-Xopenmp-target``
+  too, with that option only: the driver reads the one argument after it as its option.
+- **Without what writes, prints or reads standard input.** The analysis only reads. What is claimed
+  comes in three levels, measured with libclang 18.1.1 in the driver modes the filter models
+  (``gcc``, ``g++`` and ``cpp``, and clang-cl's ``cl``; an entry with any other ``--driver-mode=`` is
+  read in the GNU mode):
+
+  1. **Guaranteed**: for every option of a compile command that the design note of the filter audits
+     (every option of clang 18.1.1 that hands an argument on to another stage or reads it as options,
+     the driver's queries and its actions), and for every route measured before, the parse writes,
+     modifies and deletes no file and prints nothing on standard output (the channel a language
+     server speaks on).
+  2. **Hardening, not a guarantee**, on Linux and macOS: an option naming standard input, a pipe or a
+     device is left out, so the parse does not read standard input or wait on a pipe for an option of
+     the entry. That cannot be a guarantee, because a source file or a header can ``#include`` such a
+     path itself. On Windows, where every folder holds the reserved device names (``con``, ``nul``,
+     ``aux``, …), no path is examined, so that an ordinary include folder is never mistaken for one.
+  3. **Out**: anything the source text asks for (a ``#include`` is the repository's own text, read as
+     named), and an option no row of the audit names.
+
+  Every word read as an option is read by the same rules, wherever it comes from: the command line,
+  a configuration file, the value of ``-Xarch_<arch>``, ``-Xopenmp-target`` or ``/clang:``, or the
+  argument after an option clang-cl ignores. An option still waiting for its value at the end of the
+  command line or of a configuration file is left out, as clang refuses it. Also left out of an
+  entry are:
+
+
+  - ``--config-user-dir=`` and ``--config-system-dir=``, from which clang would load a default
+    configuration file (every parse is also given ``--no-default-config``), and a ``--config`` file named
+    without a directory (``--config=board.cfg``), which clang looks for in the folders of its own program,
+    which the analysis has not. A ``--config`` file named by a path (``--config=tc/armv7em.cfg``, a
+    relative one in the entry's directory) is read in its place, as clang 18 reads it (comment lines,
+    continued lines, quotes, ``<CFGDIR>``, nested ``@`` files), and its options go through these same
+    rules, ahead of the entry's own, so the target, macros and include folders an embedded toolchain sets
+    there are applied. A byte that is not UTF-8 (a Latin-1 comment) is passed on unchanged. One clang
+    would not read (missing, nested in itself, not a regular file), or over 1 MiB or 16 nested files, is
+    left out. An entry's configuration files share 256 files and 100 000 words in all: the one being read
+    when a cap is passed is left out whole, and so is every later one of the entry. An ``@`` response file
+    on the command line itself is not read, as libclang does not read it;
+  - ``-gen-cdb-fragment-path`` and ``-diagnostic-log-file`` with their values, which write a
+    compilation-database fragment (a relative path under the entry's directory) and a diagnostic log;
+  - ``-include-pch`` with its file, written directly or behind ``-Xclang``: a precompiled header is a
+    binary file the parse would load. CMake pairs it with ``-include <header>``, and that header is read
+    as text instead, with the same macros; an entry that names a precompiled header with no paired
+    ``-include`` loses what the header defined. A plain ``-include x.h`` with an ``x.h.pch`` beside it
+    still loads that file (the driver looks for it, as the build's does): a stale one is read silently,
+    and the parse is refused when the file is not one this libclang can load;
+  - the driver's queries, which print their answer and leave the file unparsed: every ``-print-…`` and
+    ``--print-…`` option (not every one prints: ``-print-ivar-layout`` is a code-generation flag),
+    ``--autocomplete=``, ``--help``, ``--version``, ``-dumpversion`` and ``-dumpmachine``; ``-mcpu=help``,
+    ``-mtune=help`` and ``-print-supported-cpus``, with which the parse reads its source from standard
+    input instead of the entry's file; clang-cl's ``/showIncludes``, ``/?`` and ``/help``; and
+    ``-emit-interface-stubs``, ``-rewrite-objc`` and ``-rewrite-legacy-objc``, with which the parse was
+    refused;
+  - the modules family: ``-fmodules``, ``-fcxx-modules``, every ``-fmodules-…`` and ``-fmodule-…`` option
+    (``-fmodules-cache-path=``, ``-fmodule-map-file=``, ``-fmodule-name=``, ``-fmodule-file=``),
+    ``-fimplicit-modules``, ``-fimplicit-module-maps``, ``-fprebuilt-module-path=``,
+    ``-fprebuilt-implicit-modules``, ``-fbuiltin-module-map``, ``-fapinotes-modules`` and
+    ``-fbuild-session-…``. With modules on, the parse writes a module cache (under the user's cache
+    directory when no path is named) and deletes old modules from it. A modular build is read with textual
+    inclusion instead: each header is read where it is included, so a macro a module does not export can be
+    visible to the file, where the build hid it, or hidden, where the build saw it. A C++20 named module
+    (``import m;``) exports no macros, and its file is read as before; one whose ``-fmodule-file=`` named a
+    module this libclang could not load was read as written, and is now parsed;
+  - behind ``-Xclang`` (and ``-Xclang=``) and ``-Xpreprocessor``, which hand the next argument to the
+    compiler, everything but what changes what the parse reads: the macros (``-D``, ``-U``, ``-undef``),
+    the include search (``-I``, ``-isystem``, ``-iquote``, ``-idirafter``, ``-isysroot``, ``-iprefix``,
+    ``-iwithprefix``, ``-iwithprefixbefore``, ``-internal-isystem``, ``-internal-externc-isystem``,
+    ``-nostdsysteminc``, ``-nostdinc++``), the files read first (``-include``, ``-imacros``), the language
+    (``-std=``, ``-x``), the target CPU and features (``-target-cpu``, ``-target-feature``), OpenMP
+    (``-fopenmp``, ``-fopenmp-version=``), the character types (``-fno-signed-char``, ``-fwchar-type=``,
+    ``-fsigned-wchar``), ``-ffreestanding``, ``-fgnu89-inline``, ``-fdeprecated-macro``, ``-fno-rtti``,
+    ``-fexceptions`` and ``-fcxx-exceptions``, the Microsoft and GNU extensions ``-fms-extensions``,
+    ``-fms-compatibility``, ``-fms-compatibility-version=``, ``-fgnuc-version=``, ``-fdeclspec``, ``-fblocks``
+    and ``-fchar8_t`` (and the ``-fno-`` form of each flag where one exists), and ``-resource-dir`` and
+    ``-nobuiltininc``. Those are kept with their values, joined (``-Xclang -DX``) or in the next pair
+    (``-Xclang -include -Xclang pch.h``); any other is left out, with the next pair when it takes a value
+    (``-Xclang -dependency-dot -Xclang deps.dot``, ``-Xclang -add-plugin -Xclang name``,
+    ``-Xclang -plugin-arg-name -Xclang -DX``, which defines nothing in the compile either). Another option
+    that changes what is read is left out too, so its arm is read as without it (``-Xclang -ffast-math``
+    defines ``__FAST_MATH__`` in a compile);
+  - in a ``-Wp,`` list, the same values: the kept ones make a ``-Wp,`` of their own, in their order, and
+    each other is left out with the value it takes (``-Wp,-DX,-MF,dep.d`` is read as ``-Wp,-DX``). A list
+    whose first value is ``-MD`` or ``-MMD`` (``-Wp,-MD,.a.o.d``, as Kbuild writes) is a dependency
+    request whose other values the compile discards too, and is left out whole;
+  - the entry's own ``-working-directory``, and every ``--driver-mode=`` (the mode the filter reads
+    the entry in is given to the parse first);
+  - an option any of whose arguments names something that exists and is neither a regular file, a
+    folder nor the null device: standard input (``/dev/stdin``, ``/proc/self/fd/0``), a pipe, on which
+    the parse would wait, or a device, also through a link (``--sysroot=/dev/null`` is kept); and an
+    ``-include``, ``-imacros`` or clang-cl's ``/FI`` whose relative file names such a thing in the
+    entry's folder or in any folder one of its kept arguments names. A missing file is kept, and the
+    parse reports it. A macro definition's value is text the parse never opens, so ``-DTTY=/dev/tty``
+    (``-D``, ``-U``, ``--define-macro``, ``--undefine-macro``, clang-cl's ``/D`` and ``/U``, also behind a
+    carrier or in a ``-Wp,`` list) is kept. A folder the driver builds from two options (``-iprefix`` with
+    ``-iwithprefix``), the default system folders and what headers include are not covered.
+
+  Each option above is left out behind ``-Xarch_<arch>`` and ``-Xopenmp-target`` too, and behind
+  clang-cl's ``/clang:``, whose values are read as the driver reads them. In clang-cl mode (the last
+  ``--driver-mode=`` says ``cl``), an option of the GNU driver that clang-cl does not know and that would
+  hand on the argument after it (``-Xlinker``, ``-Xpreprocessor``, ``-include``, ``-isystem``, …) is left
+  out alone, since clang-cl reads that argument as an option of its own.
 - **Through its includes.** A unity (or "jumbo") build compiles one entry whose source
   ``#include``\ s other sources, which then have no entry of their own. Such a source is
   read through its **includer**: an entry whose own source directly includes it.

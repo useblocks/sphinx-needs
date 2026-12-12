@@ -100,6 +100,9 @@ class ParseError(enum.IntEnum):
     an unknown ``-Xclang`` flag."""
 
 
+NO_DEFAULT_CONFIG = "--no-default-config"
+"""The driver option that turns off the default configuration files."""
+
 _ERROR_CODE = "codelinks_parse_error"
 """The attribute of a ``TranslationUnitLoadError`` that holds its :class:`ParseError`."""
 
@@ -108,6 +111,13 @@ def parse_translation_unit(file_path: Path, args: list[str], options: int) -> An
     """``file_path`` parsed by a new index with ``args`` and ``options``, as
     ``clang.cindex``'s ``Index.parse`` parses it, but through
     clang_parseTranslationUnit2, which says why libclang refused it.
+
+    ``--no-default-config`` is put first: no configuration file is read that the
+    arguments do not name (the pinned libclang was measured to read none from the
+    places clang looks in, the working directory, the entry's directory, the user's and
+    the system's configuration directories and libclang's own; this keeps it so for a
+    libclang built with configuration directories of its own). Nothing before it can
+    take it as a value.
 
     :raises clang.cindex.TranslationUnitLoadError: libclang could not load it; the
         error carries libclang's reason (:func:`parse_error`).
@@ -130,8 +140,12 @@ def parse_translation_unit(file_path: Path, args: list[str], options: int) -> An
         function.restype = ctypes.c_int
         _PARSE2 = function
     index = cx.Index.create()
-    # encoded as ``clang.cindex`` encodes them
-    arguments = (ctypes.c_char_p * len(args))(*(arg.encode("utf-8") for arg in args))
+    args = [NO_DEFAULT_CONFIG, *args]
+    # encoded as ``clang.cindex`` encodes them; an undecodable byte a configuration
+    # file held (config_file) goes back as the byte it was
+    arguments = (ctypes.c_char_p * len(args))(
+        *(arg.encode("utf-8", "surrogateescape") for arg in args)
+    )
     unit = cx.c_object_p()
     code = _PARSE2(
         index,
