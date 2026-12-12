@@ -187,6 +187,10 @@ def analyse(  # for CLI, so it needs the branches
             raise typer.BadParameter(f"{linesep.join(errors)}")
 
         specifed_project_configs[project] = {"analyse_config": analyse_config}
+        if "remote_url_pattern" in _config:
+            specifed_project_configs[project]["remote_url_pattern"] = _config[
+                "remote_url_pattern"
+            ]
 
     codelinks_config.projects = specifed_project_configs
     analyse_projects = AnalyseProjects(codelinks_config)

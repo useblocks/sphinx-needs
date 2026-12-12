@@ -602,6 +602,9 @@ def scan_config_only_project(
         name=project,
         builtin_header_warnings=builtin_header_warnings(app.env),
         unit_memo=header_units_store(app.env),
+        # the build forms its links from remote_url_pattern (url_context), never
+        # from the remote URL: deriving one per marker would only warn (#2653)
+        derive_remote_url=False,
     )
     src_analyse.run(log_summary=False)
     context = url_context(

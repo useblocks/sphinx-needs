@@ -570,7 +570,8 @@ Below is an example of a C++ source file containing need ID references and the c
 **Output Structure:**
 
 - ``filepath`` - Path to the source file containing the reference
-- ``remote_url`` - URL to the source code in the remote repository
+- ``remote_url`` - URL to the source code in the remote repository, or ``null`` where none is formed (see
+  :ref:`remote_url_in_analyse`)
 - ``source_map`` - Location information (row/column) of the marker
 - ``tagged_scope`` - The full text of the code entity the marker is attached to, or ``null``
 - ``scope`` - That entity, named: its kind, lines, language, name and the name's parts, and how the
