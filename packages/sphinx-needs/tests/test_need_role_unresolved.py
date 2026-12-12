@@ -186,6 +186,8 @@ NOT_FOUND = (
     ("NOPE.p1", "linked need NOPE.p1 not found"),
     ("REQ_1.nope", "linked need part REQ_1.nope not found"),
     ("REQ_1[", "linked need REQ_1[ not found"),
+    # a bracket before the id is no condition after one
+    ("[x]REQ_1", "linked need [x]REQ_1 not found"),
 )
 
 
@@ -353,4 +355,99 @@ def test_a_resolved_need_the_builder_cannot_link_is_drawn_as_before(test_app: Sp
         r"{\sphinxstyleemphasis{REQ\_1}}}}",
         r"Part: {\hyperref[\detokenize{index:Unknown need}]{\sphinxcrossref"
         r"{\sphinxstyleemphasis{REQ\_1.p1}}}}",
+    ]
+
+
+#: needs whose ids hold brackets, under an id regex that takes them
+BRACKETED_CONF = CONF + 'needs_id_regex = r".*"\n'
+
+BRACKETED = """\
+Bracketed ids
+=============
+
+.. req:: Two
+   :id: B[2]
+
+.. req:: Trailing text
+   :id: X[1]y
+
+.. req:: Bracketed
+   :id: REQ_1[x]
+
+Target: :{role}:`{target}`
+"""
+
+#: the line of the ``Target:`` paragraph of :data:`BRACKETED`
+BRACKETED_LINE = BRACKETED.splitlines().index("Target: :{role}:`{target}`") + 1
+
+
+def _bracketed(role: str, target: str, conf: str, ns: str = "") -> dict[str, object]:
+    return {
+        "buildername": "html",
+        "files": [
+            (Path("conf.py"), conf),
+            (
+                Path("index.rst"),
+                BRACKETED.replace(":id: ", f":id: {ns}").format(
+                    role=role, target=target
+                ),
+            ),
+        ],
+    }
+
+
+@pytest.mark.parametrize(
+    "test_app,role,target",
+    [
+        pytest.param(
+            _bracketed(role, target, BRACKETED_CONF),
+            role,
+            target,
+            id=f"{role}-{target}",
+        )
+        for role in ROLES
+        # the need ``B[2]`` exists and has no part ``nope``: there is no condition
+        for target in ("B[2].nope", "X[1]y.nope", "REQ_1[x].p1")
+    ],
+    indirect=["test_app"],
+)
+def test_a_part_missing_from_a_need_whose_id_holds_brackets(
+    test_app: Sphinx, role: str, target: str
+):
+    """The need named exists, its id holding the brackets, and lacks the part: the
+    report says so, as it did before, rather than naming a condition there is not."""
+    app = test_app
+    app.build()
+    assert build_warnings(app) == [
+        f"<srcdir>/index.rst:{BRACKETED_LINE}: WARNING: linked need part {target} "
+        "not found [needs.link_ref]"
+    ]
+
+
+@pytest.mark.parametrize(
+    "test_app,role,target",
+    [
+        pytest.param(
+            _bracketed(
+                role, target, BRACKETED_CONF + "needs_namespaced_ids = True\n", "nc::"
+            ),
+            role,
+            target,
+            id=f"{role}-{target}",
+        )
+        for role in ROLES
+        for target in ("B[2]",)
+    ],
+    indirect=["test_app"],
+)
+def test_a_bracketed_id_named_without_its_namespace_keeps_its_hint(
+    test_app: Sphinx, role: str, target: str
+):
+    """With namespaced ids, ``B[2]`` names no need but ``nc::B[2]`` is one: the report
+    offers it, as it did before, rather than naming a condition there is not."""
+    app = test_app
+    app.build()
+    assert build_warnings(app) == [
+        f"<srcdir>/index.rst:{BRACKETED_LINE}: WARNING: linked need {target} not found "
+        f"(did you mean 'nc::{target}'?) [needs.link_ref]"
     ]
