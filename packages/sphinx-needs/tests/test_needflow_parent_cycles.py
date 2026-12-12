@@ -57,6 +57,8 @@ CYCLES: dict[str, tuple[dict[str, list[str]], Shape]] = {
         [("SR", [("SELF2", [])])],
     ),
     "bare-two": ({"A": ["B"], "B": ["A"]}, [("A", [("B", [])])]),
+    # written B first: B, first in the result, heads the cycle, not the smaller id
+    "bare-two-reversed": ({"B": ["A"], "A": ["B"]}, [("B", [("A", [])])]),
     "rooted-two": (
         {"R": [], "A": ["R", "B"], "B": ["A"]},
         [("R", [("A", [("B", [])])])],
