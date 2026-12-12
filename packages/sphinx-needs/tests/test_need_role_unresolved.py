@@ -451,3 +451,33 @@ def test_a_bracketed_id_named_without_its_namespace_keeps_its_hint(
         f"<srcdir>/index.rst:{BRACKETED_LINE}: WARNING: linked need {target} not found "
         f"(did you mean 'nc::{target}'?) [needs.link_ref]"
     ]
+
+
+@pytest.mark.parametrize(
+    "test_app,role,target",
+    [
+        pytest.param(
+            _bracketed(
+                role, target, BRACKETED_CONF + "needs_namespaced_ids = True\n", "nc::"
+            ),
+            role,
+            target,
+            id=f"{role}-{target}",
+        )
+        for role in ROLES
+        # ``nc::B[2]`` exists and has no part ``p``, so no hint is offered either
+        for target in ("B[2].p",)
+    ],
+    indirect=["test_app"],
+)
+def test_a_part_of_a_bracketed_local_id_keeps_its_report(
+    test_app: Sphinx, role: str, target: str
+):
+    """With namespaced ids, ``B[2]`` is the local id of ``nc::B[2]``: its brackets are
+    an id's, not a condition, so the report stays what it was."""
+    app = test_app
+    app.build()
+    assert build_warnings(app) == [
+        f"<srcdir>/index.rst:{BRACKETED_LINE}: WARNING: linked need {target} not found "
+        "[needs.link_ref]"
+    ]
