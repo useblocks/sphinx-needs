@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797081896120,
+  "lastUpdate": 1797091862079,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -33432,6 +33432,48 @@ window.BENCHMARK_DATA = {
             "value": 200.003723,
             "unit": "MB",
             "extra": "Commit: 041fed2c1752ac0c6924fbfe4c5bc01523ea2373\nBranch: master\nTime: 2026-12-12T14:22:57+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ac502464a6fc94ded79e7ea3f1b6d6dab39c44f0",
+          "message": "🧪 Shared corpora: three resolved-model cases, a typed count of the built-in links, the type `need` (#2669)\n\nStacked on #2668.\n\nThe shared resolved-model corpus\n(`packages/sphinx-needs/tests/fixtures/resolved_model_conformance.toml`)\nhad no\nproject that sets `[needs.global_options]`, none that uses the legacy\n`[[needs.extra_links]]` list form, and none\nwith a `back_links` entry that holds no key. This adds one case for\neach:\n\n- `global-options-defaults-and-predicates`:\n  - a default and predicates on a declared field;\n  - defaults on core fields (`status`, `tags`) and on `links`;\n  - predicates on a declared link type;\n  - a default that the field's own entry also gives (the entry's wins).\n- `extra-links-the-legacy-list-form`:\n- two `[[needs.extra_links]]` entries, one with labels, look, a\ndescription and `allow_dead_links`, the other with\n    a default and predicates;\n  - a need type's `links` entry that holds only `target_types`.\n- `back-links-entries-with-no-key`: a `back_links` entry with no key,\nfor a declared link type (inherited by a\n  subtype) and for `links`, each printed as `{}`.\n\nIn that file the diff only adds lines, apart from `EXPECTED_CASE_COUNT`,\nwhich goes from 28 to 31. Corrupting one value of each\nnew model, or removing one line of its config, turns only that case red.\nThe resolved-model header gains one sentence, after the one on `same_as`\n/ `differs_from`. It says why no case names\nthe type `need`: `need` is a default need type of sphinx-needs only, so\na project that takes default types gives two\nmodels. The rest of the header is unchanged.\n\nThe field-declaration corpus gains one case,\n`typed-count-of-links-is-not-met-by-a-mention-in-an-imported-needs-content`.\nIt is the twin of the imported typed-count case, over the built-in link\ntype: `[needs.types.req.back_links.links.from.spec]`\nwith `minItems = 1`, and an imported spec whose content names the\nrequirement through a need role while its record\nstates no `links`. The count fails: `links_back = []` and one\n`link_fail` with `source_type` spec. Putting the link into\n`links` turns it red. `EXPECTED_CASE_COUNT` goes from 164 to 165.\n\nThis is tests and corpus headers only: no behaviour, changelog or\nversion change.\n\n### ubCode\n\nubCode's vendored runners, given these files at ubCode's `main`, pass\nevery case: 31 of 31 resolved models, and 162 of\n162 field-declaration cases (the three `python_only` cases skipped).\nCorrupting each new case there names that case.\nThe re-vendors follow once this is merged.",
+          "timestamp": "2026-12-12T17:09:21+01:00",
+          "tree_id": "4263b6106039d06c166d1021c72e1c8974061abe",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/ac502464a6fc94ded79e7ea3f1b6d6dab39c44f0"
+        },
+        "date": 1797091861065,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.055435951999999844,
+            "unit": "s",
+            "extra": "Commit: ac502464a6fc94ded79e7ea3f1b6d6dab39c44f0\nBranch: master\nTime: 2026-12-12T17:09:21+01:00\nCPU: AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 11.997071749000007,
+            "unit": "s",
+            "extra": "Commit: ac502464a6fc94ded79e7ea3f1b6d6dab39c44f0\nBranch: master\nTime: 2026-12-12T17:09:21+01:00\nCPU: AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 199.456953,
+            "unit": "MB",
+            "extra": "Commit: ac502464a6fc94ded79e7ea3f1b6d6dab39c44f0\nBranch: master\nTime: 2026-12-12T17:09:21+01:00\nCPU: AMD EPYC 9V74 80-Core Processor"
           }
         ]
       }
