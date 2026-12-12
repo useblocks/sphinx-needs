@@ -120,8 +120,7 @@ class NeedextendDirective(SphinxDirective):
         )
         for repeat in repeated:
             self._log_warning(repeated_option_message(repeat))
-        # throughout this function, we gradually pop values from options
-        # so that we can warn about unknown options at the end
+        # the directive's own options are popped first; every other one is a field's
 
         try:
             # override global needextend_strict if user set it in the directive
@@ -160,8 +159,10 @@ class NeedextendDirective(SphinxDirective):
             tuple[str, ExtendType, LinksLiteralValue | LinksFunctionArray]
         ] = []
 
-        while options:
-            key, value = options.popitem()
+        # in the order written, which is the order they are stored and applied in, so
+        # ``:+tags: z`` then ``:-tags:`` leaves no tags (#2641): docutils and myst-parser
+        # both hand the options over in that order, and match_option_names keeps it
+        for key, value in options.items():
 
             if key.startswith("-"):
                 key = key[1:]

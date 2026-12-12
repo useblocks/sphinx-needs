@@ -56,6 +56,13 @@ then in document-name and line order,
 and a filter sees the needs as written, not the changes of the other ones
 (see :ref:`below <needextend_as_written>` and :ref:`needs_processing_order`).
 
+The options of one ``needextend`` are applied in the order they are written:
+``:+tags: z`` followed by ``:-tags:`` leaves no tags, and ``:-tags:`` followed by ``:+tags: z`` leaves ``z``.
+
+.. versionchanged:: 9.5.0
+
+   The options of one ``needextend`` used to be applied last written first.
+
 .. syntax-example::
 
    .. req:: needextend Example 1
