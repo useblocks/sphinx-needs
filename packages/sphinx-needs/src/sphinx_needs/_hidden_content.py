@@ -26,12 +26,13 @@ runs: myst-parser reads its body as reStructuredText where it stands, so a direc
 there is judged.
 
 A text in which no directive can be written is not parsed at all: a reStructuredText
-directive is written with ``::``, a MyST one in a fence (```````, ``~~~`` or ``:::``).
+directive is written ``.. <name>::``, a MyST one in a fence (```````, ``~~~`` or ``:::``).
 """
 
 from __future__ import annotations
 
 import copy
+import re
 from collections.abc import Generator
 from contextlib import contextmanager
 from types import SimpleNamespace
@@ -49,14 +50,19 @@ from sphinx_needs.need_content import ContentRoute
 #: the findings that leave a look through: those of the generative directives
 _FINDINGS = frozenset({"import_nested", "needimport"})
 
+#: where a reStructuredText directive can start: an explicit markup start, and the
+#: directive's name ended by its double colon later on the same line
+_RST_DIRECTIVE = re.compile(r"\.\.\s.*::")
+#: where a MyST directive can start: a fence (``fence_as_directive`` needs no braces)
+_MYST_FENCE = re.compile(r"```|~~~|:::")
+
 
 def may_hold_directive(text: str, route: ContentRoute) -> bool:
     """Whether a directive can be written in ``text`` read as ``route``: a
-    reStructuredText directive is written with ``::``, a MyST one in a fence of
-    backticks, tildes or colons (``:::``)."""
-    if route == "rst":
-        return "::" in text
-    return "::" in text or "```" in text or "~~~" in text
+    reStructuredText directive starts ``.. <name>::`` on one line (after a list's bullet,
+    say), a MyST one is a fence of backticks, tildes or colons."""
+    pattern = _RST_DIRECTIVE if route == "rst" else _MYST_FENCE
+    return pattern.search(text) is not None
 
 
 def look_through(
