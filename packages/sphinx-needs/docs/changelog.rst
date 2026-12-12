@@ -69,8 +69,9 @@ Bug fixes
   an id followed by ``[…]``, such as ``:need:`REQ_1[status == "open"]```, was reported as ``linked need … not
   found`` even where ``REQ_1`` exists, while the same text in a link option is a link with a condition: it is now
   reported as ``:need:`REQ_1[status == "open"]` is not resolved: need roles take no condition``, under the same
-  ``needs.link_ref``. The role stays unresolved, so a build that warned does not start resolving it, and a need
-  whose id holds the brackets is still found
+  ``needs.link_ref``. The role stays unresolved, so a build that warned does not start resolving it; a need
+  whose id holds the brackets is still found, and keeps its report where a part of it is missing, as does an id a
+  namespace hint is offered for
   (:ref:`a target that does not resolve <role_need_unresolved>`). (:issue:`2649`, :issue:`2650`) **(changed output)**
 
 .. _`release:9.4.0`:

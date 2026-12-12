@@ -69,7 +69,9 @@ A need role takes a need id or a part address, never a condition.
 Where a :ref:`conditional link <need_conditional_links>` reads ``REQ_1[status == "open"]`` as the need ``REQ_1``
 and a condition, ``:need:`REQ_1[status == "open"]``` stays unresolved, and is reported as
 ``:need:`REQ_1[status == "open"]` is not resolved: need roles take no condition``.
-A need whose id holds the brackets is still found, as its id is looked up as written first.
+A need whose id holds the brackets is still found, as its id is looked up as written first,
+and a target naming a part such a need does not have is reported as that (``linked need part … not found``),
+as is a target a namespace hint is offered for (:ref:`namespaced_ids`).
 
 .. versionchanged:: 9.5.0
 

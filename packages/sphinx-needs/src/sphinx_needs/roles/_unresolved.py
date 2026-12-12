@@ -34,26 +34,36 @@ def report_unresolved(
 ) -> None:
     """Report the need role *node*, whose target did not resolve.
 
-    A target that is an id followed by ``[…]`` is reported as a condition, which need
-    roles do not take, naming the role and the target as written; any other is
-    reported as an id that names no need, or a part its need does not have. Called
-    only once the target as written was looked up, so a need whose id holds the
-    brackets is found before this is reached.
+    The target is read as a part address is (at its first ``.``). A target whose
+    need exists is reported as a part the need does not have, unless the part
+    written is a part id followed by ``[…]``: a condition. A target whose need does
+    not exist is reported as an id naming no need when a namespace hint offers one;
+    otherwise, when it is an id followed by ``[…]``, as a condition, which need roles
+    do not take, naming the role and the target as written; otherwise as an id naming
+    no need. So a condition is named only where no truer report exists, a need whose
+    id holds the brackets keeping its own. Called only once the target as written was
+    looked up, so such a need is found before this is reached.
     """
     target = node["reftarget"]
-    if _WITH_CONDITION.match(target):
-        message = (
-            f":{node['reftype']}:`{target}` is not resolved: "
-            "need roles take no condition"
-        )
-    else:
-        link = NeedLink.parse_address(target)
-        if link.id not in needs:
-            hint = local_id_hints(app, needs).hint(link.id, link.part)
-            message = f"linked need {target} not found{hint}"
+    link = NeedLink.parse_address(target)
+    if link.id in needs:
+        if link.part is not None and _WITH_CONDITION.match(link.part):
+            message = _condition_message(node, target)
         else:
             message = f"linked need part {target} not found"
+    elif hint := local_id_hints(app, needs).hint(link.id, link.part):
+        message = f"linked need {target} not found{hint}"
+    elif _WITH_CONDITION.match(target):
+        message = _condition_message(node, target)
+    else:
+        message = f"linked need {target} not found"
     log_warning(log, message, "link_ref", location=node)
+
+
+def _condition_message(node: nodes.Element, target: str) -> str:
+    return (
+        f":{node['reftype']}:`{target}` is not resolved: need roles take no condition"
+    )
 
 
 def unresolved_node(node: nodes.Element) -> nodes.inline:
