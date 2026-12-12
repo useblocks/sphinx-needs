@@ -17,6 +17,14 @@ Fixed
   directives run there as before
   (`#1320 <https://github.com/useblocks/sphinx-needs/issues/1320>`__).
 
+- 🐛 Each Sphinx application accepts exactly its own :ref:`tr_extra_options` on
+  ``test-file``, ``test-suite`` and ``test-case``. They were written into the directive
+  classes, which every later application in the same Python process shared, so a second
+  build in one process -- a test suite, a tool running several builds -- accepted an
+  option an earlier build had configured and its own did not, where it reports
+  ``unknown option``. Each application now registers directives of its own
+  (`#2643 <https://github.com/useblocks/sphinx-needs/issues/2643>`__).
+
 .. _`release:4.1.0`:
 
 4.1.0
