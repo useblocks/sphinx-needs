@@ -886,8 +886,9 @@ def test_closed_on_every_need_type(test_app: Any) -> None:
             "with no rule on need type 'spec'",
             '[[copy("hours", "SPEC_1")]]',
         ),
-        extended.format("Link type", "related", "+related"),
+        # the options of the needextend in the order written (#2641)
         extended.format("Field", "total", "total"),
+        extended.format("Link type", "related", "+related"),
     ]
     needs = _needs(app)
     assert [needs[i]["total"] for i in ("REQ_1", "SPEC_1", "SPEC_2")] == [4.0, 1.0, 1.0]

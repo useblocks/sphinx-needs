@@ -43,15 +43,15 @@ if TYPE_CHECKING:
 
 LOGGER = getLogger(__name__)
 
-ENV_DATA_VERSION: Final = 40
+ENV_DATA_VERSION: Final = 41
 """Version of the data stored in the environment.
 
 Bumped whenever the shape of that data changes, so that Sphinx re-reads instead of
 handing a pickled doctree to code that no longer understands it.
 ``tests/test_env_data_fingerprint.py`` fails when the shape changes without a bump. A
 change of what the stored values mean, or of what is rendered from them (versions 8, 10
-to 12, 15, 17, 19 to 25, 27, 29, 30, 32, 35, 38 and 40), leaves the shape as it was, so that
-test cannot see it, and the bump is needed all the same.
+to 12, 15, 17, 19 to 25, 27, 29, 30, 32, 35, 38, 40 and 41), leaves the shape as it was, so
+that test cannot see it, and the bump is needed all the same.
 
 Version 7 adds the resolved needflow presentation options to :class:`NeedsFlowType`.
 They are read while the diagram is rendered, i.e. from the doctree, so an unbumped
@@ -308,6 +308,15 @@ needimport's file is read when its page is, and the shape is unchanged (the kept
 is a node attribute, read when the document is), so without the bump an upgraded build
 would keep, on the pages whose sources and files did not change, the children made from
 their parents' text and the parents their records name dropped.
+
+Version 41 changes what the stored values mean again: a ``needextend``'s options are
+applied in the order they are written (#2641), where version 40 applied them last written
+first, so two or three of ``:x:``, ``:+x:`` and ``:-x:`` on one field gave the value of the
+reverse spelling (``:+tags: z`` then ``:-tags:`` kept ``z``). Each needextend's
+``modifications`` and ``list_modifications`` are stored in the order they are applied in,
+which is now the order written; the shape is unchanged, so without the bump an upgraded
+build would keep, on the pages whose sources did not change, the values of the old order.
+The first build after upgrading reads every document again.
 
 See https://www.sphinx-doc.org/en/master/extdev/index.html#extension-metadata
 """
