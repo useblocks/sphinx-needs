@@ -39,6 +39,15 @@ Improvements
 Bug fixes
 .........
 
+- 🐛 **A needextend applies its options in the order they are written**: a :ref:`needextend` applied its options
+  last written first, in reStructuredText and in MyST, so ``:+tags: z`` followed by ``:-tags:`` kept ``z`` and
+  ``:-tags:`` followed by ``:+tags: z`` left no tags. Now they are applied top to bottom. This changes the result of a
+  ``needextend`` that resets a field and also appends to or replaces it (``:-x:`` with ``:+x:`` or ``:x:``), and of
+  one that both appends to and replaces it (``:x:`` with ``:+x:``); a ``needextend`` that writes each field once
+  gives what it gave. The warnings of one ``needextend``'s options come in the order written too. See
+  :ref:`needextend`. ``ENV_DATA_VERSION`` is 41: the first build after upgrading reads every document again.
+  (:issue:`2641`) **(changed output)**
+
 - 🐛 **An imported nested need keeps the data of its record**: a need written inside another need is, in a
   ``needs.json``, both directive text in its parent's ``content`` and a record of its own. :ref:`needimport` ran that
   text, so the child was made again from its parent's content, and its record -- its own status, tags, links and
