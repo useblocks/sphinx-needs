@@ -23,6 +23,11 @@
 # (keys sorted, an indent of one). A case has no document: the model is the
 # configuration's. `same_as` names an earlier case whose model this case's must equal (two
 # spellings, one meaning), `differs_from` one whose model it must not.
+# Every case declares its own need types, each with a `title` and a `prefix`, and
+# none named `need`. `need` is a default need type of sphinx-needs only: where a
+# project takes default types (`types` not set, or no entry that gives a `title` or
+# a `prefix`), and where an entry named `need` gives neither, sphinx-needs has
+# `need` in its model and ubCode does not, so such a project gives two models.
 #
 # Comparison is by value, where an integer and a float are different values (`3` is not
 # `3.0`), as are `true` and `1`; key order does not count. Bytes are compared later, with
