@@ -61,6 +61,13 @@ Bug fixes
   directive of their own. ``ENV_DATA_VERSION`` is 40: the first build after upgrading reads every document again.
   (:issue:`1320`) **(changed output)**
 
+Documentation
+.............
+
+- 📚 The typed counts under :ref:`needs_types_fields` now say that a count takes its own ``severity``, never its
+  entry's: beside a total at ``warning``, a count that gives none reports at ``violation``. The behaviour is
+  unchanged. (:issue:`2655`)
+
 .. _`release:9.4.0`:
 
 9.4.0
