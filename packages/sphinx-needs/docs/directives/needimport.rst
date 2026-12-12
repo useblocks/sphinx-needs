@@ -250,7 +250,8 @@ hide
 You can use the ``:hide:`` option to set the **hide** tag for all imported needs.
 With :ref:`needs_hidden_needs` unset they are neither read nor rendered on the page;
 under ``"collapsed"`` they are read, and each is drawn as a hidden need is
-(:ref:`need_hide`).
+(:ref:`need_hide`). Either way, a need written in their content that the file does not
+hold is reported as it is without ``:hide:`` (:ref:`needimport_nested_hidden`).
 
 collapse
 ~~~~~~~~
@@ -401,6 +402,20 @@ A directive is judged only where it stands directly in a record's content: one w
 inside the body of another refused directive (a grandchild inside a child's directive) is
 never read, is lost with it, and gets no warning of its own.
 
+.. _needimport_nested_hidden:
+
+The same is reported for a **hidden** imported need -- one imported with ``:hide:``, or
+whose record's own ``hide`` is true -- whose content is not read (:ref:`needs_hidden_needs`
+unset), and for the text its ``pre_template`` and ``post_template`` render, which is not
+read even under ``"collapsed"``. Each text a drawn need would read is looked through for
+the generative directives, and nothing else in it runs: no other directive, no role.
+Nothing the need stores changes, and nothing else in the text is reported (its markup is
+not checked). Only a directive standing directly in the text is judged there: one inside
+the body of another directive (``note``, ``only``), or in a file the text includes, is
+reported by a visible import, which runs that directive, and not by a hidden one, which
+runs none. MyST's ``{eval-rst}`` is read where it stands, so a directive in its body is
+judged hidden too.
+
 Under ``-W`` a file holding a reported directive fails a build that passed before; a file
 whose nested needs are all records of the file reports nothing and still passes. Add
 ``"needs.import_nested"`` to ``suppress_warnings`` to silence it.
@@ -411,6 +426,9 @@ whose nested needs are all records of the file reports nothing and still passes.
    parent was made again from the parent's text, and its own record was refused as a
    duplicate (or, its record sorting before the parent's, the text was refused), and
    every imported need's ``parent_needs`` was the need the ``needimport`` is written in.
+
+   A need lost in the content of a hidden imported need, or in the text its
+   ``pre_template`` and ``post_template`` render, was not reported.
 
 Customization
 -------------

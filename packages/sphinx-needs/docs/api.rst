@@ -134,7 +134,7 @@ Need
    :members:
    :exclude-members: create_need
 
-.. autofunction:: sphinx_needs.api.refused_in_imported_content
+.. autofunction:: sphinx_needs.api.generative_directive
 
 No function here takes a namespace: a :ref:`namespaced id <namespaced_ids>` is built with
 ``ub_needs_exchange.join_id`` and given as the id, so

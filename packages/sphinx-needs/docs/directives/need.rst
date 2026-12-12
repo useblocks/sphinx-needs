@@ -336,7 +336,8 @@ is drawn nowhere. So it loses:
 * the parts its content marks (:ref:`need_part`): a reference to one is reported as not found
   (``needs.link_ref``); it keeps the parts it is given;
 * every need written inside it, and every need a directive inside it (a :ref:`needimport`, say) would create:
-  they do not exist;
+  they do not exist (in a need :ref:`needimport` creates, one the file does not hold is reported, as it is in a
+  drawn one's: :ref:`needimport_nested_hidden`);
 * its anchor, and the labels in its content: a link to the need (a :ref:`role_need`, a needtable's id cell, a
   needflow node) leads to a place the page does not have, without a warning, and a ``:ref:`` to a label in it is
   an ``undefined label``;
