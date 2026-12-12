@@ -143,6 +143,18 @@ def process_need_ref(
 
     # for node_need_ref in doctree.findall(NeedRef):
     for node_need_ref in found_nodes:
+        # what a need that resolves is drawn as where the builder has no URI for its
+        # page (``NoUri``), made before the role's text is replaced: a reference to the
+        # anchor ``Unknown need``, as it always was
+        new_node_ref = make_refnode(
+            builder,
+            fromdocname,
+            fromdocname,
+            "Unknown need",
+            node_need_ref[0].deepcopy(),
+            node_need_ref["reftarget"] + "?",
+        )
+
         # It is possible to change the prefix / postfix easily here.
         prefix = "[["
         postfix = "]]"
@@ -255,8 +267,6 @@ def process_need_ref(
 
             node_need_ref[0].children[0] = nodes.Text(link_text)  # ty: ignore[invalid-assignment]
 
-            # the text alone where the builder has no URI for the need's page
-            new_node_ref = node_need_ref[0].deepcopy()
             with contextlib.suppress(NoUri):
                 if not target_need["is_external"] and (
                     _docname := target_need["docname"]
