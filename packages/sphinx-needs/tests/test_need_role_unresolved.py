@@ -295,3 +295,62 @@ def test_latex_draws_the_text_of_a_role_that_does_not_resolve(
     assert paragraph == (
         r"Target: \DUrole{needs_dead_link}{\sphinxstyleemphasis{NOPE}}"
     )
+
+
+NO_URI_CONF = CONF + (
+    'latex_documents = [("index", "project.tex", "T", "A", "manual")]\n'
+)
+
+NO_URI_INDEX = """\
+Index
+=====
+
+Ref: :need:`REQ_1`
+
+Part: :need:`REQ_1.p1`
+"""
+
+NO_URI_OTHER = """\
+:orphan:
+
+Other
+=====
+
+.. req:: Requirement one
+   :id: REQ_1
+
+   With :np:`(p1) the part`.
+"""
+
+
+@pytest.mark.parametrize(
+    "test_app",
+    [
+        {
+            "buildername": "latex",
+            "files": [
+                (Path("conf.py"), NO_URI_CONF),
+                (Path("index.rst"), NO_URI_INDEX),
+                (Path("other.rst"), NO_URI_OTHER),
+            ],
+        }
+    ],
+    indirect=True,
+)
+def test_a_resolved_need_the_builder_cannot_link_is_drawn_as_before(test_app: Sphinx):
+    """A ``:need:`` that resolves, to a need on a page the builder has no URI for
+    (``NoUri``: a LaTeX document that does not take that page), is drawn as before the
+    change, byte for byte (the LaTeX captured at 178deef): this change touches only a
+    role that does not resolve. That drawing, a reference to the anchor
+    ``Unknown need``, is a known fault of its own."""
+    app = test_app
+    app.build()
+    assert build_warnings(app) == []
+    tex = Path(app.outdir, "project.tex").read_text(encoding="utf8")
+    drawn = [line for line in tex.splitlines() if line.startswith(("Ref:", "Part:"))]
+    assert drawn == [
+        r"Ref: {\hyperref[\detokenize{index:Unknown need}]{\sphinxcrossref"
+        r"{\sphinxstyleemphasis{REQ\_1}}}}",
+        r"Part: {\hyperref[\detokenize{index:Unknown need}]{\sphinxcrossref"
+        r"{\sphinxstyleemphasis{REQ\_1.p1}}}}",
+    ]
