@@ -163,7 +163,6 @@ class NeedextendDirective(SphinxDirective):
         # ``:+tags: z`` then ``:-tags:`` leaves no tags (#2641): docutils and myst-parser
         # both hand the options over in that order, and match_option_names keeps it
         for key, value in options.items():
-
             if key.startswith("-"):
                 key = key[1:]
                 etype = ExtendType.DELETE
