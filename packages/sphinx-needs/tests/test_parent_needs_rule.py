@@ -1808,3 +1808,124 @@ def test_a_long_cycle_is_named_in_part(test_app: Sphinx) -> None:
         "L_05 -> L_06 -> L_07 -> L_08 -> L_09 -> … (12 needs)): it keeps its parent "
         "'L_01'",
     )
+
+
+# --------------------------------------------------------------------------------------
+# A hidden import decides and reports the parents of its records as the visible one does
+# --------------------------------------------------------------------------------------
+
+#: Records with two kept parents, a cycle of one, and a parent not in the file (the
+#: need then falls back to the host need of the import).
+HIDDEN_IMPORTED = {
+    "current_version": "1.0",
+    "versions": {
+        "1.0": {
+            "needs": {
+                "I_PAR": {"id": "I_PAR", "type": "req", "title": "First"},
+                "I_OTH": {"id": "I_OTH", "type": "req", "title": "Second"},
+                "I_TWO": {
+                    "id": "I_TWO",
+                    "type": "req",
+                    "title": "Two kept parents",
+                    "parent_needs": ["I_PAR", "I_OTH"],
+                },
+                "I_SELF": {
+                    "id": "I_SELF",
+                    "type": "req",
+                    "title": "Its own parent",
+                    "parent_needs": ["I_SELF"],
+                },
+                "I_FALL": {
+                    "id": "I_FALL",
+                    "type": "req",
+                    "title": "Its parent not in the file",
+                    "parent_needs": ["I_GONE"],
+                },
+            }
+        }
+    },
+}
+
+
+def hidden_page(markup: str, *, hide: bool) -> str:
+    """A host need holding the import, after the one needextend (so ``:hide:`` moves
+    no line a warning names)."""
+    if markup == "rst":
+        return (
+            "Hidden\n======\n\n.. needextend:: I_FALL\n   :parent_needs: I_PAR\n\n"
+            ".. req:: The host\n   :id: R_HOST\n\n   .. needimport:: hidden.json\n"
+            + ("      :hide:\n" if hide else "")
+        )
+    return (
+        "# Hidden\n\n```{needextend} I_FALL\n:parent_needs: I_PAR\n```\n\n"
+        "````{req} The host\n:id: R_HOST\n\n```{needimport} hidden.json\n"
+        + (":hide:\n" if hide else "")
+        + "```\n````\n"
+    )
+
+
+@pytest.mark.parametrize("markup", ["rst", "md"])
+def test_a_hidden_import_decides_parents_as_the_visible_one(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path, markup: str
+) -> None:
+    """The parent of an imported need is decided where the import keeps its record
+    parents, and on the stored needs after it, whether the import is hidden or not:
+    the same ``needs.parent_needs`` findings, at the same lines, and the same parents
+    (sphinx-needs#2658 holds a hidden import's other findings to the visible one's)."""
+
+    def build(*, hide: bool) -> tuple[list[str], dict[str, Any]]:
+        srcdir = tmp_path / ("hidden" if hide else "visible")
+        srcdir.mkdir()
+        (srcdir / "conf.py").write_text(_conf(markup), encoding="utf-8")
+        (srcdir / f"index.{markup}").write_text(
+            hidden_page(markup, hide=hide), encoding="utf-8"
+        )
+        (srcdir / "hidden.json").write_text(
+            json.dumps(HIDDEN_IMPORTED), encoding="utf-8"
+        )
+        app = make_app("needs", srcdir=srcdir, freshenv=True)
+        try:
+            app.build()
+            return build_warnings(app), needs_by_id(app)
+        finally:
+            app.cleanup()
+
+    visible, visible_needs = build(hide=False)
+    hidden, hidden_needs = build(hide=True)
+    text = hidden_page(markup, hide=False)
+    imported = directive_line(text, "needimport", "hidden.json")
+    extend = directive_line(text, "needextend", "I_FALL")
+    assert sorted(visible) == sorted(
+        [
+            finding(
+                markup,
+                imported,
+                "Need 'I_TWO' is imported with more than one parent ('I_PAR', "
+                "'I_OTH'): it keeps the first, 'I_PAR'",
+            ),
+            finding(
+                markup,
+                imported,
+                f"Need 'I_FALL' is written in 'R_HOST' and a needextend (index:{extend}) "
+                "replaces its parent with 'I_PAR': it keeps 'R_HOST', the need it is "
+                "written in",
+            ),
+            finding(
+                markup,
+                imported,
+                "Need 'I_SELF' is its own ancestor (I_SELF -> I_SELF): it keeps its "
+                "parent 'I_SELF'",
+            ),
+        ]
+    )
+    assert hidden == visible
+    parents = {key: need["parent_needs"] for key, need in visible_needs.items()}
+    assert parents == {
+        "R_HOST": [],
+        "I_PAR": ["R_HOST"],
+        "I_OTH": ["R_HOST"],
+        "I_TWO": ["I_PAR"],
+        "I_SELF": ["I_SELF"],
+        "I_FALL": ["R_HOST"],
+    }
+    assert {key: need["parent_needs"] for key, need in hidden_needs.items()} == parents
