@@ -11,11 +11,12 @@ Fixed
   of a need that Sphinx-Needs' ``needimport`` creates are not run, and draw nothing: they
   create needs, and Sphinx-Needs runs no such directive in an imported need's content, where
   the needs.json's records are the needs. Sphinx-Needs reports each once
-  (``needs.import_nested``), so a ``-W`` build that imports such a file fails where it
-  passed; add ``"needs.import_nested"`` to ``suppress_warnings`` to silence it. It takes the
-  Sphinx-Needs release that adds ``refused_in_imported_content``; with an earlier one the
-  directives run there as before
-  (`#1320 <https://github.com/useblocks/sphinx-needs/issues/1320>`__).
+  (``needs.import_nested``), whether the imported need is drawn or hidden, so a ``-W``
+  build that imports such a file fails where it passed; add ``"needs.import_nested"`` to
+  ``suppress_warnings`` to silence it. It takes the Sphinx-Needs release that adds
+  ``generative_directive``; with an earlier one the directives run there as before
+  (`#1320 <https://github.com/useblocks/sphinx-needs/issues/1320>`__,
+  `#2658 <https://github.com/useblocks/sphinx-needs/issues/2658>`__).
 
 - 🐛 Each Sphinx application accepts exactly its own :ref:`tr_extra_options` on
   ``test-file``, ``test-suite`` and ``test-case``. They were written into the directive

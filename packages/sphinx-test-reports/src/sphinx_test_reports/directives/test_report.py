@@ -10,7 +10,7 @@ from docutils.parsers.rst import directives
 from sphinx_test_reports.directives.test_common import (
     TestCommonDirective,
     error_node,
-    refused_in_imported_content,
+    generative_directive,
 )
 from sphinx_test_reports.exceptions import InvalidConfigurationError
 
@@ -39,6 +39,9 @@ def _indented_body(lines: Iterable[str], template: str) -> str:
     return "\n".join([first, *(indent + line if line.strip() else "" for line in rest)])
 
 
+# generative: never run in an imported need's content, drawn or hidden
+# (sphinx-needs#1320, #2658), where sphinx-needs reports it once
+@generative_directive
 class TestReportDirective(TestCommonDirective):
     """
     Directive for showing test suites.
@@ -62,9 +65,6 @@ class TestReportDirective(TestCommonDirective):
         super().__init__(*args, **kwargs)
 
     def run(self) -> list[nodes.Node]:
-        # never run in an imported need's content (sphinx-needs#1320)
-        if refused_in_imported_content(self):
-            return []
         self.prepare_basic_options()
         # A refused option (no `:file:`, an invalid `:collapse:`) is reported here, not
         # handed on to a generated test-file that would carry it.

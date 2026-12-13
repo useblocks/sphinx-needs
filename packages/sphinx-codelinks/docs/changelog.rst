@@ -69,11 +69,12 @@ Fixes
 
 - 🐛 ``src-trace`` written in the content of a need that Sphinx-Needs' ``needimport`` creates is not run, and draws
   nothing: it creates needs, and Sphinx-Needs runs no such directive in an imported need's content, where the
-  needs.json's records are the needs. Sphinx-Needs reports it once (``needs.import_nested``), so a ``-W`` build that
-  imports such a file fails where it passed; add ``"needs.import_nested"`` to ``suppress_warnings`` to silence it. It
-  takes the Sphinx-Needs release that adds ``refused_in_imported_content``; with an earlier one ``src-trace`` runs
-  there as before.
-  (`#1320 <https://github.com/useblocks/sphinx-needs/issues/1320>`__)
+  needs.json's records are the needs. Sphinx-Needs reports it once (``needs.import_nested``), whether the imported
+  need is drawn or hidden, so a ``-W`` build that imports such a file fails where it passed; add
+  ``"needs.import_nested"`` to ``suppress_warnings`` to silence it. It takes the Sphinx-Needs release that adds
+  ``generative_directive``; with an earlier one ``src-trace`` runs there as before.
+  (`#1320 <https://github.com/useblocks/sphinx-needs/issues/1320>`__,
+  `#2658 <https://github.com/useblocks/sphinx-needs/issues/2658>`__)
 
 - 🐛 C/C++: a file outside the compilation database is read in the language its suffix names. The libclang engine
   read every file it reads with the ``[preprocessor]`` table (a file no compilation database applies to, a header no

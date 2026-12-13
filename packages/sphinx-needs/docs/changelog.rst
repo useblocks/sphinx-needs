@@ -36,6 +36,23 @@ Improvements
   :ref:`need_types_typed_counts` and :ref:`needs_types_fields`. ``ENV_DATA_VERSION`` is 39: the first build after
   upgrading reads every document again. (:pr:`2644`)
 
+- 👌 **A need lost in the content of a hidden imported need is reported**: a :ref:`needimport` with ``:hide:``, or
+  a record whose own ``hide`` is true, never read its needs' content, so a need directive there whose ``:id:`` is no
+  record of the file was lost with no warning, where the same import without ``:hide:`` reports it; the text a hidden
+  need's ``pre_template`` and ``post_template`` render was not read even under ``needs_hidden_needs = "collapsed"``.
+  Now each text a drawn need would read is looked through for the generative directives, and gives the same
+  ``needs.import_nested`` and ``needs.needimport`` warnings as a visible import, at the ``needimport``: it is parsed
+  apart from the page, where no other directive or role runs and nothing it holds (a label, an equation, a glossary
+  term) is recorded in the build. So a record hidden itself gives the warning also on an import without ``:hide:``.
+  Only a directive standing directly in that text is judged: one inside the body of another directive that parses its
+  body (``note``, ``only``), or in a file the text includes, is reported by a visible import and not by a hidden one.
+  Nothing the build stores changes. A ``-W`` build that hides such a file now fails where it passed; add
+  ``"needs.import_nested"`` to ``suppress_warnings`` to silence it. A subclass of a generative directive is
+  generative: the ``run`` it has when it is made (its own, or a mixin's) is refused first, unless
+  :func:`~sphinx_needs.api.calls_generative_run` marks it as calling the base's (as a directive preset's does); a
+  ``run`` set on the class later is not supported. See :ref:`needimport_nested`. (:issue:`2658`)
+  **(changed output)**
+
 Bug fixes
 .........
 
@@ -66,8 +83,9 @@ Bug fixes
   ``needimport`` is its ``needs.needimport`` warning also with the option off, each located at the ``needimport``. So a
   ``-W`` build that imports a file with a reported directive fails where it passed (a file whose nested needs are all
   records of the file reports nothing); add ``"needs.import_nested"`` to ``suppress_warnings`` to silence it
-  (:ref:`needimport_nested`). Extensions get :func:`~sphinx_needs.api.refused_in_imported_content` for a generative
-  directive of their own. ``ENV_DATA_VERSION`` is 40: the first build after upgrading reads every document again.
+  (:ref:`needimport_nested`). Extensions mark a generative directive of their own with
+  :func:`~sphinx_needs.api.generative_directive`. ``ENV_DATA_VERSION`` is 40: the first build after upgrading reads
+  every document again.
   (:issue:`1320`) **(changed output)**
 
 - 🐛 **Graphviz reads a link style with a no-break space as the link look does**: the Graphviz ``needflow`` trimmed each
