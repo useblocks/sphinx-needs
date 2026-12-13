@@ -15,6 +15,13 @@ needflow
 
 If you provide an argument, we use it as caption for the generated image.
 
+.. versionchanged:: 9.5.0
+
+   Where the needs' ``parent_needs`` form a cycle (a need its own parent, or two needs each other's, as a
+   ``needs.json`` or a :ref:`needextend` can give them), each need of the cycle is drawn once, a nesting that would
+   close the cycle or reach one of its needs again left out, and a cycle no need outside it holds is headed by its
+   need that comes first in the diagram's result (its filter's order, or ``:sort_by:``).
+
 .. syntax-example::
 
    .. needflow:: My first needflow
