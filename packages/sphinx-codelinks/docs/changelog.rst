@@ -22,7 +22,7 @@ Fixes
   ``inc/stddef.h`` in front of the system one) is not watched. These places also join the one record kept for the
   whole analysis, which past 1,024 places watches directories instead: then a file added to or removed from any of
   them, such as a generated-header directory on the include path, reads the ``src-trace`` document again and runs its
-  analysis again, without parsing any entry again. ``env_version`` is 16, so the first build after the upgrade reads
+  analysis again (for a project no directive traces, analyses that project again), without parsing any entry again. ``env_version`` is 16, so the first build after the upgrade reads
   every document again.
   (`#2654 <https://github.com/useblocks/sphinx-needs/issues/2654>`__)
 
