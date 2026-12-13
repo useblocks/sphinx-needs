@@ -12,6 +12,7 @@ from sphinx_codelinks.analyse.preproc import compile_db, includer, loader
 from sphinx_codelinks.analyse.preproc.decided import Stated, decided_ranges
 from sphinx_codelinks.analyse.preproc.headers import (
     Contribution,
+    ParsedLines,
     SkippedSpan,
     contribution,
     lexical,
@@ -295,23 +296,36 @@ def starts_of(tu: Any, paths: list[Path]) -> dict[tuple[int, int, int], Any]:
     return loader.entry_starts(tu, [tu.get_file(str(path)) for path in paths])
 
 
-def project_included_files(
+def project_inclusions(
     tu: Any, working_directory: Path, keep: Callable[[Path], bool]
-) -> set[Path]:
+) -> tuple[set[Path], ParsedLines]:
     """Every file the unit included, at any depth, canonical, system headers too, that
     ``keep`` keeps by its canonical path or by the path the compiler names it by
     (:func:`.headers.lexical`: a project directory that is a symbolic link to
-    elsewhere)."""
+    elsewhere); and, from the same walk of its inclusion record, every include line it
+    resolved to a file (:class:`.headers.ParsedLines`: its including file, canonical,
+    and line; a file of the command by the name the compiler gives it)."""
     out: set[Path] = set()
+    lines: set[tuple[Path, int]] = set()
+    forced: list[Path] = []
+    # each including file, canonical, resolved once
+    including: dict[str, Path] = {}
     for inclusion in tu.get_includes():
         file = inclusion.include
         if file is None:
             continue
         spelled = working_directory / file.name
+        source = inclusion.source
+        if source is None:
+            forced.append(spelled)
+        else:
+            if source.name not in including:
+                including[source.name] = (working_directory / source.name).resolve()
+            lines.add((including[source.name], inclusion.location.line))
         path = spelled.resolve()
         if keep(path) or keep(lexical(spelled)):
             out.add(path)
-    return out
+    return out, ParsedLines(frozenset(lines), tuple(forced))
 
 
 def unit_contributions(

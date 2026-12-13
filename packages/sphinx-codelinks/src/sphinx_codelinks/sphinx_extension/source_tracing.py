@@ -194,9 +194,10 @@ def setup(app: Sphinx) -> dict[str, Any]:
         # refused at 14 (a carried precompiled header or plugin) is parsed, one with
         # -mcpu=help reads its own file rather than standard input, and a modular entry
         # is read without its modules; 16: a header unit read as written (its target
-        # unknown, or every parse of it refused) keeps where the files its lexical
-        # closure and its parse did not find would be found (#2654), where the unit
-        # records an environment at 15 holds keep nothing and so would hold for ever
+        # unknown, or every parse of it refused) keeps where the files would be found
+        # that its lexical closure did not find (but those its parse found) and that
+        # its parse did not find (#2654), where the unit records an environment at 15
+        # holds keep nothing and so would hold for ever
         "env_version": 16,
         "parallel_read_safe": True,
         "parallel_write_safe": True,

@@ -1274,9 +1274,10 @@ class SourceAnalyse:
         Its record keeps where every file its read did not find would be found
         (:class:`.pending.Pending`): its target known, its parse's; read as written, each
         place of a forced include or an ``#include`` line its lexical closure did not
-        resolve, then, when it had a parse, what that parse did not find (#2654). An
-        ``#include`` in an arm the parse skipped is read as written, so it counts as
-        soon as its file exists."""
+        resolve, but a line its parse, when it had one, resolved to a file (found where
+        the closure does not search: clang's own directories); then what that parse did
+        not find (#2654). An ``#include`` in an arm the parse skipped is read as
+        written, so it counts as soon as its file exists."""
         from sphinx_codelinks.analyse.preproc import (
             compile_db,
             headers,
@@ -1302,17 +1303,29 @@ class SourceAnalyse:
         def as_written(
             tu: Any, parsed_with: list[str], how: headers.Contribution
         ) -> tuple[dict[Path, Any], Pending]:
-            # what its lexical closure did not resolve, then what its parse (made with
-            # ``parsed_with``), if any, did not find
+            # what its lexical closure did not resolve and its parse (made with
+            # ``parsed_with``), if any, did not resolve either, then what that parse did
+            # not find
             if self._closure_memo is None:
                 self._closure_memo = headers.ClosureMemo()
-            missing: list[Path] = []
-            files = headers.lexical_closure(
-                main, entry_args, keep, self._closure_memo, missing=missing
-            )
+            included: set[Path] = set()
+            parsed = headers.NO_PARSE
             if tu is not None:
                 working = compile_db.working_directory(parsed_with)
-                files |= libclang_parser.project_included_files(tu, working, keep)
+                included, parsed = libclang_parser.project_inclusions(
+                    tu, working, keep
+                )
+            missing: list[Path] = []
+            files = headers.lexical_closure(
+                main,
+                entry_args,
+                keep,
+                self._closure_memo,
+                missing=missing,
+                parsed=parsed,
+            )
+            if tu is not None:
+                files |= included
                 files.discard(main)
                 missing += libclang_parser.missed_places(tu, parsed_with)
             return dict.fromkeys(files, how), Pending.of(missing, self._started_ns)
