@@ -345,6 +345,15 @@ LIVE_SYSTEM_VARIANTS = {
         "inc/stddef.h",
     ),
     "forced": Case({"a.c": "int a;\n"}, ("-Iinc", "-include", "stddef.h"), "x"),
+    # the second line's file skipped by its include guard: no new inclusion of it
+    "guarded": Case(
+        {
+            "a.c": '#include <stdbool.h>\n#include "mid.h"\nint a;\n',
+            "inc/mid.h": "#pragma once\n#include <stdbool.h>\n",
+        },
+        ("-Iinc",),
+        "x",
+    ),
 }
 
 
