@@ -24,6 +24,7 @@ decides) and a read as written keeps: the marker appearing is the header read th
 the unit, again.
 """
 
+import pickle
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -441,3 +442,26 @@ def test_the_kinds_are_what_they_say(
     assert run.record.decision.parse_refused is (kind[0] == "K4")
     assert run.record.decision.unknown is (kind[0] != "K4")
     assert run.reads == (1 if kind[0] in ("K1", "K3") else 0)
+
+
+def test_an_environment_pickled_at_env_version_15_is_read_again(
+    tmp_path: Path, make_app: Callable[..., SphinxTestApp]
+) -> None:
+    """An environment of ``env_version`` 15 holds as-written unit records with nothing
+    pending, which hold for ever, so a header generated after it was made would never
+    be read through them: ``env_version`` 16 is what has the build discard it."""
+    _project(tmp_path, **WRITTEN_PROJECT)
+    app = _build(tmp_path, make_app)
+    pickled = Path(app.doctreedir, "environment.pickle")
+    env = pickle.loads(pickled.read_bytes())
+    assert env.version["sphinx_codelinks"] >= 16
+    env.version["sphinx_codelinks"] = 15
+    pickled.write_bytes(pickle.dumps(env, pickle.HIGHEST_PROTOCOL))
+
+    app = _build(tmp_path, make_app, freshenv=False)
+
+    status = strip_colors(app._status.getvalue())
+    assert (
+        "loading pickled environment... failed: build environment version not current"
+        in status
+    )
