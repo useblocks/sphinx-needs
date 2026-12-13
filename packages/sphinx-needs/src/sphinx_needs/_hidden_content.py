@@ -33,8 +33,9 @@ from __future__ import annotations
 
 import copy
 import re
-from collections.abc import Generator
+from collections.abc import Generator, Sequence
 from contextlib import contextmanager
+from functools import cache
 from types import SimpleNamespace
 from typing import Any
 
@@ -68,18 +69,19 @@ def may_hold_directive(text: str, route: ContentRoute) -> bool:
 def look_through(
     state: Any,
     parent: str,
-    text: str | StringList | None,
+    lines: Sequence[str],
     route: ContentRoute,
     *,
     on_page: bool,
     match_titles: bool,
 ) -> None:
-    """Look through ``text``, a text of the hidden need ``parent`` a ``needimport`` is
+    """Look through ``lines``, a text of the hidden need ``parent`` a ``needimport`` is
     creating, for the generative directives, and report each as its content would.
 
     :param state: The page's parser state.
     :param parent: The hidden need's id.
-    :param text: The text a drawn need would parse.
+    :param lines: The lines a drawn need would parse: the text split as its route
+        splits it.
     :param route: The parser a drawn need would parse it with.
     :param on_page: Whether a drawn need would parse it with the page's own parser (a
         MyST page's parser has the page's configuration), rather than with a parser
@@ -87,9 +89,9 @@ def look_through(
     :param match_titles: Whether a drawn need would read a section title in it.
     """
     settings = state.document.settings
-    if not text or in_import(settings) is None:
+    if not lines or in_import(settings) is None:
         return
-    source = text if isinstance(text, str) else "\n".join(text)
+    source = "\n".join(lines)
     if not may_hold_directive(source, route):
         return
     # a copy of the page's settings, which carry the import (and Sphinx's env); and
@@ -104,7 +106,7 @@ def look_through(
         _generative_directives_alone(),
     ):
         if route == "rst":
-            _parse_rst(document, source, match_titles=match_titles)
+            _parse_rst(document, lines, match_titles=match_titles)
         else:
             _parse_myst(document, source, _myst_config(state, on_page=on_page))
 
@@ -164,14 +166,10 @@ def _only_findings() -> Generator[None]:
             ]
 
 
-def _lines(source: str) -> list[str]:
-    """A text's lines, as a need's content is split (``\\n``, a ``\\r`` ending one
-    dropped)."""
-    return [line.removesuffix("\r") for line in source.split("\n")]
-
-
-def _parse_rst(document: nodes.document, source: str, *, match_titles: bool) -> None:
-    """Run the reStructuredText parser on ``source``, into ``document``: the nested
+def _parse_rst(
+    document: nodes.document, lines: Sequence[str], *, match_titles: bool
+) -> None:
+    """Run the reStructuredText parser on ``lines``, into ``document``: the nested
     state machine a need's content is parsed with, and a memo with the fields
     ``RSTStateMachine.run`` gives its own."""
     inliner = states.Inliner()
@@ -187,7 +185,7 @@ def _parse_rst(document: nodes.document, source: str, *, match_titles: bool) -> 
         section_bubble_up_kludge=False,
         inliner=inliner,
     )
-    block = StringList(_lines(source), source=document.get("source") or "")
+    block = StringList(list(lines), source=document.get("source") or "")
     machine = states.NestedStateMachine(states.state_classes, "Body")
     try:
         machine.run(block, 0, memo=memo, node=document, match_titles=match_titles)
@@ -204,19 +202,35 @@ def _myst_config(state: Any, *, on_page: bool) -> Any:
     return state.document.settings.env.myst_config
 
 
-def _parse_myst(document: nodes.document, source: str, config: Any) -> None:
-    """Render ``source`` as MyST, into ``document``."""
+@cache
+def _detached_renderer() -> type[Any]:
+    """myst-parser's docutils renderer, told there is no Sphinx: a Sphinx renderer
+    notes what it renders in the build (a labelled equation in the math domain, a
+    glossary list's terms in the standard domain, the page's metadata), and a look
+    through records nothing. Every directive and role is still looked up as the page
+    looks it up."""
     # myst-parser is an optional dependency, and not in the type-checking environment
-    from myst_parser.mdit_to_docutils.sphinx_ import (  # ty: ignore[import-not-found]
-        SphinxRenderer,
+    from myst_parser.mdit_to_docutils.base import (  # ty: ignore[import-not-found]
+        DocutilsRenderer,
     )
+
+    class DetachedRenderer(DocutilsRenderer):  # type: ignore[misc,valid-type]
+        @property
+        def sphinx_env(self) -> None:
+            return None
+
+    return DetachedRenderer
+
+
+def _parse_myst(document: nodes.document, source: str, config: Any) -> None:
+    """Render ``source`` as MyST, into ``document``, recording nothing in the build."""
     from myst_parser.parsers.mdit import (  # ty: ignore[import-not-found]
         create_md_parser,
     )
 
-    md = create_md_parser(config, SphinxRenderer)
+    md = create_md_parser(config, _detached_renderer())
     renderer = md.renderer
     renderer.setup_render(
         {**md.options, "document": document, "current_node": document}, {}
     )
-    renderer.nested_render_text("\n".join(_lines(source)), 0)
+    renderer.nested_render_text(source, 0)

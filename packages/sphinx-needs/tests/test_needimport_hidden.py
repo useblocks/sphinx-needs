@@ -455,8 +455,16 @@ def test_the_generative_directives_are_one_set(
             ]:
                 registered[f"{domain.name}:{name}"] = domain.directive(name)
         marked = {name for name, cls in registered.items() if is_generative(cls)}
+        # every class carrying a refusal refuses first: none that the hidden import
+        # would take for generative runs code of its own before it
+        carrying = {
+            name
+            for name, cls in registered.items()
+            if callable(getattr(cls, "_sphinx_needs_imported_content_refusal", None))
+        }
     finally:
         app.cleanup()
+    assert carrying == marked
     assert marked == {
         "req",
         "story",

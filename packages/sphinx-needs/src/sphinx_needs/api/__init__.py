@@ -1,4 +1,4 @@
-from sphinx_needs._imported_content import generative_directive
+from sphinx_needs._imported_content import calls_generative_run, generative_directive
 from sphinx_needs._need_source import (
     NeedSourceHop,
     NeedSourcePhysical,
@@ -44,6 +44,7 @@ __all__ = (
     "add_need",
     "add_need_layout",
     "add_need_type",
+    "calls_generative_run",
     "create_need",
     "del_need",
     "generate_need",

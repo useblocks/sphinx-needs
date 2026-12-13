@@ -557,6 +557,16 @@ def _option_spec(base_spec: Any, forced: Iterable[str]) -> Any:
     return forced_spec(base_spec or {})
 
 
+def _calls_generative_run(run: Callable[..., Any]) -> Callable[..., Any]:
+    """``run``, marked as calling its base's ``run`` for sphinx-needs (as it is unmarked
+    where sphinx-needs is absent, or before 9.5.0)."""
+    try:
+        from sphinx_needs.api import calls_generative_run
+    except ImportError:
+        return run
+    return calls_generative_run(run)
+
+
 def preset_class(preset: Preset) -> type[Directive]:
     """The directive class a preset is registered as (§3.5)."""
     base = preset.base
@@ -625,7 +635,9 @@ def preset_class(preset: Preset) -> type[Directive]:
         self.name = base.name
         return base.cls.run(self)
 
-    attrs["run"] = run
+    # the base decides in imported content: a preset of a generative directive is
+    # refused by its base's run, with its options and name set (sphinx-needs#2658)
+    attrs["run"] = _calls_generative_run(run)
     # what the output refusal judges a preset by (§7.10): its base, with its merged options
     attrs[_refusal.PRESET_BASE] = base.name
     attrs[_refusal.PRESET_KEYS] = frozenset({*defaults, *forced})

@@ -140,8 +140,31 @@ Refusal = Callable[[Any, ImportedContent], Sequence[nodes.Node]]
 
 # the attribute a generative directive's class carries: its refusal
 _REFUSAL = "_sphinx_needs_imported_content_refusal"
+# the attribute of a ``run`` that refuses first in imported content
+_REFUSING_RUN = "_sphinx_needs_refusing_run"
+# the attribute of a subclass's ``run`` that calls its generative base's ``run``
+_CALLS_GENERATIVE_RUN = "_sphinx_needs_calls_generative_run"
 
 DirectiveClass = TypeVar("DirectiveClass", bound=type[Directive])
+Run = TypeVar("Run", bound=Callable[..., Any])
+
+
+def _refusing(run: Callable[..., Any], refusal: Refusal) -> Callable[..., Any]:
+    """``run``, refusing first in imported content."""
+
+    @wraps(run)
+    def run_unless_imported(
+        self: Directive, *args: Any, **kwargs: Any
+    ) -> Sequence[nodes.Node]:
+        # the arguments a directive's own callers may pass its ``run`` (a test-file's
+        # suites, say) pass through
+        context = in_imported_content(self.state.document.settings)
+        if context is not None:
+            return refusal(self, context)
+        return run(self, *args, **kwargs)
+
+    setattr(run_unless_imported, _REFUSING_RUN, True)
+    return run_unless_imported
 
 
 def refusing_in_imported_content(
@@ -150,32 +173,77 @@ def refusing_in_imported_content(
     """A class decorator making a directive class generative, with ``refusal`` as what
     it does in imported content: its ``run`` gives ``refusal(directive, context)``
     there, and runs as written everywhere else; and the class is marked so
-    (:func:`is_generative`, which a subclass inherits)."""
+    (:func:`is_generative`).
+
+    A subclass is generative too: a ``run`` it defines refuses first in the same way
+    (when the class is made), unless :func:`calls_generative_run` says that ``run``
+    calls the base's, whose refusal then decides."""
 
     def mark(cls: DirectiveClass) -> DirectiveClass:
-        run = cls.run
-
-        @wraps(run)
-        def run_unless_imported(
-            self: Directive, *args: Any, **kwargs: Any
-        ) -> Sequence[nodes.Node]:
-            # the arguments a directive's own callers may pass its ``run`` (a test-file's
-            # suites, say) pass through
-            context = in_imported_content(self.state.document.settings)
-            if context is not None:
-                return refusal(self, context)
-            return run(self, *args, **kwargs)
-
-        cls.run = run_unless_imported  # ty: ignore[invalid-assignment]
+        cls.run = _refusing(cls.run, refusal)  # ty: ignore[invalid-assignment]
         setattr(cls, _REFUSAL, refusal)
+        own = cls.__dict__.get("__init_subclass__")
+
+        def init_subclass(sub: type[Directive], **kwargs: Any) -> None:
+            if own is not None:
+                own.__func__(sub, **kwargs)
+            else:
+                super(cls, sub).__init_subclass__(**kwargs)
+            run = sub.__dict__.get("run")
+            if run is not None and not (
+                getattr(run, _REFUSING_RUN, False)
+                or getattr(run, _CALLS_GENERATIVE_RUN, False)
+            ):
+                sub.run = _refusing(run, getattr(sub, _REFUSAL))  # ty: ignore[invalid-assignment]
+
+        cls.__init_subclass__ = classmethod(init_subclass)  # ty: ignore[invalid-assignment]
         return cls
 
     return mark
 
 
+def calls_generative_run(run: Run) -> Run:
+    """Say that a ``run`` defined on a subclass of a generative directive calls its
+    base's ``run``, after preparing the directive (a directive preset sets its options
+    and its name): in imported content the base's refusal decides, as it does when the
+    subclass is used anywhere else, rather than a refusal before the subclass's own
+    ``run``. Mark the function before the class is made:
+
+    .. code-block:: python
+
+       from sphinx_needs.api import calls_generative_run
+
+       class Preset(NeedDirective):
+           @calls_generative_run
+           def run(self):
+               self.options.setdefault("status", "draft")
+               return super().run()
+
+    :param run: The subclass's ``run``.
+    :return: ``run``, marked.
+
+    .. versionadded:: 9.5.0
+    """
+    setattr(run, _CALLS_GENERATIVE_RUN, True)
+    return run
+
+
 def is_generative(cls: type) -> bool:
-    """Whether a directive class is generative: never run in imported content."""
-    return callable(getattr(cls, _REFUSAL, None))
+    """Whether a directive class is generative: its ``run`` refuses first in imported
+    content, or calls (through runs that :func:`calls_generative_run` marks) a ``run``
+    that does. A ``run`` set on a class after it was made never passed the decorator,
+    and the class is not generative."""
+    if not callable(getattr(cls, _REFUSAL, None)):
+        return False
+    for klass in cls.__mro__:
+        run = klass.__dict__.get("run")
+        if run is None:
+            continue
+        if getattr(run, _REFUSING_RUN, False):
+            return True
+        if not getattr(run, _CALLS_GENERATIVE_RUN, False):
+            return False
+    return False
 
 
 def _not_run(directive: Directive, context: ImportedContent) -> list[nodes.Node]:
@@ -209,8 +277,10 @@ def generative_directive(cls: DirectiveClass) -> DirectiveClass:
                ...
 
     The decorator wraps the class's ``run`` and marks the class, so a subclass is
-    generative too. sphinx-codelinks' ``src-trace`` and sphinx-test-reports'
-    ``test-file``, ``test-suite``, ``test-case`` and ``test-report`` are. Every need
+    generative too: a ``run`` the subclass defines refuses first as well, unless
+    :func:`calls_generative_run` marks it as calling the base's. sphinx-codelinks'
+    ``src-trace`` and sphinx-test-reports' ``test-file``, ``test-suite``, ``test-case``
+    and ``test-report`` are generative. Every need
     type's directive, ``list2need``, ``needimport`` and ``needreport`` are generative in
     sphinx-needs itself.
 

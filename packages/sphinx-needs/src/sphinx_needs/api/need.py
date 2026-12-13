@@ -1873,6 +1873,27 @@ def _host_content_anchor(
     )
 
 
+def _declared_lines(content: str | StringList) -> list[str]:
+    """The lines of content given in a declared markup: a file's lines are what ``\n``
+    separates, not ``str.splitlines``, which also breaks on a form feed and the like;
+    and a ``\r`` ending a line (CRLF text, or lines split from it on ``\n``) is not
+    part of it."""
+    return [
+        line.removesuffix("\r")
+        for line in (
+            content if isinstance(content, StringList) else content.split("\n")
+        )
+    ]
+
+
+def _page_lines(text: str | StringList | None) -> list[str]:
+    """The lines the page's own parser reads a text in, as ``nested_parse`` is given
+    them here: a ``StringList`` as it is, a string split by ``str.splitlines``."""
+    if text is None:
+        return []
+    return list(text) if isinstance(text, StringList) else text.splitlines()
+
+
 def _parse_declared_content(
     data: NeedItem,
     state: RSTState,
@@ -1885,15 +1906,7 @@ def _parse_declared_content(
     host_source: str,
 ) -> None:
     """Parse a need's content in the markup of the ``MarkupContent`` it was given as."""
-    # a file's lines are what ``\n`` separates: not ``str.splitlines``, which also
-    # breaks on a form feed and the like; and a ``\r`` ending a line (CRLF text, or
-    # lines split from it on ``\n``) is not part of it
-    lines = [
-        line.removesuffix("\r")
-        for line in (
-            content if isinstance(content, StringList) else content.split("\n")
-        )
-    ]
+    lines = _declared_lines(content)
     if data["jinja_content"] or data["template"]:
         # rendered text exists in no file: anchor it at the need's own line, as the
         # pre/post template content is
@@ -1963,7 +1976,7 @@ def _create_need_node(
     page_route: ContentRoute = "rst" if isinstance(state, RSTState) else "myst"
 
     def look_through_hidden(
-        text: str | StringList | None,
+        lines: list[str],
         route: ContentRoute,
         *,
         on_page: bool,
@@ -1976,7 +1989,7 @@ def _create_need_node(
             look_through(
                 state,
                 data["id"],
-                text,
+                lines,
                 route,
                 on_page=on_page,
                 match_titles=match_titles,
@@ -1989,10 +2002,15 @@ def _create_need_node(
         # no stored node and no anchor, and no need written inside it is created.
         # "collapsed" reads it in full, below, and draws it at write time.
         look_through_hidden(
-            data.get("pre_content"), page_route, on_page=True, match_titles=True
+            _page_lines(data.get("pre_content")),
+            page_route,
+            on_page=True,
+            match_titles=True,
         )
         look_through_hidden(
-            content,
+            _page_lines(content)
+            if content_parser is None
+            else _declared_lines(content),
             page_route
             if content_parser is None
             else content_route(content_parser) or page_route,
@@ -2000,7 +2018,10 @@ def _create_need_node(
             match_titles=False,
         )
         look_through_hidden(
-            data.get("post_content"), page_route, on_page=True, match_titles=True
+            _page_lines(data.get("post_content")),
+            page_route,
+            on_page=True,
+            match_titles=True,
         )
         node_need["hidden"] = True
         return [node_need]
@@ -2041,7 +2062,10 @@ def _create_need_node(
         return_nodes.extend(node.children)
     else:
         look_through_hidden(
-            data.get("pre_content"), page_route, on_page=True, match_titles=True
+            _page_lines(data.get("pre_content")),
+            page_route,
+            on_page=True,
+            match_titles=True,
         )
 
     # Calculate target id, to be able to set a link back
@@ -2137,7 +2161,10 @@ def _create_need_node(
         return_nodes.extend(node.children)
     else:
         look_through_hidden(
-            data.get("post_content"), page_route, on_page=True, match_titles=True
+            _page_lines(data.get("post_content")),
+            page_route,
+            on_page=True,
+            match_titles=True,
         )
 
     if removed:

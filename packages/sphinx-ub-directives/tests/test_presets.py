@@ -747,3 +747,41 @@ def test_a_self_preset_of_a_domain_directive_applies(
         assert _needs(app)["R_001"]["status"] == "zz"
     else:
         assert expected in app.env.get_doctree("index").pformat()
+
+
+SPEC_DRAFT = """\
+[parse.directive_presets.spec-draft]
+base = "spec"
+options = { status = "draft" }
+"""
+
+
+@pytest.mark.parametrize("hide", [False, True], ids=["drawn", "hidden"])
+def test_a_need_preset_in_imported_content_is_refused_by_its_base(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path, hide: bool
+) -> None:
+    """A preset of a need type written in the content of a need sphinx-needs'
+    ``needimport`` creates is refused by its base's ``run``, after the preset has set its
+    options and name: one ``needs.import_nested`` warning naming the base, whether the
+    imported need is drawn or hidden (sphinx-needs#2658)."""
+    record = {
+        "id": "P_HOST",
+        "type": "req",
+        "title": "Host",
+        "content": ".. spec-draft:: Lost\n   :id: NOREC",
+    }
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    (tmp_path / "needs.json").write_text(
+        json.dumps(
+            {"current_version": "1", "versions": {"1": {"needs": {"P_HOST": record}}}}
+        ),
+        encoding="utf-8",
+    )
+    page = ".. needimport:: needs.json\n" + ("   :hide:\n" if hide else "")
+    app = _build(make_app, tmp_path, SPEC_DRAFT, page)
+    nested = [w for w in build_warnings(app) if "needs.import_nested" in w]
+    assert nested == [
+        "<srcdir>/index.rst:4: WARNING: Need 'NOREC' ('spec') in the content of "
+        "imported need 'P_HOST' was not created: the file has no record of that id "
+        "[needs.import_nested]"
+    ]
