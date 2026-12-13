@@ -398,6 +398,40 @@ def find_include_next(
     return None
 
 
+def searched(
+    directive: IncludeDirective, including_file: Path, path: SearchPath
+) -> list[Path]:
+    """Where the lexical lookup of ``directive`` in ``including_file`` (canonical)
+    looked, in order, when it found nothing (#2654): exactly the places
+    :func:`find_include` or :func:`find_include_next` searched, and no other.
+
+    - an ``#include`` in its own form (:func:`_search_directories`): a quoted name in
+      the including file's directory, the ``-iquote`` directories, then the include
+      path; an angled one on the include path only;
+    - an ``#include_next``: the directories after the one the including file was found
+      in (:func:`_next_directories`), never the including file itself; in a file found
+      on no search directory, the places of an ``#include`` of its form, as
+      :func:`find_include_next` looks it up.
+
+    Unlike :func:`candidates`, the places a parse records, no place the compiler alone
+    would look (an angled name looked up again as a quoted one): a file already there
+    would make a record of the lookup stale when it is made. For a file of the command
+    (``-include``, ``-imacros``), ``including_file`` is a name in the working
+    directory, looked in first."""
+    if directive.next:
+        after = _next_directories(directive, including_file, path)
+        if after is not None:
+            return [
+                candidate
+                for directory in after
+                if (candidate := directory / directive.name).resolve() != including_file
+            ]
+    return [
+        directory / directive.name
+        for directory in _search_directories(directive, including_file, path)
+    ]
+
+
 def candidates(
     directive: IncludeDirective, including_file: Path, path: SearchPath
 ) -> list[Path]:

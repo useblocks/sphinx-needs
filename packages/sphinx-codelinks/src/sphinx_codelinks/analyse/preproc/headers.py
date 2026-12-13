@@ -179,10 +179,10 @@ class ClosureMemo:
     places: dict[tuple[int, Path | None, str, bool, bool], tuple[Path, ...]] = field(
         default_factory=dict
     )
-    """Where each ``#include_next`` lookup that found nothing would have found its file
-    (:func:`.includer.candidates`), by the key of :attr:`found`: what those places are
-    depends on the directories the including file is in, which the candidates look up,
-    so they are found once, like the lookup. Every other directive's places are joined
+    """Where each ``#include_next`` lookup that found nothing looked
+    (:func:`.includer.searched`), by the key of :attr:`found`: which places those are
+    depends on the directory the including file was found in, which is looked up
+    again, so they are found once, like the lookup. Every other directive's places are joined
     from the search path alone, with nothing to look up (nor is a file looked up to
     leave out a line a parse resolved: :class:`ParsedLines` asks the parse itself)."""
     work: int = 0
@@ -237,16 +237,16 @@ class ClosureMemo:
         including: Path,
         path: includer.SearchPath,
     ) -> tuple[Path, ...]:
-        """Where the compiler would have found the file ``directive`` in ``including``
-        names, which :meth:`find` did not find on ``path`` (whose id is ``id_``), in
-        order (:func:`.includer.candidates`): as a parse that did not find it records
-        them (#2584, #2654). The caller leaves out a line the unit's parse resolved
+        """Where :meth:`find` looked for the file ``directive`` in ``including`` names
+        on ``path`` (whose id is ``id_``) and found nothing, in order, and nowhere else
+        (:func:`.includer.searched`): so no place of it is a file when a record of it
+        is made (#2654). The caller leaves out a line the unit's parse resolved
         (:class:`ParsedLines`)."""
         if not directive.next:
-            return tuple(includer.candidates(directive, including, path))
+            return tuple(includer.searched(directive, including, path))
         key = (id_, including, directive.name, directive.angled, directive.next)
         if key not in self.places:
-            self.places[key] = tuple(includer.candidates(directive, including, path))
+            self.places[key] = tuple(includer.searched(directive, including, path))
         return self.places[key]
 
 
