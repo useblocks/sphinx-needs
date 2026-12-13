@@ -370,10 +370,14 @@ def test_a_line_in_a_skipped_arm_is_recorded_though_the_parse_found_its_name(
     tmp_path: Path, name: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """C11: the same line in an ``#if 0`` arm: the parse did not resolve that line, so
-    its places are recorded, and a ``stddef.h`` created in ``inc/`` reads the unit
-    again, as written, with what it includes."""
+    its places are recorded, though the parse resolved another line of the same file
+    (the lines are told apart, not the files), and a ``stddef.h`` created in ``inc/``
+    reads the unit again, as written, with what it includes."""
     case = Case(
-        {"a.c": "#if 0\n#include <stddef.h>\n#endif\nint a;\n"},
+        {
+            "a.c": '#include "real.h"\n#if 0\n#include <stddef.h>\n#endif\nint a;\n',
+            "inc/real.h": "#pragma once\n",
+        },
         ("-Iinc",),
         "inc/stddef.h",
     )
