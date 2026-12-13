@@ -183,9 +183,8 @@ class ClosureMemo:
     (:func:`.includer.candidates`), by the key of :attr:`found`: what those places are
     depends on the directories the including file is in, which the candidates look up,
     so they are found once, like the lookup. Every other directive's places are joined
-    from the search path alone, with nothing to look up (nor is anything looked up to
-    leave out a line a parse resolved: :class:`ParsedLines` is the parse's own
-    record)."""
+    from the search path alone, with nothing to look up (nor is a file looked up to
+    leave out a line a parse resolved: :class:`ParsedLines` asks the parse itself)."""
     work: int = 0
     """How many files were read and names looked up: what the memo saves."""
 

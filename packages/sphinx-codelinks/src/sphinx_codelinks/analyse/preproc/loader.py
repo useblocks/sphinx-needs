@@ -776,7 +776,9 @@ def inclusion_record(tu: Any) -> InclusionRecord:
     command's own too, sorted into those the parse resolved and those it did not
     (#2654): one walk of its top-level cursors, counted with the others
     (:func:`costs`). Its inclusion list (``get_includes``) is not enough: a line whose
-    file an include guard skips is in it only the first time."""
+    file an include guard skips is in it only the first time. A unit read as written
+    makes it only when a point query cannot tell
+    (:class:`.libclang_parser.QueriedLines`)."""
     cx = load_clang_cindex()
     inclusion = cx.CursorKind.INCLUSION_DIRECTIVE
     _COSTS["walks"] += 1
