@@ -45,7 +45,6 @@ from sphinx_codelinks.analyse.preproc.headers import (
     UnitRecord,
     lexical_closure,
 )
-
 from sphinx_codelinks.analyse.preproc.includer import IncludeDirective
 
 from .test_need_id_refs import _build, _json, _project
@@ -457,6 +456,21 @@ TWICE_FIRST = Case(
     "x",
 )
 
+#: many kinds of line in one unit, no error: resolved in the main file and in a header,
+#: a guarded re-include, a skipped arm, leading blanks, a trailing comment
+MIXED = Case(
+    {
+        "a.c": (
+            '#include <stdbool.h>\n#include "m.h"\n#if 0\n#include <iso646.h>\n'
+            "#endif\n   #  include <stddef.h>\n#include <stdalign.h> /* trailing */\n"
+            "int a;\n"
+        ),
+        "m.h": "#pragma once\n#include <stdbool.h>\n#include <stdnoreturn.h>\n",
+    },
+    ("-Iinc",),
+    "x",
+)
+
 #: every unit with a parse the oracle compares, by name
 ORACLE_CASES = {
     **CASES,
@@ -464,6 +478,7 @@ ORACLE_CASES = {
     "C11": SKIPPED_SYSTEM,
     "twice-late": TWICE_LATE,
     "twice-first": TWICE_FIRST,
+    "mixed": MIXED,
 }
 
 
@@ -516,6 +531,7 @@ def test_the_point_query_answers_as_the_walk(
         pytest.param(SKIPPED_SYSTEM, 0, id="C11"),
         pytest.param(CASES["C5"], 0, id="C5"),
         pytest.param(TWICE_FIRST, 0, id="twice-first"),
+        pytest.param(MIXED, 0, id="mixed"),
         pytest.param(TWICE_LATE, 1, id="twice-late"),
         pytest.param(LIVE_SYSTEM_VARIANTS["forced"], 1, id="C10-forced"),
         pytest.param(CASES["C1"], 1, id="C1-error"),
