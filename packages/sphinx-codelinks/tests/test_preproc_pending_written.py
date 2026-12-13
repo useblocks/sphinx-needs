@@ -326,6 +326,88 @@ def test_the_record_holds_the_closure_first_then_the_parse(
     )
 
 
+# -- what the parse found -------------------------------------------------------------
+
+#: a live system include the parse finds in clang's builtin directory, which the
+#: lexical closure's search path does not hold
+LIVE_SYSTEM = Case({"a.c": "#include <stddef.h>\nint a;\n"}, ("-Iinc",), "inc/stddef.h")
+
+
+#: C10's variants: the line in a header the main file includes, and a forced include
+LIVE_SYSTEM_VARIANTS = {
+    "main": LIVE_SYSTEM,
+    "header": Case(
+        {
+            "a.c": '#include "mid.h"\nint a;\n',
+            "inc/mid.h": "#pragma once\n\n#include <stddef.h>\n",
+        },
+        ("-Iinc",),
+        "inc/stddef.h",
+    ),
+    "forced": Case({"a.c": "int a;\n"}, ("-Iinc", "-include", "stddef.h"), "x"),
+}
+
+
+@pytest.mark.parametrize("where", sorted(LIVE_SYSTEM_VARIANTS))
+@pytest.mark.parametrize("name", ["K1", "K3"])
+def test_a_line_the_parse_resolved_is_not_recorded(
+    tmp_path: Path, name: str, where: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """C10: a unit with a parse, whose only line the lexical closure could not resolve
+    is a live ``#include <stddef.h>`` the parse found in clang's builtin directory (in
+    its main file, in a header it includes, or a forced include, by its name): the
+    record holds no place for it, so it is empty. A file appearing before the one the
+    parse found is not watched, as for a unit whose target is known."""
+    run = Run(tmp_path.resolve(), KINDS[name], LIVE_SYSTEM_VARIANTS[where], monkeypatch)
+    run.analyse()
+    assert run.reads == 1, "the unit had a parse"
+    assert run.root / "inc" / "stddef.h" not in run.record.pending.paths
+    assert run.record.pending == Pending()
+
+
+@pytest.mark.parametrize("name", ["K1", "K3"])
+def test_a_line_in_a_skipped_arm_is_recorded_though_the_parse_found_its_name(
+    tmp_path: Path, name: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """C11: the same line in an ``#if 0`` arm: the parse did not resolve that line, so
+    its places are recorded, and a ``stddef.h`` created in ``inc/`` reads the unit
+    again, as written, with what it includes."""
+    case = Case(
+        {"a.c": "#if 0\n#include <stddef.h>\n#endif\nint a;\n"},
+        ("-Iinc",),
+        "inc/stddef.h",
+    )
+    run = Run(tmp_path.resolve(), KINDS[name], case, monkeypatch)
+    run.analyse()
+    record = run.record
+    assert record.pending.paths == (
+        run.root / "stddef.h",
+        run.root / "inc" / "stddef.h",
+    )
+
+    run.appear()
+
+    assert not record.pending.holds()
+    warm = run.analyse()
+    assert run.parsed == 2
+    assert "IMPL_DEEP" in _ids(warm)
+
+
+@pytest.mark.parametrize("name", ["K2", "K4", "K5"])
+def test_a_unit_with_no_parse_records_every_unresolved_line(
+    tmp_path: Path, name: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """C12: a unit with no parse has nothing to except: the live ``#include
+    <stddef.h>`` is recorded at every place of its search path."""
+    run = Run(tmp_path.resolve(), KINDS[name], LIVE_SYSTEM, monkeypatch)
+    run.analyse()
+    assert run.reads == 0, "no parse"
+    assert run.record.pending.paths == (
+        run.root / "stddef.h",
+        run.root / "inc" / "stddef.h",
+    )
+
+
 # -- the closure ---------------------------------------------------------------------
 
 
