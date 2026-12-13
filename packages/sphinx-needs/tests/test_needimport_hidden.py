@@ -774,3 +774,169 @@ def test_the_lines_are_split_as_the_visible_import_splits_them(
         + " [needs.import_nested]"
     ]
     assert findings(":hide:") == visible
+
+
+MIXIN_MODULE = '''
+from pathlib import Path
+
+from sphinx_needs.directives.need import NeedDirective
+
+
+class RunMixin:
+    """A run of its own, before the need directive's."""
+
+    def run(self):
+        Path(self.env.srcdir, "mixin-ran").write_text("ran")
+        return super().run()
+
+
+class MixSpec(RunMixin, NeedDirective):
+    pass
+'''
+
+MIXIN_CONF = """
+import os, sys
+sys.path.insert(0, os.path.dirname(__file__))
+
+def setup(app):
+    from mixin import MixSpec
+    app.add_directive("mix-spec", MixSpec)
+"""
+
+
+def test_a_run_from_a_mixin_is_refused_first(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path
+):
+    """A subclass of a generative directive whose ``run`` comes from a mixin before the
+    base is generative too: the ``run`` it resolves to is refused first, drawn or
+    hidden, so the mixin's code never runs in imported content, and both imports
+    report it."""
+
+    def build_once(*hide: str) -> tuple[list[str], bool]:
+        params = project(
+            needimport("index.rst", list(hide)),
+            text=inline_file(
+                {
+                    "P_MIX": {
+                        "content": ".. mix-spec:: Lost\n   :id: NOREC_MIX",
+                        "doctype": ".rst",
+                    }
+                }
+            ),
+            conf=MIXIN_CONF,
+            files=[(Path("mixin.py"), MIXIN_MODULE)],
+        )
+        srcdir = tmp_path / ("hidden" if hide else "visible")
+        found = build(make_app, srcdir, params)[0]
+        return found, (srcdir / "mixin-ran").exists()
+
+    visible = build_once()
+    assert visible == (
+        [
+            "<srcdir>/index.rst:4: WARNING: "
+            + not_created("NOREC_MIX", "mix-spec", "P_MIX")
+            + " [needs.import_nested]"
+        ],
+        False,
+    )
+    assert build_once(":hide:") == visible
+
+
+ASSIGNED_MODULE = """
+from sphinx_needs.directives.need import NeedDirective
+
+
+class AssignSpec(NeedDirective):
+    pass
+
+
+def run(self):
+    return NeedDirective.run(self)
+
+
+AssignSpec.run = run
+"""
+
+ASSIGNED_CONF = MIXIN_CONF.replace(
+    "from mixin import MixSpec", "from assigned import AssignSpec"
+).replace(
+    'app.add_directive("mix-spec", MixSpec)',
+    'app.add_directive("assign-spec", AssignSpec)',
+)
+
+
+def test_a_run_assigned_after_the_class_is_not_supported(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path
+):
+    """The documented limit: a ``run`` set on a subclass after the class is made never
+    passed the decorator, so the class is not generative to a hidden import, which runs
+    nothing of it and reports nothing; a visible import reaches the base's refusal
+    through it. (Define ``run`` in the class body, or mark it with
+    ``calls_generative_run`` there.)"""
+
+    def findings(*hide: str) -> list[str]:
+        params = project(
+            needimport("index.rst", list(hide)),
+            text=inline_file(
+                {
+                    "P_ASSIGN": {
+                        "content": ".. assign-spec:: Lost\n   :id: NOREC_ASSIGN",
+                        "doctype": ".rst",
+                    }
+                }
+            ),
+            conf=ASSIGNED_CONF,
+            files=[(Path("assigned.py"), ASSIGNED_MODULE)],
+        )
+        return build(make_app, tmp_path / ("hidden" if hide else "visible"), params)[0]
+
+    assert findings() == [
+        "<srcdir>/index.rst:4: WARNING: "
+        + not_created("NOREC_ASSIGN", "assign-spec", "P_ASSIGN")
+        + " [needs.import_nested]"
+    ]
+    assert findings(":hide:") == []
+
+
+SUBSTITUTION_CONF = """\
+myst_enable_extensions = ["substitution"]
+myst_substitutions = {"gen": "```{spec} Lost\\n:id: NOREC_SUB\\n```"}
+"""
+
+
+@pytest.mark.parametrize(
+    ("page_file", "options"),
+    [
+        pytest.param("index.md", [], id="md-page"),
+        pytest.param(
+            "index.rst", [":parse_by_doctype: true"], id="rst-page-by-doctype"
+        ),
+    ],
+)
+def test_a_myst_substitution_holding_a_directive(
+    make_app: Callable[..., SphinxTestApp],
+    tmp_path: Path,
+    page_file: str,
+    options: list[str],
+):
+    """A MyST block substitution whose value is a need directive is that directive
+    where it stands, in a hidden need's text as in a drawn one's: a text holding no
+    fence of its own is looked through too."""
+
+    def findings(*hide: str) -> list[str]:
+        params = project(
+            needimport(page_file, [*options, *hide]),
+            page=page_file,
+            text=inline_file({"P_SUB": {"content": "{{ gen }}", "doctype": ".md"}}),
+            conf=SUBSTITUTION_CONF,
+        )
+        return build(make_app, tmp_path / ("hidden" if hide else "visible"), params)[0]
+
+    where = "index.md:3" if page_file.endswith(".md") else "index.rst:4"
+    visible = findings()
+    assert visible == [
+        f"<srcdir>/{where}: WARNING: "
+        + not_created("NOREC_SUB", "spec", "P_SUB")
+        + " [needs.import_nested]"
+    ]
+    assert findings(":hide:") == visible

@@ -785,3 +785,20 @@ def test_a_need_preset_in_imported_content_is_refused_by_its_base(
         "imported need 'P_HOST' was not created: the file has no record of that id "
         "[needs.import_nested]"
     ]
+
+
+def test_a_preset_run_does_not_import_sphinx_needs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A preset's ``run`` is marked for sphinx-needs only where sphinx-needs is loaded
+    (its API already imported): a project without it imports nothing of it."""
+    import sys
+
+    monkeypatch.delitem(sys.modules, "sphinx_needs.api", raising=False)
+
+    def run(self: object) -> list[object]:
+        return []
+
+    assert _presets._calls_generative_run(run) is run
+    assert "sphinx_needs.api" not in sys.modules
+    assert not getattr(run, "_sphinx_needs_calls_generative_run", False)
