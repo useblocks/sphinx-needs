@@ -619,6 +619,17 @@ SEARCHED: dict[
         ("-Iinc", "-iquote", "q"),
         ("inc/z.h",),
     ),
+    # an #include_next whose name, through ``..``, names its own includer in a later
+    # directory: the lookup never takes the including file, so the walk records no
+    # place for it (``b/../a/x.h`` would be a file the moment it is recorded)
+    "C17": lambda skipped: (
+        {
+            "a.c": '#include "x.h"\nint a;\n',
+            "a/x.h": _written('#include_next "../a/x.h"', skipped),
+        },
+        ("-Ia", "-Ib"),
+        (),
+    ),
 }
 
 
@@ -631,7 +642,7 @@ def _searched_case(case: str, name: str) -> tuple[Case, tuple[str, ...]]:
 def test_the_lexical_part_records_where_its_lookup_searched(
     tmp_path: Path, kind: tuple[str, Kind], case: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """C13..C16: the lexical part of the record lists exactly the places the walk's
+    """C13..C17: the lexical part of the record lists exactly the places the walk's
     own lookup searched for a line it did not resolve, not those where the compiler
     would look besides (an angled name beside its includer, in an ``-iquote``
     directory, under the sysroot). A file already at such a place leaves the record
