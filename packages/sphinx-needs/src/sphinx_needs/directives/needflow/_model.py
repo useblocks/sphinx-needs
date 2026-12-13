@@ -48,6 +48,7 @@ from sphinx_needs.filter_common import (
     apply_max_items,
     process_filters,
 )
+from sphinx_needs.functions.order import strongly_connected
 from sphinx_needs.logging import get_logger, log_warning
 from sphinx_needs.need_item import NeedItem, NeedLink, NeedPartData, NeedPartItem
 from sphinx_needs.needs_schema import FieldsSchema, LinkDisplayConfig, LinkShape
@@ -680,14 +681,18 @@ def build_node_tree(
 
     ``parent_needs`` may form a cycle (a ``needs.json`` or a ``needextend`` can make a
     need its own parent), and the nesting is then drawn as a tree, each need of a cycle
-    once (sphinx-needs#2656). Walking down from the roots, a need nested in itself or in
-    a need above it on the path is not drawn there: that is the nesting that closes the
-    cycle. A cycle that no root reaches (each of its needs' first parent is a need of
-    the result on the cycle) is headed by its need that comes first in the result,
-    placed among the roots by that position, its own nesting into the cycle left out.
-    Neither rule changes a result without such a cycle. A need with two parents in the
-    result is drawn inside each of them, as before, so a cycle one of whose needs has
-    another parent in the result is drawn once per path that reaches it.
+    once (sphinx-needs#2656). A need is on a cycle when it is in a cycle of the nesting
+    among the needs of the result. A need of a cycle that is drawn already is not drawn
+    again, however it is reached: walking down from the roots, that drops the nesting
+    that closes the cycle, or that reaches the need again through another of its
+    parents; and a root on a cycle (its first parent left out of the result) is not
+    drawn as a root when an earlier root has drawn it. A cycle that no root reaches
+    (each of its needs' first parent is a need of the result on the cycle) is headed by
+    its need that comes first in the result, placed among the roots by that position,
+    its own nesting into the cycle left out. None of these rules changes a result
+    without such a cycle: a need with two parents in the result that is on no cycle is
+    drawn inside each of them, as before, though a cycle below it is drawn inside the
+    first of them alone.
 
     :param found_needs: The needs and need parts that passed the filter.
     :param presentation: How to resolve the presentation of a single need.
@@ -697,8 +702,7 @@ def build_node_tree(
     """
     found_by_id = {need["id_complete"]: need for need in found_needs}
     drawn: dict[str, GraphNode] = {}
-    # the ids of the needs open on the current path, from a root down
-    path: set[str] = set()
+    on_cycle = _needs_on_a_cycle(found_needs)
 
     def _build(need: NeedItem | NeedPartItem, *, leaf: bool = False) -> GraphNode:
         node = GraphNode(need=need, presentation=presentation(need))
@@ -713,17 +717,22 @@ def build_node_tree(
             for part_id in need["parts"]:
                 if (part := found_by_id.get(f"{need['id']}.{part_id}")) is not None:
                     node.parts.append(_build(part, leaf=True))
-        path.add(need["id"])
         for child_id in need["parent_needs_back"]:
-            if child_id in path:
-                # the need itself, or a need above it: the nesting closing a cycle
+            if child_id in on_cycle and child_id in drawn:
+                # a need of a cycle is drawn once: this nesting closes the cycle, or
+                # reaches the need again through another of its parents
                 continue
             if (child := found_by_id.get(child_id)) is not None:
                 node.children.append(_build(child))
-        path.discard(need["id"])
         return node
 
-    roots = [_build(root) for root in get_root_needs(found_needs)]
+    roots = [
+        _build(root)
+        for root in get_root_needs(found_needs)
+        # a root on a cycle (its first parent left out of the result) may have been
+        # drawn already, through the cycle, inside an earlier root
+        if not (root["id"] in on_cycle and root["id_complete"] in drawn)
+    ]
     if all(
         need["id_complete"] in drawn
         for need in found_needs
@@ -731,6 +740,29 @@ def build_node_tree(
     ):
         return roots, drawn
     return _draw_unreached_cycles(found_needs, roots, drawn, _build), drawn
+
+
+def _needs_on_a_cycle(found_needs: list[NeedItem | NeedPartItem], /) -> set[str]:
+    """The ids of the needs of the result on a cycle of the nesting among them.
+
+    The nesting is the one the tree is drawn by, a need inside each need of the
+    result whose ``parent_needs_back`` names it; a need is on a cycle when it is its own
+    parent, or in a strongly connected component of more than one need.
+
+    :param found_needs: The needs and need parts that passed the filter.
+    :return: The ids, empty for a result without such a cycle.
+    """
+    needs = [need for need in found_needs if isinstance(need, NeedItem)]
+    index = {need["id"]: number for number, need in enumerate(needs)}
+    edges = [
+        [index[child] for child in need["parent_needs_back"] if child in index]
+        for need in needs
+    ]
+    on_cycle: set[str] = set()
+    for component in strongly_connected(edges):
+        if len(component) > 1 or component[0] in edges[component[0]]:
+            on_cycle.update(needs[number]["id"] for number in component)
+    return on_cycle
 
 
 def _draw_unreached_cycles(

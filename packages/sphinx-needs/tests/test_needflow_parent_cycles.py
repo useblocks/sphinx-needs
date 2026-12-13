@@ -70,6 +70,12 @@ CYCLES: dict[str, tuple[dict[str, list[str]], Shape]] = {
         {"R": [], "A": ["R", "B"], "B": ["A"]},
         [("R", [("A", [("B", [])])])],
     ),
+    # a need below a bare cycle, written first, entering the cycle at its need written
+    # last: the cycle is headed by its need written first, not where it is entered
+    "below-a-bare-cycle-entered-late": (
+        {"E": ["D"], "D": ["B"], "A": ["B"], "B": ["A"]},
+        [("A", [("B", [("D", [("E", [])])])])],
+    ),
     "bare-three": (
         {"X1": ["X3"], "X2": ["X1"], "X3": ["X2"]},
         [("X1", [("X2", [("X3", [])])])],
@@ -88,6 +94,8 @@ RULE: dict[str, tuple[dict[str, list[str]], dict[str, str]]] = {
     "bare-two": ({}, {"A": "A -> B -> A", "B": "B -> A -> B"}),
     "bare-two-reversed": ({}, {"B": "B -> A -> B", "A": "A -> B -> A"}),
     "rooted-two": ({"A": ["R", "B"]}, {}),
+    # one parent each: the cycle stays, the needs below it are not on it
+    "below-a-bare-cycle-entered-late": ({}, {"A": "A -> B -> A", "B": "B -> A -> B"}),
     "bare-three": (
         {},
         {
@@ -317,6 +325,97 @@ def test_plantuml_renders_a_cycle_no_need_outside_it_holds(test_app: SphinxTestA
     assert len(list(Path(app.outdir).glob("_images/plantuml-*.svg"))) == 1
 
 
+#: a cycle (A, Z) one of whose needs (A) has its first parent (P) left out by the
+#: filter, so it is a root, while the root R reaches it through the cycle
+ROOT_ON_A_CYCLE = {"R": [], "P": [], "A": ["P", "Z"], "Z": ["A", "R"]}
+
+#: Where the needs come from this project (sphinx-needs#2661), A keeps P and Z keeps A:
+#: no cycle is left, A (its parent P left out) is a root holding Z, and R holds nothing.
+ROOT_ON_A_CYCLE_RULE = ({"A": ["P", "Z"], "Z": ["A", "R"]}, {})
+
+
+@pytest.mark.parametrize(
+    ("test_app", "route"),
+    [
+        pytest.param(
+            {
+                "buildername": "html",
+                "files": _files(
+                    route,
+                    ROOT_ON_A_CYCLE,
+                    '.. needflow::\n   :debug:\n   :filter: id != "P"\n',
+                ),
+                "confoverrides": {"needs_flow_engine": engine},
+            },
+            route,
+            id=f"{route}-{engine}",
+        )
+        for route in ROUTES
+        for engine in ENGINES
+    ],
+    indirect=["test_app"],
+)
+def test_needflow_draws_a_root_on_a_cycle_once(test_app: SphinxTestApp, route: str):
+    """A need of a cycle whose first parent the filter leaves out is a root of the
+    diagram; when an earlier root reaches it through the cycle, it is drawn there
+    alone, not a second time as a root. Where the parent rule applies, the needs
+    keep their first parents, and each is drawn once below them."""
+    app = test_app
+    app.build()
+    assert sorted(build_warnings(app)) == _rule_findings(
+        route, "", _index(route, ROOT_ON_A_CYCLE, ""), ROOT_ON_A_CYCLE_RULE
+    )
+    drawn = _nesting(_debug_source(Path(app.outdir)), app.config.needs_flow_engine)
+    if route == "needs_external_needs":
+        assert drawn == [("R", [("Z", [("A", [])])])]
+    else:
+        assert drawn == [("R", []), ("A", [("Z", [])])]
+
+
+#: nine needs, each a parent of every other: the densest cycle of parents
+DENSE = {
+    f"N{index}": [f"N{other}" for other in range(1, 10) if other != index]
+    for index in range(1, 10)
+}
+
+#: Imported (sphinx-needs#2661), each need keeps its first parent: N1 keeps N2, every
+#: other need N1, so N1 and N2 are the one cycle left.
+DENSE_RULE = (DENSE, {"N1": "N1 -> N2 -> N1", "N2": "N2 -> N1 -> N2"})
+
+
+@pytest.mark.parametrize(
+    ("test_app", "route"),
+    [
+        pytest.param(
+            {
+                "buildername": "html",
+                "files": _files(route, DENSE, FLOW),
+                "confoverrides": {"needs_flow_engine": engine},
+            },
+            route,
+            id=f"{route}-{engine}",
+        )
+        for route in ("needimport", "needs_external_needs")
+        for engine in ENGINES
+    ],
+    indirect=["test_app"],
+)
+def test_needflow_draws_a_dense_cycle_of_parents_once(
+    test_app: SphinxTestApp, route: str
+):
+    """However many of its parents are in the diagram, a need of a cycle is drawn once:
+    with every need a parent of every other, a node was drawn per simple path into it
+    (for these nine needs a page of hundreds of megabytes). The nodes drawn are as
+    many as the needs."""
+    app = test_app
+    app.build()
+    assert sorted(build_warnings(app)) == _rule_findings(
+        route, "", _index(route, DENSE, ""), DENSE_RULE
+    )
+    drawn = _nesting(_debug_source(Path(app.outdir)), app.config.needs_flow_engine)
+    assert _times_drawn(drawn) == Counter(DENSE.keys())
+
+
 # --- the other walkers of parent_needs and parent_needs_back, on the same cycles --------
 
 
@@ -340,19 +439,38 @@ SEQUENCE = """\
 .. needsequence:: From B
    :start: B
    :link_types: parent_needs
+
+.. needsequence:: From A, down
+   :start: A
+   :link_types: parent_needs_back
+
+.. needsequence:: From B, down
+   :start: B
+   :link_types: parent_needs_back
 """
 
 
 #: per cycle, the messages each sequence draws, as ``sender -> receiver: message``
 SEQUENCE_MESSAGES = {
-    "bare-two": [["A -> A: B"], ["B -> B: A"]],
-    "rooted-two": [["A -> A: B"], ["B -> B: A", "B -> R: A"]],
+    "bare-two": [["A -> A: B"], ["B -> B: A"], ["A -> A: B"], ["B -> B: A"]],
+    "rooted-two": [
+        ["A -> A: B"],
+        ["B -> B: A", "B -> R: A"],
+        ["A -> A: B"],
+        ["B -> B: A"],
+    ],
 }
 
 #: Imported, the rooted cycle is a chain (sphinx-needs#2661): ``A`` keeps ``R`` alone,
-#: so the sequence from ``A`` has nothing to send (no diagram, its "no needs" text),
-#: and the one from ``B`` reaches ``R`` through ``A``.
-SEQUENCE_MESSAGES_IMPORTED = {**SEQUENCE_MESSAGES, "rooted-two": [["B -> R: A"]]}
+#: so the sequence up from ``A`` has nothing to send (no diagram, its "no needs" text),
+#: and the one up from ``B`` reaches ``R`` through ``A``; down, ``A``'s one child ``B``
+#: has none, so the sequence from ``A`` has nothing to send either, and ``B``, with no
+#: child, draws a diagram with no message (needsequence's own drawing of a start need
+#: with no link, its participant left out).
+SEQUENCE_MESSAGES_IMPORTED = {
+    **SEQUENCE_MESSAGES,
+    "rooted-two": [["B -> R: A"], []],
+}
 
 
 @pytest.mark.parametrize(
@@ -373,13 +491,21 @@ def test_needsequence_over_parents_from_a_need_of_a_cycle(
     test_app: SphinxTestApp, route: str, cycle: str
 ):
     """``needsequence`` walks the link types it is given from its start need, and
-    does not walk again from a need it has already drawn: over ``parent_needs`` (it
-    takes no back links), from either need of a cycle, the walk ends. The messages
-    are those of a build before the needflow fix."""
+    does not walk again from a need it has already drawn: over ``parent_needs``, and
+    over ``parent_needs_back`` (which it warns is an unknown link type, and walks as
+    written, as the back links), from either need of a cycle, the walk ends. The
+    messages are those of a build before the needflow fix."""
     app = test_app
     sources = capture_sequences(app)
     app.build()
-    assert sorted(build_warnings(app)) == _rule_findings(route, cycle)
+    warnings = build_warnings(app)
+    sequence = [w for w in warnings if w.endswith("[needs.needsequence]")]
+    assert len(sequence) == 2
+    assert all(
+        "Unknown link type PARENT_NEEDS_BACK in needsequence" in warning
+        for warning in sequence
+    )
+    assert sorted(set(warnings) - set(sequence)) == _rule_findings(route, cycle)
     assert [re.findall(r"^\w+ -> \w+: .*$", source, re.M) for source in sources] == (
         SEQUENCE_MESSAGES_IMPORTED if route == "needimport" else SEQUENCE_MESSAGES
     )[cycle]
