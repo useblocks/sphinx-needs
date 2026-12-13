@@ -48,8 +48,9 @@ Improvements
   body (``note``, ``only``), or in a file the text includes, is reported by a visible import and not by a hidden one.
   Nothing the build stores changes. A ``-W`` build that hides such a file now fails where it passed; add
   ``"needs.import_nested"`` to ``suppress_warnings`` to silence it. A subclass of a generative directive is
-  generative: a ``run`` of its own is refused first, unless :func:`~sphinx_needs.api.calls_generative_run` marks it
-  as calling the base's (as a directive preset's does). See :ref:`needimport_nested`. (:issue:`2658`)
+  generative: the ``run`` it has when it is made (its own, or a mixin's) is refused first, unless
+  :func:`~sphinx_needs.api.calls_generative_run` marks it as calling the base's (as a directive preset's does); a
+  ``run`` set on the class later is not supported. See :ref:`needimport_nested`. (:issue:`2658`)
   **(changed output)**
 
 Bug fixes
