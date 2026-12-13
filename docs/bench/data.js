@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797106014836,
+  "lastUpdate": 1797186555108,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -33516,6 +33516,48 @@ window.BENCHMARK_DATA = {
             "value": 199.847956,
             "unit": "MB",
             "extra": "Commit: 107f1acbe84ae030f9b95d68ea979b699e0334c0\nBranch: master\nTime: 2026-12-12T21:05:02+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0eab126a3b5d5cf40901177d8414f7f61eceb15e",
+          "message": "✨ A need has at most one parent, stated or nested (#2677)\n\nStacked on #2676 (hidden imports, branch\n`claude/ecstatic-mccarthy-39mpng-h`), which stacks on #2675 (the\n`needflow` cycle fix); its base is that branch, so the diff here is this\nchange alone.\n\n## What\n\nIn `packages/sphinx-needs`: a need written in no need may now state its\nparent, and a need has at most one parent.\n\n## Why\n\nCloses #2661 (asked for in discussion 1608). A hand-written\n`:parent_needs:` was dropped without a word, while a `needextend` could\ngive a need two parents or a cycle, with no warning.\n\n**What changes for existing projects** (changed output):\n- A hand-written `:parent_needs: ID` on a need written in no need used\nto be dropped without a word.\nIt now takes effect: the need gains that parent, the parent lists it in\n`parent_needs_back`,\n  and a needflow draws the need inside its parent.\n- That parent is checked as every link is. One that does not exist, has\na type the `target_types` of `parent_needs`\nrefuse, or fails its condition now gives `needs.link_outgoing`,\n`needs.link_target_type` or\n`needs.link_condition_failed`. These fail a build under `-W` and each is\nsilenced by its own name.\n- A project that gives a need two parents, or a parent beside the need\nit is written in, or a cycle of `parent_needs`,\nnow gets a `needs.parent_needs` warning. Two parents includes a computed\n`[[…]]` value that computes two.\nThe warning fails a build under `-W`. Silence it with `suppress_warnings\n= [\"needs.parent_needs\"]`;\n  the parent is decided all the same.\n- A `needextend` can no longer replace, append to or delete\n(`:-parent_needs:`) the parent of a need written inside\nanother. That need stays its parent, and each such modification is one\n`needs.parent_needs` warning.\n\n**Unchanged:**\n- A need of `needs_external_needs` keeps every parent its record states,\nwith no warning.\n- These are not a stated parent and stay ignored: a configured\n`parent_needs` default, a list2need item's\n`parent_needs` (inline or `:links-down:`), and an API value on a need\nwritten in a document.\n- Which record parents a `needimport` keeps (#2645).\n\n**The rule** is decided where each parent is given, so every later\nreader (a needextend filter included) sees it:\n- The need directive's option, where the need is read:\n- nested in N: N is kept. One warning if another id is written, compared\nby need id. A computed value is reported\n    whatever it computes, because it is not known there.\n- not nested: the first id as written is kept. One warning if more than\none need is named.\n- A needimport record: of the record parents the import keeps, the\nfirst. One warning if two or more are kept.\n  A record parent that is never kept is no parent and gives no warning.\n- A needextend, as the extends apply:\n- on a nested need, a replace, append or delete is refused, one warning\neach;\n- on a need written in no need: a replace keeps its first id; an append\nkeeps the parent the need has\n(an append onto a computed parent is decided once computed); a delete\nremoves it; an append of nothing changes\n    nothing. A replace of a stated parent gives no warning.\n- A computed value that still holds more than one parent keeps its\nfirst, before the back links.\n- Each need that is its own ancestor is reported once, with the values\nas stated (an iterative pass).\nThe warning names at most ten needs of the cycle, then how many it has.\n\nThe option's and the record's warnings are read-time warnings, as the\ndirective's others are.\nThe needextend's, the computed value's and the cycle's come from\npost-processing, as a dead link's do.\nA computed `[[…]]` parent that yields two ids and is appended to by a\nneedextend gives one `needs.parent_needs`\nwarning, at the barrier, where one per cause could be expected; the\nparent kept, the first one computed, is right.\n\n`NeedItem` gains a slot `_nested_in` (and a read-only, experimental\n`nested_in`).\n**`ENV_DATA_VERSION` is 42** (a new slot and a new meaning of\n`parent_needs`): the first build after upgrading\nreads every document again.\n\n**Shared corpus.** Six cases are added to\n`field_declaration_conformance.toml` (no new key, no new finding code):\n`parent-stated-on-a-need-not-nested`,\n`parent-of-a-nested-need-is-the-nesting`,\n`parent-stated-twice-keeps-the-first-written`,\n`parent-stated-cycles-stay-as-stated`,\n`parent-stated-that-does-not-exist`,\n`parent-stated-checked-by-target-types`.\nBefore (on master 107f1ac, with the cases added): 6 failed, 177 passed,\n1 skipped, exactly the six new cases.\nAfter: 183 passed, 1 skipped.\n\n## Tests\n\nEach committed before its fix and red without it:\n- `tests/test_parent_needs_rule.py`:\n- every row of the rule in one project, in reStructuredText and MyST:\nstored `parent_needs`, `parent_need`,\n`parent_needs_back` and the warnings, with ids whose first written sorts\nsecond;\n- the corners: parts and conditions; a stated parent failing its\ncondition (`needs.link_condition_failed`);\nan append of nothing; computed parents; a needimport written in a need;\n  - `target_types` on a stated parent;\n- cycles of one, two and three needs, stated and imported, a need below\na cycle, and a mixed cycle through an\nexternal need, with a needflow in both engines; cycles in a\n`needs_external_needs` file;\n- a warm rebuild, an environment of version 41, and a chain of 3000\nneeds;\n  - cycles of 10, 11 and 12 needs, named whole up to ten;\n- a hidden needimport decides and reports its records' parents as the\nvisible one does.\n- `tests/test_need_item_api.py`: `nested_in` through `copy()` and\nequality.\n- `tests/test_needflow_parent_cycles.py` (#2656): on the needimport and\nneedextend routes each build now gives the\nrule's warnings, and a rooted cycle is a chain below its root, drawn\nwith the same nesting.\n  The needs_external_needs cells are unchanged.\n- Mutations, each of which turns tests red:\n- the sorted-first parent kept; the nesting check skipped; an append\nreplacing;\n- the cycle pass disabled or made recursive; the cycle cutoff moved by\none either way;\n- external needs not exempted; an import keeping every parent; an\nimport's stated/nested split swapped;\n    a hidden import skipped;\n- the option dropped; the computed-value net disabled; parts counted as\nparents;\n- the nesting not kept by a copy; the link condition not checked for\n`parent_needs`.\n- Nothing else moved:\n- the 60 test modules that touch parents, needextend, needimport,\nexternal needs and needflow pass with no\nexpectation changed except the fingerprint re-pin (version 42 and the\nnew slot) and the corpus count;\n- over every `tests/doc_test` project, no stored `parent_needs` differs\nfrom master.\n\n**Follow-ups:**\n- Let list2need state a parent (`pkg: sphinx-needs`, enhancement).\n- Let a shared corpus case name the parent findings: add `parent_needs`\nto `SHARED_CODES`, each finding with its\n`need` and `field = \"parent_needs\"`; the cycle case would pin one per\nmember.\n\n## ubCode\n\nubCode applies the same rule from the same text in its own pull request;\nthe six shared cases reach it when it\nre-vendors this corpus.\n\n## Checklist\n\n- [ ] I wrote this change myself and have read every line of it; it was\nnot generated automatically from an issue.\n- [x] I ran the package's tests (`uv run poe test-<package>`) and they\npass. (`test-needs`, plus `test-codelinks`, `test-reports` and\n`test-ub-directives` where those packages are touched; the only local\nfailures are two `test_link_look_engines.py` rows that need a newer\ngraphviz than the container's 2.43.)\n- [x] Documentation is updated where behaviour or options change.\n- [x] The package's `docs/changelog.rst` has an entry under\n*Unreleased*.\n- [x] `uv run poe lint` and `uv run poe typecheck` pass.",
+          "timestamp": "2026-12-13T19:27:45+01:00",
+          "tree_id": "e459094020f00189dce29310b85c424b6fb854a9",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/0eab126a3b5d5cf40901177d8414f7f61eceb15e"
+        },
+        "date": 1797186554603,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.05116338300000223,
+            "unit": "s",
+            "extra": "Commit: 0eab126a3b5d5cf40901177d8414f7f61eceb15e\nBranch: master\nTime: 2026-12-13T19:27:45+01:00\nCPU: Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 10.147813747,
+            "unit": "s",
+            "extra": "Commit: 0eab126a3b5d5cf40901177d8414f7f61eceb15e\nBranch: master\nTime: 2026-12-13T19:27:45+01:00\nCPU: Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 200.198832,
+            "unit": "MB",
+            "extra": "Commit: 0eab126a3b5d5cf40901177d8414f7f61eceb15e\nBranch: master\nTime: 2026-12-13T19:27:45+01:00\nCPU: Intel(R) Xeon(R) 6975P-C"
           }
         ]
       }
