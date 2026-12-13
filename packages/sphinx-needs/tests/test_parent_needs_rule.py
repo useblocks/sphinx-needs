@@ -1468,6 +1468,10 @@ Corners
    :id: R_PARTS
    :parent_needs: R_OTH.o1, R_OTH
 
+.. req:: A parent stated with a condition it fails
+   :id: R_COND
+   :parent_needs: R_OTH[status == "open"]
+
 .. req:: Nothing appended to no parent
    :id: R_EMPTY1
 
@@ -1568,6 +1572,11 @@ CORNERS_MD = """\
 :parent_needs: R_OTH.o1, R_OTH
 ```
 
+```{req} A parent stated with a condition it fails
+:id: R_COND
+:parent_needs: R_OTH[status == "open"]
+```
+
 ```{req} Nothing appended to no parent
 :id: R_EMPTY1
 ```
@@ -1651,6 +1660,9 @@ CORNERS_PARENTS: dict[str, list[str]] = {
     "R_NEST_DYN": ["R_PAR"],
     # a part and its need are one parent: the first as written, its part kept
     "R_PARTS": ["R_OTH.o1"],
+    # a stated parent is checked as any link is: one failing its condition is kept,
+    # and reported by the link checks
+    "R_COND": ['R_OTH[status == "open"]'],
     # an append of nothing changes nothing
     "R_EMPTY1": [],
     "R_EMPTY2": ["R_PAR"],
@@ -1692,6 +1704,11 @@ def corners_findings(markup: str) -> list[str]:
                 f"Need 'R_NEST_DYN' is written in 'R_PAR' and states a computed parent: "
                 f"{kept}",
             ),
+            # not a parent finding: the link checks report it, as for any link
+            f"<srcdir>/index.{markup}:{need_line(text, 'R_COND')}: WARNING: Need "
+            "'R_COND' link 'R_OTH' in field 'parent_needs': condition 'status == "
+            "\"open\"' not satisfied by target need 'R_OTH' "
+            "[needs.link_condition_failed]",
             at(
                 "R_DYN2",
                 "Need 'R_DYN2' has more than one parent ('R_PAR', 'R_OTH'): it keeps the "
@@ -1736,7 +1753,8 @@ def corners_findings(markup: str) -> list[str]:
     indirect=True,
 )
 def test_the_corners_of_the_rule(test_app: Sphinx) -> None:
-    """Parts and conditions are compared by need id; an append of nothing changes
+    """Parts and conditions are compared by need id; a stated parent failing its
+    condition is kept and reported by the link checks; an append of nothing changes
     nothing; a computed parent is decided once computed, an append onto one too; a
     ``needimport`` in a need gives its kept record parents as stated and the rest the
     need it is written in."""
@@ -1747,6 +1765,7 @@ def test_the_corners_of_the_rule(test_app: Sphinx) -> None:
     needs = needs_by_id(app)
     assert {i: needs[i]["parent_needs"] for i in CORNERS_PARENTS} == CORNERS_PARENTS
     assert needs["R_OTH"]["parent_needs_back"] == [
+        "R_COND",
         "R_DYN1_APP",
         "R_I_KEPT",
         "R_PARTS",
@@ -1754,58 +1773,72 @@ def test_the_corners_of_the_rule(test_app: Sphinx) -> None:
     assert needs["R_HOST"]["parent_needs_back"] == ["R_I_FALL", "R_I_TOP"]
 
 
-#: A cycle longer than a warning names whole.
-LONG_CYCLE = 12
+def _cycle_import(size: int) -> str:
+    """A ``needimport`` file of one cycle of ``size`` needs, ``L_00`` -> ``L_01`` ->
+    … -> ``L_00``."""
+    return json.dumps(
+        {
+            "current_version": "1.0",
+            "versions": {
+                "1.0": {
+                    "needs": {
+                        f"L_{i:02}": {
+                            "id": f"L_{i:02}",
+                            "type": "req",
+                            "title": f"Link {i}",
+                            "parent_needs": [f"L_{(i + 1) % size:02}"],
+                        }
+                        for i in range(size)
+                    }
+                }
+            },
+        }
+    )
+
+
+#: Each cycle's size, and how the warning of ``L_00`` names it: whole up to ten
+#: needs, then the first ten and how many it has.
+CYCLE_NAMES = {
+    10: "L_00 -> L_01 -> L_02 -> L_03 -> L_04 -> L_05 -> L_06 -> L_07 -> "
+    "L_08 -> L_09 -> L_00",
+    11: "L_00 -> L_01 -> L_02 -> L_03 -> L_04 -> L_05 -> L_06 -> L_07 -> "
+    "L_08 -> L_09 -> … (11 needs)",
+    12: "L_00 -> L_01 -> L_02 -> L_03 -> L_04 -> L_05 -> L_06 -> L_07 -> "
+    "L_08 -> L_09 -> … (12 needs)",
+}
 
 
 @pytest.mark.parametrize(
-    "test_app",
+    ("test_app", "size"),
     [
-        {
-            "buildername": "needs",
-            "files": [
-                (Path("conf.py"), _conf("rst")),
-                (Path("index.rst"), "Cycle\n=====\n\n.. needimport:: cycle.json\n"),
-                (
-                    Path("cycle.json"),
-                    json.dumps(
-                        {
-                            "current_version": "1.0",
-                            "versions": {
-                                "1.0": {
-                                    "needs": {
-                                        f"L_{i:02}": {
-                                            "id": f"L_{i:02}",
-                                            "type": "req",
-                                            "title": f"Link {i}",
-                                            "parent_needs": [
-                                                f"L_{(i + 1) % LONG_CYCLE:02}"
-                                            ],
-                                        }
-                                        for i in range(LONG_CYCLE)
-                                    }
-                                }
-                            },
-                        }
-                    ),
-                ),
-            ],
-        }
+        pytest.param(
+            {
+                "buildername": "needs",
+                "files": [
+                    (Path("conf.py"), _conf("rst")),
+                    (Path("index.rst"), "Cycle\n=====\n\n.. needimport:: cycle.json\n"),
+                    (Path("cycle.json"), _cycle_import(size)),
+                ],
+            },
+            size,
+            id=f"{size}-needs",
+        )
+        for size in CYCLE_NAMES
     ],
-    indirect=True,
+    indirect=["test_app"],
 )
-def test_a_long_cycle_is_named_in_part(test_app: Sphinx) -> None:
+def test_a_long_cycle_is_named_in_part(test_app: Sphinx, size: int) -> None:
     """A warning names at most ten needs of its cycle, then how many it has, so a long
-    cycle's warnings stay short."""
+    cycle's warnings stay short; a cycle of exactly ten is named whole, and the cut
+    starts at eleven."""
     app = test_app
     app.build()
     warnings = build_warnings(app)
-    assert len(warnings) == LONG_CYCLE
+    assert len(warnings) == size
     assert warnings[0] == finding(
         "rst",
         4,
-        "Need 'L_00' is its own ancestor (L_00 -> L_01 -> L_02 -> L_03 -> L_04 -> "
-        "L_05 -> L_06 -> L_07 -> L_08 -> L_09 -> … (12 needs)): it keeps its parent "
+        f"Need 'L_00' is its own ancestor ({CYCLE_NAMES[size]}): it keeps its parent "
         "'L_01'",
     )
 
