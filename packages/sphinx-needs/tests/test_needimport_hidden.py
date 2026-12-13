@@ -904,6 +904,19 @@ myst_substitutions = {"gen": "```{spec} Lost\\n:id: NOREC_SUB\\n```"}
 """
 
 
+#: the same with the project's own substitution delimiters
+SUBSTITUTION_DELIMITERS_CONF = (
+    SUBSTITUTION_CONF.replace("{{", "||") + 'myst_sub_delimiters = ["|", "|"]\n'
+)
+
+
+@pytest.mark.parametrize(
+    ("conf", "content"),
+    [
+        pytest.param(SUBSTITUTION_CONF, "{{ gen }}", id="default"),
+        pytest.param(SUBSTITUTION_DELIMITERS_CONF, "||gen||", id="configured"),
+    ],
+)
 @pytest.mark.parametrize(
     ("page_file", "options"),
     [
@@ -918,17 +931,20 @@ def test_a_myst_substitution_holding_a_directive(
     tmp_path: Path,
     page_file: str,
     options: list[str],
+    conf: str,
+    content: str,
 ):
     """A MyST block substitution whose value is a need directive is that directive
     where it stands, in a hidden need's text as in a drawn one's: a text holding no
-    fence of its own is looked through too."""
+    fence of its own is looked through too, with the project's substitution
+    delimiters (``myst_sub_delimiters``)."""
 
     def findings(*hide: str) -> list[str]:
         params = project(
             needimport(page_file, [*options, *hide]),
             page=page_file,
-            text=inline_file({"P_SUB": {"content": "{{ gen }}", "doctype": ".md"}}),
-            conf=SUBSTITUTION_CONF,
+            text=inline_file({"P_SUB": {"content": content, "doctype": ".md"}}),
+            conf=conf,
         )
         return build(make_app, tmp_path / ("hidden" if hide else "visible"), params)[0]
 

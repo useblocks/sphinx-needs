@@ -790,10 +790,12 @@ def test_a_need_preset_in_imported_content_is_refused_by_its_base(
 def test_a_preset_run_does_not_import_sphinx_needs(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A preset's ``run`` is marked for sphinx-needs only where sphinx-needs is loaded
-    (its API already imported): a project without it imports nothing of it."""
+    """A preset's ``run`` is marked for sphinx-needs only where sphinx-needs is imported
+    (a generative base is one of its classes): a project without it imports nothing of
+    it."""
     import sys
 
+    monkeypatch.delitem(sys.modules, "sphinx_needs", raising=False)
     monkeypatch.delitem(sys.modules, "sphinx_needs.api", raising=False)
 
     def run(self: object) -> list[object]:
@@ -802,3 +804,21 @@ def test_a_preset_run_does_not_import_sphinx_needs(
     assert _presets._calls_generative_run(run) is run
     assert "sphinx_needs.api" not in sys.modules
     assert not getattr(run, "_sphinx_needs_calls_generative_run", False)
+
+
+def test_a_preset_run_is_marked_whatever_sphinx_needs_imported_first(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With sphinx-needs imported (a generative base's module, say), a preset's ``run``
+    is marked as calling its base's, whether or not its API was imported yet."""
+    import sys
+
+    import sphinx_needs  # noqa: F401
+
+    monkeypatch.delitem(sys.modules, "sphinx_needs.api", raising=False)
+
+    def run(self: object) -> list[object]:
+        return []
+
+    assert _presets._calls_generative_run(run) is run
+    assert getattr(run, "_sphinx_needs_calls_generative_run", False)
