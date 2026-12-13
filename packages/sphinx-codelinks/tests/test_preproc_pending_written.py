@@ -1,0 +1,443 @@
+"""A translation unit read as written records what its read did not find (#2654).
+
+A header no compilation-database entry lists is read through the units that include it
+(:mod:`sphinx_codelinks.analyse.preproc.headers`). A unit whose arms no parse decides --
+its target unknown, or every parse of it refused -- reads the project headers it
+includes as written: its lexical closure, plus what a parse for the host included. Such
+a unit records, like a unit whose target is known (#2584), every place where an include
+its read looked for would be found: each ``#include`` line and forced include its
+lexical closure could not resolve, and, when it had a parse, what that parse did not
+find. So a file that appears at one of them reads the unit again, and the headers only
+that file includes are read through it.
+
+The kinds of unit (the same names as in the issue's twin in ubCode):
+
+- K1 target unknown, the host parse succeeded;
+- K2 target unknown, the host parse failed;
+- K3 a parse succeeded on the "again" path, but the decision came back unknown;
+- K4 every parse refused, the unit recorded as refused;
+- K5 every parse refused, the decision unknown afterwards.
+
+The cases: ``inc/`` is on the unit's include path, and ``deep.h`` carries a marker in an
+``#if 0`` arm, which the header's read without an includer leaves out (a literal
+decides) and a read as written keeps: the marker appearing is the header read through
+the unit, again.
+"""
+
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import pytest
+from sphinx.testing.util import SphinxTestApp
+from sphinx.util.console import strip_colors
+
+pytest.importorskip("clang.cindex")
+
+from sphinx_codelinks.analyse.analyse import SourceAnalyse
+from sphinx_codelinks.analyse.pending import Pending
+from sphinx_codelinks.analyse.preproc import compile_db, libclang_parser, loader
+from sphinx_codelinks.analyse.preproc.headers import (
+    ClosureMemo,
+    ContributionKind,
+    UnitKey,
+    UnitRecord,
+    lexical_closure,
+)
+
+from .test_need_id_refs import _build, _json, _project
+from .test_preproc_headers import _analyse, _db, _ids, _write
+
+#: a header with a marker only a read as written keeps
+DEEP = "#pragma once\n#if 0\n// @deep, IMPL_DEEP, impl\n#endif\n"
+
+#: what the missing file holds once it appears: it includes ``deep.h``
+GEN = '#pragma once\n#include "deep.h"\n'
+
+AARCH64 = "--target=aarch64-linux-gnu"
+
+
+@dataclass(frozen=True)
+class Kind:
+    """How a unit comes to be read as written."""
+
+    compiler: str
+    flags: tuple[str, ...]
+    refuse: Callable[[list[str]], bool] | None
+    """Which parses of the unit's main file libclang refuses, by their arguments
+    (``None``: as libclang decides)."""
+    kind: ContributionKind
+    """What the unit contributes to each file it includes."""
+
+
+KINDS = {
+    # xtensa: a target libclang does not model; the parse for the host succeeds
+    "K1": Kind("xtensa-esp32-elf-gcc", (), None, ContributionKind.unknown),
+    # the same, its command refused (a -std clang does not know): no parse at all
+    "K2": Kind(
+        "xtensa-esp32-elf-gcc", ("-std=gnu2y",), None, ContributionKind.unknown
+    ),
+    # a declared triple refused, the parse made again without it succeeds
+    "K3": Kind(
+        "clang",
+        (AARCH64,),
+        lambda args: AARCH64 in args,
+        ContributionKind.unknown,
+    ),
+    # every parse refused, the target known: refused
+    "K4": Kind("clang", ("-std=gnu2y",), None, ContributionKind.refused),
+    # every parse refused, the triple refused last: unknown
+    "K5": Kind("clang", (AARCH64,), lambda _args: True, ContributionKind.unknown),
+}
+
+
+@dataclass(frozen=True)
+class Case:
+    """A unit that looks for a file not there yet, and where it appears."""
+
+    files: dict[str, str]
+    flags: tuple[str, ...]
+    appears: str
+    deep: str = "inc/deep.h"
+    extra: dict[str, str] = field(default_factory=dict)
+
+
+CASES = {
+    "C1": Case({"a.c": '#include "gen.h"\nint a;\n'}, ("-Iinc",), "inc/gen.h"),
+    "C2": Case(
+        {"a.c": '#include "mid.h"\nint a;\n', "inc/mid.h": '#include "gen.h"\n'},
+        ("-Iinc",),
+        "inc/gen.h",
+    ),
+    "C3": Case({"a.c": "int a;\n"}, ("-Iinc", "-include", "gen.h"), "inc/gen.h"),
+    "C4": Case({"a.c": "#include <gen.h>\nint a;\n"}, ("-Iinc",), "inc/gen.h"),
+    "C5": Case(
+        {"a.c": '#if 0\n#include "gen.h"\n#endif\nint a;\n'}, ("-Iinc",), "inc/gen.h"
+    ),
+    "C6": Case(
+        {
+            "a.c": '#include "gen.h"\nint a;\n',
+            "inc1/gen.h": '#pragma once\n#include_next "gen.h"\n',
+        },
+        ("-Iinc1", "-Iinc2"),
+        "inc2/gen.h",
+        deep="inc2/deep.h",
+    ),
+}
+
+
+class Run:
+    """One unit's analyses over one memo, the way successive builds share it."""
+
+    def __init__(
+        self, root: Path, kind: Kind, case: Case, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self.root = root
+        self.case = case
+        self.parsed = 0
+        self.reads = 0
+        """How many parses of the unit's main file libclang read."""
+        _write(root, {**case.files, case.deep: DEEP, **case.extra})
+        flags = [*kind.flags, *case.flags]
+        self.db = _db(root, [{"file": "a.c", "compiler": kind.compiler, "args": flags}])
+        self.memo: dict[UnitKey, UnitRecord] = {}
+        real_parse = libclang_parser.parse_translation_unit
+        refusal = loader.load_clang_cindex().TranslationUnitLoadError
+
+        def parse(file_path: Path, args: list[str]) -> object:
+            if (
+                kind.refuse is not None
+                and file_path.name == "a.c"
+                and kind.refuse(args)
+            ):
+                raise refusal("refused")
+            tu = real_parse(file_path, args)
+            if file_path.name == "a.c":
+                self.reads += 1
+            return tu
+
+        monkeypatch.setattr(libclang_parser, "parse_translation_unit", parse)
+        real_unit = SourceAnalyse._parse_unit
+
+        def spy(self_: SourceAnalyse, key: UnitKey, *args: object) -> UnitRecord:
+            self.parsed += 1
+            return real_unit(self_, key, *args)
+
+        monkeypatch.setattr(SourceAnalyse, "_parse_unit", spy)
+
+    def analyse(self) -> SourceAnalyse:
+        return _analyse(self.root, [self.case.deep], self.db, memo=self.memo)
+
+    @property
+    def record(self) -> UnitRecord:
+        (record,) = self.memo.values()
+        return record
+
+    def deep_contributed(self) -> bool:
+        deep = (self.root / self.case.deep).resolve()
+        return deep in self.record.contributions
+
+    def appear(self, name: str | None = None) -> None:
+        _write(self.root, {name or self.case.appears: GEN})
+
+
+@pytest.fixture(params=sorted(KINDS))
+def kind(request: pytest.FixtureRequest) -> Iterator[tuple[str, Kind]]:
+    yield request.param, KINDS[request.param]
+
+
+def _check_kind(run: Run, kind: Kind) -> None:
+    """The unit is read as written, as the kind says."""
+    record = run.record
+    assert record.triple is None, "read as written"
+    assert all(each.kind is kind.kind for each in record.contributions.values())
+
+
+@pytest.mark.parametrize("case", sorted(CASES))
+def test_a_file_that_appears_reads_an_as_written_unit_again(
+    tmp_path: Path,
+    kind: tuple[str, Kind],
+    case: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """K1..K5 x C1..C6: the unit's record does not hold once the file it looked for
+    appears, the unit is parsed again, and the header the new file includes is read
+    through it (the marker only a read as written keeps appears)."""
+    run = Run(tmp_path.resolve(), KINDS[kind[0]], CASES[case], monkeypatch)
+    cold = run.analyse()
+    _check_kind(run, kind[1])
+    assert "IMPL_DEEP" not in _ids(cold)
+    assert not run.deep_contributed()
+    assert run.record.pending.holds()
+    record = run.record
+
+    run.appear()
+
+    assert not record.pending.holds(), "the unit's record goes stale"
+    assert not cold.pending.holds(), "and so does the analysis' (the scope's)"
+    warm = run.analyse()
+    assert run.parsed == 2, "parsed again"
+    assert run.deep_contributed()
+    assert "IMPL_DEEP" in _ids(warm)
+
+
+def test_an_unrelated_file_leaves_the_record_holding(
+    tmp_path: Path, kind: tuple[str, Kind], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """C7: with C1's record made, a file appears in ``inc/`` that the unit never
+    looked for: the record holds, the unit is not parsed again; the path cap is far."""
+    run = Run(tmp_path.resolve(), kind[1], CASES["C1"], monkeypatch)
+    cold = run.analyse()
+    record = run.record
+    assert record.pending.paths and not record.pending.dirs, "within the cap"
+
+    run.appear("inc/other.h")
+
+    assert record.pending.holds()
+    assert cold.pending.holds()
+    run.analyse()
+    assert run.parsed == 1
+    assert run.record is record
+
+
+def test_nothing_missing_records_nothing(
+    tmp_path: Path, kind: tuple[str, Kind], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """C8: every file the unit looks for is there: the record is empty, it holds for
+    ever, and the next analysis parses nothing."""
+    case = CASES["C1"]
+    case = Case(case.files, case.flags, case.appears, extra={case.appears: GEN})
+    run = Run(tmp_path.resolve(), kind[1], case, monkeypatch)
+    first = run.analyse()
+    _check_kind(run, kind[1])
+    assert run.record.pending == Pending()
+    assert "IMPL_DEEP" in _ids(first)
+    record = run.record
+
+    second = run.analyse()
+
+    assert run.parsed == 1
+    assert run.record is record
+    assert "IMPL_DEEP" in _ids(second)
+
+
+def test_the_record_settles_after_the_file_appears(
+    tmp_path: Path, kind: tuple[str, Kind], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """C9: after C1's second analysis, a third with nothing changed parses nothing:
+    the record made once the file is there holds (no perpetual re-read)."""
+    run = Run(tmp_path.resolve(), kind[1], CASES["C1"], monkeypatch)
+    run.analyse()
+    run.appear()
+    run.analyse()
+    assert run.parsed == 2
+    record = run.record
+    assert record.pending.holds()
+
+    third = run.analyse()
+
+    assert run.parsed == 2
+    assert run.record is record
+    assert "IMPL_DEEP" in _ids(third)
+
+
+# -- what each half of the record sees ------------------------------------------------
+
+
+def test_only_the_parse_sees_a_computed_include(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """K1, an ``#include`` written through a macro: the lexical closure cannot name it,
+    the parse for the host reports it missing. The unit records it from that parse, and
+    reads the header the file includes once it appears."""
+    case = Case(
+        {"a.c": '#define NAMED "gen.h"\n#include NAMED\nint a;\n'},
+        ("-Iinc",),
+        "inc/gen.h",
+    )
+    run = Run(tmp_path.resolve(), KINDS["K1"], case, monkeypatch)
+    run.analyse()
+    record = run.record
+    assert run.root / "inc" / "gen.h" in record.pending.paths
+
+    run.appear()
+
+    assert not record.pending.holds()
+    assert "IMPL_DEEP" in _ids(run.analyse())
+
+
+def test_the_record_holds_the_closure_first_then_the_parse(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """K1: the places of the lexical closure's unresolved lines first, in the order of
+    its walk, then the parse's own, each place once."""
+    root = tmp_path.resolve()
+    case = Case(
+        {"a.c": '#include "one.h"\n#define NAMED "two.h"\n#include NAMED\nint a;\n'},
+        ("-Iinc",),
+        "inc/one.h",
+    )
+    run = Run(root, KINDS["K1"], case, monkeypatch)
+    run.analyse()
+    assert run.record.pending.paths == (
+        root / "one.h",
+        root / "inc" / "one.h",
+        root / "two.h",
+        root / "inc" / "two.h",
+    )
+
+
+# -- the closure ---------------------------------------------------------------------
+
+
+def test_the_closure_reports_where_its_unresolved_lines_would_be_found(
+    tmp_path: Path,
+) -> None:
+    """The lexical closure gives the same files with or without the places, through a
+    memo that does no more work for them; the places are those of
+    :func:`.includer.candidates`, the forced includes' first (from the working
+    directory), then each unresolved line in the order of the walk; an
+    ``#include_next`` continues after its file's directory."""
+    root = tmp_path.resolve()
+    _write(
+        root,
+        {
+            "a.c": '#include "x.h"\n#include <gone.h>\n',
+            "inc1/x.h": '#include_next "x.h"\n#if 0\n#include "off.h"\n#endif\n',
+        },
+    )
+    args = [
+        f"{compile_db.WORKING_DIRECTORY_FLAG}{root}",
+        "-Iinc1",
+        "-Iinc2",
+        "-include",
+        "forced.h",
+    ]
+
+    def keep(path: Path) -> bool:
+        return path.is_relative_to(root)
+
+    plain_memo = ClosureMemo()
+    plain = lexical_closure(root / "a.c", args, keep, plain_memo)
+    memo = ClosureMemo()
+    places: list[Path] = []
+    files = lexical_closure(root / "a.c", args, keep, memo, missing=places)
+
+    assert files == plain == {root / "inc1" / "x.h"}
+    assert memo.work == plain_memo.work
+    assert places == [
+        root / "forced.h",
+        root / "inc1" / "forced.h",
+        root / "inc2" / "forced.h",
+        root / "gone.h",
+        root / "inc1" / "gone.h",
+        root / "inc2" / "gone.h",
+        root / "inc2" / "x.h",
+        root / "inc1" / "off.h",
+        root / "inc1" / "off.h",
+        root / "inc2" / "off.h",
+    ]
+
+
+# -- the builds ----------------------------------------------------------------------
+
+#: an xtensa entry (its target unknown) whose source includes a header generated in the
+#: build directory, outside every scope; what it will include is in the scope
+WRITTEN_PROJECT = {
+    "toml_extra": (
+        "\n[codelinks.projects.src.analyse.preprocessor]\n"
+        'compile_commands = "../build/compile_commands.json"\n'
+    ),
+    "files": {
+        "build/compile_commands.json": (
+            "["
+            '{"directory": ".", "file": "../src/refs.cpp",'
+            ' "arguments": ["clang++", "-c", "../src/refs.cpp"]},'
+            '{"directory": ".", "file": "../src/a.c",'
+            ' "arguments": ["xtensa-esp32-elf-gcc", "-I../build/gen", "-I../src/inc",'
+            ' "-c", "../src/a.c"]}'
+            "]"
+        ),
+        "build/gen/.keep": "",
+        "src/a.c": '#include "gen.h"\nint a;\n',
+        "src/inc/deep.h": DEEP,
+    },
+}
+
+
+def test_a_generated_header_reads_an_as_written_unit_again(
+    tmp_path: Path, make_app: Callable[..., SphinxTestApp]
+) -> None:
+    """K1 x C1 through Sphinx: the first build is made before ``gen.h`` is generated,
+    outside every scope; an incremental build with nothing changed reads nothing; once
+    it is generated the document is read again, the unit with it, and the marker of the
+    header only ``gen.h`` includes is extracted."""
+    _project(tmp_path, **WRITTEN_PROJECT)
+    app = _build(tmp_path, make_app)
+    assert "IMPL_DEEP" not in _json(app)["needs"]
+
+    app = _build(tmp_path, make_app, freshenv=False)
+    assert "0 changed" in strip_colors(app._status.getvalue())
+
+    (tmp_path / "build" / "gen" / "gen.h").write_text(GEN, encoding="utf-8")
+    app = _build(tmp_path, make_app, freshenv=False)
+
+    assert "IMPL_DEEP" in _json(app)["needs"]
+    assert app.env.codelinks_src_trace_scopes["index"][0].pending.holds()
+
+
+def test_the_kinds_are_what_they_say(
+    tmp_path: Path, kind: tuple[str, Kind], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Each kind's unit is read as written, refused (K4) or its target unknown (the
+    others), after a parse of its main file that libclang read (K1, K3) or none (K2,
+    K4, K5)."""
+    case = CASES["C1"]
+    case = Case(case.files, case.flags, case.appears, extra={case.appears: GEN})
+    run = Run(tmp_path.resolve(), kind[1], case, monkeypatch)
+    run.analyse()
+    _check_kind(run, kind[1])
+    assert run.record.contributions, "it includes gen.h and deep.h"
+    assert run.record.decision.parse_refused is (kind[0] == "K4")
+    assert run.record.decision.unknown is (kind[0] != "K4")
+    assert run.reads == (1 if kind[0] in ("K1", "K3") else 0)
