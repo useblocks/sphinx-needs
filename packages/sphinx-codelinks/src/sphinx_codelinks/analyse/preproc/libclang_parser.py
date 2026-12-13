@@ -346,7 +346,9 @@ class QueriedLines(ParsedLines):
     a file entered more than once (the query sees one entry only), a file of the command
     (by its name), a line whose location cannot be made, and every line of a parse with
     an error, whose walk lists what it did not find too (:attr:`unresolved`). A unit
-    with no error and none of those lines is not walked."""
+    with no error and none of those lines makes no such walk; finding where a file's
+    entry starts may still walk its top-level cursors when nothing else names a location
+    in that entry (:func:`.loader.entry_starts`), until it finds one."""
 
     def __init__(self, tu: Any, working_directory: Path) -> None:
         self.tu = tu
