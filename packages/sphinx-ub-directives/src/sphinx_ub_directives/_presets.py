@@ -559,11 +559,13 @@ def _option_spec(base_spec: Any, forced: Iterable[str]) -> Any:
 
 
 def _calls_generative_run(run: Callable[..., Any]) -> Callable[..., Any]:
-    """``run``, marked as calling its base's ``run`` for sphinx-needs where it is loaded
-    (its API already imported); else, or before sphinx-needs 9.5.0, as it is: nothing of
-    sphinx-needs is imported for a preset."""
-    api = sys.modules.get("sphinx_needs.api")
-    mark = getattr(api, "calls_generative_run", None)
+    """``run``, marked as calling its base's ``run`` for sphinx-needs where sphinx-needs
+    is imported (a generative base is one of its classes), whichever of its modules came
+    first; else, or before sphinx-needs 9.5.0, as it is: a project without sphinx-needs
+    imports nothing of it for a preset."""
+    if "sphinx_needs" not in sys.modules:
+        return run
+    mark = getattr(import_module("sphinx_needs.api"), "calls_generative_run", None)
     return run if mark is None else mark(run)
 
 

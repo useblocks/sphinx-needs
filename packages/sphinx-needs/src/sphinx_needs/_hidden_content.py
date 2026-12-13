@@ -33,7 +33,7 @@ there is judged.
 
 A text in which no directive can be written is not parsed at all: a reStructuredText
 directive is written ``.. <name>::``, a MyST one in a fence (```````, ``~~~`` or ``:::``)
-or a block substitution (``{{ key }}``) can expand to one.
+or a block substitution (``{{ key }}``, with the project's delimiters) can expand to one.
 """
 
 from __future__ import annotations
@@ -61,23 +61,30 @@ _FINDINGS = frozenset({"import_nested", "needimport"})
 #: where a reStructuredText directive can start: an explicit markup start, and the
 #: directive's name ended by its double colon later on the same line
 _RST_DIRECTIVE = re.compile(r"\.\.\s.*::")
-#: where a MyST directive can start: a fence of backticks or tildes (``{name}``, or a
-#: ``fence_as_directive`` name, or ``{eval-rst}``), a colon fence, or a block
-#: substitution (``{{ key }}``), whose value is rendered where it stands. These are every
-#: route by which myst-parser resolves a directive (``render_directive`` from the two
-#: fences, ``run_directive`` from HTML, which is an image or an admonition, and
-#: ``MockRSTParser`` from ``{eval-rst}``) or renders more text (``nested_render_text``:
-#: a substitution, a colon fence's container, a front matter's title, an attribution)
-_MYST_FENCE = re.compile(r"```|~~~|:::|\{\{")
+#: where a MyST directive can start, but a substitution: a fence of backticks or tildes
+#: (``{name}``, a ``fence_as_directive`` name, or ``{eval-rst}``) or a colon fence
+_MYST_FENCE = re.compile(r"```|~~~|:::")
 
 
-def may_hold_directive(text: str, route: ContentRoute) -> bool:
-    """Whether a directive can be written in ``text`` read as ``route``: a
-    reStructuredText directive starts ``.. <name>::`` on one line (after a list's bullet,
-    say), a MyST one is a fence of backticks, tildes or colons, or a substitution's
-    value."""
-    pattern = _RST_DIRECTIVE if route == "rst" else _MYST_FENCE
-    return pattern.search(text) is not None
+def may_hold_directive(
+    text: str, route: ContentRoute, substitution_start: str = "{"
+) -> bool:
+    """Whether a directive can be written in ``text`` read as ``route``.
+
+    A reStructuredText directive starts ``.. <name>::`` on one line (after a list's
+    bullet, say). A MyST one is a fence of backticks or tildes, a colon fence, or a block
+    substitution, whose value is rendered where it stands: its opening delimiter
+    (``substitution_start``, the first of ``myst_sub_delimiters``) written twice, as
+    myst-parser's substitution plugin reads it. These are every route by which
+    myst-parser resolves a directive (``render_directive`` from the two fences,
+    ``run_directive`` from HTML, which is an image or an admonition, and
+    ``MockRSTParser`` from ``{eval-rst}``, a fence) or renders more text
+    (``nested_render_text``: a block substitution, a colon fence's container, a front
+    matter's title, an attribution).
+    """
+    if route == "rst":
+        return _RST_DIRECTIVE.search(text) is not None
+    return _MYST_FENCE.search(text) is not None or substitution_start * 2 in text
 
 
 def look_through(
@@ -106,7 +113,9 @@ def look_through(
     if not lines or in_import(settings) is None:
         return
     source = "\n".join(lines)
-    if not may_hold_directive(source, route):
+    config = None if route == "rst" else _myst_config(state, on_page=on_page)
+    substitution_start = config.sub_delimiters[0] if config is not None else "{"
+    if not may_hold_directive(source, route, substitution_start):
         return
     # a copy of the page's settings, which carry the import (and Sphinx's env); and
     # docutils reports nothing of the detached document, whatever its level
@@ -122,7 +131,7 @@ def look_through(
         if route == "rst":
             _parse_rst(document, lines, match_titles=match_titles)
         else:
-            _parse_myst(document, source, _myst_config(state, on_page=on_page))
+            _parse_myst(document, source, config)
 
 
 class _Inert(Directive):
