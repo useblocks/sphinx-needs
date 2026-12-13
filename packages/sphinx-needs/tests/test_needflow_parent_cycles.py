@@ -234,6 +234,42 @@ def test_plantuml_renders_a_cycle_no_need_outside_it_holds(test_app: SphinxTestA
     assert len(list(Path(app.outdir).glob("_images/plantuml-*.svg"))) == 1
 
 
+#: a cycle (A, Z) one of whose needs (A) has its first parent (P) left out by the
+#: filter, so it is a root, while the root R reaches it through the cycle
+ROOT_ON_A_CYCLE = {"R": [], "P": [], "A": ["P", "Z"], "Z": ["A", "R"]}
+
+
+@pytest.mark.parametrize(
+    "test_app",
+    [
+        pytest.param(
+            {
+                "buildername": "html",
+                "files": _files(
+                    route,
+                    ROOT_ON_A_CYCLE,
+                    '.. needflow::\n   :debug:\n   :filter: id != "P"\n',
+                ),
+                "confoverrides": {"needs_flow_engine": engine},
+            },
+            id=f"{route}-{engine}",
+        )
+        for route in ROUTES
+        for engine in ENGINES
+    ],
+    indirect=True,
+)
+def test_needflow_draws_a_root_on_a_cycle_once(test_app: SphinxTestApp):
+    """A need of a cycle whose first parent the filter leaves out is a root of the
+    diagram; when an earlier root reaches it through the cycle, it is drawn there
+    alone, not a second time as a root."""
+    app = test_app
+    app.build()
+    assert_no_warnings(app)
+    drawn = _nesting(_debug_source(Path(app.outdir)), app.config.needs_flow_engine)
+    assert drawn == [("R", [("Z", [("A", [])])])]
+
+
 #: nine needs, each a parent of every other: the densest cycle of parents
 DENSE = {
     f"N{index}": [f"N{other}" for other in range(1, 10) if other != index]

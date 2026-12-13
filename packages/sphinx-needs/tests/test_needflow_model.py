@@ -10,6 +10,7 @@ reported as a rule that changed rather than as a diagram that moved.
 from __future__ import annotations
 
 import logging
+import random
 from collections import Counter
 from typing import Any
 from unittest.mock import Mock
@@ -813,6 +814,16 @@ PARENT_CYCLES: dict[str, tuple[list[NeedItem], Shape]] = {
         ],
         [("B", [("A", [("C", [])])])],
     ),
+    # a need of a cycle whose first parent was left out of the result (P) is a root, and
+    # an earlier root reaches it through the cycle: it is drawn there, and not again
+    "a-root-on-a-cycle-reached-before": (
+        [
+            need("R", children=["Z"]),
+            need("A", parent=["P", "Z"], children=["Z"]),
+            need("Z", parent=["A", "R"], children=["A"]),
+        ],
+        [("R", [("Z", [("A", [])])])],
+    ),
     # a cycle no root reaches is drawn among the roots, where its head is in the result
     "two-bare-cycles-and-a-root": (
         [
@@ -891,6 +902,68 @@ def test_tree_draws_a_dense_cycle_of_parents_once(count: int):
     if count == 4:
         assert _shape(roots) == [("N1", [("N2", [("N3", [("N4", [])])])])]
     assert set(drawn) == {n["id"] for n in found}
+
+
+def _old_tree(found: list[NeedItem]) -> Shape:
+    """The tree as ``build_node_tree`` drew it before cycles were handled: every
+    need inside each need of the result whose back links name it, from the roots."""
+    by_id = {n["id"]: n for n in found}
+
+    def shape(n: NeedItem) -> tuple[str, Shape]:
+        return (
+            n["id"],
+            [shape(by_id[c]) for c in n["parent_needs_back"] if c in by_id],
+        )
+
+    return [shape(root) for root in get_root_needs(list(found))]
+
+
+def _on_a_cycle(found: list[NeedItem]) -> set[str]:
+    """The ids of the needs of ``found`` that reach themselves through the nesting
+    among them, worked out by brute force."""
+    ids = {n["id"] for n in found}
+    children = {n["id"]: [c for c in n["parent_needs_back"] if c in ids] for n in found}
+    on_cycle = set()
+    for start in ids:
+        seen: set[str] = set()
+        todo = list(children[start])
+        while todo:
+            current = todo.pop()
+            if current == start:
+                on_cycle.add(start)
+                break
+            if current not in seen:
+                seen.add(current)
+                todo.extend(children[current])
+    return on_cycle
+
+
+def _random_result(seed: int) -> list[NeedItem]:
+    """A small random project of needs, each with up to three parents among all its
+    needs (itself included), stored as a build stores them, and a random part of it
+    as the result, in a random order."""
+    rng = random.Random(seed)
+    ids = [f"N{index}" for index in range(rng.randint(1, 9))]
+    parents = {i: sorted(set(rng.choices(ids, k=rng.randint(0, 3)))) for i in ids}
+    children = {i: sorted(c for c in ids if i in parents[c]) for i in ids}
+    result = [i for i in ids if rng.random() < 0.85]
+    rng.shuffle(result)
+    return [need(i, parent=parents[i], children=children[i]) for i in result]
+
+
+@pytest.mark.parametrize("seed", range(300))
+def test_tree_over_random_parents(seed: int):
+    """Over random parents (cycles, self-parents, parents left out of the result), the
+    tree is built, every need of the result is drawn, a need on a cycle is drawn at
+    most once, and without a cycle the tree is the one drawn before."""
+    found = _random_result(seed)
+    roots, drawn = _tree(*found)
+    times = _times_drawn(roots)
+    assert set(times) == set(drawn) == {n["id"] for n in found}
+    on_cycle = _on_a_cycle(found)
+    assert {i: times[i] for i in on_cycle if times[i] != 1} == {}
+    if not on_cycle:
+        assert _shape(roots) == _old_tree(found)
 
 
 # --- the edges -----------------------------------------------------------------------
