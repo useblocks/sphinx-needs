@@ -479,3 +479,290 @@ def test_only_the_mark_refuses():
         if re.search(r"\bin_imported_content\(", path.read_text("utf-8"))
     )
     assert asking == ["_imported_content.py"]
+
+
+# ------------------------------------------------------------------------------------
+# nothing is recorded: what the parsers themselves note (an equation's label, a
+# glossary term, a target, a footnote) is the detached document's alone
+
+RECORDS_NOTHING_CONF = """\
+myst_enable_extensions = ["dollarmath", "amsmath", "deflist", "attrs_block", "colon_fence"]
+"""
+
+RICH_RST = """\
+.. spec:: A kept child
+   :id: P_KID
+
+A target_, a reference to a label :ref:`rst-label`, a footnote [#f]_ and a
+citation [CIT]_, a substitution |sub|, :math:`a^2` and :index:`an entry`.
+
+.. _rst-label:
+
+.. _target: https://example.com
+
+.. [#f] A footnote.
+
+.. [CIT] A citation.
+
+.. |sub| replace:: substituted
+
+.. math::
+   :label: eq-one
+
+   E = mc^2
+
+.. glossary::
+
+   hidden-term
+      A term.
+
+.. index:: single: hidden entry
+
+.. py:function:: hidden_function()
+"""
+
+RICH_MYST = """\
+```{spec} A kept child
+:id: P_KID
+```
+
+(md-label)=
+A paragraph with a footnote[^f] and {index}`an entry`.
+
+[^f]: A footnote.
+
+$$
+E = mc^2
+$$ (eq-one)
+
+\\begin{equation}
+a = b
+\\label{eq-ams}
+\\end{equation}
+
+{.glossary}
+hidden-term
+: A term.
+
+:::{note}
+A colon fence.
+:::
+"""
+
+#: the page's own equation, whose label the hidden text repeats
+PAGE_EQUATION = {
+    "rst": "\n\n.. math::\n   :label: eq-one\n\n   y = x\n",
+    "myst": "\n\n$$\ny = x\n$$ (eq-one)\n",
+}
+
+
+def records_nothing_file(content: str, doctype: str, *, hidden: bool) -> str:
+    kid = {"type": "spec", "content": "A kept child.", "doctype": doctype}
+    host = {"content": content, "doctype": doctype, "hide": hidden}
+    return inline_file({"P_HOST": host, "P_KID": {**kid, "parent_needs": ["P_HOST"]}})
+
+
+def plain(value: Any) -> Any:
+    """``value`` as comparable data: an object of a domain's own class (the C and C++
+    domains' symbol trees) by its type's name."""
+    if isinstance(value, dict):
+        return {str(key): plain(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [plain(item) for item in value]
+    if isinstance(value, (set, frozenset)):
+        return sorted(map(repr, map(plain, value)))
+    if value is None or isinstance(value, (str, int, float)):
+        return value
+    return type(value).__name__
+
+
+def recorded(app: SphinxTestApp) -> dict[str, Any]:
+    """What a build records apart from its needs: every domain's data, the documents'
+    metadata, titles and dependencies, and every warning."""
+    env = app.env
+    srcdir = Path(app.srcdir)
+    return {
+        "domaindata": plain(
+            {name: data for name, data in env.domaindata.items() if name != "need"}
+        ),
+        "metadata": plain(dict(env.metadata)),
+        "titles": {doc: title.astext() for doc, title in env.titles.items()},
+        "dependencies": {
+            doc: sorted(str(Path(dep).relative_to(srcdir)) for dep in deps)
+            for doc, deps in env.dependencies.items()
+        },
+        "warnings": build_warnings(app),
+    }
+
+
+@pytest.mark.parametrize("hide", ["option", "record"])
+@pytest.mark.parametrize(
+    ("page_file", "markup", "options"),
+    [
+        pytest.param("index.rst", "rst", [], id="rst"),
+        pytest.param("index.md", "myst", [], id="myst"),
+        pytest.param(
+            "index.rst", "myst", [":parse_by_doctype: true"], id="myst-by-doctype"
+        ),
+    ],
+)
+def test_a_look_through_records_nothing(
+    make_app: Callable[..., SphinxTestApp],
+    tmp_path: Path,
+    page_file: str,
+    markup: str,
+    options: list[str],
+    hide: str,
+):
+    """A hidden need's text full of what the parsers note themselves -- a labelled
+    equation (repeating a label of the page), a glossary term, a target, a label, a
+    footnote, a citation, a substitution, an index entry, a domain object -- leaves
+    every domain's data, the metadata and the warnings exactly as a hidden need with
+    no text does: it is looked through, and nothing of it is kept."""
+    rich, doctype = (RICH_RST, ".rst") if markup == "rst" else (RICH_MYST, ".md")
+    page_markup = "rst" if page_file.endswith(".rst") else "myst"
+    hide_option = [":hide:"] if hide == "option" else []
+
+    def build_with(content: str, name: str) -> dict[str, Any]:
+        params = project(
+            needimport(page_file, [*options, *hide_option])
+            + PAGE_EQUATION[page_markup],
+            page=page_file,
+            text=records_nothing_file(content, doctype, hidden=hide == "record"),
+            conf=RECORDS_NOTHING_CONF,
+        )
+        srcdir = tmp_path / name
+        srcdir.mkdir()
+        for path, text in params["files"]:
+            (srcdir / path).write_text(text, encoding="utf-8")
+        app = make_app("html", srcdir=srcdir, freshenv=True)
+        try:
+            app.build()
+            assert SphinxNeedsData(app.env).get_needs_view()["P_HOST"]["hide"]
+            return recorded(app)
+        finally:
+            app.cleanup()
+
+    assert build_with(rich, "rich") == build_with("No text to look through.", "plain")
+
+
+# ------------------------------------------------------------------------------------
+# a subclass of a generative directive that replaces its run
+
+
+OVERRIDE_CONF = """
+import os, sys
+sys.path.insert(0, os.path.dirname(__file__))
+
+def setup(app):
+    from override import OverrideSpec
+    app.add_directive("override-spec", OverrideSpec)
+"""
+
+OVERRIDE_MODULE = '''
+from pathlib import Path
+
+from docutils import nodes
+
+from sphinx_needs.directives.need import NeedDirective
+
+
+class OverrideSpec(NeedDirective):
+    """Replaces the need directive's run, never calling it."""
+
+    def run(self):
+        Path(self.env.srcdir, "override-ran").write_text("ran")
+        return [nodes.paragraph(text="overridden")]
+'''
+
+
+def test_a_subclass_replacing_run_is_refused_first(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path
+):
+    """A subclass of a generative directive is generative: its own ``run``, which
+    replaces the base's without calling it, is refused first in imported content, drawn
+    or hidden, so it never runs there, and both imports report it."""
+
+    def build_once(*hide: str) -> tuple[list[str], bool]:
+        params = project(
+            needimport("index.rst", list(hide)),
+            text=inline_file(
+                {
+                    "P_OV": {
+                        "content": ".. override-spec:: Lost\n   :id: NOREC_OV",
+                        "doctype": ".rst",
+                    }
+                }
+            ),
+            conf=OVERRIDE_CONF,
+            files=[(Path("override.py"), OVERRIDE_MODULE)],
+        )
+        srcdir = tmp_path / ("hidden" if hide else "visible")
+        found = build(make_app, srcdir, params)[0]
+        return found, (srcdir / "override-ran").exists()
+
+    visible = build_once()
+    assert visible == (
+        [
+            "<srcdir>/index.rst:4: WARNING: "
+            + not_created("NOREC_OV", "override-spec", "P_OV")
+            + " [needs.import_nested]"
+        ],
+        False,
+    )
+    assert build_once(":hide:") == visible
+
+
+def test_a_run_assigned_after_the_class_is_not_generative():
+    """A ``run`` set on a subclass after it is made never passed the decorator: the
+    class does not refuse first, so it is not generative, and a hidden import does not
+    run it."""
+    from sphinx_needs.directives.need import NeedDirective
+
+    class Assigned(NeedDirective):
+        pass
+
+    def run(self: Any) -> list[Any]:
+        return []
+
+    Assigned.run = run  # ty: ignore[invalid-assignment]
+    assert not is_generative(Assigned)
+    assert is_generative(NeedDirective)
+
+
+# ------------------------------------------------------------------------------------
+# a record's lines, split as the visible import splits them
+
+
+@pytest.mark.parametrize(
+    "separator",
+    [
+        pytest.param("\n", id="LF"),
+        pytest.param("\r", id="CR"),
+        pytest.param("\x0c", id="FF"),
+        pytest.param("\u2028", id="LS"),
+    ],
+)
+def test_the_lines_are_split_as_the_visible_import_splits_them(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path, separator: str
+):
+    """The page's parser reads a record's content in the lines ``str.splitlines``
+    gives, so a need directive after any line break it knows is reported by a visible
+    import, and by a hidden one."""
+    s = separator
+    content = f"Intro.{s}{s}.. spec:: Lost{s}   :id: LOST_SEP"
+
+    def findings(*hide: str) -> list[str]:
+        params = project(
+            needimport("index.rst", list(hide)),
+            text=inline_file({"P_SEP": {"content": content, "doctype": ".rst"}}),
+        )
+        return build(make_app, tmp_path / ("hidden" if hide else "visible"), params)[0]
+
+    visible = findings()
+    assert visible == [
+        "<srcdir>/index.rst:4: WARNING: "
+        + not_created("LOST_SEP", "spec", "P_SEP")
+        + " [needs.import_nested]"
+    ]
+    assert findings(":hide:") == visible
