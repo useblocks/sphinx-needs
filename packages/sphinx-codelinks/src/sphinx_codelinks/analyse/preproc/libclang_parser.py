@@ -336,14 +336,17 @@ def walked_lines(
 class QueriedLines(ParsedLines):
     """The include lines a unit's parse ``tu`` resolved, asked line by line (#2654).
 
-    A line is resolved when the cursor at its ``#`` is an inclusion directive with a
-    file (a point query, ``clang_getCursor``). The query looks in the first entry of
-    the line's file only, so a line it does not find resolved in a file the parse
-    entered more than once (an unguarded header included twice), and a file of the
-    command (by its name), are read from the walk of every inclusion directive
-    (:func:`walked_lines`) instead, made once for every line. So is every line of a
-    parse with an error, whose walk lists what it did not find too
-    (:attr:`unresolved`). A unit with no error and no such line is not walked."""
+    A line of a file the parse entered once is resolved when the cursor at its ``#``
+    (``clang_getCursor``) is an inclusion directive with a file. The location is made
+    from where the file's entry starts (:func:`.loader.entry_starts`,
+    :func:`.loader.made_at`), never looked up (:func:`.loader.looked_up`, whose walk of
+    a header's macro expansions can take minutes). A file the parse never entered has
+    no resolved line. Every other answer comes from the walk of every inclusion
+    directive of the unit (:func:`walked_lines`), made once for all its lines: a line of
+    a file entered more than once (the query sees one entry only), a file of the command
+    (by its name), a line whose location cannot be made, and every line of a parse with
+    an error, whose walk lists what it did not find too (:attr:`unresolved`). A unit
+    with no error and none of those lines is not walked."""
 
     def __init__(self, tu: Any, working_directory: Path) -> None:
         self.tu = tu
@@ -351,7 +354,10 @@ class QueriedLines(ParsedLines):
         self._walked: WalkedLines | None = None
         self.unresolved: list[Unresolved] = []
         """The includes the parse did not find (none without an error)."""
-        self._entries: dict[Path, int] | None = None
+        self._entered: loader.Inclusions | None = None
+        self._entries: dict[tuple[int, int, int] | None, int] = {}
+        self._starts: dict[tuple[int, int, int], Any] = {}
+        self._contents: dict[tuple[int, int, int], bytes | None] = {}
         if loader.has_error(tu):
             self._walk()
 
@@ -360,35 +366,45 @@ class QueriedLines(ParsedLines):
             self._walked, self.unresolved = walked_lines(self.tu, self.working)
         return self._walked
 
-    def _entered(self, file: Path) -> int:
-        """How many times the parse entered ``file`` (canonical): its inclusions, each
-        file by its canonical path, and the main file once."""
-        if self._entries is None:
-            entries: dict[Path, int] = {}
-            canonical: dict[str, Path] = {}
-            for inclusion in self.tu.get_includes():
-                if inclusion.include is None:
-                    continue
-                name = inclusion.include.name
-                if name not in canonical:
-                    canonical[name] = (self.working / name).resolve()
-                entries[canonical[name]] = entries.get(canonical[name], 0) + 1
-            main = (self.working / self.tu.spelling).resolve()
-            entries[main] = entries.get(main, 0) + 1
-            self._entries = entries
-        return self._entries.get(file, 0)
-
-    def _query(self, directive: includer.IncludeDirective, including: Path) -> bool:
-        """Whether the cursor at the ``#`` of ``directive`` in the first entry of
-        ``including`` is an inclusion directive with a file."""
-        cx = loader.load_clang_cindex()
+    def _query(
+        self, directive: includer.IncludeDirective, including: Path
+    ) -> bool | None:
+        """Whether the cursor at the ``#`` of ``directive`` in ``including`` is an
+        inclusion directive with a file, in a file the parse entered once; ``False``
+        for a file it never entered; ``None`` when the query cannot tell."""
+        if self._entered is None:
+            self._entered = loader.inclusions(self.tu)
+            for inclusion in self._entered:
+                key = loader.file_id(inclusion.file)
+                self._entries[key] = self._entries.get(key, 0) + 1
+        if not self._entered.complete or directive.column < 1:
+            return None
         file = self.tu.get_file(str(including))
-        if file is None or directive.column < 1:
+        if file is None or not getattr(file, "obj", None):
+            return False  # a file libclang does not know: never entered
+        key = loader.file_id(file)
+        if key is None:
+            return None
+        entries = self._entries.get(key, 0)
+        if entries == 0:
             return False
-        location = cx.SourceLocation.from_position(
-            self.tu, file, directive.line, directive.column
-        )
-        cursor = cx.Cursor.from_location(self.tu, location)
+        if entries > 1:
+            return None
+        if key not in self._starts:
+            self._starts.update(loader.entry_starts(self.tu, [file], self._entered))
+            self._contents[key] = loader.file_contents(self.tu, file)
+        start = self._starts.get(key)
+        contents = self._contents.get(key)
+        if start is None or contents is None:
+            return None
+        offset = loader.line_offset(contents, directive.line) + directive.column - 1
+        if offset >= len(contents) or not loader.entry_has(start, len(contents)):
+            return None
+        at = loader.made_at(start, offset)
+        if at is None:
+            return None
+        cx = loader.load_clang_cindex()
+        cursor = cx.Cursor.from_location(self.tu, at)
         return (
             cursor.kind == cx.CursorKind.INCLUSION_DIRECTIVE
             and loader.included_file(cursor) is not None
@@ -396,15 +412,12 @@ class QueriedLines(ParsedLines):
 
     def resolved(self, directive: includer.IncludeDirective, including: Path) -> bool:
         """Whether the parse resolved ``directive`` of ``including`` (canonical): by
-        the walk once it is made, or for a forced include; else by the point query,
-        and by the walk when the query finds nothing in a file entered twice or more."""
-        if self._walked is not None or directive.line == 0:
-            return self._walk().resolved(directive, including)
-        if self._query(directive, including):
-            return True
-        if self._entered(including) > 1:
-            return self._walk().resolved(directive, including)
-        return False
+        the point query where it can tell, else by the walk."""
+        if self._walked is None and directive.line != 0:
+            answer = self._query(directive, including)
+            if answer is not None:
+                return answer
+        return self._walk().resolved(directive, including)
 
 
 def unit_contributions(
