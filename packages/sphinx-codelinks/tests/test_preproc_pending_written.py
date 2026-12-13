@@ -527,10 +527,13 @@ def test_the_point_query_answers_as_the_walk(
     [
         pytest.param(LIVE_SYSTEM, 0, id="C10-main"),
         pytest.param(LIVE_SYSTEM_VARIANTS["header"], 0, id="C10-header"),
-        pytest.param(LIVE_SYSTEM_VARIANTS["guarded"], 0, id="C10-guarded"),
+        # ``inc/mid.h`` includes only a header already entered, so nothing names a
+        # location in its entry: the anchors' walk (``entry_starts``) finds one, and
+        # stops there
+        pytest.param(LIVE_SYSTEM_VARIANTS["guarded"], 1, id="C10-guarded"),
         pytest.param(SKIPPED_SYSTEM, 0, id="C11"),
         pytest.param(CASES["C5"], 0, id="C5"),
-        pytest.param(TWICE_FIRST, 0, id="twice-first"),
+        pytest.param(TWICE_FIRST, 1, id="twice-first"),
         pytest.param(MIXED, 0, id="mixed"),
         pytest.param(TWICE_LATE, 1, id="twice-late"),
         pytest.param(LIVE_SYSTEM_VARIANTS["forced"], 1, id="C10-forced"),
@@ -542,10 +545,11 @@ def test_the_preprocessing_record_is_walked_only_when_needed(
     tmp_path: Path, name: str, case: Case, walks: int, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A unit with a parse decides its lines by point queries, and walks its
-    preprocessing record only when a query cannot tell (a line not resolved in a file
-    the parse entered more than once), a forced include the closure did not resolve
-    asks, or the parse has an error, whose missing files the record lists: then once,
-    for everything. A unit with no error and no such line makes no walk."""
+    preprocessing record only when a query cannot tell (a line of a file the parse
+    entered more than once), a forced include the closure did not resolve asks, or the
+    parse has an error, whose missing files the record lists: then once, for
+    everything. A unit with no error and no such line makes no walk, but the one that
+    finds where a file's entry starts when nothing else names a location in it."""
     run = Run(tmp_path.resolve(), KINDS[name], case, monkeypatch)
     before = loader.costs()["walks"]
     run.analyse()
