@@ -1566,8 +1566,9 @@ The files a header's read depends on -- the database, the source of every entry 
 project files each includes -- are dependencies of the ``src-trace`` directive's document,
 so an edit to one of them reads the header again in an incremental build. What each entry
 contributes is kept in the Sphinx environment between builds, so an entry is parsed again
-only when its source or a project file it includes changes, a file its parse did not find
-appears (:ref:`preprocessor_missing_includes`), or its flags, the loaded libclang or the
+only when its source or a project file it includes changes, a file its read did not find
+appears (its parse's, and for an entry read as written its ``#include`` lines' too:
+:ref:`preprocessor_missing_includes`), or its flags, the loaded libclang or the
 database change.
 
 .. note:: A header no entry includes sees only the global ``defines`` — **not** the
@@ -1796,6 +1797,23 @@ removed in any of them reads the parse again. A directory changed during the par
 within two seconds before it, reads it again once more on the next build, as its time
 cannot tell whether the parse saw the change. A directory that does not exist yet reads
 the parse again once it is created; its parent is not watched.
+
+An entry a header is read through whose target is unknown, or whose every parse was
+refused, reads the project files it includes as written (:ref:`preprocessor_headers`), and
+is read again in the same way. It records every place where its read looked for a file
+and did not find it:
+
+- every ``#include`` and ``#include_next`` line, and every forced include (``-include``,
+  ``--include``, ``-imacros``, ``/FI``), that its lexical closure could not resolve -- the
+  lines of its source and of every file they name, at any depth, whatever ``#if`` branch
+  they are in -- each at the places above, in the same order;
+- when it had a parse (a parse for the host, or one made again without the target it
+  declares), also what that parse did not find, as for any other entry.
+
+So an ``#include`` in a branch the parse skipped counts too: the entry reads it as written
+as soon as its file exists. Each place is recorded once, and the same 1,024-place limit
+and two-second rule apply. An ``#include`` written through a macro (``#include NAME``) is
+recorded only from a parse: an entry with none cannot name its file.
 
 These places are not watched, so a file appearing there is read only when something else
 reads the parse again:

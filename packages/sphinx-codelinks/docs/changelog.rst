@@ -9,6 +9,17 @@ Unreleased
 Fixes
 .....
 
+- 🐛 C/C++: a file an entry read as written did not find is read once it appears. An entry a header is read
+  through whose target is unknown (a target libclang does not model, or one refused while a parse without it was
+  not), or whose every parse was refused, reads the project files it includes as written, but recorded none of the
+  files it did not find: a file that appeared later, a generated header included through it, stayed unread, and so
+  did the headers only that file includes, until something else changed or the build was clean. Such an entry now
+  records every place where its read looked for a file and did not find it: each ``#include`` and ``#include_next``
+  line and each forced include its ``#include`` lines could not resolve, in any ``#if`` branch, and, when it had a
+  parse, what that parse did not find (:ref:`preprocessor_missing_includes`). ``env_version`` is 16, so the first
+  build after the upgrade reads every document again.
+  (`#2654 <https://github.com/useblocks/sphinx-needs/issues/2654>`__)
+
 - 🐛 C/C++: the libclang engine leaves out of a ``compile_commands.json`` entry every option measured to make
   its parse write, modify or delete a file or print on standard output, and hardens it against reading standard
   input. Measured with libclang 18.1.1, an entry could, through options the engine passed on: make the parse write
