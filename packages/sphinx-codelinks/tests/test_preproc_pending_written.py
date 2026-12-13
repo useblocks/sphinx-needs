@@ -75,9 +75,7 @@ KINDS = {
     # xtensa: a target libclang does not model; the parse for the host succeeds
     "K1": Kind("xtensa-esp32-elf-gcc", (), None, ContributionKind.unknown),
     # the same, its command refused (a -std clang does not know): no parse at all
-    "K2": Kind(
-        "xtensa-esp32-elf-gcc", ("-std=gnu2y",), None, ContributionKind.unknown
-    ),
+    "K2": Kind("xtensa-esp32-elf-gcc", ("-std=gnu2y",), None, ContributionKind.unknown),
     # a declared triple refused, the parse made again without it succeeds
     "K3": Kind(
         "clang",
