@@ -189,11 +189,19 @@ def pending_of(
     unresolved: list[Unresolved] | None = None,
 ) -> Pending:
     """Where the files ``tu``, parsed with ``args``, did not find would have been found
+    (#2584), :func:`missed_places` recorded by :meth:`.Pending.of` against
+    ``started_ns``, a time no later than the parse's start."""
+    return Pending.of(missed_places(tu, args, unresolved), started_ns)
+
+
+def missed_places(
+    tu: Any, args: list[str], unresolved: list[Unresolved] | None = None
+) -> list[Path]:
+    """Where the files ``tu``, parsed with ``args``, did not find would have been found
     (#2584): every include its record lists with no file
     (:func:`.loader.unresolved_inclusions`, or ``unresolved`` when the caller's own walk
     collected them), each at every place the compiler looks it up, in order
-    (:func:`.includer.candidates`), recorded by :meth:`.Pending.of` against
-    ``started_ns``, a time no later than the parse's start.
+    (:func:`.includer.candidates`), each as often as it is met.
 
     An include's form, and whether it is an ``#include_next``, are read from its text
     in the including file (:func:`.includer.directive_form`); the including file and a
@@ -208,7 +216,7 @@ def pending_of(
     if unresolved is None:
         unresolved = loader.unresolved_inclusions(tu)
     if not unresolved:
-        return Pending()
+        return []
     working = compile_db.working_directory(args)
     search = includer.compiler_search_path(args)
     texts: dict[Path, bytes] = {}
@@ -230,7 +238,7 @@ def pending_of(
             missing.name, angled=angled, line=0, next=is_next
         )
         places.extend(includer.candidates(directive, including, search))
-    return Pending.of(places, started_ns)
+    return places
 
 
 def included_files(
