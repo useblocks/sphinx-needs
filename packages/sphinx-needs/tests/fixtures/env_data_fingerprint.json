@@ -1,5 +1,5 @@
 {
-  "ENV_DATA_VERSION": 41,
+  "ENV_DATA_VERSION": 42,
   "env": {
     "_need_all_needextend": "dict[str, NeedsExtendType]",
     "_needs_all_docs": "dict[str, list[str]]",
@@ -536,6 +536,7 @@
         "_id_ns: tuple[str, ...]",
         "_links: dict[str, list[NeedLink]]",
         "_modifications: tuple[NeedModification, ...]",
+        "_nested_in: str | None",
         "_parts: dict[str, NeedPartData]",
         "_source: NeedItemSourceProtocol"
       ]

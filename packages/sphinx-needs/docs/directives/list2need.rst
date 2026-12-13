@@ -263,6 +263,9 @@ links-down
 
 So links get set from the upper level down to all need-objects on the direct lower level (top-down approach).
 
+``parent_needs`` is not set this way, nor by an item's ``((parent_needs="…"))``: a list2need item states no
+parent, and such a value is ignored (:ref:`need_parent_needs`).
+
 The amount of given link-types must be the amount of used levels minus 1.
 
 **Result from the above example**:
