@@ -10,7 +10,7 @@ from docutils.parsers.rst import directives
 from sphinx.util import logging
 from sphinx.util.docutils import SphinxDirective
 
-from sphinx_needs._imported_content import refused_in_imported_content
+from sphinx_needs._imported_content import generative_directive
 from sphinx_needs._jinja import render_template_string
 from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import SphinxNeedsData
@@ -53,6 +53,8 @@ DROPDOWN_MARKER = re.compile(
 )
 
 
+# generative: never run in an imported need's content, drawn or hidden (#1320, #2658)
+@generative_directive
 class NeedReportDirective(SphinxDirective):
     final_argument_whitespace = True
     option_spec = {
@@ -112,9 +114,6 @@ class NeedReportDirective(SphinxDirective):
             return None
 
     def run(self) -> Sequence[nodes.raw]:
-        # never run in an imported need's content (#1320)
-        if refused_in_imported_content(self):
-            return []
         env = self.env
         needs_config = NeedsSphinxConfig(env.config)
         needs_schema = SphinxNeedsData(env).get_schema()

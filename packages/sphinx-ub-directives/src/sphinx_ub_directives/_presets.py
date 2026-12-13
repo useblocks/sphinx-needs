@@ -12,6 +12,7 @@ registered.
 from __future__ import annotations
 
 import re
+import sys
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -557,6 +558,17 @@ def _option_spec(base_spec: Any, forced: Iterable[str]) -> Any:
     return forced_spec(base_spec or {})
 
 
+def _calls_generative_run(run: Callable[..., Any]) -> Callable[..., Any]:
+    """``run``, marked as calling its base's ``run`` for sphinx-needs where sphinx-needs
+    is imported (a generative base is one of its classes), whichever of its modules came
+    first; else, or before sphinx-needs 9.5.0, as it is: a project without sphinx-needs
+    imports nothing of it for a preset."""
+    if "sphinx_needs" not in sys.modules:
+        return run
+    mark = getattr(import_module("sphinx_needs.api"), "calls_generative_run", None)
+    return run if mark is None else mark(run)
+
+
 def preset_class(preset: Preset) -> type[Directive]:
     """The directive class a preset is registered as (§3.5)."""
     base = preset.base
@@ -625,7 +637,9 @@ def preset_class(preset: Preset) -> type[Directive]:
         self.name = base.name
         return base.cls.run(self)
 
-    attrs["run"] = run
+    # the base decides in imported content: a preset of a generative directive is
+    # refused by its base's run, with its options and name set (sphinx-needs#2658)
+    attrs["run"] = _calls_generative_run(run)
     # what the output refusal judges a preset by (§7.10): its base, with its merged options
     attrs[_refusal.PRESET_BASE] = base.name
     attrs[_refusal.PRESET_KEYS] = frozenset({*defaults, *forced})

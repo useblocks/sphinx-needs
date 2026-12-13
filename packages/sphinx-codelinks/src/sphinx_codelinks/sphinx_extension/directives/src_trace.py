@@ -1,10 +1,10 @@
 import os
 from collections.abc import Callable, Collection, Mapping
 from pathlib import Path, PurePath, PurePosixPath
-from typing import Any, ClassVar, Literal
+from typing import Any, ClassVar, Literal, TypeVar
 
 from docutils import nodes
-from docutils.parsers.rst import Directive, directives
+from docutils.parsers.rst import directives
 from sphinx.application import Sphinx
 from sphinx.util import logging
 from sphinx.util.docutils import SphinxDirective
@@ -61,14 +61,16 @@ from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import SphinxNeedsData
 from sphinx_needs.utils import add_doc, coerce_to_boolean
 
+_Class = TypeVar("_Class")
+
 try:
-    from sphinx_needs.api import refused_in_imported_content
+    from sphinx_needs.api import generative_directive
 except ImportError:  # sphinx-needs before 9.5.0: src-trace runs in imported content
 
-    def refused_in_imported_content(directive: Directive) -> bool:
-        """Never: this sphinx-needs does not say whether a directive is in imported
-        content."""
-        return False
+    def generative_directive(cls: _Class) -> _Class:
+        """The class as it is: this sphinx-needs does not say whether a directive is in
+        imported content."""
+        return cls
 
 
 logger = logging.getLogger(__name__)
@@ -434,6 +436,9 @@ class SourceTracing(nodes.General, nodes.Element):
     pass
 
 
+# generative: never run in the content of an imported need, drawn or hidden, where
+# sphinx-needs reports it once (sphinx-needs#1320, #2658)
+@generative_directive
 class SourceTracingDirective(SphinxDirective):
     required_arguments = 0
     optional_arguments = 0
@@ -462,10 +467,6 @@ class SourceTracingDirective(SphinxDirective):
 
     @measure_time("src-trace")
     def run(self) -> list[nodes.Node]:
-        # written in the content of an imported need: a generative directive, never run
-        # there (sphinx-needs#1320), and reported once by sphinx-needs
-        if refused_in_imported_content(self):
-            return []
         validate_option(self.options)
 
         project = self.options["project"]

@@ -1,4 +1,4 @@
-from sphinx_needs._imported_content import refused_in_imported_content
+from sphinx_needs._imported_content import calls_generative_run, generative_directive
 from sphinx_needs._need_source import (
     NeedSourceHop,
     NeedSourcePhysical,
@@ -44,15 +44,16 @@ __all__ = (
     "add_need",
     "add_need_layout",
     "add_need_type",
+    "calls_generative_run",
     "create_need",
     "del_need",
     "generate_need",
     "generate_need_id",
+    "generative_directive",
     "get_need_types",
     "get_needs_view",
     "get_resolved_model",
     "ingest_need_record",
     "reads",
-    "refused_in_imported_content",
     "resolve_need_option",
 )

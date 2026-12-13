@@ -16,7 +16,11 @@ from sphinx.util.docutils import SphinxDirective
 
 import ub_needs_exchange as exchange
 from sphinx_needs._hidden_needs import collapsed as hidden_needs_collapsed
-from sphinx_needs._imported_content import import_records, in_imported_content
+from sphinx_needs._imported_content import (
+    ImportedContent,
+    import_records,
+    refusing_in_imported_content,
+)
 from sphinx_needs._namespaced_ids import import_prefix, report_import_namespace
 from sphinx_needs._need_source import (
     IMPORTED_PARENT_NEEDS,
@@ -52,6 +56,24 @@ class Needimport(nodes.General, nodes.Element):
     pass
 
 
+def _refused(
+    directive: NeedimportDirective, context: ImportedContent
+) -> list[nodes.Node]:
+    """A ``needimport`` met in the content of a need a needimport creates, whatever
+    needs_import_restrict_content says: a generative directive is never run there
+    (#1320), so it reads, notes and looks for no file; reported where the importing
+    needimport is written, as its own findings are."""
+    needs_config = NeedsSphinxConfig(directive.config)
+    path = needs_config.import_keys.get(directive.arguments[0], directive.arguments[0])
+    return directive._refuse(
+        f"Could not load needs import file {path}: it is written "
+        f"in the content of imported need {context.parent!r}",
+        context.scope.location,
+    )
+
+
+# generative: never run in an imported need's content, drawn or hidden (#1320, #2658)
+@refusing_in_imported_content(_refused)
 class NeedimportDirective(SphinxDirective):
     has_content = False
 
@@ -99,16 +121,6 @@ class NeedimportDirective(SphinxDirective):
         written_source, resolved = directive_line(self)
         location = self._written_location(written_source, resolved)
         settings = self.state.document.settings
-        if (imported := in_imported_content(settings)) is not None:
-            # met in the content of a need a needimport creates, whatever
-            # needs_import_restrict_content says: a generative directive is never run
-            # there (#1320), so it reads, notes and looks for no file; reported where
-            # the importing needimport is written, as its own findings are
-            return self._refuse(
-                f"Could not load needs import file {need_import_path}: it is written "
-                f"in the content of imported need {imported.parent!r}",
-                imported.scope.location,
-            )
         if _in_restricted_parse(settings):
             # met in the content of another imported need (one an extension made)
             # under ``needs_import_restrict_content``: it reads a file into the page, so

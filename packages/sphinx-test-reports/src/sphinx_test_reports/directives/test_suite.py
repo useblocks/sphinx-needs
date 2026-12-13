@@ -14,7 +14,7 @@ from sphinx_test_reports.directives.test_common import (
     case_collision,
     error_node,
     find_suite,
-    refused_in_imported_content,
+    generative_directive,
     warn,
 )
 
@@ -23,6 +23,9 @@ class TestSuite(nodes.General, nodes.Element):
     pass
 
 
+# generative: never run in an imported need's content, drawn or hidden
+# (sphinx-needs#1320, #2658), where sphinx-needs reports it once
+@generative_directive
 class TestSuiteDirective(TestCommonDirective):
     """
     Directive for showing test suites.
@@ -60,9 +63,6 @@ class TestSuiteDirective(TestCommonDirective):
         added to; ``None`` -- a hand-written ``test-suite``, which never expands cases --
         is a fresh one.
         """
-        # never run in an imported need's content (sphinx-needs#1320)
-        if refused_in_imported_content(self):
-            return []
         if seen is None:
             seen = {}
         self.prepare_basic_options()

@@ -12,7 +12,11 @@ from sphinx.util.docutils import SphinxDirective
 from sphinx_needs._directive_name import need_type_of
 from sphinx_needs._hidden_needs import collapsed as hidden_needs_collapsed
 from sphinx_needs._hidden_needs import draw_collapsed
-from sphinx_needs._imported_content import refused_need_directive
+from sphinx_needs._imported_content import (
+    ImportedContent,
+    refusing_in_imported_content,
+    report_need_not_created,
+)
 from sphinx_needs._namespaced_ids import LocalIdHints, reset_local_id_hints
 from sphinx_needs._need_source import (
     IMPORTED_PARENT_NEEDS,
@@ -90,6 +94,16 @@ def _need_option_names(type_schema: TypeFieldsSchema) -> frozenset[str]:
     )
 
 
+def _refused(directive: NeedDirective, context: ImportedContent) -> list[nodes.Node]:
+    """A need directive written in an imported need's content: the record is the need,
+    and the directive creates none and draws nothing (#1320); reported when its id is
+    no record of the file."""
+    report_need_not_created(directive, _written_id(directive.options), context)
+    return []
+
+
+# generative: never run in an imported need's content, drawn or hidden (#1320, #2658)
+@refusing_in_imported_content(_refused)
 class NeedDirective(SphinxDirective):
     """Collect the specification for a requirement, validate it and store it."""
 
@@ -114,10 +128,6 @@ class NeedDirective(SphinxDirective):
 
     @measure_time("need")
     def run(self) -> Sequence[nodes.Node]:
-        # written in an imported need's content: the record is the need, and the
-        # directive creates none and draws nothing (#1320)
-        if refused_need_directive(self, _written_id(self.options)):
-            return []
         needs_schema = SphinxNeedsData(self.env).get_schema()
         # the options of a need of this type (the directive's name, ``need:``-qualified
         # or bare: the qualified one keeps its name, which locates a MyST fence)
