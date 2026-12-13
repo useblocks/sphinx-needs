@@ -19,9 +19,14 @@ hidden one does not, is looked through for them instead:
   (docutils' complaints about the markup, myst-parser's warnings) is a drawn need's
   alone, as before.
 
+Nothing of the text is recorded in the build: the reStructuredText parser notes a label,
+a target or a footnote on the detached document alone, and MyST is rendered by
+myst-parser's docutils renderer told there is no Sphinx, so a labelled equation or a
+glossary list notes nothing in a domain either.
+
 So a directive is judged where it stands directly in the text. One written inside the
-body of another directive (``note``, ``only``), or in a file the text includes, is not:
-only running that directive would reach it. MyST's ``{eval-rst}`` is no directive that
+body of another directive that parses its body (``note``, ``only``), or in a file the
+text includes, is not: only running that directive would reach it. MyST's ``{eval-rst}`` is no directive that
 runs: myst-parser reads its body as reStructuredText where it stands, so a directive
 there is judged.
 

@@ -136,6 +136,8 @@ Need
 
 .. autofunction:: sphinx_needs.api.generative_directive
 
+.. autofunction:: sphinx_needs.api.calls_generative_run
+
 No function here takes a namespace: a :ref:`namespaced id <namespaced_ids>` is built with
 ``ub_needs_exchange.join_id`` and given as the id, so
 ``create_need(..., id=join_id(["SUP"], "REQ_1"))`` creates the need ``SUP::REQ_1``, in the

@@ -408,13 +408,21 @@ The same is reported for a **hidden** imported need -- one imported with ``:hide
 whose record's own ``hide`` is true -- whose content is not read (:ref:`needs_hidden_needs`
 unset), and for the text its ``pre_template`` and ``post_template`` render, which is not
 read even under ``"collapsed"``. Each text a drawn need would read is looked through for
-the generative directives, and nothing else in it runs: no other directive, no role.
-Nothing the need stores changes, and nothing else in the text is reported (its markup is
-not checked). Only a directive standing directly in the text is judged there: one inside
-the body of another directive (``note``, ``only``), or in a file the text includes, is
-reported by a visible import, which runs that directive, and not by a hidden one, which
-runs none. MyST's ``{eval-rst}`` is read where it stands, so a directive in its body is
-judged hidden too.
+the generative directives: it is parsed apart from the page, with the parser a drawn need
+would use, and only a generative directive's own refusal runs there. No other directive
+or role runs, nothing the text holds (a label, an equation, a glossary term, a target)
+is recorded in the build, and nothing else in the text is reported (its markup is not
+checked), so nothing the build stores changes. Only a directive standing directly in the
+text is judged there: one inside the body of another directive that parses its body
+(``note``, ``only``), or in a file the text includes, is reported by a visible import,
+which runs that directive, and not by a hidden one, which runs none. (One inside a
+``code-block`` or ``raw`` is reported by neither.) MyST's ``{eval-rst}`` is read where it
+stands, so a directive in its body is judged hidden too.
+
+A subclass of a generative directive is generative too: a ``run`` it defines is refused
+first, in a drawn or a hidden need's content, unless it is marked with
+:func:`~sphinx_needs.api.calls_generative_run` as calling its base's ``run``, whose
+refusal then decides (a directive preset's is). See :func:`~sphinx_needs.api.generative_directive`.
 
 Under ``-W`` a file holding a reported directive fails a build that passed before; a file
 whose nested needs are all records of the file reports nothing and still passes. Add
