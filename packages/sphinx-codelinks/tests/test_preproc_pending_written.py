@@ -310,10 +310,12 @@ def test_the_record_holds_the_closure_first_then_the_parse(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """K1: the places of the lexical closure's unresolved lines first, in the order of
-    its walk, then the parse's own, each place once."""
+    its walk, then the parse's own, each path once: the parse's own come after, though
+    its first missing file (a computed include, which only the parse can name) comes
+    before the closure's in the source."""
     root = tmp_path.resolve()
     case = Case(
-        {"a.c": '#include "one.h"\n#define NAMED "two.h"\n#include NAMED\nint a;\n'},
+        {"a.c": '#define NAMED "two.h"\n#include NAMED\n#include "one.h"\nint a;\n'},
         ("-Iinc",),
         "inc/one.h",
     )
@@ -386,10 +388,7 @@ def test_a_line_in_a_skipped_arm_is_recorded_though_the_parse_found_its_name(
     run = Run(tmp_path.resolve(), KINDS[name], SKIPPED_SYSTEM, monkeypatch)
     run.analyse()
     record = run.record
-    assert record.pending.paths == (
-        run.root / "stddef.h",
-        run.root / "inc" / "stddef.h",
-    )
+    assert record.pending.paths == (run.root / "inc" / "stddef.h",)
 
     run.appear()
 
@@ -404,14 +403,12 @@ def test_a_unit_with_no_parse_records_every_unresolved_line(
     tmp_path: Path, name: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """C12: a unit with no parse has nothing to except: the live ``#include
-    <stddef.h>`` is recorded at every place of its search path."""
+    <stddef.h>`` is recorded at every place its lookup searched (an angled name: the
+    include path)."""
     run = Run(tmp_path.resolve(), KINDS[name], LIVE_SYSTEM, monkeypatch)
     run.analyse()
     assert run.reads == 0, "no parse"
-    assert run.record.pending.paths == (
-        run.root / "stddef.h",
-        run.root / "inc" / "stddef.h",
-    )
+    assert run.record.pending.paths == (run.root / "inc" / "stddef.h",)
 
 
 # -- how the parse's lines are read ---------------------------------------------------
@@ -568,6 +565,114 @@ def test_a_line_live_in_any_entry_of_a_header_is_resolved(
     assert run.record.pending == Pending()
 
 
+# -- where the lexical part looks (the places its own lookup searched) ----------------
+
+
+def _written(line: str, skipped: bool) -> str:
+    """``line`` as a unit's source holds it: in an ``#if 0`` arm for a unit with a
+    parse (which would otherwise resolve or record it itself), live for one without."""
+    return f"#if 0\n{line}\n#endif\nint a;\n" if skipped else f"{line}\nint a;\n"
+
+
+#: a file already where the compiler, but not the lexical walk, would look for the
+#: line, and the one place the walk searched: (files, flags, recorded), by whether the
+#: line is skipped (a unit with a parse) or live
+SEARCHED: dict[
+    str, Callable[[bool], tuple[dict[str, str], tuple[str, ...], tuple[str, ...]]]
+] = {
+    # an angled name beside its includer: the walk looks an angled name up on the
+    # include path only
+    "C13": lambda skipped: (
+        {"a.c": _written("#include <own.h>", skipped), "own.h": ""},
+        ("-Iinc",),
+        ("inc/own.h",),
+    ),
+    # an angled name in an -iquote directory, which only a quoted name searches
+    "C14": lambda skipped: (
+        {"a.c": _written("#include <q.h>", skipped), "q/q.h": ""},
+        ("-Iinc", "-iquote", "q"),
+        ("inc/q.h",),
+    ),
+    # an angled name under the sysroot, which the walk does not search
+    "C15": lambda skipped: (
+        {"a.c": _written("#include <sysx.h>", skipped), "sr/usr/include/sysx.h": ""},
+        ("-Iinc", "--sysroot=sr"),
+        ("inc/sysx.h",),
+    ),
+    # an #include_next in a file found on no search directory: the walk looks its name
+    # up as an #include of its own form, so an angled one on the include path only
+    "C16": lambda skipped: (
+        {
+            "a.c": '#include "sub/x.h"\nint a;\n',
+            "sub/x.h": _written("#include_next <y.h>", skipped),
+            "sub/y.h": "",
+        },
+        ("-Iinc",),
+        ("inc/y.h",),
+    ),
+    "C16-iquote": lambda skipped: (
+        {
+            "a.c": '#include "sub/x.h"\nint a;\n',
+            "sub/x.h": _written("#include_next <z.h>", skipped),
+            "q/z.h": "",
+        },
+        ("-Iinc", "-iquote", "q"),
+        ("inc/z.h",),
+    ),
+}
+
+
+def _searched_case(case: str, name: str) -> tuple[Case, tuple[str, ...]]:
+    files, flags, recorded = SEARCHED[case](name in ("K1", "K3"))
+    return Case(files, flags, "x"), recorded
+
+
+@pytest.mark.parametrize("case", sorted(SEARCHED))
+def test_the_lexical_part_records_where_its_lookup_searched(
+    tmp_path: Path, kind: tuple[str, Kind], case: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """C13..C16: the lexical part of the record lists exactly the places the walk's
+    own lookup searched for a line it did not resolve, not those where the compiler
+    would look besides (an angled name beside its includer, in an ``-iquote``
+    directory, under the sysroot). A file already at such a place leaves the record
+    holding, and the next analysis parses nothing."""
+    name, kind_ = kind
+    shape, recorded = _searched_case(case, name)
+    run = Run(tmp_path.resolve(), kind_, shape, monkeypatch)
+    run.analyse()
+    assert run.record.pending.paths == tuple(run.root / place for place in recorded)
+    assert run.record.pending.holds()
+    run.analyse()
+    assert run.parsed == 1
+
+
+#: every shape of this module's matrix but those made per kind (``SEARCHED``)
+MATRIX: dict[str, Case] = {
+    **CASES,
+    **{f"C10-{where}": case for where, case in LIVE_SYSTEM_VARIANTS.items()},
+    "C11": SKIPPED_SYSTEM,
+    "twice-late": TWICE_LATE,
+    "twice-first": TWICE_FIRST,
+    "mixed": MIXED,
+}
+
+
+@pytest.mark.parametrize("case", sorted([*MATRIX, *SEARCHED]))
+def test_a_record_holds_when_it_is_made(
+    tmp_path: Path, kind: tuple[str, Kind], case: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The invariant, for every kind and every case: no place of a record is a file
+    when it is made, so it holds right after the analysis that made it, and an
+    analysis with nothing changed parses nothing again."""
+    name, kind_ = kind
+    shape = MATRIX[case] if case in MATRIX else _searched_case(case, name)[0]
+    run = Run(tmp_path.resolve(), kind_, shape, monkeypatch)
+    run.analyse()
+    assert run.record.pending.holds()
+    run.analyse()
+    assert run.parsed == 1
+
+
 # -- the closure ---------------------------------------------------------------------
 
 
@@ -575,10 +680,10 @@ def test_the_closure_reports_where_its_unresolved_lines_would_be_found(
     tmp_path: Path,
 ) -> None:
     """The lexical closure gives the same files with or without the places, through a
-    memo that does no more work for them; the places are those of
-    :func:`.includer.candidates`, the forced includes' first (from the working
-    directory), then each unresolved line in the order of the walk; an
-    ``#include_next`` continues after its file's directory."""
+    memo that does no more work for them; the places are those its own lookup
+    searched (:func:`.includer.searched`), the forced includes' first (from the working
+    directory), then each unresolved line in the order of the walk: an angled name on
+    the include path only; an ``#include_next`` after its file's directory."""
     root = tmp_path.resolve()
     _write(
         root,
@@ -610,7 +715,7 @@ def test_the_closure_reports_where_its_unresolved_lines_would_be_found(
         root / "forced.h",
         root / "inc1" / "forced.h",
         root / "inc2" / "forced.h",
-        root / "gone.h",
+        # an angled name: where the walk looks one up, the include path
         root / "inc1" / "gone.h",
         root / "inc2" / "gone.h",
         root / "inc2" / "x.h",
