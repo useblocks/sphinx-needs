@@ -1398,3 +1398,413 @@ def test_a_long_chain_below_a_cycle(test_app: Sphinx) -> None:
     needs = needs_by_id(app)
     assert needs["C_0000"]["parent_needs"] == ["C_0001"]
     assert needs[last]["parent_needs"] == [last]
+
+
+# --------------------------------------------------------------------------------------
+# Corners: parts and conditions, nothing appended, computed parents, an import in a need
+# --------------------------------------------------------------------------------------
+
+#: The records of a ``needimport`` written inside the need ``R_HOST``: ``R_I_KEPT``'s
+#: record parent is created by the import (a stated parent, not nested); ``R_I_FALL``'s is
+#: not in the file, so it falls back to the host (nested in it), as ``R_I_TOP`` does.
+CORNERS_IMPORTED = {
+    "current_version": "1.0",
+    "versions": {
+        "1.0": {
+            "needs": {
+                "R_I_TOP": {"id": "R_I_TOP", "type": "req", "title": "Top"},
+                "R_I_KEPT": {
+                    "id": "R_I_KEPT",
+                    "type": "req",
+                    "title": "Its record parent kept",
+                    "parent_needs": ["R_I_TOP"],
+                },
+                "R_I_FALL": {
+                    "id": "R_I_FALL",
+                    "type": "req",
+                    "title": "Its record parent not in the file",
+                    "parent_needs": ["R_I_GONE"],
+                },
+            }
+        }
+    },
+}
+
+CORNERS_RST = """\
+Corners
+=======
+
+.. req:: The parent
+   :id: R_PAR
+
+   :np:`(p1) a part of the parent`
+
+   .. req:: Nested, its parent's part stated
+      :id: R_NEST_PART
+      :parent_needs: R_PAR.p1
+
+   .. req:: Nested, its parent with a condition stated
+      :id: R_NEST_COND
+      :parent_needs: R_PAR[status == "open"]
+
+   .. req:: Nested, another need's part stated
+      :id: R_NEST_OPART
+      :parent_needs: R_OTH.o1
+
+   .. req:: Nested, nothing appended
+      :id: R_NEST_EMPTY
+
+   .. req:: Nested, a computed parent that computes the nesting
+      :id: R_NEST_DYN
+      :links: R_PAR
+      :parent_needs: [[copy("links")]]
+
+.. req:: Another need
+   :id: R_OTH
+
+   :np:`(o1) a part of the other need`
+
+.. req:: A part, then its need, stated
+   :id: R_PARTS
+   :parent_needs: R_OTH.o1, R_OTH
+
+.. req:: Nothing appended to no parent
+   :id: R_EMPTY1
+
+.. req:: Nothing appended to a parent
+   :id: R_EMPTY2
+   :parent_needs: R_PAR
+
+.. req:: A computed parent computing two
+   :id: R_DYN2
+   :links: R_PAR, R_OTH
+   :parent_needs: [[copy("links")]]
+
+.. req:: Given a computed parent computing two by a needextend
+   :id: R_DYN_EXT
+   :links: R_PAR, R_OTH
+
+.. req:: A computed parent computing none, then one appended
+   :id: R_DYN0_APP
+   :parent_needs: [[copy("links")]]
+
+.. req:: A computed parent computing one, then one appended
+   :id: R_DYN1_APP
+   :links: R_OTH
+   :parent_needs: [[copy("links")]]
+
+.. req:: The host of an import
+   :id: R_HOST
+
+   .. needimport:: corners.json
+
+.. needextend:: R_NEST_EMPTY
+   :+parent_needs:
+
+.. needextend:: R_EMPTY1
+   :+parent_needs:
+
+.. needextend:: R_EMPTY2
+   :+parent_needs:
+
+.. needextend:: R_DYN_EXT
+   :parent_needs: [[copy("links")]]
+
+.. needextend:: R_DYN0_APP
+   :+parent_needs: R_PAR
+
+.. needextend:: R_DYN1_APP
+   :+parent_needs: R_PAR
+
+.. needextend:: R_I_KEPT
+   :parent_needs: R_OTH
+
+.. needextend:: R_I_FALL
+   :parent_needs: R_OTH
+"""
+
+CORNERS_MD = """\
+# Corners
+
+`````{req} The parent
+:id: R_PAR
+
+{np}`(p1) a part of the parent`
+
+```{req} Nested, its parent's part stated
+:id: R_NEST_PART
+:parent_needs: R_PAR.p1
+```
+
+```{req} Nested, its parent with a condition stated
+:id: R_NEST_COND
+:parent_needs: R_PAR[status == "open"]
+```
+
+```{req} Nested, another need's part stated
+:id: R_NEST_OPART
+:parent_needs: R_OTH.o1
+```
+
+```{req} Nested, nothing appended
+:id: R_NEST_EMPTY
+```
+
+```{req} Nested, a computed parent that computes the nesting
+:id: R_NEST_DYN
+:links: R_PAR
+:parent_needs: [[copy("links")]]
+```
+`````
+
+````{req} Another need
+:id: R_OTH
+
+{np}`(o1) a part of the other need`
+````
+
+```{req} A part, then its need, stated
+:id: R_PARTS
+:parent_needs: R_OTH.o1, R_OTH
+```
+
+```{req} Nothing appended to no parent
+:id: R_EMPTY1
+```
+
+```{req} Nothing appended to a parent
+:id: R_EMPTY2
+:parent_needs: R_PAR
+```
+
+```{req} A computed parent computing two
+:id: R_DYN2
+:links: R_PAR, R_OTH
+:parent_needs: [[copy("links")]]
+```
+
+```{req} Given a computed parent computing two by a needextend
+:id: R_DYN_EXT
+:links: R_PAR, R_OTH
+```
+
+```{req} A computed parent computing none, then one appended
+:id: R_DYN0_APP
+:parent_needs: [[copy("links")]]
+```
+
+```{req} A computed parent computing one, then one appended
+:id: R_DYN1_APP
+:links: R_OTH
+:parent_needs: [[copy("links")]]
+```
+
+````{req} The host of an import
+:id: R_HOST
+
+```{needimport} corners.json
+```
+````
+
+```{needextend} R_NEST_EMPTY
+:+parent_needs:
+```
+
+```{needextend} R_EMPTY1
+:+parent_needs:
+```
+
+```{needextend} R_EMPTY2
+:+parent_needs:
+```
+
+```{needextend} R_DYN_EXT
+:parent_needs: [[copy("links")]]
+```
+
+```{needextend} R_DYN0_APP
+:+parent_needs: R_PAR
+```
+
+```{needextend} R_DYN1_APP
+:+parent_needs: R_PAR
+```
+
+```{needextend} R_I_KEPT
+:parent_needs: R_OTH
+```
+
+```{needextend} R_I_FALL
+:parent_needs: R_OTH
+```
+"""
+
+CORNERS = {"rst": CORNERS_RST, "md": CORNERS_MD}
+
+#: Each need's stored ``parent_needs`` once built.
+CORNERS_PARENTS: dict[str, list[str]] = {
+    # nested: compared with the nesting by need id; the nesting is kept as it is
+    "R_NEST_PART": ["R_PAR"],
+    "R_NEST_COND": ["R_PAR"],
+    "R_NEST_OPART": ["R_PAR"],
+    "R_NEST_EMPTY": ["R_PAR"],
+    "R_NEST_DYN": ["R_PAR"],
+    # a part and its need are one parent: the first as written, its part kept
+    "R_PARTS": ["R_OTH.o1"],
+    # an append of nothing changes nothing
+    "R_EMPTY1": [],
+    "R_EMPTY2": ["R_PAR"],
+    # a computed value giving more than one parent keeps the first it computes
+    "R_DYN2": ["R_PAR"],
+    "R_DYN_EXT": ["R_PAR"],
+    # an append onto a computed parent: the first of what it computes, then the
+    # appended; one computing nothing leaves the appended one
+    "R_DYN0_APP": ["R_PAR"],
+    "R_DYN1_APP": ["R_OTH"],
+    # an import in a need: a kept record parent is stated (a needextend replaces it,
+    # P5); a record parent not in the file falls back to the host, the nesting
+    "R_I_TOP": ["R_HOST"],
+    "R_I_KEPT": ["R_OTH"],
+    "R_I_FALL": ["R_HOST"],
+}
+
+
+def corners_findings(markup: str) -> list[str]:
+    text = CORNERS[markup]
+    imported = directive_line(text, "needimport", "corners.json")
+
+    def at(need_id: str, message: str) -> str:
+        line = imported if need_id.startswith("R_I_") else need_line(text, need_id)
+        return finding(markup, line, message)
+
+    kept = "it keeps 'R_PAR', the need it is written in"
+    return sorted(
+        [
+            at(
+                "R_NEST_OPART",
+                f"Need 'R_NEST_OPART' is written in 'R_PAR' and states the parent "
+                f"'R_OTH.o1': {kept}",
+            ),
+            # decided where the need is read, before any computed value is: reported
+            # whatever it computes
+            at(
+                "R_NEST_DYN",
+                f"Need 'R_NEST_DYN' is written in 'R_PAR' and states a computed parent: "
+                f"{kept}",
+            ),
+            at(
+                "R_DYN2",
+                "Need 'R_DYN2' has more than one parent ('R_PAR', 'R_OTH'): it keeps the "
+                "first, 'R_PAR'",
+            ),
+            at(
+                "R_DYN_EXT",
+                "Need 'R_DYN_EXT' has more than one parent ('R_PAR', 'R_OTH'): it keeps "
+                "the first, 'R_PAR'",
+            ),
+            at(
+                "R_DYN1_APP",
+                "Need 'R_DYN1_APP' has more than one parent ('R_OTH', 'R_PAR'): it keeps "
+                "the first, 'R_OTH'",
+            ),
+            at(
+                "R_I_FALL",
+                "Need 'R_I_FALL' is written in 'R_HOST' and a needextend (index:"
+                f"{directive_line(text, 'needextend', 'R_I_FALL')}) replaces its parent "
+                "with 'R_OTH': it keeps 'R_HOST', the need it is written in",
+            ),
+        ]
+    )
+
+
+@pytest.mark.parametrize(
+    "test_app",
+    [
+        pytest.param(
+            {
+                "buildername": "needs",
+                "files": [
+                    (Path("conf.py"), _conf(m)),
+                    (Path(f"index.{m}"), CORNERS[m]),
+                    (Path("corners.json"), json.dumps(CORNERS_IMPORTED)),
+                ],
+            },
+            id=m,
+        )
+        for m in CORNERS
+    ],
+    indirect=True,
+)
+def test_the_corners_of_the_rule(test_app: Sphinx) -> None:
+    """Parts and conditions are compared by need id; an append of nothing changes
+    nothing; a computed parent is decided once computed, an append onto one too; a
+    ``needimport`` in a need gives its kept record parents as stated and the rest the
+    need it is written in."""
+    app = test_app
+    app.build()
+    markup = "md" if Path(app.srcdir, "index.md").exists() else "rst"
+    assert sorted(build_warnings(app)) == corners_findings(markup)
+    needs = needs_by_id(app)
+    assert {i: needs[i]["parent_needs"] for i in CORNERS_PARENTS} == CORNERS_PARENTS
+    assert needs["R_OTH"]["parent_needs_back"] == [
+        "R_DYN1_APP",
+        "R_I_KEPT",
+        "R_PARTS",
+    ]
+    assert needs["R_HOST"]["parent_needs_back"] == ["R_I_FALL", "R_I_TOP"]
+
+
+#: A cycle longer than a warning names whole.
+LONG_CYCLE = 12
+
+
+@pytest.mark.parametrize(
+    "test_app",
+    [
+        {
+            "buildername": "needs",
+            "files": [
+                (Path("conf.py"), _conf("rst")),
+                (Path("index.rst"), "Cycle\n=====\n\n.. needimport:: cycle.json\n"),
+                (
+                    Path("cycle.json"),
+                    json.dumps(
+                        {
+                            "current_version": "1.0",
+                            "versions": {
+                                "1.0": {
+                                    "needs": {
+                                        f"L_{i:02}": {
+                                            "id": f"L_{i:02}",
+                                            "type": "req",
+                                            "title": f"Link {i}",
+                                            "parent_needs": [
+                                                f"L_{(i + 1) % LONG_CYCLE:02}"
+                                            ],
+                                        }
+                                        for i in range(LONG_CYCLE)
+                                    }
+                                }
+                            },
+                        }
+                    ),
+                ),
+            ],
+        }
+    ],
+    indirect=True,
+)
+def test_a_long_cycle_is_named_in_part(test_app: Sphinx) -> None:
+    """A warning names at most ten needs of its cycle, then how many it has, so a long
+    cycle's warnings stay short."""
+    app = test_app
+    app.build()
+    warnings = build_warnings(app)
+    assert len(warnings) == LONG_CYCLE
+    assert warnings[0] == finding(
+        "rst",
+        4,
+        "Need 'L_00' is its own ancestor (L_00 -> L_01 -> L_02 -> L_03 -> L_04 -> "
+        "L_05 -> L_06 -> L_07 -> L_08 -> L_09 -> … (12 needs)): it keeps its parent "
+        "'L_01'",
+    )
