@@ -325,6 +325,7 @@ keep that parent; a need pickled by version 41 has no such slot. A ``:parent_nee
 written on a need directive is kept, where version 41 dropped it, and a need given more
 than one parent keeps the first, so without the bump an upgraded build would keep, on the
 pages whose sources did not change, the dropped parents and the second ones.
+The first build after upgrading reads every document again.
 
 See https://www.sphinx-doc.org/en/master/extdev/index.html#extension-metadata
 """

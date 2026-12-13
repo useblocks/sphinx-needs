@@ -67,7 +67,8 @@ A need has at most one parent (:ref:`need_parent_needs`), and ``needextend`` kee
 On a need written inside another, ``:parent_needs:``, ``:+parent_needs:`` and ``:-parent_needs:`` cannot change
 its parent, the need it is written in: each that would is ignored, and is one ``needs.parent_needs`` warning.
 On a need written in no need, ``:parent_needs:`` replaces its parent with the first id it gives,
-``:+parent_needs:`` sets one only where the need has none (else it is ignored, with the warning),
+``:+parent_needs:`` sets one only where the need has none (else it is ignored, with the warning,
+unless it names the parent the need has; onto a computed parent it is decided once that is computed),
 and ``:-parent_needs:`` deletes it; an id beyond the first is ignored, with the warning.
 A need of :ref:`needs_external_needs` is extended as any other field of it is, with no warning.
 

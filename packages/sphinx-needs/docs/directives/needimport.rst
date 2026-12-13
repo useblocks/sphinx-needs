@@ -387,7 +387,7 @@ parent, and the file's children keep the parents the file gives them.
 A need has at most one parent (:ref:`need_parent_needs`): of a record whose
 ``parent_needs`` names two or more needs the same ``needimport`` creates, the first, as the
 record lists them, is kept, and the need is one ``needs.parent_needs`` warning. A parent
-the import does not keep (one it does not create) is no parent and no warning.
+the import does not keep (one it does not create, or a part) is no parent and no warning.
 
 What is reported, at the line the ``needimport`` is written on, as its other warnings are:
 

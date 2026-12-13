@@ -301,10 +301,15 @@ Each of these is reported as one ``needs.parent_needs`` warning, at the need it 
 
 - a parent stated for a need written inside another (by its option or a ``needextend``, which replaces, appends to
   or deletes it) that is not the need it is written in: the need it is written in stays its parent;
-  a stated parent equal to it is silent and changes nothing;
+  a stated parent equal to it (a part or a condition of it included) is silent and changes nothing.
+  A computed (``[[…]]``) parent stated on such a need is reported whatever it computes:
+  the parent is decided where the need is read, before any computed value is;
 - more than one parent stated for a need written in no need (two ids in its option, in a ``needextend``,
   or in the record a ``needimport`` reads, of those the import keeps): the first, as written, is its parent;
-- a parent a ``needextend`` appends to a need written in no need that has one: the need keeps the parent it has;
+  a part or a condition of a need stated beside it is the same parent.
+  A computed (``[[…]]``) parent that computes more than one keeps the first it computes;
+- a parent a ``needextend`` appends to a need written in no need that has one: the need keeps the parent it has
+  (an append onto a computed parent keeps the first parent it computes, else the first appended);
 - a need that is its own ancestor (a cycle of ``parent_needs``): one warning for each need on the cycle,
   whose parents stay as stated.
 
@@ -314,11 +319,17 @@ A need of :ref:`needs_external_needs` keeps every parent its record states, with
 it belongs to another project.
 A stated parent that does not exist is reported as every link to an unknown need is (``needs.link_outgoing``),
 and the ``target_types`` of ``parent_needs`` (:ref:`needs_links`) check a stated parent as they check a nested one.
-A ``parent_needs`` default (:ref:`needs_links`) is not a stated parent, and is ignored as before.
+Neither a ``parent_needs`` default (:ref:`needs_links`), nor the ``parent_needs`` of a :ref:`list2need` item
+(written inline or given by ``:links-down:``), nor a value an extension passes through the API for a need written
+in a document, is a stated parent: each is ignored, as before.
 
 Under ``-W`` a project that gives a need two parents, or a parent beside the need it is written in,
 or a cycle, fails a build that passed before.
 Add ``"needs.parent_needs"`` to ``suppress_warnings`` to silence the warning; the parent is decided all the same.
+A stated parent that now takes effect is also checked as every link is, and fails ``-W`` the same way:
+one that does not exist is ``needs.link_outgoing``, one of a type the ``target_types`` refuse is
+``needs.link_target_type``, and one whose condition fails is ``needs.link_condition_failed``.
+Those are silenced by their own names, not by ``needs.parent_needs``.
 
 .. _need_delete:
 

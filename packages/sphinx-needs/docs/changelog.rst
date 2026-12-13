@@ -11,14 +11,19 @@ Improvements
 ............
 
 - ✨ **A need states its parent, and has at most one**: a need written in no need may now state its parent with
-  ``:parent_needs:`` on its directive, which was ignored before: the need gains that parent, the parent lists it in
-  ``parent_needs_back``, and a :ref:`needflow` draws the need inside its parent. A need written inside another keeps
-  that need as its parent. A need given a parent beside the need it is written in, more than one parent (two ids in
-  its option or in a ``needextend``, a ``needextend`` appending to the parent it has, a ``needs.json`` record a
-  :ref:`needimport` reads), or that is its own ancestor (a cycle of ``parent_needs``) now warns,
-  ``needs.parent_needs``, which fails a build under ``-W``: the need it is written in, or the first parent as written,
-  is kept, and a cycle stays as stated. Add ``"needs.parent_needs"`` to ``suppress_warnings`` to silence it. A need
-  of :ref:`needs_external_needs` keeps every parent its record states, with no warning. See
+  ``:parent_needs:`` on its directive. A written id was ignored before; now the need gains that parent, the parent
+  lists it in ``parent_needs_back``, and a :ref:`needflow` draws the need inside its parent. The parent is checked as
+  every link is, so a stated parent that does not exist, is of a type the ``target_types`` of ``parent_needs``
+  refuse, or fails its condition is now reported (``needs.link_outgoing``, ``needs.link_target_type``,
+  ``needs.link_condition_failed``), which fails a build under ``-W``; those are silenced by their own names. A need
+  written inside another keeps that need as its parent: a ``needextend`` can no longer replace, append to or delete
+  it (``:-parent_needs:`` removed it before). A need given a parent beside the need it is written in, more than one
+  parent (two ids in its option or in a ``needextend``, a ``needextend`` appending to the parent it has, a
+  ``needs.json`` record a :ref:`needimport` reads, a computed ``[[…]]`` value computing two), or that is its own
+  ancestor (a cycle of ``parent_needs``) now warns, ``needs.parent_needs``, which fails a build under ``-W``: the
+  need it is written in, or the first parent as written, is kept, and a cycle stays as stated. Add
+  ``"needs.parent_needs"`` to ``suppress_warnings`` to silence it. A need of :ref:`needs_external_needs` keeps every
+  parent its record states, with no warning; a :ref:`list2need` item states no parent, as before. See
   :ref:`need_parent_needs`. ``ENV_DATA_VERSION`` is 42: the first build after upgrading reads every document again.
   (:issue:`2661`) **(changed output)**
 
