@@ -188,7 +188,7 @@ def refusing_in_imported_content(
             if own is not None:
                 own.__func__(sub, **kwargs)
             else:
-                super(cls, sub).__init_subclass__(**kwargs)
+                super(cls, sub).__init_subclass__(**kwargs)  # ty: ignore[invalid-super-argument]
             run = sub.__dict__.get("run")
             if run is not None and not (
                 getattr(run, _REFUSING_RUN, False)
