@@ -175,9 +175,11 @@ def refusing_in_imported_content(
     there, and runs as written everywhere else; and the class is marked so
     (:func:`is_generative`).
 
-    A subclass is generative too: a ``run`` it defines refuses first in the same way
-    (when the class is made), unless :func:`calls_generative_run` says that ``run``
-    calls the base's, whose refusal then decides."""
+    A subclass is generative too: the ``run`` it resolves to when it is made (its own,
+    or a mixin's) refuses first in the same way, unless :func:`calls_generative_run`
+    says that ``run`` calls the base's, whose refusal then decides. A ``run`` set on a
+    class after it is made is not supported: it never passes this, and the class is not
+    generative (:func:`is_generative`)."""
 
     def mark(cls: DirectiveClass) -> DirectiveClass:
         cls.run = _refusing(cls.run, refusal)  # ty: ignore[invalid-assignment]
@@ -189,7 +191,8 @@ def refusing_in_imported_content(
                 own.__func__(sub, **kwargs)
             else:
                 super(cls, sub).__init_subclass__(**kwargs)  # ty: ignore[invalid-super-argument]
-            run = sub.__dict__.get("run")
+            # the run the subclass resolves to: its own, or a mixin's before the base
+            run = getattr(sub, "run", None)
             if run is not None and not (
                 getattr(run, _REFUSING_RUN, False)
                 or getattr(run, _CALLS_GENERATIVE_RUN, False)
@@ -277,8 +280,10 @@ def generative_directive(cls: DirectiveClass) -> DirectiveClass:
                ...
 
     The decorator wraps the class's ``run`` and marks the class, so a subclass is
-    generative too: a ``run`` the subclass defines refuses first as well, unless
-    :func:`calls_generative_run` marks it as calling the base's. sphinx-codelinks'
+    generative too: the ``run`` the subclass resolves to when it is made (its own, or a
+    mixin's) refuses first as well, unless :func:`calls_generative_run` marks it as
+    calling the base's. A ``run`` set on a class after it is made is not supported: the
+    class is then not generative to a hidden import, which runs nothing of it. sphinx-codelinks'
     ``src-trace`` and sphinx-test-reports' ``test-file``, ``test-suite``, ``test-case``
     and ``test-report`` are generative. Every need
     type's directive, ``list2need``, ``needimport`` and ``needreport`` are generative in

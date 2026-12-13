@@ -12,6 +12,7 @@ registered.
 from __future__ import annotations
 
 import re
+import sys
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -558,13 +559,12 @@ def _option_spec(base_spec: Any, forced: Iterable[str]) -> Any:
 
 
 def _calls_generative_run(run: Callable[..., Any]) -> Callable[..., Any]:
-    """``run``, marked as calling its base's ``run`` for sphinx-needs (as it is unmarked
-    where sphinx-needs is absent, or before 9.5.0)."""
-    try:
-        from sphinx_needs.api import calls_generative_run
-    except ImportError:
-        return run
-    return calls_generative_run(run)
+    """``run``, marked as calling its base's ``run`` for sphinx-needs where it is loaded
+    (its API already imported); else, or before sphinx-needs 9.5.0, as it is: nothing of
+    sphinx-needs is imported for a preset."""
+    api = sys.modules.get("sphinx_needs.api")
+    mark = getattr(api, "calls_generative_run", None)
+    return run if mark is None else mark(run)
 
 
 def preset_class(preset: Preset) -> type[Directive]:

@@ -12,8 +12,9 @@ hidden one does not, is looked through for them instead:
   document of which nothing is kept, under the same imported-content context;
 - each directive name is looked up as the page looks it up; the class of a generative
   directive (:func:`~sphinx_needs._imported_content.is_generative`) is returned as it
-  is, so its own ``run`` refuses it first thing and reports what a drawn need's content
-  reports, where it reports it; every other directive is an inert stand-in, which runs
+  is, so its own ``run`` refuses it first thing (a directive preset's sets its options
+  and name, then its base refuses) and reports what a drawn need's content reports,
+  where it reports it; every other directive is an inert stand-in, which runs
   nothing and parses no body, and every role is a no-op;
 - only the generative directives' findings leave it: what else the parse would say
   (docutils' complaints about the markup, myst-parser's warnings) is a drawn need's
@@ -31,7 +32,8 @@ runs: myst-parser reads its body as reStructuredText where it stands, so a direc
 there is judged.
 
 A text in which no directive can be written is not parsed at all: a reStructuredText
-directive is written ``.. <name>::``, a MyST one in a fence (```````, ``~~~`` or ``:::``).
+directive is written ``.. <name>::``, a MyST one in a fence (```````, ``~~~`` or ``:::``)
+or a block substitution (``{{ key }}``) can expand to one.
 """
 
 from __future__ import annotations
@@ -59,14 +61,21 @@ _FINDINGS = frozenset({"import_nested", "needimport"})
 #: where a reStructuredText directive can start: an explicit markup start, and the
 #: directive's name ended by its double colon later on the same line
 _RST_DIRECTIVE = re.compile(r"\.\.\s.*::")
-#: where a MyST directive can start: a fence (``fence_as_directive`` needs no braces)
-_MYST_FENCE = re.compile(r"```|~~~|:::")
+#: where a MyST directive can start: a fence of backticks or tildes (``{name}``, or a
+#: ``fence_as_directive`` name, or ``{eval-rst}``), a colon fence, or a block
+#: substitution (``{{ key }}``), whose value is rendered where it stands. These are every
+#: route by which myst-parser resolves a directive (``render_directive`` from the two
+#: fences, ``run_directive`` from HTML, which is an image or an admonition, and
+#: ``MockRSTParser`` from ``{eval-rst}``) or renders more text (``nested_render_text``:
+#: a substitution, a colon fence's container, a front matter's title, an attribution)
+_MYST_FENCE = re.compile(r"```|~~~|:::|\{\{")
 
 
 def may_hold_directive(text: str, route: ContentRoute) -> bool:
     """Whether a directive can be written in ``text`` read as ``route``: a
     reStructuredText directive starts ``.. <name>::`` on one line (after a list's bullet,
-    say), a MyST one is a fence of backticks, tildes or colons."""
+    say), a MyST one is a fence of backticks, tildes or colons, or a substitution's
+    value."""
     pattern = _RST_DIRECTIVE if route == "rst" else _MYST_FENCE
     return pattern.search(text) is not None
 
