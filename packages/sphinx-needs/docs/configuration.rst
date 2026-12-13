@@ -1510,7 +1510,8 @@ Each configured link can define:
   A program reads a need type's value with ``FieldsSchema.points_to(need_type, link_type)``
   (:class:`~sphinx_needs.needs_schema.FieldsSchema`).
   A core link type (``links``, ``parent_needs``) is ``"upstream"`` unless its entry here, or a need type's, gives it:
-  a requirement written ``:parent_needs: REQ_1`` points upstream to its parent, the requirement ``REQ_1``.
+  a requirement written ``:parent_needs: REQ_1`` (or written inside ``REQ_1``) points upstream to its parent,
+  the requirement ``REQ_1`` (:ref:`need_parent_needs`).
   It is accepted beside any rule (``derive``, ``derive_by_type``); a rule itself does not give it, where it is no role (``needs.derive_invalid``).
   On a summary link type (``summary = true``, or one a ``copy`` or ``collect`` computes) or a :ref:`union <needs_derive_union>`,
   here or on a need type's entry, it is kept and means nothing: impact analysis does not follow such a link type,
@@ -2259,7 +2260,9 @@ How a need with :ref:`hide <need_hide>` set is read and drawn.
 
 * Unset (the default): a need hidden when it is created is not read, and is drawn nowhere. Its content is not
   parsed, so it has none of the parts its content marks, no need written inside it exists, and it has no anchor
-  (:ref:`need_hide` lists what it loses).
+  (:ref:`need_hide` lists what it loses). The content of a hidden need :ref:`needimport` creates is still looked
+  through for a need written in it that the file does not hold, which is reported
+  (:ref:`hidden imported needs <needimport_nested_hidden>`).
 * ``"collapsed"``: a hidden need is read as a visible need is read, however ``hide`` was set (the ``:hide:``
   option, a field default or predicate, :ref:`needimport`'s ``:hide:``, a record's ``hide``, a :ref:`list2need`
   item, a need another extension creates). What is drawn is decided when a page is written, from the need's

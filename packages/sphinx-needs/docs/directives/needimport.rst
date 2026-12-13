@@ -250,7 +250,8 @@ hide
 You can use the ``:hide:`` option to set the **hide** tag for all imported needs.
 With :ref:`needs_hidden_needs` unset they are neither read nor rendered on the page;
 under ``"collapsed"`` they are read, and each is drawn as a hidden need is
-(:ref:`need_hide`).
+(:ref:`need_hide`). Either way, a need written in their content that the file does not
+hold is reported as it is without ``:hide:`` (:ref:`hidden imported needs <needimport_nested_hidden>`).
 
 collapse
 ~~~~~~~~
@@ -384,6 +385,11 @@ the need the ``needimport`` is written in, or none, as for every other imported 
 with a ``needimport`` written inside a need, the file's roots get that need as their
 parent, and the file's children keep the parents the file gives them.
 
+A need has at most one parent (:ref:`need_parent_needs`): of a record whose
+``parent_needs`` names two or more needs the same ``needimport`` creates, the first, as the
+record lists them, is kept, and the need is one ``needs.parent_needs`` warning. A parent
+the import does not keep (one it does not create, or a part) is no parent and no warning.
+
 What is reported, at the line the ``needimport`` is written on, as its other warnings are:
 
 - a need directive whose ``:id:`` is a record of the file, selected by ``:ids:`` and
@@ -401,6 +407,32 @@ A directive is judged only where it stands directly in a record's content: one w
 inside the body of another refused directive (a grandchild inside a child's directive) is
 never read, is lost with it, and gets no warning of its own.
 
+.. _needimport_nested_hidden:
+
+The same is reported for a **hidden** imported need -- one imported with ``:hide:``, or
+whose record's own ``hide`` is true -- whose content is not read (:ref:`needs_hidden_needs`
+unset), and for the text its ``pre_template`` and ``post_template`` render, which is not
+read even under ``"collapsed"``. Each text a drawn need would read is looked through for
+the generative directives: it is parsed apart from the page, with the parser a drawn need
+would use, and only a generative directive's ``run`` up to its refusal runs there (its
+refusal first; a directive preset sets its options and name, then its base refuses).
+No other directive or role runs, nothing the text holds (a label, an equation, a glossary term, a target)
+is recorded in the build, and nothing else in the text is reported (its markup is not
+checked), so nothing the build stores changes. Only a directive standing directly in the
+text is judged there: one inside the body of another directive that parses its body
+(``note``, ``only``), or in a file the text includes, is reported by a visible import,
+which runs that directive, and not by a hidden one, which runs none. (One inside a
+``code-block`` or ``raw`` is reported by neither.) MyST's ``{eval-rst}`` is read where it
+stands, so a directive in its body is judged hidden too.
+
+A subclass of a generative directive is generative too: the ``run`` it has when it is
+made (its own, or a mixin's) is refused first, in a drawn or a hidden need's content,
+unless it is marked with :func:`~sphinx_needs.api.calls_generative_run` as calling its
+base's ``run``, whose refusal then decides (a directive preset's is). A ``run`` set on
+the class after it is made is not supported: the class is then not generative to a
+hidden import, which runs nothing of it and reports nothing. See
+:func:`~sphinx_needs.api.generative_directive`.
+
 Under ``-W`` a file holding a reported directive fails a build that passed before; a file
 whose nested needs are all records of the file reports nothing and still passes. Add
 ``"needs.import_nested"`` to ``suppress_warnings`` to silence it.
@@ -411,6 +443,9 @@ whose nested needs are all records of the file reports nothing and still passes.
    parent was made again from the parent's text, and its own record was refused as a
    duplicate (or, its record sorting before the parent's, the text was refused), and
    every imported need's ``parent_needs`` was the need the ``needimport`` is written in.
+
+   A need lost in the content of a hidden imported need, or in the text its
+   ``pre_template`` and ``post_template`` render, was not reported.
 
 Customization
 -------------

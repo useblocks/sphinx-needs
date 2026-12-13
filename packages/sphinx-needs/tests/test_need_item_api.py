@@ -649,3 +649,17 @@ class TestNeedLinkToLinkString:
         # max run of ']' is 2, so depth = 3
         assert link.to_link_string() == "NEED-1[[[a]]b]]]"
         assert NeedLink.from_string(link.to_link_string()) == link
+
+
+def test_need_item_keeps_the_need_it_is_written_in():
+    """The need a need is written in (#2661) is kept by a copy, and two needs that
+    differ only in it are not equal: an incremental build compares them."""
+    item = NeedItem(core=core(), content=content(), extras={}, links={}, source=None)
+    assert item.nested_in is None
+    item._set_nested_in("PARENT")
+    assert item.nested_in == "PARENT"
+    assert item.copy().nested_in == "PARENT"
+    assert item.copy() == item
+    other = item.copy()
+    other._set_nested_in(None)
+    assert other != item

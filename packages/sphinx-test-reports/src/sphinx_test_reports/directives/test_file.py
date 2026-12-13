@@ -12,7 +12,7 @@ from sphinx_test_reports.directives.test_common import (
     TestCommonDirective,
     _links_with,
     error_node,
-    refused_in_imported_content,
+    generative_directive,
     suite_collision,
     warn,
 )
@@ -22,6 +22,9 @@ class TestFile(nodes.General, nodes.Element):
     pass
 
 
+# generative: never run in an imported need's content, drawn or hidden
+# (sphinx-needs#1320, #2658), where sphinx-needs reports it once
+@generative_directive
 class TestFileDirective(TestCommonDirective):
     """
     Directive for showing test results.
@@ -118,9 +121,6 @@ class TestFileDirective(TestCommonDirective):
         return nodes_
 
     def run(self) -> list[nodes.Node]:
-        # never run in an imported need's content (sphinx-needs#1320)
-        if refused_in_imported_content(self):
-            return []
         self.prepare_basic_options()
         if self.refusal is not None:
             return self.refuse(*self.refusal)

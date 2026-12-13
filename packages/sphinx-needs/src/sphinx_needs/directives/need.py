@@ -12,14 +12,20 @@ from sphinx.util.docutils import SphinxDirective
 from sphinx_needs._directive_name import need_type_of
 from sphinx_needs._hidden_needs import collapsed as hidden_needs_collapsed
 from sphinx_needs._hidden_needs import draw_collapsed
-from sphinx_needs._imported_content import refused_need_directive
+from sphinx_needs._imported_content import (
+    ImportedContent,
+    refusing_in_imported_content,
+    report_need_not_created,
+)
 from sphinx_needs._namespaced_ids import LocalIdHints, reset_local_id_hints
 from sphinx_needs._need_source import (
     IMPORTED_PARENT_NEEDS,
+    STATED_PARENT_NEEDS,
     enclosing_need,
     placement_semantic,
     project_legacy,
 )
+from sphinx_needs._parent_needs import settle_read_parent
 from sphinx_needs._wording import joined
 from sphinx_needs.api import InvalidNeedException, create_need
 from sphinx_needs.config import NeedsSphinxConfig
@@ -88,6 +94,16 @@ def _need_option_names(type_schema: TypeFieldsSchema) -> frozenset[str]:
     )
 
 
+def _refused(directive: NeedDirective, context: ImportedContent) -> list[nodes.Node]:
+    """A need directive written in an imported need's content: the record is the need,
+    and the directive creates none and draws nothing (#1320); reported when its id is
+    no record of the file."""
+    report_need_not_created(directive, _written_id(directive.options), context)
+    return []
+
+
+# generative: never run in an imported need's content, drawn or hidden (#1320, #2658)
+@refusing_in_imported_content(_refused)
 class NeedDirective(SphinxDirective):
     """Collect the specification for a requirement, validate it and store it."""
 
@@ -112,10 +128,6 @@ class NeedDirective(SphinxDirective):
 
     @measure_time("need")
     def run(self) -> Sequence[nodes.Node]:
-        # written in an imported need's content: the record is the need, and the
-        # directive creates none and draws nothing (#1320)
-        if refused_need_directive(self, _written_id(self.options)):
-            return []
         needs_schema = SphinxNeedsData(self.env).get_schema()
         # the options of a need of this type (the directive's name, ``need:``-qualified
         # or bare: the qualified one keeps its name, which locates a MyST fence)
@@ -241,7 +253,7 @@ class NeedDirective(SphinxDirective):
         source = NeedItemSource.from_directive(self)
 
         try:
-            _, need_nodes = create_need(
+            need_item, need_nodes = create_need(
                 self.env.app,
                 self.state,
                 source,
@@ -271,6 +283,11 @@ class NeedDirective(SphinxDirective):
                 f"Need could not be created: {err.message}", "create_need"
             )
             return []
+        if "parent_needs" in links:
+            # the parent it states is decided where its place is known
+            for node in need_nodes:
+                if isinstance(node, Need) and node["refid"] == need_item.id:
+                    node[STATED_PARENT_NEEDS] = True
         add_doc(self.env, self.env.docname)
         return need_nodes
 
@@ -360,10 +377,15 @@ def analyse_need_locations(app: Sphinx, doctree: nodes.document) -> None:
         need_info["signature"] = signature
         # an imported need keeps the parent its record names when the same import created
         # it (``needimport`` marks the node); every other need is the child of the need
-        # its node stands in
-        need_info["parent_needs"] = need_node.get(
-            IMPORTED_PARENT_NEEDS
-        ) or enclosing_need(need_node)
+        # its node stands in, and a need in no need's content keeps the parent its
+        # directive states (#2661)
+        nesting = enclosing_need(need_node)
+        settle_read_parent(
+            need_info,
+            nested_in=nesting[0] if nesting else None,
+            stated=bool(need_node.get(STATED_PARENT_NEEDS)),
+            record=need_node.get(IMPORTED_PARENT_NEEDS),
+        )
 
         if need_node.get("hidden"):
             hidden_needs.append(need_node)

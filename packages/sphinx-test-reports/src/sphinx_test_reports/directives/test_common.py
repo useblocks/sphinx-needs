@@ -9,7 +9,7 @@ import pathlib
 import re
 from collections.abc import Callable, Iterator, Mapping
 from pathlib import PurePath
-from typing import Any
+from typing import Any, TypeVar
 
 from docutils import nodes
 from docutils.parsers.rst import Directive
@@ -38,16 +38,18 @@ from ub_test_reports.junitparser import JUnitParser, ReportReadError
 
 # fmt: on
 
+_Class = TypeVar("_Class")
+
 try:
-    # a test directive is generative: never run in an imported need's content
-    # (sphinx-needs#1320), where sphinx-needs reports it once
-    from sphinx_needs.api import refused_in_imported_content
+    # a test directive is generative: never run in an imported need's content, drawn or
+    # hidden (sphinx-needs#1320, #2658), where sphinx-needs reports it once
+    from sphinx_needs.api import generative_directive
 except ImportError:  # sphinx-needs before 9.5.0: the directives run in imported content
 
-    def refused_in_imported_content(directive: Directive) -> bool:
-        """Never: this sphinx-needs does not say whether a directive is in imported
-        content."""
-        return False
+    def generative_directive(cls: _Class) -> _Class:
+        """The class as it is: this sphinx-needs does not say whether a directive is in
+        imported content."""
+        return cls
 
 
 logger = logging.getLogger(__name__)

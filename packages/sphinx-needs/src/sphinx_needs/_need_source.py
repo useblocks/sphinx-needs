@@ -1347,6 +1347,12 @@ def project_legacy(
 #: replaced before any writer sees it, so the attribute reaches no output.
 IMPORTED_PARENT_NEEDS: Final = "imported_parent_needs"
 
+#: The attribute of a need node whose directive writes ``:parent_needs:``: the parent it
+#: states, which ``analyse_need_locations`` decides once it knows where the node stands
+#: (#2661). A configured default and an API value carry no such mark. The node is
+#: replaced before any writer sees it, so the attribute reaches no output.
+STATED_PARENT_NEEDS: Final = "stated_parent_needs"
+
 
 def enclosing_need(need_node: nodes.Node) -> list[str]:
     """The legacy ``parent_needs`` of a need node: the nearest need node above it.

@@ -1100,6 +1100,10 @@ def resolve_functions(
     nothing, where every other string value joins its items with a blank.
     """
     # imported here, as these modules import this one
+    from sphinx_needs._parent_needs import (
+        report_parent_cycles,
+        settle_computed_parents,
+    )
     from sphinx_needs.directives.need import build_backlinks
     from sphinx_needs.functions.common import _find_need_refs
     from sphinx_needs.functions.order import FAILED, Project
@@ -1166,6 +1170,10 @@ def resolve_functions(
     for need in needs.values():
         need.reset_backlinks()
     _resolve_stratum(app, needs, pass_, 1, needs_schema, needs_config)
+    # a need has one parent (#2661): what a computed value left with more keeps its
+    # first, then each need that is its own ancestor is reported, before the back links
+    settle_computed_parents(needs)
+    report_parent_cycles(needs)
     build_backlinks(needs, needs_schema, reset=False)
     _resolve_stratum(app, needs, pass_, 2, needs_schema, needs_config)
     # the late step: the derive rules of the kind ``hash`` or ``fingerprint``, or with

@@ -10,6 +10,23 @@ Unreleased
 Improvements
 ............
 
+- ✨ **A need states its parent, and has at most one**: a need written in no need may now state its parent with
+  ``:parent_needs:`` on its directive. A written id was ignored before; now the need gains that parent, the parent
+  lists it in ``parent_needs_back``, and a :ref:`needflow` draws the need inside its parent. The parent is checked as
+  every link is, so a stated parent that does not exist, is of a type the ``target_types`` of ``parent_needs``
+  refuse, or fails its condition is now reported (``needs.link_outgoing``, ``needs.link_target_type``,
+  ``needs.link_condition_failed``), which fails a build under ``-W``; those are silenced by their own names. A need
+  written inside another keeps that need as its parent: a ``needextend`` can no longer replace, append to or delete
+  it (``:-parent_needs:`` removed it before). A need given a parent beside the need it is written in, more than one
+  parent (two ids in its option or in a ``needextend``, a ``needextend`` appending to the parent it has, a
+  ``needs.json`` record a :ref:`needimport` reads, a computed ``[[…]]`` value computing two), or that is its own
+  ancestor (a cycle of ``parent_needs``) now warns, ``needs.parent_needs``, which fails a build under ``-W``: the
+  need it is written in, or the first parent as written, is kept, and a cycle stays as stated. Add
+  ``"needs.parent_needs"`` to ``suppress_warnings`` to silence it. A need of :ref:`needs_external_needs` keeps every
+  parent its record states, with no warning; a :ref:`list2need` item states no parent, as before. See
+  :ref:`need_parent_needs`. ``ENV_DATA_VERSION`` is 42: the first build after upgrading reads every document again.
+  (:issue:`2661`) **(changed output)**
+
 - ✨ **Print the rules a configuration resolves to**: a project, or an extension, can now print what its
   configuration means once Sphinx-Needs has resolved it, per need type -- the parent it inherits, every field and link
   type it has with its schema, default, predicates and ``derive`` rule, its typed counts and ``id_regex`` patterns, the
@@ -35,6 +52,23 @@ Improvements
   project that uses typed counts requires this release. See
   :ref:`need_types_typed_counts` and :ref:`needs_types_fields`. ``ENV_DATA_VERSION`` is 39: the first build after
   upgrading reads every document again. (:pr:`2644`)
+
+- 👌 **A need lost in the content of a hidden imported need is reported**: a :ref:`needimport` with ``:hide:``, or
+  a record whose own ``hide`` is true, never read its needs' content, so a need directive there whose ``:id:`` is no
+  record of the file was lost with no warning, where the same import without ``:hide:`` reports it; the text a hidden
+  need's ``pre_template`` and ``post_template`` render was not read even under ``needs_hidden_needs = "collapsed"``.
+  Now each text a drawn need would read is looked through for the generative directives, and gives the same
+  ``needs.import_nested`` and ``needs.needimport`` warnings as a visible import, at the ``needimport``: it is parsed
+  apart from the page, where no other directive or role runs and nothing it holds (a label, an equation, a glossary
+  term) is recorded in the build. So a record hidden itself gives the warning also on an import without ``:hide:``.
+  Only a directive standing directly in that text is judged: one inside the body of another directive that parses its
+  body (``note``, ``only``), or in a file the text includes, is reported by a visible import and not by a hidden one.
+  Nothing the build stores changes. A ``-W`` build that hides such a file now fails where it passed; add
+  ``"needs.import_nested"`` to ``suppress_warnings`` to silence it. A subclass of a generative directive is
+  generative: the ``run`` it has when it is made (its own, or a mixin's) is refused first, unless
+  :func:`~sphinx_needs.api.calls_generative_run` marks it as calling the base's (as a directive preset's does); a
+  ``run`` set on the class later is not supported. See :ref:`needimport_nested`. (:issue:`2658`)
+  **(changed output)**
 
 Bug fixes
 .........
@@ -66,8 +100,9 @@ Bug fixes
   ``needimport`` is its ``needs.needimport`` warning also with the option off, each located at the ``needimport``. So a
   ``-W`` build that imports a file with a reported directive fails where it passed (a file whose nested needs are all
   records of the file reports nothing); add ``"needs.import_nested"`` to ``suppress_warnings`` to silence it
-  (:ref:`needimport_nested`). Extensions get :func:`~sphinx_needs.api.refused_in_imported_content` for a generative
-  directive of their own. ``ENV_DATA_VERSION`` is 40: the first build after upgrading reads every document again.
+  (:ref:`needimport_nested`). Extensions mark a generative directive of their own with
+  :func:`~sphinx_needs.api.generative_directive`. ``ENV_DATA_VERSION`` is 40: the first build after upgrading reads
+  every document again.
   (:issue:`1320`) **(changed output)**
 
 - 🐛 **Graphviz reads a link style with a no-break space as the link look does**: the Graphviz ``needflow`` trimmed each
@@ -95,6 +130,17 @@ Bug fixes
   whose id holds the brackets is still found, and keeps its report where a part of it is missing, as does an id a
   namespace hint is offered for
   (:ref:`a target that does not resolve <role_need_unresolved>`). (:issue:`2649`, :issue:`2650`) **(changed output)**
+
+- 🐛 **A needflow over a cycle of parents is drawn**: a :ref:`needflow` showing needs whose ``parent_needs`` form a
+  cycle -- a need naming itself, or two needs naming each other, as a ``needs.json`` read by :ref:`needimport` or
+  :ref:`needs_external_needs` can, or as a :ref:`needextend` can set -- recursed until Python's recursion limit and
+  failed the build, when a need of the cycle was also nested in a need outside it, and drew none of the cycle's
+  needs when none was (and PlantUML reports a diagram left empty as an error). Now each need of the cycle is drawn
+  once, nested as its parents say, and a nesting that would close the cycle, or reach one of its needs again
+  through another parent, is left out: the first need of the cycle the diagram reaches holds the others, and a cycle
+  no need outside it holds is headed by its need that comes first in the diagram's result (its filter's order, or
+  ``:sort_by:``). A diagram without such a cycle is drawn as before, and nothing a need stores changes.
+  (:issue:`2656`)
 
 Documentation
 .............

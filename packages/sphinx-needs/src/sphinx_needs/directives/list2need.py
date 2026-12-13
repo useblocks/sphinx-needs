@@ -14,7 +14,7 @@ from docutils.statemachine import StringList
 from sphinx.errors import SphinxError, SphinxWarning
 from sphinx.util.docutils import SphinxDirective
 
-from sphinx_needs._imported_content import refused_in_imported_content
+from sphinx_needs._imported_content import generative_directive
 from sphinx_needs._need_source import (
     NeedSourceHop,
     document_tab_width,
@@ -89,6 +89,8 @@ class List2Need(nodes.General, nodes.Element):
     pass
 
 
+# generative: never run in an imported need's content, drawn or hidden (#1320, #2658)
+@generative_directive
 class List2NeedDirective(SphinxDirective):
     """Create need objects out ouf a given list,
     where each list entry is used to create a single need.
@@ -113,9 +115,6 @@ class List2NeedDirective(SphinxDirective):
     }
 
     def run(self) -> Sequence[nodes.Node]:
-        # never run in an imported need's content (#1320)
-        if refused_in_imported_content(self):
-            return []
         env = self.env
         needs_config = NeedsSphinxConfig(env.config)
 

@@ -16,7 +16,11 @@ from sphinx.util.docutils import SphinxDirective
 
 import ub_needs_exchange as exchange
 from sphinx_needs._hidden_needs import collapsed as hidden_needs_collapsed
-from sphinx_needs._imported_content import import_records, in_imported_content
+from sphinx_needs._imported_content import (
+    ImportedContent,
+    import_records,
+    refusing_in_imported_content,
+)
 from sphinx_needs._namespaced_ids import import_prefix, report_import_namespace
 from sphinx_needs._need_source import (
     IMPORTED_PARENT_NEEDS,
@@ -29,6 +33,7 @@ from sphinx_needs._need_source import (
     writing_project,
 )
 from sphinx_needs._needsfile_draft import READ_DRAFTS
+from sphinx_needs._parent_needs import keep_first_record_parent
 from sphinx_needs.api import InvalidNeedException, ingest_need_record
 from sphinx_needs.api.need import _in_restricted_parse
 from sphinx_needs.config import NeedsSphinxConfig
@@ -51,6 +56,24 @@ class Needimport(nodes.General, nodes.Element):
     pass
 
 
+def _refused(
+    directive: NeedimportDirective, context: ImportedContent
+) -> list[nodes.Node]:
+    """A ``needimport`` met in the content of a need a needimport creates, whatever
+    needs_import_restrict_content says: a generative directive is never run there
+    (#1320), so it reads, notes and looks for no file; reported where the importing
+    needimport is written, as its own findings are."""
+    needs_config = NeedsSphinxConfig(directive.config)
+    path = needs_config.import_keys.get(directive.arguments[0], directive.arguments[0])
+    return directive._refuse(
+        f"Could not load needs import file {path}: it is written "
+        f"in the content of imported need {context.parent!r}",
+        context.scope.location,
+    )
+
+
+# generative: never run in an imported need's content, drawn or hidden (#1320, #2658)
+@refusing_in_imported_content(_refused)
 class NeedimportDirective(SphinxDirective):
     has_content = False
 
@@ -98,16 +121,6 @@ class NeedimportDirective(SphinxDirective):
         written_source, resolved = directive_line(self)
         location = self._written_location(written_source, resolved)
         settings = self.state.document.settings
-        if (imported := in_imported_content(settings)) is not None:
-            # met in the content of a need a needimport creates, whatever
-            # needs_import_restrict_content says: a generative directive is never run
-            # there (#1320), so it reads, notes and looks for no file; reported where
-            # the importing needimport is written, as its own findings are
-            return self._refuse(
-                f"Could not load needs import file {need_import_path}: it is written "
-                f"in the content of imported need {imported.parent!r}",
-                imported.scope.location,
-            )
         if _in_restricted_parse(settings):
             # met in the content of another imported need (one an extension made)
             # under ``needs_import_restrict_content``: it reads a file into the page, so
@@ -507,10 +520,11 @@ def _keep_record_parents(env: BuildEnvironment, need_nodes: list[nodes.Node]) ->
 
     Decided once every record is created, so the order of the records does not matter.
     The record's ``parent_needs`` is prefixed as the import names its needs; of a record
-    with several, the parents this import created are kept. A parent the import did not
-    create (one ``:ids:`` or ``:filter:`` left out, or refused as a duplicate) is not
-    kept, and the need is located as before: the need the ``needimport`` is written in,
-    or none.
+    with several, the parents this import created are kept, and of those the first, as
+    the record lists them: a need has one parent (#2661), and more than one kept is
+    reported. A parent the import did not create (one ``:ids:`` or ``:filter:`` left
+    out, or refused as a duplicate) is not kept, and the need is located as before: the
+    need the ``needimport`` is written in, or none.
     """
     created = {node["refid"]: node for node in need_nodes if isinstance(node, Need)}
     needs = SphinxNeedsData(env).get_needs_mutable()
@@ -521,7 +535,9 @@ def _keep_record_parents(env: BuildEnvironment, need_nodes: list[nodes.Node]) ->
             if link.part is None and link.id in created
         ]
         if parents:
-            node[IMPORTED_PARENT_NEEDS] = parents
+            node[IMPORTED_PARENT_NEEDS] = keep_first_record_parent(
+                needs[need_id], parents
+            )
 
 
 def _names_a_namespace(text: str) -> bool:
