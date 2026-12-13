@@ -251,11 +251,21 @@ class ClosureMemo:
         return self.places[key]
 
 
-@dataclass(frozen=True)
 class ParsedLines:
-    """The include lines a unit's parse resolved to a file, from its preprocessing
-    record (:func:`.libclang_parser.parsed_lines`): what a unit read as written leaves
-    out of what its lexical closure did not resolve (#2654)."""
+    """Which include lines a unit's parse resolved to a file: what a unit read as
+    written leaves out of what its lexical closure did not resolve (#2654). This one is
+    a unit's with no parse (:data:`NO_PARSE`), which resolved none; a parse's is
+    :class:`.libclang_parser.QueriedLines`."""
+
+    def resolved(self, directive: includer.IncludeDirective, including: Path) -> bool:
+        """Whether the parse resolved ``directive`` of ``including`` (canonical)."""
+        return False
+
+
+@dataclass(frozen=True)
+class WalkedLines(ParsedLines):
+    """The include lines a parse resolved, read from every inclusion directive of its
+    preprocessing record (:func:`.libclang_parser.walked_lines`)."""
 
     lines: frozenset[tuple[Path, int]] = frozenset()
     """Each resolved ``#include`` or ``#include_next`` line, by its including file

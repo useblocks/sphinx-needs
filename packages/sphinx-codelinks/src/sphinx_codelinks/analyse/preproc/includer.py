@@ -16,7 +16,7 @@ from __future__ import annotations
 import enum
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NamedTuple
 
@@ -50,6 +50,9 @@ class IncludeDirective:
     """The 1-based line of the directive."""
     next: bool = False
     """``True`` for ``#include_next``."""
+    column: int = field(default=0, compare=False)
+    """The 1-based column of its ``#`` (0 when not read from a file's text): where a
+    parse's preprocessing record has the directive, if it read it (#2654)."""
 
 
 def scan_include_directives(
@@ -83,6 +86,7 @@ def scan_include_directives(
                         angled=quoted is None,
                         line=number,
                         next=is_next,
+                        column=match.group(0).index("#") + 1,
                     )
                 )
                 position = match.end()
