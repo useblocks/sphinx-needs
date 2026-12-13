@@ -1308,13 +1308,11 @@ class SourceAnalyse:
             # not find
             if self._closure_memo is None:
                 self._closure_memo = headers.ClosureMemo()
-            included: set[Path] = set()
+            working = compile_db.working_directory(parsed_with)
             parsed = headers.NO_PARSE
+            unresolved: list[loader.Unresolved] = []
             if tu is not None:
-                working = compile_db.working_directory(parsed_with)
-                included, parsed = libclang_parser.project_inclusions(
-                    tu, working, keep
-                )
+                parsed, unresolved = libclang_parser.parsed_lines(tu, working)
             missing: list[Path] = []
             files = headers.lexical_closure(
                 main,
@@ -1325,9 +1323,9 @@ class SourceAnalyse:
                 parsed=parsed,
             )
             if tu is not None:
-                files |= included
+                files |= libclang_parser.project_included_files(tu, working, keep)
                 files.discard(main)
-                missing += libclang_parser.missed_places(tu, parsed_with)
+                missing += libclang_parser.missed_places(tu, parsed_with, unresolved)
             return dict.fromkeys(files, how), Pending.of(missing, self._started_ns)
 
         triple: str | None = None

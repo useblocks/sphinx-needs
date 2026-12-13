@@ -253,24 +253,22 @@ class ClosureMemo:
 
 @dataclass(frozen=True)
 class ParsedLines:
-    """The include lines a unit's parse resolved to a file, from its inclusion record
-    (:func:`.libclang_parser.project_inclusions`): what a unit read as written leaves
+    """The include lines a unit's parse resolved to a file, from its preprocessing
+    record (:func:`.libclang_parser.parsed_lines`): what a unit read as written leaves
     out of what its lexical closure did not resolve (#2654)."""
 
     lines: frozenset[tuple[Path, int]] = frozenset()
     """Each resolved ``#include`` or ``#include_next`` line, by its including file
-    (canonical) and 1-based line, at any depth."""
-    forced: tuple[Path, ...] = ()
-    """Each file of the command (``-include``, ``-imacros``) the parse included, as the
-    compiler names it."""
+    (canonical) and the 1-based line of its ``#``, at any depth."""
+    forced: frozenset[str] = frozenset()
+    """The name of each file of the command (``-include``, ``-imacros``) the parse
+    found, as the command gives it."""
 
     def resolved(self, directive: includer.IncludeDirective, including: Path) -> bool:
         """Whether the parse resolved ``directive`` of ``including`` (canonical); a
-        forced include (``line`` 0) by its name: a file of the command the parse
-        included whose name ends with it."""
+        forced include (``line`` 0) by its name."""
         if directive.line == 0:
-            name = Path(directive.name).parts
-            return any(file.parts[-len(name) :] == name for file in self.forced)
+            return directive.name in self.forced
         return (including, directive.line) in self.lines
 
 

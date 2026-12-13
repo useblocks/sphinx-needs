@@ -296,36 +296,40 @@ def starts_of(tu: Any, paths: list[Path]) -> dict[tuple[int, int, int], Any]:
     return loader.entry_starts(tu, [tu.get_file(str(path)) for path in paths])
 
 
-def project_inclusions(
+def project_included_files(
     tu: Any, working_directory: Path, keep: Callable[[Path], bool]
-) -> tuple[set[Path], ParsedLines]:
+) -> set[Path]:
     """Every file the unit included, at any depth, canonical, system headers too, that
     ``keep`` keeps by its canonical path or by the path the compiler names it by
     (:func:`.headers.lexical`: a project directory that is a symbolic link to
-    elsewhere); and, from the same walk of its inclusion record, every include line it
-    resolved to a file (:class:`.headers.ParsedLines`: its including file, canonical,
-    and line; a file of the command by the name the compiler gives it)."""
+    elsewhere)."""
     out: set[Path] = set()
-    lines: set[tuple[Path, int]] = set()
-    forced: list[Path] = []
-    # each including file, canonical, resolved once
-    including: dict[str, Path] = {}
     for inclusion in tu.get_includes():
         file = inclusion.include
         if file is None:
             continue
         spelled = working_directory / file.name
-        source = inclusion.source
-        if source is None:
-            forced.append(spelled)
-        else:
-            if source.name not in including:
-                including[source.name] = (working_directory / source.name).resolve()
-            lines.add((including[source.name], inclusion.location.line))
         path = spelled.resolve()
         if keep(path) or keep(lexical(spelled)):
             out.add(path)
-    return out, ParsedLines(frozenset(lines), tuple(forced))
+    return out
+
+
+def parsed_lines(
+    tu: Any, working_directory: Path
+) -> tuple[ParsedLines, list[Unresolved]]:
+    """The include lines ``tu`` resolved to a file (:class:`.headers.ParsedLines`: the
+    including file, canonical, and the line; a file of the command by its name), and
+    the includes it did not find (for :func:`missed_places`), from one walk of its
+    preprocessing record (:func:`.loader.inclusion_record`) (#2654)."""
+    record = loader.inclusion_record(tu)
+    canonical: dict[Path, Path] = {}
+    lines: set[tuple[Path, int]] = set()
+    for file, line in record.resolved:
+        if file not in canonical:
+            canonical[file] = (working_directory / file).resolve()
+        lines.add((canonical[file], line))
+    return ParsedLines(frozenset(lines), frozenset(record.forced)), record.unresolved
 
 
 def unit_contributions(
