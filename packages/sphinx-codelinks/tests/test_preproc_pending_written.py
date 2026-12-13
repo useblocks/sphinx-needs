@@ -46,6 +46,8 @@ from sphinx_codelinks.analyse.preproc.headers import (
     lexical_closure,
 )
 
+from sphinx_codelinks.analyse.preproc.includer import IncludeDirective
+
 from .test_need_id_refs import _build, _json, _project
 from .test_preproc_headers import _analyse, _db, _ids, _write
 
@@ -382,15 +384,7 @@ def test_a_line_in_a_skipped_arm_is_recorded_though_the_parse_found_its_name(
     its places are recorded, though the parse resolved another line of the same file
     (the lines are told apart, not the files), and a ``stddef.h`` created in ``inc/``
     reads the unit again, as written, with what it includes."""
-    case = Case(
-        {
-            "a.c": '#include "real.h"\n#if 0\n#include <stddef.h>\n#endif\nint a;\n',
-            "inc/real.h": "#pragma once\n",
-        },
-        ("-Iinc",),
-        "inc/stddef.h",
-    )
-    run = Run(tmp_path.resolve(), KINDS[name], case, monkeypatch)
+    run = Run(tmp_path.resolve(), KINDS[name], SKIPPED_SYSTEM, monkeypatch)
     run.analyse()
     record = run.record
     assert record.pending.paths == (
@@ -419,6 +413,139 @@ def test_a_unit_with_no_parse_records_every_unresolved_line(
         run.root / "stddef.h",
         run.root / "inc" / "stddef.h",
     )
+
+
+# -- how the parse's lines are read ---------------------------------------------------
+
+#: C11's unit: a skipped-arm system include in a file whose other line the parse resolved
+SKIPPED_SYSTEM = Case(
+    {
+        "a.c": '#include "real.h"\n#if 0\n#include <stddef.h>\n#endif\nint a;\n',
+        "inc/real.h": "#pragma once\n",
+    },
+    ("-Iinc",),
+    "inc/stddef.h",
+)
+
+#: an unguarded header entered twice, whose ``<iso646.h>`` line is live in its second
+#: entry only: the point query, made at the file's first entry, does not see it
+TWICE_LATE = Case(
+    {
+        "a.c": (
+            '#define TWICE 1\n#include "twice.h"\n#undef TWICE\n#include "twice.h"\n'
+            "int a;\n"
+        ),
+        "twice.h": (
+            "#ifdef TWICE\n#include <stdbool.h>\n#endif\n"
+            "#ifndef TWICE\n#include <iso646.h>\n#endif\n"
+        ),
+    },
+    ("-Iinc",),
+    "x",
+)
+
+#: the same header whose one system line is live in its FIRST entry: the query answers
+TWICE_FIRST = Case(
+    {
+        "a.c": (
+            '#define TWICE 1\n#include "twice.h"\n#undef TWICE\n#include "twice.h"\n'
+            "int a;\n"
+        ),
+        "twice.h": "#ifdef TWICE\n#include <stdbool.h>\n#endif\n",
+    },
+    ("-Iinc",),
+    "x",
+)
+
+#: every unit with a parse the oracle compares, by name
+ORACLE_CASES = {
+    **CASES,
+    **{f"C10-{where}": case for where, case in LIVE_SYSTEM_VARIANTS.items()},
+    "C11": SKIPPED_SYSTEM,
+    "twice-late": TWICE_LATE,
+    "twice-first": TWICE_FIRST,
+}
+
+
+@pytest.mark.parametrize("case", sorted(ORACLE_CASES))
+@pytest.mark.parametrize("name", ["K1", "K3"])
+def test_the_point_query_answers_as_the_walk(
+    tmp_path: Path, name: str, case: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The oracle: for every line the lexical closure could not resolve, whether the
+    parse resolved it, as the unit decides it (a point query at the line, the walk of
+    the preprocessing record when the query cannot tell), equals membership in what
+    the walk of every inclusion directive finds. It runs with whatever libclang the
+    libclang tests run with, so it guards the query on any version."""
+    asked: list[tuple[str, int, bool, bool]] = []
+    real = libclang_parser.QueriedLines.resolved
+
+    def spy(
+        self: libclang_parser.QueriedLines,
+        directive: IncludeDirective,
+        including: Path,
+    ) -> bool:
+        answer = real(self, directive, including)
+        walked, _ = libclang_parser.walked_lines(self.tu, self.working)
+        asked.append(
+            (
+                including.name,
+                directive.line,
+                answer,
+                walked.resolved(directive, including),
+            )
+        )
+        return answer
+
+    monkeypatch.setattr(libclang_parser.QueriedLines, "resolved", spy)
+    run = Run(tmp_path.resolve(), KINDS[name], ORACLE_CASES[case], monkeypatch)
+    run.analyse()
+
+    assert asked, "the unit asked about at least one line"
+    assert [(f, line, answer) for f, line, answer, _ in asked] == [
+        (f, line, walked) for f, line, _, walked in asked
+    ]
+
+
+@pytest.mark.parametrize(
+    ("case", "walks"),
+    [
+        pytest.param(LIVE_SYSTEM, 0, id="C10-main"),
+        pytest.param(LIVE_SYSTEM_VARIANTS["header"], 0, id="C10-header"),
+        pytest.param(LIVE_SYSTEM_VARIANTS["guarded"], 0, id="C10-guarded"),
+        pytest.param(SKIPPED_SYSTEM, 0, id="C11"),
+        pytest.param(CASES["C5"], 0, id="C5"),
+        pytest.param(TWICE_FIRST, 0, id="twice-first"),
+        pytest.param(TWICE_LATE, 1, id="twice-late"),
+        pytest.param(LIVE_SYSTEM_VARIANTS["forced"], 1, id="C10-forced"),
+        pytest.param(CASES["C1"], 1, id="C1-error"),
+    ],
+)
+@pytest.mark.parametrize("name", ["K1", "K3"])
+def test_the_preprocessing_record_is_walked_only_when_needed(
+    tmp_path: Path, name: str, case: Case, walks: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A unit with a parse decides its lines by point queries, and walks its
+    preprocessing record only when a query cannot tell (a line not resolved in a file
+    the parse entered more than once), a forced include the closure did not resolve
+    asks, or the parse has an error, whose missing files the record lists: then once,
+    for everything. A unit with no error and no such line makes no walk."""
+    run = Run(tmp_path.resolve(), KINDS[name], case, monkeypatch)
+    before = loader.costs()["walks"]
+    run.analyse()
+    assert loader.costs()["walks"] - before == walks
+
+
+@pytest.mark.parametrize("case", [TWICE_LATE, TWICE_FIRST], ids=["late", "first"])
+@pytest.mark.parametrize("name", ["K1", "K3"])
+def test_a_line_live_in_any_entry_of_a_header_is_resolved(
+    tmp_path: Path, name: str, case: Case, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A header entered twice: a system line live in either entry is resolved by the
+    parse, so the record holds no place for it."""
+    run = Run(tmp_path.resolve(), KINDS[name], case, monkeypatch)
+    run.analyse()
+    assert run.record.pending == Pending()
 
 
 # -- the closure ---------------------------------------------------------------------
