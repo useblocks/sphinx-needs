@@ -626,6 +626,8 @@ SEARCHED: dict[
         {
             "a.c": '#include "x.h"\nint a;\n',
             "a/x.h": _written('#include_next "../a/x.h"', skipped),
+            # a real later directory, so ``b/../a/x.h`` names the includer itself
+            "b/other.h": "",
         },
         ("-Ia", "-Ib"),
         (),
