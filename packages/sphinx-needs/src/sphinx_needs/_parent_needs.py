@@ -65,8 +65,23 @@ def _listed(items: Sequence[Item]) -> str:
 
 
 def _the_parents(items: Sequence[Item]) -> str:
-    """``the parent 'A'``, or ``the parents 'A', 'B'``."""
+    """``the parent 'A'``, ``a computed parent``, or ``the parents 'A', 'B'``."""
+    if len(items) == 1 and not isinstance(items[0], NeedLink):
+        return "a computed parent"
     return f"the parent{'s' if len(items) > 1 else ''} {_listed(items)}"
+
+
+#: The most needs of a cycle a warning names: a longer cycle is named in part, and by
+#: its length, so that its warnings (one per need) stay short.
+CYCLE_NAMED: Final = 10
+
+
+def _cycle_named(cycle: Sequence[str]) -> str:
+    """A cycle ``[a, b, …, a]``, as a warning names it."""
+    members = len(cycle) - 1
+    if members <= CYCLE_NAMED:
+        return " -> ".join(cycle)
+    return f"{' -> '.join(cycle[:CYCLE_NAMED])} -> … ({members} needs)"
 
 
 def _distinct(items: Iterable[Item]) -> list[Item]:
@@ -190,11 +205,16 @@ def extend_parent(
     need is refused, and reported. On a need written in no need, a replace keeps the
     first parent it gives, an append keeps the parent the need has (else the first it
     gives), and a delete removes the parent; each parent dropped is reported, once
-    for the modification.
+    for the modification. An append onto a computed (``[[…]]``) parent is added to it
+    and decided once it is computed (:func:`settle_computed_parents`): the need keeps
+    the first parent it computes, else the first appended. An append of nothing
+    changes nothing.
 
     :param where: The needextend, as the warning names it (``docname:line``).
     """
     items: Sequence[Item] = value.value
+    if etype is ExtendType.APPEND and not items:
+        return  # nothing is appended
     is_delete = etype is ExtendType.DELETE or (
         etype is ExtendType.REPLACE and not items
     )
@@ -215,6 +235,15 @@ def extend_parent(
         return
     if is_delete:
         _keep(need, None)
+        return
+    computed = need._dynamic_fields.get(PARENT_NEEDS)
+    if etype is ExtendType.APPEND and isinstance(computed, LinksFunctionArray):
+        # what a computed parent gives is known once it is computed: the appended ids
+        # follow it, and the barrier keeps the first
+        need._dynamic_fields[PARENT_NEEDS] = LinksFunctionArray(
+            (*computed.value, *(item for item in items if item not in computed.value))
+        )
+        need[PARENT_NEEDS] = []
         return
     current = _written(need)
     if etype is ExtendType.APPEND and current:
@@ -294,7 +323,7 @@ def report_parent_cycles(needs: Mapping[str, NeedItem]) -> None:
         cycle = [keys[v] for v in _shortest_cycle(vertex, edges, component)]
         _warn(
             need,
-            f"Need '{need.id}' is its own ancestor ({' -> '.join(cycle)}): it keeps "
+            f"Need '{need.id}' is its own ancestor ({_cycle_named(cycle)}): it keeps "
             f"its parent '{cycle[1]}'",
         )
 
