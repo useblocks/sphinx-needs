@@ -682,14 +682,17 @@ def build_node_tree(
     ``parent_needs`` may form a cycle (a ``needs.json`` or a ``needextend`` can make a
     need its own parent), and the nesting is then drawn as a tree, each need of a cycle
     once (sphinx-needs#2656). A need is on a cycle when it is in a cycle of the nesting
-    among the needs of the result. Walking down from the roots, a nesting into a need
-    of a cycle that is drawn already is not drawn: that is the nesting that closes the
-    cycle, or that reaches the need again through another of its parents. A cycle that
-    no root reaches (each of its needs' first parent is a need of the result on the
-    cycle) is headed by its need that comes first in the result, placed among the roots
-    by that position, its own nesting into the cycle left out. Neither rule changes a
-    result without such a cycle: a need with two parents in the result that is on no
-    cycle is drawn inside each of them, as before.
+    among the needs of the result. A need of a cycle that is drawn already is not drawn
+    again, however it is reached: walking down from the roots, that drops the nesting
+    that closes the cycle, or that reaches the need again through another of its
+    parents; and a root on a cycle (its first parent left out of the result) is not
+    drawn as a root when an earlier root has drawn it. A cycle that no root reaches
+    (each of its needs' first parent is a need of the result on the cycle) is headed by
+    its need that comes first in the result, placed among the roots by that position,
+    its own nesting into the cycle left out. None of these rules changes a result
+    without such a cycle: a need with two parents in the result that is on no cycle is
+    drawn inside each of them, as before, though a cycle below it is drawn inside the
+    first of them alone.
 
     :param found_needs: The needs and need parts that passed the filter.
     :param presentation: How to resolve the presentation of a single need.
@@ -723,7 +726,13 @@ def build_node_tree(
                 node.children.append(_build(child))
         return node
 
-    roots = [_build(root) for root in get_root_needs(found_needs)]
+    roots = [
+        _build(root)
+        for root in get_root_needs(found_needs)
+        # a root on a cycle (its first parent left out of the result) may have been
+        # drawn already, through the cycle, inside an earlier root
+        if not (root["id"] in on_cycle and root["id_complete"] in drawn)
+    ]
     if all(
         need["id_complete"] in drawn
         for need in found_needs
