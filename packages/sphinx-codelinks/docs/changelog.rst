@@ -15,9 +15,11 @@ Fixes
   files it did not find: a file that appeared later, a generated header included through it, stayed unread, and so
   did the headers only that file includes, until something else changed or the build was clean. Such an entry now
   records every place where its read looked for a file and did not find it: each ``#include`` and ``#include_next``
-  line and each forced include its ``#include`` lines could not resolve, in any ``#if`` branch, and, when it had a
-  parse, what that parse did not find (:ref:`preprocessor_missing_includes`). ``env_version`` is 16, so the first
-  build after the upgrade reads every document again.
+  line and each forced include its ``#include`` lines could not resolve, in any ``#if`` branch, but a line its parse,
+  when it had one, found a file for; and what that parse did not find (:ref:`preprocessor_missing_includes`). As for an
+  entry whose target is known, a file appearing at a place searched before the one the parse found (a project
+  ``inc/stddef.h`` in front of the system one) is not watched. ``env_version`` is 16, so the first build after the
+  upgrade reads every document again.
   (`#2654 <https://github.com/useblocks/sphinx-needs/issues/2654>`__)
 
 - 🐛 C/C++: the libclang engine leaves out of a ``compile_commands.json`` entry every option measured to make

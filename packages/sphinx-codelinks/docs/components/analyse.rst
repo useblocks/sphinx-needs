@@ -1806,14 +1806,23 @@ and did not find it:
 - every ``#include`` and ``#include_next`` line, and every forced include (``-include``,
   ``--include``, ``-imacros``, ``/FI``), that its lexical closure could not resolve -- the
   lines of its source and of every file they name, at any depth, whatever ``#if`` branch
-  they are in -- each at the places above, in the same order;
+  they are in -- each at the places above, in the same order; but not a line its own
+  parse, when it had one, found a file for (in clang's own directories, say, which the
+  closure does not search): that line, by its file and line number, or a forced include
+  by its name;
 - when it had a parse (a parse for the host, or one made again without the target it
   declares), also what that parse did not find, as for any other entry.
 
 So an ``#include`` in a branch the parse skipped counts too: the entry reads it as written
 as soon as its file exists. Each place is recorded once, and the same 1,024-place limit
 and two-second rule apply. An ``#include`` written through a macro (``#include NAME``) is
-recorded only from a parse: an entry with none cannot name its file.
+recorded only from a parse: an entry with none cannot name its file. A line the parse
+found a file for is not watched: a file that appears at a place searched before the one
+the parse found (a project ``inc/stddef.h`` in front of the system one) is not read, as
+for an entry whose target is known, which records only what its parse did not find. An
+entry with no parse has nothing to leave out, so it records every system ``#include`` its
+closure does not find at every place; past 1,024 places, its directories are watched, and
+a file created in any of them reads the entry again.
 
 These places are not watched, so a file appearing there is read only when something else
 reads the parse again:
