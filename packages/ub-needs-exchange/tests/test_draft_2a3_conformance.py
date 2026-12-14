@@ -34,7 +34,7 @@ CORPUS_PATH = (
 
 #: The number of ``[[case]]`` rows of each layer the corpus carries. Raising one is the
 #: normal consequence of adding a case; lowering one needs a reason in the commit message.
-EXPECTED_LAYER_COUNTS = {"document": 101, "git-config": 82, "entry": 29, "copy": 38}
+EXPECTED_LAYER_COUNTS = {"document": 101, "git-config": 85, "entry": 30, "copy": 42}
 
 CASE_KEYS = {
     "document": {"name", "why", "layer", "json", "options", "expect"},

@@ -1855,6 +1855,31 @@ config = "[remote \"origin\"]\n\turl = \"git.example.org:~/repo.git\"\n"
 [case.expect]
 url = "git.example.org:~/repo.git"
 
+[[case]]
+name = "a-dot-git-segment-is-cut-and-then-its-slash"
+why = "rule 6.6: the trailing `.git` is cut first, then every trailing `/` (`a/b/.git` is `a/b`)"
+layer = "git-config"
+config = "[remote \"origin\"]\n\turl = \"https://h.example.org/a/b/.git\"\n"
+[case.expect]
+url = "https://h.example.org/a/b/.git"
+remote = { "host" = "h.example.org", "path" = "a/b" }
+
+[[case]]
+name = "every-trailing-dot-of-the-host-is-cut"
+why = "rule 6.5: the host loses EVERY trailing `.`, not one"
+layer = "git-config"
+config = "[remote \"origin\"]\n\turl = \"https://github.com../org/repo\"\n"
+[case.expect]
+url = "https://github.com../org/repo"
+remote = { "host" = "github.com", "path" = "org/repo" }
+
+[[case]]
+name = "a-byte-order-mark-after-the-start-gives-no-remote"
+why = "rule 16: a byte order mark is skipped at the very start only; anywhere else it starts no item, and gives no remote"
+layer = "git-config"
+config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n﻿[core]\n\tbare = false\n"
+[case.expect]
+
 # --- the writer's own entry: layer `entry` -----------------------------------------------
 
 [[case]]
@@ -2281,6 +2306,16 @@ commit = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 [case.expect]
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "roots": {"srcdir": {}}}'''
 findings = [["json_origin_invalid", "commit"]]
+
+[[case]]
+name = "dirty-told-alone-with-no-commit-writes-no-repository"
+why = "rule 17: `dirty` is a told fact like the others; told with no commit read or told, it is a json_origin_no_commit finding at `commit`"
+layer = "entry"
+[case.told]
+dirty = true
+[case.expect]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "roots": {"srcdir": {}}}'''
+findings = [["json_origin_no_commit", "commit"]]
 
 # --- the copy: layer `copy` ------------------------------------------------------------
 
@@ -3009,3 +3044,76 @@ document = '''{"format_version": "2a3", "project": {"version": "1"}, "needs": [{
 [case.expect]
 origins = '''{"top": {"project": {"name": "top", "version": "1"}, "roots": {"srcdir": {}}}}'''
 hops = { "U_R" = ["../shared/anon.json"] }
+
+[[case]]
+name = "a-label-with-nothing-after-its-last-at-sign-writes-url"
+why = "rule 10's fallback writes the literal url when no non-empty segment follows the label's last '@'"
+layer = "copy"
+[case.writer]
+key = "top"
+entry = '''{"project": {"name": "top", "version": "1"}, "roots": {"srcdir": {}}}'''
+srcdir = "/w/docs"
+[[case.reads]]
+label = "https://x:y/@"
+prefix = "U_"
+write = ["R"]
+document = '''{"format_version": "2a3", "project": {"version": "1"}, "needs": [{"id": "R", "source": [{"kind": "page"}]}]}'''
+[case.expect]
+origins = '''{"top": {"project": {"name": "top", "version": "1"}, "roots": {"srcdir": {}}}}'''
+hops = { "U_R" = ["url"] }
+
+[[case]]
+name = "a-file-label-on-another-drive-with-no-segment-writes-a-dot"
+why = "rule 10: a file: label on another drive than the source directory's is its path's last segment, `.` when it has none"
+layer = "copy"
+[case.writer]
+key = "top"
+entry = '''{"project": {"name": "top", "version": "1"}, "roots": {"srcdir": {}}}'''
+srcdir = "C:/w/docs"
+[[case.reads]]
+label = "file:///"
+prefix = "U_"
+write = ["R"]
+document = '''{"format_version": "2a3", "project": {"version": "1"}, "needs": [{"id": "R", "source": [{"kind": "page"}]}]}'''
+[case.expect]
+origins = '''{"top": {"project": {"name": "top", "version": "1"}, "roots": {"srcdir": {}}}}'''
+hops = { "U_R" = ["."] }
+
+[[case]]
+name = "a-file-label-of-the-source-directory-itself-writes-a-dot"
+why = "rule 10: a file: label relative to the source directory is `.` when nothing remains"
+layer = "copy"
+[case.writer]
+key = "top"
+entry = '''{"project": {"name": "top", "version": "1"}, "roots": {"srcdir": {}}}'''
+srcdir = "/w/docs"
+[[case.reads]]
+label = "file:///w/docs"
+prefix = "U_"
+write = ["R"]
+document = '''{"format_version": "2a3", "project": {"version": "1"}, "needs": [{"id": "R", "source": [{"kind": "page"}]}]}'''
+[case.expect]
+origins = '''{"top": {"project": {"name": "top", "version": "1"}, "roots": {"srcdir": {}}}}'''
+hops = { "U_R" = ["."] }
+
+[[case]]
+name = "a-boolean-and-an-integer-are-not-equal"
+why = "rule 23: `true` is only itself, never the integer 1: two entries differing so take two keys"
+layer = "copy"
+[case.writer]
+key = "top"
+entry = '''{"project": {"name": "top", "version": "1"}, "roots": {"srcdir": {}}}'''
+srcdir = "/w/docs"
+[[case.reads]]
+label = "x.json"
+prefix = "X_"
+write = ["R"]
+document = '''{"format_version": "2a3", "project": {"name": "fw", "version": "1"}, "origins": {"fw": {"project": {"name": "fw", "version": "1"}, "roots": {"srcdir": {}}, "n": true}}, "needs": [{"id": "R", "source": [{"kind": "page"}]}]}'''
+[[case.reads]]
+label = "y.json"
+prefix = "Y_"
+write = ["R"]
+document = '''{"format_version": "2a3", "project": {"name": "fw", "version": "1"}, "origins": {"fw": {"project": {"name": "fw", "version": "1"}, "roots": {"srcdir": {}}, "n": 1}}, "needs": [{"id": "R", "source": [{"kind": "page"}]}]}'''
+[case.expect]
+origins = '''{"fw": {"project": {"name": "fw", "version": "1"}, "roots": {"srcdir": {}}, "n": true}, "fw~2": {"project": {"name": "fw", "version": "1"}, "roots": {"srcdir": {}}, "n": 1}, "top": {"project": {"name": "top", "version": "1"}, "roots": {"srcdir": {}}}}'''
+hops = { "X_R" = ["fw"], "Y_R" = ["fw~2"] }
