@@ -757,6 +757,47 @@ def has_error(tu: Any) -> bool:
     return any(diagnostic.severity >= _ERROR for diagnostic in tu.diagnostics)
 
 
+class InclusionRecord(NamedTuple):
+    """A unit's inclusion directives, from one walk of its preprocessing record
+    (:func:`inclusion_record`)."""
+
+    resolved: list[tuple[Path, int]]
+    """Each ``#include`` / ``#include_next`` line the parse resolved to a file: the
+    file it is in, as libclang names it, and the 1-based line of its ``#``; a line
+    whose file was skipped by its include guard too."""
+    forced: list[str]
+    """The name of each file of the command (``-include``, ``-imacros``) it found."""
+    unresolved: list[Unresolved]
+    """Each include it did not find (:func:`unresolved_inclusions`)."""
+
+
+def inclusion_record(tu: Any) -> InclusionRecord:
+    """Every inclusion directive of ``tu``'s preprocessing record, at any depth, the
+    command's own too, sorted into those the parse resolved and those it did not
+    (#2654): one walk of its top-level cursors, counted with the others
+    (:func:`costs`). Its inclusion list (``get_includes``) is not enough: a line whose
+    file an include guard skips is in it only the first time. A unit read as written
+    makes it only when a point query cannot tell
+    (:class:`.libclang_parser.QueriedLines`)."""
+    cx = load_clang_cindex()
+    inclusion = cx.CursorKind.INCLUSION_DIRECTIVE
+    _COSTS["walks"] += 1
+    record = InclusionRecord([], [], [])
+    for cursor in tu.cursor.get_children():
+        _COSTS["cursors"] += 1
+        if cursor.kind != inclusion:
+            continue
+        if (missing := unresolved_of(cursor)) is not None:
+            record.unresolved.append(missing)
+            continue
+        start = cursor.extent.start
+        if start.file is None:
+            record.forced.append(cursor.spelling)
+        else:
+            record.resolved.append((Path(start.file.name), start.line))
+    return record
+
+
 def unresolved_inclusions(tu: Any) -> list[Unresolved]:
     """Every include of ``tu`` its preprocessing record lists with no file
     (:func:`unresolved_of`): in its main file and in every header it entered, and the

@@ -9,6 +9,23 @@ Unreleased
 Fixes
 .....
 
+- 🐛 C/C++: a file an entry read as written did not find is read once it appears. An entry a header is read
+  through whose target is unknown (a target libclang does not model, or one refused while a parse without it was
+  not), or whose every parse was refused, reads the project files it includes as written, but recorded none of the
+  files it did not find: a file that appeared later, a generated header included through it, stayed unread, and so
+  did the headers only that file includes, until something else changed or the build was clean. Such an entry now
+  records every place where its read looked for a file and did not find it: for each ``#include`` and
+  ``#include_next`` line, in any ``#if`` branch, and each forced include that its lexical closure could not resolve,
+  the places that lookup searched (an angled name on the include path only), unless its parse, when it had one,
+  found a file for that line; and what that parse did not find (:ref:`preprocessor_missing_includes`). As for an
+  entry whose target is known, a file appearing at a place searched before the one the parse found (a project
+  ``inc/stddef.h`` in front of the system one) is not watched. These places also join the one record kept for the
+  whole analysis, which past 1,024 places watches directories instead: then a file added to or removed from any of
+  them, such as a generated-header directory on the include path, reads the ``src-trace`` document again and runs its
+  analysis again (for a project no directive traces, analyses that project again), without parsing any entry again. ``env_version`` is 16, so the first build after the upgrade reads
+  every document again.
+  (`#2654 <https://github.com/useblocks/sphinx-needs/issues/2654>`__)
+
 - 🐛 C/C++: the libclang engine leaves out of a ``compile_commands.json`` entry every option measured to make
   its parse write, modify or delete a file or print on standard output, and hardens it against reading standard
   input. Measured with libclang 18.1.1, an entry could, through options the engine passed on: make the parse write

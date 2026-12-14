@@ -1566,8 +1566,9 @@ The files a header's read depends on -- the database, the source of every entry 
 project files each includes -- are dependencies of the ``src-trace`` directive's document,
 so an edit to one of them reads the header again in an incremental build. What each entry
 contributes is kept in the Sphinx environment between builds, so an entry is parsed again
-only when its source or a project file it includes changes, a file its parse did not find
-appears (:ref:`preprocessor_missing_includes`), or its flags, the loaded libclang or the
+only when its source or a project file it includes changes, a file its read did not find
+appears (its parse's, and for an entry read as written its ``#include`` lines' too:
+:ref:`preprocessor_missing_includes`), or its flags, the loaded libclang or the
 database change.
 
 .. note:: A header no entry includes sees only the global ``defines`` — **not** the
@@ -1796,6 +1797,61 @@ removed in any of them reads the parse again. A directory changed during the par
 within two seconds before it, reads it again once more on the next build, as its time
 cannot tell whether the parse saw the change. A directory that does not exist yet reads
 the parse again once it is created; its parent is not watched.
+
+An entry a header is read through whose target is unknown, or whose every parse was
+refused, reads the project files it includes as written (:ref:`preprocessor_headers`), and
+is read again in the same way. It records every place where its read looked for a file
+and did not find it:
+
+- every ``#include`` and ``#include_next`` line, and every forced include (``-include``,
+  ``--include``, ``-imacros``, ``/FI``), that its lexical closure could not resolve -- the
+  lines of its source and of every file they name, at any depth, whatever ``#if`` branch
+  they are in -- each at the places where the closure's own lookup searched for it, in
+  that order: a quoted name in the including file's directory, the ``-iquote``
+  directories, then the include path; an angled name on the include path only; an
+  ``#include_next`` in the include-path directories after the including file's (in a
+  file found on no search directory, where an ``#include`` of its form looks). Not a line
+  its own parse, when it had one, found a file for (in clang's own directories, say,
+  which the closure does not search): that line, by its file and line number, or a
+  forced include by its name;
+- when it had a parse (a parse for the host, or one made again without the target it
+  declares), also what that parse did not find, at the places above, as for any other
+  entry.
+
+So an ``#include`` in a branch the parse skipped counts too: the entry reads it as written
+as soon as its file exists. Each path is recorded once (a place reached through two
+spellings, such as a relative ``-I`` taken against another ``directory``, counts twice),
+and the same 1,024-place limit and two-second rule apply. What this leaves unwatched:
+
+- an ``#include`` written through a macro (``#include NAME``), recorded only from a parse:
+  an entry with none cannot name its file;
+- a line the parse found a file for: a file that appears at a place searched before the
+  one the parse found (a project ``inc/stddef.h`` in front of the system one) is not
+  read, as for an entry whose target is known, which records only what its parse did not
+  find;
+- for a line no parse decides (an entry with no parse, or a line in a branch its parse
+  skipped), a file that appears where only the compiler would look besides the closure: an
+  angled name beside the including file, in an ``-iquote`` directory or under the
+  sysroot. With a parse, its own record still watches those places for what the parse
+  did not find;
+- a directive the line scanner does not read: one with a block comment before its ``#``
+  on the same line, one whose name is on a continuation line, and a first-line one after
+  a byte-order mark. An entry with no parse neither reads nor records it; with a parse,
+  its own record still watches what the parse did not find.
+
+An entry with no parse has nothing to leave out, so it records every system ``#include``
+its closure does not find on the include path; past 1,024 places, its directories are
+watched, and a file created in any of them reads the entry again.
+
+The places of an entry read as written are also part of the one record kept for the whole
+analysis (of a ``src-trace`` directive's scope, or of a project no directive traces), with
+the same 1,024-place limit. Past it, the directories are watched instead, and then a file
+added to or removed from any watched directory -- a generated-header directory on the
+include path gains one on every build -- reads the ``src-trace`` document again and runs
+its analysis again, though no entry is parsed again while its own record holds. Measured:
+12 entries with 30 distinct names each in skipped branches, over two include directories,
+make a record of 3 directories; 200 entries with distinct names over 50 include
+directories make one of 51.
 
 These places are not watched, so a file appearing there is read only when something else
 reads the parse again:

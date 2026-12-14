@@ -12,7 +12,9 @@ from sphinx_codelinks.analyse.preproc import compile_db, includer, loader
 from sphinx_codelinks.analyse.preproc.decided import Stated, decided_ranges
 from sphinx_codelinks.analyse.preproc.headers import (
     Contribution,
+    ParsedLines,
     SkippedSpan,
+    WalkedLines,
     contribution,
     lexical,
     wholly_skipped,
@@ -189,11 +191,19 @@ def pending_of(
     unresolved: list[Unresolved] | None = None,
 ) -> Pending:
     """Where the files ``tu``, parsed with ``args``, did not find would have been found
+    (#2584), :func:`missed_places` recorded by :meth:`.Pending.of` against
+    ``started_ns``, a time no later than the parse's start."""
+    return Pending.of(missed_places(tu, args, unresolved), started_ns)
+
+
+def missed_places(
+    tu: Any, args: list[str], unresolved: list[Unresolved] | None = None
+) -> list[Path]:
+    """Where the files ``tu``, parsed with ``args``, did not find would have been found
     (#2584): every include its record lists with no file
     (:func:`.loader.unresolved_inclusions`, or ``unresolved`` when the caller's own walk
     collected them), each at every place the compiler looks it up, in order
-    (:func:`.includer.candidates`), recorded by :meth:`.Pending.of` against
-    ``started_ns``, a time no later than the parse's start.
+    (:func:`.includer.candidates`), each as often as it is met.
 
     An include's form, and whether it is an ``#include_next``, are read from its text
     in the including file (:func:`.includer.directive_form`); the including file and a
@@ -208,7 +218,7 @@ def pending_of(
     if unresolved is None:
         unresolved = loader.unresolved_inclusions(tu)
     if not unresolved:
-        return Pending()
+        return []
     working = compile_db.working_directory(args)
     search = includer.compiler_search_path(args)
     texts: dict[Path, bytes] = {}
@@ -230,7 +240,7 @@ def pending_of(
             missing.name, angled=angled, line=0, next=is_next
         )
         places.extend(includer.candidates(directive, including, search))
-    return Pending.of(places, started_ns)
+    return places
 
 
 def included_files(
@@ -304,6 +314,112 @@ def project_included_files(
         if keep(path) or keep(lexical(spelled)):
             out.add(path)
     return out
+
+
+def walked_lines(
+    tu: Any, working_directory: Path
+) -> tuple[WalkedLines, list[Unresolved]]:
+    """The include lines ``tu`` resolved to a file (:class:`.headers.WalkedLines`: the
+    including file, canonical, and the line; a file of the command by its name), and
+    the includes it did not find (for :func:`missed_places`), from one walk of its
+    preprocessing record (:func:`.loader.inclusion_record`) (#2654)."""
+    record = loader.inclusion_record(tu)
+    canonical: dict[Path, Path] = {}
+    lines: set[tuple[Path, int]] = set()
+    for file, line in record.resolved:
+        if file not in canonical:
+            canonical[file] = (working_directory / file).resolve()
+        lines.add((canonical[file], line))
+    return WalkedLines(frozenset(lines), frozenset(record.forced)), record.unresolved
+
+
+class QueriedLines(ParsedLines):
+    """The include lines a unit's parse ``tu`` resolved, asked line by line (#2654).
+
+    A line of a file the parse entered once is resolved when the cursor at its ``#``
+    (``clang_getCursor``) is an inclusion directive with a file. The location is made
+    from where the file's entry starts (:func:`.loader.entry_starts`,
+    :func:`.loader.made_at`), never looked up (:func:`.loader.looked_up`, whose walk of
+    a header's macro expansions can take minutes). A file the parse never entered has
+    no resolved line. Every other answer comes from the walk of every inclusion
+    directive of the unit (:func:`walked_lines`), made once for all its lines: a line of
+    a file entered more than once (the query sees one entry only), a file of the command
+    (by its name), a line whose location cannot be made, and every line of a parse with
+    an error, whose walk lists what it did not find too (:attr:`unresolved`). A unit
+    with no error and none of those lines makes no such walk; finding where a file's
+    entry starts may still walk its top-level cursors when nothing else names a location
+    in that entry (:func:`.loader.entry_starts`), until it finds one."""
+
+    def __init__(self, tu: Any, working_directory: Path) -> None:
+        self.tu = tu
+        self.working = working_directory
+        self._walked: WalkedLines | None = None
+        self.unresolved: list[Unresolved] = []
+        """The includes the parse did not find (none without an error)."""
+        self._entered: loader.Inclusions | None = None
+        self._entries: dict[tuple[int, int, int] | None, int] = {}
+        self._starts: dict[tuple[int, int, int], Any] = {}
+        self._contents: dict[tuple[int, int, int], bytes | None] = {}
+        if loader.has_error(tu):
+            self._walk()
+
+    def _walk(self) -> WalkedLines:
+        if self._walked is None:
+            self._walked, self.unresolved = walked_lines(self.tu, self.working)
+        return self._walked
+
+    def _query(
+        self, directive: includer.IncludeDirective, including: Path
+    ) -> bool | None:
+        """Whether the cursor at the ``#`` of ``directive`` in ``including`` is an
+        inclusion directive with a file, in a file the parse entered once; ``False``
+        for a file it never entered; ``None`` when the query cannot tell."""
+        if self._entered is None:
+            self._entered = loader.inclusions(self.tu)
+            for inclusion in self._entered:
+                key = loader.file_id(inclusion.file)
+                self._entries[key] = self._entries.get(key, 0) + 1
+        if not self._entered.complete or directive.column < 1:
+            return None
+        file = self.tu.get_file(str(including))
+        if file is None or not getattr(file, "obj", None):
+            return False  # a file libclang does not know: never entered
+        key = loader.file_id(file)
+        if key is None:
+            return None
+        entries = self._entries.get(key, 0)
+        if entries == 0:
+            return False
+        if entries > 1:
+            return None
+        if key not in self._starts:
+            self._starts.update(loader.entry_starts(self.tu, [file], self._entered))
+            self._contents[key] = loader.file_contents(self.tu, file)
+        start = self._starts.get(key)
+        contents = self._contents.get(key)
+        if start is None or contents is None:
+            return None
+        offset = loader.line_offset(contents, directive.line) + directive.column - 1
+        if offset >= len(contents) or not loader.entry_has(start, len(contents)):
+            return None
+        at = loader.made_at(start, offset)
+        if at is None:
+            return None
+        cx = loader.load_clang_cindex()
+        cursor = cx.Cursor.from_location(self.tu, at)
+        return (
+            cursor.kind == cx.CursorKind.INCLUSION_DIRECTIVE
+            and loader.included_file(cursor) is not None
+        )
+
+    def resolved(self, directive: includer.IncludeDirective, including: Path) -> bool:
+        """Whether the parse resolved ``directive`` of ``including`` (canonical): by
+        the point query where it can tell, else by the walk."""
+        if self._walked is None and directive.line != 0:
+            answer = self._query(directive, including)
+            if answer is not None:
+                return answer
+        return self._walk().resolved(directive, including)
 
 
 def unit_contributions(

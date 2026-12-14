@@ -1269,7 +1269,15 @@ class SourceAnalyse:
         (:func:`.preproc.libclang_parser.unit_contributions`). Its target unknown:
         every file a parse for the host includes or its ``#include`` lines name, as
         written; every parse refused: every file its ``#include`` lines name, as
-        written (:func:`.preproc.headers.lexical_closure`)."""
+        written (:func:`.preproc.headers.lexical_closure`).
+
+        Its record keeps where every file its read did not find would be found
+        (:class:`.pending.Pending`): its target known, its parse's; read as written, each
+        place of a forced include or an ``#include`` line its lexical closure did not
+        resolve, but a line its parse, when it had one, resolved to a file (found where
+        the closure does not search: clang's own directories); then what that parse did
+        not find (#2654). An ``#include`` in an arm the parse skipped is read as
+        written, so it counts as soon as its file exists."""
         from sphinx_codelinks.analyse.preproc import (
             compile_db,
             headers,
@@ -1292,25 +1300,44 @@ class SourceAnalyse:
         def parse(attempt: list[str], _decision: "Decision") -> Any:
             return libclang_parser.parse_translation_unit(main, attempt)
 
-        def as_written(tu: Any, how: headers.Contribution) -> dict[Path, Any]:
+        def as_written(
+            tu: Any, parsed_with: list[str], how: headers.Contribution
+        ) -> tuple[dict[Path, Any], Pending]:
+            # what its lexical closure did not resolve and its parse (made with
+            # ``parsed_with``), if any, did not resolve either, then what that parse did
+            # not find
             if self._closure_memo is None:
                 self._closure_memo = headers.ClosureMemo()
-            files = headers.lexical_closure(main, entry_args, keep, self._closure_memo)
-            if tu is not None:
-                working = compile_db.working_directory(args)
+            working = compile_db.working_directory(parsed_with)
+            queried = (
+                libclang_parser.QueriedLines(tu, working) if tu is not None else None
+            )
+            missing: list[Path] = []
+            files = headers.lexical_closure(
+                main,
+                entry_args,
+                keep,
+                self._closure_memo,
+                missing=missing,
+                parsed=queried if queried is not None else headers.NO_PARSE,
+            )
+            if queried is not None:
                 files |= libclang_parser.project_included_files(tu, working, keep)
                 files.discard(main)
-            return dict.fromkeys(files, how)
+                # the walk made for an error lists what the parse did not find
+                missing += libclang_parser.missed_places(
+                    tu, parsed_with, queried.unresolved
+                )
+            return dict.fromkeys(files, how), Pending.of(missing, self._started_ns)
 
         triple: str | None = None
-        pending = Pending()
         if decision.unknown:
             # a parse for the host, for what it includes only
             try:
                 tu = parse(args, decision)
             except translation_unit_load_error:
                 tu = None
-            contributions = as_written(tu, headers.UNKNOWN)
+            contributions, pending = as_written(tu, args, headers.UNKNOWN)
         else:
             try:
                 tu, used, decision = target.parse_or_again(
@@ -1325,12 +1352,14 @@ class SourceAnalyse:
                     f"codelinks: every parse of {main} was refused; its #include lines "
                     f"name the headers it reads as written"
                 )
-                contributions = as_written(
-                    None, headers.UNKNOWN if decision.unknown else headers.REFUSED
+                contributions, pending = as_written(
+                    None,
+                    args,
+                    headers.UNKNOWN if decision.unknown else headers.REFUSED,
                 )
             else:
                 if decision.unknown:
-                    contributions = as_written(tu, headers.UNKNOWN)
+                    contributions, pending = as_written(tu, used, headers.UNKNOWN)
                 else:
                     triple = target.triple_of(tu)
                     contributions = libclang_parser.unit_contributions(

@@ -176,6 +176,15 @@ class ClosureMemo:
     )
     """Each lookup: the search path's id, the including directory or file, the name,
     angled, ``#include_next``."""
+    places: dict[tuple[int, Path | None, str, bool, bool], tuple[Path, ...]] = field(
+        default_factory=dict
+    )
+    """Where each ``#include_next`` lookup that found nothing looked
+    (:func:`.includer.searched`), by the key of :attr:`found`: which places those are
+    depends on the directory the including file was found in, which is looked up
+    again, so they are found once, like the lookup. Every other directive's places are joined
+    from the search path alone, with nothing to look up (nor is a file looked up to
+    leave out a line a parse resolved: :class:`ParsedLines` asks the parse itself)."""
     work: int = 0
     """How many files were read and names looked up: what the memo saves."""
 
@@ -221,6 +230,60 @@ class ClosureMemo:
             )
         return self.found[key]
 
+    def missed(
+        self,
+        id_: int,
+        directive: includer.IncludeDirective,
+        including: Path,
+        path: includer.SearchPath,
+    ) -> tuple[Path, ...]:
+        """Where :meth:`find` looked for the file ``directive`` in ``including`` names
+        on ``path`` (whose id is ``id_``) and found nothing, in order, and nowhere else
+        (:func:`.includer.searched`): so no place of it is a file when a record of it
+        is made (#2654). The caller leaves out a line the unit's parse resolved
+        (:class:`ParsedLines`)."""
+        if not directive.next:
+            return tuple(includer.searched(directive, including, path))
+        key = (id_, including, directive.name, directive.angled, directive.next)
+        if key not in self.places:
+            self.places[key] = tuple(includer.searched(directive, including, path))
+        return self.places[key]
+
+
+class ParsedLines:
+    """Which include lines a unit's parse resolved to a file: what a unit read as
+    written leaves out of what its lexical closure did not resolve (#2654). This one is
+    a unit's with no parse (:data:`NO_PARSE`), which resolved none; a parse's is
+    :class:`.libclang_parser.QueriedLines`."""
+
+    def resolved(self, directive: includer.IncludeDirective, including: Path) -> bool:
+        """Whether the parse resolved ``directive`` of ``including`` (canonical)."""
+        return False
+
+
+@dataclass(frozen=True)
+class WalkedLines(ParsedLines):
+    """The include lines a parse resolved, read from every inclusion directive of its
+    preprocessing record (:func:`.libclang_parser.walked_lines`)."""
+
+    lines: frozenset[tuple[Path, int]] = frozenset()
+    """Each resolved ``#include`` or ``#include_next`` line, by its including file
+    (canonical) and the 1-based line of its ``#``, at any depth."""
+    forced: frozenset[str] = frozenset()
+    """The name of each file of the command (``-include``, ``-imacros``) the parse
+    found, as the command gives it."""
+
+    def resolved(self, directive: includer.IncludeDirective, including: Path) -> bool:
+        """Whether the parse resolved ``directive`` of ``including`` (canonical); a
+        forced include (``line`` 0) by its name."""
+        if directive.line == 0:
+            return directive.name in self.forced
+        return (including, directive.line) in self.lines
+
+
+NO_PARSE = ParsedLines()
+"""The lines of a unit with no parse: none, so nothing is left out."""
+
 
 def lexical(path: Path) -> Path:
     """``path`` with its ``.`` and ``..`` parts resolved as written, not on the file
@@ -234,6 +297,9 @@ def lexical_closure(
     args: list[str],
     keep: Callable[[Path], bool],
     memo: ClosureMemo | None = None,
+    *,
+    missing: list[Path] | None = None,
+    parsed: ParsedLines = NO_PARSE,
 ) -> set[Path]:
     """Every file a unit whose arms no parse decides may include, canonical, that
     ``keep`` keeps by its canonical path or by the path the compiler names it by
@@ -247,7 +313,15 @@ def lexical_closure(
     keep are followed too (an SDK header that includes a project one), and nothing cuts
     the walk short: each file is read once, and ``memo`` shares what the other units of
     the analysis read and found. ``#if`` arms are not read, a computed
-    ``#include MACRO`` is not resolved."""
+    ``#include MACRO`` is not resolved.
+
+    With ``missing``, every place where a file a forced include or a line names, which
+    the walk did not find, would be found (:meth:`ClosureMemo.missed`) is appended to
+    it, in the order of the walk: what a unit read as written looked for and did not
+    find (#2654). A line its parse resolved (``parsed``: by its including file and
+    line, a forced include by its name) is left out: the parse found its file in a
+    place the walk does not search (clang's own directories), and records what it did
+    not find itself. The walk and what it returns are the same either way."""
     memo = memo if memo is not None else ClosureMemo()
     search = includer.compiler_search_path(args)
     id_ = memo.id(search)
@@ -269,12 +343,16 @@ def lexical_closure(
         directive = includer.IncludeDirective(name, angled=False, line=0)
         if (found := memo.find(id_, directive, command_line, search)) is not None:
             reach(found)
+        elif missing is not None and not parsed.resolved(directive, command_line):
+            missing.extend(memo.missed(id_, directive, command_line, search))
     stack.append(main)
     while stack:
         file = stack.pop()
         for directive in memo.directives(file):
             if (found := memo.find(id_, directive, file, search)) is not None:
                 reach(found)
+            elif missing is not None and not parsed.resolved(directive, file):
+                missing.extend(memo.missed(id_, directive, file, search))
     kept.discard(main)
     return kept
 
@@ -316,8 +394,11 @@ class UnitRecord:
     deps: dict[Path, int] = field(default_factory=dict)
     """Each of those files' ``st_mtime_ns`` when it was read."""
     pending: Pending = NOTHING
-    """Where the files its parse did not find would have been found (#2584); nothing
-    when no parse decides its arms (its target unknown, or every parse refused)."""
+    """Where the files its read did not find would have been found (#2584): its parse's,
+    its target known; read as written (its target unknown, or every parse refused),
+    each place of a forced include or an ``#include`` line its lexical closure did not
+    resolve and its parse, if it had one, did not resolve either, then what that parse
+    did not find (#2654)."""
 
     def fresh(self, fingerprint: tuple[Any, ...], main_mtime: int) -> bool:
         """Whether the record still holds: the same fingerprint, its main file and every
