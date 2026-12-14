@@ -405,13 +405,19 @@ def post_process_needs_data(app: Sphinx) -> None:
     This should be called after all needs (and extend) data has been collected.
 
     This function is idempotent;
-    it will only be run on the first call, and will not be run again.
+    it will only be run on the first call of a build, and will not be run again,
+    also not once a build that ran it has finished and ``release_data_locks`` has
+    unlocked the needs (:attr:`.SphinxNeedsData.needs_build_finished`): the next build
+    of the application runs it once more, over every need of the environment, those of
+    the documents it did not read again included. After a build that did not run it,
+    the first call runs it, and leaves the needs marked as finished rather than locked
+    (:attr:`.SphinxNeedsData.needs_released`), so that the application builds again.
 
     After this function has been run, one should assume that the needs data is finalised,
     and so in principle should be treated as read-only.
     """
     needs_data = SphinxNeedsData(app.env)
-    if not needs_data.needs_is_post_processed:
+    if not needs_data.needs_is_post_processed and not needs_data.needs_build_finished:
         needs_config = NeedsSphinxConfig(app.config)
         needs_schema = needs_data.get_schema()
         needs = needs_data.get_needs_mutable()
@@ -447,7 +453,11 @@ def post_process_needs_data(app: Sphinx) -> None:
                     f"Found at least one need item that is not a NeedItem instance: {type(need)}\n"
                     "If you are adding needs manually, consider using the create_need API."
                 )
-        needs_data.needs_is_post_processed = True
+        if needs_data.needs_released:
+            # after the build: finished, not locked, so the application builds again
+            needs_data.needs_build_finished = True
+        else:
+            needs_data.needs_is_post_processed = True
 
 
 def order_needs_by_document(needs: NeedsMutable) -> None:

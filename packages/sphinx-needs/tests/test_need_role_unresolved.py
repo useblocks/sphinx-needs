@@ -339,22 +339,22 @@ Other
     ],
     indirect=True,
 )
-def test_a_resolved_need_the_builder_cannot_link_is_drawn_as_before(test_app: Sphinx):
+def test_a_resolved_need_the_builder_cannot_link_is_its_text(test_app: Sphinx):
     """A ``:need:`` that resolves, to a need on a page the builder has no URI for
-    (``NoUri``: a LaTeX document that does not take that page), is drawn as before the
-    change, byte for byte (the LaTeX captured at 178deef): this change touches only a
-    role that does not resolve. That drawing, a reference to the anchor
-    ``Unknown need``, is a known fault of its own."""
+    (``NoUri``: a LaTeX document that does not take that page), is the text the role
+    links where the page is written, with no link and no warning (#2672). It was a
+    reference to the anchor ``Unknown need``, which no page has, with the target as
+    written for its text. It is not a role that does not resolve, so it is not in the
+    dead-link class either; ``tests/test_need_role_on_a_left_out_page.py`` pins the
+    three roles in each builder."""
     app = test_app
     app.build()
     assert build_warnings(app) == []
     tex = Path(app.outdir, "project.tex").read_text(encoding="utf8")
     drawn = [line for line in tex.splitlines() if line.startswith(("Ref:", "Part:"))]
     assert drawn == [
-        r"Ref: {\hyperref[\detokenize{index:Unknown need}]{\sphinxcrossref"
-        r"{\sphinxstyleemphasis{REQ\_1}}}}",
-        r"Part: {\hyperref[\detokenize{index:Unknown need}]{\sphinxcrossref"
-        r"{\sphinxstyleemphasis{REQ\_1.p1}}}}",
+        r"Ref: \sphinxstyleemphasis{Requirement one (REQ\_1)}",
+        r"Part: \sphinxstyleemphasis{the part (REQ\_1.p1)}",
     ]
 
 

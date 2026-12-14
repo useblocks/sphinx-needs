@@ -215,8 +215,9 @@ def stash_purged_doc(app: Sphinx, env: BuildEnvironment, docname: str) -> None:
     """
     data = SphinxNeedsData(env)
     if data.needs_is_post_processed:
-        # the needs are resolved already (a second build of one application): there is
-        # nothing as read to compare with, and ``purge_needs`` refuses anyway
+        # the needs are resolved already (the view was asked for while this build reads,
+        # before the document was purged): there is nothing as read to compare with, and
+        # ``purge_needs`` refuses anyway
         return
     stash = _stash(app)
     stash.docs.add(docname)

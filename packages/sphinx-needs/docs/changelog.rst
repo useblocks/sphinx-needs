@@ -131,6 +131,19 @@ Bug fixes
   namespace hint is offered for
   (:ref:`a target that does not resolve <role_need_unresolved>`). (:issue:`2649`, :issue:`2650`) **(changed output)**
 
+- 🐛 **A need role naming a need on a page the builder leaves out is its text**: a ``:need:`` naming a need on a
+  page the ``latex`` or ``texinfo`` builder does not write, such as an ``:orphan:`` page, was drawn as a link to the
+  anchor ``Unknown need``, which no page has, with the role's text as written (the id, the text given, or an inline
+  ``[[…]]`` template unrendered). ``:need_outgoing:`` and ``:need_incoming:`` left such a need out of their list:
+  ``:need_outgoing:`` kept the separator after it, so a list of two such needs read ``,``, and ``:need_incoming:`` the
+  one before it, while a list of one such need, or a ``:need_incoming:`` of only such needs, read ``None``. The same
+  went for each need's own link lines in its layout (``links outgoing:``, ``links incoming:`` and one line per further
+  link type), which are these roles: ``verifies: None`` where the need verifies one such need. Each is now the text
+  the ``html`` builder links (for ``:need:``, the text its template renders), with no link, no dead-link class and
+  no warning, and every entry of a list is kept. A need whose page is written is linked as before, a role that does
+  not resolve is drawn and reported as before, and the ``html`` output does not change
+  (:ref:`a need on a page the builder leaves out <role_need_left_out_page>`). (:issue:`2672`) **(changed output)**
+
 - 🐛 **A needflow over a cycle of parents is drawn**: a :ref:`needflow` showing needs whose ``parent_needs`` form a
   cycle -- a need naming itself, or two needs naming each other, as a ``needs.json`` read by :ref:`needimport` or
   :ref:`needs_external_needs` can, or as a :ref:`needextend` can set -- recursed until Python's recursion limit and
@@ -142,12 +155,37 @@ Bug fixes
   ``:sort_by:``). A diagram without such a cycle is drawn as before, and nothing a need stores changes.
   (:issue:`2656`)
 
+- 🐛 **The needs view asked for after the build is the one the build finished with**: :func:`.get_needs_view`
+  called once the build had finished -- in a ``build-finished`` handler of a priority above 9999, or after
+  ``app.build()`` returned -- post-processed the needs a second time, with any builder: every warning of the
+  post-processing was logged again, and a :ref:`needextend`'s ``+`` option was applied again (``:+tags: added`` gave
+  ``['added', 'added']``); the same application could then not be built again ("Needs have already been
+  post-processed and frozen."). Now, after a build that post-processed the needs, such a call returns the view the
+  build finished with and post-processes nothing, and the next build in the same process, of a new application or of
+  the same one, post-processes once, over every need of the environment. After a build that post-processed nothing
+  (it failed before, or, with Sphinx 7, no document was out of date, so nothing was written), the first such call
+  post-processes once, as before, and the same application can now be built again after it. A handler of the
+  default priority saw the finished view already, and still does. A need created after a build that post-processed
+  the needs (:func:`.create_need`) is found in the view by its id, but a later ``get_needs_view()`` no longer
+  post-processes it until the next build: a need it links to lists no back link to it. (:issue:`2683`)
+
+- 🐛 **The schema report counts findings, as the build log does**: ``validation_summary`` in ``schema_violations.json``
+  counted the needs having a finding, while the build log's summary line counts the findings, so a need with two
+  findings read "2 warning(s)" in the log and "1 warning(s)" in the report. Now both count the findings.
+  ``validated_needs_count`` still counts the needs validated, and ``validation_warnings`` still files the findings by
+  need. See :ref:`schema_violation_json`. (:issue:`2671`) **(changed output)**
+
 Documentation
 .............
 
 - 📚 The typed counts under :ref:`needs_types_fields` now say that a count takes its own ``severity``, never its
   entry's: beside a total at ``warning``, a count that gives none reports at ``violation``. The behaviour is
   unchanged. (:issue:`2655`)
+
+- 📚 :func:`~sphinx_needs.api.generative_directive` and :ref:`needimport_nested` now say that a subclass of the need
+  directive needs no decorator: it is already generative, and refused as a need directive is. Decorating it puts the
+  generic refusal in front, so a nested need whose ``:id:`` is a record of the file, or which has no ``:id:``, is
+  reported too. The behaviour is unchanged. (:issue:`2680`)
 
 .. _`release:9.4.0`:
 

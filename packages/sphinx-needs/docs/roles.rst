@@ -80,6 +80,28 @@ as is a target a namespace hint is offered for (:ref:`namespaced_ids`).
    A target that is an id followed by ``[…]`` is reported as a condition;
    it was reported as an id that names no need.
 
+.. _role_need_left_out_page:
+
+**A need on a page the builder leaves out**
+
+The ``latex`` and ``texinfo`` builders write only the pages their documents include
+(``latex_documents``, ``texinfo_documents``), so a need on another page, such as an ``:orphan:`` one, has no
+page to link to there.
+The role is then written as the text it links where the page is written,
+the :ref:`needs_role_need_template` text, with the role's own text, where it gives one, in the title's place
+(an inline ``[[…]]`` template in it rendered)
+(``Sliced Bread (roles_req_1)``, or ``a custom link name (roles_req_1)``), not as a link,
+and without the class ``needs_dead_link``, as the need exists: no warning is given.
+``:need_outgoing:`` and ``:need_incoming:`` write such a need's entry the same way, as its text in the list,
+and so do the link lines of each need's own layout (``links outgoing:``, ``links incoming:``,
+and one line per further link type), which are these roles.
+Every builder that writes the need's page, ``html`` among them, links it.
+
+.. versionchanged:: 9.5.0
+
+   Such a ``:need:`` was a link to the anchor ``Unknown need``, which no page has, with the role's text as written,
+   and ``:need_outgoing:`` and ``:need_incoming:``, and a need's link lines, left such an entry out of their list,
+   which then read ``None`` or only separators where it held no other entry.
 
 .. _role_need_outgoing:
 

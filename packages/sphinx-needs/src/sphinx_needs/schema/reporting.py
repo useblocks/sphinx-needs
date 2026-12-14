@@ -172,9 +172,14 @@ class JSONFormattedWarning(TypedDict):
 
 class OntologyReportJSON(TypedDict):
     validation_summary: str
+    """The build log's summary line: it counts the findings, not the needs having them,
+    and a finding's nested findings are part of it."""
     validated_needs_per_second: int | float
     validated_needs_count: int
+    """The number of needs validated, with findings or without."""
     validation_warnings: dict[str, list[JSONFormattedWarning]]
+    """The findings, filed by the id of the need the rule selected (for a network
+    finding that failed on a linked need, not that linked need)."""
 
 
 def get_formatted_warnings_recurse(
@@ -446,7 +451,7 @@ def clear_debug_dir(config: NeedsSphinxConfig) -> None:
 
 
 def generate_json_schema_validation_report(
-    duration: float,
+    summary: str,
     need_2_warnings: dict[str, list[OntologyWarning]],
     report_file_path: Path,
     validated_needs_count: int,
@@ -455,7 +460,7 @@ def generate_json_schema_validation_report(
     """
     Generate a JSON schema validation report.
 
-    :param duration: The duration of the validation process.
+    :param summary: The summary line the build log writes, which counts the findings.
     :param need_2_warnings: A mapping of needs to their validation warnings.
     :param report_file_path: The path to the report file.
     :param validated_needs_count: The number of validated needs.
@@ -465,10 +470,7 @@ def generate_json_schema_validation_report(
     if need_2_warnings:
         json_formatted_warnings = get_json_formatted_warnings(need_2_warnings)
     ontology_report: OntologyReportJSON = {
-        "validation_summary": (
-            f"Schema validation completed with {len(json_formatted_warnings)} warning(s) in {duration:.3f} seconds. "
-            f"Validated {validated_rate} needs/s."
-        ),
+        "validation_summary": summary,
         "validated_needs_per_second": validated_rate,
         "validated_needs_count": validated_needs_count,
         "validation_warnings": json_formatted_warnings,
