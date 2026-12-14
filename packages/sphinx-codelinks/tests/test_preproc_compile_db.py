@@ -954,40 +954,47 @@ def test_windows_command_names_its_compiler(tmp_path: Path) -> None:
     assert entry.args[1:] == [r"-IC:\inc"]
 
 
-def test_the_loader_keeps_whether_the_entry_names_a_response_file(
+def test_the_loader_keeps_whether_the_words_as_written_select_other_headers(
     tmp_path: Path,
 ) -> None:
-    """The compile-command filter drops an ``@file`` word, which GCC expands: the loader
-    keeps that the entry's words AS WRITTEN hold one, so that no sysroot is derived for
-    it (its file can hold ``--specs``, ``-B`` or ``--sysroot``)."""
+    """The refusal of a derived sysroot reads the entry's words AS THE DATABASE WRITES
+    THEM (GCC saw those words), not the arguments the compile-command filter keeps: that
+    drops an ``@file`` word, which GCC expands, and long options it does not know. The
+    loader keeps the verdict, one boolean, rather than the words."""
     (tmp_path / "f.c").write_text("")
     db = tmp_path / "compile_commands.json"
+    words = [
+        ["arm-none-eabi-gcc", "@nano.rsp", "-c", "f.c"],
+        "arm-none-eabi-gcc -c f.c @more.rsp",
+        ["arm-none-eabi-gcc", "--spec", "nano.specs", "-c", "f.c"],
+        ["arm-none-eabi-gcc", "-iprefix", "p/", "-Wp,-iwithprefix,inc", "-c", "f.c"],
+        "arm-none-eabi-gcc -iprefix p/ --include-with-prefix inc -c f.c",
+        ["arm-none-eabi-gcc", "-isystem", "-B", "-c", "f.c"],
+        ["arm-none-eabi-gcc", "-c", "f.c"],
+    ]
     db.write_text(
         json.dumps(
             [
                 {
                     "directory": str(tmp_path),
-                    "arguments": ["arm-none-eabi-gcc", "@nano.rsp", "-c", "f.c"],
+                    ("command" if isinstance(w, str) else "arguments"): w,
                     "file": "f.c",
-                },
-                {
-                    "directory": str(tmp_path),
-                    "command": "arm-none-eabi-gcc -c f.c @more.rsp",
-                    "file": "f.c",
-                },
-                {
-                    "directory": str(tmp_path),
-                    "arguments": ["arm-none-eabi-gcc", "-c", "f.c"],
-                    "file": "f.c",
-                },
+                }
+                for w in words
             ]
         )
     )
-    [(_a, first), (_b, second), (_c, third)] = compile_db.load_entries(db)
-    assert "@nano.rsp" not in first.args
-    assert first.response_file
-    assert second.response_file
-    assert not third.response_file
+    entries = [entry for _path, entry in compile_db.load_entries(db)]
+    assert "@nano.rsp" not in entries[0].args
+    assert [entry.other_headers for entry in entries] == [
+        True,
+        True,
+        True,
+        True,
+        True,
+        False,
+        False,
+    ]
 
 
 @pytest.mark.parametrize(

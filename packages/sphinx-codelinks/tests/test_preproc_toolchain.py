@@ -19,6 +19,7 @@ the Sphinx builds that see a toolchain appear, go or move.
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import pickle
@@ -187,46 +188,138 @@ def test_the_evidence_reads_the_inclusions_under_its_sysroot(
     assert target.reads_include_not_usr_include(paths) is read
 
 
-# --- the refusals of the entry's arguments (T5) -------------------------------------------
+# --- the refusals of the entry's words (T5, A2.1 to A2.5) ----------------------------------
+
+# THE SHARED ARGUMENTS TABLE: an entry's words as the database writes them (after its
+# compiler), and whether they let a sysroot be derived. ubCode carries the same rows.
+# Where a row was measured against the Arm GNU Toolchain 13.2.Rel1's GCC, the comment says
+# what GCC read: NEWLIB (the default C library), NANO (newlib-nano), PICO (a directory of
+# the entry's own holding a picolibc stdio.h), or that GCC refused the command.
+# ``--sysroot``, ``-isysroot`` and ``-nostdinc`` derive here and are decided by the
+# precedence of :func:`.sysroot.give` (the entry's own system headers win).
+SHARED_ARGUMENTS_TABLE = [
+    # nothing that selects other headers: GCC NEWLIB
+    ("nothing", [], True),
+    ("compile_only", ["-c", "f.c"], True),
+    ("isystem", ["-isystem", "/p/pico/include"], True),  # GCC PICO, engine PICO
+    ("isystem_joined", ["-isystem/p/pico/include"], True),  # GCC PICO
+    ("idirafter", ["-idirafter", "/p/pico/include"], True),  # GCC NEWLIB
+    ("isysroot", ["-isysroot", "/p/pico"], True),  # the entry's own
+    ("sysroot_joined", ["--sysroot=/p/pico"], True),  # the entry's own
+    ("sysroot_separate", ["--sysroot", "/p/pico"], True),  # the entry's own
+    ("nostdinc", ["-nostdinc"], True),  # the entry's own
+    ("nostdlibinc", ["-nostdlibinc"], True),
+    ("ffreestanding", ["-ffreestanding"], True),  # GCC NEWLIB
+    ("cortex_m4_hard", ["-mcpu=cortex-m4", "-mthumb", "-mfloat-abi=hard"], True),
+    ("unrelated", ["-I", "specs"], True),
+    # handed to another tool, not read: GCC NEWLIB
+    ("xlinker_specs", ["-Xlinker", "--specs=nano.specs"], True),
+    ("wl_specs", ["-Wl,--specs=nano.specs"], True),
+    ("wa_b", ["-Wa,-B"], True),
+    ("xassembler_b", ["-Xassembler", "-B"], True),
+    ("xclang_b", ["-Xclang", "-B"], True),
+    # the separate value of an option is a value, not an option
+    ("isystem_value", ["-isystem", "-B"], True),
+    ("isystem_value_joined", ["-isystem", "-Bdir"], True),
+    ("iwithprefixbefore_value", ["-iwithprefixbefore", "-Bx"], True),
+    ("define_value", ["-D", "--specs"], True),
+    ("output_value", ["-o", "-B.o"], True),
+    # -iwithprefixbefore is searched before the C library in GCC and clang alike
+    ("iwithprefixbefore_separate", ["-iwithprefixbefore", "inc"], True),
+    ("iwithprefixbefore_joined", ["-iwithprefixbeforeinc"], True),
+    # --specs, -specs: GCC NANO (picolibc.specs: picolibc)
+    ("specs_joined_long", ["--specs=nano.specs"], False),
+    ("specs_separate_long", ["--specs", "picolibc.specs"], False),  # GCC NANO
+    ("specs_joined", ["-specs=nano.specs"], False),
+    ("specs_separate", ["-specs", "nano.specs"], False),  # GCC NANO
+    ("spec_abbreviated", ["--spec", "nano.specs"], False),  # GCC NANO
+    ("spe_abbreviated", ["--spe", "nano.specs"], False),  # GCC NANO
+    ("sp_abbreviated", ["--sp", "nano.specs"], False),  # GCC NANO
+    ("spec_x", ["--spec", "x"], False),
+    ("s_ambiguous", ["--s", "nano.specs"], False),  # GCC: ambiguous, refused
+    ("wp_specs", ["-Wp,--specs=nano.specs"], False),  # GCC: an error
+    # -B, --prefix: GCC searches <prefix>/include first (PICO)
+    ("b_joined", ["-B/p/pico/"], False),
+    ("b_separate", ["-B", "/p/pico/"], False),  # GCC PICO
+    ("prefix_joined", ["--prefix=/p/pico/"], False),  # GCC PICO
+    ("prefix_separate", ["--prefix", "/p/pico/"], False),  # GCC PICO
+    ("pref_abbreviated_joined", ["--pref=/p/pico/"], False),  # GCC: refused
+    ("pref_abbreviated", ["--pref", "/p/pico/"], False),  # GCC PICO
+    ("prefi_abbreviated", ["--prefi", "/p/pico/"], False),  # GCC PICO
+    ("pre_ambiguous", ["--pre", "/p/pico/"], False),  # GCC: ambiguous, refused
+    ("xpreprocessor_b", ["-Xpreprocessor", "-B/p/pico/"], False),  # GCC: an error
+    # -iwithprefix and its long aliases: GCC searches <iprefix><dir> ahead of the C
+    # library (PICO), clang after a sysroot's
+    ("iwithprefix_joined", ["-iprefix", "p/", "-iwithprefixinc"], False),
+    ("iwithprefix_separate", ["-iprefix", "p/", "-iwithprefix", "inc"], False),
+    ("iwp_long_eq", ["-iprefix", "p/", "--include-with-prefix=inc"], False),
+    ("iwp_long_sep", ["-iprefix", "p/", "--include-with-prefix", "inc"], False),
+    ("iwp_after_eq", ["-iprefix", "p/", "--include-with-prefix-after=inc"], False),
+    ("iwp_after_sep", ["-iprefix", "p/", "--include-with-prefix-after", "inc"], False),
+    ("iwp_abbrev_joined", ["-iprefix", "p/", "--include-with-pre=inc"], False),
+    ("iwp_after_abbrev", ["-iprefix", "p/", "--include-with-prefix-a", "inc"], False),
+    ("iprefix_long", ["--include-prefix=p/", "-iwithprefix", "inc"], False),
+    # GCC PICO in both, but a long option outside the allow-list: nothing derived
+    ("iwp_before_long", ["--include-prefix=p/", "--include-with-prefix-before=inc"], False),
+    # the items of a -Wp, list and the values of -Xpreprocessor, read as words
+    ("xpreprocessor_iwithprefix", ["-iprefix", "p/", "-Xpreprocessor", "-iwithprefix", "-Xpreprocessor", "inc"], False),  # noqa: E501
+    ("xpreprocessor_both", ["-Xpreprocessor", "-iprefix", "-Xpreprocessor", "p/", "-Xpreprocessor", "-iwithprefix", "-Xpreprocessor", "inc"], False),  # noqa: E501
+    ("wp_iwithprefix", ["-Wp,-iprefix,p/,-iwithprefix,inc"], False),
+    ("wp_iwithprefix_only", ["-iprefix", "p/", "-Wp,-iwithprefix,inc"], False),
+    ("wp_isystem", ["-Wp,-isystem,/p/pico/include"], True),  # GCC PICO, engine PICO
+    ("xpreprocessor_isystem", ["-Xpreprocessor", "-isystem", "-Xpreprocessor", "/p/pico/include"], True),  # noqa: E501
+    ("wp_md", ["-Wp,-MD,x.d"], True),
+    ("wp_define", ["-Wp,-D,X"], True),
+    # long options: only the allow-list derives
+    ("dashdash", ["--", "f.c"], True),
+    ("std_long", ["--std=c11"], True),
+    ("std_long_separate", ["--std", "c11"], True),
+    ("param", ["--param", "max-inline-insns-single=1"], True),
+    ("param_joined", ["--param=max-inline-insns-single=1"], True),
+    ("coverage", ["--coverage"], True),
+    ("pedantic", ["--pedantic"], True),
+    ("pedantic_errors", ["--pedantic-errors"], True),
+    ("target_joined", ["--target=arm-none-eabi"], True),
+    ("frobnicate", ["--frobnicate"], False),
+    ("no_standard_includes", ["--no-standard-includes"], False),
+    ("include_directory_after", ["--include-directory-after=/p/pico/include"], False),
+    # GCC finds its directories from the path as written, not the resolved one
+    ("no_canonical_prefixes", ["-no-canonical-prefixes"], False),
+    # a response file: GCC reads it, the engine cannot
+    ("response_file", ["@nano.rsp"], False),  # GCC NANO
+    ("response_file_after_dashdash", ["-c", "f.c", "--", "@nano.rsp"], False),
+    ("lone_at", ["@"], False),  # GCC NEWLIB: a derivation lost, nothing misread
+    ("dash_at", ["-@nano.rsp"], True),  # GCC: an error
+]
 
 
 @pytest.mark.parametrize(
-    ("args", "refused"),
+    ("words", "derives"),
+    [pytest.param(w, d, id=i) for i, w, d in SHARED_ARGUMENTS_TABLE],
+)
+def test_the_shared_arguments_table(words: list[str], derives: bool) -> None:
+    """The entry's words AS THE DATABASE WRITES THEM decide (GCC saw those words):
+    ``--specs``, ``-specs``, ``-B``, ``-iwithprefix`` (not ``-iwithprefixbefore``),
+    ``-no-canonical-prefixes`` and a response file refuse; a long option derives only
+    when it is on the short allow-list, since GCC reads any unique abbreviation of a
+    long option and has long aliases of most short ones; the items of a ``-Wp,`` list
+    and the values of ``-Xpreprocessor`` are read as words of their own; the separate
+    value of an option is a value."""
+    assert toolchain.selects_other_headers(words) is not derives
+
+
+@pytest.mark.parametrize(
+    "words",
     [
-        pytest.param(["-c"], False, id="none"),
-        pytest.param(["--specs=nano.specs"], True, id="specs_joined_long"),
-        pytest.param(["-specs=nano.specs"], True, id="specs_joined"),
-        pytest.param(["-specs", "nano.specs"], True, id="specs_separate"),
-        pytest.param(["--specs", "picolibc.specs"], True, id="specs_separate_long"),
-        pytest.param(["-B/opt/other/"], True, id="b_joined"),
-        pytest.param(["-B", "/opt/other/"], True, id="b_separate"),
-        pytest.param(["--prefix=/opt/other/"], True, id="prefix_joined"),
-        pytest.param(["--prefix", "/opt/other/"], True, id="prefix_separate"),
-        pytest.param(["-Xclang", "-B"], False, id="handed_to_another_tool"),
-        pytest.param(["-isystem", "-Bdir"], False, id="isystem_value"),
-        pytest.param(["-I", "specs"], False, id="unrelated"),
-        pytest.param(
-            ["-iprefix", "p/", "-iwithprefixinc"], True, id="iwithprefix_joined"
-        ),
-        pytest.param(
-            ["-iprefix", "p/", "-iwithprefix", "inc"], True, id="iwithprefix_separate"
-        ),
-        pytest.param(
-            ["-iwithprefixbefore", "inc"], False, id="iwithprefixbefore_separate"
-        ),
-        pytest.param(["-iwithprefixbeforeinc"], False, id="iwithprefixbefore_joined"),
-        pytest.param(
-            ["-iwithprefixbefore", "-Bx"], False, id="iwithprefixbefore_value"
-        ),
+        pytest.param(["gcc", "-c", "f.c"], id="the_compiler"),
+        pytest.param(["ccache", "gcc", "-c", "f.c"], id="a_launcher"),
+        pytest.param(["C:\\gnu\\bin\\arm-none-eabi-gcc.exe", "-c", "f.c"], id="windows"),
     ],
 )
-def test_the_entrys_arguments_that_select_other_headers(
-    args: list[str], refused: bool
-) -> None:
-    """``--specs`` (GCC then reads another C library: newlib-nano, picolibc) and ``-B``
-    (GCC searches ``<prefix>/include`` before its own, measured on two real GCC builds)
-    refuse the derivation, in every spelling."""
-    assert toolchain.selects_other_headers(args) is refused
+def test_the_words_before_the_options_are_not_read(words: list[str]) -> None:
+    """The refusal reads every word of an entry: its compiler and a launcher before it
+    are neither options nor response files."""
+    assert not toolchain.selects_other_headers(words)
 
 
 # --- the compiler's path (T3) and the candidates (T4) -------------------------------------
@@ -429,13 +522,13 @@ def test_sysroot_for_reads_the_name_the_arguments_the_path_and_the_evidence(
     chains = toolchain.Toolchains(evidence)
     word = "tc/bin/arm-none-eabi-gcc"
     expected = str(root / "tc" / "arm-none-eabi")
-    assert chains.sysroot_for(word, root, ["-c"], "arm-none-eabi") == expected
+    assert chains.sysroot_for(word, root, "arm-none-eabi") == expected
     assert (
-        chains.sysroot_for(word, root, ["--specs=nano.specs"], "arm-none-eabi") is None
+        chains.sysroot_for(word, root, "arm-none-eabi", other_headers=True) is None
     )
-    assert chains.sysroot_for(word, root, ["-B/x/"], "arm-none-eabi") is None
-    assert chains.sysroot_for("arm-none-eabi-gcc", root, [], "arm-none-eabi") is None
-    assert chains.sysroot_for(word, root, [], "aarch64-linux-gnu") is None
+    assert chains.sysroot_for(word, root, "arm-none-eabi", other_headers=True) is None
+    assert chains.sysroot_for("arm-none-eabi-gcc", root, "arm-none-eabi") is None
+    assert chains.sysroot_for(word, root, "aarch64-linux-gnu") is None
     assert asked == ["arm-none-eabi"]
     assert chains.record() == ((str(root / word), expected),)
 
@@ -445,7 +538,7 @@ def test_sysroot_for_without_the_evidence_derives_nothing(tmp_path: Path) -> Non
     _toolchain(root / "tc")
     chains = toolchain.Toolchains(lambda _triple: False)
     assert (
-        chains.sysroot_for("tc/bin/arm-none-eabi-gcc", root, [], "arm-none-eabi")
+        chains.sysroot_for("tc/bin/arm-none-eabi-gcc", root, "arm-none-eabi")
         is None
     )
 
@@ -463,7 +556,7 @@ def test_sysroot_for_a_triple_libclang_refuses_derives_nothing(tmp_path: Path) -
     assert toolchain.derive(compiler) == str(root / "tc" / "xtensa-esp32-elf")
     chains = toolchain.Toolchains(target.bare_metal_sysroot_by)
     word = "tc/bin/xtensa-esp32-elf-gcc"
-    assert chains.sysroot_for(word, root, [], "xtensa-esp32-elf") is None
+    assert chains.sysroot_for(word, root, "xtensa-esp32-elf") is None
 
 
 def test_the_derivation_is_memoised_per_compiler(
@@ -482,7 +575,7 @@ def test_the_derivation_is_memoised_per_compiler(
     chains = toolchain.Toolchains(lambda _triple: True)
     for index in range(10_000):
         word = f"{'abc'[index % 3]}/bin/arm-none-eabi-gcc"
-        assert chains.sysroot_for(word, root, ["-c"], "arm-none-eabi") is not None
+        assert chains.sysroot_for(word, root, "arm-none-eabi") is not None
     assert len(derived) == 3
 
 
@@ -809,15 +902,39 @@ def test_the_setting_wins_over_a_derivable_toolchain(
 @pytest.mark.parametrize(
     "flags",
     [
+        pytest.param(["--std=c11", "--param", "max-inline-insns-single=1"], id="allowed"),
+        pytest.param(["-isystem", "-B"], id="a_value"),
+        pytest.param(["-Wp,-MD,x.d", "-Wp,-D,X"], id="wp_items"),
+    ],
+)
+def test_an_entry_whose_words_are_harmless_derives(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flags: list[str]
+) -> None:
+    """Words the allow-list and the value rule let through: derived through the
+    engine."""
+    root = tmp_path.resolve()
+    compiler = _toolchain(root / "tc")
+    analyse, ids, _ = _analyse(root, monkeypatch, [str(compiler), *flags])
+    assert "IMPL_TARBALL" in ids
+    assert _decision(analyse, root).sysroot.source is SysrootSource.compiler
+
+
+@pytest.mark.parametrize(
+    "flags",
+    [
         pytest.param(["--specs=nano.specs"], id="specs"),
         pytest.param(["-B", "elsewhere/"], id="b"),
+        pytest.param(["--spec", "nano.specs"], id="specs_abbreviated"),
+        pytest.param(["--frobnicate"], id="a_long_option_not_allowed"),
+        pytest.param(["-no-canonical-prefixes"], id="no_canonical_prefixes"),
+        pytest.param(["-Xpreprocessor", "-B", "-Xpreprocessor", "x/"], id="xpre_b"),
     ],
 )
 def test_an_entry_whose_flags_select_other_headers_derives_nothing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flags: list[str]
 ) -> None:
-    """A toolchain that WOULD be accepted, and the entry's ``--specs`` or ``-B``: nothing
-    derived, the C library not found (today's reading)."""
+    """A toolchain that WOULD be accepted, and an entry's words that refuse (the shared
+    arguments table): nothing derived, the C library not found (today's reading)."""
     root = tmp_path.resolve()
     compiler = _toolchain(root / "tc")
     analyse, ids, _ = _analyse(root, monkeypatch, [str(compiler), *flags])
@@ -1173,7 +1290,7 @@ def test_a_clang_named_compiler_derives_nothing(tmp_path: Path) -> None:
     compiler.rename(clang)
     chains = toolchain.Toolchains(lambda _triple: True)
     assert (
-        chains.sysroot_for("tc/bin/arm-none-eabi-clang", root, [], "arm-none-eabi")
+        chains.sysroot_for("tc/bin/arm-none-eabi-clang", root, "arm-none-eabi")
         is None
     )
 
@@ -1198,9 +1315,9 @@ def test_an_entry_with_a_response_file_derives_nothing(tmp_path: Path) -> None:
     _toolchain(root / "tc")
     chains = toolchain.Toolchains(lambda _triple: True)
     word = "tc/bin/arm-none-eabi-gcc"
-    assert chains.sysroot_for(word, root, [], "arm-none-eabi") is not None
+    assert chains.sysroot_for(word, root, "arm-none-eabi") is not None
     assert (
-        chains.sysroot_for(word, root, [], "arm-none-eabi", response_file=True) is None
+        chains.sysroot_for(word, root, "arm-none-eabi", other_headers=True) is None
     )
 
 
@@ -1237,15 +1354,18 @@ def test_iwithprefix_through_the_engine(
 
 
 def _failing_is_file(
-    monkeypatch: pytest.MonkeyPatch, failing: Callable[[Path], bool]
+    monkeypatch: pytest.MonkeyPatch,
+    failing: Callable[[Path], bool],
+    error: int = errno.EACCES,
 ) -> None:
-    """``Path.is_file`` raising ``PermissionError`` for the paths ``failing`` names, as
-    it does for an unreadable directory on Python 3.11 to 3.13 (root included)."""
+    """``Path.is_file`` raising the ``OSError`` of ``error`` for the paths ``failing``
+    names: ``PermissionError`` by default, as it does for an unreadable directory on
+    Python 3.11 to 3.13 (root included)."""
     is_file = Path.is_file
 
     def raising(self: Path, *args: Any, **kwargs: Any) -> bool:
         if failing(self):
-            raise PermissionError(13, "Permission denied", str(self))
+            raise OSError(error, os.strerror(error), str(self))
         return is_file(self, *args, **kwargs)
 
     monkeypatch.setattr(Path, "is_file", raising)
@@ -1272,6 +1392,37 @@ def test_an_unreadable_compiler_derives_nothing(
     compiler = _toolchain(root / "tc")
     _failing_is_file(monkeypatch, lambda path: path.name == "arm-none-eabi-gcc")
     assert toolchain.derive(compiler) is None
+
+
+@pytest.mark.parametrize("error", [errno.ENAMETOOLONG, errno.EIO], ids=["enametoolong", "eio"])
+def test_a_candidate_failing_otherwise_is_not_accepted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: int
+) -> None:
+    """Not only a permission: any ``OSError`` that ``Path.is_file`` does not swallow
+    itself (a name too long, an I/O error) is "not accepted", the next candidate is
+    tried, and the staleness check raises nothing either."""
+    root = tmp_path.resolve()
+    compiler = _toolchain(root / "tc", "debian")
+    _toolchain(root / "tc")
+    record = ((str(compiler), str(root / "tc" / "arm-none-eabi")),)
+    _failing_is_file(
+        monkeypatch,
+        lambda path: path.name == "stdio.h" and path.parent.parent.parent.name != "lib",
+        error,
+    )
+    assert toolchain.derive(compiler) == str(root / "tc" / "lib" / "arm-none-eabi")
+    assert toolchain.changed(record, {})
+
+
+def test_a_nul_in_the_compilers_path_derives_nothing(tmp_path: Path) -> None:
+    """A NUL in the compiler's directory, which a database may hold: resolving it
+    raises ``ValueError``, which is "nothing derived" and no exception."""
+    root = tmp_path.resolve()
+    _toolchain(root / "tc")
+    assert toolchain.derive(root / "tc\x00" / "bin" / "arm-none-eabi-gcc") is None
+    assert not toolchain.changed(
+        ((str(root / "tc\x00" / "bin" / "arm-none-eabi-gcc"), None),), {}
+    )
 
 
 def test_the_staleness_check_survives_an_unreadable_candidate(

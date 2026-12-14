@@ -1231,3 +1231,82 @@ derived_not_for_a_clang_named_compiler_libclang:
   # A clang driver named for the target reads <bin>/../lib/clang-runtimes/<triple>,
   # never <bin>/../<triple>: only a GNU driver's name (gcc, g++, c++, cpp) derives:
   # IMPL_D17_ALWAYS, IMPL_D17_OTHER.
+
+derived_not_with_include_with_prefix_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+    pfx/inc/stdio.h: "#pragma once\n#define PREFIX_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "-iprefix", "pfx/", "--include-with-prefix", "inc", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D18_ALWAYS, impl, [REQ]
+    #ifdef PREFIX_LIBC
+    // @prefix, IMPL_D18_PREFIX, impl, [REQ]
+    #elif defined(TOOLCHAIN_LIBC)
+    // @toolchain, IMPL_D18_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D18_OTHER, impl, [REQ]
+    #endif
+  # --include-with-prefix is GCC's long alias of -iwithprefix: a long option outside the
+  # short allow-list (--, --std, --param, --coverage, --pedantic, --pedantic-errors,
+  # --sysroot, --target) derives nothing, and pfx/inc's stdio.h is read, as GCC reads it:
+  # IMPL_D18_ALWAYS, IMPL_D18_PREFIX.
+
+derived_not_with_an_abbreviated_specs_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "--spec", "nano.specs", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D19_ALWAYS, impl, [REQ]
+    #ifdef TOOLCHAIN_LIBC
+    // @toolchain, IMPL_D19_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D19_OTHER, impl, [REQ]
+    #endif
+  # GCC reads "--spec nano.specs" as --specs=nano.specs (a unique abbreviation of a long
+  # option, its value separate) and reads newlib-nano's headers: --spec is not on the
+  # allow-list, so nothing is derived: IMPL_D19_ALWAYS, IMPL_D19_OTHER.
+
+derived_not_with_iwithprefix_in_wp_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+    pfx/inc/stdio.h: "#pragma once\n#define PREFIX_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "-iprefix", "pfx/", "-Wp,-iwithprefix,inc", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D20_ALWAYS, impl, [REQ]
+    #ifdef PREFIX_LIBC
+    // @prefix, IMPL_D20_PREFIX, impl, [REQ]
+    #elif defined(TOOLCHAIN_LIBC)
+    // @toolchain, IMPL_D20_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D20_OTHER, impl, [REQ]
+    #endif
+  # Each item of a -Wp, list is read as a word of its own: -iwithprefix there refuses as
+  # it does written alone: nothing is derived, and pfx/inc's stdio.h is read, as GCC
+  # reads it: IMPL_D20_ALWAYS, IMPL_D20_PREFIX.
