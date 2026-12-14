@@ -186,9 +186,9 @@ Bug fixes
   the same one, post-processes once, over every need of the environment. After a build that post-processed nothing
   (it failed before, or, with Sphinx 7, no document was out of date, so nothing was written), the first such call
   post-processes once, as before, and the same application can now be built again after it. A handler of the
-  default priority saw the finished view already, and still does. A need created after a build that post-processed
-  the needs (:func:`.create_need`) is found in the view by its id, but a later ``get_needs_view()`` no longer
-  post-processes it until the next build: a need it links to lists no back link to it. (:issue:`2683`)
+  default priority saw the finished view already, and still does. A need created after the build
+  (:func:`.create_need`) drops that view: the next ``get_needs_view()`` post-processes once more, the new need with
+  the others, so a need it links to lists its back link. (:issue:`2683`)
 
 - 🐛 **The schema report counts findings, as the build log does**: ``validation_summary`` in ``schema_violations.json``
   counted the needs having a finding, while the build log's summary line counts the findings, so a need with two

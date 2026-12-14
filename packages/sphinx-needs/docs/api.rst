@@ -349,7 +349,8 @@ Events
 **Sphinx-Needs** registers two Sphinx events, which an extension connects to with
 ``app.connect(event_name, callback)``. Both are emitted once per build, in the main
 process (also in a parallel build), when the needs are first requested after all
-documents are read. Each callback is called as ``callback(app, needs)``, where ``needs``
+documents are read, and once more when they are requested after a need was created or
+removed once the build had finished. Each callback is called as ``callback(app, needs)``, where ``needs``
 is the mutable mapping of need ids to needs, :py:obj:`~sphinx_needs.data.NeedsMutable`.
 
 ``needs`` is this build's copy of the needs as read, not the needs the environment

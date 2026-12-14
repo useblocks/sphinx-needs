@@ -35,7 +35,13 @@ from sphinx.errors import ExtensionError
 from sphinx.testing.util import SphinxTestApp
 from sphinx.util.parallel import parallel_available
 
-from sphinx_needs.api import add_external_need, get_needs_view, resolve_need_option
+from sphinx_needs.api import (
+    add_external_need,
+    create_need,
+    get_needs_view,
+    resolve_need_option,
+)
+from sphinx_needs.need_item import NeedItemSourceExternal
 from sphinx_needs.views import NeedsView
 from sphinx_needs_testkit import build_warnings
 
@@ -826,3 +832,30 @@ def test_a_prose_edit_re_writes_only_its_own_page(
     _touch(srcdir, "one.rst", text="Prose.")
     app.build()
     assert (sorted(written), _tags(app)) == (["index", "one"], ["added"])
+
+
+def test_a_need_created_after_the_build_is_post_processed_by_the_next_view(
+    make_app: MakeApp, tmp_path: Path
+) -> None:
+    """A need created once the build has finished, linking to a need of the build: the
+    next ``get_needs_view()`` post-processes once more, from the needs as read, the new
+    need with the others. The need it links to lists its back link, and the
+    ``needextend`` is applied once."""
+    srcdir = _write(tmp_path, {"conf.py": CONF, "index.rst": INDEX, "other.rst": OTHER})
+    app = make_app("html", srcdir=srcdir, freshenv=True)
+    app.build()
+    create_need(
+        app,
+        None,
+        NeedItemSourceExternal(url="http://example.org/new.html"),
+        "req",
+        "New",
+        id="REQ_NEW",
+        links={"links": ["REQ_1"]},
+    )
+    view = get_needs_view(app)
+    assert (
+        "REQ_NEW" in view,
+        list(view["REQ_1"]["links_back"]),
+        list(view["REQ_1"]["tags"]),
+    ) == (True, ["REQ_NEW"], ["added"])
