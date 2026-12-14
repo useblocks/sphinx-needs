@@ -1382,6 +1382,9 @@ def _create_need(
     )
 
     data = SphinxNeedsData(app.env)
+    if data.needs_is_post_processed:
+        # refused as frozen before any lookup, whether the id exists or not
+        raise RuntimeError("Needs have already been post-processed and frozen.")
     if (existing := data.find_need(needs_info["id"])) is not None:
         if existing["is_external"] and not needs_info["is_external"]:
             # a need of this project (on a page, or imported) replaces an external need
