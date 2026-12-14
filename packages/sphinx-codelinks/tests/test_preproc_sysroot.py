@@ -566,6 +566,7 @@ def test_same_machine_reads_arch_os_and_environment(a: str, b: str, same: bool) 
         ("arm64-apple-macosx14.0.0", "arm64-apple-macosx15.0.0", True),
         ("x86_64-w64-windows-gnu", "x86_64-w64-windows", False),
         ("x86_64-unknown-hurd-gnu", "x86_64-unknown-hurd", False),
+        ("x86_64-unknown-linux-gnu", "x86_64-redhat-linux5", True),
     ],
     ids=[
         "redhat",
@@ -587,6 +588,7 @@ def test_same_machine_reads_arch_os_and_environment(a: str, b: str, same: bool) 
         "macosx_version",
         "windows_no_environment",
         "hurd_no_environment",
+        "versioned_linux",
     ],
 )
 def test_same_machine_the_shared_table(a: str, b: str, same: bool) -> None:
