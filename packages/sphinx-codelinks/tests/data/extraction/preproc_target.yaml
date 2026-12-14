@@ -1155,3 +1155,79 @@ derived_not_for_a_header_no_entry_includes_libclang:
   # No entry includes the header (one.c is not on disk): it is read with the
   # [preprocessor] table for the target setting, which names no compiler: nothing is
   # derived, though an entry's compiler would give one: IMPL_D14_ALWAYS, IMPL_D14_NOT.
+
+derived_not_with_a_response_file_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    nano.rsp: "--specs=nano.specs\n"
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "@nano.rsp", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D15_ALWAYS, impl, [REQ]
+    #ifdef TOOLCHAIN_LIBC
+    // @toolchain, IMPL_D15_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D15_OTHER, impl, [REQ]
+    #endif
+  # GCC reads a response file's words (here --specs=nano.specs: newlib-nano's headers
+  # first); the engine leaves the @file word out and cannot see into it, so an entry
+  # with one derives nothing: IMPL_D15_ALWAYS, IMPL_D15_OTHER.
+
+derived_not_with_iwithprefix_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+    pfx/inc/stdio.h: "#pragma once\n#define PREFIX_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "-iprefix", "pfx/", "-iwithprefix", "inc", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D16_ALWAYS, impl, [REQ]
+    #ifdef PREFIX_LIBC
+    // @prefix, IMPL_D16_PREFIX, impl, [REQ]
+    #elif defined(TOOLCHAIN_LIBC)
+    // @toolchain, IMPL_D16_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D16_OTHER, impl, [REQ]
+    #endif
+  # GCC searches -iwithprefix's directory ahead of its C library, clang after a
+  # sysroot's: nothing is derived, and pfx/inc's stdio.h is read, as GCC reads it:
+  # IMPL_D16_ALWAYS, IMPL_D16_PREFIX.
+
+derived_not_for_a_clang_named_compiler_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-clang: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-clang", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D17_ALWAYS, impl, [REQ]
+    #ifdef TOOLCHAIN_LIBC
+    // @toolchain, IMPL_D17_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D17_OTHER, impl, [REQ]
+    #endif
+  # A clang driver named for the target reads <bin>/../lib/clang-runtimes/<triple>,
+  # never <bin>/../<triple>: only a GNU driver's name (gcc, g++, c++, cpp) derives:
+  # IMPL_D17_ALWAYS, IMPL_D17_OTHER.
