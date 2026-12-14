@@ -1441,16 +1441,8 @@ class SphinxNeedsData:
     def _start_build(self) -> None:
         """A build of the application starts (``env-get-outdated``): forget everything
         the previous one made of the needs -- its working copy, its view, its lock, its
-        ``needs_warnings`` mark -- also where it failed before ``release_data_locks``.
-        What an environment pickled by an older version may still hold of it is
-        dropped too."""
+        ``needs_warnings`` mark -- also where it failed before ``release_data_locks``."""
         _BUILD_STATES[self.env] = _NeedsBuildState(in_build=True)
-        for name in (
-            "_needs_view",
-            "_needs_is_post_processed",
-            "_needs_warnings_executed",
-        ):
-            vars(self.env).pop(name, None)
 
     def _end_build(self) -> None:
         """The build has finished (``release_data_locks``): the needs are unlocked for
