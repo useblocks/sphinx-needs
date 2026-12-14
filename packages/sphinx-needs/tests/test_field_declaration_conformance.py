@@ -12,8 +12,8 @@ project, built with the ``needs`` builder, and three things are asserted:
   created, the fields a written record pinned as leaving out, the pinned keys of a
   field's schema, the pinned ``points_to`` of each (need type, link type) pair, read
   through the schema's one resolver (``FieldsSchema.points_to``), and the findings of
-  the per-type declaration contract, as a multiset (with the severity of a need failing
-  its type's declaration where a pin gives one);
+  the per-type declaration contract and of the one-parent rule, as a multiset (with the
+  severity of a need failing its type's declaration where a pin gives one);
 * the number of cases, so that a trimmed corpus is a red test rather than quietly reduced
   coverage;
 * the shape of every case, so that a case without a complete expectation cannot pass by
@@ -75,8 +75,9 @@ BARE_ENTRY_CASES = frozenset(
     }
 )
 
-#: The codes of the per-type declaration contract, compared as bare subcodes; every
-#: other finding (a ``needs.config`` warning, a dead link) is each tool's own.
+#: The codes of the per-type declaration contract, and the one-parent rule's
+#: ``parent_needs``, compared as bare subcodes; every other finding (a ``needs.config``
+#: warning, a dead link) is each tool's own.
 SHARED_CODES = frozenset(
     {
         "type_inherits",
@@ -93,6 +94,7 @@ SHARED_CODES = frozenset(
         "link_target_type",
         "external_link_target_type",
         "id_regex",
+        "parent_needs",
     }
 )
 
@@ -140,6 +142,9 @@ _ENTRY = re.compile(
 #: the first field, option or link type a message names (a needextend's ``+``/``-``
 #: of an option stripped)
 _FIELD = re.compile(r"(?:[Ff]ield|[Oo]ption|[Ll]ink type) '[+-]?([^']+)'")
+#: the field a finding of a code names whatever its message says: every ``parent_needs``
+#: finding is about the link type ``parent_needs``, and its messages name no field
+_FIELD_OF_CODE = {"parent_needs": "parent_needs"}
 #: the need type a finding names that names no entry, per code
 _TYPE = {
     "type_inherits": re.compile(r"^Need type '([^']+)'"),
@@ -405,6 +410,8 @@ def _describe(
     field or link type in it, ``.fields['<f>']`` or ``.links['<f>']``, or the back links
     it counts, ``.back_links['<l>']``, which are ``<l>_back``; any other names
     its field as ``Field``/``Option``/``Link type '<f>'`` (or a link's ``field '<l>'``),
+    or, for a code all of whose findings are about one field, that field
+    (:data:`_FIELD_OF_CODE`: ``parent_needs``, whose messages name none),
     and its type as its code says (``Need type '<t>'`` for ``type_inherits``;
     ``on need type '<t>'`` for ``undeclared_for_type`` and ``needextend``; the TARGET's
     ``target need type '<t>'`` for ``link_target_type`` and
@@ -412,7 +419,7 @@ def _describe(
     ``create_need`` has a severity: a need not created is a ``violation``.
     """
     field = _FIELD.search(message)
-    field_name = field[1] if field else None
+    field_name = _FIELD_OF_CODE.get(code, field[1] if field else None)
     severity = "violation" if code == "create_need" else None
     entry = _ENTRY.search(message)
     if entry is not None:
