@@ -714,6 +714,7 @@ def test_a_bare_compiler_name_derives_nothing(
     lookup, nothing derived."""
     root = tmp_path.resolve()
     compiler = _toolchain(root / "tc")
+    compiler.chmod(0o755)  # a program a PATH lookup would find
     monkeypatch.setenv("PATH", f"{compiler.parent}{os.pathsep}{os.environ['PATH']}")
     analyse, ids, _ = _analyse(root, monkeypatch, ["arm-none-eabi-gcc"])
     assert ids == {"IMPL_ALWAYS", "IMPL_OTHER"}
