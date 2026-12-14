@@ -184,8 +184,8 @@ Documentation
 
 - 📚 :func:`~sphinx_needs.api.generative_directive` and :ref:`needimport_nested` now say that a subclass of the need
   directive needs no decorator: it is already generative, and refused as a need directive is. Decorating it puts the
-  generic refusal in front, so a nested need whose ``:id:`` is a record of the file is reported too. The behaviour is
-  unchanged. (:issue:`2680`)
+  generic refusal in front, so a nested need whose ``:id:`` is a record of the file, or which has no ``:id:``, is
+  reported too. The behaviour is unchanged. (:issue:`2680`)
 
 .. _`release:9.4.0`:
 

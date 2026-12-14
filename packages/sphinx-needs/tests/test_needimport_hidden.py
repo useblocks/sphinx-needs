@@ -778,7 +778,7 @@ def setup(app):
                 "Directive 'decorated-spec' in the content of imported need 'P_SUB' "
                 "was not run: a generative directive is never run in imported content"
             ]
-            * 2,
+            * 3,
             id="decorated",
         ),
     ],
@@ -792,16 +792,18 @@ def test_a_need_directive_subclass_needs_no_decorator(
 ):
     """A subclass of the need directive is generative without
     :func:`~sphinx_needs.api.generative_directive`, and refused as a need directive is:
-    a nested need whose ``:id:`` is a record of the file is silent, one whose ``:id:``
-    is none is reported by name. Decorated, the generic refusal comes first: both are
-    reported, neither by name (#2680)."""
+    a nested need whose ``:id:`` is a record of the file is silent, as is one without
+    ``:id:``, and one whose ``:id:`` is no record of the file is reported by its id.
+    Decorated, the generic refusal comes first: all three are reported, by the
+    directive's name, not the nested need's (#2680)."""
     params = project(
         needimport("index.rst", [hide] if hide else []),
         text=inline_file(
             {
                 "P_SUB": {
                     "content": f".. {directive}:: Child\n   :id: C_REC\n\n"
-                    f".. {directive}:: Lost\n   :id: C_NOREC",
+                    f".. {directive}:: Lost\n   :id: C_NOREC\n\n"
+                    f".. {directive}:: Anonymous",
                     "doctype": ".rst",
                 },
                 "C_REC": {"parent_needs": ["P_SUB"]},
