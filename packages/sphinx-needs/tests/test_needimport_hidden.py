@@ -738,6 +738,86 @@ def test_a_run_assigned_after_the_class_is_not_generative():
     assert is_generative(NeedDirective)
 
 
+SUBCLASS_MODULE = """
+from sphinx_needs.api import generative_directive
+from sphinx_needs.directives.need import NeedDirective
+
+
+class SubSpec(NeedDirective):
+    pass
+
+
+@generative_directive
+class DecoratedSpec(NeedDirective):
+    pass
+"""
+
+SUBCLASS_CONF = """
+import os, sys
+sys.path.insert(0, os.path.dirname(__file__))
+
+def setup(app):
+    from subclass import DecoratedSpec, SubSpec
+    app.add_directive("sub-spec", SubSpec)
+    app.add_directive("decorated-spec", DecoratedSpec)
+"""
+
+
+@pytest.mark.parametrize("hide", ["", ":hide:"])
+@pytest.mark.parametrize(
+    ("directive", "expected"),
+    [
+        pytest.param(
+            "sub-spec",
+            [not_created("C_NOREC", "sub-spec", "P_SUB")],
+            id="undecorated",
+        ),
+        pytest.param(
+            "decorated-spec",
+            [
+                "Directive 'decorated-spec' in the content of imported need 'P_SUB' "
+                "was not run: a generative directive is never run in imported content"
+            ]
+            * 2,
+            id="decorated",
+        ),
+    ],
+)
+def test_a_need_directive_subclass_needs_no_decorator(
+    make_app: Callable[..., SphinxTestApp],
+    tmp_path: Path,
+    hide: str,
+    directive: str,
+    expected: list[str],
+):
+    """A subclass of the need directive is generative without
+    :func:`~sphinx_needs.api.generative_directive`, and refused as a need directive is:
+    a nested need whose ``:id:`` is a record of the file is silent, one whose ``:id:``
+    is none is reported by name. Decorated, the generic refusal comes first: both are
+    reported, neither by name (#2680)."""
+    params = project(
+        needimport("index.rst", [hide] if hide else []),
+        text=inline_file(
+            {
+                "P_SUB": {
+                    "content": f".. {directive}:: Child\n   :id: C_REC\n\n"
+                    f".. {directive}:: Lost\n   :id: C_NOREC",
+                    "doctype": ".rst",
+                },
+                "C_REC": {"parent_needs": ["P_SUB"]},
+            }
+        ),
+        conf=SUBCLASS_CONF,
+        files=[(Path("subclass.py"), SUBCLASS_MODULE)],
+    )
+    found, stored = build(make_app, tmp_path / "project", params)
+    assert found == [
+        f"<srcdir>/index.rst:4: WARNING: {finding} [needs.import_nested]"
+        for finding in expected
+    ]
+    assert sorted(stored["needs"]) == ["C_REC", "P_SUB"]
+
+
 # ------------------------------------------------------------------------------------
 # a record's lines, split as the visible import splits them
 

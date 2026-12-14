@@ -289,6 +289,14 @@ def generative_directive(cls: DirectiveClass) -> DirectiveClass:
     type's directive, ``list2need``, ``needimport`` and ``needreport`` are generative in
     sphinx-needs itself.
 
+    So a subclass of the need directive (``sphinx_needs.directives.need.NeedDirective``)
+    needs no decorator: it is already generative, and refused as a need directive is,
+    so a nested need whose ``:id:`` is a record of the file is silent, and one whose
+    ``:id:`` is no record is reported by its id. Decorating it puts the generic refusal
+    in front of the need directive's own: every such need is then reported, a record of
+    the file too, with this decorator's message, which names the directive and not the
+    need.
+
     An extension that also supports an earlier sphinx-needs imports it guarded:
 
     .. code-block:: python

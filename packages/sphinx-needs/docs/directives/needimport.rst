@@ -433,6 +433,11 @@ the class after it is made is not supported: the class is then not generative to
 hidden import, which runs nothing of it and reports nothing. See
 :func:`~sphinx_needs.api.generative_directive`.
 
+So a subclass of the need directive needs no :func:`~sphinx_needs.api.generative_directive`:
+it is already generative, and refused as a need directive is (silent for a nested need whose ``:id:`` is a record of the file,
+reporting one whose ``:id:`` is no record by its id). Decorating it puts the generic refusal in front of the need directive's own,
+so a nested need whose ``:id:`` is a record of the file is reported too, and every such need is reported by the directive's name, not the need's.
+
 Under ``-W`` a file holding a reported directive fails a build that passed before; a file
 whose nested needs are all records of the file reports nothing and still passes. Add
 ``"needs.import_nested"`` to ``suppress_warnings`` to silence it.
