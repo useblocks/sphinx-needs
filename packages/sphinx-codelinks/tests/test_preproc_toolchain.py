@@ -25,6 +25,7 @@ import pickle
 import sys
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 from sphinx.testing.util import SphinxTestApp
@@ -1040,3 +1041,47 @@ def test_an_environment_pickled_at_env_version_17_is_read_again(
         "loading pickled environment... failed: build environment version not current"
         in status
     )
+
+
+def test_e1_a_config_only_project_is_analysed_again(
+    tmp_path: Path,
+    make_app: Callable[..., SphinxTestApp],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """(e1) for a project no ``src-trace`` directive traces: its config-only scan keeps
+    the toolchain record too, and analyses the project again when the toolchain's
+    ``include/stdio.h`` appears, and not when nothing changed."""
+    from sphinx_codelinks.sphinx_extension.rediscovery import config_only_refs_store
+
+    from .test_config_only_refs import NO_DIRECTIVE
+
+    calls: list[str] = []
+    run = SourceAnalyse.run
+
+    def counting(self: SourceAnalyse, *args: Any, **kwargs: Any) -> None:
+        calls.append(self.name)
+        run(self, *args, **kwargs)
+
+    monkeypatch.setattr(SourceAnalyse, "run", counting)
+    files = {**TOOLCHAIN_PROJECT["files"], **NO_DIRECTIVE}
+    stdio = files.pop(STDIO)
+    files["toolchain/arm-none-eabi/include/newlib.h"] = ""
+    _project(tmp_path, toml_extra=TOOLCHAIN_PROJECT["toml_extra"], files=files)
+    app = _build(tmp_path, make_app)
+    compiler = str(tmp_path / "src" / "../toolchain/bin/arm-none-eabi-g++")
+    [scan] = config_only_refs_store(app.env).values()
+    assert [(Path(c).resolve(), d) for c, d in scan.toolchains] == [
+        (Path(compiler).resolve(), None)
+    ]
+    assert calls == ["src"]
+
+    app = _build(tmp_path, make_app, freshenv=False)
+    assert calls == ["src"]
+
+    (tmp_path / STDIO).write_text(stdio)
+    app = _build(tmp_path, make_app, freshenv=False)
+    assert calls == ["src", "src"]
+    [scan] = config_only_refs_store(app.env).values()
+    assert [d for _c, d in scan.toolchains] == [
+        str((tmp_path / "toolchain" / "arm-none-eabi").resolve())
+    ]
