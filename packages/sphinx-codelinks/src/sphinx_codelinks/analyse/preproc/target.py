@@ -928,17 +928,18 @@ def same_machine(a: str, b: str) -> bool:
     """Whether two triples as libclang normalises them name the same machine: the same
     architecture, operating system (its version left out: ``macosx14.0.0``) and
     environment; the vendor is not read (``x86_64-pc-linux-gnu`` and
-    ``x86_64-unknown-linux-gnu`` are one machine). A ``linux`` triple with no
-    environment (``x86_64-redhat-linux``, a Red Hat, SUSE or Amazon GCC's name) is read
-    as ``gnu``, as libclang reads it (the same search list and ``__GLIBC__`` as the
+    ``x86_64-unknown-linux-gnu`` are one machine). A ``linux`` triple (its version left
+    out: ``linux5``) with no environment (``x86_64-redhat-linux``, a Red Hat, SUSE or
+    Amazon GCC's name) is read as ``gnu``, as libclang reads it (the same search list and ``__GLIBC__`` as the
     machine's own on an x86-64 Linux machine): for that OS only, and as ``gnu``, not as
     the other triple's environment (as ubCode's ``same_machine``)."""
 
     def parts(triple: str) -> tuple[str, str, str]:
         arch, _vendor, os_name, environment, *_ = [*triple.split("-"), "", "", "", ""]
+        os_name = os_name.rstrip("0123456789.")
         if os_name == "linux" and not environment:
             environment = "gnu"
-        return arch, os_name.rstrip("0123456789."), environment
+        return arch, os_name, environment
 
     return parts(a) == parts(b)
 
