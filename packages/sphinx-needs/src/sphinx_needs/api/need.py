@@ -2638,10 +2638,14 @@ def get_needs_view(app: Sphinx) -> NeedsView:
         (e.g. back links have been computed etc),
         and then lock the data to prevent further modification.
 
-    After the build has finished -- in a ``build-finished`` handler of any priority,
-    or once ``app.build()`` has returned -- it returns the view the build finished
-    with, and post-processes nothing. The next build of the application post-processes
-    the needs it reads once.
+    After a build that post-processed the needs has finished -- in a
+    ``build-finished`` handler of any priority, or once ``app.build()`` has returned --
+    it returns the view the build finished with, and post-processes nothing. So a need
+    created after such a build is in the view, but is not post-processed (a need it
+    links to lists no back link to it) until the next build. After a build that post-processed nothing
+    (it failed before, or Sphinx 7 wrote nothing because no document was out of date),
+    such a call post-processes the needs once. The next build of the application
+    post-processes once, over every need of the environment.
 
     .. versionchanged:: 9.5.0
 

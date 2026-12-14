@@ -5328,10 +5328,11 @@ def release_data_locks(app: Sphinx, _exception: Exception) -> None:
     The only reason is it is included is because esbonio does not properly re-start sphinx builds,
     such that this would be re-set.
 
-    Needs the build post-processed are marked as the finished build's
+    If the build post-processed the needs, they are marked as the finished build's
     (:attr:`.SphinxNeedsData.needs_build_finished`): until the next build of the
     application starts to read (:func:`start_reading_needs`), ``get_needs_view()``
-    returns the view the build finished with rather than post-processing again.
+    returns the view the build finished with rather than post-processing again. If it
+    post-processed nothing, they are not marked, and the first such call post-processes.
     """
     data = SphinxNeedsData(app.env)
     data.needs_build_finished = data.needs_is_post_processed
@@ -5343,5 +5344,5 @@ def start_reading_needs(
     app: Sphinx, env: BuildEnvironment, _docnames: list[str]
 ) -> None:
     """Forget that the needs are a finished build's (``release_data_locks``): this
-    build reads, and post-processes what it read once."""
+    build reads, and post-processes the needs of the environment once."""
     SphinxNeedsData(env).needs_build_finished = False

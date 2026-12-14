@@ -406,9 +406,11 @@ def post_process_needs_data(app: Sphinx) -> None:
 
     This function is idempotent;
     it will only be run on the first call of a build, and will not be run again,
-    also not once the build has finished and ``release_data_locks`` has unlocked the
-    needs (:attr:`.SphinxNeedsData.needs_build_finished`): the next build of the
-    application runs it once more, on the needs it read.
+    also not once a build that ran it has finished and ``release_data_locks`` has
+    unlocked the needs (:attr:`.SphinxNeedsData.needs_build_finished`): the next build
+    of the application runs it once more, over every need of the environment, those of
+    the documents it did not read again included. After a build that did not run it,
+    the first call runs it.
 
     After this function has been run, one should assume that the needs data is finalised,
     and so in principle should be treated as read-only.

@@ -1333,9 +1333,9 @@ class SphinxNeedsData:
             (e.g. back links have been computed etc),
             and then lock the data to prevent further modification.
 
-        Once the build has finished (:attr:`needs_build_finished`), it returns the view
-        the build finished with and post-processes nothing, until the next build of the
-        application starts to read.
+        Once a build that post-processed the needs has finished
+        (:attr:`needs_build_finished`), it returns the view the build finished with and
+        post-processes nothing, until the next build of the application starts to read.
         """
         if not self.needs_is_post_processed and not self.needs_build_finished:
             from sphinx_needs.directives.need import post_process_needs_data
