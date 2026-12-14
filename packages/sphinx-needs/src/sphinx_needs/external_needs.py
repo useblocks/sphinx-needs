@@ -41,9 +41,8 @@ def load_external_needs(
     # build loaded are removed first, so that one the sources no longer give (an
     # ``id_prefix`` changed, a source removed, a need gone from its file) does not stay
     # beside them. A need of the project that has taken such an id since is kept.
-    env_needs = data.get_needs_mutable()
     for need_id in data.external_needs_loaded:
-        if (held := env_needs.get(need_id)) is not None and held["is_external"]:
+        if (held := data.find_need(need_id)) is not None and held["is_external"]:
             data.remove_need(need_id)
 
     # the ids this pass has added: an external need of one of them is a duplicate
@@ -153,7 +152,7 @@ def load_external_needs(
             else:
                 external_url = f"{source['base_url']}/{need.get('docname', '__error__')}.html#{key}"
 
-            existing = data.get_needs_mutable().get(ext_need_id)
+            existing = data.find_need(ext_need_id)
             if (
                 existing is not None
                 and existing["is_external"]

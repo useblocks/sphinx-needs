@@ -207,6 +207,13 @@ def _stash(app: Sphinx) -> _Stash:
     return stash
 
 
+def forget_incremental_stash(app: Sphinx) -> None:
+    """Drop what a previous build kept aside: one whose read failed after a purge never
+    reached :func:`get_updated_docs`, which drops it (``start_needs_build``)."""
+    if hasattr(app, _STASH_ATTR):
+        delattr(app, _STASH_ATTR)
+
+
 def stash_purged_doc(app: Sphinx, env: BuildEnvironment, docname: str) -> None:
     """Keep aside what a purged document gave, before ``purge_needs`` drops it.
 

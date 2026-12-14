@@ -53,6 +53,7 @@ from sphinx_needs.utils import (
     remove_node_from_tree,
     repeated_option_message,
 )
+from sphinx_needs.views import NeedsView
 
 LOGGER = get_logger(__name__)
 
@@ -400,27 +401,38 @@ def analyse_need_locations(app: Sphinx, doctree: nodes.document) -> None:
 @profile("NEEDS_POST_PROCESS")
 @measure_time("need_post_process")
 def post_process_needs_data(app: Sphinx) -> None:
-    """In-place post-processing of needs data.
+    """Post-process this build's working copy of the needs, and make the view of it.
 
     This should be called after all needs (and extend) data has been collected.
 
-    This function is idempotent;
-    it will only be run on the first call of a build, and will not be run again,
-    also not once a build that ran it has finished and ``release_data_locks`` has
-    unlocked the needs (:attr:`.SphinxNeedsData.needs_build_finished`): the next build
-    of the application runs it once more, over every need of the environment, those of
-    the documents it did not read again included. After a build that did not run it,
-    the first call runs it, and leaves the needs marked as finished rather than locked
-    (:attr:`.SphinxNeedsData.needs_released`), so that the application builds again.
+    The stored needs are the needs as read, which Sphinx pickles: every need is
+    copied (:meth:`.NeedItem._working_copy`), and every step below writes into the
+    copy, so a step that is not idempotent (a ``needextend``'s ``+`` option, the
+    modification count, a failed constraint's style) is applied once per build, however
+    many times the application builds. Both ``needs-before-*`` events are given the
+    copy, and while this runs every read and write of
+    :class:`~sphinx_needs.data.SphinxNeedsData` (a callback's ``add_external_need``,
+    ``create_need`` or ``del_need``) reaches it too, until it ends, also by an
+    exception.
 
-    After this function has been run, one should assume that the needs data is finalised,
-    and so in principle should be treated as read-only.
+    It runs when the build has no view yet: once per build (``get_needs_view`` calls
+    it), and once more after a write to the stored needs that follows the build.
+    After it, the needs data is finalised, and should be treated as read-only.
     """
     needs_data = SphinxNeedsData(app.env)
-    if not needs_data.needs_is_post_processed and not needs_data.needs_build_finished:
-        needs_config = NeedsSphinxConfig(app.config)
-        needs_schema = needs_data.get_schema()
-        needs = needs_data.get_needs_mutable()
+    state = needs_data._build_state()
+    if state.view is not None:
+        return
+    needs_config = NeedsSphinxConfig(app.config)
+    needs_schema = needs_data.get_schema()
+    needs = NeedsMutable(
+        {
+            need_id: need._working_copy()
+            for need_id, need in needs_data._stored_needs.items()
+        }
+    )
+    state.processing = needs
+    try:
         order_needs_by_document(needs)
         app.emit("needs-before-post-processing", needs)
         appended_parts = extend_needs_data(
@@ -453,11 +465,10 @@ def post_process_needs_data(app: Sphinx) -> None:
                     f"Found at least one need item that is not a NeedItem instance: {type(need)}\n"
                     "If you are adding needs manually, consider using the create_need API."
                 )
-        if needs_data.needs_released:
-            # after the build: finished, not locked, so the application builds again
-            needs_data.needs_build_finished = True
-        else:
-            needs_data.needs_is_post_processed = True
+    finally:
+        # a write after this is to the stored needs again, also after a failure
+        state.processing = None
+    state.view = NeedsView._from_needs(needs)
 
 
 def order_needs_by_document(needs: NeedsMutable) -> None:
