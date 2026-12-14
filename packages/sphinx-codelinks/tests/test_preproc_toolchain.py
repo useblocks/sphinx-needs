@@ -240,8 +240,14 @@ def _toolchain(root: Path, layout: str = "tarball", *, stdio: bool = True) -> Pa
     [
         pytest.param("arm-none-eabi-gcc", None, id="bare_name"),
         pytest.param("tc/bin/arm-none-eabi-gcc", "tc/bin/arm-none-eabi-gcc", id="rel"),
-        pytest.param("../tc/bin/arm-none-eabi-gcc", "../tc/bin/arm-none-eabi-gcc", id="up"),
-        pytest.param("tc\\bin\\arm-none-eabi-gcc.exe", "tc\\bin\\arm-none-eabi-gcc.exe", id="backslash"),
+        pytest.param(
+            "../tc/bin/arm-none-eabi-gcc", "../tc/bin/arm-none-eabi-gcc", id="up"
+        ),
+        pytest.param(
+            "tc\\bin\\arm-none-eabi-gcc.exe",
+            "tc\\bin\\arm-none-eabi-gcc.exe",
+            id="backslash",
+        ),
     ],
 )
 def test_the_compilers_path(word: str, expected: str | None, tmp_path: Path) -> None:
@@ -391,7 +397,9 @@ def test_sysroot_for_reads_the_name_the_arguments_the_path_and_the_evidence(
     word = "tc/bin/arm-none-eabi-gcc"
     expected = str(root / "tc" / "arm-none-eabi")
     assert chains.sysroot_for(word, root, ["-c"], "arm-none-eabi") == expected
-    assert chains.sysroot_for(word, root, ["--specs=nano.specs"], "arm-none-eabi") is None
+    assert (
+        chains.sysroot_for(word, root, ["--specs=nano.specs"], "arm-none-eabi") is None
+    )
     assert chains.sysroot_for(word, root, ["-B/x/"], "arm-none-eabi") is None
     assert chains.sysroot_for("arm-none-eabi-gcc", root, [], "arm-none-eabi") is None
     assert chains.sysroot_for(word, root, [], "aarch64-linux-gnu") is None
@@ -403,7 +411,10 @@ def test_sysroot_for_without_the_evidence_derives_nothing(tmp_path: Path) -> Non
     root = tmp_path.resolve()
     _toolchain(root / "tc")
     chains = toolchain.Toolchains(lambda _triple: False)
-    assert chains.sysroot_for("tc/bin/arm-none-eabi-gcc", root, [], "arm-none-eabi") is None
+    assert (
+        chains.sysroot_for("tc/bin/arm-none-eabi-gcc", root, [], "arm-none-eabi")
+        is None
+    )
 
 
 def test_sysroot_for_a_triple_libclang_refuses_derives_nothing(tmp_path: Path) -> None:
@@ -460,40 +471,103 @@ def _toolchain_fn(calls: list[str]) -> Callable[[list[str], str], str | None]:
     ("args", "source", "triple", "entry", "setting", "host", "given", "reported"),
     [
         pytest.param(
-            [WD, "-c"], TargetSource.compiler_name, "arm-none-eabi", True, None, False,
-            DERIVED, SysrootSource.compiler, id="derived",
+            [WD, "-c"],
+            TargetSource.compiler_name,
+            "arm-none-eabi",
+            True,
+            None,
+            False,
+            DERIVED,
+            SysrootSource.compiler,
+            id="derived",
         ),
         pytest.param(
-            [WD, "-c"], TargetSource.compiler_name, "arm-none-eabi", True, Path("/s"),
-            False, "/s", SysrootSource.setting, id="the_setting_wins",
+            [WD, "-c"],
+            TargetSource.compiler_name,
+            "arm-none-eabi",
+            True,
+            Path("/s"),
+            False,
+            "/s",
+            SysrootSource.setting,
+            id="the_setting_wins",
         ),
         pytest.param(
-            [WD, "--sysroot=/own"], TargetSource.compiler_name, "arm-none-eabi", True,
-            None, False, None, SysrootSource.entry, id="the_entrys_own_wins",
+            [WD, "--sysroot=/own"],
+            TargetSource.compiler_name,
+            "arm-none-eabi",
+            True,
+            None,
+            False,
+            None,
+            SysrootSource.entry,
+            id="the_entrys_own_wins",
         ),
         pytest.param(
-            [WD, "-nostdinc"], TargetSource.compiler_name, "arm-none-eabi", True,
-            None, False, None, SysrootSource.entry, id="nostdinc",
+            [WD, "-nostdinc"],
+            TargetSource.compiler_name,
+            "arm-none-eabi",
+            True,
+            None,
+            False,
+            None,
+            SysrootSource.entry,
+            id="nostdinc",
         ),
         pytest.param(
-            [WD, "--target=arm-none-eabi"], TargetSource.entry, "arm-none-eabi", True,
-            None, False, None, SysrootSource.none, id="the_entrys_own_target",
+            [WD, "--target=arm-none-eabi"],
+            TargetSource.entry,
+            "arm-none-eabi",
+            True,
+            None,
+            False,
+            None,
+            SysrootSource.none,
+            id="the_entrys_own_target",
         ),
         pytest.param(
-            [WD, "--target=arm-none-eabi"], TargetSource.setting, "arm-none-eabi",
-            True, None, False, None, SysrootSource.none, id="the_target_setting",
+            [WD, "--target=arm-none-eabi"],
+            TargetSource.setting,
+            "arm-none-eabi",
+            True,
+            None,
+            False,
+            None,
+            SysrootSource.none,
+            id="the_target_setting",
         ),
         pytest.param(
-            [WD], TargetSource.compiler_name, "arm-none-eabi", True, None, True,
-            None, SysrootSource.none, id="the_host",
+            [WD],
+            TargetSource.compiler_name,
+            "arm-none-eabi",
+            True,
+            None,
+            True,
+            None,
+            SysrootSource.none,
+            id="the_host",
         ),
         pytest.param(
-            ["--target=arm-none-eabi"], TargetSource.compiler_name, "arm-none-eabi",
-            False, None, False, None, SysrootSource.none, id="no_entry",
+            ["--target=arm-none-eabi"],
+            TargetSource.compiler_name,
+            "arm-none-eabi",
+            False,
+            None,
+            False,
+            None,
+            SysrootSource.none,
+            id="no_entry",
         ),
         pytest.param(
-            [WD], TargetSource.host, None, True, None, False, None,
-            SysrootSource.none, id="no_target",
+            [WD],
+            TargetSource.host,
+            None,
+            True,
+            None,
+            False,
+            None,
+            SysrootSource.none,
+            id="no_target",
         ),
     ],
 )
@@ -621,7 +695,13 @@ def _analyse(
     db = root / "compile_commands.json"
     db.write_text(
         json.dumps(
-            [{"directory": str(root), "file": "main.c", "arguments": [*argv, "-c", "main.c"]}]
+            [
+                {
+                    "directory": str(root),
+                    "file": "main.c",
+                    "arguments": [*argv, "-c", "main.c"],
+                }
+            ]
         )
     )
     recorder = _Logger()
@@ -665,11 +745,16 @@ def test_a_bare_metal_entry_reads_the_c_library_beside_its_compiler(
     assert ids == {"IMPL_ALWAYS", marker}
     decision = _decision(analyse, root)
     assert decision.sysroot.source is SysrootSource.compiler
-    libc = root / "tc" / ("arm-none-eabi" if layout == "tarball" else "lib/arm-none-eabi")
+    libc = (
+        root / "tc" / ("arm-none-eabi" if layout == "tarball" else "lib/arm-none-eabi")
+    )
     assert decision.sysroot.dir == str(libc)
-    assert recorder.debug_lines.count(
-        f"codelinks: sysroot {libc} derived from the compiler {compiler}"
-    ) == 1
+    assert (
+        recorder.debug_lines.count(
+            f"codelinks: sysroot {libc} derived from the compiler {compiler}"
+        )
+        == 1
+    )
     assert analyse.toolchains.record() == ((str(compiler), str(libc)),)
 
 

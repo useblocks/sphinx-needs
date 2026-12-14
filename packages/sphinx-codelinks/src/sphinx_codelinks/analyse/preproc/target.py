@@ -1057,7 +1057,6 @@ def reads_the_sysroot_beside_isysroot_by(triple: str | None) -> bool:
     return _SYSROOT_READ[key]
 
 
-
 _BARE_METAL_PROBE_DIR = "/codelinks-toolchain-probe-does-not-exist"
 """The ``--sysroot`` directory :func:`bare_metal_sysroot` gives: a directory that does
 not exist, whose headers are unsaved files, so the probe reads and writes nothing on
@@ -1092,9 +1091,7 @@ def _bare_metal_probe_files() -> list[tuple[str, str]]:
         ("include", _BARE_METAL_INCLUDE_HEADER),
         ("usr", "include", _BARE_METAL_USR_HEADER),
     ):
-        files.extend(
-            (path, "\n") for path in _spellings(_BARE_METAL_PROBE_DIR, parts)
-        )
+        files.extend((path, "\n") for path in _spellings(_BARE_METAL_PROBE_DIR, parts))
     return files
 
 
@@ -1154,6 +1151,7 @@ def bare_metal_sysroot_by(triple: str) -> bool:
     if key not in _BARE_METAL:
         _BARE_METAL[key] = bare_metal_sysroot(triple)
     return _BARE_METAL[key]
+
 
 _REST_PROBE = "x86_64-unknown-unknown-unknown"
 """What :func:`reads_the_rest` puts a prefix's rest behind: an architecture libclang
