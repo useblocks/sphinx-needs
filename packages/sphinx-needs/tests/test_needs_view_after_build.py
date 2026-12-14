@@ -133,18 +133,27 @@ def test_after_a_build_that_post_processed_nothing_a_call_post_processes_once(
 ) -> None:
     """A build that failed after reading, before anything asked for the view, left
     nothing finished: a call after it post-processes the needs once, and they are
-    resolved (the ``needextend`` applied, the warnings logged)."""
+    resolved (the ``needextend`` applied, the warnings logged). That call leaves the
+    needs finished, not locked: the application builds again, and that build reports
+    its warnings once."""
 
     def fail(_app: Sphinx, _env: object) -> None:
         raise RuntimeError("failed after reading")
 
-    app = make_app(buildername, srcdir=_project(tmp_path), freshenv=True)
-    app.connect("env-updated", fail)
+    srcdir = _project(tmp_path)
+    app = make_app(buildername, srcdir=srcdir, freshenv=True)
+    failing = app.connect("env-updated", fail)
     with pytest.raises(ExtensionError, match="failed after reading"):
         app.build()
     assert _needs_warnings(app) == []
     tags = [list(get_needs_view(app)["REQ_1"]["tags"]) for _ in range(2)]
     assert (tags, _needs_warnings(app)) == ([["added"], ["added"]], [DEAD_1, DEAD_2])
+    app.disconnect(failing)
+    start = len(app._warning.getvalue())
+    (srcdir / "index.rst").write_text(INDEX + "\nChanged.\n", encoding="utf-8")
+    app.build()
+    tags = [list(get_needs_view(app)["REQ_1"]["tags"])]
+    assert (tags, _needs_warnings(app, start)) == ([["added"]], [DEAD_1, DEAD_2])
 
 
 @BUILDERS
@@ -203,7 +212,10 @@ def test_an_application_built_again_post_processes_once(
     their ``+`` option is not asserted there.
 
     Sphinx 7 does not write when no document is out of date ("no targets are out of
-    date"), so nothing asks for the view and the unchanged build reports nothing."""
+    date"), so nothing asks for the view and the unchanged build reports nothing; a call
+    after it post-processes, and must leave the application buildable all the same: a
+    third build, after a call, reports its warnings once (Sphinx 8 and later; none on
+    Sphinx 7, which writes nothing again)."""
     srcdir = _project(tmp_path)
     app = make_app(buildername, srcdir=srcdir, freshenv=True)
     app.build()
@@ -219,3 +231,8 @@ def test_an_application_built_again_post_processes_once(
     if changed:
         tags = list(get_needs_view(app)["REQ_1"]["tags"])
         assert (tags, _needs_warnings(app, start)) == (["added"], [DEAD_1, DEAD_2])
+    get_needs_view(app)
+    start = len(app._warning.getvalue())
+    app.build()
+    written_again = sphinx.version_info >= (8,)
+    assert _needs_warnings(app, start) == ([DEAD_1, DEAD_2] if written_again else [])
