@@ -133,9 +133,13 @@ Bug fixes
 
 - 🐛 **A need role naming a need on a page the builder leaves out is its text**: a ``:need:`` naming a need on a
   page the ``latex`` or ``texinfo`` builder does not write, such as an ``:orphan:`` page, was drawn as a link to the
-  anchor ``Unknown need``, which no page has, with the target as written for its text; ``:need_outgoing:`` and
-  ``:need_incoming:`` left such a need out of their list, keeping the separator before or after it (a list of such
-  needs alone read ``None``). Each is now the text the ``html`` builder links, with no link, no dead-link class and
+  anchor ``Unknown need``, which no page has, with the role's text as written (the id, the text given, or an inline
+  ``[[…]]`` template unrendered). ``:need_outgoing:`` and ``:need_incoming:`` left such a need out of their list:
+  ``:need_outgoing:`` kept the separator after it, so a list of two such needs read ``,``, and ``:need_incoming:`` the
+  one before it, while a list of one such need, or a ``:need_incoming:`` of only such needs, read ``None``. The same
+  went for each need's own link lines in its layout (``links outgoing:``, ``links incoming:`` and one line per further
+  link type), which are these roles: ``verifies: None`` where the need verifies one such need. Each is now the text
+  the ``html`` builder links (for ``:need:``, the text its template renders), with no link, no dead-link class and
   no warning, and every entry of a list is kept. A need whose page is written is linked as before, a role that does
   not resolve is drawn and reported as before, and the ``html`` output does not change
   (:ref:`a need on a page the builder leaves out <role_need_left_out_page>`). (:issue:`2672`) **(changed output)**
