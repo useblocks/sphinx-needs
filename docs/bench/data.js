@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797209349626,
+  "lastUpdate": 1797250857128,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -33600,6 +33600,48 @@ window.BENCHMARK_DATA = {
             "value": 199.150255,
             "unit": "MB",
             "extra": "Commit: 4957a7d8f9f0f40a39b1734ca9a958f8f76faa98\nBranch: master\nTime: 2026-12-14T01:47:23+01:00\nCPU: AMD EPYC 9V74 80-Core Processor"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c3ac03f6937ec58422d381174d2985263f577661",
+          "message": "🧪 The shared field-declaration corpus names the parent_needs findings (#2682) (#2688)\n\n## What\n\n`packages/sphinx-needs` (tests) and `packages/sphinx-needs-testkit`: the\nshared field-declaration corpus now names\nthe `needs.parent_needs` findings of its parent-rule cases.\n\n- `parent_needs` joins the runner's `SHARED_CODES`, and the three\nparent-rule cases that warn pin each finding by\n`need` and `field = \"parent_needs\"`: the two needextends against the\nnesting (`R_NEST1`, `R_NEST2`); the four\nroutes to a second parent (`R_TWO1`, `R_TWO2`, `R_TWO3`, the imported\n`R_ITWO`); and one finding per need on each\ncycle (`R_SELF`, `R_TWO_A`, `R_TWO_B`, `R_THREE_A`, `R_THREE_B`,\n`R_THREE_C`). The other three keep\n  `findings = []`, which now says they give no such finding.\n- The runner's `_describe` knows the field of that code\n(`parent_needs`), since its messages name none.\n- The shared `read_findings` no longer maps a warning to its need by the\norder of the needs at its location: where\na location holds several needs (the three needs one `needimport` imports\nin\n`parent-stated-twice-keeps-the-first-written`), the need is the one the\nmessage opens with (`Need '<id>'`), and a\nrecord naming none of them is unreadable, which fails the case. A\nlocation holding one need reads as before.\n- The case `parent-stated-twice-keeps-the-first-written` imports a\nfourth need, `R_IZZ`, that sorts after `R_ITWO`\nat the same location. A runner that reads a finding's need by the order\nof the needs there now fails the case.\n- The corpus header lists the code and defines the finding, including\nthe computed `[[…]]` route and the needs of\n`needs_external_needs`, which are never reported. It also says how a\nfinding's `need` and `field` are read.\n\n## Why\n\nA parent-rule case passed whatever it warned: with every\n`needs.parent_needs` warning removed, all six stayed\ngreen. The finding is part of the rule both tools are held to, so the\ncorpus names it. The location map kept the\nneed written last at a location, which gave the right need for `R_ITWO`\nonly because it sorts after `R_IOTH` and\n`R_IPAR`.\n\nCloses #2682\n\n## Tests\n\n- The pins were committed first and were red against the old runner:\nthree cases failed with\n`missing {'code': 'parent_needs', 'need': …, 'field': 'parent_needs'}`,\nbecause the old runner read no field.\n- `tests/test_testkit_conformance.py` pins the location mapping. A\nwarning at a location of three needs is the\nneed it names, here the first one written there; the old map gave\n`R_ITWO`. A warning that names none of the\nneeds there, names one that is not there, or does not open with the name\nis unreadable. A location of one need\n  is that need.\n- With the old location mapping restored, the shared case itself fails\n(`missing … 'need': 'R_ITWO'`); with the new\n  mapping it passes.\n- Each new pin was shown to bite. Each of eight one-line changes in\n`_parent_needs.py` made its case fail:\n  - no warning for a needextend against the nesting;\n  - none for two ids in the option;\n  - none for two ids in a needextend;\n  - none for a needextend appending;\n  - none for an imported record with two parents;\n  - no cycle warnings at all;\n  - no warning for a cycle of one need (only `R_SELF` goes missing);\n- a warning on a single stated parent (the three cases pinned `[]` go\nred).\n\nNo changelog entry: the change is tests only, like #2669.\n\n## Checklist\n\n- [ ] I wrote this change myself and have read every line of it; it was\nnot generated automatically from an issue.\n- [x] I ran the package's tests (`uv run poe test-<package>`) and they\npass.\n- [ ] Documentation is updated where behaviour or options change. (n/a:\nno behaviour changes; the corpus header is updated)\n- [ ] The package's `docs/changelog.rst` has an entry under\n*Unreleased*. (n/a: tests only, as #2669)\n- [x] `uv run poe lint` and `uv run poe typecheck` pass.",
+          "timestamp": "2026-12-14T13:19:10+01:00",
+          "tree_id": "8c4c20a0dd0d6751855ef7a84acaa53eded4adb9",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/c3ac03f6937ec58422d381174d2985263f577661"
+        },
+        "date": 1797250855940,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.05620647000000645,
+            "unit": "s",
+            "extra": "Commit: c3ac03f6937ec58422d381174d2985263f577661\nBranch: master\nTime: 2026-12-14T13:19:10+01:00\nCPU: AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 13.76714696299996,
+            "unit": "s",
+            "extra": "Commit: c3ac03f6937ec58422d381174d2985263f577661\nBranch: master\nTime: 2026-12-14T13:19:10+01:00\nCPU: AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 200.682631,
+            "unit": "MB",
+            "extra": "Commit: c3ac03f6937ec58422d381174d2985263f577661\nBranch: master\nTime: 2026-12-14T13:19:10+01:00\nCPU: AMD EPYC 9V74 80-Core Processor"
           }
         ]
       }
