@@ -102,13 +102,17 @@ def process_schemas(app: Sphinx, builder: Builder) -> None:
     validated_rate = (
         round(validated_needs_count / duration) if duration > 0 else float("inf")
     )
+    # one summary, which counts the findings (a finding's nested findings are part of
+    # it), for the log and the report alike
+    summary = (
+        f"Schema validation completed with {len(formatted_warnings)} warning(s) "
+        f"in {duration:.3f} seconds. Validated {validated_rate} needs/s."
+    )
     generate_json_schema_validation_report(
-        duration=duration,
+        summary=summary,
         need_2_warnings=need_2_warnings,
         report_file_path=app.outdir / "schema_violations.json",
         validated_needs_count=validated_needs_count,
         validated_rate=validated_rate,
     )
-    logger.info(
-        f"Schema validation completed with {len(formatted_warnings)} warning(s) in {duration:.3f} seconds. Validated {validated_rate} needs/s."
-    )
+    logger.info(summary)
