@@ -156,6 +156,12 @@ Bug fixes
   the needs (:func:`.create_need`) is found in the view by its id, but a later ``get_needs_view()`` no longer
   post-processes it until the next build: a need it links to lists no back link to it. (:issue:`2683`)
 
+- 🐛 **The schema report counts findings, as the build log does**: ``validation_summary`` in ``schema_violations.json``
+  counted the needs having a finding, while the build log's summary line counts the findings, so a need with two
+  findings read "2 warning(s)" in the log and "1 warning(s)" in the report. Now both count the findings.
+  ``validated_needs_count`` still counts the needs validated, and ``validation_warnings`` still files the findings by
+  need. See :ref:`schema_violation_json`. (:issue:`2671`) **(changed output)**
+
 Documentation
 .............
 

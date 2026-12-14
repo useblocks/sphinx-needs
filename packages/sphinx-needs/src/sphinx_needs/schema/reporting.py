@@ -172,9 +172,12 @@ class JSONFormattedWarning(TypedDict):
 
 class OntologyReportJSON(TypedDict):
     validation_summary: str
+    """The build log's summary line: it counts the findings, not the needs having them."""
     validated_needs_per_second: int | float
     validated_needs_count: int
+    """The number of needs validated, with findings or without."""
     validation_warnings: dict[str, list[JSONFormattedWarning]]
+    """The findings, filed by the id of the need they are on."""
 
 
 def get_formatted_warnings_recurse(
@@ -464,9 +467,12 @@ def generate_json_schema_validation_report(
     json_formatted_warnings: dict[str, list[JSONFormattedWarning]] = {}
     if need_2_warnings:
         json_formatted_warnings = get_json_formatted_warnings(need_2_warnings)
+    # The summary counts findings, as the build log's does: the warnings are filed by
+    # need, and a need may have more than one.
+    findings_count = sum(len(warnings) for warnings in json_formatted_warnings.values())
     ontology_report: OntologyReportJSON = {
         "validation_summary": (
-            f"Schema validation completed with {len(json_formatted_warnings)} warning(s) in {duration:.3f} seconds. "
+            f"Schema validation completed with {findings_count} warning(s) in {duration:.3f} seconds. "
             f"Validated {validated_rate} needs/s."
         ),
         "validated_needs_per_second": validated_rate,
