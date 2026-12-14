@@ -3,6 +3,18 @@
 Changelog
 =========
 
+Unreleased
+----------
+
+- 🧪 **The draft needs.json "2a3", first slice (unreleased, private).** The origins table
+  of the next draft is specified (``design/v2a3-draft.md``) and pinned by a corpus of its
+  own, ``tests/fixtures/needs_json_2a3_draft_conformance.toml`` (the reader, the remote
+  read from a git ``config`` file, the writer's own entry, the copy of upstream entries).
+  Nothing public changes: no ``drafts`` name a caller may pass reads ``"2a3"``, the table is
+  read through the private ``Version._origins``, and the rules live in the private module
+  ``ub_needs_exchange._origins``, which nothing in the package imports. ubCode owes a
+  re-vendor of the corpus.
+
 .. _`release:1.3.1`:
 
 1.3.1
