@@ -626,7 +626,7 @@ def _analyse(
     )
     recorder = _Logger()
     monkeypatch.setattr(analyse_module, "logger", recorder)
-    toolchain.forget_reported()
+    analyse_module.forget_reported_sysroots()
     analyse = SourceAnalyse(
         SourceAnalyseConfig(
             src_files=[root / "main.c"],
@@ -747,25 +747,38 @@ def test_a_launcher_before_the_compiler_derives_from_the_compiler(
     assert _analyse_result[1] == {"IMPL_ALWAYS", "IMPL_TARBALL"}
 
 
-def test_a_file_with_no_entry_derives_nothing(
+def test_a_header_no_entry_includes_derives_nothing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A file no entry applies to is read with the ``[preprocessor]`` table, for the
+    """A header no entry includes is read with the ``[preprocessor]`` table, for the
     ``target`` setting: nothing derived, though an entry of the database names a
-    toolchain that would be accepted."""
+    toolchain that would be accepted. (A source with no entry is skipped when a
+    database applies; with none, no compiler is named at all.)"""
     root = tmp_path.resolve()
     compiler = _toolchain(root / "tc")
-    (root / "lone.c").write_text(MAIN)
+    (root / "main.c").write_text("int main(void) { return 0; }\n")
+    (root / "lone.h").write_text(
+        "#pragma once\n"
+        "// @Always, IMPL_ALWAYS, impl\n"
+        "#if __has_include(<stdio.h>)\n// @has, IMPL_HAS, impl\n"
+        "#else\n// @other, IMPL_OTHER, impl\n#endif\n"
+    )
     db = root / "compile_commands.json"
     db.write_text(
         json.dumps(
-            [{"directory": str(root), "file": "main.c", "arguments": [str(compiler), "-c", "main.c"]}]
+            [
+                {
+                    "directory": str(root),
+                    "file": "main.c",
+                    "arguments": [str(compiler), "-c", "main.c"],
+                }
+            ]
         )
     )
     monkeypatch.setattr(analyse_module, "logger", _Logger())
     analyse = SourceAnalyse(
         SourceAnalyseConfig(
-            src_files=[root / "lone.c"],
+            src_files=[root / "lone.h"],
             src_dir=root,
             comment_type=CommentType.cpp,
             get_oneline_needs=True,
@@ -781,7 +794,7 @@ def test_a_file_with_no_entry_derives_nothing(
         "IMPL_ALWAYS",
         "IMPL_OTHER",
     }
-    _args, decision = analyse._defines_args(root / "lone.c")
+    _args, decision = analyse._defines_args(root / "lone.h")
     assert decision.sysroot.source is SysrootSource.none
 
 

@@ -77,6 +77,9 @@ class SysrootSource(enum.StrEnum):
     """The entry names its own system headers (:func:`own_system_headers`)."""
     setting = "setting"
     """The ``[preprocessor] sysroot`` setting, inserted (:func:`give`)."""
+    compiler = "compiler"
+    """Derived from the entry's compiler's path, inserted where the setting would be
+    when it is unset (:func:`give`, :mod:`.toolchain`)."""
     none = "none"
     """Neither: libclang's own search for the parse's target."""
 
@@ -88,8 +91,8 @@ class Sysroot:
     source: SysrootSource = SysrootSource.none
     """Where they were chosen."""
     dir: str | None = None
-    """The sysroot directory: the setting's as inserted, or the entry's own
-    ``--sysroot``, else its ``-isysroot`` where that is its own, as written; ``None``
+    """The sysroot directory: the setting's or the derived one as inserted, or the
+    entry's own ``--sysroot``, else its ``-isysroot`` where that is its own, as written; ``None``
     for an entry that excludes the system headers, and for
     :attr:`SysrootSource.none`."""
     inserted: str | None = None
@@ -165,6 +168,7 @@ def give(
     setting: Path | None,
     host: Callable[[str], bool],
     sysroot_read: Callable[[str | None], bool],
+    toolchain: Callable[[list[str], str], str | None] | None = None,
 ) -> tuple[list[str], Decision]:
     """``args``, a parse's own arguments with its target decided (``decision``), with
     the ``setting``'s sysroot inserted when the rule of the module docs holds, and the
@@ -174,14 +178,21 @@ def give(
         ``[preprocessor]`` table's.
     :param setting: The ``[preprocessor] sysroot`` setting; ``None`` is unset.
     :param host: Whether a declared triple is the machine the analysis runs on
-        (:func:`.target.host_by`); asked only with a setting, so a run without one
-        probes no triple.
+        (:func:`.target.host_by`); asked only with a setting or a ``toolchain`` to ask,
+        so a run without either probes no triple.
     :param sysroot_read: Whether libclang reads the system headers of a ``--sysroot``
         given beside an ``-isysroot`` for the parse's target, its declared triple or
         ``None`` (no ``--target``)
         (:func:`.target.reads_the_sysroot_beside_isysroot_by`); asked only of an entry
         whose ``-isysroot`` changes what its arguments name, so an entry without one
         probes nothing.
+    :param toolchain: The sysroot derived from the entry's compiler's path for its
+        arguments and its declared triple, or ``None``
+        (:meth:`.toolchain.Toolchains.sysroot_for`); asked only, with no setting, of
+        an entry's parse whose target was decided from its compiler's name
+        (:attr:`.target.TargetSource.compiler_name`) and is not the machine's own.
+        Its directory is inserted as the setting's would be, reported
+        :attr:`SysrootSource.compiler`.
     """
     if entry:
         own = own_system_headers(args)
@@ -193,15 +204,30 @@ def give(
                 own = without
         if own is not None:
             return args, replace(decision, sysroot=own)
-    if setting is None:
-        return args, decision
     triple = decision.declared
-    if triple is None or host(triple):
+    if triple is None:
         return args, decision
-    spelled = str(setting)
+    if setting is not None:
+        if host(triple):
+            return args, decision
+        spelled, source = str(setting), SysrootSource.setting
+    else:
+        from sphinx_codelinks.analyse.preproc.target import TargetSource
+
+        if (
+            not entry
+            or toolchain is None
+            or decision.source is not TargetSource.compiler_name
+            or host(triple)
+        ):
+            return args, decision
+        derived = toolchain(args, triple)
+        if derived is None:
+            return args, decision
+        spelled, source = derived, SysrootSource.compiler
     inserted = f"--sysroot={spelled}"
     at = 1 if args and args[0].startswith(WORKING_DIRECTORY_FLAG) else 0
     return [*args[:at], inserted, *args[at:]], replace(
         decision,
-        sysroot=Sysroot(SysrootSource.setting, spelled, inserted),
+        sysroot=Sysroot(source, spelled, inserted),
     )

@@ -993,6 +993,11 @@ class DatabaseEntry:
     compiler_target: str | None
     """The target its compiler's name carries (:func:`target_of_compiler`), whether
     or not the loaded libclang models it."""
+    compiler: str | None = None
+    """Its compiler as written (:func:`compiler_of`: a launcher before it skipped), for
+    the sysroot its path may hold (:mod:`.toolchain`)."""
+    directory: Path | None = None
+    """Its ``directory``, resolved: where a relative compiler path is joined."""
 
 
 # @Resolve per-file compiler flags from the compilation database, IMPL_PREPROC_4, impl, [FE_PREPROC]
@@ -1041,6 +1046,8 @@ def load_entries(db_path: Path) -> list[tuple[Path, DatabaseEntry]]:
                         *filter_args(argv, file_field, directory),
                     ],
                     target_of_compiler(compiler) if compiler is not None else None,
+                    compiler,
+                    directory,
                 ),
             )
         )

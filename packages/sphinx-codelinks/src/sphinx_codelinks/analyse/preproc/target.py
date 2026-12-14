@@ -1057,6 +1057,104 @@ def reads_the_sysroot_beside_isysroot_by(triple: str | None) -> bool:
     return _SYSROOT_READ[key]
 
 
+
+_BARE_METAL_PROBE_DIR = "/codelinks-toolchain-probe-does-not-exist"
+"""The ``--sysroot`` directory :func:`bare_metal_sysroot` gives: a directory that does
+not exist, whose headers are unsaved files, so the probe reads and writes nothing on
+disk."""
+
+_BARE_METAL_INCLUDE_HEADER = "codelinks_toolchain_probe.h"
+"""The header the probe includes, only under the probe sysroot's ``include``."""
+
+_BARE_METAL_USR_HEADER = "codelinks_toolchain_probe_usr.h"
+"""The header the probe asks after, only under the probe sysroot's ``usr/include``."""
+
+_BARE_METAL: dict[tuple[str, str], bool] = {}
+"""Whether a libclang reads a bare-metal sysroot for a triple: memoised."""
+
+
+def _bare_metal_probe_files() -> list[tuple[str, str]]:
+    """The probe's unsaved files: its main file, which includes the ``include`` header,
+    includes the ``usr/include`` one only where ``__has_include`` finds it, and then
+    raises an ``#error`` of its own (no answer rests on a parse without an error), and
+    the two headers, each under every spelling of its joints (``/`` and ``\\``)."""
+    files = [
+        (
+            _PROBE_FILE,
+            f"#include <{_BARE_METAL_INCLUDE_HEADER}>\n"
+            f"#if __has_include(<{_BARE_METAL_USR_HEADER}>)\n"
+            f"#include <{_BARE_METAL_USR_HEADER}>\n"
+            "#endif\n"
+            "#error codelinks toolchain probe\n",
+        )
+    ]
+    for parts in (
+        ("include", _BARE_METAL_INCLUDE_HEADER),
+        ("usr", "include", _BARE_METAL_USR_HEADER),
+    ):
+        files.extend(
+            (path, "\n") for path in _spellings(_BARE_METAL_PROBE_DIR, parts)
+        )
+    return files
+
+
+def _under_the_bare_metal_probe(path: str, header: str) -> bool:
+    """Whether ``path``, an inclusion of the probe's, is ``header`` from under the
+    probe's ``--sysroot`` directory (either separator, and on Windows a drive letter
+    in front)."""
+    spelled = path.replace("\\", "/")
+    if spelled[1:2] == ":":
+        spelled = spelled[2:]
+    return spelled.startswith(f"{_BARE_METAL_PROBE_DIR}/") and spelled.endswith(
+        f"/{header}"
+    )
+
+
+def reads_include_not_usr_include(inclusions: list[str]) -> bool:
+    """The probe's answer from the paths of its translation unit's inclusions: the
+    ``include`` header among them from under the probe's sysroot (positive evidence),
+    and the ``usr/include`` one not."""
+    return any(
+        _under_the_bare_metal_probe(path, _BARE_METAL_INCLUDE_HEADER)
+        for path in inclusions
+    ) and not any(
+        _under_the_bare_metal_probe(path, _BARE_METAL_USR_HEADER) for path in inclusions
+    )
+
+
+def bare_metal_sysroot(triple: str) -> bool:
+    """One probe, not memoised (:func:`bare_metal_sysroot_by` is): whether the loaded
+    libclang, parsing for ``--target=<triple>`` with ``--sysroot=<S>``, reads a header
+    from ``<S>/include`` and none from ``<S>/usr/include``: the layout of a bare-metal
+    GNU toolchain's C library (:mod:`.toolchain`). Only positive evidence counts (the
+    ``include`` header among the inclusions, from under ``<S>``); a parse libclang
+    refuses, or that finds no header there, is "no"."""
+    cx = loader.load_clang_cindex()
+    args = [f"--target={triple}", f"--sysroot={_BARE_METAL_PROBE_DIR}"]
+    try:
+        tu = cx.Index.create().parse(
+            _PROBE_FILE, args=args, unsaved_files=_bare_metal_probe_files()
+        )
+    except cx.TranslationUnitLoadError:
+        return False
+    return reads_include_not_usr_include(
+        [str(inclusion.include.name) for inclusion in tu.get_includes()]
+    )
+
+
+def bare_metal_sysroot_by(triple: str) -> bool:
+    """Whether the loaded libclang reads a bare-metal sysroot for ``triple``
+    (:func:`bare_metal_sysroot`), asked once per triple and libclang for the process.
+    With libclang 18.1.1 it does for ``arm-none-eabi``, ``aarch64-none-elf``,
+    ``riscv64-unknown-elf``, ``powerpc-eabi``, ``csky-none-elf`` and the Zephyr
+    triples, and also for MinGW and WASI (which the NAME rule keeps out); it does not
+    for generic ELF (``x86_64-elf``, ``mips-elf``), ``msp430-elf``, Linux, FreeBSD or
+    macOS, nor for a triple it refuses (``xtensa-esp32-elf``)."""
+    key = (_version(), triple)
+    if key not in _BARE_METAL:
+        _BARE_METAL[key] = bare_metal_sysroot(triple)
+    return _BARE_METAL[key]
+
 _REST_PROBE = "x86_64-unknown-unknown-unknown"
 """What :func:`reads_the_rest` puts a prefix's rest behind: an architecture libclang
 models, and its vendor, OS and environment as ``unknown``, which libclang reads as no
