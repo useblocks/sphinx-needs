@@ -154,10 +154,10 @@
 #     diagnostic: `Error` is `violation`, `Warning` `warning`, `Information` `info`; its
 #     `create_need`, graded `Warning` as sphinx-needs logs it, is read as `violation`.
 #     Only the codes of the per-type declaration
-#     contract are compared --
+#     contract, and the one-parent rule's `parent_needs`, are compared --
 #         type_inherits, type_conflict, type_widening, undeclared_for_type, needextend,
 #         derive_authored, derive_invalid, dynamic_function, create_need, field_fail,
-#         link_fail, link_target_type, external_link_target_type, id_regex
+#         link_fail, link_target_type, external_link_target_type, id_regex, parent_needs
 #     -- every other finding is each tool's own. `config` is not among them: it is every
 #     configuration finding, so a bare `config` would match any; a case that would pin a
 #     `needs.config` warning pins its consequence for a value instead, and says so
@@ -166,10 +166,15 @@
 #     none, and so has one at a `needextend`, and a `create_need` finding, whose need is
 #     not created, and one about a need from `needs_external_needs`, which has no
 #     directive. A finding about a need a `needimport` imports is reported at the
-#     `needimport`, so a case imports ONE need per `needimport`, and the finding's `need`
-#     is that need's own id. Its `field` is the field or link type it is about (a link
-#     type's, as a field's, is its name: `.links['<l>']` in an entry; a count's is the
-#     back links it counts, `<l>_back`: `.back_links['<l>']` in an entry). Its
+#     `needimport`, and the finding's `need` is that need's own id; so a case imports ONE
+#     need per `needimport`, but where the finding names its need: a `parent_needs`
+#     finding does (sphinx-needs' message opens `Need '<id>'`), and a runner reads the
+#     need from it wherever the finding's location holds more than one need -- never by
+#     the order of the needs there; a finding at such a location that names none of them
+#     is a record the runner cannot read. Its `field` is the field or link type it is
+#     about (a link type's, as a field's, is its name: `.links['<l>']` in an entry; a
+#     count's is the back links it counts, `<l>_back`: `.back_links['<l>']` in an entry;
+#     a `parent_needs` finding's is `parent_needs`, which its message does not name). Its
 #     `type` is the need type it is about -- but for `link_target_type` and
 #     `external_link_target_type`, whose `type` is the TARGET need's type (below). As
 #     sphinx-needs spells them (ubCode's runner
@@ -179,7 +184,15 @@
 #     an `undeclared_for_type` or a `needextend` finding names (`on need type '<t>'`), the
 #     target's type a `link_target_type` or `external_link_target_type` finding names
 #     (`target need type '<t>'`, its link type `field '<l>'`); a
-#     finding of another code (`field_fail`, `derive_authored`) has none
+#     finding of another code (`field_fail`, `derive_authored`, `parent_needs`) has none
+#   - `parent_needs` is the finding of the one-parent rule, at the need whose parent is
+#     decided: a need written in another need given another parent (by its option, or by a
+#     `needextend` replacing, appending to or deleting its parent), and a need written in
+#     no need given more than
+#     one parent (two ids in its option or in a `needextend`, a `needextend` appending to
+#     the parent it has, the record a `needimport` reads), each keeping the one the rule
+#     keeps; and, for a cycle of stated parents, each need on the cycle, one finding per
+#     need. Its `need` is that need, its `field` `parent_needs`; it names no `type`
 #   - `create_need` is the finding of a need that is not created: here, one without a value
 #     of a field its type makes not nullable, with no default (`Field '<f>'` is its field),
 #     or one whose id fails `needs_id_regex` or the `id_regex` of its type or of a type it
@@ -10090,7 +10103,7 @@ parent_needs_back = ["R_CHILD"]
 
 [[case]]
 name = "parent-of-a-nested-need-is-the-nesting"
-why = "a needextend replacing the parent of a nested need, or appending one, leaves the need it is written in as its one parent; the other need lists no child"
+why = "a needextend replacing the parent of a nested need, or appending one, leaves the need it is written in as its one parent, one parent_needs finding at each need; the other need lists no child"
 config = '''
 [needs.types.req]
 title = "Requirement"
@@ -10116,7 +10129,6 @@ source = '''
    :+parent_needs: R_OTH
 '''
 [case.expect]
-findings = []
 [case.expect.needs.R_NEST1]
 parent_needs = ["R_PAR"]
 parent_need = "R_PAR"
@@ -10127,10 +10139,18 @@ parent_need = "R_PAR"
 parent_needs_back = ["R_NEST1", "R_NEST2"]
 [case.expect.needs.R_OTH]
 parent_needs_back = []
+[[case.expect.findings]]
+code = "parent_needs"
+need = "R_NEST1"
+field = "parent_needs"
+[[case.expect.findings]]
+code = "parent_needs"
+need = "R_NEST2"
+field = "parent_needs"
 
 [[case]]
 name = "parent-stated-twice-keeps-the-first-written"
-why = "a need not nested given two parents keeps the first as written, by every route: two ids in the option, two in a needextend, a needextend appending to the one it has, a needs.json record a needimport reads; the first written sorts after the second, so the stored order cannot pass for it"
+why = "a need not nested given two parents keeps the first as written, by every route: two ids in the option, two in a needextend, a needextend appending to the one it has, a needs.json record a needimport reads, one parent_needs finding at each need; the first written sorts after the second, so the stored order cannot pass for it"
 config = '''
 [needs.types.req]
 title = "Requirement"
@@ -10170,7 +10190,6 @@ files = { "imported.json" = '''{"current_version": "1.0", "project": "p", "versi
 "R_ITWO": {"id": "R_ITWO", "type": "req", "title": "Imported with two", "content": "", "parent_needs": ["R_IPAR", "R_IOTH"]}
 }}}}''' }
 [case.expect]
-findings = []
 [case.expect.needs.R_TWO1]
 parent_needs = ["R_PAR"]
 [case.expect.needs.R_TWO2]
@@ -10186,10 +10205,26 @@ parent_needs_back = ["R_TWO1", "R_TWO2", "R_TWO3"]
 parent_needs_back = []
 [case.expect.needs.R_IOTH]
 parent_needs_back = []
+[[case.expect.findings]]
+code = "parent_needs"
+need = "R_TWO1"
+field = "parent_needs"
+[[case.expect.findings]]
+code = "parent_needs"
+need = "R_TWO2"
+field = "parent_needs"
+[[case.expect.findings]]
+code = "parent_needs"
+need = "R_TWO3"
+field = "parent_needs"
+[[case.expect.findings]]
+code = "parent_needs"
+need = "R_ITWO"
+field = "parent_needs"
 
 [[case]]
 name = "parent-stated-cycles-stay-as-stated"
-why = "parents stated in a cycle of one, two and three needs are kept as stated, with their back links"
+why = "parents stated in a cycle of one, two and three needs are kept as stated, with their back links, one parent_needs finding at each need on a cycle"
 config = '''
 [needs.types.req]
 title = "Requirement"
@@ -10221,7 +10256,6 @@ source = '''
    :parent_needs: R_THREE_A
 '''
 [case.expect]
-findings = []
 [case.expect.needs.R_SELF]
 parent_needs = ["R_SELF"]
 parent_needs_back = ["R_SELF"]
@@ -10240,6 +10274,30 @@ parent_needs_back = ["R_THREE_A"]
 [case.expect.needs.R_THREE_C]
 parent_needs = ["R_THREE_A"]
 parent_needs_back = ["R_THREE_B"]
+[[case.expect.findings]]
+code = "parent_needs"
+need = "R_SELF"
+field = "parent_needs"
+[[case.expect.findings]]
+code = "parent_needs"
+need = "R_TWO_A"
+field = "parent_needs"
+[[case.expect.findings]]
+code = "parent_needs"
+need = "R_TWO_B"
+field = "parent_needs"
+[[case.expect.findings]]
+code = "parent_needs"
+need = "R_THREE_A"
+field = "parent_needs"
+[[case.expect.findings]]
+code = "parent_needs"
+need = "R_THREE_B"
+field = "parent_needs"
+[[case.expect.findings]]
+code = "parent_needs"
+need = "R_THREE_C"
+field = "parent_needs"
 
 [[case]]
 name = "parent-stated-that-does-not-exist"
