@@ -167,11 +167,11 @@
 #     not created, and one about a need from `needs_external_needs`, which has no
 #     directive. A finding about a need a `needimport` imports is reported at the
 #     `needimport`, and the finding's `need` is that need's own id; so a case imports ONE
-#     need per `needimport`, but where the finding names its need: a `parent_needs`
+#     need per `needimport`, unless its findings name their need: a `parent_needs`
 #     finding does (sphinx-needs' message opens `Need '<id>'`), and a runner reads the
 #     need from it wherever the finding's location holds more than one need -- never by
-#     the order of the needs there; a finding at such a location that names none of them
-#     is a record the runner cannot read. Its `field` is the field or link type it is
+#     the order of the needs there; a finding at such a location that does not open by
+#     naming one of them is a record the runner cannot read. Its `field` is the field or link type it is
 #     about (a link type's, as a field's, is its name: `.links['<l>']` in an entry; a
 #     count's is the back links it counts, `<l>_back`: `.back_links['<l>']` in an entry;
 #     a `parent_needs` finding's is `parent_needs`, which its message does not name). Its
@@ -189,10 +189,12 @@
 #     decided: a need written in another need given another parent (by its option, or by a
 #     `needextend` replacing, appending to or deleting its parent), and a need written in
 #     no need given more than one parent (two ids in its option or in a `needextend`, a
-#     `needextend` appending to the parent it has, the record a `needimport` reads), each
-#     keeping the one the rule keeps; and, for a cycle of stated parents, each need on the
-#     cycle, one finding per need. Its `need` is that need, its `field` `parent_needs`; it
-#     names no `type`
+#     `needextend` appending to the parent it has, the record a `needimport` reads, a
+#     computed `[[...]]` value computing two), each keeping the one the rule keeps; and,
+#     for a cycle of stated parents, each need on the cycle, one finding per need. A need
+#     from `needs_external_needs` is never decided nor reported: it keeps every parent its
+#     record states, with no finding, and a cycle through it is reported at its other
+#     needs alone. Its `need` is that need, its `field` `parent_needs`; it names no `type`
 #   - `create_need` is the finding of a need that is not created: here, one without a value
 #     of a field its type makes not nullable, with no default (`Field '<f>'` is its field),
 #     or one whose id fails `needs_id_regex` or the `id_regex` of its type or of a type it

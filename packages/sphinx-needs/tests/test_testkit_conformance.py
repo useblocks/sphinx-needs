@@ -111,9 +111,10 @@ def test_a_negative_zero_pin_fails_against_a_zero_value() -> None:
     assert problems == ["REQ_1.zero: 0.0, expected -0.0"]
 
 
-#: three needs one ``needimport`` imports, at one location (the field-declaration case
-#: ``parent-stated-twice-keeps-the-first-written``), the one the warning names written
-#: FIRST, so that reading the last one written there is wrong
+#: three needs one ``needimport`` imports, at one location, modelled on the
+#: field-declaration case ``parent-stated-twice-keeps-the-first-written`` but with the
+#: need the (synthetic) warning names written FIRST, so that reading the last one
+#: written there is wrong
 _IMPORTED = {
     need_id: {"docname": "index", "lineno": 29}
     for need_id in ("R_IPAR", "R_IOTH", "R_ITWO")
