@@ -40,11 +40,16 @@ a parse when both hold:
    answer for (a parse that fails or is refused) keeps the entry's ``-isysroot`` its
    own. The setting never overrides an entry's own.
 
+Where the setting would be inserted and is unset, :func:`give` inserts in its place the
+sysroot derived from the compiler's path of an entry whose target was decided from that
+compiler's name (:mod:`.toolchain`, :attr:`SysrootSource.compiler`): the entry's own
+system headers first, then the setting, then the derived sysroot, then none.
+
 It is inserted where the engine's own ``--target=`` is (after the ``-working-directory=``
 an entry's arguments start with, else first), before every argument of the entry's own,
 so that a pass-through option the entry leaves without its value does not take it. A
 parse with no setting is the parse it was before the setting existed, argument for
-argument.
+argument (but for a derived sysroot).
 
 Every parse takes it by this rule: an entry's own (and so a header read through the
 entries that include it, in their parses), and the ``[preprocessor]`` table's, for a

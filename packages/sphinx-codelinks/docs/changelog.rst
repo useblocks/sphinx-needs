@@ -6,8 +6,37 @@ Changelog
 Unreleased
 ----------
 
+New and Improved
+................
+
+- ✨ C/C++: a bare-metal GNU toolchain's C library is found with no configuration
+  (:ref:`preprocessor_sysroot_derived`). An entry of ``compile_commands.json`` whose compiler is named with a
+  directory (``/opt/gcc-arm/bin/arm-none-eabi-gcc``, or a path relative to the entry's ``directory``), with no
+  ``[preprocessor] sysroot`` setting, is now read with the C library beside its compiler, where GCC finds it:
+  ``<bin>/../<triple>`` (Arm's GNU toolchain) or ``<bin>/../lib/<triple>`` (Debian's and Ubuntu's
+  ``gcc-arm-none-eabi``), the compiler's links resolved, the first that holds ``include/stdio.h``. On upgrade, such
+  a project sees more ``#if`` branches decided: an ``#ifdef __NEWLIB__`` that read the ``#else`` branch (no
+  ``<stdio.h>`` found) now reads the branch the build compiles. Only for a bare-metal target (its name's last part
+  starts with ``eabi`` or ``elf``, and the loaded libclang reads a bare-metal sysroot for it: ``arm-none-eabi``,
+  ``aarch64-none-elf``, ``riscv64-unknown-elf``, ``powerpc-eabi``; not generic ELF such as ``x86_64-elf``); never
+  for a compiler named without a directory (``PATH`` is not read), an entry passing ``--specs`` or ``-B``, a header
+  no entry includes or a file no entry applies to; the ``sysroot`` setting, when set, and an entry's own
+  ``--sysroot`` always win. ``sphinx-build -v`` (``codelinks analyse --verbose``) logs each one derived. A
+  toolchain installed, removed or moved there reads the documents it changes again. Not found still: the C++
+  standard library, Linux cross and MinGW toolchains' headers. ``env_version`` is 18, so the first build after the
+  upgrade reads every document again.
+
 Fixes
 .....
+
+- 🐛 C/C++: a ``compile_commands.json`` entry in the ``command`` form written on Windows is read with its
+  backslashes. Its ``command`` string was split by POSIX shell rules, which remove every backslash, so a
+  compiler's path such as ``C:\gnu\bin\arm-none-eabi-gcc.exe`` lost the target its name carries and every
+  ``-I``, ``-isystem`` or ``-include`` path holding one named a directory that does not exist. The string is now
+  split by the rule ubCode's reader of the same file uses: a backslash escapes a quote, a backslash or whitespace
+  and is kept before any other character. A word made only of empty quotes is no argument, and a trailing
+  backslash or an unclosed quote no longer makes the whole database unreadable.
+  (`#2692 <https://github.com/useblocks/sphinx-needs/issues/2692>`__)
 
 - 🐛 C/C++: which parses take the ``[preprocessor] sysroot`` setting
   (:ref:`preprocessor_sysroot`). Two corrections, measured with libclang 18.1.1 and against GCC:

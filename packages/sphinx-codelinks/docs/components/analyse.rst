@@ -1161,6 +1161,13 @@ How the compilation database is applied
 
 An entry of ``compile_commands.json`` is applied as the build applies it:
 
+- **As written, on every machine.** An entry's ``arguments`` are read as they are. Its
+  ``command`` string is split into words by one rule (the one ubCode's reader of the
+  same file uses): whitespace separates words, quotes group them, and a backslash
+  escapes a quote, a backslash or a whitespace character and is kept before any other
+  character, so a database written on Windows keeps its paths
+  (``C:\gnu\bin\arm-none-eabi-gcc.exe -IC:\inc``). A word made only of empty quotes
+  is no argument.
 - **In its directory.** The entry's ``directory`` is the working directory of its parse,
   so a relative ``-I``, ``-iquote``, ``-isystem``, ``-include`` or ``-imacros`` resolves
   against it, as it did for the compiler, whatever directory the analysis runs in.
@@ -1537,10 +1544,78 @@ the entry's flags (:ref:`preprocessor_target`), is made without the sysroot too:
 is read as written. One made again without the entry's ``-mcpu=``, ``-march=``,
 ``-mtune=`` and ``-mabi=`` keeps it. A ``codelinks.preprocessor_parse_refused`` warning
 that lists a refused command's arguments does not list the ``--sysroot`` the engine
-passed. Without the setting, nothing is passed and every file is read as before.
+passed. Without the setting, nothing is passed, but for an entry of a bare-metal GNU
+toolchain whose compiler is named with a directory: its C library is derived from the
+compiler's path (:ref:`preprocessor_sysroot_derived`).
 
 A ``sysroot`` that does not exist is passed all the same, with no warning, and its headers
 are not found.
+
+.. _preprocessor_sysroot_derived:
+
+A sysroot derived from the compiler's path
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+An entry of a bare-metal GNU toolchain names the toolchain's installation in its
+compiler's path (``/opt/gcc-arm/bin/arm-none-eabi-gcc -c main.c``), and GCC finds its C
+library at a fixed place beside that binary. Where the ``sysroot`` setting is unset (or
+``""``) and would otherwise be passed, the engine passes that place as ``--sysroot`` in its
+stead, with no configuration. With ``<bin>`` the directory of the compiler, its symbolic
+links resolved as GCC resolves them, and ``<triple>`` the target its name carries, the
+first of these that holds ``include/stdio.h`` (a link followed) is the sysroot:
+
+1. ``<bin>/../<triple>``: Arm's GNU toolchain (``arm-gnu-toolchain-*/arm-none-eabi``);
+   the Zephyr SDK and xPack toolchains are expected to be laid out so, not measured;
+2. ``<bin>/../lib/<triple>``: Debian's and Ubuntu's ``gcc-arm-none-eabi``
+   (``/usr/lib/arm-none-eabi``, whose ``include`` is a link to ``/usr/include/newlib``).
+
+None holds it: nothing is passed, as before. GCC's own ``lib/gcc/<triple>/<version>/include``
+is never passed (clang's builtin headers take its place). Both layouts were measured on
+real trees: Debian's ``arm-none-eabi-gcc`` 13.2.1 package and Arm's GNU toolchain 13.2.Rel1.
+
+It is derived only:
+
+- for an entry's own parse (and so for a header read through the entries that include
+  it, each in its own parse), never for a header no entry includes, a file no entry
+  applies to or the ``target`` setting, which name no compiler;
+- when the parse's target was decided from the compiler's name (``arm-none-eabi-gcc``),
+  not from the entry's own ``--target`` or the ``target`` setting, and is not the machine
+  the analysis runs on; the entry names no system headers of its own (as for the
+  setting), and the setting is unset: the setting, when set, always wins;
+- for a bare-metal target, by its name and by what libclang does with it: the last part
+  of the name's target starts with ``eabi`` or ``elf`` (``arm-none-eabi``,
+  ``aarch64-none-elf``, ``riscv64-unknown-elf``, ``powerpc-eabi``, the Zephyr
+  ``arm-zephyr-eabi``), and the loaded libclang reads a sysroot's ``include`` for it and
+  not its ``usr/include``, asked once per target by a parse in memory that reads and
+  writes no file. Measured with libclang 18.1.1, generic ELF (``x86_64-elf``,
+  ``mips-elf``, ``m68k-elf``), ``msp430-elf`` and the targets libclang does not model
+  (Xtensa, ``nios2-elf``, ``tricore-elf``) get nothing, and neither do Linux
+  (``arm-none-linux-gnueabihf``, ``aarch64-linux-gnu``), MinGW or WASI;
+- from a compiler named with a directory: an absolute path, or a relative one joined to
+  the entry's ``directory``. A bare name (``arm-none-eabi-gcc``, as Bear and Meson often
+  write) derives nothing: ``PATH`` is never read, so that what is read does not depend on
+  the environment the analysis runs in. Nor does a launcher masquerading as the compiler
+  (``/usr/lib/ccache/arm-none-eabi-gcc``, a link to ``ccache``): the resolved file's name
+  must still carry the target. A launcher word in front (``ccache
+  /opt/gcc-arm/bin/arm-none-eabi-gcc``) is skipped, as for the target;
+- when the entry passes neither ``--specs`` nor ``-B`` (in any spelling, ``--prefix``
+  included): with ``--specs=nano.specs`` or ``--specs=picolibc.specs`` GCC reads another C
+  library's headers first, and with ``-B<prefix>`` it searches ``<prefix>/include`` first
+  (measured), so the default C library would be the wrong one.
+
+The derived sysroot is the toolchain's default C library: a build that selects another one
+by other means than ``--specs`` is read with the default. It gives the C library, as the
+setting does: a GNU toolchain's C++ standard headers are still not found (above). A
+sysroot derived for an entry is reported ``compiler`` where ubCode reports
+``sysroot_source``; here, run with Sphinx's ``-v`` (or ``codelinks analyse --verbose``) to
+see one line per compiler and build, ``sysroot <dir> derived from the compiler <path>``.
+A parse made again without its declared target is made without it, as without the
+setting's.
+
+What is derived is read again on every build: a toolchain installed beside the compiler
+after a build, removed, or a database naming another installation reads the
+``src-trace`` documents whose analysis it changes again (for a project no directive
+traces, analyses that project again), though no source changed.
 
 .. _preprocessor_headers:
 
