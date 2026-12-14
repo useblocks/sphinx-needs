@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+from functools import partial
 
 import requests
 from requests_file import FileAdapter
@@ -13,11 +14,12 @@ from sphinx_needs._namespaced_ids import import_prefix, report_import_namespace
 from sphinx_needs._need_source import (
     NeedSourceHop,
     NeedSourcePhysical,
+    UpstreamOrigins,
     physical_for,
     upstream_hops,
     writing_project,
 )
-from sphinx_needs._needsfile_draft import READ_DRAFTS
+from sphinx_needs._needsfile_draft import UNRELEASED_DRAFT, read_drafts
 from sphinx_needs.api import InvalidNeedException, del_need
 from sphinx_needs.api.need import _create_from_record, _record_params
 from sphinx_needs.config import ExternalSource, NeedsSphinxConfig
@@ -84,7 +86,7 @@ def load_external_needs(
             # a draft file is read too: reading it is harmless, only writing one is
             # behind needs_json_format_version
             selected = document.select_version(
-                source.get("version") or None, drafts=READ_DRAFTS
+                source.get("version") or None, drafts=read_drafts()
             )
         except (exchange.ExchangeError, _UnreadableSource) as err:
             # a source no need can be read from: one warning, and the build goes on
@@ -129,6 +131,13 @@ def load_external_needs(
         # project's, else the file's as a needimport names it
         origin = writing_project(selected.data) or _source_label(app, source)
         upstream = {r.key: r.source for r in records}
+        held = None
+        if selected.format_version == UNRELEASED_DRAFT:
+            # the unreleased draft only: the entries of its origins table each hop holds
+            from ub_needs_exchange._origins import hold
+
+            held = partial(hold, selected._origins, writing_project(selected.data))
+        upstream_origins = UpstreamOrigins(held)
         import_prefix_link_edit(needs, id_prefix, needs_schema.iter_link_field_names())
 
         # Pre-compile target_url template once (avoids re-parsing per need)
@@ -206,6 +215,7 @@ def load_external_needs(
                             ),
                         ),
                         upstream=upstream_hops(upstream[key], origin=origin),
+                        upstream_origins=upstream_origins(upstream[key]),
                     ),
                     allow_type_coercion=source.get("allow_type_coercion", True),
                 )

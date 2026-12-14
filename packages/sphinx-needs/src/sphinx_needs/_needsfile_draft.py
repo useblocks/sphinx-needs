@@ -32,14 +32,23 @@ record is ``{id, type, fields, links, content, parts?, source}``:
 The keys are written in that order and the records in the order of their ids (as v1's
 ``sort_keys`` orders them), compact as v1 is. The draft contract is the
 ub-needs-exchange package's ``design/v2a2-draft.md``.
+
+The next draft, ``"2a3"`` (:data:`UNRELEASED_DRAFT`, its ``design/v2a3-draft.md``), is
+built here and UNRELEASED: no value of ``needs_json_format_version`` writes it until its
+last slice turns it on; tests reach it through a private switch. Its first slice writes
+``"2a2"``'s document plus the envelope's ``origins`` immediately before ``needs`` -- the
+writer's own entry and the entries of its upstreams that the hops it writes name -- and
+each upstream hop's ``origin`` as that table keys it. It is the only route to
+ub-needs-exchange's private ``_origins``, imported inside the ``"2a3"`` branch alone.
 """
 
 from __future__ import annotations
 
 import json
 import os
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Final, Literal
 
 from sphinx.application import Sphinx
@@ -61,10 +70,45 @@ REPLACED_DRAFT: Final = "2a1"
 """The draft :data:`FORMAT_DRAFT` replaces. As a value of ``needs_json_format_version``
 it is an unknown one, whose warning names its successor."""
 
-READ_DRAFTS: Final = (FORMAT_DRAFT,)
+READ_DRAFTS: tuple[str, ...] = (FORMAT_DRAFT,)
 """The drafts ``needimport`` and external needs read (``select_version``'s ``drafts``),
 whatever ``needs_json_format_version`` says: reading one is harmless, writing one is the
-option's."""
+option's. Read through :func:`read_drafts`, at the time of reading."""
+
+UNRELEASED_DRAFT: Final = "2a3"
+"""The draft after :data:`FORMAT_DRAFT`, built in slices and UNRELEASED: no value of
+``needs_json_format_version`` writes it and no reader reads it. Tests reach it through a
+private switch, which adds it to :data:`WRITTEN_DRAFTS` and :data:`READ_DRAFTS` (and
+ub-needs-exchange's ``reader._UNRELEASED_DRAFTS`` to its ``reader._DRAFTS``); its writer
+is :meth:`NeedsFileDraft.document`'s ``"2a3"`` branch, the only place that reaches
+ub-needs-exchange's private ``_origins``."""
+
+WRITTEN_DRAFTS: tuple[str, ...] = (FORMAT_DRAFT,)
+"""The drafts a value of ``needs_json_format_version`` writes."""
+
+
+_ORIGIN_FINDINGS: Final = {
+    "json_origin_invalid": (
+        "needs_json_origin: the value of {key!r} is not valid (json_origin_invalid); "
+        "it is not told"
+    ),
+    "json_origin_unknown_key": (
+        "needs_json_origin: {key!r} is not a key it may set (json_origin_unknown_key); "
+        "it is ignored"
+    ),
+    "json_origin_no_commit": (
+        "needs_json_origin: facts are told and no commit is read or told "
+        "(json_origin_no_commit); no repository is written"
+    ),
+}
+"""``"2a3"``: the warning of each finding of the told table (``v2a3-draft.md`` rule 17),
+naming the key and never the told value."""
+
+
+def read_drafts() -> tuple[str, ...]:
+    """The drafts ``needimport`` and external needs read: :data:`READ_DRAFTS`."""
+    return READ_DRAFTS
+
 
 _RENDERING: Final = frozenset({"template", "pre_template", "post_template"})
 """Authored core fields that are rendering instructions: the written text is already
@@ -98,17 +142,17 @@ def _configured(needs_config: NeedsSphinxConfig) -> object:
     return 1 if isinstance(value, str) and value == "1" else value
 
 
-def json_format_version(needs_config: NeedsSphinxConfig) -> Literal[1, "2a2"]:
+def json_format_version(needs_config: NeedsSphinxConfig) -> Literal[1] | str:
     """The format the needs builders write: ``"2a2"`` where the project asks for it,
     else 1 (an unknown value is reported at ``config-inited``,
     :func:`check_json_format_config`)."""
     value = _configured(needs_config)
-    return FORMAT_DRAFT if isinstance(value, str) and value == FORMAT_DRAFT else 1
+    return value if isinstance(value, str) and value in WRITTEN_DRAFTS else 1
 
 
 def _known(value: object) -> bool:
     return (type(value) is int and value == 1) or (
-        isinstance(value, str) and value == FORMAT_DRAFT
+        isinstance(value, str) and value in WRITTEN_DRAFTS
     )
 
 
@@ -148,18 +192,19 @@ def warn_on_write(app: Sphinx, env: BuildEnvironment) -> None:
         return
     setattr(app, _WARNED, True)
     needs_config = NeedsSphinxConfig(env.config)
+    draft = json_format_version(needs_config)
     log_warning(
         LOGGER,
-        f'needs.json format "{FORMAT_DRAFT}" is experimental: a file written in it may '
+        f'needs.json format "{draft}" is experimental: a file written in it may '
         "not be readable by the next release of sphinx-needs",
         "beta",
         None,
     )
-    under = f'under needs_json_format_version "{FORMAT_DRAFT}"'
+    under = f'under needs_json_format_version "{draft}"'
     if needs_config.json_remove_defaults:
         log_warning(
             LOGGER,
-            f"needs_json_remove_defaults is ignored {under}: a {FORMAT_DRAFT} file "
+            f"needs_json_remove_defaults is ignored {under}: a {draft} file "
             "writes every default, and carries no schema to restore one from",
             "config",
             None,
@@ -167,7 +212,7 @@ def warn_on_write(app: Sphinx, env: BuildEnvironment) -> None:
     if needs_config.file:
         log_warning(
             LOGGER,
-            f"needs_file is ignored {under}: a {FORMAT_DRAFT} file has no versions "
+            f"needs_file is ignored {under}: a {draft} file has no versions "
             "to accumulate",
             "config",
             None,
@@ -275,9 +320,22 @@ class NeedsFileDraft:
         self._schema = SphinxNeedsData(env).get_schema()
         self._exclude = frozenset(self._needs_config.json_exclude_fields)
         self._conditions = self._needs_config.json_include_link_conditions
+        draft = json_format_version(self._needs_config)
+        self._format = draft if isinstance(draft, str) else FORMAT_DRAFT
+        self._srcdir = env.srcdir
+        # "2a3": the writer's own entry, read once per writer (a per-id build writes
+        # many files of one build)
+        self._own_entry: dict[str, Any] | None = None
 
-    def record(self, need: NeedItem, /) -> dict[str, Any]:
-        """The draft record of ``need``."""
+    def record(
+        self, need: NeedItem, /, *, upstream_keys: Sequence[str] = ()
+    ) -> dict[str, Any]:
+        """The draft record of ``need``.
+
+        :param upstream_keys: ``"2a3"``: the ``origin`` each of the need's upstream hops is
+            written with (rules 21 to 24 of ``v2a3-draft.md``), innermost first; empty for
+            ``"2a2"``, which writes each as the need holds it.
+        """
         exclude = self._exclude
         declared = self._schema.for_type(need["type"])
         # a null value is left out: a reader reads a missing field as unset
@@ -311,7 +369,12 @@ class NeedsFileDraft:
         if "parts" not in exclude and (parts := list(need.parts)):
             record["parts"] = [{"id": part.id, "text": part.content} for part in parts]
         if "source" not in exclude:
-            record["source"] = [hop_to_json(hop) for hop in source_hops(need)]
+            hops = [hop_to_json(hop) for hop in source_hops(need)]
+            # "2a3": an upstream hop's origin as the copy writes it (its key exists,
+            # filled on read, so its place in the hop is kept)
+            for hop, key in zip(hops, upstream_keys, strict=False):
+                hop["origin"] = key
+            record["source"] = hops
         return record
 
     def document(self, needs: Iterable[NeedItem], /) -> dict[str, Any]:
@@ -327,16 +390,108 @@ class NeedsFileDraft:
             else {"name": name, "version": self._config.version}
         )
         document: dict[str, Any] = {
-            "format_version": FORMAT_DRAFT,
+            "format_version": self._format,
             "project": project,
             "creator": {"program": "sphinx_needs", "version": __version__},
         }
         if not self._needs_config.reproducible_json:
             document["created"] = datetime.now().isoformat()
-        document["needs"] = [
-            self.record(need) for need in sorted(needs, key=lambda need: need["id"])
-        ]
+        written = sorted(needs, key=lambda need: need["id"])
+        if self._format == UNRELEASED_DRAFT:
+            table, keys = self._origins(project, written)
+            if table is not None:
+                document["origins"] = table
+            document["needs"] = [
+                self.record(need, upstream_keys=keys.get(need["id"], ()))
+                for need in written
+            ]
+            return document
+        document["needs"] = [self.record(need) for need in written]
         return document
+
+    def _origins(
+        self, project: dict[str, Any], written: Sequence[NeedItem]
+    ) -> tuple[dict[str, Any] | None, dict[str, list[str]]]:
+        """``"2a3"``: the table a file of ``written`` carries, and each written need's
+        upstream hops' written origins (``v2a3-draft.md`` rules 20 to 24). The only
+        place the writer reaches ub-needs-exchange's private rules."""
+        from ub_needs_exchange import _origins
+
+        if "source" in self._exclude:
+            # a file written without source names no origin, and writes no table
+            return None, {}
+        parsed: dict[str, Any] = {}
+
+        def entry(text: str | None) -> Any:
+            if text is None:
+                return None
+            if text not in parsed:
+                # the entry as the file held it: its keys in the file's order
+                parsed[text] = json.loads(text)
+            return parsed[text]
+
+        records: list[tuple[str, list[tuple[str, Any]], bool]] = []
+        for need in written:
+            source = need.source
+            if not isinstance(source, NeedItemSource):
+                records.append((need["id"], [], False))
+                continue
+            records.append(
+                (
+                    need["id"],
+                    [
+                        (hop.origin or "", entry(text))
+                        for hop, text in zip(
+                            source.upstream, source.upstream_origins, strict=True
+                        )
+                    ],
+                    bool(source.hops),
+                )
+            )
+        if not any(hops or own for _, hops, own in records):
+            return None, {}
+        own_key = project.get("name")
+        own = self._own(project) if own_key is not None else None
+        return _origins.copy_origins(
+            own_key, own, records, Path(self._srcdir).resolve().as_posix()
+        )
+
+    def _own(self, project: dict[str, Any]) -> dict[str, Any]:
+        """``"2a3"``: the writer's own entry (rules 14 to 17), read once per writer, its
+        configuration's findings warned about then."""
+        if self._own_entry is not None:
+            return self._own_entry
+        from sphinx_needs._git import NoWorkTree, read_work_tree
+        from ub_needs_exchange import _origins
+
+        told = self._needs_config.json_origin
+        if not isinstance(told, Mapping):
+            told = {}
+        read: dict[str, Any] | None = None
+        if told.get("git") not in (False, "false"):
+            found = read_work_tree(self._srcdir)
+            if isinstance(found, NoWorkTree):
+                if found.reason is not None:
+                    log_warning(
+                        LOGGER, f"needs_json_origin: {found.reason}", "config", None
+                    )
+            else:
+                read = {
+                    "commit": found.commit,
+                    "shallow": found.shallow,
+                    "repo_path": found.repo_path,
+                }
+                if found.branch is not None:
+                    read["branch"] = found.branch
+                if found.config is not None and (
+                    url := _origins.config_remote_url(found.config)
+                ):
+                    read["origin_url"] = url
+        own, findings = _origins.own_entry(project, read, told)
+        for code, key in findings:
+            log_warning(LOGGER, _ORIGIN_FINDINGS[code].format(key=key), "config", None)
+        self._own_entry = own
+        return own
 
     def write(self, needs: Iterable[NeedItem], path: str | os.PathLike[str], /) -> None:
         """Write the draft document of ``needs`` to ``path``."""

@@ -761,6 +761,8 @@ def load_config_from_toml(app: Sphinx, config: Config) -> None:
             value,
             _origin_directory(merged, (*toml_path, "needs", key), named_directory),
         )
+        if key == "json_origin":
+            _keep_dotted_overrides(config, config_key)
 
     _load_variants_from_toml(
         config,
@@ -771,6 +773,23 @@ def load_config_from_toml(app: Sphinx, config: Config) -> None:
         Path(app.confdir),
         named_directory,
     )
+
+
+def _keep_dotted_overrides(config: Config, name: str) -> None:
+    """A dotted ``-D name.key=value`` wins over the table the TOML file set, key by key
+    (``needs_json_origin`` only: the draft ``"2a3"``'s rule 19).
+
+    Sphinx moves such an override out of ``config.overrides`` into the raw configuration's
+    dict of that name (``_raw_config``, where conf.py's own values are), so the skip
+    above for a ``-D``-set name never sees it, and the TOML value would replace it. That
+    dict cannot tell a ``-D`` key from conf.py's own: a project setting the name in both
+    conf.py and the TOML file gets conf.py's keys over the TOML's (a documented gap).
+    """
+    raw = getattr(config, "_raw_config", None)
+    dotted = raw.get(name) if isinstance(raw, dict) else None
+    told = config[name]
+    if isinstance(dotted, dict) and dotted and isinstance(told, dict):
+        config[name] = {**told, **dotted}
 
 
 def _origin_directory(
