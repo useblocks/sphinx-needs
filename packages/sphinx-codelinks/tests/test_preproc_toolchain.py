@@ -372,6 +372,25 @@ def test_a_resolved_launcher_derives_nothing(tmp_path: Path) -> None:
 
 
 @UNIX
+def test_a_compiler_resolving_to_another_targets_gcc_derives_nothing(
+    tmp_path: Path,
+) -> None:
+    """``arm-none-eabi-gcc -> riscv64-unknown-elf-gcc``: both are GNU driver names, so
+    only the comparison of the two prefixes refuses it -- the C library beside the
+    resolved compiler is another target's."""
+    root = tmp_path.resolve()
+    other = root / "bin" / "riscv64-unknown-elf-gcc"
+    other.parent.mkdir(parents=True)
+    other.write_text("")
+    for prefix in ("arm-none-eabi", "riscv64-unknown-elf"):
+        (root / prefix / "include").mkdir(parents=True)
+        (root / prefix / "include" / "stdio.h").write_text("")
+    compiler = root / "bin" / "arm-none-eabi-gcc"
+    compiler.symlink_to(other)
+    assert toolchain.derive(compiler) is None
+
+
+@UNIX
 def test_a_symlinked_directory_is_spelled_resolved(tmp_path: Path) -> None:
     """The directory of the RESOLVED compiler, ``parent(D)/<triple>``: one spelling in
     both tools, however the compiler was reached."""
