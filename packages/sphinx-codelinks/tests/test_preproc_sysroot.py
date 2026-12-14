@@ -531,6 +531,22 @@ def test_same_machine_the_shared_table(a: str, b: str, same: bool) -> None:
 
 
 @pytest.mark.parametrize(
+    ("a", "b"),
+    [
+        ("armv4t-none-unknown", "armv4t-none-unknown-gnu"),
+        ("x86_64-unknown-freebsd", "x86_64-unknown-freebsd-gnu"),
+        ("x86_64-w64-windows", "x86_64-w64-windows-gnu"),
+    ],
+    ids=["bare_metal", "freebsd", "windows"],
+)
+def test_no_environment_is_read_as_gnu_on_linux_only(a: str, b: str) -> None:
+    """Beside the shared table (whose ``armv4t-none-unknown`` row holds either way): a
+    triple with no environment whose OS is not ``linux`` is not read as ``gnu``."""
+    assert not same_machine(a, b)
+    assert not same_machine(b, a)
+
+
+@pytest.mark.parametrize(
     ("triple", "apple"),
     [
         ("arm64-apple-macosx14.0.0", True),
@@ -916,6 +932,31 @@ def test_an_entrys_own_system_headers_are_not_overridden(
         else reported.replace("OWN", own_root).replace("NEWLIB", str(newlib))
     )
     assert sysroot.dir == expected
+
+
+def test_an_apple_entrys_isysroot_is_its_own(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """For an Apple target ``-isysroot`` is the SDK, the entry's own: the setting is not
+    given, and the SDK's ``<stdio.h>`` is read (with the setting beside it clang would
+    read the SDK's all the same, measured, so only the decision tells the two apart).
+    The target is declared by the entry, so this holds on every machine but an arm64
+    macOS one, where it is the host's and takes no setting either."""
+    own = target._probe([])
+    assert own is not None
+    if target.host_by("arm64-apple-macos14"):
+        pytest.skip("arm64-apple-macos14 is this machine's own")
+    root = tmp_path.resolve()
+    newlib = _fake_sysroot(root, "newlib", "__NEWLIB__")
+    sdk = root / "sdk" / "usr" / "include"
+    sdk.mkdir(parents=True)
+    (sdk / "stdio.h").write_text("#pragma once\n#define __OWN_LIBC__ 1\n")
+    argv = ["clang", "--target=arm64-apple-macos14", "-isysroot", str(root / "sdk")]
+    run = _run(root, monkeypatch, {"main.c": MAIN}, [("main.c", argv)], sysroot=newlib)
+    assert run.ids == {"IMPL_ALWAYS", "IMPL_OWN"}
+    assert run.decisions["main.c"].sysroot == Sysroot(
+        SysrootSource.entry, str(root / "sdk")
+    )
 
 
 def test_an_entrys_isysroot_without_the_setting_names_no_sysroot(
