@@ -600,7 +600,9 @@ class SourceAnalyse:
                 setting=self._sysroot_setting(),
                 host=target.host_by,
                 sysroot_read=target.reads_the_sysroot_beside_isysroot_by,
-                toolchain=self._toolchain_of(entry.compiler, entry.directory),
+                toolchain=self._toolchain_of(
+                    entry.compiler, entry.directory, response_file=entry.response_file
+                ),
             )
             entries.append((path, ordinal, args, decision))
         self._entries_cache[db_path] = entries
@@ -624,12 +626,17 @@ class SourceAnalyse:
         return () if self._toolchains is None else self._toolchains.record()
 
     def _toolchain_of(
-        self, compiler: str | None, directory: Path | None
+        self,
+        compiler: str | None,
+        directory: Path | None,
+        *,
+        response_file: bool = False,
     ) -> Callable[[list[str], str], str | None] | None:
         """What :func:`.preproc.sysroot.give` asks for the sysroot derived from an
         entry's compiler (``compiler`` as written, run in ``directory``): the entry's
         arguments and triple in, the directory out (:meth:`.Toolchains.sysroot_for`),
-        each derivation logged once per build at the verbose level; ``None`` for an
+        each derivation logged at the verbose level at least once per build (each
+        parallel worker may repeat it); ``None`` for an
         entry whose compiler is not known."""
         from sphinx_codelinks.analyse.preproc.toolchain import compiler_path
 
@@ -638,7 +645,9 @@ class SourceAnalyse:
         word, where = compiler, directory
 
         def derived(args: list[str], triple: str) -> str | None:
-            sysroot = self.toolchains.sysroot_for(word, where, args, triple)
+            sysroot = self.toolchains.sysroot_for(
+                word, where, args, triple, response_file=response_file
+            )
             if sysroot is not None:
                 path = compiler_path(word, where)
                 if _first_report(sysroot, str(path)):

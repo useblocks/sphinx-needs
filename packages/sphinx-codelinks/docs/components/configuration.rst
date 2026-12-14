@@ -887,8 +887,9 @@ limitations.
   (``<vector>``, ``<cstdint>``) are still not found (not in full when the entry passes
   ``-stdlib=libstdc++``), and an ``#if`` on what they define is read as without them. A directory that does not exist is passed all the same, with no
   warning. If omitted or empty (``""``), an entry of a bare-metal GNU toolchain
-  (``arm-none-eabi``, ``riscv64-unknown-elf``) whose compiler is named with a directory,
-  never through ``PATH``, and whose arguments pass neither ``--specs`` nor ``-B``, is given
+  (``arm-none-eabi-gcc``, ``-g++``, ``-c++`` or ``-cpp``; not a ``clang`` driver) whose
+  compiler is named with a directory, never through ``PATH``, and whose arguments pass
+  neither ``--specs``, ``-B``, ``-iwithprefix`` nor a response file (``@file``), is given
   the C library beside its compiler: ``<bin>/../<triple>`` (Arm's GNU toolchain) or
   ``<bin>/../lib/<triple>`` (Debian, Ubuntu), the first that holds ``include/stdio.h``;
   run with ``-v`` to see each one derived, and set ``sysroot`` to override it; see

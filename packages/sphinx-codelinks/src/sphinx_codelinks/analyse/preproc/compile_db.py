@@ -998,6 +998,10 @@ class DatabaseEntry:
     the sysroot its path may hold (:mod:`.toolchain`)."""
     directory: Path | None = None
     """Its ``directory``, resolved: where a relative compiler path is joined."""
+    response_file: bool = False
+    """Whether its words as written hold an ``@file`` word, which GCC expands and the
+    engine leaves out (:func:`filter_args`): no sysroot is derived for it, since the file
+    can hold ``--specs``, ``-B`` or ``--sysroot`` (:mod:`.toolchain`)."""
 
 
 # @Resolve per-file compiler flags from the compilation database, IMPL_PREPROC_4, impl, [FE_PREPROC]
@@ -1048,18 +1052,18 @@ def load_entries(db_path: Path) -> list[tuple[Path, DatabaseEntry]]:
                     target_of_compiler(compiler) if compiler is not None else None,
                     compiler,
                     directory,
+                    any(word.startswith("@") for word in argv),
                 ),
             )
         )
     return database
 
 
-_WHITESPACE = frozenset(
-    "\t\n\x0b\x0c\r \x85\xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006"
-    "\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000"
-)
-"""The characters that separate words of a ``command``: Unicode's ``White_Space``, as
-ubCode's splitter reads them (Rust's ``char::is_whitespace``)."""
+_WHITESPACE = frozenset(" \t\n\r")
+"""The characters that separate words of a ``command``: ASCII space, tab, line feed and
+carriage return, as POSIX ``shlex`` and a shell split them (ubCode's splitter takes the
+same four). Any other character (a no-break space in a path, ``\\v``, ``\\f``) stays inside
+its word."""
 
 _ESCAPABLE = frozenset("\"'\\") | _WHITESPACE
 """What a backslash escapes in a ``command``; before any other character it is kept."""
@@ -1070,16 +1074,20 @@ def split_command(command: str) -> list[str]:
     rule of ubCode's reader of the same file (its ``shlex_split``), one rule on every
     machine (#2692).
 
-    Words are separated by whitespace; quotes group (``"a b"``, ``'a b'``); inside
-    single quotes everything is literal. A backslash, outside single quotes, escapes a
-    quote, a backslash or a whitespace character, and is KEPT before any other
+    Words are separated by ASCII space, tab, line feed and carriage return
+    (:data:`_WHITESPACE`); quotes group (``"a b"``, ``'a b'``); inside single quotes
+    everything is literal. A backslash, outside single quotes, escapes a quote, a
+    backslash or one of those four whitespace characters, and is KEPT before any other
     character, so that a path written on Windows (``C:\\gnu\\bin\\gcc.exe``) keeps its
-    separators where POSIX ``shlex`` removes them. A word made only of empty quotes is
-    no argument, a trailing backslash escapes nothing and is dropped, and an unclosed
-    quote runs to the end of the string (none of them is an error). A command whose
-    backslashes escape only quotes, backslashes and whitespace (``\\'`` inside double
-    quotes aside), and which has none of those three, splits as POSIX ``shlex`` splits
-    it.
+    separators where POSIX ``shlex`` removes them.
+
+    Against POSIX ``shlex``, a command a POSIX shell could have written splits
+    differently in exactly these ways: a backslash before any other character is kept
+    (``a\\b`` is ``a\\b``, not ``ab``); inside double quotes a backslash before a single
+    quote or one of the four whitespace characters escapes it (``"a\\ b"`` is ``a b``, not ``a\\ b``; ``"a\\'b"`` is
+    ``a'b``); a word made only of empty quotes (``''``, ``""``) is no argument; and a
+    trailing backslash (dropped) or an unclosed quote (running to the end of the string)
+    is read, where ``shlex`` raises. Everything else splits as ``shlex`` splits it.
     """
     out: list[str] = []
     current: list[str] = []

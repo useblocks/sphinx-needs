@@ -18,10 +18,13 @@ New and Improved
   a project sees more ``#if`` branches decided: an ``#ifdef __NEWLIB__`` that read the ``#else`` branch (no
   ``<stdio.h>`` found) now reads the branch the build compiles. Only for a bare-metal target (its name's last part
   starts with ``eabi`` or ``elf``, and the loaded libclang reads a bare-metal sysroot for it: ``arm-none-eabi``,
-  ``aarch64-none-elf``, ``riscv64-unknown-elf``, ``powerpc-eabi``; not generic ELF such as ``x86_64-elf``); never
-  for a compiler named without a directory (``PATH`` is not read), an entry passing ``--specs`` or ``-B``, a header
-  no entry includes or a file no entry applies to; the ``sysroot`` setting, when set, and an entry's own
-  ``--sysroot`` always win. ``sphinx-build -v`` (``codelinks analyse --verbose``) logs each one derived. A
+  ``aarch64-none-elf``, ``riscv64-unknown-elf``, ``powerpc-eabi``; not generic ELF such as ``x86_64-elf``) and a GNU
+  driver (``<triple>-gcc``, ``-g++``, ``-c++`` or ``-cpp``, with a version or ``.exe``; not ``<triple>-clang``, which
+  reads another directory); never for a compiler named without a directory (``PATH`` is not read), an entry passing
+  ``--specs``, ``-B`` or ``-iwithprefix`` or a response file (``@file``), a header no entry includes or a file no
+  entry applies to; the ``sysroot`` setting, when set, and an entry's own ``--sysroot`` always win.
+  ``sphinx-build -v`` (``codelinks analyse --verbose``) logs each one derived, at least once per build (each
+  parallel worker may repeat it). A
   toolchain installed, removed or moved there reads the documents it changes again. Not found still: the C++
   standard library, Linux cross and MinGW toolchains' headers. ``env_version`` is 18, so the first build after the
   upgrade reads every document again.
@@ -33,9 +36,13 @@ Fixes
   backslashes. Its ``command`` string was split by POSIX shell rules, which remove every backslash, so a
   compiler's path such as ``C:\gnu\bin\arm-none-eabi-gcc.exe`` lost the target its name carries and every
   ``-I``, ``-isystem`` or ``-include`` path holding one named a directory that does not exist. The string is now
-  split by the rule ubCode's reader of the same file uses: a backslash escapes a quote, a backslash or whitespace
-  and is kept before any other character. A word made only of empty quotes is no argument, and a trailing
-  backslash or an unclosed quote no longer makes the whole database unreadable.
+  split by the rule ubCode's reader of the same file uses: words are separated by ASCII space, tab, line feed and
+  carriage return only, and a backslash escapes a quote, a backslash or one of those four and is kept before any
+  other character. A command written by a POSIX shell splits as before, but in these ways: a backslash before any
+  other character is kept (``a\b`` stays ``a\b``, was ``ab``); inside double quotes a backslash before a single
+  quote or whitespace escapes it (``"a\ b"`` is ``a b``, was ``a\ b``); a word made only of empty quotes (``''``)
+  is no argument (was an empty one); and a trailing backslash or an unclosed quote is read rather than making the
+  whole database unreadable.
   (`#2692 <https://github.com/useblocks/sphinx-needs/issues/2692>`__)
 
 - 🐛 C/C++: which parses take the ``[preprocessor] sysroot`` setting

@@ -1163,11 +1163,12 @@ An entry of ``compile_commands.json`` is applied as the build applies it:
 
 - **As written, on every machine.** An entry's ``arguments`` are read as they are. Its
   ``command`` string is split into words by one rule (the one ubCode's reader of the
-  same file uses): whitespace separates words, quotes group them, and a backslash
-  escapes a quote, a backslash or a whitespace character and is kept before any other
-  character, so a database written on Windows keeps its paths
+  same file uses): ASCII space, tab, line feed and carriage return separate words (any
+  other character, a no-break space in a path included, stays in its word), quotes
+  group them, and a backslash escapes a quote, a backslash or one of those four and is
+  kept before any other character, so a database written on Windows keeps its paths
   (``C:\gnu\bin\arm-none-eabi-gcc.exe -IC:\inc``). A word made only of empty quotes
-  is no argument.
+  is no argument; a trailing backslash is dropped and an unclosed quote runs to the end.
 - **In its directory.** The entry's ``directory`` is the working directory of its parse,
   so a relative ``-I``, ``-iquote``, ``-isystem``, ``-include`` or ``-imacros`` resolves
   against it, as it did for the compiler, whatever directory the analysis runs in.
@@ -1591,6 +1592,11 @@ It is derived only:
   ``mips-elf``, ``m68k-elf``), ``msp430-elf`` and the targets libclang does not model
   (Xtensa, ``nios2-elf``, ``tricore-elf``) get nothing, and neither do Linux
   (``arm-none-linux-gnueabihf``, ``aarch64-linux-gnu``), MinGW or WASI;
+- for a GNU driver: the compiler's name is the target followed by ``gcc``, ``g++``,
+  ``c++`` or ``cpp``, optionally with a version (``-13.2.1``) and ``.exe``, both as the
+  entry writes it and once its links are resolved. A clang driver named for the target
+  (``arm-none-eabi-clang``) reads ``<bin>/../lib/clang-runtimes/<triple>``, never these
+  directories, and gets nothing; so does ``<triple>-cc``, which GCC does not install;
 - from a compiler named with a directory: an absolute path, or a relative one joined to
   the entry's ``directory``. A bare name (``arm-none-eabi-gcc``, as Bear and Meson often
   write) derives nothing: ``PATH`` is never read, so that what is read does not depend on
@@ -1598,17 +1604,25 @@ It is derived only:
   (``/usr/lib/ccache/arm-none-eabi-gcc``, a link to ``ccache``): the resolved file's name
   must still carry the target. A launcher word in front (``ccache
   /opt/gcc-arm/bin/arm-none-eabi-gcc``) is skipped, as for the target;
-- when the entry passes neither ``--specs`` nor ``-B`` (in any spelling, ``--prefix``
-  included): with ``--specs=nano.specs`` or ``--specs=picolibc.specs`` GCC reads another C
-  library's headers first, and with ``-B<prefix>`` it searches ``<prefix>/include`` first
-  (measured), so the default C library would be the wrong one.
+- when the entry passes neither ``--specs``, ``-B`` (``--prefix`` included) nor
+  ``-iwithprefix``, in any spelling, and no response file (an ``@file`` word): with
+  ``--specs=nano.specs`` or ``--specs=picolibc.specs`` GCC reads another C library's
+  headers first, with ``-B<prefix>`` it searches ``<prefix>/include`` first, and with
+  ``-iprefix <p> -iwithprefix <d>`` it searches ``<p><d>`` ahead of its C library where
+  clang searches it after a sysroot's (measured), so the derived sysroot would read
+  another C library than the build; a response file, which GCC reads and the engine
+  does not, can hold any of them. ``-iwithprefixbefore`` is searched first by both and
+  does not stop it.
 
 The derived sysroot is the toolchain's default C library: a build that selects another one
-by other means than ``--specs`` is read with the default. It gives the C library, as the
+by other means than those above is read with the default. It gives the C library, as the
 setting does: a GNU toolchain's C++ standard headers are still not found (above). A
 sysroot derived for an entry is reported ``compiler`` where ubCode reports
 ``sysroot_source``; here, run with Sphinx's ``-v`` (or ``codelinks analyse --verbose``) to
-see one line per compiler and build, ``sysroot <dir> derived from the compiler <path>``.
+see the line ``sysroot <dir> derived from the compiler <path>``, at least once per compiler
+and build (each parallel worker may repeat it). The directory keeps the letter case the
+compiler's name is written in. A file-system failure (a directory that cannot be read) is
+a candidate not accepted, never an error.
 A parse made again without its declared target is made without it, as without the
 setting's.
 

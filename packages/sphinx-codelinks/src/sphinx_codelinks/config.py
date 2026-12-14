@@ -344,10 +344,12 @@ class PreprocessorConfig:
     not for macOS, iOS, Cygwin or generic ELF, nor for a target it cannot answer for);
     an entry's ``-isystem`` directories are still searched first, and its
     ``-isysroot`` still places its ``=``-prefixed directories. If None, an entry of a
-    bare-metal GNU toolchain whose compiler is named with a directory (never through
-    ``PATH``) and passes neither ``--specs`` nor ``-B`` is given the C library beside
-    its compiler (``<bin>/../<triple>`` or ``<bin>/../lib/<triple>``, the first holding
-    ``include/stdio.h``: :mod:`.analyse.preproc.toolchain`), and any other such parse
+    bare-metal GNU toolchain whose compiler (``<triple>-gcc``, ``-g++``, ``-c++`` or
+    ``-cpp``, not ``clang``) is named with a directory (never through ``PATH``) and
+    passes neither ``--specs``, ``-B``, ``-iwithprefix`` nor a response file is given
+    the C library beside its compiler (``<bin>/../<triple>`` or
+    ``<bin>/../lib/<triple>``, the first holding ``include/stdio.h``:
+    :mod:`.analyse.preproc.toolchain`), and any other such parse
     finds no C library for a bare-metal target (``arm-none-eabi``), and on a Linux
     machine the machine's own ``/usr/include`` for a Linux one (``aarch64-linux-gnu``),
     the wrong C library, of which a header can then be missing too. ``""`` is None."""

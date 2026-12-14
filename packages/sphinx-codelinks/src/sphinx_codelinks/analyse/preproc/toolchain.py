@@ -23,13 +23,18 @@ whose target was decided from its compiler's name, and only when every rule of
 
 - the target is a bare-metal one by NAME (:func:`bare_metal_name`: ``arm-none-eabi``,
   ``riscv64-unknown-elf``; not ``arm-none-linux-gnueabihf``, MinGW or WASI);
-- the entry's arguments do not select other headers (:func:`selects_other_headers`:
-  ``--specs``, ``-B``);
+- the compiler is a GNU driver by name (:func:`gnu_driver_name`: ``gcc``, ``g++``,
+  ``c++`` or ``cpp`` after the triple, with a version and ``.exe``; never a ``clang``
+  driver, which reads ``<bin>/../lib/clang-runtimes/<triple>``, nor ``<triple>-cc``);
+- the entry's words as written hold no response file (``@file``: GCC reads it, the
+  engine cannot) and its arguments do not select other headers
+  (:func:`selects_other_headers`: ``--specs``, ``-B``, ``-iwithprefix``);
 - the compiler is named with a directory (:func:`compiler_path`: a bare name is never
   looked up on ``PATH``, so that the read does not depend on the environment);
-- the resolved compiler still carries the triple (a launcher masquerading as the
-  compiler, ``/usr/lib/ccache/arm-none-eabi-gcc -> ccache``, derives nothing) and a
-  candidate holds ``include/stdio.h`` (:func:`derive`);
+- the resolved compiler is still a GNU driver carrying the triple (a launcher
+  masquerading as the compiler, ``/usr/lib/ccache/arm-none-eabi-gcc -> ccache``, derives
+  nothing) and a candidate holds ``include/stdio.h`` as a file (:func:`derive`; a
+  file-system failure is "not accepted", never an exception);
 - the loaded libclang reads a bare-metal sysroot's ``include`` for the triple, and not
   its ``usr/include`` (the EVIDENCE, :func:`.target.bare_metal_sysroot_by`, asked in
   memory; every failure is "no").
@@ -42,6 +47,7 @@ removed or moved: ``ScopeRecord.toolchains``).
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Callable
 from pathlib import Path
 
@@ -69,24 +75,53 @@ def in_scope(triple: str, evidence: Callable[[str], bool]) -> bool:
     return bare_metal_name(triple) and evidence(triple)
 
 
-_SELECTS_OTHER_HEADERS = ("--specs", "-specs", "-B", "--prefix")
-"""The options with which GCC reads other C library headers than its default:
-``--specs=nano.specs`` and ``--specs=picolibc.specs`` add another C library's directory
-first, and ``-B<prefix>`` (``--prefix``) adds ``<prefix>/include`` first (measured with
-two GCC 13.2 builds)."""
+_SELECTS_OTHER_HEADERS = ("--specs", "-specs", "-B", "--prefix", "-iwithprefix")
+"""The options with which GCC reads other C library headers than its default, measured
+with two GCC 13.2 builds: ``--specs=nano.specs`` and ``--specs=picolibc.specs`` add
+another C library's directory first, ``-B<prefix>`` (``--prefix``) adds
+``<prefix>/include`` first, and ``-iwithprefix <dir>`` puts ``<iprefix><dir>`` on GCC's
+system chain AHEAD of the C library, where clang puts it after a sysroot's.
+``-iwithprefixbefore`` (searched before both in both) is not one."""
+
+_SKIPS_A_VALUE = ("-isystem", "-isystem-after", "-iwithprefixbefore")
+"""Options whose separate value is a directory, never an option of its own."""
+
+_GNU_DRIVERS = re.compile(r"(?:gcc|g\+\+|c\+\+|cpp)(?:-[0-9][0-9.]*)?")
+"""What a GNU driver's installed name is after its triple: ``gcc``, ``g++``, ``c++`` or
+``cpp``, optionally with a version (``-13``, ``-13.2.1``); ``.exe`` is removed first."""
+
+
+def gnu_driver_name(name: str) -> bool:
+    """Whether the compiler ``name`` (a program name or a path, ``/`` or ``\\``) is a
+    GNU driver named for a target: a triple prefix
+    (:func:`.compile_db.target_of_compiler`), then ``gcc``, ``g++``, ``c++`` or ``cpp``,
+    optionally with a version and ``.exe`` (case-blind). A clang driver named for a
+    target (``arm-none-eabi-clang``) reads ``<bin>/../lib/clang-runtimes/<triple>``,
+    never the directories a GNU toolchain holds, and GCC installs no ``<triple>-cc``: no
+    sysroot is derived for either."""
+    prefix = target_of_compiler(name)
+    if prefix is None:
+        return False
+    base = name.replace("\\", "/").rsplit("/", 1)[-1].lower().removesuffix(".exe")
+    if not base.startswith(f"{prefix}-"):
+        return False
+    return _GNU_DRIVERS.fullmatch(base[len(prefix) + 1 :]) is not None
 
 
 def selects_other_headers(args: list[str]) -> bool:
-    """Whether ``args``, an entry's arguments, carry ``--specs`` or ``-B`` in any
-    spelling (``--specs=f``, ``-specs=f``, ``-specs f``, ``--specs f``, ``-B<p>``,
-    ``-B <p>``, ``--prefix=<p>``, ``--prefix <p>``): GCC then reads other headers than
-    the toolchain's default C library, and a derived sysroot would read the wrong one.
-    An argument an option hands to another tool (``-Xclang -B``) and the value of
-    ``-isystem`` are not read."""
+    """Whether ``args``, an entry's arguments, carry ``--specs``, ``-B`` or
+    ``-iwithprefix`` in any spelling (``--specs=f``, ``-specs=f``, ``-specs f``,
+    ``--specs f``, ``-B<p>``, ``-B <p>``, ``--prefix=<p>``, ``--prefix <p>``,
+    ``-iwithprefix<d>``, ``-iwithprefix <d>``): GCC then reads other headers than the
+    toolchain's default C library first, and a derived sysroot would read the wrong one.
+    An argument an option hands to another tool (``-Xclang -B``), ``-iwithprefixbefore``
+    and the value of ``-isystem`` and ``-iwithprefixbefore`` are not read."""
     arguments = iter(args)
     for arg in arguments:
-        if passes_next_argument(arg) or arg in ("-isystem", "-isystem-after"):
+        if passes_next_argument(arg) or arg in _SKIPS_A_VALUE:
             next(arguments, None)
+        elif arg.startswith("-iwithprefixbefore"):
+            continue
         elif arg.startswith(_SELECTS_OTHER_HEADERS):
             return True
     return False
@@ -114,26 +149,39 @@ def _prefix_as_written(name: str) -> str | None:
     return name.replace("\\", "/").rsplit("/", 1)[-1][: len(prefix)]
 
 
+def _is_file(path: Path) -> bool:
+    """Whether ``path`` is a file (a link followed); a file-system failure (an
+    unreadable directory raises ``PermissionError`` on Python 3.11 to 3.13) is "no"."""
+    try:
+        return path.is_file()
+    except OSError:
+        return False
+
+
 def derive(compiler: Path) -> str | None:
     """The sysroot the toolchain of ``compiler`` (a compiler's path, absolute) holds,
     by the candidates of the module docs, as the file system is now; ``None`` when the
-    compiler does not exist or cannot be resolved, when the resolved file's name no
-    longer carries the triple the written name carries (a launcher), or when no
-    candidate holds ``include/stdio.h``."""
+    compiler is no GNU driver's name (:func:`gnu_driver_name`), does not exist or cannot
+    be resolved or read, when the resolved file is no GNU driver either or no longer
+    carries the triple the written name carries (a launcher, a link to clang), or when
+    no candidate holds ``include/stdio.h`` as a file. Never raises: every file-system
+    failure is "not accepted"."""
     written = _prefix_as_written(compiler.name)
-    if written is None:
+    if written is None or not gnu_driver_name(compiler.name):
         return None
     try:
         resolved = compiler.resolve(strict=True)
-    except (OSError, RuntimeError):
+    except (OSError, RuntimeError, ValueError):
         return None
-    if not resolved.is_file() or target_of_compiler(resolved.name) != (
-        target_of_compiler(compiler.name)
+    if (
+        not _is_file(resolved)
+        or not gnu_driver_name(resolved.name)
+        or target_of_compiler(resolved.name) != target_of_compiler(compiler.name)
     ):
         return None
     top = resolved.parent.parent
     for candidate in (top / written, top / "lib" / written):
-        if (candidate / "include" / "stdio.h").is_file():
+        if _is_file(candidate / "include" / "stdio.h"):
             return str(candidate)
     return None
 
@@ -149,13 +197,28 @@ class Toolchains:
         self._derived: dict[str, str | None] = {}
 
     def sysroot_for(
-        self, word: str, directory: Path, args: list[str], triple: str
+        self,
+        word: str,
+        directory: Path,
+        args: list[str],
+        triple: str,
+        *,
+        response_file: bool = False,
     ) -> str | None:
         """The sysroot derived for an entry whose compiler is ``word``, run in
         ``directory`` with ``args``, whose parse is for ``triple`` (the triple its
         compiler's name carries): every rule of the module docs, cheapest first;
-        ``None`` when one fails."""
-        if not bare_metal_name(triple) or selects_other_headers(args):
+        ``None`` when one fails.
+
+        :param response_file: The entry's words as written hold an ``@file`` word
+            (:attr:`.compile_db.DatabaseEntry.response_file`): GCC reads it, the engine
+            cannot, and it can hold ``--specs``, ``-B`` or ``--sysroot``."""
+        if (
+            response_file
+            or not bare_metal_name(triple)
+            or not gnu_driver_name(word)
+            or selects_other_headers(args)
+        ):
             return None
         path = compiler_path(word, directory)
         if path is None:
