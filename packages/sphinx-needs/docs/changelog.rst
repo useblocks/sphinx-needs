@@ -142,6 +142,20 @@ Bug fixes
   ``:sort_by:``). A diagram without such a cycle is drawn as before, and nothing a need stores changes.
   (:issue:`2656`)
 
+- 🐛 **The needs view asked for after the build is the one the build finished with**: :func:`.get_needs_view`
+  called once the build had finished -- in a ``build-finished`` handler of a priority above 9999, or after
+  ``app.build()`` returned -- post-processed the needs a second time, with any builder: every warning of the
+  post-processing was logged again, and a :ref:`needextend`'s ``+`` option was applied again (``:+tags: added`` gave
+  ``['added', 'added']``); the same application could then not be built again ("Needs have already been
+  post-processed and frozen."). Now, after a build that post-processed the needs, such a call returns the view the
+  build finished with and post-processes nothing, and the next build in the same process, of a new application or of
+  the same one, post-processes once, over every need of the environment. After a build that post-processed nothing
+  (it failed before, or, with Sphinx 7, no document was out of date, so nothing was written), the first such call
+  post-processes once, as before, and the same application can now be built again after it. A handler of the
+  default priority saw the finished view already, and still does. A need created after a build that post-processed
+  the needs (:func:`.create_need`) is found in the view by its id, but a later ``get_needs_view()`` no longer
+  post-processes it until the next build: a need it links to lists no back link to it. (:issue:`2683`)
+
 Documentation
 .............
 
