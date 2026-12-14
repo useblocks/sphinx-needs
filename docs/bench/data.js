@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797256011477,
+  "lastUpdate": 1797262257124,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -33684,6 +33684,48 @@ window.BENCHMARK_DATA = {
             "value": 199.777423,
             "unit": "MB",
             "extra": "Commit: ce6f6ba05a8612669e76e7a1aebd15460bcce553\nBranch: master\nTime: 2026-12-14T14:45:03+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2c4431a21f48501d2407e710ccd5efc420653e0d",
+          "message": "🐛 sphinx-codelinks: which C/C++ parses take the `sysroot` setting (#2691)\n\n## What\n\n`packages/sphinx-codelinks`, the libclang engine. Slice 1 of the\ncross-toolchain headers work: no new setting, no file-system probing.\n\nTwo corrections to which parses of the libclang engine are given the\n`[preprocessor] sysroot` setting:\n\n- **A vendor-named native compiler is the machine itself.**\n`x86_64-redhat-linux-gcc`, `x86_64-suse-linux-gcc` and\n`x86_64-amazon-linux-gcc` carry a Linux triple with no environment,\nwhich the host check compared with the\nmachine's `gnu` and so read as a cross compiler: on an x86-64 Linux\nmachine such an entry was given the sysroot.\nA Linux triple with no environment, of any architecture, is now read as\n`gnu`, as libclang itself reads it\n(measured on x86-64), and on a glibc (`gnu`) Linux machine such an entry\nreads the machine's own headers.\n- **An entry's `-isysroot` no longer keeps the setting out where\nlibclang reads the setting's sysroot beside it.**\nGCC keeps reading its own C library with `-isysroot` given, and libclang\nfinds none in the `-isysroot` directory for\nthese targets, so such an entry found no C library for a bare-metal\ntarget, and for a Linux one the machine's\n`<stdio.h>` followed by a missing `<bits/libc-header-start.h>`. The\nsetting is now passed beside it; the entry's\n`-isysroot` stays in its arguments and still places its `=`-prefixed\ndirectories (`-I=/inc`). Measured with libclang\n18.1.1, that is `arm-none-eabi`, `aarch64-none-elf`,\n`riscv64-unknown-elf`, `powerpc-eabi`, Linux with the GNU and\nmusl environments (`aarch64-linux-gnu`, `x86_64-redhat-linux`,\n`x86_64-linux-musl`), Android\n(`aarch64-linux-android21`), MinGW, FreeBSD, WASI and a glibc Linux\nmachine's own target. For macOS, iOS, DriverKit\nand the `*-darwin` spellings (the SDK), Cygwin, generic ELF\n(`x86_64-elf`), `aarch64-unknown-none`, PS4, PS5, MSVC,\n`amdgcn-amd-amdhsa`, `ve-unknown-linux-gnu` and\n`aarch64-unknown-linux-ohos`, libclang does not read the setting\nbeside `-isysroot`, and the entry's `-isysroot` stays its own. Which it\nis, is asked of the loaded libclang once per\ntarget by a parse in memory that reads and writes no file; only positive\nevidence (its header read from under the\nsetting's directory) counts, so a target it cannot answer for keeps the\nbehaviour before this change.\n- The host-check change covers an entry's own\n`--target=x86_64-redhat-linux` and a `[preprocessor] target` setting\ntoo.\n\nA project with a `sysroot` setting may therefore see other `#if`\nbranches traced. `env_version` is 17, so the first\nbuild after the upgrade reads every document again.\n\nThe docs also correct two statements: Debian's and Ubuntu's\n`arm-none-eabi-gcc -print-sysroot` prints an empty line\n(the setting is `/usr/lib/arm-none-eabi` there), and a Linux target read\nwithout the setting on a multiarch machine\nreads the machine's `<stdio.h>` and then misses\n`<bits/libc-header-start.h>`.\n\n## Why\n\nThe `sysroot` setting gives a cross build's C library to libclang, which\nhas no toolchain installation of its own.\nTwo kinds of entry were sorted wrongly: a native compiler with a vendor\nname was treated as a cross compiler and given\nanother machine's C library, and a cross entry carrying `-isysroot` was\nrefused the setting although neither GCC nor\nlibclang takes its C library from that directory for these targets, so\nan `#if` on what the C library defines took the\nbranch the build does not compile. No issue in this repository; ubCode's\nengine gets the same two rules, from the same\nshared rule text and the same five shared extraction cases.\n\n## Tests\n\nMeasured, and where:\n\nWith the libclang 18.1.1 wheel the suite is locked to, on fake trees:\n\n- `--sysroot=<S> -isysroot <I>` for `arm-none-eabi`, `aarch64-linux-gnu`\nand `x86_64-w64-mingw32`: `<stdio.h>` from\n`<S>/include`, `-I=/eq` from `<I>/eq`; `-isysroot <I>` alone: the\ntarget's `<stdio.h>` is not found.\n- The in-memory probe (`--sysroot=<S> -isysroot <I>`, a header only\nunder `<S>/include` and `<S>/usr/include`): read\nfor the first list above (bare-metal, MinGW and WASI from `<S>/include`,\nFreeBSD from `<S>/usr/include`, Linux and\nAndroid from both), not read for the second; `xtensa-esp32-elf` is\nrefused (not read).\n- `--target=x86_64-redhat-linux` (and `-suse-linux`, `-amazon-linux`,\n`-unknown-linux`) on an x86-64 Linux machine:\n  `__linux__ __gnu_linux__ __x86_64__ __GLIBC__`, as with no target.\n\nPinned by `tests/test_preproc_sysroot.py` (the host-check table both\ntools carry row for row, the probe table run\nagainst the loaded libclang on every platform (on Windows the\n`arm-none-eabi` row is what would say the probe's\nunsaved files are spelled wrong), its memo, the rule decision by\ndecision, the engine, and Sphinx builds\nwhose second run reads nothing) and five new shared\nextraction cases in `tests/data/extraction/preproc_target.yaml`.\n\n## Limits\n\n- **Known cost:** a cross toolchain for the machine's own architecture\nwhose name carries no environment\n(`x86_64-poky-linux-gcc`) and whose entry passes no `--sysroot` of its\nown is now read as the machine itself and\ndoes not take the setting. (`x86_64-buildroot-linux-gnu-gcc`,\n`x86_64-conda-linux-gnu-gcc` were already read so.)\n- An architecture alias (`amd64-*`) and an MSVC version in the\nenvironment are not read as the machine.\n- The engine-level vendor-name test runs on x86-64 Linux only (it needs\nthat machine's libclang).\n- A missing angled header is still not watched under the sysroot's\ndirectories (unchanged).\n- A parse made again without its declared target (clang refused it with\nthe entry's flags) reports no sysroot, even\non macOS where the entry's `-isysroot` is then read (internal: nothing\nin sphinx-codelinks shows the source).\n- For a target whose `-isysroot` stays the entry's own, with `--sysroot`\nbeside it, the reported directory is the\n`--sysroot` one while libclang reads the `-isysroot` one (as before this\nchange; internal).\n- The probe's Windows spellings of its in-memory header are exercised by\nCI's Windows cell only; a miss there\n  reads \"not read\", the behaviour before this change.\n- For MSVC, DriverKit, PS4 and PS5 a `--sysroot` is not read under\n`include` or `usr/include` even alone: the setting\n  does nothing for those targets (unchanged).\n- An entry passing `--driver-mode=cl` is given the setting and reported\n`setting`, but libclang does not read a\n`--sysroot` in that mode (older than this change, unrelated to\n`-isysroot`, not changed here).\n\n## Review\n\nOne independent reviewer, three rounds. Round 1 found that an \"Apple or\nnot\" rule misreports Cygwin and generic ELF targets; round 2\nthat a probe for \"is `-isysroot` searched\" answers wrongly for\nDriverKit, PS4/PS5 and `amdgcn-amd-amdhsa`. The rule as merged asks the\nproperty it relies on and treats everything but positive evidence as the\nbehaviour before this change; round 3 checked 74 triples\nagainst real directory trees and found no case where the probe says\n\"read\" and libclang does not read the setting.\nEach rule has a test that fails when the rule is removed.\n\n## Checklist\n\n- [x] I wrote this change myself and have read every line of it; it was\nnot generated automatically from an issue.\n- [x] I ran the package's tests (`uv run poe test-codelinks`) and they\npass.\n- [x] Documentation is updated where behaviour or options change.\n- [x] The package's `docs/changelog.rst` has an entry under\n*Unreleased*.\n- [x] `uv run poe lint` and `uv run poe typecheck` pass.",
+          "timestamp": "2026-12-14T16:29:31+01:00",
+          "tree_id": "9d0dfca5e401b0199ed227a400554dbe63a5843f",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/2c4431a21f48501d2407e710ccd5efc420653e0d"
+        },
+        "date": 1797262256355,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.044884404999997685,
+            "unit": "s",
+            "extra": "Commit: 2c4431a21f48501d2407e710ccd5efc420653e0d\nBranch: master\nTime: 2026-12-14T16:29:31+01:00\nCPU: AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 11.195273938,
+            "unit": "s",
+            "extra": "Commit: 2c4431a21f48501d2407e710ccd5efc420653e0d\nBranch: master\nTime: 2026-12-14T16:29:31+01:00\nCPU: AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 199.634055,
+            "unit": "MB",
+            "extra": "Commit: 2c4431a21f48501d2407e710ccd5efc420653e0d\nBranch: master\nTime: 2026-12-14T16:29:31+01:00\nCPU: AMD EPYC 9V45 96-Core Processor"
           }
         ]
       }
