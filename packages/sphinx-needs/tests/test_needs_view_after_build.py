@@ -17,6 +17,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+import sphinx
 from sphinx.application import Sphinx
 from sphinx.testing.util import SphinxTestApp
 
@@ -159,7 +160,10 @@ def test_an_application_built_again_post_processes_once(
     once, whether or not the view was asked for after its first build, and whether or
     not a document changed in between. Asking for the view after the first build used to
     post-process again, which left the needs locked, so that the next build refused to
-    read: "Needs have already been post-processed and frozen."."""
+    read: "Needs have already been post-processed and frozen.".
+
+    Sphinx 7 does not write when no document is out of date ("no targets are out of
+    date"), so nothing asks for the view and the unchanged build reports nothing."""
     srcdir = _project(tmp_path)
     app = make_app(buildername, srcdir=srcdir, freshenv=True)
     app.build()
@@ -170,4 +174,5 @@ def test_an_application_built_again_post_processes_once(
     if changed:
         (srcdir / "other.rst").write_text(OTHER + "\nChanged.\n", encoding="utf-8")
     app.build()
-    assert _needs_warnings(app, start) == [DEAD_1, DEAD_2]
+    written = changed or sphinx.version_info >= (8,)
+    assert _needs_warnings(app, start) == ([DEAD_1, DEAD_2] if written else [])
