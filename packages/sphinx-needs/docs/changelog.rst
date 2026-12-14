@@ -73,6 +73,23 @@ Improvements
 Bug fixes
 .........
 
+- 🐛 **An application built again gives what a first build gives**: when one Sphinx application was built more than
+  once in a process (an editor integration, an auto-rebuilding server, a test calling ``app.build()`` twice), the
+  second build filtered with the first build's needs view, so a need added or changed since was missing from
+  ``needs.json`` and from every filtered view (a :ref:`needtable` with ``:tags:``, ``filter_has_tag``). It also
+  post-processed again the needs of the documents it did not read again: a :ref:`needextend`'s ``+`` option was
+  applied twice (``:+tags: added`` gave ``['added', 'added']``), and so were the modification count and a failed
+  constraint's style, while a ``:+constraints:`` failed the build. The environment Sphinx pickled during such a build
+  carried the stale view and the extended needs, so every later build over the same doctree directory, in a new
+  process too, showed the same until a fresh environment (``-E``). And a build that failed left the next one broken: a
+  ``build-finished`` handler that raised left the needs locked ("Needs have already been post-processed and frozen."),
+  and after a build failing before it read, the next ``get_needs_view()`` applied every ``needextend`` again. Now
+  every build post-processes its own copy of the needs as read, the needs Sphinx pickles are always the needs as read,
+  and each build starts afresh, whatever the previous one left. A second build of one application also re-writes fewer
+  pages: after an edit of a page whose needs a ``needextend`` or a dynamic function changes, only the pages showing a
+  need that changed are written again, where every page showing or linking to one of that page's needs was.
+  ``ENV_DATA_VERSION`` is 43: the first build after upgrading reads every document again.
+
 - 🐛 **A needextend applies its options in the order they are written**: a :ref:`needextend` applied its options
   last written first, in reStructuredText and in MyST, so ``:+tags: z`` followed by ``:-tags:`` kept ``z`` and
   ``:-tags:`` followed by ``:+tags: z`` left no tags. Now they are applied top to bottom. This changes the result of a
