@@ -131,6 +131,15 @@ Bug fixes
   namespace hint is offered for
   (:ref:`a target that does not resolve <role_need_unresolved>`). (:issue:`2649`, :issue:`2650`) **(changed output)**
 
+- 🐛 **A need role naming a need on a page the builder leaves out is its text**: a ``:need:`` naming a need on a
+  page the ``latex`` or ``texinfo`` builder does not write, such as an ``:orphan:`` page, was drawn as a link to the
+  anchor ``Unknown need``, which no page has, with the target as written for its text; ``:need_outgoing:`` and
+  ``:need_incoming:`` left such a need out of their list, keeping the separator before or after it (a list of such
+  needs alone read ``None``). Each is now the text the ``html`` builder links, with no link, no dead-link class and
+  no warning, and every entry of a list is kept. A need whose page is written is linked as before, a role that does
+  not resolve is drawn and reported as before, and the ``html`` output does not change
+  (:ref:`a need on a page the builder leaves out <role_need_left_out_page>`). (:issue:`2672`) **(changed output)**
+
 - 🐛 **A needflow over a cycle of parents is drawn**: a :ref:`needflow` showing needs whose ``parent_needs`` form a
   cycle -- a need naming itself, or two needs naming each other, as a ``needs.json`` read by :ref:`needimport` or
   :ref:`needs_external_needs` can, or as a :ref:`needextend` can set -- recursed until Python's recursion limit and

@@ -100,36 +100,36 @@ def process_need_outgoing(
                 and need_id_main in needs_all_needs
                 and need_id_part in needs_all_needs[need_id_main]["parts"]
             ):
-                try:
-                    target_need = needs_all_needs[need_id_main]
-                    if need_id_part and need_id_part in target_need["parts"]:
-                        part_content = target_need["parts"][need_id_part]["content"]
-                        target_title = (
-                            part_content
-                            if len(part_content) < 30
-                            else part_content[:27] + "..."
-                        )
-                        target_id = ".".join([need_id_main, need_id_part])
-                    else:
-                        target_title = target_need["title"]
-                        target_id = target_need["id"]
+                target_need = needs_all_needs[need_id_main]
+                if need_id_part and need_id_part in target_need["parts"]:
+                    part_content = target_need["parts"][need_id_part]["content"]
+                    target_title = (
+                        part_content
+                        if len(part_content) < 30
+                        else part_content[:27] + "..."
+                    )
+                    target_id = ".".join([need_id_main, need_id_part])
+                else:
+                    target_title = target_need["title"]
+                    target_id = target_need["id"]
 
-                    if needs_config.show_link_title:
-                        link_text = f"{target_title}"
+                if needs_config.show_link_title:
+                    link_text = f"{target_title}"
 
-                        if needs_config.show_link_id:
-                            link_text += f" ({target_id})"
-                    else:
-                        link_text = target_id
+                    if needs_config.show_link_id:
+                        link_text += f" ({target_id})"
+                else:
+                    link_text = target_id
 
-                    if needs_config.show_link_type:
-                        link_text += " [{type}]".format(type=target_need["type_name"])
+                if needs_config.show_link_type:
+                    link_text += " [{type}]".format(type=target_need["type_name"])
 
-                    node_need_ref[0] = nodes.Text(link_text)
+                node_need_ref[0] = nodes.Text(link_text)
 
-                    if not target_need["is_external"] and (
-                        _docname := target_need["docname"]
-                    ):
+                if not target_need["is_external"] and (
+                    _docname := target_need["docname"]
+                ):
+                    try:
                         new_node_ref = make_refnode(
                             builder,
                             fromdocname,
@@ -138,41 +138,42 @@ def process_need_outgoing(
                             node_need_ref[0].deepcopy(),
                             ref_need["id"],
                         )
-                    elif target_need["is_external"]:
-                        assert target_need["external_url"] is not None, (
-                            "External URL must be set"
-                        )
-                        external_url = target_need["external_url"]
-                        if need_id_part:
-                            # a part: the text the row gives a part, linked to the
-                            # part's anchor, as `:need:` links it
-                            new_node_ref = nodes.reference(
-                                "", "", node_need_ref[0].deepcopy()
-                            )
-                            external_url = external_part_url(
-                                external_url,
-                                target_need["id"],
-                                need_id_part,
-                                id_prefixes=external_id_prefixes,
-                            )
-                        else:
-                            new_node_ref = nodes.reference(
-                                target_need["id"], target_need["id"]
-                            )
-                        new_node_ref["refuri"] = check_and_calc_base_url_rel_path(
-                            external_url, fromdocname
-                        )
-                        new_node_ref["classes"].append(target_need["external_css"])
-                    else:
-                        # in no document and not external (``add_need(docname=None)``):
-                        # nothing to link to, so the text alone (#2244)
+                    except NoUri:
+                        # the builder leaves the need's page out (a latex or texinfo
+                        # document that does not include it): the text alone, as
+                        # `:need:` writes it (#2672)
                         new_node_ref = node_need_ref[0].deepcopy()
+                elif target_need["is_external"]:
+                    assert target_need["external_url"] is not None, (
+                        "External URL must be set"
+                    )
+                    external_url = target_need["external_url"]
+                    if need_id_part:
+                        # a part: the text the row gives a part, linked to the
+                        # part's anchor, as `:need:` links it
+                        new_node_ref = nodes.reference(
+                            "", "", node_need_ref[0].deepcopy()
+                        )
+                        external_url = external_part_url(
+                            external_url,
+                            target_need["id"],
+                            need_id_part,
+                            id_prefixes=external_id_prefixes,
+                        )
+                    else:
+                        new_node_ref = nodes.reference(
+                            target_need["id"], target_need["id"]
+                        )
+                    new_node_ref["refuri"] = check_and_calc_base_url_rel_path(
+                        external_url, fromdocname
+                    )
+                    new_node_ref["classes"].append(target_need["external_css"])
+                else:
+                    # in no document and not external (``add_need(docname=None)``):
+                    # nothing to link to, so the text alone (#2244)
+                    new_node_ref = node_need_ref[0].deepcopy()
 
-                    node_link_container += new_node_ref
-
-                except NoUri:
-                    # If the given need id can not be found, we must pass here....
-                    pass
+                node_link_container += new_node_ref
 
             else:
                 # Let's add a normal text here instead of a link.

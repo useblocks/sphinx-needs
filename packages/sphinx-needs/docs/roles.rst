@@ -80,6 +80,23 @@ as is a target a namespace hint is offered for (:ref:`namespaced_ids`).
    A target that is an id followed by ``[…]`` is reported as a condition;
    it was reported as an id that names no need.
 
+.. _role_need_left_out_page:
+
+**A need on a page the builder leaves out**
+
+The ``latex`` and ``texinfo`` builders write only the pages their documents include
+(``latex_documents``, ``texinfo_documents``), so a need on another page, such as an ``:orphan:`` one, has no
+page to link to there.
+The role is then written as the same text, not as a link, and without the class ``needs_dead_link``,
+as the need exists: no warning is given.
+``:need_outgoing:`` and ``:need_incoming:`` write such a need's entry the same way, as its text in the list.
+Every builder that writes the need's page, ``html`` among them, links it.
+
+.. versionchanged:: 9.5.0
+
+   Such a ``:need:`` was a link to the anchor ``Unknown need``, which no page has, with the target as written for
+   its text, and ``:need_outgoing:`` and ``:need_incoming:`` left such an entry out of their list.
+
 
 .. _role_need_outgoing:
 
