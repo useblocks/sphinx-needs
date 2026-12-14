@@ -9,6 +9,14 @@ inline comment and two ``url`` lines, an empty ``url`` that resets the list, a `
 naming ``refs/heads/HEAD`` or ``refs/heads/``, a ``reftable`` repository, a symlinked
 source directory, and ``GIT_DIR`` set. Where ``git`` itself answers the same question, the
 reader's answer is held to it.
+
+Inside an OUTER repository, a ``.git`` that gives no git directory -- a ``gitdir:`` file
+naming nothing, a file without ``gitdir:``, a linked work tree whose main repository moved,
+an empty ``.git`` directory -- stops the walk: no repository, never the outer one. And
+the differences from git (2.50.1) that rule 18 lists as the same in both tools are pinned
+one per row, so that another reader ported from the words has the answers: a ``HEAD`` that
+is a symlink, a symref chain under ``refs/heads``, an empty or invalid ``.git`` directory,
+``core.bare = true`` in a work tree.
 """
 
 from __future__ import annotations
@@ -50,8 +58,9 @@ def git(tmp_path: Path):
     home = tmp_path / "home"
     home.mkdir()
 
-    def run(cwd: Path, *args: str) -> str:
-        return subprocess.run(
+    def run(cwd: Path, *args: str, check: bool = True) -> str | None:
+        """``git``'s output; with ``check=False``, ``None`` where it exits non-zero."""
+        completed = subprocess.run(
             [
                 "git",
                 "-c",
@@ -62,10 +71,11 @@ def git(tmp_path: Path):
             ],
             cwd=cwd,
             env=_env(home),
-            check=True,
+            check=check,
             capture_output=True,
             text=True,
-        ).stdout.strip()
+        )
+        return completed.stdout.strip() if completed.returncode == 0 else None
 
     return run
 
@@ -252,7 +262,9 @@ def test_a_head_naming_no_branch_name_has_no_branch(git, tmp_path: Path, head: s
     root = _repository(git, tmp_path / "repo")
     sha = git(root, "rev-parse", "HEAD")
     if head.endswith("HEAD"):
-        (root / ".git" / "refs" / "heads" / "HEAD").write_text(sha + "\n")
+        (root / ".git" / "refs" / "heads" / "HEAD").write_text(
+            sha + "\n", encoding="utf-8"
+        )
     else:
         with (root / ".git" / "packed-refs").open("a", encoding="utf-8") as packed:
             packed.write(f"{sha} refs/heads/\n")
@@ -296,29 +308,178 @@ def test_the_environment_is_ignored(git, tmp_path: Path, monkeypatch):
     assert _read(root / "docs").commit != _read(other / "docs").commit
 
 
+#: The modules ``_git.py`` may import, each with the names it may import from them
+#: (``None``: only ``import <module>``, unaliased).
+ALLOWED_IMPORTS: dict[str, frozenset[str] | None] = {
+    "__future__": frozenset({"annotations"}),
+    "os": None,
+    "dataclasses": frozenset({"dataclass"}),
+    "pathlib": frozenset({"Path"}),
+}
+
+#: The ``os`` names ``_git.py`` may use, by attribute (``os.<name>``, ``os.path.<name>``).
+ALLOWED_OS = frozenset(
+    {"os.PathLike", "os.curdir", "os.fsdecode", "os.path.lexists", "os.path.relpath"}
+)
+
+
+def _dotted(node: ast.expr) -> str | None:
+    """``a.b.c`` for an attribute chain rooted at a name, else ``None``."""
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute) and (base := _dotted(node.value)) is not None:
+        return f"{base}.{node.attr}"
+    return None
+
+
 def test_the_reader_runs_no_process():
-    """S3: no ``subprocess``, no ``os.system``/``os.popen``/``os.exec*``/``os.spawn*``."""
+    """S3, by a static allow-list over ``_git.py``'s source: it imports only the modules
+    of :data:`ALLOWED_IMPORTS` (``from <module> import`` only the names listed there, no
+    alias), and of ``os`` it uses only the names of :data:`ALLOWED_OS`, by attribute
+    (``os.path.relpath``) -- ``from os import`` is refused, and so is ``os`` used other
+    than as the root of such an attribute (``getattr(os, ...)``). Anything else is red,
+    whether or not it could start a process. What it cannot see: a process started
+    through a module the allow-list admits, and code built at run time (``__import__``,
+    ``eval``), neither of which ``_git.py`` names."""
     tree = ast.parse(Path(_git.__file__).read_text(encoding="utf-8"))
-    imported = {
-        alias.name.partition(".")[0]
+    refused: list[str] = []
+    os_roots: set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name not in ALLOWED_IMPORTS or alias.asname is not None:
+                    refused.append(f"import {alias.name}")
+        elif isinstance(node, ast.ImportFrom):
+            names = ALLOWED_IMPORTS.get(node.module or "")
+            for alias in node.names:
+                if names is None or alias.name not in names or alias.asname:
+                    refused.append(f"from {node.module} import {alias.name}")
+        elif isinstance(node, ast.Attribute):
+            dotted = _dotted(node)
+            if dotted is None or not dotted.startswith("os."):
+                continue
+            if not any(
+                allowed == dotted or allowed.startswith(dotted + ".")
+                for allowed in ALLOWED_OS
+            ):
+                refused.append(dotted)
+            root = node
+            while isinstance(root, ast.Attribute):
+                root = root.value
+            os_roots.add(id(root))
+    refused += [
+        f"os used as {type(node).__name__}"
         for node in ast.walk(tree)
-        if isinstance(node, ast.Import)
-        for alias in node.names
-    } | {
-        (node.module or "").partition(".")[0]
-        for node in ast.walk(tree)
-        if isinstance(node, ast.ImportFrom)
-    }
-    assert imported <= {"__future__", "os", "dataclasses", "pathlib"}
-    called = {
-        node.attr
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Attribute)
-        and isinstance(node.value, ast.Name)
-        and node.value.id == "os"
-    }
-    assert not {
-        name
-        for name in called
-        if name in {"system", "popen"} or name.startswith(("exec", "spawn"))
-    }
+        if isinstance(node, ast.Name) and node.id == "os" and id(node) not in os_roots
+    ]
+    assert refused == []
+
+
+# ----------------------------------------------------------------- a .git that names nothing
+
+
+@pytest.fixture
+def outer(git, tmp_path: Path) -> Path:
+    """An OUTER repository, whose remote reduces: a reader that walks past an inner
+    ``.git`` would report it."""
+    return _repository(
+        git, tmp_path / "outer", remote="https://github.com/example-org/OUTER.git"
+    )
+
+
+def _inner(outer: Path, dot_git: str | None) -> Path:
+    """``outer/wt/docs``, with ``outer/wt/.git`` a FILE holding ``dot_git``."""
+    docs = outer / "wt" / "docs"
+    docs.mkdir(parents=True)
+    if dot_git is not None:
+        (outer / "wt" / ".git").write_text(dot_git, encoding="utf-8")
+    return docs
+
+
+@pytest.mark.parametrize(
+    "dot_git",
+    [
+        pytest.param("gitdir: /nonexistent/x/.git\n", id="gitdir-naming-nothing"),
+        pytest.param("not a gitdir line\n", id="no-gitdir"),
+    ],
+)
+def test_a_git_file_that_gives_no_git_directory_stops_the_walk(
+    git, outer: Path, dot_git: str
+):
+    """Rule 15: the first directory holding ``.git`` is the work tree; a ``.git`` file
+    that names no git directory gives no commit, so no repository -- never the outer
+    repository's. git refuses the directory too."""
+    docs = _inner(outer, dot_git)
+    assert read_work_tree(docs) == NoWorkTree()
+    assert git(docs, "rev-parse", "HEAD", check=False) is None
+
+
+def test_a_linked_work_tree_whose_main_repository_moved_stops_the_walk(
+    git, outer: Path, tmp_path: Path
+):
+    main = _repository(git, tmp_path / "main")
+    wt = outer / "wt"
+    git(main, "worktree", "add", "-q", "-b", "side", str(wt))
+    assert isinstance(read_work_tree(wt / "docs"), WorkTree)
+    main.rename(tmp_path / "moved")
+    assert read_work_tree(wt / "docs") == NoWorkTree()
+    assert git(wt / "docs", "rev-parse", "HEAD", check=False) is None
+
+
+# ------------------------------------------- rule 18: the differences from git, one per row
+
+
+def test_a_head_that_is_a_symlink_gives_a_commit_and_no_branch(git, tmp_path: Path):
+    """Rule 18: git (2.50.1) reads a symlinked ``HEAD`` as the branch it points to; this
+    reader reads the file it names, a sha: a commit, and no branch."""
+    root = _repository(git, tmp_path / "repo")
+    sha = git(root, "rev-parse", "HEAD")
+    head = root / ".git" / "HEAD"
+    head.unlink()
+    try:
+        head.symlink_to("refs/heads/main")
+    except OSError:
+        pytest.skip("no symlinks here")
+    found = _read(root / "docs")
+    assert found.commit == sha
+    assert found.branch is None
+
+
+def test_a_symref_chain_under_refs_heads_gives_no_repository(git, tmp_path: Path):
+    """Rule 18: ``HEAD`` -> ``refs/heads/a`` -> ``ref: refs/heads/main``: git follows the
+    chain; this reader resolves one ref, which holds no sha: no repository."""
+    root = _repository(git, tmp_path / "repo")
+    (root / ".git" / "refs" / "heads" / "a").write_text(
+        "ref: refs/heads/main\n", encoding="utf-8"
+    )
+    (root / ".git" / "HEAD").write_text("ref: refs/heads/a\n", encoding="utf-8")
+    assert git(root, "rev-parse", "HEAD") is not None
+    assert read_work_tree(root / "docs") == NoWorkTree()
+
+
+@pytest.mark.parametrize(
+    "files", [{}, {"config": "[core]\n"}], ids=["empty", "no-head"]
+)
+def test_an_empty_or_invalid_git_directory_stops_the_walk(
+    git, outer: Path, files: dict[str, str]
+):
+    """Rule 18: git walks past a ``.git`` directory it cannot use, to the outer
+    repository; this reader stops at it (rule 15): no repository."""
+    docs = _inner(outer, None)
+    (outer / "wt" / ".git").mkdir()
+    for name, text in files.items():
+        (outer / "wt" / ".git" / name).write_text(text, encoding="utf-8")
+    assert git(docs, "rev-parse", "--show-toplevel") == str(outer.resolve())
+    assert read_work_tree(docs) == NoWorkTree()
+
+
+def test_core_bare_in_a_work_tree_is_read_as_a_work_tree(git, tmp_path: Path):
+    """Rule 18: with ``core.bare = true`` git refuses ``--show-toplevel``; this reader
+    reads the work tree as any other."""
+    root = _repository(git, tmp_path / "repo")
+    sha = git(root, "rev-parse", "HEAD")
+    git(root, "config", "core.bare", "true")
+    assert git(root / "docs", "rev-parse", "--show-toplevel", check=False) is None
+    found = _read(root / "docs")
+    assert found.commit == sha
+    assert found.repo_path == "docs"
