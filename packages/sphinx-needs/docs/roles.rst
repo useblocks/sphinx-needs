@@ -88,7 +88,8 @@ The ``latex`` and ``texinfo`` builders write only the pages their documents incl
 (``latex_documents``, ``texinfo_documents``), so a need on another page, such as an ``:orphan:`` one, has no
 page to link to there.
 The role is then written as the text it links where the page is written,
-the :ref:`needs_role_need_template` text, with the role's own text, where it gives one, as the title
+the :ref:`needs_role_need_template` text, with the role's own text, where it gives one, in the title's place
+(an inline ``[[…]]`` template in it rendered)
 (``Sliced Bread (roles_req_1)``, or ``a custom link name (roles_req_1)``), not as a link,
 and without the class ``needs_dead_link``, as the need exists: no warning is given.
 ``:need_outgoing:`` and ``:need_incoming:`` write such a need's entry the same way, as its text in the list,
