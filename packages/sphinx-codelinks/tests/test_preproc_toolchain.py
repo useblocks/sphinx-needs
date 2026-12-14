@@ -260,14 +260,39 @@ SHARED_ARGUMENTS_TABLE = [
     ("iwp_after_abbrev", ["-iprefix", "p/", "--include-with-prefix-a", "inc"], False),
     ("iprefix_long", ["--include-prefix=p/", "-iwithprefix", "inc"], False),
     # GCC PICO in both, but a long option outside the allow-list: nothing derived
-    ("iwp_before_long", ["--include-prefix=p/", "--include-with-prefix-before=inc"], False),
+    (
+        "iwp_before_long",
+        ["--include-prefix=p/", "--include-with-prefix-before=inc"],
+        False,
+    ),
     # the items of a -Wp, list and the values of -Xpreprocessor, read as words
-    ("xpreprocessor_iwithprefix", ["-iprefix", "p/", "-Xpreprocessor", "-iwithprefix", "-Xpreprocessor", "inc"], False),  # noqa: E501
-    ("xpreprocessor_both", ["-Xpreprocessor", "-iprefix", "-Xpreprocessor", "p/", "-Xpreprocessor", "-iwithprefix", "-Xpreprocessor", "inc"], False),  # noqa: E501
+    (
+        "xpreprocessor_iwithprefix",
+        ["-iprefix", "p/", "-Xpreprocessor", "-iwithprefix", "-Xpreprocessor", "inc"],
+        False,
+    ),
+    (
+        "xpreprocessor_both",
+        [
+            "-Xpreprocessor",
+            "-iprefix",
+            "-Xpreprocessor",
+            "p/",
+            "-Xpreprocessor",
+            "-iwithprefix",
+            "-Xpreprocessor",
+            "inc",
+        ],
+        False,
+    ),
     ("wp_iwithprefix", ["-Wp,-iprefix,p/,-iwithprefix,inc"], False),
     ("wp_iwithprefix_only", ["-iprefix", "p/", "-Wp,-iwithprefix,inc"], False),
     ("wp_isystem", ["-Wp,-isystem,/p/pico/include"], True),  # GCC PICO, engine PICO
-    ("xpreprocessor_isystem", ["-Xpreprocessor", "-isystem", "-Xpreprocessor", "/p/pico/include"], True),  # noqa: E501
+    (
+        "xpreprocessor_isystem",
+        ["-Xpreprocessor", "-isystem", "-Xpreprocessor", "/p/pico/include"],
+        True,
+    ),
     ("wp_md", ["-Wp,-MD,x.d"], True),
     ("wp_define", ["-Wp,-D,X"], True),
     # long options: only the allow-list derives
@@ -313,7 +338,9 @@ def test_the_shared_arguments_table(words: list[str], derives: bool) -> None:
     [
         pytest.param(["gcc", "-c", "f.c"], id="the_compiler"),
         pytest.param(["ccache", "gcc", "-c", "f.c"], id="a_launcher"),
-        pytest.param(["C:\\gnu\\bin\\arm-none-eabi-gcc.exe", "-c", "f.c"], id="windows"),
+        pytest.param(
+            ["C:\\gnu\\bin\\arm-none-eabi-gcc.exe", "-c", "f.c"], id="windows"
+        ),
     ],
 )
 def test_the_words_before_the_options_are_not_read(words: list[str]) -> None:
@@ -523,9 +550,7 @@ def test_sysroot_for_reads_the_name_the_arguments_the_path_and_the_evidence(
     word = "tc/bin/arm-none-eabi-gcc"
     expected = str(root / "tc" / "arm-none-eabi")
     assert chains.sysroot_for(word, root, "arm-none-eabi") == expected
-    assert (
-        chains.sysroot_for(word, root, "arm-none-eabi", other_headers=True) is None
-    )
+    assert chains.sysroot_for(word, root, "arm-none-eabi", other_headers=True) is None
     assert chains.sysroot_for(word, root, "arm-none-eabi", other_headers=True) is None
     assert chains.sysroot_for("arm-none-eabi-gcc", root, "arm-none-eabi") is None
     assert chains.sysroot_for(word, root, "aarch64-linux-gnu") is None
@@ -537,10 +562,7 @@ def test_sysroot_for_without_the_evidence_derives_nothing(tmp_path: Path) -> Non
     root = tmp_path.resolve()
     _toolchain(root / "tc")
     chains = toolchain.Toolchains(lambda _triple: False)
-    assert (
-        chains.sysroot_for("tc/bin/arm-none-eabi-gcc", root, "arm-none-eabi")
-        is None
-    )
+    assert chains.sysroot_for("tc/bin/arm-none-eabi-gcc", root, "arm-none-eabi") is None
 
 
 def test_sysroot_for_a_triple_libclang_refuses_derives_nothing(tmp_path: Path) -> None:
@@ -902,7 +924,9 @@ def test_the_setting_wins_over_a_derivable_toolchain(
 @pytest.mark.parametrize(
     "flags",
     [
-        pytest.param(["--std=c11", "--param", "max-inline-insns-single=1"], id="allowed"),
+        pytest.param(
+            ["--std=c11", "--param", "max-inline-insns-single=1"], id="allowed"
+        ),
         pytest.param(["-isystem", "-B"], id="a_value"),
         pytest.param(["-Wp,-MD,x.d", "-Wp,-D,X"], id="wp_items"),
     ],
@@ -1290,8 +1314,7 @@ def test_a_clang_named_compiler_derives_nothing(tmp_path: Path) -> None:
     compiler.rename(clang)
     chains = toolchain.Toolchains(lambda _triple: True)
     assert (
-        chains.sysroot_for("tc/bin/arm-none-eabi-clang", root, "arm-none-eabi")
-        is None
+        chains.sysroot_for("tc/bin/arm-none-eabi-clang", root, "arm-none-eabi") is None
     )
 
 
@@ -1316,9 +1339,7 @@ def test_an_entry_with_a_response_file_derives_nothing(tmp_path: Path) -> None:
     chains = toolchain.Toolchains(lambda _triple: True)
     word = "tc/bin/arm-none-eabi-gcc"
     assert chains.sysroot_for(word, root, "arm-none-eabi") is not None
-    assert (
-        chains.sysroot_for(word, root, "arm-none-eabi", other_headers=True) is None
-    )
+    assert chains.sysroot_for(word, root, "arm-none-eabi", other_headers=True) is None
 
 
 def test_a_response_file_through_the_engine(
@@ -1394,7 +1415,9 @@ def test_an_unreadable_compiler_derives_nothing(
     assert toolchain.derive(compiler) is None
 
 
-@pytest.mark.parametrize("error", [errno.ENAMETOOLONG, errno.EIO], ids=["enametoolong", "eio"])
+@pytest.mark.parametrize(
+    "error", [errno.ENAMETOOLONG, errno.EIO], ids=["enametoolong", "eio"]
+)
 def test_a_candidate_failing_otherwise_is_not_accepted(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: int
 ) -> None:

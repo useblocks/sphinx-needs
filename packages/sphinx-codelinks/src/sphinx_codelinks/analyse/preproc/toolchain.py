@@ -272,11 +272,7 @@ class Toolchains:
         :param other_headers: The entry's words as the database writes them select
             other headers (:func:`selects_other_headers`, kept by the loader as
             :attr:`.compile_db.DatabaseEntry.other_headers`)."""
-        if (
-            other_headers
-            or not bare_metal_name(triple)
-            or not gnu_driver_name(word)
-        ):
+        if other_headers or not bare_metal_name(triple) or not gnu_driver_name(word):
             return None
         path = compiler_path(word, directory)
         if path is None:
