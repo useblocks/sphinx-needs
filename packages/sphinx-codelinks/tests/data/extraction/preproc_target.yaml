@@ -23,8 +23,9 @@
 # setting resolves against the configuration file's) give a cross target the C
 # library its toolchain finds itself: inserted as `--sysroot` into a parse read for a
 # target that is not the machine running it, unless the entry names its own system
-# headers (`--sysroot`, `-isysroot`, `-nostdinc`, `--no-standard-includes`,
-# `-nostdlibinc`; not `-isystem`). The fake C library is written with `files`, and is
+# headers (`--sysroot`, `-nostdinc`, `--no-standard-includes`, `-nostdlibinc`, and
+# `-isysroot` for an Apple target or the machine's own; not `-isystem`, nor
+# `-isysroot` for any other target). The fake C library is written with `files`, and is
 # no machine's: a parse that does not take the setting finds no `__NEWLIB__` wherever
 # it runs. clang's bare-metal driver reads `<sysroot>/include` for arm-none-eabi.
 
@@ -600,9 +601,10 @@ entry_own_sysroot_is_not_overridden_libclang:
     #else
     // @other, IMPL_S6_OTHER, impl, [REQ]
     #endif
-  # The entry replaces its system directories itself (--sysroot; so do -isysroot,
-  # -nostdinc, -nostdlibinc): the setting is not given, and the entry's own sysroot,
-  # relative to its directory (the case's), is read: IMPL_S6_ALWAYS, IMPL_S6_OWN.
+  # The entry replaces its system directories itself (--sysroot; so do -nostdinc,
+  # -nostdlibinc, and -isysroot for an Apple target): the setting is not given, and
+  # the entry's own sysroot, relative to its directory (the case's), is read:
+  # IMPL_S6_ALWAYS, IMPL_S6_OWN.
 
 host_entry_ignores_the_sysroot_libclang:
   lang: c
@@ -652,3 +654,149 @@ header_no_entry_includes_takes_the_sysroot_with_a_cross_target_libclang:
   # No entry includes the header (one.c is not on disk): it is read with the
   # [preprocessor] table for the target setting, a cross one, so it takes the sysroot;
   # __has_include is a condition that reading decides: IMPL_S5_ALWAYS, IMPL_S5_HAS.
+
+isysroot_does_not_block_the_sysroot_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  sysroot: newlib
+  files:
+    newlib/include/stdio.h: "#pragma once\n#define __NEWLIB__ 1\n"
+    own/include/stdio.h: "#pragma once\n#define OWN_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["arm-none-eabi-gcc", "-isysroot", "own", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_S7_ALWAYS, impl, [REQ]
+    #ifdef __NEWLIB__
+    // @newlib, IMPL_S7_NEWLIB, impl, [REQ]
+    #elif defined(OWN_LIBC)
+    // @own, IMPL_S7_OWN, impl, [REQ]
+    #else
+    // @other, IMPL_S7_OTHER, impl, [REQ]
+    #endif
+  # An entry's -isysroot, for a target that is not Apple's, does not name its system
+  # headers: GCC keeps reading its own C library, and clang's bare-metal and Linux
+  # drivers do not search the -isysroot directory for headers. The setting is given
+  # beside it, as for an entry that names none: newlib's stdio.h is read, own's is
+  # not: IMPL_S7_ALWAYS, IMPL_S7_NEWLIB.
+
+isysroot_keeps_the_equals_prefix_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  sysroot: newlib
+  files:
+    newlib/include/stdio.h: "#pragma once\n#define __NEWLIB__ 1\n"
+    newlib/eq/eq.h: "#pragma once\n#define EQ_SETTING 1\n"
+    own/include/stdio.h: "#pragma once\n#define OWN_LIBC 1\n"
+    own/eq/eq.h: "#pragma once\n#define EQ_OWN 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["arm-none-eabi-gcc", "-isysroot", "own", "-I=/eq", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    #include <eq.h>
+    // @Always, IMPL_S8_ALWAYS, impl, [REQ]
+    #ifdef __NEWLIB__
+    // @newlib, IMPL_S8_NEWLIB, impl, [REQ]
+    #elif defined(OWN_LIBC)
+    // @own, IMPL_S8_OWN, impl, [REQ]
+    #endif
+    #ifdef EQ_OWN
+    // @eq own, IMPL_S8_EQ_OWN, impl, [REQ]
+    #elif defined(EQ_SETTING)
+    // @eq setting, IMPL_S8_EQ_SETTING, impl, [REQ]
+    #endif
+  # The setting is given as --sysroot beside the entry's -isysroot, which still moves
+  # an =-prefixed directory: -I=/eq is own/eq, not newlib/eq, as GCC reads it, while
+  # stdio.h is newlib's: IMPL_S8_ALWAYS, IMPL_S8_NEWLIB, IMPL_S8_EQ_OWN.
+
+isysroot_without_the_setting_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    newlib/include/stdio.h: "#pragma once\n#define __NEWLIB__ 1\n"
+    own/include/stdio.h: "#pragma once\n#define OWN_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["arm-none-eabi-gcc", "-isysroot", "own", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_S9_ALWAYS, impl, [REQ]
+    #ifdef __NEWLIB__
+    // @newlib, IMPL_S9_NEWLIB, impl, [REQ]
+    #elif defined(OWN_LIBC)
+    // @own, IMPL_S9_OWN, impl, [REQ]
+    #else
+    // @other, IMPL_S9_OTHER, impl, [REQ]
+    #endif
+  # No setting: the reading before it existed. The -isysroot directory is not searched
+  # for a target that is not Apple's, so stdio.h is not found: IMPL_S9_ALWAYS,
+  # IMPL_S9_OTHER.
+
+own_sysroot_and_isysroot_are_not_overridden_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  sysroot: newlib
+  files:
+    newlib/include/stdio.h: "#pragma once\n#define __NEWLIB__ 1\n"
+    own/include/stdio.h: "#pragma once\n#define OWN_LIBC 1\n"
+    own2/include/stdio.h: "#pragma once\n#define OWN2_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["arm-none-eabi-gcc", "--sysroot=own2", "-isysroot", "own", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_S10_ALWAYS, impl, [REQ]
+    #ifdef __NEWLIB__
+    // @newlib, IMPL_S10_NEWLIB, impl, [REQ]
+    #elif defined(OWN2_LIBC)
+    // @own2, IMPL_S10_OWN2, impl, [REQ]
+    #elif defined(OWN_LIBC)
+    // @own, IMPL_S10_OWN, impl, [REQ]
+    #else
+    // @other, IMPL_S10_OTHER, impl, [REQ]
+    #endif
+  # The entry's own --sysroot names its system headers, whatever -isysroot beside it
+  # says: the setting is not given, and own2's stdio.h is read: IMPL_S10_ALWAYS,
+  # IMPL_S10_OWN2.
+
+apple_target_isysroot_is_the_entrys_own_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  sysroot: newlib
+  files:
+    newlib/include/stdio.h: "#pragma once\n#define __NEWLIB__ 1\n"
+    sdk/usr/include/stdio.h: "#pragma once\n#define SDK_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["clang", "--target=arm64-apple-macos14", "-isysroot", "sdk", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_S11_ALWAYS, impl, [REQ]
+    #ifdef __NEWLIB__
+    // @newlib, IMPL_S11_NEWLIB, impl, [REQ]
+    #elif defined(SDK_LIBC)
+    // @sdk, IMPL_S11_SDK, impl, [REQ]
+    #else
+    // @other, IMPL_S11_OTHER, impl, [REQ]
+    #endif
+  # For an Apple target -isysroot is the SDK, which clang's Darwin driver searches for
+  # headers (<sdk>/usr/include): it is the entry's own, and the setting is not given.
+  # On an arm64 macOS machine the target is the machine's own and takes no setting
+  # either: the same reading everywhere: IMPL_S11_ALWAYS, IMPL_S11_SDK.

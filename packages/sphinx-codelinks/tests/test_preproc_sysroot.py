@@ -36,6 +36,7 @@ pytest.importorskip("clang.cindex")
 from sphinx_codelinks.analyse import analyse as analyse_module
 from sphinx_codelinks.analyse.analyse import SourceAnalyse
 from sphinx_codelinks.analyse.preproc import compile_db, target
+from sphinx_codelinks.analyse.preproc.includer import compiler_search_path
 from sphinx_codelinks.analyse.preproc.sysroot import (
     NONE,
     Sysroot,
@@ -105,6 +106,30 @@ def test_the_entrys_own_system_headers(args: list[str], own: str | bool | None) 
     assert own_system_headers(args) == expected
 
 
+@pytest.mark.parametrize(
+    ("args", "own"),
+    [
+        pytest.param(["-isysroot", "/i"], False, id="isysroot_separate"),
+        pytest.param(["-isysroot/i"], False, id="isysroot_joined"),
+        pytest.param(["-isysroot", "-nostdinc"], False, id="isysroot_value_is_no_flag"),
+        pytest.param(
+            ["-isysroot", "/i", "--sysroot=/s"], "/s", id="sysroot_beside_isysroot"
+        ),
+        pytest.param(["-nostdinc", "-isysroot", "/i"], None, id="nostdinc_beside"),
+        pytest.param(["--sysroot", "/s"], "/s", id="sysroot_alone"),
+    ],
+)
+def test_the_entrys_own_system_headers_without_isysroot(
+    args: list[str], own: str | bool | None
+) -> None:
+    """For a target that is not Apple's, ``-isysroot`` (joined or separate) is not one
+    of the flags that name an entry's system headers: alone it names none, its
+    separate value is still skipped (not read as a flag), and beside ``--sysroot`` or
+    an exclusion the sysroot reported is theirs, never the ``-isysroot`` directory."""
+    expected = None if own is False else Sysroot(SysrootSource.entry, own)
+    assert own_system_headers(args, isysroot=False) == expected
+
+
 def _declared(source: TargetSource, triple: str | None) -> Decision:
     return Decision(source, triple)
 
@@ -112,6 +137,11 @@ def _declared(source: TargetSource, triple: str | None) -> Decision:
 def _host(triple: str) -> bool:
     """Whether a triple is the machine's own, as the test machine says it."""
     return triple == "x86_64-linux-gnu"
+
+
+def _apple(triple: str) -> bool:
+    """Whether a declared triple is Apple's, as the test says it."""
+    return "-apple-" in triple
 
 
 WD = "-working-directory=/w"
@@ -231,6 +261,96 @@ WD = "-working-directory=/w"
             id="isystem_on_host_unset",
         ),
         pytest.param(
+            [WD, "--target=arm-none-eabi", "-isysroot", "/own"],
+            TargetSource.compiler_name,
+            "arm-none-eabi",
+            True,
+            "/s",
+            [WD, "--sysroot=/s", "--target=arm-none-eabi", "-isysroot", "/own"],
+            "setting",
+            id="isysroot_cross",
+        ),
+        pytest.param(
+            ["--target=arm-none-eabi", "-isysroot/own"],
+            TargetSource.entry,
+            "arm-none-eabi",
+            True,
+            "/s",
+            ["--sysroot=/s", "--target=arm-none-eabi", "-isysroot/own"],
+            "setting",
+            id="isysroot_joined_own_target",
+        ),
+        pytest.param(
+            ["--target=arm-none-eabi", "-isysroot", "/own"],
+            TargetSource.compiler_name,
+            "arm-none-eabi",
+            True,
+            None,
+            ["--target=arm-none-eabi", "-isysroot", "/own"],
+            "none",
+            id="isysroot_cross_unset",
+        ),
+        pytest.param(
+            ["-isysroot", "/own"],
+            TargetSource.setting,
+            "arm-none-eabi",
+            True,
+            "/s",
+            ["--sysroot=/s", "-isysroot", "/own"],
+            "setting",
+            id="isysroot_setting_target",
+        ),
+        pytest.param(
+            ["--target=x86_64-linux-gnu", "-isysroot", "/own"],
+            TargetSource.compiler_name,
+            "x86_64-linux-gnu",
+            True,
+            "/s",
+            ["--target=x86_64-linux-gnu", "-isysroot", "/own"],
+            "none",
+            id="isysroot_declared_host",
+        ),
+        pytest.param(
+            ["--target=arm64-apple-macos14", "-isysroot", "/sdk"],
+            TargetSource.entry,
+            "arm64-apple-macos14",
+            True,
+            "/s",
+            ["--target=arm64-apple-macos14", "-isysroot", "/sdk"],
+            "entry",
+            id="isysroot_apple",
+        ),
+        pytest.param(
+            ["-isysroot", "/sdk"],
+            TargetSource.host,
+            None,
+            True,
+            "/s",
+            ["-isysroot", "/sdk"],
+            "entry",
+            id="isysroot_on_host",
+        ),
+        pytest.param(
+            ["--target=arm-none-eabi", "--sysroot=/own2", "-isysroot", "/own"],
+            TargetSource.compiler_name,
+            "arm-none-eabi",
+            True,
+            "/s",
+            ["--target=arm-none-eabi", "--sysroot=/own2", "-isysroot", "/own"],
+            "entry",
+            id="isysroot_beside_own_sysroot",
+        ),
+        pytest.param(
+            ["--target=arm-none-eabi", "-nostdinc", "-isysroot", "/own"],
+            TargetSource.compiler_name,
+            "arm-none-eabi",
+            True,
+            "/s",
+            ["--target=arm-none-eabi", "-nostdinc", "-isysroot", "/own"],
+            "entry",
+            id="isysroot_beside_nostdinc",
+        ),
+        pytest.param(
             ["--target=arm-none-eabi"],
             TargetSource.compiler_name,
             "arm-none-eabi",
@@ -254,7 +374,10 @@ def test_the_setting_is_given_by_the_rule(
     """The rule, decision by decision (ubCode's ``the_setting_is_given_by_the_rule``):
     inserted where ``--target`` is, for a declared target that is not the host's, and
     only then; an entry's own system headers win; the ``[preprocessor]`` table's
-    arguments are not read for them."""
+    arguments are not read for them. An entry's ``-isysroot`` is its own only for an
+    Apple target or a parse with no declared target: for any other declared target
+    the setting is given beside it, and without the setting it names nothing
+    (``none``), so the remedy is the setting."""
     decision = _declared(source, triple)
     out, decided = give(
         args,
@@ -262,6 +385,7 @@ def test_the_setting_is_given_by_the_rule(
         entry=entry,
         setting=Path(setting) if setting is not None else None,
         host=_host,
+        apple=_apple,
     )
     spelled = str(Path("/s"))
     assert out == [arg.replace("=/s", f"={spelled}") for arg in given]
@@ -281,9 +405,52 @@ def test_without_the_setting_nothing_is_asked_and_nothing_changes() -> None:
     def never(triple: str) -> bool:
         raise AssertionError(f"asked for {triple}")
 
-    out, decided = give(args, decision, entry=True, setting=None, host=never)
+    out, decided = give(
+        args, decision, entry=True, setting=None, host=never, apple=never
+    )
     assert out is args
     assert decided is decision
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        pytest.param([WD, "--target=arm-none-eabi", "-DX"], id="no_isysroot"),
+        pytest.param(["--sysroot=/own", "-isysroot", "/i"], id="beside_sysroot"),
+        pytest.param(["-isysroot", "/i", "--sysroot", "/own"], id="sysroot_after"),
+    ],
+)
+def test_apple_is_asked_only_when_isysroot_alone_decides(args: list[str]) -> None:
+    """Whether a declared triple is Apple's (a libclang probe) is asked only of an
+    entry whose ``-isysroot`` changes what it names: an entry with none, or with its
+    own ``--sysroot`` beside it, reads the same either way."""
+    decision = _declared(TargetSource.compiler_name, "arm-none-eabi")
+
+    def never(triple: str) -> bool:
+        raise AssertionError(f"asked for {triple}")
+
+    give(args, decision, entry=True, setting=None, host=never, apple=never)
+
+
+def test_the_equals_prefix_stays_the_entrys_isysroot_beside_the_setting() -> None:
+    """The lexical lookup's ``=`` rule is the last ``-isysroot``, else the last
+    ``--sysroot`` (as GCC and clang read it, measured): the ``--sysroot=`` the setting
+    inserts in front of an entry's ``-isysroot`` does not take the ``=`` prefix from
+    it, and ``-iwithsysroot`` follows the same rule."""
+    decision = _declared(TargetSource.compiler_name, "arm-none-eabi")
+    args, decided = give(
+        [WD, "--target=arm-none-eabi", "-isysroot", "/own", "-I=/eq"]
+        + ["-iwithsysroot", "/w"],
+        decision,
+        entry=True,
+        setting=Path("/s"),
+        host=_host,
+        apple=_apple,
+    )
+    assert decided.sysroot.source is SysrootSource.setting
+    assert args[1] == f"--sysroot={Path('/s')}"
+    searched = compiler_search_path(args)
+    assert searched.angled == (Path("/w") / "/own/eq", Path("/w") / "/own/w")
 
 
 @pytest.mark.parametrize(
@@ -303,6 +470,95 @@ def test_same_machine_reads_arch_os_and_environment(a: str, b: str, same: bool) 
     OS version differs."""
     assert same_machine(a, b) is same
     assert same_machine(b, a) is same
+
+
+@pytest.mark.parametrize(
+    ("a", "b", "same"),
+    [
+        ("x86_64-unknown-linux-gnu", "x86_64-redhat-linux", True),
+        ("x86_64-unknown-linux-gnu", "x86_64-suse-linux", True),
+        ("x86_64-unknown-linux-gnu", "x86_64-amazon-linux", True),
+        ("x86_64-unknown-linux-gnu", "x86_64-unknown-linux", True),
+        ("x86_64-redhat-linux", "x86_64-suse-linux", True),
+        ("aarch64-unknown-linux-gnu", "aarch64-redhat-linux", True),
+        ("x86_64-unknown-linux-gnu", "x86_64-pc-linux-gnu", True),
+        ("x86_64-unknown-linux-gnu", "x86_64-alpine-linux-musl", False),
+        ("x86_64-unknown-linux-musl", "x86_64-redhat-linux", False),
+        ("x86_64-unknown-linux-gnu", "x86_64-unknown-linux-gnux32", False),
+        ("x86_64-unknown-linux-gnu", "x86_64-unknown-linux-android", False),
+        ("x86_64-unknown-linux-gnu", "i686-redhat-linux", False),
+        ("x86_64-unknown-linux-gnu", "aarch64-redhat-linux", False),
+        ("x86_64-unknown-linux-gnu", "x86_64-w64-windows-gnu", False),
+        ("armv4t-none-unknown-eabi", "armv4t-none-unknown", False),
+        ("x86_64-unknown-freebsd14.0", "x86_64-unknown-freebsd", True),
+        ("arm64-apple-macosx14.0.0", "arm64-apple-macosx15.0.0", True),
+    ],
+    ids=[
+        "redhat",
+        "suse",
+        "amazon",
+        "unknown_vendor",
+        "two_vendors_no_environment",
+        "aarch64_redhat",
+        "pc_vendor",
+        "musl",
+        "musl_is_not_read_as_the_other_side",
+        "gnux32",
+        "android",
+        "i686",
+        "aarch64",
+        "windows",
+        "no_environment_off_linux",
+        "freebsd_version",
+        "macosx_version",
+    ],
+)
+def test_same_machine_the_shared_table(a: str, b: str, same: bool) -> None:
+    """The table both tools carry row for row (ubCode's ``same_machine`` table): a
+    Linux triple with no environment (``x86_64-redhat-linux``, as libclang normalises
+    a Red Hat, SUSE or Amazon GCC's name) is read as ``gnu``, which libclang reads it
+    as (the same search list and the same ``__GLIBC__``, measured on an x86-64 Linux
+    machine); for Linux only, and as ``gnu``, not as the other side's environment."""
+    assert same_machine(a, b) is same
+    assert same_machine(b, a) is same
+
+
+@pytest.mark.parametrize(
+    ("triple", "apple"),
+    [
+        ("arm64-apple-macosx14.0.0", True),
+        ("x86_64-apple-macosx11.0.0", True),
+        ("x86_64-apple-darwin20", True),
+        ("arm64-apple-ios17.0.0", True),
+        ("arm64-apple-ios17.0", True),
+        ("arm64-apple-tvos17.0.0", True),
+        ("arm64-apple-watchos10.0.0", True),
+        ("arm64-apple-xros1.0.0", True),
+        ("arm64-apple-visionos1", True),
+        ("arm64-apple-driverkit23.0.0", True),
+        ("arm64-apple-macos14", True),
+        ("armv4t-none-unknown-eabi", False),
+        ("aarch64-unknown-linux-gnu", False),
+        ("x86_64-w64-windows-gnu", False),
+        ("arm-apple-none-eabi", False),
+    ],
+)
+def test_apples_reads_the_os_of_a_normalised_triple(triple: str, apple: bool) -> None:
+    """A target is Apple's when the OS of its triple, as libclang normalises it, is one
+    of clang's Darwin family (a version suffix aside); the vendor is not read
+    (``arm-apple-none-eabi`` is bare metal)."""
+    assert target.apples(triple) is apple
+
+
+def test_the_loaded_libclang_says_which_triple_is_apples() -> None:
+    """:func:`.target.apple_by` asks the loaded libclang for the triple's normalised
+    form: ``x86_64-apple-darwin20`` is ``x86_64-apple-macosx11.0.0``, Apple's;
+    ``arm-none-eabi`` and ``x86_64-w64-mingw32`` are not."""
+    assert target.apple_by("x86_64-apple-darwin20")
+    assert target.apple_by("arm64-apple-macos14")
+    assert target.apple_by("arm64-apple-ios17.0")
+    assert not target.apple_by("arm-none-eabi")
+    assert not target.apple_by("x86_64-w64-mingw32")
 
 
 def test_the_loaded_libclang_says_which_triple_is_the_hosts() -> None:
@@ -332,6 +588,23 @@ def test_the_hosts_triple_with_another_vendor_is_the_host() -> None:
     assert not target.host_by("x86_64-linux-musl")
 
 
+@pytest.mark.skipif(
+    not (sys.platform == "linux" and platform.machine() == "x86_64"),
+    reason="x86_64-redhat-linux is the host's machine on an x86-64 Linux machine only",
+)
+def test_a_vendor_named_native_compiler_is_the_host() -> None:
+    """The host check reads a Linux triple with no environment as ``gnu``:
+    ``x86_64-redhat-linux`` (a Red Hat GCC's name) is the machine of a libclang whose
+    own triple is ``x86_64-unknown-linux-gnu``; ``x86_64-alpine-linux-musl`` is not."""
+    own = target._probe([])
+    assert own is not None
+    if target.triple_of(own) != "x86_64-unknown-linux-gnu":
+        pytest.skip(f"this libclang's own triple is {target.triple_of(own)}")
+    assert target.host_by("x86_64-redhat-linux")
+    assert target.host_by("x86_64-suse-linux")
+    assert not target.host_by("x86_64-alpine-linux-musl")
+
+
 # --- a parse made again ----------------------------------------------------------------
 
 
@@ -345,6 +618,7 @@ def _given(
         entry=True,
         setting=Path("/s"),
         host=_host,
+        apple=_apple,
     )
 
 
@@ -562,9 +836,22 @@ def test_the_setting_gives_a_cross_entry_its_c_library(
         pytest.param(
             ["--sysroot", "OWN"], "IMPL_OWN", "entry", "OWN", id="sysroot_separate"
         ),
-        pytest.param(["-isysroot", "OWN"], "IMPL_OTHER", "entry", "OWN", id="isysroot"),
         pytest.param(
-            ["-isysrootOWN"], "IMPL_OTHER", "entry", "OWN", id="isysroot_joined"
+            ["-isysroot", "OWN"], "IMPL_NEWLIB", "setting", "NEWLIB", id="isysroot"
+        ),
+        pytest.param(
+            ["-isysrootOWN"],
+            "IMPL_NEWLIB",
+            "setting",
+            "NEWLIB",
+            id="isysroot_joined",
+        ),
+        pytest.param(
+            ["--sysroot=OWN", "-isysroot", "NEWLIB"],
+            "IMPL_OWN",
+            "entry",
+            "OWN",
+            id="sysroot_beside_isysroot",
         ),
         pytest.param(["-nostdinc"], "IMPL_OTHER", "entry", None, id="nostdinc"),
         pytest.param(
@@ -596,11 +883,14 @@ def test_an_entrys_own_system_headers_are_not_overridden(
     reported: str | None,
 ) -> None:
     """An entry that replaces or removes its implicit system directories is never
-    overridden by the setting: its own ``--sysroot`` (joined or separate),
-    ``-isysroot``, or ``-nostdinc`` / ``--no-standard-includes`` / ``-nostdlibinc``
-    keeps its own reading. libclang does not search ``-isysroot`` for a non-Apple
-    target, so such an entry's C library is not found (the ``#else`` arm), and the
-    setting does not stand in for it.
+    overridden by the setting: its own ``--sysroot`` (joined or separate, also beside
+    an ``-isysroot``), or ``-nostdinc`` / ``--no-standard-includes`` /
+    ``-nostdlibinc`` keeps its own reading.
+
+    An ``-isysroot`` alone, for this target (not Apple's), is not one of them: GCC
+    keeps reading its own C library, and libclang does not search the ``-isysroot``
+    directory for headers, so the setting is given beside it and newlib's
+    ``<stdio.h>`` is read.
 
     An entry's ``-isystem`` (joined or separate) replaces nothing: the build searches it
     first and still finds its C library after it, so the setting is given beside it,
@@ -619,6 +909,52 @@ def test_an_entrys_own_system_headers_are_not_overridden(
         else reported.replace("OWN", own_root).replace("NEWLIB", str(newlib))
     )
     assert sysroot.dir == expected
+
+
+def test_an_entrys_isysroot_without_the_setting_names_no_sysroot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With no setting, a cross entry whose only system-header flag is ``-isysroot``
+    (its target not Apple's) is read as before, its ``<stdio.h>`` not found, and its
+    sysroot is none, not the entry's: what would give it its C library is the
+    setting."""
+    root = tmp_path.resolve()
+    own_root = str(_fake_sysroot(root, "own", "__OWN_LIBC__"))
+    argv = ["arm-none-eabi-gcc", "-isysroot", own_root]
+    run = _run(root, monkeypatch, {"main.c": MAIN}, [("main.c", argv)], sysroot=None)
+    assert run.ids == {"IMPL_ALWAYS", "IMPL_OTHER"}
+    assert run.decisions["main.c"].sysroot == NONE
+
+
+@pytest.mark.skipif(
+    not (sys.platform == "linux" and platform.machine() == "x86_64"),
+    reason="x86_64-redhat-linux is the host's machine on an x86-64 Linux machine only",
+)
+def test_a_vendor_named_native_entry_ignores_the_setting(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A Red Hat GCC's name, ``x86_64-redhat-linux-gcc``, carries a triple with no
+    environment, which libclang reads as the machine's own on an x86-64 Linux machine:
+    the entry is not a cross one and is not given the setting, so the fake sysroot's
+    ``__NEWLIB__`` is not defined and the machine's own ``<stdio.h>`` is read."""
+    own = target._probe([])
+    assert own is not None
+    if target.triple_of(own) != "x86_64-unknown-linux-gnu":
+        pytest.skip(f"this libclang's own triple is {target.triple_of(own)}")
+    root = tmp_path.resolve()
+    newlib = _fake_sysroot(root, "newlib", "__NEWLIB__")
+    run = _run(
+        root,
+        monkeypatch,
+        {"main.c": MAIN},
+        [("main.c", ["x86_64-redhat-linux-gcc"])],
+        sysroot=newlib,
+    )
+    assert "IMPL_NEWLIB" not in run.ids
+    decision = run.decisions["main.c"]
+    assert decision.source is TargetSource.compiler_name
+    assert decision.declared == "x86_64-redhat-linux"
+    assert decision.sysroot == NONE
 
 
 @pytest.mark.parametrize(
@@ -1052,6 +1388,75 @@ def test_an_environment_pickled_at_env_version_11_is_read_again(
     env = pickle.loads(pickled.read_bytes())
     assert env.version["sphinx_codelinks"] >= 12
     env.version["sphinx_codelinks"] = 11
+    pickled.write_bytes(pickle.dumps(env, pickle.HIGHEST_PROTOCOL))
+
+    app = _build(tmp_path, make_app, freshenv=False)
+
+    status = strip_colors(app._status.getvalue())
+    assert (
+        "loading pickled environment... failed: build environment version not current"
+        in status
+    )
+
+
+#: :data:`SYSROOT_PROJECT` whose entry carries an ``-isysroot`` of its own, a
+#: directory with a ``<stdio.h>`` that is not newlib's
+ISYSROOT_PROJECT = {
+    "toml_extra": SYSROOT_PROJECT["toml_extra"],
+    "files": {
+        **SYSROOT_PROJECT["files"],
+        "build/compile_commands.json": json.dumps(
+            [
+                {
+                    "directory": "../src",
+                    "file": "refs.cpp",
+                    "arguments": [
+                        "arm-none-eabi-g++",
+                        "-isysroot",
+                        "../own",
+                        "-c",
+                        "refs.cpp",
+                    ],
+                }
+            ]
+        ),
+        "own/include/stdio.h": "#pragma once\n#define OWN_LIBC 1\n",
+    },
+}
+
+
+def test_an_entrys_isysroot_takes_the_setting_and_a_second_build_reads_nothing(
+    tmp_path: Path, make_app: Callable[..., SphinxTestApp]
+) -> None:
+    """Through a Sphinx build: an ``arm-none-eabi-g++`` entry with an ``-isysroot`` of
+    its own is given the setting beside it, and the newlib arm is the one traced. An
+    incremental build with nothing changed reads no document again."""
+    _project(tmp_path, **ISYSROOT_PROJECT)
+    app = _build(tmp_path, make_app)
+    needs = _json(app)["needs"]
+    assert "S_NEWLIB" in needs
+    assert "S_OTHER" not in needs
+
+    app = _build(tmp_path, make_app, freshenv=False)
+    assert "0 changed" in strip_colors(app._status.getvalue())
+    assert "S_NEWLIB" in _json(app)["needs"]
+
+
+def test_an_environment_pickled_at_env_version_16_is_read_again(
+    tmp_path: Path, make_app: Callable[..., SphinxTestApp]
+) -> None:
+    """An environment of ``env_version`` 16 holds what an entry with an ``-isysroot``
+    of its own, or a compiler named for a Linux triple with no environment
+    (``x86_64-redhat-linux-gcc``), read before the rules changed which parses take the
+    ``sysroot`` setting. Nothing in the sources or the configuration changed, and no
+    record keys a document by its parses' arguments: ``env_version`` 17 is what has the
+    build discard it and read every document again."""
+    _project(tmp_path, **ISYSROOT_PROJECT)
+    app = _build(tmp_path, make_app)
+    pickled = Path(app.doctreedir, "environment.pickle")
+    env = pickle.loads(pickled.read_bytes())
+    assert env.version["sphinx_codelinks"] >= 17
+    env.version["sphinx_codelinks"] = 16
     pickled.write_bytes(pickle.dumps(env, pickle.HIGHEST_PROTOCOL))
 
     app = _build(tmp_path, make_app, freshenv=False)
