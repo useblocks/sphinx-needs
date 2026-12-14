@@ -145,7 +145,7 @@ def _stored_needs_fence() -> Iterator[None]:
     """Post-processing never writes the needs the environment stores, in every build of
     this suite.
 
-    The stored needs are the needs as read, the only need data Sphinx pickles; every
+    The stored needs are the needs as read, which Sphinx pickles; every
     build post-processes a working copy of them. This wraps ``post_process_needs_data``
     (which ``get_needs_view`` looks up by name on every call, so every application of
     the session is covered, ``make_app``'s too, in every xdist worker) and compares the

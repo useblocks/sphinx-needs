@@ -410,13 +410,17 @@ def post_process_needs_data(app: Sphinx) -> None:
     copy, so a step that is not idempotent (a ``needextend``'s ``+`` option, the
     modification count, a failed constraint's style) is applied once per build, however
     many times the application builds. Both ``needs-before-*`` events are given the
-    copy, and while this runs every read and write of
+    copy, and while this runs every read and write of the needs through
     :class:`~sphinx_needs.data.SphinxNeedsData` (a callback's ``add_external_need``,
     ``create_need`` or ``del_need``) reaches it too, until it ends, also by an
-    exception.
+    exception; a ``del_need`` removes the need's node from the environment itself
+    (:meth:`~sphinx_needs.data.SphinxNeedsData.remove_need`). A callback asking for
+    the view meanwhile post-processes once more inside this, and the writes after that
+    reach this copy again.
 
     It runs when the build has no view yet: once per build (``get_needs_view`` calls
-    it), and once more after a write to the stored needs that follows the build.
+    it), and once more when, after the build, a need was created or removed or the
+    stored needs were handed out to write (``get_needs_mutable``).
     After it, the needs data is finalised, and should be treated as read-only.
     """
     needs_data = SphinxNeedsData(app.env)

@@ -1296,8 +1296,8 @@ class SphinxNeedsData:
 
     @property
     def _stored_needs(self) -> dict[str, NeedItem]:
-        """The needs as read: the only need data Sphinx pickles, which nothing after the
-        read writes into (each build post-processes a working copy of them)."""
+        """The needs as read, which Sphinx pickles and no post-processing writes into
+        (each build post-processes a working copy of them)."""
         try:
             return self.env._needs_all_needs
         except AttributeError:
@@ -1341,6 +1341,11 @@ class SphinxNeedsData:
 
         .. important:: this should only be called within the read phase,
             before the needs have been fully collected and resolved.
+
+        While a build post-processes (a ``needs-before-*`` callback's ``del_need``), only
+        the need is removed from that build's working copy: its node is removed from the
+        environment for good, so the next build that does not remove it has the need
+        without its content until its page is read again.
         """
         if self.needs_is_post_processed:
             raise RuntimeError("Needs have already been post-processed and frozen.")
@@ -1382,7 +1387,9 @@ class SphinxNeedsData:
         :meth:`get_needs_view`'s. While a build post-processes (a ``needs-before-*``
         callback), they are that build's working copy. As anything may be written
         into them, the view of the needs is dropped: the next :meth:`get_needs_view`
-        post-processes again. Use :meth:`find_need` for a lookup.
+        post-processes again. Use :meth:`find_need` for a lookup. The mapping must not
+        be kept past the read: written after it, it changes the stored needs, which
+        later builds start from, and neither this build's view nor its ``needs.json``.
 
         .. important:: this should only be called within the read phase,
             before the needs have been fully collected and resolved.
@@ -1402,7 +1409,8 @@ class SphinxNeedsData:
         links, ``needextend``, dynamic functions, constraints) and makes the view of
         it; every later call returns that view. In a build, that locks the needs
         against further modification until the build has finished. The next build
-        of the application, or a write to the needs after the build, drops the view,
+        of the application drops the view, and so does, after the build, a need
+        created or removed or a call of :meth:`get_needs_mutable` (a lookup included),
         so the call after it post-processes once more, from the needs as read.
         """
         state = self._build_state()

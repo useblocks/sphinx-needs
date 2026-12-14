@@ -2645,11 +2645,11 @@ def get_needs_view(app: Sphinx) -> NeedsView:
     Each build post-processes a copy of the needs as read, once, and this returns the
     view of that copy: on every later call of the build, in a ``build-finished``
     handler of any priority, and once ``app.build()`` has returned. A need created or
-    removed after the build (:func:`create_need`, :func:`del_need`) drops that view: the
-    next call post-processes once more, the new need with the others, so a need it links
+    removed after the build (:func:`create_need`, :func:`del_need`) drops that view, as
+    does a call of ``SphinxNeedsData.get_needs_mutable()`` then (a lookup included): the
+    next call post-processes once more, a new need with the others, so a need it links
     to lists its back link (and the warnings of the post-processing are logged again).
-    After a build that
-    post-processed nothing (it failed before, or Sphinx 7 wrote nothing because no
+    After a build that post-processed nothing (it failed before, or Sphinx 7 wrote nothing because no
     document was out of date), the first such call post-processes the needs once, and
     the application can still be built again. The next build of the application, in
     the same process or in a new one over the environment it pickled, post-processes
