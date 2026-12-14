@@ -10150,7 +10150,7 @@ field = "parent_needs"
 
 [[case]]
 name = "parent-stated-twice-keeps-the-first-written"
-why = "a need not nested given two parents keeps the first as written, by every route: two ids in the option, two in a needextend, a needextend appending to the one it has, a needs.json record a needimport reads, one parent_needs finding at each need; the first written sorts after the second, so the stored order cannot pass for it"
+why = "a need not nested given two parents keeps the first as written, by every route: two ids in the option, two in a needextend, a needextend appending to the one it has, a needs.json record a needimport reads, one parent_needs finding at each need; the first written sorts after the second, so the stored order cannot pass for it; an imported need sorting after the one given two shares its location, so a runner reading a finding's need by the order of the needs there cannot pass either"
 config = '''
 [needs.types.req]
 title = "Requirement"
@@ -10187,7 +10187,8 @@ source = '''
 files = { "imported.json" = '''{"current_version": "1.0", "project": "p", "versions": {"1.0": {"needs": {
 "R_IPAR": {"id": "R_IPAR", "type": "req", "title": "Imported, first written", "content": "", "parent_needs": []},
 "R_IOTH": {"id": "R_IOTH", "type": "req", "title": "Imported, second written", "content": "", "parent_needs": []},
-"R_ITWO": {"id": "R_ITWO", "type": "req", "title": "Imported with two", "content": "", "parent_needs": ["R_IPAR", "R_IOTH"]}
+"R_ITWO": {"id": "R_ITWO", "type": "req", "title": "Imported with two", "content": "", "parent_needs": ["R_IPAR", "R_IOTH"]},
+"R_IZZ": {"id": "R_IZZ", "type": "req", "title": "Imported, sorting after the one with two", "content": "", "parent_needs": []}
 }}}}''' }
 [case.expect]
 [case.expect.needs.R_TWO1]
@@ -10204,6 +10205,9 @@ parent_needs_back = ["R_TWO1", "R_TWO2", "R_TWO3"]
 [case.expect.needs.R_OTH]
 parent_needs_back = []
 [case.expect.needs.R_IOTH]
+parent_needs_back = []
+[case.expect.needs.R_IZZ]
+parent_needs = []
 parent_needs_back = []
 [[case.expect.findings]]
 code = "parent_needs"
