@@ -653,9 +653,9 @@ def test_libclang_says_for_which_targets_it_reads_the_sysroot_beside_isysroot(
     """The probe against the loaded libclang, every row of the table both tools carry:
     an in-memory parse (nothing on disk) of ``--sysroot=<S> -isysroot <I>``, whose
     header exists only under ``<S>/include`` and ``<S>/usr/include``, includes it for
-    ``arm-none-eabi``, ``aarch64-none-elf``, ``riscv64-unknown-elf``, ``powerpc-eabi``
-    (``<S>/include``), Linux and Android (``<S>/usr/include``), MinGW, FreeBSD and
-    WASI; it does not for macOS, iOS, DriverKit and the ``*-darwin`` spellings (also
+    ``arm-none-eabi``, ``aarch64-none-elf``, ``riscv64-unknown-elf``, ``powerpc-eabi``,
+    MinGW and WASI (from ``<S>/include`` only), Linux and Android (from both) and
+    FreeBSD (from ``<S>/usr/include`` only, so each registration is needed); it does not for macOS, iOS, DriverKit and the ``*-darwin`` spellings (also
     those Apple's only once libclang normalises them: ``x86_64-darwin``,
     ``arm64-ios``), Cygwin, generic ELF, ``aarch64-unknown-none``, PS4, PS5 and MSVC,
     nor for ``amdgcn-amd-amdhsa``, whose parse fails on an error of its own (a missing

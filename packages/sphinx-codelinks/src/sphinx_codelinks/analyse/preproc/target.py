@@ -954,9 +954,10 @@ _ISYSROOT_PROBE_DIR = "/codelinks-isysroot-probe-does-not-exist"
 holds nothing."""
 
 _SYSROOT_PROBE_HEADER = "codelinks_sysroot_probe.h"
-"""The header the probe includes, under the ``--sysroot`` directory's ``include`` (where
-clang's bare-metal driver reads a sysroot's headers) and ``usr/include`` (its Linux
-driver's), the two places a sysroot's headers are."""
+"""The header the probe includes, under the ``--sysroot`` directory's ``include`` and
+``usr/include``, the two places a sysroot's headers are: with libclang 18.1.1, the
+bare-metal, MinGW and WASI drivers read only ``include``, FreeBSD's only
+``usr/include``, and Linux's both."""
 
 _SYSROOT_READ: dict[tuple[str, str | None], bool] = {}
 """Whether a libclang reads ``--sysroot`` beside ``-isysroot`` for a triple (``None``: no
