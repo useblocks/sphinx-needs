@@ -197,8 +197,13 @@ def setup(app: Sphinx) -> dict[str, Any]:
         # unknown, or every parse of it refused) keeps where the files would be found
         # that its lexical closure did not find (but those its parse found) and that
         # its parse did not find (#2654), where the unit records an environment at 15
-        # holds keep nothing and so would hold for ever
-        "env_version": 16,
+        # holds keep nothing and so would hold for ever; 17: which parses take the
+        # `sysroot` setting changed (a Linux triple with no environment is read as
+        # `gnu` by the host check, so `x86_64-redhat-linux-gcc` on an x86-64 Linux
+        # machine no longer takes it; an entry's `-isysroot` for a target that is not
+        # Apple's no longer keeps it out), and nothing re-reads a document whose
+        # parses' arguments alone changed
+        "env_version": 17,
         "parallel_read_safe": True,
         "parallel_write_safe": True,
     }

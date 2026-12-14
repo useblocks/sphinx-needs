@@ -927,13 +927,60 @@ def same_machine(a: str, b: str) -> bool:
     """Whether two triples as libclang normalises them name the same machine: the same
     architecture, operating system (its version left out: ``macosx14.0.0``) and
     environment; the vendor is not read (``x86_64-pc-linux-gnu`` and
-    ``x86_64-unknown-linux-gnu`` are one machine)."""
+    ``x86_64-unknown-linux-gnu`` are one machine). A ``linux`` triple with no
+    environment (``x86_64-redhat-linux``, a Red Hat, SUSE or Amazon GCC's name) is read
+    as ``gnu``, as libclang reads it (the same search list and ``__GLIBC__`` as the
+    machine's own on an x86-64 Linux machine): for that OS only, and as ``gnu``, not as
+    the other triple's environment (as ubCode's ``same_machine``)."""
 
     def parts(triple: str) -> tuple[str, str, str]:
         arch, _vendor, os_name, environment, *_ = [*triple.split("-"), "", "", "", ""]
+        if os_name == "linux" and not environment:
+            environment = "gnu"
         return arch, os_name.rstrip("0123456789."), environment
 
     return parts(a) == parts(b)
+
+
+_APPLE_SYSTEMS = frozenset(
+    {
+        "darwin",
+        "macosx",
+        "macos",
+        "ios",
+        "tvos",
+        "watchos",
+        "xros",
+        "visionos",
+        "driverkit",
+    }
+)
+"""clang's Darwin family of operating systems, as a triple spells them."""
+
+
+def apples(triple: str) -> bool:
+    """Whether a triple as libclang normalises it is Apple's: its operating system (a
+    version suffix left out: ``macosx14.0.0``, ``darwin20``) is one of clang's Darwin
+    family (:data:`_APPLE_SYSTEMS`). The vendor is not read."""
+    _arch, _vendor, os_name, *_ = [*triple.split("-"), "", "", ""]
+    return os_name.rstrip("0123456789.") in _APPLE_SYSTEMS
+
+
+_APPLE: dict[tuple[str, str], bool] = {}
+"""Whether a libclang normalises a triple to an Apple one: memoised."""
+
+
+def apple_by(triple: str) -> bool:
+    """Whether the loaded libclang reads ``triple`` (one it models) as an Apple target:
+    the triple it parses an empty in-memory file for with ``--target=<triple>`` is
+    Apple's (:func:`apples`; ``x86_64-apple-darwin20`` is ``x86_64-apple-macosx11.0.0``).
+    A probe it refuses is not Apple's. Asked once per triple and libclang for the
+    process, as :func:`host_by`."""
+    key = (_version(), triple)
+    if key not in _APPLE:
+        declared = _probe([f"--target={triple}"])
+        _APPLE[key] = declared is not None and apples(triple_of(declared))
+    return _APPLE[key]
 
 
 _REST_PROBE = "x86_64-unknown-unknown-unknown"

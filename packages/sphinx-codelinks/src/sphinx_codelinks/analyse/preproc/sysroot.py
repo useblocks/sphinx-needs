@@ -20,12 +20,20 @@ a parse when both hold:
    with no ``--target`` at all (:func:`.target.host_by`: ``x86_64-linux-gnu-gcc`` on an
    x86-64 Linux machine);
 2. the parse's own arguments neither replace nor remove its implicit system directories
-   (:func:`own_system_headers`): ``--sysroot``, ``-isysroot``, ``-nostdinc``
+   (:func:`own_system_headers`): ``--sysroot``, ``-nostdinc``
    (``--no-standard-includes``) or ``-nostdlibinc``, in every spelling clang's driver
-   takes. An entry's ``-isystem`` does neither: GCC searches it first and still searches
-   its own C library after it, so the setting is inserted beside it, and the entry's
-   directory still wins (it is searched before the sysroot's). The setting never
-   overrides an entry.
+   takes, and ``-isysroot`` for an Apple target or a parse with no declared target. An
+   entry's ``-isystem`` does neither: GCC searches it first and still searches its own
+   C library after it, so the setting is inserted beside it, and the entry's directory
+   still wins (it is searched before the sysroot's). Nor does an ``-isysroot`` for a
+   declared target that is not Apple's (:func:`.target.apple_by`, by the triple as
+   libclang normalises it): GCC keeps reading its own C library first, the
+   ``-isysroot`` directory moving only ``=``-prefixed directories and one searched
+   last, and clang's bare-metal and Linux drivers do not search it for headers at
+   all, so the setting is inserted beside it and the entry's ``-isysroot`` is kept
+   as written (it still rules the ``=`` prefix). Without the setting such an entry
+   names no sysroot (:attr:`SysrootSource.none`). The setting never overrides an
+   entry's own.
 
 It is inserted where the engine's own ``--target=`` is (after the ``-working-directory=``
 an entry's arguments start with, else first), before every argument of the entry's own,
@@ -76,8 +84,9 @@ class Sysroot:
     """Where they were chosen."""
     dir: str | None = None
     """The sysroot directory: the setting's as inserted, or the entry's own
-    ``--sysroot``, else ``-isysroot``, as written; ``None`` for an entry that excludes
-    the system headers, and for :attr:`SysrootSource.none`."""
+    ``--sysroot``, else (an Apple target, or a parse with no declared target)
+    ``-isysroot``, as written; ``None`` for an entry that excludes the system headers,
+    and for :attr:`SysrootSource.none`."""
     inserted: str | None = None
     """The argument :func:`give` inserted into the parse's arguments
     (``--sysroot=<dir>``), kept when a parse made again without the declared target
@@ -94,7 +103,7 @@ NONE = Sysroot()
 """No sysroot given, none chosen by the entry."""
 
 
-def own_system_headers(args: list[str]) -> Sysroot | None:
+def own_system_headers(args: list[str], *, isysroot: bool = True) -> Sysroot | None:
     """Whether ``args``, a parse's own arguments, replace or remove its implicit system
     directories, as clang's driver reads them: an :attr:`SysrootSource.entry` sysroot,
     with the directory they name (the last ``--sysroot``, else the last ``-isysroot``,
@@ -103,10 +112,15 @@ def own_system_headers(args: list[str]) -> Sysroot | None:
     ``-isystem`` (joined, separate, ``-isystem-after``) adds a directory before (after)
     the implicit ones and removes none, so it is not one; its separate value is skipped,
     not read as a flag. An argument an option hands to another tool (``-Xclang
-    --sysroot=d``, :func:`.builtin_headers.passes_next_argument`) is not read."""
+    --sysroot=d``, :func:`.builtin_headers.passes_next_argument`) is not read.
+
+    :param isysroot: ``-isysroot`` is one of the flags (an Apple target, or a parse
+        with no declared target); when not, it is skipped as ``-isystem`` is, and names
+        neither a sysroot nor the entry's system headers."""
+    isysroot_names = isysroot
     named = False
     sysroot: str | None = None
-    isysroot: str | None = None
+    isysroot_dir: str | None = None
     arguments = iter(args)
     for arg in arguments:
         if passes_next_argument(arg):
@@ -118,11 +132,14 @@ def own_system_headers(args: list[str]) -> Sysroot | None:
             named = True
             sysroot = arg.removeprefix("--sysroot=")
         elif arg == "-isysroot":
-            named = True
-            isysroot = next(arguments, isysroot)
+            value = next(arguments, None)
+            if isysroot_names:
+                named = True
+                isysroot_dir = value if value is not None else isysroot_dir
         elif arg.startswith("-isysroot"):
-            named = True
-            isysroot = arg.removeprefix("-isysroot")
+            if isysroot_names:
+                named = True
+                isysroot_dir = arg.removeprefix("-isysroot")
         elif arg in ("-isystem", "-isystem-after"):
             next(arguments, None)
         elif arg in ("-nostdinc", "--no-standard-includes", "-nostdlibinc"):
@@ -130,7 +147,7 @@ def own_system_headers(args: list[str]) -> Sysroot | None:
     if not named:
         return None
     return Sysroot(
-        SysrootSource.entry, sysroot if sysroot is not None else isysroot, None
+        SysrootSource.entry, sysroot if sysroot is not None else isysroot_dir, None
     )
 
 
@@ -141,6 +158,7 @@ def give(
     entry: bool,
     setting: Path | None,
     host: Callable[[str], bool],
+    apple: Callable[[str], bool],
 ) -> tuple[list[str], Decision]:
     """``args``, a parse's own arguments with its target decided (``decision``), with
     the ``setting``'s sysroot inserted when the rule of the module docs holds, and the
@@ -152,9 +170,19 @@ def give(
     :param host: Whether a declared triple is the machine the analysis runs on
         (:func:`.target.host_by`); asked only with a setting, so a run without one
         probes no triple.
+    :param apple: Whether a declared triple is an Apple target
+        (:func:`.target.apple_by`); asked only of an entry whose ``-isysroot`` changes
+        what its arguments name (one with no ``--sysroot`` of its own), so an entry
+        without one probes no triple.
     """
     if entry:
         own = own_system_headers(args)
+        triple = decision.declared
+        if own is not None and triple is not None:
+            # an -isysroot is the entry's own only for an Apple target
+            without = own_system_headers(args, isysroot=False)
+            if without != own and not apple(triple):
+                own = without
         if own is not None:
             return args, replace(decision, sysroot=own)
     if setting is None:
