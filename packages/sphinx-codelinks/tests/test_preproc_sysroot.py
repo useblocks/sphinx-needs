@@ -625,6 +625,8 @@ SYSROOT_READ_PROBE = [
     ("powerpc-eabi", True),
     ("aarch64-linux-gnu", True),
     ("x86_64-redhat-linux", True),
+    ("x86_64-linux-musl", True),
+    ("aarch64-linux-musl", True),
     ("aarch64-linux-android21", True),
     ("x86_64-w64-mingw32", True),
     ("x86_64-unknown-freebsd14", True),
@@ -644,6 +646,8 @@ SYSROOT_READ_PROBE = [
     ("x86_64-sie-ps5", False),
     ("x86_64-pc-windows-msvc", False),
     ("amdgcn-amd-amdhsa", False),
+    ("ve-unknown-linux-gnu", False),
+    ("aarch64-unknown-linux-ohos", False),
 ]
 
 
@@ -769,6 +773,11 @@ def test_the_probe_answers_by_the_inclusion_alone(
             ],
             True,
             id="mixed_separators",
+        ),
+        pytest.param(
+            [f"C:{target._SYSROOT_PROBE_DIR}/include/{target._SYSROOT_PROBE_HEADER}"],
+            True,
+            id="drive_letter",
         ),
     ],
 )

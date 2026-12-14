@@ -26,8 +26,9 @@ a parse when both hold:
    ``--sysroot`` given beside it for the parse's target
    (:func:`.target.reads_the_sysroot_beside_isysroot_by`, asked of libclang: with
    18.1.1 it does for ``arm-none-eabi``, ``aarch64-none-elf``, ``riscv64-unknown-elf``,
-   Linux, MinGW, FreeBSD and a Linux machine's own, and does not for macOS, iOS,
-   DriverKit, Cygwin, generic ELF, PS4, PS5 or MSVC). An entry's ``-isystem`` does
+   Linux with the GNU and musl environments, MinGW, FreeBSD and a glibc Linux
+   machine's own, and does not for macOS, iOS, DriverKit, Cygwin, generic ELF, PS4,
+   PS5 or MSVC). An entry's ``-isystem`` does
    neither: GCC searches it first and still searches its own C library after it, so the
    setting is inserted beside it, and the entry's directory still wins (it is searched
    before the sysroot's). Where libclang reads the setting beside an ``-isysroot``, the

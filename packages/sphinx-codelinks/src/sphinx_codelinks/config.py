@@ -339,7 +339,8 @@ class PreprocessorConfig:
     system headers (``--sysroot``, ``-nostdinc``, ``--no-standard-includes``,
     ``-nostdlibinc``, and ``-isysroot`` unless libclang reads the setting's sysroot
     beside it for the target, which it does for ``arm-none-eabi``,
-    ``aarch64-none-elf``, ``riscv64-unknown-elf``, Linux, MinGW and FreeBSD, and does
+    ``aarch64-none-elf``, ``riscv64-unknown-elf``, GNU and musl Linux, MinGW and
+    FreeBSD, and does
     not for macOS, iOS, Cygwin or generic ELF, nor for a target it cannot answer for);
     an entry's ``-isystem`` directories are still searched first, and its
     ``-isysroot`` still places its ``=``-prefixed directories. If None,

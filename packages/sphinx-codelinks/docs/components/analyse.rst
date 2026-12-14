@@ -1503,13 +1503,16 @@ It is passed as ``--sysroot`` to a parse when both hold:
   C library is the setting's, and the entry's ``-isysroot`` still places its
   ``=``-prefixed directories. Measured with libclang 18.1.1, libclang reads the
   setting's sysroot beside an ``-isysroot`` for ``arm-none-eabi``, ``aarch64-none-elf``,
-  ``riscv64-unknown-elf``, ``powerpc-eabi``, Linux (``aarch64-linux-gnu``,
-  ``x86_64-redhat-linux``), Android, MinGW (``x86_64-w64-mingw32``), FreeBSD, WASI
-  (``wasm32-wasi``) and a Linux machine's own target. It does not for macOS, iOS,
+  ``riscv64-unknown-elf``, ``powerpc-eabi``, Linux with the GNU and musl environments
+  (``aarch64-linux-gnu``, ``x86_64-redhat-linux``, ``x86_64-linux-musl``,
+  ``aarch64-linux-musl``), Android (``aarch64-linux-android21``), MinGW
+  (``x86_64-w64-mingw32``), FreeBSD, WASI (``wasm32-wasi``) and a glibc Linux machine's
+  own target. It does not for macOS, iOS,
   DriverKit and the ``*-darwin`` spellings (where ``-isysroot`` is the SDK), Cygwin
   (``x86_64-pc-cygwin``), generic ELF (``x86_64-elf``, ``x86_64-unknown-elf``,
   ``i686-elf``), ``aarch64-unknown-none``, PS4, PS5, MSVC (``x86_64-pc-windows-msvc``)
-  and ``amdgcn-amd-amdhsa``: there the entry's ``-isysroot`` stays its own and the
+  ``amdgcn-amd-amdhsa`` and the other Linux triples measured (``ve-unknown-linux-gnu``,
+  ``aarch64-unknown-linux-ohos``): there the entry's ``-isysroot`` stays its own and the
   setting is not passed. Which it is, is asked of the loaded libclang itself, once per
   target, by a parse in memory that reads and writes no file, with a header only under
   the setting's place; a target it cannot answer for (a parse that fails, or one it

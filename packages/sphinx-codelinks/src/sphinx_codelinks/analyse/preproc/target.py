@@ -64,7 +64,6 @@ import enum
 import itertools
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from pathlib import Path
 from typing import Any, TypeVar
 
 from sphinx_codelinks.analyse.preproc import loader
@@ -1000,7 +999,8 @@ def sysroot_read_beside_isysroot(triple: str | None) -> bool:
     whether the loaded libclang, parsing for ``--target=<triple>`` (no ``--target`` for
     ``None``) with ``--sysroot=<S> -isysroot <I>``, reads a system header from ``<S>``:
     only when the probe header, which exists only under ``<S>/include`` and
-    ``<S>/usr/include``, is among the translation unit's inclusions. Anything else (not
+    ``<S>/usr/include``, is among the translation unit's inclusions, from under ``<S>``
+    (:func:`_under_the_probe_sysroot`). Anything else (not
     found, a parse that fails on an error of its own, a parse libclang refuses) is
     "not read"."""
     cx = loader.load_clang_cindex()
@@ -1018,9 +1018,21 @@ def sysroot_read_beside_isysroot(triple: str | None) -> bool:
     except cx.TranslationUnitLoadError:
         return False
     return any(
-        Path(str(inclusion.include.name).replace("\\", "/")).name
-        == _SYSROOT_PROBE_HEADER
+        _under_the_probe_sysroot(str(inclusion.include.name))
         for inclusion in tu.get_includes()
+    )
+
+
+def _under_the_probe_sysroot(path: str) -> bool:
+    """Whether ``path``, an inclusion of the probe's, is its header under its
+    ``--sysroot`` directory (either separator, and on Windows a drive letter in front):
+    a header of that name found anywhere else (through ``CPATH``, say) is not the
+    setting read."""
+    spelled = path.replace("\\", "/")
+    if spelled[1:2] == ":":
+        spelled = spelled[2:]
+    return spelled.startswith(f"{_SYSROOT_PROBE_DIR}/") and spelled.endswith(
+        f"/{_SYSROOT_PROBE_HEADER}"
     )
 
 
@@ -1030,9 +1042,11 @@ def reads_the_sysroot_beside_isysroot_by(triple: str | None) -> bool:
     ``None`` for a parse with no ``--target`` (the machine the analysis runs on), asked
     of libclang itself by an in-memory parse (:func:`sysroot_read_beside_isysroot`).
     With libclang 18.1.1 it does for ``arm-none-eabi``, ``aarch64-none-elf``,
-    ``riscv64-unknown-elf``, ``powerpc-eabi``, Linux, Android, MinGW, FreeBSD, WASI and
-    a Linux machine's own, and does not for macOS, iOS, DriverKit, Cygwin, generic ELF
-    (``x86_64-elf``), ``aarch64-unknown-none``, PS4, PS5 or MSVC. Anything but positive
+    ``riscv64-unknown-elf``, ``powerpc-eabi``, Linux with the GNU and musl
+    environments, Android, MinGW, FreeBSD, WASI and a glibc Linux machine's own, and
+    does not for macOS, iOS, DriverKit, Cygwin, generic ELF (``x86_64-elf``),
+    ``aarch64-unknown-none``, PS4, PS5, MSVC, ``ve-unknown-linux-gnu`` or
+    ``aarch64-unknown-linux-ohos``. Anything but positive
     evidence is "not read": a probe that fails or is refused keeps an entry's
     ``-isysroot`` its own. Asked once per triple and libclang for the process, as
     :func:`host_by`."""
