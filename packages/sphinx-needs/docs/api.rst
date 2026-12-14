@@ -341,6 +341,8 @@ For the content of a need :ref:`needimport` creates, :ref:`needs_import_restrict
 switches off docutils' file insertion and raw markup, removes raw HTML in Markdown and
 refuses a ``needimport`` there; its entry lists what it does not cover.
 
+.. _api_events:
+
 Events
 ------
 
@@ -349,6 +351,15 @@ Events
 process (also in a parallel build), when the needs are first requested after all
 documents are read. Each callback is called as ``callback(app, needs)``, where ``needs``
 is the mutable mapping of need ids to needs, :py:obj:`~sphinx_needs.data.NeedsMutable`.
+
+``needs`` is this build's copy of the needs as read, not the needs the environment
+stores: what a callback writes into it counts for this build, every later step of it and
+its view, and is not kept for the next build, which gives its callbacks a new copy. So a
+callback's write is applied once per build, however many times an application is built.
+A need a callback adds or removes through the API
+(:func:`~sphinx_needs.api.need.add_external_need`,
+:func:`~sphinx_needs.api.need.create_need`, :func:`~sphinx_needs.api.need.del_need`) is this
+build's too.
 
 ``needs-before-post-processing``
    Emitted before the ``needextend`` directives are applied and before dynamic

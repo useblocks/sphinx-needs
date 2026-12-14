@@ -87,10 +87,12 @@ Bug fixes
   every build post-processes its own copy of the needs as read, the needs Sphinx pickles are always the needs as read,
   and each build starts afresh, whatever the previous one left. A second build of one application also re-writes fewer
   pages: after an edit of a page whose needs a ``needextend`` or a dynamic function changes, only the pages showing a
-  need that changed are written again, where every page showing or linking to one of that page's needs was. After the
-  build, ``SphinxNeedsData.get_needs_mutable()`` returns the needs as read, where it returned them as the build
-  post-processed them: read resolved values through :func:`.get_needs_view`. ``ENV_DATA_VERSION`` is 43: the first
-  build after upgrading reads every document again.
+  need that changed are written again, where every page showing or linking to one of that page's needs was. The
+  ``needs-before-post-processing`` and ``needs-before-sealing`` callbacks are given that copy, so what a callback
+  writes counts for its build and is written again by the next one, where it was kept in the stored needs and
+  compounded (:ref:`api_events`). After the build, ``SphinxNeedsData.get_needs_mutable()`` returns the needs as read,
+  where it returned them as the build post-processed them: read resolved values through :func:`.get_needs_view`.
+  ``ENV_DATA_VERSION`` is 43: the first build after upgrading reads every document again.
 
 - 🐛 **A needextend applies its options in the order they are written**: a :ref:`needextend` applied its options
   last written first, in reStructuredText and in MyST, so ``:+tags: z`` followed by ``:-tags:`` kept ``z`` and
