@@ -51,26 +51,26 @@ def process_need_incoming(
         for index, back_link in enumerate(links_back):
             # If need back_link target exists, let's create the reference
             if back_link in all_needs:
-                try:
-                    target_need = all_needs[back_link]
-                    if needs_config.show_link_title:
-                        link_text = f"{target_need['title']}"
+                target_need = all_needs[back_link]
+                if needs_config.show_link_title:
+                    link_text = f"{target_need['title']}"
 
-                        if needs_config.show_link_id:
-                            link_text += f" ({target_need['id']})"
-                    else:
-                        link_text = target_need["id"]
+                    if needs_config.show_link_id:
+                        link_text += f" ({target_need['id']})"
+                else:
+                    link_text = target_need["id"]
 
-                    if needs_config.show_link_type:
-                        link_text += " [{type}]".format(type=target_need["type_name"])
+                if needs_config.show_link_type:
+                    link_text += " [{type}]".format(type=target_need["type_name"])
 
-                    # if index + 1 < len(ref_need["links_back"]):
-                    #     link_text += ", "
-                    node_need_backref[0] = nodes.Text(link_text)
+                # if index + 1 < len(ref_need["links_back"]):
+                #     link_text += ", "
+                node_need_backref[0] = nodes.Text(link_text)
 
-                    if not target_need["is_external"] and (
-                        _docname := target_need["docname"]
-                    ):
+                if not target_need["is_external"] and (
+                    _docname := target_need["docname"]
+                ):
+                    try:
                         new_node_ref = make_refnode(
                             builder,
                             fromdocname,
@@ -79,31 +79,30 @@ def process_need_incoming(
                             node_need_backref[0].deepcopy(),
                             ref_need["id"],
                         )
-                    elif target_need["is_external"]:
-                        assert target_need["external_url"] is not None, (
-                            "External URL must be set"
-                        )
-                        new_node_ref = nodes.reference(
-                            target_need["id"], target_need["id"]
-                        )
-                        new_node_ref["refuri"] = check_and_calc_base_url_rel_path(
-                            target_need["external_url"], fromdocname
-                        )
-                        new_node_ref["classes"].append(target_need["external_css"])
-                    else:
-                        # in no document and not external (``add_need(docname=None)``):
-                        # nothing to link to, so the text alone (#2244)
+                    except NoUri:
+                        # the builder leaves the need's page out (a latex or texinfo
+                        # document that does not include it): the text alone, as
+                        # `:need:` writes it (#2672)
                         new_node_ref = node_need_backref[0].deepcopy()
+                elif target_need["is_external"]:
+                    assert target_need["external_url"] is not None, (
+                        "External URL must be set"
+                    )
+                    new_node_ref = nodes.reference(target_need["id"], target_need["id"])
+                    new_node_ref["refuri"] = check_and_calc_base_url_rel_path(
+                        target_need["external_url"], fromdocname
+                    )
+                    new_node_ref["classes"].append(target_need["external_css"])
+                else:
+                    # in no document and not external (``add_need(docname=None)``):
+                    # nothing to link to, so the text alone (#2244)
+                    new_node_ref = node_need_backref[0].deepcopy()
 
-                    node_link_container += new_node_ref
+                node_link_container += new_node_ref
 
-                    # If we have several links, we add an empty text between them
-                    if index + 1 < len(links_back):
-                        node_link_container += nodes.Text(", ")
-
-                except NoUri:
-                    # If the given need id can not be found, we must pass here....
-                    pass
+                # If we have several links, we add an empty text between them
+                if index + 1 < len(links_back):
+                    node_link_container += nodes.Text(", ")
 
             else:
                 log_warning(
