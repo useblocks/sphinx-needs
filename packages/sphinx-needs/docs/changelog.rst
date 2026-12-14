@@ -91,12 +91,12 @@ Bug fixes
   Sphinx does) and the pages showing a need that changed are written again, where every page showing or linking to
   one of that page's needs was. The ``needs-before-post-processing`` and ``needs-before-sealing`` callbacks are given
   that copy, so what a callback writes counts for its build and is written again by the next one, where it was kept
-  in the stored needs and compounded (:ref:`api_events`). After the build, ``SphinxNeedsData.get_needs_mutable()`` returns the needs as read,
-  where it returned them as the build post-processed them: read resolved values through :func:`.get_needs_view`. Any
-  call of it after the build, a lookup included, makes the next ``get_needs_view()`` post-process again, emit both
-  events again and log the post-processing warnings again, where it returned the build's view. And
-  ``get_needs_view()`` before an application's first build, over the environment an earlier build pickled, no longer
-  locks the needs, where a later ``create_need`` was refused and the build failed ("frozen").
+  in the stored needs and compounded (:ref:`api_events`). After the build, ``SphinxNeedsData.get_needs_mutable()``
+  returns the needs as read, where it returned them as the build post-processed them: read resolved values through
+  :func:`.get_needs_view`. Any call of it after the build, a lookup included, makes the next ``get_needs_view()``
+  post-process again, emit both events again and log the post-processing warnings again, where it returned the
+  build's view. And ``get_needs_view()`` before an application's first build, over the environment an earlier build
+  pickled, no longer locks the needs, where a later ``create_need`` was refused and the build failed ("frozen").
   ``ENV_DATA_VERSION`` is 43: the first build after upgrading reads every document again.
 
 - 🐛 **A needextend applies its options in the order they are written**: a :ref:`needextend` applied its options

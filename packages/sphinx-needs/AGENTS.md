@@ -489,8 +489,8 @@ The `ensure_post_process_needs_data` function calls `post_process_needs_data`, w
 After this, needs are "sealed" (made immutable) via the `needs-before-sealing` event.
 
 **Post-processing writes a working copy, never the stored needs.** `env._needs_all_needs` holds the needs as read,
-which Sphinx pickles; `post_process_needs_data` copies each need (`NeedItem._working_copy`: its dicts,
-its list and dict values, its parts' back-link lists), runs every step and both `needs-before-*` events on the copy,
+which Sphinx pickles; `post_process_needs_data` copies each need (`NeedItem._working_copy`: its dicts, its list and
+dict values, its parts' back-link lists), runs every step and both `needs-before-*` events on the copy,
 and makes the view over it. The copy, the view, the lock and the `needs_warnings` mark are build state, in
 `data._BUILD_STATES` (keyed by the env, never in it, so never pickled), replaced at `env-get-outdated` (priority 0, the
 first event of every build); while post-processing runs, `SphinxNeedsData._env_needs` answers with the copy, so a

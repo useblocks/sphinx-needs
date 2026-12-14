@@ -1342,9 +1342,9 @@ class SphinxNeedsData:
         .. important:: this should only be called within the read phase,
             before the needs have been fully collected and resolved.
 
-        While a build post-processes (a ``needs-before-*`` callback's ``del_need``), only
-        the need is removed from that build's working copy: its node is removed from the
-        environment for good, so the next build that does not remove it has the need
+        While a build post-processes (a ``needs-before-*`` callback's ``del_need``), the
+        need is removed from that build's working copy alone, but its node from the
+        environment, for good: the next build that does not remove the need has it
         without its content until its page is read again.
         """
         if self.needs_is_post_processed:
