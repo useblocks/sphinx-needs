@@ -1615,10 +1615,12 @@ Schema violation report JSON file
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Schema violations are also stored in a ``schema_violations.json`` file under the output directory.
-``validation_warnings`` files the findings by the id of the need they are on,
+``validation_warnings`` files the findings by the id of the need the rule selected
+(a ``network`` finding that failed on a linked need is filed under the need that links it),
 ``validated_needs_count`` counts the needs validated, with findings or without,
 and ``validation_summary`` is the summary line of the build log, which counts the findings:
-a need with two findings counts two, as two needs with one finding each do.
+a need with two findings counts two, as two needs with one finding each do,
+and a finding holding nested findings counts one.
 
 .. versionchanged:: 9.5.0
 
