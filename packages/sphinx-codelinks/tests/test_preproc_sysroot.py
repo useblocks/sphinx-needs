@@ -26,6 +26,7 @@ import sys
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from sphinx.testing.util import SphinxTestApp
@@ -683,6 +684,102 @@ def test_the_machines_own_target_reads_the_sysroot_beside_isysroot_on_linux() ->
     """A parse with no ``--target`` is read for the machine itself, whose libclang
     driver on Linux reads ``--sysroot`` beside ``-isysroot``."""
     assert target.reads_the_sysroot_beside_isysroot_by(None)
+
+
+#: where the probe's ``--sysroot`` directory registers its header
+_PROBE_SYSROOT_HEADER = (
+    f"{target._SYSROOT_PROBE_DIR}/usr/include/{target._SYSROOT_PROBE_HEADER}"
+)
+
+
+def _fake_libclang(
+    monkeypatch: pytest.MonkeyPatch, included: list[str], diagnostics: list[str]
+) -> None:
+    """Make the probe's parse return a translation unit that includes ``included`` and
+    reports ``diagnostics`` (each a fatal error), whatever its arguments."""
+    cx = target.loader.load_clang_cindex()
+    unit = SimpleNamespace(
+        get_includes=lambda: [
+            SimpleNamespace(include=SimpleNamespace(name=name)) for name in included
+        ],
+        diagnostics=[
+            SimpleNamespace(severity=cx.Diagnostic.Fatal, spelling=spelling)
+            for spelling in diagnostics
+        ],
+    )
+    index = SimpleNamespace(parse=lambda *_args, **_kwargs: unit)
+    fake = SimpleNamespace(
+        Index=SimpleNamespace(create=lambda: index),
+        TranslationUnitLoadError=cx.TranslationUnitLoadError,
+        Diagnostic=cx.Diagnostic,
+    )
+    monkeypatch.setattr(target.loader, "load_clang_cindex", lambda: fake)
+
+
+@pytest.mark.parametrize(
+    ("included", "diagnostics", "read"),
+    [
+        pytest.param([], [], False, id="nothing_included_no_error"),
+        pytest.param(
+            [], ["cannot find ROCm device library"], False, id="unrelated_fatal"
+        ),
+        pytest.param([_PROBE_SYSROOT_HEADER], [], True, id="included"),
+        pytest.param(
+            [_PROBE_SYSROOT_HEADER],
+            ["codelinks sysroot probe"],
+            True,
+            id="included_beside_an_error",
+        ),
+    ],
+)
+def test_the_probe_answers_by_the_inclusion_alone(
+    monkeypatch: pytest.MonkeyPatch,
+    included: list[str],
+    diagnostics: list[str],
+    read: bool,
+) -> None:
+    """The probe answers "read" only on its header among the inclusions: a parse that
+    included nothing and reported no file-not-found error (none at all, or an unrelated
+    fatal one) is "not read", and an inclusion beside any error is "read"."""
+    _fake_libclang(monkeypatch, included, diagnostics)
+    assert target.sysroot_read_beside_isysroot("arm-none-eabi") is read
+
+
+@pytest.mark.parametrize(
+    ("included", "read"),
+    [
+        pytest.param(
+            [f"/elsewhere/include/{target._SYSROOT_PROBE_HEADER}"],
+            False,
+            id="same_name_elsewhere",
+        ),
+        pytest.param(
+            [f"{target._SYSROOT_PROBE_DIR}-not/include/{target._SYSROOT_PROBE_HEADER}"],
+            False,
+            id="a_directory_with_the_same_prefix",
+        ),
+        pytest.param(
+            [f"{target._SYSROOT_PROBE_DIR}\\include\\{target._SYSROOT_PROBE_HEADER}"],
+            True,
+            id="backslashes",
+        ),
+        pytest.param(
+            [
+                f"{target._SYSROOT_PROBE_DIR}/usr\\include/{target._SYSROOT_PROBE_HEADER}"
+            ],
+            True,
+            id="mixed_separators",
+        ),
+    ],
+)
+def test_the_probe_reads_its_header_only_under_its_sysroot(
+    monkeypatch: pytest.MonkeyPatch, included: list[str], read: bool
+) -> None:
+    """A header of the probe's name found anywhere but under the probe's ``--sysroot``
+    directory (through ``CPATH``, say) is not the setting read: "not read"; under it,
+    with either separator, it is."""
+    _fake_libclang(monkeypatch, included, [])
+    assert target.sysroot_read_beside_isysroot("arm-none-eabi") is read
 
 
 def test_the_sysroot_probe_is_memoised(monkeypatch: pytest.MonkeyPatch) -> None:
