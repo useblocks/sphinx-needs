@@ -85,6 +85,9 @@ packages/ub-needs-exchange/tests/fixtures/needs_json_reading_conformance.toml te
 # Its draft corpus is the package's own (experimental; ubCode vendors a copy), and protected the
 # same way: its `json = '...'` bodies are case inputs too.
 packages/ub-needs-exchange/tests/fixtures/needs_json_2a2_draft_conformance.toml text eol=lf
+# The draft "2a3"'s corpus (unreleased) is protected the same way: its `json`, `document`,
+# `config` and `entry` bodies are case inputs and expected values.
+packages/ub-needs-exchange/tests/fixtures/needs_json_2a3_draft_conformance.toml text eol=lf
 # Its need-id grammar corpus (splitting an id at `::`, parsing and joining a namespace) is shared:
 # this repository is its repository of RECORD, and ubCode is to vendor it byte-for-byte. Its
 # strings are case inputs and expected outputs, so its bytes must be the same on every platform.
