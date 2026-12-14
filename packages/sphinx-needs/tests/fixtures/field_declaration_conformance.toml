@@ -188,11 +188,11 @@
 #   - `parent_needs` is the finding of the one-parent rule, at the need whose parent is
 #     decided: a need written in another need given another parent (by its option, or by a
 #     `needextend` replacing, appending to or deleting its parent), and a need written in
-#     no need given more than
-#     one parent (two ids in its option or in a `needextend`, a `needextend` appending to
-#     the parent it has, the record a `needimport` reads), each keeping the one the rule
-#     keeps; and, for a cycle of stated parents, each need on the cycle, one finding per
-#     need. Its `need` is that need, its `field` `parent_needs`; it names no `type`
+#     no need given more than one parent (two ids in its option or in a `needextend`, a
+#     `needextend` appending to the parent it has, the record a `needimport` reads), each
+#     keeping the one the rule keeps; and, for a cycle of stated parents, each need on the
+#     cycle, one finding per need. Its `need` is that need, its `field` `parent_needs`; it
+#     names no `type`
 #   - `create_need` is the finding of a need that is not created: here, one without a value
 #     of a field its type makes not nullable, with no default (`Field '<f>'` is its field),
 #     or one whose id fails `needs_id_regex` or the `id_regex` of its type or of a type it

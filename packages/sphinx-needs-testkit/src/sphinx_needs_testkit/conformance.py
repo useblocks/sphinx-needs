@@ -70,6 +70,8 @@ _WARNING = re.compile(
 _MENTION = re.compile(r"\[[a-z_]+\.([a-z_]+)\]")
 #: the first field, option or link type a message names
 _FIELD = re.compile(r"(?:[Ff]ield|option|[Ll]ink type) '([^']+)'")
+#: the need a message opens with, as sphinx-needs names the need a finding is about
+_NAMED_NEED = re.compile(r"^Need '([^']+)'")
 
 
 def inside(relative: str) -> Path:
@@ -155,17 +157,19 @@ def read_findings(
 
     A finding is ``(code, need, *describe(code, message))``. ``need`` is the need whose
     directive the record is reported at (none for a finding of the configuration, or one
-    at a ``needextend``). A code in *ubcode_only* is dropped: these runners skip every
-    case only ubCode runs. A code in *readers* is not read from the warning stream at
+    at a ``needextend``). Where that location holds more than one need (the needs one
+    ``needimport`` imports), it is the one of them the message opens with
+    (``Need '<id>'``), never the one written last there; a record naming none of them
+    cannot be read, and is returned as such. A code in *ubcode_only* is dropped: these
+    runners skip every case only ubCode runs. A code in *readers* is not read from the warning stream at
     all -- its reader, called with the app and the needs, gives its findings instead, so a
     finding is counted once. A record this function cannot read is returned rather than
     skipped: a finding of the contract it fails to see would otherwise pass unnoticed.
     """
-    at_line = {
-        (need["docname"], need["lineno"]): need_id
-        for need_id, need in needs.items()
-        if need.get("lineno") is not None
-    }
+    at_line: dict[tuple[str, int], list[str]] = {}
+    for need_id, need in needs.items():
+        if need.get("lineno") is not None:
+            at_line.setdefault((need["docname"], need["lineno"]), []).append(need_id)
     readers = readers or {}
     named = shared - set(readers)
     from_records = named - ubcode_only
@@ -181,7 +185,15 @@ def read_findings(
             continue
         need = None
         if match["line"] is not None:
-            need = at_line.get((match["doc"], int(match["line"])))
+            there = at_line.get((match["doc"], int(match["line"])), [])
+            if len(there) == 1:
+                need = there[0]
+            elif there:
+                opens = _NAMED_NEED.match(match["message"])
+                if opens is None or opens[1] not in there:
+                    unread.append(warning)
+                    continue
+                need = opens[1]
         found[(match["code"], need, *describe(match["code"], match["message"]))] += 1
     for reader in readers.values():
         found.update(reader(app, needs))

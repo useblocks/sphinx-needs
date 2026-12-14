@@ -142,6 +142,9 @@ _ENTRY = re.compile(
 #: the first field, option or link type a message names (a needextend's ``+``/``-``
 #: of an option stripped)
 _FIELD = re.compile(r"(?:[Ff]ield|[Oo]ption|[Ll]ink type) '[+-]?([^']+)'")
+#: the field a finding of a code names whatever its message says: every ``parent_needs``
+#: finding is about the link type ``parent_needs``, and its messages name no field
+_FIELD_OF_CODE = {"parent_needs": "parent_needs"}
 #: the need type a finding names that names no entry, per code
 _TYPE = {
     "type_inherits": re.compile(r"^Need type '([^']+)'"),
@@ -407,6 +410,8 @@ def _describe(
     field or link type in it, ``.fields['<f>']`` or ``.links['<f>']``, or the back links
     it counts, ``.back_links['<l>']``, which are ``<l>_back``; any other names
     its field as ``Field``/``Option``/``Link type '<f>'`` (or a link's ``field '<l>'``),
+    or, for a code all of whose findings are about one field, that field
+    (:data:`_FIELD_OF_CODE`: ``parent_needs``, whose messages name none),
     and its type as its code says (``Need type '<t>'`` for ``type_inherits``;
     ``on need type '<t>'`` for ``undeclared_for_type`` and ``needextend``; the TARGET's
     ``target need type '<t>'`` for ``link_target_type`` and
@@ -414,7 +419,7 @@ def _describe(
     ``create_need`` has a severity: a need not created is a ``violation``.
     """
     field = _FIELD.search(message)
-    field_name = field[1] if field else None
+    field_name = _FIELD_OF_CODE.get(code, field[1] if field else None)
     severity = "violation" if code == "create_need" else None
     entry = _ENTRY.search(message)
     if entry is not None:
