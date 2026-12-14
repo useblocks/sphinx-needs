@@ -21,8 +21,15 @@ New and Improved
   ``aarch64-none-elf``, ``riscv64-unknown-elf``, ``powerpc-eabi``; not generic ELF such as ``x86_64-elf``) and a GNU
   driver (``<triple>-gcc``, ``-g++``, ``-c++`` or ``-cpp``, with a version or ``.exe``; not ``<triple>-clang``, which
   reads another directory); never for a compiler named without a directory (``PATH`` is not read), an entry passing
-  ``--specs``, ``-B`` or ``-iwithprefix`` or a response file (``@file``), a header no entry includes or a file no
-  entry applies to; the ``sysroot`` setting, when set, and an entry's own ``--sysroot`` always win.
+  a word that selects other headers (one starting with ``-specs``, ``-B``, ``-iwithprefix`` but not
+  ``-iwithprefixbefore``, or ``-no-canonical-prefixes``; a response file, ``@file``; any long option but ``--std``,
+  ``--param``, ``--coverage``, ``--pedantic``, ``--pedantic-errors``, ``--sysroot``, ``--target`` and ``--``, since
+  GCC reads ``--spec`` as ``--specs`` and ``--include-with-prefix`` as ``-iwithprefix``; the items of a ``-Wp,``
+  list and the values of ``-Xpreprocessor`` read alike), a header no entry includes or a file no entry applies to;
+  such an entry is read as before and can always be given the ``sysroot`` setting, which, when set, and an entry's
+  own ``--sysroot`` always win. Known limit: every ``--specs`` entry derives nothing, ``--specs=nosys.specs`` and
+  ``--specs=rdimon.specs`` (which only change linking) and the ``--specs=nano.specs`` common in STM32 builds
+  included; reading the named spec file is left for later.
   ``sphinx-build -v`` (``codelinks analyse --verbose``) logs each one derived, at least once per build (each
   parallel worker may repeat it). A
   toolchain installed, removed or moved there reads the documents it changes again. Not found still: the C++
@@ -36,8 +43,8 @@ Fixes
   backslashes. Its ``command`` string was split by POSIX shell rules, which remove every backslash, so a
   compiler's path such as ``C:\gnu\bin\arm-none-eabi-gcc.exe`` lost the target its name carries and every
   ``-I``, ``-isystem`` or ``-include`` path holding one named a directory that does not exist. The string is now
-  split by the rule ubCode's reader of the same file uses: words are separated by ASCII space, tab, line feed and
-  carriage return only, and a backslash escapes a quote, a backslash or one of those four and is kept before any
+  split by one rule on every machine: words are separated by ASCII space, tab, line feed and carriage return
+  only, and a backslash escapes a quote, a backslash or one of those four and is kept before any
   other character. A command written by a POSIX shell splits as before, but in these ways: a backslash before any
   other character is kept (``a\b`` stays ``a\b``, was ``ab``); inside double quotes a backslash before a single
   quote or whitespace escapes it (``"a\ b"`` is ``a b``, was ``a\ b``); a word made only of empty quotes (``''``)

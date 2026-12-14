@@ -26,9 +26,10 @@ whose target was decided from its compiler's name, and only when every rule of
 - the compiler is a GNU driver by name (:func:`gnu_driver_name`: ``gcc``, ``g++``,
   ``c++`` or ``cpp`` after the triple, with a version and ``.exe``; never a ``clang``
   driver, which reads ``<bin>/../lib/clang-runtimes/<triple>``, nor ``<triple>-cc``);
-- the entry's words as written hold no response file (``@file``: GCC reads it, the
-  engine cannot) and its arguments do not select other headers
-  (:func:`selects_other_headers`: ``--specs``, ``-B``, ``-iwithprefix``);
+- the entry's words as the database writes them do not select other headers
+  (:func:`selects_other_headers`, read when the database is loaded: a response file,
+  ``-specs``, ``-B``, ``-iwithprefix``, ``-no-canonical-prefixes``, and every long
+  option outside a short allow-list);
 - the compiler is named with a directory (:func:`compiler_path`: a bare name is never
   looked up on ``PATH``, so that the read does not depend on the environment);
 - the resolved compiler is still a GNU driver carrying the triple (a launcher
@@ -52,7 +53,10 @@ from collections.abc import Callable
 from pathlib import Path
 
 from sphinx_codelinks.analyse.preproc.builtin_headers import passes_next_argument
-from sphinx_codelinks.analyse.preproc.compile_db import target_of_compiler
+from sphinx_codelinks.analyse.preproc.compile_db import (
+    takes_a_separate_value,
+    target_of_compiler,
+)
 
 _BARE_METAL_ENDINGS = ("eabi", "elf")
 """What the last component of a bare-metal triple starts with (``eabi``, ``eabihf``,
@@ -75,16 +79,57 @@ def in_scope(triple: str, evidence: Callable[[str], bool]) -> bool:
     return bare_metal_name(triple) and evidence(triple)
 
 
-_SELECTS_OTHER_HEADERS = ("--specs", "-specs", "-B", "--prefix", "-iwithprefix")
-"""The options with which GCC reads other C library headers than its default, measured
-with two GCC 13.2 builds: ``--specs=nano.specs`` and ``--specs=picolibc.specs`` add
-another C library's directory first, ``-B<prefix>`` (``--prefix``) adds
-``<prefix>/include`` first, and ``-iwithprefix <dir>`` puts ``<iprefix><dir>`` on GCC's
-system chain AHEAD of the C library, where clang puts it after a sysroot's.
-``-iwithprefixbefore`` (searched before both in both) is not one."""
+_SELECTS_OTHER_HEADERS = ("-specs", "-B", "-iwithprefix", "-no-canonical-prefixes")
+"""The single-dash options with which GCC reads other C library headers than its
+default, measured with two GCC 13.2 builds: ``-specs=nano.specs`` (and
+``picolibc.specs``) adds another C library's directory first, ``-B<prefix>`` adds
+``<prefix>/include`` first, ``-iwithprefix <dir>`` puts ``<iprefix><dir>`` on GCC's
+system chain AHEAD of the C library (clang puts it after a sysroot's), and with
+``-no-canonical-prefixes`` GCC finds its directories from the compiler's path as
+written, not from the resolved one a derivation reads. A word that starts with one of
+them refuses; ``-iwithprefixbefore`` (searched before both in both) does not."""
 
-_SKIPS_A_VALUE = ("-isystem", "-isystem-after", "-iwithprefixbefore")
-"""Options whose separate value is a directory, never an option of its own."""
+_NOT_SELECTING = "-iwithprefixbefore"
+
+_ALLOWED_LONG_OPTIONS = frozenset(
+    {
+        "--std",
+        "--param",
+        "--coverage",
+        "--pedantic",
+        "--pedantic-errors",
+        "--sysroot",
+        "--target",
+    }
+)
+"""The long options an entry may carry and still derive, each exactly (with ``=value``
+or its separate value). GCC reads any unique abbreviation of a long option
+(``--spec nano.specs`` is ``--specs``) and has long aliases of most short ones
+(``--include-with-prefix`` is ``-iwithprefix``), so the others cannot be listed: any
+other ``--`` word derives nothing. ``--sysroot`` and ``--target`` end in the entry's own
+system headers or target anyway; ``--`` itself is no option."""
+
+_END_OF_OPTIONS = "--"
+_TO_THE_PREPROCESSOR = "-Xpreprocessor"
+_WP = "-Wp,"
+
+
+def _word_selects_other_headers(word: str) -> bool:
+    """Whether the one word ``word`` refuses: a response file (``@file``, which GCC
+    expands and the engine cannot read), a long option outside
+    :data:`_ALLOWED_LONG_OPTIONS`, or a word starting with one of
+    :data:`_SELECTS_OTHER_HEADERS` other than ``-iwithprefixbefore``."""
+    if word.startswith("@"):
+        return True
+    if word.startswith("--"):
+        return (
+            word != _END_OF_OPTIONS
+            and word.split("=", 1)[0] not in _ALLOWED_LONG_OPTIONS
+        )
+    if word.startswith(_NOT_SELECTING):
+        return False
+    return word.startswith(_SELECTS_OTHER_HEADERS)
+
 
 _GNU_DRIVERS = re.compile(r"(?:gcc|g\+\+|c\+\+|cpp)(?:-[0-9][0-9.]*)?")
 """What a GNU driver's installed name is after its triple: ``gcc``, ``g++``, ``c++`` or
@@ -108,22 +153,37 @@ def gnu_driver_name(name: str) -> bool:
     return _GNU_DRIVERS.fullmatch(base[len(prefix) + 1 :]) is not None
 
 
-def selects_other_headers(args: list[str]) -> bool:
-    """Whether ``args``, an entry's arguments, carry ``--specs``, ``-B`` or
-    ``-iwithprefix`` in any spelling (``--specs=f``, ``-specs=f``, ``-specs f``,
-    ``--specs f``, ``-B<p>``, ``-B <p>``, ``--prefix=<p>``, ``--prefix <p>``,
-    ``-iwithprefix<d>``, ``-iwithprefix <d>``): GCC then reads other headers than the
-    toolchain's default C library first, and a derived sysroot would read the wrong one.
-    An argument an option hands to another tool (``-Xclang -B``), ``-iwithprefixbefore``
-    and the value of ``-isystem`` and ``-iwithprefixbefore`` are not read."""
-    arguments = iter(args)
-    for arg in arguments:
-        if passes_next_argument(arg) or arg in _SKIPS_A_VALUE:
-            next(arguments, None)
-        elif arg.startswith("-iwithprefixbefore"):
-            continue
-        elif arg.startswith(_SELECTS_OTHER_HEADERS):
+def selects_other_headers(words: list[str]) -> bool:
+    """Whether an entry's ``words``, AS THE DATABASE WRITES THEM (GCC saw those words,
+    not the arguments the compile-command filter keeps), select other headers than the
+    toolchain's default C library, so that a derived sysroot would read the wrong one.
+
+    Each word is judged by :func:`_word_selects_other_headers`. The items of a
+    ``-Wp,a,b`` list and the value of ``-Xpreprocessor`` (both reach GCC's preprocessor)
+    are judged the same way, each as a word of its own. The value of an option that
+    hands it to another tool (``-Xlinker``, ``-Xassembler``, ``-Xclang``) is not read,
+    nor are ``-Wa,`` and ``-Wl,`` lists. The separate value of an option that takes one
+    (``-isystem d``, ``-D x``, ``-o f``: :func:`.compile_db.takes_a_separate_value`) is a
+    value, not an option. A word that cannot be classified is read as an option, the
+    safe side: an unknown option's separate value is judged as a word. Every word is
+    read, the compiler and a launcher before it too (they are neither options nor
+    response files), and so are the words after ``--``."""
+    index = 0
+    count = len(words)
+    while index < count:
+        word = words[index]
+        index += 1
+        if word == _TO_THE_PREPROCESSOR:
+            if index < count and _word_selects_other_headers(words[index]):
+                return True
+            index += 1
+        elif word.startswith(_WP):
+            if any(map(_word_selects_other_headers, word[len(_WP) :].split(","))):
+                return True
+        elif _word_selects_other_headers(word):
             return True
+        elif passes_next_argument(word) or takes_a_separate_value(word):
+            index += 1
     return False
 
 
@@ -200,24 +260,22 @@ class Toolchains:
         self,
         word: str,
         directory: Path,
-        args: list[str],
         triple: str,
         *,
-        response_file: bool = False,
+        other_headers: bool = False,
     ) -> str | None:
         """The sysroot derived for an entry whose compiler is ``word``, run in
-        ``directory`` with ``args``, whose parse is for ``triple`` (the triple its
-        compiler's name carries): every rule of the module docs, cheapest first;
-        ``None`` when one fails.
+        ``directory``, whose parse is for ``triple`` (the triple its compiler's name
+        carries): every rule of the module docs, cheapest first; ``None`` when one
+        fails.
 
-        :param response_file: The entry's words as written hold an ``@file`` word
-            (:attr:`.compile_db.DatabaseEntry.response_file`): GCC reads it, the engine
-            cannot, and it can hold ``--specs``, ``-B`` or ``--sysroot``."""
+        :param other_headers: The entry's words as the database writes them select
+            other headers (:func:`selects_other_headers`, kept by the loader as
+            :attr:`.compile_db.DatabaseEntry.other_headers`)."""
         if (
-            response_file
+            other_headers
             or not bare_metal_name(triple)
             or not gnu_driver_name(word)
-            or selects_other_headers(args)
         ):
             return None
         path = compiler_path(word, directory)

@@ -1162,8 +1162,8 @@ How the compilation database is applied
 An entry of ``compile_commands.json`` is applied as the build applies it:
 
 - **As written, on every machine.** An entry's ``arguments`` are read as they are. Its
-  ``command`` string is split into words by one rule (the one ubCode's reader of the
-  same file uses): ASCII space, tab, line feed and carriage return separate words (any
+  ``command`` string is split into words by one rule on every machine: ASCII space,
+  tab, line feed and carriage return separate words (any
   other character, a no-break space in a path included, stays in its word), quotes
   group them, and a backslash escapes a quote, a backslash or one of those four and is
   kept before any other character, so a database written on Windows keeps its paths
@@ -1604,15 +1604,34 @@ It is derived only:
   (``/usr/lib/ccache/arm-none-eabi-gcc``, a link to ``ccache``): the resolved file's name
   must still carry the target. A launcher word in front (``ccache
   /opt/gcc-arm/bin/arm-none-eabi-gcc``) is skipped, as for the target;
-- when the entry passes neither ``--specs``, ``-B`` (``--prefix`` included) nor
-  ``-iwithprefix``, in any spelling, and no response file (an ``@file`` word): with
+- when the entry's words, as the database writes them, select no other headers. With
   ``--specs=nano.specs`` or ``--specs=picolibc.specs`` GCC reads another C library's
-  headers first, with ``-B<prefix>`` it searches ``<prefix>/include`` first, and with
+  headers first, with ``-B<prefix>`` it searches ``<prefix>/include`` first, with
   ``-iprefix <p> -iwithprefix <d>`` it searches ``<p><d>`` ahead of its C library where
-  clang searches it after a sysroot's (measured), so the derived sysroot would read
-  another C library than the build; a response file, which GCC reads and the engine
-  does not, can hold any of them. ``-iwithprefixbefore`` is searched first by both and
-  does not stop it.
+  clang searches it after a sysroot's, and with ``-no-canonical-prefixes`` it finds its
+  directories beside the compiler's path as written, not the resolved one (all
+  measured). So nothing is derived for an entry with:
+
+  - a word starting with ``-specs``, ``-B``, ``-iwithprefix`` (``-iwithprefixbefore``,
+    searched first by both, does not count) or ``-no-canonical-prefixes``;
+  - a long option (``--...``) other than ``--std``, ``--param``, ``--coverage``,
+    ``--pedantic``, ``--pedantic-errors``, ``--sysroot`` and ``--target`` (with its value,
+    joined by ``=`` or separate) and ``--`` itself. GCC reads any unique abbreviation of a
+    long option (``--spec nano.specs`` is ``--specs``) and has long names for most short
+    ones (``--include-with-prefix`` is ``-iwithprefix``), so only these are let through;
+  - a response file (an ``@file`` word), which GCC reads and the engine does not.
+
+  The items of a ``-Wp,`` list and the value of ``-Xpreprocessor`` are read the same way,
+  each as a word of its own (``-Wp,-iwithprefix,inc`` derives nothing). The value an
+  option hands to another tool (``-Xlinker``, ``-Xassembler``, ``-Wl,``, ``-Wa,``) is not
+  read, and the separate value of an option (``-isystem <dir>``, ``-D <macro>``) is a
+  value, not an option. An entry for which nothing is derived is read as before, and the
+  ``sysroot`` setting can always be given for it.
+
+  Known limit: every ``--specs`` entry derives nothing, though ``--specs=nosys.specs``
+  and ``--specs=rdimon.specs`` only change linking and ``--specs=nano.specs`` is common in
+  STM32 builds. Such a project gets its C library from the ``sysroot`` setting; reading
+  the named spec file is left for later.
 
 The derived sysroot is the toolchain's default C library: a build that selects another one
 by other means than those above is read with the default. It gives the C library, as the

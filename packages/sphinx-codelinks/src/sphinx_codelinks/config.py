@@ -346,7 +346,10 @@ class PreprocessorConfig:
     ``-isysroot`` still places its ``=``-prefixed directories. If None, an entry of a
     bare-metal GNU toolchain whose compiler (``<triple>-gcc``, ``-g++``, ``-c++`` or
     ``-cpp``, not ``clang``) is named with a directory (never through ``PATH``) and
-    passes neither ``--specs``, ``-B``, ``-iwithprefix`` nor a response file is given
+    whose words select no other headers (no word starting with ``-specs``, ``-B``,
+    ``-iwithprefix`` or ``-no-canonical-prefixes``, no response file, no long option
+    outside ``--std``, ``--param``, ``--coverage``, ``--pedantic``,
+    ``--pedantic-errors``, ``--sysroot`` and ``--target``) is given
     the C library beside its compiler (``<bin>/../<triple>`` or
     ``<bin>/../lib/<triple>``, the first holding ``include/stdio.h``:
     :mod:`.analyse.preproc.toolchain`), and any other such parse

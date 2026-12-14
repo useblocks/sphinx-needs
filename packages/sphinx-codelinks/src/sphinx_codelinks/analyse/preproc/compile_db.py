@@ -635,6 +635,13 @@ def _cl_ignores(arg: str) -> bool:
     return takes_a_value and arg not in _CL_KNOWN_SEPARATE
 
 
+def takes_a_separate_value(arg: str) -> bool:
+    """Whether the GNU driver takes the argument after ``arg`` as ``arg``'s value
+    (:func:`_waits_for_a_value` outside clang-cl mode): the table of driver options the
+    compile-command filter reads an entry by."""
+    return _waits_for_a_value(arg, cl=False)
+
+
 def _waits_for_a_value(arg: str, *, cl: bool) -> bool:
     """Whether ``arg`` takes the argument after it as its value in the mode (a driver
     option of :mod:`.driver_options`, a pass-through option, ``-include`` and the
@@ -998,10 +1005,12 @@ class DatabaseEntry:
     the sysroot its path may hold (:mod:`.toolchain`)."""
     directory: Path | None = None
     """Its ``directory``, resolved: where a relative compiler path is joined."""
-    response_file: bool = False
-    """Whether its words as written hold an ``@file`` word, which GCC expands and the
-    engine leaves out (:func:`filter_args`): no sysroot is derived for it, since the file
-    can hold ``--specs``, ``-B`` or ``--sysroot`` (:mod:`.toolchain`)."""
+    other_headers: bool = False
+    """Whether its words AS THE DATABASE WRITES THEM select other headers than its
+    toolchain's default C library (:func:`.toolchain.selects_other_headers`: a response
+    file, which GCC expands and :func:`filter_args` leaves out, ``-specs``, ``-B``, a
+    long option outside a short allow-list, ...): no sysroot is derived for it. The
+    verdict is kept, not the words."""
 
 
 # @Resolve per-file compiler flags from the compilation database, IMPL_PREPROC_4, impl, [FE_PREPROC]
@@ -1023,6 +1032,9 @@ def load_entries(db_path: Path) -> list[tuple[Path, DatabaseEntry]]:
     Its compiler, which :func:`filter_args` leaves out, is read for the target its name
     carries.
     """
+    # toolchain imports this module
+    from sphinx_codelinks.analyse.preproc.toolchain import selects_other_headers
+
     entries = json.loads(db_path.read_text())
     clear_path_checks()  # each read of a database sees the file system as it is now
     db_dir = db_path.absolute().parent
@@ -1052,7 +1064,7 @@ def load_entries(db_path: Path) -> list[tuple[Path, DatabaseEntry]]:
                     target_of_compiler(compiler) if compiler is not None else None,
                     compiler,
                     directory,
-                    any(word.startswith("@") for word in argv),
+                    selects_other_headers(argv),
                 ),
             )
         )
@@ -1061,18 +1073,16 @@ def load_entries(db_path: Path) -> list[tuple[Path, DatabaseEntry]]:
 
 _WHITESPACE = frozenset(" \t\n\r")
 """The characters that separate words of a ``command``: ASCII space, tab, line feed and
-carriage return, as POSIX ``shlex`` and a shell split them (ubCode's splitter takes the
-same four). Any other character (a no-break space in a path, ``\\v``, ``\\f``) stays inside
-its word."""
+carriage return, as POSIX ``shlex`` and a shell split them. Any other character (a
+no-break space in a path, ``\\v``, ``\\f``) stays inside its word."""
 
 _ESCAPABLE = frozenset("\"'\\") | _WHITESPACE
 """What a backslash escapes in a ``command``; before any other character it is kept."""
 
 
 def split_command(command: str) -> list[str]:
-    """A compilation database's ``command`` string split into its arguments, by the
-    rule of ubCode's reader of the same file (its ``shlex_split``), one rule on every
-    machine (#2692).
+    """A compilation database's ``command`` string split into its arguments, one rule
+    on every machine (#2692).
 
     Words are separated by ASCII space, tab, line feed and carriage return
     (:data:`_WHITESPACE`); quotes group (``"a b"``, ``'a b'``); inside single quotes
