@@ -20,12 +20,25 @@ a parse when both hold:
    with no ``--target`` at all (:func:`.target.host_by`: ``x86_64-linux-gnu-gcc`` on an
    x86-64 Linux machine);
 2. the parse's own arguments neither replace nor remove its implicit system directories
-   (:func:`own_system_headers`): ``--sysroot``, ``-isysroot``, ``-nostdinc``
+   (:func:`own_system_headers`): ``--sysroot``, ``-nostdinc``
    (``--no-standard-includes``) or ``-nostdlibinc``, in every spelling clang's driver
-   takes. An entry's ``-isystem`` does neither: GCC searches it first and still searches
-   its own C library after it, so the setting is inserted beside it, and the entry's
-   directory still wins (it is searched before the sysroot's). The setting never
-   overrides an entry.
+   takes, and ``-isysroot``, unless libclang reads the system headers of a
+   ``--sysroot`` given beside it for the parse's target
+   (:func:`.target.reads_the_sysroot_beside_isysroot_by`, asked of libclang: with
+   18.1.1 it does for ``arm-none-eabi``, ``aarch64-none-elf``, ``riscv64-unknown-elf``,
+   Linux with the GNU and musl environments, MinGW, FreeBSD and a glibc Linux
+   machine's own, and does not for macOS, iOS, DriverKit, Cygwin, generic ELF, PS4,
+   PS5 or MSVC). An entry's ``-isystem`` does
+   neither: GCC searches it first and still searches its own C library after it, so the
+   setting is inserted beside it, and the entry's directory still wins (it is searched
+   before the sysroot's). Where libclang reads the setting beside an ``-isysroot``, the
+   ``-isysroot`` does neither either: GCC keeps reading its own C library first, the
+   ``-isysroot`` directory moving its ``=``-prefixed directories, and libclang finds no
+   C library in it, so the setting is inserted beside it and the entry's ``-isysroot``
+   is kept as written (it still rules the ``=`` prefix). Without the setting such an
+   entry names no sysroot (:attr:`SysrootSource.none`). A target the probe cannot
+   answer for (a parse that fails or is refused) keeps the entry's ``-isysroot`` its
+   own. The setting never overrides an entry's own.
 
 It is inserted where the engine's own ``--target=`` is (after the ``-working-directory=``
 an entry's arguments start with, else first), before every argument of the entry's own,
@@ -76,8 +89,9 @@ class Sysroot:
     """Where they were chosen."""
     dir: str | None = None
     """The sysroot directory: the setting's as inserted, or the entry's own
-    ``--sysroot``, else ``-isysroot``, as written; ``None`` for an entry that excludes
-    the system headers, and for :attr:`SysrootSource.none`."""
+    ``--sysroot``, else its ``-isysroot`` where that is its own, as written; ``None``
+    for an entry that excludes the system headers, and for
+    :attr:`SysrootSource.none`."""
     inserted: str | None = None
     """The argument :func:`give` inserted into the parse's arguments
     (``--sysroot=<dir>``), kept when a parse made again without the declared target
@@ -94,19 +108,25 @@ NONE = Sysroot()
 """No sysroot given, none chosen by the entry."""
 
 
-def own_system_headers(args: list[str]) -> Sysroot | None:
+def own_system_headers(args: list[str], *, isysroot: bool = True) -> Sysroot | None:
     """Whether ``args``, a parse's own arguments, replace or remove its implicit system
     directories, as clang's driver reads them: an :attr:`SysrootSource.entry` sysroot,
-    with the directory they name (the last ``--sysroot``, else the last ``-isysroot``,
-    which an Apple target searches for headers and clang's bare-metal and Linux drivers
-    do not; ``None`` for an exclusion alone); ``None`` when they do neither.
+    with the directory they name (the last ``--sysroot``, else the last ``-isysroot``;
+    ``None`` for an exclusion alone); ``None`` when they do neither.
     ``-isystem`` (joined, separate, ``-isystem-after``) adds a directory before (after)
     the implicit ones and removes none, so it is not one; its separate value is skipped,
     not read as a flag. An argument an option hands to another tool (``-Xclang
-    --sysroot=d``, :func:`.builtin_headers.passes_next_argument`) is not read."""
+    --sysroot=d``, :func:`.builtin_headers.passes_next_argument`) is not read.
+
+    :param isysroot: ``-isysroot`` is one of the flags (libclang does not read the
+        setting beside it for the parse's target,
+        :func:`.target.reads_the_sysroot_beside_isysroot_by`); when not, it is skipped
+        as ``-isystem`` is, and names neither a sysroot nor the entry's system
+        headers."""
+    isysroot_names = isysroot
     named = False
     sysroot: str | None = None
-    isysroot: str | None = None
+    isysroot_dir: str | None = None
     arguments = iter(args)
     for arg in arguments:
         if passes_next_argument(arg):
@@ -118,11 +138,14 @@ def own_system_headers(args: list[str]) -> Sysroot | None:
             named = True
             sysroot = arg.removeprefix("--sysroot=")
         elif arg == "-isysroot":
-            named = True
-            isysroot = next(arguments, isysroot)
+            value = next(arguments, None)
+            if isysroot_names:
+                named = True
+                isysroot_dir = value if value is not None else isysroot_dir
         elif arg.startswith("-isysroot"):
-            named = True
-            isysroot = arg.removeprefix("-isysroot")
+            if isysroot_names:
+                named = True
+                isysroot_dir = arg.removeprefix("-isysroot")
         elif arg in ("-isystem", "-isystem-after"):
             next(arguments, None)
         elif arg in ("-nostdinc", "--no-standard-includes", "-nostdlibinc"):
@@ -130,7 +153,7 @@ def own_system_headers(args: list[str]) -> Sysroot | None:
     if not named:
         return None
     return Sysroot(
-        SysrootSource.entry, sysroot if sysroot is not None else isysroot, None
+        SysrootSource.entry, sysroot if sysroot is not None else isysroot_dir, None
     )
 
 
@@ -141,6 +164,7 @@ def give(
     entry: bool,
     setting: Path | None,
     host: Callable[[str], bool],
+    sysroot_read: Callable[[str | None], bool],
 ) -> tuple[list[str], Decision]:
     """``args``, a parse's own arguments with its target decided (``decision``), with
     the ``setting``'s sysroot inserted when the rule of the module docs holds, and the
@@ -152,9 +176,21 @@ def give(
     :param host: Whether a declared triple is the machine the analysis runs on
         (:func:`.target.host_by`); asked only with a setting, so a run without one
         probes no triple.
+    :param sysroot_read: Whether libclang reads the system headers of a ``--sysroot``
+        given beside an ``-isysroot`` for the parse's target, its declared triple or
+        ``None`` (no ``--target``)
+        (:func:`.target.reads_the_sysroot_beside_isysroot_by`); asked only of an entry
+        whose ``-isysroot`` changes what its arguments name, so an entry without one
+        probes nothing.
     """
     if entry:
         own = own_system_headers(args)
+        if own is not None:
+            # an -isysroot stops being the entry's own where libclang reads the
+            # setting beside it
+            without = own_system_headers(args, isysroot=False)
+            if without != own and sysroot_read(decision.declared):
+                own = without
         if own is not None:
             return args, replace(decision, sysroot=own)
     if setting is None:

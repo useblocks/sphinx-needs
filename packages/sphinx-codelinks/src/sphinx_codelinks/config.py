@@ -330,16 +330,24 @@ class PreprocessorConfig:
     sysroot: Path | None = field(
         default=None, metadata={"schema": {"type": ["string", "null"]}}
     )
-    """The system root of the cross toolchain the build uses (``arm-none-eabi-gcc
-    -print-sysroot``), where its C library's headers are: passed as ``--sysroot`` to every
-    parse read for a target other than the machine the analysis runs on (an entry's
-    compiler's name or ``--target``, or the ``target`` setting for a file no entry
-    applies to), unless its compilation-database entry names its own system headers
-    (``--sysroot``, ``-isysroot``, ``-nostdinc``, ``--no-standard-includes``,
-    ``-nostdlibinc``); an entry's ``-isystem`` directories are still searched first. If
-    None, such a parse finds no C library for a bare-metal target (``arm-none-eabi``),
-    and the machine's own ``/usr/include`` for a Linux one (``aarch64-linux-gnu``), on a
-    Linux machine. ``""`` is None."""
+    """The system root of the cross toolchain the build uses, where its C library's
+    headers are (``arm-none-eabi-gcc -print-sysroot``; on Debian and Ubuntu that prints
+    an empty line, and the directory is ``/usr/lib/arm-none-eabi``): passed as
+    ``--sysroot`` to every parse read for a target other than the machine the analysis
+    runs on (an entry's compiler's name or ``--target``, or the ``target`` setting for a
+    file no entry applies to), unless its compilation-database entry names its own
+    system headers (``--sysroot``, ``-nostdinc``, ``--no-standard-includes``,
+    ``-nostdlibinc``, and ``-isysroot`` unless libclang reads the setting's sysroot
+    beside it for the target, which it does for ``arm-none-eabi``,
+    ``aarch64-none-elf``, ``riscv64-unknown-elf``, GNU and musl Linux, MinGW and
+    FreeBSD, and does
+    not for macOS, iOS, Cygwin or generic ELF, nor for a target it cannot answer for);
+    an entry's ``-isystem`` directories are still searched first, and its
+    ``-isysroot`` still places its ``=``-prefixed directories. If None,
+    such a parse finds no C library for a bare-metal target (``arm-none-eabi``), and on a
+    Linux machine the machine's own ``/usr/include`` for a Linux one
+    (``aarch64-linux-gnu``), the wrong C library, of which a header can then be missing
+    too. ``""`` is None."""
 
 
 def anchor_preproc_paths(preproc: PreprocessorConfig, base: Path) -> PreprocessorConfig:
