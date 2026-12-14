@@ -44,16 +44,12 @@
 #        only that: the serialiser of one entry is proven by the other tool printing the
 #        same cases.
 #
-# The excluded names (M19, M20), applied BY NAME to the printed model and to `model`
+# The excluded names (M19), applied BY NAME to the printed model and to `model`
 # before they are compared; a name of the set that matches nothing in the printed model
 # fails the case, so an exclusion cannot go stale in silence:
 #   - the fields `completion`, `duration`, `constraints`, `template`, `pre_template` and
 #     `post_template` (Sphinx-Needs declares them, ubCode does not), in
-#     `declarations.fields`, in a type's `fields` and in `defaults.<t>.fields`;
-#   - `parent_needs.parse_conditions`, in `declarations.link_types.parent_needs` and in a
-#     type's `links.parent_needs` (`true` in Sphinx-Needs, `false` for the built-in ubCode
-#     injects, until the nested-needs decisions settle whether a parent link may carry a
-#     condition).
+#     `declarations.fields`, in a type's `fields` and in `defaults.<t>.fields`.
 # The `[excluded]` table below lists them for the runners; no `model` carries them.
 #
 # The model: {"declarations": {"id_regex", "fields", "link_types", "types"},
@@ -205,7 +201,7 @@
 
 [excluded]
 fields = ["completion", "constraints", "duration", "post_template", "pre_template", "template"]
-link_type_keys = ["parent_needs.parse_conditions"]
+link_type_keys = []
 
 [[case]]
 name = "one-need-type-and-nothing-else"
@@ -288,6 +284,7 @@ model = '''
     "allow_dead_links": false,
     "copy": false,
     "default": [],
+    "parse_conditions": true,
     "points_to": "upstream",
     "schema": {
      "items": {
@@ -572,6 +569,7 @@ model = '''
     "allow_dead_links": false,
     "copy": false,
     "default": [],
+    "parse_conditions": true,
     "points_to": "upstream",
     "schema": {
      "items": {
@@ -942,6 +940,7 @@ model = '''
     "allow_dead_links": false,
     "copy": false,
     "default": [],
+    "parse_conditions": true,
     "points_to": "upstream",
     "schema": {
      "items": {
@@ -1155,6 +1154,7 @@ model = '''
     "allow_dead_links": false,
     "copy": false,
     "default": [],
+    "parse_conditions": true,
     "points_to": "upstream",
     "schema": {
      "items": {
@@ -1428,6 +1428,7 @@ model = '''
     "allow_dead_links": false,
     "copy": false,
     "default": [],
+    "parse_conditions": true,
     "points_to": "upstream",
     "schema": {
      "items": {
@@ -1681,6 +1682,7 @@ model = '''
     "allow_dead_links": false,
     "copy": false,
     "default": [],
+    "parse_conditions": true,
     "points_to": "upstream",
     "schema": {
      "items": {
@@ -1941,6 +1943,7 @@ model = '''
     "allow_dead_links": false,
     "copy": false,
     "default": [],
+    "parse_conditions": true,
     "points_to": "upstream",
     "schema": {
      "items": {
@@ -2254,6 +2257,7 @@ model = '''
     "allow_dead_links": false,
     "copy": false,
     "default": [],
+    "parse_conditions": true,
     "points_to": "upstream",
     "schema": {
      "items": {
@@ -2532,6 +2536,7 @@ model = '''
     "allow_dead_links": false,
     "copy": false,
     "default": [],
+    "parse_conditions": true,
     "points_to": "upstream",
     "schema": {
      "items": {
@@ -2747,6 +2752,7 @@ model = '''
     "allow_dead_links": false,
     "copy": false,
     "default": [],
+    "parse_conditions": true,
     "points_to": "upstream",
     "schema": {
      "items": {
@@ -3023,6 +3029,7 @@ model = '''
     "allow_dead_links": false,
     "copy": false,
     "default": [],
+    "parse_conditions": true,
     "points_to": "upstream",
     "schema": {
      "items": {
@@ -3199,6 +3206,7 @@ model = '''
     "allow_dead_links": false,
     "copy": false,
     "default": [],
+    "parse_conditions": true,
     "points_to": "upstream",
     "schema": {
      "items": {
@@ -3421,6 +3429,7 @@ model = '''
     "allow_dead_links": false,
     "copy": false,
     "default": [],
+    "parse_conditions": true,
     "points_to": "upstream",
     "schema": {
      "items": {
@@ -3887,6 +3896,7 @@ model = '''
     "allow_dead_links": false,
     "copy": false,
     "default": [],
+    "parse_conditions": true,
     "points_to": "upstream",
     "schema": {
      "items": {
@@ -4439,6 +4449,7 @@ model = '''
     "allow_dead_links": false,
     "copy": false,
     "default": [],
+    "parse_conditions": true,
     "points_to": "upstream",
     "schema": {
      "items": {
@@ -4866,6 +4877,7 @@ model = '''
     "allow_dead_links": false,
     "copy": false,
     "default": [],
+    "parse_conditions": true,
     "points_to": "upstream",
     "schema": {
      "items": {
@@ -5086,6 +5098,7 @@ model = '''
     "allow_dead_links": false,
     "copy": false,
     "default": [],
+    "parse_conditions": true,
     "points_to": "upstream",
     "schema": {
      "items": {
@@ -5343,6 +5356,7 @@ model = '''
     "allow_dead_links": false,
     "copy": false,
     "default": [],
+    "parse_conditions": true,
     "points_to": "upstream",
     "schema": {
      "items": {
@@ -5602,6 +5616,7 @@ model = '''
     "allow_dead_links": false,
     "copy": false,
     "default": [],
+    "parse_conditions": true,
     "points_to": "upstream",
     "schema": {
      "items": {
@@ -5842,6 +5857,7 @@ model = '''
     "allow_dead_links": false,
     "copy": false,
     "default": [],
+    "parse_conditions": true,
     "points_to": "upstream",
     "schema": {
      "items": {
@@ -6078,6 +6094,7 @@ model = '''
     "allow_dead_links": false,
     "copy": false,
     "default": [],
+    "parse_conditions": true,
     "points_to": "upstream",
     "schema": {
      "items": {
@@ -6334,6 +6351,7 @@ model = '''
     "allow_dead_links": false,
     "copy": false,
     "default": [],
+    "parse_conditions": true,
     "points_to": "upstream",
     "schema": {
      "items": {
@@ -6561,6 +6579,7 @@ model = '''
     "allow_dead_links": false,
     "copy": false,
     "default": [],
+    "parse_conditions": true,
     "points_to": "upstream",
     "schema": {
      "items": {
@@ -6930,6 +6949,7 @@ model = '''
     "allow_dead_links": false,
     "copy": false,
     "default": [],
+    "parse_conditions": true,
     "points_to": "upstream",
     "schema": {
      "items": {
@@ -7181,6 +7201,7 @@ model = '''
     "allow_dead_links": false,
     "copy": false,
     "default": [],
+    "parse_conditions": true,
     "points_to": "upstream",
     "schema": {
      "items": {
@@ -7509,6 +7530,7 @@ model = '''
     "allow_dead_links": false,
     "copy": false,
     "default": [],
+    "parse_conditions": true,
     "points_to": "upstream",
     "schema": {
      "items": {
@@ -7828,6 +7850,7 @@ model = '''
     "allow_dead_links": false,
     "copy": false,
     "default": [],
+    "parse_conditions": true,
     "points_to": "upstream",
     "schema": {
      "items": {
@@ -8067,6 +8090,7 @@ model = '''
     "allow_dead_links": false,
     "copy": false,
     "default": [],
+    "parse_conditions": true,
     "points_to": "upstream",
     "schema": {
      "items": {
@@ -8279,6 +8303,7 @@ model = '''
     "allow_dead_links": false,
     "copy": false,
     "default": [],
+    "parse_conditions": true,
     "points_to": "upstream",
     "schema": {
      "items": {
@@ -8483,6 +8508,7 @@ model = '''
     "allow_dead_links": false,
     "copy": false,
     "default": [],
+    "parse_conditions": true,
     "points_to": "upstream",
     "schema": {
      "items": {
@@ -8719,6 +8745,7 @@ model = '''
     "allow_dead_links": false,
     "copy": false,
     "default": [],
+    "parse_conditions": true,
     "points_to": "upstream",
     "schema": {
      "items": {
