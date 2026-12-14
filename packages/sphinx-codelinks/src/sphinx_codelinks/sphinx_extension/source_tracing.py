@@ -200,8 +200,8 @@ def setup(app: Sphinx) -> dict[str, Any]:
         # holds keep nothing and so would hold for ever; 17: which parses take the
         # `sysroot` setting changed (a Linux triple with no environment is read as
         # `gnu` by the host check, so `x86_64-redhat-linux-gcc` on an x86-64 Linux
-        # machine no longer takes it; an entry's `-isysroot` for a target libclang does
-        # not search it for no longer keeps it out), and nothing re-reads a document whose
+        # machine no longer takes it; an entry's `-isysroot` no longer keeps it out
+        # where libclang reads it beside), and nothing re-reads a document whose
         # parses' arguments alone changed
         "env_version": 17,
         "parallel_read_safe": True,

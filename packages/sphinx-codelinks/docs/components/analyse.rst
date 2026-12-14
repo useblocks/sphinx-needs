@@ -1478,10 +1478,12 @@ It is passed as ``--sysroot`` to a parse when both hold:
   reads it as another architecture, operating system or environment than the one it
   reads with no target at all. A native compiler (``gcc``, ``cc``) names no target, and a
   Debian-style ``x86_64-linux-gnu-gcc`` on an x86-64 Linux machine names the machine's
-  own; neither takes the setting. A Linux triple that names no environment is read as
-  ``gnu``, as libclang reads it (the same search list and the same ``__GLIBC__``), so a
-  Red Hat, SUSE or Amazon Linux native compiler (``x86_64-redhat-linux-gcc``,
-  ``x86_64-suse-linux-gcc``) on an x86-64 Linux machine names the machine's own too. The
+  own; neither takes the setting. A Linux triple that names no environment, of any
+  architecture, is read as ``gnu``, as libclang reads it (measured on an x86-64 Linux
+  machine: ``--target=x86_64-redhat-linux`` gives the same search list and the same
+  ``__GLIBC__`` as no target), so a Red Hat, SUSE or Amazon Linux native compiler
+  (``x86_64-redhat-linux-gcc``, ``x86_64-suse-linux-gcc`` on an x86-64 Linux machine,
+  ``aarch64-redhat-linux-gcc`` on an AArch64 one) names the machine's own too. The
   cost: a cross toolchain for the machine's own architecture whose name carries no
   environment (Yocto's ``x86_64-poky-linux-gcc``) is read as the machine itself, and an
   entry of it that passes no ``--sysroot`` of its own does not take the setting
@@ -1493,21 +1495,26 @@ It is passed as ``--sysroot`` to a parse when both hold:
   ``-isystem`` directories (CMake's ``SYSTEM`` include directories: CMSIS, a vendor SDK)
   replace nothing: the build searches them first and its own C library after them, so
   the setting is passed beside them, and a header in such a directory is still the one
-  read. Nor does an entry's ``-isysroot``, for a target for which libclang does not
-  search an ``-isysroot`` directory (bare-metal Arm, AArch64 and RISC-V, Linux, MinGW,
-  FreeBSD, MSVC: measured with libclang 18.1.1). GCC keeps reading its own C library
-  first with ``-isysroot`` given: on Debian's ``arm-none-eabi-gcc`` only the
-  ``=``-prefixed directories (``-I=/inc``) move, and on Debian's
-  ``aarch64-linux-gnu-gcc`` and Arm's GNU toolchain a directory under it is searched
-  last as well (measured). libclang would find no C library in it for such a target. So
-  the setting is passed beside it, the C library is the setting's, and the entry's
-  ``-isysroot`` still places its ``=``-prefixed directories. Where libclang does search
-  an ``-isysroot`` directory for headers, for an Apple target (where it is the SDK),
-  Cygwin and generic ELF (``x86_64-elf``), the entry's ``-isysroot`` stays its own and
-  the setting is not passed. Which it is, is asked of the loaded libclang itself, once
-  per target, by a parse in memory that reads and writes no file; a target it refuses
-  to parse for counts as searched. A file read for the machine the analysis runs on
-  takes no setting in any case.
+  read. Nor does an entry's ``-isysroot``, where libclang reads the setting's sysroot
+  beside it. GCC keeps reading its own C library first with ``-isysroot`` given: on
+  Debian's ``arm-none-eabi-gcc`` only the ``=``-prefixed directories (``-I=/inc``)
+  move, and on Debian's ``aarch64-linux-gnu-gcc`` and Arm's GNU toolchain a directory
+  under it is searched last as well (measured). So the setting is passed beside it, the
+  C library is the setting's, and the entry's ``-isysroot`` still places its
+  ``=``-prefixed directories. Measured with libclang 18.1.1, libclang reads the
+  setting's sysroot beside an ``-isysroot`` for ``arm-none-eabi``, ``aarch64-none-elf``,
+  ``riscv64-unknown-elf``, ``powerpc-eabi``, Linux (``aarch64-linux-gnu``,
+  ``x86_64-redhat-linux``), Android, MinGW (``x86_64-w64-mingw32``), FreeBSD, WASI
+  (``wasm32-wasi``) and a Linux machine's own target. It does not for macOS, iOS,
+  DriverKit and the ``*-darwin`` spellings (where ``-isysroot`` is the SDK), Cygwin
+  (``x86_64-pc-cygwin``), generic ELF (``x86_64-elf``, ``x86_64-unknown-elf``,
+  ``i686-elf``), ``aarch64-unknown-none``, PS4, PS5, MSVC (``x86_64-pc-windows-msvc``)
+  and ``amdgcn-amd-amdhsa``: there the entry's ``-isysroot`` stays its own and the
+  setting is not passed. Which it is, is asked of the loaded libclang itself, once per
+  target, by a parse in memory that reads and writes no file, with a header only under
+  the setting's place; a target it cannot answer for (a parse that fails, or one it
+  refuses) keeps the entry's ``-isysroot`` as its own. A file read for the machine the
+  analysis runs on takes no setting in any case.
 
 clang's bare-metal driver reads ``<sysroot>/include``, its Linux driver
 ``<sysroot>/usr/include``. That gives a file read for a bare-metal target its C library's

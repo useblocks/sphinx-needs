@@ -574,7 +574,7 @@ class SourceAnalyse:
                 entry=True,
                 setting=self._sysroot_setting(),
                 host=target.host_by,
-                isysroot_searched=target.searches_isysroot_by,
+                sysroot_read=target.reads_the_sysroot_beside_isysroot_by,
             )
             entries.append((path, ordinal, args, decision))
         self._entries_cache[db_path] = entries
@@ -620,7 +620,7 @@ class SourceAnalyse:
             entry=False,
             setting=preproc.sysroot,
             host=target.host_by,
-            isysroot_searched=target.searches_isysroot_by,
+            sysroot_read=target.reads_the_sysroot_beside_isysroot_by,
         )
 
     def _compile_db_for(self, src_path: Path) -> Path | None:

@@ -61,8 +61,10 @@ from __future__ import annotations
 
 import ctypes
 import enum
+import itertools
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import Any, TypeVar
 
 from sphinx_codelinks.analyse.preproc import loader
@@ -942,64 +944,101 @@ def same_machine(a: str, b: str) -> bool:
     return parts(a) == parts(b)
 
 
+_SYSROOT_PROBE_DIR = "/codelinks-sysroot-probe-does-not-exist"
+"""The ``--sysroot`` directory :func:`sysroot_read_beside_isysroot` gives: a directory
+that does not exist, whose header is an unsaved file, so the probe reads and writes
+nothing on disk."""
+
 _ISYSROOT_PROBE_DIR = "/codelinks-isysroot-probe-does-not-exist"
-"""The ``-isysroot`` directory :func:`searches_isysroot_by` asks about: a directory that
-does not exist, whose header is an unsaved file, so the probe reads and writes nothing
-on disk."""
+"""The ``-isysroot`` directory beside it: another directory that does not exist, which
+holds nothing."""
 
-_ISYSROOT_PROBE_HEADER = "codelinks_isysroot_probe.h"
-"""The header the probe includes, under the probe directory's ``usr/include`` and
-``include``."""
+_SYSROOT_PROBE_HEADER = "codelinks_sysroot_probe.h"
+"""The header the probe includes, under the ``--sysroot`` directory's ``include`` (where
+clang's bare-metal driver reads a sysroot's headers) and ``usr/include`` (its Linux
+driver's), the two places a sysroot's headers are."""
 
-_ISYSROOT: dict[tuple[str, str | None], bool] = {}
-"""Whether a libclang searches an ``-isysroot`` directory for headers for a triple
-(``None``: no ``--target``): memoised."""
+_SYSROOT_READ: dict[tuple[str, str | None], bool] = {}
+"""Whether a libclang reads ``--sysroot`` beside ``-isysroot`` for a triple (``None``: no
+``--target``): memoised."""
 
 
-def _isysroot_probe_files() -> list[tuple[str, str]]:
-    """The probe's unsaved files: its main file, which includes the probe header, and
-    that header under the probe directory's ``usr/include`` and ``include``, spelled
-    with either separator after the directory (as clang joins them on Windows)."""
-    files = [(_PROBE_FILE, f"#include <{_ISYSROOT_PROBE_HEADER}>\n")]
-    for parts in (("usr", "include"), ("include",)):
-        for separator in ("/", "\\"):
-            joined = separator.join((*parts, _ISYSROOT_PROBE_HEADER))
-            files.append((f"{_ISYSROOT_PROBE_DIR}{separator}{joined}", "\n"))
+def _spellings(root: str, parts: tuple[str, ...]) -> list[str]:
+    """``root`` joined with ``parts`` by every combination of ``/`` and ``\\`` at each
+    joint (clang joins path parts with ``\\`` on Windows)."""
+    return [
+        root
+        + "".join(
+            separator + part for separator, part in zip(joints, parts, strict=True)
+        )
+        for joints in itertools.product("/\\", repeat=len(parts))
+    ]
+
+
+def _sysroot_probe_files() -> list[tuple[str, str]]:
+    """The probe's unsaved files: its main file, which includes the probe header and
+    then raises an ``#error`` of its own (every probe parse has an error, so no answer
+    can rest on a parse without one), and the header under the ``--sysroot``
+    directory's ``usr/include`` (8 spellings) and ``include`` (4)."""
+    files = [
+        (
+            _PROBE_FILE,
+            f"#include <{_SYSROOT_PROBE_HEADER}>\n#error codelinks sysroot probe\n",
+        )
+    ]
+    for parts in (
+        ("usr", "include", _SYSROOT_PROBE_HEADER),
+        ("include", _SYSROOT_PROBE_HEADER),
+    ):
+        files.extend((path, "\n") for path in _spellings(_SYSROOT_PROBE_DIR, parts))
     return files
 
 
-def searched_for_isysroot(triple: str | None, extra: tuple[str, ...] = ()) -> bool:
-    """One probe, not memoised (:func:`searches_isysroot_by` is): whether the loaded
-    libclang, parsing for ``--target=<triple>`` (no ``--target`` for ``None``) with
-    ``-isysroot <dir>`` and ``extra``, finds a header that exists only under ``<dir>``'s
-    ``usr/include`` or ``include``. A parse it refuses counts as searched."""
+def sysroot_read_beside_isysroot(triple: str | None) -> bool:
+    """One probe, not memoised (:func:`reads_the_sysroot_beside_isysroot_by` is):
+    whether the loaded libclang, parsing for ``--target=<triple>`` (no ``--target`` for
+    ``None``) with ``--sysroot=<S> -isysroot <I>``, reads a system header from ``<S>``:
+    only when the probe header, which exists only under ``<S>/include`` and
+    ``<S>/usr/include``, is among the translation unit's inclusions. Anything else (not
+    found, a parse that fails on an error of its own, a parse libclang refuses) is
+    "not read"."""
     cx = loader.load_clang_cindex()
     target = [f"--target={triple}"] if triple is not None else []
-    args = [*target, "-isysroot", _ISYSROOT_PROBE_DIR, *extra]
+    args = [
+        *target,
+        f"--sysroot={_SYSROOT_PROBE_DIR}",
+        "-isysroot",
+        _ISYSROOT_PROBE_DIR,
+    ]
     try:
         tu = cx.Index.create().parse(
-            _PROBE_FILE, args=args, unsaved_files=_isysroot_probe_files()
+            _PROBE_FILE, args=args, unsaved_files=_sysroot_probe_files()
         )
     except cx.TranslationUnitLoadError:
-        return True
-    return not any(
-        diagnostic.severity >= cx.Diagnostic.Error for diagnostic in tu.diagnostics
+        return False
+    return any(
+        Path(str(inclusion.include.name).replace("\\", "/")).name
+        == _SYSROOT_PROBE_HEADER
+        for inclusion in tu.get_includes()
     )
 
 
-def searches_isysroot_by(triple: str | None) -> bool:
-    """Whether the loaded libclang searches an ``-isysroot`` directory for system headers
-    for the parse's target: ``triple``, a declared one, or ``None`` for a parse with no
-    ``--target`` (the machine the analysis runs on), asked of libclang itself by an
-    in-memory parse (:func:`searched_for_isysroot`). With libclang 18.1.1 it does for
-    Apple targets, Cygwin and generic ELF (``x86_64-elf``), and does not for bare-metal
-    Arm, AArch64 and RISC-V, Linux, MinGW, FreeBSD or MSVC. A probe it refuses is
-    searched (an entry's ``-isysroot`` then stays its own). Asked once per triple and
-    libclang for the process, as :func:`host_by`."""
+def reads_the_sysroot_beside_isysroot_by(triple: str | None) -> bool:
+    """Whether the loaded libclang reads the system headers of a ``--sysroot`` given
+    beside an ``-isysroot``, for the parse's target: ``triple``, a declared one, or
+    ``None`` for a parse with no ``--target`` (the machine the analysis runs on), asked
+    of libclang itself by an in-memory parse (:func:`sysroot_read_beside_isysroot`).
+    With libclang 18.1.1 it does for ``arm-none-eabi``, ``aarch64-none-elf``,
+    ``riscv64-unknown-elf``, ``powerpc-eabi``, Linux, Android, MinGW, FreeBSD, WASI and
+    a Linux machine's own, and does not for macOS, iOS, DriverKit, Cygwin, generic ELF
+    (``x86_64-elf``), ``aarch64-unknown-none``, PS4, PS5 or MSVC. Anything but positive
+    evidence is "not read": a probe that fails or is refused keeps an entry's
+    ``-isysroot`` its own. Asked once per triple and libclang for the process, as
+    :func:`host_by`."""
     key = (_version(), triple)
-    if key not in _ISYSROOT:
-        _ISYSROOT[key] = searched_for_isysroot(triple)
-    return _ISYSROOT[key]
+    if key not in _SYSROOT_READ:
+        _SYSROOT_READ[key] = sysroot_read_beside_isysroot(triple)
+    return _SYSROOT_READ[key]
 
 
 _REST_PROBE = "x86_64-unknown-unknown-unknown"

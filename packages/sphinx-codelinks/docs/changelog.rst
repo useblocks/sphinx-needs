@@ -12,21 +12,24 @@ Fixes
 - 🐛 C/C++: which parses take the ``[preprocessor] sysroot`` setting
   (:ref:`preprocessor_sysroot`). Two corrections, measured with libclang 18.1.1 and against GCC:
 
-  - A Linux triple with no environment on an x86-64 Linux machine is the machine itself, as libclang reads it (the
-    same search list and the same ``__GLIBC__``): a compiler named for one (``x86_64-redhat-linux-gcc``,
-    ``x86_64-suse-linux-gcc``, ``x86_64-amazon-linux-gcc``), an entry's own ``--target=x86_64-redhat-linux`` and a
+  - A Linux triple with no environment, of the machine's own architecture, is the machine itself, as libclang reads
+    it (measured on an x86-64 Linux machine: the same search list and the same ``__GLIBC__`` as no target): on such
+    a machine a compiler named for one (``x86_64-redhat-linux-gcc``, ``x86_64-suse-linux-gcc``,
+    ``x86_64-amazon-linux-gcc``), an entry's own ``--target=x86_64-redhat-linux`` and a
     ``[preprocessor] target = "x86_64-redhat-linux"`` setting no longer take the ``sysroot`` setting, and read the
-    machine's own headers rather than the sysroot's. The cost: a cross toolchain for the machine's own architecture whose name
-    names no environment (``x86_64-poky-linux-gcc``) and whose entry passes no ``--sysroot`` is read as the machine
-    too, and no longer takes the setting.
-  - An entry's ``-isysroot`` no longer keeps the setting out for a target for which libclang does not search an
-    ``-isysroot`` directory (bare-metal Arm, AArch64 and RISC-V, Linux, MinGW, FreeBSD, MSVC): GCC keeps reading its
-    own C library with ``-isysroot`` given, and libclang found none in it, so such an entry found no C library for a
-    bare-metal target, and for a Linux one the machine's ``<stdio.h>``, then missed ``<bits/libc-header-start.h>``
-    on a multiarch machine. The setting is now passed beside it, and its ``-isysroot`` still places its
-    ``=``-prefixed directories (``-I=/inc``). Where libclang does search it, for an Apple target (the SDK), Cygwin
-    and generic ELF (``x86_64-elf``), ``-isysroot`` stays the entry's own, as before; which it is, is asked of the
-    loaded libclang, once per target, by a parse in memory.
+    machine's own headers rather than the sysroot's. The cost: a cross toolchain for the machine's own architecture
+    whose name names no environment (``x86_64-poky-linux-gcc``) and whose entry passes no ``--sysroot`` is read as
+    the machine too, and no longer takes the setting.
+  - An entry's ``-isysroot`` no longer keeps the setting out where libclang reads the setting's sysroot beside it:
+    measured, ``arm-none-eabi``, ``aarch64-none-elf``, ``riscv64-unknown-elf``, ``powerpc-eabi``, Linux, Android,
+    MinGW, FreeBSD and WASI. GCC keeps reading its own C library with ``-isysroot`` given, and libclang found none
+    in it, so such an entry found no C library for a bare-metal target, and for a Linux one the machine's
+    ``<stdio.h>``, then missed ``<bits/libc-header-start.h>`` on a multiarch machine. The setting is now passed
+    beside it, and its ``-isysroot`` still places its ``=``-prefixed directories (``-I=/inc``). Where libclang does
+    not read the setting beside it (macOS, iOS, DriverKit and the ``*-darwin`` spellings, where it is the SDK;
+    Cygwin; generic ELF such as ``x86_64-elf``; ``aarch64-unknown-none``; PS4, PS5; MSVC), and for a target it
+    cannot answer for, ``-isysroot`` stays the entry's own, as before. Which it is, is asked of the loaded libclang,
+    once per target, by a parse in memory.
 
   A project with a ``sysroot`` setting whose entries pass ``-isysroot``, or whose compilers are named
   ``x86_64-redhat-linux-gcc`` and the like, may see other ``#if`` branches traced. The docs now also say that
