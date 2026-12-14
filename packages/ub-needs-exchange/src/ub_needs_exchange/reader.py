@@ -23,6 +23,11 @@ drafts=("2a2",))``): an experimental format, which may change or be removed in a
 release while it is a draft, and which replaces the draft ``"2a1"`` (a ``"2a1"`` file is
 refused as every later format is). Its rules are ``design/v2a2-draft.md``, and its own
 corpus ``tests/fixtures/needs_json_2a2_draft_conformance.toml``.
+
+The draft after it, ``"2a3"``, is built but UNRELEASED (``design/v2a3-draft.md``): no value
+of ``drafts`` a released caller may pass reads it (:data:`_UNRELEASED_DRAFTS`), and what it
+adds -- the envelope's ``origins``, served by the private ``Version._origins`` -- is read
+without the module of its rules, ``_origins``, which nothing in this package imports.
 """
 
 from __future__ import annotations
@@ -158,6 +163,17 @@ read, this one skipped."""
 #: which replaces ``"2a1"``.
 _DRAFTS = frozenset({"2a2"})
 
+#: The drafts built but not released (``design/v2a3-draft.md``): no released caller
+#: reaches one, because ``drafts`` refuses a name outside :data:`_DRAFTS`; tests read
+#: one by adding it to :data:`_DRAFTS`, the private switch. Empty again when the draft
+#: is turned on.
+_UNRELEASED_DRAFTS = frozenset({"2a3"})
+
+# the codes of a Diagnostic of the unreleased draft ``"2a3"`` (``design/v2a3-draft.md``
+# rule 12), private while it is: the strings are what every reader compares
+_ORIGINS_NOT_OBJECT = "origins_not_object"
+_ORIGIN_INVALID = "origin_invalid"
+
 #: Retired draft names: accepted in ``drafts`` and ignored, because a released
 #: sphinx-needs passes one (9.3.0 passes ``drafts=("2a1",)`` on every ``needimport`` and
 #: ``needs_external_needs`` source). A file of a retired draft is still refused, as every
@@ -236,6 +252,22 @@ class Version:
     format_version: int | str = FORMAT_VERSION
     """The format the version is read as: :data:`FORMAT_VERSION`, or a draft such as
     ``"2a2"``, whose :attr:`data` is the whole document (it has no ``versions``)."""
+
+    @property
+    def _origins(self) -> Mapping[str, Mapping[str, Any]]:
+        """The valid entries of a ``"2a3"`` document's ``origins`` (``design/v2a3-draft.md``
+        rule 12), in the file's order, each the document's own object; empty for every
+        other format. PRIVATE, as the draft is unreleased: no released caller reads it."""
+        if self.format_version != "2a3":
+            return {}
+        origins = self.data.get("origins")
+        if not isinstance(origins, Mapping):
+            return {}
+        return {
+            key: entry
+            for key, entry in origins.items()
+            if key != "" and isinstance(entry, Mapping)
+        }
 
     def schema_defaults(self) -> dict[str, Any]:
         """The ``default`` of each property of the version's ``needs_schema``; none for a
@@ -433,6 +465,8 @@ def _select_draft(
                         f"the project's {key!r} is not a string; it is read as absent",
                     )
                 )
+    if draft == "2a3" and "origins" in data:
+        diagnostics.extend(_origins_findings(data["origins"]))
     version = stated.get("version")
     if requested is not None and requested != version:
         raise ExchangeError(
@@ -445,6 +479,30 @@ def _select_draft(
         raise ExchangeError(NEEDS_MISSING, "'needs' is missing or not an array")
     diagnostics.extend(_draft_kept(needs)[1])
     return Version(version or "", data, tuple(diagnostics), draft)
+
+
+def _origins_findings(origins: Any) -> list[Diagnostic]:
+    """The findings of a ``"2a3"`` document's ``origins`` (``design/v2a3-draft.md`` rule
+    12): not an object, or an entry under the empty key or that is not an object."""
+    if not isinstance(origins, Mapping):
+        return [
+            Diagnostic(
+                _ORIGINS_NOT_OBJECT,
+                "origins",
+                "'origins' is not an object; it is not read",
+            )
+        ]
+    return [
+        Diagnostic(
+            _ORIGIN_INVALID,
+            _path("origins", key),
+            f"the origin {key!r} "
+            + ("has an empty key" if key == "" else "is not an object")
+            + "; it is not read",
+        )
+        for key, entry in origins.items()
+        if key == "" or not isinstance(entry, Mapping)
+    ]
 
 
 def _draft_kept(
