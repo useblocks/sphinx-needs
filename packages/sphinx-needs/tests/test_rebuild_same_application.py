@@ -17,8 +17,9 @@ what a first build gives:
   a post-processing applied twice, ``needs_warnings`` skipped, the incremental stash or
   the schema of the failed build).
 
-Every test here changes a document between two builds, so each build reads and
-writes; Sphinx 7.4 writes nothing when nothing is out of date, which no test relies on.
+Every test here that builds more than once changes a document between two builds, so
+each build reads and writes; Sphinx 7.4 writes nothing when nothing is out of date,
+which no test relies on.
 """
 
 from __future__ import annotations
