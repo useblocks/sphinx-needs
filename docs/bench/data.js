@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797250857128,
+  "lastUpdate": 1797256011477,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -33642,6 +33642,48 @@ window.BENCHMARK_DATA = {
             "value": 200.682631,
             "unit": "MB",
             "extra": "Commit: c3ac03f6937ec58422d381174d2985263f577661\nBranch: master\nTime: 2026-12-14T13:19:10+01:00\nCPU: AMD EPYC 9V74 80-Core Processor"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ce6f6ba05a8612669e76e7a1aebd15460bcce553",
+          "message": "🧪 The shared resolved-model corpus compares parent_needs' parse_conditions (#2690)\n\n## What\n\n`packages/sphinx-needs`: the shared resolved-model corpus,\n`tests/fixtures/resolved_model_conformance.toml`, no longer excludes\n`parent_needs.parse_conditions`.\n\n- `[excluded] link_type_keys` is now `[]`. The key stays: both runners\nread it.\n- Each of the 31 cases' `declarations.link_types.parent_needs` entry now\ncarries `\"parse_conditions\": true`.\nThat is the value `get_resolved_model` prints for every case, measured\nby building each case, not assumed.\nNo case has a type-level `links.parent_needs` entry, so nothing else\nneeded the key.\n- The header's bullet that stated the exclusion and its reason is\nremoved, and \"(M19, M20)\" becomes \"(M19)\".\nNothing else in the file changes. The diff is the header lines, the one\n`[excluded]` line and 31 inserted lines.\n\nNo runner, source or documentation change.\n\n## Why\n\nThe corpus is a contract: every tool that reads it is held to the same\nmodel for the same configuration.\nSphinx-Needs resolves `parse_conditions` on the built-in `parent_needs`\nas `true` in every case, and the key was the\ncorpus's one excluded link-type key: an exclusion hides a value the\ncontract should pin. Every tool reading the corpus\nnow resolves the key the same way, so the exclusion ends. A tool that\nvendors the corpus takes it once its own reading\nagrees (ubCode's change for that is useblocks/ubcode#5527, for\nuseblocks/ubcode#5523).\n\n## Tests\n\n- Before the model edit, with only `link_type_keys = []`, `uv run poe\ntest-needs tests/test_resolved_model_conformance.py -n 4`\n  fails 31 cases. Each fails with exactly one problem:\n`'$.declarations.link_types.parent_needs.parse_conditions: unexpected'`.\n- After the full edit the same run passes (41 passed).\n- Setting one case (`one-need-type-and-nothing-else`) to `false` fails\nthat case:\n`'$.declarations.link_types.parent_needs.parse_conditions: True,\nexpected False'`.\n- `test_resolved_model_conformance.py` and `test_resolved_model.py` pass\nin the default cell (sphinx 9) and in the sphinx-8 and sphinx-7 cells.\nThe whole `test-needs` suite passes except\n`test_link_look_engines.py::test_dot_draws_every_row`, which needs\ngraphviz 9.0.0 or newer and so fails on a machine with an older `dot`.\n- No changelog entry: this is a test-only change, as the earlier corpus\nchanges (#2669, #2682) were.\n\n## Checklist\n\n- [x] I wrote this change myself and have read every line of it; it was\nnot generated automatically from an issue.\n- [x] I ran the package's tests (`uv run poe test-<package>`) and they\npass.\n- [ ] Documentation is updated where behaviour or options change. (No\nbehaviour or option changes.)\n- [ ] The package's `docs/changelog.rst` has an entry under\n*Unreleased*.\n- [x] `uv run poe lint` and `uv run poe typecheck` pass.",
+          "timestamp": "2026-12-14T14:45:03+01:00",
+          "tree_id": "dd38547ae581bbc61655bd12dcf6c38ff9955e00",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/ce6f6ba05a8612669e76e7a1aebd15460bcce553"
+        },
+        "date": 1797256010875,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.07463020400000175,
+            "unit": "s",
+            "extra": "Commit: ce6f6ba05a8612669e76e7a1aebd15460bcce553\nBranch: master\nTime: 2026-12-14T14:45:03+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 15.244773103,
+            "unit": "s",
+            "extra": "Commit: ce6f6ba05a8612669e76e7a1aebd15460bcce553\nBranch: master\nTime: 2026-12-14T14:45:03+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 199.777423,
+            "unit": "MB",
+            "extra": "Commit: ce6f6ba05a8612669e76e7a1aebd15460bcce553\nBranch: master\nTime: 2026-12-14T14:45:03+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
           }
         ]
       }
