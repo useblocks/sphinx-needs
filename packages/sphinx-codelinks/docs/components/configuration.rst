@@ -877,7 +877,8 @@ limitations.
   ``--target`` or compiler's name, or ``target`` for a file no entry applies to and a
   header no entry includes), unless the file's ``compile_commands.json`` entry names its
   own system headers (``--sysroot``, ``-nostdinc``, ``--no-standard-includes``,
-  ``-nostdlibinc``, and ``-isysroot`` for an Apple target only); an entry's ``-isystem``
+  ``-nostdlibinc``, and ``-isysroot`` where libclang searches it for the target: Apple,
+  Cygwin, generic ELF); an entry's ``-isystem``
   directories are still searched first, and its ``-isysroot`` still places its
   ``=``-prefixed directories. One sysroot serves every cross target of a project. It gives the
   C library's headers; for a bare-metal target, a GNU toolchain's C++ standard headers

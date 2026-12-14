@@ -445,7 +445,11 @@ BY_RULE = "<by the rule>"
 @pytest.mark.parametrize("setting", ["/s", None], ids=["setting", "no_setting"])
 @pytest.mark.parametrize(
     ("beside", "searched_dir", "not_searched_dir"),
-    [([], "/i", BY_RULE), (["--sysroot=/s2"], "/s2", "/s2"), (["-nostdinc"], "/i", None)],
+    [
+        ([], "/i", BY_RULE),
+        (["--sysroot=/s2"], "/s2", "/s2"),
+        (["-nostdinc"], "/i", None),
+    ],
     ids=["alone", "sysroot", "nostdinc"],
 )
 def test_isysroot_is_the_entrys_own_where_libclang_searches_it(

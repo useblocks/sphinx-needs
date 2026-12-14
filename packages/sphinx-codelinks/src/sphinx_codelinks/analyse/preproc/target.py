@@ -942,45 +942,64 @@ def same_machine(a: str, b: str) -> bool:
     return parts(a) == parts(b)
 
 
-_APPLE_SYSTEMS = frozenset(
-    {
-        "darwin",
-        "macosx",
-        "macos",
-        "ios",
-        "tvos",
-        "watchos",
-        "xros",
-        "visionos",
-        "driverkit",
-    }
-)
-"""clang's Darwin family of operating systems, as a triple spells them."""
+_ISYSROOT_PROBE_DIR = "/codelinks-isysroot-probe-does-not-exist"
+"""The ``-isysroot`` directory :func:`searches_isysroot_by` asks about: a directory that
+does not exist, whose header is an unsaved file, so the probe reads and writes nothing
+on disk."""
+
+_ISYSROOT_PROBE_HEADER = "codelinks_isysroot_probe.h"
+"""The header the probe includes, under the probe directory's ``usr/include`` and
+``include``."""
+
+_ISYSROOT: dict[tuple[str, str | None], bool] = {}
+"""Whether a libclang searches an ``-isysroot`` directory for headers for a triple
+(``None``: no ``--target``): memoised."""
 
 
-def apples(triple: str) -> bool:
-    """Whether a triple as libclang normalises it is Apple's: its operating system (a
-    version suffix left out: ``macosx14.0.0``, ``darwin20``) is one of clang's Darwin
-    family (:data:`_APPLE_SYSTEMS`). The vendor is not read."""
-    _arch, _vendor, os_name, *_ = [*triple.split("-"), "", "", ""]
-    return os_name.rstrip("0123456789.") in _APPLE_SYSTEMS
+def _isysroot_probe_files() -> list[tuple[str, str]]:
+    """The probe's unsaved files: its main file, which includes the probe header, and
+    that header under the probe directory's ``usr/include`` and ``include``, spelled
+    with either separator after the directory (as clang joins them on Windows)."""
+    files = [(_PROBE_FILE, f"#include <{_ISYSROOT_PROBE_HEADER}>\n")]
+    for parts in (("usr", "include"), ("include",)):
+        for separator in ("/", "\\"):
+            joined = separator.join((*parts, _ISYSROOT_PROBE_HEADER))
+            files.append((f"{_ISYSROOT_PROBE_DIR}{separator}{joined}", "\n"))
+    return files
 
 
-_APPLE: dict[tuple[str, str], bool] = {}
-"""Whether a libclang normalises a triple to an Apple one: memoised."""
+def searched_for_isysroot(triple: str | None, extra: tuple[str, ...] = ()) -> bool:
+    """One probe, not memoised (:func:`searches_isysroot_by` is): whether the loaded
+    libclang, parsing for ``--target=<triple>`` (no ``--target`` for ``None``) with
+    ``-isysroot <dir>`` and ``extra``, finds a header that exists only under ``<dir>``'s
+    ``usr/include`` or ``include``. A parse it refuses counts as searched."""
+    cx = loader.load_clang_cindex()
+    target = [f"--target={triple}"] if triple is not None else []
+    args = [*target, "-isysroot", _ISYSROOT_PROBE_DIR, *extra]
+    try:
+        tu = cx.Index.create().parse(
+            _PROBE_FILE, args=args, unsaved_files=_isysroot_probe_files()
+        )
+    except cx.TranslationUnitLoadError:
+        return True
+    return not any(
+        diagnostic.severity >= cx.Diagnostic.Error for diagnostic in tu.diagnostics
+    )
 
 
-def apple_by(triple: str) -> bool:
-    """Whether the loaded libclang reads ``triple`` (one it models) as an Apple target:
-    the triple it parses an empty in-memory file for with ``--target=<triple>`` is
-    Apple's (:func:`apples`; ``x86_64-apple-darwin20`` is ``x86_64-apple-macosx11.0.0``).
-    A probe it refuses is not Apple's. Asked once per triple and libclang for the
-    process, as :func:`host_by`."""
+def searches_isysroot_by(triple: str | None) -> bool:
+    """Whether the loaded libclang searches an ``-isysroot`` directory for system headers
+    for the parse's target: ``triple``, a declared one, or ``None`` for a parse with no
+    ``--target`` (the machine the analysis runs on), asked of libclang itself by an
+    in-memory parse (:func:`searched_for_isysroot`). With libclang 18.1.1 it does for
+    Apple targets, Cygwin and generic ELF (``x86_64-elf``), and does not for bare-metal
+    Arm, AArch64 and RISC-V, Linux, MinGW, FreeBSD or MSVC. A probe it refuses is
+    searched (an entry's ``-isysroot`` then stays its own). Asked once per triple and
+    libclang for the process, as :func:`host_by`."""
     key = (_version(), triple)
-    if key not in _APPLE:
-        declared = _probe([f"--target={triple}"])
-        _APPLE[key] = declared is not None and apples(triple_of(declared))
-    return _APPLE[key]
+    if key not in _ISYSROOT:
+        _ISYSROOT[key] = searched_for_isysroot(triple)
+    return _ISYSROOT[key]
 
 
 _REST_PROBE = "x86_64-unknown-unknown-unknown"

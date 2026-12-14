@@ -1493,17 +1493,21 @@ It is passed as ``--sysroot`` to a parse when both hold:
   ``-isystem`` directories (CMake's ``SYSTEM`` include directories: CMSIS, a vendor SDK)
   replace nothing: the build searches them first and its own C library after them, so
   the setting is passed beside them, and a header in such a directory is still the one
-  read. Nor does an entry's ``-isysroot``, for a target that is not Apple's: GCC keeps
-  reading its own C library first, ``-isysroot`` moving only the ``=``-prefixed
-  directories (``-I=/inc``) and adding one searched last (measured on Debian's
-  ``arm-none-eabi-gcc`` and ``aarch64-linux-gnu-gcc`` and on Arm's GNU toolchain), and
-  libclang does not search an ``-isysroot`` directory for headers at all for such a
-  target. So the setting is passed beside it, the C library is the setting's, and the
-  entry's ``-isysroot`` still places its ``=``-prefixed directories. For an Apple target
-  (macOS, iOS, tvOS, watchOS, visionOS, DriverKit, as libclang normalises the triple),
-  ``-isysroot`` is the SDK, which clang reads the system headers from: it is the entry's
-  own, and the setting is not passed. The same holds for a file read for the machine the
-  analysis runs on, which takes no setting in any case.
+  read. Nor does an entry's ``-isysroot``, for a target for which libclang does not
+  search an ``-isysroot`` directory (bare-metal Arm, AArch64 and RISC-V, Linux, MinGW,
+  FreeBSD, MSVC: measured with libclang 18.1.1). GCC keeps reading its own C library
+  first with ``-isysroot`` given: on Debian's ``arm-none-eabi-gcc`` only the
+  ``=``-prefixed directories (``-I=/inc``) move, and on Debian's
+  ``aarch64-linux-gnu-gcc`` and Arm's GNU toolchain a directory under it is searched
+  last as well (measured). libclang would find no C library in it for such a target. So
+  the setting is passed beside it, the C library is the setting's, and the entry's
+  ``-isysroot`` still places its ``=``-prefixed directories. Where libclang does search
+  an ``-isysroot`` directory for headers, for an Apple target (where it is the SDK),
+  Cygwin and generic ELF (``x86_64-elf``), the entry's ``-isysroot`` stays its own and
+  the setting is not passed. Which it is, is asked of the loaded libclang itself, once
+  per target, by a parse in memory that reads and writes no file; a target it refuses
+  to parse for counts as searched. A file read for the machine the analysis runs on
+  takes no setting in any case.
 
 clang's bare-metal driver reads ``<sysroot>/include``, its Linux driver
 ``<sysroot>/usr/include``. That gives a file read for a bare-metal target its C library's
