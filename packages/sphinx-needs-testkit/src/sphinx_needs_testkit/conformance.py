@@ -160,11 +160,12 @@ def read_findings(
     at a ``needextend``). Where that location holds more than one need (the needs one
     ``needimport`` imports), it is the one of them the message opens with
     (``Need '<id>'``), never the one written last there; a record that does not open by
-    naming one of them cannot be read, and is returned as such. A code in *ubcode_only* is dropped: these
-    runners skip every case only ubCode runs. A code in *readers* is not read from the warning stream at
-    all -- its reader, called with the app and the needs, gives its findings instead, so a
-    finding is counted once. A record this function cannot read is returned rather than
-    skipped: a finding of the contract it fails to see would otherwise pass unnoticed.
+    naming one of them cannot be read, and is returned as such. A code in *ubcode_only*
+    is dropped: these runners skip every case only ubCode runs. A code in *readers* is
+    not read from the warning stream at all -- its reader, called with the app and the
+    needs, gives its findings instead, so a finding is counted once. A record this
+    function cannot read is returned rather than skipped: a finding of the contract it
+    fails to see would otherwise pass unnoticed.
     """
     at_line: dict[tuple[str, int], list[str]] = {}
     for need_id, need in needs.items():

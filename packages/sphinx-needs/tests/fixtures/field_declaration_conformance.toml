@@ -192,7 +192,7 @@
 #     `needextend` appending to the parent it has, the record a `needimport` reads, a
 #     computed `[[...]]` value computing two), each keeping the one the rule keeps; and,
 #     for a cycle of stated parents, each need on the cycle, one finding per need. A need
-#     from `needs_external_needs` is never decided nor reported: it keeps every parent its
+#     from `needs_external_needs` is neither decided nor reported: it keeps every parent its
 #     record states, with no finding, and a cycle through it is reported at its other
 #     needs alone. Its `need` is that need, its `field` `parent_needs`; it names no `type`
 #   - `create_need` is the finding of a need that is not created: here, one without a value
