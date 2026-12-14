@@ -1,0 +1,179 @@
+"""What the files of a git work tree say about it, read from the files alone.
+
+The facts the writer's own entry of the draft needs.json ``"2a3"`` holds (its
+``design/v2a3-draft.md`` rule 15, in ub-needs-exchange): the work tree the source
+directory is in, its commit, its branch, whether it is shallow, where the source directory
+sits in it, and the bytes of its ``config`` (whose ``origin`` url rule 16 reads, in
+``ub_needs_exchange._origins``). **Never a ``git`` process**: a documentation build must
+work where ``git`` is absent, and a process can hang on a credential helper or a hook; the
+files give every fact but ``dirty``, which is not read. The environment (``GIT_DIR``,
+``GIT_WORK_TREE``, ``GIT_COMMON_DIR``) is ignored, as the rule says.
+
+Private, and reached by the unreleased ``"2a3"`` writer only. It imports nothing from
+ub-needs-exchange. sphinx-codelinks keeps a reader of its own
+(``sphinx_codelinks.analyse.utils``), which this one was written beside, not moved from.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+_HEX_DIGITS = frozenset("0123456789abcdef")
+
+#: What a ``HEAD`` holds before the name of the ref it points to.
+_REF_PREFIX = "ref:"
+_BRANCH_PREFIX = "refs/heads/"
+
+
+@dataclass(frozen=True, slots=True)
+class WorkTree:
+    """What the files of the work tree of a directory say."""
+
+    commit: str
+    """The commit ``HEAD`` resolves to: 40 or 64 lowercase hex digits."""
+    branch: str | None
+    """The branch ``HEAD`` names (``ref: refs/heads/<name>``); ``None`` for a detached
+    ``HEAD``, any other ref, and a name that is empty or ``HEAD``."""
+    shallow: bool
+    """Whether the common directory holds a file ``shallow``."""
+    repo_path: str
+    """The directory relative to the work tree, ``/``-separated; ``.`` for its root."""
+    config: bytes | None
+    """The bytes of the common directory's ``config``; ``None`` where it has none."""
+
+
+@dataclass(frozen=True, slots=True)
+class NoWorkTree:
+    """No work tree, or one whose ``HEAD`` resolves to no commit."""
+
+    reason: str | None = None
+    """Why a work tree that was found gives no commit, where a reader should be told
+    (a repository on the ``reftable`` ref backend); ``None`` otherwise."""
+
+
+def read_work_tree(directory: str | os.PathLike[str]) -> WorkTree | NoWorkTree:
+    """The work tree ``directory`` is in, as its files say.
+
+    Found by walking up from the RESOLVED directory to the first directory holding
+    ``.git`` -- a directory, or a file ``gitdir: <path>`` (a relative path resolved
+    against the directory holding it) --; the common directory is ``<git dir>/commondir``
+    when that names one, else the git directory. ``commit`` is ``HEAD``: a sha, or
+    ``ref: <ref>`` resolved as a file in the git directory, then in the common directory,
+    then through the common directory's ``packed-refs``.
+    """
+    start = Path(directory).resolve()
+    for candidate in (start, *start.parents):
+        git_dir = _git_dir(candidate)
+        if git_dir is None:
+            continue
+        common_dir = _common_dir(git_dir)
+        head = _read_text(git_dir / "HEAD")
+        if head is None:
+            return NoWorkTree()
+        head = head.strip()
+        ref: str | None = None
+        if head.startswith(_REF_PREFIX):
+            ref = head[len(_REF_PREFIX) :].strip()
+            commit = _resolve_ref(git_dir, common_dir, ref)
+        else:
+            commit = head
+        if commit is None or not _is_commit(commit):
+            if (common_dir / "reftable").is_dir():
+                return NoWorkTree(
+                    "the repository keeps its refs in the reftable format, which is "
+                    "not read: no commit, so no repository is written"
+                )
+            return NoWorkTree()
+        branch = None
+        if ref is not None and ref.startswith(_BRANCH_PREFIX):
+            name = ref[len(_BRANCH_PREFIX) :]
+            if name not in ("", "HEAD"):
+                branch = name
+        relative = os.path.relpath(start, candidate)
+        return WorkTree(
+            commit=commit,
+            branch=branch,
+            shallow=(common_dir / "shallow").is_file(),
+            repo_path="." if relative == os.curdir else Path(relative).as_posix(),
+            config=_read_bytes(common_dir / "config"),
+        )
+    return NoWorkTree()
+
+
+def _git_dir(directory: Path) -> Path | None:
+    """The git directory of a work tree rooted at ``directory``, or ``None``."""
+    dot_git = directory / ".git"
+    if dot_git.is_dir():
+        return dot_git
+    if dot_git.is_file():
+        text = _read_text(dot_git)
+        if text is not None and text.strip().startswith("gitdir:"):
+            target = Path(text.strip()[len("gitdir:") :].strip())
+            if not target.is_absolute():
+                target = (directory / target).resolve()
+            if target.is_dir():
+                return target
+    return None
+
+
+def _common_dir(git_dir: Path) -> Path:
+    """The repository's common directory: a linked work tree's ``commondir`` names it."""
+    text = _read_text(git_dir / "commondir")
+    if text is None or not text.strip():
+        return git_dir
+    target = Path(text.strip())
+    if not target.is_absolute():
+        target = (git_dir / target).resolve()
+    return target
+
+
+def _resolve_ref(git_dir: Path, common_dir: Path, ref: str) -> str | None:
+    """The sha ``ref`` names: its loose file in the git directory, then in the common
+    directory, then its line in ``packed-refs``."""
+    if not ref:
+        return None
+    name = _ref_file_name(ref)
+    for base in (git_dir, common_dir):
+        path = base / name
+        if path.is_file():
+            text = _read_text(path)
+            return None if text is None else text.strip()
+    packed = _read_text(common_dir / "packed-refs")
+    if packed is None:
+        return None
+    for line in packed.splitlines():
+        if not line or line.startswith(("#", "^")):
+            continue
+        sha, _, packed_ref = line.partition(" ")
+        if packed_ref.strip() == ref:
+            return sha
+    return None
+
+
+def _is_commit(sha: str) -> bool:
+    return len(sha) in (40, 64) and all(char in _HEX_DIGITS for char in sha)
+
+
+def _read_text(path: Path) -> str | None:
+    """A git file's text, an undecodable byte kept as a surrogate (a ref name is the bytes
+    it was written with); ``None`` where it cannot be read."""
+    data = _read_bytes(path)
+    return None if data is None else data.decode("utf-8", "surrogateescape")
+
+
+def _read_bytes(path: Path) -> bytes | None:
+    try:
+        return path.read_bytes() if path.is_file() else None
+    except OSError:
+        return None
+
+
+def _ref_file_name(ref: str) -> str:
+    """The file name of the loose ref ``ref``: its own bytes, through the file-system
+    encoding."""
+    try:
+        return os.fsdecode(ref.encode("utf-8", "surrogateescape"))
+    except UnicodeDecodeError:
+        return ref
