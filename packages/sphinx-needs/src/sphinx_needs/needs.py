@@ -5332,17 +5332,22 @@ def release_data_locks(app: Sphinx, _exception: Exception) -> None:
     (:attr:`.SphinxNeedsData.needs_build_finished`): until the next build of the
     application starts to read (:func:`start_reading_needs`), ``get_needs_view()``
     returns the view the build finished with rather than post-processing again. If it
-    post-processed nothing, they are not marked, and the first such call post-processes.
+    post-processed nothing, they are not marked: the first such call post-processes,
+    and marks them then (:attr:`.SphinxNeedsData.needs_released`), never locks them.
     """
     data = SphinxNeedsData(app.env)
     data.needs_build_finished = data.needs_is_post_processed
     data.needs_is_post_processed = False
+    data.needs_released = True
     app.env._needs_warnings_executed = False  # ty: ignore[missing-attribute]
 
 
 def start_reading_needs(
     app: Sphinx, env: BuildEnvironment, _docnames: list[str]
 ) -> None:
-    """Forget that the needs are a finished build's (``release_data_locks``): this
-    build reads, and post-processes the needs of the environment once."""
-    SphinxNeedsData(env).needs_build_finished = False
+    """Forget that the needs are a finished build's, or released
+    (``release_data_locks``): this build reads, and the first ``get_needs_view()``
+    after that post-processes every need of the environment, once."""
+    data = SphinxNeedsData(env)
+    data.needs_build_finished = False
+    data.needs_released = False

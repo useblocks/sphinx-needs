@@ -1399,6 +1399,25 @@ class SphinxNeedsData:
             vars(self.env).pop("_needs_build_finished", None)
 
     @property
+    def needs_released(self) -> bool:
+        """Whether ``release_data_locks`` has unlocked the needs at the end of a build,
+        and the next build of the application has not started to read yet.
+
+        A post-processing in between (after a build that post-processed nothing) ends in
+        :attr:`needs_build_finished`, not in the lock, so that the application can be
+        built again. Set at ``build-finished`` and cleared at the next
+        ``env-before-read-docs``, so no environment Sphinx pickles carries it.
+        """
+        return getattr(self.env, "_needs_released", False)
+
+    @needs_released.setter
+    def needs_released(self, value: bool) -> None:
+        if value:
+            self.env._needs_released = True
+        else:
+            vars(self.env).pop("_needs_released", None)
+
+    @property
     def need_types_read_with(self) -> list[dict[str, Any]] | None:
         """The need types the documents of the environment were read with.
 

@@ -149,11 +149,12 @@ Bug fixes
   ``['added', 'added']``); the same application could then not be built again ("Needs have already been
   post-processed and frozen."). Now, after a build that post-processed the needs, such a call returns the view the
   build finished with and post-processes nothing, and the next build in the same process, of a new application or of
-  the same one, post-processes once, over every need of the environment. After a build that post-processed nothing (it failed before, or, with Sphinx 7,
-  no document was out of date, so nothing was written), the first such call post-processes once, as before. A
-  handler of the default priority saw the finished view already, and still does. A need created after the build
-  (:func:`.create_need`) is in the view, but a later ``get_needs_view()`` no longer post-processes it until the next
-  build: a need it links to lists no back link to it. (:issue:`2683`)
+  the same one, post-processes once, over every need of the environment. After a build that post-processed nothing
+  (it failed before, or, with Sphinx 7, no document was out of date, so nothing was written), the first such call
+  post-processes once, as before, and the same application can now be built again after it. A handler of the
+  default priority saw the finished view already, and still does. A need created after the build
+  (:func:`.create_need`) is found in the view by its id, but a later ``get_needs_view()`` no longer post-processes
+  it until the next build: a need it links to lists no back link to it. (:issue:`2683`)
 
 Documentation
 .............
