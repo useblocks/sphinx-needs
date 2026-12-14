@@ -1,0 +1,943 @@
+"""A sysroot derived from the compiler's path (``analyse/preproc/toolchain.py``): a
+bare-metal GNU toolchain's C library, found beside the compiler an entry names, for an
+entry with no ``sysroot`` setting.
+
+A cross entry such as ``/opt/gcc-arm/bin/arm-none-eabi-gcc -c main.c`` names the
+toolchain installation itself: GCC finds newlib's ``<stdio.h>`` at a fixed place beside
+its own (symlink-resolved) binary, ``<bin>/../arm-none-eabi/include`` (the Arm GNU
+toolchain) or ``<bin>/../lib/arm-none-eabi/include`` (Debian and Ubuntu). libclang,
+given no sysroot, finds none. So, where the ``sysroot`` setting would be given and is
+not set, the directory beside the compiler is given in its place, reported
+``compiler``.
+
+Each test builds a fake toolchain under its temporary directory: an empty compiler
+file and an ``include/stdio.h`` defining a macro. The shared extraction cases of
+``tests/data/extraction/preproc_target.yaml`` pin the markers; these tests pin the
+rules one by one, the symlink cases (Unix only), the scope table both tools carry, and
+the Sphinx builds that see a toolchain appear, go or move.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import pickle
+import sys
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+from sphinx.testing.util import SphinxTestApp
+from sphinx.util.console import strip_colors
+
+pytest.importorskip("clang.cindex")
+
+from sphinx_codelinks.analyse import analyse as analyse_module
+from sphinx_codelinks.analyse.analyse import SourceAnalyse
+from sphinx_codelinks.analyse.preproc import target, toolchain
+from sphinx_codelinks.analyse.preproc.sysroot import SysrootSource, give
+from sphinx_codelinks.analyse.preproc.target import Decision, TargetSource, again
+from sphinx_codelinks.config import PreprocessorConfig, SourceAnalyseConfig
+from sphinx_codelinks.source_discover.config import CommentType
+
+from .test_need_id_refs import _build, _json, _project
+
+UNIX = pytest.mark.skipif(
+    sys.platform == "win32", reason="symlinks need privileges on Windows"
+)
+
+# --- THE SHARED SCOPE TABLE -------------------------------------------------------------
+
+#: ``(triple, NAME rule, in scope)``: both tools carry these rows, row for row, as one
+#: test of the NAME rule alone and one of the whole predicate against the loaded
+#: libclang. In scope = the NAME rule (the last component of the triple starts with
+#: ``eabi`` or ``elf``) AND the evidence (libclang reads ``<S>/include`` under
+#: ``--sysroot=<S>`` and not ``<S>/usr/include``), measured with libclang 18.1.1.
+SHARED_SCOPE_TABLE = [
+    # read <S>/include, not <S>/usr/include
+    ("arm-none-eabi", True, True),
+    ("arm-none-eabihf", True, True),
+    ("armv7m-none-eabi", True, True),
+    ("thumbv7em-none-eabihf", True, True),
+    ("arm-eabi", True, True),
+    ("aarch64-none-elf", True, True),
+    ("riscv64-unknown-elf", True, True),
+    ("riscv32-unknown-elf", True, True),
+    ("powerpc-eabi", True, True),
+    ("csky-none-elf", True, True),
+    ("arm-zephyr-eabi", True, True),
+    ("riscv64-zephyr-elf", True, True),
+    # generic ELF: <S>/usr/include, not <S>/include (the evidence says no)
+    ("x86_64-elf", True, False),
+    ("i686-elf", True, False),
+    ("x86_64-unknown-elf", True, False),
+    ("mips-elf", True, False),
+    ("m68k-elf", True, False),
+    ("sparc-elf", True, False),
+    ("arc-elf32", True, False),
+    ("loongarch64-unknown-elf", True, False),
+    # neither
+    ("msp430-elf", True, False),
+    # a parse libclang refuses: the evidence fails SAFE
+    ("xtensa-esp32-elf", True, False),
+    ("nios2-elf", True, False),
+    ("tricore-elf", True, False),
+    ("rx-elf", True, False),
+    ("sh-elf", True, False),
+    ("microblaze-elf", True, False),
+    # Linux: both read; the NAME rule says no (a `none` component is not enough)
+    ("arm-none-linux-gnueabihf", False, False),
+    ("aarch64-none-linux-gnu", False, False),
+    ("aarch64-linux-gnu", False, False),
+    ("arm-linux-gnueabihf", False, False),
+    # <S>/include read and not <S>/usr/include: the NAME rule ALONE keeps them out
+    ("x86_64-w64-mingw32", False, False),
+    ("wasm32-wasi", False, False),
+    # the rest
+    ("aarch64-unknown-none", False, False),
+    ("avr", False, False),
+    ("x86_64-unknown-freebsd14", False, False),
+    ("arm64-apple-macos14", False, False),
+]
+
+
+@pytest.mark.parametrize(
+    ("triple", "name"),
+    [pytest.param(t, n, id=t) for t, n, _s in SHARED_SCOPE_TABLE],
+)
+def test_the_name_rule_the_shared_scope_table(triple: str, name: bool) -> None:
+    """The NAME half of the scope (T2): the triple's last ``-`` component, lower-cased,
+    starts with ``eabi`` or ``elf``. ``arm-none-linux-gnueabihf`` is the row a rule
+    reading any ``none`` component would let in."""
+    assert toolchain.bare_metal_name(triple) is name
+
+
+@pytest.mark.parametrize(
+    ("triple", "in_scope"),
+    [pytest.param(t, s, id=t) for t, _n, s in SHARED_SCOPE_TABLE],
+)
+def test_the_whole_scope_the_shared_scope_table(triple: str, in_scope: bool) -> None:
+    """The whole predicate against the loaded libclang: the NAME rule and the evidence.
+    ``x86_64-w64-mingw32`` and ``wasm32-wasi`` are the rows the evidence alone would let
+    in, ``x86_64-elf`` the row the NAME rule alone would let in; the Xtensa-like rows
+    are parses libclang refuses, which say "not in scope"."""
+    assert toolchain.in_scope(triple, target.bare_metal_sysroot_by) is in_scope
+
+
+@pytest.mark.parametrize(
+    ("triple", "read"),
+    [
+        ("arm-none-eabi", True),
+        ("riscv64-unknown-elf", True),
+        ("x86_64-w64-mingw32", True),
+        ("wasm32-wasi", True),
+        ("x86_64-elf", False),
+        ("aarch64-linux-gnu", False),
+        ("msp430-elf", False),
+        ("xtensa-esp32-elf", False),
+    ],
+)
+def test_the_evidence_alone(triple: str, read: bool) -> None:
+    """The evidence half, asked of the loaded libclang in memory: it reads a header from
+    ``<S>/include`` under ``--sysroot=<S>`` and none from ``<S>/usr/include``. MinGW
+    and WASI pass it (the NAME rule keeps them out); a parse libclang refuses
+    (``xtensa-esp32-elf``) does not: every failure is "not in scope"."""
+    assert target.bare_metal_sysroot(triple) is read
+
+
+def test_the_evidence_is_memoised(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The evidence is asked once per triple and libclang for the process."""
+    asked: list[str | None] = []
+    monkeypatch.setattr(target, "_BARE_METAL", {})
+    monkeypatch.setattr(
+        target, "bare_metal_sysroot", lambda triple: asked.append(triple) or True
+    )
+    for _ in range(3):
+        assert target.bare_metal_sysroot_by("arm-none-eabi")
+    assert target.bare_metal_sysroot_by("riscv64-unknown-elf")
+    assert asked == ["arm-none-eabi", "riscv64-unknown-elf"]
+
+
+@pytest.mark.parametrize(
+    ("inclusions", "read"),
+    [
+        pytest.param(["include"], True, id="include_only"),
+        pytest.param(["include", "usr/include"], False, id="both"),
+        pytest.param(["usr/include"], False, id="usr_include_only"),
+        pytest.param([], False, id="neither"),
+        pytest.param(["elsewhere"], False, id="a_same_named_header_elsewhere"),
+    ],
+)
+def test_the_evidence_reads_the_inclusions_under_its_sysroot(
+    inclusions: list[str], read: bool
+) -> None:
+    """Positive evidence only: the ``include`` header among the inclusions FROM UNDER
+    the probe's sysroot, the ``usr/include`` one not; a header of the same name found
+    elsewhere (``CPATH``) is not the probe's."""
+    root = target._BARE_METAL_PROBE_DIR
+    paths = []
+    for where in inclusions:
+        if where == "include":
+            paths.append(f"{root}/include/{target._BARE_METAL_INCLUDE_HEADER}")
+        elif where == "usr/include":
+            paths.append(f"{root}/usr/include/{target._BARE_METAL_USR_HEADER}")
+        else:
+            paths.append(f"/elsewhere/{target._BARE_METAL_INCLUDE_HEADER}")
+    assert target.reads_include_not_usr_include(paths) is read
+
+
+# --- the refusals of the entry's arguments (T5) -------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("args", "refused"),
+    [
+        pytest.param(["-c"], False, id="none"),
+        pytest.param(["--specs=nano.specs"], True, id="specs_joined_long"),
+        pytest.param(["-specs=nano.specs"], True, id="specs_joined"),
+        pytest.param(["-specs", "nano.specs"], True, id="specs_separate"),
+        pytest.param(["--specs", "picolibc.specs"], True, id="specs_separate_long"),
+        pytest.param(["-B/opt/other/"], True, id="b_joined"),
+        pytest.param(["-B", "/opt/other/"], True, id="b_separate"),
+        pytest.param(["--prefix=/opt/other/"], True, id="prefix_joined"),
+        pytest.param(["--prefix", "/opt/other/"], True, id="prefix_separate"),
+        pytest.param(["-Xclang", "-B"], False, id="handed_to_another_tool"),
+        pytest.param(["-isystem", "-Bdir"], False, id="isystem_value"),
+        pytest.param(["-I", "specs"], False, id="unrelated"),
+    ],
+)
+def test_the_entrys_arguments_that_select_other_headers(
+    args: list[str], refused: bool
+) -> None:
+    """``--specs`` (GCC then reads another C library: newlib-nano, picolibc) and ``-B``
+    (GCC searches ``<prefix>/include`` before its own, measured on two real GCC builds)
+    refuse the derivation, in every spelling."""
+    assert toolchain.selects_other_headers(args) is refused
+
+
+# --- the compiler's path (T3) and the candidates (T4) -------------------------------------
+
+
+def _toolchain(root: Path, layout: str = "tarball", *, stdio: bool = True) -> Path:
+    """A fake toolchain under ``root``: ``bin/arm-none-eabi-gcc`` (empty) and, with
+    ``stdio``, ``include/stdio.h`` in the C library directory of ``layout``
+    (``tarball``: ``arm-none-eabi``; ``debian``: ``lib/arm-none-eabi``); the
+    compiler's path."""
+    compiler = root / "bin" / "arm-none-eabi-gcc"
+    compiler.parent.mkdir(parents=True, exist_ok=True)
+    compiler.write_text("")
+    libc = root / ("arm-none-eabi" if layout == "tarball" else "lib/arm-none-eabi")
+    (libc / "include").mkdir(parents=True, exist_ok=True)
+    if stdio:
+        (libc / "include" / "stdio.h").write_text(
+            f"#pragma once\n#define {layout.upper()}_LIBC 1\n"
+        )
+    return compiler
+
+
+@pytest.mark.parametrize(
+    ("word", "expected"),
+    [
+        pytest.param("arm-none-eabi-gcc", None, id="bare_name"),
+        pytest.param("tc/bin/arm-none-eabi-gcc", "tc/bin/arm-none-eabi-gcc", id="rel"),
+        pytest.param("../tc/bin/arm-none-eabi-gcc", "../tc/bin/arm-none-eabi-gcc", id="up"),
+        pytest.param("tc\\bin\\arm-none-eabi-gcc.exe", "tc\\bin\\arm-none-eabi-gcc.exe", id="backslash"),
+    ],
+)
+def test_the_compilers_path(word: str, expected: str | None, tmp_path: Path) -> None:
+    """A bare name names no path (no ``PATH`` lookup: the read must not depend on the
+    environment); a relative one is joined to the entry's directory."""
+    path = toolchain.compiler_path(word, tmp_path)
+    assert path == (None if expected is None else tmp_path / expected)
+
+
+def test_an_absolute_compilers_path_is_as_written(tmp_path: Path) -> None:
+    compiler = tmp_path / "tc" / "bin" / "arm-none-eabi-gcc"
+    assert toolchain.compiler_path(str(compiler), Path("/elsewhere")) == compiler
+
+
+def test_the_arm_tarball_layout(tmp_path: Path) -> None:
+    """Candidate 1, ``<bin>/../<triple>`` (the Arm GNU toolchain), spelled
+    ``parent(<bin>)/<triple>``."""
+    root = tmp_path.resolve()
+    compiler = _toolchain(root / "tc")
+    assert toolchain.derive(compiler) == str(root / "tc" / "arm-none-eabi")
+
+
+def test_the_debian_layout(tmp_path: Path) -> None:
+    """Candidate 2, ``<bin>/../lib/<triple>`` (Debian and Ubuntu)."""
+    root = tmp_path.resolve()
+    compiler = _toolchain(root / "tc", "debian")
+    assert toolchain.derive(compiler) == str(root / "tc" / "lib" / "arm-none-eabi")
+
+
+def test_both_layouts_the_first_wins(tmp_path: Path) -> None:
+    root = tmp_path.resolve()
+    _toolchain(root / "tc", "debian")
+    compiler = _toolchain(root / "tc")
+    assert toolchain.derive(compiler) == str(root / "tc" / "arm-none-eabi")
+
+
+def test_a_candidate_without_stdio_is_not_accepted(tmp_path: Path) -> None:
+    """``include/`` alone is not enough (an A-profile tree holds ``include/c++`` with its
+    C library elsewhere): ``include/stdio.h`` must exist."""
+    root = tmp_path.resolve()
+    compiler = _toolchain(root / "tc", stdio=False)
+    (root / "tc" / "arm-none-eabi" / "include" / "newlib.h").write_text("")
+    assert toolchain.derive(compiler) is None
+
+
+def test_a_compiler_that_does_not_exist_derives_nothing(tmp_path: Path) -> None:
+    root = tmp_path.resolve()
+    compiler = _toolchain(root / "tc")
+    compiler.unlink()
+    assert toolchain.derive(compiler) is None
+
+
+def test_gccs_own_include_is_never_a_candidate(tmp_path: Path) -> None:
+    """GCC's ``lib/gcc/<triple>/<v>/include`` is not a C library directory: never
+    derived (clang's builtin headers must win)."""
+    root = tmp_path.resolve()
+    compiler = _toolchain(root / "tc", stdio=False)
+    gcc = root / "tc" / "lib" / "gcc" / "arm-none-eabi" / "13.2.1" / "include"
+    gcc.mkdir(parents=True)
+    (gcc / "stdio.h").write_text("")
+    assert toolchain.derive(compiler) is None
+
+
+def test_an_exe_compiler_is_read(tmp_path: Path) -> None:
+    """``arm-none-eabi-gcc.exe`` carries the same prefix."""
+    root = tmp_path.resolve()
+    compiler = _toolchain(root / "tc")
+    exe = compiler.with_name("arm-none-eabi-gcc.exe")
+    compiler.rename(exe)
+    assert toolchain.derive(exe) == str(root / "tc" / "arm-none-eabi")
+
+
+@UNIX
+def test_a_symlinked_compiler_is_resolved(tmp_path: Path) -> None:
+    """GCC resolves its own path before it locates its installation (measured): a link
+    in ``/usr/local/bin`` to the toolchain's compiler derives the toolchain's
+    directory, not one beside the link."""
+    root = tmp_path.resolve()
+    real = _toolchain(root / "tc")
+    link = root / "links" / "bin" / "arm-none-eabi-gcc"
+    link.parent.mkdir(parents=True)
+    link.symlink_to(real)
+    # a C library beside the link itself, which GCC would not read
+    (root / "links" / "arm-none-eabi" / "include").mkdir(parents=True)
+    (root / "links" / "arm-none-eabi" / "include" / "stdio.h").write_text("")
+    assert toolchain.derive(link) == str(root / "tc" / "arm-none-eabi")
+
+
+@UNIX
+def test_a_link_to_a_versioned_compiler_is_resolved(tmp_path: Path) -> None:
+    """``arm-none-eabi-gcc -> arm-none-eabi-gcc-13.2.1``: the resolved name still
+    carries the prefix."""
+    root = tmp_path.resolve()
+    real = _toolchain(root / "tc")
+    versioned = real.with_name("arm-none-eabi-gcc-13.2.1")
+    real.rename(versioned)
+    real.symlink_to(versioned.name)
+    assert toolchain.derive(real) == str(root / "tc" / "arm-none-eabi")
+
+
+@UNIX
+def test_a_resolved_launcher_derives_nothing(tmp_path: Path) -> None:
+    """``/usr/lib/ccache/arm-none-eabi-gcc -> ../../bin/ccache``: the resolved file's
+    name no longer carries the prefix, so nothing is derived, though a toolchain sits
+    beside the written path and beside the launcher."""
+    root = tmp_path.resolve()
+    _toolchain(root / "lib", stdio=True)  # beside the written path: lib/arm-none-eabi
+    launcher = root / "bin" / "ccache"
+    launcher.parent.mkdir(parents=True, exist_ok=True)
+    launcher.write_text("")
+    _toolchain(root)  # beside the launcher too: <root>/arm-none-eabi
+    masquerade = root / "lib" / "ccache" / "arm-none-eabi-gcc"
+    masquerade.parent.mkdir(parents=True)
+    masquerade.symlink_to(launcher)
+    assert toolchain.derive(masquerade) is None
+
+
+@UNIX
+def test_a_symlinked_directory_is_spelled_resolved(tmp_path: Path) -> None:
+    """The directory of the RESOLVED compiler, ``parent(D)/<triple>``: one spelling in
+    both tools, however the compiler was reached."""
+    root = tmp_path.resolve()
+    _toolchain(root / "real")
+    (root / "alias").symlink_to(root / "real")
+    compiler = root / "alias" / "bin" / "arm-none-eabi-gcc"
+    assert toolchain.derive(compiler) == str(root / "real" / "arm-none-eabi")
+
+
+# --- the whole rule for one entry ---------------------------------------------------------
+
+
+def test_sysroot_for_reads_the_name_the_arguments_the_path_and_the_evidence(
+    tmp_path: Path,
+) -> None:
+    """:meth:`toolchain.Toolchains.sysroot_for`, cheapest test first: the NAME rule,
+    the entry's arguments, the compiler's path, the candidates, then the evidence (asked
+    only for an entry that passed every other test)."""
+    root = tmp_path.resolve()
+    _toolchain(root / "tc")
+    asked: list[str] = []
+
+    def evidence(triple: str) -> bool:
+        asked.append(triple)
+        return True
+
+    chains = toolchain.Toolchains(evidence)
+    word = "tc/bin/arm-none-eabi-gcc"
+    expected = str(root / "tc" / "arm-none-eabi")
+    assert chains.sysroot_for(word, root, ["-c"], "arm-none-eabi") == expected
+    assert chains.sysroot_for(word, root, ["--specs=nano.specs"], "arm-none-eabi") is None
+    assert chains.sysroot_for(word, root, ["-B/x/"], "arm-none-eabi") is None
+    assert chains.sysroot_for("arm-none-eabi-gcc", root, [], "arm-none-eabi") is None
+    assert chains.sysroot_for(word, root, [], "aarch64-linux-gnu") is None
+    assert asked == ["arm-none-eabi"]
+    assert chains.record() == ((str(root / word), expected),)
+
+
+def test_sysroot_for_without_the_evidence_derives_nothing(tmp_path: Path) -> None:
+    root = tmp_path.resolve()
+    _toolchain(root / "tc")
+    chains = toolchain.Toolchains(lambda _triple: False)
+    assert chains.sysroot_for("tc/bin/arm-none-eabi-gcc", root, [], "arm-none-eabi") is None
+
+
+def test_sysroot_for_a_triple_libclang_refuses_derives_nothing(tmp_path: Path) -> None:
+    """The probe fails SAFE: a tree that would be accepted, a NAME the rule accepts
+    (``xtensa-esp32-elf``), and the loaded libclang refuses the probe for the triple:
+    nothing is derived."""
+    root = tmp_path.resolve()
+    compiler = root / "tc" / "bin" / "xtensa-esp32-elf-gcc"
+    compiler.parent.mkdir(parents=True)
+    compiler.write_text("")
+    (root / "tc" / "xtensa-esp32-elf" / "include").mkdir(parents=True)
+    (root / "tc" / "xtensa-esp32-elf" / "include" / "stdio.h").write_text("")
+    assert toolchain.derive(compiler) == str(root / "tc" / "xtensa-esp32-elf")
+    chains = toolchain.Toolchains(target.bare_metal_sysroot_by)
+    word = "tc/bin/xtensa-esp32-elf-gcc"
+    assert chains.sysroot_for(word, root, [], "xtensa-esp32-elf") is None
+
+
+def test_the_derivation_is_memoised_per_compiler(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """10,000 entries over 3 compilers derive 3 times: the file system is read per
+    distinct compiler, not per entry."""
+    root = tmp_path.resolve()
+    for name in ("a", "b", "c"):
+        _toolchain(root / name)
+    derived: list[Path] = []
+    derive = toolchain.derive
+    monkeypatch.setattr(
+        toolchain, "derive", lambda path: derived.append(path) or derive(path)
+    )
+    chains = toolchain.Toolchains(lambda _triple: True)
+    for index in range(10_000):
+        word = f"{'abc'[index % 3]}/bin/arm-none-eabi-gcc"
+        assert chains.sysroot_for(word, root, ["-c"], "arm-none-eabi") is not None
+    assert len(derived) == 3
+
+
+# --- give: where a derived sysroot is used (T1) -------------------------------------------
+
+WD = "-working-directory=/w"
+DERIVED = "/tc/arm-none-eabi"
+
+
+def _toolchain_fn(calls: list[str]) -> Callable[[list[str], str], str | None]:
+    def derived(_args: list[str], triple: str) -> str | None:
+        calls.append(triple)
+        return DERIVED
+
+    return derived
+
+
+@pytest.mark.parametrize(
+    ("args", "source", "triple", "entry", "setting", "host", "given", "reported"),
+    [
+        pytest.param(
+            [WD, "-c"], TargetSource.compiler_name, "arm-none-eabi", True, None, False,
+            DERIVED, SysrootSource.compiler, id="derived",
+        ),
+        pytest.param(
+            [WD, "-c"], TargetSource.compiler_name, "arm-none-eabi", True, Path("/s"),
+            False, "/s", SysrootSource.setting, id="the_setting_wins",
+        ),
+        pytest.param(
+            [WD, "--sysroot=/own"], TargetSource.compiler_name, "arm-none-eabi", True,
+            None, False, None, SysrootSource.entry, id="the_entrys_own_wins",
+        ),
+        pytest.param(
+            [WD, "-nostdinc"], TargetSource.compiler_name, "arm-none-eabi", True,
+            None, False, None, SysrootSource.entry, id="nostdinc",
+        ),
+        pytest.param(
+            [WD, "--target=arm-none-eabi"], TargetSource.entry, "arm-none-eabi", True,
+            None, False, None, SysrootSource.none, id="the_entrys_own_target",
+        ),
+        pytest.param(
+            [WD, "--target=arm-none-eabi"], TargetSource.setting, "arm-none-eabi",
+            True, None, False, None, SysrootSource.none, id="the_target_setting",
+        ),
+        pytest.param(
+            [WD], TargetSource.compiler_name, "arm-none-eabi", True, None, True,
+            None, SysrootSource.none, id="the_host",
+        ),
+        pytest.param(
+            ["--target=arm-none-eabi"], TargetSource.compiler_name, "arm-none-eabi",
+            False, None, False, None, SysrootSource.none, id="no_entry",
+        ),
+        pytest.param(
+            [WD], TargetSource.host, None, True, None, False, None,
+            SysrootSource.none, id="no_target",
+        ),
+    ],
+)
+def test_a_derived_sysroot_is_given_where_the_setting_would_be(
+    args: list[str],
+    source: TargetSource,
+    triple: str | None,
+    entry: bool,
+    setting: Path | None,
+    host: bool,
+    given: str | None,
+    reported: SysrootSource,
+) -> None:
+    """T1: the entry's own > the setting > derived from the compiler > none, and derived
+    only for an entry's parse whose target was decided from its compiler's name, for a
+    target that is not the machine's own. Inserted as ONE ``--sysroot=`` where the
+    setting's would be (after ``-working-directory=``)."""
+    calls: list[str] = []
+    given_args, decision = give(
+        args,
+        Decision(source, triple),
+        entry=entry,
+        setting=setting,
+        host=lambda _triple: host,
+        sysroot_read=lambda _triple: False,
+        toolchain=_toolchain_fn(calls),
+    )
+    assert decision.sysroot.source is reported
+    assert bool(calls) is (reported is SysrootSource.compiler)
+    if given is None:
+        assert given_args == args
+    else:
+        inserted = f"--sysroot={given}"
+        at = 1 if args[0] == WD else 0
+        assert given_args == [*args[:at], inserted, *args[at:]]
+        assert decision.sysroot.dir == given
+        assert decision.sysroot.inserted == inserted
+
+
+def test_without_a_derivation_the_parse_is_as_before() -> None:
+    """``toolchain`` answering nothing leaves the arguments and the decision as they
+    were without it."""
+    args = [WD, "-c"]
+    decision = Decision(TargetSource.compiler_name, "arm-none-eabi")
+    assert give(
+        args,
+        decision,
+        entry=True,
+        setting=None,
+        host=lambda _t: False,
+        sysroot_read=lambda _t: False,
+        toolchain=lambda _a, _t: None,
+    ) == (args, decision)
+
+
+def test_a_parse_made_again_without_the_target_drops_the_derived_sysroot() -> None:
+    """Retry (b) drops the declared triple and the derived ``--sysroot=`` with it, as
+    the setting's; retry (a) keeps it."""
+    args, decision = give(
+        [WD, "--target=arm-none-eabi", "-mcpu=bogus"],
+        Decision(TargetSource.compiler_name, "arm-none-eabi"),
+        entry=True,
+        setting=None,
+        host=lambda _t: False,
+        sysroot_read=lambda _t: False,
+        toolchain=lambda _a, _t: DERIVED,
+    )
+    (keep, kept), (drop, dropped) = again(args, decision)
+    assert f"--sysroot={DERIVED}" in keep
+    assert kept.sysroot.source is SysrootSource.compiler
+    assert not any(a.startswith("--sysroot") for a in drop)
+    assert dropped.sysroot.source is SysrootSource.none
+    assert dropped.sysroot.inserted == f"--sysroot={DERIVED}"
+
+
+# --- the engine -------------------------------------------------------------------------
+
+#: a source that names which C library its ``<stdio.h>`` came from
+MAIN = (
+    "#include <stdio.h>\n"
+    "// @Always, IMPL_ALWAYS, impl\n"
+    "#ifdef TARBALL_LIBC\n"
+    "// @tarball, IMPL_TARBALL, impl\n"
+    "#elif defined(DEBIAN_LIBC)\n"
+    "// @debian, IMPL_DEBIAN, impl\n"
+    "#elif defined(SETTING_LIBC)\n"
+    "// @setting, IMPL_SETTING, impl\n"
+    "#else\n"
+    "// @other, IMPL_OTHER, impl\n"
+    "#endif\n"
+)
+
+
+class _Logger:
+    """Records the module logger's debug lines and warnings."""
+
+    def __init__(self) -> None:
+        self.debug_lines: list[str] = []
+        self.warnings: list[str] = []
+
+    def warning(self, msg: str, **_k: object) -> None:
+        self.warnings.append(msg)
+
+    def info(self, *_a: object, **_k: object) -> None:
+        pass
+
+    def debug(self, msg: str, **_k: object) -> None:
+        self.debug_lines.append(msg)
+
+
+def _analyse(
+    root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    argv: list[str],
+    *,
+    sysroot: Path | None = None,
+    files: dict[str, str] | None = None,
+) -> tuple[SourceAnalyse, set[str], _Logger]:
+    """``main.c`` (:data:`MAIN`) compiled by ``argv`` in ``root``, read by the libclang
+    engine."""
+    (root / "main.c").write_text(MAIN)
+    for name, text in (files or {}).items():
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(text)
+    db = root / "compile_commands.json"
+    db.write_text(
+        json.dumps(
+            [{"directory": str(root), "file": "main.c", "arguments": [*argv, "-c", "main.c"]}]
+        )
+    )
+    recorder = _Logger()
+    monkeypatch.setattr(analyse_module, "logger", recorder)
+    toolchain.forget_reported()
+    analyse = SourceAnalyse(
+        SourceAnalyseConfig(
+            src_files=[root / "main.c"],
+            src_dir=root,
+            comment_type=CommentType.cpp,
+            get_oneline_needs=True,
+            preprocessor=PreprocessorConfig(
+                compile_commands=db, std="c11", sysroot=sysroot
+            ),
+        )
+    )
+    analyse.git_remote_url = None
+    analyse.git_commit_rev = None
+    analyse.run()
+    return analyse, {need.need["id"] for need in analyse.oneline_needs}, recorder
+
+
+def _decision(analyse: SourceAnalyse, root: Path) -> Decision:
+    entries = analyse._entries_for(root / "compile_commands.json")
+    assert entries is not None
+    [(_path, _ordinal, _args, decision)] = entries
+    return decision
+
+
+@pytest.mark.parametrize(
+    ("layout", "marker"), [("tarball", "IMPL_TARBALL"), ("debian", "IMPL_DEBIAN")]
+)
+def test_a_bare_metal_entry_reads_the_c_library_beside_its_compiler(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, layout: str, marker: str
+) -> None:
+    """The point of the slice: an absolute compiler path and no setting: the C library
+    beside the compiler is read, reported ``compiler``, and one debug line says so."""
+    root = tmp_path.resolve()
+    compiler = _toolchain(root / "tc", layout)
+    analyse, ids, recorder = _analyse(root, monkeypatch, [str(compiler)])
+    assert ids == {"IMPL_ALWAYS", marker}
+    decision = _decision(analyse, root)
+    assert decision.sysroot.source is SysrootSource.compiler
+    libc = root / "tc" / ("arm-none-eabi" if layout == "tarball" else "lib/arm-none-eabi")
+    assert decision.sysroot.dir == str(libc)
+    assert recorder.debug_lines.count(
+        f"codelinks: sysroot {libc} derived from the compiler {compiler}"
+    ) == 1
+    assert analyse.toolchains.record() == ((str(compiler), str(libc)),)
+
+
+def test_the_setting_wins_over_a_derivable_toolchain(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path.resolve()
+    compiler = _toolchain(root / "tc")
+    (root / "setting" / "include").mkdir(parents=True)
+    (root / "setting" / "include" / "stdio.h").write_text("#define SETTING_LIBC 1\n")
+    analyse, ids, _ = _analyse(
+        root, monkeypatch, [str(compiler)], sysroot=root / "setting"
+    )
+    assert ids == {"IMPL_ALWAYS", "IMPL_SETTING"}
+    assert _decision(analyse, root).sysroot.source is SysrootSource.setting
+    assert analyse.toolchains.record() == ()
+
+
+@pytest.mark.parametrize(
+    "flags",
+    [
+        pytest.param(["--specs=nano.specs"], id="specs"),
+        pytest.param(["-B", "elsewhere/"], id="b"),
+    ],
+)
+def test_an_entry_whose_flags_select_other_headers_derives_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flags: list[str]
+) -> None:
+    """A toolchain that WOULD be accepted, and the entry's ``--specs`` or ``-B``: nothing
+    derived, the C library not found (today's reading)."""
+    root = tmp_path.resolve()
+    compiler = _toolchain(root / "tc")
+    analyse, ids, _ = _analyse(root, monkeypatch, [str(compiler), *flags])
+    assert ids == {"IMPL_ALWAYS", "IMPL_OTHER"}
+    assert _decision(analyse, root).sysroot.source is SysrootSource.none
+
+
+def test_a_bare_compiler_name_derives_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``arm-none-eabi-gcc`` with the toolchain's ``bin`` on ``PATH``: no ``PATH``
+    lookup, nothing derived."""
+    root = tmp_path.resolve()
+    compiler = _toolchain(root / "tc")
+    monkeypatch.setenv("PATH", f"{compiler.parent}{os.pathsep}{os.environ['PATH']}")
+    analyse, ids, _ = _analyse(root, monkeypatch, ["arm-none-eabi-gcc"])
+    assert ids == {"IMPL_ALWAYS", "IMPL_OTHER"}
+    assert _decision(analyse, root).sysroot.source is SysrootSource.none
+    assert analyse.toolchains.record() == ()
+
+
+def test_a_linux_named_compiler_derives_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A Linux cross compiler with a tree that would match: not in this slice."""
+    root = tmp_path.resolve()
+    compiler = root / "tc" / "bin" / "aarch64-linux-gnu-gcc"
+    compiler.parent.mkdir(parents=True)
+    compiler.write_text("")
+    (root / "tc" / "aarch64-linux-gnu" / "include").mkdir(parents=True)
+    (root / "tc" / "aarch64-linux-gnu" / "include" / "stdio.h").write_text(
+        "#define TARBALL_LIBC 1\n"
+    )
+    analyse, ids, _ = _analyse(root, monkeypatch, [str(compiler)])
+    assert "IMPL_TARBALL" not in ids
+    assert _decision(analyse, root).sysroot.source is SysrootSource.none
+
+
+def test_a_launcher_before_the_compiler_derives_from_the_compiler(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path.resolve()
+    compiler = _toolchain(root / "tc")
+    _analyse_result = _analyse(root, monkeypatch, ["ccache", str(compiler)])
+    assert _analyse_result[1] == {"IMPL_ALWAYS", "IMPL_TARBALL"}
+
+
+def test_a_file_with_no_entry_derives_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A file no entry applies to is read with the ``[preprocessor]`` table, for the
+    ``target`` setting: nothing derived, though an entry of the database names a
+    toolchain that would be accepted."""
+    root = tmp_path.resolve()
+    compiler = _toolchain(root / "tc")
+    (root / "lone.c").write_text(MAIN)
+    db = root / "compile_commands.json"
+    db.write_text(
+        json.dumps(
+            [{"directory": str(root), "file": "main.c", "arguments": [str(compiler), "-c", "main.c"]}]
+        )
+    )
+    monkeypatch.setattr(analyse_module, "logger", _Logger())
+    analyse = SourceAnalyse(
+        SourceAnalyseConfig(
+            src_files=[root / "lone.c"],
+            src_dir=root,
+            comment_type=CommentType.cpp,
+            get_oneline_needs=True,
+            preprocessor=PreprocessorConfig(
+                compile_commands=db, std="c11", target="arm-none-eabi"
+            ),
+        )
+    )
+    analyse.git_remote_url = None
+    analyse.git_commit_rev = None
+    analyse.run()
+    assert {need.need["id"] for need in analyse.oneline_needs} == {
+        "IMPL_ALWAYS",
+        "IMPL_OTHER",
+    }
+    _args, decision = analyse._defines_args(root / "lone.c")
+    assert decision.sysroot.source is SysrootSource.none
+
+
+# --- through a Sphinx build: the scope record (T7) --------------------------------------
+
+#: a ``src-trace`` project whose database (in ``build/``) compiles ``refs.cpp`` with
+#: ``../toolchain/bin/arm-none-eabi-g++`` (relative to ``src/``), no ``sysroot``
+TOOLCHAIN_PROJECT = {
+    "toml_extra": (
+        "\n[codelinks.projects.src.analyse.preprocessor]\n"
+        'compile_commands = "../build/compile_commands.json"\n'
+    ),
+    "files": {
+        "build/compile_commands.json": json.dumps(
+            [
+                {
+                    "directory": "../src",
+                    "file": "refs.cpp",
+                    "arguments": [
+                        "../toolchain/bin/arm-none-eabi-g++",
+                        "-c",
+                        "refs.cpp",
+                    ],
+                }
+            ]
+        ),
+        "toolchain/bin/arm-none-eabi-g++": "",
+        "toolchain/arm-none-eabi/include/stdio.h": "#pragma once\n#define __NEWLIB__ 1\n",
+        "src/refs.cpp": (
+            "#include <stdio.h>\n"
+            "// @need-ids: REQ_001\nvoid implements_a() {}\n"
+            "#ifdef __NEWLIB__\n// @newlib, S_NEWLIB, impl\n"
+            "#elif defined(OTHER_LIBC)\n// @other libc, S_OTHER_LIBC, impl\n"
+            "#else\n// @other, S_OTHER, impl\n#endif\n"
+        ),
+    },
+}
+
+STDIO = "toolchain/arm-none-eabi/include/stdio.h"
+
+
+def _traced(app: SphinxTestApp) -> set[str]:
+    return {need for need in _json(app)["needs"] if need.startswith("S_")}
+
+
+def _no_change(app: SphinxTestApp, pickled_ns: int) -> None:
+    """The INVARIANT: nothing changed, nothing read, the environment not rewritten."""
+    assert "0 changed" in strip_colors(app._status.getvalue())
+    assert Path(app.doctreedir, "environment.pickle").stat().st_mtime_ns == pickled_ns
+
+
+def _pickled_ns(app: SphinxTestApp) -> int:
+    return Path(app.doctreedir, "environment.pickle").stat().st_mtime_ns
+
+
+def test_a_derived_sysroot_through_a_sphinx_build_and_a_second_build_reads_nothing(
+    tmp_path: Path, make_app: Callable[..., SphinxTestApp]
+) -> None:
+    """Through ``ubproject.toml`` and a Sphinx build: the newlib arm is traced with no
+    ``sysroot`` set, and a build with nothing changed reads nothing and does not
+    rewrite the environment."""
+    _project(tmp_path, **TOOLCHAIN_PROJECT)
+    app = _build(tmp_path, make_app)
+    assert _traced(app) == {"S_NEWLIB"}
+    pickled = _pickled_ns(app)
+    app = _build(tmp_path, make_app, freshenv=False)
+    _no_change(app, pickled)
+    assert _traced(app) == {"S_NEWLIB"}
+
+
+def test_e1_the_toolchains_c_library_appears(
+    tmp_path: Path, make_app: Callable[..., SphinxTestApp]
+) -> None:
+    """(e1) ``include/stdio.h`` appears after build 1: build 2 reads the document again
+    and derives. Nothing else re-reads it: the database and the source are unchanged,
+    and the header is a system header no record watches."""
+    files = dict(TOOLCHAIN_PROJECT["files"])
+    stdio = files.pop(STDIO)
+    files["toolchain/arm-none-eabi/include/newlib.h"] = ""
+    _project(tmp_path, toml_extra=TOOLCHAIN_PROJECT["toml_extra"], files=files)
+    app = _build(tmp_path, make_app)
+    assert _traced(app) == {"S_OTHER"}
+    pickled = _pickled_ns(app)
+    app = _build(tmp_path, make_app, freshenv=False)
+    _no_change(app, pickled)
+
+    (tmp_path / STDIO).write_text(stdio)
+    app = _build(tmp_path, make_app, freshenv=False)
+    assert _traced(app) == {"S_NEWLIB"}
+    pickled = _pickled_ns(app)
+    app = _build(tmp_path, make_app, freshenv=False)
+    _no_change(app, pickled)
+
+
+def test_e3_the_toolchain_is_removed(
+    tmp_path: Path, make_app: Callable[..., SphinxTestApp]
+) -> None:
+    """(e3) the toolchain directory is removed: build 2 reads again, nothing derived."""
+    import shutil
+
+    _project(tmp_path, **TOOLCHAIN_PROJECT)
+    app = _build(tmp_path, make_app)
+    assert _traced(app) == {"S_NEWLIB"}
+    shutil.rmtree(tmp_path / "toolchain")
+    app = _build(tmp_path, make_app, freshenv=False)
+    assert _traced(app) == {"S_OTHER"}
+    pickled = _pickled_ns(app)
+    app = _build(tmp_path, make_app, freshenv=False)
+    _no_change(app, pickled)
+
+
+def test_e4_the_compiler_moves_to_another_installation(
+    tmp_path: Path, make_app: Callable[..., SphinxTestApp]
+) -> None:
+    """(e4) the database's compiler path changes to another installation: read again
+    with the other directory."""
+    files = {
+        **TOOLCHAIN_PROJECT["files"],
+        "toolchain2/bin/arm-none-eabi-g++": "",
+        "toolchain2/arm-none-eabi/include/stdio.h": "#pragma once\n#define OTHER_LIBC 1\n",
+    }
+    _project(tmp_path, toml_extra=TOOLCHAIN_PROJECT["toml_extra"], files=files)
+    app = _build(tmp_path, make_app)
+    assert _traced(app) == {"S_NEWLIB"}
+    database = tmp_path / "build" / "compile_commands.json"
+    database.write_text(
+        database.read_text().replace("../toolchain/", "../toolchain2/"),
+        encoding="utf-8",
+    )
+    app = _build(tmp_path, make_app, freshenv=False)
+    assert _traced(app) == {"S_OTHER_LIBC"}
+    pickled = _pickled_ns(app)
+    app = _build(tmp_path, make_app, freshenv=False)
+    _no_change(app, pickled)
+
+
+def test_an_environment_pickled_at_env_version_17_is_read_again(
+    tmp_path: Path, make_app: Callable[..., SphinxTestApp]
+) -> None:
+    """An environment of ``env_version`` 17 holds what a bare-metal entry with a
+    path-named compiler read before its C library was derived, and scope records with
+    no toolchain record. Nothing in the sources or the configuration changed:
+    ``env_version`` 18 is what has the build discard it and read every document
+    again."""
+    _project(tmp_path, **TOOLCHAIN_PROJECT)
+    app = _build(tmp_path, make_app)
+    pickled = Path(app.doctreedir, "environment.pickle")
+    env = pickle.loads(pickled.read_bytes())
+    assert env.version["sphinx_codelinks"] >= 18
+    env.version["sphinx_codelinks"] = 17
+    pickled.write_bytes(pickle.dumps(env, pickle.HIGHEST_PROTOCOL))
+
+    app = _build(tmp_path, make_app, freshenv=False)
+
+    status = strip_colors(app._status.getvalue())
+    assert (
+        "loading pickled environment... failed: build environment version not current"
+        in status
+    )
