@@ -253,6 +253,35 @@ def test_an_entry_only_filtered_records_name_is_not_copied(
     }
 
 
+def test_an_entry_only_builder_filtered_records_name_is_not_copied(
+    make_app: Any, chain: dict[str, Any], tmp_path: Path
+) -> None:
+    """Rule 20 on the writer's own filter: with ``needs_builder_filter`` leaving out the
+    ``I2_`` needs, B writes no ``fw~2`` (its records hold it, and are not written), and
+    the ``fw`` of A1 keeps its key."""
+    src = Path(chain["b"].srcdir)
+    conf = (src / "conf.py").read_text(encoding="utf-8")
+    filtered = _write(
+        tmp_path / "b_filtered",
+        {
+            "conf.py": conf + "needs_builder_filter = '\"I2_\" not in id'\n",
+            "index.rst": (src / "index.rst").read_text(encoding="utf-8"),
+        },
+    )
+    for name in ("a1.json", "a2.json"):
+        shutil.copy(src / name, filtered / name)
+    app = _build(make_app, filtered)
+    assert _warnings(app) == []
+    document = _document(app)
+    assert list(document["origins"]) == ["fw", "sys"]
+    assert document["origins"]["fw"] == _fw_entry(COMMIT_A)
+    assert _hops(document) == {
+        "I1_REQ_1": ["fw", None, None],
+        "I1_REQ_2": ["fw", None, None],
+        "SYS_1": [None],
+    }
+
+
 def test_a_per_id_file_carries_its_own_table_and_keys(chain: dict[str, Any]) -> None:
     """Rule 3: the same need's hop is ``fw~2`` in needs.json and ``fw`` in its own file."""
     one = _document(chain["b_id"], "needs_id/I2_REQ_1.json")
