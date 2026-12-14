@@ -431,6 +431,8 @@ def post_process_needs_data(app: Sphinx) -> None:
             for need_id, need in needs_data._stored_needs.items()
         }
     )
+    # a callback asking for the view meanwhile post-processes inside this one
+    previous = state.processing
     state.processing = needs
     try:
         order_needs_by_document(needs)
@@ -466,8 +468,9 @@ def post_process_needs_data(app: Sphinx) -> None:
                     "If you are adding needs manually, consider using the create_need API."
                 )
     finally:
-        # a write after this is to the stored needs again, also after a failure
-        state.processing = None
+        # a write after this is to the stored needs again (or, after a post-processing
+        # inside another, to the outer one's copy), also after a failure
+        state.processing = previous
     state.view = NeedsView._from_needs(needs)
 
 
