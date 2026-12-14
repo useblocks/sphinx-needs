@@ -38,8 +38,10 @@ built here and UNRELEASED: no value of ``needs_json_format_version`` writes it u
 last slice turns it on; tests reach it through a private switch. Its first slice writes
 ``"2a2"``'s document plus the envelope's ``origins`` immediately before ``needs`` -- the
 writer's own entry and the entries of its upstreams that the hops it writes name -- and
-each upstream hop's ``origin`` as that table keys it. It is the only route to
-ub-needs-exchange's private ``_origins``, imported inside the ``"2a3"`` branch alone.
+each upstream hop's ``origin`` as that table keys it. The writer's and the two readers'
+``"2a3"`` branches (this module's writer, ``needimport`` and ``needs_external_needs``) are
+the only routes to ub-needs-exchange's private ``_origins``, each importing it inside that
+branch alone.
 """
 
 from __future__ import annotations
@@ -80,8 +82,8 @@ UNRELEASED_DRAFT: Final = "2a3"
 ``needs_json_format_version`` writes it and no reader reads it. Tests reach it through a
 private switch, which adds it to :data:`WRITTEN_DRAFTS` and :data:`READ_DRAFTS` (and
 ub-needs-exchange's ``reader._UNRELEASED_DRAFTS`` to its ``reader._DRAFTS``); its writer
-is :meth:`NeedsFileDraft.document`'s ``"2a3"`` branch, the only place that reaches
-ub-needs-exchange's private ``_origins``."""
+is :meth:`NeedsFileDraft.document`'s ``"2a3"`` branch. The writer's and the two readers'
+``"2a3"`` branches are the only routes to ub-needs-exchange's private ``_origins``."""
 
 WRITTEN_DRAFTS: tuple[str, ...] = (FORMAT_DRAFT,)
 """The drafts a value of ``needs_json_format_version`` writes."""
@@ -413,8 +415,9 @@ class NeedsFileDraft:
         self, project: dict[str, Any], written: Sequence[NeedItem]
     ) -> tuple[dict[str, Any] | None, dict[str, list[str]]]:
         """``"2a3"``: the table a file of ``written`` carries, and each written need's
-        upstream hops' written origins (``v2a3-draft.md`` rules 20 to 24). The only
-        place the writer reaches ub-needs-exchange's private rules."""
+        upstream hops' written origins (``v2a3-draft.md`` rules 20 to 24). Reached from
+        the ``"2a3"`` branch only: the writer's and the two readers' ``"2a3"`` branches
+        are the only routes to ub-needs-exchange's private rules."""
         from ub_needs_exchange import _origins
 
         if "source" in self._exclude:

@@ -2,10 +2,11 @@
 
 ``tests/fixtures/needs_json_2a3_draft_conformance.toml`` is the executable half of
 ``design/v2a3-draft.md``, in four layers: ``document`` (the reader: the table, and the
-"2a2" cases carried over), ``git-config`` (rules 16 and 6), ``entry`` (rules 14 to 17) and
-``copy`` (rules 10, 13 and 20 to 24). The draft is reached through the private switch
-only (``reader._UNRELEASED_DRAFTS`` added to ``reader._DRAFTS``), and its rules are the
-private ``ub_needs_exchange._origins``.
+"2a2" cases carried over), ``git-config`` (rules 16 and 6), ``entry`` (rules 14 and 17,
+and 6 on its ``origin_url``; rule 15 is pinned per tool, by sphinx-needs'
+``test_git_files.py``) and ``copy`` (rules 10, 13 and 20 to 24). The draft is reached
+through the private switch only (``reader._UNRELEASED_DRAFTS`` added to
+``reader._DRAFTS``), and its rules are the private ``ub_needs_exchange._origins``.
 
 Asserted: every case's outcome; the number of cases, and of each layer's, so that a trimmed
 corpus is red; that every layer RAN every case, each layer's runner returning the number of

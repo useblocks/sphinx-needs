@@ -8,8 +8,10 @@ reader keeps of it.
 Its executable half is this package's own corpus,
 [`tests/fixtures/needs_json_2a3_draft_conformance.toml`](../tests/fixtures/needs_json_2a3_draft_conformance.toml),
 run by `tests/test_draft_2a3_conformance.py` over four layers: `document` (rule 12, and the
-`"2a2"` cases carried over), `git-config` (rules 6 and 16), `entry` (rules 14 to 17) and
-`copy` (rules 10, 13 and 20 to 24). The pure rules are `ub_needs_exchange._origins`, a
+`"2a2"` cases carried over), `git-config` (rules 6 and 16), `entry` (rules 14 and 17, and
+rule 6 on the `origin_url` it is given) and `copy` (rules 10, 13 and 20 to 24). Rule 15,
+reading a work tree's files, is pinned per tool against real repositories (Sphinx-Needs:
+`packages/sphinx-needs/tests/test_git_files.py`). The pure rules are `ub_needs_exchange._origins`, a
 PRIVATE module: nothing in this package imports it, nothing is exported from the package
 for it, and `Version._origins` is a private accessor. No release of any consumer reaches
 either, so a later release may rename them. ubCode vendors a copy of the corpus at each
@@ -129,7 +131,9 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
       `https://u:p/ss@github.com/x/needs.json?sig=S` is written `needs.json`, `https://user:secret` is written `url`,
       and an IPv6 authority's label (`https://[::1]/x/needs.json`) is written as its last segment, `needs.json`: the
       host is lost and nothing leaks. Otherwise `w(k)` is the scheme, `://`, what remains of the authority, and, when
-      the rest held a `/`, that `/` and the path.
+      the rest held a `/`, that `/` and the path. So, outside the fallback, a token held in the label's PATH (after
+      the authority) is written as given: `https://h.example.org/x-access-token:SECRET@/needs.json`, or a capability
+      URL `https://h.example.org/s/<token>/needs.json`, is written whole; only userinfo, query and fragment are cut.
 
     The writer's own key is its `project.name`, as it is.
 11. Any other key of an entry, at any depth, is kept by a reader and copied by a writer as it is.
@@ -219,7 +223,7 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     reduces by rule 6 (written reduced, never raw); `repo_path` `.` or `/`-separated segments none of which is
     empty, `.` or `..`. A told value that is not valid is a configuration warning (`json_origin_invalid`, at the
     key) and is not told; an unknown key is a warning (`json_origin_unknown_key`); told facts with no `commit` (read
-    or told) are a warning (`json_origin_no_commit`) and write no repository.
+    or told) are a warning (`json_origin_no_commit`, at the key `commit`) and write no repository.
 18. **Documented gaps**, the same in both tools: `url.<base>.insteadOf` is not applied (`git remote get-url` applies
     it); `include.path` and `includeIf` are not followed; the global and system configuration and `config.worktree`
     are not read; a repository on the `reftable` ref backend has no loose or packed ref, so no commit and no
@@ -233,7 +237,13 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     `core.bare = maybe`, `core.repositoryformatversion = x`; `[branch ""]` with a key). A NUL byte ends a url for git
     (`…/a<NUL>b/c.git` is `…/a` to it); this reader keeps the NUL, and rule 6 then gives no remote. A remote whose
     name begins with `/` is ignored by git, with a warning, and by this reader, which reads only `origin`: the url
-    is the same.
+    is the same. Four more differences from git 2.50.1, measured, are the same in both tools and are not followed:
+    a `HEAD` that is a symbolic link (to `refs/heads/main`, say) is read as the file it names, so it gives a commit
+    and no branch (git: the branch); a symbolic ref under `refs/heads` (`HEAD` naming `refs/heads/a`, whose file is
+    `ref: refs/heads/main`) resolves to no commit, so no repository (git follows the chain); an empty or otherwise
+    unusable `.git` directory (one with no `HEAD`) stops the walk of rule 15, so no repository (git walks on to an
+    enclosing repository); and `core.bare = true` in a work tree is read as a work tree (git refuses
+    `--show-toplevel`).
 19. The key changes no cache: Sphinx-Needs declares `needs_json_origin` with no rebuild; ubCode removes
     `needs.json_origin` from its configuration hash, as it removes `json_format_version`. A dotted
     `-D needs_json_origin.<key>=<value>` wins over the same table set in `ubproject.toml`. Documented gaps: on

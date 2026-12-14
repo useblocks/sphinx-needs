@@ -331,8 +331,9 @@ Version 43 changes the shape: :class:`~sphinx_needs.need_item.NeedItemSource` ga
 field ``upstream_origins``, after ``upstream``, aligned with it: per upstream hop, the
 entry of the file's origins table the hop holds (the unreleased draft ``"2a3"``), or
 ``None``. A slotted dataclass pickles its fields by position, so an unbumped rebuild over
-an existing ``_build`` would unpickle every imported need with ``dict_repr`` in the new
-slot, and a ``"2a3"`` file written from it would miss every upstream entry. The first
+an existing ``_build`` would unpickle EVERY ``NeedItemSource``, imported or not, with the
+old ``dict_repr`` in the new slot and ``dict_repr`` itself unset, and reading
+``dict_repr`` would raise: every build over an old environment would fail. The first
 build after upgrading reads every document again.
 
 See https://www.sphinx-doc.org/en/master/extdev/index.html#extension-metadata
