@@ -8,7 +8,8 @@ only (``reader._UNRELEASED_DRAFTS`` added to ``reader._DRAFTS``), and its rules 
 private ``ub_needs_exchange._origins``.
 
 Asserted: every case's outcome; the number of cases, and of each layer's, so that a trimmed
-corpus is red; that every layer RAN every case (a runner that skips a layer is red); and,
+corpus is red; that every layer RAN every case, each layer's runner returning the number of
+comparisons it made (a runner that skips a case, or compares nothing, is red); and,
 over every ``copy`` case's output, that no written origin holds userinfo, a query, a
 fragment, a ``file:`` URL, an absolute path or a credential (the contract's leak fence).
 Values whose key order a rule fixes are read from their JSON text and compared in order.
@@ -157,7 +158,7 @@ def test_the_corpus_header_records_where_it_is_canonical() -> None:
 # ----------------------------------------------------------------------------- the layers
 
 
-def _document(case: dict[str, Any], text: str | Path) -> None:
+def _document(case: dict[str, Any], text: str | Path) -> int:
     expect = case["expect"]
     options = case.get("options", {})
     requested = options.get("version")
@@ -171,7 +172,7 @@ def _document(case: dict[str, Any], text: str | Path) -> None:
         with pytest.raises(ExchangeError) as info:
             read()
         assert info.value.code == expect["error"]
-        return
+        return 1
 
     version = read()
     records = version.records()
@@ -211,6 +212,8 @@ def _document(case: dict[str, Any], text: str | Path) -> None:
         assert {
             name: name in fields and fields[name] is None for name in names
         } == dict.fromkeys(names, True)
+    # the diagnostics, and each expectation the case states
+    return 1 + sum(1 for key in expect if key != "diagnostics")
 
 
 def _config_bytes(case: dict[str, Any]) -> bytes:
@@ -219,7 +222,7 @@ def _config_bytes(case: dict[str, Any]) -> bytes:
     return case["config_bytes"].encode("latin-1")
 
 
-def _git_config(case: dict[str, Any]) -> None:
+def _git_config(case: dict[str, Any]) -> int:
     expect = case["expect"]
     url = _origins.config_remote_url(_config_bytes(case))
     assert url == expect.get("url")
@@ -227,15 +230,17 @@ def _git_config(case: dict[str, Any]) -> None:
     assert remote == expect.get("remote")
     if remote is not None:
         assert list(remote) == ["host", "path"]
+    return 2
 
 
-def _entry(case: dict[str, Any]) -> None:
+def _entry(case: dict[str, Any]) -> int:
     expect = case["expect"]
     entry, findings = _origins.own_entry(
         ENTRY_PROJECT, case.get("read"), case.get("told", {})
     )
     assert _ordered(entry) == _ordered(json.loads(expect["entry"]))
     assert sorted(map(list, findings)) == sorted(expect["findings"])
+    return 2
 
 
 def copy_run(
@@ -270,7 +275,7 @@ def copy_run(
     return _origins.copy_origins(writer.get("key"), own, records, writer["srcdir"])
 
 
-def _copy(case: dict[str, Any]) -> None:
+def _copy(case: dict[str, Any]) -> int:
     expect = case["expect"]
     table, hops = copy_run(case)
     if "origins" in expect:
@@ -279,6 +284,7 @@ def _copy(case: dict[str, Any]) -> None:
     else:
         assert table is None
     assert hops == expect["hops"]
+    return 2
 
 
 _RUNNERS = {
@@ -291,7 +297,7 @@ _RUNNERS = {
 
 @pytest.mark.parametrize("case", CASES, ids=[case["name"] for case in CASES])
 def test_case(case: dict[str, Any]) -> None:
-    _RUNNERS[case["layer"]](case)
+    assert _RUNNERS[case["layer"]](case) > 0
 
 
 @pytest.mark.parametrize(
@@ -307,11 +313,21 @@ def test_document_case_read_from_a_file(case: dict[str, Any], tmp_path: Path) ->
 
 
 def test_every_layer_runs_every_case() -> None:
-    """Every case of every layer is RUN, in one pass: a layer skipped or a case not
-    dispatched is red here, whatever the parametrised tests report."""
+    """Every case of every layer is RUN, in one pass, whatever the parametrised tests
+    report: a layer runner that skips a case (``pytest.skip``) fails here, one that
+    returns without comparing anything (its count of comparisons not above zero) is red,
+    and so is a layer or a case not dispatched."""
     ran: Counter[str] = Counter()
     for case in CASES:
-        _RUNNERS[case["layer"]](case)
+        try:
+            compared = _RUNNERS[case["layer"]](case)
+        except pytest.skip.Exception as skipped:
+            pytest.fail(
+                f"{case['name']}: the {case['layer']} runner skipped: {skipped}"
+            )
+        assert isinstance(compared, int) and compared > 0, (
+            f"{case['name']}: the {case['layer']} runner compared nothing"
+        )
         ran[case["layer"]] += 1
     assert dict(ran) == EXPECTED_LAYER_COUNTS
     assert all(ran[layer] > 0 for layer in CASE_KEYS)
