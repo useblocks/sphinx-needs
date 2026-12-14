@@ -9,6 +9,27 @@ Unreleased
 Fixes
 .....
 
+- 🐛 C/C++: which parses take the ``[preprocessor] sysroot`` setting
+  (:ref:`preprocessor_sysroot`). Two corrections, measured with libclang 18.1.1 and against GCC:
+
+  - A compiler named for a Linux triple with no environment, ``x86_64-redhat-linux-gcc``, ``x86_64-suse-linux-gcc``
+    or ``x86_64-amazon-linux-gcc`` on an x86-64 Linux machine, is the machine itself, as libclang reads it (the same
+    search list and the same ``__GLIBC__``): such an entry no longer takes the setting, and reads the machine's own
+    headers rather than the sysroot's. The cost: a cross toolchain for the machine's own architecture whose name
+    names no environment (``x86_64-poky-linux-gcc``) and whose entry passes no ``--sysroot`` is read as the machine
+    too, and no longer takes the setting.
+  - An entry's ``-isysroot``, for a target that is not Apple's, no longer keeps the setting out: GCC keeps reading
+    its own C library with ``-isysroot`` given, and libclang does not search an ``-isysroot`` directory for headers
+    for such a target, so such an entry found no C library at all. The setting is now passed beside it, and its
+    ``-isysroot`` still places its ``=``-prefixed directories (``-I=/inc``). For an Apple target ``-isysroot`` is the
+    SDK and stays the entry's own, as before.
+
+  A project with a ``sysroot`` setting whose entries pass ``-isysroot``, or whose compilers are named
+  ``x86_64-redhat-linux-gcc`` and the like, may see other ``#if`` branches traced. The docs now also say that
+  Debian's and Ubuntu's ``arm-none-eabi-gcc -print-sysroot`` prints an empty line (the setting is
+  ``/usr/lib/arm-none-eabi`` there). ``env_version`` is 17, so the first build after the upgrade reads every
+  document again.
+
 - 🐛 C/C++: a file an entry read as written did not find is read once it appears. An entry a header is read
   through whose target is unknown (a target libclang does not model, or one refused while a parse without it was
   not), or whose every parse was refused, reads the project files it includes as written, but recorded none of the

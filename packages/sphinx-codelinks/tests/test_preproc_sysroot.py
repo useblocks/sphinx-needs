@@ -439,8 +439,15 @@ def test_the_equals_prefix_stays_the_entrys_isysroot_beside_the_setting() -> Non
     it, and ``-iwithsysroot`` follows the same rule."""
     decision = _declared(TargetSource.compiler_name, "arm-none-eabi")
     args, decided = give(
-        [WD, "--target=arm-none-eabi", "-isysroot", "/own", "-I=/eq"]
-        + ["-iwithsysroot", "/w"],
+        [
+            WD,
+            "--target=arm-none-eabi",
+            "-isysroot",
+            "/own",
+            "-I=/eq",
+            "-iwithsysroot",
+            "/w",
+        ],
         decision,
         entry=True,
         setting=Path("/s"),
