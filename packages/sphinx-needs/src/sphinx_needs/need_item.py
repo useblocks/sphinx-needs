@@ -375,10 +375,14 @@ def _checked_origins(
     share it -- or, where none is given, ``None`` for each upstream hop.
 
     :raises ValueError: if it is not aligned with the upstream hops.
-    :raises TypeError: if an element is neither a text nor ``None``.
+    :raises TypeError: if it is a text, or an element is neither a text nor ``None``.
     """
     if origins is None:
         return (None,) * length
+    if isinstance(origins, str):
+        raise TypeError(
+            "upstream_origins must be an iterable of texts or None, not a text"
+        )
     result = origins if isinstance(origins, tuple) else tuple(origins)
     if len(result) != length:
         raise ValueError(

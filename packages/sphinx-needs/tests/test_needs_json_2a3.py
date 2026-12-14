@@ -10,11 +10,14 @@ no released route reaches it. A chain of builds, all of sphinx-needs:
 - C, ``top``, imports B with a filter that leaves the ``I2_`` needs out: ``fw~2`` is named
   only by records C does not write, and is not copied.
 
-Beside it: what a reader holds (one shared tuple per import and hop pattern, at ``-j 2``
-too), a "2a2" import re-exported as "2a3" keeping every hop, the per-id builder's own
-table per file, the own entry read from a real work tree, the told configuration and
-its warnings, a dotted ``-D`` over ``[needs.json_origin]``, a told commit that reads
-nothing again, and the private surface (no released route imports ``_origins``).
+Beside it: B's file read through ``needs_external_needs`` (the same table and hop keys
+as through ``needimport``), what a reader holds (one shared tuple per import and hop
+pattern, at ``-j 2`` too, and one text per entry across hop patterns), a "2a2" import
+re-exported as "2a3" keeping every hop, the per-id builder's own table per file and its
+findings warned once, the own entry read from a real work tree (and read when a told
+``git`` is not valid), the told configuration and its warnings, a dotted ``-D`` over
+``[needs.json_origin]``, a told commit that reads nothing again, and the private surface
+(no released route imports ``_origins``).
 """
 
 from __future__ import annotations
@@ -32,10 +35,13 @@ from typing import Any
 import pytest
 from sphinx.util.parallel import parallel_available
 
+from sphinx_needs._need_source import UpstreamOrigins
 from sphinx_needs.data import SphinxNeedsData
 from sphinx_needs.need_item import NeedItemSource
 from sphinx_needs_testkit import build_warnings
+from tests.test_git_files import _env as _git_env
 from tests.unreleased_draft import unreleased_draft
+from ub_needs_exchange import _origins
 
 BETA = "[needs.beta]"
 COMMIT_A = "a" * 40
@@ -282,12 +288,117 @@ def test_an_entry_only_builder_filtered_records_name_is_not_copied(
     }
 
 
+def _upstream_keys(document: dict[str, Any]) -> dict[str, list[str]]:
+    """Each record's upstream hops' written origins (a hop of the writer's own build has
+    none)."""
+    return {
+        record_id: [origin for origin in hops if origin is not None]
+        for record_id, hops in _hops(document).items()
+    }
+
+
+def test_needs_external_needs_reads_the_table_as_needimport_does(
+    make_app: Any, chain: dict[str, Any], tmp_path: Path
+) -> None:
+    """B's "2a3" file read through ``needs_external_needs`` (under the switch, as
+    ``needimport`` reads it): each need holds the entries its hops name, and the file
+    written carries the same table and upstream hop keys as the ``needimport`` route."""
+    b_json = Path(chain["b"].outdir, "needs.json")
+    b_origins = _document(chain["b"])["origins"]
+    imported = _write(
+        tmp_path / "c_import",
+        {
+            "conf.py": _conf("top", origin={"git": False}),
+            "index.rst": "C\n=\n\n.. needimport:: b.json\n   :id_prefix: C_\n",
+        },
+    )
+    external = _write(
+        tmp_path / "c_external",
+        {
+            "conf.py": _conf(
+                "top",
+                origin={"git": False},
+                needs_builder_filter="",
+                needs_external_needs=[
+                    {
+                        "base_url": "http://x.example",
+                        "json_path": "b.json",
+                        "id_prefix": "C_",
+                    }
+                ],
+            ),
+            "index.rst": "C\n=\n",
+        },
+    )
+    for src in (imported, external):
+        shutil.copy(b_json, src / "b.json")
+    by_import, by_external = _build(make_app, imported), _build(make_app, external)
+    assert _warnings(by_import) == _warnings(by_external) == []
+    needs = SphinxNeedsData(by_external.env).get_needs_view()
+    imported_needs = SphinxNeedsData(by_import.env).get_needs_view()
+    held = {
+        need_id: needs[need_id].source.upstream_origins
+        for need_id in ("C_I1_REQ_1", "C_I2_REQ_1", "C_SYS_1")
+    }
+    fw, fw2, sys_ = (
+        json.dumps(b_origins[key], ensure_ascii=False) for key in ("fw", "fw~2", "sys")
+    )
+    assert held == {
+        "C_I1_REQ_1": (fw, sys_, sys_),
+        "C_I2_REQ_1": (fw2, sys_, sys_),
+        "C_SYS_1": (sys_,),
+    }
+    assert held["C_I1_REQ_1"][1] is held["C_SYS_1"][0]
+    for need_id, tuple_ in held.items():
+        assert imported_needs[need_id].source.upstream_origins == tuple_
+    import_document, external_document = _document(by_import), _document(by_external)
+    assert list(external_document["origins"]) == ["fw", "fw~2", "sys", "top"]
+    assert json.dumps(external_document["origins"]) == json.dumps(
+        import_document["origins"]
+    )
+    assert (
+        _upstream_keys(external_document)
+        == _upstream_keys(import_document)
+        == {
+            "C_I1_REQ_1": ["fw", "sys", "sys"],
+            "C_I1_REQ_2": ["fw", "sys", "sys"],
+            "C_I2_REQ_1": ["fw~2", "sys", "sys"],
+            "C_I2_REQ_2": ["fw~2", "sys", "sys"],
+            "C_SYS_1": ["sys"],
+        }
+    )
+
+
 def test_a_per_id_file_carries_its_own_table_and_keys(chain: dict[str, Any]) -> None:
     """Rule 3: the same need's hop is ``fw~2`` in needs.json and ``fw`` in its own file."""
     one = _document(chain["b_id"], "needs_id/I2_REQ_1.json")
     assert list(one["origins"]) == ["fw", "sys"]
     assert one["origins"]["fw"] == _fw_entry(COMMIT_B)
     assert _hops(one) == {"I2_REQ_1": ["fw", None, None]}
+
+
+def test_the_per_id_builder_warns_the_told_table_s_findings_once(
+    make_app: Any, tmp_path: Path
+) -> None:
+    """The own entry is read, and its told table checked, once per writer: the per-id
+    builder writes a file per need and warns a finding once."""
+    app = _build(
+        make_app,
+        _write(
+            tmp_path / "p",
+            {
+                "conf.py": _conf("fw", origin={"git": False, "commit": "NOT-A-SHA"}),
+                "index.rst": A_INDEX,
+            },
+        ),
+        "needs_id",
+    )
+    for need_id in ("REQ_1", "REQ_2"):
+        assert list(_document(app, f"needs_id/{need_id}.json")["origins"]) == ["fw"]
+    assert _warnings(app) == [
+        "WARNING: needs_json_origin: the value of 'commit' is not valid "
+        "(json_origin_invalid); it is not told [needs.config]"
+    ]
 
 
 def test_the_needs_of_one_import_share_what_they_hold(chain: dict[str, Any]) -> None:
@@ -306,6 +417,21 @@ def test_the_needs_of_one_import_share_what_they_hold(chain: dict[str, Any]) -> 
     text = one.upstream_origins[0]
     assert text == json.dumps(_fw_entry(COMMIT_A), ensure_ascii=False)
     assert sources["SYS_1"].upstream_origins == ()
+
+
+def test_two_hop_patterns_holding_one_entry_share_its_text() -> None:
+    """R5-b: one text per entry of an import, whatever hop pattern holds it -- not only
+    one tuple per pattern (tuples equal by value would be shared anyway)."""
+    fw = {"project": {"name": "fw", "version": "1"}, "roots": {"srcdir": {}}}
+    other = {"project": {"name": "x", "version": "1"}, "roots": {"srcdir": {}}}
+    held = UpstreamOrigins(
+        lambda hops: _origins.hold({"fw": fw, "x": other}, "fw", hops)
+    )
+    one = held([{"kind": "page"}])
+    two = held([{"kind": "page", "origin": "x"}, {"kind": "page"}])
+    assert one == (json.dumps(fw),)
+    assert two == (json.dumps(other), json.dumps(fw))
+    assert one[0] is two[1]
 
 
 def test_a_2a2_import_is_re_exported_with_every_hop(
@@ -396,29 +522,21 @@ def test_the_sharing_holds_at_j2_and_through_the_pickled_environment(
     assert one.upstream_origins[0] is not None
 
 
-def test_the_own_entry_is_read_from_the_work_tree(
-    make_app: Any, tmp_path: Path
-) -> None:
+def _work_tree(root: Path, home: Path) -> str:
+    """Make ``root`` a git repository of one commit (on ``main``), whose ``origin`` is
+    ``git@gitlab.example.com:group/sub/fw.git``, in the git environment
+    ``test_git_files.py`` uses (``HOME`` and ``XDG_CONFIG_HOME`` at ``home``, no system
+    configuration); return the commit."""
     git = shutil.which("git")
     if git is None:
         pytest.skip("needs git")
-    root = tmp_path / "repo"
-    src = _write(root / "docs", {"conf.py": _conf("fw"), "index.rst": A_INDEX})
-    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    env.update(
-        HOME=str(tmp_path),
-        GIT_CONFIG_NOSYSTEM="1",
-        GIT_AUTHOR_NAME="probe",
-        GIT_AUTHOR_EMAIL="probe@example.org",
-        GIT_COMMITTER_NAME="probe",
-        GIT_COMMITTER_EMAIL="probe@example.org",
-    )
+    home.mkdir(exist_ok=True)
 
     def run(*args: str) -> str:
         return subprocess.run(
             [git, "-c", "init.defaultBranch=main", *args],
             cwd=root,
-            env=env,
+            env=_git_env(home),
             check=True,
             capture_output=True,
             text=True,
@@ -428,6 +546,15 @@ def test_the_own_entry_is_read_from_the_work_tree(
     run("add", ".")
     run("commit", "-q", "-m", "one")
     run("remote", "add", "origin", "git@gitlab.example.com:group/sub/fw.git")
+    return run("rev-parse", "HEAD")
+
+
+def test_the_own_entry_is_read_from_the_work_tree(
+    make_app: Any, tmp_path: Path
+) -> None:
+    root = tmp_path / "repo"
+    src = _write(root / "docs", {"conf.py": _conf("fw"), "index.rst": A_INDEX})
+    commit = _work_tree(root, tmp_path / "home")
     app = _build(make_app, src)
     assert _warnings(app) == []
     entry = _document(app)["origins"]["fw"]
@@ -437,7 +564,7 @@ def test_the_own_entry_is_read_from_the_work_tree(
             "repositories": {
                 "gitlab.example.com/group/sub/fw": {
                     "git": {
-                        "commit": run("rev-parse", "HEAD"),
+                        "commit": commit,
                         "branch": "main",
                         "remote": {
                             "host": "gitlab.example.com",
@@ -455,6 +582,34 @@ def test_the_own_entry_is_read_from_the_work_tree(
             },
         }
     )
+
+
+@pytest.mark.parametrize("route", ["conf.py", "ubproject.toml"])
+def test_a_told_git_that_is_not_a_boolean_reads_the_work_tree(
+    make_app: Any, tmp_path: Path, route: str
+) -> None:
+    """Rule 17: a told ``git = 0`` is not valid: a warning at the key ``git``, and it is
+    not told -- so the work tree is read and written. Only a valid ``false`` (a boolean,
+    or the text ``"false"``) reads nothing."""
+    files = {
+        "conf.py": _conf("fw", origin={"git": 0} if route == "conf.py" else None),
+        "index.rst": A_INDEX,
+    }
+    if route == "ubproject.toml":
+        files["conf.py"] += 'needs_from_toml = "ubproject.toml"\n'
+        files["ubproject.toml"] = "[needs.json_origin]\ngit = 0\n"
+    root = tmp_path / "repo"
+    src = _write(root / "docs", files)
+    commit = _work_tree(root, tmp_path / "home")
+    app = _build(make_app, src)
+    assert _warnings(app) == [
+        "WARNING: needs_json_origin: the value of 'git' is not valid "
+        "(json_origin_invalid); it is not told [needs.config]"
+    ]
+    entry = _document(app)["origins"]["fw"]
+    assert entry["repositories"]["gitlab.example.com/group/sub/fw"]["git"][
+        "commit"
+    ] == (commit)
 
 
 def test_the_told_table_s_findings_name_the_key_never_the_value(
@@ -611,7 +766,9 @@ for builder in ("needs", "needs_id", "html"):
                      freshenv=True, status=None)
         app.build()
     assert app.statuscode == 0
-written = json.loads((root / "_build" / "needs" / "needs.json").read_text())
+written = json.loads(
+    (root / "_build" / "needs" / "needs.json").read_text(encoding="utf-8")
+)
 assert written["format_version"] == "2a2", written["format_version"]
 assert (root / "_build" / "needs_id" / "needs_id" / "I1_REQ_1.json").is_file()
 assert (root / "_build" / "html" / "needs.json").is_file()
@@ -698,3 +855,6 @@ def test_upstream_origins_is_aligned_with_upstream() -> None:
         NeedItemSource(upstream=[hop], upstream_origins=(None, None))
     with pytest.raises(TypeError, match="a text or None"):
         NeedItemSource(upstream=[hop], upstream_origins=[{"project": {}}])  # ty: ignore[invalid-argument-type]
+    # a text is not a sequence of texts, even where its length matches
+    with pytest.raises(TypeError, match="not a text"):
+        NeedItemSource(upstream=[hop], upstream_origins="x")

@@ -452,6 +452,8 @@ class NeedsFileDraft:
             return None, {}
         own_key = project.get("name")
         own = self._own(project) if own_key is not None else None
+        # rule 10 needs the RESOLVED srcdir; Sphinx already resolves it (sphinx/application.py,
+        # v7.4.7:176, v8.2.3:206, v9.1.0:212), and this call keeps the rule for any other caller
         return _origins.copy_origins(
             own_key, own, records, Path(self._srcdir).resolve().as_posix()
         )
@@ -468,7 +470,8 @@ class NeedsFileDraft:
         if not isinstance(told, Mapping):
             told = {}
         read: dict[str, Any] | None = None
-        if told.get("git") not in (False, "false"):
+        # rule 17: only a VALID told false reads nothing; any other value is not told
+        if _origins._told_boolean(told.get("git")) is not False:
             found = read_work_tree(self._srcdir)
             if isinstance(found, NoWorkTree):
                 if found.reason is not None:
