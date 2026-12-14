@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import os
-import shlex
 import stat
 from dataclasses import dataclass
 from functools import lru_cache
@@ -1025,7 +1024,7 @@ def load_entries(db_path: Path) -> list[tuple[Path, DatabaseEntry]]:
         if "arguments" in entry:
             argv = list(entry["arguments"])
         elif "command" in entry:
-            argv = shlex.split(entry["command"])
+            argv = split_command(entry["command"])
         else:
             continue
         # an absolute ``directory`` replaces ``db_dir`` in the join
@@ -1046,6 +1045,70 @@ def load_entries(db_path: Path) -> list[tuple[Path, DatabaseEntry]]:
             )
         )
     return database
+
+
+_WHITESPACE = frozenset(
+    "\t\n\x0b\x0c\r \x85\xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006"
+    "\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000"
+)
+"""The characters that separate words of a ``command``: Unicode's ``White_Space``, as
+ubCode's splitter reads them (Rust's ``char::is_whitespace``)."""
+
+_ESCAPABLE = frozenset("\"'\\") | _WHITESPACE
+"""What a backslash escapes in a ``command``; before any other character it is kept."""
+
+
+def split_command(command: str) -> list[str]:
+    """A compilation database's ``command`` string split into its arguments, by the
+    rule of ubCode's reader of the same file (its ``shlex_split``), one rule on every
+    machine (#2692).
+
+    Words are separated by whitespace; quotes group (``"a b"``, ``'a b'``); inside
+    single quotes everything is literal. A backslash, outside single quotes, escapes a
+    quote, a backslash or a whitespace character, and is KEPT before any other
+    character, so that a path written on Windows (``C:\\gnu\\bin\\gcc.exe``) keeps its
+    separators where POSIX ``shlex`` removes them. A word made only of empty quotes is
+    no argument, a trailing backslash escapes nothing and is dropped, and an unclosed
+    quote runs to the end of the string (none of them is an error). A command whose
+    backslashes escape only quotes, backslashes and whitespace (``\\'`` inside double
+    quotes aside), and which has none of those three, splits as POSIX ``shlex`` splits
+    it.
+    """
+    out: list[str] = []
+    current: list[str] = []
+    quote: str | None = None
+    escaped = False
+    for char in command:
+        if escaped:
+            if char not in _ESCAPABLE:
+                current.append("\\")
+            current.append(char)
+            escaped = False
+        elif quote == "'":
+            if char == "'":
+                quote = None
+            else:
+                current.append(char)
+        elif quote == '"':
+            if char == '"':
+                quote = None
+            elif char == "\\":
+                escaped = True
+            else:
+                current.append(char)
+        elif char == "\\":
+            escaped = True
+        elif char in ('"', "'"):
+            quote = char
+        elif char in _WHITESPACE:
+            if current:
+                out.append("".join(current))
+                current = []
+        else:
+            current.append(char)
+    if current:
+        out.append("".join(current))
+    return out
 
 
 def load_flags_map(db_path: Path) -> dict[Path, list[str]]:
