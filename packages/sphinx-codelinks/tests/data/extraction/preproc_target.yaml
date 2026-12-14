@@ -24,10 +24,13 @@
 # library its toolchain finds itself: inserted as `--sysroot` into a parse read for a
 # target that is not the machine running it, unless the entry names its own system
 # headers (`--sysroot`, `-nostdinc`, `--no-standard-includes`, `-nostdlibinc`, and
-# `-isysroot` for an Apple target or the machine's own; not `-isystem`, nor
-# `-isysroot` for any other target). The fake C library is written with `files`, and is
-# no machine's: a parse that does not take the setting finds no `__NEWLIB__` wherever
-# it runs. clang's bare-metal driver reads `<sysroot>/include` for arm-none-eabi.
+# `-isysroot` where libclang searches an `-isysroot` directory for headers for the
+# parse's target, asked of libclang: Apple targets, Cygwin, generic ELF; not
+# `-isystem`, nor `-isysroot` for a target libclang does not search it for:
+# bare-metal Arm, Linux, MinGW and others). The fake C library is written with
+# `files`, and is no machine's: a parse that does not take the setting finds no
+# `__NEWLIB__` wherever it runs. clang's bare-metal driver reads `<sysroot>/include`
+# for arm-none-eabi.
 
 cross_gcc_entry_takes_its_target_libclang:
   lang: c
@@ -602,7 +605,7 @@ entry_own_sysroot_is_not_overridden_libclang:
     // @other, IMPL_S6_OTHER, impl, [REQ]
     #endif
   # The entry replaces its system directories itself (--sysroot; so do -nostdinc,
-  # -nostdlibinc, and -isysroot for an Apple target): the setting is not given, and
+  # -nostdlibinc, and -isysroot where libclang searches it): the setting is not given, and
   # the entry's own sysroot, relative to its directory (the case's), is read:
   # IMPL_S6_ALWAYS, IMPL_S6_OWN.
 
@@ -678,9 +681,9 @@ isysroot_does_not_block_the_sysroot_libclang:
     #else
     // @other, IMPL_S7_OTHER, impl, [REQ]
     #endif
-  # An entry's -isysroot, for a target that is not Apple's, does not name its system
-  # headers: GCC keeps reading its own C library, and clang's bare-metal and Linux
-  # drivers do not search the -isysroot directory for headers. The setting is given
+  # An entry's -isysroot, for a target libclang does not search it for (arm-none-eabi),
+  # does not name its system headers: GCC keeps reading its own C library, and
+  # libclang would find none in the -isysroot directory. The setting is given
   # beside it, as for an entry that names none: newlib's stdio.h is read, own's is
   # not: IMPL_S7_ALWAYS, IMPL_S7_NEWLIB.
 
@@ -740,7 +743,7 @@ isysroot_without_the_setting_libclang:
     // @other, IMPL_S9_OTHER, impl, [REQ]
     #endif
   # No setting: the reading before it existed. The -isysroot directory is not searched
-  # for a target that is not Apple's, so stdio.h is not found: IMPL_S9_ALWAYS,
+  # for arm-none-eabi, so stdio.h is not found: IMPL_S9_ALWAYS,
   # IMPL_S9_OTHER.
 
 own_sysroot_and_isysroot_are_not_overridden_libclang:
@@ -796,7 +799,7 @@ apple_target_isysroot_is_the_entrys_own_libclang:
     #else
     // @other, IMPL_S11_OTHER, impl, [REQ]
     #endif
-  # For an Apple target -isysroot is the SDK, which clang's Darwin driver searches for
-  # headers (<sdk>/usr/include): it is the entry's own, and the setting is not given.
-  # On an arm64 macOS machine the target is the machine's own and takes no setting
-  # either: the same reading everywhere: IMPL_S11_ALWAYS, IMPL_S11_SDK.
+  # For an Apple target -isysroot is the SDK, which libclang searches for headers
+  # (<sdk>/usr/include): it is the entry's own, and the setting is not given. On an
+  # arm64 macOS machine the target is the machine's own, which libclang searches it for
+  # too: the same reading everywhere: IMPL_S11_ALWAYS, IMPL_S11_SDK.
