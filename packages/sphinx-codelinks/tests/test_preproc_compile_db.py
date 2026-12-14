@@ -994,8 +994,12 @@ def test_the_loader_keeps_whether_the_entry_names_a_response_file(
     ("command", "now", "posix"),
     [
         pytest.param(r'gcc "a\ b"', ["gcc", "a b"], ["gcc", r"a\ b"], id="dq_bs_space"),
-        pytest.param(r'''gcc "a\'b"''', ["gcc", "a'b"], ["gcc", r"a\'b"], id="dq_bs_quote"),
-        pytest.param("gcc '' \"\" -c", ["gcc", "-c"], ["gcc", "", "", "-c"], id="empty"),
+        pytest.param(
+            r'''gcc "a\'b"''', ["gcc", "a'b"], ["gcc", r"a\'b"], id="dq_bs_quote"
+        ),
+        pytest.param(
+            "gcc '' \"\" -c", ["gcc", "-c"], ["gcc", "", "", "-c"], id="empty"
+        ),
         pytest.param(r"gcc a\b", ["gcc", r"a\b"], ["gcc", "ab"], id="bs_kept"),
         pytest.param("gcc a\\", ["gcc", "a"], None, id="trailing_bs"),
         pytest.param('gcc "a b', ["gcc", "a b"], None, id="unclosed"),

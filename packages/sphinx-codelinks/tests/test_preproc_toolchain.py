@@ -205,11 +205,19 @@ def test_the_evidence_reads_the_inclusions_under_its_sysroot(
         pytest.param(["-Xclang", "-B"], False, id="handed_to_another_tool"),
         pytest.param(["-isystem", "-Bdir"], False, id="isystem_value"),
         pytest.param(["-I", "specs"], False, id="unrelated"),
-        pytest.param(["-iprefix", "p/", "-iwithprefixinc"], True, id="iwithprefix_joined"),
-        pytest.param(["-iprefix", "p/", "-iwithprefix", "inc"], True, id="iwithprefix_separate"),
-        pytest.param(["-iwithprefixbefore", "inc"], False, id="iwithprefixbefore_separate"),
+        pytest.param(
+            ["-iprefix", "p/", "-iwithprefixinc"], True, id="iwithprefix_joined"
+        ),
+        pytest.param(
+            ["-iprefix", "p/", "-iwithprefix", "inc"], True, id="iwithprefix_separate"
+        ),
+        pytest.param(
+            ["-iwithprefixbefore", "inc"], False, id="iwithprefixbefore_separate"
+        ),
         pytest.param(["-iwithprefixbeforeinc"], False, id="iwithprefixbefore_joined"),
-        pytest.param(["-iwithprefixbefore", "-Bx"], False, id="iwithprefixbefore_value"),
+        pytest.param(
+            ["-iwithprefixbefore", "-Bx"], False, id="iwithprefixbefore_value"
+        ),
     ],
 )
 def test_the_entrys_arguments_that_select_other_headers(
@@ -1109,7 +1117,6 @@ def test_e1_a_config_only_project_is_analysed_again(
     assert [d for _c, d in scan.toolchains] == [
         str((tmp_path / "toolchain" / "arm-none-eabi").resolve())
     ]
-
 
 
 # --- FIX ROUND 1 ------------------------------------------------------------------------
