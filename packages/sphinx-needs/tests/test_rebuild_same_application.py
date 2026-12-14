@@ -38,9 +38,11 @@ from sphinx.util.parallel import parallel_available
 from sphinx_needs.api import (
     add_external_need,
     create_need,
+    del_need,
     get_needs_view,
     resolve_need_option,
 )
+from sphinx_needs.data import SphinxNeedsData
 from sphinx_needs.need_item import NeedItemSourceExternal
 from sphinx_needs.views import NeedsView
 from sphinx_needs_testkit import build_warnings
@@ -407,12 +409,14 @@ def test_a_parallel_build_applies_a_needextend_once_per_build(
     assert forked.count("_write_parallel") == 3
 
 
+@pytest.mark.parametrize("value", ["list", "dict"])
 def test_a_callback_appending_in_place_appends_once_per_build(
-    make_app: MakeApp, tmp_path: Path
+    make_app: MakeApp, tmp_path: Path, value: str
 ) -> None:
-    """A ``needs-before-post-processing`` callback appending to a need's list IN
-    PLACE appends once per build, and the stored need keeps the list as read: the
-    working copy reaches the values, not only the need's own dictionaries."""
+    """A ``needs-before-post-processing`` callback appending to a need's list, or to a
+    string in a need's dictionary (``arch``), IN PLACE appends once per build, and the
+    stored need keeps the value as read: the working copy reaches the list and dict
+    values, not only the need's own dictionaries."""
     index = INDEX.replace("   :id: REQ_1\n", "   :id: REQ_1\n   :tags: t\n").replace(
         ".. needextend:: REQ_1\n   :+tags: added\n\n", ""
     )
@@ -420,7 +424,14 @@ def test_a_callback_appending_in_place_appends_once_per_build(
     app = make_app("html", srcdir=srcdir, freshenv=True)
 
     def append(_app: Sphinx, needs: Any) -> None:
-        needs["REQ_1"]["tags"].append("hook")
+        if value == "list":
+            needs["REQ_1"]["tags"].append("hook")
+        else:
+            arch = needs["REQ_1"]["arch"]
+            arch["hook"] = arch.get("hook", "") + "+"
+
+    def read(need: Any) -> Any:
+        return list(need["tags"]) if value == "list" else dict(need["arch"])
 
     app.connect("needs-before-post-processing", append)
     seen = []
@@ -428,8 +439,9 @@ def test_a_callback_appending_in_place_appends_once_per_build(
         if build:
             _touch(srcdir, text=f"Changed {build}.")
         app.build()
-        seen.append((_tags(app), list(_stored(app)["REQ_1"]["tags"])))
-    assert seen == [(["t", "hook"], ["t"])] * 3
+        seen.append((read(get_needs_view(app)["REQ_1"]), read(_stored(app)["REQ_1"])))
+    expected = {"list": (["t", "hook"], ["t"]), "dict": ({"hook": "+"}, {})}
+    assert seen == [expected[value]] * 3
 
 
 #: a need with a part, and a need linking to the part
@@ -720,6 +732,114 @@ def test_a_write_after_a_failed_post_processing_goes_to_the_stored_needs(
     assert (stored, sorted(view)) == (["EXT_2", "REQ_1"], ["EXT_1", "EXT_2", "REQ_1"])
 
 
+def test_a_view_asked_for_while_post_processing_keeps_the_writes_the_builds(
+    make_app: MakeApp, tmp_path: Path
+) -> None:
+    """After the build, a need is created, so the next ``get_needs_view()``
+    post-processes again; its ``needs-before-post-processing`` callback asks for the
+    view once more (a post-processing inside the post-processing), and a
+    ``needs-before-sealing`` callback adds an external need. The outer post-processing
+    still writes its own copy when the inner one has ended: the need is in the view,
+    never in the stored needs, and the next build adds it again without a duplicate."""
+    srcdir = _write(tmp_path, {"conf.py": CONF, "index.rst": INDEX, "other.rst": OTHER})
+    app = make_app("html", srcdir=srcdir, freshenv=True)
+    reenter = [False]
+
+    def before(app: Sphinx, _needs: Any) -> None:
+        if reenter[0]:
+            reenter[0] = False
+            get_needs_view(app)
+
+    def sealing(app: Sphinx, _needs: Any) -> None:
+        add_external_need(
+            app, "req", "S", id="EXT_S", external_url="http://example.org"
+        )
+
+    app.connect("needs-before-post-processing", before)
+    app.connect("needs-before-sealing", sealing)
+    app.build()
+    create_need(
+        app,
+        None,
+        NeedItemSourceExternal(url="http://example.org/new.html"),
+        "req",
+        "New",
+        id="REQ_NEW",
+    )
+    reenter[0] = True
+    after_build = (sorted(get_needs_view(app)), sorted(_stored(app)))
+    assert after_build == (
+        ["EXT_S", "REQ_1", "REQ_2", "REQ_NEW"],
+        ["REQ_1", "REQ_2", "REQ_NEW"],
+    )
+    _touch(srcdir)
+    app.build()
+    assert sorted(get_needs_view(app)) == ["EXT_S", "REQ_1", "REQ_2", "REQ_NEW"]
+
+
+# -- the lock: the needs post-processed in a build refuse every write until it ends --------
+
+FROZEN = "Needs have already been post-processed and frozen."
+
+#: each write a lock refuses, through the API; ``REQ_2`` exists
+_LOCKED_WRITES: dict[str, Callable[[Sphinx], Any]] = {
+    "add-new": lambda app: add_external_need(
+        app, "req", "X", id="EXT_W", external_url="http://example.org"
+    ),
+    "add-existing": lambda app: add_external_need(
+        app, "req", "X", id="REQ_2", external_url="http://example.org"
+    ),
+    "create-existing": lambda app: create_need(
+        app,
+        None,
+        NeedItemSourceExternal(url="http://example.org/x.html"),
+        "req",
+        "X",
+        id="REQ_2",
+    ),
+    "del": lambda app: del_need(app, "REQ_2"),
+}
+
+
+@pytest.mark.parametrize("write", list(_LOCKED_WRITES))
+@pytest.mark.parametrize(
+    "phase", ["write-phase", "view-while-reading"], ids=lambda phase: phase
+)
+def test_a_write_once_the_build_has_its_view_is_refused(
+    make_app: MakeApp, tmp_path: Path, phase: str, write: str
+) -> None:
+    """In a build, once the view is made, every write to the needs is refused as
+    "frozen": in the write phase (a ``doctree-resolved`` handler), and in the read
+    phase after something asked for the view (``env-updated``). An existing id is
+    refused as frozen, as before, not as a duplicate. The stored needs are left as
+    read."""
+    srcdir = _write(tmp_path, {"conf.py": CONF, "index.rst": INDEX, "other.rst": OTHER})
+    app = make_app("html", srcdir=srcdir, freshenv=True)
+    refused: list[Any] = []
+
+    def attempt(app: Sphinx) -> None:
+        try:
+            _LOCKED_WRITES[write](app)
+        except Exception as exc:
+            refused.append((type(exc).__name__, str(exc)))
+        else:
+            refused.append(None)
+
+    if phase == "write-phase":
+        app.connect(
+            "doctree-resolved",
+            lambda app, _doctree, docname: attempt(app) if docname == "index" else None,
+        )
+    else:
+        app.connect("env-updated", lambda app, _env: get_needs_view(app) and None)
+        app.connect("env-updated", lambda app, _env: attempt(app), priority=600)
+    app.build()
+    assert (refused, sorted(_stored(app))) == (
+        [("RuntimeError", FROZEN)],
+        ["REQ_1", "REQ_2"],
+    )
+
+
 # -- what a build keeps on the application ------------------------------------------------
 
 
@@ -808,20 +928,31 @@ def test_a_refused_creation_after_the_build_keeps_the_view(
     assert (get_needs_view(app) is view, _needs_warnings(app, start)) == (True, [])
 
 
+@pytest.mark.parametrize("needextend", [True, False], ids=["needextend", "plain"])
 def test_a_prose_edit_re_writes_only_its_own_page(
-    make_app: MakeApp, tmp_path: Path
+    make_app: MakeApp, tmp_path: Path, needextend: bool
 ) -> None:
-    """A prose-only edit of a page whose need a ``needextend`` extends: the second
-    build of the application writes that page alone (and ``index``, whose toctree
-    lists it), as the incremental comparison
-    compares the needs as read on both sides (it compared the first build's
-    post-processed needs with the needs as read, so every extended need of the page
-    "changed", and every page showing it was written again)."""
-    index = "Index\n=====\n\n.. needextend:: REQ_1\n   :+tags: added\n\n.. toctree::\n\n   one\n   two\n"
+    """A prose-only edit of a page holding a need, which a ``needextend`` extends or
+    not: the second build of the application writes that page alone (and ``index``,
+    whose toctree lists it, as Sphinx does), as the incremental comparison compares
+    the needs as read on both sides (it compared the first build's post-processed
+    needs, back links included, with the needs as read, so every need of the page
+    "changed", and every page showing or linking to it was written again: ``two``
+    links to it, ``three`` lists it in a table)."""
+    extend = ".. needextend:: REQ_1\n   :+tags: added\n\n" if needextend else ""
+    index = f"Index\n=====\n\n{extend}.. toctree::\n\n   one\n   two\n   three\n"
     one = "One\n===\n\n.. req:: A\n   :id: REQ_1\n"
     two = "Two\n===\n\n.. req:: B\n   :id: REQ_2\n   :links: REQ_1\n"
+    three = "Three\n=====\n\n.. needtable::\n   :columns: id\n"
     srcdir = _write(
-        tmp_path, {"conf.py": CONF, "index.rst": index, "one.rst": one, "two.rst": two}
+        tmp_path,
+        {
+            "conf.py": CONF,
+            "index.rst": index,
+            "one.rst": one,
+            "two.rst": two,
+            "three.rst": three,
+        },
     )
     app = make_app("html", srcdir=srcdir, freshenv=True)
     app.build()
@@ -831,7 +962,10 @@ def test_a_prose_edit_re_writes_only_its_own_page(
     )
     _touch(srcdir, "one.rst", text="Prose.")
     app.build()
-    assert (sorted(written), _tags(app)) == (["index", "one"], ["added"])
+    assert (sorted(written), _tags(app)) == (
+        ["index", "one"],
+        ["added"] if needextend else [],
+    )
 
 
 def test_a_need_created_after_the_build_is_post_processed_by_the_next_view(
@@ -859,3 +993,45 @@ def test_a_need_created_after_the_build_is_post_processed_by_the_next_view(
         list(view["REQ_1"]["links_back"]),
         list(view["REQ_1"]["tags"]),
     ) == (True, ["REQ_NEW"], ["added"])
+
+
+def test_a_need_removed_after_the_build_leaves_the_next_view(
+    make_app: MakeApp, tmp_path: Path
+) -> None:
+    """A need removed once the build has finished (``del_need``): the next
+    ``get_needs_view()`` post-processes once more, without it, so neither the need nor
+    the back link to it is listed."""
+    other = OTHER + "   :links: REQ_1\n"
+    srcdir = _write(tmp_path, {"conf.py": CONF, "index.rst": INDEX, "other.rst": other})
+    app = make_app("html", srcdir=srcdir, freshenv=True)
+    app.build()
+    before = list(get_needs_view(app)["REQ_1"]["links_back"])
+    del_need(app, "REQ_2")
+    view = get_needs_view(app)
+    assert (before, sorted(view), list(view["REQ_1"]["links_back"])) == (
+        ["REQ_2"],
+        ["REQ_1"],
+        [],
+    )
+
+
+def test_the_needs_handed_out_to_write_after_the_build_drop_the_view(
+    make_app: MakeApp, tmp_path: Path
+) -> None:
+    """``SphinxNeedsData.get_needs_mutable()`` after the build hands out the needs to
+    write into, so the next ``get_needs_view()`` is a new view, post-processed again
+    (both events emitted once more), from the needs as read."""
+    srcdir = _write(tmp_path, {"conf.py": CONF, "index.rst": INDEX, "other.rst": OTHER})
+    app = make_app("html", srcdir=srcdir, freshenv=True)
+    emitted: list[str] = []
+    app.connect("needs-before-post-processing", lambda _app, _n: emitted.append("pre"))
+    app.connect("needs-before-sealing", lambda _app, _n: emitted.append("seal"))
+    app.build()
+    view = get_needs_view(app)
+    SphinxNeedsData(app.env).get_needs_mutable()
+    again = get_needs_view(app)
+    assert (again is view, emitted, list(again["REQ_1"]["tags"])) == (
+        False,
+        ["pre", "seal", "pre", "seal"],
+        ["added"],
+    )
