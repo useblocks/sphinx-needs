@@ -1332,8 +1332,12 @@ class SphinxNeedsData:
             If not already done, this will ensure all needs are resolved
             (e.g. back links have been computed etc),
             and then lock the data to prevent further modification.
+
+        Once the build has finished (:attr:`needs_build_finished`), it returns the view
+        the build finished with and post-processes nothing, until the next build of the
+        application starts to read.
         """
-        if not self.needs_is_post_processed:
+        if not self.needs_is_post_processed and not self.needs_build_finished:
             from sphinx_needs.directives.need import post_process_needs_data
 
             # TODO the following code may be good to make access stricter, however,
@@ -1375,6 +1379,24 @@ class SphinxNeedsData:
     @needs_is_post_processed.setter
     def needs_is_post_processed(self, value: bool) -> None:
         self.env._needs_is_post_processed = value
+
+    @property
+    def needs_build_finished(self) -> bool:
+        """Whether the needs are those of a build that has finished: post-processed,
+        then unlocked by ``release_data_locks`` for the next build of the application,
+        which has not started to read yet.
+
+        Set at ``build-finished`` and cleared at the next ``env-before-read-docs``, so
+        no environment Sphinx pickles (after the read) carries it.
+        """
+        return getattr(self.env, "_needs_build_finished", False)
+
+    @needs_build_finished.setter
+    def needs_build_finished(self, value: bool) -> None:
+        if value:
+            self.env._needs_build_finished = True
+        else:
+            vars(self.env).pop("_needs_build_finished", None)
 
     @property
     def need_types_read_with(self) -> list[dict[str, Any]] | None:

@@ -477,6 +477,8 @@ def setup(app: Sphinx) -> dict[str, Any]:
     app.connect("config-inited", compile_string_links, priority=551)
     app.connect("config-inited", check_configuration, priority=600)  # runs late
 
+    # first: the needs of the previous build of this application are no longer final
+    app.connect("env-before-read-docs", start_reading_needs, priority=0)
     app.connect("env-before-read-docs", prepare_env)
     # after prepare_env, which registers the services, so that the list compared is the
     # complete one, the need types added from code included, on every build
@@ -5325,6 +5327,21 @@ def release_data_locks(app: Sphinx, _exception: Exception) -> None:
     This should ONLY be used at the very end of the sphinx processing.
     The only reason is it is included is because esbonio does not properly re-start sphinx builds,
     such that this would be re-set.
+
+    Needs the build post-processed are marked as the finished build's
+    (:attr:`.SphinxNeedsData.needs_build_finished`): until the next build of the
+    application starts to read (:func:`start_reading_needs`), ``get_needs_view()``
+    returns the view the build finished with rather than post-processing again.
     """
-    SphinxNeedsData(app.env).needs_is_post_processed = False
+    data = SphinxNeedsData(app.env)
+    data.needs_build_finished = data.needs_is_post_processed
+    data.needs_is_post_processed = False
     app.env._needs_warnings_executed = False  # ty: ignore[missing-attribute]
+
+
+def start_reading_needs(
+    app: Sphinx, env: BuildEnvironment, _docnames: list[str]
+) -> None:
+    """Forget that the needs are a finished build's (``release_data_locks``): this
+    build reads, and post-processes what it read once."""
+    SphinxNeedsData(env).needs_build_finished = False

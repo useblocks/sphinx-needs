@@ -142,6 +142,15 @@ Bug fixes
   ``:sort_by:``). A diagram without such a cycle is drawn as before, and nothing a need stores changes.
   (:issue:`2656`)
 
+- 🐛 **The needs view asked for after the build is the one the build finished with**: :func:`.get_needs_view`
+  called once the build had finished -- in a ``build-finished`` handler of a priority above 9999, or after
+  ``app.build()`` returned -- post-processed the needs a second time, with any builder: every warning of the
+  post-processing was logged again, and a :ref:`needextend`'s ``+`` option was applied again (``:+tags: added`` gave
+  ``['added', 'added']``); the same application could then not be built again ("Needs have already been
+  post-processed and frozen."). Now such a call returns the view the build finished with and post-processes nothing,
+  and the next build in the same process, of a new application or of the same one, post-processes what it reads
+  once. A handler of the default priority saw the finished view already, and still does. (:issue:`2683`)
+
 Documentation
 .............
 

@@ -2637,5 +2637,16 @@ def get_needs_view(app: Sphinx) -> NeedsView:
         If not already done, this will ensure all needs are resolved
         (e.g. back links have been computed etc),
         and then lock the data to prevent further modification.
+
+    After the build has finished -- in a ``build-finished`` handler of any priority,
+    or once ``app.build()`` has returned -- it returns the view the build finished
+    with, and post-processes nothing. The next build of the application post-processes
+    the needs it reads once.
+
+    .. versionchanged:: 9.5.0
+
+        A call after the build had finished post-processed the needs a second time,
+        logging their warnings again and applying a ``needextend``'s ``+`` options
+        again.
     """
     return SphinxNeedsData(app.env).get_needs_view()

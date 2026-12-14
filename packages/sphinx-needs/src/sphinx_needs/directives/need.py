@@ -405,13 +405,16 @@ def post_process_needs_data(app: Sphinx) -> None:
     This should be called after all needs (and extend) data has been collected.
 
     This function is idempotent;
-    it will only be run on the first call, and will not be run again.
+    it will only be run on the first call of a build, and will not be run again,
+    also not once the build has finished and ``release_data_locks`` has unlocked the
+    needs (:attr:`.SphinxNeedsData.needs_build_finished`): the next build of the
+    application runs it once more, on the needs it read.
 
     After this function has been run, one should assume that the needs data is finalised,
     and so in principle should be treated as read-only.
     """
     needs_data = SphinxNeedsData(app.env)
-    if not needs_data.needs_is_post_processed:
+    if not needs_data.needs_is_post_processed and not needs_data.needs_build_finished:
         needs_config = NeedsSphinxConfig(app.config)
         needs_schema = needs_data.get_schema()
         needs = needs_data.get_needs_mutable()
