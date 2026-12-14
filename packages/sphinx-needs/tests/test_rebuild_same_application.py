@@ -446,6 +446,15 @@ Index
 """
 
 
+def _part_back_links(part: Any) -> dict[str, list[str]]:
+    """The back links of a part, by link type, without the empty lists."""
+    return {
+        link_type: [link.id for link in links]
+        for link_type, links in part.backlinks.items()
+        if links
+    }
+
+
 def test_a_parts_back_links_are_never_stored(make_app: MakeApp, tmp_path: Path) -> None:
     """A part's back links are computed on the working copy: the stored part, which
     Sphinx pickles, keeps none, after the first build and the second."""
@@ -464,12 +473,12 @@ def test_a_parts_back_links_are_never_stored(make_app: MakeApp, tmp_path: Path) 
         assert view_part is not None and stored_part is not None
         seen.append(
             (
-                [link.id for link in view_part.backlinks.get("links", [])],
-                stored_part.backlinks,
-                pickled_part.backlinks,
+                _part_back_links(view_part),
+                _part_back_links(stored_part),
+                _part_back_links(pickled_part),
             )
         )
-    assert seen == [(["REQ_3"], {}, {})] * 2
+    assert seen == [({"links": ["REQ_3"]}, {}, {})] * 2
 
 
 def _store_bytes(app: Sphinx) -> bytes:
