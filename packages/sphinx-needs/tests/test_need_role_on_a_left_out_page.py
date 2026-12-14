@@ -183,3 +183,111 @@ def test_need_roles_naming_a_need_on_a_left_out_page(test_app: Sphinx):
         "[needs.link_ref]"
     ]
     assert _drawn(app) == DRAWN[app.builder.name]
+
+
+#: a need's own link lines, in its layout, are the same roles: ``links outgoing:``,
+#: ``links incoming:``, and one line per further link type
+META_CONF = """\
+extensions = ["sphinx_needs"]
+latex_documents = [("index", "project.tex", "T", "A", "manual")]
+texinfo_documents = [("index", "project", "T", "A", "project", "D", "M")]
+needs_links = {"verifies": {"incoming": "verified by", "outgoing": "verifies"}}
+"""
+
+META_INDEX = """\
+Index
+=====
+
+.. req:: Here one
+   :id: HERE_1
+   :links: AWAY_1, AWAY_2, HERE_2
+   :verifies: AWAY_2
+
+.. req:: Here two
+   :id: HERE_2
+"""
+
+META_OTHER = """\
+:orphan:
+
+Other
+=====
+
+.. req:: Away one
+   :id: AWAY_1
+   :links: HERE_1
+
+.. req:: Away two
+   :id: AWAY_2
+"""
+
+META_LINE = re.compile(r"(links outgoing|links incoming|verifies): (.*)")
+
+#: the link lines of ``HERE_1``, by builder and by how a link is shown
+#: (``needs_show_link_title``, ``needs_show_link_id``)
+META_DRAWN = {
+    ("latex", "id"): {
+        "links outgoing": r"\DUrole{links}{AWAY\_1, AWAY\_2, "
+        r"{\hyperref[\detokenize{index:HERE_2}]{\sphinxcrossref{HERE\_2}}}}",
+        "links incoming": r"\DUrole{links}{AWAY\_1}",
+        "verifies": r"\DUrole{verifies}{AWAY\_2}",
+    },
+    ("latex", "title-and-id"): {
+        "links outgoing": r"\DUrole{links}{Away one (AWAY\_1), Away two (AWAY\_2), "
+        r"{\hyperref[\detokenize{index:HERE_2}]{\sphinxcrossref{Here two (HERE\_2)}}}}",
+        "links incoming": r"\DUrole{links}{Away one (AWAY\_1)}",
+        "verifies": r"\DUrole{verifies}{Away two (AWAY\_2)}",
+    },
+    ("texinfo", "id"): {
+        "links outgoing": "AWAY_1, AWAY_2, @ref{2,,HERE_2}@w{ }",
+        "links incoming": "AWAY_1@w{ }",
+        "verifies": "AWAY_2@w{ }",
+    },
+    ("texinfo", "title-and-id"): {
+        "links outgoing": "Away one (AWAY_1), Away two (AWAY_2), "
+        "@ref{2,,Here two (HERE_2)}@w{ }",
+        "links incoming": "Away one (AWAY_1)@w{ }",
+        "verifies": "Away two (AWAY_2)@w{ }",
+    },
+}
+
+SHOW_LINK = {
+    "id": "",
+    "title-and-id": "needs_show_link_title = True\nneeds_show_link_id = True\n",
+}
+
+
+@pytest.mark.parametrize(
+    "test_app",
+    [
+        pytest.param(
+            {
+                "buildername": builder,
+                "files": [
+                    (Path("conf.py"), META_CONF + SHOW_LINK[shown]),
+                    (Path("index.rst"), META_INDEX),
+                    (Path("other.rst"), META_OTHER),
+                ],
+            },
+            id=f"{builder}-{shown}",
+        )
+        for builder, shown in META_DRAWN
+    ],
+    indirect=True,
+)
+def test_link_lines_of_a_need_list_a_need_on_a_left_out_page(test_app: Sphinx):
+    """A need's own link lines in latex and texinfo list a linked need on the left-out
+    page as the text the html builder links, with every separator; they read ``None``,
+    or only separators, before (#2672)."""
+    app = test_app
+    app.build()
+    assert build_warnings(app) == []
+    suffix = ".tex" if app.builder.name == "latex" else ".texi"
+    written = Path(app.outdir, f"project{suffix}").read_text(encoding="utf8")
+    # the first need's lines: ``HERE_1`` is written before ``HERE_2``
+    drawn: dict[str, str] = {}
+    for line in written.splitlines():
+        if match := META_LINE.search(line):
+            drawn.setdefault(match[1], match[2])
+    shown = "title-and-id" if app.config.needs_show_link_title else "id"
+    assert drawn == META_DRAWN[app.builder.name, shown]
