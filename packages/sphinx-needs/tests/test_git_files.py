@@ -317,9 +317,17 @@ ALLOWED_IMPORTS: dict[str, frozenset[str] | None] = {
     "pathlib": frozenset({"Path"}),
 }
 
-#: The ``os`` names ``_git.py`` may use, by attribute (``os.<name>``, ``os.path.<name>``).
+#: The ``os`` names ``_git.py`` uses, by attribute (``os.<name>``, ``os.path.<name>``),
+#: each a whole attribute chain.
 ALLOWED_OS = frozenset(
-    {"os.PathLike", "os.curdir", "os.fsdecode", "os.path.lexists", "os.path.relpath"}
+    {
+        "os.PathLike",
+        "os.curdir",
+        "os.fsdecode",
+        "os.path.isdir",
+        "os.path.isfile",
+        "os.path.relpath",
+    }
 )
 
 
@@ -335,15 +343,23 @@ def _dotted(node: ast.expr) -> str | None:
 def test_the_reader_runs_no_process():
     """S3, by a static allow-list over ``_git.py``'s source: it imports only the modules
     of :data:`ALLOWED_IMPORTS` (``from <module> import`` only the names listed there, no
-    alias), and of ``os`` it uses only the names of :data:`ALLOWED_OS`, by attribute
-    (``os.path.relpath``) -- ``from os import`` is refused, and so is ``os`` used other
-    than as the root of such an attribute (``getattr(os, ...)``). Anything else is red,
-    whether or not it could start a process. What it cannot see: a process started
-    through a module the allow-list admits, and code built at run time (``__import__``,
-    ``eval``), neither of which ``_git.py`` names."""
+    alias), and of ``os`` it uses only the names of :data:`ALLOWED_OS`, each as a WHOLE
+    attribute chain (``os.path.relpath``; only the longest chain is looked at, so a bare
+    ``os.path`` bound to a name is refused) -- ``from os import`` is refused, and so is
+    ``os`` used other than as the root of such a chain (``getattr(os, ...)``). Anything
+    else is red, whether or not it could start a process; and every name of
+    :data:`ALLOWED_OS` is used, so the list is the module's. What it cannot see: a process
+    started through a module the allow-list admits, and code built at run time
+    (``__import__``, ``eval``), neither of which ``_git.py`` names."""
     tree = ast.parse(Path(_git.__file__).read_text(encoding="utf-8"))
     refused: list[str] = []
+    used: set[str] = set()
     os_roots: set[int] = set()
+    inner = {
+        id(node.value)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Attribute)
+    }
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
@@ -354,14 +370,13 @@ def test_the_reader_runs_no_process():
             for alias in node.names:
                 if names is None or alias.name not in names or alias.asname:
                     refused.append(f"from {node.module} import {alias.name}")
-        elif isinstance(node, ast.Attribute):
+        elif isinstance(node, ast.Attribute) and id(node) not in inner:
             dotted = _dotted(node)
             if dotted is None or not dotted.startswith("os."):
                 continue
-            if not any(
-                allowed == dotted or allowed.startswith(dotted + ".")
-                for allowed in ALLOWED_OS
-            ):
+            if dotted in ALLOWED_OS:
+                used.add(dotted)
+            else:
                 refused.append(dotted)
             root = node
             while isinstance(root, ast.Attribute):
@@ -373,6 +388,7 @@ def test_the_reader_runs_no_process():
         if isinstance(node, ast.Name) and node.id == "os" and id(node) not in os_roots
     ]
     assert refused == []
+    assert used == ALLOWED_OS
 
 
 # ----------------------------------------------------------------- a .git that names nothing
@@ -426,6 +442,52 @@ def test_a_linked_work_tree_whose_main_repository_moved_stops_the_walk(
     assert git(wt / "docs", "rev-parse", "HEAD", check=False) is None
 
 
+def _toplevel(git, directory: Path) -> Path:
+    """The work tree git finds for ``directory``, as a resolved path: git prints it with
+    ``/`` on every platform, so it is compared as a path, never as text."""
+    printed = git(directory, "rev-parse", "--show-toplevel")
+    assert printed is not None
+    return Path(printed).resolve()
+
+
+def _dangling(dot_git: Path) -> None:
+    dot_git.symlink_to(dot_git.parent / "nothing-here")
+
+
+def _loop(dot_git: Path) -> None:
+    dot_git.symlink_to(dot_git.name)
+
+
+def _fifo(dot_git: Path) -> None:
+    os.mkfifo(dot_git)
+
+
+@pytest.mark.parametrize(
+    "make", [_dangling, _loop, _fifo], ids=["dangling-link", "link-loop", "fifo"]
+)
+def test_a_git_that_is_neither_a_directory_nor_a_file_is_walked_past(
+    git, outer: Path, make
+):
+    """Rule 15: the walk stops at the first directory whose ``.git`` IS a directory or
+    a regular file, following symbolic links. A ``.git`` that is neither -- a dangling
+    link, a link loop, a FIFO -- is not a stopping point: the walk goes on, to the outer
+    repository, as git (2.50.1) does."""
+    docs = _inner(outer, None)
+    try:
+        make(outer / "wt" / ".git")
+    except (OSError, AttributeError, NotImplementedError):
+        pytest.skip("no symbolic links or FIFOs here")
+    assert _toplevel(git, docs) == outer.resolve()
+    found = _read(docs)
+    assert (
+        found.commit
+        == git(docs, "rev-parse", "HEAD")
+        == git(outer, "rev-parse", "HEAD")
+    )
+    assert found.repo_path == "wt/docs"
+    assert _remote(found) == {"host": "github.com", "path": "example-org/OUTER"}
+
+
 # ------------------------------------------- rule 18: the differences from git, one per row
 
 
@@ -469,7 +531,7 @@ def test_an_empty_or_invalid_git_directory_stops_the_walk(
     (outer / "wt" / ".git").mkdir()
     for name, text in files.items():
         (outer / "wt" / ".git" / name).write_text(text, encoding="utf-8")
-    assert git(docs, "rev-parse", "--show-toplevel") == str(outer.resolve())
+    assert _toplevel(git, docs) == outer.resolve()
     assert read_work_tree(docs) == NoWorkTree()
 
 

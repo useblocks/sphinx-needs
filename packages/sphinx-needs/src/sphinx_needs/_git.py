@@ -59,16 +59,21 @@ def read_work_tree(directory: str | os.PathLike[str]) -> WorkTree | NoWorkTree:
     Found by walking up from the RESOLVED directory to the first directory holding
     ``.git`` -- a directory, or a file ``gitdir: <path>`` (a relative path resolved
     against the directory holding it) --; the common directory is ``<git dir>/commondir``
-    when that names one, else the git directory. The walk stops there whatever ``.git``
-    gives: one that gives no git directory (a file naming none, a file without
-    ``gitdir:``, a linked work tree whose main repository moved) is no work tree, never
+    when that names one, else the git directory. The walk stops at the first directory
+    whose ``.git`` IS a directory or a regular file, following symbolic links as git does
+    (``os.path.isdir`` / ``os.path.isfile``); a ``.git`` that is neither (a dangling link,
+    a link loop, a FIFO or another special file) is not a stopping point, and the walk
+    goes on, as git's does. Where it stops it stops whatever ``.git`` gives: a file with no
+    usable ``gitdir:`` (one naming nothing, one without ``gitdir:``, a linked work tree
+    whose main repository moved) and a directory with no ``HEAD`` are no work tree, never
     the enclosing repository's. ``commit`` is ``HEAD``: a sha, or ``ref: <ref>`` resolved
     as a file in the git directory, then in the common directory, then through the common
     directory's ``packed-refs``.
     """
     start = Path(directory).resolve()
     for candidate in (start, *start.parents):
-        if not os.path.lexists(candidate / ".git"):
+        dot_git = candidate / ".git"
+        if not (os.path.isdir(dot_git) or os.path.isfile(dot_git)):
             continue
         git_dir = _git_dir(candidate)
         if git_dir is None:
