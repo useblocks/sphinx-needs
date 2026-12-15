@@ -482,11 +482,10 @@ class NeedsFileDraft:
                         LOGGER, f"needs_json_origin: {found.reason}", "config", None
                     )
             else:
-                read = {
-                    "commit": found.commit,
-                    "shallow": found.shallow,
-                    "repo_path": found.repo_path,
-                }
+                read = {"commit": found.commit, "shallow": found.shallow}
+                # rule 15: a repo_path that is not UTF-8 is not written
+                if found.repo_path is not None:
+                    read["repo_path"] = found.repo_path
                 if found.branch is not None:
                     read["branch"] = found.branch
                 if found.config is not None and (

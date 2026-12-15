@@ -22,7 +22,9 @@ is packed. A relative ``gitdir:`` that is a link loop or holds a NUL byte names 
 directory; a ``commondir`` that names no directory (a link loop, relative or absolute, a
 NUL byte, relative or absolute, a missing directory, a path through a file, one under a
 directory that cannot be searched) or that cannot be read names no common directory: no
-repository, on every Python. A branch name that is not UTF-8 is no branch. And the
+repository, on every Python. A loose ref is looked up by its name as written, so ``HEAD``
+naming ``refs/heads/main/`` or ``refs/heads/main/.`` gives no commit. A branch name that
+is not UTF-8 is no branch, and a ``repo_path`` that is not UTF-8 is none. And the
 differences from git (2.50.1) that rule 18 lists as the same in both tools are pinned one
 per row, so that another reader ported from the words has the answers: a ``HEAD`` that is
 a symlink, a symref chain under ``refs/heads``, an empty or invalid ``.git`` directory,
@@ -346,6 +348,7 @@ ALLOWED_OS = frozenset(
         "os.path.exists",
         "os.path.isdir",
         "os.path.isfile",
+        "os.path.join",
         "os.path.relpath",
     }
 )
@@ -717,6 +720,38 @@ def test_a_commondir_naming_no_directory_gives_no_repository(
         assert read_work_tree(docs) == NoWorkTree()
 
 
+@pytest.mark.parametrize(
+    "ref",
+    [
+        pytest.param("refs/heads/main/", id="trailing-slash"),
+        pytest.param(
+            "refs/heads/main/.",
+            id="trailing-dot",
+            marks=pytest.mark.skipif(
+                sys.platform == "win32",
+                reason="Windows drops a trailing '.' component before the file system "
+                "sees the path, so there it names the loose ref 'main', for every reader "
+                "that looks the name up as written",
+            ),
+        ),
+    ],
+)
+def test_a_loose_ref_is_looked_up_by_its_name_as_written(git, tmp_path: Path, ref: str):
+    """Rule 15: ``ref: <ref>`` is resolved as a file by its name as written, never
+    through a path normalisation that drops a trailing ``/`` or ``/.``: ``HEAD`` naming
+    ``refs/heads/main/`` or ``refs/heads/main/.`` names no file (``main`` is a file, not
+    a directory), and no line of ``packed-refs`` either, though ``main`` is both loose
+    and packed: no commit, so no repository. git finds no commit either."""
+    root = _repository(git, tmp_path / "repo")
+    sha = git(root, "rev-parse", "HEAD")
+    git(root, "pack-refs", "--all")
+    (root / ".git" / "refs" / "heads" / "main").write_text(sha + "\n", encoding="utf-8")
+    assert _read(root / "docs").commit == sha
+    (root / ".git" / "HEAD").write_text(f"ref: {ref}\n", encoding="utf-8")
+    assert git(root / "docs", "rev-parse", "HEAD", check=False) is None
+    assert read_work_tree(root / "docs") == NoWorkTree()
+
+
 def test_an_unreadable_loose_ref_gives_no_commit_though_it_is_packed(
     git, tmp_path: Path
 ):
@@ -749,6 +784,46 @@ def test_a_ref_name_that_is_not_utf8_gives_no_branch(git, tmp_path: Path):
     found = _read(root / "docs")
     assert found.commit == sha
     assert found.branch is None
+
+
+def test_a_source_directory_whose_path_is_not_utf8_has_no_repo_path(
+    git, tmp_path: Path
+):
+    """Rule 15: a ``repo_path`` whose bytes are not UTF-8 is not written (a JSON string
+    cannot hold the raw bytes, and a strict reader refuses a lone surrogate escape): a
+    source directory ``docs/a<FF>b``, made from bytes, is in the repository, which git
+    finds too, with its commit and no ``repo_path``. Only a file system that takes such a
+    name can make it: Windows names are UTF-16, and APFS refuses the name (``EILSEQ``),
+    so this runs on Linux; the reader's code path is pinned everywhere by
+    :func:`test_a_repo_path_that_is_not_utf8_is_not_kept`."""
+    if sys.platform == "win32":
+        pytest.skip("Windows file names are UTF-16: no name that is not UTF-8")
+    root = _repository(git, tmp_path / "repo")
+    sha = git(root, "rev-parse", "HEAD")
+    raw = os.fsencode(root / "docs") + b"/a\xffb"
+    try:
+        os.mkdir(raw)
+    except OSError:
+        pytest.skip("this file system refuses a name that is not UTF-8 (APFS: EILSEQ)")
+    directory = Path(os.fsdecode(raw))
+    assert git(directory, "rev-parse", "HEAD") == sha
+    found = _read(directory)
+    assert found.commit == sha
+    assert found.branch == "main"
+    assert found.repo_path is None
+
+
+def test_a_repo_path_that_is_not_utf8_is_not_kept(git, tmp_path: Path):
+    """Rule 15, the code path of the test above on every platform: the source directory
+    given as a string holding the surrogate escape of a byte that is not UTF-8
+    (``docs/a\\udcffb``, which is not created: a missing source directory is walked up
+    from as any other) is in the repository, with its commit and no ``repo_path``."""
+    root = _repository(git, tmp_path / "repo")
+    sha = git(root, "rev-parse", "HEAD")
+    found = _read(Path(str(root / "docs") + os.sep + "a\udcffb"))
+    assert found.commit == sha
+    assert found.repo_path is None
+    assert _read(root / "docs").repo_path == "docs"
 
 
 # ------------------------------------------- rule 18: the differences from git, one per row

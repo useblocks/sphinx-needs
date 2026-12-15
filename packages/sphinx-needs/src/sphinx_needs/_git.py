@@ -38,8 +38,9 @@ class WorkTree:
     ``HEAD``, any other ref, and a name that is empty or ``HEAD``."""
     shallow: bool
     """Whether the common directory holds a file ``shallow``."""
-    repo_path: str
-    """The directory relative to the work tree, ``/``-separated; ``.`` for its root."""
+    repo_path: str | None
+    """The directory relative to the work tree, ``/``-separated; ``.`` for its root;
+    ``None`` where that path is not UTF-8."""
     config: bytes | None
     """The bytes of the common directory's ``config``; ``None`` where it has none."""
 
@@ -67,8 +68,10 @@ def read_work_tree(directory: str | os.PathLike[str]) -> WorkTree | NoWorkTree:
     usable ``gitdir:`` (one naming nothing, one without ``gitdir:``, a linked work tree
     whose main repository moved) and a directory with no ``HEAD`` are no work tree, never
     the enclosing repository's. ``commit`` is ``HEAD``: a sha, or ``ref: <ref>`` resolved
-    as a file in the git directory, then in the common directory, then through the common
-    directory's ``packed-refs``. A branch name that is not UTF-8 is no branch.
+    as a file in the git directory, then in the common directory -- by its name as
+    written, so ``refs/heads/main/`` or ``refs/heads/main/.`` names no file where ``main``
+    is one -- then through the common directory's ``packed-refs``. A branch name that is
+    not UTF-8 is no branch, and a ``repo_path`` that is not UTF-8 is none.
 
     It never raises for a directory that exists. An unreadable file or directory counts
     as absent: every existence or kind test is ``os.path.isdir`` / ``os.path.isfile`` /
@@ -117,11 +120,12 @@ def read_work_tree(directory: str | os.PathLike[str]) -> WorkTree | NoWorkTree:
             if name not in ("", "HEAD") and _is_utf8(name):
                 branch = name
         relative = os.path.relpath(start, candidate)
+        repo_path = "." if relative == os.curdir else Path(relative).as_posix()
         return WorkTree(
             commit=commit,
             branch=branch,
             shallow=os.path.isfile(common_dir / "shallow"),
-            repo_path="." if relative == os.curdir else Path(relative).as_posix(),
+            repo_path=repo_path if _is_utf8(repo_path) else None,
             config=_read_bytes(common_dir / "config"),
         )
     return NoWorkTree()
@@ -175,7 +179,8 @@ def _resolve_ref(git_dir: Path, common_dir: Path, ref: str) -> str | None:
         return None
     name = _ref_file_name(ref)
     for base in (git_dir, common_dir):
-        path = base / name
+        # joined as written: a Path would drop a trailing "/" or "/." from the name
+        path = os.path.join(base, name)
         if os.path.isfile(path):
             text = _read_text(path)
             return None if text is None else text.strip()
@@ -196,8 +201,9 @@ def _is_commit(sha: str) -> bool:
 
 
 def _is_utf8(text: str) -> bool:
-    """Whether ``text`` was UTF-8 when read: :func:`_read_text` keeps a byte that is not
-    as a lone surrogate, which no UTF-8 (and no strict JSON reader) takes."""
+    """Whether ``text`` was UTF-8 when read: :func:`_read_text` (and the file-system
+    encoding, for a path) keeps a byte that is not as a lone surrogate, which no UTF-8
+    (and no strict JSON reader) takes."""
     try:
         text.encode("utf-8")
     except UnicodeEncodeError:
@@ -205,18 +211,22 @@ def _is_utf8(text: str) -> bool:
     return True
 
 
-def _read_text(path: Path) -> str | None:
+def _read_text(path: str | Path) -> str | None:
     """A git file's text, an undecodable byte kept as a surrogate (a ref name is the bytes
     it was written with); ``None`` where it cannot be read."""
     data = _read_bytes(path)
     return None if data is None else data.decode("utf-8", "surrogateescape")
 
 
-def _read_bytes(path: Path) -> bytes | None:
+def _read_bytes(path: str | Path) -> bytes | None:
     """A file's bytes; ``None`` where it is no regular file or a read of it fails with
-    any ``OSError`` (a permission refused, say)."""
+    any ``OSError`` (a permission refused, say). ``path`` is opened as given, never
+    normalised."""
+    if not os.path.isfile(path):
+        return None
     try:
-        return path.read_bytes() if os.path.isfile(path) else None
+        with open(path, "rb") as file:
+            return file.read()
     except OSError:
         return None
 

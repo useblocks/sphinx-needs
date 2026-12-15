@@ -584,6 +584,33 @@ def test_the_own_entry_is_read_from_the_work_tree(
     )
 
 
+def test_a_repo_path_that_is_not_utf8_is_not_written(
+    make_app: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Rule 15: a ``repo_path`` whose bytes are not UTF-8 is not written, so the
+    ``srcdir`` root names its repository and no ``repo_path`` (rule 7: absent when not
+    known). The files reader is handed the source directory's child ``a<FF>b`` as
+    Python holds such a name (a surrogate escape), since only some file systems can
+    make it (``test_git_files.py`` pins the reader alone)."""
+    from sphinx_needs import _git
+
+    read_work_tree = _git.read_work_tree
+    monkeypatch.setattr(
+        _git,
+        "read_work_tree",
+        lambda directory: read_work_tree(os.path.join(directory, "a\udcffb")),
+    )
+    root = tmp_path / "repo"
+    src = _write(root / "docs", {"conf.py": _conf("fw"), "index.rst": A_INDEX})
+    commit = _work_tree(root, tmp_path / "home")
+    app = _build(make_app, src)
+    assert _warnings(app) == []
+    entry = _document(app)["origins"]["fw"]
+    repository = "gitlab.example.com/group/sub/fw"
+    assert entry["repositories"][repository]["git"]["commit"] == commit
+    assert entry["roots"] == {"srcdir": {"repo": repository}}
+
+
 @pytest.mark.parametrize("route", ["conf.py", "ubproject.toml"])
 def test_a_told_git_that_is_not_a_boolean_reads_the_work_tree(
     make_app: Any, tmp_path: Path, route: str
