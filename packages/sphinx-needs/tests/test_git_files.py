@@ -15,11 +15,16 @@ symbolic links) stops the walk, even where it gives no git directory -- a ``gitd
 naming nothing, a file without ``gitdir:``, a linked work tree whose main repository moved,
 an empty ``.git`` directory: no repository, never the outer one. A ``.git`` that is neither
 -- a dangling link, a link loop, a FIFO -- is walked past, to the outer repository, as git
-does. And the differences from git (2.50.1) that rule 18 lists as the same in both tools
-are pinned one per row, so that another reader ported from the words has the answers: a
-``HEAD`` that is a symlink, a symref chain under ``refs/heads``, an empty or invalid
-``.git`` directory, a ``.git`` directory with a ``HEAD`` and no ``objects/``,
-``core.bare = true`` in a work tree, a source directory inside a ``.git`` directory.
+does. An unreadable path counts as absent, never an error (rule 15): a ``gitdir:`` under a
+directory that cannot be searched, an unreadable ``refs/heads`` (mode 000: skipped on
+Windows and as root). And the differences from git (2.50.1) that rule 18 lists as the same
+in both tools are pinned one per row, so that another reader ported from the words has the
+answers: a ``HEAD`` that is a symlink, a symref chain under ``refs/heads``, an empty or
+invalid ``.git`` directory, one whose ``HEAD`` is not a ref, a directory or unreadable (or
+the directory itself unreadable), a ``.git`` directory with a ``HEAD`` and no
+``objects/``, or no ``refs/``, ``core.bare = true`` in a work tree, a source directory
+inside a ``.git`` directory, one inside a bare repository nested in a work tree, an
+unreadable ``config``.
 """
 
 from __future__ import annotations

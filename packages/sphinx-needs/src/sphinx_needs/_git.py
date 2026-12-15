@@ -69,6 +69,14 @@ def read_work_tree(directory: str | os.PathLike[str]) -> WorkTree | NoWorkTree:
     the enclosing repository's. ``commit`` is ``HEAD``: a sha, or ``ref: <ref>`` resolved
     as a file in the git directory, then in the common directory, then through the common
     directory's ``packed-refs``.
+
+    An unreadable file or directory counts as absent: every existence or kind test is
+    ``os.path.isdir`` / ``os.path.isfile``, which answer ``False`` where ``stat`` fails
+    (pathlib's ``is_dir`` / ``is_file`` re-raise ``EACCES`` below Python 3.14), and a
+    read that fails with an ``OSError`` is no such file (:func:`_read_bytes`). So a
+    ``gitdir:`` under a directory that cannot be searched names no git directory, an
+    unreadable ``refs/heads`` holds no loose ref, and an unreadable ``config`` gives a
+    work tree with no ``config``.
     """
     start = Path(directory).resolve()
     for candidate in (start, *start.parents):
@@ -174,6 +182,8 @@ def _read_text(path: Path) -> str | None:
 
 
 def _read_bytes(path: Path) -> bytes | None:
+    """A file's bytes; ``None`` where it is no regular file or a read of it fails with
+    any ``OSError`` (a permission refused, say)."""
     try:
         return path.read_bytes() if os.path.isfile(path) else None
     except OSError:
