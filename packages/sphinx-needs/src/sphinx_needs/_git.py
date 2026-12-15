@@ -81,7 +81,9 @@ def read_work_tree(directory: str | os.PathLike[str]) -> WorkTree | NoWorkTree:
     that cannot be searched names no git directory, an unreadable ``refs/heads`` holds
     no loose ref, and an unreadable ``config`` gives a work tree with no ``config``; but
     a loose ref that is there and cannot be read gives no commit, as git. A relative
-    ``gitdir:`` that cannot be resolved (a link loop, a NUL byte: ``resolve()`` raises
+    ``gitdir:`` must name a directory as joined, before any resolution (``os.path.isdir``,
+    so a missing directory or a file followed by ``..`` names none, on every Python),
+    and one that cannot be resolved (a link loop, a NUL byte: ``resolve()`` raises
     ``RuntimeError`` below Python 3.13, ``ValueError``) names no git directory; a
     ``commondir`` that names no directory (:func:`_common_dir`) or is there and cannot
     be read names no common directory; either way, no work tree.
@@ -141,6 +143,10 @@ def _git_dir(directory: Path) -> Path | None:
         if text is not None and text.strip().startswith("gitdir:"):
             target = Path(text.strip()[len("gitdir:") :].strip())
             if not target.is_absolute():
+                # as joined, before any resolution: never lexically through a missing
+                # directory or a file followed by ".."
+                if not os.path.isdir(directory / target):
+                    return None
                 try:
                     target = (directory / target).resolve()
                 except (OSError, RuntimeError, ValueError):
@@ -152,9 +158,12 @@ def _git_dir(directory: Path) -> Path | None:
 
 def _common_dir(git_dir: Path) -> Path | None:
     """The repository's common directory: the one a linked work tree's ``commondir``
-    names, else the git directory. ``None`` where ``commondir`` names no directory (it
-    cannot be resolved, it is missing, it passes through a file, it lies under a
-    directory that cannot be searched) or is there and cannot be read: no common
+    names, else the git directory (a dangling ``commondir`` link is absent; a blank one
+    names none). A relative path must name a directory as joined, before any
+    resolution. ``None`` where ``commondir`` names no directory (it cannot be resolved,
+    it is missing, it passes through a file, or through a missing directory or a file
+    followed by ``..``, it lies under a directory that cannot be searched) or is there
+    and cannot be read: no common
     directory, on every Python, whether the path is relative or absolute. A directory
     that is there but cannot itself be searched is still named: nothing in it is there."""
     path = git_dir / "commondir"
@@ -165,6 +174,9 @@ def _common_dir(git_dir: Path) -> Path | None:
         return git_dir
     target = Path(text.strip())
     if not target.is_absolute():
+        # as joined, before any resolution (as for a relative gitdir:)
+        if not os.path.isdir(git_dir / target):
+            return None
         try:
             target = (git_dir / target).resolve()
         except (OSError, RuntimeError, ValueError):

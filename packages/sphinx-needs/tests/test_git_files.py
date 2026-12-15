@@ -22,7 +22,10 @@ is packed. A relative ``gitdir:`` that is a link loop or holds a NUL byte names 
 directory; a ``commondir`` that names no directory (a link loop, relative or absolute, a
 NUL byte, relative or absolute, a missing directory, a path through a file, one under a
 directory that cannot be searched) or that cannot be read names no common directory: no
-repository, on every Python. A loose ref is looked up by its name as written, so ``HEAD``
+repository, on every Python; so does a relative ``gitdir:`` or ``commondir`` through a
+missing directory or a file followed by ``..`` (tested as joined, before any resolution).
+A dangling ``commondir`` link is absent and a blank one names none: the git directory is
+the common one. A loose ref is looked up by its name as written, so ``HEAD``
 naming ``refs/heads/main/`` or ``refs/heads/main/.`` gives no commit. A branch name that
 is not UTF-8 is no branch, and a ``repo_path`` that is not UTF-8 is none. And the
 differences from git (2.50.1) that rule 18 lists as the same in both tools are pinned one
@@ -718,6 +721,89 @@ def test_a_commondir_naming_no_directory_gives_no_repository(
         else:
             assert git(docs, "rev-parse", "HEAD", check=False) is None
         assert read_work_tree(docs) == NoWorkTree()
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="Windows resolves '..' lexically before the file system, so there a path "
+    "through a missing directory or a file followed by '..' names the directory after it",
+)
+@pytest.mark.parametrize("x", ["missing", "file"])
+@pytest.mark.parametrize("kind", ["gitdir", "commondir"])
+def test_a_git_path_through_no_directory_then_up_gives_no_repository(
+    git, outer: Path, tmp_path: Path, kind: str, x: str
+):
+    """Rule 15: a relative ``gitdir:`` or ``commondir`` must name a directory as
+    joined, before any resolution: through ``x`` followed by ``..`` (``gitdir:
+    ./x/../../../other/.git``, ``commondir`` ``./x/..``), with ``x`` missing or a
+    regular file, it names no git directory / no common directory: no repository,
+    never the outer one's. Each starts from a control: with ``x`` a directory, the same
+    text gives OTHER's commit, to the reader and to git. git refuses the repository
+    (``not a git repository``, ``Invalid path``), except a ``commondir`` through a
+    file, which it reads (rule 18)."""
+    other = _repository(git, tmp_path / "other")
+    sha = git(other, "rev-parse", "HEAD")
+    if kind == "gitdir":
+        docs = _inner(outer, "gitdir: ./x/../../../other/.git\n")
+        through = outer / "wt" / "x"
+    else:
+        docs = _inner(outer, None)
+        shutil.copytree(other / ".git", outer / "wt" / ".git")
+        (outer / "wt" / ".git" / "commondir").write_text("./x/..\n", encoding="utf-8")
+        through = outer / "wt" / ".git" / "x"
+    through.mkdir()
+    assert git(docs, "rev-parse", "HEAD") == sha
+    assert _read(docs).commit == sha
+    through.rmdir()
+    if x == "file":
+        through.write_text("", encoding="utf-8")
+    if kind == "commondir" and x == "file":
+        assert git(docs, "rev-parse", "HEAD") == sha
+    else:
+        assert git(docs, "rev-parse", "HEAD", check=False) is None
+    assert read_work_tree(docs) == NoWorkTree()
+
+
+@pytest.mark.parametrize(
+    "commondir",
+    [
+        pytest.param(
+            None,
+            id="dangling-link",
+            marks=pytest.mark.skipif(
+                sys.platform == "win32",
+                reason="a symbolic link needs a privilege there",
+            ),
+        ),
+        pytest.param("\n", id="blank"),
+    ],
+)
+def test_a_commondir_that_is_absent_or_blank_names_the_git_directory(
+    git, outer: Path, tmp_path: Path, commondir: str | None
+):
+    """Rule 15: the common directory is the one ``commondir`` names when that file is
+    present and not blank, else the git directory. A ``commondir`` that is a dangling
+    symbolic link is absent, and a blank one names none: either way the git directory
+    is the common one, its commit and its ``config``'s remote. git reads the blank one
+    the same; it refuses the dangling link (``failed to read .../commondir``, rule
+    18)."""
+    other = _repository(git, tmp_path / "other")
+    sha = git(other, "rev-parse", "HEAD")
+    docs = _inner(outer, None)
+    dot_git = outer / "wt" / ".git"
+    shutil.copytree(other / ".git", dot_git)
+    if commondir is None:
+        (dot_git / "commondir").symlink_to(dot_git / "nothing-here")
+        assert git(docs, "rev-parse", "HEAD", check=False) is None
+    else:
+        (dot_git / "commondir").write_text(commondir, encoding="utf-8")
+        assert git(docs, "rev-parse", "HEAD") == sha
+    found = _read(docs)
+    assert found.commit == sha
+    assert _remote(found) == {
+        "host": "github.com",
+        "path": "example-org/example-firmware",
+    }
 
 
 @pytest.mark.parametrize(
