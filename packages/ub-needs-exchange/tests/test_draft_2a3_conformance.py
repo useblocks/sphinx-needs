@@ -2,19 +2,24 @@
 
 ``tests/fixtures/needs_json_2a3_draft_conformance.toml`` is the executable half of
 ``design/v2a3-draft.md``, in four layers: ``document`` (the reader: the table, and the
-"2a2" cases carried over), ``git-config`` (rules 16 and 6), ``entry`` (rules 14 and 17,
-and 6 on its ``origin_url``; rule 15 is pinned per tool, by sphinx-needs'
-``test_git_files.py``) and ``copy`` (rules 10, 13 and 20 to 24). The draft is reached
-through the private switch only (``reader._UNRELEASED_DRAFTS`` added to
-``reader._DRAFTS``), and its rules are the private ``ub_needs_exchange._origins``.
+"2a2" cases carried over), ``git-config`` (rules 16 and 6), ``entry`` (rules 5 to 7 and
+17 on what rule 15 read, and rule 15's last sentence; the rest of rule 15 is pinned per
+tool, by sphinx-needs' ``test_git_files.py``) and ``copy`` (rules 10, 13, 14 and 20 to
+24). The draft is reached through the private switch only (``reader._UNRELEASED_DRAFTS``
+added to ``reader._DRAFTS``), and its rules are the private ``ub_needs_exchange._origins``.
 
 Asserted: every case's outcome; the number of cases, and of each layer's, so that a trimmed
-corpus is red; that every layer RAN every case, each layer's runner returning the number of
-comparisons it made (a runner that skips a case, or compares nothing, is red); and,
-over every ``copy`` case's output, that no written origin holds userinfo, a query, a
-fragment, a ``file:`` URL, an absolute path or a credential (the contract's leak fence).
-Values whose key order a rule fixes are read from their JSON text and compared in order.
-The "2a2" runner (``test_draft_conformance.py``) and its corpus are not touched.
+corpus is red; that every layer RAN every case, with its comparisons COUNTED as they are
+made (each goes through one check, :class:`_Checks`, which counts it and records the
+expectation it compares), so that a runner that skips a case, compares nothing, or leaves
+out an expectation the case states is red; a self-test that feeds each expectation the
+corpus states a WRONG value and asserts that the runner fails on that expectation, so
+that a runner comparing a value with itself, or with the expectation it was given, is red
+(no count can see that); and, over every ``copy`` case's output, that no written origin
+holds userinfo, a query, a fragment, a ``file:`` URL, an absolute path or a credential
+(the contract's leak fence). Values whose key order a rule fixes are read from their JSON
+text and compared in order. The "2a2" runner (``test_draft_conformance.py``) and its corpus
+are not touched.
 """
 
 from __future__ import annotations

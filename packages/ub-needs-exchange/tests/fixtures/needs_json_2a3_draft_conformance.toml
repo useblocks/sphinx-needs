@@ -28,12 +28,13 @@
 #                 `v2a2-draft.md` says holds for "2a3".
 #   git-config  - rule 16 and rule 6: the url of the remote `origin` in the bytes of a git
 #                 `config` file, and that url reduced to `{host, path}`. No `git` is run.
-#   entry       - rules 14 and 17 (and rule 6 on the `origin_url` it is given; rule 15,
-#                 reading the files, is pinned per tool): the writer's own entry, from
-#                 what the files reader found and what the configuration tells. The
-#                 writer's `project` is {"name": "fw", "version": "1.0"} in every case.
-#   copy        - rules 10, 13 and 20 to 24: what a writer writes when it re-exports records
-#                 of upstream files, its table and each upstream hop's `origin`.
+#   entry       - rules 5 to 7 and 17 on what rule 15 read, and rule 15's last sentence
+#                 (the rest of rule 15, reading the files, is pinned per tool): the
+#                 writer's own entry, from what the files reader found and what the
+#                 configuration tells. The writer's `project` is {"name": "fw",
+#                 "version": "1.0"} in every case.
+#   copy        - rules 10, 13, 14 and 20 to 24: what a writer writes when it re-exports
+#                 records of upstream files, its table and each upstream hop's `origin`.
 #
 # Rules for every runner:
 #   - a `document` case's `json` is the whole file, as UTF-8 text; a runner reads it from that
@@ -1878,7 +1879,7 @@ remote = { "host" = "github.com", "path" = "org/repo" }
 name = "a-byte-order-mark-after-the-start-gives-no-remote"
 why = "rule 16: a byte order mark is skipped at the very start only; anywhere else it starts no item, and gives no remote"
 layer = "git-config"
-config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n﻿[core]\n\tbare = false\n"
+config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n\uFEFF[core]\n\tbare = false\n"
 [case.expect]
 
 # --- the writer's own entry: layer `entry` -----------------------------------------------
