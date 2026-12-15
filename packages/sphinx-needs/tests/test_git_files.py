@@ -25,9 +25,13 @@ are pinned one per row, so that another reader ported from the words has the ans
 from __future__ import annotations
 
 import ast
+import contextlib
 import os
 import shutil
+import stat
 import subprocess
+import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -491,6 +495,50 @@ def test_a_git_that_is_neither_a_directory_nor_a_file_is_walked_past(
     assert _remote(found) == {"host": "github.com", "path": "example-org/OUTER"}
 
 
+# ----------------------------------------------------- an unreadable path counts as absent
+
+
+@contextlib.contextmanager
+def _unreadable(path: Path) -> Iterator[None]:
+    """``path`` at mode 000 for the block, its mode restored after (so that ``tmp_path``
+    can be removed). Mode 000 binds neither Windows nor root: skipped there."""
+    if sys.platform == "win32" or os.geteuid() == 0:
+        pytest.skip("mode 000 does not bind here")
+    mode = stat.S_IMODE(path.stat().st_mode)
+    path.chmod(0)
+    try:
+        yield
+    finally:
+        path.chmod(mode)
+
+
+def test_a_gitdir_under_an_unreadable_directory_gives_no_repository(
+    git, outer: Path, tmp_path: Path
+):
+    """Rule 15: an unreadable path counts as absent, never an error. A ``.git`` file
+    whose ``gitdir:`` lies under a directory that cannot be searched names no git
+    directory: the walk stops there, no repository, never the outer one's; git refuses
+    the directory too."""
+    locked = tmp_path / "locked"
+    _repository(git, locked / "x")
+    docs = _inner(outer, f"gitdir: {locked / 'x' / '.git'}\n")
+    with _unreadable(locked):
+        assert git(docs, "rev-parse", "HEAD", check=False) is None
+        assert read_work_tree(docs) == NoWorkTree()
+
+
+def test_an_unreadable_refs_directory_gives_no_commit(git, tmp_path: Path):
+    """Rule 15: an unreadable path counts as absent, never an error. With
+    ``refs/heads`` unreadable, ``HEAD``'s ``ref: refs/heads/main`` resolves to no commit
+    (no loose ref, no packed one): no repository. git finds the work tree and no
+    commit."""
+    root = _repository(git, tmp_path / "repo")
+    assert not (root / ".git" / "packed-refs").exists()
+    with _unreadable(root / ".git" / "refs" / "heads"):
+        assert git(root / "docs", "rev-parse", "HEAD", check=False) is None
+        assert read_work_tree(root / "docs") == NoWorkTree()
+
+
 # ------------------------------------------- rule 18: the differences from git, one per row
 
 
@@ -572,6 +620,99 @@ def test_a_source_directory_inside_a_git_directory_is_in_its_repository(
     assert found.commit == git(directory, "rev-parse", "HEAD")
     assert found.commit == git(outer, "rev-parse", "HEAD")
     assert found.repo_path == inside
+
+
+def test_a_git_directory_with_no_refs_is_a_repository(git, outer: Path):
+    """Rule 18: git takes a ``.git`` directory with no ``refs/`` for no git directory
+    and walks on, to the outer repository; this reader reads it as rule 15 says: its
+    ``HEAD``'s commit (a sha) and its ``config``'s remote."""
+    docs = _inner(outer, None)
+    dot_git = outer / "wt" / ".git"
+    (dot_git / "objects").mkdir(parents=True)
+    (dot_git / "HEAD").write_text("c" * 40 + "\n", encoding="utf-8")
+    (dot_git / "config").write_text(
+        '[remote "origin"]\n\turl = https://github.com/example-org/INNER.git\n',
+        encoding="utf-8",
+    )
+    assert _toplevel(git, docs) == outer.resolve()
+    found = _read(docs)
+    assert found.commit == "c" * 40
+    assert found.repo_path == "docs"
+    assert _remote(found) == {"host": "github.com", "path": "example-org/INNER"}
+
+
+def _head_not_a_ref(dot_git: Path) -> None:
+    (dot_git / "HEAD").write_text("not a head\n", encoding="utf-8")
+
+
+def _head_a_directory(dot_git: Path) -> None:
+    (dot_git / "HEAD").unlink()
+    (dot_git / "HEAD").mkdir()
+
+
+@pytest.mark.parametrize(
+    ("make", "locked"),
+    [
+        pytest.param(_head_not_a_ref, None, id="head-not-a-ref"),
+        pytest.param(_head_a_directory, None, id="head-a-directory"),
+        pytest.param(None, "HEAD", id="head-unreadable"),
+        pytest.param(None, ".", id="git-directory-unreadable"),
+    ],
+)
+def test_a_git_directory_with_no_usable_head_stops_the_walk(
+    git, outer: Path, tmp_path: Path, make, locked: str | None
+):
+    """Rule 18: a ``.git`` directory whose ``HEAD`` is neither a sha nor ``ref: ...``,
+    a directory, or unreadable (the ``.git`` directory itself unreadable included) is
+    no repository to this reader, which stops there (rule 15); git walks on, to the
+    outer repository. Each is a copy of a real repository's git directory."""
+    other = _repository(git, tmp_path / "other")
+    docs = _inner(outer, None)
+    dot_git = outer / "wt" / ".git"
+    shutil.copytree(other / ".git", dot_git)
+    if make is not None:
+        make(dot_git)
+    with _unreadable(dot_git / locked) if locked else contextlib.nullcontext():
+        assert _toplevel(git, docs) == outer.resolve()
+        assert read_work_tree(docs) == NoWorkTree()
+
+
+@pytest.mark.parametrize("inside", ["bare.git/docs", "bare.git"])
+def test_a_source_directory_in_a_bare_repository_is_in_the_enclosing_work_tree(
+    git, outer: Path, tmp_path: Path, inside: str
+):
+    """Rule 18: inside a BARE repository nested in a work tree, git gives the bare
+    repository's commit; this reader walks up for ``.git`` (rule 15) and gives the
+    enclosing work tree's repository, with the ``repo_path`` through the bare
+    directory."""
+    other = _repository(git, tmp_path / "other")
+    (other / "docs" / "two.rst").write_text("y\n", encoding="utf-8")
+    git(other, "add", ".")
+    git(other, "commit", "-q", "-m", "two")
+    git(tmp_path, "clone", "-q", "--bare", str(other), str(outer / "bare.git"))
+    directory = outer / inside
+    directory.mkdir(exist_ok=True)
+    bare_commit = git(directory, "rev-parse", "HEAD")
+    assert bare_commit == git(other, "rev-parse", "HEAD")
+    assert bare_commit != git(outer, "rev-parse", "HEAD")
+    found = _read(directory)
+    assert found.commit == git(outer, "rev-parse", "HEAD")
+    assert found.repo_path == inside
+    assert _remote(found) == {"host": "github.com", "path": "example-org/OUTER"}
+
+
+def test_an_unreadable_config_gives_a_repository_with_no_remote(git, tmp_path: Path):
+    """Rule 18: git refuses a repository whose ``config`` it cannot read; this reader
+    reads the repository, with no ``config`` (an unreadable file counts as absent,
+    rule 15), so no remote."""
+    root = _repository(git, tmp_path / "repo")
+    sha = git(root, "rev-parse", "HEAD")
+    with _unreadable(root / ".git" / "config"):
+        assert git(root / "docs", "rev-parse", "HEAD", check=False) is None
+        found = _read(root / "docs")
+    assert found.commit == sha
+    assert found.branch == "main"
+    assert found.config is None
 
 
 def test_core_bare_in_a_work_tree_is_read_as_a_work_tree(git, tmp_path: Path):

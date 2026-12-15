@@ -90,7 +90,7 @@ def read_work_tree(directory: str | os.PathLike[str]) -> WorkTree | NoWorkTree:
         else:
             commit = head
         if commit is None or not _is_commit(commit):
-            if (common_dir / "reftable").is_dir():
+            if os.path.isdir(common_dir / "reftable"):
                 return NoWorkTree(
                     "the repository keeps its refs in the reftable format, which is "
                     "not read: no commit, so no repository is written"
@@ -105,7 +105,7 @@ def read_work_tree(directory: str | os.PathLike[str]) -> WorkTree | NoWorkTree:
         return WorkTree(
             commit=commit,
             branch=branch,
-            shallow=(common_dir / "shallow").is_file(),
+            shallow=os.path.isfile(common_dir / "shallow"),
             repo_path="." if relative == os.curdir else Path(relative).as_posix(),
             config=_read_bytes(common_dir / "config"),
         )
@@ -115,15 +115,15 @@ def read_work_tree(directory: str | os.PathLike[str]) -> WorkTree | NoWorkTree:
 def _git_dir(directory: Path) -> Path | None:
     """The git directory of a work tree rooted at ``directory``, or ``None``."""
     dot_git = directory / ".git"
-    if dot_git.is_dir():
+    if os.path.isdir(dot_git):
         return dot_git
-    if dot_git.is_file():
+    if os.path.isfile(dot_git):
         text = _read_text(dot_git)
         if text is not None and text.strip().startswith("gitdir:"):
             target = Path(text.strip()[len("gitdir:") :].strip())
             if not target.is_absolute():
                 target = (directory / target).resolve()
-            if target.is_dir():
+            if os.path.isdir(target):
                 return target
     return None
 
@@ -147,7 +147,7 @@ def _resolve_ref(git_dir: Path, common_dir: Path, ref: str) -> str | None:
     name = _ref_file_name(ref)
     for base in (git_dir, common_dir):
         path = base / name
-        if path.is_file():
+        if os.path.isfile(path):
             text = _read_text(path)
             return None if text is None else text.strip()
     packed = _read_text(common_dir / "packed-refs")
@@ -175,7 +175,7 @@ def _read_text(path: Path) -> str | None:
 
 def _read_bytes(path: Path) -> bytes | None:
     try:
-        return path.read_bytes() if path.is_file() else None
+        return path.read_bytes() if os.path.isfile(path) else None
     except OSError:
         return None
 
