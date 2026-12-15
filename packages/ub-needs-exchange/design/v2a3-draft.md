@@ -169,9 +169,11 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     `ref: refs/heads/<name>`, none for any other `HEAD` and none when `<name>` is empty or `HEAD`; `remote` from the
     common directory's `config` by rule 16, reduced by rule 6; `shallow` = the common directory holds a file
     `shallow`; `repo_path` = the resolved source directory relative to the resolved work tree. `dirty` is not read.
-    No work tree, or a `HEAD` that resolves to no commit: no repository. An unreadable file or directory counts as
-    absent, never as an error: a path whose `stat` fails (one under a directory that cannot be searched) is not
-    there, and a file whose bytes cannot be read is no such file; only the walk's test of `.git` is by `stat` alone,
+    No work tree, or a `HEAD` that resolves to no commit: no repository. An unreadable file or directory, or a
+    path that cannot be resolved, counts as absent, never as an error: a path whose `stat` fails (one under a
+    directory that cannot be searched) is not there, a file whose bytes cannot be read is no such file, and a
+    `gitdir:` or `commondir` path that cannot be resolved (a symbolic link loop, a name holding a NUL byte) names
+    no git directory, or no common directory, so no repository; only the walk's test of `.git` is by `stat` alone,
     so a `.git` that `stat` finds stops the walk whatever can be read in it (rule 18).
 16. **O-G The remote in `config`.** The file is read as bytes; every byte this rule names is ASCII, and any other
     byte is an ordinary character. A UTF-8 byte order mark (`EF BB BF`) at the very start is skipped. A CR followed
@@ -244,9 +246,9 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     a `HEAD` that is a symbolic link (to `refs/heads/main`, say) is read as the file it names, so it gives a commit
     and no branch (git: the branch); a symbolic ref under `refs/heads` (`HEAD` naming `refs/heads/a`, whose file is
     `ref: refs/heads/main`) resolves to no commit, so no repository (git follows the chain); an empty or otherwise
-    unusable `.git` directory — one that cannot be read, or whose `HEAD` is missing, unreadable, a directory, or
-    neither a sha nor `ref: …` — stops the walk of rule 15, so no repository (git walks on to an enclosing
-    repository); a `.git` directory git takes for no git directory (no `objects/`, or no `refs/`) whose `HEAD` gives
+    unusable `.git` directory — one that cannot be read, whose `commondir` cannot be resolved, or whose `HEAD` is
+    missing, unreadable, a directory, or neither a sha nor `ref: …` — stops the walk of rule 15, so no repository
+    (git walks on to an enclosing repository); a `.git` directory git takes for no git directory (no `objects/`, or no `refs/`) whose `HEAD` gives
     a commit is a repository to this reader, its commit and remote read as rule 15 says (git walks on);
     `core.bare = true` in a work tree is read as a work tree (git refuses `--show-toplevel`); a source directory
     inside a `.git` directory (`<repo>/.git` or `<repo>/.git/docs`) is in the repository `<repo>`, with that

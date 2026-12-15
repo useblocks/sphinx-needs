@@ -76,7 +76,10 @@ def read_work_tree(directory: str | os.PathLike[str]) -> WorkTree | NoWorkTree:
     read that fails with an ``OSError`` is no such file (:func:`_read_bytes`). So a
     ``gitdir:`` under a directory that cannot be searched names no git directory, an
     unreadable ``refs/heads`` holds no loose ref, and an unreadable ``config`` gives a
-    work tree with no ``config``.
+    work tree with no ``config``. So does a path that cannot be resolved: a relative
+    ``gitdir:`` or ``commondir`` that is a link loop or holds a NUL byte (``resolve()``
+    raises ``RuntimeError`` below Python 3.13, ``ValueError``) names no git directory,
+    or no common directory, and so no work tree.
     """
     start = Path(directory).resolve()
     for candidate in (start, *start.parents):
@@ -87,6 +90,8 @@ def read_work_tree(directory: str | os.PathLike[str]) -> WorkTree | NoWorkTree:
         if git_dir is None:
             return NoWorkTree()
         common_dir = _common_dir(git_dir)
+        if common_dir is None:
+            return NoWorkTree()
         head = _read_text(git_dir / "HEAD")
         if head is None:
             return NoWorkTree()
@@ -130,20 +135,27 @@ def _git_dir(directory: Path) -> Path | None:
         if text is not None and text.strip().startswith("gitdir:"):
             target = Path(text.strip()[len("gitdir:") :].strip())
             if not target.is_absolute():
-                target = (directory / target).resolve()
+                try:
+                    target = (directory / target).resolve()
+                except (OSError, RuntimeError, ValueError):
+                    return None
             if os.path.isdir(target):
                 return target
     return None
 
 
-def _common_dir(git_dir: Path) -> Path:
-    """The repository's common directory: a linked work tree's ``commondir`` names it."""
+def _common_dir(git_dir: Path) -> Path | None:
+    """The repository's common directory: a linked work tree's ``commondir`` names it;
+    ``None`` where that cannot be resolved (a link loop, a NUL byte)."""
     text = _read_text(git_dir / "commondir")
     if text is None or not text.strip():
         return git_dir
     target = Path(text.strip())
     if not target.is_absolute():
-        target = (git_dir / target).resolve()
+        try:
+            target = (git_dir / target).resolve()
+        except (OSError, RuntimeError, ValueError):
+            return None
     return target
 
 

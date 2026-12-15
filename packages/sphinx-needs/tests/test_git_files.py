@@ -17,9 +17,11 @@ an empty ``.git`` directory: no repository, never the outer one. A ``.git`` that
 -- a dangling link, a link loop, a FIFO -- is walked past, to the outer repository, as git
 does. An unreadable path counts as absent, never an error (rule 15): a ``gitdir:`` under a
 directory that cannot be searched, an unreadable ``refs/heads``, a common directory that
-cannot be searched (mode 000: skipped on Windows and as root). And the differences from git (2.50.1) that rule 18 lists as the same
-in both tools are pinned one per row, so that another reader ported from the words has the
-answers: a ``HEAD`` that is a symlink, a symref chain under ``refs/heads``, an empty or
+cannot be searched (mode 000: skipped on Windows and as root); and so does a path that
+cannot be resolved: a relative ``gitdir:`` that is a link loop or holds a NUL byte, a
+``commondir`` holding a NUL byte. And the differences from git (2.50.1) that rule 18
+lists as the same in both tools are pinned one per row, so that another reader ported from
+the words has the answers: a ``HEAD`` that is a symlink, a symref chain under ``refs/heads``, an empty or
 invalid ``.git`` directory, one whose ``HEAD`` is not a ref, a directory or unreadable (or
 the directory itself unreadable), a ``.git`` directory with a ``HEAD`` and no
 ``objects/``, or no ``refs/``, ``core.bare = true`` in a work tree, a source directory
@@ -571,6 +573,50 @@ def test_a_common_directory_that_cannot_be_searched(git, tmp_path: Path, head: s
         )
     else:
         assert found == NoWorkTree()
+
+
+def _gitdir_link_loop(dot_git: Path, other: Path) -> None:
+    (dot_git.parent / "loop").symlink_to("loop")
+    dot_git.write_text("gitdir: loop\n", encoding="utf-8")
+
+
+def _gitdir_nul(dot_git: Path, other: Path) -> None:
+    dot_git.write_bytes(b"gitdir: x\0y\n")
+
+
+def _commondir_nul(dot_git: Path, other: Path) -> None:
+    shutil.copytree(other / ".git", dot_git)
+    (dot_git / "commondir").write_bytes(b"../x\0y\n")
+
+
+@pytest.mark.parametrize(
+    ("make", "git_walks_on"),
+    [
+        pytest.param(_gitdir_link_loop, False, id="gitdir-link-loop"),
+        pytest.param(_gitdir_nul, False, id="gitdir-nul"),
+        pytest.param(_commondir_nul, True, id="commondir-nul"),
+    ],
+)
+def test_a_git_path_that_cannot_be_resolved_gives_no_repository(
+    git, outer: Path, tmp_path: Path, make, git_walks_on: bool
+):
+    """Rule 15: a path that cannot be resolved counts as absent, never an error. A
+    relative ``gitdir:`` naming a symbolic link to itself, or holding a NUL byte, names
+    no git directory (git refuses the directory); a ``commondir`` holding a NUL byte
+    names no common directory, so the ``.git`` directory is unusable (rule 18: git takes
+    it for no git directory and walks on, to the outer repository). Either way the walk
+    stops there: no repository, never the outer one's."""
+    other = _repository(git, tmp_path / "other")
+    docs = _inner(outer, None)
+    try:
+        make(outer / "wt" / ".git", other)
+    except (OSError, NotImplementedError):
+        pytest.skip("no symbolic links here")
+    if git_walks_on:
+        assert _toplevel(git, docs) == outer.resolve()
+    else:
+        assert git(docs, "rev-parse", "HEAD", check=False) is None
+    assert read_work_tree(docs) == NoWorkTree()
 
 
 # ------------------------------------------- rule 18: the differences from git, one per row
