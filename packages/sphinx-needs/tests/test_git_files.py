@@ -16,8 +16,8 @@ naming nothing, a file without ``gitdir:``, a linked work tree whose main reposi
 an empty ``.git`` directory: no repository, never the outer one. A ``.git`` that is neither
 -- a dangling link, a link loop, a FIFO -- is walked past, to the outer repository, as git
 does. An unreadable path counts as absent, never an error (rule 15): a ``gitdir:`` under a
-directory that cannot be searched, an unreadable ``refs/heads`` (mode 000: skipped on
-Windows and as root). And the differences from git (2.50.1) that rule 18 lists as the same
+directory that cannot be searched, an unreadable ``refs/heads``, a common directory that
+cannot be searched (mode 000: skipped on Windows and as root). And the differences from git (2.50.1) that rule 18 lists as the same
 in both tools are pinned one per row, so that another reader ported from the words has the
 answers: a ``HEAD`` that is a symlink, a symref chain under ``refs/heads``, an empty or
 invalid ``.git`` directory, one whose ``HEAD`` is not a ref, a directory or unreadable (or
@@ -542,6 +542,35 @@ def test_an_unreadable_refs_directory_gives_no_commit(git, tmp_path: Path):
     with _unreadable(root / ".git" / "refs" / "heads"):
         assert git(root / "docs", "rev-parse", "HEAD", check=False) is None
         assert read_work_tree(root / "docs") == NoWorkTree()
+
+
+@pytest.mark.parametrize("head", ["sha", "ref"])
+def test_a_common_directory_that_cannot_be_searched(git, tmp_path: Path, head: str):
+    """Rule 15: an unreadable path counts as absent, never an error. A work tree whose
+    git directory is readable and whose ``commondir`` names a directory that cannot be
+    searched: with a ``HEAD`` that is a sha, a repository with no ``shallow`` and no
+    ``config`` (rule 18: git refuses the repository); with ``ref: refs/heads/main``, no
+    ref is found, so no commit and no repository (and no ``reftable`` either)."""
+    main = _repository(git, tmp_path / "main")
+    sha = git(main, "rev-parse", "HEAD")
+    shutil.copytree(main / ".git", tmp_path / "locked" / "common")
+    git_dir = tmp_path / "gitdir"
+    git_dir.mkdir()
+    (git_dir / "HEAD").write_text(
+        (sha if head == "sha" else "ref: refs/heads/main") + "\n", encoding="utf-8"
+    )
+    (git_dir / "commondir").write_text("../locked/common\n", encoding="utf-8")
+    docs = _inner(tmp_path, f"gitdir: {git_dir}\n")
+    assert _read(docs).commit == sha
+    with _unreadable(tmp_path / "locked"):
+        assert git(docs, "rev-parse", "HEAD", check=False) is None
+        found = read_work_tree(docs)
+    if head == "sha":
+        assert found == WorkTree(
+            commit=sha, branch=None, shallow=False, repo_path="docs", config=None
+        )
+    else:
+        assert found == NoWorkTree()
 
 
 # ------------------------------------------- rule 18: the differences from git, one per row

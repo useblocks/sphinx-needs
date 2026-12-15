@@ -253,8 +253,9 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     `repo_path` (`.git`, `.git/docs`), where git gives the commit but refuses `--show-toplevel`; a source directory
     inside a BARE repository nested in a work tree (`<repo>/bare.git/docs`, or `<repo>/bare.git` itself) is in the
     enclosing work tree's repository, with the `repo_path` through the bare directory (`bare.git/docs`), where git
-    gives the bare repository's commit; and an unreadable `config` gives a repository with no remote (rule 15: an
-    unreadable file is no such file), where git refuses the repository.
+    gives the bare repository's commit; and an unreadable `config`, or a common directory that cannot be searched
+    under a `HEAD` that is a sha, gives a repository with no remote (rule 15: an unreadable file is no such file),
+    where git refuses the repository.
 19. The key changes no cache: Sphinx-Needs declares `needs_json_origin` with no rebuild; ubCode removes
     `needs.json_origin` from its configuration hash, as it removes `json_format_version`. A dotted
     `-D needs_json_origin.<key>=<value>` wins over the same table set in `ubproject.toml`. Documented gaps: on
