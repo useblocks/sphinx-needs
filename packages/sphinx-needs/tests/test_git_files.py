@@ -10,13 +10,16 @@ naming ``refs/heads/HEAD`` or ``refs/heads/``, a ``reftable`` repository, a syml
 source directory, and ``GIT_DIR`` set. Where ``git`` itself answers the same question, the
 reader's answer is held to it.
 
-Inside an OUTER repository, a ``.git`` that gives no git directory -- a ``gitdir:`` file
+Inside an OUTER repository, a ``.git`` that is a directory or a regular file (following
+symbolic links) stops the walk, even where it gives no git directory -- a ``gitdir:`` file
 naming nothing, a file without ``gitdir:``, a linked work tree whose main repository moved,
-an empty ``.git`` directory -- stops the walk: no repository, never the outer one. And
-the differences from git (2.50.1) that rule 18 lists as the same in both tools are pinned
-one per row, so that another reader ported from the words has the answers: a ``HEAD`` that
-is a symlink, a symref chain under ``refs/heads``, an empty or invalid ``.git`` directory,
-``core.bare = true`` in a work tree.
+an empty ``.git`` directory: no repository, never the outer one. A ``.git`` that is neither
+-- a dangling link, a link loop, a FIFO -- is walked past, to the outer repository, as git
+does. And the differences from git (2.50.1) that rule 18 lists as the same in both tools
+are pinned one per row, so that another reader ported from the words has the answers: a
+``HEAD`` that is a symlink, a symref chain under ``refs/heads``, an empty or invalid
+``.git`` directory, a ``.git`` directory with a ``HEAD`` and no ``objects/``,
+``core.bare = true`` in a work tree, a source directory inside a ``.git`` directory.
 """
 
 from __future__ import annotations
@@ -533,6 +536,42 @@ def test_an_empty_or_invalid_git_directory_stops_the_walk(
         (outer / "wt" / ".git" / name).write_text(text, encoding="utf-8")
     assert _toplevel(git, docs) == outer.resolve()
     assert read_work_tree(docs) == NoWorkTree()
+
+
+def test_a_git_directory_with_a_head_and_no_objects_is_a_repository(git, outer: Path):
+    """Rule 18: git takes a ``.git`` directory with no ``objects/`` for no git
+    directory and walks on, to the outer repository; this reader reads it as rule 15
+    says: its ``HEAD``'s commit and its ``config``'s remote."""
+    docs = _inner(outer, None)
+    dot_git = outer / "wt" / ".git"
+    (dot_git / "refs" / "heads").mkdir(parents=True)
+    (dot_git / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
+    (dot_git / "refs" / "heads" / "main").write_text("c" * 40 + "\n", encoding="utf-8")
+    (dot_git / "config").write_text(
+        '[remote "origin"]\n\turl = https://github.com/example-org/INNER.git\n',
+        encoding="utf-8",
+    )
+    assert _toplevel(git, docs) == outer.resolve()
+    found = _read(docs)
+    assert found.commit == "c" * 40
+    assert found.repo_path == "docs"
+    assert _remote(found) == {"host": "github.com", "path": "example-org/INNER"}
+
+
+@pytest.mark.parametrize("inside", [".git", ".git/docs"])
+def test_a_source_directory_inside_a_git_directory_is_in_its_repository(
+    git, outer: Path, inside: str
+):
+    """Rule 18: git gives the commit of a directory inside ``<repo>/.git`` but refuses
+    ``--show-toplevel``; this reader walks up to ``<repo>`` and gives the repository,
+    with the ``repo_path`` the directory has there."""
+    directory = outer / inside
+    directory.mkdir(exist_ok=True)
+    assert git(directory, "rev-parse", "--show-toplevel", check=False) is None
+    found = _read(directory)
+    assert found.commit == git(directory, "rev-parse", "HEAD")
+    assert found.commit == git(outer, "rev-parse", "HEAD")
+    assert found.repo_path == inside
 
 
 def test_core_bare_in_a_work_tree_is_read_as_a_work_tree(git, tmp_path: Path):
