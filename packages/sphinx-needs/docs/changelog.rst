@@ -98,6 +98,7 @@ Bug fixes
   build's view. And ``get_needs_view()`` before an application's first build, over the environment an earlier build
   pickled, no longer locks the needs, where a later ``create_need`` was refused and the build failed ("frozen").
   ``ENV_DATA_VERSION`` is 43: the first build after upgrading reads every document again.
+  (:issue:`2693`, :issue:`2694`, :issue:`2695`)
 
 - 🐛 **A needextend applies its options in the order they are written**: a :ref:`needextend` applied its options
   last written first, in reStructuredText and in MyST, so ``:+tags: z`` followed by ``:-tags:`` kept ``z`` and
