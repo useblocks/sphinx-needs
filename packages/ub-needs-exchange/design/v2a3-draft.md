@@ -11,9 +11,9 @@ run by `tests/test_draft_2a3_conformance.py` over four layers: `document` (rule 
 `"2a2"` cases carried over), `git-config` (rules 6 and 16), `entry` (rules 5 to 7 and 17 on
 what rule 15 read, and rule 15's last sentence) and `copy` (rules 10, 13, 14 and 20 to 24).
 The rest of rule 15, reading a work tree's files, is pinned per tool against real
-repositories (Sphinx-Needs: `packages/sphinx-needs/tests/test_git_files.py`). The pure rules are
-`ub_needs_exchange._origins`, a PRIVATE module: nothing in this package imports it,
-nothing is exported from the package for it, and `Version._origins` is a private
+repositories (Sphinx-Needs: `packages/sphinx-needs/tests/test_git_files.py`). The pure
+rules are `ub_needs_exchange._origins`, a PRIVATE module: nothing in this package imports
+it, nothing is exported from the package for it, and `Version._origins` is a private
 accessor. No release of any consumer reaches either, so a later release may rename them.
 ubCode vendors a copy of the corpus at each slice.
 

@@ -406,8 +406,8 @@ def _read_records(case: dict[str, Any]) -> dict[str, Any]:
 
 
 #: For each expectation the corpus states, of each layer, a WRONG value of it for a case
-#: that states it (exactly those: a layer's expectation no case states yet gets its row
-#: with its first case).
+#: that states it: exactly those, so that a case stating an expectation no case stated
+#: before needs its row here.
 WRONG: dict[tuple[str, str], Any] = {
     ("document", "error"): lambda case, value: "WRONG",
     ("document", "diagnostics"): lambda case, value: [

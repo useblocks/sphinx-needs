@@ -14,10 +14,10 @@ Beside it: B's file read through ``needs_external_needs`` (the same table and ho
 as through ``needimport``), what a reader holds (one shared tuple per import and hop
 pattern, at ``-j 2`` too, and one text per entry across hop patterns), a "2a2" import
 re-exported as "2a3" keeping every hop, the per-id builder's own table per file and its
-findings warned once, the own entry read from a real work tree (and read when a told
-``git`` is not valid), the told configuration and its warnings, a dotted ``-D`` over
-``[needs.json_origin]``, a told commit that reads nothing again, and the private surface
-(no released route imports ``_origins``).
+findings warned once, the own entry read from a real work tree (read when a told ``git``
+is ``true`` or not valid, never when it is ``false``), the told configuration and its
+warnings, a dotted ``-D`` over ``[needs.json_origin]``, a told commit that reads nothing
+again, and the private surface (no released route imports ``_origins``).
 """
 
 from __future__ import annotations
