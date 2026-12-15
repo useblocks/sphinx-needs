@@ -58,8 +58,8 @@ def read_work_tree(directory: str | os.PathLike[str]) -> WorkTree | NoWorkTree:
 
     Found by walking up from the RESOLVED directory to the first directory holding
     ``.git`` -- a directory, or a file ``gitdir: <path>`` (a relative path resolved
-    against the directory holding it) --; the common directory is ``<git dir>/commondir``
-    when that names one, else the git directory. The walk stops at the first directory
+    against the directory holding it) --; the common directory is the one named by
+    ``<git dir>/commondir``, else the git directory. The walk stops at the first directory
     whose ``.git`` IS a directory or a regular file, following symbolic links as git does
     (``os.path.isdir`` / ``os.path.isfile``); a ``.git`` that is neither (a dangling link,
     a link loop, a FIFO or another special file) is not a stopping point, and the walk
@@ -68,18 +68,20 @@ def read_work_tree(directory: str | os.PathLike[str]) -> WorkTree | NoWorkTree:
     whose main repository moved) and a directory with no ``HEAD`` are no work tree, never
     the enclosing repository's. ``commit`` is ``HEAD``: a sha, or ``ref: <ref>`` resolved
     as a file in the git directory, then in the common directory, then through the common
-    directory's ``packed-refs``.
+    directory's ``packed-refs``. A branch name that is not UTF-8 is no branch.
 
-    An unreadable file or directory counts as absent: every existence or kind test is
-    ``os.path.isdir`` / ``os.path.isfile``, which answer ``False`` where ``stat`` fails
-    (pathlib's ``is_dir`` / ``is_file`` re-raise ``EACCES`` below Python 3.14), and a
-    read that fails with an ``OSError`` is no such file (:func:`_read_bytes`). So a
-    ``gitdir:`` under a directory that cannot be searched names no git directory, an
-    unreadable ``refs/heads`` holds no loose ref, and an unreadable ``config`` gives a
-    work tree with no ``config``. So does a path that cannot be resolved: a relative
-    ``gitdir:`` or ``commondir`` that is a link loop or holds a NUL byte (``resolve()``
-    raises ``RuntimeError`` below Python 3.13, ``ValueError``) names no git directory,
-    or no common directory, and so no work tree.
+    It never raises for a directory that exists. An unreadable file or directory counts
+    as absent: every existence or kind test is ``os.path.isdir`` / ``os.path.isfile`` /
+    ``os.path.exists``, which answer ``False`` where ``stat`` fails (pathlib's ``is_dir``
+    / ``is_file`` re-raise ``EACCES`` below Python 3.14), and a read that fails with an
+    ``OSError`` is no such file (:func:`_read_bytes`). So a ``gitdir:`` under a directory
+    that cannot be searched names no git directory, an unreadable ``refs/heads`` holds
+    no loose ref, and an unreadable ``config`` gives a work tree with no ``config``; but
+    a loose ref that is there and cannot be read gives no commit, as git. A relative
+    ``gitdir:`` that cannot be resolved (a link loop, a NUL byte: ``resolve()`` raises
+    ``RuntimeError`` below Python 3.13, ``ValueError``) names no git directory; a
+    ``commondir`` that names no directory (:func:`_common_dir`) or is there and cannot
+    be read names no common directory; either way, no work tree.
     """
     start = Path(directory).resolve()
     for candidate in (start, *start.parents):
@@ -112,7 +114,7 @@ def read_work_tree(directory: str | os.PathLike[str]) -> WorkTree | NoWorkTree:
         branch = None
         if ref is not None and ref.startswith(_BRANCH_PREFIX):
             name = ref[len(_BRANCH_PREFIX) :]
-            if name not in ("", "HEAD"):
+            if name not in ("", "HEAD") and _is_utf8(name):
                 branch = name
         relative = os.path.relpath(start, candidate)
         return WorkTree(
@@ -145,10 +147,16 @@ def _git_dir(directory: Path) -> Path | None:
 
 
 def _common_dir(git_dir: Path) -> Path | None:
-    """The repository's common directory: a linked work tree's ``commondir`` names it;
-    ``None`` where that cannot be resolved (a link loop, a NUL byte)."""
-    text = _read_text(git_dir / "commondir")
-    if text is None or not text.strip():
+    """The repository's common directory: the one a linked work tree's ``commondir``
+    names, else the git directory. ``None`` where ``commondir`` names no directory (it
+    cannot be resolved, it is missing, it passes through a file, it cannot be searched)
+    or is there and cannot be read: no common directory, on every Python, whether the
+    path is relative or absolute."""
+    path = git_dir / "commondir"
+    text = _read_text(path)
+    if text is None:
+        return None if os.path.exists(path) else git_dir
+    if not text.strip():
         return git_dir
     target = Path(text.strip())
     if not target.is_absolute():
@@ -156,7 +164,7 @@ def _common_dir(git_dir: Path) -> Path | None:
             target = (git_dir / target).resolve()
         except (OSError, RuntimeError, ValueError):
             return None
-    return target
+    return target if os.path.isdir(target) else None
 
 
 def _resolve_ref(git_dir: Path, common_dir: Path, ref: str) -> str | None:
@@ -184,6 +192,16 @@ def _resolve_ref(git_dir: Path, common_dir: Path, ref: str) -> str | None:
 
 def _is_commit(sha: str) -> bool:
     return len(sha) in (40, 64) and all(char in _HEX_DIGITS for char in sha)
+
+
+def _is_utf8(text: str) -> bool:
+    """Whether ``text`` was UTF-8 when read: :func:`_read_text` keeps a byte that is not
+    as a lone surrogate, which no UTF-8 (and no strict JSON reader) takes."""
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
 
 
 def _read_text(path: Path) -> str | None:

@@ -16,17 +16,21 @@ naming nothing, a file without ``gitdir:``, a linked work tree whose main reposi
 an empty ``.git`` directory: no repository, never the outer one. A ``.git`` that is neither
 -- a dangling link, a link loop, a FIFO -- is walked past, to the outer repository, as git
 does. An unreadable path counts as absent, never an error (rule 15): a ``gitdir:`` under a
-directory that cannot be searched, an unreadable ``refs/heads``, a common directory that
-cannot be searched (mode 000: skipped on Windows and as root); and so does a path that
-cannot be resolved: a relative ``gitdir:`` that is a link loop or holds a NUL byte, a
-``commondir`` holding a NUL byte. And the differences from git (2.50.1) that rule 18
-lists as the same in both tools are pinned one per row, so that another reader ported from
-the words has the answers: a ``HEAD`` that is a symlink, a symref chain under ``refs/heads``, an empty or
-invalid ``.git`` directory, one whose ``HEAD`` is not a ref, a directory or unreadable (or
-the directory itself unreadable), a ``.git`` directory with a ``HEAD`` and no
-``objects/``, or no ``refs/``, ``core.bare = true`` in a work tree, a source directory
+directory that cannot be searched, an unreadable ``refs/heads`` (mode 000: skipped on
+Windows and as root); but an unreadable loose ref gives no commit, as git, though the ref
+is packed. A relative ``gitdir:`` that is a link loop or holds a NUL byte names no git
+directory; a ``commondir`` that names no directory (a link loop, relative or absolute, a
+NUL byte, relative or absolute, a missing directory, a path through a file, a common
+directory that cannot be searched) or that cannot be read names no common directory: no
+repository, on every Python. A branch name that is not UTF-8 is no branch. And the
+differences from git (2.50.1) that rule 18 lists as the same in both tools are pinned one
+per row, so that another reader ported from the words has the answers: a ``HEAD`` that is
+a symlink, a symref chain under ``refs/heads``, an empty or invalid ``.git`` directory,
+one whose ``HEAD`` is not a ref, a directory or unreadable (or the directory itself
+unreadable), a ``commondir`` naming no directory, a ``.git`` directory with a ``HEAD`` and
+no ``objects/``, or no ``refs/``, ``core.bare = true`` in a work tree, a source directory
 inside a ``.git`` directory, one inside a bare repository nested in a work tree, an
-unreadable ``config``.
+unreadable ``config``, an unreadable ``refs/heads`` whose ref is packed.
 """
 
 from __future__ import annotations
@@ -338,6 +342,7 @@ ALLOWED_OS = frozenset(
         "os.PathLike",
         "os.curdir",
         "os.fsdecode",
+        "os.path.exists",
         "os.path.isdir",
         "os.path.isfile",
         "os.path.relpath",
@@ -550,9 +555,8 @@ def test_an_unreadable_refs_directory_gives_no_commit(git, tmp_path: Path):
 def test_a_common_directory_that_cannot_be_searched(git, tmp_path: Path, head: str):
     """Rule 15: an unreadable path counts as absent, never an error. A work tree whose
     git directory is readable and whose ``commondir`` names a directory that cannot be
-    searched: with a ``HEAD`` that is a sha, a repository with no ``shallow`` and no
-    ``config`` (rule 18: git refuses the repository); with ``ref: refs/heads/main``, no
-    ref is found, so no commit and no repository (and no ``reftable`` either)."""
+    searched names no common directory, so no repository, whatever ``HEAD`` holds (a
+    sha, or ``ref: refs/heads/main``); git refuses the repository too."""
     main = _repository(git, tmp_path / "main")
     sha = git(main, "rev-parse", "HEAD")
     shutil.copytree(main / ".git", tmp_path / "locked" / "common")
@@ -566,13 +570,7 @@ def test_a_common_directory_that_cannot_be_searched(git, tmp_path: Path, head: s
     assert _read(docs).commit == sha
     with _unreadable(tmp_path / "locked"):
         assert git(docs, "rev-parse", "HEAD", check=False) is None
-        found = read_work_tree(docs)
-    if head == "sha":
-        assert found == WorkTree(
-            commit=sha, branch=None, shallow=False, repo_path="docs", config=None
-        )
-    else:
-        assert found == NoWorkTree()
+        assert read_work_tree(docs) == NoWorkTree()
 
 
 def _gitdir_link_loop(dot_git: Path, other: Path) -> None:
@@ -617,6 +615,108 @@ def test_a_git_path_that_cannot_be_resolved_gives_no_repository(
     else:
         assert git(docs, "rev-parse", "HEAD", check=False) is None
     assert read_work_tree(docs) == NoWorkTree()
+
+
+def _commondir_link_loop(dot_git: Path, tmp_path: Path) -> None:
+    (dot_git / "cl").symlink_to("cl")
+    (dot_git / "commondir").write_text("cl\n", encoding="utf-8")
+
+
+def _commondir_absolute_link_loop(dot_git: Path, tmp_path: Path) -> None:
+    (tmp_path / "cl").symlink_to(tmp_path / "cl")
+    (dot_git / "commondir").write_text(f"{tmp_path / 'cl'}\n", encoding="utf-8")
+
+
+def _commondir_absolute_nul(dot_git: Path, tmp_path: Path) -> None:
+    (dot_git / "commondir").write_bytes(os.fsencode(tmp_path / "x") + b"\0y\n")
+
+
+def _commondir_missing(dot_git: Path, tmp_path: Path) -> None:
+    (dot_git / "commondir").write_text("../missing\n", encoding="utf-8")
+
+
+def _commondir_through_a_file(dot_git: Path, tmp_path: Path) -> None:
+    (dot_git / "commondir").write_text("HEAD/x\n", encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("make", "git_walks_on"),
+    [
+        pytest.param(_commondir_link_loop, False, id="commondir-link-loop"),
+        pytest.param(
+            _commondir_absolute_link_loop, False, id="commondir-absolute-link-loop"
+        ),
+        pytest.param(_commondir_absolute_nul, True, id="commondir-absolute-nul"),
+        pytest.param(_commondir_missing, True, id="commondir-missing"),
+        pytest.param(_commondir_through_a_file, False, id="commondir-through-a-file"),
+        pytest.param(None, False, id="commondir-file-unreadable"),
+    ],
+)
+def test_a_commondir_naming_no_directory_gives_no_repository(
+    git, outer: Path, tmp_path: Path, make, git_walks_on: bool
+):
+    """Rule 15: a ``commondir`` that does not name a directory (it cannot be resolved,
+    it is missing, it passes through a file) or that cannot be read names no common
+    directory, so no repository -- the same answer on every Python, whether the path is
+    relative or absolute. Each is a copy of a real repository's git directory inside
+    OUTER; rule 18: git refuses the repository (a link loop, a path through a file, an
+    unreadable ``commondir``) or walks on to OUTER (a missing directory, an absolute
+    path holding a NUL byte)."""
+    other = _repository(git, tmp_path / "other")
+    docs = _inner(outer, None)
+    dot_git = outer / "wt" / ".git"
+    shutil.copytree(other / ".git", dot_git)
+    assert _read(docs).commit == git(other, "rev-parse", "HEAD")
+    if make is None:
+        (dot_git / "commondir").write_text(".\n", encoding="utf-8")
+        assert _read(docs).commit == git(other, "rev-parse", "HEAD")
+        unreadable = _unreadable(dot_git / "commondir")
+    else:
+        try:
+            make(dot_git, tmp_path)
+        except (OSError, NotImplementedError):
+            pytest.skip("no symbolic links here")
+        unreadable = contextlib.nullcontext()
+    with unreadable:
+        if git_walks_on:
+            assert _toplevel(git, docs) == outer.resolve()
+        else:
+            assert git(docs, "rev-parse", "HEAD", check=False) is None
+        assert read_work_tree(docs) == NoWorkTree()
+
+
+def test_an_unreadable_loose_ref_gives_no_commit_though_it_is_packed(
+    git, tmp_path: Path
+):
+    """Rule 15: a file whose bytes cannot be read is no such file, except a loose ref
+    that cannot be read, which gives no commit, as git: ``refs/heads/main`` at mode 000
+    holding the same sha as its line in ``packed-refs`` gives no commit, never the
+    packed one, so no repository."""
+    root = _repository(git, tmp_path / "repo")
+    sha = git(root, "rev-parse", "HEAD")
+    git(root, "pack-refs", "--all")
+    loose = root / ".git" / "refs" / "heads" / "main"
+    assert not loose.exists()
+    loose.write_text(sha + "\n", encoding="utf-8")
+    assert _read(root / "docs").commit == sha
+    with _unreadable(loose):
+        assert git(root / "docs", "rev-parse", "HEAD", check=False) is None
+        assert read_work_tree(root / "docs") == NoWorkTree()
+
+
+def test_a_ref_name_that_is_not_utf8_gives_no_branch(git, tmp_path: Path):
+    """Rule 15: a branch whose name is not UTF-8 is no branch (rule 16 refuses such a
+    url): ``HEAD`` naming ``refs/heads/a<FF>b``, packed (a file system may refuse the
+    name as a file), gives its commit, as git does, and no branch."""
+    root = _repository(git, tmp_path / "repo")
+    sha = git(root, "rev-parse", "HEAD")
+    with (root / ".git" / "packed-refs").open("ab") as packed:
+        packed.write(sha.encode("ascii") + b" refs/heads/a\xffb\n")
+    (root / ".git" / "HEAD").write_bytes(b"ref: refs/heads/a\xffb\n")
+    assert git(root, "rev-parse", "HEAD") == sha
+    found = _read(root / "docs")
+    assert found.commit == sha
+    assert found.branch is None
 
 
 # ------------------------------------------- rule 18: the differences from git, one per row
@@ -793,6 +893,21 @@ def test_an_unreadable_config_gives_a_repository_with_no_remote(git, tmp_path: P
     assert found.commit == sha
     assert found.branch == "main"
     assert found.config is None
+
+
+def test_an_unreadable_refs_directory_gives_the_packed_commit(git, tmp_path: Path):
+    """Rule 18: with ``refs/heads`` unreadable and the ref in ``packed-refs``, git finds
+    no commit; this reader finds no loose ref there (rule 15: a path whose ``stat``
+    fails is not there) and takes the packed one: a commit, and the branch."""
+    root = _repository(git, tmp_path / "repo")
+    sha = git(root, "rev-parse", "HEAD")
+    git(root, "pack-refs", "--all")
+    assert not (root / ".git" / "refs" / "heads" / "main").exists()
+    with _unreadable(root / ".git" / "refs" / "heads"):
+        assert git(root / "docs", "rev-parse", "HEAD", check=False) is None
+        found = _read(root / "docs")
+    assert found.commit == sha
+    assert found.branch == "main"
 
 
 def test_core_bare_in_a_work_tree_is_read_as_a_work_tree(git, tmp_path: Path):
