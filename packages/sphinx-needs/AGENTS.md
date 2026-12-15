@@ -496,7 +496,9 @@ and makes the view over it. The copy, the view, the lock and the `needs_warnings
 first event of every build); while post-processing runs, `SphinxNeedsData._env_needs` answers with the copy, so a
 callback's API write is the build's (a post-processing inside it, a callback asking for the view, hands the copy back
 when it ends). Only the needs are routed: a callback's `del_need` removes the need's node from `env._needs_all_nodes`
-for good, so the next build without that callback has the need without its content until its page is read again.
+in memory, so the next build of the same application without that callback has the need without its content until its
+page is read again; the environment the removing build pickled still holds the node when it post-processed after the
+pickle (in the write phase, as by default), so a new process over it has the content.
 A new step writes only into containers the copy renews: the stored-needs fence in
 `tests/conftest.py` fails every build of the suite whose post-processing writes the store.
 Once a need is created, a derived field is written by the resolver alone, through `NeedItem._set_resolved`: `need[name] = value` refuses every name of `FieldsSchema.derived_names`, which `generate_need` hands to each need.

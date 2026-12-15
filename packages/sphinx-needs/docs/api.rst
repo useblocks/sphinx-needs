@@ -364,8 +364,11 @@ A need a callback adds or removes through the API
 (:func:`~sphinx_needs.api.need.add_external_need`,
 :func:`~sphinx_needs.api.need.create_need`, :func:`~sphinx_needs.api.need.del_need`) is this
 build's too, but for its content, which is not copied: a need a callback removes is back
-in the next build that has no such callback, without its content (a :ref:`needextract`
-of it finds none) until its page is read again.
+in the next build of the same application that has no such callback, without its content
+(a :ref:`needextract` of it finds none) until its page is read again. The environment
+Sphinx pickled during the removing build still has the content when the needs were
+post-processed after the pickle (in the write phase, as by default), so a new process over
+it has it too.
 
 ``needs-before-post-processing``
    Emitted before the ``needextend`` directives are applied and before dynamic

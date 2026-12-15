@@ -1344,8 +1344,12 @@ class SphinxNeedsData:
 
         While a build post-processes (a ``needs-before-*`` callback's ``del_need``), the
         need is removed from that build's working copy alone, but its node from the
-        environment, for good: the next build that does not remove the need has it
-        without its content until its page is read again.
+        environment in memory, until its page is read again: the next build of the same
+        application that does not remove the need has it without its content, and so
+        does a new process over an environment that build pickled. The environment the
+        removing build pickled still holds the node when its needs were post-processed
+        after the pickle (in the write phase, as by default), so a new process over it
+        has the content.
         """
         if self.needs_is_post_processed:
             raise RuntimeError("Needs have already been post-processed and frozen.")
@@ -1388,8 +1392,10 @@ class SphinxNeedsData:
         callback), they are that build's working copy. As anything may be written
         into them, the view of the needs is dropped: the next :meth:`get_needs_view`
         post-processes again. Use :meth:`find_need` for a lookup. The mapping must not
-        be kept past the read: written after it, it changes the stored needs, which
-        later builds start from, and neither this build's view nor its ``needs.json``.
+        be kept past the read: written once this build has made its view (in the write
+        phase, at ``build-finished`` or after the build), it changes the stored needs,
+        which later builds start from, and neither this build's view nor its
+        ``needs.json``.
 
         .. important:: this should only be called within the read phase,
             before the needs have been fully collected and resolved.
