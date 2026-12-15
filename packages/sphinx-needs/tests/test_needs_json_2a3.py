@@ -612,6 +612,67 @@ def test_a_told_git_that_is_not_a_boolean_reads_the_work_tree(
     ] == (commit)
 
 
+#: A VALID told ``git`` by each route: conf.py's boolean, conf.py's text, and ``-D``.
+VALID_GIT_ROUTES = ["conf.py-boolean", "conf.py-text", "-D"]
+
+
+def _told_git(route: str, value: bool) -> tuple[dict[str, Any] | None, dict[str, str]]:
+    """The ``needs_json_origin`` and the ``-D`` overrides that tell ``git = value``."""
+    if route == "-D":
+        return None, {"needs_json_origin.git": str(value).lower()}
+    return {"git": value if route == "conf.py-boolean" else str(value).lower()}, {}
+
+
+@pytest.mark.parametrize("route", VALID_GIT_ROUTES)
+def test_a_told_git_true_reads_the_work_tree(
+    make_app: Any, tmp_path: Path, route: str
+) -> None:
+    """Rule 17: ``git = true`` (a boolean, or the text ``"true"``) is valid and reads
+    the work tree, with no warning."""
+    origin, overrides = _told_git(route, True)
+    root = tmp_path / "repo"
+    src = _write(
+        root / "docs", {"conf.py": _conf("fw", origin=origin), "index.rst": A_INDEX}
+    )
+    commit = _work_tree(root, tmp_path / "home")
+    app = _build(make_app, src, confoverrides=overrides)
+    assert _warnings(app) == []
+    entry = _document(app)["origins"]["fw"]
+    assert entry["repositories"]["gitlab.example.com/group/sub/fw"]["git"][
+        "commit"
+    ] == (commit)
+
+
+@pytest.mark.parametrize("route", VALID_GIT_ROUTES)
+def test_a_told_git_false_reads_nothing(
+    make_app: Any, tmp_path: Path, route: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Rule 17: ``git = false`` (a boolean, or the text ``"false"``) is valid and reads
+    nothing: the files reader is never called, and no repository is written."""
+    from sphinx_needs import _git
+
+    calls: list[Any] = []
+    read_work_tree = _git.read_work_tree
+    monkeypatch.setattr(
+        _git,
+        "read_work_tree",
+        lambda directory: calls.append(directory) or read_work_tree(directory),
+    )
+    origin, overrides = _told_git(route, False)
+    root = tmp_path / "repo"
+    src = _write(
+        root / "docs", {"conf.py": _conf("fw", origin=origin), "index.rst": A_INDEX}
+    )
+    _work_tree(root, tmp_path / "home")
+    app = _build(make_app, src, confoverrides=overrides)
+    assert _warnings(app) == []
+    assert calls == []
+    assert _document(app)["origins"]["fw"] == {
+        "project": {"name": "fw", "version": "1.0"},
+        "roots": {"srcdir": {}},
+    }
+
+
 def test_the_told_table_s_findings_name_the_key_never_the_value(
     make_app: Any, tmp_path: Path
 ) -> None:

@@ -19,6 +19,7 @@ The "2a2" runner (``test_draft_conformance.py``) and its corpus are not touched.
 
 from __future__ import annotations
 
+import copy
 import json
 import tomllib
 from collections import Counter
@@ -159,62 +160,108 @@ def test_the_corpus_header_records_where_it_is_canonical() -> None:
 # ----------------------------------------------------------------------------- the layers
 
 
-def _document(case: dict[str, Any], text: str | Path) -> int:
-    expect = case["expect"]
+class _Mismatch(AssertionError):
+    """A compared value is not the expected one: ``key`` names the expectation."""
+
+    def __init__(self, key: str, found: Any, expected: Any) -> None:
+        super().__init__(f"{key}: found {found!r}, expected {expected!r}")
+        self.key = key
+
+
+class _Checks:
+    """The comparisons one run of a layer runner makes, COUNTED: each goes through
+    :meth:`equal`, which counts it, records the expectation it checks, and raises
+    :class:`_Mismatch` naming that expectation when the two values differ."""
+
+    def __init__(self) -> None:
+        self.count = 0
+        self.keys: set[str] = set()
+
+    def equal(self, key: str, found: Any, expected: Any) -> None:
+        self.count += 1
+        self.keys.add(key)
+        if found != expected:
+            raise _Mismatch(key, found, expected)
+
+
+#: The expectations a layer's runner compares whether or not a case states them (an
+#: absent one expects nothing: no url, no remote, no table).
+ALWAYS_COMPARED = {
+    "document": set(),
+    "git-config": {"url", "remote"},
+    "entry": {"entry", "findings"},
+    "copy": {"origins", "hops"},
+}
+
+
+def _compared(case: dict[str, Any]) -> set[str]:
+    """The expectations a run of ``case`` must compare: every one it states, and those
+    its layer always compares."""
+    return set(case["expect"]) | ALWAYS_COMPARED[case["layer"]]
+
+
+def _read_version(case: dict[str, Any], text: str | Path) -> Version:
     options = case.get("options", {})
-    requested = options.get("version")
-    drafts = options.get("drafts", DEFAULT_DRAFTS)
+    document = load(text) if isinstance(text, Path) else parse(text)
+    return document.select_version(
+        options.get("version"), drafts=options.get("drafts", DEFAULT_DRAFTS)
+    )
 
-    def read() -> Version:
-        document = load(text) if isinstance(text, Path) else parse(text)
-        return document.select_version(requested, drafts=drafts)
 
+def _document(case: dict[str, Any], text: str | Path, checks: _Checks) -> None:
+    expect = case["expect"]
     if "error" in expect:
         with pytest.raises(ExchangeError) as info:
-            read()
-        assert info.value.code == expect["error"]
-        return 1
+            _read_version(case, text)
+        checks.equal("error", info.value.code, expect["error"])
+        return
 
-    version = read()
+    version = _read_version(case, text)
     records = version.records()
     by_key = {record.key: record for record in records}
     found = [*version.diagnostics, *(d for r in records for d in r.diagnostics)]
-    assert Counter((d.code, d.path) for d in found) == Counter(
-        (d["code"], d["path"]) for d in expect["diagnostics"]
+    checks.equal(
+        "diagnostics",
+        Counter((d.code, d.path) for d in found),
+        Counter((d["code"], d["path"]) for d in expect["diagnostics"]),
     )
     if "origins" in expect:
-        assert _ordered(dict(version._origins)) == _ordered(
-            json.loads(expect["origins"])
+        checks.equal(
+            "origins",
+            _ordered(dict(version._origins)),
+            _ordered(json.loads(expect["origins"])),
         )
     if "name" in expect:
-        assert version.name == expect["name"]
+        checks.equal("name", version.name, expect["name"])
     if "keys" in expect:
-        assert [record.key for record in records] == expect["keys"]
+        checks.equal("keys", [record.key for record in records], expect["keys"])
     for key, fields in expect.get("records", {}).items():
         assert key in by_key, f"no record {key!r} was read"
         assert set(fields) <= set(by_key[key].fields)
-        assert _as_json(
-            {name: by_key[key].fields[name] for name in fields}
-        ) == _as_json(fields)
+        checks.equal(
+            "records",
+            _as_json({name: by_key[key].fields[name] for name in fields}),
+            _as_json(fields),
+        )
     for key, hops in expect.get("source", {}).items():
         assert key in by_key, f"no record {key!r} was read"
-        assert _as_json(list(by_key[key].source)) == _as_json(hops)
+        checks.equal("source", _as_json(list(by_key[key].source)), _as_json(hops))
     for key in expect.get("absent", []):
-        assert key not in by_key, f"{key!r} was read as a record"
+        checks.equal("absent", key in by_key, False)
     for key, names in expect.get("unset", {}).items():
         assert key in by_key, f"no record {key!r} was read"
-        assert sorted(set(names) & set(by_key[key].fields)) == []
+        checks.equal("unset", sorted(set(names) & set(by_key[key].fields)), [])
     for key, ids in expect.get("part_order", {}).items():
         assert key in by_key, f"no record {key!r} was read"
-        assert list(by_key[key].fields["parts"]) == ids
+        checks.equal("part_order", list(by_key[key].fields["parts"]), ids)
     for key, names in expect.get("nulls", {}).items():
         assert key in by_key, f"no record {key!r} was read"
         fields = by_key[key].fields
-        assert {
-            name: name in fields and fields[name] is None for name in names
-        } == dict.fromkeys(names, True)
-    # the diagnostics, and each expectation the case states
-    return 1 + sum(1 for key in expect if key != "diagnostics")
+        checks.equal(
+            "nulls",
+            {name: name in fields and fields[name] is None for name in names},
+            dict.fromkeys(names, True),
+        )
 
 
 def _config_bytes(case: dict[str, Any]) -> bytes:
@@ -223,25 +270,23 @@ def _config_bytes(case: dict[str, Any]) -> bytes:
     return case["config_bytes"].encode("latin-1")
 
 
-def _git_config(case: dict[str, Any]) -> int:
+def _git_config(case: dict[str, Any], checks: _Checks) -> None:
     expect = case["expect"]
     url = _origins.config_remote_url(_config_bytes(case))
-    assert url == expect.get("url")
+    checks.equal("url", url, expect.get("url"))
     remote = None if url is None else _origins.reduce_remote(url)
-    assert remote == expect.get("remote")
+    checks.equal("remote", remote, expect.get("remote"))
     if remote is not None:
         assert list(remote) == ["host", "path"]
-    return 2
 
 
-def _entry(case: dict[str, Any]) -> int:
+def _entry(case: dict[str, Any], checks: _Checks) -> None:
     expect = case["expect"]
     entry, findings = _origins.own_entry(
         ENTRY_PROJECT, case.get("read"), case.get("told", {})
     )
-    assert _ordered(entry) == _ordered(json.loads(expect["entry"]))
-    assert sorted(map(list, findings)) == sorted(expect["findings"])
-    return 2
+    checks.equal("entry", _ordered(entry), _ordered(json.loads(expect["entry"])))
+    checks.equal("findings", sorted(map(list, findings)), sorted(expect["findings"]))
 
 
 def copy_run(
@@ -276,29 +321,37 @@ def copy_run(
     return _origins.copy_origins(writer.get("key"), own, records, writer["srcdir"])
 
 
-def _copy(case: dict[str, Any]) -> int:
+def _copy(case: dict[str, Any], checks: _Checks) -> None:
     expect = case["expect"]
     table, hops = copy_run(case)
-    if "origins" in expect:
-        assert table is not None
-        assert _ordered(table) == _ordered(json.loads(expect["origins"]))
-    else:
-        assert table is None
-    assert hops == expect["hops"]
-    return 2
+    checks.equal(
+        "origins",
+        None if table is None else _ordered(table),
+        _ordered(json.loads(expect["origins"])) if "origins" in expect else None,
+    )
+    checks.equal("hops", hops, expect["hops"])
 
 
 _RUNNERS = {
-    "document": lambda case: _document(case, case["json"]),
+    "document": lambda case, checks: _document(case, case["json"], checks),
     "git-config": _git_config,
     "entry": _entry,
     "copy": _copy,
 }
 
 
+def _run(case: dict[str, Any]) -> _Checks:
+    """Run ``case`` through its layer's runner; the comparisons it made."""
+    checks = _Checks()
+    _RUNNERS[case["layer"]](case, checks)
+    return checks
+
+
 @pytest.mark.parametrize("case", CASES, ids=[case["name"] for case in CASES])
 def test_case(case: dict[str, Any]) -> None:
-    assert _RUNNERS[case["layer"]](case) > 0
+    checks = _run(case)
+    assert checks.count > 0
+    assert checks.keys == _compared(case)
 
 
 @pytest.mark.parametrize(
@@ -310,28 +363,111 @@ def test_document_case_read_from_a_file(case: dict[str, Any], tmp_path: Path) ->
     """The same outcome when the text is a file on disk, read by ``load``."""
     path = tmp_path / "needs.json"
     path.write_text(case["json"], encoding="utf-8")
-    _document(case, path)
+    checks = _Checks()
+    _document(case, path, checks)
+    assert checks.keys == _compared(case)
 
 
 def test_every_layer_runs_every_case() -> None:
     """Every case of every layer is RUN, in one pass, whatever the parametrised tests
-    report: a layer runner that skips a case (``pytest.skip``) fails here, one that
-    returns without comparing anything (its count of comparisons not above zero) is red,
-    and so is a layer or a case not dispatched."""
+    report. A layer runner that skips a case (``pytest.skip``) fails here; so does one
+    whose run COUNTED no comparison, or did not compare every expectation the case states
+    (and those its layer always compares); and so does a layer or a case not dispatched.
+    The count is made by the comparisons themselves (:class:`_Checks`), never declared
+    by the runner. A runner that compares the WRONG values is caught by no count: the
+    self-test below feeds each comparison a wrong expectation."""
     ran: Counter[str] = Counter()
     for case in CASES:
         try:
-            compared = _RUNNERS[case["layer"]](case)
+            checks = _run(case)
         except pytest.skip.Exception as skipped:
             pytest.fail(
                 f"{case['name']}: the {case['layer']} runner skipped: {skipped}"
             )
-        assert isinstance(compared, int) and compared > 0, (
+        assert checks.count > 0, (
             f"{case['name']}: the {case['layer']} runner compared nothing"
         )
+        assert checks.keys == _compared(case), case["name"]
         ran[case["layer"]] += 1
     assert dict(ran) == EXPECTED_LAYER_COUNTS
     assert all(ran[layer] > 0 for layer in CASE_KEYS)
+
+
+def _read_records(case: dict[str, Any]) -> dict[str, Any]:
+    """A ``document`` case's records as the reader reads them, by key."""
+    return {
+        record.key: record for record in _read_version(case, case["json"]).records()
+    }
+
+
+#: For each expectation the corpus states, of each layer, a WRONG value of it for a case
+#: that states it (exactly those: a layer's expectation no case states yet gets its row
+#: with its first case).
+WRONG: dict[tuple[str, str], Any] = {
+    ("document", "error"): lambda case, value: "WRONG",
+    ("document", "diagnostics"): lambda case, value: [
+        *value,
+        {"code": "WRONG", "path": "WRONG"},
+    ],
+    ("document", "origins"): lambda case, value: '{"WRONG": {}}',
+    ("document", "name"): lambda case, value: "WRONG",
+    ("document", "keys"): lambda case, value: [*value, "WRONG"],
+    ("document", "records"): lambda case, value: {
+        key: dict.fromkeys(fields, "WRONG") for key, fields in value.items()
+    },
+    ("document", "source"): lambda case, value: {
+        key: [*hops, {"WRONG": 1}] for key, hops in value.items()
+    },
+    ("document", "unset"): lambda case, value: {
+        key: list(_read_records(case)[key].fields) for key in value
+    },
+    ("document", "part_order"): lambda case, value: {
+        key: [*ids, "WRONG"] for key, ids in value.items()
+    },
+    ("document", "nulls"): lambda case, value: {
+        key: [*names, "WRONG"] for key, names in value.items()
+    },
+    ("git-config", "url"): lambda case, value: "https://wrong.example.org/x.git",
+    ("git-config", "remote"): lambda case, value: {
+        "host": "wrong.example.org",
+        "path": "x",
+    },
+    ("entry", "entry"): lambda case, value: '{"WRONG": 1}',
+    ("entry", "findings"): lambda case, value: [*value, ["WRONG", "WRONG"]],
+    ("copy", "origins"): lambda case, value: '{"WRONG": {}}',
+    ("copy", "hops"): lambda case, value: {**value, "WRONG": []},
+}
+
+#: Each (layer, expectation) the corpus states, with the first case stating it non-empty.
+STATED = {
+    (case["layer"], key): case
+    for case in reversed(CASES)
+    for key, value in case["expect"].items()
+    if value or value is False
+}
+
+
+def test_every_stated_expectation_has_a_wrong_value() -> None:
+    assert set(WRONG) == set(STATED)
+
+
+@pytest.mark.parametrize("expectation", sorted(WRONG), ids="/".join)
+def test_each_comparison_fails_on_a_wrong_expectation(
+    expectation: tuple[str, str],
+) -> None:
+    """The self-test of the counted comparisons: a case whose one expectation is made
+    WRONG fails, through the runner's own comparison, on THAT expectation (a runner
+    that compares a value with itself, or reads it from the expectation, passes it).
+    Run with the right value first, so that it is the wrong value that fails."""
+    key = expectation[1]
+    case = STATED[expectation]
+    _run(case)
+    wrong = copy.deepcopy(case)
+    wrong["expect"][key] = WRONG[expectation](case, case["expect"][key])
+    assert wrong["expect"][key] != case["expect"][key]
+    with pytest.raises(_Mismatch) as info:
+        _run(wrong)
+    assert info.value.key == key, str(info.value)
 
 
 # ----------------------------------------------------------------------------- the leak fence
