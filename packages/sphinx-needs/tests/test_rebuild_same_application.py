@@ -733,25 +733,38 @@ def test_a_write_after_a_failed_post_processing_goes_to_the_stored_needs(
     assert (stored, sorted(view)) == (["EXT_2", "REQ_1"], ["EXT_1", "EXT_2", "REQ_1"])
 
 
+@pytest.mark.parametrize("inner", ["ends", "fails"])
 def test_a_view_asked_for_while_post_processing_keeps_the_writes_the_builds(
-    make_app: MakeApp, tmp_path: Path
+    make_app: MakeApp, tmp_path: Path, inner: str
 ) -> None:
     """After the build, a need is created, so the next ``get_needs_view()``
     post-processes again; its ``needs-before-post-processing`` callback asks for the
     view once more (a post-processing inside the post-processing), and a
     ``needs-before-sealing`` callback adds an external need. The outer post-processing
-    still writes its own copy when the inner one has ended: the need is in the view,
-    never in the stored needs, and the next build adds it again without a duplicate."""
+    still writes its own copy when the inner one has ended, also when the inner one
+    failed (its sealing callback raises, and the outer callback catches it): the need
+    is in the view, never in the stored needs, and the next build adds it again
+    without a duplicate."""
     srcdir = _write(tmp_path, {"conf.py": CONF, "index.rst": INDEX, "other.rst": OTHER})
     app = make_app("html", srcdir=srcdir, freshenv=True)
     reenter = [False]
+    nested = [False]
+    caught: list[str] = []
 
     def before(app: Sphinx, _needs: Any) -> None:
         if reenter[0]:
             reenter[0] = False
-            get_needs_view(app)
+            nested[0] = True
+            try:
+                get_needs_view(app)
+            except ExtensionError as exc:
+                caught.append(str(exc.orig_exc))
+            finally:
+                nested[0] = False
 
     def sealing(app: Sphinx, _needs: Any) -> None:
+        if nested[0] and inner == "fails":
+            raise ValueError("the inner post-processing fails")
         add_external_need(
             app, "req", "S", id="EXT_S", external_url="http://example.org"
         )
@@ -768,14 +781,65 @@ def test_a_view_asked_for_while_post_processing_keeps_the_writes_the_builds(
         id="REQ_NEW",
     )
     reenter[0] = True
-    after_build = (sorted(get_needs_view(app)), sorted(_stored(app)))
+    after_build = (sorted(get_needs_view(app)), sorted(_stored(app)), caught)
     assert after_build == (
         ["EXT_S", "REQ_1", "REQ_2", "REQ_NEW"],
         ["REQ_1", "REQ_2", "REQ_NEW"],
+        ["the inner post-processing fails"] if inner == "fails" else [],
     )
     _touch(srcdir)
     app.build()
     assert sorted(get_needs_view(app)) == ["EXT_S", "REQ_1", "REQ_2", "REQ_NEW"]
+
+
+def test_a_need_a_callback_removes_is_back_without_its_content(
+    make_app: MakeApp, tmp_path: Path
+) -> None:
+    """Only the needs are this build's copy, not their content: a
+    ``needs-before-post-processing`` callback replacing ``REQ_2`` (``del_need``, then
+    ``add_external_need`` of its id) removes its node from the environment in memory.
+    The next build of the same application, without the callback, has ``REQ_2`` again,
+    and a ``needextract`` of it on a page read again finds no content; once ``REQ_2``'s
+    page is read again, the content is back. This is the limit four sentences state:
+    ``SphinxNeedsData.remove_need``'s docstring, ``post_process_needs_data``'s, the
+    package ``AGENTS.md`` and the Events section of ``api.rst``; a fix of it updates
+    them."""
+    index = INDEX + "\n.. needextract::\n   :filter: id == 'REQ_2'\n"
+    other = OTHER + "\n   The content of B.\n"
+    srcdir = _write(tmp_path, {"conf.py": CONF, "index.rst": index, "other.rst": other})
+    app = make_app("html", srcdir=srcdir, freshenv=True)
+    armed = [True]
+
+    def replace(app: Sphinx, _needs: Any) -> None:
+        if armed[0]:
+            del_need(app, "REQ_2")
+            add_external_need(
+                app, "req", "B", id="REQ_2", external_url="http://example.org"
+            )
+
+    app.connect("needs-before-post-processing", replace)
+    app.build()
+    armed[0] = False
+    seen = []
+    for page in ("index.rst", "other.rst"):
+        start = len(app._warning.getvalue())
+        _touch(srcdir, page, text="Prose.")
+        app.build()
+        not_found = [
+            w for w in _needs_warnings(app, start) if "[needs.needextract]" in w
+        ]
+        html = Path(app.outdir, "index.html").read_text(encoding="utf-8")
+        seen.append((not_found, "The content of B." in html))
+    assert seen == [
+        (
+            [
+                "<srcdir>/index.rst:14: WARNING: Content for requested need 'REQ_2' "
+                "not found. [needs.needextract]"
+            ],
+            False,
+        ),
+        ([], True),
+    ]
 
 
 # -- the lock: the needs post-processed in a build refuse every write until it ends --------
@@ -1036,3 +1100,30 @@ def test_the_needs_handed_out_to_write_after_the_build_drop_the_view(
         ["pre", "seal", "pre", "seal"],
         ["added"],
     )
+
+
+def test_a_view_before_the_first_build_over_a_pickle_leaves_the_needs_open(
+    make_app: MakeApp, tmp_path: Path
+) -> None:
+    """A new application over the environment an earlier build pickled, before its
+    own first build: ``get_needs_view()`` does not lock the needs, so a need created
+    then is accepted (it was refused as "frozen"), the next view lists it with the
+    back link of the need it links to, and the build succeeds (it failed "frozen")."""
+    srcdir = _write(tmp_path, {"conf.py": CONF, "index.rst": INDEX, "other.rst": OTHER})
+    make_app("html", srcdir=srcdir, freshenv=True).build()
+    later = make_app("html", srcdir=srcdir, freshenv=False)
+    get_needs_view(later)
+    create_need(
+        later,
+        None,
+        NeedItemSourceExternal(url="http://example.org/new.html"),
+        "req",
+        "New",
+        id="NEW_1",
+        links={"links": ["REQ_1"]},
+    )
+    view = get_needs_view(later)
+    listed = (sorted(view), list(view["REQ_1"]["links_back"]))
+    _touch(srcdir)
+    later.build()
+    assert listed == (["NEW_1", "REQ_1", "REQ_2"], ["NEW_1"])
