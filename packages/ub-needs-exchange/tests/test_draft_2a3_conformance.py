@@ -15,7 +15,10 @@ expectation it compares), so that a runner that skips a case, compares nothing, 
 out an expectation the case states is red; a self-test that feeds each expectation the
 corpus states a WRONG value and asserts that the runner fails on that expectation, so
 that a runner comparing a value with itself, or with the expectation it was given, is red
-(no count can see that); and, over every ``copy`` case's output, that no written origin
+(no count can see that), and, where that wrong value has another structure, a second one
+of the same structure with one leaf changed or two items swapped, so that a runner
+comparing a projection of the two values (their keys, their lengths, one part) is red
+too; and, over every ``copy`` case's output, that no written origin
 holds userinfo, a query, a fragment, a ``file:`` URL, an absolute path or a credential
 (the contract's leak fence). Values whose key order a rule fixes are read from their JSON
 text and compared in order. The "2a2" runner (``test_draft_conformance.py``) and its corpus
@@ -379,8 +382,8 @@ def test_every_layer_runs_every_case() -> None:
     whose run COUNTED no comparison, or did not compare every expectation the case states
     (and those its layer always compares); and so does a layer or a case not dispatched.
     The count is made by the comparisons themselves (:class:`_Checks`), never declared
-    by the runner. A runner that compares the WRONG values is caught by no count: the
-    self-test below feeds each comparison a wrong expectation."""
+    by the runner. A runner that compares the WRONG values (itself, or a projection) is
+    caught by no count: the self-test below feeds each comparison wrong expectations."""
     ran: Counter[str] = Counter()
     for case in CASES:
         try:
@@ -452,23 +455,167 @@ STATED = {
 }
 
 
+def _other(leaf: Any) -> Any:
+    """A different scalar of the same JSON type as ``leaf``."""
+    if isinstance(leaf, bool):
+        return not leaf
+    if isinstance(leaf, int | float):
+        return leaf + 1
+    if isinstance(leaf, str):
+        return leaf + "~WRONG"
+    return "WRONG"
+
+
+def _last_leaf_changed(value: Any) -> Any:
+    """``value`` with its LAST scalar (last key or item at every depth that holds one)
+    changed by :func:`_other`, everything else as it is; ``None`` when it holds none."""
+    if isinstance(value, dict):
+        for key in reversed(list(value)):
+            changed = _last_leaf_changed(value[key])
+            if changed is not None:
+                return {**value, key: changed}
+        return None
+    if isinstance(value, list):
+        for index in reversed(range(len(value))):
+            changed = _last_leaf_changed(value[index])
+            if changed is not None:
+                return [*value[:index], changed, *value[index + 1 :]]
+        return None
+    return _other(value)
+
+
+def _json_leaf(value: str) -> str | None:
+    """A JSON text with its last scalar changed (an origins table: a leaf of its last
+    entry, under a key a projection to the table's keys does not see)."""
+    changed = _last_leaf_changed(json.loads(value))
+    return None if changed is None else json.dumps(changed)
+
+
+def _first_list_item_changed(value: dict[str, list[Any]]) -> dict[str, Any] | None:
+    """The first non-empty list of ``value`` with its first item's last scalar changed
+    (a hop's origin, a finding's key, a hop's last field)."""
+    for key, items in value.items():
+        if items and (changed := _last_leaf_changed(items[0])) is not None:
+            return {**value, key: [changed, *items[1:]]}
+    return None
+
+
+def _swapped(items: list[Any]) -> list[Any] | None:
+    """The first two items swapped, when they differ."""
+    if len(items) < 2 or items[0] == items[1]:
+        return None
+    return [items[1], items[0], *items[2:]]
+
+
+def _part_order_swapped(value: dict[str, list[str]]) -> dict[str, list[str]] | None:
+    """The first record's part ids that can be swapped, swapped."""
+    for key, ids in value.items():
+        if (swapped := _swapped(ids)) is not None:
+            return {**value, key: swapped}
+    return None
+
+
+def _entry_commit(value: str) -> str | None:
+    """An entry whose first repository's ``commit`` is another sha: a leaf outside
+    ``project``."""
+    entry = json.loads(value)
+    for repository in entry.get("repositories", {}).values():
+        commit = repository["git"]["commit"]
+        repository["git"]["commit"] = ("0" if commit[0] != "0" else "1") + commit[1:]
+        return json.dumps(entry)
+    return None
+
+
+#: For each expectation whose :data:`WRONG` value changes its STRUCTURE (adds an item or
+#: a key, or replaces the whole value), a SECOND wrong value that keeps the structure
+#: and changes one leaf (or swaps two items, where the order is compared), or ``None``
+#: for a case it cannot change so. A runner that compares a PROJECTION of the two values
+#: (their keys, their lengths, one part of them) passes the first and fails this one.
+WRONG_LEAF: dict[tuple[str, str], Any] = {
+    ("document", "diagnostics"): lambda value: (
+        [{**value[0], "path": value[0]["path"] + "~WRONG"}, *value[1:]]
+        if value
+        else None
+    ),
+    ("document", "origins"): _json_leaf,
+    ("document", "keys"): _swapped,
+    ("document", "source"): _first_list_item_changed,
+    ("document", "part_order"): _part_order_swapped,
+    ("entry", "entry"): _entry_commit,
+    ("entry", "findings"): lambda value: (
+        [[value[0][0], value[0][1] + "~WRONG"], *value[1:]] if value else None
+    ),
+    ("copy", "origins"): _json_leaf,
+    ("copy", "hops"): _first_list_item_changed,
+}
+
+#: Each row of :data:`WRONG_LEAF` with the first case (of its layer, stating it) that
+#: it can change.
+LEAF_STATED = {
+    (layer, key): next(
+        case
+        for case in CASES
+        if case["layer"] == layer
+        and key in case["expect"]
+        and leaf(case["expect"][key]) is not None
+    )
+    for (layer, key), leaf in WRONG_LEAF.items()
+}
+
+
+def _shape(value: Any) -> Any:
+    """A value's structure: its keys in order, its lengths, the JSON type of each
+    scalar."""
+    if isinstance(value, dict):
+        return {key: _shape(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_shape(item) for item in value]
+    return type(value).__name__
+
+
+def _expectation_shape(key: str, value: Any) -> Any:
+    """An expectation's structure; one stated as JSON text (``origins``, ``entry``)
+    read first."""
+    return _shape(json.loads(value) if key in {"origins", "entry"} else value)
+
+
 def test_every_stated_expectation_has_a_wrong_value() -> None:
     assert set(WRONG) == set(STATED)
+    assert set(WRONG_LEAF) <= set(WRONG)
 
 
-@pytest.mark.parametrize("expectation", sorted(WRONG), ids="/".join)
+#: Every self-test row: (layer, expectation, which wrong value).
+SELF_TESTS = sorted(
+    [(*expectation, "structure") for expectation in WRONG]
+    + [(*expectation, "leaf") for expectation in WRONG_LEAF]
+)
+
+
+@pytest.mark.parametrize("row", SELF_TESTS, ids="/".join)
 def test_each_comparison_fails_on_a_wrong_expectation(
-    expectation: tuple[str, str],
+    row: tuple[str, str, str],
 ) -> None:
     """The self-test of the counted comparisons: a case whose one expectation is made
     WRONG fails, through the runner's own comparison, on THAT expectation (a runner
     that compares a value with itself, or reads it from the expectation, passes it).
-    Run with the right value first, so that it is the wrong value that fails."""
-    key = expectation[1]
-    case = STATED[expectation]
+    Each expectation is made wrong by a value of another structure and, where that is
+    what :data:`WRONG` does, ALSO by a value of the same structure with one leaf changed
+    (:data:`WRONG_LEAF`), so that a runner comparing a projection of the two values (keys,
+    lengths, one part) is red too. Run with the right value first, so that it is the
+    wrong value that fails."""
+    layer, key, which = row
+    if which == "structure":
+        case = STATED[(layer, key)]
+        made = WRONG[(layer, key)](case, case["expect"][key])
+    else:
+        case = LEAF_STATED[(layer, key)]
+        made = WRONG_LEAF[(layer, key)](case["expect"][key])
+        assert _expectation_shape(key, made) == _expectation_shape(
+            key, case["expect"][key]
+        )
     _run(case)
     wrong = copy.deepcopy(case)
-    wrong["expect"][key] = WRONG[expectation](case, case["expect"][key])
+    wrong["expect"][key] = made
     assert wrong["expect"][key] != case["expect"][key]
     with pytest.raises(_Mismatch) as info:
         _run(wrong)
