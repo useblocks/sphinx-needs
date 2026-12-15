@@ -20,7 +20,7 @@ directory that cannot be searched, an unreadable ``refs/heads`` (mode 000: skipp
 Windows and as root); but an unreadable loose ref gives no commit, as git, though the ref
 is packed. A relative ``gitdir:`` that is a link loop or holds a NUL byte names no git
 directory; a ``commondir`` that names no directory (a link loop, relative or absolute, a
-NUL byte, relative or absolute, a missing directory, a path through a file, a common
+NUL byte, relative or absolute, a missing directory, a path through a file, one under a
 directory that cannot be searched) or that cannot be read names no common directory: no
 repository, on every Python. A branch name that is not UTF-8 is no branch. And the
 differences from git (2.50.1) that rule 18 lists as the same in both tools are pinned one
@@ -30,7 +30,8 @@ one whose ``HEAD`` is not a ref, a directory or unreadable (or the directory its
 unreadable), a ``commondir`` naming no directory, a ``.git`` directory with a ``HEAD`` and
 no ``objects/``, or no ``refs/``, ``core.bare = true`` in a work tree, a source directory
 inside a ``.git`` directory, one inside a bare repository nested in a work tree, an
-unreadable ``config``, an unreadable ``refs/heads`` whose ref is packed.
+unreadable ``config`` or a common directory that itself cannot be searched, an unreadable
+``refs/heads`` whose ref is packed.
 """
 
 from __future__ import annotations
@@ -554,9 +555,9 @@ def test_an_unreadable_refs_directory_gives_no_commit(git, tmp_path: Path):
 @pytest.mark.parametrize("head", ["sha", "ref"])
 def test_a_common_directory_that_cannot_be_searched(git, tmp_path: Path, head: str):
     """Rule 15: an unreadable path counts as absent, never an error. A work tree whose
-    git directory is readable and whose ``commondir`` names a directory that cannot be
-    searched names no common directory, so no repository, whatever ``HEAD`` holds (a
-    sha, or ``ref: refs/heads/main``); git refuses the repository too."""
+    git directory is readable and whose ``commondir`` names a directory under one that
+    cannot be searched names no common directory, so no repository, whatever ``HEAD``
+    holds (a sha, or ``ref: refs/heads/main``); git refuses the repository too."""
     main = _repository(git, tmp_path / "main")
     sha = git(main, "rev-parse", "HEAD")
     shutil.copytree(main / ".git", tmp_path / "locked" / "common")
@@ -571,6 +572,37 @@ def test_a_common_directory_that_cannot_be_searched(git, tmp_path: Path, head: s
     with _unreadable(tmp_path / "locked"):
         assert git(docs, "rev-parse", "HEAD", check=False) is None
         assert read_work_tree(docs) == NoWorkTree()
+
+
+@pytest.mark.parametrize("head", ["sha", "ref"])
+def test_a_common_directory_that_itself_cannot_be_searched(
+    git, tmp_path: Path, head: str
+):
+    """Rule 18: a ``commondir`` naming a directory that is there but cannot itself be
+    searched (its parent can) names a directory, so it is the common directory, and
+    nothing in it is there (rule 15): with a ``HEAD`` that is a sha, a repository with
+    no ``shallow`` and no ``config``; with ``ref: refs/heads/main``, no ref is found, so
+    no commit and no repository (and no ``reftable`` either). git refuses both."""
+    main = _repository(git, tmp_path / "main")
+    sha = git(main, "rev-parse", "HEAD")
+    shutil.copytree(main / ".git", tmp_path / "common")
+    git_dir = tmp_path / "gitdir"
+    git_dir.mkdir()
+    (git_dir / "HEAD").write_text(
+        (sha if head == "sha" else "ref: refs/heads/main") + "\n", encoding="utf-8"
+    )
+    (git_dir / "commondir").write_text("../common\n", encoding="utf-8")
+    docs = _inner(tmp_path, f"gitdir: {git_dir}\n")
+    assert _read(docs).commit == sha
+    with _unreadable(tmp_path / "common"):
+        assert git(docs, "rev-parse", "HEAD", check=False) is None
+        found = read_work_tree(docs)
+    if head == "sha":
+        assert found == WorkTree(
+            commit=sha, branch=None, shallow=False, repo_path="docs", config=None
+        )
+    else:
+        assert found == NoWorkTree()
 
 
 def _gitdir_link_loop(dot_git: Path, other: Path) -> None:

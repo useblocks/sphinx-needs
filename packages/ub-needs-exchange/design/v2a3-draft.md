@@ -175,9 +175,9 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     (one under a directory that cannot be searched) is not there, and a file whose bytes cannot be read is no such
     file, except a loose ref that cannot be read, which gives no commit (as git); a `gitdir:` path that cannot be
     resolved names no git directory; a `commondir` that does not name a directory (it cannot be resolved, it is
-    missing, it passes through a file, it cannot be searched) or that cannot be read names no common directory;
-    either way, no repository. Only the walk's test of `.git` is by `stat` alone, so a `.git` that `stat` finds
-    stops the walk whatever can be read in it (rule 18).
+    missing, it passes through a file, it lies under a directory that cannot be searched) or that cannot be read
+    names no common directory; either way, no repository. Only the walk's test of `.git` is by `stat` alone, so a
+    `.git` that `stat` finds stops the walk whatever can be read in it (rule 18).
 16. **O-G The remote in `config`.** The file is read as bytes; every byte this rule names is ASCII, and any other
     byte is an ordinary character. A UTF-8 byte order mark (`EF BB BF`) at the very start is skipped. A CR followed
     by LF is read as one LF; the end of the file counts as an LF, each time it is read. **Whitespace** is space, tab
@@ -260,8 +260,9 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     gives the commit but refuses `--show-toplevel`; a source directory inside a BARE repository nested in a work
     tree (`<repo>/bare.git/docs`, or `<repo>/bare.git` itself) is in the enclosing work tree's repository, with the
     `repo_path` through the bare directory (`bare.git/docs`), where git gives the bare repository's commit; an
-    unreadable `config` gives a repository with no remote (rule 15: an unreadable file is no such file), where git
-    refuses the repository; and a `refs/heads` that cannot be searched, with the ref in `packed-refs`, gives the
+    unreadable `config`, or a common directory that is there but cannot itself be searched under a `HEAD` that is a
+    sha, gives a repository with no remote (rule 15: an unreadable file is no such file), where git refuses the
+    repository; and a `refs/heads` that cannot be searched, with the ref in `packed-refs`, gives the
     packed commit (rule 15: a path whose `stat` fails is not there), where git finds no commit. Hand-made files
     beyond these (a NUL inside a valid `gitdir:` or `HEAD`, ref names git refuses, a `.git` file over git's size
     limit) are not followed either; the list is what was measured, not a complete one.

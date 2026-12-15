@@ -149,9 +149,10 @@ def _git_dir(directory: Path) -> Path | None:
 def _common_dir(git_dir: Path) -> Path | None:
     """The repository's common directory: the one a linked work tree's ``commondir``
     names, else the git directory. ``None`` where ``commondir`` names no directory (it
-    cannot be resolved, it is missing, it passes through a file, it cannot be searched)
-    or is there and cannot be read: no common directory, on every Python, whether the
-    path is relative or absolute."""
+    cannot be resolved, it is missing, it passes through a file, it lies under a
+    directory that cannot be searched) or is there and cannot be read: no common
+    directory, on every Python, whether the path is relative or absolute. A directory
+    that is there but cannot itself be searched is still named: nothing in it is there."""
     path = git_dir / "commondir"
     text = _read_text(path)
     if text is None:
