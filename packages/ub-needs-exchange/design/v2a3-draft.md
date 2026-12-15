@@ -175,11 +175,13 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     7). `dirty` is not read. No work tree, or a `HEAD` that resolves to no commit: no repository. An unreadable file or
     directory, or a path that cannot be resolved, counts as absent, never as an error: a path whose `stat` fails
     (one under a directory that cannot be searched) is not there, and a file whose bytes cannot be read is no such
-    file, except a loose ref that cannot be read, which gives no commit (as git); a `gitdir:` path that cannot be
-    resolved names no git directory; a `commondir` that does not name a directory (it cannot be resolved, it is
-    missing, it passes through a file, it lies under a directory that cannot be searched) or that cannot be read
-    names no common directory; either way, no repository. Only the walk's test of `.git` is by `stat` alone, so a
-    `.git` that `stat` finds stops the walk whatever can be read in it (rule 18).
+    file, except a loose ref that cannot be read, which gives no commit (as git); a relative `gitdir:` or
+    `commondir` path must name a directory as joined to the directory it is relative to, tested before any
+    resolution, so one through a missing directory or a regular file followed by `..` names none; a `gitdir:` path
+    that cannot be resolved names no git directory; a `commondir` that does not name a directory (it cannot be
+    resolved, it is missing, it passes through a file, it lies under a directory that cannot be searched) or that
+    cannot be read names no common directory; either way, no repository. Only the walk's test of `.git` is by
+    `stat` alone, so a `.git` that `stat` finds stops the walk whatever can be read in it (rule 18).
 16. **O-G The remote in `config`.** The file is read as bytes; every byte this rule names is ASCII, and any other
     byte is an ordinary character. A UTF-8 byte order mark (`EF BB BF`) at the very start is skipped. A CR followed
     by LF is read as one LF; the end of the file counts as an LF, each time it is read. **Whitespace** is space, tab
@@ -247,14 +249,16 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     `core.bare = maybe`, `core.repositoryformatversion = x`; `[branch ""]` with a key). A NUL byte ends a url for git
     (`…/a<NUL>b/c.git` is `…/a` to it); this reader keeps the NUL, and rule 6 then gives no remote. A remote whose
     name begins with `/` is ignored by git, with a warning, and by this reader, which reads only `origin`: the url
-    is the same. Ten more differences from git 2.50.1, measured, are the same in both tools and are not followed:
+    is the same. Twelve more differences from git 2.50.1, measured, are the same in both tools and are not followed:
     a `HEAD` that is a symbolic link (to `refs/heads/main`, say) is read as the file it names, so it gives a commit
     and no branch (git: the branch); a symbolic ref under `refs/heads` (`HEAD` naming `refs/heads/a`, whose file is
     `ref: refs/heads/main`) resolves to no commit, so no repository (git follows the chain); an empty or otherwise
     unusable `.git` directory — one that cannot be read, or whose `HEAD` is missing, unreadable, a directory, or
     neither a sha nor `ref: …` — stops the walk of rule 15, so no repository (git walks on to an enclosing
     repository); a `commondir` that names no directory, or that cannot be read, gives no repository here (rule 15),
-    where git refuses the repository or walks on to an enclosing one; a `.git` directory git takes for no git
+    where git refuses the repository or walks on to an enclosing one; a `commondir` through a regular file then
+    `..`: no repository here; git reads the repository; a `commondir` that is a dangling symbolic link: absent here
+    (the git directory is the common one); git refuses; a `.git` directory git takes for no git
     directory (no `objects/`, or no `refs/`, in its common directory) whose `HEAD` gives a commit is a repository to
     this reader, its commit and remote read as rule 15 says (git walks on); `core.bare = true` in a work tree is
     read as a work tree (git refuses `--show-toplevel`); a source directory inside a `.git` directory (`<repo>/.git`
