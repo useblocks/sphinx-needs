@@ -166,11 +166,13 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     names when that file is present and not blank, else the git directory. They are read from files, never by
     running `git`, and the environment (`GIT_DIR`, `GIT_WORK_TREE`, `GIT_COMMON_DIR`) is ignored: `commit` from
     `HEAD` (a sha, or `ref: <ref>` resolved as a file in the git directory, then the common directory, then
-    `packed-refs`); `branch` from `HEAD`'s `ref: refs/heads/<name>`, none for any other `HEAD`, none when `<name>`
-    is empty or `HEAD`, and none when its bytes are not UTF-8 (as rule 16 gives no remote for such a url);
-    `remote` from the common directory's `config` by rule 16, reduced by rule 6; `shallow` = the common directory
-    holds a file `shallow`; `repo_path` = the resolved source directory relative to the resolved work tree. `dirty`
-    is not read. No work tree, or a `HEAD` that resolves to no commit: no repository. An unreadable file or
+    `packed-refs`; the file is looked up by `<ref>` as written, never normalised, so `refs/heads/main/` and
+    `refs/heads/main/.` name no file where `main` is one); `branch` from `HEAD`'s `ref: refs/heads/<name>`, none
+    for any other `HEAD`, none when `<name>` is empty or `HEAD`, and none when its bytes are not UTF-8 (as rule 16
+    gives no remote for such a url); `remote` from the common directory's `config` by rule 16, reduced by rule 6;
+    `shallow` = the common directory holds a file `shallow`; `repo_path` = the resolved source directory relative
+    to the resolved work tree, none when its bytes are not UTF-8 (so the `srcdir` root has no `repo_path`, rule
+    7). `dirty` is not read. No work tree, or a `HEAD` that resolves to no commit: no repository. An unreadable file or
     directory, or a path that cannot be resolved, counts as absent, never as an error: a path whose `stat` fails
     (one under a directory that cannot be searched) is not there, and a file whose bytes cannot be read is no such
     file, except a loose ref that cannot be read, which gives no commit (as git); a `gitdir:` path that cannot be
@@ -289,8 +291,9 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     elements in order; strings of the same code points; `true`, `false`, `null` each only itself; an integer (a JSON
     number with no `.`, `e` or `E`) only the same integer, a float only the same float, and never an integer a float
     (`1` is not `1.0`; `1.0` is `1e0`). NOTHING is equal only to NOTHING. Equality is never decided on the text as
-    written. Negative zero (`-0`, `-0.0`) is out of contract for this rule only: whether an entry holding it equals
-    one holding zero is not defined (the exchange contract is not amended by this draft).
+    written. Negative zero (`-0`, `-0.0`) is out of contract in this draft: whether it compares equal to zero, and
+    whether a copied `-0` is written as `0` or `-0.0`, is not defined (the exchange contract is not amended by this
+    draft).
 24. Each upstream hop is written with its pair's key as `origin`; a hop of the writer's own build writes no
     `origin`. A key with an entry is written when a written hop names it; the writer's own entry when a written hop
     has no `origin`. Under each key is written the entry of the first pair that took it (in rule 22's order), as that
