@@ -163,6 +163,26 @@ body
         ("hostlabel",),
         None,
     ),
+    "list2need": (
+        """\
+.. _hostlabel:
+
+.. list2need::
+   :types: req
+
+   * (REQ_HOST) Host need
+""",
+        """\
+(hostlabel)=
+```{list2need}
+:types: req
+
+* (REQ_HOST) Host need
+```
+""",
+        ("hostlabel",),
+        None,
+    ),
     "hidden-collapsed": (
         """\
 .. _hostlabel:
@@ -195,6 +215,7 @@ def _write(
     *,
     refs: str,
     hidden_needs: str | None = None,
+    conf_extra: str = "",
 ) -> None:
     """Write a one-page project: a title, ``body``, then a paragraph of ``refs``."""
     srcdir.mkdir(parents=True)
@@ -204,6 +225,7 @@ def _write(
     conf = f"extensions = {extensions!r}\n"
     if hidden_needs is not None:
         conf += f"needs_hidden_needs = {hidden_needs!r}\n"
+    conf += conf_extra
     srcdir.joinpath("conf.py").write_text(conf, encoding="utf-8")
     srcdir.joinpath("needs.json").write_text(json.dumps(_IMPORTED), encoding="utf-8")
     if markup == "myst":
@@ -291,6 +313,74 @@ def test_label_before_need_bare_ref(
     assert warnings[0].startswith(
         f"<srcdir>/index.{'md' if markup == 'myst' else 'rst'}:"
     )
+
+
+# A label whose id is the need's own: with an id pattern admitting docutils-shaped ids,
+# docutils' normalised id of the label can equal the need's id.
+
+_ID_REGEX = 'needs_id_regex = r"^[a-z0-9-]+$"\n'
+
+
+def test_label_with_the_need_id(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path
+) -> None:
+    """A label whose id is the need's id built before: it is left as it was, and every
+    reference to it links to the need's own anchor."""
+    body = """\
+.. _req-host:
+
+.. req:: Host need
+   :id: req-host
+"""
+    _write(
+        tmp_path / "src",
+        "rst",
+        body,
+        refs=":ref:`titled <req-host>` req-host_ :need:`req-host`",
+        conf_extra=_ID_REGEX,
+    )
+    app = _build(make_app, tmp_path / "src")
+    assert_no_warnings(app)
+    html = _html(app)
+    # the three references, and the card's link to its own id
+    assert html.count('href="#req-host"') == 4, html
+    assert html.count('id="req-host"') == 1, html
+    assert re.search(r'<table [^>]*\bid="req-host">', html), html
+
+
+def test_stacked_label_with_the_need_id(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path
+) -> None:
+    """A label whose id is the need's id, stacked with another label (in either order):
+    the build goes through, the first links to the need's own anchor and the other to
+    its own anchor on the card."""
+    body = """\
+.. _req-host:
+.. _other-label:
+
+.. req:: Host need
+   :id: req-host
+
+.. _other-first:
+.. _req-two:
+
+.. req:: Two
+   :id: req-two
+"""
+    refs = (
+        ":ref:`a <req-host>` req-host_ :ref:`b <other-label>` other-label_ "
+        ":ref:`c <other-first>` other-first_ :ref:`d <req-two>` req-two_"
+    )
+    _write(tmp_path / "src", "rst", body, refs=refs, conf_extra=_ID_REGEX)
+    app = _build(make_app, tmp_path / "src")
+    assert_no_warnings(app)
+    html = _html(app)
+    for need_id, label in (("req-host", "other-label"), ("req-two", "other-first")):
+        # the two references, and the card's link to its own id
+        assert html.count(f'href="#{need_id}"') == 3, html
+        assert re.search(rf'<table [^>]*\bid="{need_id}">', html), html
+        _assert_anchor_on_card(html, label, need_id)
+        assert html.count(f'href="#{label}"') == 2, html
 
 
 # Guards: inputs that built before the fix, and must render as they did.
