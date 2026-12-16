@@ -298,6 +298,7 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     `test_a_git_that_is_neither_a_directory_nor_a_file_stops_the_walk`,
     `test_a_dangling_git_through_the_stand_in_stops_the_walk`, `test_a_git_whose_path_is_too_long_gives_no_repository`,
     `test_the_walk_stops_at_a_file_system_boundary`, `test_a_git_file_is_parsed_as_git_parses_it`,
+    `test_a_git_file_with_no_path_never_reads_the_root_as_the_git_directory`,
     `test_a_git_file_s_blank_is_part_of_its_path_through_the_stand_in`,
     `test_a_separate_git_dir_ending_in_a_blank_is_read`, `test_a_submodule_at_a_path_ending_in_a_blank_is_read`,
     `test_a_git_file_path_ending_in_a_blank_through_the_stand_in`; 15.3 `test_an_unreadable_config_gives_no_repository`,
@@ -456,7 +457,9 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
       git prints one (16.9).
     - No repository where git gives one: a `.git` that `lstat` finds and that does not lead to a directory or a
       regular file (a dangling link, where git walks on to an enclosing repository; a link loop or a FIFO, which git
-      walks past before 2.54.0 and refuses from it); a symbolic ref under `refs/heads` (git follows it); an empty or
+      walks past before 2.54.0 and refuses from it); a `HEAD` that is a symbolic link, which git writes under
+      `core.preferSymlinkRefs = true`, off by default and deprecated (15.4: `HEAD` must be a regular file; git reads
+      the branch it names); a symbolic ref under `refs/heads` (git follows it); an empty or
       otherwise unusable `.git` directory (git walks on); a `commondir` naming no directory (git refuses, or walks on);
       a `commondir` through a regular file then `..` (git reads it); a `.git` directory whose common directory has no
       `objects/` or no `refs/` (git walks on); a start inside a `.git` directory or in a bare repository nested in a
