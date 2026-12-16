@@ -8,9 +8,11 @@ the last project read decide every need's remote link.
 
 import io
 import json
+import os
 import pickle
 import re
 import subprocess
+import sys
 from collections.abc import Callable
 from pathlib import Path, PureWindowsPath
 from types import SimpleNamespace
@@ -887,3 +889,94 @@ def test_a_valid_pattern_fills_as_before(
     url = expected.replace("{short}", commit[:7]).replace("{{x}}", "{x}")
     assert _needs(app)["IMPL_ONE"]["remote_url"] == url.replace("{commit}", commit)
 
+
+def _two_documents(root: Path) -> None:
+    """Trace the issue project's file from ``index`` and a second file from ``other``:
+    two analyses of one project in one build."""
+    docs = root / "docs"
+    (docs / "index.rst").write_text(
+        "Probe\n=====\n\n.. toctree::\n\n   other\n\n.. req:: A requirement\n   :id: REQ_A1\n\n"
+        ".. src-trace::\n   :project: code\n   :file: widget.cpp\n",
+        encoding="utf-8",
+    )
+    (docs / "other.rst").write_text(
+        "Other\n=====\n\n.. src-trace::\n   :project: code\n   :file: second.cpp\n",
+        encoding="utf-8",
+    )
+    (root / "src" / "second.cpp").write_text(
+        "// @Second widget, IMPL_TWO, impl\nvoid second();\n", encoding="utf-8"
+    )
+
+
+def test_a_head_that_cannot_be_read_is_one_warning_per_project(
+    tmp_path: Path, make_app: Callable[..., SphinxTestApp]
+) -> None:
+    """A ``HEAD`` that cannot be read (a directory stands in for one this user may not
+    read) is one ``codelinks.git_head`` warning for the project, however many
+    analyses of it the build makes, and the build goes on with no remote links: local
+    URLs, and references falling back to them (#2708). It used to stop the build with
+    Sphinx's crash report."""
+    _issue_project(tmp_path)
+    _two_documents(tmp_path)
+    _commit_all(tmp_path)
+    head = tmp_path / ".git" / "HEAD"
+    head.unlink()
+    head.mkdir()
+
+    app = make_app(srcdir=tmp_path / "docs", freshenv=True)
+    app.build()
+
+    warnings = build_warnings(app)
+    assert len(warnings) == 1, warnings
+    assert warnings[0].startswith(f"WARNING: project 'code': {head} cannot be read (")
+    assert warnings[0].endswith(
+        "); no remote links are written for it [codelinks.git_head]"
+    )
+    needs = _needs(app)
+    assert needs["IMPL_ONE"].get("remote_url") is None
+    assert needs["IMPL_ONE"]["local_url"] == "src/widget.cpp#L1"
+    assert needs["IMPL_TWO"]["local_url"] == "src/second.cpp#L1"
+    assert needs["REQ_A1"]["code_url"] == ["src/widget.cpp#L4"]
+
+
+def test_no_repository_is_one_warning_per_project(
+    tmp_path: Path, make_app: Callable[..., SphinxTestApp]
+) -> None:
+    """Outside every repository, the existing ``git root is not found`` warning is made
+    once for the project in a build too, not once per ``src-trace`` of it (#2708)."""
+    _issue_project(tmp_path)
+    _two_documents(tmp_path)
+
+    app = make_app(srcdir=tmp_path / "docs", freshenv=True)
+    app.build()
+
+    found = [w for w in build_warnings(app) if "git root is not found" in w]
+    assert len(found) == 1, build_warnings(app)
+    assert _needs(app)["IMPL_TWO"]["local_url"] == "src/second.cpp#L1"
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32" or (hasattr(os, "geteuid") and os.geteuid() == 0),
+    reason="needs POSIX permissions that bind the running user",
+)
+@pytest.mark.parametrize("locked", [".git", ".git/HEAD"])
+def test_a_git_directory_this_user_may_not_read_is_one_warning(
+    tmp_path: Path, make_app: Callable[..., SphinxTestApp], locked: str
+) -> None:
+    """The issue's two cases: ``.git`` or ``.git/HEAD`` at mode 000. One warning naming
+    ``HEAD``, the first file that could not be read, and the build completes (#2708)."""
+    _issue_project(tmp_path)
+    _commit_all(tmp_path)
+    head = tmp_path / ".git" / "HEAD"
+    (tmp_path / locked).chmod(0)
+    try:
+        app = make_app(srcdir=tmp_path / "docs", freshenv=True)
+        app.build()
+    finally:
+        (tmp_path / locked).chmod(0o755)
+
+    warnings = build_warnings(app)
+    assert len(warnings) == 1, warnings
+    assert warnings[0].startswith(f"WARNING: project 'code': {head} cannot be read (")
+    assert "Permission denied" in warnings[0]
+    assert _needs(app)["IMPL_ONE"].get("remote_url") is None

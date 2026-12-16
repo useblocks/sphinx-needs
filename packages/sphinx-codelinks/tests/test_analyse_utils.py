@@ -3452,3 +3452,152 @@ def test_a_powershell_pipeline_is_its_first_entity(
     pipeline's entity when it is another command."""
     parser, query = init_powershell_tree_sitter
     assert _powershell_attached(source, parser, query) == expected
+
+
+def _branch(repo_path: Path) -> str:
+    """The branch ``HEAD`` names (``main`` or ``master``, as git was set up)."""
+    return _git(repo_path, "symbolic-ref", "--short", "HEAD")
+
+
+def _analyse_git(src_dir: Path, monkeypatch: pytest.MonkeyPatch) -> tuple:
+    """What a project's analysis reads from its repository, and what it warned."""
+    from sphinx_codelinks.analyse.analyse import SourceAnalyse
+    from sphinx_codelinks.config import SourceAnalyseConfig
+
+    warnings = _Warnings()
+    monkeypatch.setattr(utils, "logger", warnings)
+    analyse = SourceAnalyse(
+        SourceAnalyseConfig(src_files=[], src_dir=src_dir), name="p"
+    )
+    return analyse.git_root, analyse.git_remote_url, analyse.git_commit_rev, warnings.seen
+
+
+def _cannot_be_read(path: Path, subtype: str, seen: list[tuple[str, str]]) -> None:
+    """``seen`` is the one warning for ``path``, which cannot be read (#2708)."""
+    assert len(seen) == 1, seen
+    message, found = seen[0]
+    assert found == subtype
+    assert message.startswith(f"project 'p': {path} cannot be read ("), message
+    assert message.endswith("); no remote links are written for it"), message
+
+
+def _repository_shapes(tmp_path: Path, shape: str) -> tuple[Path, Path, Path, str]:
+    """A repository (or a branch worktree of one) and its git file of ``shape``:
+    ``(work tree, the file, the main repository, the warning's subtype)``."""
+    main = init_git_repo(tmp_path / "main", "https://github.com/test-user/test-repo.git")
+    git_dir = main / ".git"
+    if shape == "head":
+        return main, git_dir / "HEAD", main, "git_head"
+    if shape == "loose_ref":
+        return main, git_dir / "refs" / "heads" / _branch(main), main, "git_ref"
+    if shape == "packed_refs":
+        _git(main, "pack-refs", "--all")
+        assert not list((git_dir / "refs" / "heads").iterdir())
+        return main, git_dir / "packed-refs", main, "git_ref"
+    worktree = tmp_path / "worktree"
+    _git(main, "worktree", "add", "-q", "-b", "a-worktree-branch", str(worktree))
+    return worktree, git_dir / "worktrees" / "worktree" / "commondir", main, "git_head"
+
+
+@pytest.mark.parametrize("shape", ["head", "loose_ref", "packed_refs", "commondir"])
+def test_a_git_file_that_cannot_be_read_is_warned_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, shape: str
+) -> None:
+    """A git file that is there and cannot be read -- ``HEAD``, a loose ref,
+    ``packed-refs``, a worktree's ``commondir`` -- is one warning naming it and the
+    error, and no commit, so no remote links, instead of an exception that stopped the
+    build (#2708).
+
+    A directory stands in for every unreadable file (one this user may not read, too):
+    the read raises ``OSError`` on every platform and as root, where a mode does not
+    bind. The mode-000 twins below are the same cases for a user they bind.
+    """
+    work_tree, unreadable, _main, subtype = _repository_shapes(tmp_path, shape)
+    unreadable.unlink()
+    unreadable.mkdir()
+
+    root, remote_url, commit, seen = _analyse_git(work_tree / "src", monkeypatch)
+
+    assert (root, remote_url, commit) == (work_tree, None, None)
+    _cannot_be_read(unreadable, subtype, seen)
+
+
+def test_a_git_file_that_cannot_be_read_through_the_read_seam(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every git file is read through one function, so a read that fails as a mode
+    would make it fail (``PermissionError``) is the same one warning, on every
+    platform and as root."""
+    work_tree, head, _main, _subtype = _repository_shapes(tmp_path, "head")
+    real = utils._read_git_text
+
+    def refuse_head(path: Path, errors: str = "surrogateescape") -> str:
+        if path == head:
+            raise PermissionError(13, "Permission denied", str(path))
+        return real(path, errors)
+
+    monkeypatch.setattr(utils, "_read_git_text", refuse_head)
+
+    root, remote_url, commit, seen = _analyse_git(work_tree / "src", monkeypatch)
+
+    assert (root, remote_url, commit) == (work_tree, None, None)
+    _cannot_be_read(head, "git_head", seen)
+    assert "[Errno 13] Permission denied" in seen[0][0]
+
+
+_MODES_BIND = pytest.mark.skipif(
+    sys.platform == "win32" or (hasattr(os, "geteuid") and os.geteuid() == 0),
+    reason="needs POSIX permissions that bind the running user",
+)
+
+
+@_MODES_BIND
+@pytest.mark.parametrize(
+    ("shape", "locked", "named"),
+    [
+        pytest.param("head", ".git", ".git/HEAD", id="git-directory"),
+        pytest.param("head", ".git/HEAD", ".git/HEAD", id="head"),
+        pytest.param("loose_ref", "<file>", "<file>", id="loose-ref"),
+        pytest.param("loose_ref", ".git/refs/heads", "<file>", id="refs-heads"),
+        pytest.param("packed_refs", "<file>", "<file>", id="packed-refs"),
+        pytest.param("commondir", "<file>", "<file>", id="worktree-commondir"),
+        pytest.param(
+            "commondir",
+            ".git/worktrees/worktree",
+            ".git/worktrees/worktree/HEAD",
+            id="worktree-git-directory",
+        ),
+        pytest.param(
+            "commondir",
+            ".git/worktrees",
+            ".git/worktrees/worktree",
+            id="worktrees-not-searchable",
+        ),
+    ],
+)
+def test_a_git_file_this_user_may_not_read_is_warned_once(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    shape: str,
+    locked: str,
+    named: str,
+) -> None:
+    """The cases of :func:`test_a_git_file_that_cannot_be_read_is_warned_once` made by
+    a mode (000), as the issue found them, and the directories above: each one
+    warning naming the first file that could not be read (#2708). A probe for a
+    file's kind answers ``False`` where ``stat`` fails (``os.path``), the same on every
+    Python: pathlib's re-raise ``EACCES`` below 3.14."""
+    work_tree, file, main, subtype = _repository_shapes(tmp_path, shape)
+    locked_path = file if locked == "<file>" else main / locked
+    named_path = file if named == "<file>" else main / named
+    if named_path.parent.name == "worktree" or named_path.name == "worktree":
+        subtype = "git_head"
+    locked_path.chmod(0)
+    try:
+        root, remote_url, commit, seen = _analyse_git(work_tree / "src", monkeypatch)
+    finally:
+        locked_path.chmod(0o755)
+
+    assert (root, remote_url, commit) == (work_tree, None, None)
+    _cannot_be_read(named_path, subtype, seen)
+    assert "Permission denied" in seen[0][0]

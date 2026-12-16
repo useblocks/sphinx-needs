@@ -1186,3 +1186,38 @@ def test_analyse_checks_the_pattern_with_remote_urls_off(tmp_path: Path) -> None
         f"https://github.com/test/repo/blob/abc123def456/src/a.c#L{n}" for n in (1, 3)
     ]
     assert "unknown placeholder {rev}" in _normalize_output(output)
+
+
+def test_analyse_warns_once_for_a_ref_that_cannot_be_read(tmp_path: Path) -> None:
+    """``codelinks analyse`` reaches the unreadable-git-file case too: a branch ref that
+    cannot be read (a directory stands in for one this user may not read) is one
+    warning naming it, and records without a ``remote_url``, instead of a traceback
+    and exit 1 (#2708)."""
+    repo = tmp_path / "repo"
+    _fake_git_repo(repo)
+    ref = repo / ".git" / "refs" / "heads" / "main"
+    ref.unlink()
+    ref.mkdir()
+    (repo / "src").mkdir()
+    (repo / "src" / "a.c").write_text("// @First, IMPL_1, impl\n", encoding="utf-8")
+    config = repo / "ubproject.toml"
+    config.write_text(
+        "[codelinks]\nset_remote_url = true\n"
+        "[codelinks.projects.demo]\n"
+        f'remote_url_pattern = "{BITBUCKET_PATTERN}"\n'
+        "[codelinks.projects.demo.source_discover]\n"
+        'src_dir = "src"\ncomment_type = "cpp"\ngitignore = false\n'
+        "[codelinks.projects.demo.analyse]\nget_oneline_needs = true\n",
+        encoding="utf-8",
+    )
+    outdir = tmp_path / "out"
+    outdir.mkdir()
+
+    result = runner.invoke(app, ["analyse", str(config), "--outdir", str(outdir)])
+
+    assert result.exit_code == 0, result.output
+    marked = json.loads((outdir / "marked_content.json").read_text(encoding="utf-8"))
+    assert [record["remote_url"] for record in marked["demo"]] == [None]
+    output = _normalize_output(result.output)
+    assert output.count(_normalize_output(f"project 'demo': {ref} cannot be read (")) == 1
+    assert "no remote links are written for it" in output
