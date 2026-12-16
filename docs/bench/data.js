@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797262257124,
+  "lastUpdate": 1797422372113,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -33726,6 +33726,48 @@ window.BENCHMARK_DATA = {
             "value": 199.634055,
             "unit": "MB",
             "extra": "Commit: 2c4431a21f48501d2407e710ccd5efc420653e0d\nBranch: master\nTime: 2026-12-14T16:29:31+01:00\nCPU: AMD EPYC 9V45 96-Core Processor"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "aa9e403c5610498a6839e82f9100fa95ce094d50",
+          "message": "🐛 An application built again gives what a first build gives (#2702)\n\nWhen one Sphinx application is built more than once in a process -- an\neditor integration, an auto-rebuilding\nserver, a test calling `app.build()` twice -- the second build now gives\nwhat a first build gives, and so does every\nlater build over the environment it pickled.\n\nCloses #2693, closes #2694, closes #2695\n\nBefore this change, the second build filtered with the first build's\nneeds view: a need added since was missing from\n`needs.json`, and a need added or changed since from every view a filter\nnarrows by type, status or tag (a\n`needtable` with `:types:`, `:status:` or `:tags:`, a filter such as\n`status == 'closed'`, `filter_has_tag`). It\npost-processed again the needs of the documents it did not re-read: a\n`needextend`'s `:+tags: added` gave\n`['added', 'added']`, the modification count and a failed constraint's\nstyle compounded, and a `:+constraints:`\nfailed the build. Sphinx pickled the stale view and the extended needs,\nso a later process showed the same until\n`-E`. And a failed build broke the next one: a `build-finished` handler\nthat raised left the needs locked (\"Needs\nhave already been post-processed and frozen.\"), and a build failing\nbefore it read had the next `get_needs_view()`\napply every `needextend` again.\n\n**How.** The needs the environment stores (what Sphinx pickles) are now\nalways the needs as read. Each build\npost-processes its own working copy of them (`NeedItem._working_copy`:\nthe need's dictionaries, its list and dict\nvalues, its parts' back-link lists), and the view is made over that\ncopy. The copy, the view, the lock and the\n`needs_warnings` mark are build state kept beside the environment (a\n`WeakKeyDictionary` keyed by it), never in it,\nand are replaced at `env-get-outdated` (priority 0), the first event of\nevery build, together with the incremental\ncomparison's stash and the schema mark a failed build left behind. While\npost-processing runs, a callback's\n`add_external_need` / `create_need` / `del_need` reaches the copy, until\nit ends (also by an exception); a\npost-processing started inside it (a callback asking for the view) hands\nthe copy back when it ends, also when it\nfails. In a build, once the view is made, every write is refused as\n\"frozen\", as before, an existing id included. The\nunreleased `needs_build_finished` / `needs_released` flags and\n`start_reading_needs` are removed.\n\nA second build of one application also re-writes fewer pages: after an\nedit of any page holding needs, the\nincremental comparison now compares needs as read on both sides, so only\nthe edited page (with the page whose toctree\nlists it, as Sphinx does) and the pages showing a need that changed are\nwritten again, where every page showing or\nlinking to one of that page's needs was (pinned by a count of written\npages, with and without a `needextend`).\n\n**Behaviour changes, each its own commit:**\n\n1. `SphinxNeedsData.get_needs_mutable()` (internal) after the build\nreturns the needs as read, where it returned them\npost-processed; read resolved values through `get_needs_view()`. Any\ncall of it after the build, a lookup\nincluded, makes the next `get_needs_view()` post-process again (both\nevents emitted and the post-processing\n   warnings logged again), where it returned the build's view.\n2. The `needs-before-post-processing` / `needs-before-sealing` callbacks\nare given the build's copy: what a callback\nwrites counts for its build and is written again by the next one, rather\nthan being stored and compounded. A\nneed's content is not part of the copy: a need a callback removes is\nback in the next build of the same\napplication that has no such callback, without its content, until its\npage is read again (the environment the\nremoving build pickled still has the content when the needs were\npost-processed after the pickle, in the write\n   phase as by default, so a new process over it has it too).\n3. A need created or removed after the build is post-processed by the\nnext `get_needs_view()` (a need it links to\nlists its back link, and the post-processing warnings are logged once\nmore); this replaces the unreleased \"found by\n   id, not post-processed\" of #2683's entry.\n\nAlso: `get_needs_view()` before an application's first build, over the\nenvironment an earlier build pickled, no\nlonger locks the needs (a later `create_need` was refused and the build\nfailed \"frozen\").\n\n`ENV_DATA_VERSION` is 43: the first build after upgrading reads every\ndocument again.\n\n**Cost.** Each build copies every need once before it post-processes.\nMeasured on a generated project of 10,200\nneeds on 300 pages (interleaved with `master`, three rounds, with a\n`master`-against-`master` control): the copy takes\n0.06 to 0.07 s and 25 MB per build, and a first build's time and peak\nmemory stay inside the spread of `master`'s own\nruns. The second build of the same application after a prose edit of one\npage took 3.2 to 3.6 s where `master` took\n23 to 36 s (2 pages written where `master` wrote 184).\n\n**Tests.** `tests/test_rebuild_same_application.py` (47 tests, each a\nreal build), and a fence in `tests/conftest.py`\nthat checks, in every build of the suite, that post-processing leaves\nthe stored needs as they were read (under 1 %\nof the suite's CPU time). A first build's `needs.json` and warnings are\nunchanged (compared, master against this\nbranch, on 40 test projects in `needs` and 10 in `html`, and on these\ndocs, by an independent validation).",
+          "timestamp": "2026-12-16T12:57:58+01:00",
+          "tree_id": "9190368db9dcc8492962feeb6ce2f19b9eaa04df",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/aa9e403c5610498a6839e82f9100fa95ce094d50"
+        },
+        "date": 1797422371070,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.05446481000000247,
+            "unit": "s",
+            "extra": "Commit: aa9e403c5610498a6839e82f9100fa95ce094d50\nBranch: master\nTime: 2026-12-16T12:57:58+01:00\nCPU: AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 12.504366953999998,
+            "unit": "s",
+            "extra": "Commit: aa9e403c5610498a6839e82f9100fa95ce094d50\nBranch: master\nTime: 2026-12-16T12:57:58+01:00\nCPU: AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 201.079702,
+            "unit": "MB",
+            "extra": "Commit: aa9e403c5610498a6839e82f9100fa95ce094d50\nBranch: master\nTime: 2026-12-16T12:57:58+01:00\nCPU: AMD EPYC 9V74 80-Core Processor"
           }
         ]
       }
