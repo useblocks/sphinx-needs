@@ -44,14 +44,14 @@ if TYPE_CHECKING:
 
 LOGGER = getLogger(__name__)
 
-ENV_DATA_VERSION: Final = 44
+ENV_DATA_VERSION: Final = 45
 """Version of the data stored in the environment.
 
 Bumped whenever the shape of that data changes, so that Sphinx re-reads instead of
 handing a pickled doctree to code that no longer understands it.
 ``tests/test_env_data_fingerprint.py`` fails when the shape changes without a bump. A
 change of what the stored values mean, or of what is rendered from them (versions 8, 10
-to 12, 15, 17, 19 to 25, 27, 29, 30, 32, 35, 38, 40 and 41), leaves the shape as it was, so
+to 12, 15, 17, 19 to 25, 27, 29, 30, 32, 35, 38, 40, 41 and 45), leaves the shape as it was, so
 that test cannot see it, and the bump is needed all the same.
 
 Version 7 adds the resolved needflow presentation options to :class:`NeedsFlowType`.
@@ -346,6 +346,15 @@ an existing ``_build`` would unpickle EVERY ``NeedItemSource``, imported or not,
 old ``dict_repr`` in the new slot and ``dict_repr`` itself unset, and reading
 ``dict_repr`` would raise: every build over an old environment would fail. The first
 build after upgrading reads every document again.
+
+Version 45 changes what the stored values mean: a ``needextend`` counts as a modification
+of a need, in its ``is_modified`` and ``modifications``, only when it applied at least one
+option to it (#2123), where version 44 counted every extend that matched the need. The
+counts are computed when the needs are post-processed and the shape is unchanged, so
+without the bump an upgraded build would keep, on the pages whose sources did not change,
+the old counts (a ``need_count``, a needtable column, a filter, the ``debug`` layout),
+while ``needs.json`` gave the new ones. The first build after upgrading reads every
+document again.
 """
 
 
