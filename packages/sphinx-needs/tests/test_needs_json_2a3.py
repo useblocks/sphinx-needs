@@ -12,12 +12,14 @@ no released route reaches it. A chain of builds, all of sphinx-needs:
 
 Beside it: B's file read through ``needs_external_needs`` (the same table and hop keys
 as through ``needimport``), what a reader holds (one shared tuple per import and hop
-pattern, at ``-j 2`` too, and one text per entry across hop patterns), a "2a2" import
-re-exported as "2a3" keeping every hop, the per-id builder's own table per file and its
-findings warned once, the own entry read from a real work tree (read when a told ``git``
-is ``true`` or not valid, never when it is ``false``), the told configuration and its
-warnings, a dotted ``-D`` over ``[needs.json_origin]``, a told commit that reads nothing
-again, and the private surface (no released route imports ``_origins``).
+pattern, at ``-j 2`` too, in a build's working copy as in the stored needs, and one text
+per entry across hop patterns), one application built twice writing the same file, a
+"2a2" import re-exported as "2a3" keeping every hop, the per-id builder's own table per
+file and its findings warned once, the own entry read from a real work tree (read when a
+told ``git`` is ``true`` or not valid, never when it is ``false``), the told
+configuration and its warnings, a dotted ``-D`` over ``[needs.json_origin]``, a told
+commit that reads nothing again, and the private surface (no released route imports
+``_origins``).
 """
 
 from __future__ import annotations
@@ -417,6 +419,66 @@ def test_the_needs_of_one_import_share_what_they_hold(chain: dict[str, Any]) -> 
     text = one.upstream_origins[0]
     assert text == json.dumps(_fw_entry(COMMIT_A), ensure_ascii=False)
     assert sources["SYS_1"].upstream_origins == ()
+
+
+def test_a_build_s_working_copy_shares_what_its_stored_need_holds(
+    chain: dict[str, Any],
+) -> None:
+    """R5-b over a build's working copy (#2702): each need of the view is the build's
+    own copy of a stored need, and holds the stored need's very source, so the tuple an
+    import shares is not copied per need nor per build; the sharing holds on the stored
+    needs as on the view."""
+    data = SphinxNeedsData(chain["b"].env)
+    stored, view = data._stored_needs, data.get_needs_view()
+    assert sorted(stored) == sorted(view)
+    for need_id in view:
+        assert view[need_id] is not stored[need_id]
+        assert view[need_id].source is stored[need_id].source
+    for needs in (stored, view):
+        one, two = needs["I1_REQ_1"].source, needs["I1_REQ_2"].source
+        assert isinstance(one, NeedItemSource) and isinstance(two, NeedItemSource)
+        assert one.upstream_origins is two.upstream_origins
+        assert one.upstream_origins[0] is not None
+
+
+@pytest.mark.parametrize("edit", [False, True], ids=["unchanged", "page_edited"])
+def test_one_application_built_twice_writes_the_same_file(
+    make_app: Any, chain: dict[str, Any], tmp_path: Path, edit: bool
+) -> None:
+    """Each stage of the chain built twice by one application (#2702's case), with the
+    importing page read again or not, writes the same "2a3" file, ``created`` aside."""
+    for stage in ("a1", "b", "c"):
+        src = tmp_path / f"{stage}_twice"
+        shutil.copytree(
+            chain[stage].srcdir, src, ignore=shutil.ignore_patterns("_build")
+        )
+        reads: list[str] = []
+        app = make_app("needs", srcdir=src, freshenv=True)
+        app.connect("env-before-read-docs", _recording(reads))
+        try:
+            app.build()
+            first = _document(app)
+            if edit:
+                index = src / "index.rst"
+                # past the read's time stamp, whatever the file system's resolution
+                stamp = index.stat().st_mtime_ns + 2_000_000_000
+                index.write_text(
+                    index.read_text(encoding="utf-8") + "\nMore prose.\n",
+                    encoding="utf-8",
+                )
+                os.utime(index, ns=(stamp, stamp))
+            app.build()
+            second = _document(app)
+        finally:
+            app.cleanup()
+        assert reads == (["index", "index"] if edit else ["index"]), stage
+        assert _warnings(app) == [], stage
+        first.pop("created")
+        second.pop("created")
+        assert json.dumps(second) == json.dumps(first), stage
+        assert json.dumps(first) == json.dumps(
+            {k: v for k, v in _document(chain[stage]).items() if k != "created"}
+        ), stage
 
 
 def test_two_hop_patterns_holding_one_entry_share_its_text() -> None:
