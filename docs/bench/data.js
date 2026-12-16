@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797422372113,
+  "lastUpdate": 1797426850062,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -33768,6 +33768,48 @@ window.BENCHMARK_DATA = {
             "value": 201.079702,
             "unit": "MB",
             "extra": "Commit: aa9e403c5610498a6839e82f9100fa95ce094d50\nBranch: master\nTime: 2026-12-16T12:57:58+01:00\nCPU: AMD EPYC 9V74 80-Core Processor"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "34f2a0ef9d82859e2377abd9409120edc73befa3",
+          "message": "🧪 needs.json draft \"2a3\", slice 1: where each need's project comes from (unreleased) (#2703)\n\n**The problem.** Needs travel through chains of projects: A writes a\nneeds.json, B imports it and writes its own, C\nimports B's. Along the chain a need does not say which repository and\ncommit its source lives in. The only trace is a full\nURL in a link field (sphinx-codelinks' `remote-url`), written need by\nneed on the needs that carry one.\n\n**The idea.** A file says where each PROJECT comes from once, in an\n`origins` table of its envelope, and each step\nof a need's source names its project's entry by key. A file written by\nthe project `sys`, which imported the need\n`I1_R` from the project `fw` (a case of the corpus, as it is):\n\n```json\n{\n  \"format_version\": \"2a3\",\n  \"project\": {\"name\": \"sys\", \"version\": \"1\"},\n  \"origins\": {\n    \"fw\": {\n      \"project\": {\"name\": \"fw\", \"version\": \"1\"},\n      \"repositories\": {\"h.example.org/p\": {\"git\": {\"commit\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}},\n      \"roots\": {\"srcdir\": {\"repo\": \"h.example.org/p\", \"repo_path\": \".\"}}\n    },\n    \"sys\": {\"project\": {\"name\": \"sys\", \"version\": \"1\"}, \"roots\": {\"srcdir\": {}}}\n  },\n  \"needs\": [\n    {\"id\": \"I1_R\", \"source\": [{\"origin\": \"fw\", \"kind\": \"page\"}, {\"kind\": \"page\"}, {\"kind\": \"page\"}]}\n  ]\n}\n```\n\n- **The key is the project's name**: `fw` is the entry of the upstream\nproject named `fw`, `sys` the writer's own.\n(Only if two different upstream projects share a name does the writer\nadd a suffix: `fw`, `fw~2`.)\n- **A need refers to it from its `source`**, the list of places its text\npassed through: the first step says\n`\"origin\": \"fw\"`, so it happened in `fw`, at the repository and commit\nthat entry gives. A step with no `origin`\nis the writing project's own, and means the entry under the file's own\n`project.name` (`sys`).\n\nA writer that names its project puts in its own entry (its project; the\nrepository its source directory is in,\nwhere one is found, with its commit, branch and remote; and where the\nsource directory sits in that repository),\nand copies the entry of every upstream project that a need it writes\ncame through. So the last file of a chain\nstill holds an entry for every project its needs came through that wrote\none, stated once however many needs point\nat it.\n\n**What this slice is.** The first slice of the next draft of the format,\n`\"2a3\"`: it writes, copies and reads the\ntable. No link field changes yet; a later slice composes links from the\ntable, so that they need not be stored on\nevery need.\n\n**Nothing a release does changes, and nothing is reachable yet.** No\nvalue of `needs_json_format_version` writes\n`\"2a3\"`, no `drafts` name a caller may pass reads it, and\nub-needs-exchange's new rules are a private module. The\ndraft is reached through a private switch only, by the tests, until the\nlast slice turns it on in Sphinx-Needs and\nubCode at once. What a user can see: `ENV_DATA_VERSION` 44 (the first\nbuild after upgrading reads every document\nagain), and Sphinx's type warning for a `needs_json_origin` that is not\na dict (below).\n\nWhat the slice adds:\n\n- **The contract and its corpus** (ub-needs-exchange):\n`design/v2a3-draft.md`, and\n`tests/fixtures/needs_json_2a3_draft_conformance.toml` in four layers —\n`document` (the reader keeps the table,\nand every `\"2a2\"` case carried over), `git-config` (the remote read from\na git `config` file, as git 2.46 and later\nprint it, and reduced to `{host, path}`), `entry` (the writer's own\nentry, told facts winning key by key) and\n`copy` (what a writer copies and how it keys two upstreams of one name:\n`fw`, `fw~2`).\n- **The pure rules**, `ub_needs_exchange._origins` (private; nothing in\nthe package imports it), and the reader's\nprivate `Version._origins` with two findings, `origins_not_object` and\n`origin_invalid`.\n- **A files-only git reader** in Sphinx-Needs, `sphinx_needs._git`: it\nnever runs `git`, and ignores `GIT_DIR` and\nits siblings. It stops at the first directory holding a `.git` of any\nkind, so a `.git` that names no git directory,\none that is neither a directory nor a file included (a dangling link, a\nFIFO), gives no repository rather than\nan enclosing one's. It does not mirror git's corner cases: unusual input\ngives no repository, the same on every\nplatform and with every git version (a `HEAD` that is a symbolic link\nincluded), because a wrong repository is\n  worse than none. A path it cannot read or resolve\ncounts as absent, never as an error, with one answer on every Python (a\nloose ref it cannot read gives no\n  commit, as git).\n- **The writer and the readers**: the `\"2a3\"` branch of the draft writer\nwrites the table immediately before\n`needs`; `needimport` and `needs_external_needs` keep, per upstream hop,\nthe entry it holds\n(`NeedItemSource.upstream_origins`, one shared tuple per import and hop\npattern).\n- **`needs_json_origin`** (`[needs.json_origin]`), registered with no\nrebuild and read by the `\"2a3\"` writer only:\n`git = false` reads nothing, and a told `commit`, `branch`, `remote`,\n`repo_path`, `dirty` or `shallow` wins over\nthe one read. A dotted `-D needs_json_origin.<key>=<value>` wins over\nthe same key of `ubproject.toml`. It is\ndocumented when the draft is released. Because it is registered now, a\nvalue that is not a dict gets Sphinx's own\ntype warning on a released build (`The config value 'needs_json_origin'\nhas type 'str'; expected 'dict'.`), which\n  fails a `-W` build; a dict leaves a released build unchanged.\n\nubCode owes a re-vendor of `needs_json_2a3_draft_conformance.toml` (its\nown slice-1 pull request follows).",
+          "timestamp": "2026-12-16T14:12:44+01:00",
+          "tree_id": "2373a572ca54f4ffc604fe814d34a63f6d4f36a1",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/34f2a0ef9d82859e2377abd9409120edc73befa3"
+        },
+        "date": 1797426849510,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.05074003099999658,
+            "unit": "s",
+            "extra": "Commit: 34f2a0ef9d82859e2377abd9409120edc73befa3\nBranch: master\nTime: 2026-12-16T14:12:44+01:00\nCPU: Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 10.266203508000004,
+            "unit": "s",
+            "extra": "Commit: 34f2a0ef9d82859e2377abd9409120edc73befa3\nBranch: master\nTime: 2026-12-16T14:12:44+01:00\nCPU: Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 204.095545,
+            "unit": "MB",
+            "extra": "Commit: 34f2a0ef9d82859e2377abd9409120edc73befa3\nBranch: master\nTime: 2026-12-16T14:12:44+01:00\nCPU: Intel(R) Xeon(R) 6975P-C"
           }
         ]
       }
