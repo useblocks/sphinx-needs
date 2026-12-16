@@ -1,4 +1,5 @@
 import enum
+from dataclasses import dataclass, replace
 
 import pytest
 
@@ -708,6 +709,14 @@ _OPENED = {
 }
 
 
+@dataclass(frozen=True)
+class _Raises:
+    """The conversion raises *exception*, its message matching *match*."""
+
+    exception: type[Exception]
+    match: str
+
+
 def _unclosed_field(kind: str) -> FieldSchema | LinkSchema:
     """A field (or link type) of *kind* that parses dynamic functions and variants."""
     if kind == "link":
@@ -727,7 +736,7 @@ def _unclosed_field(kind: str) -> FieldSchema | LinkSchema:
 
 
 #: (kind, case, value, what it converts to, the openers its one report names);
-#: an exception class: the conversion raises it, as before, and reports nothing
+#: a ``_Raises``: the conversion raises, as before, and reports nothing
 UNCLOSED_CASES = [
     # a string field: the value as written, opener and all
     ("string", "df", '[[copy("id")', FieldLiteralValue('[[copy("id")'), ["[["]),
@@ -760,7 +769,7 @@ UNCLOSED_CASES = [
     # a lone ``<<`` ate the text after it as a variant's default
     ("string", "lone-in-text", "a << b", FieldLiteralValue("a << b"), ["<<"]),
     ("string", "lone", "<<", FieldLiteralValue("<<"), ["<<"]),
-    # refused before ("Not a function call", an unparsable call): now the text
+    # refused before ("Not a function call"): now the text
     ("string", "refused-text", "see [[note", FieldLiteralValue("see [[note"), ["[["]),
     ("string", "refused-bare", "[[", FieldLiteralValue("[["), ["[["]),
     (
@@ -770,9 +779,11 @@ UNCLOSED_CASES = [
         FieldLiteralValue('[[copy("id"), b'),
         ["[["],
     ),
+    # parsed as a call before, which named no field and resolved to nothing (a
+    # needs.dynamic_function warning): now the text
     (
         "string",
-        "refused-inside",
+        "call-inside",
         "[[copy(need.id)",
         FieldLiteralValue("[[copy(need.id)"),
         ["[["],
@@ -797,6 +808,31 @@ UNCLOSED_CASES = [
     ),
     ("string", "no-opener-gtgt", "a >> b", FieldLiteralValue("a >> b"), []),
     ("string", "no-opener-brackets", "a ]] b", FieldLiteralValue("a ]] b"), []),
+    # an opener repeated in one value is named once, in its one report
+    ("string", "repeated-opener", "[[a [[b", FieldLiteralValue("[[a [[b"), ["[["]),
+    # controls: a closed variant data reference keeps the brace before its closer out
+    # of its content, as it always has
+    (
+        "string",
+        "closed-vd-extra-brace",
+        "<{ var.x }}>",
+        FieldFunctionArray((VariantDataParsed("var.x"),)),
+        [],
+    ),
+    (
+        "string",
+        "closed-vd-extra-brace-tight",
+        "<{var.x}}>",
+        FieldFunctionArray((VariantDataParsed("var.x"),)),
+        [],
+    ),
+    (
+        "string",
+        "closed-vd-brace-only",
+        "<{}}>",
+        FieldFunctionArray((VariantDataParsed(""),)),
+        [],
+    ),
     # an array field: the opener is text in its item, a delimiter still ends the item
     (
         "array",
@@ -850,9 +886,16 @@ UNCLOSED_CASES = [
         FieldLiteralValue(["a >> b", "c ]] d"]),
         [],
     ),
-    # an integer field: as before, the text, which does not convert
-    ("integer", "df", '[[copy("id")', ValueError, []),
-    ("integer", "vf", "<<va:1", ValueError, []),
+    (
+        "array",
+        "closed-vd-extra-brace",
+        "a, <{ var.x }}>",
+        FieldFunctionArray(("a", VariantDataParsed("var.x"))),
+        [],
+    ),
+    # an integer field: as before, the text, which does not convert, and no report
+    ("integer", "df", '[[copy("id")', _Raises(ValueError, "Cannot convert"), []),
+    ("integer", "vf", "<<va:1", _Raises(ValueError, "Cannot convert"), []),
     ("integer", "closed-df", '[[copy("id")]]', FieldFunctionArray((_DF_ID,)), []),
     # a link type: an opener at the start of an item is the link's text
     (
@@ -908,6 +951,30 @@ UNCLOSED_CASES = [
         LinksLiteralValue([NeedLink(id="A"), NeedLink(id="B")]),
         [],
     ),
+    # one report for the value, naming each opener left open
+    (
+        "link",
+        "two-openers",
+        "[[a, <<b",
+        LinksLiteralValue([NeedLink(id="[[a"), NeedLink(id="<<b")]),
+        ["[[", "<<"],
+    ),
+    # an opener after the start of an item is the link's text, as always: here an
+    # unclosed condition, refused as before, and no report
+    (
+        "link",
+        "text-before",
+        "see [[note",
+        _Raises(ValueError, "Unclosed condition brackets"),
+        [],
+    ),
+    (
+        "link",
+        "closed-vd-extra-brace",
+        "<{ var.x }}>",
+        LinksFunctionArray((VariantDataParsed("var.x"),)),
+        [],
+    ),
 ]
 
 _UNCLOSED_PARAMS = [
@@ -923,8 +990,8 @@ def test_convert_unclosed_is_text(kind, value, expected, openers):
 
     The closed calls and the values without an opener are the controls."""
     field = _unclosed_field(kind)
-    if isinstance(expected, type):
-        with pytest.raises(expected, match="Cannot convert"):
+    if isinstance(expected, _Raises):
+        with pytest.raises(expected.exception, match=expected.match):
             field.convert_directive_option(value)
     else:
         assert field.convert_directive_option(value) == expected
@@ -937,8 +1004,8 @@ def test_convert_unclosed_is_reported(kind, value, expected, openers):
     value that does not convert are never reported."""
     field = _unclosed_field(kind)
     messages: list[str] = []
-    if isinstance(expected, type):
-        with pytest.raises(expected, match="Cannot convert"):
+    if isinstance(expected, _Raises):
+        with pytest.raises(expected.exception, match=expected.match):
             field.convert_directive_option(value, on_unclosed=messages.append)
     else:
         result = field.convert_directive_option(value, on_unclosed=messages.append)
@@ -963,6 +1030,50 @@ def test_convert_unclosed_list_items_are_not_reported():
     assert field.convert_or_type_check(
         value, allow_coercion=True, on_unclosed=messages.append
     ) == FieldLiteralValue(value)
+    assert messages == []
+
+
+@pytest.mark.parametrize(
+    ("kind", "parse_dynamic_functions", "parse_variants", "value"),
+    [
+        ("string", False, True, '[[copy("id")'),
+        ("string", True, False, "<<va:open, closed"),
+        ("string", True, False, "<{ var.x"),
+        ("array", False, True, 'a, [[copy("id")'),
+        ("link", False, False, '[[copy("id")'),
+    ],
+)
+def test_unclosed_with_parsing_off_is_not_reported(
+    kind, parse_dynamic_functions, parse_variants, value
+):
+    """The documented silencing: with the field's parsing off, the opener is no
+    opener, the value is its text as before, and nothing is reported."""
+    field = replace(
+        _unclosed_field(kind),
+        parse_dynamic_functions=parse_dynamic_functions,
+        parse_variants=parse_variants,
+    )
+    messages: list[str] = []
+    assert field.convert_directive_option(
+        value, on_unclosed=messages.append
+    ) == field.convert_directive_option(value)
+    result = field.convert_directive_option(value)
+    if kind == "link":
+        assert result == LinksLiteralValue([NeedLink(id=value)])
+    elif kind == "array":
+        assert result == FieldLiteralValue([v.strip() for v in value.split(",")])
+    else:
+        assert result == FieldLiteralValue(value)
+    assert messages == []
+
+
+def test_unclosed_not_reported_for_a_value_refused_otherwise():
+    """A value refused for another reason is only that error: the report comes after
+    the conversion succeeded."""
+    field = _unclosed_field("string")
+    messages: list[str] = []
+    with pytest.raises(FunctionParsingException):
+        field.convert_directive_option("[[bad(]] [[x", on_unclosed=messages.append)
     assert messages == []
 
 

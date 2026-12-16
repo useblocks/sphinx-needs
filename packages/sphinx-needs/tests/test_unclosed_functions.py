@@ -65,6 +65,7 @@ needs_build_json = True
 # the external needs are written too
 needs_builder_filter = ""
 needs_variants = {"va": "True"}
+needs_variant_data = {"x": "OWN_S"}
 needs_fields = {
     "status": {"parse_variants": True},
     "tags": {"parse_variants": True},
@@ -84,8 +85,14 @@ needs_fields = {
         "schema": {"type": "array", "items": {"type": "string"}},
         "default": ["a", '[[copy("id")'],
     },
-    # the control: a closed call, applied on every need
+    # the controls: a closed call, and a closed reference with an extra brace,
+    # applied on every need
     "d_ok": {"schema": {"type": "string"}, "default": '[[copy("id")]]'},
+    "d_vd": {
+        "schema": {"type": "string"},
+        "parse_variants": True,
+        "default": "<{ var.x }}>",
+    },
     "p_vf": {
         "schema": {"type": "string"},
         "parse_variants": True,
@@ -198,6 +205,12 @@ Index
    :id: CTL_N
    :status: a >> b
    :xs: a ]] b
+
+.. req:: Closed reference, extra brace
+   :id: CTL_VD
+   :status: <{ var.x }}>
+   :xa: a, <{var.x}}>
+   :rel: <{ var.x }}>
 
 .. req:: Predicate one
    :id: PRED_1
@@ -344,6 +357,8 @@ def test_every_route(test_app: Sphinx):
         _unclosed(own["C2_COMMA"], '[[copy("id"), b').format(
             "Field 'tags' of need 'C2_COMMA'"
         ),
+        # parsed as a call before, which named no field and resolved to nothing
+        # (needs.dynamic_function): now the text
         _unclosed(own["C2_INSIDE"], "[[copy(need.id)").format(
             "Field 'status' of need 'C2_INSIDE'"
         ),
@@ -400,6 +415,7 @@ def test_every_route(test_app: Sphinx):
             "C2_INSIDE",
             "CTL_C",
             "CTL_N",
+            "CTL_VD",
             "EXT_T",
             "API_LOC",
             "API_EXT",
@@ -426,6 +442,7 @@ def test_every_route(test_app: Sphinx):
         "C2_INSIDE": {"status": "[[copy(need.id)"},
         "CTL_C": {"status": "CTL_C", "xs": "open", "tags": ["a", "CTL_C"]},
         "CTL_N": {"status": "a >> b", "xs": "a ]] b"},
+        "CTL_VD": {"status": "OWN_S", "xa": ["a", "OWN_S"], "rel": ["OWN_S"]},
         "EXT_T": {
             "status": "open <<va:x, y",
             "xs": UNCLOSED,
@@ -446,6 +463,7 @@ def test_every_route(test_app: Sphinx):
     assert {tuple(needs[need_id]["d_arr"]) for need_id in needs} == {("a", UNCLOSED)}
     assert {tuple(needs[need_id]["d_list"]) for need_id in needs} == {("a", UNCLOSED)}
     assert all(needs[need_id]["d_ok"] == need_id for need_id in needs)
+    assert {needs[need_id]["d_vd"] for need_id in needs} == {"OWN_S"}
     assert {
         need_id: needs[need_id]["p_vf"] for need_id in needs if needs[need_id]["p_vf"]
     } == {"PRED_1": VARIANT, "PRED_2": VARIANT}
@@ -601,3 +619,185 @@ def test_type_declaration_and_global_options_default(test_app: Sphinx):
         "IMPL_1": UNCLOSED,
         "IMPL_2": UNCLOSED,
     }
+
+
+ROUTES_CONF = """\
+extensions = ["sphinx_needs"]
+needs_build_json = True
+needs_variants = {"va": "True"}
+needs_types = [
+    {
+        "directive": "req",
+        "title": "Requirement",
+        "prefix": "R_",
+        "fields": {"t1": {"default": "per type [["}},
+    },
+    {"directive": "spec", "title": "Specification", "prefix": "S_"},
+]
+needs_fields = {
+    "p1": {
+        "schema": {"type": "string"},
+        "parse_variants": True,
+        "predicates": [("True", "<<va:a"), ("False", "[[x")],
+    },
+    "p2": {"schema": {"type": "string"}, "default": "dflt [["},
+    "t1": {"schema": {"type": "string"}},
+    "dbt": {
+        "schema": {"type": "string"},
+        "default": '[[copy("id")',
+        "derive_by_type": {"spec": {"kind": "copy", "field": "title"}},
+    },
+    # the silencing the warning names: parsing off, the value is its text
+    "lit": {"schema": {"type": "string"}, "parse_dynamic_functions": False},
+    "litv": {"schema": {"type": "string"}},
+}
+needs_links = {
+    "rel": {"parse_variants": True, "default": '[[copy("id")'},
+    "rel2": {"parse_variants": True, "predicates": [("True", "<<va:REQ_ONE")]},
+}
+"""
+
+ROUTES_INDEX = """\
+Index
+=====
+
+.. req:: Requirement one
+   :id: REQ_ONE
+   :lit: [[copy("id")
+   :litv: <<va:x
+
+.. spec:: Specification one
+   :id: SPEC_ONE
+"""
+
+
+@pytest.mark.parametrize(
+    "test_app",
+    [
+        {
+            "buildername": "html",
+            "files": [
+                (Path("conf.py"), ROUTES_CONF),
+                (Path("index.rst"), ROUTES_INDEX),
+            ],
+        }
+    ],
+    indirect=True,
+)
+def test_configuration_routes(test_app: Sphinx):
+    """A link type's ``default`` and ``predicates``, and a ``default`` beside
+    ``derive_by_type``: the text, one warning each.
+
+    Before, these were set as calls or refused: ``predicates`` and a ``default`` whose
+    call did not parse were dropped (``needs.config``), a need type's entry ignored
+    (``needs.type_conflict``), a ``default`` beside ``derive_by_type`` refused
+    (``needs.derive_invalid``); a link type's applied as if closed. With the field's
+    parsing off (``lit``, and ``litv`` without ``parse_variants``) the value is its text,
+    and nothing is reported."""
+    app = test_app
+    app.build()
+
+    req = f"{_at(ROUTES_INDEX, '.. req:: Requirement one', 'index.rst')}"
+    spec = f"{_at(ROUTES_INDEX, '.. spec:: Specification one', 'index.rst')}"
+    assert sorted(build_warnings(app)) == sorted(
+        [
+            # two values of one field's predicates: one warning each
+            _unclosed("", "<<va:a", "<<").format("needs_fields['p1']['predicates']"),
+            _unclosed("", "[[x").format("needs_fields['p1']['predicates']"),
+            _unclosed("", "dflt [[").format("needs_fields['p2']['default']"),
+            _unclosed("", UNCLOSED).format("needs_fields['dbt']['default']"),
+            _unclosed("", "per type [[").format(
+                "needs_types['req'].fields['t1'] sets a 'default'"
+            ),
+            _unclosed("", UNCLOSED).format("needs_links['rel']['default']"),
+            _unclosed("", "<<va:REQ_ONE", "<<").format(
+                "needs_links['rel2']['predicates']"
+            ),
+            # the text kept as a link names no need
+            *(
+                f"{where}WARNING: Need {need_id!r} has unknown outgoing link "
+                f"{target!r} in field {link!r} [needs.link_outgoing]"
+                for where, need_id in ((req, "REQ_ONE"), (spec, "SPEC_ONE"))
+                for link, target in (("rel", UNCLOSED), ("rel2", "<<va:REQ_ONE"))
+            ),
+        ]
+    )
+    needs = needs_by_id(app)
+    fields = ("p1", "p2", "t1", "dbt", "lit", "litv", "rel", "rel2")
+    assert {
+        need_id: {field: needs[need_id][field] for field in fields} for need_id in needs
+    } == {
+        "REQ_ONE": {
+            "p1": "<<va:a",
+            "p2": "dflt [[",
+            "t1": "per type [[",
+            "dbt": UNCLOSED,
+            "lit": UNCLOSED,
+            "litv": "<<va:x",
+            "rel": [UNCLOSED],
+            "rel2": ["<<va:REQ_ONE"],
+        },
+        "SPEC_ONE": {
+            "p1": "<<va:a",
+            "p2": "dflt [[",
+            "t1": None,
+            "dbt": "Specification one",
+            "lit": None,
+            "litv": None,
+            "rel": [UNCLOSED],
+            "rel2": ["<<va:REQ_ONE"],
+        },
+    }
+
+
+INCLUDE_INDEX = """\
+Index
+=====
+
+.. include:: inc.rst.txt
+"""
+
+INCLUDED = """\
+.. req:: Included
+   :id: INC_REQ
+   :xs: [[copy("id")
+
+.. needextend:: INC_REQ
+   :+xs: <<va:open, closed
+"""
+
+
+@pytest.mark.parametrize(
+    "test_app",
+    [
+        {
+            "buildername": "html",
+            "files": [
+                (Path("conf.py"), CONF.replace(', "myst_parser"', "")),
+                (Path("index.rst"), INCLUDE_INDEX),
+                (Path("inc.rst.txt"), INCLUDED),
+                (Path("needs.json"), RECORDS),
+            ],
+        }
+    ],
+    indirect=True,
+)
+def test_included_file_locations(test_app: Sphinx):
+    """In an included file, the needextend's warning names the included file, and a
+    need's own option names the INCLUDING page with the line in the included file.
+
+    The second is how every warning of a need's creation is located today
+    (``needs.undeclared_for_type`` too), sphinx-needs#2441; this pins what is given
+    now, to be updated with that fix, not the location it should have."""
+    app = test_app
+    app.build()
+
+    unclosed = [w for w in build_warnings(app) if _SUBTYPE in w and "INC_REQ" in w]
+    unclosed += [w for w in build_warnings(app) if "Option '+xs'" in w]
+    assert unclosed == [
+        _unclosed("<srcdir>/index.rst:1: ", UNCLOSED).format(
+            "Field 'xs' of need 'INC_REQ'"
+        ),
+        _unclosed("<srcdir>/inc.rst.txt:5: ", VARIANT, "<<").format("Option '+xs'"),
+    ]
+    assert needs_by_id(app)["INC_REQ"]["xs"] == f"{UNCLOSED} {VARIANT}"
