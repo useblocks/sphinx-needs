@@ -207,6 +207,7 @@ from sphinx_needs.needs_schema import (
     LinkTargetTypes,
     TypedCountDirection,
     TypedCountSchema,
+    UnclosedCallback,
     _inherit_keywords,
     create_inherited_field,
     narrowing_problems,
@@ -3425,6 +3426,18 @@ def _read_derive_by_type(
 _SchemaT = TypeVar("_SchemaT", FieldSchema, LinkSchema)
 
 
+def _config_unclosed_reporter(where: str) -> UnclosedCallback:
+    """Report that the value the configuration gives at *where* opens a function it
+    does not close, and is kept as text: once, when the declaration is read, not for
+    each need it applies to (no location, as for the configuration's other
+    findings)."""
+
+    def report(message: str) -> None:
+        log_warning(LOGGER, f"{where}: {message}", "unclosed_function", None)
+
+    return report
+
+
 def _with_off_type_default(
     field: _SchemaT, value: Any, config_name: str
 ) -> tuple[_SchemaT, bool]:
@@ -3439,7 +3452,13 @@ def _with_off_type_default(
     if value is None:
         return field, False
     try:
-        converted = field.convert_or_type_check(value, allow_coercion=True)
+        converted = field.convert_or_type_check(
+            value,
+            allow_coercion=True,
+            on_unclosed=_config_unclosed_reporter(
+                f"{config_name}[{field.name!r}]['default']"
+            ),
+        )
     except Exception as exc:
         log_warning(
             LOGGER,
@@ -4723,7 +4742,11 @@ def _declare_for_type(
         if key not in keys:
             continue
         try:
-            set_value(keys[key], allow_coercion=True)
+            set_value(
+                keys[key],
+                allow_coercion=True,
+                on_unclosed=_config_unclosed_reporter(f"{where} sets {named}"),
+            )
         except ValueError as exc:
             log_warning(
                 LOGGER,
@@ -5303,7 +5326,13 @@ def _set_default_on_field(
     """Set default value on field, with errors turned into warnings; once set, record
     it as written in *authored* (:func:`_record_authored`), if given."""
     try:
-        field._set_default(value, allow_coercion=allow_coercion)
+        field._set_default(
+            value,
+            allow_coercion=allow_coercion,
+            on_unclosed=_config_unclosed_reporter(
+                f"{config_name}[{field.name!r}]['default']"
+            ),
+        )
     except Exception as exc:
         log_warning(
             LOGGER,
@@ -5328,7 +5357,13 @@ def _set_predicates_on_field(
     """Set predicate defaults on field, with errors turned into warnings; once set,
     record them as written in *authored* (:func:`_record_authored`), if given."""
     try:
-        field._set_predicate_defaults(predicates, allow_coercion=allow_coercion)
+        field._set_predicate_defaults(
+            predicates,
+            allow_coercion=allow_coercion,
+            on_unclosed=_config_unclosed_reporter(
+                f"{config_name}[{field.name!r}]['predicates']"
+            ),
+        )
     except Exception as exc:
         log_warning(
             LOGGER,

@@ -44,7 +44,7 @@ if TYPE_CHECKING:
 
 LOGGER = getLogger(__name__)
 
-ENV_DATA_VERSION: Final = 44
+ENV_DATA_VERSION: Final = 45
 """Version of the data stored in the environment.
 
 Bumped whenever the shape of that data changes, so that Sphinx re-reads instead of
@@ -346,6 +346,14 @@ an existing ``_build`` would unpickle EVERY ``NeedItemSource``, imported or not,
 old ``dict_repr`` in the new slot and ``dict_repr`` itself unset, and reading
 ``dict_repr`` would raise: every build over an old environment would fail. The first
 build after upgrading reads every document again.
+
+Version 45 changes what the stored values mean again: a value that opens a dynamic
+function, a variant or a variant data reference (``[[``, ``<<``, ``<{``) and does not close
+it is kept as the text written (#2120), where version 44 applied the text after the opener
+as if it were closed (``[[copy("id")`` stored the call, ``a << b`` a variant). The shape is
+unchanged, so without the bump an upgraded build would keep, on the pages whose sources did
+not change, the calls and variants it stored for such values. The first build after
+upgrading reads every document again.
 """
 
 

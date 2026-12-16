@@ -74,6 +74,7 @@ from sphinx_needs.needs_schema import (
     LinksFunctionArray,
     LinksLiteralValue,
     TypeFieldsSchema,
+    UnclosedCallback,
 )
 from sphinx_needs.nodes import Need
 from sphinx_needs.roles.need_part import (
@@ -431,7 +432,11 @@ def _generate_need(
             core_converted[_name] = (
                 None
                 if _raw is None
-                else _fs.convert_or_type_check(_raw, allow_coercion=allow_type_coercion)
+                else _fs.convert_or_type_check(
+                    _raw,
+                    allow_coercion=allow_type_coercion,
+                    on_unclosed=_unclosed_reporter("Field", _name, need_id, location),
+                )
             )
         except Exception as err:
             raise InvalidNeedException(
@@ -491,7 +496,11 @@ def _generate_need(
                     None
                     if values[extra_field.name] is None
                     else extra_field.convert_or_type_check(
-                        values[extra_field.name], allow_coercion=allow_type_coercion
+                        values[extra_field.name],
+                        allow_coercion=allow_type_coercion,
+                        on_unclosed=_unclosed_reporter(
+                            "Field", extra_field.name, need_id, location
+                        ),
                     )
                 )
             except Exception as err:
@@ -531,7 +540,11 @@ def _generate_need(
                     None
                     if values[link_field.name] is None
                     else link_field.convert_or_type_check(
-                        values[link_field.name], allow_coercion=allow_type_coercion
+                        values[link_field.name],
+                        allow_coercion=allow_type_coercion,
+                        on_unclosed=_unclosed_reporter(
+                            "Link type", link_field.name, need_id, location
+                        ),
                     )
                 )
             except Exception as err:
@@ -769,6 +782,26 @@ def _generate_need(
             location,
         )
     return needs_info
+
+
+def _unclosed_reporter(
+    what: str,
+    name: str,
+    need_id: str,
+    location: tuple[str | None, int | None] | None,
+) -> UnclosedCallback:
+    """Report, where the need is written, that its value of the field (or link type)
+    *name* opens a function it does not close, and is kept as text."""
+
+    def report(message: str) -> None:
+        log_warning(
+            logger,
+            f"{what} {name!r} of need {need_id!r}: {message}",
+            "unclosed_function",
+            location,
+        )
+
+    return report
 
 
 def _refuse_authored(

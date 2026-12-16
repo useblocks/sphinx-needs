@@ -73,6 +73,24 @@ Improvements
 Bug fixes
 .........
 
+- 🐛 **An unclosed dynamic function or variant is text, not a call**: a value that opens ``[[``, ``<<`` or ``<{``
+  and does not close it -- ``:status: [[copy("id")`` in a need or a :ref:`needextend`, a field's ``default`` or
+  ``predicates``, a string in a ``needs.json`` record that :ref:`needimport` or :ref:`needs_external_needs` reads,
+  an argument of the API -- was applied as if it were closed whenever its inside parsed, silently, and a lone ``<<``
+  in a field with ``parse_variants`` ate the text after it (``a << b`` gave ``a  b``). Such an opener is now two
+  characters of text: the value is kept as written, and a ``,`` after it still ends an item of an array or link
+  field (``a, <<va:x, y`` is three items). Closed calls and values without an opener are unchanged. Each such value
+  warns once where it is written, ``needs.unclosed_function``, which fails a build under ``-W``; a ``default`` or
+  ``predicates`` value warns once for its declaration, not for every need. To silence it, close the call
+  (``]]``, ``>>``, ``}>``) if a call was meant; for literal text there is no escape syntax, so turn the field's
+  parsing off (``parse_dynamic_functions: False`` or no ``parse_variants`` in its declaration), or add
+  ``"needs.unclosed_function"`` to ``suppress_warnings``. Text with such an opener that was refused before, the need
+  dropped or the ``needextend`` option skipped (``see [[note``, a lone ``[[``, ``[[copy("id"), b``,
+  ``[[copy(need.id)``), now creates its need, or applies the option, with this warning. A list value (a list in a
+  record, a Python list given to a ``default`` or the API) is data and is not reported. ``ENV_DATA_VERSION`` is 45:
+  the first build after upgrading reads every document again. See :ref:`dynamic_functions`. (:issue:`2120`,
+  :pr:`NNNN`) **(changed output)**
+
 - 🐛 **An application built again gives what a first build gives**: when one Sphinx application was built more than
   once in a process (an editor integration, an auto-rebuilding server, a test calling ``app.build()`` twice), the
   second build filtered with the first build's needs view, so a need added since was missing from ``needs.json``,

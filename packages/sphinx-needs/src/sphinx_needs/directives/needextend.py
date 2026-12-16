@@ -32,6 +32,7 @@ from sphinx_needs.needs_schema import (
     LinksFunctionArray,
     LinksLiteralValue,
     TypeFieldsSchema,
+    UnclosedCallback,
 )
 from sphinx_needs.utils import (
     DummyOptionSpec,
@@ -95,6 +96,15 @@ class NeedextendDirective(SphinxDirective):
             code,
             location=self.get_location(),
         )
+
+    def _unclosed_reporter(self, option: str) -> UnclosedCallback:
+        """Report, at the directive, that *option*'s value opens a function it does
+        not close; the option is applied, its value kept as text."""
+
+        def report(message: str) -> None:
+            self._log_warning(f"Option {option!r}: {message}", "unclosed_function")
+
+        return report
 
     def run(self) -> Sequence[nodes.Node]:
         needs_config = NeedsSphinxConfig(self.env.app.config)
@@ -215,7 +225,8 @@ class NeedextendDirective(SphinxDirective):
                 if isinstance(field_schema, LinkSchema):
                     try:
                         converted_link_value = field_schema.convert_directive_option(
-                            value or ""
+                            value or "",
+                            on_unclosed=self._unclosed_reporter(f"{etype.value}{key}"),
                         )
                     except (
                         ValueError,
@@ -230,7 +241,8 @@ class NeedextendDirective(SphinxDirective):
                 else:
                     try:
                         converted_field_value = field_schema.convert_directive_option(
-                            value or ""
+                            value or "",
+                            on_unclosed=self._unclosed_reporter(f"{etype.value}{key}"),
                         )
                     except (
                         ValueError,
