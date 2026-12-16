@@ -53,8 +53,8 @@ _GITDIR = b"gitdir: "
 _LINE_ENDS = b"\r\n"
 
 #: What is dropped from the END of a ``HEAD`` and a loose ref before they are read:
-#: space, tab, CR and LF (git's own white space). Nothing is dropped at the start of any
-#: file the reader reads.
+#: space, tab, CR and LF (git's own white space). Nothing is dropped at the start of a
+#: ``.git`` file, a ``commondir``, a ``HEAD``, a loose ref or ``packed-refs``.
 _TRAILING_BLANKS = b" \t\r\n"
 
 

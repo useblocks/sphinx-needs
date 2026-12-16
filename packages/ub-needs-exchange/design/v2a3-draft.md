@@ -207,10 +207,11 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     `NotADirectoryError`; Rust `ErrorKind::NotFound`, `ErrorKind::NotADirectory`), and an **error** otherwise (a path
     holding a NUL byte included). **An error gives no repository**, at every step. Two calls more: the start is
     resolved (15.1), and a directory is listed (Python `os.listdir`; Rust `fs::read_dir`) to spell `repo_path` (15.9).
-    Nothing is stripped at the START of any file the reader reads. A `.git` file and `commondir` lose every LF
-    (0x0A) and CR (0x0D) at their end, and nothing else: the rest is a path, byte for byte, a blank at either end
-    included (15.2, 15.4). `HEAD` and a loose ref lose space, tab, CR and LF at their end (15.5). `packed-refs`
-    loses nothing (15.5). No repository carries no reason, except the one of 15.10.
+    Nothing is stripped at the START of a `.git` file, `commondir`, `HEAD`, a loose ref or `packed-refs` (`config`
+    and `config.worktree` are read by rule 16's grammar). A `.git` file and `commondir` lose every LF (0x0A) and CR
+    (0x0D) at their end, and nothing else: the rest is a path, byte for byte, a blank at either end included (15.2,
+    15.4). `HEAD` and a loose ref lose space, tab, CR and LF at their end (15.5). `packed-refs` loses nothing (15.5).
+    No repository carries no reason, except the one of 15.10.
 
     1. **The start** must be a non-empty absolute path; it is resolved strictly (Python
        `os.path.realpath(start, strict=True)`; Rust `fs::canonicalize`, then `dunce`'s simplification), and the result
