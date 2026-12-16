@@ -2027,3 +2027,27 @@ def test_repo_path_is_spelled_as_the_file_system_stores_it(
     assert isinstance(found, WorkTree), found
     assert found.repo_path == "docs/sub"
     assert found.commit == git(root, "rev-parse", "HEAD")
+
+
+@pytest.mark.parametrize("how", ["stand-in", "real"])
+def test_core_worktree_names_the_root_whatever_the_start_s_case(
+    git, tmp_path: Path, how: str
+):
+    """Test 8's control (X5, X6; mutant m4b, a comparison of resolved path STRINGS): a
+    submodule (``core.worktree = ../../../sub``) whose start is spelled in another case
+    (``TOP/SUB/DOCS``) on a case-insensitive file system is its own work tree. Python's
+    strict resolution keeps the spelling given, so the root's text and the resolved
+    ``core.worktree``'s differ; their identity does not."""
+    sub = _repository(git, tmp_path / "sub-up")
+    top = _repository(git, tmp_path / "top")
+    git(top, "submodule", "add", "-q", sub.as_uri(), "sub")
+    start = tmp_path / "TOP" / "SUB" / "DOCS"
+    if how == "stand-in":
+        found = _where(_CaseFolding(tmp_path), start)
+    else:
+        if not _case_insensitive(top):
+            pytest.skip("this file system is case-sensitive: TOP is another name")
+        found = read_work_tree(start)
+    assert isinstance(found, WorkTree), found
+    assert found.commit == git(top / "sub", "rev-parse", "HEAD")
+    assert found.repo_path == "docs"
