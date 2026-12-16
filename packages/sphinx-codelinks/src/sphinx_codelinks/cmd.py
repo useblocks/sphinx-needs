@@ -17,6 +17,7 @@ from sphinx_codelinks.config import (
     git_root_problem,
     git_root_warning,
     load_codelinks_table,
+    remote_url_placeholder_warnings,
 )
 from sphinx_codelinks.logger import configure_cli, get_logger, logger
 from sphinx_codelinks.needextend_write import MarkedObjType, convert_marked_content
@@ -193,6 +194,8 @@ def analyse(  # for CLI, so it needs the branches
             ]
 
     codelinks_config.projects = specifed_project_configs
+    for warning in remote_url_placeholder_warnings(codelinks_config):
+        logger.warning(warning)
     analyse_projects = AnalyseProjects(codelinks_config)
     analyse_projects.run()
 

@@ -976,6 +976,25 @@ def test_analyse_fills_the_remote_url_pattern(tmp_path: Path, remote: str) -> No
     assert "Unsupported Git host" not in output
 
 
+def test_analyse_warns_on_unknown_remote_url_placeholder(tmp_path: Path) -> None:
+    """An unknown placeholder in ``remote_url_pattern`` warns during
+    ``codelinks analyse`` and keeps the placeholder literal instead of crashing."""
+    pattern = "https://github.com/test/repo/blob/{rev}/{path}#L{line}"
+    urls, output = _analyse_remote(
+        tmp_path,
+        "git@github.com:test/repo.git",
+        codelinks="set_remote_url = true\n",
+        project=f'remote_url_pattern = "{pattern}"\n',
+    )
+
+    assert urls == [
+        f"https://github.com/test/repo/blob/{{rev}}/src/a.c#L{n}" for n in (1, 3)
+    ]
+    norm = _normalize_output(output)
+    assert "uses unknown placeholder {rev}" in norm
+    assert "{commit}, {path}, {line}" in norm
+
+
 def test_analyse_ignores_the_pattern_with_remote_urls_off(tmp_path: Path) -> None:
     """``set_remote_url`` off (the default): the pattern is not used, as in the Sphinx
     build, and a github.com remote's links are derived as before."""

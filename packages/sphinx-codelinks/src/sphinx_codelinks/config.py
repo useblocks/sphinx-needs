@@ -1,3 +1,4 @@
+import re
 from collections import deque
 from collections.abc import Collection
 from dataclasses import MISSING, dataclass, field, fields, replace
@@ -1283,6 +1284,42 @@ def git_root_warning(project: str, problem: str) -> str:
         f"project {project!r}: {problem}; it is ignored, and the repository root is "
         "detected from src_dir instead"
     )
+
+
+KNOWN_REMOTE_URL_PLACEHOLDERS: tuple[str, ...] = ("commit", "path", "line")
+_REMOTE_URL_PLACEHOLDER_RE = re.compile(r"\{([^{}]+)\}")
+
+
+def unknown_remote_url_placeholders(pattern: str) -> list[str]:
+    """Return distinct placeholder names in ``pattern`` outside ``{commit}``,
+    ``{path}`` and ``{line}``, in order of first appearance."""
+    known = set(KNOWN_REMOTE_URL_PLACEHOLDERS)
+    unknown: list[str] = []
+    for match in _REMOTE_URL_PLACEHOLDER_RE.finditer(pattern):
+        name = match.group(1)
+        if name not in known and name not in unknown:
+            unknown.append(name)
+    return unknown
+
+
+def remote_url_placeholder_warnings(config: CodeLinksConfig) -> list[str]:
+    """Warnings for any project ``remote_url_pattern`` using unknown placeholders."""
+    if not config.set_remote_url or not isinstance(config.projects, dict):
+        return []
+    warnings: list[str] = []
+    known_list = ", ".join(f"{{{p}}}" for p in KNOWN_REMOTE_URL_PLACEHOLDERS)
+    for name, project_config in config.projects.items():
+        if not isinstance(project_config, dict):
+            continue
+        pattern = project_config.get("remote_url_pattern")
+        if not isinstance(pattern, str):
+            continue
+        for placeholder in unknown_remote_url_placeholders(pattern):
+            warnings.append(
+                f"Project {name!r}: remote_url_pattern {pattern!r} uses unknown "
+                f"placeholder {{{placeholder}}}; known placeholders are {known_list}."
+            )
+    return warnings
 
 
 def remote_url_pattern_warnings(config: CodeLinksConfig) -> list[str]:

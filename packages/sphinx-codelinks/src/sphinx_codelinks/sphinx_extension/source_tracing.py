@@ -27,6 +27,7 @@ from sphinx_codelinks.config import (
     load_codelinks_table,
     need_id_refs_field_names,
     remote_url_pattern_warnings,
+    remote_url_placeholder_warnings,
 )
 from sphinx_codelinks.logger import configure_sphinx
 from sphinx_codelinks.sphinx_extension import debug
@@ -554,6 +555,8 @@ def check_sphinx_configuration(app: Sphinx, _config: _SphinxConfig) -> None:
         raise Exception("\n".join(errors))
     for warning in remote_url_pattern_warnings(config):
         logger.warning(warning, type="codelinks", subtype="remote_url_pattern")
+    for warning in remote_url_placeholder_warnings(config):
+        logger.warning(warning, type="codelinks", subtype="config")
     if isinstance(config.projects, dict):
         for name, project_config in config.projects.items():
             if (ignored := get_rst_ignored_warning(name, project_config)) is not None:
