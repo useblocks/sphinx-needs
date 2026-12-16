@@ -13,6 +13,7 @@ from sphinx.environment import BuildEnvironment
 from sphinx.util import logging
 from sphinx.util.fileutil import copy_asset
 
+from sphinx_codelinks.analyse.analyse import forget_reported_sysroots
 from sphinx_codelinks.config import (
     DEFAULT_CONFIG_TOML,
     CodeLinksConfig,
@@ -202,8 +203,12 @@ def setup(app: Sphinx) -> dict[str, Any]:
         # `gnu` by the host check, so `x86_64-redhat-linux-gcc` on an x86-64 Linux
         # machine no longer takes it; an entry's `-isysroot` no longer keeps it out
         # where libclang reads it beside), and nothing re-reads a document whose
-        # parses' arguments alone changed
-        "env_version": 17,
+        # parses' arguments alone changed; 18: a bare-metal entry whose compiler is named
+        # with a directory and that has no `sysroot` setting reads the C library beside
+        # its compiler (`sysroot_source` `compiler`), which an environment at 17 read
+        # without, and its scope records keep what each compiler derived
+        # (`ScopeRecord.toolchains`), which records at 17 lack
+        "env_version": 18,
         "parallel_read_safe": True,
         "parallel_write_safe": True,
     }
@@ -536,6 +541,8 @@ def prepare_env(
     note_documents_to_read(env, docnames)
     # each builtin-header warning once per build, across every analysis it makes
     reset_builtin_header_warnings(env)
+    # and each sysroot derived from a compiler's path logged once per build
+    forget_reported_sysroots()
 
     # Set time measurement flag
     if src_trace_sphinx_config.debug_measurement:

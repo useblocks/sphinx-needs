@@ -613,6 +613,7 @@ class SourceTracingDirective(SphinxDirective):
                 fingerprint=found,
                 deferred=deferred,
                 pending=src_analyse.pending,
+                toolchains=src_analyse.toolchain_record(),
             )
         )
 
