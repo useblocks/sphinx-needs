@@ -216,11 +216,18 @@ def compiler_path(word: str, directory: Path) -> Path | None:
 
 def _prefix_as_written(name: str) -> str | None:
     """The triple prefix of a compiler's file ``name``, in the letter case it is written
-    in (:func:`.compile_db.target_of_compiler` lower-cases it)."""
+    in (:func:`.compile_db.target_of_compiler` lower-cases it); ``None`` unless that
+    spelling is ASCII and lower-cases to the prefix exactly. A character whose lower
+    case is longer (U+0130) would make a slice by characters end in the wrong place,
+    and one whose lower case is ASCII (U+212A, the Kelvin sign) would spell a directory
+    no GCC installs: nothing is derived for either."""
     prefix = target_of_compiler(name)
     if prefix is None:
         return None
-    return name.replace("\\", "/").rsplit("/", 1)[-1][: len(prefix)]
+    written = name.replace("\\", "/").rsplit("/", 1)[-1][: len(prefix)]
+    if not written.isascii() or written.lower() != prefix:
+        return None
+    return written
 
 
 def _is_file(path: Path) -> bool:
