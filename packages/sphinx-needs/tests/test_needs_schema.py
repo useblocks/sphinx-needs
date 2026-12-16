@@ -11,6 +11,10 @@ from sphinx_needs.needs_schema import (
     FieldFunctionArray,
     FieldLiteralValue,
     FieldSchema,
+    LinkDisplayConfig,
+    LinkSchema,
+    LinksFunctionArray,
+    LinksLiteralValue,
     LinkSplitWarning,
     ListItemType,
     _split_link_list,
@@ -352,8 +356,8 @@ def test_convert_directive_option_value(type_, item_type, allow_df, input, expec
                     DynamicFunctionParsed(name="test", args=(), kwargs=()),
                     "y",
                     DynamicFunctionParsed(name="other", args=(), kwargs=()),
-                    "z",
-                    DynamicFunctionParsed(name="more", args=(), kwargs=()),
+                    # the last ``[[`` is not closed: text, not a call (#2120)
+                    "z[[more()",
                 )
             ),
         ),
@@ -470,8 +474,8 @@ def test_convert_directive_option_df(type_, item_type, input, expected):
                     VariantFunctionParsed((("a", False, "b"),), "c"),
                     "y",
                     VariantFunctionParsed((("x", True, "y"),), None),
-                    "z",
-                    VariantFunctionParsed((), "v"),
+                    # the last ``<<`` is not closed: text, not a variant (#2120)
+                    "z<<v",
                 )
             ),
         ),
@@ -689,6 +693,304 @@ def test_convert_directive_option_df_errors(type_, item_type, input):
         field.convert_directive_option(input)
 
 
+# --- an opener with no closer after it is text, not a function (#2120) ---
+
+_DF_ID = DynamicFunctionParsed.from_string('copy("id")', allow_need=True)
+_FIELD_KINDS = {
+    "string": {"type": "string"},
+    "array": {"type": "array", "items": {"type": "string"}},
+    "integer": {"type": "integer"},
+}
+_OPENED = {
+    "[[": "a dynamic function with '[[' that is not closed by ']]'",
+    "<<": "a variant function with '<<' that is not closed by '>>'",
+    "<{": "a variant data reference with '<{' that is not closed by '}>'",
+}
+
+
+def _unclosed_field(kind: str) -> FieldSchema | LinkSchema:
+    """A field (or link type) of *kind* that parses dynamic functions and variants."""
+    if kind == "link":
+        return LinkSchema(
+            name="test_link",
+            schema={"type": "array", "items": {"type": "string"}},
+            display=LinkDisplayConfig(incoming="in", outgoing="out"),
+            parse_dynamic_functions=True,
+            parse_variants=True,
+        )
+    return FieldSchema(
+        name="test_field",
+        schema=_FIELD_KINDS[kind],
+        parse_dynamic_functions=True,
+        parse_variants=True,
+    )
+
+
+#: (kind, case, value, what it converts to, the openers its one report names);
+#: an exception class: the conversion raises it, as before, and reports nothing
+UNCLOSED_CASES = [
+    # a string field: the value as written, opener and all
+    ("string", "df", '[[copy("id")', FieldLiteralValue('[[copy("id")'), ["[["]),
+    (
+        "string",
+        "df-one-bracket",
+        '[[copy("id")]',
+        FieldLiteralValue('[[copy("id")]'),
+        ["[["],
+    ),
+    ("string", "vf", "<<va:a, b", FieldLiteralValue("<<va:a, b"), ["<<"]),
+    ("string", "vf-one-bracket", "<<va:a, b>", FieldLiteralValue("<<va:a, b>"), ["<<"]),
+    ("string", "vd", "<{ var.x", FieldLiteralValue("<{ var.x"), ["<{"]),
+    ("string", "vd-one-bracket", "<{ var.x }", FieldLiteralValue("<{ var.x }"), ["<{"]),
+    (
+        "string",
+        "text-before",
+        'prefix [[copy("id")',
+        FieldLiteralValue('prefix [[copy("id")'),
+        ["[["],
+    ),
+    # a closed call keeps working, the unclosed tail is its text
+    (
+        "string",
+        "closed-then-unclosed",
+        '[[copy("id")]] mid [[copy("title")',
+        FieldFunctionArray((_DF_ID, ' mid [[copy("title")')),
+        ["[["],
+    ),
+    # a lone ``<<`` ate the text after it as a variant's default
+    ("string", "lone-in-text", "a << b", FieldLiteralValue("a << b"), ["<<"]),
+    ("string", "lone", "<<", FieldLiteralValue("<<"), ["<<"]),
+    # refused before ("Not a function call", an unparsable call): now the text
+    ("string", "refused-text", "see [[note", FieldLiteralValue("see [[note"), ["[["]),
+    ("string", "refused-bare", "[[", FieldLiteralValue("[["), ["[["]),
+    (
+        "string",
+        "refused-before-comma",
+        '[[copy("id"), b',
+        FieldLiteralValue('[[copy("id"), b'),
+        ["[["],
+    ),
+    (
+        "string",
+        "refused-inside",
+        "[[copy(need.id)",
+        FieldLiteralValue("[[copy(need.id)"),
+        ["[["],
+    ),
+    ("string", "two-openers", "[[a <<b", FieldLiteralValue("[[a <<b"), ["[[", "<<"]),
+    ("string", "padded", '  [[copy("id")  ', FieldLiteralValue('[[copy("id")'), ["[["]),
+    # controls: closed, or no opener -- as before, nothing reported
+    ("string", "closed-df", '[[copy("id")]]', FieldFunctionArray((_DF_ID,)), []),
+    (
+        "string",
+        "closed-vf",
+        "<<va:a, b>>",
+        FieldFunctionArray((VariantFunctionParsed((("va", False, "a"),), "b"),)),
+        [],
+    ),
+    (
+        "string",
+        "closed-vd",
+        "<{ var.x }>",
+        FieldFunctionArray((VariantDataParsed.from_string(" var.x "),)),
+        [],
+    ),
+    ("string", "no-opener-gtgt", "a >> b", FieldLiteralValue("a >> b"), []),
+    ("string", "no-opener-brackets", "a ]] b", FieldLiteralValue("a ]] b"), []),
+    # an array field: the opener is text in its item, a delimiter still ends the item
+    (
+        "array",
+        "last-item",
+        'a, [[copy("id")',
+        FieldLiteralValue(["a", '[[copy("id")']),
+        ["[["],
+    ),
+    (
+        "array",
+        "refused-before-comma",
+        '[[copy("id"), b',
+        FieldLiteralValue(['[[copy("id")', "b"]),
+        ["[["],
+    ),
+    (
+        "array",
+        "variant-split",
+        "a, <<va:open, closed",
+        FieldLiteralValue(["a", "<<va:open", "closed"]),
+        ["<<"],
+    ),
+    ("array", "vd", "<{ var.x", FieldLiteralValue(["<{ var.x"]), ["<{"]),
+    ("array", "lone", "<<", FieldLiteralValue(["<<"]), ["<<"]),
+    (
+        "array",
+        "refused-text-in-item",
+        'prefix [[copy("id")',
+        FieldLiteralValue(['prefix [[copy("id")']),
+        ["[["],
+    ),
+    (
+        "array",
+        "closed-then-unclosed",
+        '[[copy("id")]], [[copy("title")',
+        FieldFunctionArray((_DF_ID, '[[copy("title")')),
+        ["[["],
+    ),
+    (
+        "array",
+        "two-items",
+        "a, [[x, <<y",
+        FieldLiteralValue(["a", "[[x", "<<y"]),
+        ["[[", "<<"],
+    ),
+    ("array", "closed-df", 'a, [[copy("id")]]', FieldFunctionArray(("a", _DF_ID)), []),
+    (
+        "array",
+        "no-opener",
+        "a >> b, c ]] d",
+        FieldLiteralValue(["a >> b", "c ]] d"]),
+        [],
+    ),
+    # an integer field: as before, the text, which does not convert
+    ("integer", "df", '[[copy("id")', ValueError, []),
+    ("integer", "vf", "<<va:1", ValueError, []),
+    ("integer", "closed-df", '[[copy("id")]]', FieldFunctionArray((_DF_ID,)), []),
+    # a link type: an opener at the start of an item is the link's text
+    (
+        "link",
+        "df",
+        '[[copy("id")',
+        LinksLiteralValue([NeedLink(id='[[copy("id")')]),
+        ["[["],
+    ),
+    (
+        "link",
+        "df-one-bracket",
+        '[[copy("id")]',
+        LinksLiteralValue([NeedLink(id='[[copy("id")]')]),
+        ["[["],
+    ),
+    (
+        "link",
+        "variant-split",
+        "A, <<va:TGT, X",
+        LinksLiteralValue(
+            [NeedLink(id="A"), NeedLink(id="<<va:TGT"), NeedLink(id="X")]
+        ),
+        ["<<"],
+    ),
+    (
+        "link",
+        "vd",
+        "<{ var.x",
+        LinksLiteralValue([NeedLink(id="<{ var", part="x")]),
+        ["<{"],
+    ),
+    (
+        "link",
+        "closed-then-unclosed",
+        '[[copy("id")]], [[copy("title")',
+        LinksFunctionArray((_DF_ID, NeedLink(id='[[copy("title")'))),
+        ["[["],
+    ),
+    ("link", "closed-df", '[[copy("id")]]', LinksFunctionArray((_DF_ID,)), []),
+    # ``[[`` after a link's id opens its condition, never a function
+    (
+        "link",
+        "condition",
+        "REQ[[x>1]]",
+        LinksLiteralValue([NeedLink(id="REQ", condition="x>1")]),
+        [],
+    ),
+    (
+        "link",
+        "no-opener",
+        "A, B",
+        LinksLiteralValue([NeedLink(id="A"), NeedLink(id="B")]),
+        [],
+    ),
+]
+
+_UNCLOSED_PARAMS = [
+    pytest.param(kind, value, expected, openers, id=f"{kind}-{case}")
+    for kind, case, value, expected, openers in UNCLOSED_CASES
+]
+
+
+@pytest.mark.parametrize(("kind", "value", "expected", "openers"), _UNCLOSED_PARAMS)
+def test_convert_unclosed_is_text(kind, value, expected, openers):
+    """An opener with no closer after it is two characters of text: the value is
+    converted as written, and only the values with such an opener change (#2120).
+
+    The closed calls and the values without an opener are the controls."""
+    field = _unclosed_field(kind)
+    if isinstance(expected, type):
+        with pytest.raises(expected, match="Cannot convert"):
+            field.convert_directive_option(value)
+    else:
+        assert field.convert_directive_option(value) == expected
+
+
+@pytest.mark.parametrize(("kind", "value", "expected", "openers"), _UNCLOSED_PARAMS)
+def test_convert_unclosed_is_reported(kind, value, expected, openers):
+    """The converter tells ``on_unclosed`` once per value, naming each opener left
+    open, and keeps the value; a closed call, a value without an opener and a
+    value that does not convert are never reported."""
+    field = _unclosed_field(kind)
+    messages: list[str] = []
+    if isinstance(expected, type):
+        with pytest.raises(expected, match="Cannot convert"):
+            field.convert_directive_option(value, on_unclosed=messages.append)
+    else:
+        result = field.convert_directive_option(value, on_unclosed=messages.append)
+        assert result == expected
+    assert messages == (
+        [
+            f"the value {value!r} opens "
+            + " and ".join(_OPENED[opener] for opener in openers)
+            + "; it is kept as text"
+        ]
+        if openers
+        else []
+    )
+
+
+def test_convert_unclosed_list_items_are_not_reported():
+    """A list value is data: an unclosed item is already its text (only a closed
+    one is a function), and nothing is reported for it."""
+    field = _unclosed_field("array")
+    messages: list[str] = []
+    value = ["a", '[[copy("id")', "<<va:x"]
+    assert field.convert_or_type_check(
+        value, allow_coercion=True, on_unclosed=messages.append
+    ) == FieldLiteralValue(value)
+    assert messages == []
+
+
+def test_unclosed_default_is_reported_once_and_kept():
+    """A default with an unclosed opener is the text, reported once when set."""
+    field = _unclosed_field("string")
+    object.__setattr__(field, "allow_defaults", True)
+    messages: list[str] = []
+    field._set_default('[[copy("id")', allow_coercion=True, on_unclosed=messages.append)
+    assert field.default == FieldLiteralValue('[[copy("id")')
+    field._set_predicate_defaults(
+        [("status == 'a'", "<<va:x"), ("status == 'b'", "<<va:y>>")],
+        allow_coercion=True,
+        on_unclosed=messages.append,
+    )
+    assert field.predicate_defaults == (
+        ("status == 'a'", FieldLiteralValue("<<va:x")),
+        (
+            "status == 'b'",
+            FieldFunctionArray((VariantFunctionParsed((("va", False, "y"),), None),)),
+        ),
+    )
+    assert messages == [
+        "the value '[[copy(\"id\")' opens " + _OPENED["[["] + "; it is kept as text",
+        f"the value {'<<va:x'!r} opens {_OPENED['<<']}; it is kept as text",
+    ]
+
+
 @pytest.mark.parametrize(
     "text, expected",
     [
@@ -732,8 +1034,23 @@ def test_convert_directive_option_df_errors(type_, item_type, input):
                 [("b", ListItemType.STD)],
             ],
         ),
-        ("a,[[x,y", [[("a", ListItemType.STD)], [("x,y", ListItemType.DF_U)]]),
-        ("a,[[x,y]", [[("a", ListItemType.STD)], [("x,y", ListItemType.DF_U)]]),
+        # an opener with no closer after it is text, and a delimiter still ends the item
+        (
+            "a,[[x,y",
+            [
+                [("a", ListItemType.STD)],
+                [("[[x", ListItemType.STD)],
+                [("y", ListItemType.STD)],
+            ],
+        ),
+        (
+            "a,[[x,y]",
+            [
+                [("a", ListItemType.STD)],
+                [("[[x", ListItemType.STD)],
+                [("y]", ListItemType.STD)],
+            ],
+        ),
         ("[[a]]b", [[("a", ListItemType.DF), ("b", ListItemType.STD)]]),
         ("b[[a]]", [[("b", ListItemType.STD), ("a", ListItemType.DF)]]),
         (
@@ -797,8 +1114,22 @@ def test_convert_directive_option_df_errors(type_, item_type, input):
                 [("b", ListItemType.STD)],
             ],
         ),
-        ("a,<<x,y", [[("a", ListItemType.STD)], [("x,y", ListItemType.VF_U)]]),
-        ("a,<<x,y>", [[("a", ListItemType.STD)], [("x,y", ListItemType.VF_U)]]),
+        (
+            "a,<<x,y",
+            [
+                [("a", ListItemType.STD)],
+                [("<<x", ListItemType.STD)],
+                [("y", ListItemType.STD)],
+            ],
+        ),
+        (
+            "a,<<x,y>",
+            [
+                [("a", ListItemType.STD)],
+                [("<<x", ListItemType.STD)],
+                [("y>", ListItemType.STD)],
+            ],
+        ),
         ("<<a>>b", [[("a", ListItemType.VF), ("b", ListItemType.STD)]]),
         ("b<<a>>", [[("b", ListItemType.STD), ("a", ListItemType.VF)]]),
         (
@@ -869,8 +1200,8 @@ def test_convert_directive_option_df_errors(type_, item_type, input):
         # --- variant data <{...}> ---
         ("<{a}>", [[("a", ListItemType.VD)]]),
         ("<{ var.a.b }>", [[(" var.a.b ", ListItemType.VD)]]),
-        ("<{a}", [[("a", ListItemType.VD_U)]]),
-        ("<{a", [[("a", ListItemType.VD_U)]]),
+        ("<{a}", [[("<{a}", ListItemType.STD)]]),
+        ("<{a", [[("<{a", ListItemType.STD)]]),
         (
             "a,<{b}>,c",
             [
@@ -904,14 +1235,15 @@ def test_split_list(text, expected):
         ("a", [("a", ListItemType.STD)]),
         ("[[a]]", [("a", ListItemType.DF)]),
         ("<<a>>", [("a", ListItemType.VF)]),
-        ("[[a]", [("a", ListItemType.DF_U)]),
-        ("<<a>", [("a", ListItemType.VF_U)]),
-        ("[[a", [("a", ListItemType.DF_U)]),
-        ("<<a", [("a", ListItemType.VF_U)]),
+        # an opener with no closer after it is text
+        ("[[a]", [("[[a]", ListItemType.STD)]),
+        ("<<a>", [("<<a>", ListItemType.STD)]),
+        ("[[a", [("[[a", ListItemType.STD)]),
+        ("<<a", [("<<a", ListItemType.STD)]),
         ("<{a}>", [("a", ListItemType.VD)]),
         ("<{ var.a }>", [(" var.a ", ListItemType.VD)]),
-        ("<{a}", [("a", ListItemType.VD_U)]),
-        ("<{a", [("a", ListItemType.VD_U)]),
+        ("<{a}", [("<{a}", ListItemType.STD)]),
+        ("<{a", [("<{a", ListItemType.STD)]),
         (
             " a << b >> c [[ d ]] e ",
             [
