@@ -24,6 +24,7 @@ commit that reads nothing again, and the private surface (no released route impo
 
 from __future__ import annotations
 
+import ast
 import json
 import os
 import shutil
@@ -674,11 +675,17 @@ def test_a_repo_path_that_is_not_utf8_is_not_written(
     assert entry["roots"] == {"srcdir": {"repo": repository}}
 
 
+#: How ``json_origin_remote_unsure`` names the way out: the key in both spellings.
+TELL_REMOTE = (
+    "to write one, tell it: the key 'remote' of needs_json_origin (conf.py) or of "
+    "[needs.json_origin] (ubproject.toml) [needs.config]"
+)
+
 #: The warning of a remote rule 16.9 left out for an include.
 REMOTE_UNSURE_INCLUDE = (
     "WARNING: needs_json_origin: the remote is not written: the repository's git "
     "configuration includes another file ([include] or [includeIf]) "
-    "(json_origin_remote_unsure); tell 'remote' to write one [needs.config]"
+    f"(json_origin_remote_unsure); {TELL_REMOTE}"
 )
 
 
@@ -694,8 +701,7 @@ REMOTE_UNSURE_INCLUDE = (
             '[url "https://mirror.example.org/"]\n\tinsteadOf = git@gitlab\n',
             "WARNING: needs_json_origin: the remote is not written: the repository's "
             "git configuration rewrites the origin url (an insteadOf value is a prefix "
-            "of it) (json_origin_remote_unsure); tell 'remote' to write one "
-            "[needs.config]",
+            f"of it) (json_origin_remote_unsure); {TELL_REMOTE}",
             id="insteadOf",
         ),
     ],
@@ -721,6 +727,30 @@ def test_a_remote_left_out_is_one_warning(
         },
         "roots": {"srcdir": {"repo": "srcdir", "repo_path": "docs"}},
     }
+
+
+def test_a_build_that_writes_two_files_warns_once(
+    make_app: Any, tmp_path: Path
+) -> None:
+    """Rule 17 (F8; A's L6): every ``json_origin_*`` finding is given ONCE per build,
+    however many files the build writes: the html builder with ``needs_build_json`` AND
+    ``needs_build_json_per_id`` makes a writer for each (each reads the work tree), and
+    the warning is given once, not twice. Both files are written."""
+    root = tmp_path / "repo"
+    src = _write(
+        root / "docs",
+        {
+            "conf.py": _conf("fw", needs_build_json=True, needs_build_json_per_id=True),
+            "index.rst": A_INDEX,
+        },
+    )
+    _work_tree(root, tmp_path / "home")
+    with (root / ".git" / "config").open("a", encoding="utf-8") as config:
+        config.write("[include]\n\tpath = more.conf\n")
+    app = _build(make_app, src, "html")
+    assert _warnings(app) == [REMOTE_UNSURE_INCLUDE]
+    assert "origins" in _document(app)
+    assert list(Path(app.outdir, "needs_id").glob("*.json"))
 
 
 def test_a_told_remote_silences_the_warning(make_app: Any, tmp_path: Path) -> None:
@@ -997,6 +1027,82 @@ assert "ub_needs_exchange._origins" not in {
 }
 print(json.dumps(sorted(n["id"] for n in written["needs"])))
 """
+
+
+#: The private modules no module of sphinx-needs may import when it is itself imported:
+#: a released ub-needs-exchange has no ``_origins``, and a release imports every module.
+PRIVATE_MODULES = ("ub_needs_exchange._origins", "sphinx_needs._git")
+
+
+def _module_level_imports(path: Path, package: str) -> list[str]:
+    """The modules ``path`` (a module of ``package``) imports outside any function --
+    at its top level, in a class body, under an ``if`` or a ``try`` -- each as the
+    dotted name of every module it may load (``from a import b``: ``a`` and ``a.b``),
+    relative imports resolved against ``package``."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    imported: list[str] = []
+    pending: list[ast.AST] = list(tree.body)
+    while pending:
+        node = pending.pop()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+            continue
+        if isinstance(node, ast.Import):
+            imported += [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            base = node.module or ""
+            if node.level:
+                parts = package.split(".")[: len(package.split(".")) - node.level + 1]
+                base = ".".join([*parts, *([base] if base else [])])
+            imported.append(base)
+            imported += [f"{base}.{alias.name}" for alias in node.names]
+        pending.extend(ast.iter_child_nodes(node))
+    return imported
+
+
+def _private_imports_at_module_level(root: Path) -> list[str]:
+    found: list[str] = []
+    for path in sorted(root.rglob("*.py")):
+        relative = path.relative_to(root.parent).with_suffix("")
+        parts = list(relative.parts)
+        package = ".".join(parts if parts[-1] == "__init__" else parts[:-1])
+        package = package.removesuffix(".__init__")
+        for name in _module_level_imports(path, package):
+            if name in PRIVATE_MODULES and ".".join(parts) != name:
+                found.append(f"{'/'.join(relative.parts)}: {name}")
+    return found
+
+
+def test_no_module_imports_the_private_modules_at_module_level(tmp_path: Path) -> None:
+    """F4 (B's M-1): no module under ``packages/sphinx-needs/src`` imports
+    ``ub_needs_exchange._origins`` or ``sphinx_needs._git`` when it is itself imported
+    -- only inside a function, in a ``"2a3"`` branch. A release imports every module of
+    the built wheel against the released packages (``uv run poe import-check-needs``,
+    ``release.yaml``), and a released ub-needs-exchange has no ``_origins``. Read as
+    source (an ``ast`` walk); the check is shown red on a planted package of three
+    spellings."""
+    import sphinx_needs
+
+    root = Path(sphinx_needs.__file__).parent
+    assert _private_imports_at_module_level(root) == []
+    planted = tmp_path / "sphinx_needs"
+    (planted / "sub").mkdir(parents=True)
+    (planted / "__init__.py").write_text("", encoding="utf-8")
+    (planted / "a.py").write_text(
+        "from ub_needs_exchange import _origins\n", encoding="utf-8"
+    )
+    (planted / "sub" / "b.py").write_text(
+        "try:\n    from .. import _git\nexcept ImportError:\n    pass\n"
+        "def lazy():\n    from sphinx_needs._git import read_work_tree\n",
+        encoding="utf-8",
+    )
+    (planted / "c.py").write_text(
+        "class C:\n    import ub_needs_exchange._origins\n", encoding="utf-8"
+    )
+    assert _private_imports_at_module_level(planted) == [
+        "sphinx_needs/a: ub_needs_exchange._origins",
+        "sphinx_needs/c: ub_needs_exchange._origins",
+        "sphinx_needs/sub/b: sphinx_needs._git",
+    ]
 
 
 def test_no_released_route_reaches_the_private_surface(

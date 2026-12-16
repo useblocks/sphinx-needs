@@ -46,7 +46,9 @@ from sphinx_needs import _git
 from sphinx_needs._git import NoWorkTree, WorkTree, read_work_tree
 from ub_needs_exchange import _origins
 
-pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
+# No module-wide skip without ``git``: the rows that need no ``git`` binary (the source
+# fences, the rows whose fixtures are made by hand) run wherever the module runs; every
+# row that makes a repository with ``git`` is skipped through :func:`_git_runner`.
 
 REMOTE = "https://github.com/example-org/example-firmware.git"
 REMOTE_REDUCED = {"host": "github.com", "path": "example-org/example-firmware"}
@@ -80,6 +82,21 @@ def _git_version() -> str:
     return (completed.stdout or completed.stderr).strip()
 
 
+def _needs_git(version: tuple[int, int], what: str) -> None:
+    """Skip the row where the machine's ``git`` is older than ``version``, which
+    ``what`` needs: a git that lacks a command errors, it does not answer."""
+    printed = _git_version()
+    numbers = printed.removeprefix("git version ").split(".")[:2]
+    try:
+        found = tuple(int(n) for n in numbers)
+    except ValueError:
+        return  # a version this cannot read: the row runs, and says which git failed
+    if found < version:
+        pytest.skip(
+            f"needs git {version[0]}.{version[1]} or newer ({what}); found {printed!r}"
+        )
+
+
 @pytest.fixture
 def git(tmp_path: Path):
     return _git_runner(tmp_path)
@@ -87,7 +104,9 @@ def git(tmp_path: Path):
 
 def _git_runner(tmp_path: Path):
     """The ``git`` fixture's function: ``git`` run with :func:`_env`, ``HOME`` in
-    ``tmp_path``."""
+    ``tmp_path``. Without ``git`` on ``PATH`` the row that asks for it is skipped."""
+    if shutil.which("git") is None:
+        pytest.skip("needs git: none on PATH")
     home = tmp_path / "home"
     home.mkdir()
 
@@ -200,13 +219,18 @@ def _error(code: int, path: str | os.PathLike[str]) -> OSError:
 class StandIn(_git._Files):
     """The reader's own calls, except where a test names a path: a call on it fails with
     a given error (:meth:`fail`), its ``lstat`` answers a symbolic link (:meth:`link`;
-    ``stat`` still follows the real entry, or fails as the test says), or its ``lstat``
-    and ``stat`` answer another device (:meth:`device`). Every call is recorded."""
+    ``stat`` still follows the real entry, or fails as the test says), its ``lstat``
+    and ``stat`` answer another device (:meth:`device`), or another kind of file -- a
+    FIFO, a device, a socket, a directory -- whether or not it is there (:meth:`kind`),
+    and its ``read`` FAILS THE TEST (:meth:`forbid`: a reader that opened a FIFO would
+    block). Every call is recorded."""
 
     def __init__(self) -> None:
         self.errors: dict[tuple[str, str], OSError] = {}
         self.links: set[str] = set()
         self.devices: dict[str, int] = {}
+        self.kinds: dict[str, int] = {}
+        self.forbidden: set[str] = set()
         self.calls: list[tuple[str, str]] = []
 
     def fail(self, call: str, path: Path | str, code: int) -> StandIn:
@@ -221,6 +245,16 @@ class StandIn(_git._Files):
         self.devices[_key(path)] = device
         return self
 
+    def kind(self, path: Path | str, kind: int) -> StandIn:
+        """``path`` ``stat``\\ s and ``lstat``\\ s as ``kind`` (``stat.S_IFIFO``, ...),
+        and its ``read`` fails the test."""
+        self.kinds[_key(path)] = kind
+        return self.forbid(path)
+
+    def forbid(self, path: Path | str) -> StandIn:
+        self.forbidden.add(_key(path))
+        return self
+
     def _call(self, call: str, path: str) -> None:
         self.calls.append((call, path))
         if (error := self.errors.get((call, _key(path)))) is not None:
@@ -230,6 +264,15 @@ class StandIn(_git._Files):
         self._call("realpath", path)
         return super().realpath(path)
 
+    def _as_kind(self, path: str) -> os.stat_result | None:
+        """``path``'s stand-in kind, as a result made from its own (or, where it is not
+        there, its directory's) ``lstat``; ``None`` for a path given no kind."""
+        kind = self.kinds.get(_key(path))
+        if kind is None:
+            return None
+        base = path if os.path.lexists(path) else os.path.dirname(path)
+        return _changed(super().lstat(base), mode=kind | 0o644)
+
     def lstat(self, path: str) -> os.stat_result:
         self._call("lstat", path)
         key = _key(path)
@@ -237,14 +280,20 @@ class StandIn(_git._Files):
             # the entry's own result where it exists, its directory's where it does not
             base = path if os.path.lexists(path) else os.path.dirname(path)
             return _changed(super().lstat(base), mode=stat.S_IFLNK | 0o777)
+        if (kind := self._as_kind(path)) is not None:
+            return kind
         return _changed(super().lstat(path), device=self.devices.get(key))
 
     def stat(self, path: str) -> os.stat_result:
         self._call("stat", path)
+        if (kind := self._as_kind(path)) is not None:
+            return kind
         return _changed(super().stat(path), device=self.devices.get(_key(path)))
 
     def read(self, path: str) -> bytes:
         self._call("read", path)
+        if _key(path) in self.forbidden:
+            pytest.fail(f"the reader read {path!r}, which is no regular file")
         return super().read(path)
 
     def listdir(self, path: str) -> list[str]:
@@ -646,6 +695,41 @@ def test_the_reader_makes_no_call_that_answers_a_boolean():
     assert _boolean_calls(planted) == ["Attribute isdir"]
 
 
+#: The ``str`` / ``bytes`` methods that split or strip at Unicode white space when given
+#: no argument (or ``None``): the reader names the bytes it strips or splits at.
+WHITE_SPACE_DEFAULTS = frozenset({"strip", "lstrip", "rstrip", "split", "rsplit"})
+
+
+def _unicode_white_space(tree: ast.Module) -> list[str]:
+    found: list[str] = []
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
+            continue
+        name = node.func.attr
+        default = not node.keywords and (
+            not node.args
+            or (isinstance(node.args[0], ast.Constant) and node.args[0].value is None)
+        )
+        if name == "splitlines" or (name in WHITE_SPACE_DEFAULTS and default):
+            found.append(f"{name}() at line {node.lineno}")
+    return sorted(found)
+
+
+def test_the_reader_splits_and_strips_at_no_unicode_white_space():
+    """Rule 15 (F6, beside R1's fence): no ``splitlines()`` (it splits at VT, FF, FS,
+    GS, RS, U+0085, U+2028 and U+2029 as well as at LF and CR) and no ``strip``,
+    ``lstrip``, ``rstrip``, ``split`` or ``rsplit`` with no argument (Unicode white
+    space) is in ``_git.py``'s source: the reader strips and splits at the bytes the
+    contract names, which a Rust reader can name too (its ``trim()`` and ``lines()``
+    differ from Python's). The check itself is shown red on two planted calls."""
+    assert _unicode_white_space(_module_tree()) == []
+    planted = ast.parse("def _planted(text):\n    return text.strip().splitlines()\n")
+    assert _unicode_white_space(planted) == [
+        "splitlines() at line 2",
+        "strip() at line 2",
+    ]
+
+
 # ------------------------------------------------------------------- 1. the start
 
 
@@ -658,8 +742,18 @@ def test_a_start_that_does_not_resolve_strictly_gives_no_repository(
     ``b`` (the unfixed reader's non-strict resolution walked up from ``locked/sub`` to
     ``b``) nor ``a``. Control: the link to ``<b>/open/sub`` gives ``b`` with
     ``repo_path`` ``open/sub``. The stand-in fails the resolution of the start with
-    ``EACCES``; the real construction needs a link and a mode that binds."""
+    ``EACCES`` and needs no link (so it runs where links need a privilege): its start
+    is a directory of ``a``, and its control the same start read without the failure.
+    The real construction needs a link and a mode that binds."""
     a = _repository(git, tmp_path / "a")
+    if how == "stand-in":
+        start = a / "L"
+        start.mkdir()
+        found = _where(StandIn(), start)
+        assert isinstance(found, WorkTree) and found.repo_path == "L", found
+        files = StandIn().fail("realpath", start, errno.EACCES)
+        assert _where(files, start) == NoWorkTree()
+        return
     b = _repository(git, tmp_path / "b", remote="https://github.com/example-org/b.git")
     for name in ("locked", "open"):
         (b / name / "sub").mkdir(parents=True)
@@ -670,12 +764,8 @@ def test_a_start_that_does_not_resolve_strictly_gives_no_repository(
     assert found.repo_path == "open/sub"
     start = a / "L"
     _symlink(start, b / "locked" / "sub", directory=True)
-    if how == "stand-in":
-        files = StandIn().fail("realpath", start, errno.EACCES)
-        assert _where(files, start) == NoWorkTree()
-    else:
-        with _unreadable(b / "locked"):
-            assert read_work_tree(start) == NoWorkTree()
+    with _unreadable(b / "locked"):
+        assert read_work_tree(start) == NoWorkTree()
 
 
 def test_a_start_through_a_link_to_a_missing_directory_gives_no_repository(
@@ -912,8 +1002,10 @@ def test_the_walk_stops_at_a_file_system_boundary(
     directory on a mounted volume with no ``.git`` of its own, under OUTER, is in no
     repository (the unfixed reader named OUTER). Control: the same directory on OUTER's
     own file system gives OUTER. The stand-in reports another device for the start's
-    directories; the real construction mounts a disk image (macOS ``hdiutil``) and is
-    skipped where none can be mounted without privileges."""
+    directories, and is the pin on every platform. The real construction mounts a disk
+    image (macOS ``hdiutil``) system-wide, so it runs ONLY when asked for
+    (``SPHINX_NEEDS_TEST_MOUNT=1``); every ``hdiutil`` call is time-bound, and a detach
+    that fails fails the test."""
     mount = outer / "mnt"
     (mount / "docs").mkdir(parents=True)
     assert _read(mount / "docs").repo_path == "mnt/docs"
@@ -922,35 +1014,52 @@ def test_the_walk_stops_at_a_file_system_boundary(
         files = StandIn().device(mount, device).device(mount / "docs", device)
         assert _where(files, mount / "docs") == NoWorkTree()
         return
+    if os.environ.get(MOUNT_VARIABLE) != "1":
+        pytest.skip(
+            f"mounts a disk image system-wide: set {MOUNT_VARIABLE}=1 to run it "
+            "(the stand-in row pins the rule everywhere)"
+        )
     hdiutil = shutil.which("hdiutil")
     if sys.platform != "darwin" or hdiutil is None:
         pytest.skip("no file system can be mounted here without privileges")
     (mount / "docs").rmdir()
     image = tmp_path / "volume.dmg"
-    made = subprocess.run(
-        [hdiutil, "create", "-quiet", "-size", "2m", "-fs", "HFS+", str(image)],
-        check=False,
-        capture_output=True,
-    )
-    attach = [hdiutil, "attach", "-quiet", "-nobrowse", "-mountpoint", str(mount)]
-    attached = made.returncode == 0 and (
-        subprocess.run(
-            [*attach, str(image)], check=False, capture_output=True
-        ).returncode
-        == 0
-    )
-    if not attached:
-        pytest.skip(f"hdiutil could not make and mount a disk image: {made.stderr!r}")
+    made = _hdiutil(hdiutil, "create", "-quiet", "-size", "2m", "-fs", "HFS+", image)
+    if made.returncode != 0:
+        pytest.skip(f"hdiutil could not make a disk image: {made.stderr!r}")
+    attach = ("attach", "-quiet", "-nobrowse", "-mountpoint", mount, image)
+    attached = _hdiutil(hdiutil, *attach)
+    if attached.returncode != 0:
+        pytest.skip(f"hdiutil could not mount the disk image: {attached.stderr!r}")
     try:
         (mount / "docs").mkdir()
         assert os.stat(mount).st_dev != os.stat(outer).st_dev
         assert read_work_tree(mount / "docs") == NoWorkTree()
     finally:
-        subprocess.run(
-            [hdiutil, "detach", "-quiet", "-force", str(mount)],
+        detached = _hdiutil(hdiutil, "detach", "-quiet", "-force", mount)
+        assert detached.returncode == 0, (
+            f"the disk image at {str(mount)!r} is still mounted: hdiutil detach exited "
+            f"{detached.returncode}: {detached.stderr!r}; detach it by hand"
+        )
+
+
+#: The variable that asks for the real file-system boundary row, which mounts a disk
+#: image system-wide (a killed run would leave it mounted).
+MOUNT_VARIABLE = "SPHINX_NEEDS_TEST_MOUNT"
+
+
+def _hdiutil(hdiutil: str, *args: str | Path) -> subprocess.CompletedProcess[str]:
+    """``hdiutil`` with ``args``, failing the test where it does not end in 60 s."""
+    try:
+        return subprocess.run(
+            [hdiutil, *map(str, args)],
             check=False,
             capture_output=True,
+            text=True,
+            timeout=60,
         )
+    except subprocess.TimeoutExpired as error:
+        pytest.fail(f"hdiutil {args[0]} did not end in 60 s: {error!r}")
 
 
 # ------------------------------------------------ 3. every other path: an error is no repository
@@ -1011,7 +1120,8 @@ def test_an_unsearchable_refs_directory_gives_no_repository(
     """Test 3 (18.24): with ``refs/heads`` unsearchable (mode 0600) and the ref also in
     ``packed-refs``, the loose ref cannot be read, an error: no repository (the unfixed
     reader gave the packed commit). git finds no commit. Control: at mode 0755 the
-    packed commit. The stand-in fails the read of the loose ref with ``EACCES``."""
+    packed commit. The stand-in fails the loose ref's ``stat`` (the reader's first call
+    on a file it reads) and ``read`` with ``EACCES``, as such a directory does."""
     root = _repository(git, tmp_path / "repo")
     sha = git(root, "rev-parse", "HEAD")
     git(root, "pack-refs", "--all")
@@ -1019,8 +1129,10 @@ def test_an_unsearchable_refs_directory_gives_no_repository(
     assert _read(root / "docs").commit == sha
     if how == "stand-in":
         loose = root / ".git" / "refs" / "heads" / "main"
-        files = StandIn().fail("read", loose, errno.EACCES)
-        assert _where(files, root / "docs") == NoWorkTree()
+        files = StandIn().fail("stat", loose, errno.EACCES)
+        assert _where(files.fail("read", loose, errno.EACCES), root / "docs") == (
+            NoWorkTree()
+        )
     else:
         with _unreadable(root / ".git" / "refs" / "heads", 0o600):
             assert git(root / "docs", "rev-parse", "HEAD", check=False) is None
@@ -1347,6 +1459,133 @@ def test_a_repo_path_that_is_not_utf8_is_not_kept(git, tmp_path: Path):
     assert _read(root / "docs").repo_path == "docs"
 
 
+#: The files the reader reads with no kind test of their own before rule 15.3's
+#: (the kind of ``HEAD`` and ``commondir`` is tested by ``lstat``, of a ``.git`` file
+#: by ``stat``, already).
+FILES_READ = ["config", "config.worktree", "shallow", "packed-refs", "loose-ref"]
+
+#: What else can be at a path: each gives no repository where a file is read.
+KINDS = {
+    "fifo": stat.S_IFIFO,
+    "character-device": stat.S_IFCHR,
+    "socket": stat.S_IFSOCK,
+    "directory": stat.S_IFDIR,
+}
+
+
+def _consulted(git, tmp_path: Path, name: str) -> tuple[Path, Path]:
+    """A repository in which the reader reads the file ``name`` of
+    :data:`FILES_READ` -- ``config``; ``config.worktree`` (``extensions.worktreeConfig =
+    true``); ``shallow`` (a shallow clone); ``packed-refs`` (the branch packed, no loose
+    ref); the loose ref ``refs/heads/main`` -- and that file, which is a regular one.
+    The repository reads (each row's control)."""
+    if name == "shallow":
+        origin = _repository(git, tmp_path / "origin")
+        root = tmp_path / "repo"
+        git(tmp_path, "clone", "-q", "--depth", "1", origin.as_uri(), str(root))
+    else:
+        root = _repository(git, tmp_path / "repo")
+    if name == "config.worktree":
+        _worktree_config(git, root).write_text(
+            "[core]\n\tsparseCheckout = true\n", encoding="utf-8"
+        )
+    elif name == "packed-refs":
+        git(root, "pack-refs", "--all")
+        assert not (root / ".git" / "refs" / "heads" / "main").exists()
+    path = root / ".git" / ("refs/heads/main" if name == "loose-ref" else name)
+    assert stat.S_ISREG(path.lstat().st_mode)
+    assert isinstance(read_work_tree(root / "docs"), WorkTree)
+    return root, path
+
+
+@pytest.mark.parametrize("kind", list(KINDS))
+@pytest.mark.parametrize("name", FILES_READ)
+def test_a_file_read_that_is_no_regular_file_gives_no_repository(
+    git, tmp_path: Path, name: str, kind: str
+):
+    """Rule 15.3 (F3; A's M2; mutant o14 for ``shallow``): every file the reader reads
+    is first ``stat``\\ ed, links followed, and must be a REGULAR file; anything else
+    that is there -- a FIFO, a character device, a socket, a directory -- gives no
+    repository, and is never opened: the stand-in's ``read`` of it FAILS the test, as a
+    reader that opened a FIFO would block (the unfixed reader blocked on a FIFO at each
+    of the five). Through the stand-in, so it runs on every platform; the control is
+    the same file, regular, which reads."""
+    root, path = _consulted(git, tmp_path, name)
+    files = StandIn().kind(path, KINDS[kind])
+    assert _where(files, root / "docs") == NoWorkTree()
+
+
+#: A child that reads a work tree and prints the answer.
+READ_IN_A_CHILD = (
+    "import sys\n"
+    "from sphinx_needs._git import read_work_tree\n"
+    "print(repr(read_work_tree(sys.argv[1])))\n"
+)
+
+
+def _read_in_a_child(directory: Path, seconds: int = 30) -> str:
+    """The reader's answer for ``directory``, read in a child process that must end in
+    ``seconds``: a reader that blocks fails the test, never hangs the suite."""
+    try:
+        done = subprocess.run(
+            [sys.executable, "-c", READ_IN_A_CHILD, str(directory)],
+            capture_output=True,
+            text=True,
+            timeout=seconds,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        pytest.fail(f"the reader did not end in {seconds} s: it blocked")
+    assert done.returncode == 0, done.stderr
+    return done.stdout.strip()
+
+
+@pytest.mark.parametrize("name", FILES_READ)
+def test_a_real_fifo_where_a_file_is_read_gives_no_repository(
+    git, tmp_path: Path, name: str
+):
+    """Rule 15.3 (F3), for real where the platform has FIFOs: a FIFO in place of the
+    file gives no repository AT ONCE. The reader runs in a child with a timeout, so a
+    reader that opened the FIFO (and blocked) fails the row in seconds."""
+    if not hasattr(os, "mkfifo"):
+        pytest.skip("no FIFOs here (Windows)")
+    root, path = _consulted(git, tmp_path, name)
+    path.unlink()
+    os.mkfifo(path)
+    assert _read_in_a_child(root / "docs") == repr(NoWorkTree())
+
+
+@pytest.mark.parametrize("name", FILES_READ)
+def test_a_real_directory_where_a_file_is_read_gives_no_repository(
+    git, tmp_path: Path, name: str
+):
+    """Rule 15.3 (F3; mutant o14 for ``shallow``), for real: a directory in place of
+    the file gives no repository by the rule, not by the error a read of a directory
+    happens to raise (``IsADirectoryError``, ``PermissionError`` on Windows). git reads
+    the repository with a directory at ``shallow``, or at the loose ref of a packed
+    branch (rule 18)."""
+    root, path = _consulted(git, tmp_path, name)
+    path.unlink()
+    path.mkdir()
+    assert read_work_tree(root / "docs") == NoWorkTree()
+
+
+@pytest.mark.parametrize("name", FILES_READ)
+def test_a_file_read_through_a_link_to_a_regular_file_still_reads(
+    git, tmp_path: Path, name: str
+):
+    """Rule 15.3's control (F3, the repo tool's shape): each file a LINK to a regular
+    file elsewhere: ``stat`` follows it to a regular file, and the repository reads as
+    before (the link is not "anything else")."""
+    root, path = _consulted(git, tmp_path, name)
+    before = read_work_tree(root / "docs")
+    store = tmp_path / "store" / name
+    store.parent.mkdir()
+    shutil.move(str(path), str(store))
+    _symlink(path, store)
+    assert read_work_tree(root / "docs") == before
+
+
 # ------------------------------------------------------- 4. files that must be files
 
 
@@ -1400,6 +1639,26 @@ def test_a_commondir_that_is_a_link_to_a_file_gives_no_repository(
         commondir.unlink()
         _symlink(commondir, held)
         assert read_work_tree(linked / "docs") == NoWorkTree()
+
+
+def test_a_blank_commondir_is_a_linked_work_tree(git, outer: Path, tmp_path: Path):
+    """Tests 4 and 8 (F5, mutant o3, which took a blank ``commondir`` for the MAIN work
+    tree): a ``commondir`` holding a line end alone names the git directory as the
+    common one AND makes the work tree a LINKED one, so without
+    ``extensions.worktreeConfig`` a common ``core.bare = true`` is not its
+    configuration: a repository, as git reads it (git 2.41.0 and 2.50.1: its top, the
+    work tree; not bare)."""
+    other = _repository(git, tmp_path / "other")
+    docs = _inner(outer, None)
+    dot_git = outer / "wt" / ".git"
+    shutil.copytree(other / ".git", dot_git)
+    (dot_git / "commondir").write_text("\n", encoding="utf-8")
+    with (dot_git / "config").open("a", encoding="utf-8") as config:
+        config.write("[core]\n\tbare = true\n")
+    assert _toplevel(git, docs) == (outer / "wt").resolve()
+    found = _read(docs)
+    assert found.commit == git(other, "rev-parse", "HEAD")
+    assert found.repo_path == "docs"
 
 
 def _head_link(how: str, head: Path, files: StandIn) -> None:
@@ -1662,6 +1921,123 @@ def test_a_symref_chain_under_refs_heads_gives_no_repository(git, tmp_path: Path
     assert read_work_tree(root / "docs") == NoWorkTree()
 
 
+@pytest.mark.parametrize("common", ["loose", "packed"])
+def test_a_branch_is_read_from_the_common_directory_only(
+    git, tmp_path: Path, common: str
+):
+    """Rule 15.5 (F2; A's M1, its mutant a5): a branch is read from the COMMON
+    directory, then from its ``packed-refs``; never from a linked work tree's own git
+    directory, where git never reads one. Another commit's sha planted at
+    ``<main>/.git/worktrees/wt/refs/heads/feat``: the commit is the common ``feat``
+    (the unfixed reader gave the planted one), as git gives it -- with the common
+    branch loose, and packed."""
+    main = _repository(git, tmp_path / "main")
+    wt = tmp_path / "wt"
+    git(main, "worktree", "add", "-q", "-b", "feat", str(wt))
+    feat = git(wt, "rev-parse", "HEAD")
+    (main / "docs" / "two.rst").write_text("y\n", encoding="utf-8")
+    git(main, "add", ".")
+    git(main, "commit", "-q", "-m", "two")
+    other = git(main, "rev-parse", "HEAD")
+    assert other != feat
+    if common == "packed":
+        git(main, "pack-refs", "--all")
+        assert not (main / ".git" / "refs" / "heads" / "feat").exists()
+    planted = main / ".git" / "worktrees" / "wt" / "refs" / "heads" / "feat"
+    planted.parent.mkdir(parents=True, exist_ok=True)
+    planted.write_text(other + "\n", encoding="utf-8")
+    assert git(wt, "rev-parse", "HEAD") == feat
+    found = _read(wt / "docs")
+    assert found.commit == feat
+    assert found.branch == "feat"
+
+
+@pytest.mark.parametrize("state", ["packed-only", "detached"])
+def test_a_linked_work_tree_reads_its_commit_however_its_branch_is_kept(
+    git, tmp_path: Path, state: str
+):
+    """Rule 15.5's controls (F2): a linked work tree whose branch is only in the
+    common ``packed-refs``, and one whose ``HEAD`` is detached (a sha in its own git
+    directory), read their commit."""
+    main = _repository(git, tmp_path / "main")
+    wt = tmp_path / "wt"
+    git(main, "worktree", "add", "-q", "-b", "feat", str(wt))
+    if state == "packed-only":
+        git(main, "pack-refs", "--all")
+        assert not (main / ".git" / "refs" / "heads" / "feat").exists()
+    else:
+        git(wt, "checkout", "-q", "--detach")
+    found = _read(wt / "docs")
+    assert found.commit == git(wt, "rev-parse", "HEAD")
+    assert found.branch == (None if state == "detached" else "feat")
+
+
+def test_packed_refs_name_a_branch_by_its_whole_name(git, tmp_path: Path):
+    """Rule 15.5 (F5; B's M-2, mutant o6, which matched a line by the ref's last
+    segment): ``refs/heads/feature/main`` and ``refs/heads/main``, both packed (git
+    sorts ``feature/main`` first) and at different commits: the branch ``main`` is
+    ``main``'s commit, never ``feature/main``'s."""
+    root = _repository(git, tmp_path / "repo")
+    first = git(root, "rev-parse", "HEAD")
+    git(root, "branch", "feature/main")
+    (root / "docs" / "two.rst").write_text("y\n", encoding="utf-8")
+    git(root, "add", ".")
+    git(root, "commit", "-q", "-m", "two")
+    main = git(root, "rev-parse", "HEAD")
+    assert main != first
+    git(root, "pack-refs", "--all")
+    packed = (root / ".git" / "packed-refs").read_text(encoding="utf-8")
+    assert packed.index(" refs/heads/feature/main\n") < packed.index(
+        " refs/heads/main\n"
+    )
+    found = _read(root / "docs")
+    assert found.commit == main
+    assert found.branch == "main"
+
+
+@pytest.mark.parametrize(
+    ("line", "reads"),
+    [
+        pytest.param("{sha} refs/heads/main\n", True, id="as-git-writes-it"),
+        pytest.param("{sha} refs/heads/main\r\n", True, id="crlf"),
+        pytest.param(
+            "{other} refs/heads/other\x0c{sha} refs/heads/main\n",
+            False,
+            id="a-form-feed-between-two-lines",
+        ),
+        pytest.param("{sha} refs/heads/main \n", False, id="a-trailing-blank"),
+        pytest.param("{sha}  refs/heads/main\n", False, id="two-spaces"),
+        pytest.param(" {sha} refs/heads/main\n", False, id="a-leading-blank"),
+    ],
+)
+def test_a_packed_refs_line_is_exactly_a_sha_a_space_and_the_ref(
+    git, tmp_path: Path, line: str, reads: bool
+):
+    """Rule 15.5 (F6; A's L3): ``packed-refs`` is split at LF alone, one CR at a line's
+    end dropped, and the line that names the ref is EXACTLY ``<sha>``, one space, the
+    ref: nothing before, nothing after. A form feed between two lines (ONE line here; a
+    reader that split it as Python's ``splitlines`` does saw two), a trailing or a
+    leading blank, two spaces: no line names the ref, so no commit and no repository
+    (the unfixed reader read the commit; git finds none). Controls: as git writes it,
+    and with CRLF."""
+    root = _repository(git, tmp_path / "repo")
+    sha = git(root, "rev-parse", "HEAD")
+    (root / ".git" / "refs" / "heads" / "main").unlink()
+    (root / ".git" / "packed-refs").write_bytes(
+        (
+            "# pack-refs with: peeled fully-peeled sorted \n"
+            + line.format(sha=sha, other="1" * 40)
+        ).encode("utf-8")
+    )
+    found = read_work_tree(root / "docs")
+    if reads:
+        assert isinstance(found, WorkTree), found
+        assert found.commit == sha
+    else:
+        assert found == NoWorkTree()
+        assert git(root / "docs", "rev-parse", "HEAD", check=False) is None
+
+
 # ------------------------------------------------------ 6. the common directory is a repository's
 
 
@@ -1752,6 +2128,59 @@ def test_a_source_directory_in_a_bare_repository_gives_no_repository(
     assert read_work_tree(directory) == NoWorkTree()
 
 
+@pytest.mark.parametrize("how", ["stand-in", "real"])
+def test_a_git_directory_of_links_on_the_way_gives_no_repository(
+    git, outer: Path, tmp_path: Path, how: str
+):
+    """Test 7 (F5; B's M-2, A's mutant a3, which tested ``objects`` and ``refs`` by
+    ``lstat``): a directory between the start and the root holding ``HEAD`` (a sha),
+    and ``objects`` and ``refs`` as LINKS to directories (the repo tool's shape of a git
+    directory), is a git directory on the way: ``stat`` follows the links, so no
+    repository, never OUTER (git takes it for a bare repository). The stand-in answers
+    a link for each ``lstat``; the real construction makes the links. Control: OUTER's
+    own ``docs``."""
+    assert _read(outer / "docs").repo_path == "docs"
+    vendored = outer / "vendored"
+    (vendored / "docs").mkdir(parents=True)
+    (vendored / "HEAD").write_text("c" * 40 + "\n", encoding="utf-8")
+    files = StandIn()
+    for name in ("objects", "refs"):
+        if how == "stand-in":
+            (vendored / name).mkdir()
+            files.link(vendored / name)
+        else:
+            (tmp_path / "store" / name).mkdir(parents=True)
+            _symlink(vendored / name, tmp_path / "store" / name, directory=True)
+    assert _where(files, vendored / "docs") == NoWorkTree()
+
+
+def test_a_directory_with_head_and_objects_but_no_refs_is_on_the_way(git, outer: Path):
+    """Test 7 (F5, mutant o13, which needed ``objects/`` alone): a directory between
+    the start and the root holding ``HEAD`` and ``objects/`` and no ``refs/`` is no git
+    directory: the enclosing repository, OUTER, as git reads it."""
+    directory = outer / "d"
+    (directory / "docs").mkdir(parents=True)
+    (directory / "HEAD").write_text("c" * 40 + "\n", encoding="utf-8")
+    (directory / "objects").mkdir()
+    assert _toplevel(git, directory / "docs") == outer.resolve()
+    assert _read(directory / "docs").repo_path == "d/docs"
+
+
+def test_test_7_examines_refs_where_there_is_no_objects(outer: Path):
+    """Test 7 (F5, mutant o20, which examined ``refs`` only where ``objects`` is a
+    directory): where ``D/HEAD`` is there, ``D/objects`` and ``D/refs`` are BOTH
+    ``stat``\\ ed, and an error on either is no repository: no ``objects``, and ``refs``
+    failing with ``EACCES`` (the stand-in): no repository, never OUTER. Control:
+    ``refs`` that can be examined: OUTER."""
+    directory = outer / "d"
+    (directory / "docs").mkdir(parents=True)
+    (directory / "HEAD").write_text("c" * 40 + "\n", encoding="utf-8")
+    (directory / "refs").mkdir()
+    assert _read(directory / "docs").repo_path == "d/docs"
+    files = StandIn().fail("stat", directory / "refs", errno.EACCES)
+    assert _where(files, directory / "docs") == NoWorkTree()
+
+
 # ------------------------------------------------------------- 8. the work tree is the root
 
 
@@ -1813,6 +2242,41 @@ def test_core_worktree_through_a_link_names_the_root(
     assert git(inside, "rev-parse", "HEAD") == git(sub, "rev-parse", "HEAD")
     found = _read(inside / "docs")
     assert found.commit == git(sub, "rev-parse", "HEAD")
+    assert found.repo_path == "docs"
+
+
+def test_core_worktree_naming_a_missing_directory_gives_no_repository(
+    git, tmp_path: Path
+):
+    """Test 8 (F5, mutant o15, which took a ``core.worktree`` naming nothing for the
+    root): the directory ``core.worktree`` names must ``stat`` as a directory: one that
+    is not there gives no repository (git cannot enter it). Control: the value naming
+    the root."""
+    root = _repository(git, tmp_path / "repo")
+    git(root, "config", "core.worktree", "..")
+    assert _read(root / "docs").repo_path == "docs"
+    with (root / ".git" / "config").open("a", encoding="utf-8") as config:
+        config.write("[core]\n\tworktree = ../../missing\n")
+    assert read_work_tree(root / "docs") == NoWorkTree()
+
+
+def test_a_linked_work_tree_s_own_core_worktree_is_joined_to_its_git_directory(
+    git, tmp_path: Path
+):
+    """Test 8 (F5, A's mutant a4, which joined ``core.worktree`` to the COMMON
+    directory): a linked work tree whose own ``config.worktree`` sets a correct
+    RELATIVE ``core.worktree`` (under ``extensions.worktreeConfig``) is a repository:
+    the value is joined to ITS git directory, as git joins it."""
+    main = _repository(git, tmp_path / "main")
+    git(main, "config", "extensions.worktreeConfig", "true")
+    wt = tmp_path / "wt"
+    git(main, "worktree", "add", "-q", "-b", "feat", str(wt))
+    git_dir = main / ".git" / "worktrees" / "wt"
+    git(wt, "config", "--worktree", "core.worktree", os.path.relpath(wt, git_dir))
+    assert "worktree" in (git_dir / "config.worktree").read_text(encoding="utf-8")
+    assert _toplevel(git, wt / "docs") == wt.resolve()
+    found = _read(wt / "docs")
+    assert found.branch == "feat"
     assert found.repo_path == "docs"
 
 
@@ -1957,6 +2421,40 @@ def test_the_url_is_read_from_config_worktree_when_it_is_selected(
         assert _remote(found) == {"host": "gitlab.example.com", "path": "g/wt"}
     else:
         assert _remote(found) == REMOTE_REDUCED
+
+
+# --------------------------------------------------------------------- stripping (15)
+
+#: What a git file may end in that Python's ``str.strip()`` strips and the contract does
+#: not: only space, tab, CR and LF are stripped.
+TRAILERS = {"form-feed": chr(0x0C), "next-line": chr(0x85), "no-break-space": chr(0xA0)}
+
+
+@pytest.mark.parametrize("trailer", list(TRAILERS))
+@pytest.mark.parametrize("where", [".git-file", "commondir", "HEAD", "loose-ref"])
+def test_only_space_tab_cr_and_lf_are_stripped(
+    git, tmp_path: Path, where: str, trailer: str
+):
+    """Rule 15 (F5; A's mutant a2, which stripped Unicode white space): a ``.git``
+    file, ``commondir``, ``HEAD`` and a loose ref are stripped of space, tab, CR and LF
+    alone, so one that ends in a form feed, U+0085 (NEXT LINE) or U+00A0 (NO-BREAK
+    SPACE) names no git directory, no common directory, no branch file, no sha: no
+    repository. Each in a linked work tree, whose every one of the four the reader
+    reads; control: that work tree as git wrote it."""
+    main = _repository(git, tmp_path / "main")
+    wt = tmp_path / "wt"
+    git(main, "worktree", "add", "-q", "-b", "feat", str(wt))
+    assert _read(wt / "docs").branch == "feat"
+    git_dir = main / ".git" / "worktrees" / "wt"
+    path = {
+        ".git-file": wt / ".git",
+        "commondir": git_dir / "commondir",
+        "HEAD": git_dir / "HEAD",
+        "loose-ref": main / ".git" / "refs" / "heads" / "feat",
+    }[where]
+    text = path.read_bytes().rstrip(b"\r\n")
+    path.write_bytes(text + TRAILERS[trailer].encode("utf-8"))
+    assert read_work_tree(wt / "docs") == NoWorkTree()
 
 
 # -------------------------------------------------------------- repo_path's spelling (R-8)

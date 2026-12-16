@@ -105,10 +105,13 @@
 #   config | config_bytes - the common directory's `config` (above); exactly one of them
 #   config_worktree - optional; the TEXT of the git directory's `config.worktree`, read
 #                  (after `config`, starting outside any section) only when `config`
-#                  sets `extensions.worktreeConfig` to `true`. Absent: no such file
+#                  sets `extensions.worktreeConfig` (its last) to `true`. Absent: no
+#                  such file
 #   linked       - optional; true: the git directory has a `commondir` (a linked work
-#                  tree), so only `config.worktree` is its work-tree configuration.
-#                  Absent: false (the main work tree: `config`, then `config.worktree`)
+#                  tree), whose work-tree configuration is `config` then
+#                  `config.worktree` under the extension, and NOTHING without it.
+#                  Absent: false (the main work tree: `config`, then `config.worktree`
+#                  under the extension)
 #   [case.expect]
 #     url        - the url rule 16 reads from `config`, then `config.worktree` where it
 #                  is read, as one sequence of items (before rule 6); absent: none.
@@ -2033,6 +2036,15 @@ url = "https://github.com/example-org/example-firmware.git"
 remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
 
 [[case]]
+name = "an-insteadof-that-is-not-utf8-is-compared-byte-for-byte"
+why = "rule 16.9: an `insteadOf` value is compared as its bytes, decoded never: `https:<FF>//` is not a prefix of the url (a reader that dropped the byte that is not UTF-8 would see `https://`)"
+layer = "git-config"
+config_bytes = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[url \"https://mirror.example.org/\"]\n\tinsteadOf = https:\u00FF//\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+
+[[case]]
 name = "an-insteadof-prefix-is-compared-byte-for-byte"
 why = "rule 16.9: a byte prefix, case-sensitive: `https://GitHub.com/` is not a prefix of `https://github.com/...`"
 layer = "git-config"
@@ -2283,6 +2295,23 @@ config = "[extensions]\n\tworktreeConfig\n"
 refused = true
 
 [[case]]
+name = "the-last-worktree-config-counts"
+why = "rule 15 (8): the common config's LAST `extensions.worktreeConfig` counts: `false` then `true` selects `config.worktree`, whose `core.bare = true` gives no repository (git refuses it too)"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = false\n\tworktreeConfig = true\n"
+config_worktree = "[core]\n\tbare = true\n"
+[case.expect]
+refused = true
+
+[[case]]
+name = "the-last-worktree-config-counts-when-it-is-false"
+why = "rule 15 (8): `true` then `false` selects nothing: `config.worktree` is not read"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n\tworktreeConfig = false\n"
+config_worktree = "[core]\n\tbare = true\n"
+[case.expect]
+
+[[case]]
 name = "worktree-config-is-read-from-the-common-config-only"
 why = "rule 15 (8): `extensions.*` are read from the common config; one in `config.worktree` is not"
 layer = "git-config"
@@ -2380,7 +2409,7 @@ worktree = "/common"
 
 [[case]]
 name = "a-linked-work-tree-ignores-the-common-core-bare"
-why = "rule 15 (8): a LINKED work tree's configuration is `config.worktree` only: the common `core.bare = true` of a bare repository's linked work tree is not read"
+why = "rule 15 (8): without `extensions.worktreeConfig`, a LINKED work tree's configuration is nothing: the common `core.bare = true` of a bare repository's linked work tree is not read"
 layer = "git-config"
 config = "[core]\n\tbare = true\n[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n"
 linked = true
@@ -2390,7 +2419,7 @@ remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
 
 [[case]]
 name = "a-linked-work-tree-ignores-the-common-core-worktree"
-why = "rule 15 (8): nor the common `core.worktree` (git ignores both there)"
+why = "rule 15 (8): nor, without `extensions.worktreeConfig`, the common `core.worktree` (git ignores both there only without the extension)"
 layer = "git-config"
 config = "[core]\n\tworktree = /elsewhere\n"
 linked = true
@@ -2434,6 +2463,59 @@ config = "[extensions]\n\tworktreeConfig = 1\n"
 linked = true
 [case.expect]
 refused = true
+
+[[case]]
+name = "a-linked-work-tree-under-the-extension-reads-the-common-core-worktree"
+why = "rule 15 (8): under `extensions.worktreeConfig = true` a LINKED work tree's configuration is the common config then its own `config.worktree`: git applies the common `core.worktree` there"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n[core]\n\tworktree = /elsewhere\n"
+linked = true
+[case.expect]
+worktree = "/elsewhere"
+
+[[case]]
+name = "a-linked-work-tree-under-the-extension-is-refused-for-a-common-core-bare"
+why = "rule 15 (8): under the extension the common `core.bare = true` applies to a linked work tree: no repository (git: \"must be run in a work tree\")"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n[core]\n\tbare = true\n"
+linked = true
+[case.expect]
+refused = true
+
+[[case]]
+name = "a-linked-work-tree-s-config-worktree-overrides-the-common-core-worktree"
+why = "rule 15 (8): under the extension, the linked work tree's own `config.worktree` comes after the common config: its `core.worktree` is the last"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n[core]\n\tworktree = /elsewhere\n"
+config_worktree = "[core]\n\tworktree = ../../../wt\n"
+linked = true
+[case.expect]
+worktree = "../../../wt"
+
+[[case]]
+name = "a-linked-work-tree-s-config-worktree-overrides-the-common-core-bare"
+why = "rule 15 (8): under the extension, `core.bare = false` in the linked work tree's own `config.worktree` is the last: a work tree"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n[core]\n\tbare = true\n"
+config_worktree = "[core]\n\tbare = false\n"
+linked = true
+[case.expect]
+
+[[case]]
+name = "a-linked-work-tree-with-the-extension-false-ignores-the-common-configuration"
+why = "rule 15 (8): with `extensions.worktreeConfig = false` a linked work tree's configuration is nothing: the common `core.bare = true` and `core.worktree` are not read"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = false\n[core]\n\tbare = true\n\tworktree = /elsewhere\n"
+linked = true
+[case.expect]
+
+[[case]]
+name = "a-linked-work-tree-with-no-extension-ignores-the-common-configuration"
+why = "rule 15 (8): with no `extensions.worktreeConfig` a linked work tree's configuration is nothing: the common `core.bare = true` and `core.worktree` are not read"
+layer = "git-config"
+config = "[core]\n\tbare = true\n\tworktree = /elsewhere\n"
+linked = true
+[case.expect]
 
 # --- the writer's own entry: layer `entry` -----------------------------------------------
 
