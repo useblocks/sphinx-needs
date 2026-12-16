@@ -344,19 +344,14 @@ class PreprocessorConfig:
     not for macOS, iOS, Cygwin or generic ELF, nor for a target it cannot answer for);
     an entry's ``-isystem`` directories are still searched first, and its
     ``-isysroot`` still places its ``=``-prefixed directories. If None, an entry of a
-    bare-metal GNU toolchain whose compiler (``<triple>-gcc``, ``-g++``, ``-c++`` or
-    ``-cpp``, not ``clang``) is named with a directory (never through ``PATH``), with
-    nothing but ``ccache``, ``sccache`` or ``distcc`` before it, and no word after it,
-    each judged on its own, also as a value, selecting other headers (no word starting
-    with ``-specs``, ``-B``, ``-iwithprefix`` or ``-no-canonical-prefixes``, no response
-    file, no long option outside ``--std``, ``--param``, ``--coverage``,
-    ``--pedantic``, ``--pedantic-errors``, ``--sysroot`` and ``--target``) is given
-    the C library beside its compiler (``<bin>/../<triple>`` or
-    ``<bin>/../lib/<triple>``, the first holding ``include/stdio.h``:
-    :mod:`.analyse.preproc.toolchain`), and any other such parse
-    finds no C library for a bare-metal target (``arm-none-eabi``), and on a Linux
-    machine the machine's own ``/usr/include`` for a Linux one (``aarch64-linux-gnu``),
-    the wrong C library, of which a header can then be missing too. ``""`` is None."""
+    bare-metal GNU toolchain (``<triple>-gcc``, named with a directory) can be given the
+    C library beside its compiler instead (``<bin>/../<triple>`` or
+    ``<bin>/../lib/<triple>``, the first holding ``include/stdio.h``), by the rules the
+    documentation's "A sysroot derived from the compiler's path" states in full
+    (:mod:`.analyse.preproc.toolchain`); any other such parse finds no C library for a
+    bare-metal target (``arm-none-eabi``), and on a Linux machine the machine's own
+    ``/usr/include`` for a Linux one (``aarch64-linux-gnu``), the wrong C library, of
+    which a header can then be missing too. ``""`` is None."""
 
 
 def anchor_preproc_paths(preproc: PreprocessorConfig, base: Path) -> PreprocessorConfig:

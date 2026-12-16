@@ -894,7 +894,11 @@ limitations.
   with ``-specs``, ``-B``, ``-iwithprefix`` or ``-no-canonical-prefixes``, no response
   file, ``@file``, and no long option outside ``--std``, ``--param``, ``--coverage``,
   ``--pedantic``, ``--pedantic-errors``, ``--sysroot`` and ``--target``; every
-  ``--specs`` entry is refused for now), is given
+  ``--specs`` entry is refused for now), whose target comes from the compiler's name (not
+  from the entry's own ``--target``), is one the loaded libclang reads as bare metal
+  (``arm-none-eabi``, ``riscv64-unknown-elf``; not ``x86_64-elf`` or ``msp430-elf``) and
+  is not the machine itself, and that names no system headers of its own (``--sysroot``,
+  ``-nostdinc``), is given
   the C library beside its compiler: ``<bin>/../<triple>`` (Arm's GNU toolchain) or
   ``<bin>/../lib/<triple>`` (Debian, Ubuntu), the first that holds ``include/stdio.h``;
   run with ``-v`` to see each one derived, and set ``sysroot`` to override it; see

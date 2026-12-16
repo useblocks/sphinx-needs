@@ -27,7 +27,8 @@ New and Improved
   ``-no-canonical-prefixes``; a response file, ``@file``, in any position; any long option but ``--std``,
   ``--param``, ``--coverage``, ``--pedantic``, ``--pedantic-errors``, ``--sysroot``, ``--target`` and ``--``, since
   GCC reads ``--spec`` as ``--specs`` and ``--include-with-prefix`` as ``-iwithprefix``; the items of a ``-Wp,``
-  list read alike), a header no entry includes or a file no entry applies to; such an entry is read as before. The
+  list read alike), an entry whose target is not its compiler's (its own ``--target``), a header no entry includes
+  or a file no entry applies to; such an entry is read as before. The
   ``sysroot`` setting, when set, and an entry's own ``--sysroot`` always win. Known limit: every ``--specs`` entry
   derives nothing, ``--specs=nosys.specs`` and ``--specs=rdimon.specs`` (which only change linking) and the
   ``--specs=nano.specs`` common in STM32 builds included; the ``sysroot`` setting gives such an entry the
