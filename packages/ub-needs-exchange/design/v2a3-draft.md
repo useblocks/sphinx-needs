@@ -188,10 +188,10 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     `origin`; one that names none writes none.
 15. Its `project` is its envelope's. Its facts come from the work tree its source directory is in, read from FILES by
     the one rule below, never by running `git`; the environment (`GIT_DIR`, `GIT_WORK_TREE`, `GIT_COMMON_DIR`) is
-    ignored. `commit` from `HEAD` (15.5): a sha, or `ref: refs/heads/<name>` resolved as a file in the git directory,
-    then in the common directory, then through the common directory's `packed-refs` (the file is looked up by the ref
-    as written, never normalised, so `refs/heads/main/` and `refs/heads/main/.` name no file where `main` is one: not a
-    directory, absent); `branch` = `<name>`, none for a sha, none when `<name>` is `HEAD`, and none when its bytes are
+    ignored. `commit` from `HEAD` (15.5): a sha, or `ref: refs/heads/<name>` resolved as a file in the COMMON
+    directory, then through the common directory's `packed-refs`, never from a linked work tree's own git directory,
+    where git never reads a branch (the file is looked up by the ref as written, never normalised, so
+    `refs/heads/main/` and `refs/heads/main/.` name no file where `main` is one: not a directory, absent); `branch` = `<name>`, none for a sha, none when `<name>` is `HEAD`, and none when its bytes are
     not UTF-8 (as rule 16 gives no remote for such a url); `remote` by rule 16, reduced by rule 6; `shallow` = the
     common directory holds a file `shallow`; `repo_path` = the resolved start relative to the work tree's root (15.9),
     none when its bytes are not UTF-8 (so the `srcdir` root has no `repo_path`, rule 7). `dirty` is not read. No work
@@ -228,27 +228,36 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
        15.9 -- is tested by the call this
        rule names for it; absent means "not there", with the consequence given here (no `commondir`: the git directory
        is the common one; no loose ref: `packed-refs`; no `packed-refs`: no commit; no `shallow`: not shallow; no
-       `config`: nothing set, no remote; no `config.worktree`: an empty file); an error is no repository.
+       `config`: nothing set, no remote; no `config.worktree`: an empty file); an error is no repository. **Every file
+       read** -- `config`, `config.worktree`, `shallow`, `packed-refs`, a loose ref -- is first **stat**ed, links
+       followed, and must be a REGULAR file, then **read**: absent, the consequence above; anything else that is there
+       (a FIFO, a device, a socket, a directory) is no repository, and is never opened (a FIFO would block a read, a
+       device might never end one).
     4. **Files that must be files.** `<git dir>/HEAD` is **lstat**ed and must be a regular file (a link, a directory,
        anything else, absent included: no repository), then **read**. `<git dir>/commondir` is **lstat**ed: absent,
        the git directory is the common one and the work tree is the **main** one; a regular file, it is **read** and
        the work tree is a **linked** one: blank, the git directory is the common one; else its path, joined to the git
        directory as written, must **stat** as a directory (any failure: no repository); anything else, a link
-       included: no repository. Every other file is read through links.
+       included: no repository. Every other file is read through links, by 15.3's test of a file read.
     5. **`HEAD` names a branch or a commit.** `HEAD` is 40 or 64 lowercase hex digits, or `ref:`, optional spaces and
        tabs, `refs/heads/` and a non-empty name; anything else (a ref outside `refs/heads/`, a tag included): no
-       repository. A loose ref that is there must hold such a sha (a symbolic ref: no repository), and so must the
-       `packed-refs` line `<sha> <ref>` that names the ref.
+       repository. A loose ref that is there must hold such a sha (a symbolic ref: no repository). `packed-refs` is
+       split at LF (0x0A) alone, one CR (0x0D) at the end of a line dropped (no other line break, no white space
+       stripped); a line that starts with `#` or `^` is skipped; a line NAMES the ref when its bytes after its first
+       space are exactly the ref's bytes, and its bytes before that space must then be such a sha (else no
+       repository). So the line is `<sha>`, one space, the ref: nothing before, nothing after. No line names it: no
+       commit.
     6. **The common directory is a repository's.** `<common>/objects` and `<common>/refs` must **stat** as
        directories; otherwise no repository.
     7. **No git directory on the way.** For each directory D from the resolved start up to, not including, the root:
        when **lstat** finds `D/HEAD`, `D/objects` and `D/refs` are **stat**ed (both; an error is no repository), and
        when both are directories: no repository. This catches a start inside a `.git` directory and a bare repository
        nested in the work tree.
-    8. **The work tree is the root.** The **work-tree configuration** of a main work tree is the common `config`,
-       then `<git dir>/config.worktree` when the common `config` sets `extensions.worktreeConfig` to `true`; of a
-       linked work tree, `<git dir>/config.worktree` alone, under the same condition (git ignores the common
-       `core.bare` and `core.worktree` there). `config.worktree` is read only then. Each file is read with rule 16's
+    8. **The work tree is the root.** When the common `config`'s last `extensions.worktreeConfig` is `true`, the
+       **work-tree configuration** is the common `config`, then `<git dir>/config.worktree`, for a main and a linked
+       work tree alike. Without it (unset, or `false`), it is the common `config` for a main work tree and NOTHING for
+       a linked one (git ignores the common `core.bare` and `core.worktree` in a linked work tree only without the
+       extension). `config.worktree` is read only under the extension. Each file is read with rule 16's
        grammar (16.10), starting outside any section; one that breaks 16.1 to 16.4 is no repository.
        `extensions.worktreeConfig` (the common `config`'s last) set to anything but `true` or `false`
        (ASCII-case-insensitive; a key with no value included): no repository. The last `core.bare`, if set, must be
@@ -261,7 +270,9 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
        no repository); a segment that is not an entry of the listing (on a case-insensitive file system, a spelling
        of another case) is replaced by the one entry that **lstat**s as the same file (an entry whose `lstat` fails is
        not it; none, or more than one: no repository). So `repo_path` is the spelling the file system stores, however
-       the start was spelled.
+       the start was spelled: where a file system stores a name decomposed (Unicode NFD), the stored, decomposed
+       spelling, which differs from the composed one git prints on macOS (`core.precomposeUnicode`) -- a known
+       choice.
     10. **The reason.** Where every test above passed and `HEAD` resolves to no commit, and `<common>/reftable`
         **stat**s as a directory: no repository, with the reason that the repository keeps its refs in the reftable
         format, which is not read (a configuration warning). Anywhere else, no repository carries no reason.
@@ -280,23 +291,41 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     `test_a_dangling_git_through_the_stand_in_stops_the_walk`, `test_a_git_whose_path_is_too_long_gives_no_repository`,
     `test_the_walk_stops_at_a_file_system_boundary`; 15.3 `test_an_unreadable_config_gives_no_repository`,
     `test_a_common_directory_that_cannot_be_searched_gives_no_repository`,
-    `test_an_unsearchable_refs_directory_gives_no_repository`; 15.4
+    `test_an_unsearchable_refs_directory_gives_no_repository`,
+    `test_a_file_read_that_is_no_regular_file_gives_no_repository`,
+    `test_a_real_fifo_where_a_file_is_read_gives_no_repository`,
+    `test_a_real_directory_where_a_file_is_read_gives_no_repository`,
+    `test_a_file_read_through_a_link_to_a_regular_file_still_reads`; 15.4
     `test_a_commondir_that_is_a_dangling_link_gives_no_repository`,
     `test_a_commondir_that_is_a_link_to_a_file_gives_no_repository`,
+    `test_a_blank_commondir_is_a_linked_work_tree`,
     `test_a_linked_work_tree_s_own_head_a_link_gives_no_repository`,
     `test_a_head_that_is_a_link_under_a_git_file_gives_no_repository`; 15.5
     `test_a_head_naming_no_branch_and_no_commit_gives_no_repository`,
-    `test_a_head_naming_a_branch_is_read_however_spaced`; 15.6
+    `test_a_head_naming_a_branch_is_read_however_spaced`,
+    `test_a_branch_is_read_from_the_common_directory_only`,
+    `test_packed_refs_name_a_branch_by_its_whole_name`,
+    `test_a_packed_refs_line_is_exactly_a_sha_a_space_and_the_ref`; 15.6
     `test_a_git_directory_with_no_objects_or_no_refs_gives_no_repository`; 15.7
     `test_a_source_directory_inside_a_git_directory_gives_no_repository`,
-    `test_a_source_directory_in_a_bare_repository_gives_no_repository`; 15.8
+    `test_a_source_directory_in_a_bare_repository_gives_no_repository`,
+    `test_a_git_directory_of_links_on_the_way_gives_no_repository`,
+    `test_a_directory_with_head_and_objects_but_no_refs_is_on_the_way`,
+    `test_test_7_examines_refs_where_there_is_no_objects`; 15.8
     `test_core_bare_other_than_false_gives_no_repository`,
     `test_core_worktree_naming_another_directory_gives_no_repository`,
+    `test_core_worktree_naming_a_missing_directory_gives_no_repository`,
     `test_core_worktree_through_a_link_names_the_root`,
-    `test_config_worktree_naming_another_work_tree_gives_no_repository` and the corpus's `git-config` cases
-    `core-bare-true-is-refused`, `worktree-config-yes-is-refused`,
-    `a-linked-work-tree-ignores-the-common-core-bare`; 15.9
-    `test_repo_path_is_spelled_as_the_file_system_stores_it`; 15.10
+    `test_config_worktree_naming_another_work_tree_gives_no_repository`,
+    `test_a_linked_work_tree_s_own_core_worktree_is_joined_to_its_git_directory`, the corpus's `git-config` cases
+    `core-bare-true-is-refused`, `worktree-config-yes-is-refused`, `the-last-worktree-config-counts`,
+    `a-linked-work-tree-ignores-the-common-core-bare`,
+    `a-linked-work-tree-under-the-extension-reads-the-common-core-worktree`,
+    `a-linked-work-tree-under-the-extension-is-refused-for-a-common-core-bare`, and the linked work trees plain git
+    commands make, `test_git_checkouts.py::test_a_linked_work_tree_takes_the_common_core_worktree_under_the_extension`,
+    `test_a_bare_repository_s_linked_work_tree_under_the_extension_gives_no_repository`; 15.9
+    `test_git_files.py::test_repo_path_is_spelled_as_the_file_system_stores_it`; the stripping
+    `test_only_space_tab_cr_and_lf_are_stripped`, `test_the_reader_splits_and_strips_at_no_unicode_white_space`; 15.10
     `test_a_head_link_in_a_reftable_repository_gives_no_reason`. The ordinary checkouts it keeps:
     `packages/sphinx-needs/tests/test_git_checkouts.py::test_an_ordinary_checkout_keeps_its_repository`.
 16. **O-G The remote in `config`.** The file is read as bytes; every byte this rule names is ASCII, and any other
@@ -360,7 +389,8 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
 
     Enforced by: the corpus's `git-config` layer (`an-include-leaves-the-remote-out`,
     `an-includeif-leaves-the-remote-out`, `an-insteadof-prefix-of-the-url-leaves-the-remote-out`,
-    `an-insteadof-that-is-not-a-prefix-keeps-the-remote`, `a-pushinsteadof-keeps-the-remote`,
+    `an-insteadof-that-is-not-a-prefix-keeps-the-remote`, `an-insteadof-that-is-not-utf8-is-compared-byte-for-byte`,
+    `a-pushinsteadof-keeps-the-remote`,
     `the-url-is-read-on-into-config-worktree`, `config-worktree-starts-outside-any-section`,
     `actions-checkout-v6-writes-includeif`, `gitlab-runner-writes-an-include`, among its cases), and
     `packages/sphinx-needs/tests/test_git_files.py::test_an_include_leaves_the_remote_out`,
@@ -375,15 +405,16 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     key) and is not told; an unknown key is a warning (`json_origin_unknown_key`); told facts with no `commit` (read
     or told) are a warning (`json_origin_no_commit`, at the key `commit`) and write no repository. A remote that rule
     16.9 left out of a work tree that was read, with no valid `remote` told, is a warning (`json_origin_remote_unsure`,
-    at the key `remote`) that names the cause and the way out: tell `remote`. The repository is still written,
-    keyed by its root (rule 5). In Sphinx-Needs each finding is a `needs.config` warning, so a build run with `-W`
-    fails on it.
+    at the key `remote`) that names the cause and the way out in both spellings of the table: tell `remote`
+    (`needs_json_origin` in `conf.py`, `[needs.json_origin]` in `ubproject.toml`). The repository is still written,
+    keyed by its root (rule 5). In Sphinx-Needs each finding is a `needs.config` warning, given once per build however
+    many files the build writes, so a build run with `-W` fails on it.
 
     Enforced by: the corpus's `entry` cases `a-remote-left-out-for-an-include-is-a-finding`,
     `a-told-remote-silences-the-finding`, `an-invalid-told-remote-does-not-silence-the-finding`,
     `git-false-reads-nothing-and-finds-nothing`, and
     `packages/sphinx-needs/tests/test_needs_json_2a3.py::test_a_remote_left_out_is_one_warning`,
-    `test_a_told_remote_silences_the_warning`.
+    `test_a_build_that_writes_two_files_warns_once`, `test_a_told_remote_silences_the_warning`.
 18. **Documented gaps**, the same in every reader of this contract: where the reader still answers otherwise than
     git (measured against git 2.50.1). None of them can name another commit or work tree than git's; the first can
     name a remote git would not print.
@@ -397,7 +428,10 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     - A value git refuses (a key with no value, or a value that is not the boolean or number git expects, in any
       section but `core.bare`, `core.worktree` and `extensions.worktreeConfig`; a key under an empty subsection where
       git needs a name), an `extensions.*` key git does not know, and a repository owned by another user
-      (`safe.directory`) are read: git refuses the same repository.
+      (`safe.directory`) are read: git refuses the same repository. So are an `[include]` whose `path` is empty (git:
+      "bad config line"; here a repository with no remote, 16.9) and a `commondir` that is empty or holds only spaces
+      and tabs (git refuses it; here, as blank, the git directory is the common one, as git reads it for a `commondir`
+      that holds a line end alone).
     - A remote whose name begins with `/` is ignored by git, with a warning, and by this reader, which reads only
       `origin`: the url is the same.
     - Includes are not followed and their conditions not evaluated, and `insteadOf` is not applied: no remote where
@@ -409,7 +443,14 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
       a `commondir` through a regular file then `..` (git reads it); a `.git` directory whose common directory has no
       `objects/` or no `refs/` (git walks on); a start inside a `.git` directory or in a bare repository nested in a
       work tree (git gives that repository's commit); a `HEAD` naming a tag or any ref outside `refs/heads/` (git
-      prints the ref's object); a `.git` path too long to examine (git walks on).
+      prints the ref's object); a `.git` path too long to examine (git walks on); `core.bare` set to `no`, `0`, `off`
+      or an empty value, and `extensions.worktreeConfig` set to `1`, `yes`, an empty value or no value (git reads each
+      as a boolean; 15.8 takes `true` and `false` alone, which are what git writes); a directory between the start
+      and the root holding entries named `HEAD`, `objects` and `refs` for another reason (git reads the enclosing
+      repository unless `HEAD` is a valid one; 15.7 takes any kind of `HEAD` entry, so that a bare repository nested
+      in the work tree whose `HEAD` is a link is still caught); and anything but a regular file where a file is read
+      (15.3: a directory or a link loop at `shallow`, or at the loose ref of a packed branch, where git reads the
+      repository).
     - Hand-made files beyond these (a NUL inside a valid `gitdir:` or `HEAD`, ref names git refuses, a `.git` file
       over git's size limit) are not followed either; the list is what was measured, not a complete one.
 
@@ -475,5 +516,6 @@ What was measured or argued and ruled out, so that nobody repeats it or overturn
 - **No repository for a configuration that can only change the remote** (an include, an `insteadOf`, a url that is
   not text). No such trigger can move the commit, the branch, the work tree or `repo_path` (measured: git reads
   `core.bare` and `core.worktree` without includes), and no repository would be written for every default
-  `actions/checkout` v6 or v7 build, every GitLab runner build from 18.6, and every sparse checkout. Such a
-  configuration gives no remote at most (16.9).
+  `actions/checkout` v6 or v7 build and every GitLab runner build from 18.6. Such a configuration gives no remote at
+  most (16.9). (Every sparse checkout has another trigger, `extensions.worktreeConfig`, which git writes: refusing
+  it would drop every sparse checkout too, so `config.worktree` is read instead, 15.8.)

@@ -16,7 +16,9 @@ Unreleased
   re-vendor of the corpus.
 - 🧪 **The draft "2a3": the git-file reader's one rule (unreleased, private).** The contract's
   rule 15 replaces its list of corner cases by one rule for a reader of a work tree's files:
-  anything unusual gives no repository. Rule 16 reads the url on into ``config.worktree``,
+  anything unusual gives no repository. It reads a linked work tree's configuration as git does under
+  ``extensions.worktreeConfig``, a branch from the common directory only, and ``packed-refs`` by an exact line
+  grammar. Rule 16 reads the url on into ``config.worktree``,
   leaves the remote out where the configuration includes a file or an ``insteadOf`` matches
   the url, and gives the facts of the work-tree configuration from one parse; the corpus's
   ``git-config`` and ``entry`` layers grow by those cases. ubCode owes a re-vendor.

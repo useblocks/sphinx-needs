@@ -214,9 +214,10 @@ Internal changes
   build after upgrading reads every document again. (:pr:`2703`)
 
 - 🧪 The ``"2a3"`` draft's reader of a source directory's git files follows one rule: anything unusual -- a path
-  it cannot examine, a ``HEAD`` that names no branch, a work tree that its configuration places elsewhere -- gives
-  no repository, never a wrong one; an include or a rewritten url in the configuration leaves out only the remote,
-  with a warning saying how to tell it. Nothing a build writes changes: the draft is unreachable.
+  it cannot examine, a file that is not a regular one, a ``HEAD`` that names no branch, a work tree that its
+  configuration places elsewhere -- gives no repository, where the reader used to read on and could name another
+  one; an include or a rewritten url in the configuration leaves out only the remote, with one warning per build
+  saying how to tell it. Nothing a build writes changes: the draft is unreachable.
 
 Documentation
 .............
