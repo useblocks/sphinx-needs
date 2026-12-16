@@ -1846,9 +1846,10 @@ def _written_in(state: RSTState, data: NeedItem) -> str | None:
 
     That is the file the need is written in, an included one included, or the source
     docutils gives other text (a docstring autodoc reads), where ``data["lineno"]`` is
-    the line: the pair locates the need's node, and what is located at it (#2122). ``None`` where the need has no directive line in the
-    parser's count (``add_need`` at a line of its caller's own counting, which names no
-    file), or the line is outside the input the state machine is parsing.
+    the line: the pair locates the need's node, and what is located at it (#2122).
+    ``None`` where the need has no directive line in the parser's count (``add_need``
+    at a line of its caller's own counting, which names no file), or the line is
+    outside the input the state machine is parsing.
     """
     source = data.source
     line = source.parser_lineno if isinstance(source, NeedItemSource) else None
