@@ -22,6 +22,7 @@ from sphinx.testing.util import SphinxTestApp
 from sphinx.util.console import strip_colors
 from sphinx.util.parallel import parallel_available
 
+import sphinx_codelinks.config as codelinks_config
 from sphinx_codelinks.config import CodeLinksConfig
 from sphinx_codelinks.sphinx_extension.directives.src_trace import (
     generate_remote_url,
@@ -683,3 +684,196 @@ def test_equal_url_fields_and_ref_url_field_warn_then_stop(
         make_app(srcdir=tmp_path / "docs", freshenv=True, warning=warnings)
 
     assert EQUAL_URL_FIELDS in strip_colors(warnings.getvalue())
+
+
+def _left_out(message: str) -> str:
+    return f"project 'code': remote_url_pattern {message}, and the project's remote links are left out"
+
+
+def _unknown(placeholder: str) -> str:
+    return _left_out(
+        f"uses the unknown placeholder {placeholder}; the known ones are {{commit}}, "
+        "{path} and {line}"
+    )
+
+
+@pytest.mark.parametrize(
+    ("pattern", "problems"),
+    [
+        pytest.param("https://h/{rev}/{path}#L{line}", [_unknown("{rev}")], id="rev"),
+        pytest.param(
+            "https://h/{rev}/{path}#L{line}-L{end_line}/{rev}",
+            [_unknown("{rev}"), _unknown("{end_line}")],
+            id="two-distinct",
+        ),
+        pytest.param("h/{ commit }/{path}", [_unknown("{ commit }")], id="spaces"),
+        pytest.param("h/{}/{path}", [_unknown("{}")], id="positional"),
+        pytest.param("h/{0}/{path}", [_unknown("{0}")], id="index"),
+        pytest.param("h/{rev:>5}", [_unknown("{rev:>5}")], id="unknown-with-spec"),
+        pytest.param(
+            "h/{commit.x}",
+            [_left_out("'h/{commit.x}' cannot be filled ('str' object has no attribute 'x')")],
+            id="attribute",
+        ),
+        pytest.param(
+            "h/{commit!x}",
+            [_left_out("'h/{commit!x}' cannot be filled (Unknown conversion specifier x)")],
+            id="conversion",
+        ),
+        pytest.param(
+            "h/{commit:d}",
+            [
+                _left_out(
+                    "'h/{commit:d}' cannot be filled (Unknown format code 'd' for "
+                    "object of type 'str')"
+                )
+            ],
+            id="commit-spec",
+        ),
+        pytest.param(
+            "h/{line:d}",
+            [
+                _left_out(
+                    "'h/{line:d}' cannot be filled (Unknown format code 'd' for "
+                    "object of type 'str')"
+                )
+            ],
+            id="line-spec-a-span-is-a-str",
+        ),
+        pytest.param(
+            "h/{commit:{rev}}",
+            [_left_out("'h/{commit:{rev}}' cannot be filled ('rev')")],
+            id="nested-unknown",
+        ),
+        pytest.param(
+            "h/{commit/{path}",
+            [_left_out("'h/{commit/{path}' is not a valid pattern (unexpected '{' in field name)")],
+            id="unbalanced-open",
+        ),
+        pytest.param(
+            "h/{commit}}/{path}",
+            [
+                _left_out(
+                    "'h/{commit}}/{path}' is not a valid pattern (Single '}' "
+                    "encountered in format string)"
+                )
+            ],
+            id="unbalanced-close",
+        ),
+        pytest.param(GITHUB, [], id="valid"),
+        pytest.param("h/{commit:.7}/{path}#L{line}", [], id="valid-spec"),
+        pytest.param("h/{commit!r}", [], id="valid-conversion"),
+        pytest.param("h/{commit[0]}", [], id="valid-index"),
+        pytest.param("h/{{rev}}/{commit}", [], id="escaped-braces"),
+        pytest.param("https://h/static", [], id="no-placeholder"),
+        pytest.param("h/{line:>5}", [], id="valid-line-spec"),
+        pytest.param("h/{commit:{line}}", [], id="valid-nested"),
+    ],
+)
+def test_remote_url_pattern_problems(pattern: str, problems: list[str]) -> None:
+    """Every way a ``remote_url_pattern`` cannot be filled, found when the configuration
+    is read: an unknown placeholder (one message per distinct one, as written), a
+    pattern ``str.format`` refuses, and one a trial fill with the values the build
+    passes refuses (#2707). Each of them used to stop the build at the first link."""
+    assert codelinks_config.remote_url_pattern_problems("code", pattern) == problems
+
+
+#: the issue's pattern: two unknown placeholders
+_REV_PATTERN = "https://github.com/example-org/example-firmware/blob/{rev}/{path}#L{line}-L{end_line}"
+
+
+@pytest.mark.parametrize(
+    ("pattern", "warnings"),
+    [
+        pytest.param(_REV_PATTERN, [_unknown("{rev}"), _unknown("{end_line}")], id="rev"),
+        pytest.param(
+            "https://h/{commit:d}/{path}#L{line}",
+            [
+                _left_out(
+                    "'https://h/{commit:d}/{path}#L{line}' cannot be filled (Unknown "
+                    "format code 'd' for object of type 'str')"
+                )
+            ],
+            id="trial-fill",
+        ),
+        pytest.param(
+            "https://h/{commit/{path}#L{line}",
+            [
+                _left_out(
+                    "'https://h/{commit/{path}#L{line}' is not a valid pattern "
+                    "(unexpected '{' in field name)"
+                )
+            ],
+            id="unbalanced",
+        ),
+    ],
+)
+def test_a_pattern_that_cannot_be_filled_leaves_the_remote_links_out(
+    tmp_path: Path,
+    make_app: Callable[..., SphinxTestApp],
+    pattern: str,
+    warnings: list[str],
+) -> None:
+    """A ``remote_url_pattern`` that cannot be filled is warned about at
+    ``config-inited``, and the build goes on without the project's remote links: the
+    created need keeps its local URL and the reference falls back to the local one, as
+    with no commit (#2707). It used to stop the build with Sphinx's crash report."""
+    _issue_project(tmp_path, pattern)
+    _commit_all(tmp_path)
+    app = make_app(srcdir=tmp_path / "docs", freshenv=True)
+    app.build()
+
+    assert build_warnings(app) == [
+        _suffixed(warning, "remote_url_pattern") for warning in warnings
+    ]
+    needs = _needs(app)
+    assert needs["IMPL_ONE"].get("remote_url") is None
+    assert needs["IMPL_ONE"]["local_url"] == "src/widget.cpp#L1"
+    assert needs["REQ_A1"]["code_url"] == ["src/widget.cpp#L4"]
+
+
+def test_a_pattern_is_checked_with_remote_urls_off(
+    tmp_path: Path, make_app: Callable[..., SphinxTestApp]
+) -> None:
+    """The pattern is checked whether or not remote URLs are on: a project's
+    configuration says what it says (#2707)."""
+    _issue_project(tmp_path, "https://h/{rev}/{path}#L{line}", set_remote=False)
+    _commit_all(tmp_path)
+    app = make_app(srcdir=tmp_path / "docs", freshenv=True)
+    app.build()
+
+    assert build_warnings(app) == [_suffixed(_unknown("{rev}"), "remote_url_pattern")]
+    assert _needs(app)["IMPL_ONE"]["local_url"] == "src/widget.cpp#L1"
+
+
+@pytest.mark.parametrize(
+    ("pattern", "expected"),
+    [
+        pytest.param(
+            "https://h/{commit:.7}/{path}#L{line}",
+            "https://h/{short}/src/widget.cpp#L1",
+            id="format-spec",
+        ),
+        pytest.param(
+            "https://h/{{x}}/{commit}/{path}#L{line}",
+            "https://h/{{x}}/{commit}/src/widget.cpp#L1",
+            id="escaped-braces",
+        ),
+    ],
+)
+def test_a_valid_pattern_fills_as_before(
+    tmp_path: Path,
+    make_app: Callable[..., SphinxTestApp],
+    pattern: str,
+    expected: str,
+) -> None:
+    """The check changes no valid pattern's links: a format spec and doubled braces
+    are filled by ``str.format`` exactly as before (green before and after #2707)."""
+    _issue_project(tmp_path, pattern)
+    commit = _commit_all(tmp_path)
+    app = make_app(srcdir=tmp_path / "docs", freshenv=True)
+    app.build()
+
+    assert_no_warnings(app)
+    url = expected.replace("{short}", commit[:7]).replace("{{x}}", "{x}")
+    assert _needs(app)["IMPL_ONE"]["remote_url"] == url.replace("{commit}", commit)

@@ -1135,3 +1135,54 @@ def test_analyse_warns_once_about_equal_url_fields(tmp_path: Path) -> None:
         for n in (1, 3)
     ]
     assert _normalize_output(output).count(_normalize_output(EQUAL_URL_FIELDS)) == 1
+
+
+@pytest.mark.parametrize(
+    ("pattern", "warning"),
+    [
+        pytest.param(
+            "https://h/{rev}/{path}#L{line}",
+            "project 'demo': remote_url_pattern uses the unknown placeholder {rev}; the "
+            "known ones are {commit}, {path} and {line}, and the project's remote links "
+            "are left out",
+            id="unknown",
+        ),
+        pytest.param(
+            "https://h/{commit:d}/{path}#L{line}",
+            "project 'demo': remote_url_pattern 'https://h/{commit:d}/{path}#L{line}' "
+            "cannot be filled (Unknown format code 'd' for object of type 'str'), and "
+            "the project's remote links are left out",
+            id="trial-fill",
+        ),
+    ],
+)
+def test_analyse_leaves_out_the_links_of_a_pattern_that_cannot_be_filled(
+    tmp_path: Path, pattern: str, warning: str
+) -> None:
+    """``codelinks analyse`` reaches the pattern check: one warning, and the records
+    carry no ``remote_url`` -- not one derived from the remote instead (#2707). It used
+    to stop with a ``KeyError`` (``ValueError``) traceback."""
+    urls, output = _analyse_remote(
+        tmp_path,
+        "https://github.com/test/repo.git",
+        codelinks="set_remote_url = true\n",
+        project=f"remote_url_pattern = '{pattern}'\n",
+    )
+
+    assert urls == [None, None]
+    assert _normalize_output(output).count(_normalize_output(warning)) == 1
+
+
+def test_analyse_checks_the_pattern_with_remote_urls_off(tmp_path: Path) -> None:
+    """With remote URLs off the pattern is still checked, and the links are derived
+    from the remote as before, since the pattern is not what forms them."""
+    urls, output = _analyse_remote(
+        tmp_path,
+        "https://github.com/test/repo.git",
+        project="remote_url_pattern = 'https://h/{rev}/{path}#L{line}'\n",
+    )
+
+    assert urls == [
+        f"https://github.com/test/repo/blob/abc123def456/src/a.c#L{n}" for n in (1, 3)
+    ]
+    assert "unknown placeholder {rev}" in _normalize_output(output)
