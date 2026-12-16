@@ -380,17 +380,21 @@ def _work_tree_config(
     linked: bool,
 ) -> _WorkTreeConfig:
     """Rule 15's work-tree configuration and rule 16.9's remote, from the bytes of the
-    common directory's ``config`` and, ONLY when that file sets
-    ``extensions.worktreeConfig`` to ``true``, of the git directory's
+    common directory's ``config`` and, ONLY when that file's last
+    ``extensions.worktreeConfig`` is ``true``, of the git directory's
     ``config.worktree`` (read then, through ``config_worktree``: nothing here reads a
     file). Each file is parsed once, starting outside any section.
+
+    The work-tree configuration (the ``core.bare`` and ``core.worktree`` that count) is,
+    under the extension, the common ``config`` then ``config.worktree``, for a main and
+    a linked work tree alike; without it, the common ``config`` for a main work tree and
+    NOTHING for a linked one (git ignores the common ``core.bare`` and ``core.worktree``
+    in a linked work tree only without the extension).
 
     :param common: The common ``config``'s bytes; ``None`` where there is none.
     :param config_worktree: The ``config.worktree`` bytes, ``None`` where there is none;
         called at most once, and only when that file is selected.
-    :param linked: Whether the git directory has a ``commondir`` (a linked work tree):
-        then only ``config.worktree`` is the work-tree configuration, never the common
-        ``config`` (git ignores the common ``core.bare`` and ``core.worktree`` there).
+    :param linked: Whether the git directory has a ``commondir`` (a linked work tree).
     """
     first = _ConfigFacts() if common is None else _config_facts(common)
     if first is None:
@@ -412,7 +416,8 @@ def _work_tree_config(
             if second is None:
                 return _WorkTreeConfig(refused=True)
             facts.append(second)
-    chosen = facts[1:] if linked else facts
+    # without the extension, a linked work tree's configuration is nothing
+    chosen = facts if selected or not linked else []
     worktrees = [value for f in chosen for value in f.worktree]
     bares = [value for f in chosen for value in f.bare]
     worktree = worktrees[-1] if worktrees else None

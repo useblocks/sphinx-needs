@@ -15,15 +15,19 @@ repository is worse than none. Every file-system test is one of three calls -- `
 ``stat`` (links followed) and ``read`` -- and each failure of one is either **absent**
 (``FileNotFoundError``, ``NotADirectoryError``) or an **error** (anything else, which gives
 no repository). No call that answers a boolean (``os.path.isdir`` and the like, which turn
-an error into "not there") is made. Two more calls: the start is resolved strictly
-(``os.path.realpath(..., strict=True)``), and the directories between the work tree's root
-and the start are listed, to spell ``repo_path`` as the file system stores it.
+an error into "not there") is made. Every file read is first tested by ``stat`` and must be
+a REGULAR file, so that a FIFO or a device is never opened. Two more calls: the start is
+resolved strictly (``os.path.realpath(..., strict=True)``), and the directories between the
+work tree's root and the start are listed, to spell ``repo_path`` as the file system stores
+it.
 
 Private, and reached by the unreleased ``"2a3"`` writer only, which imports this module
 inside its ``"2a3"`` branch: the configuration's grammar is ub-needs-exchange's private
-``_origins`` (rule 16), so that both readers of a ``config`` file are one. sphinx-codelinks
-keeps a reader of its own (``sphinx_codelinks.analyse.utils``), which this one was written
-beside, not moved from.
+``_origins`` (rule 16), so that both readers of a ``config`` file are one. ``_origins`` is
+imported inside the one function that needs it, never at this module's import: a released
+ub-needs-exchange has no ``_origins``, and a release imports every module of sphinx-needs
+against the released packages. sphinx-codelinks keeps a reader of its own
+(``sphinx_codelinks.analyse.utils``), which this one was written beside, not moved from.
 """
 
 from __future__ import annotations
@@ -33,8 +37,6 @@ import stat
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TypeVar
-
-from ub_needs_exchange import _origins
 
 _HEX_DIGITS = frozenset("0123456789abcdef")
 
@@ -140,6 +142,20 @@ def _is_dir(result: os.stat_result | None) -> bool:
     return result is not None and stat.S_ISDIR(result.st_mode)
 
 
+def _read_file(files: _Files, path: str) -> bytes | None:
+    """The bytes of a file the reader reads (``config``, ``config.worktree``,
+    ``shallow``, ``packed-refs``, a loose ref): tested by ``stat`` first, links followed,
+    it must be a REGULAR file, then read; ``None`` where it is absent. Anything else that
+    is there (a FIFO, a device, a socket, a directory) is :class:`_Unusual`, and is
+    never opened: a FIFO or a device would block, or never end."""
+    found = _absent_or(files.stat, path)
+    if found is None:
+        return None
+    if not stat.S_ISREG(found.st_mode):
+        raise _Unusual
+    return _absent_or(files.read, path)
+
+
 def read_work_tree(directory: str | os.PathLike[str]) -> WorkTree | NoWorkTree:
     """The work tree ``directory`` is in, as its files say (rule 15 of
     ``v2a3-draft.md``); :class:`NoWorkTree` for anything unusual. It never raises."""
@@ -233,10 +249,13 @@ def _read(given: str, files: _Files) -> WorkTree | NoWorkTree:
         if not _is_dir(_found(files.stat, os.path.join(common, name))):
             raise _Unusual
 
-    # 8. the work tree is the root; 16. the remote
+    # 8. the work tree is the root; 16. the remote. Imported here, never at the
+    # module's import: a released ub-needs-exchange has no _origins
+    from ub_needs_exchange import _origins
+
     configuration = _origins._work_tree_config(
-        config := _absent_or(files.read, os.path.join(common, "config")),
-        lambda: _absent_or(files.read, os.path.join(git_dir, "config.worktree")),
+        config := _read_file(files, os.path.join(common, "config")),
+        lambda: _read_file(files, os.path.join(git_dir, "config.worktree")),
         linked=linked,
     )
     if configuration.refused:
@@ -252,10 +271,10 @@ def _read(given: str, files: _Files) -> WorkTree | NoWorkTree:
         ):
             raise _Unusual
 
-    shallow = _absent_or(files.read, os.path.join(common, "shallow")) is not None
+    shallow = _read_file(files, os.path.join(common, "shallow")) is not None
     repo_path = _repo_path(root, start, files)
 
-    commit = head if ref is None else _resolve_ref(git_dir, common, ref, files)
+    commit = head if ref is None else _resolve_ref(common, ref, files)
     if commit is None:
         if _is_dir(_absent_or(files.stat, os.path.join(common, "reftable"))):
             return NoWorkTree(
@@ -317,31 +336,39 @@ def _lstat_or_none(files: _Files, path: str) -> os.stat_result | None:
         return None
 
 
-def _resolve_ref(git_dir: str, common_dir: str, ref: str, files: _Files) -> str | None:
-    """The sha ``ref`` names: its loose file in the git directory, then in the common
-    directory (each read by its name as written, through links), then its line in the
-    common directory's ``packed-refs``; ``None`` for none. A loose ref that is there
-    and holds no sha, or a file that fails as an error: :class:`_Unusual`."""
-    name = _ref_file_name(ref)
-    for base in (git_dir, common_dir):
-        # joined as written: a normalisation would drop a trailing "/" or "/."
-        data = _absent_or(files.read, os.path.join(base, name))
-        if data is not None:
-            sha = _text(data)
-            if not _is_commit(sha):
-                raise _Unusual  # a symbolic ref, or anything else that is no sha
-            return sha
-    packed = _absent_or(files.read, os.path.join(common_dir, "packed-refs"))
+def _resolve_ref(common_dir: str, ref: str, files: _Files) -> str | None:
+    """The sha the branch ``ref`` (``refs/heads/<name>``) names: its loose file in the
+    COMMON directory (read by its name as written, through links), then its line in the
+    common directory's ``packed-refs``; ``None`` for none. A branch is never read from a
+    linked work tree's own git directory, which git never reads one from. A loose ref
+    that is there and holds no sha, or a file that fails as an error:
+    :class:`_Unusual`.
+
+    ``packed-refs`` is split on LF alone, one CR at a line's end dropped; a line that
+    names the ref is EXACTLY ``<sha> <ref>``: the bytes after its first space are the
+    ref's bytes, nothing more, and the bytes before it must be a sha."""
+    # joined as written: a normalisation would drop a trailing "/" or "/."
+    data = _read_file(files, os.path.join(common_dir, _ref_file_name(ref)))
+    if data is not None:
+        sha = _text(data)
+        if not _is_commit(sha):
+            raise _Unusual  # a symbolic ref, or anything else that is no sha
+        return sha
+    packed = _read_file(files, os.path.join(common_dir, "packed-refs"))
     if packed is None:
         return None
-    for line in packed.decode("utf-8", "surrogateescape").splitlines():
-        if not line or line.startswith(("#", "^")):
-            continue
-        sha, _, packed_ref = line.partition(" ")
-        if packed_ref.strip() == ref:
-            if not _is_commit(sha):
+    wanted = ref.encode("utf-8", "surrogateescape")
+    for line in packed.split(b"\n"):
+        if line.endswith(b"\r"):
+            line = line[:-1]
+        if line.startswith((b"#", b"^")):
+            continue  # the header, and a peeled tag's line
+        sha, _, name = line.partition(b" ")
+        if name == wanted:
+            text = sha.decode("utf-8", "surrogateescape")
+            if not _is_commit(text):
                 raise _Unusual
-            return sha
+            return text
     return None
 
 
