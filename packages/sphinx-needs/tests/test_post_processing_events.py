@@ -717,3 +717,45 @@ def test_the_needs_a_parallel_build_merges_hold_its_schema(
         _pickled_needs_hold_the_pickled_schema(Path(app.doctreedir))
     finally:
         app.cleanup()
+
+
+#: every core field with a schema, each of which ``need[key] = value`` checks
+CHECKED_CORE_FIELDS = (
+    "status",
+    "tags",
+    "title",
+    "style",
+    "layout",
+    "collapse",
+    "hide",
+    "constraints",
+)
+
+
+@pytest.mark.parametrize(
+    "test_app",
+    [
+        {
+            "buildername": "html",
+            "files": [
+                (Path("conf.py"), TYPED_CONF.replace("{extension}", "api_example")),
+                (Path("api_example.py"), API_EXAMPLE),
+                (Path("index.rst"), TYPED_INDEX),
+            ],
+        }
+    ],
+    indirect=True,
+)
+def test_the_stored_needs_check_field_types(test_app: Sphinx):
+    """The needs ``get_needs_mutable()`` hands out after the build are checked too, for
+    every core field with a schema and every extra field; a core field without one
+    (``signature``) is not."""
+    app = test_app
+    app.build()
+    assert build_warnings(app) == []
+    need = SphinxNeedsData(app.env).get_needs_mutable()["REQ_1"]
+    for key in (*CHECKED_CORE_FIELDS, "refs", "count", "label"):
+        with pytest.raises(TypeError, match=rf"^Value for field '{key}' of need"):
+            need[key] = object()
+    need["signature"] = 5
+    assert need["signature"] == 5
