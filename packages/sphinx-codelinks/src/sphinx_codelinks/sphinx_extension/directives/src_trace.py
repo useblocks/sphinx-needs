@@ -614,6 +614,7 @@ class SourceTracingDirective(SphinxDirective):
                 deferred=deferred,
                 pending=src_analyse.pending,
                 toolchains=src_analyse.toolchain_record(),
+                spec_files=src_analyse.spec_record(),
             )
         )
 

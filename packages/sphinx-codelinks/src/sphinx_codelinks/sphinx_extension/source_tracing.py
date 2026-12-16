@@ -207,8 +207,12 @@ def setup(app: Sphinx) -> dict[str, Any]:
         # with a directory and that has no `sysroot` setting reads the C library beside
         # its compiler (`sysroot_source` `compiler`), which an environment at 17 read
         # without, and its scope records keep what each compiler derived
-        # (`ScopeRecord.toolchains`), which records at 17 lack
-        "env_version": 18,
+        # (`ScopeRecord.toolchains`), which records at 17 lack; 19: such an entry with
+        # `--specs` words whose files ship with the toolchain and change no header but
+        # nano.specs' way derives too (reading newlib-nano first), which an environment
+        # at 18 read without, and its scope records keep what each spec file gave
+        # (`ScopeRecord.spec_files`), which records at 18 lack
+        "env_version": 19,
         "parallel_read_safe": True,
         "parallel_write_safe": True,
     }

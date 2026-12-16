@@ -523,6 +523,20 @@
       "note": "GCC: a fatal error (measured)"
     },
     {
+      "id": "renames_link_onto_a_builtin",
+      "rule": "P4",
+      "text": "%rename link cc1\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "defines_a_builtin_referenced_from_link",
+      "rule": "P4",
+      "text": "*cc1:\n-D_X=1\n\n*link:\n%(cc1)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
       "id": "renames_an_unknown_name",
       "rule": "P4",
       "text": "%rename foo bar\n",
@@ -713,7 +727,8 @@
       "rule": "P5",
       "text": "*cpp_unique_options:\n-isystem =/include/newlib-nano %(cpp_unique_options)\n",
       "accepted": false,
-      "adds": "GCC crashes (measured)"
+      "adds": [],
+      "note": "GCC crashes (measured)"
     },
     {
       "id": "p5_rename_without_its_definition",
@@ -813,14 +828,16 @@
       "rule": "A1.1",
       "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(x_cuo)\n\n*x_cuo:\n-isystem /tmp/zz_evil -D_EVIL=1\n\n*link:\n%(x_cuo)\n",
       "accepted": false,
-      "adds": "GCC: cpp_unique_options becomes the injected options (measured)"
+      "adds": [],
+      "note": "GCC: cpp_unique_options becomes the injected options (measured)"
     },
     {
       "id": "p5_x_renamed_into",
       "rule": "A1.1",
       "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(x_cuo)\n\n%rename link x_cuo\n",
       "accepted": false,
-      "adds": "GCC: a fatal error (measured)"
+      "adds": [],
+      "note": "GCC: a fatal error (measured)"
     },
     {
       "id": "p5_x_renamed_out",
@@ -844,7 +861,8 @@
       "rule": "A1.2",
       "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem /tmp/zzp%(nano_x) %(x_cuo)\n",
       "accepted": false,
-      "adds": "GCC expands it: /tmp/zzp%(nano_x) is read as /tmp/zzp-y (measured)"
+      "adds": [],
+      "note": "GCC expands it: /tmp/zzp%(nano_x) is read as /tmp/zzp-y (measured)"
     },
     {
       "id": "p5_dir_with_double_quote",

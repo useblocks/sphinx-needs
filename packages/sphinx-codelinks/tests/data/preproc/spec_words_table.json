@@ -169,6 +169,15 @@
       "adds": []
     },
     {
+      "id": "name_climbing_out",
+      "rule": "P2",
+      "words": [
+        "--specs=../lib/nosys.specs"
+      ],
+      "derives": false,
+      "adds": []
+    },
+    {
       "id": "name_dot",
       "rule": "P2",
       "words": [

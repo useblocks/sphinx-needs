@@ -56,7 +56,7 @@ if TYPE_CHECKING:
     )
     from sphinx_codelinks.analyse.preproc.libclang_parser import LibclangComment
     from sphinx_codelinks.analyse.preproc.target import Decision
-    from sphinx_codelinks.analyse.preproc.toolchain import Toolchains
+    from sphinx_codelinks.analyse.preproc.toolchain import SpecRecord, Toolchains
 
 logger = get_logger(__name__)
 
@@ -601,7 +601,10 @@ class SourceAnalyse:
                 host=target.host_by,
                 sysroot_read=target.reads_the_sysroot_beside_isysroot_by,
                 toolchain=self._toolchain_of(
-                    entry.compiler, entry.directory, refused=entry.derivation_refused
+                    entry.compiler,
+                    entry.directory,
+                    refused=entry.derivation_refused,
+                    specs=entry.specs,
                 ),
             )
             entries.append((path, ordinal, args, decision))
@@ -625,18 +628,26 @@ class SourceAnalyse:
         derived for none, the tree-sitter engine's among them."""
         return () if self._toolchains is None else self._toolchains.record()
 
+    def spec_record(self) -> "SpecRecord":
+        """Each ``(toolchain, NAME)`` the analysis read a spec file for, with what it
+        gave (:meth:`.Toolchains.spec_record`): the Sphinx extension keeps it and reads
+        each again in a later build. Empty for an analysis that read none."""
+        return () if self._toolchains is None else self._toolchains.spec_record()
+
     def _toolchain_of(
         self,
         compiler: str | None,
         directory: Path | None,
         *,
         refused: bool = False,
-    ) -> Callable[[list[str], str], str | None] | None:
+        specs: tuple[tuple[str, bool], ...] = (),
+    ) -> Callable[[list[str], str], tuple[str, tuple[str, ...]] | None] | None:
         """What :func:`.preproc.sysroot.give` asks for the sysroot derived from an
         entry's compiler (``compiler`` as written, run in ``directory``, its words as
-        the database writes them refusing a derivation or not: ``refused``): the entry's
-        arguments (unread: the verdict on its words decides) and triple in, the
-        directory out (:meth:`.Toolchains.sysroot_for`),
+        the database writes them refusing a derivation or not: ``refused``, its spec
+        words ``specs``): the entry's arguments (unread: the verdict on its words
+        decides) and triple in, the directory and the directories its spec files add
+        out (:meth:`.Toolchains.derivation_for`),
         each derivation logged at the verbose level at least once per build (each
         parallel worker may repeat it); ``None`` for an
         entry whose compiler is not known."""
@@ -646,15 +657,22 @@ class SourceAnalyse:
             return None
         word, where = compiler, directory
 
-        def derived(_args: list[str], triple: str) -> str | None:
-            sysroot = self.toolchains.sysroot_for(word, where, triple, refused=refused)
-            if sysroot is not None:
+        def derived(
+            _args: list[str], triple: str
+        ) -> tuple[str, tuple[str, ...]] | None:
+            found = self.toolchains.derivation_for(
+                word, where, triple, refused=refused, specs=specs
+            )
+            if found is not None:
+                sysroot, added = found
                 path = compiler_path(word, where)
                 if _first_report(sysroot, str(path)):
+                    first = f", reading {', '.join(added)} first" if added else ""
                     logger.debug(
-                        f"codelinks: sysroot {sysroot} derived from the compiler {path}"
+                        f"codelinks: sysroot {sysroot} derived from the compiler "
+                        f"{path}{first}"
                     )
-            return sysroot
+            return found
 
         return derived
 

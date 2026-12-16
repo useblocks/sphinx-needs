@@ -896,7 +896,7 @@ derived_not_without_stdio_libclang:
   extract: [oneline]
   files:
     toolchain/bin/arm-none-eabi-gcc: ""
-    toolchain/arm-none-eabi/include/newlib.h: "#pragma once\n"
+    toolchain/arm-none-eabi/include/newlib.h: "#pragma once\n#define DEFAULT_NEWLIB 1\n"
   compile_commands:
     - file: case.c
       arguments: ["toolchain/bin/arm-none-eabi-gcc", "-c", "case.c"]
@@ -1381,7 +1381,7 @@ derived_specs_nosys_libclang:
   files:
     toolchain/bin/arm-none-eabi-gcc: ""
     toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
-    toolchain/arm-none-eabi/include/newlib.h: "#pragma once\n"
+    toolchain/arm-none-eabi/include/newlib.h: "#pragma once\n#define DEFAULT_NEWLIB 1\n"
     toolchain/arm-none-eabi/lib/nosys.specs: "%rename link_gcc_c_sequence                nosys_link_gcc_c_sequence\n\n*nosys_libgloss:\n-lnosys\n\n*nosys_libc:\n%{!specs=nano.specs:-lc} %{specs=nano.specs:-lc_nano}\n\n*link_gcc_c_sequence:\n%(nosys_link_gcc_c_sequence) --start-group %G %(nosys_libc) %(nosys_libgloss) --end-group\n\n"
   compile_commands:
     - file: case.c
@@ -1409,7 +1409,7 @@ derived_specs_nano_reads_newlib_nano_first_libclang:
   files:
     toolchain/bin/arm-none-eabi-gcc: ""
     toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
-    toolchain/arm-none-eabi/include/newlib.h: "#pragma once\n"
+    toolchain/arm-none-eabi/include/newlib.h: "#pragma once\n#define DEFAULT_NEWLIB 1\n"
     toolchain/arm-none-eabi/include/newlib-nano/newlib.h: "#pragma once\n#define NANO_LIBC 1\n"
     toolchain/arm-none-eabi/lib/nano.specs: "%rename link nano_link\n%rename cpp_unique_options nano_cpp_unique_options\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(nano_cpp_unique_options)\n\n*nano_libc:\n-lc_nano\n\n*link:\n%(nano_link) %(nano_libc)\n"
   compile_commands:
@@ -1438,7 +1438,7 @@ derived_specs_refused_file_libclang:
   files:
     toolchain/bin/arm-none-eabi-gcc: ""
     toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
-    toolchain/arm-none-eabi/include/newlib.h: "#pragma once\n"
+    toolchain/arm-none-eabi/include/newlib.h: "#pragma once\n#define DEFAULT_NEWLIB 1\n"
     toolchain/arm-none-eabi/include/newlib-nano/newlib.h: "#pragma once\n#define NANO_LIBC 1\n"
     toolchain/arm-none-eabi/lib/pico.specs: "*cpp:\n-isystem =/include/newlib-nano %(cpp)\n"
   compile_commands:
@@ -1467,7 +1467,7 @@ derived_specs_missing_from_the_toolchain_libclang:
   files:
     toolchain/bin/arm-none-eabi-gcc: ""
     toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
-    toolchain/arm-none-eabi/include/newlib.h: "#pragma once\n"
+    toolchain/arm-none-eabi/include/newlib.h: "#pragma once\n#define DEFAULT_NEWLIB 1\n"
     nosys.specs: "%rename link_gcc_c_sequence                nosys_link_gcc_c_sequence\n\n*nosys_libgloss:\n-lnosys\n\n*nosys_libc:\n%{!specs=nano.specs:-lc} %{specs=nano.specs:-lc_nano}\n\n*link_gcc_c_sequence:\n%(nosys_link_gcc_c_sequence) --start-group %G %(nosys_libc) %(nosys_libgloss) --end-group\n\n"
   compile_commands:
     - file: case.c
@@ -1495,7 +1495,7 @@ derived_specs_equals_form_in_the_debian_layout_libclang:
   files:
     toolchain/bin/arm-none-eabi-gcc: ""
     toolchain/lib/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
-    toolchain/lib/arm-none-eabi/include/newlib.h: "#pragma once\n"
+    toolchain/lib/arm-none-eabi/include/newlib.h: "#pragma once\n#define DEFAULT_NEWLIB 1\n"
     toolchain/lib/arm-none-eabi/include/newlib-nano/newlib.h: "#pragma once\n#define NANO_LIBC 1\n"
     toolchain/lib/arm-none-eabi/newlib/nano.specs: "%rename link nano_link\n%rename cpp_unique_options nano_cpp_unique_options\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(nano_cpp_unique_options)\n\n*nano_libc:\n-lc_nano\n\n*link:\n%(nano_link) %(nano_libc)\n"
   compile_commands:
@@ -1525,7 +1525,7 @@ derived_specs_nano_after_xlinker_libclang:
   files:
     toolchain/bin/arm-none-eabi-gcc: ""
     toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
-    toolchain/arm-none-eabi/include/newlib.h: "#pragma once\n"
+    toolchain/arm-none-eabi/include/newlib.h: "#pragma once\n#define DEFAULT_NEWLIB 1\n"
     toolchain/arm-none-eabi/include/newlib-nano/newlib.h: "#pragma once\n#define NANO_LIBC 1\n"
     toolchain/arm-none-eabi/lib/nano.specs: "%rename link nano_link\n%rename cpp_unique_options nano_cpp_unique_options\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(nano_cpp_unique_options)\n\n*nano_libc:\n-lc_nano\n\n*link:\n%(nano_link) %(nano_libc)\n"
   compile_commands:

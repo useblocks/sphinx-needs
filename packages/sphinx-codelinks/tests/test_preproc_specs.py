@@ -282,6 +282,21 @@ def test_a_directory_is_not_a_spec_file(tmp_path: Path) -> None:
     assert _derive(root, "nosys.specs") is None
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32" or not Path("/dev/null").exists(),
+    reason="a link to a character device",
+)
+def test_a_link_to_a_device_is_not_a_spec_file(tmp_path: Path) -> None:
+    """P2: a spec file that is a link to a character device (``/dev/null``, which
+    reads as an empty, accepted text) is not a regular file: not accepted."""
+    root = tmp_path.resolve()
+    _plain_toolchain(root)
+    lib = root / "toolchain" / TRIPLE / "lib"
+    lib.mkdir(parents=True)
+    (lib / "null.specs").symlink_to("/dev/null")
+    assert _derive(root, "null.specs") is None
+
+
 def test_a_version_entry_that_is_a_file_is_no_place(tmp_path: Path) -> None:
     """P2: an entry of ``lib/gcc/P`` that is not a directory holds no spec file, and
     the others are still looked in."""

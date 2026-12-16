@@ -105,11 +105,15 @@ class Sysroot:
     (``--sysroot=<dir>``), kept when a parse made again without the declared target
     drops it (:meth:`dropped`: its source is then :attr:`SysrootSource.none`), so that a
     warning listing the entry's arguments as first decided leaves it out."""
+    added: tuple[str, ...] = ()
+    """The arguments :func:`give` inserted right after :attr:`inserted` for the
+    directories a derived sysroot's spec files add (``-isystem<dir>`` each), kept and
+    dropped with it."""
 
     def dropped(self) -> Sysroot:
-        """The same parse without the argument :func:`give` inserted: no sysroot, the
-        argument remembered (:attr:`inserted`)."""
-        return Sysroot(inserted=self.inserted)
+        """The same parse without the arguments :func:`give` inserted: no sysroot, the
+        arguments remembered (:attr:`inserted`, :attr:`added`)."""
+        return Sysroot(inserted=self.inserted, added=self.added)
 
 
 NONE = Sysroot()
@@ -173,7 +177,8 @@ def give(
     setting: Path | None,
     host: Callable[[str], bool],
     sysroot_read: Callable[[str | None], bool],
-    toolchain: Callable[[list[str], str], str | None] | None = None,
+    toolchain: Callable[[list[str], str], tuple[str, tuple[str, ...]] | None]
+    | None = None,
 ) -> tuple[list[str], Decision]:
     """``args``, a parse's own arguments with its target decided (``decision``), with
     the ``setting``'s sysroot inserted when the rule of the module docs holds, and the
@@ -192,12 +197,15 @@ def give(
         whose ``-isysroot`` changes what its arguments name, so an entry without one
         probes nothing.
     :param toolchain: The sysroot derived from the entry's compiler's path for its
-        arguments and its declared triple, or ``None``
-        (:meth:`.toolchain.Toolchains.sysroot_for`); asked only, with no setting, of
-        an entry's parse whose target was decided from its compiler's name
-        (:attr:`.target.TargetSource.compiler_name`) and is not the machine's own.
-        Its directory is inserted as the setting's would be, reported
-        :attr:`SysrootSource.compiler`.
+        arguments and its declared triple, with the directories its spec files add,
+        or ``None`` (:meth:`.toolchain.Toolchains.derivation_for`); asked only, with no
+        setting, of an entry's parse whose target was decided from its compiler's
+        name (:attr:`.target.TargetSource.compiler_name`) and is not the machine's
+        own. Its directory is inserted as the setting's would be, reported
+        :attr:`SysrootSource.compiler`, and each added directory right after it as
+        ``-isystem<dir>``: before every argument of the entry's own, so that it is
+        searched after the entry's ``-I`` directories and before its ``-isystem``
+        ones and the sysroot's, as GCC searches it.
     """
     if entry:
         own = own_system_headers(args)
@@ -212,6 +220,7 @@ def give(
     triple = decision.declared
     if triple is None:
         return args, decision
+    added: tuple[str, ...] = ()
     if setting is not None:
         if host(triple):
             return args, decision
@@ -229,10 +238,12 @@ def give(
         derived = toolchain(args, triple)
         if derived is None:
             return args, decision
-        spelled, source = derived, SysrootSource.compiler
+        spelled, directories = derived
+        source = SysrootSource.compiler
+        added = tuple(f"-isystem{directory}" for directory in directories)
     inserted = f"--sysroot={spelled}"
     at = 1 if args and args[0].startswith(WORKING_DIRECTORY_FLAG) else 0
-    return [*args[:at], inserted, *args[at:]], replace(
+    return [*args[:at], inserted, *added, *args[at:]], replace(
         decision,
-        sysroot=Sysroot(source, spelled, inserted),
+        sysroot=Sysroot(source, spelled, inserted, added),
     )
