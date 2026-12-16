@@ -4,7 +4,7 @@
 ``design/v2a3-draft.md``, in four layers: ``document`` (the reader: the table, and the
 "2a2" cases carried over), ``git-config`` (rules 16 and 6, and what rule 15's
 work-tree test reads of the configuration files), ``entry`` (rules 5 to 7 and
-17 on what rule 15 read, and rule 15's last sentence; the rest of rule 15 is pinned per
+17 on what rule 15 read, and rule 16.9's remote left out; the rest of rule 15 is pinned per
 tool, by sphinx-needs' ``test_git_files.py``) and ``copy`` (rules 10, 13, 14 and 20 to
 24). The draft is reached through the private switch only (``reader._UNRELEASED_DRAFTS``
 added to ``reader._DRAFTS``), and its rules are the private ``ub_needs_exchange._origins``.

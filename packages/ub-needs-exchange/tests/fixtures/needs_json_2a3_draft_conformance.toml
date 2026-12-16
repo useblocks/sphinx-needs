@@ -27,9 +27,12 @@
 #                 the "2a2" corpus are here, their format moved to "2a3": everything
 #                 `v2a2-draft.md` says holds for "2a3".
 #   git-config  - rule 16 and rule 6: the url of the remote `origin` in the bytes of a git
-#                 `config` file, and that url reduced to `{host, path}`. No `git` is run.
-#   entry       - rules 5 to 7 and 17 on what rule 15 read, and rule 15's last sentence
-#                 (the rest of rule 15, reading the files, is pinned per tool): the
+#                 `config` file (and of a `config.worktree` after it), that url reduced
+#                 to `{host, path}`, whether rule 16.9 leaves it out, and what rule
+#                 15.8 reads of those files. No `git` is run.
+#   entry       - rules 5 to 7 and 17 on what rule 15 read (no work tree: no
+#                 repository), and rule 16.9's remote left out (the rest of rule
+#                 15, reading the files, is pinned per tool): the
 #                 writer's own entry, from what the files reader found and what the
 #                 configuration tells. The writer's `project` is {"name": "fw",
 #                 "version": "1.0"} in every case.

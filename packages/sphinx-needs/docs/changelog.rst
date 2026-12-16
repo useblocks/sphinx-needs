@@ -213,6 +213,11 @@ Internal changes
   another project recorded; it stays empty until the draft is released. So ``ENV_DATA_VERSION`` is 44: the first
   build after upgrading reads every document again. (:pr:`2703`)
 
+- 🧪 The ``"2a3"`` draft's reader of a source directory's git files follows one rule: anything unusual -- a path
+  it cannot examine, a ``HEAD`` that names no branch, a work tree that its configuration places elsewhere -- gives
+  no repository, never a wrong one; an include or a rewritten url in the configuration leaves out only the remote,
+  with a warning saying how to tell it. Nothing a build writes changes: the draft is unreachable.
+
 Documentation
 .............
 
