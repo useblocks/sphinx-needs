@@ -21,15 +21,19 @@ New and Improved
   ``aarch64-none-elf``, ``riscv64-unknown-elf``, ``powerpc-eabi``; not generic ELF such as ``x86_64-elf``) and a GNU
   driver (``<triple>-gcc``, ``-g++``, ``-c++`` or ``-cpp``, with a version or ``.exe``; not ``<triple>-clang``, which
   reads another directory); never for a compiler named without a directory (``PATH`` is not read), an entry passing
-  a word that selects other headers (one starting with ``-specs``, ``-B``, ``-iwithprefix`` but not
-  ``-iwithprefixbefore``, or ``-no-canonical-prefixes``; a response file, ``@file``; any long option but ``--std``,
+  a word before the compiler other than ``ccache``, ``sccache`` or ``distcc`` (``env CPATH=<dir>``, ``time``, a
+  wrapper), a word after it that selects other headers, each word judged on its own, also as another option's value
+  (one starting with ``-specs``, ``-B``, ``-iwithprefix`` but not ``-iwithprefixbefore``, or
+  ``-no-canonical-prefixes``; a response file, ``@file``, in any position; any long option but ``--std``,
   ``--param``, ``--coverage``, ``--pedantic``, ``--pedantic-errors``, ``--sysroot``, ``--target`` and ``--``, since
   GCC reads ``--spec`` as ``--specs`` and ``--include-with-prefix`` as ``-iwithprefix``; the items of a ``-Wp,``
-  list and the values of ``-Xpreprocessor`` read alike), a header no entry includes or a file no entry applies to;
-  such an entry is read as before and can always be given the ``sysroot`` setting, which, when set, and an entry's
-  own ``--sysroot`` always win. Known limit: every ``--specs`` entry derives nothing, ``--specs=nosys.specs`` and
-  ``--specs=rdimon.specs`` (which only change linking) and the ``--specs=nano.specs`` common in STM32 builds
-  included; reading the named spec file is left for later.
+  list read alike), a header no entry includes or a file no entry applies to; such an entry is read as before. The
+  ``sysroot`` setting, when set, and an entry's own ``--sysroot`` always win. Known limit: every ``--specs`` entry
+  derives nothing, ``--specs=nosys.specs`` and ``--specs=rdimon.specs`` (which only change linking) and the
+  ``--specs=nano.specs`` common in STM32 builds included; the ``sysroot`` setting gives such an entry the
+  toolchain's default C library headers, not the ``include/newlib-nano`` a ``nano.specs`` build reads first;
+  reading the named spec file is left for later. What a build's environment selects (``CPATH``,
+  ``C_INCLUDE_PATH``, ``COMPILER_PATH``, ``GCC_EXEC_PREFIX``) is not seen.
   ``sphinx-build -v`` (``codelinks analyse --verbose``) logs each one derived, at least once per build (each
   parallel worker may repeat it). A
   toolchain installed, removed or moved there reads the documents it changes again. Not found still: the C++

@@ -888,11 +888,13 @@ limitations.
   ``-stdlib=libstdc++``), and an ``#if`` on what they define is read as without them. A directory that does not exist is passed all the same, with no
   warning. If omitted or empty (``""``), an entry of a bare-metal GNU toolchain
   (``arm-none-eabi-gcc``, ``-g++``, ``-c++`` or ``-cpp``; not a ``clang`` driver) whose
-  compiler is named with a directory, never through ``PATH``, and whose words select no
-  other headers (no word starting with ``-specs``, ``-B``, ``-iwithprefix`` or
-  ``-no-canonical-prefixes``, no response file, ``@file``, and no long option outside
-  ``--std``, ``--param``, ``--coverage``, ``--pedantic``, ``--pedantic-errors``,
-  ``--sysroot`` and ``--target``; every ``--specs`` entry is refused for now), is given
+  compiler is named with a directory, never through ``PATH``, with nothing but
+  ``ccache``, ``sccache`` or ``distcc`` before it, and no word after it, each judged on
+  its own, also as another option's value, selecting other headers (no word starting
+  with ``-specs``, ``-B``, ``-iwithprefix`` or ``-no-canonical-prefixes``, no response
+  file, ``@file``, and no long option outside ``--std``, ``--param``, ``--coverage``,
+  ``--pedantic``, ``--pedantic-errors``, ``--sysroot`` and ``--target``; every
+  ``--specs`` entry is refused for now), is given
   the C library beside its compiler: ``<bin>/../<triple>`` (Arm's GNU toolchain) or
   ``<bin>/../lib/<triple>`` (Debian, Ubuntu), the first that holds ``include/stdio.h``;
   run with ``-v`` to see each one derived, and set ``sysroot`` to override it; see

@@ -1602,15 +1602,22 @@ It is derived only:
   write) derives nothing: ``PATH`` is never read, so that what is read does not depend on
   the environment the analysis runs in. Nor does a launcher masquerading as the compiler
   (``/usr/lib/ccache/arm-none-eabi-gcc``, a link to ``ccache``): the resolved file's name
-  must still carry the target. A launcher word in front (``ccache
-  /opt/gcc-arm/bin/arm-none-eabi-gcc``) is skipped, as for the target;
-- when the entry's words, as the database writes them, select no other headers. With
+  must still carry the target;
+- when every word before the compiler word is ``ccache``, ``sccache`` or ``distcc``
+  (``ccache /opt/gcc-arm/bin/arm-none-eabi-gcc``; by name or a path to it, in any letter
+  case, with or without ``.exe``). Any other word there derives nothing: ``env``, an
+  environment assignment such as ``CPATH=<dir>`` (with which GCC reads that directory's
+  ``stdio.h``, measured), ``time``, a wrapper script;
+- when no word after the compiler word, as the database writes it, selects other headers. With
   ``--specs=nano.specs`` or ``--specs=picolibc.specs`` GCC reads another C library's
   headers first, with ``-B<prefix>`` it searches ``<prefix>/include`` first, with
   ``-iprefix <p> -iwithprefix <d>`` it searches ``<p><d>`` ahead of its C library where
   clang searches it after a sysroot's, and with ``-no-canonical-prefixes`` it finds its
   directories beside the compiler's path as written, not the resolved one (all
-  measured). So nothing is derived for an entry with:
+  measured). Every word after the compiler is judged on its own, wherever it stands, also
+  where it is another option's value: which word is a value is GCC's grammar, not the
+  engine's, and GCC expands a response file before it reads any option. So nothing is
+  derived for an entry with:
 
   - a word starting with ``-specs``, ``-B``, ``-iwithprefix`` (``-iwithprefixbefore``,
     searched first by both, does not count) or ``-no-canonical-prefixes``;
@@ -1619,22 +1626,27 @@ It is derived only:
     joined by ``=`` or separate) and ``--`` itself. GCC reads any unique abbreviation of a
     long option (``--spec nano.specs`` is ``--specs``) and has long names for most short
     ones (``--include-with-prefix`` is ``-iwithprefix``), so only these are let through;
-  - a response file (an ``@file`` word), which GCC reads and the engine does not.
+  - a response file (an ``@file`` word, in any position: ``-D @args.rsp`` too), which GCC
+    reads and the engine does not.
 
-  The items of a ``-Wp,`` list and the value of ``-Xpreprocessor`` are read the same way,
-  each as a word of its own (``-Wp,-iwithprefix,inc`` derives nothing). The value an
-  option hands to another tool (``-Xlinker``, ``-Xassembler``, ``-Wl,``, ``-Wa,``) is not
-  read, and the separate value of an option (``-isystem <dir>``, ``-D <macro>``) is a
-  value, not an option. An entry for which nothing is derived is read as before, and the
-  ``sysroot`` setting can always be given for it.
+  The items of a ``-Wp,`` list are read the same way, each as a word of its own
+  (``-Wp,-iwithprefix,inc`` derives nothing). A ``-Wl,`` or ``-Wa,`` list is one word
+  and refuses nothing. The price is on the safe side: a value that only looks like one of
+  these words also derives nothing (``-isystem -B``, ``-o -B.o``, ``-Xlinker
+  --gc-sections``). An entry for which nothing is derived is read as before.
 
   Known limit: every ``--specs`` entry derives nothing, though ``--specs=nosys.specs``
   and ``--specs=rdimon.specs`` only change linking and ``--specs=nano.specs`` is common in
-  STM32 builds. Such a project gets its C library from the ``sysroot`` setting; reading
-  the named spec file is left for later.
+  STM32 builds; reading the named spec file is left for later. The ``sysroot`` setting
+  gives such an entry the toolchain's DEFAULT C library headers, not the directory a
+  specs file puts first (``include/newlib-nano`` with ``nano.specs``, whose ``newlib.h``
+  differs from the default one), so an ``#if`` on what that file defines is read as
+  without ``--specs``.
 
 The derived sysroot is the toolchain's default C library: a build that selects another one
-by other means than those above is read with the default. It gives the C library, as the
+by other means than those above is read with the default. What the build's environment
+selects outside the database (``CPATH``, ``C_INCLUDE_PATH``, ``COMPILER_PATH``,
+``GCC_EXEC_PREFIX``) is not seen. It gives the C library, as the
 setting does: a GNU toolchain's C++ standard headers are still not found (above). A
 sysroot derived for an entry is reported ``compiler`` where ubCode reports
 ``sysroot_source``; here, run with Sphinx's ``-v`` (or ``codelinks analyse --verbose``) to
