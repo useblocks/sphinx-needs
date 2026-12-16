@@ -73,6 +73,15 @@ Improvements
 Bug fixes
 .........
 
+- 🐛 **A warning located at a need in an included file names that file**: the node of a need written in a file an
+  ``.. include::`` (or MyST's ``{include}``) reads, also through a nested include, an include's slice
+  (``:start-line:``), a :ref:`needimport`, a :ref:`list2need` or another need's content there, named the including
+  page as its source with the included file's line, so a warning located at the need's node, such as a layout's
+  missing icon (``needs.layout``), named a line of the wrong file. Now the node names the included file, with the
+  need's line in it. A need's ``docname`` and ``lineno`` (and ``needs.json``) are unchanged: they pair the including
+  document with the line in the included file, by design. ``ENV_DATA_VERSION`` is 45: the first build after upgrading
+  reads every document again. (:issue:`2122`, :pr:`NNNN`)
+
 - 🐛 **An application built again gives what a first build gives**: when one Sphinx application was built more than
   once in a process (an editor integration, an auto-rebuilding server, a test calling ``app.build()`` twice), the
   second build filtered with the first build's needs view, so a need added since was missing from ``needs.json``,

@@ -44,7 +44,7 @@ if TYPE_CHECKING:
 
 LOGGER = getLogger(__name__)
 
-ENV_DATA_VERSION: Final = 44
+ENV_DATA_VERSION: Final = 45
 """Version of the data stored in the environment.
 
 Bumped whenever the shape of that data changes, so that Sphinx re-reads instead of
@@ -346,6 +346,13 @@ an existing ``_build`` would unpickle EVERY ``NeedItemSource``, imported or not,
 old ``dict_repr`` in the new slot and ``dict_repr`` itself unset, and reading
 ``dict_repr`` would raise: every build over an old environment would fail. The first
 build after upgrading reads every document again.
+
+Version 45 changes what stored values mean: the ``Need`` node of a need written in an
+included file, stored in the environment for ``needextract`` and in its page's doctree,
+names that file as its source (absolute), where version 44 named the including page
+with the included file's line (#2122). The sources do not change, so without the bump
+an upgraded build would keep the old location, and the warnings located at the node, on
+the pages it does not read again.
 """
 
 
