@@ -44,9 +44,18 @@ _HEX_DIGITS = frozenset("0123456789abcdef")
 _REF_PREFIX = "ref:"
 _BRANCH_PREFIX = "refs/heads/"
 
-#: What is stripped from either end of a ``.git`` file, a ``HEAD``, a ``commondir`` and a
-#: loose ref before they are read: space, tab, CR and LF (git's own white space).
-_STRIPPED = " \t\r\n"
+#: What a ``.git`` file must start with: ``gitdir:`` and ONE space, as git reads it.
+_GITDIR = b"gitdir: "
+
+#: What is dropped from the END of a ``.git`` file and a ``commondir`` before the rest
+#: is read as a path, byte for byte: every LF and CR, as git drops them, and nothing
+#: else (a blank at either end is part of the path).
+_LINE_ENDS = b"\r\n"
+
+#: What is dropped from the END of a ``HEAD`` and a loose ref before they are read:
+#: space, tab, CR and LF (git's own white space). Nothing is dropped at the start of any
+#: file the reader reads.
+_TRAILING_BLANKS = b" \t\r\n"
 
 
 @dataclass(frozen=True, slots=True)
@@ -207,11 +216,14 @@ def _read(given: str, files: _Files) -> WorkTree | NoWorkTree:
     if stat.S_ISDIR(found.st_mode):
         git_dir = dot_git
     elif stat.S_ISREG(found.st_mode):
-        text = _text(_found(files.read, dot_git))
-        if not text.startswith("gitdir:"):
-            raise _Unusual
+        data = _found(files.read, dot_git)
+        if not data.startswith(_GITDIR):
+            raise _Unusual  # git: "invalid gitfile format"
+        named = _decoded(data[len(_GITDIR) :].rstrip(_LINE_ENDS))
+        if not named:
+            raise _Unusual  # git: "no path in gitfile"
         # relative to the directory holding .git; joined as written, never normalised
-        git_dir = os.path.join(root, text[len("gitdir:") :].lstrip(" \t"))
+        git_dir = os.path.join(root, named)
         if not _is_dir(_found(files.stat, git_dir)):
             raise _Unusual
     else:
@@ -225,7 +237,7 @@ def _read(given: str, files: _Files) -> WorkTree | NoWorkTree:
     if found_commondir is not None:
         if not stat.S_ISREG(found_commondir.st_mode):
             raise _Unusual
-        named = _text(_found(files.read, commondir))
+        named = _decoded(_found(files.read, commondir).rstrip(_LINE_ENDS))
         if named:
             common = os.path.join(git_dir, named)
             if not _is_dir(_found(files.stat, common)):
@@ -344,9 +356,10 @@ def _resolve_ref(common_dir: str, ref: str, files: _Files) -> str | None:
     that is there and holds no sha, or a file that fails as an error:
     :class:`_Unusual`.
 
-    ``packed-refs`` is split on LF alone, one CR at a line's end dropped; a line that
-    names the ref is EXACTLY ``<sha> <ref>``: the bytes after its first space are the
-    ref's bytes, nothing more, and the bytes before it must be a sha."""
+    ``packed-refs`` is split on LF alone and no CR is dropped, as git reads it (a line
+    ending in CR names no ref); a line that names the ref is EXACTLY ``<sha> <ref>``:
+    the bytes after its first space are the ref's bytes, nothing more, and the bytes
+    before it must be a sha."""
     # joined as written: a normalisation would drop a trailing "/" or "/."
     data = _read_file(files, os.path.join(common_dir, _ref_file_name(ref)))
     if data is not None:
@@ -359,8 +372,6 @@ def _resolve_ref(common_dir: str, ref: str, files: _Files) -> str | None:
         return None
     wanted = ref.encode("utf-8", "surrogateescape")
     for line in packed.split(b"\n"):
-        if line.endswith(b"\r"):
-            line = line[:-1]
         if line.startswith((b"#", b"^")):
             continue  # the header, and a peeled tag's line
         sha, _, name = line.partition(b" ")
@@ -377,7 +388,7 @@ def _is_commit(sha: str) -> bool:
 
 
 def _is_utf8(text: str) -> bool:
-    """Whether ``text`` was UTF-8 when read: :func:`_text` (and the file-system
+    """Whether ``text`` was UTF-8 when read: :func:`_decoded` (and the file-system
     encoding, for a path) keeps a byte that is not as a lone surrogate, which no UTF-8
     (and no strict JSON reader) takes."""
     try:
@@ -388,9 +399,16 @@ def _is_utf8(text: str) -> bool:
 
 
 def _text(data: bytes) -> str:
-    """A git file's text, stripped of :data:`_STRIPPED` at either end; an undecodable
-    byte kept as a surrogate (a ref name is the bytes it was written with)."""
-    return data.decode("utf-8", "surrogateescape").strip(_STRIPPED)
+    """The text of a ``HEAD`` or a loose ref: :data:`_TRAILING_BLANKS` dropped at its
+    END alone (a blank or a line end at its start is kept, so the text is neither a sha
+    nor ``ref:``, as git refuses it)."""
+    return _decoded(data.rstrip(_TRAILING_BLANKS))
+
+
+def _decoded(data: bytes) -> str:
+    """``data`` as text, an undecodable byte kept as a surrogate (a ref name or a path
+    is the bytes it was written with)."""
+    return data.decode("utf-8", "surrogateescape")
 
 
 def _ref_file_name(ref: str) -> str:
