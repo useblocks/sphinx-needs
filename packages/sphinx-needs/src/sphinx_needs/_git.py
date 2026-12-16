@@ -68,7 +68,9 @@ def read_work_tree(directory: str | os.PathLike[str]) -> WorkTree | NoWorkTree:
     a ``.git`` that is neither, a file with no usable ``gitdir:`` (one naming nothing, one
     without ``gitdir:``, a linked work tree whose main repository moved) and a directory
     with no ``HEAD`` are no work tree, never the enclosing repository's: a wrong
-    repository is worse than none. ``commit`` is ``HEAD``: a sha, or ``ref: <ref>`` resolved
+    repository is worse than none. A ``HEAD`` that is a symbolic link
+    (``os.path.islink``) gives no work tree, whatever it names, on every platform.
+    ``commit`` is ``HEAD``: a sha, or ``ref: <ref>`` resolved
     as a file in the git directory, then in the common directory -- by its name as
     written, so ``refs/heads/main/`` or ``refs/heads/main/.`` names no file where ``main``
     is one -- then through the common directory's ``packed-refs``. A branch name that is
@@ -99,6 +101,9 @@ def read_work_tree(directory: str | os.PathLike[str]) -> WorkTree | NoWorkTree:
             return NoWorkTree()
         common_dir = _common_dir(git_dir)
         if common_dir is None:
+            return NoWorkTree()
+        if os.path.islink(git_dir / "HEAD"):
+            # a symbolic link: no repository, on every platform, whatever it names
             return NoWorkTree()
         head = _read_text(git_dir / "HEAD")
         if head is None:
