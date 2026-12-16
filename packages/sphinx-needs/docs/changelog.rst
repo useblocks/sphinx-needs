@@ -80,9 +80,9 @@ Bug fixes
   the need's card, as a label before a note or a paragraph is an anchor on it: ``:ref:`text <label>``` and ``label_``
   link to it, and a bare ``:ref:`label``` gets Sphinx's own "title or caption not found" warning, as it does for a
   label before a note; :ref:`role_need` is the reference that shows the need's title. An input that built before
-  renders as it did, with one exception: where an id pattern lets a label's id equal the need's id and another label
-  is stacked with it, the references to the two labels now lead to each label's own anchor on the card, where one of
-  them led to an anchor the page did not have. (:issue:`2126`, :pr:`NNNN`)
+  renders as it did, except where an id pattern lets a label's id equal the need's id and another label or an
+  anonymous target is stacked with it: the card now carries each label's own anchor, and references that led to an
+  anchor the page did not have, or to the need's, now lead to it. (:issue:`2126`, :pr:`NNNN`)
 
 - 🐛 **An application built again gives what a first build gives**: when one Sphinx application was built more than
   once in a process (an editor integration, an auto-rebuilding server, a test calling ``app.build()`` twice), the
