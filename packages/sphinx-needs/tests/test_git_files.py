@@ -1055,6 +1055,23 @@ def test_a_git_file_is_parsed_as_git_parses_it(
         assert read_work_tree(w / "docs") == NoWorkTree()
 
 
+class _Missing(StandIn):
+    """A stand-in on which ONE path, compared as written (``normcase`` alone), is not
+    there for ``stat``: never through :func:`_key`, whose ``normpath`` folds
+    ``<dir>/ ../..`` (a segment `` ..`` then ``..``) back to ``<dir>`` itself."""
+
+    def __init__(self, path: str) -> None:
+        super().__init__()
+        self.missing = os.path.normcase(path)
+        self.asked = False
+
+    def stat(self, path: str) -> os.stat_result:
+        if os.path.normcase(path) == self.missing:
+            self.asked = True
+            raise _error(errno.ENOENT, path)
+        return super().stat(path)
+
+
 @pytest.mark.parametrize("where", ["absolute", "relative"])
 @pytest.mark.parametrize("spelling", GIT_FILE_BLANKS)
 def test_a_git_file_s_blank_is_part_of_its_path_through_the_stand_in(
@@ -1070,8 +1087,9 @@ def test_a_git_file_s_blank_is_part_of_its_path_through_the_stand_in(
     data = content.replace(b"{P}", os.fsencode(path))
     (w / ".git").write_bytes(data)
     kept = os.fsdecode(data[len(b"gitdir: ") :].rstrip(b"\r\n"))
-    files = StandIn().fail("stat", os.path.join(str(w), kept), errno.ENOENT)
+    files = _Missing(os.path.join(os.path.realpath(w), kept))
     assert _where(files, w / "docs") == NoWorkTree()
+    assert files.asked, "the reader never stat-ed the path as git keeps it"
 
 
 def _another_git_directory(git, tmp_path: Path, at: Path) -> None:
@@ -1979,9 +1997,16 @@ def test_a_commondir_s_blank_is_part_of_its_path_through_the_stand_in(
         content = MAIN_COMMONDIRS[spelling][0]
         docs = root / "docs"
     (git_dir / "commondir").write_bytes(content)
-    kept = os.path.join(str(git_dir), os.fsdecode(content.rstrip(b"\r\n")))
-    files = StandIn().fail("stat", kept, errno.ENOENT)
+    named = os.fsdecode(content.rstrip(b"\r\n"))
+    if where == "linked":
+        # the git directory as the reader joins it: the .git file's path, as git wrote it
+        written = (wt / ".git").read_bytes()[len(b"gitdir: ") :].rstrip(b"\r\n")
+        base = os.fsdecode(written)
+    else:
+        base = os.path.join(os.path.realpath(root), ".git")
+    files = _Missing(os.path.join(base, named))
     assert _where(files, docs) == NoWorkTree()
+    assert files.asked, "the reader never stat-ed the path as git keeps it"
 
 
 def _head_link(how: str, head: Path, files: StandIn) -> None:
