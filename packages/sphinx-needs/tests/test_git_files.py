@@ -985,6 +985,194 @@ def test_a_linked_work_tree_whose_main_repository_moved_stops_the_walk(
     assert git(wt / "docs", "rev-parse", "HEAD", check=False) is None
 
 
+#: Why a row that needs a path with a blank at a name's end is skipped on Windows.
+NO_BLANK_AT_A_NAME_S_END = (
+    "Windows drops a blank at the end of a name, so the path git keeps cannot be made "
+    "(or names another file) here; the stand-in row pins the rule everywhere"
+)
+
+#: The ``.git`` file's spellings (rule 15.2, as git's ``read_gitfile_gently`` reads one):
+#: the bytes, ``{P}`` standing for the git directory, and whether git 2.41.0 and 2.50.1
+#: read it (validation B's truth table). It must START with ``gitdir: `` -- one space;
+#: every trailing LF and CR is dropped; every other byte is the path, blanks included.
+GIT_FILES = {
+    "lf": (b"gitdir: {P}\n", True),
+    "crlf": (b"gitdir: {P}\r\n", True),
+    "no-line-end": (b"gitdir: {P}", True),
+    "two-lfs": (b"gitdir: {P}\n\n", True),
+    "no-space": (b"gitdir:{P}\n", False),
+    "two-spaces": (b"gitdir:  {P}\n", False),
+    "a-tab": (b"gitdir:\t{P}\n", False),
+    "a-trailing-blank": (b"gitdir: {P} \n", False),
+    "a-leading-blank": (b" gitdir: {P}\n", False),
+    "a-blank-line-first": (b"\ngitdir: {P}\n", False),
+    "a-byte-order-mark": (b"\xef\xbb\xbfgitdir: {P}\n", False),
+    "upper-case": (b"GITDIR: {P}\n", False),
+    "no-path": (b"gitdir: \n", False),
+}
+
+#: The ``.git`` file rows whose path, as git keeps it, has a blank at a name's end or
+#: start (Windows rows skip, :data:`NO_BLANK_AT_A_NAME_S_END`; each has a stand-in twin).
+GIT_FILE_BLANKS = ["two-spaces", "a-trailing-blank"]
+
+
+def _separated(git, tmp_path: Path, where: str) -> tuple[Path, str, str]:
+    """A repository whose work tree is ``tmp_path/w`` and whose git directory is
+    ``tmp_path/gd``, ``w/.git`` to be written by the row; its commit; and ``gd``'s path as
+    the ``.git`` file names it: ``absolute`` (as ``--separate-git-dir`` writes it) or
+    ``relative`` (as a submodule's)."""
+    w = _repository(git, tmp_path / "w")
+    sha = git(w, "rev-parse", "HEAD")
+    assert sha is not None
+    shutil.move(str(w / ".git"), str(tmp_path / "gd"))
+    path = (tmp_path / "gd").as_posix() if where == "absolute" else "../gd"
+    return w, sha, path
+
+
+@pytest.mark.parametrize("where", ["absolute", "relative"])
+@pytest.mark.parametrize("spelling", list(GIT_FILES))
+def test_a_git_file_is_parsed_as_git_parses_it(
+    git, tmp_path: Path, spelling: str, where: str
+):
+    """Rule 15.2 (G1; A's H-V5): a ``.git`` file must start with the bytes ``gitdir: ``
+    (ONE space); the rest, every trailing LF and CR dropped, is the path, byte for byte
+    -- a blank at either end of it is part of it. git reads exactly the four spellings
+    marked so, and so does the reader; every other gives no repository, as git refuses
+    it (the unfixed reader stripped blanks at both ends and after ``gitdir:``, so read
+    six of them). The git directory named absolute and relative, by hand-made files."""
+    if spelling in GIT_FILE_BLANKS and sys.platform == "win32":
+        pytest.skip(NO_BLANK_AT_A_NAME_S_END)
+    content, reads = GIT_FILES[spelling]
+    w, sha, path = _separated(git, tmp_path, where)
+    (w / ".git").write_bytes(content.replace(b"{P}", os.fsencode(path)))
+    if reads:
+        assert git(w / "docs", "rev-parse", "HEAD") == sha
+        found = _read(w / "docs")
+        assert found.commit == sha
+        assert found.repo_path == "docs"
+    else:
+        assert git(w / "docs", "rev-parse", "HEAD", check=False) is None
+        assert read_work_tree(w / "docs") == NoWorkTree()
+
+
+@pytest.mark.parametrize("where", ["absolute", "relative"])
+@pytest.mark.parametrize("spelling", GIT_FILE_BLANKS)
+def test_a_git_file_s_blank_is_part_of_its_path_through_the_stand_in(
+    git, tmp_path: Path, spelling: str, where: str
+):
+    """Rule 15.2 (G1), the twin of the blank rows above on every platform: the path as
+    git keeps it -- the blank included -- is what the reader ``stat``\\ s; the stand-in
+    makes that path absent (on Windows the file system would drop the blank and find
+    the git directory), and the reader gives no repository. A reader that stripped the
+    blank read the git directory beside it (the unfixed one did)."""
+    content, _ = GIT_FILES[spelling]
+    w, _, path = _separated(git, tmp_path, where)
+    data = content.replace(b"{P}", os.fsencode(path))
+    (w / ".git").write_bytes(data)
+    kept = os.fsdecode(data[len(b"gitdir: ") :].rstrip(b"\r\n"))
+    files = StandIn().fail("stat", os.path.join(str(w), kept), errno.ENOENT)
+    assert _where(files, w / "docs") == NoWorkTree()
+
+
+def _another_git_directory(git, tmp_path: Path, at: Path) -> None:
+    """ANOTHER repository's git directory at ``at``: its own commit (another tree, so
+    never the same sha as a row's repository made in the same second) and remote."""
+    other = _repository(
+        git, tmp_path / "other", remote="https://github.com/example-org/OTHER.git"
+    )
+    (other / "docs" / "other.rst").write_text("other\n", encoding="utf-8")
+    git(other, "add", ".")
+    git(other, "commit", "-q", "-m", "other")
+    shutil.copytree(other / ".git", at)
+
+
+@pytest.mark.parametrize("stripped", ["another-repository", "nothing"])
+def test_a_separate_git_dir_ending_in_a_blank_is_read(
+    git, tmp_path: Path, stripped: str
+):
+    """Rule 15.2 (G1; A's H-V5, by git commands): ``git init --separate-git-dir
+    '<B>/gd '`` writes a ``.git`` file whose path ends in a blank, and git reads THIS
+    repository through it. So does the reader -- with ANOTHER repository's git
+    directory at ``<B>/gd`` (the unfixed reader stripped the blank and named that
+    other repository), and with nothing there (it gave none)."""
+    if sys.platform == "win32":
+        pytest.skip(NO_BLANK_AT_A_NAME_S_END)
+    if stripped == "another-repository":
+        _another_git_directory(git, tmp_path, tmp_path / "gd")
+    w = tmp_path / "w"
+    (w / "docs").mkdir(parents=True)
+    (w / "docs" / "index.rst").write_text("x\n", encoding="utf-8")
+    git(tmp_path, "init", "-q", "--separate-git-dir", str(tmp_path / "gd "), str(w))
+    git(w, "add", ".")
+    git(w, "commit", "-q", "-m", "one")
+    git(w, "remote", "add", "origin", REMOTE)
+    assert (w / ".git").read_bytes().endswith(b"/gd \n")
+    sha = git(w, "rev-parse", "HEAD")
+    assert _toplevel(git, w / "docs") == w.resolve()
+    found = _read(w / "docs")
+    assert found.commit == sha
+    assert _remote(found) == REMOTE_REDUCED
+
+
+def test_a_submodule_at_a_path_ending_in_a_blank_is_read(git, tmp_path: Path):
+    """Rule 15.2 (G1; A's H-V5, by git commands): ``git submodule add <up> 'sub '``
+    writes ``sub /.git`` = ``gitdir: ../.git/modules/sub `` (relative, the blank kept),
+    and git reads the submodule; so does the reader (the unfixed one stripped the blank
+    and gave none)."""
+    if sys.platform == "win32":
+        pytest.skip(NO_BLANK_AT_A_NAME_S_END)
+    up = _repository(git, tmp_path / "up", remote=None)
+    top = _repository(git, tmp_path / "top")
+    git(top, "submodule", "add", "-q", up.as_uri(), "sub ")
+    inside = top / "sub "
+    assert (inside / ".git").read_bytes() == b"gitdir: ../.git/modules/sub \n"
+    sha = git(inside / "docs", "rev-parse", "HEAD")
+    assert sha == git(up, "rev-parse", "HEAD")
+    found = _read(inside / "docs")
+    assert found.commit == sha
+    assert found.repo_path == "docs"
+
+
+@pytest.mark.parametrize(
+    "construction",
+    ["separate-another-repository", "separate-nothing", "submodule"],
+)
+def test_a_git_file_path_ending_in_a_blank_through_the_stand_in(
+    git, tmp_path: Path, construction: str
+):
+    """Rule 15.2 (G1), the twin of the two tests above on every platform: the git
+    directory git made is renamed to a name with no blank, the ``.git`` file names it
+    with the blank as git writes it, and the stand-in answers that spelling with the
+    renamed directory (:class:`_Aliased`). The reader reads THIS repository -- never
+    the other one at the stripped spelling, nor none where nothing is there (the
+    unfixed reader's answers)."""
+    if construction == "submodule":
+        up = _repository(git, tmp_path / "up", remote=None)
+        top = _repository(git, tmp_path / "top")
+        git(top, "submodule", "add", "-q", up.as_uri(), "sub")
+        w = top / "sub"
+        modules = top / ".git" / "modules"
+        shutil.move(str(modules / "sub"), str(modules / "sub-kept"))
+        (w / ".git").write_bytes(b"gitdir: ../.git/modules/sub \n")
+        alias = os.path.join(os.path.realpath(w), "../.git/modules/sub ")
+        real = modules / "sub-kept"
+        sha = git(up, "rev-parse", "HEAD")
+    else:
+        w = _repository(git, tmp_path / "w")
+        sha = git(w, "rev-parse", "HEAD")
+        real = tmp_path / "gd-kept"
+        shutil.move(str(w / ".git"), str(real))
+        alias = os.path.join(os.path.realpath(tmp_path), "gd ")
+        (w / ".git").write_bytes(b"gitdir: " + os.fsencode(alias) + b"\n")
+        if construction == "separate-another-repository":
+            _another_git_directory(git, tmp_path, tmp_path / "gd")
+    found = _where(_Aliased(alias, real), w / "docs")
+    assert isinstance(found, WorkTree), found
+    assert found.commit == sha
+    assert found.repo_path == "docs"
+    assert _remote(found) == (None if construction == "submodule" else REMOTE_REDUCED)
+
+
 def _toplevel(git, directory: Path) -> Path:
     """The work tree git finds for ``directory``, as a resolved path: git prints it with
     ``/`` on every platform, so it is compared as a path, never as text."""
@@ -1028,16 +1216,20 @@ def test_the_walk_stops_at_a_file_system_boundary(
     if made.returncode != 0:
         pytest.skip(f"hdiutil could not make a disk image: {made.stderr!r}")
     attach = ("attach", "-quiet", "-nobrowse", "-mountpoint", mount, image)
-    attached = _hdiutil(hdiutil, *attach)
-    if attached.returncode != 0:
-        pytest.skip(f"hdiutil could not mount the disk image: {attached.stderr!r}")
     try:
+        # inside the try: an attach that times out or fails may still have mounted
+        # the image, and the detach below is attempted whatever happened
+        attached = _hdiutil(hdiutil, *attach)
+        if attached.returncode != 0:
+            pytest.skip(f"hdiutil could not mount the disk image: {attached.stderr!r}")
         (mount / "docs").mkdir()
         assert os.stat(mount).st_dev != os.stat(outer).st_dev
         assert read_work_tree(mount / "docs") == NoWorkTree()
     finally:
         detached = _hdiutil(hdiutil, "detach", "-quiet", "-force", mount)
-        assert detached.returncode == 0, (
+        # mounted or not is the device, not the detach's exit (which fails where the
+        # attach mounted nothing)
+        assert os.stat(mount).st_dev == os.stat(outer).st_dev, (
             f"the disk image at {str(mount)!r} is still mounted: hdiutil detach exited "
             f"{detached.returncode}: {detached.stderr!r}; detach it by hand"
         )
@@ -1661,6 +1853,137 @@ def test_a_blank_commondir_is_a_linked_work_tree(git, outer: Path, tmp_path: Pat
     assert found.repo_path == "docs"
 
 
+#: A LINKED work tree's ``commondir`` (git writes ``../..`` and an LF), as git reads
+#: it: every trailing LF and CR dropped, nothing else; the rest the path, byte for byte.
+#: Whether git 2.41.0 and 2.50.1 read the work tree (validation B's truth table): a
+#: blank at either end is part of the path, and an empty one names the linked git
+#: directory itself, which holds no ``objects/`` (15.6).
+LINKED_COMMONDIRS = {
+    "lf": (b"../..\n", True),
+    "crlf": (b"../..\r\n", True),
+    "no-line-end": (b"../..", True),
+    "two-lfs": (b"../..\n\n", True),
+    "a-leading-blank": (b" ../..\n", False),
+    "a-trailing-blank": (b"../.. \n", False),
+    "a-line-end-alone": (b"\n", False),
+    "empty": (b"", False),
+    "a-blank-and-a-line-end": (b" \n", False),
+}
+
+#: The ``commondir`` rows whose path, as git keeps it, has a blank at a name's end or
+#: start (Windows rows skip; each has a stand-in twin).
+LINKED_COMMONDIR_BLANKS = ["a-leading-blank", "a-trailing-blank"]
+
+
+def _linked_commondir(git, tmp_path: Path) -> tuple[Path, Path, str]:
+    """A linked work tree ``tmp_path/wt`` of ``tmp_path/main`` on branch ``feat``, its
+    git directory, and its commit."""
+    main = _repository(git, tmp_path / "main")
+    wt = tmp_path / "wt"
+    git(main, "worktree", "add", "-q", "-b", "feat", str(wt))
+    git_dir = main / ".git" / "worktrees" / "wt"
+    assert (git_dir / "commondir").read_bytes() == b"../..\n"
+    sha = git(wt, "rev-parse", "HEAD")
+    assert sha is not None
+    return wt, git_dir, sha
+
+
+@pytest.mark.parametrize("spelling", list(LINKED_COMMONDIRS))
+def test_a_commondir_is_parsed_as_git_parses_it(git, tmp_path: Path, spelling: str):
+    """Rule 15.4 (G1; A's H-V5 and L-3): a ``commondir`` is read with every trailing LF
+    and CR dropped and nothing else; the rest, byte for byte, is the path. A linked
+    work tree reads exactly where git reads it; a blank at either end of the path
+    (git: "Invalid path", "not a git repository"), an empty path or a line end alone
+    give no repository, as git refuses them (the unfixed reader stripped the blanks and
+    read the two blank rows)."""
+    if spelling in LINKED_COMMONDIR_BLANKS and sys.platform == "win32":
+        pytest.skip(NO_BLANK_AT_A_NAME_S_END)
+    content, reads = LINKED_COMMONDIRS[spelling]
+    wt, git_dir, sha = _linked_commondir(git, tmp_path)
+    (git_dir / "commondir").write_bytes(content)
+    if reads:
+        assert git(wt / "docs", "rev-parse", "HEAD") == sha
+        found = _read(wt / "docs")
+        assert found.commit == sha
+        assert found.branch == "feat"
+    else:
+        assert git(wt / "docs", "rev-parse", "HEAD", check=False) is None
+        assert read_work_tree(wt / "docs") == NoWorkTree()
+
+
+#: A ``commondir`` in a MAIN ``.git`` directory, which holds ``objects/`` and ``refs/``
+#: itself: the bytes, whether git 2.41.0 and 2.50.1 read the work tree, and whether
+#: the reader does. They differ on one row, a documented gap (rule 18): an EMPTY
+#: ``commondir`` names the git directory, as a line end alone does, where git fails to
+#: read the file.
+MAIN_COMMONDIRS = {
+    "a-line-end-alone": (b"\n", True, True),
+    "crlf-alone": (b"\r\n", True, True),
+    "empty": (b"", False, True),
+    "a-blank": (b" ", False, False),
+    "a-blank-and-a-line-end": (b" \n", False, False),
+    "a-tab-and-a-line-end": (b"\t\n", False, False),
+}
+
+#: The rows of :data:`MAIN_COMMONDIRS` whose path is a blank alone (Windows rows skip:
+#: there the blank is dropped and the path is the git directory; each has a twin).
+MAIN_COMMONDIR_BLANKS = ["a-blank", "a-blank-and-a-line-end", "a-tab-and-a-line-end"]
+
+
+@pytest.mark.parametrize("spelling", list(MAIN_COMMONDIRS))
+def test_a_commondir_in_a_main_git_directory_is_parsed_as_git_parses_it(
+    git, tmp_path: Path, spelling: str
+):
+    """Rule 15.4 (G1; A's L-3, measured in a ``.git`` that is itself a repository's): a
+    line end alone (LF or CRLF) names the git directory, which is the common one: a
+    repository, as git reads it. A blank or a tab, with or without a line end, is a
+    path of its own, which is not there: no repository, as git refuses it (the unfixed
+    reader stripped it to nothing and read the repository). An empty file: the reader
+    reads the repository where git fails to read the file (rule 18)."""
+    if spelling in MAIN_COMMONDIR_BLANKS and sys.platform == "win32":
+        pytest.skip(NO_BLANK_AT_A_NAME_S_END)
+    content, git_reads, reads = MAIN_COMMONDIRS[spelling]
+    root = _repository(git, tmp_path / "repo")
+    sha = git(root, "rev-parse", "HEAD")
+    (root / ".git" / "commondir").write_bytes(content)
+    told = git(root / "docs", "rev-parse", "HEAD", check=False)
+    assert told == (sha if git_reads else None)
+    if reads:
+        assert _read(root / "docs").commit == sha
+    else:
+        assert read_work_tree(root / "docs") == NoWorkTree()
+
+
+@pytest.mark.parametrize(
+    ("where", "spelling"),
+    [
+        *(("linked", spelling) for spelling in LINKED_COMMONDIR_BLANKS),
+        *(("main", spelling) for spelling in MAIN_COMMONDIR_BLANKS),
+    ],
+)
+def test_a_commondir_s_blank_is_part_of_its_path_through_the_stand_in(
+    git, tmp_path: Path, where: str, spelling: str
+):
+    """Rule 15.4 (G1), the twin of the blank rows above on every platform: the path as
+    git keeps it -- the blank included -- is what the reader ``stat``\\ s; the stand-in
+    makes that path absent (on Windows the file system would drop the blank and find
+    the directory without it), and the reader gives no repository. A reader that
+    stripped the blank read the repository (the unfixed one did)."""
+    if where == "linked":
+        wt, git_dir, _ = _linked_commondir(git, tmp_path)
+        content = LINKED_COMMONDIRS[spelling][0]
+        docs = wt / "docs"
+    else:
+        root = _repository(git, tmp_path / "repo")
+        git_dir = root / ".git"
+        content = MAIN_COMMONDIRS[spelling][0]
+        docs = root / "docs"
+    (git_dir / "commondir").write_bytes(content)
+    kept = os.path.join(str(git_dir), os.fsdecode(content.rstrip(b"\r\n")))
+    files = StandIn().fail("stat", kept, errno.ENOENT)
+    assert _where(files, docs) == NoWorkTree()
+
+
 def _head_link(how: str, head: Path, files: StandIn) -> None:
     """``head`` a symbolic link to the branch's loose ref: through the stand-in (its
     ``lstat`` answers a link, the bytes stay), or a real link (skipped where none can be
@@ -1899,14 +2222,71 @@ def test_a_head_naming_no_branch_and_no_commit_gives_no_repository(
 def test_a_head_naming_a_branch_is_read_however_spaced(
     git, tmp_path: Path, head: bytes
 ):
-    """Test 5 (rulings R-7): ``ref:`` then optional spaces and tabs; the file stripped
-    of space, tab, CR and LF at either end. ``ref:refs/heads/main``, which git accepts,
-    names the branch too."""
+    """Test 5 (rulings R-7): ``ref:`` then optional spaces and tabs; space, tab, CR and
+    LF dropped at the file's end. ``ref:refs/heads/main``, which git accepts, names the
+    branch too."""
     root = _repository(git, tmp_path / "repo")
     (root / ".git" / "HEAD").write_bytes(head)
     found = _read(root / "docs")
     assert found.branch == "main"
     assert found.commit == git(root, "rev-parse", "refs/heads/main")
+
+
+#: ``HEAD`` and the loose ref ``refs/heads/main`` (``HEAD`` naming it), as git reads
+#: them: ``{sha}`` stands for the commit, ``{SHA}`` for it in upper case. Each row:
+#: where, the bytes, whether git 2.41.0 and 2.50.1 give the commit, whether the reader
+#: does. Rule 15: only TRAILING space, tab, CR and LF are dropped, and after ``ref:``
+#: the spaces and tabs are skipped; a leading blank or line end is kept, so the content
+#: is neither a sha nor ``ref:``. The rows where git reads and the reader gives no
+#: repository are the documented gaps of rule 18.
+HEAD_AND_LOOSE_REF = {
+    "HEAD-a-trailing-blank": ("HEAD", b"ref: refs/heads/main \n", True, True),
+    "HEAD-a-leading-blank": ("HEAD", b" ref: refs/heads/main\n", False, False),
+    "HEAD-two-spaces-after-ref": ("HEAD", b"ref:  refs/heads/main\n", True, True),
+    "HEAD-a-tab-after-ref": ("HEAD", b"ref:\trefs/heads/main\n", True, True),
+    "HEAD-a-sha-and-a-trailing-blank": ("HEAD", b"{sha} \n", True, True),
+    "HEAD-a-sha-and-a-leading-blank": ("HEAD", b" {sha}\n", False, False),
+    "HEAD-a-line-end-first": ("HEAD", b"\n{sha}\n", False, False),
+    "HEAD-a-sha-a-tab-and-crlf": ("HEAD", b"{sha}\t\r\n", True, True),
+    "HEAD-gap-a-line-end-after-ref": ("HEAD", b"ref:\nrefs/heads/main\n", True, False),
+    "HEAD-gap-a-cr-after-ref": ("HEAD", b"ref:\rrefs/heads/main\n", True, False),
+    "HEAD-gap-a-sha-and-more": ("HEAD", b"{sha} more\n", True, False),
+    "HEAD-gap-a-sha-then-a-line": ("HEAD", b"{sha}\nmore\n", True, False),
+    "HEAD-gap-upper-case": ("HEAD", b"{SHA}\n", True, False),
+    "loose-ref-a-trailing-blank": ("loose-ref", b"{sha} \n", True, True),
+    "loose-ref-crlf": ("loose-ref", b"{sha}\r\n", True, True),
+    "loose-ref-a-leading-blank": ("loose-ref", b" {sha}\n", False, False),
+    "loose-ref-a-line-end-first": ("loose-ref", b"\n{sha}\n", False, False),
+    "loose-ref-gap-a-sha-and-more": ("loose-ref", b"{sha} more\n", True, False),
+    "loose-ref-gap-a-sha-then-a-line": ("loose-ref", b"{sha}\nmore\n", True, False),
+    "loose-ref-gap-upper-case": ("loose-ref", b"{SHA}\n", True, False),
+}
+
+
+@pytest.mark.parametrize("row", list(HEAD_AND_LOOSE_REF))
+def test_head_and_a_loose_ref_lose_blanks_at_their_end_only(
+    git, tmp_path: Path, row: str
+):
+    """Rule 15.5 (G2; B's V-L3): a ``HEAD`` or a loose ref with a LEADING blank or line
+    end is neither a sha nor ``ref:``: no repository, as git refuses it (the unfixed
+    reader stripped both ends and read it). Trailing blanks and the blanks after
+    ``ref:`` are dropped, as git drops them. Every row holds git's answer beside the
+    reader's; the ``gap`` rows are where git reads and the reader, by its narrower
+    grammar, gives no repository (rule 18) -- never another commit."""
+    where, content, git_reads, reads = HEAD_AND_LOOSE_REF[row]
+    root = _repository(git, tmp_path / "repo")
+    sha = git(root, "rev-parse", "HEAD")
+    assert sha is not None
+    data = content.replace(b"{sha}", sha.encode("ascii"))
+    data = data.replace(b"{SHA}", sha.upper().encode("ascii"))
+    name = "HEAD" if where == "HEAD" else "refs/heads/main"
+    (root / ".git" / name).write_bytes(data)
+    told = git(root / "docs", "rev-parse", "HEAD", check=False)
+    assert told == (sha if git_reads else None)
+    if reads:
+        assert _read(root / "docs").commit == sha
+    else:
+        assert read_work_tree(root / "docs") == NoWorkTree()
 
 
 def test_a_symref_chain_under_refs_heads_gives_no_repository(git, tmp_path: Path):
@@ -1995,39 +2375,67 @@ def test_packed_refs_name_a_branch_by_its_whole_name(git, tmp_path: Path):
     assert found.branch == "main"
 
 
+#: The header line ``git pack-refs`` writes.
+PACKED_HEADER = "# pack-refs with: peeled fully-peeled sorted \n"
+
+
 @pytest.mark.parametrize(
-    ("line", "reads"),
+    ("packed", "reads"),
     [
-        pytest.param("{sha} refs/heads/main\n", True, id="as-git-writes-it"),
-        pytest.param("{sha} refs/heads/main\r\n", True, id="crlf"),
         pytest.param(
-            "{other} refs/heads/other\x0c{sha} refs/heads/main\n",
+            PACKED_HEADER + "{sha} refs/heads/main\n", True, id="as-git-writes-it"
+        ),
+        pytest.param(
+            PACKED_HEADER.replace("\n", "\r\n") + "{sha} refs/heads/main\r\n",
+            False,
+            id="crlf",
+        ),
+        pytest.param("{sha} refs/heads/main\r\n", False, id="crlf-without-the-header"),
+        pytest.param(
+            PACKED_HEADER + "{other} refs/heads/x\r{sha} refs/heads/main\n",
+            False,
+            id="a-lone-cr-between-two-lines",
+        ),
+        pytest.param(
+            PACKED_HEADER + "{other} refs/heads/other\x0c{sha} refs/heads/main\n",
             False,
             id="a-form-feed-between-two-lines",
         ),
-        pytest.param("{sha} refs/heads/main \n", False, id="a-trailing-blank"),
-        pytest.param("{sha}  refs/heads/main\n", False, id="two-spaces"),
-        pytest.param(" {sha} refs/heads/main\n", False, id="a-leading-blank"),
+        pytest.param(
+            PACKED_HEADER + "{sha} refs/heads/main \n", False, id="a-trailing-blank"
+        ),
+        pytest.param(
+            PACKED_HEADER + "{sha}  refs/heads/main\n", False, id="two-spaces"
+        ),
+        pytest.param(
+            PACKED_HEADER + " {sha} refs/heads/main\n", False, id="a-leading-blank"
+        ),
+        pytest.param(
+            PACKED_HEADER + "{nosha} refs/heads/main\n",
+            False,
+            id="a-first-field-that-is-no-sha",
+        ),
     ],
 )
 def test_a_packed_refs_line_is_exactly_a_sha_a_space_and_the_ref(
-    git, tmp_path: Path, line: str, reads: bool
+    git, tmp_path: Path, packed: str, reads: bool
 ):
-    """Rule 15.5 (F6; A's L3): ``packed-refs`` is split at LF alone, one CR at a line's
-    end dropped, and the line that names the ref is EXACTLY ``<sha>``, one space, the
-    ref: nothing before, nothing after. A form feed between two lines (ONE line here; a
-    reader that split it as Python's ``splitlines`` does saw two), a trailing or a
-    leading blank, two spaces: no line names the ref, so no commit and no repository
-    (the unfixed reader read the commit; git finds none). Controls: as git writes it,
-    and with CRLF."""
+    """Rule 15.5 (F6; G3, G4): ``packed-refs`` is split at LF alone and NO CR is
+    dropped, and the line that names the ref is EXACTLY ``<sha>``, one space, the ref:
+    nothing before, nothing after. So a line ending in CR does not name the ref: a CRLF
+    ``packed-refs``, with or without its header, gives no commit, as git (2.41.0 and
+    2.50.1) finds none (round 1's reader dropped one CR and read it). A lone CR or a
+    form feed between two lines (ONE line here; a reader that split it as Python's
+    ``splitlines`` does saw two, and read the second), a trailing or a leading blank,
+    two spaces: no line names the ref, so no commit and no repository. A line that
+    names the ref and whose first field is no sha (forty ``g``): no repository, never
+    that field as the commit. git finds no commit in any of them. Control: as git
+    writes it."""
     root = _repository(git, tmp_path / "repo")
     sha = git(root, "rev-parse", "HEAD")
     (root / ".git" / "refs" / "heads" / "main").unlink()
     (root / ".git" / "packed-refs").write_bytes(
-        (
-            "# pack-refs with: peeled fully-peeled sorted \n"
-            + line.format(sha=sha, other="1" * 40)
-        ).encode("utf-8")
+        packed.format(sha=sha, other="1" * 40, nosha="g" * 40).encode("utf-8")
     )
     found = read_work_tree(root / "docs")
     if reads:
@@ -2436,11 +2844,11 @@ def test_only_space_tab_cr_and_lf_are_stripped(
     git, tmp_path: Path, where: str, trailer: str
 ):
     """Rule 15 (F5; A's mutant a2, which stripped Unicode white space): a ``.git``
-    file, ``commondir``, ``HEAD`` and a loose ref are stripped of space, tab, CR and LF
-    alone, so one that ends in a form feed, U+0085 (NEXT LINE) or U+00A0 (NO-BREAK
-    SPACE) names no git directory, no common directory, no branch file, no sha: no
-    repository. Each in a linked work tree, whose every one of the four the reader
-    reads; control: that work tree as git wrote it."""
+    file and ``commondir`` lose their trailing LF and CR alone, ``HEAD`` and a loose
+    ref their trailing space, tab, CR and LF alone, so one that ends in a form feed,
+    U+0085 (NEXT LINE) or U+00A0 (NO-BREAK SPACE) names no git directory, no common
+    directory, no branch file, no sha: no repository. Each in a linked work tree, whose
+    every one of the four the reader reads; control: that work tree as git wrote it."""
     main = _repository(git, tmp_path / "main")
     wt = tmp_path / "wt"
     git(main, "worktree", "add", "-q", "-b", "feat", str(wt))

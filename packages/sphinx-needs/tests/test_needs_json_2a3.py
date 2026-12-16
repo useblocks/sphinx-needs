@@ -753,6 +753,29 @@ def test_a_build_that_writes_two_files_warns_once(
     assert list(Path(app.outdir, "needs_id").glob("*.json"))
 
 
+def test_a_build_that_writes_two_files_gives_the_reftable_reason_once(
+    make_app: Any, tmp_path: Path
+) -> None:
+    """Rule 15.10 with rule 17's once (G4; A's v6-1, the reason's own warning call):
+    a repository on the reftable ref backend, written by hand as git writes one, read
+    by the html builder with ``needs_build_json`` AND ``needs_build_json_per_id`` (a
+    writer for each): the reason is given once, not twice. Both files are written."""
+    from tests.test_git_files import _reftable
+
+    src = _reftable(tmp_path / "repo")
+    conf = _conf("fw", needs_build_json=True, needs_build_json_per_id=True)
+    (src / "conf.py").write_text(conf, encoding="utf-8")
+    (src / "index.rst").write_text(A_INDEX, encoding="utf-8")
+    app = _build(make_app, src, "html")
+    assert _warnings(app) == [
+        "WARNING: needs_json_origin: the repository keeps its refs in the reftable "
+        "format, which is not read: no commit, so no repository is written "
+        "[needs.config]"
+    ]
+    assert "origins" in _document(app)
+    assert list(Path(app.outdir, "needs_id").glob("*.json"))
+
+
 def test_a_told_remote_silences_the_warning(make_app: Any, tmp_path: Path) -> None:
     """Rule 17: the way out the warning names -- a told ``remote`` -- writes that remote
     and silences it; nothing else is told, so the rest is read."""
