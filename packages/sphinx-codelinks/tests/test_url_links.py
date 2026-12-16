@@ -18,10 +18,12 @@ import sphinx
 from sphinx.testing.util import SphinxTestApp
 from sphinx.util.parallel import parallel_available
 
+from sphinx_codelinks.config import CodeLinksConfig
 from sphinx_codelinks.sphinx_extension.directives.src_trace import (
     generate_remote_url,
     generate_str_link_name,
 )
+from sphinx_codelinks.sphinx_extension.need_id_refs import project_roots
 from sphinx_codelinks.sphinx_extension.string_links import url_string_link
 from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.string_links import compiled_string_links
@@ -403,3 +405,155 @@ def test_pattern_separator_warning_is_suppressible(
     app.build()
 
     assert_no_warnings(app)
+
+
+#: the project of the code-links robustness issues (#2706-#2709): a requirement, and
+#: one ``src-trace`` of the project ``code`` whose file holds a one-line need and a
+#: reference to the requirement
+_ISSUE_TOML = """\
+[project]
+name = "probe"
+version = "1.0"
+
+[needs]
+id_regex = ".*"
+
+[[needs.types]]
+directive = "req"
+title = "Requirement"
+prefix = "R_"
+
+[[needs.types]]
+directive = "impl"
+title = "Implementation"
+prefix = "I_"
+
+[codelinks]
+set_remote_url = {set_remote}
+set_local_url = {set_local}
+remote_url_field = "{remote_field}"
+local_url_field = "{local_field}"
+
+[codelinks.projects.code]
+remote_url_pattern = '{pattern}'
+{project_extra}
+[codelinks.projects.code.source_discover]
+src_dir = "{src_dir}"
+comment_type = "cpp"
+
+[codelinks.projects.code.analyse]
+get_oneline_needs = true
+get_need_id_refs = true
+"""
+
+#: the traced file: the one-line need ``IMPL_ONE`` at line 1, a reference at line 4
+_ISSUE_SOURCE = (
+    "// @Draw the widget, IMPL_ONE, impl\nvoid draw();\n\n"
+    "// @need-ids: REQ_A1\nvoid ref();\n"
+)
+
+
+def _git(cwd: Path, *args: str) -> str:
+    """Run git in ``cwd`` with an identity, and file-protocol submodules allowed."""
+    command = ["git", "-c", "user.name=t", "-c", "user.email=t@t"]
+    command += ["-c", "commit.gpgsign=false", "-c", "protocol.file.allow=always"]
+    result = subprocess.run(
+        [*command, *args], cwd=cwd, check=True, capture_output=True, text=True
+    )
+    return result.stdout.strip()
+
+
+def _commit_all(root: Path) -> str:
+    """Make ``root`` a repository with an ``origin`` and one commit of all it holds."""
+    _git(root, "init", "--quiet")
+    _git(root, "remote", "add", "origin", "https://github.com/example/demo.git")
+    _git(root, "add", "-A")
+    _git(root, "commit", "--quiet", "-m", "init")
+    return _git(root, "rev-parse", "HEAD")
+
+
+def _issue_project(
+    root: Path,
+    pattern: str = GITHUB,
+    *,
+    src_dir: str = "../src",
+    set_remote: bool = True,
+    set_local: bool = True,
+    remote_field: str = "remote_url",
+    local_field: str = "local_url",
+    project_extra: str = "",
+    conf_extra: str = "",
+) -> None:
+    """The issues' docs project under ``root / "docs"`` (and its ``src/widget.cpp``,
+    for the default ``src_dir``); not a repository yet (:func:`_commit_all`)."""
+    docs = root / "docs"
+    docs.mkdir(parents=True)
+    (docs / "conf.py").write_text(
+        "project = 'probe'\n"
+        "extensions = ['sphinx_needs', 'sphinx_codelinks']\n"
+        "needs_from_toml = 'ubproject.toml'\n"
+        "exclude_patterns = ['_build', '.ub_cache']\n"
+        "needs_build_json = True\n" + conf_extra,
+        encoding="utf-8",
+    )
+    (docs / "ubproject.toml").write_text(
+        _ISSUE_TOML.format(
+            set_remote=str(set_remote).lower(),
+            set_local=str(set_local).lower(),
+            remote_field=remote_field,
+            local_field=local_field,
+            pattern=pattern,
+            project_extra=project_extra,
+            src_dir=src_dir,
+        ),
+        encoding="utf-8",
+    )
+    (docs / "index.rst").write_text(
+        "Probe\n=====\n\n.. req:: A requirement\n   :id: REQ_A1\n\n"
+        ".. src-trace::\n   :project: code\n",
+        encoding="utf-8",
+    )
+    if src_dir == "../src":
+        (root / "src").mkdir()
+        (root / "src" / "widget.cpp").write_text(_ISSUE_SOURCE, encoding="utf-8")
+
+
+def test_a_submodule_traced_at_its_root_links_to_its_own_commit(
+    tmp_path: Path, make_app: Callable[..., SphinxTestApp]
+) -> None:
+    """A ``src_dir`` that is a submodule's root links with the submodule's own commit
+    and a path relative to the submodule (#2706), and its references' root, which the
+    attach dedupes on, is the submodule too.
+
+    The git root used to be found by testing ``src_dir`` itself after all its parents,
+    so the outer repository won: its commit and ``ext/src/lib.cpp``, a commit the
+    submodule does not have and a path it does not hold.
+    """
+    library = tmp_path / "library"
+    (library / "src").mkdir(parents=True)
+    (library / "src" / "lib.cpp").write_text(
+        "// The library.\n\n// @Library call, IMPL_LIB, impl\nvoid lib();\n\n"
+        "// @need-ids: REQ_A1\nvoid ref();\n",
+        encoding="utf-8",
+    )
+    library_commit = _commit_all(library)
+    firmware = tmp_path / "firmware"
+    _issue_project(firmware, src_dir="../ext")
+    firmware_commit = _commit_all(firmware)
+    _git(firmware, "submodule", "add", "-q", str(library), "ext")
+    _git(firmware, "commit", "-q", "-m", "the submodule")
+    assert library_commit != firmware_commit
+
+    app = make_app(srcdir=firmware / "docs", freshenv=True)
+    app.build()
+
+    assert_no_warnings(app)
+    needs = _needs(app)
+    assert needs["IMPL_LIB"]["remote_url"] == GITHUB.format(
+        commit=library_commit, path="src/lib.cpp", line=3
+    )
+    assert needs["REQ_A1"]["code_url"] == [
+        GITHUB.format(commit=library_commit, path="src/lib.cpp", line=6)
+    ]
+    roots = project_roots(app.confdir, CodeLinksConfig.from_sphinx(app.config))
+    assert roots == {"code": (firmware / "ext").resolve().as_posix()}

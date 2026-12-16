@@ -2507,6 +2507,50 @@ def test_locate_git_root_worktree(git_worktree: tuple[Path, str, str]) -> None:
     assert utils.locate_git_root(worktree_path / "src") == worktree_path
 
 
+def _git(cwd: Path, *args: str) -> str:
+    """Run git in ``cwd`` with an identity, and file-protocol submodules allowed."""
+    command = [get_git_path(), "-c", "user.name=t", "-c", "user.email=t@t"]
+    command += ["-c", "commit.gpgsign=false", "-c", "protocol.file.allow=always"]
+    result = subprocess.run(
+        [*command, *args], cwd=cwd, check=True, capture_output=True, text=True
+    )
+    return result.stdout.strip()
+
+
+@pytest.mark.parametrize(
+    "shape", ["nested_repository", "submodule", "worktree_inside_the_checkout"]
+)
+def test_find_git_root_of_a_nested_work_tree_root(tmp_path: Path, shape: str) -> None:
+    """A ``src_dir`` that is the root of a work tree inside another repository's work
+    tree has that work tree as its git root: the nearest one wins (#2706).
+
+    The walk used to test the start directory LAST, after all its parents, so the
+    outer repository won: its commit and an outer-relative path went into every
+    remote link of a submodule traced at its root. A ``src_dir`` below the nested root
+    already got the nearest root, and still does.
+    """
+    remote_url = "https://github.com/test-user/test-repo.git"
+    outer = init_git_repo(tmp_path / "outer", remote_url)
+    if shape == "nested_repository":
+        nested = init_git_repo(outer / "nested", remote_url)
+    elif shape == "submodule":
+        library = init_git_repo(tmp_path / "library", remote_url)
+        _git(outer, "submodule", "add", "-q", str(library), "ext")
+        nested = outer / "ext"
+        assert (nested / ".git").is_file(), "a submodule's .git is a gitfile"
+    else:
+        nested = outer / ".worktrees" / "feat"
+        _git(outer, "worktree", "add", "-q", "-b", "feat", str(nested))
+    # its own commit: the outer one (same tree, same second) can have the same hash
+    _git(nested, "commit", "-q", "--allow-empty", "-m", "the nested work tree's")
+    assert get_current_commit_hash(nested) != get_current_commit_hash(outer)
+
+    assert utils.find_git_root(nested) == nested
+    assert utils.locate_git_root(nested) == nested
+    assert utils.find_git_root(nested / "src") == nested
+    assert utils.get_current_rev(nested) == get_current_commit_hash(nested)
+
+
 def test_get_remote_url_worktree(git_worktree: tuple[Path, str, str]) -> None:
     worktree_path, remote_url, _ = git_worktree
     assert utils.get_remote_url(worktree_path) == remote_url
