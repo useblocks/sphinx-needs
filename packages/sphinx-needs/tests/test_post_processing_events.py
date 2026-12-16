@@ -7,18 +7,27 @@ of ``needs-before-sealing`` sees the needs after the ``needextend`` directives a
 applied and the dynamic functions are resolved.
 Both are emitted in the main process, so a ``-j 2`` build gives the same result.
 A handler of either cannot set a derived field: it holds what its rule computes, and
-the write raises ``KeyError``, which fails the build.
+the write raises ``KeyError``, which fails the build. Nor can it write a value of the
+wrong type into a field: the write raises ``TypeError``, naming the field, the need and
+the type the field's declaration expects, as it does for a link.
 """
 
 import json
+import os
+import re
+import traceback
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
 from sphinx.application import Sphinx
 from sphinx.errors import ExtensionError
+from sphinx.testing.util import SphinxTestApp
+from sphinx.util.console import strip_colors
 
 from sphinx_needs.data import SphinxNeedsData
+from sphinx_needs.need_item import NeedLink
 from sphinx_needs_testkit import build_warnings
 from tests.util import needs_by_id, serial_and_parallel
 
@@ -222,3 +231,403 @@ def test_an_extension_sets_a_field_without_a_rule(test_app: Sphinx):
     assert need._derived is data.get_schema().derived_names
     with pytest.raises(KeyError, match=r"Cannot set derived field 'copied'"):
         need["copied"] = "other"
+
+
+TYPED_CONF = """\
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+extensions = ["sphinx_needs", "{extension}"]
+needs_build_json = True
+needs_fields = {
+    "refs": {"schema": {"type": "array", "items": {"type": "string"}}},
+    "count": {"schema": {"type": "integer"}},
+    "ratio": {"schema": {"type": "number"}},
+    "label": {"schema": {"type": "string"}},
+    "kept": {"schema": {"type": "string"}, "nullable": False, "default": "k"},
+    "soft": {"schema": {"type": "string"}},
+}
+# a need of type req without a value for soft fails at a severity below violation
+needs_types = {"req": {"fields": {"soft": {"nullable": False, "severity": "warning"}}}}
+"""
+
+# the issue's input (#2124): a needextend appending to the field the extension writes
+TYPED_INDEX = """\
+Index
+=====
+
+.. req:: One
+   :id: REQ_1
+   :soft: s
+
+.. needextend:: REQ_1
+   :+refs: a
+"""
+
+
+def _typed_write_project(event: str, case: str, field: str, value: str) -> dict:
+    """A project whose extension's ``event`` handler runs ``needs['REQ_1'][field] =
+    <value>``, ``value`` the Python source of the value."""
+    # a module of its own for each project: an extension module is imported once
+    extension = f"typed_{case.replace('-', '_')}_{event.replace('-', '_')}"
+    source = (
+        "from sphinx_needs.need_item import NeedLink\n"
+        "\n"
+        "\n"
+        "def setup(app):\n"
+        "    def write(app, needs):\n"
+        f"        needs['REQ_1'][{field!r}] = {value}\n"
+        "\n"
+        f"    app.connect({event!r}, write)\n"
+        "    return {'parallel_read_safe': True, 'parallel_write_safe': True}\n"
+    )
+    return {
+        "buildername": "html",
+        "files": [
+            (Path("conf.py"), TYPED_CONF.replace("{extension}", extension)),
+            (Path(f"{extension}.py"), source),
+            (Path("index.rst"), TYPED_INDEX),
+        ],
+    }
+
+
+#: (case, field, the value's Python source, the refusal's message)
+WRONG_TYPED = [
+    (
+        # the issue's exact write: before the check, the needextend's ``:+refs: a``
+        # ended the build with a TypeError in needextend.py
+        "int-into-string-array",
+        "refs",
+        "5",
+        "Value for field 'refs' of need 'REQ_1' must be a list of strings or None, "
+        "not int 5.",
+    ),
+    (
+        "int-items-into-string-array",
+        "refs",
+        "['a', 1]",
+        "Value for field 'refs' of need 'REQ_1' must be a list of strings or None, "
+        "not list ['a', 1].",
+    ),
+    (
+        "tuple-into-array",
+        "refs",
+        "('a',)",
+        "Value for field 'refs' of need 'REQ_1' must be a list of strings or None, "
+        "not tuple ('a',).",
+    ),
+    (
+        "need-links-into-string-array",
+        "refs",
+        "[NeedLink(id='X')]",
+        "Value for field 'refs' of need 'REQ_1' must be a list of strings or None, "
+        f"not list {[NeedLink(id='X')]!r}.",
+    ),
+    (
+        "str-into-tags",
+        "tags",
+        "'a,b'",
+        "Value for field 'tags' of need 'REQ_1' must be a list of strings, "
+        "not str 'a,b'.",
+    ),
+    (
+        "bool-into-integer",
+        "count",
+        "True",
+        "Value for field 'count' of need 'REQ_1' must be an integer or None, "
+        "not bool True.",
+    ),
+    (
+        "bool-into-number",
+        "ratio",
+        "False",
+        "Value for field 'ratio' of need 'REQ_1' must be a number or None, "
+        "not bool False.",
+    ),
+    (
+        "str-into-boolean",
+        "collapse",
+        "'yes'",
+        "Value for field 'collapse' of need 'REQ_1' must be a boolean, not str 'yes'.",
+    ),
+    (
+        "int-into-string",
+        "status",
+        "1",
+        "Value for field 'status' of need 'REQ_1' must be a string or None, not int 1.",
+    ),
+    (
+        "none-into-non-nullable",
+        "kept",
+        "None",
+        "Value for field 'kept' of need 'REQ_1' must be a string, not NoneType None.",
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("test_app", "message"),
+    [
+        pytest.param(
+            _typed_write_project(event, case, field, value),
+            message,
+            id=f"{event}-{case}",
+        )
+        for event in EVENTS
+        for case, field, value, message in WRONG_TYPED
+    ],
+    indirect=["test_app"],
+)
+def test_an_extension_cannot_write_a_wrong_typed_field(test_app: Sphinx, message: str):
+    """A handler of either event writing a value its field's declaration refuses fails
+    the build at the write, as a wrong-typed link does: Sphinx names the extension's
+    handler, and the cause is a ``TypeError`` naming the field, the need, the type
+    expected and the value. Before, the value was kept, and the issue's
+    ``:+refs: a`` then ended the build in the ``needextend`` (#2124)."""
+    app = test_app
+    with pytest.raises(ExtensionError) as excinfo:
+        app.build()
+    cause = excinfo.value.__cause__
+    assert isinstance(cause, TypeError)
+    assert cause.args == (message,)
+    # the handler Sphinx names is the extension's, not sphinx-needs' own
+    assert re.search(r"Handler <function setup\.<locals>\.write ", str(excinfo.value))
+    # raised at the write, never in the needextend
+    files = [
+        Path(frame.filename).name for frame in traceback.extract_tb(cause.__traceback__)
+    ]
+    assert files[-1] == "need_item.py"
+    assert "needextend.py" not in files
+
+
+#: (case, field, the value's Python source, the value the needs.json holds)
+WELL_TYPED = [
+    ("none-into-nullable", "label", "None", None),
+    ("list-of-strings", "tags", "['x']", ["x"]),
+    ("int-into-integer", "count", "3", 3),
+    # stored as written: an integer, where an authored ``:ratio: 3`` is 3.0
+    ("int-into-number", "ratio", "3", 3),
+    ("float-into-number", "ratio", "2.5", 2.5),
+    # a value, never parsed: the text as written
+    ("function-text-into-string", "label", "'[[copy(\"id\")]]'", '[[copy("id")]]'),
+    ("empty-list-into-tags", "tags", "[]", []),
+]
+
+
+@pytest.mark.parametrize(
+    ("test_app", "expected"),
+    [
+        pytest.param(
+            _typed_write_project(event, case, field, value),
+            (field, stored),
+            id=f"{event}-{case}",
+        )
+        for event in EVENTS
+        for case, field, value, stored in WELL_TYPED
+    ],
+    indirect=["test_app"],
+)
+def test_an_extension_writes_a_well_typed_field(
+    test_app: Sphinx, expected: tuple[str, Any]
+):
+    """A value of the field's type is kept as written: ``None`` where the field is
+    nullable, an integer in a ``number`` field (not converted), the text of a dynamic
+    function (not parsed)."""
+    app = test_app
+    app.build()
+    assert build_warnings(app) == []
+    field, stored = expected
+    value = needs_by_id(app)["REQ_1"][field]
+    assert value == stored
+    assert type(value) is type(stored)
+
+
+@pytest.mark.parametrize(
+    "test_app",
+    [
+        pytest.param(
+            _typed_write_project(event, "none-below-violation", "soft", "None"),
+            id=event,
+        )
+        for event in EVENTS
+    ],
+    indirect=True,
+)
+def test_an_extension_writes_none_into_a_field_failing_below_violation(
+    test_app: Sphinx,
+):
+    """``None`` is taken in a field that is not nullable at a severity below
+    ``violation``: a need may hold it, and the schema validation reports it at that
+    severity, as for a need written without a value."""
+    app = test_app
+    app.build()
+    warnings = build_warnings(app)
+    assert len(warnings) == 1
+    assert "Field 'soft' is not nullable" in warnings[0]
+    assert "[sn_schema_warning.field_fail]" in warnings[0]
+    assert needs_by_id(app)["REQ_1"]["soft"] is None
+
+
+API_EXAMPLE = """\
+def default_status(app, needs):
+    for need in needs.values():
+        if need["type"] == "req" and not need["status"]:
+            need["status"] = "draft"
+
+
+def setup(app):
+    app.connect("needs-before-post-processing", default_status)
+    return {"parallel_read_safe": True, "parallel_write_safe": True}
+"""
+
+
+@pytest.mark.parametrize(
+    "test_app",
+    [
+        {
+            "buildername": "html",
+            "files": [
+                (Path("conf.py"), TYPED_CONF.replace("{extension}", "api_example")),
+                (Path("api_example.py"), API_EXAMPLE),
+                (Path("index.rst"), TYPED_INDEX),
+            ],
+        }
+    ],
+    indirect=True,
+)
+def test_the_documented_example_writes_a_well_typed_field(test_app: Sphinx):
+    """The example of the events in ``docs/api.rst`` passes the check."""
+    app = test_app
+    app.build()
+    assert build_warnings(app) == []
+    assert needs_by_id(app)["REQ_1"]["status"] == "draft"
+
+
+RETYPED_CONF = """\
+from pathlib import Path
+
+extensions = ["sphinx_needs"]
+
+
+def setup(app):
+    from sphinx_needs.api import add_field
+
+    # an extension's declaration, which no configuration value records: changing it
+    # reads no document again
+    kind = Path(__file__).with_name("kind.txt").read_text(encoding="utf-8").strip()
+    add_field("x", description="x", schema={"type": kind}, nullable=True)
+
+    def write(app, needs):
+        needs["REQ_1"]["x"] = "text"
+
+    app.connect("needs-before-post-processing", write)
+"""
+
+RETYPED_PAGES = {
+    "index.rst": "Index\n=====\n\n.. toctree::\n\n   a\n   b\n",
+    "a.rst": "A\n=\n\n.. req:: One\n   :id: REQ_1\n",
+    "b.rst": "B\n=\n\nProse.\n",
+}
+
+
+def _read_documents(app: SphinxTestApp) -> list[str]:
+    """The documents the build read, from its ``reading sources`` lines."""
+    status = strip_colors(app._status.getvalue())
+    return re.findall(r"reading sources\.\.\. \[\s*\d+%\] (\S+)", status)
+
+
+def test_a_stored_need_checks_against_this_builds_schema(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path
+):
+    """A need kept from an earlier build, its document not read again, is checked
+    against the field declarations of the build in progress, not the ones it was
+    created with: here the extension's field ``x`` changes from a string to an
+    integer between two builds, and the same write is taken, then refused."""
+    srcdir = tmp_path / "src"
+    srcdir.mkdir()
+    (srcdir / "conf.py").write_text(RETYPED_CONF, encoding="utf-8")
+    for name, text in RETYPED_PAGES.items():
+        (srcdir / name).write_text(text, encoding="utf-8")
+    (srcdir / "kind.txt").write_text("string", encoding="utf-8")
+
+    app = make_app("html", srcdir=srcdir, freshenv=True)
+    try:
+        app.build()
+        assert build_warnings(app) == []
+        assert SphinxNeedsData(app.env).get_needs_view()["REQ_1"]["x"] == "text"
+    finally:
+        app.cleanup()
+
+    (srcdir / "kind.txt").write_text("integer", encoding="utf-8")
+    # only b.rst is read again: REQ_1 is the need the first build stored
+    b = srcdir / "b.rst"
+    b.write_text(RETYPED_PAGES["b.rst"] + "\nMore prose.\n", encoding="utf-8")
+    later = b.stat().st_mtime + 10
+    os.utime(b, (later, later))
+
+    app = make_app("html", srcdir=srcdir, freshenv=False)
+    try:
+        with pytest.raises(ExtensionError) as excinfo:
+            app.build()
+        assert _read_documents(app) == ["b"]
+    finally:
+        app.cleanup()
+    cause = excinfo.value.__cause__
+    assert isinstance(cause, TypeError)
+    assert cause.args == (
+        "Value for field 'x' of need 'REQ_1' must be an integer or None, "
+        "not str 'text'.",
+    )
+
+
+PRIVATE_WRITE_INDEX = """\
+Index
+=====
+
+.. req:: One
+   :id: REQ_1
+
+.. needextend:: REQ_1
+   :+refs: [[copy("id")]]
+"""
+
+PRIVATE_WRITE_EXTENSION = """\
+def setup(app):
+    def write(app, needs):
+        # private, and unchecked: past the public door
+        needs["REQ_1"]._extras["refs"] = 5
+
+    app.connect("needs-before-post-processing", write)
+    return {"parallel_read_safe": True, "parallel_write_safe": True}
+"""
+
+
+@pytest.mark.parametrize(
+    "test_app",
+    [
+        {
+            "buildername": "html",
+            "files": [
+                (Path("conf.py"), TYPED_CONF.replace("{extension}", "private_write")),
+                (Path("private_write.py"), PRIVATE_WRITE_EXTENSION),
+                (Path("index.rst"), PRIVATE_WRITE_INDEX),
+            ],
+        }
+    ],
+    indirect=True,
+)
+def test_a_needextend_names_the_value_it_cannot_append_to(test_app: Sphinx):
+    """A wrong-typed value written past ``need[key] = value`` (into the need's private
+    data) still ends the build in the ``needextend``, which now names the value it
+    found, where it named the value it appended."""
+    app = test_app
+    with pytest.raises(ExtensionError) as excinfo:
+        app.build()
+    cause = excinfo.value.__cause__
+    assert isinstance(cause, RuntimeError)
+    assert cause.args == (
+        "Cannot append to field 'refs' of need 'REQ_1', which holds int 5: only a "
+        "string, a list or None can be appended to.",
+    )

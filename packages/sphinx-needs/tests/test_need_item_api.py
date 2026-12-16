@@ -13,6 +13,7 @@ from sphinx_needs.need_item import (
     NeedPartData,
     NeedsContent,
 )
+from sphinx_needs.needs_schema import FieldSchema, FieldsSchema, TypeFieldsSchema
 
 
 def core() -> NeedsInfoType:
@@ -251,6 +252,212 @@ def test_need_item_set():
 
     item["link1_back"] = ["ref5"]
     assert item["link1_back"] == ["ref5"]
+
+
+def typed_fields(count_type: str = "integer") -> TypeFieldsSchema:
+    """The fields of a hand-built schema, as a need's type reads them: ``status`` and
+    ``tags`` core fields, ``count``, ``ratio``, ``kept`` and ``soft`` extras."""
+    schema = FieldsSchema()
+    schema.add_core_field(
+        FieldSchema(name="status", schema={"type": "string"}, nullable=True)
+    )
+    schema.add_core_field(
+        FieldSchema(name="tags", schema={"type": "array", "items": {"type": "string"}})
+    )
+    schema.add_extra_field(
+        FieldSchema(name="count", schema={"type": count_type}, nullable=True)
+    )
+    schema.add_extra_field(
+        FieldSchema(name="ratio", schema={"type": "number"}, nullable=True)
+    )
+    schema.add_extra_field(FieldSchema(name="kept", schema={"type": "string"}))
+    # not nullable, at a severity below violation: a need may hold None
+    schema.add_extra_field(
+        FieldSchema(name="soft", schema={"type": "string"}, severity="warning")
+    )
+    return schema.for_type(None)
+
+
+def typed_item(fields: TypeFieldsSchema | None) -> NeedItem:
+    """A need of the fields of :func:`typed_fields`, with an extra ``free`` that no
+    field declares."""
+    return NeedItem(
+        core=core(),
+        content=content(),
+        extras={"count": None, "ratio": None, "kept": "k", "soft": "s", "free": "f"},
+        links={"links": []},
+        source=None,
+        fields=fields,
+    )
+
+
+#: (key, value, the refusal's message)
+WRONG_TYPED_WRITES = [
+    (
+        "count",
+        "3",
+        "Value for field 'count' of need 'abc' must be an integer or None, "
+        "not str '3'.",
+    ),
+    (
+        "count",
+        True,
+        "Value for field 'count' of need 'abc' must be an integer or None, "
+        "not bool True.",
+    ),
+    (
+        "ratio",
+        True,
+        "Value for field 'ratio' of need 'abc' must be a number or None, "
+        "not bool True.",
+    ),
+    (
+        "kept",
+        None,
+        "Value for field 'kept' of need 'abc' must be a string, not NoneType None.",
+    ),
+    (
+        "tags",
+        "a,b",
+        "Value for field 'tags' of need 'abc' must be a list of strings, "
+        "not str 'a,b'.",
+    ),
+    (
+        "tags",
+        ("a",),
+        "Value for field 'tags' of need 'abc' must be a list of strings, "
+        "not tuple ('a',).",
+    ),
+    (
+        "tags",
+        ["a", 1],
+        "Value for field 'tags' of need 'abc' must be a list of strings, "
+        "not list ['a', 1].",
+    ),
+    (
+        "tags",
+        None,
+        "Value for field 'tags' of need 'abc' must be a list of strings, "
+        "not NoneType None.",
+    ),
+    (
+        "status",
+        5,
+        "Value for field 'status' of need 'abc' must be a string or None, not int 5.",
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "message"),
+    WRONG_TYPED_WRITES,
+    ids=[f"{key}-{type(value).__name__}" for key, value, _ in WRONG_TYPED_WRITES],
+)
+def test_need_item_set_refuses_a_wrong_typed_field(key, value, message):
+    """``need[key] = value`` refuses a value its field's declaration does not admit,
+    naming the field, the need, the type expected and the value; the need keeps the
+    value it held."""
+    item = typed_item(typed_fields())
+    before = item[key]
+    with pytest.raises(TypeError) as excinfo:
+        item[key] = value
+    assert excinfo.value.args == (message,)
+    assert item[key] == before
+
+
+class Text(str):
+    """A ``str`` subclass."""
+
+
+def test_need_item_set_takes_a_well_typed_field():
+    """A value of the field's type is set as written: ``None`` where the field admits
+    it (nullable, or not nullable below violation), an integer in a ``number`` field
+    (not converted), a ``str`` subclass (not converted), an empty list. A key no field
+    declares is not checked (a core key without a schema, an extra the need holds
+    beyond the schema); a link key keeps its own check."""
+    item = typed_item(typed_fields())
+    item["status"] = None
+    assert item["status"] is None
+    item["soft"] = None
+    assert item["soft"] is None
+    item["ratio"] = 3
+    assert item["ratio"] == 3
+    assert type(item["ratio"]) is int
+    item["ratio"] = 2.5
+    assert item["ratio"] == 2.5
+    text = Text("t")
+    item["status"] = text
+    assert item["status"] is text
+    item["tags"] = []
+    assert item["tags"] == []
+    item["count"] = 3
+    assert item["count"] == 3
+    item["kept"] = '[[copy("id")]]'
+    assert item["kept"] == '[[copy("id")]]'
+
+    item["signature"] = 5
+    assert item["signature"] == 5
+    item["sections"] = ("a", "b")
+    assert item["sections"] == ("a", "b")
+    item["free"] = 5
+    assert item["free"] == 5
+
+    with pytest.raises(
+        TypeError,
+        match=r"Value for link key 'links' must be a list of strings or NeedLink",
+    ):
+        item["links"] = 1
+    item["links"] = ["ref1"]
+    assert item["links"] == ["ref1"]
+
+
+def test_need_item_without_fields_does_not_check():
+    """A need made without the fields of its type (``fields=None``, the default: a
+    need built by hand) takes any value, as before."""
+    for item in (
+        typed_item(None),
+        NeedItem(
+            core=core(),
+            content=content(),
+            extras={"count": None},
+            links={},
+            source=None,
+        ),
+    ):
+        item["count"] = "3"
+        assert item["count"] == "3"
+        item["tags"] = "a,b"
+        assert item["tags"] == "a,b"
+
+
+def test_need_item_resolved_write_does_not_check():
+    """The resolver's own write (``_set_resolved``) is not checked here: the resolver
+    checks what it computes itself, and reports a wrong type as a warning."""
+    item = typed_item(typed_fields())
+    item._set_resolved("count", "3")
+    assert item["count"] == "3"
+
+
+def test_need_item_copies_check_field_types():
+    """A copy, and a need pickled and unpickled, check what the need checks; a
+    working copy checks against the fields it is given, and equality ignores
+    them."""
+    item = typed_item(typed_fields())
+    for other in (item.copy(), pickle.loads(pickle.dumps(item))):
+        with pytest.raises(TypeError, match=r"Value for field 'count' of need 'abc'"):
+            other["count"] = "3"
+
+    working = item._working_copy(fields=typed_fields(count_type="string"))
+    working["count"] = "3"
+    assert working["count"] == "3"
+    with pytest.raises(TypeError, match=r"must be a string or None, not int 3\."):
+        working["count"] = 3
+
+    unchecked = item._working_copy(fields=None)
+    unchecked["count"] = "3"
+    assert unchecked["count"] == "3"
+
+    assert typed_item(typed_fields()) == typed_item(None)
 
 
 #: the refusal of a write to a derived field (``need[key] = value``)
