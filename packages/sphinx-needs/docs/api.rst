@@ -395,6 +395,20 @@ A field with a :ref:`derive <needs_derive>` rule cannot be set from a callback, 
 :ref:`filter function <filter_func>` or a :ref:`dynamic function <dynamic_functions>`: it holds
 what its rule computes, and ``need[name] = value`` raises ``KeyError``.
 
+A value must be of the type the field's declaration gives: ``need[name] = value`` raises
+``TypeError``, naming the field, the need and the type expected, for a value of another type
+(``need["tags"] = "a,b"`` for a list of strings, ``True`` for an integer) and for ``None`` where
+the field does not admit it (not nullable, at the default severity ``violation``), as it does for a
+link value that is not a list. The value is kept
+as written (an integer in a ``number`` field is not converted to a float). Write a new value
+rather than change the one a need holds in place (``need["tags"] = [*need["tags"], "new"]``, not
+``need["tags"].append("new")``): a list changed in place is not checked.
+
+.. versionchanged:: 9.5.0
+
+   A value of the wrong type for a field is refused with ``TypeError``; it was kept, and a
+   later :ref:`needextend` appending to the field could end the build with a traceback.
+
 
 Exceptions
 ----------

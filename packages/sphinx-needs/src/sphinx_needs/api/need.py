@@ -705,6 +705,8 @@ def _generate_need(
             dynamic_fields=dynamic_fields,
             # one set for every need type, the schema's own (derived_names)
             derived=schema.derived_names,
+            # the fields of the need's type: need[key] = value checks against them
+            fields=schema,
             _id_split=(id_namespace, id_local),
             _validate=False,
         )

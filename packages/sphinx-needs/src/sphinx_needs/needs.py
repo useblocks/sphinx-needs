@@ -506,6 +506,8 @@ def setup(app: Sphinx) -> dict[str, Any]:
     app.connect("doctree-read", analyse_need_locations)
 
     app.connect("env-merge-info", merge_data)
+    # after the merge, before Sphinx pickles the environment
+    app.connect("env-updated", point_stored_needs_at_schema)
 
     app.connect("env-get-updated", get_updated_docs)
 
@@ -2474,6 +2476,22 @@ def refuse_case_clashes(app: Sphinx) -> None:
             + "; ".join(f"{clash} are equal ignoring case" for clash in clashes)
             + ". Rename all but one of each."
         )
+
+
+def point_stored_needs_at_schema(app: Sphinx, env: BuildEnvironment) -> None:
+    """Point every stored need at the fields of its type in this build's schema, which
+    ``need[key] = value`` checks a value against.
+
+    A need kept from an earlier build, its document not read again, holds the schema
+    that build built, and a need merged from a parallel worker the worker's copy of it.
+    Pointed at this build's, a write into the stored needs is checked against what this
+    build declares, and the environment Sphinx pickles holds this build's schema alone,
+    not one more for every earlier build whose needs it keeps.
+    """
+    data = SphinxNeedsData(env)
+    schema = data.get_schema()
+    for need in data._stored_needs.values():
+        need._fields = schema.for_type(need["type"])
 
 
 def create_schema(app: Sphinx, env: BuildEnvironment, _docnames: list[str]) -> None:

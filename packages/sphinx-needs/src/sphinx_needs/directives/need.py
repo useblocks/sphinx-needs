@@ -431,7 +431,9 @@ def post_process_needs_data(app: Sphinx) -> None:
     needs_schema = needs_data.get_schema()
     needs = NeedsMutable(
         {
-            need_id: need._working_copy()
+            # checked against this build's fields: a need kept from an earlier build
+            # holds that build's
+            need_id: need._working_copy(fields=needs_schema.for_type(need["type"]))
             for need_id, need in needs_data._stored_needs.items()
         }
     )

@@ -54,7 +54,9 @@ if TYPE_CHECKING:
     from sphinx_needs.needs_schema import (
         AllowedTypes,
         FieldFunctionArray,
+        FieldSchema,
         LinksFunctionArray,
+        TypeFieldsSchema,
     )
 
 
@@ -896,6 +898,23 @@ def _link_natural_sort_key(link: NeedLink) -> tuple[list[str | int], str, str]:
     return natural, filter_string, link.to_link_string()
 
 
+_TYPE_NAMES: Final = {
+    "string": ("a string", "strings"),
+    "boolean": ("a boolean", "booleans"),
+    "integer": ("an integer", "integers"),
+    "number": ("a number", "numbers"),
+}
+
+
+def _expected_type(field: FieldSchema) -> str:
+    """What a field admits, as a refusal names it: ``a list of strings or None``."""
+    if field.item_type is not None:
+        expected = f"a list of {_TYPE_NAMES[field.item_type][1]}"
+    else:
+        expected = _TYPE_NAMES[field.type][0]
+    return f"{expected} or None" if field.admits_null else expected
+
+
 class NeedItem:
     """A class representing a single need item."""
 
@@ -909,6 +928,7 @@ class NeedItem:
         "_derived",
         "_dynamic_fields",
         "_extras",
+        "_fields",
         "_id_local",
         "_id_ns",
         "_links",
@@ -935,6 +955,7 @@ class NeedItem:
         dynamic_fields: dict[str, FieldFunctionArray | LinksFunctionArray]
         | None = None,
         derived: Iterable[str] = (),
+        fields: TypeFieldsSchema | None = None,
         _id_split: tuple[tuple[str, ...], str] | None = None,
         _nested_in: str | None = None,
         _validate: bool = True,
@@ -955,6 +976,10 @@ class NeedItem:
         :param derived: The keys of the derived fields (extras or links keys), which
             ``need[key] = value`` refuses: they hold what their rules compute
             (:attr:`~sphinx_needs.needs_schema.FieldsSchema.derived_names`).
+        :param fields: The fields of the need's type
+            (:meth:`~sphinx_needs.needs_schema.FieldsSchema.for_type`), which
+            ``need[key] = value`` checks a value against; ``None`` (the default, a need
+            built by hand) checks none.
         :param _id_split: The need's namespace, as a tuple of segments, and its local
             id, as the creation of the need read them from its id
             (:ref:`needs_namespaced_ids`); ``None`` is a plain id, ``((), id)``.
@@ -1009,6 +1034,10 @@ class NeedItem:
         # one set shared by the needs of a build, per process (a parallel worker
         # unpickles its own): a frozenset is not copied
         self._derived: frozenset[str] = frozenset(derived)
+        # the schema of the need's type, shared by the needs of that type: never
+        # copied, and pointed at each build's own (its working copies, and the stored
+        # needs at env-updated)
+        self._fields: TypeFieldsSchema | None = fields
         self._links: dict[str, list[NeedLink]] = {
             key: [NeedLink.from_string(v) if isinstance(v, str) else v for v in value]
             for key, value in links.items()
@@ -1242,12 +1271,13 @@ class NeedItem:
             constraint_results=self._constraint_results,
             dynamic_fields=self._dynamic_fields,
             derived=self._derived,
+            fields=self._fields,
             _id_split=(self._id_ns, self._id_local),
             _nested_in=self._nested_in,
             _validate=False,
         )
 
-    def _working_copy(self) -> NeedItem:
+    def _working_copy(self, *, fields: TypeFieldsSchema | None) -> NeedItem:
         """A copy that a build's post-processing writes into, this need left as it is.
 
         :meth:`copy` gives the copy dictionaries and link lists of its own; here every
@@ -1255,8 +1285,13 @@ class NeedItem:
         append to one in place), and each part, with back link lists of its own (the
         back links are built into a part's lists in place). Every other value is
         immutable or is replaced, never written into.
+
+        :param fields: The fields of the need's type in the build in progress, which
+            ``need[key] = value`` checks the copy's values against: a need kept from an
+            earlier build holds that build's.
         """
         copied = self.copy()
+        copied._fields = fields
         # the values are written by key, whatever the field: as plain dictionaries
         core: dict[str, Any] = copied._core  # ty: ignore[invalid-assignment]
         extras: dict[str, Any] = copied._extras
@@ -1294,7 +1329,8 @@ class NeedItem:
         )
 
     def _equal_but_source(self, other: NeedItem) -> bool:
-        # the derived keys are not compared: they are wiring from the schema, not data
+        # the derived keys and the fields are not compared: they are wiring from the
+        # schema, not data
         return (
             self._core == other._core
             and self._extras == other._extras
@@ -1498,10 +1534,34 @@ class NeedItem:
         """Set an item by key.
 
         A derived field (``derived``) cannot be set: it holds what its rule computes.
+        A value of a field its declaration does not admit is refused with
+        ``TypeError``, as a link that is not a list of strings is: ``None`` where the
+        field does not admit it, else a value not of the field's type (a list of
+        items of its type, for an array). The value is set as written: an integer in
+        a ``number`` field is not converted. Write a new value rather than change one
+        in place (``need[key] = [*need[key], "x"]``, not ``need[key].append("x")``):
+        a list changed in place is not checked.
+
+        .. versionchanged:: 9.5.0
+
+           A value of the wrong type for a field (a core field with a schema, such as
+           ``status`` or ``tags``, or an extra field) is refused; it was set.
         """
         if key in self._derived:
             raise KeyError(
                 f"Cannot set derived field {key!r} in NeedItem: its value is computed by its derive rule."
+            )
+        if (
+            self._fields is not None
+            and (
+                (field := self._fields.get_core_field(key)) is not None
+                or (field := self._fields.get_extra_field(key)) is not None
+            )
+            and not (field.admits_null if value is None else field.type_check(value))
+        ):
+            raise TypeError(
+                f"Value for field {key!r} of need {self.id!r} must be "
+                f"{_expected_type(field)}, not {type(value).__name__} {value!r}."
             )
         self._set_resolved(key, value)
 
@@ -1512,7 +1572,9 @@ class NeedItem:
         value it computes: a derived field's, and an authored ``[[…]]``, ``<<…>>`` or
         ``<{…}>`` value's alike, so it is the resolver's write, not the derived write.
         Every other writer sets through ``need[key] = value``, which refuses a derived
-        field; every other refusal of ``need[key] = value`` holds here.
+        field; every other refusal of ``need[key] = value`` holds here but the type check
+        of a field, as the resolver checks the type of what it computes itself, and
+        reports a value of the wrong type as a warning.
         """
         if key in self._immutable_core:
             raise KeyError(f"Cannot modify immutable key {key!r} in NeedItem.")

@@ -202,6 +202,18 @@ Bug fixes
   ``validated_needs_count`` still counts the needs validated, and ``validation_warnings`` still files the findings by
   need. See :ref:`schema_violation_json`. (:issue:`2671`) **(changed output)**
 
+- 🐛 **An extension cannot write a value of the wrong type into a field**: ``need[name] = value`` from a
+  ``needs-before-post-processing`` or ``needs-before-sealing`` callback (or into the needs of
+  ``SphinxNeedsData.get_needs_mutable()``) now raises ``TypeError`` naming the field, the need, the type its declaration
+  expects and the value, as a link value that is not a list already did, for every extra field and every core field
+  with a schema (``status``, ``tags``, ``title``, ``style``, ``layout``, ``collapse``, ``hide``, ``constraints``). A
+  value of the field's type is kept as written, ``None`` where the field admits it. Before, the value was kept: a later
+  :ref:`needextend` appending to the field (``:+refs: a`` after ``need["refs"] = 5``) ended the build with a traceback
+  from inside sphinx-needs, and otherwise the value reached the ``needs.json`` and the schema validation. The build
+  still ends, now at the extension's write, which Sphinx names; fix the value the callback writes. A list changed in
+  place (``need["tags"].append(5)``) is not checked: write a new value. See :ref:`api_events`.
+  ``ENV_DATA_VERSION`` is 45: the first build after upgrading reads every document again. (:issue:`2124`, :pr:`NNNN`)
+
 Internal changes
 ................
 

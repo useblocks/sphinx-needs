@@ -467,8 +467,12 @@ def extend_needs_data(
                                         f"{current}, {field_value.value}"
                                     )
                             else:
+                                current = need[option_name]
                                 raise RuntimeError(
-                                    f"Cannot append non-string/array value {field_value.value!r} to field '{option_name}'"
+                                    f"Cannot append {field_value.value!r} to field "
+                                    f"{option_name!r} of need {need['id']!r}, which "
+                                    f"holds {type(current).__name__} {current!r}: "
+                                    "only a string or a list can be appended."
                                 )
                     case (ExtendType.APPEND, FieldFunctionArray()):
                         if (df := _computed_field(need, option_name)) is not None:
@@ -493,8 +497,12 @@ def extend_needs_data(
                                 # an unset nullable field: appending sets it
                                 need._dynamic_fields[option_name] = field_value
                             else:
+                                current = need[option_name]
                                 raise RuntimeError(
-                                    f"Cannot append non-string/array value {field_value.value!r} to field '{option_name}'"
+                                    f"Cannot append to field {option_name!r} of need "
+                                    f"{need['id']!r}, which holds "
+                                    f"{type(current).__name__} {current!r}: only a "
+                                    "string, a list or None can be appended to."
                                 )
                             # the value written is part of the call's value now
                             _hold_placeholder(need, option_name, type_schema)
