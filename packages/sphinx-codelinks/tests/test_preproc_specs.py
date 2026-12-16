@@ -274,6 +274,44 @@ def test_the_size_and_the_encoding(
     assert _derive(root, "x.specs") == ((sysroot, ()) if accepted else None)
 
 
+def test_a_file_over_64_kib_is_never_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """P2, P8: a file whose size is over 64 KiB is refused before it is read."""
+    root = tmp_path.resolve()
+    _plain_toolchain(root)
+    _write(root, {f"toolchain/{TRIPLE}/lib/x.specs": b"#" * (64 * 1024) + b"\n"})
+    specs = _specs()
+    reads: list[str] = []
+    real = specs._read
+    monkeypatch.setattr(specs, "_read", lambda path: reads.append(path) or real(path))
+    assert _derive(root, "x.specs") is None
+    assert reads == []
+
+
+def test_a_file_that_grew_after_its_stat_is_not_accepted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """P2: a file over 64 KiB when read is refused, though its ``stat`` said less (it
+    grew in between)."""
+    root = tmp_path.resolve()
+    _plain_toolchain(root)
+    _write(root, {f"toolchain/{TRIPLE}/lib/x.specs": b"#" * (64 * 1024) + b"\n"})
+    specs = _specs()
+    real = specs._stat
+
+    def small(path: str) -> os.stat_result:
+        status = real(path)
+        if not os.fspath(path).endswith("x.specs"):
+            return status
+        fields = list(status)
+        fields[6] = 10  # st_size
+        return os.stat_result(fields)
+
+    monkeypatch.setattr(specs, "_stat", small)
+    assert _derive(root, "x.specs") is None
+
+
 def test_a_directory_is_not_a_spec_file(tmp_path: Path) -> None:
     """P2: a non-regular file is not accepted."""
     root = tmp_path.resolve()

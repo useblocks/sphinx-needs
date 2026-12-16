@@ -299,7 +299,8 @@ def classify(text: str) -> SpecFile:
             return NOT_ACCEPTED
         adds = found
 
-    # the names local to the file, to a fixed point (X never is one)
+    # the names local to the file, to a fixed point (X cannot be one: it is named
+    # nowhere but in its rename, checked above)
     local: set[str] = set()
     changed = True
     while changed:
@@ -308,13 +309,12 @@ def classify(text: str) -> SpecFile:
             if (
                 new not in local
                 and new not in BUILTIN
-                and new != x
                 and (old in LINK or old in local)
             ):
                 local.add(new)
                 changed = True
         for name, _lines in definitions:
-            if name in local or name in BUILTIN or name == x:
+            if name in local or name in BUILTIN:
                 continue
             reference = f"%({name})"
             if any(

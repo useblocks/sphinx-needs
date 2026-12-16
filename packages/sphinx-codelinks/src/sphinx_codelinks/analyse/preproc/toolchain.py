@@ -195,8 +195,10 @@ def spec_words(argv: list[str], compiler: int | None) -> tuple[tuple[str, bool],
     """The spec words of an entry's words ``argv`` after its compiler word (index
     ``compiler``), as the database writes them: each one's NAME
     (:func:`.specs.spec_name`) and whether the word directly before it may precede a
-    spec word whose file adds directories (the compiler word itself, or
-    :func:`.specs.may_precede_an_adding_spec_word`). Empty without a compiler word."""
+    spec word whose file adds directories (:func:`.specs.may_precede_an_adding_spec_word`;
+    the compiler word itself always may: it does not start with ``-``, since
+    :func:`.compile_db.compiler_index` stops at the first word that does). Empty
+    without a compiler word."""
     if compiler is None:
         return ()
     found: list[tuple[str, bool]] = []
@@ -204,13 +206,7 @@ def spec_words(argv: list[str], compiler: int | None) -> tuple[tuple[str, bool],
         name = spec_files.spec_name(argv[index])
         if name is not None:
             before = argv[index - 1]
-            found.append(
-                (
-                    name,
-                    index - 1 == compiler
-                    or spec_files.may_precede_an_adding_spec_word(before),
-                )
-            )
+            found.append((name, spec_files.may_precede_an_adding_spec_word(before)))
     return tuple(found)
 
 

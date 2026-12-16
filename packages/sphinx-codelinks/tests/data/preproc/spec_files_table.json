@@ -745,6 +745,27 @@
       "adds": []
     },
     {
+      "id": "p5_twice_each_half",
+      "rule": "P5",
+      "text": "%rename cpp_unique_options x_cuo\n%rename cpp_unique_options y_cuo\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(x_cuo)\n\n*cpp_unique_options:\n-isystem =/include %(x_cuo)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_idirafter",
+      "rule": "P5",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-idirafter =/include/newlib-nano %(x_cuo)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_capital_i",
+      "rule": "P5",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-I =/include/newlib-nano %(x_cuo)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
       "id": "p5_two_renames",
       "rule": "P5",
       "text": "%rename cpp_unique_options x_cuo\n%rename cpp_unique_options y_cuo\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(x_cuo)\n",
