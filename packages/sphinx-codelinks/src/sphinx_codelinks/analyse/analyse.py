@@ -601,7 +601,7 @@ class SourceAnalyse:
                 host=target.host_by,
                 sysroot_read=target.reads_the_sysroot_beside_isysroot_by,
                 toolchain=self._toolchain_of(
-                    entry.compiler, entry.directory, other_headers=entry.other_headers
+                    entry.compiler, entry.directory, refused=entry.derivation_refused
                 ),
             )
             entries.append((path, ordinal, args, decision))
@@ -630,11 +630,11 @@ class SourceAnalyse:
         compiler: str | None,
         directory: Path | None,
         *,
-        other_headers: bool = False,
+        refused: bool = False,
     ) -> Callable[[list[str], str], str | None] | None:
         """What :func:`.preproc.sysroot.give` asks for the sysroot derived from an
         entry's compiler (``compiler`` as written, run in ``directory``, its words as
-        the database writes them selecting ``other_headers`` or not): the entry's
+        the database writes them refusing a derivation or not: ``refused``): the entry's
         arguments (unread: the verdict on its words decides) and triple in, the
         directory out (:meth:`.Toolchains.sysroot_for`),
         each derivation logged at the verbose level at least once per build (each
@@ -648,7 +648,7 @@ class SourceAnalyse:
 
         def derived(_args: list[str], triple: str) -> str | None:
             sysroot = self.toolchains.sysroot_for(
-                word, where, triple, other_headers=other_headers
+                word, where, triple, refused=refused
             )
             if sysroot is not None:
                 path = compiler_path(word, where)

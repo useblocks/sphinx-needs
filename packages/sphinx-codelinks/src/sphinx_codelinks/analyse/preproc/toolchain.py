@@ -26,10 +26,13 @@ whose target was decided from its compiler's name, and only when every rule of
 - the compiler is a GNU driver by name (:func:`gnu_driver_name`: ``gcc``, ``g++``,
   ``c++`` or ``cpp`` after the triple, with a version and ``.exe``; never a ``clang``
   driver, which reads ``<bin>/../lib/clang-runtimes/<triple>``, nor ``<triple>-cc``);
-- the entry's words as the database writes them do not select other headers
-  (:func:`selects_other_headers`, read when the database is loaded: a response file,
-  ``-specs``, ``-B``, ``-iwithprefix``, ``-no-canonical-prefixes``, and every long
-  option outside a short allow-list);
+- the entry's words as the database writes them do not refuse it (:func:`refuses`,
+  read when the database is loaded): every word before the compiler word is a known
+  launcher (:func:`known_launchers`: ``ccache``, ``sccache``, ``distcc``), and no word
+  after it, each judged on its own wherever it stands, selects other headers
+  (:func:`selects_other_headers`: a response file, ``-specs``, ``-B``,
+  ``-iwithprefix``, ``-no-canonical-prefixes``, and every long option outside a short
+  allow-list);
 - the compiler is named with a directory (:func:`compiler_path`: a bare name is never
   looked up on ``PATH``, so that the read does not depend on the environment);
 - the resolved compiler is still a GNU driver carrying the triple (a launcher
@@ -52,11 +55,7 @@ import re
 from collections.abc import Callable
 from pathlib import Path
 
-from sphinx_codelinks.analyse.preproc.builtin_headers import passes_next_argument
-from sphinx_codelinks.analyse.preproc.compile_db import (
-    takes_a_separate_value,
-    target_of_compiler,
-)
+from sphinx_codelinks.analyse.preproc.compile_db import target_of_compiler
 
 _BARE_METAL_ENDINGS = ("eabi", "elf")
 """What the last component of a bare-metal triple starts with (``eabi``, ``eabihf``,
@@ -110,8 +109,13 @@ other ``--`` word derives nothing. ``--sysroot`` and ``--target`` end in the ent
 system headers or target anyway; ``--`` itself is no option."""
 
 _END_OF_OPTIONS = "--"
-_TO_THE_PREPROCESSOR = "-Xpreprocessor"
 _WP = "-Wp,"
+
+_LAUNCHERS = frozenset({"ccache", "sccache", "distcc"})
+"""The compiler launchers that may stand before an entry's compiler word: each runs
+the compiler with the words after it, as written. Any other word there (``env``, an
+environment assignment such as ``CPATH=<dir>``, ``time``, a wrapper script, an input
+file) can change what GCC reads, and derives nothing."""
 
 
 def _word_selects_other_headers(word: str) -> bool:
@@ -154,37 +158,47 @@ def gnu_driver_name(name: str) -> bool:
 
 
 def selects_other_headers(words: list[str]) -> bool:
-    """Whether an entry's ``words``, AS THE DATABASE WRITES THEM (GCC saw those words,
-    not the arguments the compile-command filter keeps), select other headers than the
-    toolchain's default C library, so that a derived sysroot would read the wrong one.
+    """Whether the words of an entry AFTER its compiler word, as the database writes them
+    (GCC saw those words, not the arguments the compile-command filter keeps), select
+    other headers than the toolchain's default C library, so that a derived sysroot
+    would read the wrong one.
 
-    Each word is judged by :func:`_word_selects_other_headers`. The items of a
-    ``-Wp,a,b`` list and the value of ``-Xpreprocessor`` (both reach GCC's preprocessor)
-    are judged the same way, each as a word of its own. The value of an option that
-    hands it to another tool (``-Xlinker``, ``-Xassembler``, ``-Xclang``) is not read,
-    nor are ``-Wa,`` and ``-Wl,`` lists. The separate value of an option that takes one
-    (``-isystem d``, ``-D x``, ``-o f``: :func:`.compile_db.takes_a_separate_value`) is a
-    value, not an option. A word that cannot be classified is read as an option, the
-    safe side: an unknown option's separate value is judged as a word. Every word is
-    read, the compiler and a launcher before it too (they are neither options nor
-    response files), and so are the words after ``--``."""
-    index = 0
-    count = len(words)
-    while index < count:
-        word = words[index]
-        index += 1
-        if word == _TO_THE_PREPROCESSOR:
-            if index < count and _word_selects_other_headers(words[index]):
-                return True
-            index += 1
-        elif word.startswith(_WP):
+    Every word is judged on its own by :func:`_word_selects_other_headers`, wherever it
+    stands, also where it is another option's separate value (``-isystem -B``,
+    ``-D @x.rsp``, ``-Xlinker --specs=f``): which word is a value is GCC's grammar, and
+    GCC expands a response file before it reads any option. The items of a ``-Wp,a,b``
+    list (GCC splits it at each comma for its preprocessor) are judged the same way; a
+    ``-Wa,`` or ``-Wl,`` list is one word."""
+    for word in words:
+        if word.startswith(_WP):
             if any(map(_word_selects_other_headers, word[len(_WP) :].split(","))):
                 return True
         elif _word_selects_other_headers(word):
             return True
-        elif passes_next_argument(word) or takes_a_separate_value(word):
-            index += 1
     return False
+
+
+def known_launchers(words: list[str]) -> bool:
+    """Whether every word of an entry BEFORE its compiler word is a known compiler
+    launcher (:data:`_LAUNCHERS`), named by its bare name or a path to it (``/`` or
+    ``\\``), case-blind, a final ``.exe`` removed. No words: ``True``."""
+    return all(
+        word.replace("\\", "/").rsplit("/", 1)[-1].lower().removesuffix(".exe")
+        in _LAUNCHERS
+        for word in words
+    )
+
+
+def refuses(argv: list[str], compiler: int | None) -> bool:
+    """Whether an entry's words ``argv``, as the database writes them, refuse a derived
+    sysroot: no compiler word (``compiler``, its index), a word before it that is no
+    known launcher (:func:`known_launchers`), or a word after it that selects other
+    headers (:func:`selects_other_headers`)."""
+    return (
+        compiler is None
+        or not known_launchers(argv[:compiler])
+        or selects_other_headers(argv[compiler + 1 :])
+    )
 
 
 def compiler_path(word: str, directory: Path) -> Path | None:
@@ -262,17 +276,17 @@ class Toolchains:
         directory: Path,
         triple: str,
         *,
-        other_headers: bool = False,
+        refused: bool = False,
     ) -> str | None:
         """The sysroot derived for an entry whose compiler is ``word``, run in
         ``directory``, whose parse is for ``triple`` (the triple its compiler's name
         carries): every rule of the module docs, cheapest first; ``None`` when one
         fails.
 
-        :param other_headers: The entry's words as the database writes them select
-            other headers (:func:`selects_other_headers`, kept by the loader as
-            :attr:`.compile_db.DatabaseEntry.other_headers`)."""
-        if other_headers or not bare_metal_name(triple) or not gnu_driver_name(word):
+        :param refused: The entry's words as the database writes them refuse a derived
+            sysroot (:func:`refuses`, kept by the loader as
+            :attr:`.compile_db.DatabaseEntry.derivation_refused`)."""
+        if refused or not bare_metal_name(triple) or not gnu_driver_name(word):
             return None
         path = compiler_path(word, directory)
         if path is None:
