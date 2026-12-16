@@ -6,6 +6,7 @@ import difflib
 import json
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from copy import deepcopy
 from functools import partial
 from itertools import chain
@@ -30,7 +31,11 @@ from sphinx_needs._directive_name import (
     register_need_directive,
 )
 from sphinx_needs._hidden_needs import check_config as check_hidden_needs_config
-from sphinx_needs._incremental import get_updated_docs, stash_purged_doc
+from sphinx_needs._incremental import (
+    forget_incremental_stash,
+    get_updated_docs,
+    stash_purged_doc,
+)
 from sphinx_needs._link_look import PROPERTIES as LINK_LOOK_PROPERTIES
 from sphinx_needs._link_look import is_empty, read_link_look
 from sphinx_needs._needsfile_draft import check_json_format_config
@@ -477,8 +482,9 @@ def setup(app: Sphinx) -> dict[str, Any]:
     app.connect("config-inited", compile_string_links, priority=551)
     app.connect("config-inited", check_configuration, priority=600)  # runs late
 
-    # first: the needs of the previous build of this application are no longer final
-    app.connect("env-before-read-docs", start_reading_needs, priority=0)
+    # the first event of every build, before anything writes the stored needs (Sphinx
+    # purges a removed document after it); priority 0: a template-input handler runs after it
+    app.connect("env-get-outdated", start_needs_build, priority=0)
     app.connect("env-before-read-docs", prepare_env)
     # after prepare_env, which registers the services, so that the list compared is the
     # complete one, the need types added from code included, on every build
@@ -5321,33 +5327,30 @@ def _set_predicates_on_field(
         )
 
 
-def release_data_locks(app: Sphinx, _exception: Exception) -> None:
-    """Release the lock on needs data mutations.
+def release_data_locks(app: Sphinx, _exception: Exception | None) -> None:
+    """End the build's lock on the needs (``build-finished``, after the other handlers).
 
-    This should ONLY be used at the very end of the sphinx processing.
-    The only reason is it is included is because esbonio does not properly re-start sphinx builds,
-    such that this would be re-set.
-
-    If the build post-processed the needs, they are marked as the finished build's
-    (:attr:`.SphinxNeedsData.needs_build_finished`): until the next build of the
-    application starts to read (:func:`start_reading_needs`), ``get_needs_view()``
-    returns the view the build finished with rather than post-processing again. If it
-    post-processed nothing, they are not marked: the first such call post-processes,
-    and marks them then (:attr:`.SphinxNeedsData.needs_released`), never locks them.
+    The view the build made stays: ``get_needs_view()`` after the build returns it,
+    until the needs are written or the next build starts. A build whose earlier
+    ``build-finished`` handler raised does not get here; the next build of the
+    application unlocks the needs where it starts (:func:`start_needs_build`).
     """
-    data = SphinxNeedsData(app.env)
-    data.needs_build_finished = data.needs_is_post_processed
-    data.needs_is_post_processed = False
-    data.needs_released = True
-    app.env._needs_warnings_executed = False  # ty: ignore[missing-attribute]
+    SphinxNeedsData(app.env)._end_build()
 
 
-def start_reading_needs(
-    app: Sphinx, env: BuildEnvironment, _docnames: list[str]
-) -> None:
-    """Forget that the needs are a finished build's, or released
-    (``release_data_locks``): this build reads, and the first ``get_needs_view()``
-    after that post-processes every need of the environment, once."""
-    data = SphinxNeedsData(env)
-    data.needs_build_finished = False
-    data.needs_released = False
+def start_needs_build(
+    app: Sphinx,
+    env: BuildEnvironment,
+    _added: AbstractSet[str],
+    _changed: AbstractSet[str],
+    _removed: AbstractSet[str],
+) -> list[str]:
+    """Start this build's state of the needs (``env-get-outdated``, the first event of
+    every ``app.build()``), whatever the previous build of the application left: its
+    view and working copy, its lock, its ``needs_warnings`` mark, its incremental
+    comparison and its schema, also where it failed before clearing them. Re-reads
+    nothing."""
+    SphinxNeedsData(env)._start_build()
+    forget_incremental_stash(app)
+    _forget_schema_of_this_build(app, None)
+    return []

@@ -1382,7 +1382,10 @@ def _create_need(
     )
 
     data = SphinxNeedsData(app.env)
-    if (existing := data.get_needs_mutable().get(needs_info["id"])) is not None:
+    if data.needs_is_post_processed:
+        # refused as frozen before any lookup, whether the id exists or not
+        raise RuntimeError("Needs have already been post-processed and frozen.")
+    if (existing := data.find_need(needs_info["id"])) is not None:
         if existing["is_external"] and not needs_info["is_external"]:
             # a need of this project (on a page, or imported) replaces an external need
             # of its id: what is authored here wins over what lives elsewhere
@@ -2636,22 +2639,28 @@ def get_needs_view(app: Sphinx) -> NeedsView:
         after the needs have been fully collected.
         If not already done, this will ensure all needs are resolved
         (e.g. back links have been computed etc),
-        and then lock the data to prevent further modification.
+        and, during a build, lock the data against further modification until the
+        build has finished.
 
-    After a build that post-processed the needs has finished -- in a
-    ``build-finished`` handler of any priority, or once ``app.build()`` has returned --
-    it returns the view the build finished with, and post-processes nothing. So a need
-    created after such a build is found in the view by its id, but is not
-    post-processed (a need it links to lists no back link to it) until the next build.
+    Each build post-processes a copy of the needs as read, once, and this returns the
+    view of that copy: on every later call of the build, in a ``build-finished``
+    handler of any priority, and once ``app.build()`` has returned. A need created or
+    removed after the build (:func:`create_need`, :func:`del_need`) drops that view, as
+    does a call of ``SphinxNeedsData.get_needs_mutable()`` then (a lookup included): the
+    next call post-processes once more, a new need with the others, so a need it links
+    to lists its back link (and the warnings of the post-processing are logged again).
     After a build that post-processed nothing (it failed before, or Sphinx 7 wrote
     nothing because no document was out of date), the first such call post-processes
     the needs once, and the application can still be built again. The next build of
-    the application post-processes once, over every need of the environment.
+    the application, in the same process or in a new one over the environment it
+    pickled, post-processes once more, from the needs as read, never over what an
+    earlier build made of them.
 
     .. versionchanged:: 9.5.0
 
         A call after the build had finished post-processed the needs a second time,
         logging their warnings again and applying a ``needextend``'s ``+`` options
-        again.
+        again. A second build of the same application filtered with the view of its
+        first build, and post-processed the needs that build had left post-processed.
     """
     return SphinxNeedsData(app.env).get_needs_view()
