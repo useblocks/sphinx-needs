@@ -760,7 +760,8 @@ def _toolchain_fn(calls: list[str]) -> Callable[[list[str], str], str | None]:
             True,
             Path("/s"),
             False,
-            "/s",
+            # as the platform spells the setting's path: ``\s`` on Windows
+            str(Path("/s")),
             SysrootSource.setting,
             id="the_setting_wins",
         ),
