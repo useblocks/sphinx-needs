@@ -1,5 +1,8 @@
 """The node of a need written in an included file names that file (#2122).
 
+The same holds for any text docutils attributes to another source, such as a docstring
+autodoc reads, named as Sphinx names its own warnings there.
+
 A ``Need`` node pairs its ``source`` and its ``line`` into one location, which docutils
 and Sphinx read for anything located at the node (a warning ``location=node``, the
 location a descendant without its own inherits). The line has always been the line in
@@ -28,7 +31,12 @@ from sphinx_needs.nodes import Need
 from sphinx_needs_testkit import build_warnings
 
 _CONF = """\
-extensions = ["myst_parser", "sphinx_needs"]
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+extensions = ["sphinx.ext.autodoc", "myst_parser", "sphinx_needs"]
 exclude_patterns = ["_build", "frag*", "sub/*", "mdfrag*"]
 needs_build_json = True
 
@@ -68,7 +76,17 @@ para one
 .. toctree::
 
    page
+
+.. autofunction:: include_source_mod.func
 """,
+    "include_source_mod.py": '''\
+def func():
+    """Docstring.
+
+    .. req:: In a docstring
+       :id: REQ_DOC
+    """
+''',
     "frag1.rst": """\
 frag1 para
 
@@ -216,13 +234,19 @@ def test_project_builds_without_warnings(built: dict[str, object]) -> None:
         pytest.param("REQ_OUTER", "frag1.rst", 15, id="outer-need-in-fragment"),
         pytest.param("REQ_INNER", "frag1.rst", 18, id="nested-need-in-fragment"),
         pytest.param("REQ_MDFRAG", "mdfrag.md", None, id="myst-include"),
+        pytest.param(
+            "REQ_DOC",
+            "include_source_mod.py:docstring of include_source_mod.func",
+            3,
+            id="autodoc-docstring",
+        ),
     ],
 )
 def test_need_node_source_in_include(
     built: dict[str, object], need_id: str, file: str, line: int | None
 ) -> None:
-    """The node names the included file the need is written in, as an absolute path,
-    with the need's line in that file."""
+    """The node names the file docutils gives for the need (an included file, a docstring),
+    as an absolute path, with the need's line in it."""
     srcdir = built["srcdir"]
     assert isinstance(srcdir, Path)
     found = built["nodes"]

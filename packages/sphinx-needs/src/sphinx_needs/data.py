@@ -350,7 +350,9 @@ build after upgrading reads every document again.
 Version 45 changes what stored values mean: the ``Need`` node of a need written in an
 included file, stored in the environment for ``needextract`` and in its page's doctree,
 names that file as its source (absolute), where version 44 named the including page
-with the included file's line (#2122). The sources do not change, so without the bump
+with the included file's line (#2122); so does the node of a need in any other text
+docutils attributes to a source of its own, such as a docstring autodoc reads, named as
+Sphinx names its own warnings there. The sources do not change, so without the bump
 an upgraded build would keep the old location, and the warnings located at the node, on
 the pages it does not read again.
 """

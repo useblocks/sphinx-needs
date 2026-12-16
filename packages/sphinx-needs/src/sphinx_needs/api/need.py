@@ -1844,9 +1844,9 @@ def _remove_raw(node: nodes.Element) -> int:
 def _written_in(state: RSTState, data: NeedItem) -> str | None:
     """The file docutils gives for the line of the need's directive, made absolute.
 
-    That is the file the need is written in, an included one included, where
-    ``data["lineno"]`` is the line: the pair locates the need's node, and what is
-    located at it (#2122). ``None`` where the need has no directive line in the
+    That is the file the need is written in, an included one included, or the source
+    docutils gives other text (a docstring autodoc reads), where ``data["lineno"]`` is
+    the line: the pair locates the need's node, and what is located at it (#2122). ``None`` where the need has no directive line in the
     parser's count (``add_need`` at a line of its caller's own counting, which names no
     file), or the line is outside the input the state machine is parsing.
     """
