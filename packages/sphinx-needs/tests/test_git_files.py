@@ -379,7 +379,8 @@ def test_a_shallow_clone_and_its_linked_work_tree_say_so(git, tmp_path: Path):
 def test_a_linked_work_tree_reads_its_own_head_and_the_common_config(
     git, tmp_path: Path
 ):
-    """Test 6's control (mutant m5): a linked work tree's git directory holds no
+    """Rule 15.6's control (against a reader that looked for ``objects/`` in the
+    linked work tree's own git directory): a linked work tree's git directory holds no
     ``objects/``; its COMMON directory does, so it is a repository."""
     root = _repository(git, tmp_path / "repo")
     linked = tmp_path / "linked"
@@ -399,7 +400,7 @@ def test_a_linked_work_tree_reads_its_own_head_and_the_common_config(
 
 
 def test_a_submodule_is_its_own_work_tree(git, tmp_path: Path):
-    """Test 8's control: a submodule's ``config`` sets ``core.worktree`` (relative, to
+    """Rule 15.8's control: a submodule's ``config`` sets ``core.worktree`` (relative, to
     the submodule's directory), which is the root the walk found."""
     sub = _repository(
         git, tmp_path / "sub", remote="git@gitlab.example.com:group/sub.git"
@@ -685,7 +686,7 @@ def _boolean_calls(tree: ast.Module) -> list[str]:
 
 
 def test_the_reader_makes_no_call_that_answers_a_boolean():
-    """Rule 15 (R1): every file-system test is ``lstat``, ``stat`` or ``read`` with the
+    """Rule 15: every file-system test is ``lstat``, ``stat`` or ``read`` with the
     two failure classes; no call that answers a boolean (``os.path.isdir`` / ``isfile``
     / ``exists`` / ``lexists`` / ``islink``, any ``pathlib.Path.is_*``) is in
     ``_git.py``'s source. The check itself is shown red on one re-introduced call."""
@@ -718,7 +719,7 @@ def _unicode_white_space(tree: ast.Module) -> list[str]:
 
 
 def test_the_reader_splits_and_strips_at_no_unicode_white_space():
-    """Rule 15 (F6, beside R1's fence): no ``splitlines()`` (it splits at VT, FF, FS,
+    """Rule 15 (beside the boolean-call fence above): no ``splitlines()`` (it splits at VT, FF, FS,
     GS, RS, U+0085, U+2028 and U+2029 as well as at LF and CR) and no ``strip``,
     ``lstrip``, ``rstrip``, ``split`` or ``rsplit`` with no argument (Unicode white
     space) is in ``_git.py``'s source: the reader strips and splits at the bytes the
@@ -739,7 +740,7 @@ def test_the_reader_splits_and_strips_at_no_unicode_white_space():
 def test_a_start_that_does_not_resolve_strictly_gives_no_repository(
     git, tmp_path: Path, how: str
 ):
-    """Test 1 (S1a): the start ``a/L``, ``L`` a link to ``<b>/locked/sub`` where
+    """Rule 15.1: the start ``a/L``, ``L`` a link to ``<b>/locked/sub`` where
     ``b/locked`` cannot be searched, does not resolve strictly: no repository, never
     ``b`` (the unfixed reader's non-strict resolution walked up from ``locked/sub`` to
     ``b``) nor ``a``. Control: the link to ``<b>/open/sub`` gives ``b`` with
@@ -773,7 +774,7 @@ def test_a_start_that_does_not_resolve_strictly_gives_no_repository(
 def test_a_start_through_a_link_to_a_missing_directory_gives_no_repository(
     git, tmp_path: Path
 ):
-    """Test 1 (S1b): ``a/L/missing``, ``L`` a link to ``b/sub``: the start does not
+    """Rule 15.1: ``a/L/missing``, ``L`` a link to ``b/sub``: the start does not
     exist, so it does not resolve: no repository (the unfixed reader gave ``b``, with
     ``repo_path`` ``sub/missing``). Control: ``a/L`` itself gives ``b``."""
     a = _repository(git, tmp_path / "a")
@@ -788,7 +789,7 @@ def test_a_start_through_a_link_to_a_missing_directory_gives_no_repository(
 def test_an_empty_or_relative_start_gives_no_repository(
     git, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, start: str
 ):
-    """Test 1: the start must be a non-empty ABSOLUTE path; an empty or a relative one
+    """Rule 15.1: the start must be a non-empty ABSOLUTE path; an empty or a relative one
     is no repository, never the working directory's (the unfixed reader read the
     working directory's repository). Control: the same directory, absolute."""
     root = _repository(git, tmp_path / "repo")
@@ -798,7 +799,7 @@ def test_an_empty_or_relative_start_gives_no_repository(
 
 
 def test_a_start_that_is_a_file_gives_no_repository(git, tmp_path: Path):
-    """Test 1: the resolved start must stat as a DIRECTORY: a regular file inside a
+    """Rule 15.1: the resolved start must stat as a DIRECTORY: a regular file inside a
     repository is no repository (the unfixed reader walked to the enclosing one).
     Control: its directory."""
     root = _repository(git, tmp_path / "repo")
@@ -831,7 +832,7 @@ def _inner(outer: Path, dot_git: str | None) -> Path:
 def test_a_start_whose_git_cannot_be_examined_gives_no_repository(
     git, outer: Path, tmp_path: Path, how: str
 ):
-    """Test 2 (S2, mutant m2): a start that holds its own ``.git`` and cannot be
+    """Rule 15.2: a start that holds its own ``.git`` and cannot be
     searched (mode 0600), inside an OUTER repository: ``lstat(<start>/.git)`` fails
     with ``EACCES``, an error, so no repository -- never OUTER (the unfixed reader's
     ``os.path.lexists`` answered "not there" and walked on to it). Control: the same
@@ -866,7 +867,7 @@ def _fifo(dot_git: Path) -> None:
     "make", [_dangling, _loop, _fifo], ids=["dangling-link", "link-loop", "fifo"]
 )
 def test_a_git_that_is_neither_a_directory_nor_a_file_stops_the_walk(outer: Path, make):
-    """Test 2 (G12, mutant m1): the walk stops at the first directory where ``lstat``
+    """Rule 15.2: the walk stops at the first directory where ``lstat``
     finds an entry ``.git``; following it (``stat``) must give a directory or a regular
     file, and ANY failure, absent included, is no repository. A dangling link (whose
     ``stat`` fails with ``ENOENT``: a walk that tested ``.git`` with ``stat`` would read
@@ -882,7 +883,7 @@ def test_a_git_that_is_neither_a_directory_nor_a_file_stops_the_walk(outer: Path
 
 
 def test_a_dangling_git_through_the_stand_in_stops_the_walk(outer: Path):
-    """Test 2 (G12, mutant m1) on every platform: ``.git`` ``lstat``\\ s as a link and its
+    """Rule 15.2 on every platform: ``.git`` ``lstat``\\ s as a link and its
     ``stat`` fails with ``ENOENT``, as a dangling link's does: no repository, never
     OUTER. Control: without the stand-in's ``.git`` the walk reaches OUTER."""
     docs = _inner(outer, None)
@@ -917,7 +918,7 @@ def _deep(base: Path, length: int) -> str:
 def test_a_git_whose_path_is_too_long_gives_no_repository(
     git, outer: Path, tmp_path: Path, how: str
 ):
-    """Test 2: a start whose ``<start>/.git`` cannot be ``lstat``\\ ed because the path
+    """Rule 15.2: a start whose ``<start>/.git`` cannot be ``lstat``\\ ed because the path
     is too long (``ENAMETOOLONG``), inside OUTER, whose own ``.git`` FILE names an
     INNER repository: no repository, never OUTER (the unfixed reader, and git 2.50.1,
     walked on to OUTER). Control: the same ``.git`` file in a short start gives INNER.
@@ -968,7 +969,7 @@ def _at(directory: str, name: str, flags: int) -> int:
 def test_a_git_file_that_gives_no_git_directory_stops_the_walk(
     git, outer: Path, dot_git: str
 ):
-    """Test 2: a ``.git`` file that names no git directory gives no repository -- never
+    """Rule 15.2: a ``.git`` file that names no git directory gives no repository -- never
     the outer repository's. git refuses the directory too."""
     docs = _inner(outer, dot_git)
     assert read_work_tree(docs) == NoWorkTree()
@@ -995,7 +996,7 @@ NO_BLANK_AT_A_NAME_S_END = (
 
 #: The ``.git`` file's spellings (rule 15.2, as git's ``read_gitfile_gently`` reads one):
 #: the bytes, ``{P}`` standing for the git directory, and whether git 2.41.0 and 2.50.1
-#: read it (validation B's truth table). It must START with ``gitdir: `` -- one space;
+#: read it (measured on both). It must START with ``gitdir: `` -- one space;
 #: every trailing LF and CR is dropped, in any order; every other byte is the path,
 #: blanks included, and a byte that is not UTF-8 too (the reader keeps it, never raises).
 GIT_FILES = {
@@ -1039,15 +1040,15 @@ def _separated(git, tmp_path: Path, where: str) -> tuple[Path, str, str]:
 def test_a_git_file_is_parsed_as_git_parses_it(
     git, tmp_path: Path, spelling: str, where: str
 ):
-    """Rule 15.2 (G1; A's H-V5): a ``.git`` file must start with the bytes ``gitdir: ``
+    """Rule 15.2: a ``.git`` file must start with the bytes ``gitdir: ``
     (ONE space); the rest, every trailing LF and CR dropped, is the path, byte for byte
     -- a blank at either end of it is part of it. git reads exactly the spellings
     marked so, and so does the reader; every other gives no repository, as git refuses
     it (the unfixed reader stripped blanks at both ends and after ``gitdir:``, so read
-    six of them). A path ending in LF then CR is read (A's x5-2: a reader that dropped
-    the LFs, then the CRs, kept the LF and gave none); a byte in the path that is not
-    UTF-8 names no directory here, and the reader gives none WITHOUT RAISING (A's x5-1:
-    a strict decode raised out of :func:`read_work_tree`; the byte is file content, so
+    six of them). A path ending in LF then CR is read (a reader that dropped the LFs,
+    then the CRs, kept the LF and gave none); a byte in the path that is not UTF-8
+    names no directory here, and the reader gives none WITHOUT RAISING (a reader with a
+    strict decode raised out of :func:`read_work_tree`; the byte is file content, so
     the row runs on every file system). The git directory named absolute and relative,
     by hand-made files."""
     if spelling in GIT_FILE_BLANKS and sys.platform == "win32":
@@ -1068,7 +1069,7 @@ def test_a_git_file_is_parsed_as_git_parses_it(
 def test_a_git_file_with_no_path_never_reads_the_root_as_the_git_directory(
     git, tmp_path: Path
 ):
-    """Rule 15.2 (A's x5-4; B's p6): ``gitdir: `` with nothing after it but a line end
+    """Rule 15.2: ``gitdir: `` with nothing after it but a line end
     names no git directory: no repository, as git refuses it ("no path in gitfile") --
     though the work tree's ROOT holds ``HEAD`` (a sha), ``objects/`` and ``refs/``, which
     a reader that joined the empty path to the root read as the git directory. Control:
@@ -1107,7 +1108,7 @@ class _Missing(StandIn):
 def test_a_git_file_s_blank_is_part_of_its_path_through_the_stand_in(
     git, tmp_path: Path, spelling: str, where: str
 ):
-    """Rule 15.2 (G1), the twin of the blank rows above on every platform: the path as
+    """Rule 15.2, the twin of the blank rows above on every platform: the path as
     git keeps it -- the blank included -- is what the reader ``stat``\\ s; the stand-in
     makes that path absent (on Windows the file system would drop the blank and find
     the git directory), and the reader gives no repository. A reader that stripped the
@@ -1138,7 +1139,7 @@ def _another_git_directory(git, tmp_path: Path, at: Path) -> None:
 def test_a_separate_git_dir_ending_in_a_blank_is_read(
     git, tmp_path: Path, stripped: str
 ):
-    """Rule 15.2 (G1; A's H-V5, by git commands): ``git init --separate-git-dir
+    """Rule 15.2, by git commands: ``git init --separate-git-dir
     '<B>/gd '`` writes a ``.git`` file whose path ends in a blank, and git reads THIS
     repository through it. So does the reader -- with ANOTHER repository's git
     directory at ``<B>/gd`` (the unfixed reader stripped the blank and named that
@@ -1163,7 +1164,7 @@ def test_a_separate_git_dir_ending_in_a_blank_is_read(
 
 
 def test_a_submodule_at_a_path_ending_in_a_blank_is_read(git, tmp_path: Path):
-    """Rule 15.2 (G1; A's H-V5, by git commands): ``git submodule add <up> 'sub '``
+    """Rule 15.2, by git commands: ``git submodule add <up> 'sub '``
     writes ``sub /.git`` = ``gitdir: ../.git/modules/sub `` (relative, the blank kept),
     and git reads the submodule; so does the reader (the unfixed one stripped the blank
     and gave none)."""
@@ -1188,7 +1189,7 @@ def test_a_submodule_at_a_path_ending_in_a_blank_is_read(git, tmp_path: Path):
 def test_a_git_file_path_ending_in_a_blank_through_the_stand_in(
     git, tmp_path: Path, construction: str
 ):
-    """Rule 15.2 (G1), the twin of the two tests above on every platform: the git
+    """Rule 15.2, the twin of the two tests above on every platform: the git
     directory git made is renamed to a name with no blank, the ``.git`` file names it
     with the blank as git writes it, and the stand-in answers that spelling with the
     renamed directory (:class:`_Aliased`). The reader reads THIS repository -- never
@@ -1233,7 +1234,7 @@ def _toplevel(git, directory: Path) -> Path:
 def test_the_walk_stops_at_a_file_system_boundary(
     git, outer: Path, tmp_path: Path, how: str
 ):
-    """Test 2 (rulings R-6): an ancestor whose device differs from the resolved
+    """Rule 15.2: an ancestor whose device differs from the resolved
     start's ends the walk with no repository, as git's discovery stops there: a source
     directory on a mounted volume with no ``.git`` of its own, under OUTER, is in no
     repository (the unfixed reader named OUTER). Control: the same directory on OUTER's
@@ -1307,7 +1308,7 @@ def _hdiutil(hdiutil: str, *args: str | Path) -> subprocess.CompletedProcess[str
 
 @pytest.mark.parametrize("how", ["stand-in", "real"])
 def test_an_unreadable_config_gives_no_repository(git, tmp_path: Path, how: str):
-    """Test 3 (18.23a): a ``config`` that is there and cannot be read is an error: no
+    """Rule 15.3: a ``config`` that is there and cannot be read is an error: no
     repository (the unfixed reader gave the repository with no remote). git refuses the
     repository too. Control: readable, the remote is read."""
     root = _repository(git, tmp_path / "repo")
@@ -1327,7 +1328,7 @@ def test_an_unreadable_config_gives_no_repository(git, tmp_path: Path, how: str)
 def test_a_common_directory_that_cannot_be_searched_gives_no_repository(
     git, tmp_path: Path, head: str, how: str
 ):
-    """Test 3 (18.23b): a git directory apart whose ``commondir`` names a directory
+    """Rule 15.3: a git directory apart whose ``commondir`` names a directory
     that is there and cannot itself be searched (mode 0600): its ``objects`` cannot be
     examined, an error, so no repository whatever ``HEAD`` holds (the unfixed reader
     gave a repository with no remote under a sha). git refuses it too. Control: the
@@ -1363,7 +1364,7 @@ def test_a_common_directory_that_cannot_be_searched_gives_no_repository(
 def test_an_unsearchable_refs_directory_gives_no_repository(
     git, tmp_path: Path, how: str
 ):
-    """Test 3 (18.24): with ``refs/heads`` unsearchable (mode 0600) and the ref also in
+    """Rule 15.3: with ``refs/heads`` unsearchable (mode 0600) and the ref also in
     ``packed-refs``, the loose ref cannot be read, an error: no repository (the unfixed
     reader gave the packed commit). git finds no commit. Control: at mode 0755 the
     packed commit. The stand-in fails the loose ref's ``stat`` (the reader's first call
@@ -1388,7 +1389,7 @@ def test_an_unsearchable_refs_directory_gives_no_repository(
 def test_a_gitdir_under_an_unreadable_directory_gives_no_repository(
     git, outer: Path, tmp_path: Path
 ):
-    """Test 2: a ``.git`` file whose ``gitdir:`` lies under a directory that cannot be
+    """Rule 15.2: a ``.git`` file whose ``gitdir:`` lies under a directory that cannot be
     searched: its ``stat`` fails, no repository, never the outer one's; git refuses
     the directory too."""
     locked = tmp_path / "locked"
@@ -1400,7 +1401,7 @@ def test_a_gitdir_under_an_unreadable_directory_gives_no_repository(
 
 
 def test_an_unreadable_refs_directory_gives_no_commit(git, tmp_path: Path):
-    """Test 3: with ``refs/heads`` unreadable and the ref not packed, ``HEAD``'s ref
+    """Rule 15.3: with ``refs/heads`` unreadable and the ref not packed, ``HEAD``'s ref
     cannot be read: no repository. git finds the work tree and no commit."""
     root = _repository(git, tmp_path / "repo")
     assert not (root / ".git" / "packed-refs").exists()
@@ -1411,7 +1412,7 @@ def test_an_unreadable_refs_directory_gives_no_commit(git, tmp_path: Path):
 
 @pytest.mark.parametrize("head", ["sha", "ref"])
 def test_a_common_directory_under_an_unsearchable_one(git, tmp_path: Path, head: str):
-    """Test 3: a ``commondir`` naming a directory under one that cannot be searched:
+    """Rule 15.3: a ``commondir`` naming a directory under one that cannot be searched:
     its ``stat`` fails, no repository, whatever ``HEAD`` holds; git refuses it too."""
     main = _repository(git, tmp_path / "main")
     sha = git(main, "rev-parse", "HEAD")
@@ -1454,7 +1455,7 @@ def _commondir_nul(dot_git: Path, other: Path) -> None:
 def test_a_git_path_that_cannot_be_examined_gives_no_repository(
     git, outer: Path, tmp_path: Path, make, git_walks_on: bool
 ):
-    """Tests 2 and 3: a ``gitdir:`` naming a link to itself (``ELOOP``) or holding a NUL
+    """Rules 15.2 and 15.3: a ``gitdir:`` naming a link to itself (``ELOOP``) or holding a NUL
     byte, or a ``commondir`` holding a NUL byte, cannot be examined: no repository,
     never the outer one's (rule 18: git refuses the first two, and takes the third for
     no git directory and walks on)."""
@@ -1506,7 +1507,7 @@ def _commondir_through_a_file(dot_git: Path, tmp_path: Path) -> None:
 def test_a_commondir_naming_no_directory_gives_no_repository(
     git, outer: Path, tmp_path: Path, make, git_walks_on: bool
 ):
-    """Tests 3 and 4: a ``commondir`` that does not name a directory (it cannot be
+    """Rules 15.3 and 15.4: a ``commondir`` that does not name a directory (it cannot be
     resolved, it is missing, it passes through a file) or that cannot be read gives no
     repository, relative or absolute. Each is a copy of a real repository's git
     directory inside OUTER; rule 18: git refuses the repository or walks on to OUTER."""
@@ -1540,7 +1541,7 @@ def test_a_commondir_naming_no_directory_gives_no_repository(
 def test_a_git_path_through_no_directory_then_up_gives_no_repository(
     git, outer: Path, tmp_path: Path, kind: str, x: str
 ):
-    """Tests 2 and 3: a relative ``gitdir:`` or ``commondir`` is joined as written and
+    """Rules 15.2 and 15.3: a relative ``gitdir:`` or ``commondir`` is joined as written and
     stat'ed, never normalised: through ``x`` followed by ``..``, with ``x`` missing or a
     regular file, it names nothing (absent, or not a directory): no repository. Each
     starts from a control: with ``x`` a directory, the same text gives OTHER's commit,
@@ -1585,7 +1586,7 @@ def test_a_git_path_through_no_directory_then_up_gives_no_repository(
     ],
 )
 def test_a_loose_ref_is_looked_up_by_its_name_as_written(git, tmp_path: Path, ref: str):
-    """Test 3: ``ref: <ref>`` is read as a file by its name as written, never through a
+    """Rule 15.3: ``ref: <ref>`` is read as a file by its name as written, never through a
     normalisation that drops a trailing ``/`` or ``/.``: ``refs/heads/main/`` names no
     file (``main`` is a file: "not a directory", absent), and no line of ``packed-refs``
     either: no commit, so no repository. git finds no commit either."""
@@ -1602,7 +1603,7 @@ def test_a_loose_ref_is_looked_up_by_its_name_as_written(git, tmp_path: Path, re
 def test_an_unreadable_loose_ref_gives_no_commit_though_it_is_packed(
     git, tmp_path: Path
 ):
-    """Test 3: a loose ref that is there and cannot be read is an error: no repository,
+    """Rule 15.3: a loose ref that is there and cannot be read is an error: no repository,
     never the packed commit; git agrees."""
     root = _repository(git, tmp_path / "repo")
     sha = git(root, "rev-parse", "HEAD")
@@ -1749,12 +1750,13 @@ def _consulted(git, tmp_path: Path, name: str) -> tuple[Path, Path]:
 def test_a_file_read_that_is_no_regular_file_gives_no_repository(
     git, tmp_path: Path, name: str, kind: str
 ):
-    """Rule 15.3 (F3; A's M2; mutant o14 for ``shallow``): every file the reader reads
+    """Rule 15.3: every file the reader reads
     is first ``stat``\\ ed, links followed, and must be a REGULAR file; anything else
     that is there -- a FIFO, a character device, a socket, a directory -- gives no
     repository, and is never opened: the stand-in's ``read`` of it FAILS the test, as a
     reader that opened a FIFO would block (the unfixed reader blocked on a FIFO at each
-    of the five). Through the stand-in, so it runs on every platform; the control is
+    of the five; at ``shallow``, a reader that tested only that something is there
+    read any kind as a shallow clone). Through the stand-in, so it runs on every platform; the control is
     the same file, regular, which reads."""
     root, path = _consulted(git, tmp_path, name)
     files = StandIn().kind(path, KINDS[kind])
@@ -1790,7 +1792,7 @@ def _read_in_a_child(directory: Path, seconds: int = 30) -> str:
 def test_a_real_fifo_where_a_file_is_read_gives_no_repository(
     git, tmp_path: Path, name: str
 ):
-    """Rule 15.3 (F3), for real where the platform has FIFOs: a FIFO in place of the
+    """Rule 15.3, for real where the platform has FIFOs: a FIFO in place of the
     file gives no repository AT ONCE. The reader runs in a child with a timeout, so a
     reader that opened the FIFO (and blocked) fails the row in seconds."""
     if not hasattr(os, "mkfifo"):
@@ -1805,9 +1807,10 @@ def test_a_real_fifo_where_a_file_is_read_gives_no_repository(
 def test_a_real_directory_where_a_file_is_read_gives_no_repository(
     git, tmp_path: Path, name: str
 ):
-    """Rule 15.3 (F3; mutant o14 for ``shallow``), for real: a directory in place of
+    """Rule 15.3, for real: a directory in place of
     the file gives no repository by the rule, not by the error a read of a directory
-    happens to raise (``IsADirectoryError``, ``PermissionError`` on Windows). git reads
+    happens to raise (``IsADirectoryError``, ``PermissionError`` on Windows), and never
+    a shallow clone for a directory at ``shallow``. git reads
     the repository with a directory at ``shallow``, or at the loose ref of a packed
     branch (rule 18)."""
     root, path = _consulted(git, tmp_path, name)
@@ -1820,7 +1823,7 @@ def test_a_real_directory_where_a_file_is_read_gives_no_repository(
 def test_a_file_read_through_a_link_to_a_regular_file_still_reads(
     git, tmp_path: Path, name: str
 ):
-    """Rule 15.3's control (F3, the repo tool's shape): each file a LINK to a regular
+    """Rule 15.3's control (the repo tool's shape): each file a LINK to a regular
     file elsewhere: ``stat`` follows it to a regular file, and the repository reads as
     before (the link is not "anything else")."""
     root, path = _consulted(git, tmp_path, name)
@@ -1839,7 +1842,7 @@ def test_a_file_read_through_a_link_to_a_regular_file_still_reads(
 def test_a_commondir_that_is_a_dangling_link_gives_no_repository(
     git, outer: Path, tmp_path: Path, how: str
 ):
-    """Test 4 (G18): ``commondir`` is ``lstat``\\ ed; anything but a regular file, a link
+    """Rule 15.4: ``commondir`` is ``lstat``\\ ed; anything but a regular file, a link
     included, gives no repository -- a dangling one too, with ``HEAD`` a sha (the
     unfixed reader took it for absent and the git directory for the common one). git
     refuses it. Control: a blank ``commondir`` names the git directory."""
@@ -1868,7 +1871,7 @@ def test_a_commondir_that_is_a_dangling_link_gives_no_repository(
 def test_a_commondir_that_is_a_link_to_a_file_gives_no_repository(
     git, tmp_path: Path, how: str
 ):
-    """Test 4: a linked work tree's ``commondir`` that is a symbolic link to a regular
+    """Rule 15.4: a linked work tree's ``commondir`` that is a symbolic link to a regular
     file holding ``../..`` gives no repository. Control: the same bytes as a regular
     ``commondir`` read the linked work tree."""
     main = _repository(git, tmp_path / "main")
@@ -1888,8 +1891,8 @@ def test_a_commondir_that_is_a_link_to_a_file_gives_no_repository(
 
 
 def test_a_blank_commondir_is_a_linked_work_tree(git, outer: Path, tmp_path: Path):
-    """Tests 4 and 8 (F5, mutant o3, which took a blank ``commondir`` for the MAIN work
-    tree): a ``commondir`` holding a line end alone names the git directory as the
+    """Rules 15.4 and 15.8 (against a reader that took a blank ``commondir`` for the
+    MAIN work tree): a ``commondir`` holding a line end alone names the git directory as the
     common one AND makes the work tree a LINKED one, so without
     ``extensions.worktreeConfig`` a common ``core.bare = true`` is not its
     configuration: a repository, as git reads it (git 2.41.0 and 2.50.1: its top, the
@@ -1909,8 +1912,8 @@ def test_a_blank_commondir_is_a_linked_work_tree(git, outer: Path, tmp_path: Pat
 
 #: A LINKED work tree's ``commondir`` (git writes ``../..`` and an LF), as git reads
 #: it: every trailing LF and CR dropped, in any order, nothing else; the rest the path,
-#: byte for byte (``lf-then-cr``: A's x5-3, a reader that dropped the LFs, then the CRs).
-#: Whether git 2.41.0 and 2.50.1 read the work tree (validation B's truth table): a
+#: byte for byte (``lf-then-cr`` catches a reader that dropped the LFs, then the CRs).
+#: Whether git 2.41.0 and 2.50.1 read the work tree (measured on both): a
 #: blank at either end is part of the path, and an empty one names the linked git
 #: directory itself, which holds no ``objects/`` (15.6).
 LINKED_COMMONDIRS = {
@@ -1946,7 +1949,7 @@ def _linked_commondir(git, tmp_path: Path) -> tuple[Path, Path, str]:
 
 @pytest.mark.parametrize("spelling", list(LINKED_COMMONDIRS))
 def test_a_commondir_is_parsed_as_git_parses_it(git, tmp_path: Path, spelling: str):
-    """Rule 15.4 (G1; A's H-V5 and L-3): a ``commondir`` is read with every trailing LF
+    """Rule 15.4: a ``commondir`` is read with every trailing LF
     and CR dropped and nothing else; the rest, byte for byte, is the path. A linked
     work tree reads exactly where git reads it; a blank at either end of the path
     (git: "Invalid path", "not a git repository"), an empty path or a line end alone
@@ -1990,7 +1993,7 @@ MAIN_COMMONDIR_BLANKS = ["a-blank", "a-blank-and-a-line-end", "a-tab-and-a-line-
 def test_a_commondir_in_a_main_git_directory_is_parsed_as_git_parses_it(
     git, tmp_path: Path, spelling: str
 ):
-    """Rule 15.4 (G1; A's L-3, measured in a ``.git`` that is itself a repository's): a
+    """Rule 15.4 (measured in a ``.git`` that is itself a repository's): a
     line end alone (LF or CRLF) names the git directory, which is the common one: a
     repository, as git reads it. A blank or a tab, with or without a line end, is a
     path of its own, which is not there: no repository, as git refuses it (the unfixed
@@ -2020,7 +2023,7 @@ def test_a_commondir_in_a_main_git_directory_is_parsed_as_git_parses_it(
 def test_a_commondir_s_blank_is_part_of_its_path_through_the_stand_in(
     git, tmp_path: Path, where: str, spelling: str
 ):
-    """Rule 15.4 (G1), the twin of the blank rows above on every platform: the path as
+    """Rule 15.4, the twin of the blank rows above on every platform: the path as
     git keeps it -- the blank included -- is what the reader ``stat``\\ s; the stand-in
     makes that path absent (on Windows the file system would drop the blank and find
     the directory without it), and the reader gives no repository. A reader that
@@ -2065,7 +2068,7 @@ def _head_link(how: str, head: Path, files: StandIn) -> None:
 def test_a_head_that_is_a_link_in_the_main_work_tree_gives_no_repository(
     git, tmp_path: Path, how: str
 ):
-    """Test 4: ``HEAD`` is ``lstat``\\ ed and must be a regular file: a symbolic link
+    """Rule 15.4: ``HEAD`` is ``lstat``\\ ed and must be a regular file: a symbolic link
     gives no repository, whatever it names (git reads the branch it names). Control:
     the regular ``HEAD``."""
     root = _repository(git, tmp_path / "repo")
@@ -2089,8 +2092,8 @@ def linked_pair(git, tmp_path: Path) -> tuple[Path, Path]:
 def test_the_main_head_a_link_leaves_a_linked_work_tree_read(
     git, linked_pair: tuple[Path, Path], how: str
 ):
-    """Test 4, RA's c10 (a CONTROL; mutant m7, RA's f1, which tested the COMMON
-    directory's ``HEAD``): the main work tree's ``HEAD`` a link is not the linked work
+    """Rule 15.4, a CONTROL (against a reader that tested the COMMON directory's
+    ``HEAD``): the main work tree's ``HEAD`` a link is not the linked work
     tree's ``HEAD``: the linked work tree reads, its branch ``side``."""
     main, linked = linked_pair
     files = StandIn()
@@ -2106,8 +2109,8 @@ def test_the_main_head_a_link_leaves_a_linked_work_tree_read(
 def test_a_linked_work_tree_s_own_head_a_link_gives_no_repository(
     git, linked_pair: tuple[Path, Path], how: str
 ):
-    """Test 4, RA's c11 (mutants m7 and m8, RA's f1 and f5, which tested the common
-    directory's ``HEAD`` or ``<root>/.git/HEAD``, neither of which this is): the linked
+    """Rule 15.4 (against a reader that tested the common directory's ``HEAD``, and
+    one that tested ``<root>/.git/HEAD``, neither of which this is): the linked
     work tree's OWN ``HEAD`` (in its git directory, under ``.git/worktrees``) a link:
     no repository. Control: it reads with its regular ``HEAD``."""
     main, linked = linked_pair
@@ -2122,9 +2125,9 @@ def test_a_linked_work_tree_s_own_head_a_link_gives_no_repository(
 def test_a_head_that_is_a_link_under_a_git_file_gives_no_repository(
     git, tmp_path: Path, how: str
 ):
-    """Test 4, RA's c14 (mutant m8, RA's f5, which tested ``<root>/.git/HEAD``): a work
+    """Rule 15.4 (against a reader that tested ``<root>/.git/HEAD``): a work
     tree whose ``.git`` is a FILE naming its git directory elsewhere, whose ``HEAD`` is a
-    link: no repository (f5 gave the store's repository). Control: it reads."""
+    link: no repository (that reader gave the store's repository). Control: it reads."""
     store = _repository(git, tmp_path / "store")
     git(store, "checkout", "-q", "--detach")
     wt = tmp_path / "wt"
@@ -2138,7 +2141,7 @@ def test_a_head_that_is_a_link_under_a_git_file_gives_no_repository(
 
 @pytest.mark.parametrize("how", ["stand-in", "real"])
 def test_a_head_link_in_a_reftable_repository_gives_no_reason(tmp_path: Path, how: str):
-    """Test 4, RA's c16b (mutant m9, RA's f2, which tested ``HEAD`` after the
+    """Rules 15.4 and 15.10 (against a reader that tested ``HEAD`` after the
     commit/``reftable`` decision): a reftable repository whose ``HEAD`` is a link names
     no ref: no repository, and NO reason (the reason belongs to a repository that passed
     every other test). Control: with a regular ``HEAD``, the reason."""
@@ -2169,7 +2172,7 @@ def test_a_head_link_in_a_reftable_repository_gives_no_reason(tmp_path: Path, ho
     ],
 )
 def test_a_head_that_is_a_real_symlink_gives_no_repository(git, tmp_path: Path, target):
-    """Test 4: a ``HEAD`` that is a symbolic link to the branch's loose ref gives no
+    """Rule 15.4: a ``HEAD`` that is a symbolic link to the branch's loose ref gives no
     repository, whichever way the link is spelt -- with ``/`` (which Windows does not
     follow in a link's target: there the link dangles), in the platform's form, or
     absolute. The failure message says what the reader saw."""
@@ -2192,7 +2195,7 @@ def test_a_head_that_is_a_real_symlink_gives_no_repository(git, tmp_path: Path, 
 def test_an_empty_or_invalid_git_directory_stops_the_walk(
     git, outer: Path, files: dict[str, str], dot_git: str
 ):
-    """Test 4: a ``.git`` directory with no ``HEAD`` stops the walk: no repository (git
+    """Rule 15.4: a ``.git`` directory with no ``HEAD`` stops the walk: no repository (git
     walks past it to the outer repository, rule 18)."""
     docs = _inner(outer, None)
     (outer / "wt" / ".git").mkdir()
@@ -2218,7 +2221,7 @@ def _head_a_directory(dot_git: Path) -> None:
 def test_a_git_directory_with_no_usable_head_stops_the_walk(
     git, outer: Path, tmp_path: Path, make, locked: str | None
 ):
-    """Tests 3 and 4: a ``.git`` directory whose ``HEAD`` is a directory or cannot be
+    """Rules 15.3 and 15.4: a ``.git`` directory whose ``HEAD`` is a directory or cannot be
     read (the ``.git`` directory itself unreadable included) gives no repository; git
     walks on, to the outer repository."""
     other = _repository(git, tmp_path / "other")
@@ -2256,7 +2259,7 @@ def _tag(git, root: Path) -> str:
 def test_a_head_naming_no_branch_and_no_commit_gives_no_repository(
     git, tmp_path: Path, head: str
 ):
-    """Test 5 (G7): ``HEAD``, stripped, must be 40 or 64 lowercase hex digits, or
+    """Rule 15.5: ``HEAD``, stripped, must be 40 or 64 lowercase hex digits, or
     ``ref:``, optional spaces and tabs, ``refs/heads/`` and a non-empty name; anything
     else gives no repository -- a ``ref:`` to an annotated tag (the unfixed reader wrote
     the TAG object's id as the commit), to a remote-tracking ref, to ``refs/heads/``
@@ -2285,7 +2288,7 @@ def test_a_head_naming_no_branch_and_no_commit_gives_no_repository(
 def test_a_head_naming_a_branch_is_read_however_spaced(
     git, tmp_path: Path, head: bytes
 ):
-    """Test 5 (rulings R-7): ``ref:`` then optional spaces and tabs; space, tab, CR and
+    """Rule 15.5: ``ref:`` then optional spaces and tabs; space, tab, CR and
     LF dropped at the file's end. ``ref:refs/heads/main``, which git accepts, names the
     branch too."""
     root = _repository(git, tmp_path / "repo")
@@ -2330,7 +2333,7 @@ HEAD_AND_LOOSE_REF = {
 def test_head_and_a_loose_ref_lose_blanks_at_their_end_only(
     git, tmp_path: Path, row: str
 ):
-    """Rule 15.5 (G2; B's V-L3): a ``HEAD`` or a loose ref with a LEADING blank or line
+    """Rule 15.5: a ``HEAD`` or a loose ref with a LEADING blank or line
     end is neither a sha nor ``ref:``: no repository, as git refuses it (the unfixed
     reader stripped both ends and read it). Trailing blanks and the blanks after
     ``ref:`` are dropped, as git drops them. Every row holds git's answer beside the
@@ -2353,7 +2356,7 @@ def test_head_and_a_loose_ref_lose_blanks_at_their_end_only(
 
 
 def test_a_symref_chain_under_refs_heads_gives_no_repository(git, tmp_path: Path):
-    """Test 3: ``HEAD`` -> ``refs/heads/a`` -> ``ref: refs/heads/main``: git follows the
+    """Rule 15.5: ``HEAD`` -> ``refs/heads/a`` -> ``ref: refs/heads/main``: git follows the
     chain; this reader reads one ref, which holds no sha: no repository."""
     root = _repository(git, tmp_path / "repo")
     (root / ".git" / "refs" / "heads" / "a").write_text(
@@ -2368,7 +2371,7 @@ def test_a_symref_chain_under_refs_heads_gives_no_repository(git, tmp_path: Path
 def test_a_branch_is_read_from_the_common_directory_only(
     git, tmp_path: Path, common: str
 ):
-    """Rule 15.5 (F2; A's M1, its mutant a5): a branch is read from the COMMON
+    """Rule 15.5: a branch is read from the COMMON
     directory, then from its ``packed-refs``; never from a linked work tree's own git
     directory, where git never reads one. Another commit's sha planted at
     ``<main>/.git/worktrees/wt/refs/heads/feat``: the commit is the common ``feat``
@@ -2399,7 +2402,7 @@ def test_a_branch_is_read_from_the_common_directory_only(
 def test_a_linked_work_tree_reads_its_commit_however_its_branch_is_kept(
     git, tmp_path: Path, state: str
 ):
-    """Rule 15.5's controls (F2): a linked work tree whose branch is only in the
+    """Rule 15.5's controls: a linked work tree whose branch is only in the
     common ``packed-refs``, and one whose ``HEAD`` is detached (a sha in its own git
     directory), read their commit."""
     main = _repository(git, tmp_path / "main")
@@ -2416,8 +2419,8 @@ def test_a_linked_work_tree_reads_its_commit_however_its_branch_is_kept(
 
 
 def test_packed_refs_name_a_branch_by_its_whole_name(git, tmp_path: Path):
-    """Rule 15.5 (F5; B's M-2, mutant o6, which matched a line by the ref's last
-    segment): ``refs/heads/feature/main`` and ``refs/heads/main``, both packed (git
+    """Rule 15.5 (against a reader that matched a line by the ref's last segment):
+    ``refs/heads/feature/main`` and ``refs/heads/main``, both packed (git
     sorts ``feature/main`` first) and at different commits: the branch ``main`` is
     ``main``'s commit, never ``feature/main``'s."""
     root = _repository(git, tmp_path / "repo")
@@ -2483,11 +2486,11 @@ PACKED_HEADER = "# pack-refs with: peeled fully-peeled sorted \n"
 def test_a_packed_refs_line_is_exactly_a_sha_a_space_and_the_ref(
     git, tmp_path: Path, packed: str, reads: bool
 ):
-    """Rule 15.5 (F6; G3, G4): ``packed-refs`` is split at LF alone and NO CR is
+    """Rule 15.5: ``packed-refs`` is split at LF alone and NO CR is
     dropped, and the line that names the ref is EXACTLY ``<sha>``, one space, the ref:
     nothing before, nothing after. So a line ending in CR does not name the ref: a CRLF
     ``packed-refs``, with or without its header, gives no commit, as git (2.41.0 and
-    2.50.1) finds none (round 1's reader dropped one CR and read it). A lone CR or a
+    2.50.1) finds none (a reader that dropped one CR read it). A lone CR or a
     form feed between two lines (ONE line here; a reader that split it as Python's
     ``splitlines`` does saw two, and read the second), a trailing or a leading blank,
     two spaces: no line names the ref, so no commit and no repository. A line that
@@ -2516,7 +2519,7 @@ def test_a_packed_refs_line_is_exactly_a_sha_a_space_and_the_ref(
 def test_a_git_directory_with_no_objects_or_no_refs_gives_no_repository(
     git, outer: Path, missing: str
 ):
-    """Test 6 (G19): ``<common>/objects`` and ``<common>/refs`` must stat as
+    """Rule 15.6: ``<common>/objects`` and ``<common>/refs`` must stat as
     directories: a ``.git`` with ``HEAD`` a sha and one of them missing, inside OUTER,
     is no repository (the unfixed reader read it as one; git walks on to OUTER).
     Control: OUTER read from its own ``docs``."""
@@ -2535,8 +2538,8 @@ def test_a_git_directory_with_no_objects_or_no_refs_gives_no_repository(
 
 
 def test_a_repo_tool_git_directory_of_links_is_a_repository(git, tmp_path: Path):
-    """Test 6's control (F12b, the repo tool's shape; the mutant that tests ``objects``
-    and ``refs`` with ``lstat``): a ``.git`` directory whose ``config``, ``objects``,
+    """Rule 15.6's control (the repo tool's shape, against a reader that tests
+    ``objects`` and ``refs`` with ``lstat``): a ``.git`` directory whose ``config``, ``objects``,
     ``refs``, ``packed-refs``, ``hooks``, ``info`` and ``logs`` are links into a store,
     ``HEAD`` a regular file: a repository, its remote read through the link. Written by
     hand from a real repository, so no git version decides its shape."""
@@ -2566,7 +2569,7 @@ def test_a_repo_tool_git_directory_of_links_is_a_repository(git, tmp_path: Path)
 def test_a_source_directory_inside_a_git_directory_gives_no_repository(
     git, outer: Path, inside: str
 ):
-    """Test 7 (G21): a directory between the start and the root (the start included)
+    """Rule 15.7: a directory between the start and the root (the start included)
     holding ``HEAD``, ``objects/`` and ``refs/`` gives no repository: a start inside
     ``<repo>/.git`` (the unfixed reader wrote ``repo_path`` ``.git/docs``). git gives
     the commit and refuses ``--show-toplevel``. Control: OUTER's ``docs``."""
@@ -2581,7 +2584,7 @@ def test_a_source_directory_inside_a_git_directory_gives_no_repository(
 def test_a_source_directory_in_a_bare_repository_gives_no_repository(
     git, outer: Path, tmp_path: Path, inside: str
 ):
-    """Test 7 (G22): inside a BARE repository nested in a work tree, no repository (the
+    """Rule 15.7: inside a BARE repository nested in a work tree, no repository (the
     unfixed reader gave the enclosing work tree, ``repo_path`` through the bare
     directory; git gives the bare repository's commit). Control: the work tree's own
     ``docs``, the bare repository beside it, gives the work tree. git is asked with
@@ -2603,7 +2606,7 @@ def test_a_source_directory_in_a_bare_repository_gives_no_repository(
 def test_a_git_directory_of_links_on_the_way_gives_no_repository(
     git, outer: Path, tmp_path: Path, how: str
 ):
-    """Test 7 (F5; B's M-2, A's mutant a3, which tested ``objects`` and ``refs`` by
+    """Rule 15.7 (against a reader that tested ``objects`` and ``refs`` by
     ``lstat``): a directory between the start and the root holding ``HEAD`` (a sha),
     and ``objects`` and ``refs`` as LINKS to directories (the repo tool's shape of a git
     directory), is a git directory on the way: ``stat`` follows the links, so no
@@ -2626,7 +2629,7 @@ def test_a_git_directory_of_links_on_the_way_gives_no_repository(
 
 
 def test_a_directory_with_head_and_objects_but_no_refs_is_on_the_way(git, outer: Path):
-    """Test 7 (F5, mutant o13, which needed ``objects/`` alone): a directory between
+    """Rule 15.7 (against a reader that needed ``objects/`` alone): a directory between
     the start and the root holding ``HEAD`` and ``objects/`` and no ``refs/`` is no git
     directory: the enclosing repository, OUTER, as git reads it."""
     directory = outer / "d"
@@ -2638,7 +2641,7 @@ def test_a_directory_with_head_and_objects_but_no_refs_is_on_the_way(git, outer:
 
 
 def test_test_7_examines_refs_where_there_is_no_objects(outer: Path):
-    """Test 7 (F5, mutant o20, which examined ``refs`` only where ``objects`` is a
+    """Rule 15.7 (against a reader that examined ``refs`` only where ``objects`` is a
     directory): where ``D/HEAD`` is there, ``D/objects`` and ``D/refs`` are BOTH
     ``stat``\\ ed, and an error on either is no repository: no ``objects``, and ``refs``
     failing with ``EACCES`` (the stand-in): no repository, never OUTER. Control:
@@ -2659,7 +2662,7 @@ def test_test_7_examines_refs_where_there_is_no_objects(outer: Path):
 def test_core_bare_other_than_false_gives_no_repository(
     git, tmp_path: Path, value: str | None
 ):
-    """Test 8 (G9, G20): the last ``core.bare`` of the main work tree's configuration
+    """Rule 15.8: the last ``core.bare`` of the main work tree's configuration
     must be ``false`` (ASCII-case-insensitive): ``true``, ``maybe``, an empty value and
     a key with no value (git reads that as true) give no repository (the unfixed
     reader read a work tree). Control: ``False``."""
@@ -2676,7 +2679,7 @@ def test_core_bare_other_than_false_gives_no_repository(
 def test_core_worktree_naming_another_directory_gives_no_repository(
     git, tmp_path: Path
 ):
-    """Test 8 (G6): ``core.worktree`` in the main work tree's config naming a SIBLING
+    """Rule 15.8: ``core.worktree`` in the main work tree's config naming a SIBLING
     gives no repository (git's work tree is the sibling; the unfixed reader took the
     directory holding ``.git``). Controls: the submodule (``test_a_submodule_is_its_own_
     work_tree``) and the value naming the root itself, relative and absolute."""
@@ -2694,11 +2697,12 @@ def test_core_worktree_naming_another_directory_gives_no_repository(
 def test_core_worktree_through_a_link_names_the_root(
     git, tmp_path: Path, spelling: str
 ):
-    """Test 8's control (X1, X2; mutant m4, a comparison of path strings): "the root"
+    """Rule 15.8's control (against a reader that compared path strings): "the root"
     is decided by identity (``os.path.samestat``), never by a path's text. A
     submodule whose ``.git`` names its git directory through a symbolic link to the
-    superproject (X1), or whose ``core.worktree`` is absolute through that link (X2),
-    is its own work tree: a string comparison would refuse both."""
+    superproject (``the-gitdir``), or whose ``core.worktree`` is absolute through that
+    link (``core.worktree``), is its own work tree: a string comparison would refuse
+    both."""
     sub = _repository(git, tmp_path / "sub")
     top = _repository(git, tmp_path / "top")
     git(top, "submodule", "add", "-q", sub.as_uri(), "sub")
@@ -2719,8 +2723,8 @@ def test_core_worktree_through_a_link_names_the_root(
 def test_core_worktree_naming_a_missing_directory_gives_no_repository(
     git, tmp_path: Path
 ):
-    """Test 8 (F5, mutant o15, which took a ``core.worktree`` naming nothing for the
-    root): the directory ``core.worktree`` names must ``stat`` as a directory: one that
+    """Rule 15.8 (against a reader that took a ``core.worktree`` naming nothing for
+    the root): the directory ``core.worktree`` names must ``stat`` as a directory: one that
     is not there gives no repository (git cannot enter it). Control: the value naming
     the root."""
     root = _repository(git, tmp_path / "repo")
@@ -2734,7 +2738,7 @@ def test_core_worktree_naming_a_missing_directory_gives_no_repository(
 def test_a_linked_work_tree_s_own_core_worktree_is_joined_to_its_git_directory(
     git, tmp_path: Path
 ):
-    """Test 8 (F5, A's mutant a4, which joined ``core.worktree`` to the COMMON
+    """Rule 15.8 (against a reader that joined ``core.worktree`` to the COMMON
     directory): a linked work tree whose own ``config.worktree`` sets a correct
     RELATIVE ``core.worktree`` (under ``extensions.worktreeConfig``) is a repository:
     the value is joined to ITS git directory, as git joins it."""
@@ -2759,7 +2763,7 @@ def _worktree_config(git, root: Path, value: str = "true") -> Path:
 def test_config_worktree_naming_another_work_tree_gives_no_repository(
     git, tmp_path: Path
 ):
-    """Test 8 (rulings R-4, ``fx/c3/wtcfg2``): with ``extensions.worktreeConfig =
+    """Rule 15.8: with ``extensions.worktreeConfig =
     true``, ``config.worktree`` is read after the common ``config``; a ``core.worktree``
     there naming another directory gives no repository (the unfixed reader never opened
     it and named a wrong work tree). Control: the same file naming the root itself."""
@@ -2777,7 +2781,7 @@ def test_config_worktree_naming_another_work_tree_gives_no_repository(
 def test_worktree_config_neither_true_nor_false_gives_no_repository(
     git, tmp_path: Path, value: str
 ):
-    """Test 8 (rulings R-7): ``extensions.worktreeConfig`` set to anything but
+    """Rule 15.8: ``extensions.worktreeConfig`` set to anything but
     ``true`` or ``false`` (ASCII-case-insensitive) gives no repository. Control:
     ``FALSE``, with a ``config.worktree`` whose contents would refuse: not read."""
     root = _repository(git, tmp_path / "repo")
@@ -2792,7 +2796,7 @@ def test_worktree_config_neither_true_nor_false_gives_no_repository(
 def test_an_unreadable_config_worktree_gives_no_repository(
     git, tmp_path: Path, how: str
 ):
-    """Tests 3 and 8: ``config.worktree``, when selected, is read like any other file:
+    """Rules 15.3 and 15.8: ``config.worktree``, when selected, is read like any other file:
     one that cannot be read gives no repository. Control: absent, it is an empty
     file."""
     root = _repository(git, tmp_path / "repo")
@@ -2809,7 +2813,7 @@ def test_an_unreadable_config_worktree_gives_no_repository(
 
 
 def test_a_config_that_breaks_the_grammar_gives_no_repository(git, tmp_path: Path):
-    """Test 8: the work-tree configuration is read with rule 16's grammar; a file a
+    """Rule 15.8: the work-tree configuration is read with rule 16's grammar; a file a
     line of which breaks it cannot say where the work tree is: no repository (git
     refuses the repository too: "bad config line"). Control: the line in a comment."""
     root = _repository(git, tmp_path / "repo")
@@ -2836,7 +2840,7 @@ def test_a_config_that_breaks_the_grammar_gives_no_repository(git, tmp_path: Pat
     ],
 )
 def test_an_include_leaves_the_remote_out(git, tmp_path: Path, lines: str):
-    """Rule 16.9 (rulings R-9; mutant m6): a file of the configuration that holds an
+    """Rule 16.9: a file of the configuration that holds an
     ``[include]`` or ``[includeIf "..."]`` section with a ``path`` gives NO REMOTE,
     never no repository: the reader opens no file outside the git directory and
     evaluates no condition, and an included file can set the url. The cause is named
@@ -2906,7 +2910,7 @@ TRAILERS = {"form-feed": chr(0x0C), "next-line": chr(0x85), "no-break-space": ch
 def test_only_space_tab_cr_and_lf_are_stripped(
     git, tmp_path: Path, where: str, trailer: str
 ):
-    """Rule 15 (F5; A's mutant a2, which stripped Unicode white space): a ``.git``
+    """Rule 15 (against a reader that stripped Unicode white space): a ``.git``
     file and ``commondir`` lose their trailing LF and CR alone, ``HEAD`` and a loose
     ref their trailing space, tab, CR and LF alone, so one that ends in a form feed,
     U+0085 (NEXT LINE) or U+00A0 (NO-BREAK SPACE) names no git directory, no common
@@ -2928,7 +2932,7 @@ def test_only_space_tab_cr_and_lf_are_stripped(
     assert read_work_tree(wt / "docs") == NoWorkTree()
 
 
-# -------------------------------------------------------------- repo_path's spelling (R-8)
+# ------------------------------------------------------------- 9. repo_path's spelling
 
 
 class _CaseFolding(StandIn):
@@ -2978,7 +2982,7 @@ def _case_insensitive(directory: Path) -> bool:
 def test_repo_path_is_spelled_as_the_file_system_stores_it(
     git, tmp_path: Path, how: str
 ):
-    """Rulings R-8: on a case-insensitive file system, a start spelled in another case
+    """Rule 15.9: on a case-insensitive file system, a start spelled in another case
     (``REPO/DOCS/Sub``) writes ``repo_path`` as stored (``docs/sub``), each segment
     re-spelled as its parent lists it (the unfixed reader wrote ``DOCS/Sub``, the given
     spelling, which another resolver does not keep). The stand-in folds case on every
@@ -3002,7 +3006,7 @@ def test_repo_path_is_spelled_as_the_file_system_stores_it(
 def test_core_worktree_names_the_root_whatever_the_start_s_case(
     git, tmp_path: Path, how: str
 ):
-    """Test 8's control (X5, X6; mutant m4b, a comparison of resolved path STRINGS): a
+    """Rule 15.8's control (against a reader that compared resolved path STRINGS): a
     submodule (``core.worktree = ../../../sub``) whose start is spelled in another case
     (``TOP/SUB/DOCS``) on a case-insensitive file system is its own work tree. Python's
     strict resolution keeps the spelling given, so the root's text and the resolved

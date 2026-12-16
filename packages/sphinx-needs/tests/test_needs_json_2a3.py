@@ -6,11 +6,11 @@ no released route reaches it. A chain of builds, all of sphinx-needs:
 - A1 and A2, both named ``fw`` (two upstreams of one name, told different commits), each
   write a "2a3" file with their own entry;
 - B, ``sys``, imports both (``I1_``, ``I2_``) and writes "2a3": the second ``fw`` is
-  re-keyed ``fw~2``, and B's own entry joins them;
+  re-keyed ``fw~2``, and B adds its own entry;
 - C, ``top``, imports B with a filter that leaves the ``I2_`` needs out: ``fw~2`` is named
   only by records C does not write, and is not copied.
 
-Beside it: B's file read through ``needs_external_needs`` (the same table and hop keys
+Beside it: the file of B read through ``needs_external_needs`` (the same table and hop keys
 as through ``needimport``), what a reader holds (one shared tuple per import and hop
 pattern, at ``-j 2`` too, in a build's working copy as in the stored needs, and one text
 per entry across hop patterns), one application built twice writing the same file, a
@@ -303,7 +303,7 @@ def _upstream_keys(document: dict[str, Any]) -> dict[str, list[str]]:
 def test_needs_external_needs_reads_the_table_as_needimport_does(
     make_app: Any, chain: dict[str, Any], tmp_path: Path
 ) -> None:
-    """B's "2a3" file read through ``needs_external_needs`` (under the switch, as
+    """The "2a3" file of B read through ``needs_external_needs`` (under the switch, as
     ``needimport`` reads it): each need holds the entries its hops name, and the file
     written carries the same table and upstream hop keys as the ``needimport`` route."""
     b_json = Path(chain["b"].outdir, "needs.json")
@@ -405,7 +405,8 @@ def test_the_per_id_builder_warns_the_told_table_s_findings_once(
 
 
 def test_the_needs_of_one_import_share_what_they_hold(chain: dict[str, Any]) -> None:
-    """R5-b: one tuple per import and hop pattern, one text per entry; the text is the
+    """What a reader holds (rule 13), shared: one tuple per import and hop pattern,
+    one text per entry; the text is the
     entry's JSON in the file's key order."""
     needs = SphinxNeedsData(chain["b"].env).get_needs_view()
     sources = {need_id: needs[need_id].source for need_id in needs}
@@ -425,7 +426,7 @@ def test_the_needs_of_one_import_share_what_they_hold(chain: dict[str, Any]) -> 
 def test_a_build_s_working_copy_shares_what_its_stored_need_holds(
     chain: dict[str, Any],
 ) -> None:
-    """R5-b over a build's working copy (#2702): each need of the view is the build's
+    """What a reader holds (rule 13), shared over a build's working copy (#2702): each need of the view is the build's
     own copy of a stored need, and holds the stored need's very source, so the tuple an
     import shares is not copied per need nor per build; the sharing holds on the stored
     needs as on the view."""
@@ -483,7 +484,7 @@ def test_one_application_built_twice_writes_the_same_file(
 
 
 def test_two_hop_patterns_holding_one_entry_share_its_text() -> None:
-    """R5-b: one text per entry of an import, whatever hop pattern holds it -- not only
+    """What a reader holds (rule 13), shared: one text per entry of an import, whatever hop pattern holds it -- not only
     one tuple per pattern (tuples equal by value would be shared anyway)."""
     fw = {"project": {"name": "fw", "version": "1"}, "roots": {"srcdir": {}}}
     other = {"project": {"name": "x", "version": "1"}, "roots": {"srcdir": {}}}
@@ -500,7 +501,7 @@ def test_two_hop_patterns_holding_one_entry_share_its_text() -> None:
 def test_a_2a2_import_is_re_exported_with_every_hop(
     make_app: Any, tmp_path: Path
 ) -> None:
-    """V-5: a "2a2" import holds ``None`` per hop, aligned, never ``()``; re-exported
+    """Rules 13 and 25: a "2a2" import holds ``None`` per hop, aligned, never ``()``; re-exported
     as "2a3" it keeps every hop, and its origin names no entry."""
     up = _build(
         make_app,
@@ -709,7 +710,7 @@ REMOTE_UNSURE_INCLUDE = (
 def test_a_remote_left_out_is_one_warning(
     make_app: Any, tmp_path: Path, lines: str, warning: str
 ) -> None:
-    """Rule 16.9 (R4 of the slice's brief): a work tree whose configuration includes a
+    """Rules 16.9 and 17: a work tree whose configuration includes a
     file, or rewrites the origin url by ``insteadOf``, writes its repository without a
     remote -- keyed by its root, ``srcdir`` -- and ONE warning naming the cause and the
     way out. A build run with ``-W`` fails on it, as on any configuration warning."""
@@ -732,7 +733,7 @@ def test_a_remote_left_out_is_one_warning(
 def test_a_build_that_writes_two_files_warns_once(
     make_app: Any, tmp_path: Path
 ) -> None:
-    """Rule 17 (F8; A's L6): every ``json_origin_*`` finding is given ONCE per build,
+    """Rule 17: every ``json_origin_*`` finding is given ONCE per build,
     however many files the build writes: the html builder with ``needs_build_json`` AND
     ``needs_build_json_per_id`` makes a writer for each (each reads the work tree), and
     the warning is given once, not twice. Both files are written."""
@@ -756,7 +757,8 @@ def test_a_build_that_writes_two_files_warns_once(
 def test_a_build_that_writes_two_files_gives_the_reftable_reason_once(
     make_app: Any, tmp_path: Path
 ) -> None:
-    """Rule 15.10 with rule 17's once (G4; A's v6-1, the reason's own warning call):
+    """Rule 15.10 with rule 17's once, for the reason, which is warned by a call of
+    its own:
     a repository on the reftable ref backend, written by hand as git writes one, read
     by the html builder with ``needs_build_json`` AND ``needs_build_json_per_id`` (a
     writer for each): the reason is given once, not twice. Both files are written."""
@@ -987,7 +989,7 @@ def test_a_dotted_override_wins_over_the_toml_table(
 
 
 def test_a_told_commit_reads_nothing_again(make_app: Any, tmp_path: Path) -> None:
-    """R7-c: ``needs_json_origin`` changes no cache: a new commit told re-reads no
+    """Rule 19: ``needs_json_origin`` changes no cache: a new commit told re-reads no
     document, and the file written (at ``build-finished``) names it."""
     src = _write(
         tmp_path / "p",
@@ -1096,7 +1098,7 @@ def _private_imports_at_module_level(root: Path) -> list[str]:
 
 
 def test_no_module_imports_the_private_modules_at_module_level(tmp_path: Path) -> None:
-    """F4 (B's M-1): no module under ``packages/sphinx-needs/src`` imports
+    """The private surface: no module under ``packages/sphinx-needs/src`` imports
     ``ub_needs_exchange._origins`` or ``sphinx_needs._git`` when it is itself imported
     -- only inside a function, in a ``"2a3"`` branch. A release imports every module of
     the built wheel against the released packages (``uv run poe import-check-needs``,
@@ -1131,7 +1133,7 @@ def test_no_module_imports_the_private_modules_at_module_level(tmp_path: Path) -
 def test_no_released_route_reaches_the_private_surface(
     make_app: Any, tmp_path: Path
 ) -> None:
-    """R2r-4 / V-1 / V-2: in a FRESH interpreter where ``ub_needs_exchange._origins``
+    """The private surface: in a FRESH interpreter where ``ub_needs_exchange._origins``
     cannot be imported and ``Version._origins`` is gone, sphinx-needs imports, a
     ``needimport`` and a ``needs_external_needs`` source of a format-1 and of a "2a2"
     file are read, and "2a2" is written through ``-b needs``, the per-id builder and
