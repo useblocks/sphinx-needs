@@ -56,14 +56,29 @@ REMOTE_REDUCED = {"host": "github.com", "path": "example-org/example-firmware"}
 
 def _env(home: Path) -> dict[str, str]:
     """The environment of every ``git`` call here: no system configuration, a global one
-    that does not exist (an empty file to git), ``HOME`` in the test's directory, and an
-    identity of its own."""
+    that does not exist (an empty file to git), ``HOME`` in the test's directory, an
+    identity of its own, and no automatic maintenance.
+
+    ``maintenance.auto=false`` stops ``git commit``, ``fetch``, ``merge`` and the like
+    from starting ``git maintenance run --auto`` once they are done. That child takes
+    ``objects/maintenance.lock`` even when it finds nothing to do, and since git 2.47 it
+    detaches (``maintenance.autoDetach``, falling back to ``gc.autoDetach``, both true
+    by default), so it can still hold that file, and then remove it, after the command
+    returned: a copy of the ``.git`` directory taken then fails on a file that went
+    away, and a reader would be reading a repository something else is changing. The
+    setting goes in through the environment (``GIT_CONFIG_COUNT``, git 2.31 and later)
+    rather than a ``-c`` so that it holds for every ``git`` made with this environment,
+    whatever command line it is given, and git passes it on to the ``git`` it starts
+    for a submodule or a clone."""
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     env.update(
         HOME=str(home),
         XDG_CONFIG_HOME=str(home),
         GIT_CONFIG_NOSYSTEM="1",
         GIT_CONFIG_GLOBAL=str(home / "no-global-config"),
+        GIT_CONFIG_COUNT="1",
+        GIT_CONFIG_KEY_0="maintenance.auto",
+        GIT_CONFIG_VALUE_0="false",
         GIT_AUTHOR_NAME="probe",
         GIT_AUTHOR_EMAIL="probe@example.org",
         GIT_COMMITTER_NAME="probe",
@@ -345,6 +360,28 @@ def test_a_failing_git_call_says_which_git_and_why(git, tmp_path: Path):
     ):
         git(root, "rev-parse", "--verify", "no-such-revision")
     assert git(root, "rev-parse", "--verify", "no-such-revision", check=False) is None
+
+
+def test_git_runs_with_no_automatic_maintenance(git, tmp_path: Path):
+    """The ``git`` fixture's environment (:func:`_env`) turns ``maintenance.auto`` off,
+    for the ``git`` a row runs and for the ``git`` that one starts in a submodule: no
+    ``git maintenance run --auto`` is left holding ``objects/maintenance.lock`` while a
+    row copies or reads the repository it just committed to."""
+    sub = _repository(git, tmp_path / "sub", remote=None)
+    assert git(sub, "config", "--get", "maintenance.auto", check=False) == "false"
+    top = _repository(git, tmp_path / "top", remote=None)
+    git(top, "submodule", "add", "-q", sub.as_uri(), "sub")
+    assert (
+        git(
+            top,
+            "submodule",
+            "foreach",
+            "--quiet",
+            "git config --get maintenance.auto",
+            check=False,
+        )
+        == "false"
+    )
 
 
 def test_a_branch(git, tmp_path: Path):
