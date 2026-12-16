@@ -1,3 +1,5 @@
+import re
+import string
 from collections import deque
 from collections.abc import Collection
 from dataclasses import MISSING, dataclass, field, fields, replace
@@ -1339,6 +1341,86 @@ def url_fields_warning(config: CodeLinksConfig) -> str | None:
         "the remote URL is written to it and the local URL is not. Give "
         "local_url_field another name to keep both"
     )
+
+
+#: the placeholders a ``remote_url_pattern`` is filled with
+REMOTE_URL_PLACEHOLDERS = ("commit", "path", "line")
+
+#: what ``str.format`` raises for a pattern it cannot fill with the three placeholders
+_FILL_ERRORS = (KeyError, IndexError, ValueError, AttributeError, TypeError)
+
+
+def remote_url_pattern_problems(project: str, pattern: str) -> list[str]:
+    """Why a project's ``remote_url_pattern`` cannot be filled, one message per
+    problem, or ``[]`` (``codelinks.remote_url_pattern``; #2707).
+
+    The pattern is filled by ``str.format`` with ``commit``, ``path`` and ``line``
+    (:func:`~sphinx_codelinks.analyse.utils.fill_remote_url`), so three things stop
+    it: a pattern ``str.format`` cannot parse (an unbalanced brace); a placeholder
+    whose name, the text before its first ``.`` or ``[``, is none of the three (one
+    message per distinct one, as written); and, when neither, a fill with the values
+    the build passes -- a sha, a POSIX path, and the line as a number (a reference,
+    ``codelinks analyse``) and as the text a need spanning lines gets (``"1-L2"``) --
+    that raises (``{commit:d}``, ``{commit.x}``). Everything else fills as it always
+    did, format specs and doubled braces included. A project whose pattern has a
+    problem gets no remote links (:func:`remote_url_pattern_fills`).
+    """
+    left_out = "and the project's remote links are left out"
+    try:
+        fields = [
+            (name, conversion, spec)
+            for _text, name, spec, conversion in string.Formatter().parse(pattern)
+            if name is not None
+        ]
+    except ValueError as error:
+        return [
+            f"project {project!r}: remote_url_pattern '{pattern}' is not a valid "
+            f"pattern ({error}), {left_out}"
+        ]
+    unknown: dict[str, None] = {}
+    for name, conversion, spec in fields:
+        if re.split(r"[.\[]", name, maxsplit=1)[0] not in REMOTE_URL_PLACEHOLDERS:
+            written = name + (f"!{conversion}" if conversion else "")
+            unknown.setdefault("{" + written + (f":{spec}" if spec else "") + "}")
+    if unknown:
+        return [
+            f"project {project!r}: remote_url_pattern uses the unknown placeholder "
+            f"{placeholder}; the known ones are {{commit}}, {{path}} and {{line}}, "
+            f"{left_out}"
+            for placeholder in unknown
+        ]
+    for line in (1, "1-L2"):
+        try:
+            pattern.format(commit="0" * 40, path="a/b.c", line=line)
+        except _FILL_ERRORS as error:
+            return [
+                f"project {project!r}: remote_url_pattern '{pattern}' cannot be "
+                f"filled ({error}), {left_out}"
+            ]
+    return []
+
+
+def remote_url_pattern_fills(pattern: str) -> bool:
+    """Whether ``pattern`` can be filled: the one rule the two places a pattern is
+    taken for filling apply (``project_analysis.url_context``, the build's, and
+    ``AnalyseProjects.run``, ``codelinks analyse``'s), which leave out the remote links
+    of a project whose pattern cannot be (:func:`remote_url_pattern_problems`)."""
+    return not remote_url_pattern_problems("", pattern)
+
+
+def remote_url_placeholder_warnings(config: CodeLinksConfig) -> list[str]:
+    """:func:`remote_url_pattern_problems` of every project that sets a pattern,
+    whether or not remote URLs are on."""
+    if not isinstance(config.projects, dict):
+        return []
+    warnings = []
+    for name, project_config in config.projects.items():
+        if not isinstance(project_config, dict):
+            continue
+        pattern = project_config.get("remote_url_pattern")
+        if isinstance(pattern, str) and pattern:
+            warnings.extend(remote_url_pattern_problems(name, pattern))
+    return warnings
 
 
 def _url_fields(config: CodeLinksConfig) -> set[str]:

@@ -31,6 +31,7 @@ from sphinx_codelinks.config import (
     git_root_problem,
     git_root_warning,
     locate_src_dir,
+    remote_url_pattern_fills,
 )
 from ub_project import anchor
 
@@ -136,7 +137,8 @@ class UrlContext:
     remote_url_field: str | None
     """The remote URL field, when remote URLs are on and the project has a pattern."""
     remote_url_pattern: str | None
-    """The pattern, or ``None`` when no remote URL can be formed (#2045)."""
+    """The pattern, or ``None`` when no remote URL can be formed: no commit (#2045),
+    or a pattern that cannot be filled (#2707)."""
 
 
 def url_context(
@@ -169,6 +171,10 @@ def url_context(
             # -- the pattern would be filled with commit None (and, without a git
             # root, the build machine's absolute path). ubCode writes none either;
             # the analysis has already warned (codelinks.git_root / git_ref).
+            remote_url_pattern = None
+        elif not remote_url_pattern_fills(remote_url_pattern):
+            # a pattern that cannot be filled: the project's remote links are left
+            # out, as without a commit (#2707); config-inited has warned
             remote_url_pattern = None
     return UrlContext(dirs, local_url_field, remote_url_field, remote_url_pattern)
 

@@ -767,7 +767,16 @@ def _unknown(placeholder: str) -> str:
         pytest.param("h/{{rev}}/{commit}", [], id="escaped-braces"),
         pytest.param("https://h/static", [], id="no-placeholder"),
         pytest.param("h/{line:>5}", [], id="valid-line-spec"),
-        pytest.param("h/{commit:{line}}", [], id="valid-nested"),
+        pytest.param(
+            "h/{commit:{line}}",
+            [
+                _left_out(
+                    "'h/{commit:{line}}' cannot be filled (Invalid format specifier "
+                    "'1-L2' for object of type 'str')"
+                )
+            ],
+            id="nested-line-a-span-is-a-str",
+        ),
     ],
 )
 def test_remote_url_pattern_problems(pattern: str, problems: list[str]) -> None:
@@ -877,3 +886,4 @@ def test_a_valid_pattern_fills_as_before(
     assert_no_warnings(app)
     url = expected.replace("{short}", commit[:7]).replace("{{x}}", "{x}")
     assert _needs(app)["IMPL_ONE"]["remote_url"] == url.replace("{commit}", commit)
+
