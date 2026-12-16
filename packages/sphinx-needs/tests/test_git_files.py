@@ -8,17 +8,19 @@ credentials in the remote, an unborn ``HEAD``, no repository at all, a ``config`
 inline comment and two ``url`` lines, an empty ``url`` that resets the list, a ``HEAD``
 naming ``refs/heads/HEAD`` or ``refs/heads/``, a ``reftable`` repository, a symlinked
 source directory, and ``GIT_DIR`` set. Where ``git`` itself answers the same question, the
-reader's answer is held to it.
+reader's answer is held to it -- only where every git from 2.41 to 2.56 answers alike: the
+reader's answer is fixed by the contract, never by the machine's git, and a git call that
+fails says which git and why. Where git's answer changed between versions, it is stated
+in the test's words and never asserted.
 
-Inside an OUTER repository, a ``.git`` that is a directory or a regular file (following
-symbolic links) stops the walk, even where it gives no git directory -- a ``gitdir:`` file
-naming nothing, a file without ``gitdir:``, a linked work tree whose main repository moved,
-an empty ``.git`` directory: no repository, never the outer one. A ``.git`` that is neither
--- a dangling link, a link loop, a FIFO -- is walked past, to the outer repository, as git
-does. An unreadable path counts as absent, never an error (rule 15): a ``gitdir:`` under a
-directory that cannot be searched, an unreadable ``refs/heads`` (mode 000: skipped on
-Windows and as root); but an unreadable loose ref gives no commit, as git, though the ref
-is packed. A relative ``gitdir:`` that is a link loop or holds a NUL byte names no git
+Inside an OUTER repository, an entry ``.git`` of any kind stops the walk, even where it
+gives no git directory -- a ``gitdir:`` file naming nothing, a file without ``gitdir:``, a
+linked work tree whose main repository moved, an empty ``.git`` directory, and a ``.git``
+that is neither a directory nor a regular file (a dangling link, a link loop, a FIFO): no
+repository, never the outer one. An unreadable path counts as absent, never an error
+(rule 15): a ``gitdir:`` under a directory that cannot be searched, an unreadable
+``refs/heads`` (mode 000: skipped on Windows and as root); but an unreadable loose ref
+gives no commit, as git, though the ref is packed. A relative ``gitdir:`` that is a link loop or holds a NUL byte names no git
 directory; a ``commondir`` that names no directory (a link loop, relative or absolute, a
 NUL byte, relative or absolute, a missing directory, a path through a file, one under a
 directory that cannot be searched) or that cannot be read names no common directory: no
@@ -27,10 +29,11 @@ missing directory or a file followed by ``..`` (tested as joined, before any res
 A dangling ``commondir`` link is absent and a blank one names none: the git directory is
 the common one. A loose ref is looked up by its name as written, so ``HEAD``
 naming ``refs/heads/main/`` or ``refs/heads/main/.`` gives no commit. A branch name that
-is not UTF-8 is no branch, and a ``repo_path`` that is not UTF-8 is none. And the
-differences from git (2.50.1) that rule 18 lists as the same in both tools are pinned one
-per row, so that another reader ported from the words has the answers: a ``HEAD`` that is
-a symlink, a symref chain under ``refs/heads``, an empty or invalid ``.git`` directory,
+is not UTF-8 is no branch, and a ``repo_path`` that is not UTF-8 is none. A ``HEAD`` that
+is a symbolic link gives no repository, on every platform. And the differences from git
+(2.50.1) that rule 18 lists as the same in both tools are pinned one per row, so that
+another reader ported from the words has the answers: a symref chain under
+``refs/heads``, an empty or invalid ``.git`` directory,
 one whose ``HEAD`` is not a ref, a directory or unreadable (or the directory itself
 unreadable), a ``commondir`` naming no directory, a ``.git`` directory with a ``HEAD`` and
 no ``objects/``, or no ``refs/``, ``core.bare = true`` in a work tree, a source directory
@@ -43,6 +46,7 @@ from __future__ import annotations
 
 import ast
 import contextlib
+import functools
 import os
 import shutil
 import stat
@@ -77,13 +81,25 @@ def _env(home: Path) -> dict[str, str]:
     return env
 
 
+@functools.cache
+def _git_version() -> str:
+    """What the machine's ``git --version`` prints (the ``git`` on ``PATH``)."""
+    completed = subprocess.run(
+        ["git", "--version"], capture_output=True, text=True, check=False
+    )
+    return (completed.stdout or completed.stderr).strip()
+
+
 @pytest.fixture
 def git(tmp_path: Path):
     home = tmp_path / "home"
     home.mkdir()
 
     def run(cwd: Path, *args: str, check: bool = True) -> str | None:
-        """``git``'s output; with ``check=False``, ``None`` where it exits non-zero."""
+        """``git``'s output; with ``check=False``, ``None`` where it exits non-zero.
+        With ``check=True`` a non-zero exit fails the test with git's version and its
+        ``stderr``: git is a control here, and git's answers change between versions
+        (rule 18), so the message must say which git answered and why."""
         completed = subprocess.run(
             [
                 "git",
@@ -95,11 +111,19 @@ def git(tmp_path: Path):
             ],
             cwd=cwd,
             env=_env(home),
-            check=check,
+            check=False,
             capture_output=True,
             text=True,
         )
-        return completed.stdout.strip() if completed.returncode == 0 else None
+        if completed.returncode == 0:
+            return completed.stdout.strip()
+        if check:
+            raise AssertionError(
+                f"git {' '.join(args)!r} in {str(cwd)!r} exited "
+                f"{completed.returncode} on {_git_version()!r}: "
+                f"{completed.stderr.strip()!r}"
+            )
+        return None
 
     return run
 
@@ -126,6 +150,18 @@ def _remote(found: WorkTree) -> dict[str, str] | None:
     assert found.config is not None
     url = _origins.config_remote_url(found.config)
     return None if url is None else _origins.reduce_remote(url)
+
+
+def test_a_failing_git_call_says_which_git_and_why(git, tmp_path: Path):
+    """The ``git`` fixture's own contract: a call that exits non-zero fails with git's
+    version and its ``stderr`` (every git refuses to verify a revision that is not
+    there), and with ``check=False`` answers ``None``."""
+    root = _repository(git, tmp_path / "repo")
+    with pytest.raises(
+        AssertionError, match=r"exited 128 on 'git version .*Needed a single revision"
+    ):
+        git(root, "rev-parse", "--verify", "no-such-revision")
+    assert git(root, "rev-parse", "--verify", "no-such-revision", check=False) is None
 
 
 def test_a_branch(git, tmp_path: Path):
@@ -493,27 +529,23 @@ def _fifo(dot_git: Path) -> None:
 @pytest.mark.parametrize(
     "make", [_dangling, _loop, _fifo], ids=["dangling-link", "link-loop", "fifo"]
 )
-def test_a_git_that_is_neither_a_directory_nor_a_file_stops_the_walk(
-    git, outer: Path, make
-):
+def test_a_git_that_is_neither_a_directory_nor_a_file_stops_the_walk(outer: Path, make):
     """Rule 15: the walk stops at the first directory holding an entry ``.git`` of any
     kind. One that is neither a directory nor a regular file, symbolic links followed --
     a dangling link, a link loop, a FIFO -- names no git directory: no repository, never
-    the outer one's.
+    the outer one's: unusual input gives no repository, on every platform and whatever
+    git the machine has, so git is not asked here.
 
-    Rule 18: git's answer depends on its version, so git is asked only where every
-    version answers alike. Every git walks past a dangling link, to the outer repository
-    (``stat`` fails with ``ENOENT``: no ``.git`` there). A link loop and a FIFO were
-    walked past too before git 2.54.0 (measured on 2.41.0 and 2.50.1); from 2.54.0 git
-    refuses both (git 1dd27bfbfd, "setup: improve error diagnosis for invalid .git
-    files": ``error reading '.git'``, ``not a regular file: '.git'``; CI's 2.56.1)."""
+    What git does, observed and never asserted (rule 18): it walks past a dangling link,
+    to the outer repository (``stat`` fails with ``ENOENT``: no ``.git`` there); it
+    walked past a link loop and a FIFO too before 2.54.0 (measured on 2.41.0 and 2.50.1)
+    and refuses both from 2.54.0 (git 1dd27bfbfd, "setup: improve error diagnosis for
+    invalid .git files": ``error reading``, ``not a regular file``; CI's 2.56.1)."""
     docs = _inner(outer, None)
     try:
         make(outer / "wt" / ".git")
     except (OSError, AttributeError, NotImplementedError):
         pytest.skip("no symbolic links or FIFOs here")
-    if make is _dangling:
-        assert _toplevel(git, docs) == outer.resolve()
     assert read_work_tree(docs) == NoWorkTree()
 
 
@@ -1093,7 +1125,9 @@ def test_a_source_directory_in_a_bare_repository_is_in_the_enclosing_work_tree(
     """Rule 18: inside a BARE repository nested in a work tree, git gives the bare
     repository's commit; this reader walks up for ``.git`` (rule 15) and gives the
     enclosing work tree's repository, with the ``repo_path`` through the bare
-    directory."""
+    directory. git is asked with ``safe.bareRepository=all``, so that its answer does
+    not hang on the build's default (``explicit`` in a git built with its breaking
+    changes, 3.0's: there it refuses an implicit bare repository)."""
     other = _repository(git, tmp_path / "other")
     (other / "docs" / "two.rst").write_text("y\n", encoding="utf-8")
     git(other, "add", ".")
@@ -1101,7 +1135,7 @@ def test_a_source_directory_in_a_bare_repository_is_in_the_enclosing_work_tree(
     git(tmp_path, "clone", "-q", "--bare", str(other), str(outer / "bare.git"))
     directory = outer / inside
     directory.mkdir(exist_ok=True)
-    bare_commit = git(directory, "rev-parse", "HEAD")
+    bare_commit = git(directory, "-c", "safe.bareRepository=all", "rev-parse", "HEAD")
     assert bare_commit == git(other, "rev-parse", "HEAD")
     assert bare_commit != git(outer, "rev-parse", "HEAD")
     found = _read(directory)
