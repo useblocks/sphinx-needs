@@ -205,7 +205,7 @@ def setup(app: Sphinx) -> dict[str, Any]:
         # parses' arguments alone changed; 19: the git root of a `src_dir` that is
         # itself the root of a work tree inside another repository's (a submodule, a
         # nested repository, a linked worktree inside the checkout) is that work tree,
-        # where an environment at 17 holds records, commits and paths read against
+        # where an older environment holds records, commits and paths read against
         # the enclosing repository (#2706)
         "env_version": 19,
         "parallel_read_safe": True,

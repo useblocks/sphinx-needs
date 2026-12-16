@@ -1186,16 +1186,23 @@ def _git_common_dir(git_dir: Path) -> Path:
 def find_git_root(src_dir: Path) -> Path | None:
     """The git root :func:`locate_git_root` finds, without its warning when none."""
     current = src_dir.resolve()
-    parents = list(current.parents)
-    parents.append(current)
-    for parent in parents:
-        if _git_dir(parent) is not None:
-            return parent
+    # nearest first, ``src_dir`` itself included: a submodule's root, a nested
+    # repository's or a linked worktree's inside the checkout is its own work tree,
+    # never the enclosing repository's (#2706)
+    for candidate in (current, *current.parents):
+        if _git_dir(candidate) is not None:
+            return candidate
     return None
 
 
 def locate_git_root(src_dir: Path) -> Path | None:
-    """Traverse upwards to find git root."""
+    """The nearest directory at or above ``src_dir`` holding a git directory (a ``.git``
+    directory, or a gitfile naming one), warned about when there is none.
+
+    ``src_dir`` itself is tested first, so a ``src_dir`` that is the root of a work tree
+    inside another repository's -- a submodule, a nested repository, a linked worktree
+    placed inside the main checkout -- gets its own commit and paths relative to it.
+    """
     found = find_git_root(src_dir)
     if found is not None:
         return found
