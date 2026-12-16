@@ -1161,6 +1161,14 @@ How the compilation database is applied
 
 An entry of ``compile_commands.json`` is applied as the build applies it:
 
+- **As written, on every machine.** An entry's ``arguments`` are read as they are. Its
+  ``command`` string is split into words by one rule on every machine: ASCII space,
+  tab, line feed and carriage return separate words (any
+  other character, a no-break space in a path included, stays in its word), quotes
+  group them, and a backslash escapes a quote, a backslash or one of those four and is
+  kept before any other character, so a database written on Windows keeps its paths
+  (``C:\gnu\bin\arm-none-eabi-gcc.exe -IC:\inc``). A word made only of empty quotes
+  is no argument; a trailing backslash is dropped and an unclosed quote runs to the end.
 - **In its directory.** The entry's ``directory`` is the working directory of its parse,
   so a relative ``-I``, ``-iquote``, ``-isystem``, ``-include`` or ``-imacros`` resolves
   against it, as it did for the compiler, whatever directory the analysis runs in.
@@ -1537,10 +1545,122 @@ the entry's flags (:ref:`preprocessor_target`), is made without the sysroot too:
 is read as written. One made again without the entry's ``-mcpu=``, ``-march=``,
 ``-mtune=`` and ``-mabi=`` keeps it. A ``codelinks.preprocessor_parse_refused`` warning
 that lists a refused command's arguments does not list the ``--sysroot`` the engine
-passed. Without the setting, nothing is passed and every file is read as before.
+passed. Without the setting, nothing is passed, but for an entry of a bare-metal GNU
+toolchain whose compiler is named with a directory: its C library is derived from the
+compiler's path (:ref:`preprocessor_sysroot_derived`).
 
 A ``sysroot`` that does not exist is passed all the same, with no warning, and its headers
 are not found.
+
+.. _preprocessor_sysroot_derived:
+
+A sysroot derived from the compiler's path
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+An entry of a bare-metal GNU toolchain names the toolchain's installation in its
+compiler's path (``/opt/gcc-arm/bin/arm-none-eabi-gcc -c main.c``), and GCC finds its C
+library at a fixed place beside that binary. Where the ``sysroot`` setting is unset (or
+``""``) and would otherwise be passed, the engine passes that place as ``--sysroot`` in its
+stead, with no configuration. With ``<bin>`` the directory of the compiler, its symbolic
+links resolved as GCC resolves them, and ``<triple>`` the target its name carries, the
+first of these that holds ``include/stdio.h`` (a link followed) is the sysroot:
+
+1. ``<bin>/../<triple>``: Arm's GNU toolchain (``arm-gnu-toolchain-*/arm-none-eabi``);
+   the Zephyr SDK and xPack toolchains are expected to be laid out so, not measured;
+2. ``<bin>/../lib/<triple>``: Debian's and Ubuntu's ``gcc-arm-none-eabi``
+   (``/usr/lib/arm-none-eabi``, whose ``include`` is a link to ``/usr/include/newlib``).
+
+None holds it: nothing is passed, as before. GCC's own ``lib/gcc/<triple>/<version>/include``
+is never passed (clang's builtin headers take its place). Both layouts were measured on
+real trees: Debian's ``arm-none-eabi-gcc`` 13.2.1 package and Arm's GNU toolchain 13.2.Rel1.
+
+It is derived only:
+
+- for an entry's own parse (and so for a header read through the entries that include
+  it, each in its own parse), never for a header no entry includes, a file no entry
+  applies to or the ``target`` setting, which name no compiler;
+- when the parse's target was decided from the compiler's name (``arm-none-eabi-gcc``),
+  not from the entry's own ``--target`` or the ``target`` setting, and is not the machine
+  the analysis runs on; the entry names no system headers of its own (as for the
+  setting), and the setting is unset: the setting, when set, always wins;
+- for a bare-metal target, by its name and by what libclang does with it: the last part
+  of the name's target starts with ``eabi`` or ``elf`` (``arm-none-eabi``,
+  ``aarch64-none-elf``, ``riscv64-unknown-elf``, ``powerpc-eabi``, the Zephyr
+  ``arm-zephyr-eabi``), and the loaded libclang reads a sysroot's ``include`` for it and
+  not its ``usr/include``, asked once per target by a parse in memory that reads and
+  writes no file. Measured with libclang 18.1.1, generic ELF (``x86_64-elf``,
+  ``mips-elf``, ``m68k-elf``), ``msp430-elf`` and the targets libclang does not model
+  (Xtensa, ``nios2-elf``, ``tricore-elf``) get nothing, and neither do Linux
+  (``arm-none-linux-gnueabihf``, ``aarch64-linux-gnu``), MinGW or WASI;
+- for a GNU driver: the compiler's name is the target followed by ``gcc``, ``g++``,
+  ``c++`` or ``cpp``, optionally with a version (``-13.2.1``) and ``.exe``, both as the
+  entry writes it and once its links are resolved. A clang driver named for the target
+  (``arm-none-eabi-clang``) reads ``<bin>/../lib/clang-runtimes/<triple>``, never these
+  directories, and gets nothing; so does ``<triple>-cc``, which GCC does not install;
+- from a compiler named with a directory: an absolute path, or a relative one joined to
+  the entry's ``directory``. A bare name (``arm-none-eabi-gcc``, as Bear and Meson often
+  write) derives nothing: ``PATH`` is never read, so that what is read does not depend on
+  the environment the analysis runs in. Nor does a launcher masquerading as the compiler
+  (``/usr/lib/ccache/arm-none-eabi-gcc``, a link to ``ccache``): the resolved file's name
+  must still carry the target;
+- when every word before the compiler word is ``ccache``, ``sccache`` or ``distcc``
+  (``ccache /opt/gcc-arm/bin/arm-none-eabi-gcc``; by name or a path to it, in any letter
+  case, with or without ``.exe``). Any other word there derives nothing: ``env``, an
+  environment assignment such as ``CPATH=<dir>`` (with which GCC reads that directory's
+  ``stdio.h``, measured), ``time``, a wrapper script;
+- when no word after the compiler word, as the database writes it, selects other headers. With
+  ``--specs=nano.specs`` or ``--specs=picolibc.specs`` GCC reads another C library's
+  headers first, with ``-B<prefix>`` it searches ``<prefix>/include`` first, with
+  ``-iprefix <p> -iwithprefix <d>`` it searches ``<p><d>`` ahead of its C library where
+  clang searches it after a sysroot's, and with ``-no-canonical-prefixes`` it finds its
+  directories beside the compiler's path as written, not the resolved one (all
+  measured). Every word after the compiler is judged on its own, wherever it stands, also
+  where it is another option's value: which word is a value is GCC's grammar, not the
+  engine's, and GCC expands a response file before it reads any option. So nothing is
+  derived for an entry with:
+
+  - a word starting with ``-specs``, ``-B``, ``-iwithprefix`` (``-iwithprefixbefore``,
+    searched first by both, does not count) or ``-no-canonical-prefixes``;
+  - a long option (``--...``) other than ``--std``, ``--param``, ``--coverage``,
+    ``--pedantic``, ``--pedantic-errors``, ``--sysroot`` and ``--target`` (with its value,
+    joined by ``=`` or separate) and ``--`` itself. GCC reads any unique abbreviation of a
+    long option (``--spec nano.specs`` is ``--specs``) and has long names for most short
+    ones (``--include-with-prefix`` is ``-iwithprefix``), so only these are let through;
+  - a response file (an ``@file`` word, in any position: ``-D @args.rsp`` too), which GCC
+    reads and the engine does not.
+
+  The items of a ``-Wp,`` list are read the same way, each as a word of its own
+  (``-Wp,-iwithprefix,inc`` derives nothing). A ``-Wl,`` or ``-Wa,`` list is one word
+  and refuses nothing. The price is on the safe side: a value that only looks like one of
+  these words also derives nothing (``-isystem -B``, ``-o -B.o``, ``-Xlinker
+  --gc-sections``). An entry for which nothing is derived is read as before.
+
+  Known limit: every ``--specs`` entry derives nothing, though ``--specs=nosys.specs``
+  and ``--specs=rdimon.specs`` only change linking and ``--specs=nano.specs`` is common in
+  STM32 builds; reading the named spec file is left for later. The ``sysroot`` setting
+  gives such an entry the toolchain's DEFAULT C library headers, not the directory a
+  specs file puts first (``include/newlib-nano`` with ``nano.specs``, whose ``newlib.h``
+  differs from the default one), so an ``#if`` on what that file defines is read as
+  without ``--specs``.
+
+The derived sysroot is the toolchain's default C library: a build that selects another one
+by other means than those above is read with the default. What the build's environment
+selects outside the database (``CPATH``, ``C_INCLUDE_PATH``, ``COMPILER_PATH``,
+``GCC_EXEC_PREFIX``) is not seen. It gives the C library, as the
+setting does: a GNU toolchain's C++ standard headers are still not found (above). A
+sysroot derived for an entry is reported ``compiler`` where ubCode reports
+``sysroot_source``; here, run with Sphinx's ``-v`` (or ``codelinks analyse --verbose``) to
+see the line ``sysroot <dir> derived from the compiler <path>``, at least once per compiler
+and build (each parallel worker may repeat it). The directory keeps the letter case the
+compiler's name is written in. A file-system failure (a directory that cannot be read) is
+a candidate not accepted, never an error.
+A parse made again without its declared target is made without it, as without the
+setting's.
+
+What is derived is read again on every build: a toolchain installed beside the compiler
+after a build, removed, or a database naming another installation reads the
+``src-trace`` documents whose analysis it changes again (for a project no directive
+traces, analyses that project again), though no source changed.
 
 .. _preprocessor_headers:
 

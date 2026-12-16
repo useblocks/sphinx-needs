@@ -803,3 +803,562 @@ apple_target_isysroot_is_the_entrys_own_libclang:
   # with a --sysroot beside it (<sdk>/usr/include): it is the entry's own, and the
   # setting is not given. On an arm64 macOS machine the target is the machine's own,
   # read the same way: the same reading everywhere: IMPL_S11_ALWAYS, IMPL_S11_SDK.
+
+# The `derived_` cases (a sysroot derived from the compiler's path): an entry of a
+# bare-metal GNU toolchain whose compiler is named with a directory, and no `sysroot`
+# setting, is given the C library beside the compiler, as GCC finds it: the first of
+# `<bin>/../<triple>` (the Arm GNU toolchain) and `<bin>/../lib/<triple>` (Debian,
+# Ubuntu) that holds `include/stdio.h`. Only for a target decided from the compiler's
+# name whose last component starts with `eabi` or `elf` and for which libclang reads a
+# bare-metal sysroot (`include`, not `usr/include`); never for a bare name (no `PATH`
+# lookup), an entry with `--specs` or `-B`, a header no entry includes; the setting and
+# the entry's own `--sysroot` win. The fake toolchain is written with `files`, its
+# compiler an empty file named RELATIVE to the entry's directory (the case's), and
+# defines a macro no machine's C library defines.
+
+derived_from_the_tarball_layout_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D1_ALWAYS, impl, [REQ]
+    #ifdef TOOLCHAIN_LIBC
+    // @toolchain, IMPL_D1_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D1_OTHER, impl, [REQ]
+    #endif
+  # The Arm GNU toolchain's layout, <bin>/../arm-none-eabi: its stdio.h is read with no
+  # setting: IMPL_D1_ALWAYS, IMPL_D1_TOOLCHAIN.
+
+derived_from_the_debian_layout_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/lib/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D2_ALWAYS, impl, [REQ]
+    #ifdef TOOLCHAIN_LIBC
+    // @toolchain, IMPL_D2_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D2_OTHER, impl, [REQ]
+    #endif
+  # Debian's and Ubuntu's layout, <bin>/../lib/arm-none-eabi: IMPL_D2_ALWAYS,
+  # IMPL_D2_TOOLCHAIN.
+
+derived_from_the_first_layout_that_holds_stdio_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TARBALL_LIBC 1\n"
+    toolchain/lib/arm-none-eabi/include/stdio.h: "#pragma once\n#define DEBIAN_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D3_ALWAYS, impl, [REQ]
+    #ifdef TARBALL_LIBC
+    // @tarball, IMPL_D3_TARBALL, impl, [REQ]
+    #elif defined(DEBIAN_LIBC)
+    // @debian, IMPL_D3_DEBIAN, impl, [REQ]
+    #else
+    // @other, IMPL_D3_OTHER, impl, [REQ]
+    #endif
+  # Both layouts hold a stdio.h: the first, <bin>/../arm-none-eabi, is the sysroot:
+  # IMPL_D3_ALWAYS, IMPL_D3_TARBALL.
+
+derived_not_without_stdio_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/newlib.h: "#pragma once\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "-c", "case.c"]
+  source: |
+    // @Always, IMPL_D4_ALWAYS, impl, [REQ]
+    #if __has_include(<newlib.h>)
+    // @has, IMPL_D4_HAS, impl, [REQ]
+    #else
+    // @not, IMPL_D4_NOT, impl, [REQ]
+    #endif
+  # The candidate holds an include directory but no include/stdio.h: it is not a C
+  # library's, nothing is derived, and its newlib.h is not on the search path:
+  # IMPL_D4_ALWAYS, IMPL_D4_NOT.
+
+derived_not_for_a_bare_compiler_name_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["arm-none-eabi-gcc", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D5_ALWAYS, impl, [REQ]
+    #ifdef TOOLCHAIN_LIBC
+    // @toolchain, IMPL_D5_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D5_OTHER, impl, [REQ]
+    #endif
+  # The compiler is named without a directory: PATH is never read, nothing is derived,
+  # stdio.h is not found: IMPL_D5_ALWAYS, IMPL_D5_OTHER.
+
+derived_not_with_specs_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "--specs=nano.specs", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D6_ALWAYS, impl, [REQ]
+    #ifdef TOOLCHAIN_LIBC
+    // @toolchain, IMPL_D6_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D6_OTHER, impl, [REQ]
+    #endif
+  # --specs=nano.specs has GCC read other headers first (newlib-nano's): the default C
+  # library would be the wrong one, so nothing is derived: IMPL_D6_ALWAYS,
+  # IMPL_D6_OTHER.
+
+derived_not_with_b_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "-Bprefix/", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D7_ALWAYS, impl, [REQ]
+    #ifdef TOOLCHAIN_LIBC
+    // @toolchain, IMPL_D7_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D7_OTHER, impl, [REQ]
+    #endif
+  # -B<prefix> has GCC search <prefix>/include before its own C library: nothing is
+  # derived: IMPL_D7_ALWAYS, IMPL_D7_OTHER.
+
+derived_not_over_the_setting_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  sysroot: newlib
+  files:
+    newlib/include/stdio.h: "#pragma once\n#define SETTING_LIBC 1\n"
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D8_ALWAYS, impl, [REQ]
+    #ifdef SETTING_LIBC
+    // @setting, IMPL_D8_SETTING, impl, [REQ]
+    #elif defined(TOOLCHAIN_LIBC)
+    // @toolchain, IMPL_D8_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D8_OTHER, impl, [REQ]
+    #endif
+  # The setting, when set, always wins: IMPL_D8_ALWAYS, IMPL_D8_SETTING.
+
+derived_not_over_the_entrys_own_sysroot_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    own/include/stdio.h: "#pragma once\n#define OWN_LIBC 1\n"
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "--sysroot=own", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D9_ALWAYS, impl, [REQ]
+    #ifdef OWN_LIBC
+    // @own, IMPL_D9_OWN, impl, [REQ]
+    #elif defined(TOOLCHAIN_LIBC)
+    // @toolchain, IMPL_D9_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D9_OTHER, impl, [REQ]
+    #endif
+  # The entry's own --sysroot names its system headers: IMPL_D9_ALWAYS, IMPL_D9_OWN.
+
+derived_not_for_a_linux_named_compiler_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/aarch64-linux-gnu-gcc: ""
+    toolchain/aarch64-linux-gnu/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+    toolchain/lib/aarch64-linux-gnu/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/aarch64-linux-gnu-gcc", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D10_ALWAYS, impl, [REQ]
+    #ifdef TOOLCHAIN_LIBC
+    // @toolchain, IMPL_D10_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D10_OTHER, impl, [REQ]
+    #endif
+  # A Linux cross compiler, with a tree at both places that would match: Linux is not a
+  # bare-metal target, nothing is derived (whatever stdio.h the machine has, it defines
+  # no TOOLCHAIN_LIBC): IMPL_D10_ALWAYS, IMPL_D10_OTHER.
+
+derived_not_for_a_mingw_named_compiler_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/x86_64-w64-mingw32-gcc: ""
+    toolchain/x86_64-w64-mingw32/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+    toolchain/lib/x86_64-w64-mingw32/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/x86_64-w64-mingw32-gcc", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D11_ALWAYS, impl, [REQ]
+    #ifdef TOOLCHAIN_LIBC
+    // @toolchain, IMPL_D11_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D11_OTHER, impl, [REQ]
+    #endif
+  # MinGW reads a sysroot's include, as a bare-metal target does, but its name is no
+  # bare-metal one: nothing is derived (a MinGW found on the machine's PATH by libclang
+  # itself defines no TOOLCHAIN_LIBC): IMPL_D11_ALWAYS, IMPL_D11_OTHER.
+
+derived_through_a_launcher_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["ccache", "toolchain/bin/arm-none-eabi-gcc", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D12_ALWAYS, impl, [REQ]
+    #ifdef TOOLCHAIN_LIBC
+    // @toolchain, IMPL_D12_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D12_OTHER, impl, [REQ]
+    #endif
+  # A launcher word before the compiler: the compiler is the word after it, and its
+  # toolchain is read: IMPL_D12_ALWAYS, IMPL_D12_TOOLCHAIN.
+
+derived_for_a_header_through_its_includer_libclang:
+  lang: cpp_header
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    one.c: |
+      #include "case.h"
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+  compile_commands:
+    - file: one.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "-c", "one.c"]
+  source: |
+    #pragma once
+    #include <stdio.h>
+    // @Always, IMPL_D13_ALWAYS, impl, [REQ]
+    #ifdef TOOLCHAIN_LIBC
+    // @toolchain, IMPL_D13_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D13_OTHER, impl, [REQ]
+    #endif
+  # The header is read through one.c's entry, whose parse takes the sysroot derived
+  # from its compiler: IMPL_D13_ALWAYS, IMPL_D13_TOOLCHAIN.
+
+derived_not_for_a_header_no_entry_includes_libclang:
+  lang: cpp_header
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  target: arm-none-eabi
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+  compile_commands:
+    - file: one.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "-c", "one.c"]
+  source: |
+    #pragma once
+    // @Always, IMPL_D14_ALWAYS, impl, [REQ]
+    #if __has_include(<stdio.h>)
+    // @has, IMPL_D14_HAS, impl, [REQ]
+    #else
+    // @not, IMPL_D14_NOT, impl, [REQ]
+    #endif
+  # No entry includes the header (one.c is not on disk): it is read with the
+  # [preprocessor] table for the target setting, which names no compiler: nothing is
+  # derived, though an entry's compiler would give one: IMPL_D14_ALWAYS, IMPL_D14_NOT.
+
+derived_not_with_a_response_file_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    nano.rsp: "--specs=nano.specs\n"
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "@nano.rsp", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D15_ALWAYS, impl, [REQ]
+    #ifdef TOOLCHAIN_LIBC
+    // @toolchain, IMPL_D15_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D15_OTHER, impl, [REQ]
+    #endif
+  # GCC reads a response file's words (here --specs=nano.specs: newlib-nano's headers
+  # first); the engine leaves the @file word out and cannot see into it, so an entry
+  # with one derives nothing: IMPL_D15_ALWAYS, IMPL_D15_OTHER.
+
+derived_not_with_iwithprefix_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+    pfx/inc/stdio.h: "#pragma once\n#define PREFIX_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "-iprefix", "pfx/", "-iwithprefix", "inc", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D16_ALWAYS, impl, [REQ]
+    #ifdef PREFIX_LIBC
+    // @prefix, IMPL_D16_PREFIX, impl, [REQ]
+    #elif defined(TOOLCHAIN_LIBC)
+    // @toolchain, IMPL_D16_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D16_OTHER, impl, [REQ]
+    #endif
+  # GCC searches -iwithprefix's directory ahead of its C library, clang after a
+  # sysroot's: nothing is derived, and pfx/inc's stdio.h is read, as GCC reads it:
+  # IMPL_D16_ALWAYS, IMPL_D16_PREFIX.
+
+derived_not_for_a_clang_named_compiler_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-clang: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-clang", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D17_ALWAYS, impl, [REQ]
+    #ifdef TOOLCHAIN_LIBC
+    // @toolchain, IMPL_D17_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D17_OTHER, impl, [REQ]
+    #endif
+  # A clang driver named for the target reads <bin>/../lib/clang-runtimes/<triple>,
+  # never <bin>/../<triple>: only a GNU driver's name (gcc, g++, c++, cpp) derives:
+  # IMPL_D17_ALWAYS, IMPL_D17_OTHER.
+
+derived_not_with_include_with_prefix_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+    pfx/inc/stdio.h: "#pragma once\n#define PREFIX_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "-iprefix", "pfx/", "--include-with-prefix", "inc", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D18_ALWAYS, impl, [REQ]
+    #ifdef PREFIX_LIBC
+    // @prefix, IMPL_D18_PREFIX, impl, [REQ]
+    #elif defined(TOOLCHAIN_LIBC)
+    // @toolchain, IMPL_D18_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D18_OTHER, impl, [REQ]
+    #endif
+  # --include-with-prefix is GCC's long alias of -iwithprefix: a long option outside the
+  # short allow-list (--, --std, --param, --coverage, --pedantic, --pedantic-errors,
+  # --sysroot, --target) derives nothing, and pfx/inc's stdio.h is read, as GCC reads it:
+  # IMPL_D18_ALWAYS, IMPL_D18_PREFIX.
+
+derived_not_with_an_abbreviated_specs_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "--spec", "nano.specs", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D19_ALWAYS, impl, [REQ]
+    #ifdef TOOLCHAIN_LIBC
+    // @toolchain, IMPL_D19_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D19_OTHER, impl, [REQ]
+    #endif
+  # GCC reads "--spec nano.specs" as --specs=nano.specs (a unique abbreviation of a long
+  # option, its value separate) and reads newlib-nano's headers: --spec is not on the
+  # allow-list, so nothing is derived: IMPL_D19_ALWAYS, IMPL_D19_OTHER.
+
+derived_not_with_iwithprefix_in_wp_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+    pfx/inc/stdio.h: "#pragma once\n#define PREFIX_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "-iprefix", "pfx/", "-Wp,-iwithprefix,inc", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D20_ALWAYS, impl, [REQ]
+    #ifdef PREFIX_LIBC
+    // @prefix, IMPL_D20_PREFIX, impl, [REQ]
+    #elif defined(TOOLCHAIN_LIBC)
+    // @toolchain, IMPL_D20_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D20_OTHER, impl, [REQ]
+    #endif
+  # Each item of a -Wp, list is read as a word of its own: -iwithprefix there refuses as
+  # it does written alone: nothing is derived, and pfx/inc's stdio.h is read, as GCC
+  # reads it: IMPL_D20_ALWAYS, IMPL_D20_PREFIX.
+
+derived_not_after_an_env_launcher_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+    inc/stdio.h: "#pragma once\n#define CPATH_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["env", "CPATH=inc", "toolchain/bin/arm-none-eabi-gcc", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D21_ALWAYS, impl, [REQ]
+    #ifdef CPATH_LIBC
+    // @cpath, IMPL_D21_CPATH, impl, [REQ]
+    #elif defined(TOOLCHAIN_LIBC)
+    // @toolchain, IMPL_D21_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D21_OTHER, impl, [REQ]
+    #endif
+  # Only ccache, sccache and distcc may stand before the compiler: GCC reads inc/stdio.h
+  # through CPATH here, which the engine does not model, so nothing is derived and the
+  # toolchain's stdio.h is not read: IMPL_D21_ALWAYS, IMPL_D21_OTHER (read as before).
+
+derived_not_with_a_refused_word_as_a_value_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "-isystem", "-Bnowhere/", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D22_ALWAYS, impl, [REQ]
+    #ifdef TOOLCHAIN_LIBC
+    // @toolchain, IMPL_D22_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D22_OTHER, impl, [REQ]
+    #endif
+  # Every word after the compiler is judged on its own, also as another option's
+  # separate value: "-Bnowhere/" refuses though it is -isystem's directory (libclang
+  # reads it as one, which does not exist), so nothing is derived: IMPL_D22_ALWAYS,
+  # IMPL_D22_OTHER.
