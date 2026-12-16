@@ -47,10 +47,11 @@ def process_warnings(app: Sphinx, exception: Exception | None) -> None:
     # Check if warnings already got executed.
     # Needed because the used event gets executed multiple times, but warnings need to be checked only
     # on first execution
-    if hasattr(env, "_needs_warnings_executed") and env._needs_warnings_executed:
+    data = SphinxNeedsData(env)
+    if data.needs_warnings_executed:
         return
 
-    env._needs_warnings_executed = True  # ty: ignore[missing-attribute]
+    data.needs_warnings_executed = True
 
     # Exclude external needs for warnings check
     needs_view = needs_view.filter_is_external(False)

@@ -17,7 +17,9 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import pickle
 import re
+import weakref
 from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path, PurePath
 
@@ -30,6 +32,7 @@ from sphinx.application import Sphinx
 from sphinx.environment import BuildEnvironment
 from sphinx.testing.util import SphinxTestApp
 
+import sphinx_needs.directives.need
 import sphinx_needs.needs
 from sphinx_needs._jinja import render_template_string
 from sphinx_needs._need_source import (
@@ -102,6 +105,71 @@ def _check_declared_config(app: Sphinx, exception: Exception | None) -> None:
     )
 
 
+#: the stored needs of an environment, pickled where its last post-processing started
+#: (:func:`_stored_needs_fence`), until the next build of the application starts
+_STORE_AT_POST_PROCESSING: weakref.WeakKeyDictionary[BuildEnvironment, bytes] = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def _stored_needs_bytes(env: BuildEnvironment) -> bytes:
+    """The needs the environment stores, as Sphinx pickles them."""
+    return pickle.dumps(vars(env).get("_needs_all_needs", {}), pickle.HIGHEST_PROTOCOL)
+
+
+def _forget_stored_needs_snapshot(
+    app: Sphinx, env: BuildEnvironment, *_args: object
+) -> list[str]:
+    """A build starts: the snapshot of an earlier post-processing is not this build's."""
+    _STORE_AT_POST_PROCESSING.pop(env, None)
+    return []
+
+
+def _check_stored_needs_unchanged(app: Sphinx, exception: Exception | None) -> None:
+    """Nothing after the post-processing of this build wrote the stored needs: the
+    write phase reads the build's working copy, and the store is locked meanwhile."""
+    if exception is not None:
+        return
+    before = _STORE_AT_POST_PROCESSING.get(app.env)
+    if before is None:
+        # nothing post-processed in this build (Sphinx 7.4 writes nothing when nothing
+        # is out of date)
+        return
+    assert _stored_needs_bytes(app.env) == before, (
+        "the stored needs changed after this build's post-processing"
+    )
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _stored_needs_fence() -> Iterator[None]:
+    """Post-processing never writes the needs the environment stores, in every build of
+    this suite.
+
+    The stored needs are the needs as read, which Sphinx pickles; every
+    build post-processes a working copy of them. This wraps ``post_process_needs_data``
+    (which ``get_needs_view`` looks up by name on every call, so every application of
+    the session is covered, ``make_app``'s too, in every xdist worker) and compares the
+    store pickled before it with the store pickled after it. ``test_app`` builds compare
+    again once the build has finished (:func:`test_app_events`), which also covers
+    every handler of the write phase. Such a check is the guard of a convention: a step
+    that writes IN PLACE into a value the working copy shares with the store would
+    bring back a post-processing applied to its own output, and only this sees it.
+    """
+    original = sphinx_needs.directives.need.post_process_needs_data
+
+    def fenced(app: Sphinx) -> None:
+        before = _stored_needs_bytes(app.env)
+        original(app)
+        assert _stored_needs_bytes(app.env) == before, (
+            "post-processing wrote the stored needs"
+        )
+        _STORE_AT_POST_PROCESSING[app.env] = before
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(sphinx_needs.directives.need, "post_process_needs_data", fenced)
+        yield
+
+
 @pytest.fixture(scope="session")
 def test_app_events() -> Sequence[tuple[str, Callable[..., object], int]]:
     """What every ``test_app`` build in THIS suite asserts, over and above the test.
@@ -109,11 +177,15 @@ def test_app_events() -> Sequence[tuple[str, Callable[..., object], int]]:
     The parent-child check runs after any other handler of ``doctree-resolved``, hence the
     priority: placing it here gives coverage to a large part of the suite, and to whatever
     is added to it next. The configuration check runs after every other handler of
-    ``build-finished``, so it sees what the whole build wrote.
+    ``build-finished``, so it sees what the whole build wrote. The stored needs are
+    checked against their state where this build's post-processing started
+    (:func:`_stored_needs_fence`), before ``release_data_locks`` (9999) unlocks them.
     """
     return (
         ("doctree-resolved", _check_parent_child, 999),
         ("build-finished", _check_declared_config, 999),
+        ("env-get-outdated", _forget_stored_needs_snapshot, 1),
+        ("build-finished", _check_stored_needs_unchanged, 9998),
     )
 
 

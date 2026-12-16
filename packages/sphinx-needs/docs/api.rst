@@ -341,14 +341,34 @@ For the content of a need :ref:`needimport` creates, :ref:`needs_import_restrict
 switches off docutils' file insertion and raw markup, removes raw HTML in Markdown and
 refuses a ``needimport`` there; its entry lists what it does not cover.
 
+.. _api_events:
+
 Events
 ------
 
 **Sphinx-Needs** registers two Sphinx events, which an extension connects to with
 ``app.connect(event_name, callback)``. Both are emitted once per build, in the main
 process (also in a parallel build), when the needs are first requested after all
-documents are read. Each callback is called as ``callback(app, needs)``, where ``needs``
-is the mutable mapping of need ids to needs, :py:obj:`~sphinx_needs.data.NeedsMutable`.
+documents are read. Once the build has finished, they are emitted once more when the needs
+are requested after a need was created or removed, or after
+``SphinxNeedsData.get_needs_mutable()`` was called (a lookup included): the needs are then
+post-processed again, and the warnings of the post-processing are logged again. Each
+callback is called as ``callback(app, needs)``, where ``needs`` is the mutable mapping of
+need ids to needs, :py:obj:`~sphinx_needs.data.NeedsMutable`.
+
+``needs`` is this build's copy of the needs as read, not the needs the environment
+stores: what a callback writes into it counts for this build, every later step of it and
+its view, and is not kept for the next build, which gives its callbacks a new copy. So a
+callback's write is applied once per build, however many times an application is built.
+A need a callback adds or removes through the API
+(:func:`~sphinx_needs.api.need.add_external_need`,
+:func:`~sphinx_needs.api.need.create_need`, :func:`~sphinx_needs.api.need.del_need`) is this
+build's too, but for its content, which is not copied: a need a callback removes is back
+in the next build of the same application that has no such callback, without its content
+(a :ref:`needextract` of it finds none) until its page is read again. The environment
+Sphinx pickled during the removing build still has the content when the needs were
+post-processed after the pickle (in the write phase, as by default), so a new process over
+it has it too.
 
 ``needs-before-post-processing``
    Emitted before the ``needextend`` directives are applied and before dynamic

@@ -1247,6 +1247,33 @@ class NeedItem:
             _validate=False,
         )
 
+    def _working_copy(self) -> NeedItem:
+        """A copy that a build's post-processing writes into, this need left as it is.
+
+        :meth:`copy` gives the copy dictionaries and link lists of its own; here every
+        list or dictionary value of a core or extra field is copied too (a callback may
+        append to one in place), and each part, with back link lists of its own (the
+        back links are built into a part's lists in place). Every other value is
+        immutable or is replaced, never written into.
+        """
+        copied = self.copy()
+        # the values are written by key, whatever the field: as plain dictionaries
+        core: dict[str, Any] = copied._core  # ty: ignore[invalid-assignment]
+        extras: dict[str, Any] = copied._extras
+        for values in (core, extras):
+            for key, value in values.items():
+                if isinstance(value, list):
+                    values[key] = list(value)
+                elif isinstance(value, dict):
+                    values[key] = dict(value)
+        copied._parts = {
+            part_id: dataclasses.replace(
+                part, backlinks={k: list(v) for k, v in part.backlinks.items()}
+            )
+            for part_id, part in copied._parts.items()
+        }
+        return copied
+
     def __eq__(self, other: object) -> bool:
         """Check if two NeedItems are equal."""
         if not isinstance(other, NeedItem):
