@@ -2402,6 +2402,18 @@ def _opener_at(
     return None
 
 
+def _closed_content(text: str, end: int, kind: ListItemType) -> str:
+    """The content of the function *text* opens, whose closer starts at *end*.
+
+    A variant data reference keeps the brace before its closer out of its content
+    (``<{ var.x }}>`` reads ``var.x``), as it always has.
+    """
+    content = text[2:end]
+    if kind is ListItemType.VD and content.endswith("}"):
+        content = content[:-1]
+    return content
+
+
 def _split_list(
     text: str,
     parse_dynamic_functions: bool,
@@ -2433,7 +2445,7 @@ def _split_list(
                 _current_element = _current_element.lstrip()
             if _current_element:
                 _current_elements.append((_current_element, ListItemType.STD))
-            _current_elements.append((text[2:end], opener[2]))
+            _current_elements.append((_closed_content(text, end, opener[2]), opener[2]))
             _current_element = ""
             text = text[end + 2 :]
         elif opener is not None:
@@ -2547,7 +2559,7 @@ def _split_link_list(
             # closed after it: a dynamic function, a variant function or variant data
             _current = ""  # discard any leading whitespace
             _has_special = True
-            content = text[2:end]
+            content = _closed_content(text, end, opener[2])
             text = text[end + 2 :]
             match opener[2]:
                 case ListItemType.DF:
