@@ -55,6 +55,7 @@ from sphinx_codelinks.sphinx_extension.rediscovery import (
     purged_documents,
     purged_targets,
     reset_builtin_header_warnings,
+    reset_git_states,
     scope_store,
     source_pages_store,
 )
@@ -546,6 +547,8 @@ def prepare_env(
     note_documents_to_read(env, docnames)
     # each builtin-header warning once per build, across every analysis it makes
     reset_builtin_header_warnings(env)
+    # and each project's repository read, and its git warning made, once per build
+    reset_git_states(env)
 
     # Set time measurement flag
     if src_trace_sphinx_config.debug_measurement:

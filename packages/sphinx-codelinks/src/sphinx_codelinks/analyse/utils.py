@@ -1143,6 +1143,53 @@ def find_associated_scope(
     return association.node if isinstance(association, Association) else None
 
 
+class GitUnreadable(Exception):  # noqa: N818 -- a state, as git names it
+    """A git file or directory that is there but cannot be read (#2708): one this
+    user may not read, a directory where a file belongs, a directory that cannot be
+    searched. Raised by the readers below, caught once per analysis by
+    :func:`read_git_state`, which warns and writes no remote links."""
+
+    def __init__(self, path: Path, error: OSError, subtype: str) -> None:
+        super().__init__(f"{path} cannot be read ({error})")
+        self.path = path
+        """What could not be read."""
+        self.error = error
+        """Why."""
+        self.subtype = subtype
+        """The warning's subtype: ``git_head`` when the commit cannot be found at all
+        (the git directory, a gitfile, ``commondir``, ``HEAD``), ``git_ref`` for the
+        ref ``HEAD`` names (a loose ref, ``packed-refs``)."""
+
+
+def _read_git_text(path: Path, errors: str = "surrogateescape") -> str:
+    """The text of a git file -- a gitfile, ``commondir``, ``HEAD``, a ref, ``packed-refs``,
+    ``config`` -- the one read every git file goes through; raises ``OSError``.
+
+    git writes a ref name as the bytes it was given -- UTF-8 in practice, whatever the
+    locale's encoding. By default an undecodable byte is kept as a surrogate rather
+    than replaced, so two names that differ only there stay two names, and a path
+    built from one re-encodes to the original bytes (POSIX file names are bytes; on
+    Windows git writes the names in UTF-8, so no such name occurs).
+    """
+    return path.read_text(encoding="utf-8", errors=errors)
+
+
+def _absent(error: OSError) -> bool:
+    """Whether a failed read means the file is not there, rather than unreadable."""
+    return isinstance(error, FileNotFoundError | NotADirectoryError)
+
+
+def _read_present(path: Path, subtype: str, errors: str = "surrogateescape") -> str | None:
+    """:func:`_read_git_text`, or ``None`` when ``path`` is not there; a file that is
+    there and cannot be read raises :class:`GitUnreadable`."""
+    try:
+        return _read_git_text(path, errors)
+    except OSError as error:
+        if _absent(error):
+            return None
+        raise GitUnreadable(path, error, subtype) from error
+
+
 def _git_dir(path: Path) -> Path | None:
     """The git directory for a checkout rooted at ``path``, or None if it is not one.
 
@@ -1151,19 +1198,37 @@ def _git_dir(path: Path) -> Path | None:
     directory is elsewhere, under the main repository's ``.git/worktrees/<name>``.
     Treating the file as "not a repository" is what made every worktree of this
     repository look unversioned (useblocks/sphinx-codelinks#106).
+
+    The kind of ``.git`` and of the directory a gitfile names is asked of ``os.path``,
+    which answers ``False`` where ``stat`` fails, the same on every Python (pathlib's
+    re-raise ``EACCES`` below 3.14); a gitfile that cannot be read, or that names a
+    directory whose ``stat`` fails other than by its absence, raises
+    :class:`GitUnreadable` (#2708). A gitfile naming nothing is no git directory.
     """
     dot_git = path / ".git"
-    if dot_git.is_dir():
+    if os.path.isdir(dot_git):
         return dot_git
-    if dot_git.is_file():
-        content = dot_git.read_text(encoding="utf-8", errors="replace").strip()
-        if content.startswith("gitdir:"):
-            target = Path(content.split(":", 1)[1].strip())
+    if os.path.isfile(dot_git):
+        content = _read_present(dot_git, "git_head", errors="replace")
+        if content is not None and content.strip().startswith("gitdir:"):
+            target = Path(content.strip().split(":", 1)[1].strip())
             if not target.is_absolute():
                 target = (path / target).resolve()
-            if target.is_dir():
+            if os.path.isdir(target):
                 return target
+            _raise_if_unreadable(target)
     return None
+
+
+def _raise_if_unreadable(path: Path) -> None:
+    """Raise :class:`GitUnreadable` when ``path``'s ``stat`` fails other than by its
+    absence (a directory above it that cannot be searched)."""
+    try:
+        os.stat(path)
+    except (FileNotFoundError, NotADirectoryError, ValueError):
+        return
+    except OSError as error:
+        raise GitUnreadable(path, error, "git_head") from error
 
 
 def _git_common_dir(git_dir: Path) -> Path:
@@ -1172,12 +1237,14 @@ def _git_common_dir(git_dir: Path) -> Path:
     A linked worktree's git directory carries a ``commondir`` file naming the main
     repository's, and that is where ``config`` and every shared ref live -- only
     per-worktree state (``HEAD``, ``refs/bisect``, ``refs/worktree``) is local. A plain
-    checkout has no ``commondir`` and the two are the same directory.
+    checkout has no ``commondir`` and the two are the same directory. A ``commondir``
+    that is there and cannot be read raises :class:`GitUnreadable`.
     """
     commondir = git_dir / "commondir"
-    if not commondir.is_file():
+    text = _read_present(commondir, "git_head", errors="strict")
+    if text is None:
         return git_dir
-    target = Path(commondir.read_text(encoding="utf-8").strip())
+    target = Path(text.strip())
     if not target.is_absolute():
         target = (git_dir / target).resolve()
     return target
@@ -1190,7 +1257,12 @@ def find_git_root(src_dir: Path) -> Path | None:
     # repository's or a linked worktree's inside the checkout is its own work tree,
     # never the enclosing repository's (#2706)
     for candidate in (current, *current.parents):
-        if _git_dir(candidate) is not None:
+        try:
+            if _git_dir(candidate) is not None:
+                return candidate
+        except GitUnreadable:
+            # a work tree whose git directory cannot be read is still the nearest
+            # one: the reading warns (``read_git_state``), never an outer repository
             return candidate
     return None
 
@@ -1215,28 +1287,32 @@ def locate_git_root(src_dir: Path) -> Path | None:
 
 
 def get_remote_url(git_root: Path, remote_name: str = "origin") -> str | None:
-    """Get remote url from the git directory's config."""
+    """Get remote url from the git directory's config.
+
+    A git directory, gitfile or ``commondir`` that cannot be read raises
+    :class:`GitUnreadable`; a ``config`` that cannot be read is warned about here.
+    """
     git_dir = _git_dir(git_root)
     # a worktree's remotes are the main repository's, so `config` is in the common dir
     config_path = (
         _git_common_dir(git_dir) if git_dir is not None else git_root / ".git"
     ) / "config"
-    if not config_path.exists():
-        logger.warning(
-            f"{config_path} does not exist",
-            subtype="git_config",
-            location=str(config_path),
-        )
-        return None
-
     # read as git writes the file: a value as given, so no interpolation (a `%20` in
     # a URL is not a reference, and `%%` stays two characters), and UTF-8 whatever
     # the locale's encoding (a cp1252 read of a UTF-8 `Ł` fails) -- either one raised
     # here and stopped the whole analysis (useblocks/sphinx-needs#2617)
     try:
-        text = config_path.read_text(encoding="utf-8", errors="replace")
+        text = _read_git_text(config_path, errors="replace")
     except OSError as error:
-        # a directory, or a file this user may not read: warned, as a missing one is
+        if _absent(error):
+            logger.warning(
+                f"{config_path} does not exist",
+                subtype="git_config",
+                location=str(config_path),
+            )
+            return None
+        # a directory, or a file this user may not read: warned, as a missing one
+        # is, and the commit, which is all the links need, is kept
         logger.warning(
             f"{config_path} cannot be read: {error}",
             subtype="git_config",
@@ -1259,20 +1335,8 @@ def get_remote_url(git_root: Path, remote_name: str = "origin") -> str | None:
     return None
 
 
-def _read_ref_file(path: Path) -> str:
-    """A ref file's text (``HEAD``, a loose ref, ``packed-refs``), byte for byte.
-
-    git writes a ref name as the bytes it was given -- UTF-8 in practice, whatever the
-    locale's encoding. An undecodable byte is kept as a surrogate rather than replaced,
-    so two names that differ only there stay two names, and a path built from one
-    re-encodes to the original bytes (POSIX file names are bytes; on Windows git writes
-    the names in UTF-8, so no such name occurs).
-    """
-    return path.read_text(encoding="utf-8", errors="surrogateescape")
-
-
 def _ref_file_name(ref: str) -> str:
-    """The file name of the loose ref ``ref`` (as :func:`_read_ref_file` decodes it).
+    """The file name of the loose ref ``ref`` (as :func:`_read_git_text` decodes it).
 
     The file is named by the ref's own bytes, so they are what the path must give
     back: through the file-system encoding, which is not UTF-8 everywhere (a
@@ -1302,9 +1366,10 @@ def _packed_ref(common_dir: Path, ref: str) -> str | None:
     is the leading ``#`` header.
     """
     packed = common_dir / "packed-refs"
-    if not packed.is_file():
+    text = _read_present(packed, "git_ref")
+    if text is None:
         return None
-    for line in _read_ref_file(packed).splitlines():
+    for line in text.splitlines():
         if not line or line.startswith(("#", "^")):
             continue
         sha, _, name = line.partition(" ")
@@ -1314,18 +1379,23 @@ def _packed_ref(common_dir: Path, ref: str) -> str | None:
 
 
 def get_current_rev(git_root: Path) -> str | None:
-    """Get current commit rev from the git directory's HEAD."""
+    """Get current commit rev from the git directory's HEAD.
+
+    A git file that is there and cannot be read raises :class:`GitUnreadable`, for
+    :func:`read_git_state` to warn about once.
+    """
     # HEAD is per-worktree, so it is read from the worktree's OWN git directory
     git_dir = _git_dir(git_root) or git_root / ".git"
     head_path = git_dir / "HEAD"
-    if not head_path.exists():
+    head_text = _read_present(head_path, "git_head")
+    if head_text is None:
         logger.warning(
             f"{head_path} does not exist",
             subtype="git_head",
             location=str(head_path),
         )
         return None
-    head_content = _read_ref_file(head_path).strip()
+    head_content = head_text.strip()
     if not head_content.startswith("ref: "):
         # Detached HEAD (e.g. CI checkouts): .git/HEAD holds the commit SHA
         # directly, which is exactly the rev we want.
@@ -1334,14 +1404,13 @@ def get_current_rev(git_root: Path) -> str | None:
     ref = head_content.split(":", 1)[1].strip()
     common_dir = _git_common_dir(git_dir)
     ref_file = _ref_file_name(ref)
-    ref_path = git_dir / ref_file
-    if not ref_path.exists():
-        # every branch is a SHARED ref, so in a worktree it lives in the common
-        # directory; only refs/bisect and refs/worktree are per-worktree
-        ref_path = common_dir / ref_file
-    if ref_path.exists():
+    # every branch is a SHARED ref, so in a worktree it lives in the common
+    # directory; only refs/bisect and refs/worktree are per-worktree
+    for ref_path in (git_dir / ref_file, common_dir / ref_file):
         # an ASCII sha; decoded as HEAD and packed-refs are, for one rule
-        return _read_ref_file(ref_path).strip()
+        sha = _read_present(ref_path, "git_ref")
+        if sha is not None:
+            return sha.strip()
     packed = _packed_ref(common_dir, ref)
     if packed is not None:
         return packed
@@ -1354,6 +1423,45 @@ def get_current_rev(git_root: Path) -> str | None:
         location=shown,
     )
     return None
+
+
+@dataclass(frozen=True)
+class GitState:
+    """What a project's analysis reads from its repository."""
+
+    root: Path | None
+    """The git root: the configured one, else the nearest above ``src_dir``."""
+    remote_url: str | None
+    """The ``origin`` remote's URL."""
+    commit: str | None
+    """The commit ``HEAD`` resolves to; ``None`` gives no remote links."""
+
+
+def read_git_state(project: str, src_dir: Path, git_root: Path | None) -> GitState:
+    """What a project's repository says: its root, remote URL and commit.
+
+    ``git_root`` is the configured one (already checked), else the root is the nearest
+    work tree at or above ``src_dir`` (:func:`locate_git_root`). The commit is read
+    first: a git file that is there and cannot be read (:class:`GitUnreadable`) is
+    ONE warning naming it and the error, and no remote URL and no commit, so the
+    project gets no remote links (#2708); a missing file keeps its own warning. An
+    unreadable ``config`` alone is warned about by :func:`get_remote_url` and the
+    commit kept, as the links need only the commit.
+    """
+    root = git_root.resolve() if git_root is not None else locate_git_root(src_dir)
+    if root is None:
+        return GitState(None, None, None)
+    try:
+        commit = get_current_rev(root)
+        remote_url = get_remote_url(root)
+    except GitUnreadable as unreadable:
+        logger.warning(
+            f"project {project!r}: {_display(unreadable.path)} cannot be read "
+            f"({unreadable.error}); no remote links are written for it",
+            subtype=unreadable.subtype,
+        )
+        return GitState(root, None, None)
+    return GitState(root, remote_url, commit)
 
 
 def _is_azure_devops(host: str, git_url: str) -> bool:

@@ -56,7 +56,12 @@ from sphinx.application import Sphinx
 from sphinx.environment import CONFIG_OK, BuildEnvironment
 from sphinx.util import logging
 
-from sphinx_codelinks.analyse.analyse import BuiltinHeaderWarnings, SourceAnalyse
+from sphinx_codelinks.analyse.analyse import (
+    BuiltinHeaderWarnings,
+    GitStateKey,
+    SourceAnalyse,
+)
+from sphinx_codelinks.analyse.utils import GitState
 from sphinx_codelinks.analyse.pending import NOTHING, Pending
 from sphinx_codelinks.analyse.references import NeedIdRef
 from sphinx_codelinks.config import (
@@ -360,6 +365,26 @@ def builtin_header_warnings(env: BuildEnvironment) -> BuiltinHeaderWarnings:
     return _BUILTIN_HEADER_WARNINGS.setdefault(env, BuiltinHeaderWarnings())
 
 
+#: what each project's repository said in this build (``SourceAnalyse``'s
+#: ``git_states``), shared by every analysis it makes, so a project's repository is read
+#: and its git warning made once per build -- once per reading chunk under ``-j N``, as
+#: :data:`_BUILTIN_HEADER_WARNINGS` (#2708). Reset at ``env-before-read-docs``; in memory
+#: only
+_GIT_STATES: weakref.WeakKeyDictionary[
+    BuildEnvironment, dict[GitStateKey, GitState]
+] = weakref.WeakKeyDictionary()
+
+
+def reset_git_states(env: BuildEnvironment) -> None:
+    """Start this build's git readings afresh (``env-before-read-docs``)."""
+    _GIT_STATES[env] = {}
+
+
+def git_states(env: BuildEnvironment) -> dict[GitStateKey, GitState]:
+    """What each project's repository said in this build so far."""
+    return _GIT_STATES.setdefault(env, {})
+
+
 def header_units_store(env: BuildEnvironment) -> dict[Any, Any]:
     """What each compilation-database entry contributes to the headers it includes,
     kept in ``env`` (``SourceAnalyse.unit_memo``, useblocks/ubcode#4866): an entry
@@ -602,6 +627,7 @@ def scan_config_only_project(
         name=project,
         builtin_header_warnings=builtin_header_warnings(app.env),
         unit_memo=header_units_store(app.env),
+        git_states=git_states(app.env),
         # the build forms its links from remote_url_pattern (url_context), never
         # from the remote URL: deriving one per marker would only warn (#2653)
         derive_remote_url=False,

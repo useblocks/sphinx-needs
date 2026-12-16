@@ -1218,6 +1218,7 @@ def test_analyse_warns_once_for_a_ref_that_cannot_be_read(tmp_path: Path) -> Non
     assert result.exit_code == 0, result.output
     marked = json.loads((outdir / "marked_content.json").read_text(encoding="utf-8"))
     assert [record["remote_url"] for record in marked["demo"]] == [None]
-    output = _normalize_output(result.output)
-    assert output.count(_normalize_output(f"project 'demo': {ref} cannot be read (")) == 1
-    assert "no remote links are written for it" in output
+    # rich wraps a long path anywhere, so the comparison is without whitespace
+    output = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]|\s+", "", result.output)
+    assert output.count(re.sub(r"\s+", "", f"project 'demo': {ref} cannot be read (")) == 1
+    assert "noremotelinksarewrittenforit" in output

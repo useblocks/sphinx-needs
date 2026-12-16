@@ -42,6 +42,7 @@ from sphinx_codelinks.sphinx_extension.rediscovery import (
     discover_scope,
     file_fingerprint,
     files_fingerprint,
+    git_states,
     header_units_store,
     is_unread,
     scope_store,
@@ -548,6 +549,7 @@ class SourceTracingDirective(SphinxDirective):
             name=project,
             builtin_header_warnings=builtin_header_warnings(self.env),
             unit_memo=header_units_store(self.env),
+            git_states=git_states(self.env),
             # the build forms its links from remote_url_pattern (url_context), never
             # from the remote URL: deriving one per marker would only warn (#2653)
             derive_remote_url=False,
