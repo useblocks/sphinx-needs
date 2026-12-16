@@ -211,7 +211,7 @@ Internal changes
   ``origins`` table of each project's repository, commit and source directory, copied along a chain of imports).
   An imported need gains a place for what its upstream file says about its origin, for each step of its source
   another project recorded; it stays empty until the draft is released. So ``ENV_DATA_VERSION`` is 44: the first
-  build after upgrading reads every document again.
+  build after upgrading reads every document again. (:pr:`2703`)
 
 Documentation
 .............
