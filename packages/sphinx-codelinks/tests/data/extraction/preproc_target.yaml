@@ -954,9 +954,9 @@ derived_not_with_specs_libclang:
     #else
     // @other, IMPL_D6_OTHER, impl, [REQ]
     #endif
-  # --specs=nano.specs has GCC read other headers first (newlib-nano's): the default C
-  # library would be the wrong one, so nothing is derived: IMPL_D6_ALWAYS,
-  # IMPL_D6_OTHER.
+  # --specs=nano.specs has GCC read other headers first (newlib-nano's), and the
+  # toolchain holds no nano.specs to read: the spec file must ship with the toolchain,
+  # so nothing is derived: IMPL_D6_ALWAYS, IMPL_D6_OTHER.
 
 derived_not_with_b_libclang:
   lang: c
@@ -1362,3 +1362,186 @@ derived_not_with_a_refused_word_as_a_value_libclang:
   # separate value: "-Bnowhere/" refuses though it is -isystem's directory (libclang
   # reads it as one, which does not exist), so nothing is derived: IMPL_D22_ALWAYS,
   # IMPL_D22_OTHER.
+
+# The `derived_specs_` cases: an entry's `--specs=NAME` (or `-specs=NAME`) word is read
+# where a sysroot is derived. Its file must ship with the toolchain (`<sysroot>/lib`,
+# `<sysroot>/newlib`, `<top>/lib/gcc/<triple>/<version>`), may only rename and define
+# the link-time specs, and may add a directory searched first only in nano.specs' one
+# form (`-isystem =/include/newlib-nano`, `=` being the sysroot of the Arm GNU layout);
+# then the sysroot is derived as for an entry without it. A file that adds a directory
+# counts only after a word that cannot take the next word as its value. Each case's
+# newlib.h of newlib-nano defines a macro only it defines, which decides the need.
+
+derived_specs_nosys_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+    toolchain/arm-none-eabi/include/newlib.h: "#pragma once\n"
+    toolchain/arm-none-eabi/lib/nosys.specs: "%rename link_gcc_c_sequence                nosys_link_gcc_c_sequence\n\n*nosys_libgloss:\n-lnosys\n\n*nosys_libc:\n%{!specs=nano.specs:-lc} %{specs=nano.specs:-lc_nano}\n\n*link_gcc_c_sequence:\n%(nosys_link_gcc_c_sequence) --start-group %G %(nosys_libc) %(nosys_libgloss) --end-group\n\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "--specs=nosys.specs", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    #include <newlib.h>
+    // @Always, IMPL_D23_ALWAYS, impl, [REQ]
+    #if defined(NANO_LIBC)
+    // @nano, IMPL_D23_NANO, impl, [REQ]
+    #elif defined(TOOLCHAIN_LIBC)
+    // @toolchain, IMPL_D23_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D23_OTHER, impl, [REQ]
+    #endif
+  # nosys.specs only renames and defines link-time specs: the sysroot is derived as
+  # without it: IMPL_D23_ALWAYS, IMPL_D23_TOOLCHAIN.
+
+derived_specs_nano_reads_newlib_nano_first_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+    toolchain/arm-none-eabi/include/newlib.h: "#pragma once\n"
+    toolchain/arm-none-eabi/include/newlib-nano/newlib.h: "#pragma once\n#define NANO_LIBC 1\n"
+    toolchain/arm-none-eabi/lib/nano.specs: "%rename link nano_link\n%rename cpp_unique_options nano_cpp_unique_options\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(nano_cpp_unique_options)\n\n*nano_libc:\n-lc_nano\n\n*link:\n%(nano_link) %(nano_libc)\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "-mthumb", "--specs=nano.specs", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    #include <newlib.h>
+    // @Always, IMPL_D24_ALWAYS, impl, [REQ]
+    #if defined(NANO_LIBC)
+    // @nano, IMPL_D24_NANO, impl, [REQ]
+    #elif defined(TOOLCHAIN_LIBC)
+    // @toolchain, IMPL_D24_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D24_OTHER, impl, [REQ]
+    #endif
+  # nano.specs' form: the sysroot is derived and <sysroot>/include/newlib-nano is
+  # searched first, as GCC does, so its newlib.h is read: IMPL_D24_ALWAYS, IMPL_D24_NANO.
+
+derived_specs_refused_file_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+    toolchain/arm-none-eabi/include/newlib.h: "#pragma once\n"
+    toolchain/arm-none-eabi/include/newlib-nano/newlib.h: "#pragma once\n#define NANO_LIBC 1\n"
+    toolchain/arm-none-eabi/lib/pico.specs: "*cpp:\n-isystem =/include/newlib-nano %(cpp)\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "--specs=pico.specs", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    #include <newlib.h>
+    // @Always, IMPL_D25_ALWAYS, impl, [REQ]
+    #if defined(NANO_LIBC)
+    // @nano, IMPL_D25_NANO, impl, [REQ]
+    #elif defined(TOOLCHAIN_LIBC)
+    // @toolchain, IMPL_D25_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D25_OTHER, impl, [REQ]
+    #endif
+  # The file redefines `cpp`, a compile-time spec: not accepted, nothing is derived,
+  # stdio.h is not found: IMPL_D25_ALWAYS, IMPL_D25_OTHER.
+
+derived_specs_missing_from_the_toolchain_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+    toolchain/arm-none-eabi/include/newlib.h: "#pragma once\n"
+    nosys.specs: "%rename link_gcc_c_sequence                nosys_link_gcc_c_sequence\n\n*nosys_libgloss:\n-lnosys\n\n*nosys_libc:\n%{!specs=nano.specs:-lc} %{specs=nano.specs:-lc_nano}\n\n*link_gcc_c_sequence:\n%(nosys_link_gcc_c_sequence) --start-group %G %(nosys_libc) %(nosys_libgloss) --end-group\n\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "--specs=nosys.specs", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    #include <newlib.h>
+    // @Always, IMPL_D26_ALWAYS, impl, [REQ]
+    #if defined(NANO_LIBC)
+    // @nano, IMPL_D26_NANO, impl, [REQ]
+    #elif defined(TOOLCHAIN_LIBC)
+    // @toolchain, IMPL_D26_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D26_OTHER, impl, [REQ]
+    #endif
+  # nosys.specs is only in the entry's directory (GCC's working-directory fallback),
+  # not in the toolchain: nothing is derived: IMPL_D26_ALWAYS, IMPL_D26_OTHER.
+
+derived_specs_equals_form_in_the_debian_layout_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/lib/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+    toolchain/lib/arm-none-eabi/include/newlib.h: "#pragma once\n"
+    toolchain/lib/arm-none-eabi/include/newlib-nano/newlib.h: "#pragma once\n#define NANO_LIBC 1\n"
+    toolchain/lib/arm-none-eabi/newlib/nano.specs: "%rename link nano_link\n%rename cpp_unique_options nano_cpp_unique_options\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(nano_cpp_unique_options)\n\n*nano_libc:\n-lc_nano\n\n*link:\n%(nano_link) %(nano_libc)\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "--specs=nano.specs", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    #include <newlib.h>
+    // @Always, IMPL_D27_ALWAYS, impl, [REQ]
+    #if defined(NANO_LIBC)
+    // @nano, IMPL_D27_NANO, impl, [REQ]
+    #elif defined(TOOLCHAIN_LIBC)
+    // @toolchain, IMPL_D27_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D27_OTHER, impl, [REQ]
+    #endif
+  # The Debian layout's GCC has no sysroot of its own and keeps `=/...` as written,
+  # so an `=` directory there is not accepted: nothing is derived: IMPL_D27_ALWAYS,
+  # IMPL_D27_OTHER.
+
+derived_specs_nano_after_xlinker_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+    toolchain/arm-none-eabi/include/newlib.h: "#pragma once\n"
+    toolchain/arm-none-eabi/include/newlib-nano/newlib.h: "#pragma once\n#define NANO_LIBC 1\n"
+    toolchain/arm-none-eabi/lib/nano.specs: "%rename link nano_link\n%rename cpp_unique_options nano_cpp_unique_options\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(nano_cpp_unique_options)\n\n*nano_libc:\n-lc_nano\n\n*link:\n%(nano_link) %(nano_libc)\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "-Xlinker", "--specs=nano.specs", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    #include <newlib.h>
+    // @Always, IMPL_D28_ALWAYS, impl, [REQ]
+    #if defined(NANO_LIBC)
+    // @nano, IMPL_D28_NANO, impl, [REQ]
+    #elif defined(TOOLCHAIN_LIBC)
+    // @toolchain, IMPL_D28_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D28_OTHER, impl, [REQ]
+    #endif
+  # After -Xlinker, GCC hands the spec word to the linker and reads no spec file: a
+  # file that adds a directory is not accepted there, nothing is derived:
+  # IMPL_D28_ALWAYS, IMPL_D28_OTHER.
