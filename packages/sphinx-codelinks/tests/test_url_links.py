@@ -6,6 +6,7 @@ worker never hands back, which changed the configuration on every build, and whi
 the last project read decide every need's remote link.
 """
 
+import io
 import json
 import pickle
 import re
@@ -16,6 +17,7 @@ from types import SimpleNamespace
 
 import pytest
 import sphinx
+from sphinx.errors import ExtensionError
 from sphinx.testing.util import SphinxTestApp
 from sphinx.util.console import strip_colors
 from sphinx.util.parallel import parallel_available
@@ -586,3 +588,98 @@ def test_an_environment_pickled_at_env_version_18_is_read_again(
         "loading pickled environment... failed: build environment version not current"
         in status
     )
+
+
+def _suffixed(message: str, subtype: str) -> str:
+    """A configuration warning as a build renders it (Sphinx 7.4 shows no type)."""
+    suffix = f" [codelinks.{subtype}]" if _SHOWS_WARNING_TYPES else ""
+    return f"WARNING: {message}{suffix}"
+
+
+#: the one warning for equal URL field names with both kinds on (#2709)
+EQUAL_URL_FIELDS = (
+    'remote_url_field and local_url_field are both "url"; the remote URL is written '
+    "to it and the local URL is not. Give local_url_field another name to keep both"
+)
+
+
+def test_equal_url_fields_write_the_remote_url_with_one_warning(
+    tmp_path: Path, make_app: Callable[..., SphinxTestApp]
+) -> None:
+    """Both URL kinds on and one field name for both: one ``codelinks.config`` warning
+    naming the two settings, and the build goes on with the remote URL in the field,
+    for created needs and references alike (#2709). It used to stop at start-up with
+    Sphinx-Needs' "Duplicate need field 'url'", naming none of the settings."""
+    _issue_project(tmp_path, remote_field="url", local_field="url")
+    commit = _commit_all(tmp_path)
+    app = make_app(srcdir=tmp_path / "docs", freshenv=True)
+    app.build()
+
+    assert build_warnings(app) == [_suffixed(EQUAL_URL_FIELDS, "config")]
+    needs = _needs(app)
+    assert needs["IMPL_ONE"]["url"] == GITHUB.format(
+        commit=commit, path="src/widget.cpp", line=1
+    )
+    assert needs["REQ_A1"]["code_url"] == [
+        GITHUB.format(commit=commit, path="src/widget.cpp", line=4)
+    ]
+    links = NeedsSphinxConfig(app.config).string_links
+    assert links["url"] == url_string_link("url")
+
+
+@pytest.mark.parametrize(
+    ("set_remote", "set_local", "expected"),
+    [
+        pytest.param(True, False, "remote", id="remote-only"),
+        pytest.param(False, True, "src/widget.cpp#L1", id="local-only"),
+    ],
+)
+def test_equal_url_fields_with_one_kind_off_are_no_conflict(
+    tmp_path: Path,
+    make_app: Callable[..., SphinxTestApp],
+    set_remote: bool,
+    set_local: bool,
+    expected: str,
+) -> None:
+    """With only one URL kind on, the two field names may be equal: no warning, and
+    the field holds the URL of the kind that is on."""
+    _issue_project(
+        tmp_path,
+        remote_field="url",
+        local_field="url",
+        set_remote=set_remote,
+        set_local=set_local,
+    )
+    commit = _commit_all(tmp_path)
+    app = make_app(srcdir=tmp_path / "docs", freshenv=True)
+    app.build()
+
+    assert_no_warnings(app)
+    if expected == "remote":
+        expected = GITHUB.format(commit=commit, path="src/widget.cpp", line=1)
+    assert _needs(app)["IMPL_ONE"]["url"] == expected
+
+
+def test_equal_url_fields_and_ref_url_field_warn_then_stop(
+    tmp_path: Path, make_app: Callable[..., SphinxTestApp]
+) -> None:
+    """``ref_url_field`` naming the shared URL field too: the equal-fields warning,
+    then the configuration error ``ref_url_field`` already had, which stops the
+    build; both name the settings."""
+    _issue_project(
+        tmp_path,
+        remote_field="url",
+        local_field="url",
+        project_extra='ref_url_field = "url"\n',
+    )
+    _commit_all(tmp_path)
+    warnings = io.StringIO()
+
+    with pytest.raises(
+        ExtensionError,
+        match="ref_url_field 'url' must differ from local_url_field and "
+        "remote_url_field",
+    ):
+        make_app(srcdir=tmp_path / "docs", freshenv=True, warning=warnings)
+
+    assert EQUAL_URL_FIELDS in strip_colors(warnings.getvalue())

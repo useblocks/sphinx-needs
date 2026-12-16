@@ -1110,3 +1110,28 @@ def test_analyse_survives_a_remote_url_it_cannot_read(
         )
         == 1
     )
+
+
+#: the one warning for equal URL field names with both kinds on (#2709)
+EQUAL_URL_FIELDS = (
+    'remote_url_field and local_url_field are both "url"; the remote URL is written '
+    "to it and the local URL is not. Give local_url_field another name to keep both"
+)
+
+
+def test_analyse_warns_once_about_equal_url_fields(tmp_path: Path) -> None:
+    """``codelinks analyse`` reaches the equal-fields check too: one warning, and the
+    records keep their ``remote_url`` (the CLI writes no local URL) (#2709)."""
+    urls, output = _analyse_remote(
+        tmp_path,
+        "https://github.com/test/repo.git",
+        codelinks='set_remote_url = true\nset_local_url = true\nremote_url_field = "url"\n'
+        'local_url_field = "url"\n',
+        project=f'remote_url_pattern = "{BITBUCKET_PATTERN}"\n',
+    )
+
+    assert urls == [
+        f"https://bitbucket.org/test/repo/src/abc123def456/src/a.c#lines-{n}"
+        for n in (1, 3)
+    ]
+    assert _normalize_output(output).count(_normalize_output(EQUAL_URL_FIELDS)) == 1
