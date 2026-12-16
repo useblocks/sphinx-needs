@@ -352,6 +352,7 @@ ALLOWED_OS = frozenset(
         "os.path.isdir",
         "os.path.isfile",
         "os.path.join",
+        "os.path.lexists",
         "os.path.relpath",
     }
 )

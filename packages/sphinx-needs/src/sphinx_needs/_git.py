@@ -61,13 +61,14 @@ def read_work_tree(directory: str | os.PathLike[str]) -> WorkTree | NoWorkTree:
     ``.git`` -- a directory, or a file ``gitdir: <path>`` (a relative path resolved
     against the directory holding it) --; the common directory is the one named by
     ``<git dir>/commondir``, else the git directory. The walk stops at the first directory
-    whose ``.git`` IS a directory or a regular file, following symbolic links as git does
-    (``os.path.isdir`` / ``os.path.isfile``); a ``.git`` that is neither (a dangling link,
-    a link loop, a FIFO or another special file) is not a stopping point, and the walk
-    goes on, as git's does. Where it stops it stops whatever ``.git`` gives: a file with no
-    usable ``gitdir:`` (one naming nothing, one without ``gitdir:``, a linked work tree
-    whose main repository moved) and a directory with no ``HEAD`` are no work tree, never
-    the enclosing repository's. ``commit`` is ``HEAD``: a sha, or ``ref: <ref>`` resolved
+    holding an entry ``.git`` of any kind (``os.path.lexists``: a symbolic link is an
+    entry whether or not it leads anywhere); one that is neither a directory nor a
+    regular file, symbolic links followed (a dangling link, a link loop, a FIFO or another
+    special file), names no git directory. Where it stops it stops whatever ``.git`` gives:
+    a ``.git`` that is neither, a file with no usable ``gitdir:`` (one naming nothing, one
+    without ``gitdir:``, a linked work tree whose main repository moved) and a directory
+    with no ``HEAD`` are no work tree, never the enclosing repository's: a wrong
+    repository is worse than none. ``commit`` is ``HEAD``: a sha, or ``ref: <ref>`` resolved
     as a file in the git directory, then in the common directory -- by its name as
     written, so ``refs/heads/main/`` or ``refs/heads/main/.`` names no file where ``main``
     is one -- then through the common directory's ``packed-refs``. A branch name that is
@@ -75,7 +76,8 @@ def read_work_tree(directory: str | os.PathLike[str]) -> WorkTree | NoWorkTree:
 
     It never raises for a directory that exists. An unreadable file or directory counts
     as absent: every existence or kind test is ``os.path.isdir`` / ``os.path.isfile`` /
-    ``os.path.exists``, which answer ``False`` where ``stat`` fails (pathlib's ``is_dir``
+    ``os.path.exists`` / ``os.path.lexists``, which answer ``False`` where ``stat`` (for
+    ``lexists``, ``lstat``) fails (pathlib's ``is_dir``
     / ``is_file`` re-raise ``EACCES`` below Python 3.14), and a read that fails with an
     ``OSError`` is no such file (:func:`_read_bytes`). So a ``gitdir:`` under a directory
     that cannot be searched names no git directory, an unreadable ``refs/heads`` holds
@@ -90,8 +92,7 @@ def read_work_tree(directory: str | os.PathLike[str]) -> WorkTree | NoWorkTree:
     """
     start = Path(directory).resolve()
     for candidate in (start, *start.parents):
-        dot_git = candidate / ".git"
-        if not (os.path.isdir(dot_git) or os.path.isfile(dot_git)):
+        if not os.path.lexists(candidate / ".git"):
             continue
         git_dir = _git_dir(candidate)
         if git_dir is None:
