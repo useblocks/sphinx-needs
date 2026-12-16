@@ -833,6 +833,14 @@ UNCLOSED_CASES = [
         FieldFunctionArray((VariantDataParsed(""),)),
         [],
     ),
+    # ... and a variant data reference alone: a variant function keeps its brace
+    (
+        "string",
+        "closed-vf-brace-kept",
+        "<<va:x}>>",
+        FieldFunctionArray((VariantFunctionParsed.from_string("va:x}"),)),
+        [],
+    ),
     # an array field: the opener is text in its item, a delimiter still ends the item
     (
         "array",
