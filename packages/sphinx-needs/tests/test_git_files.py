@@ -177,6 +177,16 @@ def _symlink(link: Path, target: Path | str, *, directory: bool = False) -> None
         pytest.skip("no symbolic links here (Windows without the privilege)")
 
 
+def _replace_file(path: Path, data: bytes) -> None:
+    """``path`` holding exactly ``data``, whether or not it is there and whoever wrote it:
+    the file is removed, then made anew. git for Windows marks every ``.git`` it creates
+    hidden (``core.hideDotFiles``), and Windows refuses to open an existing hidden file
+    with ``CREATE_ALWAYS``, as Python's ``open(path, "w")`` does, so it cannot be written
+    over in place; a file made anew carries no such attribute."""
+    path.unlink(missing_ok=True)
+    path.write_bytes(data)
+
+
 @contextlib.contextmanager
 def _unreadable(path: Path, mode: int = 0) -> Iterator[None]:
     """``path`` at ``mode`` (000: nothing in it can be read or searched) for the block,
@@ -824,7 +834,7 @@ def _inner(outer: Path, dot_git: str | None) -> Path:
     docs = outer / "wt" / "docs"
     docs.mkdir(parents=True)
     if dot_git is not None:
-        (outer / "wt" / ".git").write_text(dot_git, encoding="utf-8")
+        _replace_file(outer / "wt" / ".git", dot_git.encode("utf-8"))
     return docs
 
 
@@ -1055,7 +1065,7 @@ def test_a_git_file_is_parsed_as_git_parses_it(
         pytest.skip(NO_BLANK_AT_A_NAME_S_END)
     content, reads = GIT_FILES[spelling]
     w, sha, path = _separated(git, tmp_path, where)
-    (w / ".git").write_bytes(content.replace(b"{P}", os.fsencode(path)))
+    _replace_file(w / ".git", content.replace(b"{P}", os.fsencode(path)))
     if reads:
         assert git(w / "docs", "rev-parse", "HEAD") == sha
         found = _read(w / "docs")
@@ -1078,10 +1088,10 @@ def test_a_git_file_with_no_path_never_reads_the_root_as_the_git_directory(
     (w / "HEAD").write_bytes(sha.encode("ascii") + b"\n")
     shutil.copytree(tmp_path / "gd" / "objects", w / "objects")
     shutil.copytree(tmp_path / "gd" / "refs", w / "refs")
-    (w / ".git").write_bytes(b"gitdir: .\n")
+    _replace_file(w / ".git", b"gitdir: .\n")
     assert git(w / "docs", "rev-parse", "HEAD") == sha
     assert _read(w / "docs").commit == sha
-    (w / ".git").write_bytes(GIT_FILES["no-path"][0])
+    _replace_file(w / ".git", GIT_FILES["no-path"][0])
     assert git(w / "docs", "rev-parse", "HEAD", check=False) is None
     assert read_work_tree(w / "docs") == NoWorkTree()
 
@@ -1116,7 +1126,7 @@ def test_a_git_file_s_blank_is_part_of_its_path_through_the_stand_in(
     content, _ = GIT_FILES[spelling]
     w, _, path = _separated(git, tmp_path, where)
     data = content.replace(b"{P}", os.fsencode(path))
-    (w / ".git").write_bytes(data)
+    _replace_file(w / ".git", data)
     kept = os.fsdecode(data[len(b"gitdir: ") :].rstrip(b"\r\n"))
     files = _Missing(os.path.join(os.path.realpath(w), kept))
     assert _where(files, w / "docs") == NoWorkTree()
@@ -1202,7 +1212,7 @@ def test_a_git_file_path_ending_in_a_blank_through_the_stand_in(
         w = top / "sub"
         modules = top / ".git" / "modules"
         shutil.move(str(modules / "sub"), str(modules / "sub-kept"))
-        (w / ".git").write_bytes(b"gitdir: ../.git/modules/sub \n")
+        _replace_file(w / ".git", b"gitdir: ../.git/modules/sub \n")
         alias = os.path.join(os.path.realpath(w), "../.git/modules/sub ")
         real = modules / "sub-kept"
         sha = git(up, "rev-parse", "HEAD")
@@ -1212,7 +1222,7 @@ def test_a_git_file_path_ending_in_a_blank_through_the_stand_in(
         real = tmp_path / "gd-kept"
         shutil.move(str(w / ".git"), str(real))
         alias = os.path.join(os.path.realpath(tmp_path), "gd ")
-        (w / ".git").write_bytes(b"gitdir: " + os.fsencode(alias) + b"\n")
+        _replace_file(w / ".git", b"gitdir: " + os.fsencode(alias) + b"\n")
         if construction == "separate-another-repository":
             _another_git_directory(git, tmp_path, tmp_path / "gd")
     found = _where(_Aliased(alias, real), w / "docs")
@@ -1432,11 +1442,11 @@ def test_a_common_directory_under_an_unsearchable_one(git, tmp_path: Path, head:
 
 def _gitdir_link_loop(dot_git: Path, other: Path) -> None:
     _symlink(dot_git.parent / "loop", "loop")
-    dot_git.write_text("gitdir: loop\n", encoding="utf-8")
+    _replace_file(dot_git, b"gitdir: loop\n")
 
 
 def _gitdir_nul(dot_git: Path, other: Path) -> None:
-    dot_git.write_bytes(b"gitdir: x\0y\n")
+    _replace_file(dot_git, b"gitdir: x\0y\n")
 
 
 def _commondir_nul(dot_git: Path, other: Path) -> None:
@@ -2132,7 +2142,7 @@ def test_a_head_that_is_a_link_under_a_git_file_gives_no_repository(
     git(store, "checkout", "-q", "--detach")
     wt = tmp_path / "wt"
     (wt / "docs").mkdir(parents=True)
-    (wt / ".git").write_text(f"gitdir: {store / '.git'}\n", encoding="utf-8")
+    _replace_file(wt / ".git", f"gitdir: {store / '.git'}\n".encode())
     assert _read(wt / "docs").commit == git(store, "rev-parse", "HEAD")
     files = StandIn()
     _head_link(how, store / ".git" / "HEAD", files)
@@ -2711,7 +2721,8 @@ def test_core_worktree_through_a_link_names_the_root(
     inside = top / "sub"
     modules = link / ".git" / "modules" / "sub"
     if spelling == "the-gitdir":
-        (inside / ".git").write_text(f"gitdir: {modules}\n", encoding="utf-8")
+        # with ``/``, as git writes a ``.git`` file on every platform
+        _replace_file(inside / ".git", f"gitdir: {modules.as_posix()}\n".encode())
     else:
         git(inside, "config", "core.worktree", str(link / "sub"))
     assert git(inside, "rev-parse", "HEAD") == git(sub, "rev-parse", "HEAD")
@@ -2928,7 +2939,7 @@ def test_only_space_tab_cr_and_lf_are_stripped(
         "loose-ref": main / ".git" / "refs" / "heads" / "feat",
     }[where]
     text = path.read_bytes().rstrip(b"\r\n")
-    path.write_bytes(text + TRAILERS[trailer].encode("utf-8"))
+    _replace_file(path, text + TRAILERS[trailer].encode("utf-8"))
     assert read_work_tree(wt / "docs") == NoWorkTree()
 
 
