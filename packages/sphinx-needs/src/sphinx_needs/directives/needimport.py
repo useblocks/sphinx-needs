@@ -26,13 +26,14 @@ from sphinx_needs._need_source import (
     IMPORTED_PARENT_NEEDS,
     NeedSourceHop,
     NeedSourcePhysical,
+    UpstreamOrigins,
     directive_hops,
     directive_line,
     physical_for,
     upstream_hops,
     writing_project,
 )
-from sphinx_needs._needsfile_draft import READ_DRAFTS
+from sphinx_needs._needsfile_draft import UNRELEASED_DRAFT, read_drafts
 from sphinx_needs._parent_needs import keep_first_record_parent
 from sphinx_needs.api import InvalidNeedException, ingest_need_record
 from sphinx_needs.api.need import _in_restricted_parse
@@ -207,7 +208,7 @@ class NeedimportDirective(SphinxDirective):
         try:
             # a draft file is read too: reading it is harmless, only writing one is
             # behind needs_json_format_version
-            selected = read().select_version(version, drafts=READ_DRAFTS)
+            selected = read().select_version(version, drafts=read_drafts())
         except exchange.ExchangeError as err:
             return self._refuse(
                 f"Could not load needs import file {source_name}: {err.message}",
@@ -232,6 +233,13 @@ class NeedimportDirective(SphinxDirective):
         # project's, else the file's as this directive names it
         origin = writing_project(selected.data) or source_label
         upstream = {r.key: r.source for r in records}
+        held = None
+        if selected.format_version == UNRELEASED_DRAFT:
+            # the unreleased draft only: the entries of its origins table each hop holds
+            from ub_needs_exchange._origins import hold
+
+            held = partial(hold, selected._origins, writing_project(selected.data))
+        upstream_origins = UpstreamOrigins(held)
         needs_list = all_needs
 
         if ids := self.options.get("ids"):
@@ -376,6 +384,7 @@ class NeedimportDirective(SphinxDirective):
                     parser_lineno=self.lineno,
                     is_import=True,
                     upstream=upstream_hops(upstream[key], origin=origin),
+                    upstream_origins=upstream_origins(upstream[key]),
                 )
 
                 # a template is a file of the importing project, written in the page's

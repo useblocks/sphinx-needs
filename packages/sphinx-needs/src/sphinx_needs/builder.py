@@ -9,7 +9,6 @@ from sphinx.application import Sphinx
 from sphinx.builders import Builder
 
 from sphinx_needs._needsfile_draft import (
-    FORMAT_DRAFT,
     NeedsFileDraft,
     json_format_version,
     warn_on_write,
@@ -63,7 +62,7 @@ class NeedsBuilder(Builder):
         data = SphinxNeedsData(self.env)
         needs = data.get_needs_view()
         needs_config = NeedsSphinxConfig(self.env.config)
-        if json_format_version(needs_config) == FORMAT_DRAFT:
+        if json_format_version(needs_config) != 1:
             # the draft: no versions, so no needs_file to accumulate them from
             self._finish_draft(
                 filter_needs_view(
@@ -242,7 +241,7 @@ class NeedsIdBuilder(Builder):
         needs_dir = os.path.join(self.outdir, needs_build_json_per_id_path)
         if not os.path.exists(needs_dir):
             os.makedirs(needs_dir, exist_ok=True)
-        if json_format_version(needs_config) == FORMAT_DRAFT:
+        if json_format_version(needs_config) != 1:
             # the draft: one document per need, ``needs: [record]``
             warn_on_write(_app_of(self), self.env)
             writer = NeedsFileDraft(self.env)

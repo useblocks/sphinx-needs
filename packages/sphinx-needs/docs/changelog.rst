@@ -202,6 +202,17 @@ Bug fixes
   ``validated_needs_count`` still counts the needs validated, and ``validation_warnings`` still files the findings by
   need. See :ref:`schema_violation_json`. (:issue:`2671`) **(changed output)**
 
+Internal changes
+................
+
+- 🧪 The next draft of the ``needs.json`` format, ``"2a3"``, is being built in slices, and no release writes or reads
+  it until the last one: no value of :ref:`needs_json_format_version` reaches it, and nothing a build writes
+  changes but the environment version. Its first slice records where each need's project comes from (an
+  ``origins`` table of each project's repository, commit and source directory, copied along a chain of imports).
+  An imported need gains a place for what its upstream file says about its origin, for each step of its source
+  another project recorded; it stays empty until the draft is released. So ``ENV_DATA_VERSION`` is 44: the first
+  build after upgrading reads every document again. (:pr:`2703`)
+
 Documentation
 .............
 

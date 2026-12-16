@@ -36,6 +36,7 @@ import bisect
 import dataclasses
 import functools
 import itertools
+import json
 import os
 import re
 import sys
@@ -241,6 +242,55 @@ def _upstream_hop(hop: Mapping[str, Any], origin: str) -> NeedSourceHop:
         document=hop.get("document"),
         language=hop.get("language"),
     )
+
+
+class UpstreamOrigins:
+    """What the hops of each record of ONE upstream file hold, as
+    :attr:`~sphinx_needs.need_item.NeedItemSource.upstream_origins` takes it, shared.
+
+    Each entry a hop holds becomes ONE text (its JSON, keys in the file's order: never
+    sorted), and each distinct tuple of them ONE tuple, so that every need of one import
+    whose hops hold the same entries holds the same object -- the common case, since the
+    needs of one file share their hop pattern -- and the environment pickles each once.
+
+    :param held: The entries a record's hops hold, innermost first (the draft
+        ``"2a3"``'s rule 13, ``ub_needs_exchange._origins.hold`` with the file's table
+        and project bound), or ``None`` for a file of any other format, whose hops hold
+        nothing. Reading ``"2a3"`` is the caller's branch: this class imports nothing
+        private.
+    """
+
+    def __init__(
+        self,
+        held: Callable[
+            [Sequence[Mapping[str, Any]]], Sequence[Mapping[str, Any] | None]
+        ]
+        | None,
+    ) -> None:
+        self._held = held
+        # by the entry's identity (the document's own object, alive while the file is
+        # read): the entry, kept so that the identity is not reused, and its one text
+        self._texts: dict[int, tuple[Mapping[str, Any], str]] = {}
+        self._tuples: dict[tuple[str | None, ...], tuple[str | None, ...]] = {}
+
+    def __call__(self, hops: Sequence[Mapping[str, Any]]) -> tuple[str | None, ...]:
+        """The tuple of the record whose hops (as the file has them, before any fill)
+        are ``hops``."""
+        if self._held is None:
+            held: Sequence[Mapping[str, Any] | None] = (None,) * len(hops)
+        else:
+            held = self._held(hops)
+        texts = tuple(None if entry is None else self._text(entry) for entry in held)
+        return self._tuples.setdefault(texts, texts)
+
+    def _text(self, entry: Mapping[str, Any]) -> str:
+        known = self._texts.get(id(entry))
+        if known is None:
+            known = self._texts[id(entry)] = (
+                entry,
+                json.dumps(entry, ensure_ascii=False),
+            )
+        return known[1]
 
 
 def writing_project(document: Mapping[str, Any]) -> str | None:
