@@ -4,6 +4,7 @@ which is stored in the Sphinx environment.
 
 from __future__ import annotations
 
+import weakref
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
@@ -43,7 +44,7 @@ if TYPE_CHECKING:
 
 LOGGER = getLogger(__name__)
 
-ENV_DATA_VERSION: Final = 42
+ENV_DATA_VERSION: Final = 44
 """Version of the data stored in the environment.
 
 Bumped whenever the shape of that data changes, so that Sphinx re-reads instead of
@@ -327,7 +328,24 @@ than one parent keeps the first, so without the bump an upgraded build would kee
 pages whose sources did not change, the dropped parents and the second ones.
 The first build after upgrading reads every document again.
 
-See https://www.sphinx-doc.org/en/master/extdev/index.html#extension-metadata
+Version 43 changes both the shape and what the stored values mean: the stored needs are
+the needs as read, always. Each build post-processes a working copy of them, so nothing
+a ``needextend``, a dynamic function, a back link or a ``needs-before-*`` callback writes
+is stored, and the lock (``_needs_is_post_processed``), the view (``_needs_view``) and
+the ``needs_warnings`` mark (``_needs_warnings_executed``) are no longer kept on the
+environment (:class:`_NeedsBuildState`). A version 42 environment pickled by the second
+build of one application holds the needs of the documents that build did not read as the
+first build post-processed them: loaded as needs as read, they would be post-processed
+once more until each document is read again.
+
+Version 44 changes the shape: :class:`~sphinx_needs.need_item.NeedItemSource` gains a
+field ``upstream_origins``, after ``upstream``, aligned with it: per upstream hop, the
+entry of the file's origins table the hop holds (the unreleased draft ``"2a3"``), or
+``None``. A slotted dataclass pickles its fields by position, so an unbumped rebuild over
+an existing ``_build`` would unpickle EVERY ``NeedItemSource``, imported or not, with the
+old ``dict_repr`` in the new slot and ``dict_repr`` itself unset, and reading
+``dict_repr`` would raise: every build over an old environment would fail. The first
+build after upgrading reads every document again.
 """
 
 
@@ -1190,9 +1208,10 @@ def _mark_schema_of_this_build(
 
 def _forget_schema_of_this_build(app: Sphinx, _exception: Exception | None) -> None:
     """Clear the mark at the end of the build (``build-finished``, after every other
-    handler): an application built again, as a test or an in-process tool does, keeps
-    its environment and that schema in memory, and must not answer from them before its
-    next build has built its own."""
+    handler), and again where the next build starts (``env-get-outdated``, for a build
+    whose ``build-finished`` handler raised before this one ran): an application built
+    again, as a test or an in-process tool does, keeps its environment and that schema
+    in memory, and must not answer from them before its next build has built its own."""
     setattr(app, _SCHEMA_OF_THIS_BUILD, None)
     setattr(app, _MODEL_SOURCES_OF_THIS_BUILD, None)
 
@@ -1213,6 +1232,37 @@ def _model_sources_of_this_build(app: Sphinx) -> _ModelSources | None:
         return None
     sources: _ModelSources | None = getattr(app, _MODEL_SOURCES_OF_THIS_BUILD, None)
     return sources
+
+
+@dataclass(slots=True, eq=False)
+class _NeedsBuildState:
+    """What one build makes of the needs of an environment: kept beside the
+    environment (:data:`_BUILD_STATES`), never in it, so that no pickle of the
+    environment carries it and no parallel reader sends it back.
+
+    The next build of the application replaces it (``env-get-outdated``, the first event
+    of every build), whatever stopped the previous one.
+    """
+
+    in_build: bool = False
+    """A build is running: set where it starts, cleared by ``release_data_locks``."""
+    processing: dict[str, NeedItem] | None = None
+    """The working copy while it is post-processed: the needs every read and write of
+    :class:`SphinxNeedsData` reaches meanwhile, so that what a ``needs-before-*``
+    callback writes through it is this build's, never stored."""
+    view: NeedsView | None = None
+    """The view of the post-processed working copy (which it holds), once made; dropped
+    by a write to the stored needs."""
+    warnings_executed: bool = False
+    """``needs_warnings`` ran in this build."""
+
+
+#: the build state of each environment alive in the process, keyed by the environment:
+#: an application keeps one environment for all its builds, and a new application has a
+#: new one (Sphinx makes or unpickles it when the application is made)
+_BUILD_STATES: weakref.WeakKeyDictionary[BuildEnvironment, _NeedsBuildState] = (
+    weakref.WeakKeyDictionary()
+)
 
 
 class SphinxNeedsData:
@@ -1254,16 +1304,33 @@ class SphinxNeedsData:
         self.env._needs_resolved_schemas = schemas
 
     @property
-    def _env_needs(self) -> dict[str, NeedItem]:
+    def _stored_needs(self) -> dict[str, NeedItem]:
+        """The needs as read, which Sphinx pickles and no post-processing writes into
+        (each build post-processes a working copy of them)."""
         try:
             return self.env._needs_all_needs
         except AttributeError:
             self.env._needs_all_needs = {}
         return self.env._needs_all_needs
 
+    @property
+    def _env_needs(self) -> dict[str, NeedItem]:
+        """The needs this class reads and writes: the stored needs, or, while a build
+        post-processes, its working copy (a callback's write is the build's)."""
+        state = _BUILD_STATES.get(self.env)
+        if state is not None and state.processing is not None:
+            return state.processing
+        return self._stored_needs
+
     def has_need(self, need_id: str) -> bool:
         """Check if a need with the given ID exists."""
         return need_id in self._env_needs
+
+    def find_need(self, need_id: str) -> NeedItem | None:
+        """The need of this id, or ``None``: a lookup, which changes nothing, where
+        :meth:`get_needs_mutable` hands out the needs to write into and so drops the
+        view."""
+        return self._env_needs.get(need_id)
 
     def add_need(self, need: NeedItem) -> None:
         """Add an unprocessed need to the cache.
@@ -1275,6 +1342,7 @@ class SphinxNeedsData:
         """
         if self.needs_is_post_processed:
             raise RuntimeError("Needs have already been post-processed and frozen.")
+        self._forget_view()
         self._env_needs[need["id"]] = need
 
     def remove_need(self, need_id: str) -> None:
@@ -1282,9 +1350,19 @@ class SphinxNeedsData:
 
         .. important:: this should only be called within the read phase,
             before the needs have been fully collected and resolved.
+
+        While a build post-processes (a ``needs-before-*`` callback's ``del_need``), the
+        need is removed from that build's working copy alone, but its node from the
+        environment in memory, until its page is read again: the next build of the same
+        application that does not remove the need has it without its content, and so
+        does a new process over an environment that build pickled. The environment the
+        removing build pickled still holds the node when its needs were post-processed
+        after the pickle (in the write phase, as by default), so a new process over it
+        has the content.
         """
         if self.needs_is_post_processed:
             raise RuntimeError("Needs have already been post-processed and frozen.")
+        self._forget_view()
         if need_id in self._env_needs:
             del self._env_needs[need_id]
         self.remove_need_node(need_id)
@@ -1297,6 +1375,7 @@ class SphinxNeedsData:
         """
         if self.needs_is_post_processed:
             raise RuntimeError("Needs have already been post-processed and frozen.")
+        self._forget_view()
         for need_id in list(self._env_needs):
             if self._env_needs[need_id].is_in_document(docname):
                 del self._env_needs[need_id]
@@ -1315,13 +1394,24 @@ class SphinxNeedsData:
         self.get_or_create_role_refs().pop(docname, None)
 
     def get_needs_mutable(self) -> NeedsMutable:
-        """Get all needs, mapped by ID.
+        """Get all needs, mapped by ID, to write into.
+
+        These are the needs as read: after the build too, where the resolved needs are
+        :meth:`get_needs_view`'s. While a build post-processes (a ``needs-before-*``
+        callback), they are that build's working copy. As anything may be written
+        into them, the view of the needs is dropped: the next :meth:`get_needs_view`
+        post-processes again. Use :meth:`find_need` for a lookup. The mapping must not
+        be kept past the read: written once this build has made its view (in the write
+        phase, at ``build-finished`` or after the build), it changes the stored needs,
+        which later builds start from, and neither this build's view nor its
+        ``needs.json``.
 
         .. important:: this should only be called within the read phase,
             before the needs have been fully collected and resolved.
         """
         if self.needs_is_post_processed:
             raise RuntimeError("Needs have already been post-processed and frozen.")
+        self._forget_view()
         return self._env_needs  # ty: ignore[invalid-explicit-return]
 
     def get_needs_view(self) -> NeedsView:
@@ -1329,15 +1419,17 @@ class SphinxNeedsData:
 
         .. important:: this should only be called within the write phase,
             after the needs have been fully collected.
-            If not already done, this will ensure all needs are resolved
-            (e.g. back links have been computed etc),
-            and then lock the data to prevent further modification.
 
-        Once a build that post-processed the needs has finished
-        (:attr:`needs_build_finished`), it returns the view the build finished with and
-        post-processes nothing, until the next build of the application starts to read.
+        The first call of a build post-processes a working copy of the needs (back
+        links, ``needextend``, dynamic functions, constraints) and makes the view of
+        it; every later call returns that view. In a build, that locks the needs
+        against further modification until the build has finished. The next build
+        of the application drops the view, and so does, after the build, a need
+        created or removed or a call of :meth:`get_needs_mutable` (a lookup included),
+        so the call after it post-processes once more, from the needs as read.
         """
-        if not self.needs_is_post_processed and not self.needs_build_finished:
+        state = self._build_state()
+        if state.view is None:
             from sphinx_needs.directives.need import post_process_needs_data
 
             # TODO the following code may be good to make access stricter, however,
@@ -1349,12 +1441,37 @@ class SphinxNeedsData:
             #     )
 
             post_process_needs_data(self.env.app)
+        if state.view is None:
+            raise RuntimeError("The needs were not post-processed.")
+        return state.view
 
-        try:
-            return self.env._needs_view
-        except AttributeError:
-            self.env._needs_view = NeedsView._from_needs(self._env_needs)
-        return self.env._needs_view
+    def _build_state(self) -> _NeedsBuildState:
+        """This build's state of the needs (:class:`_NeedsBuildState`), made on first
+        use where no build has started (an application not built yet)."""
+        state = _BUILD_STATES.get(self.env)
+        if state is None:
+            state = _BUILD_STATES[self.env] = _NeedsBuildState()
+        return state
+
+    def _forget_view(self) -> None:
+        """The stored needs are written: drop the view of the working copy, so that the
+        next :meth:`get_needs_view` post-processes them anew. Not while a build
+        post-processes, where every write goes to the working copy."""
+        state = _BUILD_STATES.get(self.env)
+        if state is not None and state.processing is None:
+            state.view = None
+
+    def _start_build(self) -> None:
+        """A build of the application starts (``env-get-outdated``): forget everything
+        the previous one made of the needs -- its working copy, its view, its lock, its
+        ``needs_warnings`` mark -- also where it failed before ``release_data_locks``."""
+        _BUILD_STATES[self.env] = _NeedsBuildState(in_build=True)
+
+    def _end_build(self) -> None:
+        """The build has finished (``release_data_locks``): the needs are unlocked for
+        code that runs after it, and the view stays until they are written or the next
+        build starts."""
+        self._build_state().in_build = False
 
     def get_or_create_docs(self) -> dict[str, list[str]]:
         """Get mapping of need category to docnames containing the need.
@@ -1369,53 +1486,19 @@ class SphinxNeedsData:
 
     @property
     def needs_is_post_processed(self) -> bool:
-        """Whether needs have been post-processed."""
-        try:
-            return self.env._needs_is_post_processed
-        except AttributeError:
-            self.env._needs_is_post_processed = False
-        return self.env._needs_is_post_processed
-
-    @needs_is_post_processed.setter
-    def needs_is_post_processed(self, value: bool) -> None:
-        self.env._needs_is_post_processed = value
+        """Whether the needs are locked: this build has post-processed them (it has
+        made its view), and has not finished."""
+        state = _BUILD_STATES.get(self.env)
+        return state is not None and state.in_build and state.view is not None
 
     @property
-    def needs_build_finished(self) -> bool:
-        """Whether the needs are those of a build that has finished: post-processed,
-        then unlocked by ``release_data_locks`` for the next build of the application,
-        which has not started to read yet.
+    def needs_warnings_executed(self) -> bool:
+        """Whether ``needs_warnings`` ran in this build."""
+        return self._build_state().warnings_executed
 
-        Set at ``build-finished`` and cleared at the next ``env-before-read-docs``, so
-        no environment Sphinx pickles (after the read) carries it.
-        """
-        return getattr(self.env, "_needs_build_finished", False)
-
-    @needs_build_finished.setter
-    def needs_build_finished(self, value: bool) -> None:
-        if value:
-            self.env._needs_build_finished = True
-        else:
-            vars(self.env).pop("_needs_build_finished", None)
-
-    @property
-    def needs_released(self) -> bool:
-        """Whether ``release_data_locks`` has unlocked the needs at the end of a build,
-        and the next build of the application has not started to read yet.
-
-        A post-processing in between (after a build that post-processed nothing) ends in
-        :attr:`needs_build_finished`, not in the lock, so that the application can be
-        built again. Set at ``build-finished`` and cleared at the next
-        ``env-before-read-docs``, so no environment Sphinx pickles carries it.
-        """
-        return getattr(self.env, "_needs_released", False)
-
-    @needs_released.setter
-    def needs_released(self, value: bool) -> None:
-        if value:
-            self.env._needs_released = True
-        else:
-            vars(self.env).pop("_needs_released", None)
+    @needs_warnings_executed.setter
+    def needs_warnings_executed(self, value: bool) -> None:
+        self._build_state().warnings_executed = value
 
     @property
     def need_types_read_with(self) -> list[dict[str, Any]] | None:

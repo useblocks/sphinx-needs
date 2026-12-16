@@ -94,9 +94,12 @@ UNSET = ("NoneType", None)
 NO_VALUES = {"effort": UNSET, "ratio": UNSET, "sizes": UNSET}
 
 
-def _values(app) -> dict[str, dict[str, object]]:
-    """The three fields of each need, typed (:func:`_typed`)."""
-    needs = SphinxNeedsData(app.env).get_needs_mutable()
+def _values(app, *, resolved: bool = False) -> dict[str, dict[str, object]]:
+    """The three fields of each need, typed (:func:`_typed`): as read, or with
+    ``resolved`` as the build resolved them (its view), which a ``[[…]]`` or a
+    ``<{…}>`` value needs."""
+    data = SphinxNeedsData(app.env)
+    needs = data.get_needs_view() if resolved else data.get_needs_mutable()
     return {
         nid: {k: _typed(need[k]) for k in ("effort", "ratio", "sizes")}
         for nid, need in sorted(needs.items())
@@ -457,7 +460,11 @@ def test_a_dynamic_function_returning_a_boolean_is_reported(make_app, tmp_path):
         "'sizes', of need 'REQ_S': dynamic function value <class 'list'> is not of "
         "type 'array' or item type 'integer' [needs.dynamic_function]",
     ]
-    assert _values(app) == {"REQ_E": NO_VALUES, "REQ_R": NO_VALUES, "REQ_S": NO_VALUES}
+    assert _values(app, resolved=True) == {
+        "REQ_E": NO_VALUES,
+        "REQ_R": NO_VALUES,
+        "REQ_S": NO_VALUES,
+    }
 
 
 def test_variant_data_holding_a_boolean_is_reported(make_app, tmp_path):
@@ -492,7 +499,7 @@ def test_variant_data_holding_a_boolean_is_reported(make_app, tmp_path):
         "'number' [needs.dynamic_function]",
     ]
     # the boolean is dropped: a scalar field stays empty, an array keeps its other items
-    assert _values(app) == {
+    assert _values(app, resolved=True) == {
         "REQ_E": NO_VALUES,
         "REQ_R": NO_VALUES,
         "REQ_S": {"effort": UNSET, "ratio": UNSET, "sizes": [("int", 1)]},

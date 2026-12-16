@@ -1839,6 +1839,18 @@ class NeedsSphinxConfig:
     """The format version of the ``needs.json`` the needs builders write: ``1`` (the
     default; the text ``"1"`` too, which is what ``-D`` gives), or ``"2a2"``, the
     experimental draft of version 2."""
+    json_origin: dict[str, Any] = field(
+        default_factory=dict,
+        # "": read when a file is written, so it moves no cache: "env" would read every
+        # document again on each commit told, "html" would rewrite every page
+        metadata={"rebuild": "", "types": (dict,)},
+    )
+    """What the writer's own entry of the UNRELEASED draft ``"2a3"`` is told about the
+    work tree of the source directory (``git``, ``commit``, ``branch``, ``remote``,
+    ``repo_path``, ``dirty``, ``shallow``), each told value winning over the one read;
+    read by that draft's writer only, and checked there. A dotted ``-D
+    needs_json_origin.<key>=<value>`` wins over the same key of ``ubproject.toml``'s
+    ``[needs.json_origin]``. Not documented until the draft is released."""
     build_needumls: str = field(
         default="", metadata={"rebuild": "html", "types": (str,)}
     )

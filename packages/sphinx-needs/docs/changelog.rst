@@ -73,6 +73,33 @@ Improvements
 Bug fixes
 .........
 
+- 🐛 **An application built again gives what a first build gives**: when one Sphinx application was built more than
+  once in a process (an editor integration, an auto-rebuilding server, a test calling ``app.build()`` twice), the
+  second build filtered with the first build's needs view, so a need added since was missing from ``needs.json``,
+  and a need added or changed since from every view a filter narrows by type, status or tag (a :ref:`needtable` with
+  ``:types:``, ``:status:`` or ``:tags:``, a filter such as ``status == 'closed'``, ``filter_has_tag``). It also
+  post-processed again the needs of the documents it did not read again: a :ref:`needextend`'s ``+`` option was
+  applied twice (``:+tags: added`` gave ``['added', 'added']``), and so were the modification count and a failed
+  constraint's style, while a ``:+constraints:`` failed the build. The environment Sphinx pickled during such a build
+  carried the stale view and the extended needs, so every later build over the same doctree directory, in a new
+  process too, showed the same until a fresh environment (``-E``). And a build that failed left the next one broken: a
+  ``build-finished`` handler that raised left the needs locked ("Needs have already been post-processed and frozen."),
+  and after a build failing before it read, the next ``get_needs_view()`` applied every ``needextend`` again. Now
+  every build post-processes its own copy of the needs as read, the needs Sphinx pickles are always the needs as read,
+  and each build starts afresh, whatever the previous one left. A second build of one application also re-writes fewer
+  pages: after an edit of any page holding needs, only the edited page (with the page whose toctree lists it, as
+  Sphinx does) and the pages showing a need that changed are written again, where every page showing or linking to
+  one of that page's needs was. The ``needs-before-post-processing`` and ``needs-before-sealing`` callbacks are given
+  that copy, so what a callback writes counts for its build and is written again by the next one, where it was kept
+  in the stored needs and compounded (:ref:`api_events`). After the build, ``SphinxNeedsData.get_needs_mutable()``
+  returns the needs as read, where it returned them as the build post-processed them: read resolved values through
+  :func:`.get_needs_view`. Any call of it after the build, a lookup included, makes the next ``get_needs_view()``
+  post-process again, emit both events again and log the post-processing warnings again, where it returned the
+  build's view. And ``get_needs_view()`` before an application's first build, over the environment an earlier build
+  pickled, no longer locks the needs, where a later ``create_need`` was refused and the build failed ("frozen").
+  ``ENV_DATA_VERSION`` is 43: the first build after upgrading reads every document again.
+  (:issue:`2693`, :issue:`2694`, :issue:`2695`)
+
 - 🐛 **A needextend applies its options in the order they are written**: a :ref:`needextend` applied its options
   last written first, in reStructuredText and in MyST, so ``:+tags: z`` followed by ``:-tags:`` kept ``z`` and
   ``:-tags:`` followed by ``:+tags: z`` left no tags. Now they are applied top to bottom. This changes the result of a
@@ -165,15 +192,26 @@ Bug fixes
   the same one, post-processes once, over every need of the environment. After a build that post-processed nothing
   (it failed before, or, with Sphinx 7, no document was out of date, so nothing was written), the first such call
   post-processes once, as before, and the same application can now be built again after it. A handler of the
-  default priority saw the finished view already, and still does. A need created after a build that post-processed
-  the needs (:func:`.create_need`) is found in the view by its id, but a later ``get_needs_view()`` no longer
-  post-processes it until the next build: a need it links to lists no back link to it. (:issue:`2683`)
+  default priority saw the finished view already, and still does. A need created after the build
+  (:func:`.create_need`) drops that view: the next ``get_needs_view()`` post-processes once more, the new need with
+  the others, so a need it links to lists its back link. (:issue:`2683`)
 
 - 🐛 **The schema report counts findings, as the build log does**: ``validation_summary`` in ``schema_violations.json``
   counted the needs having a finding, while the build log's summary line counts the findings, so a need with two
   findings read "2 warning(s)" in the log and "1 warning(s)" in the report. Now both count the findings.
   ``validated_needs_count`` still counts the needs validated, and ``validation_warnings`` still files the findings by
   need. See :ref:`schema_violation_json`. (:issue:`2671`) **(changed output)**
+
+Internal changes
+................
+
+- 🧪 The next draft of the ``needs.json`` format, ``"2a3"``, is being built in slices, and no release writes or reads
+  it until the last one: no value of :ref:`needs_json_format_version` reaches it, and nothing a build writes
+  changes but the environment version. Its first slice records where each need's project comes from (an
+  ``origins`` table of each project's repository, commit and source directory, copied along a chain of imports).
+  An imported need gains a place for what its upstream file says about its origin, for each step of its source
+  another project recorded; it stays empty until the draft is released. So ``ENV_DATA_VERSION`` is 44: the first
+  build after upgrading reads every document again. (:pr:`2703`)
 
 Documentation
 .............
