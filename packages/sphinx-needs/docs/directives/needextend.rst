@@ -295,10 +295,12 @@ Options containing links get handled in two steps:
 
    .. Same as above, so it should not do anything.
    
-   .. But it raises the modified-counter by one.
+   .. But it applies its option, so it raises the modified-counter by one.
 
    .. needextend:: extend_test_006
       :+links: extend_test_004
+
+.. _needextend_modifications:
 
 Monitoring modifications
 ------------------------
@@ -307,9 +309,20 @@ All needs have this two internal parameters:
 * ``is_modified``: A boolean value. Defaults to ``False``
 * ``modifications``: A number. Defaults to ``0``.
 
-If a need gets changed by a ``needextend`` directive, ``is_modified`` is changed to ``True``.
-Also, the ``modifications`` number is increased by one.
-+1 for each executed ``needextend`` on this need.
+A ``needextend`` counts as a modification of a need when it applies at least one of its options to that need;
+whether the value changes is not considered.
+Then ``is_modified`` is ``True``, and ``modifications`` is increased by one: +1 for each such ``needextend``.
+So an extend setting the value the need already has counts, as does the second ``:+links: extend_test_004`` above.
+An extend that applies nothing to a need does not count:
+one written with no options,
+one whose every option is skipped with a warning (a value that cannot be converted, a function that cannot be parsed),
+or one whose every option is refused on the need, with a warning
+(a field its need type does not allow to extend, a parent the need cannot take).
+
+.. versionchanged:: 9.5.0
+
+   Every ``needextend`` matching a need counted as a modification of it,
+   even one that applied none of its options to it.
 
 To see these values, use ``:layout: debug`` on the need or by :ref:`own_layouts`.
 

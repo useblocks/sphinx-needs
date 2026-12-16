@@ -553,13 +553,13 @@ NeedsCoreFields: Final[Mapping[str, CoreFieldParameters]] = {
         "deprecate_df": True,
     },
     "is_modified": {
-        "description": "Whether the need was modified by needextend.",
+        "description": "Whether a needextend applied at least one option to the need.",
         "schema": {"type": "boolean", "default": False},
         "exclude_external": True,
         "exclude_import": True,
     },
     "modifications": {
-        "description": "Number of modifications by needextend.",
+        "description": "Number of needextend directives that applied at least one option to the need.",
         "schema": {"type": "integer", "default": 0},
         "exclude_external": True,
         "exclude_import": True,
@@ -822,9 +822,9 @@ class NeedsInfoComputedType(TypedDict):
     parts: Mapping[str, NeedsPartType]
     """Mapping of parts, a.k.a. sub-needs, IDs to data that overrides the need's data"""
     is_modified: bool
-    """Whether the need was modified by needextend."""
+    """Whether a needextend applied at least one option to the need."""
     modifications: int
-    """Number of modifications by needextend."""
+    """Number of needextend directives that applied at least one option to the need."""
     # additional information required for compatibility with parts
     id_parent: str
     """<parent ID>, or <self ID> if not a part."""
