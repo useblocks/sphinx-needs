@@ -207,8 +207,10 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     `NotADirectoryError`; Rust `ErrorKind::NotFound`, `ErrorKind::NotADirectory`), and an **error** otherwise (a path
     holding a NUL byte included). **An error gives no repository**, at every step. Two calls more: the start is
     resolved (15.1), and a directory is listed (Python `os.listdir`; Rust `fs::read_dir`) to spell `repo_path` (15.9).
-    A `.git` file, `HEAD`, `commondir` and a loose ref are read with space, tab, CR and LF stripped from either end.
-    No repository carries no reason, except the one of 15.10.
+    Nothing is stripped at the START of any file the reader reads. A `.git` file and `commondir` lose every LF
+    (0x0A) and CR (0x0D) at their end, and nothing else: the rest is a path, byte for byte, a blank at either end
+    included (15.2, 15.4). `HEAD` and a loose ref lose space, tab, CR and LF at their end (15.5). `packed-refs`
+    loses nothing (15.5). No repository carries no reason, except the one of 15.10.
 
     1. **The start** must be a non-empty absolute path; it is resolved strictly (Python
        `os.path.realpath(start, strict=True)`; Rust `fs::canonicalize`, then `dunce`'s simplification), and the result
@@ -219,9 +221,12 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
        with no repository (a file-system boundary, where git's discovery stops too). Then `D/.git` is **lstat**ed:
        absent, the next directory up (after 15.7 on D); an error, no repository; found, D is the work tree's **root**.
        Past the file-system root: no repository. The `.git` found is **stat**ed: any failure, absent included, is no
-       repository; a directory is the git directory; a regular file is **read** and must start with `gitdir:`, then
-       optional spaces and tabs and a path, joined to the root as written (an absolute path stands alone), which must
-       **stat** as a directory (any failure: no repository) and is the git directory; anything else: no repository.
+       repository; a directory is the git directory; a regular file is **read**, and its bytes must start with
+       `gitdir: ` -- the six letters, the colon and ONE space (any other start, such as `gitdir:` with no space, a
+       tab or a second space after it, a leading blank or line, a byte order mark or another case: no repository).
+       The rest, every LF and CR at its end dropped, is the path, byte for byte (empty: no repository), joined to the
+       root as written (an absolute path stands alone); it must **stat** as a directory (any failure: no repository)
+       and is the git directory. Anything else: no repository.
     3. **Every other path** -- the git directory's `commondir` and `HEAD`, the common directory, its `objects`,
        `refs`, `config`, `shallow`, `packed-refs`, `reftable`, a loose ref and every directory on its way,
        `config.worktree`, the directory `core.worktree` names and the root it is compared with, and those of 15.7 and
@@ -235,18 +240,20 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
        device might never end one).
     4. **Files that must be files.** `<git dir>/HEAD` is **lstat**ed and must be a regular file (a link, a directory,
        anything else, absent included: no repository), then **read**. `<git dir>/commondir` is **lstat**ed: absent,
-       the git directory is the common one and the work tree is the **main** one; a regular file, it is **read** and
-       the work tree is a **linked** one: blank, the git directory is the common one; else its path, joined to the git
-       directory as written, must **stat** as a directory (any failure: no repository); anything else, a link
-       included: no repository. Every other file is read through links, by 15.3's test of a file read.
-    5. **`HEAD` names a branch or a commit.** `HEAD` is 40 or 64 lowercase hex digits, or `ref:`, optional spaces and
-       tabs, `refs/heads/` and a non-empty name; anything else (a ref outside `refs/heads/`, a tag included): no
-       repository. A loose ref that is there must hold such a sha (a symbolic ref: no repository). `packed-refs` is
-       split at LF (0x0A) alone, one CR (0x0D) at the end of a line dropped (no other line break, no white space
-       stripped); a line that starts with `#` or `^` is skipped; a line NAMES the ref when its bytes after its first
-       space are exactly the ref's bytes, and its bytes before that space must then be such a sha (else no
-       repository). So the line is `<sha>`, one space, the ref: nothing before, nothing after. No line names it: no
-       commit.
+       the git directory is the common one and the work tree is the **main** one; a regular file, it is **read**,
+       every LF and CR at its end dropped and nothing else, and the work tree is a **linked** one: empty, the git
+       directory is the common one; else the rest is the path, byte for byte, which, joined to the git directory as
+       written, must **stat** as a directory (any failure: no repository); anything else, a link included: no
+       repository. Every other file is read through links, by 15.3's test of a file read.
+    5. **`HEAD` names a branch or a commit.** `HEAD`, space, tab, CR and LF dropped at its end (a blank or a line end
+       at its start is kept), is 40 or 64 lowercase hex digits, or `ref:`, optional spaces and tabs, `refs/heads/`
+       and a non-empty name; anything else (a ref outside `refs/heads/`, a tag included): no repository. A loose ref
+       that is there must hold such a sha, read the same way (a symbolic ref: no repository). `packed-refs` is split
+       at LF (0x0A) alone and NO CR (0x0D) is dropped (no other line break, no white space stripped: a line that ends
+       in CR names no ref, as git reads it); a line that starts with `#` or `^` is skipped; a line NAMES the ref when
+       its bytes after its first space are exactly the ref's bytes, and its bytes before that space must then be such
+       a sha (else no repository). So the line is `<sha>`, one space, the ref: nothing before, nothing after. No line
+       names it: no commit.
     6. **The common directory is a repository's.** `<common>/objects` and `<common>/refs` must **stat** as
        directories; otherwise no repository.
     7. **No git directory on the way.** For each directory D from the resolved start up to, not including, the root:
@@ -289,7 +296,10 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     15.2 `test_a_start_whose_git_cannot_be_examined_gives_no_repository`,
     `test_a_git_that_is_neither_a_directory_nor_a_file_stops_the_walk`,
     `test_a_dangling_git_through_the_stand_in_stops_the_walk`, `test_a_git_whose_path_is_too_long_gives_no_repository`,
-    `test_the_walk_stops_at_a_file_system_boundary`; 15.3 `test_an_unreadable_config_gives_no_repository`,
+    `test_the_walk_stops_at_a_file_system_boundary`, `test_a_git_file_is_parsed_as_git_parses_it`,
+    `test_a_git_file_s_blank_is_part_of_its_path_through_the_stand_in`,
+    `test_a_separate_git_dir_ending_in_a_blank_is_read`, `test_a_submodule_at_a_path_ending_in_a_blank_is_read`,
+    `test_a_git_file_path_ending_in_a_blank_through_the_stand_in`; 15.3 `test_an_unreadable_config_gives_no_repository`,
     `test_a_common_directory_that_cannot_be_searched_gives_no_repository`,
     `test_an_unsearchable_refs_directory_gives_no_repository`,
     `test_a_file_read_that_is_no_regular_file_gives_no_repository`,
@@ -298,11 +308,14 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     `test_a_file_read_through_a_link_to_a_regular_file_still_reads`; 15.4
     `test_a_commondir_that_is_a_dangling_link_gives_no_repository`,
     `test_a_commondir_that_is_a_link_to_a_file_gives_no_repository`,
-    `test_a_blank_commondir_is_a_linked_work_tree`,
+    `test_a_blank_commondir_is_a_linked_work_tree`, `test_a_commondir_is_parsed_as_git_parses_it`,
+    `test_a_commondir_in_a_main_git_directory_is_parsed_as_git_parses_it`,
+    `test_a_commondir_s_blank_is_part_of_its_path_through_the_stand_in`,
     `test_a_linked_work_tree_s_own_head_a_link_gives_no_repository`,
     `test_a_head_that_is_a_link_under_a_git_file_gives_no_repository`; 15.5
     `test_a_head_naming_no_branch_and_no_commit_gives_no_repository`,
     `test_a_head_naming_a_branch_is_read_however_spaced`,
+    `test_head_and_a_loose_ref_lose_blanks_at_their_end_only`,
     `test_a_branch_is_read_from_the_common_directory_only`,
     `test_packed_refs_name_a_branch_by_its_whole_name`,
     `test_a_packed_refs_line_is_exactly_a_sha_a_space_and_the_ref`; 15.6
@@ -326,7 +339,9 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     `test_a_bare_repository_s_linked_work_tree_under_the_extension_gives_no_repository`; 15.9
     `test_git_files.py::test_repo_path_is_spelled_as_the_file_system_stores_it`; the stripping
     `test_only_space_tab_cr_and_lf_are_stripped`, `test_the_reader_splits_and_strips_at_no_unicode_white_space`; 15.10
-    `test_a_head_link_in_a_reftable_repository_gives_no_reason`. The ordinary checkouts it keeps:
+    `test_a_head_link_in_a_reftable_repository_gives_no_reason`, and given once by a build that writes two files,
+    `test_needs_json_2a3.py::test_a_build_that_writes_two_files_gives_the_reftable_reason_once`. The ordinary
+    checkouts it keeps:
     `packages/sphinx-needs/tests/test_git_checkouts.py::test_an_ordinary_checkout_keeps_its_repository`.
 16. **O-G The remote in `config`.** The file is read as bytes; every byte this rule names is ASCII, and any other
     byte is an ordinary character. A UTF-8 byte order mark (`EF BB BF`) at the very start is skipped. A CR followed
@@ -429,9 +444,11 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
       section but `core.bare`, `core.worktree` and `extensions.worktreeConfig`; a key under an empty subsection where
       git needs a name), an `extensions.*` key git does not know, and a repository owned by another user
       (`safe.directory`) are read: git refuses the same repository. So are an `[include]` whose `path` is empty (git:
-      "bad config line"; here a repository with no remote, 16.9) and a `commondir` that is empty or holds only spaces
-      and tabs (git refuses it; here, as blank, the git directory is the common one, as git reads it for a `commondir`
-      that holds a line end alone).
+      "bad config line"; here a repository with no remote, 16.9); an EMPTY `commondir` (no byte at all) in a git
+      directory that holds `objects/` and `refs/` itself, a main `.git` (git fails to read the file; here the git
+      directory is the common one, as git reads it for a `commondir` that holds a line end alone -- in a linked work
+      tree's git directory, which holds neither, both refuse it, 15.6); and a loose ref that is a dangling link while
+      its branch is in `packed-refs` (absent here, 15.3, so the packed commit is read; git finds no commit).
     - A remote whose name begins with `/` is ignored by git, with a warning, and by this reader, which reads only
       `origin`: the url is the same.
     - Includes are not followed and their conditions not evaluated, and `insteadOf` is not applied: no remote where
@@ -448,9 +465,11 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
       as a boolean; 15.8 takes `true` and `false` alone, which are what git writes); a directory between the start
       and the root holding entries named `HEAD`, `objects` and `refs` for another reason (git reads the enclosing
       repository unless `HEAD` is a valid one; 15.7 takes any kind of `HEAD` entry, so that a bare repository nested
-      in the work tree whose `HEAD` is a link is still caught); and anything but a regular file where a file is read
+      in the work tree whose `HEAD` is a link is still caught); anything but a regular file where a file is read
       (15.3: a directory or a link loop at `shallow`, or at the loose ref of a packed branch, where git reads the
-      repository).
+      repository); and, in `HEAD` or a loose ref, a CR or an LF between `ref:` and the name (git skips its own white
+      space there), a sha followed by a space and more, or by a line end and another line (git reads the sha, as it
+      reads `FETCH_HEAD`), and a sha in upper case (git reads it; 15.5 takes lowercase hex digits alone).
     - Hand-made files beyond these (a NUL inside a valid `gitdir:` or `HEAD`, ref names git refuses, a `.git` file
       over git's size limit) are not followed either; the list is what was measured, not a complete one.
 
