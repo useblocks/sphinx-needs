@@ -111,8 +111,8 @@ def test_documentation_tags_on_the_default_style_do_not_warn(
 def test_doxygen_command_lines_on_the_default_style_warn_as_doxygen_tags(
     tmp_path: Path, make_app: _MakeApp
 ) -> None:
-    """The same lines in a ``/**`` comment, a Doxygen comment: ``@param`` and
-    ``@return`` stay silent, and the ``brief`` and ``see`` lines, which the one-line
+    """The same lines in a ``/**`` comment, a Doxygen comment: the ``param`` and
+    ``return`` lines stay silent, and the ``brief`` and ``see`` lines, which the one-line
     parser would read, are ``doxygen_tag`` warnings at their lines, through the build's
     ``codelinks.oneline`` route, and no need."""
     _project(tmp_path, files={**REFS, "src/x.cpp": DOXYGEN})
