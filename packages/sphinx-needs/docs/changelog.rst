@@ -220,7 +220,7 @@ Internal changes
   directory whose name ends in a blank is read rather than another one beside it; the inputs measured where it
   still answers otherwise than git are listed in the draft's contract. An include or a rewritten url in the
   configuration leaves out only the remote, with one warning per build saying how to tell it. Nothing a build
-  writes changes: the draft is unreachable.
+  writes changes: the draft is unreachable. (:pr:`2711`)
 
 Documentation
 .............
