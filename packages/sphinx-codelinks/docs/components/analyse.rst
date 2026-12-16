@@ -1619,8 +1619,10 @@ It is derived only:
   engine's, and GCC expands a response file before it reads any option. So nothing is
   derived for an entry with:
 
-  - a word starting with ``-specs``, ``-B``, ``-iwithprefix`` (``-iwithprefixbefore``,
-    searched first by both, does not count) or ``-no-canonical-prefixes``;
+  - a word starting with ``-specs`` (but a spec word, ``--specs=NAME`` or
+    ``-specs=NAME``, whose file decides: below), ``-B``, ``-iwithprefix``
+    (``-iwithprefixbefore``, searched first by both, does not count) or
+    ``-no-canonical-prefixes``;
   - a long option (``--...``) other than ``--std``, ``--param``, ``--coverage``,
     ``--pedantic``, ``--pedantic-errors``, ``--sysroot`` and ``--target`` (with its value,
     joined by ``=`` or separate) and ``--`` itself. GCC reads any unique abbreviation of a
@@ -1635,13 +1637,50 @@ It is derived only:
   these words also derives nothing (``-isystem -B``, ``-o -B.o``, ``-Xlinker
   --gc-sections``). An entry for which nothing is derived is read as before.
 
-  Known limit: every ``--specs`` entry derives nothing, though ``--specs=nosys.specs``
-  and ``--specs=rdimon.specs`` only change linking and ``--specs=nano.specs`` is common in
-  STM32 builds; reading the named spec file is left for later. The ``sysroot`` setting
-  gives such an entry the toolchain's DEFAULT C library headers, not the directory a
-  specs file puts first (``include/newlib-nano`` with ``nano.specs``, whose ``newlib.h``
-  differs from the default one), so an ``#if`` on what that file defines is read as
-  without ``--specs``.
+- when every spec word, ``--specs=NAME`` or ``-specs=NAME`` (wherever it stands), names a
+  spec file that ships with the toolchain and is proven not to change which headers GCC
+  reads, or to change them only in ``nano.specs``' way. Its spec files are read only for
+  an entry that every other condition here already lets derive. The file is looked for
+  in ``<sysroot>/lib``, ``<sysroot>/newlib`` and ``<bin>/../lib/gcc/<triple>/<version>``,
+  and nowhere else: a spec file of the project's own (GCC also reads one from its working
+  directory) derives nothing, and so does a name with a directory in it, a file found
+  twice with different contents, one over 64 KiB, one that is not UTF-8 or one that
+  cannot be read. The file may hold only empty lines, ``#`` comments, ``%rename OLD NEW``
+  lines and ``*NAME:`` definitions, each body running to the next empty line, as GCC
+  reads it; it may rename and define only the link-time specs (``link``, ``lib``,
+  ``libgcc``, ``startfile``, ``endfile``, ``link_gcc_c_sequence`` and the eight link-time
+  names GCC's link command uses) and names of its own reached from them, whose bodies are
+  only used when linking. So ``nosys.specs``, ``rdimon.specs`` and the other link-time
+  files the Arm GNU toolchain and Debian ship derive as an entry without them would
+  (measured with both GCC 13.2 builds: the same directories, in the same order). Anything
+  else derives nothing: ``%include``, a definition of ``cpp``, ``cc1`` or
+  ``self_spec``, ``picolibc.specs``. The one header-changing form read is
+  ``nano.specs``': a ``%rename cpp_unique_options X`` with a ``*cpp_unique_options:``
+  whose body is ``-isystem <dir>`` pairs then ``%(X)``, each ``<dir>`` a plain absolute
+  path, or one after ``=`` that names a directory under the sysroot. Such a file's
+  directories are then searched first among the system directories, after the entry's
+  ``-I`` directories and before its ``-isystem`` ones and the sysroot's, as GCC searches
+  them, so ``include/newlib-nano``'s ``newlib.h`` is the one read. Each directory must
+  exist. At most one spec file of an entry may add directories.
+
+  Known limits of the spec files read: a spec file that adds a directory is read only
+  when the word before its spec word is the compiler, a file or an option's value, an
+  option written with ``=`` (``-mcpu=cortex-m4``), a ``-f``, ``-m``, ``-W``, ``-O`` or
+  ``-g`` option, a ``-D``, ``-U`` or ``-I`` option with its value joined, or one of the
+  flags ``-c``, ``-S``, ``-E``, ``-pipe``, ``-MD``, ``-MMD``, ``-MP``, ``-ansi``,
+  ``-pedantic``, ``-nostdlib``, ``-nostartfiles`` and ``-nodefaultlibs``; after any
+  other word (``-Xlinker``, ``-isystem``, ``-o``) GCC may hand the spec word to that
+  option and read no spec file (measured), so nothing is derived. The ``=`` form of
+  ``nano.specs`` is read only in the Arm GNU layout (``<bin>/../<triple>``), whose GCC has
+  its sysroot there; in the Debian layout, whose GCC has none, it derives nothing
+  (Debian's own ``nano.specs`` names ``/usr/include/newlib/nano`` and is read). A
+  toolchain of the Arm GNU layout whose GCC was built without a sysroot and that ships
+  an ``=``-form file is read as if its sysroot were there. The two-word spellings
+  (``--specs nano.specs``, ``-specs nano.specs``) and abbreviations (``--spec=``) still
+  derive nothing. With the ``sysroot`` setting set, spec words change nothing: the
+  setting gives the toolchain's DEFAULT C library headers, not the directory a spec file
+  puts first (``include/newlib-nano`` with ``nano.specs``), so an ``#if`` on what that
+  ``newlib.h`` defines is read as without ``--specs``.
 
 The derived sysroot is the toolchain's default C library: a build that selects another one
 by other means than those above is read with the default. What the build's environment
@@ -1657,7 +1696,9 @@ a candidate not accepted, never an error.
 A parse made again without its declared target is made without it, as without the
 setting's.
 
-What is derived is read again on every build: a toolchain installed beside the compiler
+What is derived is read again on every build, the spec files an entry names included: a
+spec file edited, added or removed reads the documents it changes again. A toolchain
+installed beside the compiler
 after a build, removed, or a database naming another installation reads the
 ``src-trace`` documents whose analysis it changes again (for a project no directive
 traces, analyses that project again), though no source changed.
