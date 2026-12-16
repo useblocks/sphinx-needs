@@ -21,7 +21,8 @@ any name here.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any
 
 __all__: list[str] = []
@@ -30,6 +31,7 @@ __all__: list[str] = []
 _JSON_ORIGIN_INVALID = "json_origin_invalid"
 _JSON_ORIGIN_UNKNOWN_KEY = "json_origin_unknown_key"
 _JSON_ORIGIN_NO_COMMIT = "json_origin_no_commit"
+_JSON_ORIGIN_REMOTE_UNSURE = "json_origin_remote_unsure"
 
 #: The keys ``[needs.json_origin]`` may set (rule 17), in the order a told table is read.
 _TOLD_KEYS = ("git", "commit", "branch", "remote", "repo_path", "dirty", "shallow")
@@ -110,11 +112,15 @@ class _ConfigReader:
         self.at += 1
         return byte
 
-    def urls(self) -> list[bytes]:
-        """The values of the ``url`` keys of the ``origin`` sections, in file order."""
-        found: list[bytes] = []
-        in_origin = False
-        seen_header = False
+    def items(self) -> list[tuple[bytes, bytes | None, bytes, bytes | None]]:
+        """Every key after the first header, in file order, as ``(section, subsection,
+        key, value)``: the section's name and the key ASCII-lowercased; the subsection
+        ``None`` where the header has none; the value ``None`` for a key with none. The
+        old form ``[a.b.c]`` is the section ``a`` and the subsection ``b.c``
+        (lowercased, as its whole name is); the extended form ``[a "s"]`` the section
+        ``a`` and the subsection ``s`` as written."""
+        found: list[tuple[bytes, bytes | None, bytes, bytes | None]] = []
+        section: tuple[bytes, bytes | None] | None = None
         while self.at < self.end:
             byte = self.peek()
             if byte == _LF or byte in _WHITESPACE:
@@ -123,20 +129,18 @@ class _ConfigReader:
                 while self.at < self.end and self.data[self.at] != _LF:
                     self.at += 1
             elif byte == _OPEN:
-                in_origin = self.header()
-                seen_header = True
+                section = self.header()
             elif _letter(byte):
                 name, value = self.key()
-                # 16.5: a key before the first header is skipped; 16.7: so is a key
-                # with no value
-                if seen_header and value is not None and in_origin and name == b"url":
-                    found.append(value)
+                # 16.5: a key before the first header is skipped
+                if section is not None:
+                    found.append((*section, name, value))
             else:
                 raise _NoRemote
         return found
 
-    def header(self) -> bool:
-        """Rule 16.2; whether the section is ``origin``."""
+    def header(self) -> tuple[bytes, bytes | None]:
+        """Rule 16.2: the section and the subsection the header opens."""
         self.at += 1  # the "["
         name = bytearray()
         while self.at < self.end and (
@@ -152,7 +156,8 @@ class _ConfigReader:
             if not name:
                 raise _NoRemote
             self.at += 1
-            return _bytes_lower(bytes(name)) == b"remote.origin"
+            old, dot, sub = _bytes_lower(bytes(name)).partition(b".")
+            return old, (sub if dot else None)
         if byte not in _WHITESPACE:
             raise _NoRemote
         # the extended form: its name may be empty
@@ -174,7 +179,7 @@ class _ConfigReader:
             subsection.append(byte)
         if self.take() != _CLOSE:
             raise _NoRemote
-        return _bytes_lower(bytes(name)) == b"remote" and bytes(subsection) == b"origin"
+        return _bytes_lower(bytes(name)), bytes(subsection)
 
     def key(self) -> tuple[bytes, bytes | None]:
         """Rule 16.3: the key, lowercased, and its value (``None`` for none)."""
@@ -239,6 +244,88 @@ class _ConfigReader:
                 value.append(byte)
 
 
+@dataclass(frozen=True)
+class _ConfigFacts:
+    """What one parse of a ``config`` file by rule 16 gives (rules 15 and 16): every value
+    as its bytes, after rule 16.4."""
+
+    urls: tuple[bytes, ...] = ()
+    """The values of the ``url`` keys of the ``origin`` sections, in file order (16.7: a
+    key with no value is skipped)."""
+    worktree: tuple[bytes | None, ...] = ()
+    """Every ``core.worktree`` (the section ``core``, no subsection), in file order;
+    ``None`` for one with no value."""
+    bare: tuple[bytes | None, ...] = ()
+    """Every ``core.bare``, the same way."""
+    worktree_config: tuple[bytes | None, ...] = ()
+    """Every ``extensions.worktreeConfig``, the same way."""
+    include: bool = False
+    """Whether a section ``include`` or ``includeIf`` (ASCII-case-insensitive, with or
+    without a subsection) has a ``path`` key with a value."""
+    instead_of: tuple[bytes, ...] = ()
+    """The values of the ``insteadOf`` keys of every ``url`` section with a subsection
+    (``url.<base>``), in file order."""
+
+
+def _config_facts(data: bytes) -> _ConfigFacts | None:
+    """The facts of a ``config`` file's bytes, from one parse; ``None`` where a line
+    breaks rule 16.1 to 16.4 (rule 16.7)."""
+    try:
+        items = _ConfigReader(bytes(data)).items()
+    except _NoRemote:
+        return None
+    urls: list[bytes] = []
+    instead_of: list[bytes] = []
+    last: dict[str, list[bytes | None]] = {name: [] for name in _LAST_KEYS.values()}
+    include = False
+    for section, sub, key, value in items:
+        if sub is None and (section, key) in _LAST_KEYS:
+            last[_LAST_KEYS[section, key]].append(value)
+        elif value is None:
+            continue  # 16.7
+        elif section == b"remote" and sub == b"origin" and key == b"url":
+            urls.append(value)
+        elif section in (b"include", b"includeif") and key == b"path":
+            include = True
+        elif section == b"url" and sub is not None and key == b"insteadof":
+            instead_of.append(value)
+    return _ConfigFacts(
+        urls=tuple(urls),
+        worktree=tuple(last["worktree"]),
+        bare=tuple(last["bare"]),
+        worktree_config=tuple(last["worktree_config"]),
+        include=include,
+        instead_of=tuple(instead_of),
+    )
+
+
+#: The keys of rule 15's work-tree configuration, by (section, key), each in a section
+#: with no subsection: the field of :class:`_ConfigFacts` that keeps them.
+_LAST_KEYS = {
+    (b"core", b"worktree"): "worktree",
+    (b"core", b"bare"): "bare",
+    (b"extensions", b"worktreeconfig"): "worktree_config",
+}
+
+
+def _url_bytes(urls: Sequence[bytes]) -> bytes | None:
+    """Rule 16.6: an empty value resets the list; the url is the first after the last
+    empty one."""
+    last_empty = max((index for index, url in enumerate(urls) if not url), default=-1)
+    after = urls[last_empty + 1 :]
+    return after[0] if after else None
+
+
+def _decoded(url: bytes | None) -> str | None:
+    """Rule 16.8: the url's bytes as UTF-8; ``None`` where they are not UTF-8."""
+    if url is None:
+        return None
+    try:
+        return url.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
 def config_remote_url(data: bytes) -> str | None:
     """The url of the remote ``origin`` in a git ``config`` file's bytes, or ``None``
     (rule 16; what ``git remote get-url origin`` prints on git 2.46 and later, before
@@ -246,19 +333,110 @@ def config_remote_url(data: bytes) -> str | None:
 
     :param data: The file's bytes, as read.
     """
-    try:
-        urls = _ConfigReader(bytes(data)).urls()
-    except _NoRemote:
-        return None
-    # 16.6: an empty value resets the list; the url is the first after the last empty
-    last_empty = max((index for index, url in enumerate(urls) if not url), default=-1)
-    after = urls[last_empty + 1 :]
-    if not after:
-        return None
-    try:
-        return after[0].decode("utf-8")
-    except UnicodeDecodeError:
-        return None
+    facts = _config_facts(data)
+    return None if facts is None else _decoded(_url_bytes(facts.urls))
+
+
+def _config_boolean(value: bytes) -> bool | None:
+    """``true`` or ``false``, ASCII-case-insensitive; ``None`` for any other spelling."""
+    lowered = _bytes_lower(value)
+    if lowered == b"true":
+        return True
+    if lowered == b"false":
+        return False
+    return None
+
+
+#: The cause of a remote left out by rule 16.9: an include, or a matching ``insteadOf``.
+_DROPPED_INCLUDE = "include"
+_DROPPED_INSTEAD_OF = "insteadOf"
+
+
+@dataclass(frozen=True)
+class _WorkTreeConfig:
+    """What the work-tree configuration says (rule 15's work-tree test, rule 16.9)."""
+
+    refused: bool
+    """No repository: a file of it breaks rule 16.1 to 16.4, the common
+    ``extensions.worktreeConfig`` is set to anything but ``true`` or ``false``
+    (ASCII-case-insensitive; a key with no value included), the last ``core.bare`` is
+    anything but ``false``, or the last ``core.worktree`` has no value."""
+    worktree: bytes | None = None
+    """The last ``core.worktree`` value, which must name the work tree's root; ``None``
+    where none is set."""
+    url: str | None = None
+    """The url rule 16 reads from the sequence of the files (the common ``config``, then
+    ``config.worktree`` when selected), before rule 16.9."""
+    dropped: str | None = None
+    """Where there is a url: :data:`_DROPPED_INCLUDE` or :data:`_DROPPED_INSTEAD_OF`
+    when rule 16.9 leaves the remote out for that cause (an include first); else
+    ``None``."""
+
+
+def _work_tree_config(
+    common: bytes | None,
+    config_worktree: Callable[[], bytes | None],
+    *,
+    linked: bool,
+) -> _WorkTreeConfig:
+    """Rule 15's work-tree configuration and rule 16.9's remote, from the bytes of the
+    common directory's ``config`` and, ONLY when that file's last
+    ``extensions.worktreeConfig`` is ``true``, of the git directory's
+    ``config.worktree`` (read then, through ``config_worktree``: nothing here reads a
+    file). Each file is parsed once, starting outside any section.
+
+    The work-tree configuration (the ``core.bare`` and ``core.worktree`` that count) is,
+    under the extension, the common ``config`` then ``config.worktree``, for a main and
+    a linked work tree alike; without it, the common ``config`` for a main work tree and
+    NOTHING for a linked one (git ignores the common ``core.bare`` and ``core.worktree``
+    in a linked work tree only without the extension).
+
+    :param common: The common ``config``'s bytes; ``None`` where there is none.
+    :param config_worktree: The ``config.worktree`` bytes, ``None`` where there is none;
+        called at most once, and only when that file is selected.
+    :param linked: Whether the git directory has a ``commondir`` (a linked work tree).
+    """
+    first = _ConfigFacts() if common is None else _config_facts(common)
+    if first is None:
+        return _WorkTreeConfig(refused=True)
+    facts = [first]
+    # git reads extensions.* from the common config only
+    declared = first.worktree_config[-1:]
+    selected = (
+        False
+        if not declared
+        else None
+        if declared[0] is None
+        else _config_boolean(declared[0])
+    )
+    if selected:
+        data = config_worktree()
+        if data is not None:
+            second = _config_facts(data)
+            if second is None:
+                return _WorkTreeConfig(refused=True)
+            facts.append(second)
+    # without the extension, a linked work tree's configuration is nothing
+    chosen = facts if selected or not linked else []
+    worktrees = [value for f in chosen for value in f.worktree]
+    bares = [value for f in chosen for value in f.bare]
+    worktree = worktrees[-1] if worktrees else None
+    refused = (
+        selected is None
+        or bool(worktrees and worktree is None)
+        or bool(
+            bares and (bares[-1] is None or _config_boolean(bares[-1]) is not False)
+        )
+    )
+    raw = _url_bytes([url for f in facts for url in f.urls])
+    url = _decoded(raw)
+    dropped = None
+    if url is not None and raw is not None:
+        if any(f.include for f in facts):
+            dropped = _DROPPED_INCLUDE
+        elif any(raw.startswith(value) for f in facts for value in f.instead_of):
+            dropped = _DROPPED_INSTEAD_OF
+    return _WorkTreeConfig(refused=refused, worktree=worktree, url=url, dropped=dropped)
 
 
 # --------------------------------------------------------------------------- rule 6
@@ -467,7 +645,9 @@ def own_entry(
     :param project: The writer's envelope ``project``.
     :param read: What the files reader found for the work tree of the source directory:
         ``commit``, and where known ``branch``, ``origin_url`` (rule 16's url),
-        ``shallow`` and ``repo_path``; ``None`` for no work tree or no commit.
+        ``origin_dropped`` (why rule 16.9 left the url out: ``"include"`` or
+        ``"insteadOf"``), ``shallow`` and ``repo_path``; ``None`` for no work tree or no
+        commit.
     :param told: The ``[needs.json_origin]`` table.
     :return: The entry, and each finding as ``(code, key)``.
     """
@@ -477,7 +657,11 @@ def own_entry(
         for key in ("commit", "branch", "shallow", "repo_path"):
             if key in read:
                 facts[key] = read[key]
-        if isinstance(url := read.get("origin_url"), str) and (
+        if read.get("origin_dropped") is not None:
+            # rule 16.9: the remote is left out; told, it is written (below)
+            if "remote" not in valid:
+                findings.append((_JSON_ORIGIN_REMOTE_UNSURE, "remote"))
+        elif isinstance(url := read.get("origin_url"), str) and (
             remote := reduce_remote(url)
         ):
             facts["remote"] = remote

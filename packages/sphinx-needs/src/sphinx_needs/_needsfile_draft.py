@@ -102,9 +102,23 @@ _ORIGIN_FINDINGS: Final = {
         "needs_json_origin: facts are told and no commit is read or told "
         "(json_origin_no_commit); no repository is written"
     ),
+    "json_origin_remote_unsure": (
+        "needs_json_origin: the remote is not written: the repository's git "
+        "configuration {cause} (json_origin_remote_unsure); to write one, tell it: "
+        "the key 'remote' of needs_json_origin (conf.py) or of [needs.json_origin] "
+        "(ubproject.toml)"
+    ),
 }
 """``"2a3"``: the warning of each finding of the told table (``v2a3-draft.md`` rule 17),
-naming the key and never the told value."""
+naming the key and never the told value; ``json_origin_remote_unsure`` names its cause
+(:data:`_REMOTE_UNSURE_CAUSES`) instead, and the way out in both spellings of the table.
+Each is given ONCE per build (Sphinx's ``once``), however many files the build writes."""
+
+_REMOTE_UNSURE_CAUSES: Final = {
+    "include": "includes another file ([include] or [includeIf])",
+    "insteadOf": "rewrites the origin url (an insteadOf value is a prefix of it)",
+}
+"""``"2a3"``: what ``json_origin_remote_unsure`` says of each cause rule 16.9 names."""
 
 
 def read_drafts() -> tuple[str, ...]:
@@ -463,7 +477,10 @@ class NeedsFileDraft:
 
     def _own(self, project: dict[str, Any]) -> dict[str, Any]:
         """``"2a3"``: the writer's own entry (rules 14 to 17), read once per writer, its
-        configuration's findings warned about then."""
+        configuration's findings warned about then, each once per build: a build that
+        writes ``needs.json`` and the per-id files makes a writer for each. The files
+        reader ``_git``, imported here alone, reads a ``config`` file with ``_origins``'
+        grammar (rule 16)."""
         if self._own_entry is not None:
             return self._own_entry
         from sphinx_needs._git import NoWorkTree, read_work_tree
@@ -479,7 +496,11 @@ class NeedsFileDraft:
             if isinstance(found, NoWorkTree):
                 if found.reason is not None:
                     log_warning(
-                        LOGGER, f"needs_json_origin: {found.reason}", "config", None
+                        LOGGER,
+                        f"needs_json_origin: {found.reason}",
+                        "config",
+                        None,
+                        once=True,
                     )
             else:
                 read = {"commit": found.commit, "shallow": found.shallow}
@@ -488,13 +509,22 @@ class NeedsFileDraft:
                     read["repo_path"] = found.repo_path
                 if found.branch is not None:
                     read["branch"] = found.branch
-                if found.config is not None and (
-                    url := _origins.config_remote_url(found.config)
-                ):
-                    read["origin_url"] = url
+                if found.origin_url is not None:
+                    read["origin_url"] = found.origin_url
+                if found.origin_dropped is not None:
+                    read["origin_dropped"] = found.origin_dropped
         own, findings = _origins.own_entry(project, read, told)
+        dropped = (read or {}).get("origin_dropped")
         for code, key in findings:
-            log_warning(LOGGER, _ORIGIN_FINDINGS[code].format(key=key), "config", None)
+            log_warning(
+                LOGGER,
+                _ORIGIN_FINDINGS[code].format(
+                    key=key, cause=_REMOTE_UNSURE_CAUSES.get(dropped or "", "")
+                ),
+                "config",
+                None,
+                once=True,
+            )
         self._own_entry = own
         return own
 

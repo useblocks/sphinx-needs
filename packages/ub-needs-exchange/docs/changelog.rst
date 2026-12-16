@@ -14,6 +14,17 @@ Unreleased
   read through the private ``Version._origins``, and the rules live in the private module
   ``ub_needs_exchange._origins``, which nothing in the package imports. ubCode owes a
   re-vendor of the corpus.
+- 🧪 **The draft "2a3": the git-file reader's one rule (unreleased, private).** The contract's
+  rule 15 replaces its list of corner cases by one rule for a reader of a work tree's files:
+  every test of a path is one of three calls, and a failure that is not "not there" gives no
+  repository; rule 18 lists the measured cases where the reader still answers otherwise than git.
+  It reads a ``.git`` file and ``commondir`` as git does (``gitdir:`` and one space; every trailing
+  LF and CR dropped, nothing else), a linked work tree's configuration as git does under
+  ``extensions.worktreeConfig``, a branch from the common directory only, and ``packed-refs`` by an exact line
+  grammar. Rule 16 reads the url on into ``config.worktree``,
+  leaves the remote out where the configuration includes a file or an ``insteadOf`` matches
+  the url, and gives the facts of the work-tree configuration from one parse; the corpus's
+  ``git-config`` and ``entry`` layers grow by those cases. ubCode owes a re-vendor.
 
 .. _`release:1.3.1`:
 
