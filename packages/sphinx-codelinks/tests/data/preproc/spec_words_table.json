@@ -2,6 +2,7 @@
   "description": "THE SHARED SPEC WORDS TABLE: an entry's words after its compiler word (the compiler is toolchain/bin/arm-none-eabi-gcc, named with a directory, with the toolchain of 'toolchain' written into the entry's directory) -> whether a sysroot is derived and the directories the spec files add, as written. 'gcc' is what GCC 13.2 (Arm GNU) did with the row's words, measured by the ground-truth probe.",
   "toolchain": {
     "toolchain/bin/arm-none-eabi-gcc": "",
+    "toolchain/lib/gcc/arm-none-eabi/13.2.1/README": "GCC's one version directory (A3.4)\n",
     "toolchain/arm-none-eabi/include/stdio.h": "#pragma once\n",
     "toolchain/arm-none-eabi/include/newlib-nano/newlib.h": "#pragma once\n",
     "toolchain/arm-none-eabi/include/nano2/newlib.h": "#pragma once\n",
@@ -191,6 +192,25 @@
       "rule": "P2",
       "words": [
         "--specs=.."
+      ],
+      "derives": false,
+      "adds": []
+    },
+    {
+      "id": "name_with_a_colon",
+      "rule": "A3.6",
+      "words": [
+        "--specs=c:nosys.specs"
+      ],
+      "derives": false,
+      "adds": [],
+      "gcc": "Windows: a drive-relative name"
+    },
+    {
+      "id": "name_with_a_colon_only",
+      "rule": "A3.6",
+      "words": [
+        "--specs=:"
       ],
       "derives": false,
       "adds": []

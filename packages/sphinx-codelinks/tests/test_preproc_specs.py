@@ -181,40 +181,260 @@ P5_ABSOLUTE = (
 )
 
 
-def _plain_toolchain(root: Path, layout: str = "tarball") -> tuple[str, str]:
-    """A toolchain with ``include/stdio.h`` and newlib-nano's directory; the compiler
-    word (relative to ``root``) and the derived sysroot."""
-    sysroot = root / "toolchain" / (TRIPLE if layout == "tarball" else f"lib/{TRIPLE}")
+VERSION_DIR = f"toolchain/lib/gcc/{TRIPLE}/13.2.1"
+
+
+def _plain_toolchain(
+    root: Path, layout: str = "tarball", *, compiler: str = COMPILER
+) -> tuple[str, str]:
+    """A toolchain with ``include/stdio.h``, newlib-nano's directory and GCC's one
+    version directory; the compiler word (relative to ``root``) and the derived
+    sysroot."""
+    prefix = Path(compiler).name.removesuffix("-gcc")
+    sysroot = root / "toolchain" / (prefix if layout == "tarball" else f"lib/{prefix}")
     _write(
         root,
         {
-            COMPILER: "",
+            compiler: "",
             f"{sysroot.relative_to(root).as_posix()}/include/stdio.h": "",
             f"{sysroot.relative_to(root).as_posix()}/include/newlib-nano/newlib.h": "",
+            f"toolchain/lib/gcc/{prefix}/13.2.1/README": "",
         },
     )
-    return COMPILER, str(sysroot)
+    return compiler, str(sysroot)
 
 
 def _derive(root: Path, *names: str) -> tuple[str, tuple[str, ...]] | None:
     return _derive_words(root, [f"--specs={name}" for name in names])
 
 
+# GCC 13.2's places for --specs=NAME (A3.4, measured by planting one file at a time),
+# relative to the toolchain's top: D is the sysroot, P the triple, V the version
+PLACES = {
+    "tarball": [
+        f"lib/gcc/{TRIPLE}/13.2.1",  # TOP/lib/gcc/P/V
+        "lib/gcc",  # TOP/lib/gcc
+        f"{TRIPLE}/lib/{TRIPLE}/13.2.1",  # D/lib/P/V
+        f"{TRIPLE}/lib",  # D/lib
+        f"{TRIPLE}/usr/lib/{TRIPLE}/13.2.1",  # D/usr/lib/P/V
+        f"{TRIPLE}/usr/lib",  # D/usr/lib
+    ],
+    "debian": [
+        f"lib/gcc/{TRIPLE}/13.2.1",
+        "lib/gcc",
+        f"lib/{TRIPLE}/lib/{TRIPLE}/13.2.1",
+        f"lib/{TRIPLE}/lib",
+    ],
+}
+# places GCC does not look in (measured: it falls back to the working directory)
+NOT_PLACES = {
+    "tarball": [
+        f"{TRIPLE}/newlib",
+        TRIPLE,
+        "lib",
+        f"lib/{TRIPLE}/lib",
+        f"lib/gcc/{TRIPLE}",
+        f"{TRIPLE}/lib/thumb/v7e-m+fp/hard",
+        f"{TRIPLE}/lib/gcc/{TRIPLE}/13.2.1",
+    ],
+    "debian": [
+        f"lib/{TRIPLE}/newlib",
+        f"lib/{TRIPLE}",
+        f"lib/{TRIPLE}/usr/lib",
+        f"lib/{TRIPLE}/usr/lib/{TRIPLE}/13.2.1",
+        f"{TRIPLE}/lib",
+        f"lib/gcc/{TRIPLE}",
+        f"lib/{TRIPLE}/lib/thumb/v7e-m+fp/hard",
+    ],
+}
+
+
 @pytest.mark.parametrize(
-    "where",
-    ["arm-none-eabi/lib", "arm-none-eabi/newlib", "lib/gcc/arm-none-eabi/13.2.1"],
+    ("layout", "where"),
+    [
+        pytest.param(layout, where, id=f"{layout}-{where}")
+        for layout, places in PLACES.items()
+        for where in places
+    ],
 )
-def test_the_file_is_found_in_each_of_the_three_places(
-    tmp_path: Path, where: str
+def test_the_file_is_found_in_each_of_gccs_places(
+    tmp_path: Path, layout: str, where: str
 ) -> None:
-    """P2: ``D/lib/NAME``, ``D/newlib/NAME``, ``TOP/lib/gcc/P/<version>/NAME``."""
+    """A3.4: each place of GCC's own list for the layout, the file there alone."""
     root = tmp_path.resolve()
-    _compiler, sysroot = _plain_toolchain(root)
-    _write(root, {f"toolchain/{where}/nano.specs": NANO})
-    assert _derive(root, "nano.specs") == (
-        sysroot,
-        (sysroot + "/include/newlib-nano",),
+    _compiler, sysroot = _plain_toolchain(root, layout)
+    _write(root, {f"toolchain/{where}/nosys.specs": NOSYS})
+    assert _derive(root, "nosys.specs") == (sysroot, ())
+
+
+@pytest.mark.parametrize(
+    ("layout", "where"),
+    [
+        pytest.param(layout, where, id=f"{layout}-{where}")
+        for layout, places in NOT_PLACES.items()
+        for where in places
+    ],
+)
+def test_a_file_where_gcc_does_not_look_is_not_read(
+    tmp_path: Path, layout: str, where: str
+) -> None:
+    """A3.4: a file only in a directory GCC does not search for it (``D/newlib`` by
+    that name, a multilib directory, the other layout's ``D/lib``) is not read."""
+    root = tmp_path.resolve()
+    _plain_toolchain(root, layout)
+    _write(root, {f"toolchain/{where}/nosys.specs": NOSYS})
+    assert _derive(root, "nosys.specs") is None
+
+
+@pytest.mark.parametrize(
+    ("layout", "where"),
+    [
+        pytest.param(layout, where, id=f"{layout}-{where}")
+        for layout, places in PLACES.items()
+        for where in places
+    ],
+)
+def test_a_differing_copy_in_any_place_is_not_accepted(
+    tmp_path: Path, layout: str, where: str
+) -> None:
+    """A3.4: a copy whose bytes differ, in any place of the list, beside one in
+    another place: not accepted, whichever of the two GCC would read first."""
+    root = tmp_path.resolve()
+    _plain_toolchain(root, layout)
+    other = next(place for place in PLACES[layout] if place != where)
+    _write(
+        root,
+        {
+            f"toolchain/{other}/nosys.specs": NOSYS,
+            f"toolchain/{where}/nosys.specs": "# another file\n" + NOSYS,
+        },
     )
+    assert _derive(root, "nosys.specs") is None
+
+
+@pytest.mark.parametrize("versions", [[], ["13.2.1", "14.1.0"]], ids=["none", "two"])
+def test_gccs_version_directory_must_be_one(
+    tmp_path: Path, versions: list[str]
+) -> None:
+    """A3.4: ``TOP/lib/gcc/P`` holding no version directory, or more than one: the
+    version GCC searches is not known, so nothing is accepted."""
+    root = tmp_path.resolve()
+    _write(
+        root,
+        {
+            COMPILER: "",
+            f"toolchain/{TRIPLE}/include/stdio.h": "",
+            f"toolchain/{TRIPLE}/lib/nosys.specs": NOSYS,
+            f"toolchain/lib/gcc/{TRIPLE}/README": "",
+            **{f"toolchain/lib/gcc/{TRIPLE}/{v}/README": "" for v in versions},
+        },
+    )
+    assert _derive(root, "nosys.specs") is None
+    assert _derive_words(root, []) is not None
+
+
+@UNIX
+def test_debians_lib_link_reaches_newlib(tmp_path: Path) -> None:
+    """A3.4: the Debian package's ``D/lib`` is a link to ``newlib``: a file in
+    ``D/newlib`` is read through ``D/lib``, the one name GCC searches."""
+    root = tmp_path.resolve()
+    _compiler, sysroot = _plain_toolchain(root, "debian")
+    _write(root, {f"toolchain/lib/{TRIPLE}/newlib/nosys.specs": NOSYS})
+    (Path(sysroot) / "lib").symlink_to("newlib")
+    assert _derive(root, "nosys.specs") == (sysroot, ())
+
+
+@UNIX
+def test_d_lib_is_spelled_as_gcc_spells_it(tmp_path: Path) -> None:
+    """A3.4: GCC spells ``D/lib`` also as ``TOP/lib/gcc/P/V/../../../../P/lib``, whose
+    ``..`` the system resolves from where ``V`` really is: with ``V`` a link to a
+    directory elsewhere, a differing copy at that spelling's end is not accepted."""
+    root = tmp_path.resolve()
+    _write(
+        root,
+        {
+            COMPILER: "",
+            f"toolchain/{TRIPLE}/include/stdio.h": "",
+            f"toolchain/{TRIPLE}/lib/nosys.specs": NOSYS,
+            "elsewhere/a/b/c/13.2.1/README": "",
+            f"elsewhere/{TRIPLE}/lib/nosys.specs": "# another file\n" + NOSYS,
+        },
+    )
+    (root / "toolchain" / "lib" / "gcc" / TRIPLE).mkdir(parents=True)
+    (root / "toolchain" / "lib" / "gcc" / TRIPLE / "13.2.1").symlink_to(
+        root / "elsewhere" / "a" / "b" / "c" / "13.2.1"
+    )
+    assert _derive(root, "nosys.specs") is None
+    (root / "elsewhere" / TRIPLE / "lib" / "nosys.specs").write_bytes(NOSYS.encode())
+    assert _derive(root, "nosys.specs") is not None
+
+
+@UNIX
+def test_a_name_with_a_colon_is_not_read(tmp_path: Path) -> None:
+    """A3.6: ``c:nosys.specs`` (on Windows a drive-relative name, outside the
+    toolchain) is not a spec file's name, even where such a file exists."""
+    root = tmp_path.resolve()
+    _plain_toolchain(root)
+    _write(root, {f"toolchain/{TRIPLE}/lib/c:nosys.specs": NOSYS})
+    assert _derive(root, "c:nosys.specs") is None
+
+
+@pytest.mark.parametrize(
+    ("prefix", "reads"),
+    [
+        ("arm-none-eabi", True),
+        ("armeb-none-eabi", True),
+        ("arm-zephyr-eabi", True),
+        ("arm-none-eabihf", True),
+        ("arm-eabi", True),
+        ("ARM-none-EABI", True),
+        ("riscv64-unknown-elf", False),
+        ("riscv32-unknown-elf", False),
+        ("powerpc-eabi", False),
+        ("xtensa-esp32-elf", False),
+        ("aarch64-none-elf", False),
+        ("arm-none-elf", False),
+        ("arm-linux-gnueabi", False),
+        ("thumb-none-eabi", False),
+        ("xarm-none-eabi", False),
+    ],
+)
+def test_spec_files_are_read_only_for_an_arm_eabi_toolchain(
+    prefix: str, reads: bool
+) -> None:
+    """A3.5: GCC's built-in spec names were measured for arm-none-eabi only: its first
+    component starts with ``arm``, its last with ``eabi``."""
+    assert _specs().reads_spec_files(prefix) is reads
+
+
+@pytest.mark.parametrize("name", ["nosys.specs", "nano.specs"])
+def test_another_targets_spec_word_derives_nothing(tmp_path: Path, name: str) -> None:
+    """A3.5: a riscv toolchain shipping the same files: an entry with a spec word
+    derives nothing, as before spec files were read; without one it derives."""
+    root = tmp_path.resolve()
+    compiler, _sysroot = _plain_toolchain(
+        root, compiler="toolchain/bin/riscv64-unknown-elf-gcc"
+    )
+    _write(
+        root,
+        {
+            "toolchain/riscv64-unknown-elf/lib/nosys.specs": NOSYS,
+            "toolchain/riscv64-unknown-elf/lib/nano.specs": NANO,
+        },
+    )
+    chains = toolchain.Toolchains(lambda _triple: True)
+    argv = [compiler, f"--specs={name}"]
+    assert (
+        chains.derivation_for(
+            compiler,
+            root,
+            "riscv64-unknown-elf",
+            specs=toolchain.spec_words(argv, 0),
+        )
+        is None
+    )
+    assert chains.spec_record() == ()
+    assert chains.derivation_for(compiler, root, "riscv64-unknown-elf") is not None
 
 
 def test_a_file_only_in_the_working_directory_is_not_read(tmp_path: Path) -> None:
@@ -226,16 +446,12 @@ def test_a_file_only_in_the_working_directory_is_not_read(tmp_path: Path) -> Non
 
 
 def test_identical_copies_are_one_file(tmp_path: Path) -> None:
-    """P2: found more than once, all byte-identical (Debian's ``lib -> newlib``)."""
+    """A3.4: found in every place of the list, all byte-identical."""
     root = tmp_path.resolve()
     _compiler, sysroot = _plain_toolchain(root)
     _write(
         root,
-        {
-            "toolchain/arm-none-eabi/lib/nosys.specs": NOSYS,
-            "toolchain/arm-none-eabi/newlib/nosys.specs": NOSYS,
-            "toolchain/lib/gcc/arm-none-eabi/13.2.1/nosys.specs": NOSYS,
-        },
+        {f"toolchain/{where}/nosys.specs": NOSYS for where in PLACES["tarball"]},
     )
     assert _derive(root, "nosys.specs") == (sysroot, ())
 
@@ -336,8 +552,8 @@ def test_a_link_to_a_device_is_not_a_spec_file(tmp_path: Path) -> None:
 
 
 def test_a_version_entry_that_is_a_file_is_no_place(tmp_path: Path) -> None:
-    """P2: an entry of ``lib/gcc/P`` that is not a directory holds no spec file, and
-    the others are still looked in."""
+    """A3.4: an entry of ``lib/gcc/P`` that is not a directory is no version
+    directory: the one directory beside it is GCC's."""
     root = tmp_path.resolve()
     _compiler, sysroot = _plain_toolchain(root)
     _write(
@@ -395,14 +611,19 @@ def test_every_file_system_failure_is_not_accepted(
     assert toolchain.specs_changed(record, {})
 
 
-def test_an_absent_version_directory_is_no_failure(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """P2: no ``lib/gcc/P`` at all (ENOENT) is "not there", not a failure."""
+def test_an_absent_version_directory_is_not_accepted(tmp_path: Path) -> None:
+    """A3.4: no ``lib/gcc/P`` at all: GCC's version directory is not known, the file
+    is not accepted (and nothing raises)."""
     root = tmp_path.resolve()
-    _compiler, sysroot = _plain_toolchain(root)
-    _write(root, {"toolchain/arm-none-eabi/lib/nosys.specs": NOSYS})
-    assert _derive(root, "nosys.specs") == (sysroot, ())
+    _write(
+        root,
+        {
+            COMPILER: "",
+            f"toolchain/{TRIPLE}/include/stdio.h": "",
+            f"toolchain/{TRIPLE}/lib/nosys.specs": NOSYS,
+        },
+    )
+    assert _derive(root, "nosys.specs") is None
 
 
 # --- P5 / A1.3: the added directories ---------------------------------------------------
@@ -431,7 +652,7 @@ def test_an_absolute_dir_is_taken_as_written(tmp_path: Path, layout: str) -> Non
     lib = (
         f"toolchain/{TRIPLE}/lib"
         if layout == "tarball"
-        else f"toolchain/lib/{TRIPLE}/newlib"
+        else f"toolchain/lib/{TRIPLE}/lib"
     )
     _write(root, {f"{lib}/nano.specs": P5_ABSOLUTE.format(dir=nano.as_posix())})
     assert _derive(root, "nano.specs") == (sysroot, (nano.as_posix(),))
@@ -442,7 +663,7 @@ def test_debians_own_nano_specs_needs_its_directory(tmp_path: Path) -> None:
     on a machine without it) is not accepted."""
     root = tmp_path.resolve()
     _plain_toolchain(root, "debian")
-    _write(root, {f"toolchain/lib/{TRIPLE}/newlib/nano.specs": NANO_DEBIAN})
+    _write(root, {f"toolchain/lib/{TRIPLE}/lib/nano.specs": NANO_DEBIAN})
     expected_none = not Path("/usr/include/newlib/nano").is_dir()
     assert (_derive(root, "nano.specs") is None) is expected_none
 
@@ -455,6 +676,7 @@ def test_an_added_directory_that_is_missing_is_not_accepted(tmp_path: Path) -> N
             COMPILER: "",
             f"toolchain/{TRIPLE}/include/stdio.h": "",
             f"toolchain/{TRIPLE}/lib/nano.specs": NANO,
+            f"{VERSION_DIR}/README": "",
         },
     )
     assert _derive(root, "nano.specs") is None
@@ -567,6 +789,7 @@ SPECS_PROJECT_FILES = {
     "toolchain/bin/arm-none-eabi-g++": "",
     "toolchain/arm-none-eabi/include/stdio.h": "#pragma once\n#define __NEWLIB__ 1\n",
     "toolchain/arm-none-eabi/lib/nosys.specs": NOSYS,
+    "toolchain/lib/gcc/arm-none-eabi/13.2.1/README": "",
     "src/refs.cpp": (
         "#include <stdio.h>\n"
         "// @need-ids: REQ_001\nvoid implements_a() {}\n"
@@ -708,6 +931,7 @@ def _placement(root: Path, argv: list[str], *, with_i: bool) -> set[str]:
         f"toolchain/{TRIPLE}/include/newlib.h": "#define FROM_SYSROOT 1\n",
         f"toolchain/{TRIPLE}/include/newlib-nano/newlib.h": "#define FROM_NANO 1\n",
         f"toolchain/{TRIPLE}/lib/nano.specs": NANO,
+        f"{VERSION_DIR}/README": "",
         "esys/newlib.h": "#define FROM_ENTRY_ISYSTEM 1\n",
     }
     if with_i:
@@ -780,3 +1004,59 @@ def test_the_added_directory_is_searched_where_gcc_searches_it(
     root = tmp_path.resolve()
     ids = _placement(root, [COMPILER, *words], with_i=with_i)
     assert ids == {"IMPL_ALWAYS", marker}
+
+
+def test_the_log_line_names_the_added_directories_for_every_entry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A3.7: one compiler, a first entry without an adding spec file and a second with
+    nano.specs: the line for the second names newlib-nano's directory too (the line
+    is due once per sysroot, compiler and added directories)."""
+    root = tmp_path.resolve()
+    _compiler, sysroot = _plain_toolchain(root)
+    _write(
+        root,
+        {
+            "a.c": "#include <stdio.h>\n// @a, IMPL_A, impl\n",
+            "b.c": "#include <stdio.h>\n// @b, IMPL_B, impl\n",
+            f"toolchain/{TRIPLE}/lib/nano.specs": NANO,
+            f"toolchain/{TRIPLE}/lib/nosys.specs": NOSYS,
+        },
+    )
+    db = root / "compile_commands.json"
+    db.write_text(
+        json.dumps(
+            [
+                {
+                    "directory": str(root),
+                    "file": name,
+                    "arguments": [COMPILER, spec, "-c", name],
+                }
+                for name, spec in (
+                    ("a.c", "--specs=nosys.specs"),
+                    ("b.c", "--specs=nano.specs"),
+                )
+            ]
+        )
+    )
+    lines: list[str] = []
+    monkeypatch.setattr(
+        analyse_module.logger, "debug", lambda msg, *_a, **_k: lines.append(str(msg))
+    )
+    analyse_module.forget_reported_sysroots()
+    analyse = SourceAnalyse(
+        SourceAnalyseConfig(
+            src_files=[root / "a.c", root / "b.c"],
+            src_dir=root,
+            comment_type=CommentType.cpp,
+            get_oneline_needs=True,
+            preprocessor=PreprocessorConfig(compile_commands=db, std="c11"),
+        )
+    )
+    analyse.git_remote_url = None
+    analyse.git_commit_rev = None
+    analyse.run()
+    derived = [line for line in lines if "derived from the compiler" in line]
+    nano = _joined(sysroot, "=/include/newlib-nano")
+    assert len(derived) == 2, derived
+    assert sum(f", reading {nano} first" in line for line in derived) == 1
