@@ -491,27 +491,28 @@ def _fifo(dot_git: Path) -> None:
 @pytest.mark.parametrize(
     "make", [_dangling, _loop, _fifo], ids=["dangling-link", "link-loop", "fifo"]
 )
-def test_a_git_that_is_neither_a_directory_nor_a_file_is_walked_past(
+def test_a_git_that_is_neither_a_directory_nor_a_file_stops_the_walk(
     git, outer: Path, make
 ):
-    """Rule 15: the walk stops at the first directory whose ``.git`` IS a directory or
-    a regular file, following symbolic links. A ``.git`` that is neither -- a dangling
-    link, a link loop, a FIFO -- is not a stopping point: the walk goes on, to the outer
-    repository, as git (2.50.1) does."""
+    """Rule 15: the walk stops at the first directory holding an entry ``.git`` of any
+    kind. One that is neither a directory nor a regular file, symbolic links followed --
+    a dangling link, a link loop, a FIFO -- names no git directory: no repository, never
+    the outer one's.
+
+    Rule 18: git's answer depends on its version, so git is asked only where every
+    version answers alike. Every git walks past a dangling link, to the outer repository
+    (``stat`` fails with ``ENOENT``: no ``.git`` there). A link loop and a FIFO were
+    walked past too before git 2.54.0 (measured on 2.41.0 and 2.50.1); from 2.54.0 git
+    refuses both (git 1dd27bfbfd, "setup: improve error diagnosis for invalid .git
+    files": ``error reading '.git'``, ``not a regular file: '.git'``; CI's 2.56.1)."""
     docs = _inner(outer, None)
     try:
         make(outer / "wt" / ".git")
     except (OSError, AttributeError, NotImplementedError):
         pytest.skip("no symbolic links or FIFOs here")
-    assert _toplevel(git, docs) == outer.resolve()
-    found = _read(docs)
-    assert (
-        found.commit
-        == git(docs, "rev-parse", "HEAD")
-        == git(outer, "rev-parse", "HEAD")
-    )
-    assert found.repo_path == "wt/docs"
-    assert _remote(found) == {"host": "github.com", "path": "example-org/OUTER"}
+    if make is _dangling:
+        assert _toplevel(git, docs) == outer.resolve()
+    assert read_work_tree(docs) == NoWorkTree()
 
 
 # ----------------------------------------------------- an unreadable path counts as absent
