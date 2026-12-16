@@ -1,5 +1,5 @@
 {
-  "ENV_DATA_VERSION": 43,
+  "ENV_DATA_VERSION": 44,
   "env": {
     "_need_all_needextend": "dict[str, NeedsExtendType]",
     "_needs_all_docs": "dict[str, list[str]]",
@@ -550,6 +550,7 @@
         "parser_lineno: int | None",
         "is_import: bool",
         "upstream: tuple[NeedSourceHop, ...]",
+        "upstream_origins: tuple[str | None, ...]",
         "dict_repr: NeedsSourceInfoType"
       ]
     },

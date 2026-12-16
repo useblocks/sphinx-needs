@@ -89,7 +89,8 @@ class NeedItemSource:
     provisional, as every hop is), :meth:`on_page`, and reading a source through
     :class:`NeedItemSourceProtocol` (``dict_repr``). **Provisional**: the constructor
     itself and its keywords (``hops``, ``lineno``, ``lineno_content``,
-    ``parser_lineno``, ``is_import``, ``upstream``), like the hop types, until the final
+    ``parser_lineno``, ``is_import``, ``upstream``, ``upstream_origins``), like the hop
+    types, until the final
     ``needs.json`` format version 2 carries them (the drafts of it do not end that):
     through 9.x a minor release only adds to them (a new optional keyword), and a
     rename, a removal or a change of a keyword's meaning or type waits for 10.0, because
@@ -143,6 +144,13 @@ class NeedItemSource:
     read by :ref:`needimport` or :ref:`needs_external_needs`, each with the ``origin`` of the
     project it belongs to (**provisional**). They come before ``hops``, which are this
     build's; no legacy key and no ``c.source`` facet reads them."""
+    upstream_origins: tuple[str | None, ...]
+    """Aligned with ``upstream``: for each of its hops, the entry of the file's
+    ``origins`` table the hop holds, as JSON text with its keys in the file's order, or
+    ``None`` where it holds none (**provisional**, and read by the unreleased draft
+    ``"2a3"`` only, whose rule 13 says which entry a hop holds). A file of any other
+    format holds none, so every element is ``None``. The needs of one import whose hops
+    hold the same entries share one tuple, and one text per entry."""
     dict_repr: NeedsSourceInfoType = field(init=False)
 
     def __init__(
@@ -154,8 +162,10 @@ class NeedItemSource:
         parser_lineno: int | None = None,
         is_import: bool = False,
         upstream: Iterable[NeedSourceHop] = (),
+        upstream_origins: Iterable[str | None] | None = None,
     ) -> None:
         hops = checked_hops(hops)
+        upstream = checked_hops(upstream)
         _set(
             self,
             hops=hops,
@@ -163,7 +173,8 @@ class NeedItemSource:
             lineno_content=lineno_content,
             parser_lineno=parser_lineno,
             is_import=is_import,
-            upstream=checked_hops(upstream),
+            upstream=upstream,
+            upstream_origins=_checked_origins(upstream_origins, len(upstream)),
             dict_repr=_legacy_keys(hops, lineno, lineno_content, is_import),
         )
 
@@ -355,6 +366,34 @@ def _legacy_keys(
         "is_import": is_import,
         "is_external": external is not None,
     }
+
+
+def _checked_origins(
+    origins: Iterable[str | None] | None, length: int
+) -> tuple[str | None, ...]:
+    """``upstream_origins`` as given -- the very tuple, so that the needs of one import
+    share it -- or, where none is given, ``None`` for each upstream hop.
+
+    :raises ValueError: if it is not aligned with the upstream hops.
+    :raises TypeError: if it is a text, or an element is neither a text nor ``None``.
+    """
+    if origins is None:
+        return (None,) * length
+    if isinstance(origins, str):
+        raise TypeError(
+            "upstream_origins must be an iterable of texts or None, not a text"
+        )
+    result = origins if isinstance(origins, tuple) else tuple(origins)
+    if len(result) != length:
+        raise ValueError(
+            f"upstream_origins has {len(result)} elements for {length} upstream hops"
+        )
+    for origin in result:
+        if origin is not None and not isinstance(origin, str):
+            raise TypeError(
+                f"an upstream origin must be a text or None, not {origin!r}"
+            )
+    return result
 
 
 def _page(docname: str | None) -> tuple[NeedSourceHop, ...]:

@@ -44,7 +44,7 @@ if TYPE_CHECKING:
 
 LOGGER = getLogger(__name__)
 
-ENV_DATA_VERSION: Final = 43
+ENV_DATA_VERSION: Final = 44
 """Version of the data stored in the environment.
 
 Bumped whenever the shape of that data changes, so that Sphinx re-reads instead of
@@ -337,6 +337,15 @@ environment (:class:`_NeedsBuildState`). A version 42 environment pickled by the
 build of one application holds the needs of the documents that build did not read as the
 first build post-processed them: loaded as needs as read, they would be post-processed
 once more until each document is read again.
+
+Version 44 changes the shape: :class:`~sphinx_needs.need_item.NeedItemSource` gains a
+field ``upstream_origins``, after ``upstream``, aligned with it: per upstream hop, the
+entry of the file's origins table the hop holds (the unreleased draft ``"2a3"``), or
+``None``. A slotted dataclass pickles its fields by position, so an unbumped rebuild over
+an existing ``_build`` would unpickle EVERY ``NeedItemSource``, imported or not, with the
+old ``dict_repr`` in the new slot and ``dict_repr`` itself unset, and reading
+``dict_repr`` would raise: every build over an old environment would fail. The first
+build after upgrading reads every document again.
 """
 
 
