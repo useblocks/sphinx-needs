@@ -14,6 +14,7 @@ the type the field's declaration expects, as it does for a link.
 
 import json
 import os
+import pickle
 import re
 import traceback
 from collections.abc import Callable
@@ -25,11 +26,12 @@ from sphinx.application import Sphinx
 from sphinx.errors import ExtensionError
 from sphinx.testing.util import SphinxTestApp
 from sphinx.util.console import strip_colors
+from sphinx.util.parallel import parallel_available
 
 from sphinx_needs.data import SphinxNeedsData
 from sphinx_needs.need_item import NeedLink
 from sphinx_needs_testkit import build_warnings
-from tests.util import needs_by_id, serial_and_parallel
+from tests.util import PADDING, needs_by_id, serial_and_parallel
 
 CONF = """\
 import os
@@ -523,6 +525,16 @@ def setup(app):
         needs["REQ_1"]["x"] = "text"
 
     app.connect("needs-before-post-processing", write)
+
+    if Path(__file__).with_name("early.txt").exists():
+        # the view asked for before any document is read: the needs are
+        # post-processed then, the needs kept from the first build as they are
+        def view(app, env, docnames):
+            from sphinx_needs.data import SphinxNeedsData
+
+            SphinxNeedsData(env).get_needs_view()
+
+        app.connect("env-before-read-docs", view, priority=900)
 """
 
 RETYPED_PAGES = {
@@ -538,13 +550,16 @@ def _read_documents(app: SphinxTestApp) -> list[str]:
     return re.findall(r"reading sources\.\.\. \[\s*\d+%\] (\S+)", status)
 
 
+@pytest.mark.parametrize("early", [False, True], ids=["in-the-write-phase", "early"])
 def test_a_stored_need_checks_against_this_builds_schema(
-    make_app: Callable[..., SphinxTestApp], tmp_path: Path
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path, early: bool
 ):
     """A need kept from an earlier build, its document not read again, is checked
     against the field declarations of the build in progress, not the ones it was
     created with: here the extension's field ``x`` changes from a string to an
-    integer between two builds, and the same write is taken, then refused."""
+    integer between two builds, and the same write is taken, then refused. So it is
+    when the needs are post-processed before any document is read (``early``): the
+    working copy is pointed at this build's fields, the stored need not yet."""
     srcdir = tmp_path / "src"
     srcdir.mkdir()
     (srcdir / "conf.py").write_text(RETYPED_CONF, encoding="utf-8")
@@ -561,6 +576,8 @@ def test_a_stored_need_checks_against_this_builds_schema(
         app.cleanup()
 
     (srcdir / "kind.txt").write_text("integer", encoding="utf-8")
+    if early:
+        (srcdir / "early.txt").write_text("", encoding="utf-8")
     # only b.rst is read again: REQ_1 is the need the first build stored
     b = srcdir / "b.rst"
     b.write_text(RETYPED_PAGES["b.rst"] + "\nMore prose.\n", encoding="utf-8")
@@ -571,7 +588,7 @@ def test_a_stored_need_checks_against_this_builds_schema(
     try:
         with pytest.raises(ExtensionError) as excinfo:
             app.build()
-        assert _read_documents(app) == ["b"]
+        assert _read_documents(app) == ([] if early else ["b"])
     finally:
         app.cleanup()
     cause = excinfo.value.__cause__
@@ -631,3 +648,72 @@ def test_a_needextend_names_the_value_it_cannot_append_to(test_app: Sphinx):
         "Cannot append to field 'refs' of need 'REQ_1', which holds int 5: only a "
         "string, a list or None can be appended to.",
     )
+
+
+PLAIN_CONF = """\
+extensions = ["sphinx_needs"]
+needs_fields = {"x": {"schema": {"type": "string"}}}
+"""
+
+
+def _pickled_needs_hold_the_pickled_schema(doctreedir: Path) -> None:
+    """Every need of the pickled environment holds the fields of its type in the
+    environment's own schema, the one schema the pickle holds."""
+    env = pickle.loads((doctreedir / "environment.pickle").read_bytes())
+    schema = env._needs_schema
+    needs = SphinxNeedsData(env)._stored_needs
+    assert needs
+    for need in needs.values():
+        assert need._fields is schema.for_type(need["type"]), need["id"]
+
+
+def test_the_needs_kept_from_an_earlier_build_hold_this_builds_schema(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path
+):
+    """A need whose document is not read again is pointed at the schema of the build
+    that keeps it, so the pickled environment holds that one schema, not one more for
+    each earlier build whose needs it keeps."""
+    srcdir = tmp_path / "src"
+    srcdir.mkdir()
+    (srcdir / "conf.py").write_text(PLAIN_CONF, encoding="utf-8")
+    for name, text in RETYPED_PAGES.items():
+        (srcdir / name).write_text(text, encoding="utf-8")
+    app = make_app("html", srcdir=srcdir, freshenv=True)
+    try:
+        app.build()
+        assert build_warnings(app) == []
+    finally:
+        app.cleanup()
+
+    b = srcdir / "b.rst"
+    b.write_text(RETYPED_PAGES["b.rst"] + "\nMore prose.\n", encoding="utf-8")
+    later = b.stat().st_mtime + 10
+    os.utime(b, (later, later))
+    app = make_app("html", srcdir=srcdir, freshenv=False)
+    try:
+        app.build()
+        assert build_warnings(app) == []
+        assert _read_documents(app) == ["b"]
+        _pickled_needs_hold_the_pickled_schema(Path(app.doctreedir))
+    finally:
+        app.cleanup()
+
+
+@pytest.mark.skipif(not parallel_available, reason="Parallel execution not supported")
+def test_the_needs_a_parallel_build_merges_hold_its_schema(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path
+):
+    """A need read by a parallel worker is pointed at the main process's schema, not
+    the worker's copy of it."""
+    srcdir = tmp_path / "src"
+    srcdir.mkdir()
+    (srcdir / "conf.py").write_text(PLAIN_CONF, encoding="utf-8")
+    for name, text in [*RETYPED_PAGES.items(), *PADDING]:
+        (srcdir / name).write_text(text, encoding="utf-8")
+    app = make_app("html", srcdir=srcdir, freshenv=True, parallel=2)
+    try:
+        app.build()
+        assert build_warnings(app) == []
+        _pickled_needs_hold_the_pickled_schema(Path(app.doctreedir))
+    finally:
+        app.cleanup()
