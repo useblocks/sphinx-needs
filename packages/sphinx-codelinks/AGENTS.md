@@ -161,7 +161,12 @@ to install. They DO need two things a normal checkout has and a stripped one may
   into a blob link at the current rev, read out of the git directory's `config` and `HEAD`.
   Worktrees are handled (`_git_dir` / `_git_common_dir` in `analyse/utils.py`); a checkout
   with no `origin` is not, and the build fails under `-nW` with five
-  `[codelinks.git_remote]` warnings.
+  `[codelinks.git_remote]` warnings. Every git file is read through `_read_git_text` and
+  every kind probe is `os.path`'s (never pathlib's, which re-raise `EACCES` below Python
+  3.14); a file that is there and cannot be read raises `GitUnreadable`, which
+  `read_git_state` warns about once per analysis, and `SourceAnalyse`'s `git_states` memo
+  (`rediscovery.git_states`, reset at `env-before-read-docs`) makes it once per project per
+  build.
 - **network for intersphinx** to `sphinx-needs.readthedocs.io` and `www.sphinx-doc.org`.
 
 These docs are the one end-to-end exercise of the extension — `src-trace` runs over four
