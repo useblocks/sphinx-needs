@@ -652,16 +652,17 @@ def test_a_repo_path_that_is_not_utf8_is_not_written(
     """Rule 15: a ``repo_path`` whose bytes are not UTF-8 is not written, so the
     ``srcdir`` root names its repository and no ``repo_path`` (rule 7: absent when not
     known). The files reader is handed the source directory's child ``a<FF>b`` as
-    Python holds such a name (a surrogate escape), since only some file systems can
+    Python holds such a name (a surrogate escape), through ``test_git_files.py``'s
+    stand-in that makes it an existing directory, since only some file systems can
     make it (``test_git_files.py`` pins the reader alone)."""
     from sphinx_needs import _git
+    from tests.test_git_files import _Aliased
 
-    read_work_tree = _git.read_work_tree
-    monkeypatch.setattr(
-        _git,
-        "read_work_tree",
-        lambda directory: read_work_tree(os.path.join(directory, "a\udcffb")),
-    )
+    def read_work_tree(directory: Any) -> Any:
+        alias = os.path.join(os.fspath(directory), "a\udcffb")
+        return _git._read_work_tree_where(alias, _Aliased(alias, Path(directory)))
+
+    monkeypatch.setattr(_git, "read_work_tree", read_work_tree)
     root = tmp_path / "repo"
     src = _write(root / "docs", {"conf.py": _conf("fw"), "index.rst": A_INDEX})
     commit = _work_tree(root, tmp_path / "home")
@@ -671,6 +672,75 @@ def test_a_repo_path_that_is_not_utf8_is_not_written(
     repository = "gitlab.example.com/group/sub/fw"
     assert entry["repositories"][repository]["git"]["commit"] == commit
     assert entry["roots"] == {"srcdir": {"repo": repository}}
+
+
+#: The warning of a remote rule 16.9 left out for an include.
+REMOTE_UNSURE_INCLUDE = (
+    "WARNING: needs_json_origin: the remote is not written: the repository's git "
+    "configuration includes another file ([include] or [includeIf]) "
+    "(json_origin_remote_unsure); tell 'remote' to write one [needs.config]"
+)
+
+
+@pytest.mark.parametrize(
+    ("lines", "warning"),
+    [
+        pytest.param(
+            '[includeIf "gitdir:/nowhere/"]\n\tpath = /nowhere/creds.config\n',
+            REMOTE_UNSURE_INCLUDE,
+            id="include",
+        ),
+        pytest.param(
+            '[url "https://mirror.example.org/"]\n\tinsteadOf = git@gitlab\n',
+            "WARNING: needs_json_origin: the remote is not written: the repository's "
+            "git configuration rewrites the origin url (an insteadOf value is a prefix "
+            "of it) (json_origin_remote_unsure); tell 'remote' to write one "
+            "[needs.config]",
+            id="insteadOf",
+        ),
+    ],
+)
+def test_a_remote_left_out_is_one_warning(
+    make_app: Any, tmp_path: Path, lines: str, warning: str
+) -> None:
+    """Rule 16.9 (R4 of the slice's brief): a work tree whose configuration includes a
+    file, or rewrites the origin url by ``insteadOf``, writes its repository without a
+    remote -- keyed by its root, ``srcdir`` -- and ONE warning naming the cause and the
+    way out. A build run with ``-W`` fails on it, as on any configuration warning."""
+    root = tmp_path / "repo"
+    src = _write(root / "docs", {"conf.py": _conf("fw"), "index.rst": A_INDEX})
+    commit = _work_tree(root, tmp_path / "home")
+    with (root / ".git" / "config").open("a", encoding="utf-8") as config:
+        config.write(lines)
+    app = _build(make_app, src)
+    assert _warnings(app) == [warning]
+    assert _document(app)["origins"]["fw"] == {
+        "project": {"name": "fw", "version": "1.0"},
+        "repositories": {
+            "srcdir": {"git": {"commit": commit, "branch": "main", "shallow": False}}
+        },
+        "roots": {"srcdir": {"repo": "srcdir", "repo_path": "docs"}},
+    }
+
+
+def test_a_told_remote_silences_the_warning(make_app: Any, tmp_path: Path) -> None:
+    """Rule 17: the way out the warning names -- a told ``remote`` -- writes that remote
+    and silences it; nothing else is told, so the rest is read."""
+    root = tmp_path / "repo"
+    told = {"remote": "https://gitlab.example.com/group/sub/fw.git"}
+    src = _write(
+        root / "docs", {"conf.py": _conf("fw", origin=told), "index.rst": A_INDEX}
+    )
+    commit = _work_tree(root, tmp_path / "home")
+    with (root / ".git" / "config").open("a", encoding="utf-8") as config:
+        config.write("[include]\n\tpath = more.conf\n")
+    app = _build(make_app, src)
+    assert _warnings(app) == []
+    git = _document(app)["origins"]["fw"]["repositories"][
+        "gitlab.example.com/group/sub/fw"
+    ]["git"]
+    assert git["commit"] == commit
+    assert git["remote"] == {"host": "gitlab.example.com", "path": "group/sub/fw"}
 
 
 @pytest.mark.parametrize("route", ["conf.py", "ubproject.toml"])
