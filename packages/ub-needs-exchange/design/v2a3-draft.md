@@ -161,9 +161,11 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
 14. A writer that names its project writes its own entry, under `project.name`, when a hop it writes has no
     `origin`; one that names none writes none.
 15. Its `project` is its envelope's. Its facts come from the work tree its source directory is in, found by walking
-    up from the RESOLVED source directory to the first directory holding `.git` (a directory, or a file `gitdir:
-    <path>`, a relative path resolved against that directory); the common directory is the one `<git dir>/commondir`
-    names when that file is present and not blank, else the git directory. They are read from files, never by
+    up from the RESOLVED source directory to the first directory holding an entry `.git` of any kind (a directory,
+    or a file `gitdir: <path>`, a relative path resolved against that directory; any other `.git`, symbolic links
+    followed — a dangling link, a link loop, a FIFO, a socket — names no git directory, so no repository, never an
+    enclosing one's); the common directory is the one `<git dir>/commondir` names when that file is present and not
+    blank, else the git directory. They are read from files, never by
     running `git`, and the environment (`GIT_DIR`, `GIT_WORK_TREE`, `GIT_COMMON_DIR`) is ignored: `commit` from
     `HEAD` (a sha, or `ref: <ref>` resolved as a file in the git directory, then the common directory, then
     `packed-refs`; the file is looked up by `<ref>` as written, never normalised, so `refs/heads/main/` and
@@ -181,7 +183,7 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     that cannot be resolved names no git directory; a `commondir` that does not name a directory (it cannot be
     resolved, it is missing, it passes through a file, it lies under a directory that cannot be searched) or that
     cannot be read names no common directory; either way, no repository. Only the walk's test of `.git` is by
-    `stat` alone, so a `.git` that `stat` finds stops the walk whatever can be read in it (rule 18).
+    `lstat` alone, so a `.git` that `lstat` finds stops the walk whatever can be read in it or through it (rule 18).
 16. **O-G The remote in `config`.** The file is read as bytes; every byte this rule names is ASCII, and any other
     byte is an ordinary character. A UTF-8 byte order mark (`EF BB BF`) at the very start is skipped. A CR followed
     by LF is read as one LF; the end of the file counts as an LF, each time it is read. **Whitespace** is space, tab
@@ -236,7 +238,10 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     empty, `.` or `..`. A told value that is not valid is a configuration warning (`json_origin_invalid`, at the
     key) and is not told; an unknown key is a warning (`json_origin_unknown_key`); told facts with no `commit` (read
     or told) are a warning (`json_origin_no_commit`, at the key `commit`) and write no repository.
-18. **Documented gaps**, the same in both tools: `url.<base>.insteadOf` is not applied (`git remote get-url` applies
+18. **Documented gaps**, the same in both tools. The reader does not mirror git's corner cases: unusual input gives
+    no repository (a wrong repository is worse than none), the same on every platform and for every git version;
+    the differences from git listed below are what is still measured against git 2.50.1, and are to be narrowed
+    that way. The gaps: `url.<base>.insteadOf` is not applied (`git remote get-url` applies
     it); `include.path` and `includeIf` are not followed; the global and system configuration and `config.worktree`
     are not read; a repository on the `reftable` ref backend has no loose or packed ref, so no commit and no
     repository (a warning says why); `GIT_DIR`, `GIT_WORK_TREE` and `GIT_COMMON_DIR` are ignored; with
@@ -249,9 +254,12 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     `core.bare = maybe`, `core.repositoryformatversion = x`; `[branch ""]` with a key). A NUL byte ends a url for git
     (`…/a<NUL>b/c.git` is `…/a` to it); this reader keeps the NUL, and rule 6 then gives no remote. A remote whose
     name begins with `/` is ignored by git, with a warning, and by this reader, which reads only `origin`: the url
-    is the same. Twelve more differences from git 2.50.1, measured, are the same in both tools and are not followed:
-    a `HEAD` that is a symbolic link (to `refs/heads/main`, say) is read as the file it names, so it gives a commit
-    and no branch (git: the branch); a symbolic ref under `refs/heads` (`HEAD` naming `refs/heads/a`, whose file is
+    is the same. Thirteen more differences from git 2.50.1, measured, are the same in both tools and are not
+    followed: a `.git` that is neither a directory nor a regular file, symbolic links followed (a dangling link, a
+    link loop, a FIFO), stops the walk of rule 15, so no repository, where git walks past it to an enclosing
+    repository (git 2.54.0 and later refuse a link loop and a FIFO, and still walk past a dangling link); a `HEAD`
+    that is a symbolic link (to `refs/heads/main`, say) gives no repository, whatever it names, on every platform
+    (git: the branch it names); a symbolic ref under `refs/heads` (`HEAD` naming `refs/heads/a`, whose file is
     `ref: refs/heads/main`) resolves to no commit, so no repository (git follows the chain); an empty or otherwise
     unusable `.git` directory — one that cannot be read, or whose `HEAD` is missing, unreadable, a directory, or
     neither a sha nor `ref: …` — stops the walk of rule 15, so no repository (git walks on to an enclosing
