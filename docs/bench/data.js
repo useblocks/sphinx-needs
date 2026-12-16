@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797426850062,
+  "lastUpdate": 1797427462508,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -33810,6 +33810,48 @@ window.BENCHMARK_DATA = {
             "value": 204.095545,
             "unit": "MB",
             "extra": "Commit: 34f2a0ef9d82859e2377abd9409120edc73befa3\nBranch: master\nTime: 2026-12-16T14:12:44+01:00\nCPU: Intel(R) Xeon(R) 6975P-C"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5bb2c2d87cdab3569bcdfddcdb26a3b61e2d49a4",
+          "message": "📚 The needs.json design documents open in plain words (#2704)\n\n**The problem.** The design documents of the needs.json format open with\ntheir status and their rules. A reader\ncannot tell from the first screen what each document is for.\n\n**The change.** `exchange-contract.md` and `v2a2-draft.md` each gain a\nshort section, `## In plain words`, right after\ntheir first paragraph: the problem the document answers, the idea with\none small example taken from the document\nitself, and what it does not do.\n\n- `exchange-contract.md`: a needs.json is how one project hands its\nneeds to another tool or project; several\nprograms read it, so this document is the one record of how it is READ,\nwith a corpus every reader is run against.\nIt does not say how the file is written, or what a project makes of a\nrecord.\n- `v2a2-draft.md`: what format 1 loses when a need is imported and\nwritten again, what format 2 writes instead, one\n  record as an example, and what the draft leaves for later ones.\n\n**What does not change.** No rule, no section number, no code and no\ncorpus. `v2a1-draft.md` already says it was\nreplaced. The draft `\"2a3\"` document gets its opener in #2703.\n\nOne paragraph outside the openers is reworded, because the opener\nsummarised it and it claimed more than the\nrepository shows: \"Why a format 2\" said format 1 \"was designed for\" a\nproject writing its needs and reading them\nback, and named sphinx-codelinks among the programs that hand needs over\nin a needs.json. `needimport` shipped three\npatch releases after the needs builder, and sphinx-codelinks writes no\nneeds.json. The paragraph now says what the\nfile is used for.\n\nEvery sentence of the two sections was checked against the reader or the\ncode by a second pass (both examples are\nread by `ub-needs-exchange` as the text says; a build that imports a\n`\"2a2\"` file and writes it again appends its\nown source steps).",
+          "timestamp": "2026-12-16T14:22:26+01:00",
+          "tree_id": "313edc5dbfcc355ab41d52e15eb18fab9c19eec0",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/5bb2c2d87cdab3569bcdfddcdb26a3b61e2d49a4"
+        },
+        "date": 1797427459857,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.07618320299999937,
+            "unit": "s",
+            "extra": "Commit: 5bb2c2d87cdab3569bcdfddcdb26a3b61e2d49a4\nBranch: master\nTime: 2026-12-16T14:22:26+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 15.871508812999991,
+            "unit": "s",
+            "extra": "Commit: 5bb2c2d87cdab3569bcdfddcdb26a3b61e2d49a4\nBranch: master\nTime: 2026-12-16T14:22:26+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 202.826472,
+            "unit": "MB",
+            "extra": "Commit: 5bb2c2d87cdab3569bcdfddcdb26a3b61e2d49a4\nBranch: master\nTime: 2026-12-16T14:22:26+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
           }
         ]
       }
