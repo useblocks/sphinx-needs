@@ -5,6 +5,29 @@ alpha of format 2, as far as it is built: its first slice, the envelope's `origi
 what a writer puts in it of its own facts, what it copies from the files it read, and what a
 reader keeps of it.
 
+## In plain words
+
+**The problem.** Needs travel through chains of projects: A writes a needs.json, B imports
+it and writes its own, C imports B's. Along the chain a need does not say which repository
+and commit its source lives in. The only trace in earlier formats is a full URL in a link
+field (sphinx-codelinks' `remote-url`), written need by need on the needs that carry one.
+
+**The idea.** A file says where each PROJECT comes from once, in an `origins` table of its
+envelope, and each step of a need's source names its project's entry by key: an upstream
+step by its `origin`, a step of the writer's own build, which states none, the writer's own
+entry under its `project.name`. A writer that names its project puts in its own entry (its
+project; the repository its source directory is in, where one is found: the commit, the
+branch, the remote and whether the clone is shallow; and where the source directory sits in
+that repository), and copies, as it held it, every entry that a step of a need it writes
+names — an upstream file's own entry and the entries that file copied in turn — under a new
+key (`fw~2`) only where two different entries would take one key. So the last file of a
+chain still holds the entry of every project its needs came through that wrote one, each
+stated once however many needs point at it.
+
+**What this slice does not do.** It writes, copies and reads the table. No link field
+changes yet: a later slice composes a need's links from the table, so that they need not be
+stored on every need.
+
 Its executable half is this package's own corpus,
 [`tests/fixtures/needs_json_2a3_draft_conformance.toml`](../tests/fixtures/needs_json_2a3_draft_conformance.toml),
 run by `tests/test_draft_2a3_conformance.py` over four layers: `document` (rule 12, and the
