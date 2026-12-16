@@ -688,7 +688,7 @@ requirement collects both kinds of reference:
   ``test_url`` are not registered, and a filter naming them is invalid.
 - **Why** ``start_sequence = "@@"``. The default one-line start sequence is ``@``, so a Doxygen line such as
   ``@param a, b`` -- it holds the field separator -- is a ``doxygen_tag`` warning in a ``/**``, ``/*!``, ``///`` or
-  ``//!`` comment and a one-line need in any other (see
+  ``//!`` comment and a one-line need in any other C or C++ comment (see
   :ref:`the note on documentation tags <oneline_doc_tags>`). Any start sequence Doxygen does not use avoids both.
 - **One id per command.** Everything after a marker, up to the next marker on the line, is read as ids: Doxygen's
   optional ``(short description)`` after the id (``\satisfies REQ_2 (stops it, safely)``) is read as the ids
