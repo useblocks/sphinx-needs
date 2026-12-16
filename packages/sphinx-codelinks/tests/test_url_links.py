@@ -714,12 +714,20 @@ def _unknown(placeholder: str) -> str:
         pytest.param("h/{rev:>5}", [_unknown("{rev:>5}")], id="unknown-with-spec"),
         pytest.param(
             "h/{commit.x}",
-            [_left_out("'h/{commit.x}' cannot be filled ('str' object has no attribute 'x')")],
+            [
+                _left_out(
+                    "'h/{commit.x}' cannot be filled ('str' object has no attribute 'x')"
+                )
+            ],
             id="attribute",
         ),
         pytest.param(
             "h/{commit!x}",
-            [_left_out("'h/{commit!x}' cannot be filled (Unknown conversion specifier x)")],
+            [
+                _left_out(
+                    "'h/{commit!x}' cannot be filled (Unknown conversion specifier x)"
+                )
+            ],
             id="conversion",
         ),
         pytest.param(
@@ -749,7 +757,11 @@ def _unknown(placeholder: str) -> str:
         ),
         pytest.param(
             "h/{commit/{path}",
-            [_left_out("'h/{commit/{path}' is not a valid pattern (unexpected '{' in field name)")],
+            [
+                _left_out(
+                    "'h/{commit/{path}' is not a valid pattern (unexpected '{' in field name)"
+                )
+            ],
             id="unbalanced-open",
         ),
         pytest.param(
@@ -796,7 +808,9 @@ _REV_PATTERN = "https://github.com/example-org/example-firmware/blob/{rev}/{path
 @pytest.mark.parametrize(
     ("pattern", "warnings"),
     [
-        pytest.param(_REV_PATTERN, [_unknown("{rev}"), _unknown("{end_line}")], id="rev"),
+        pytest.param(
+            _REV_PATTERN, [_unknown("{rev}"), _unknown("{end_line}")], id="rev"
+        ),
         pytest.param(
             "https://h/{commit:d}/{path}#L{line}",
             [

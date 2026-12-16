@@ -1220,5 +1220,7 @@ def test_analyse_warns_once_for_a_ref_that_cannot_be_read(tmp_path: Path) -> Non
     assert [record["remote_url"] for record in marked["demo"]] == [None]
     # rich wraps a long path anywhere, so the comparison is without whitespace
     output = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]|\s+", "", result.output)
-    assert output.count(re.sub(r"\s+", "", f"project 'demo': {ref} cannot be read (")) == 1
+    assert (
+        output.count(re.sub(r"\s+", "", f"project 'demo': {ref} cannot be read (")) == 1
+    )
     assert "noremotelinksarewrittenforit" in output

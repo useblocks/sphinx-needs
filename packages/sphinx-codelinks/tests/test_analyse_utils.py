@@ -11,6 +11,8 @@ from tree_sitter import Node as TreeSitterNode
 from tree_sitter import Parser, Query
 
 from sphinx_codelinks.analyse import utils
+from sphinx_codelinks.analyse.analyse import SourceAnalyse
+from sphinx_codelinks.config import SourceAnalyseConfig
 from sphinx_codelinks.source_discover.config import COMMENT_FILETYPE, CommentType
 
 
@@ -3461,15 +3463,17 @@ def _branch(repo_path: Path) -> str:
 
 def _analyse_git(src_dir: Path, monkeypatch: pytest.MonkeyPatch) -> tuple:
     """What a project's analysis reads from its repository, and what it warned."""
-    from sphinx_codelinks.analyse.analyse import SourceAnalyse
-    from sphinx_codelinks.config import SourceAnalyseConfig
-
     warnings = _Warnings()
     monkeypatch.setattr(utils, "logger", warnings)
     analyse = SourceAnalyse(
         SourceAnalyseConfig(src_files=[], src_dir=src_dir), name="p"
     )
-    return analyse.git_root, analyse.git_remote_url, analyse.git_commit_rev, warnings.seen
+    return (
+        analyse.git_root,
+        analyse.git_remote_url,
+        analyse.git_commit_rev,
+        warnings.seen,
+    )
 
 
 def _cannot_be_read(path: Path, subtype: str, seen: list[tuple[str, str]]) -> None:
@@ -3484,7 +3488,9 @@ def _cannot_be_read(path: Path, subtype: str, seen: list[tuple[str, str]]) -> No
 def _repository_shapes(tmp_path: Path, shape: str) -> tuple[Path, Path, Path, str]:
     """A repository (or a branch worktree of one) and its git file of ``shape``:
     ``(work tree, the file, the main repository, the warning's subtype)``."""
-    main = init_git_repo(tmp_path / "main", "https://github.com/test-user/test-repo.git")
+    main = init_git_repo(
+        tmp_path / "main", "https://github.com/test-user/test-repo.git"
+    )
     git_dir = main / ".git"
     if shape == "head":
         return main, git_dir / "HEAD", main, "git_head"

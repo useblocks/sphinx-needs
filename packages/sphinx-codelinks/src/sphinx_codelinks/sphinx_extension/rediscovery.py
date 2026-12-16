@@ -61,9 +61,9 @@ from sphinx_codelinks.analyse.analyse import (
     GitStateKey,
     SourceAnalyse,
 )
-from sphinx_codelinks.analyse.utils import GitState
 from sphinx_codelinks.analyse.pending import NOTHING, Pending
 from sphinx_codelinks.analyse.references import NeedIdRef
+from sphinx_codelinks.analyse.utils import GitState
 from sphinx_codelinks.config import (
     CodeLinksConfig,
     CodeLinksProjectConfigType,

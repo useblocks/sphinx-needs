@@ -1143,7 +1143,7 @@ def find_associated_scope(
     return association.node if isinstance(association, Association) else None
 
 
-class GitUnreadable(Exception):  # noqa: N818 -- a state, as git names it
+class GitUnreadable(Exception):
     """A git file or directory that is there but cannot be read (#2708): one this
     user may not read, a directory where a file belongs, a directory that cannot be
     searched. Raised by the readers below, caught once per analysis by
@@ -1179,7 +1179,9 @@ def _absent(error: OSError) -> bool:
     return isinstance(error, FileNotFoundError | NotADirectoryError)
 
 
-def _read_present(path: Path, subtype: str, errors: str = "surrogateescape") -> str | None:
+def _read_present(
+    path: Path, subtype: str, errors: str = "surrogateescape"
+) -> str | None:
     """:func:`_read_git_text`, or ``None`` when ``path`` is not there; a file that is
     there and cannot be read raises :class:`GitUnreadable`."""
     try:
