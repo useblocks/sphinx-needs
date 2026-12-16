@@ -5,7 +5,8 @@ its options to that need; whether the value changed is not considered. So an ext
 that applied nothing to a need -- written with no options, every option skipped with a
 warning at the directive, every option refused on the need's type, or a parent the need
 cannot take refused with a warning -- does not count, while an extend setting the value
-the need already has, or appending a link the need already has, does. ``is_modified`` and ``modifications`` say so in the
+the need already has, appending a link or giving a parent the need already has, or
+deleting a field, does. An extend counts once however many options it applied. ``is_modified`` and ``modifications`` say so in the
 ``needs.json`` and to every filter that reads them.
 """
 
@@ -139,6 +140,37 @@ Index
 .. needextend:: R_STATED
    :+parent_needs: R_ORPHAN
 
+.. req:: States the parent it is given again
+   :id: R_STATED_SAME
+   :parent_needs: R_HOLDER
+
+.. req:: Holds another need
+   :id: R_HOLDER_2
+
+   .. req:: Written in a need, given it again
+      :id: R_NESTED_SAME
+
+.. req:: Its status deleted
+   :id: R_DELETED
+   :status: open
+
+.. req:: Two options in one extend
+   :id: R_TWO_OPTIONS
+   :status: open
+
+.. needextend:: R_STATED_SAME
+   :+parent_needs: R_HOLDER
+
+.. needextend:: R_NESTED_SAME
+   :parent_needs: R_HOLDER_2
+
+.. needextend:: R_DELETED
+   :-status:
+
+.. needextend:: R_TWO_OPTIONS
+   :status: closed
+   :+tags: b
+
 modified-:need_count:`is_modified`-
 
 twice-:need_count:`modifications > 1`-
@@ -179,6 +211,14 @@ EXPECTED: dict[str, tuple[bool, int, str, Any]] = {
     "R_NESTED": (False, 0, "parent_needs", ["R_HOLDER"]),
     # a second parent appended to a need that has one: refused, with a warning
     "R_STATED": (False, 0, "parent_needs", ["R_HOLDER"]),
+    # the parent it states, appended again: applied, nothing changes
+    "R_STATED_SAME": (True, 1, "parent_needs", ["R_HOLDER"]),
+    # the need it is written in, given as its parent again: applied, nothing changes
+    "R_NESTED_SAME": (True, 1, "parent_needs", ["R_HOLDER_2"]),
+    # a field deleted: applied
+    "R_DELETED": (True, 1, "status", None),
+    # one extend applying two options: one modification, counted per extend
+    "R_TWO_OPTIONS": (True, 1, "tags", ["b"]),
 }
 
 
@@ -229,5 +269,5 @@ def test_a_filter_reads_the_count(test_app: Sphinx) -> None:
 
     html = Path(app.outdir, "index.html").read_text(encoding="utf-8")
     counts = dict(re.findall(r"(modified|twice)-(\d+)-", html))
-    assert sum(is_modified for is_modified, *_ in EXPECTED.values()) == 8
-    assert counts == {"modified": "8", "twice": "1"}
+    assert sum(is_modified for is_modified, *_ in EXPECTED.values()) == 12
+    assert counts == {"modified": "12", "twice": "1"}

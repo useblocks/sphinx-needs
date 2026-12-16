@@ -75,11 +75,13 @@ Improvements
   and table that reads them -- only when it applied at least one of its options to that need; whether the value
   changed is not considered, so an extend setting the value a need already has, or appending a link it already has,
   still counts. Every extend that matched a need counted before, so a need whose extend applied nothing read as
-  modified: one whose every option was skipped with a warning (a value that cannot be converted, a ``[[…]]`` or
-  ``<<…>>`` that cannot be parsed), or refused on the need with a warning (a field its need type does not allow to
-  extend, a parent the need cannot take), and one written with no options at all, the one such input that builds
-  with no warning and now reads as unmodified. Two descriptions in the ``needs.json`` schema say so. No warning is
-  added, and nothing the build stores changes. See :ref:`needextend_modifications`. (:issue:`2123`, :pr:`NNNN`)
+  modified: one whose every option was skipped with a warning (for example a value that cannot be converted, a
+  ``[[…]]`` or ``<<…>>`` that cannot be parsed, or an unknown option), or refused on the need with a warning (a field
+  its need type does not allow to extend, a parent the need cannot take), and one written with no options at all,
+  the one such input that builds with no warning and now reads as unmodified. A value that reads the counts (a
+  ``[[copy("modifications", …)]]``) moves with them. Two descriptions in the ``needs.json`` schema say so. No warning
+  is added. See :ref:`needextend_modifications`. ``ENV_DATA_VERSION`` is 45: the first build after upgrading reads
+  every document again. (:issue:`2123`, :pr:`NNNN`)
   **(changed output)**
 
 Bug fixes

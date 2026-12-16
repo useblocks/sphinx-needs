@@ -315,7 +315,8 @@ Then ``is_modified`` is ``True``, and ``modifications`` is increased by one: +1 
 So an extend setting the value the need already has counts, as does the second ``:+links: extend_test_004`` above.
 An extend that applies nothing to a need does not count:
 one written with no options,
-one whose every option is skipped with a warning (a value that cannot be converted, a function that cannot be parsed),
+one whose every option is skipped with a warning
+(for example a value that cannot be converted, a function that cannot be parsed, or an unknown option),
 or one whose every option is refused on the need, with a warning
 (a field its need type does not allow to extend, a parent the need cannot take).
 
