@@ -12,7 +12,8 @@ way.
 converted test results among them). On that road format 1 loses where a need was first
 written as soon as another project imports it and writes it again, and mixes the values a
 need was given with values a reader must ignore or recompute. It also writes a link to a
-part, a named piece of a need's text that a link can point at, as a string (`REQ_3.p1`)
+part, a named piece of a need with its own id and text that a link can point at, as a
+string (`REQ_3.p1`)
 in which an id holding a `.` cannot be told apart from a part.
 
 **The idea.** Format 2 writes what a need was given, and leaves out what a reader can work
@@ -80,11 +81,11 @@ read `"2a1"`).
 
 ## Why a format 2
 
-A needs.json is the file other programs hand needs to sphinx-needs in (code traced by
-sphinx-codelinks, test results converted by ub-test-reports, requirements exported from
-other tools), the file one project imports another's needs from (`needimport`,
-`needs_external_needs`), and a build artefact passed between build steps and kept as a
-baseline. On these roads format 1 falls short:
+A needs.json is the file other programs hand needs to sphinx-needs in (test results
+converted by ub-test-reports, requirements exported from other tools), the file one
+project imports another's needs from (`needimport`, `needs_external_needs`), and a build
+artefact passed between build steps and kept as a baseline. On these roads format 1 falls
+short:
 
 1. **Where a need came from is two keys.** A record says where it is placed (`docname`,
    `lineno`, `sections`), not where its text was written: the file it is written in when
