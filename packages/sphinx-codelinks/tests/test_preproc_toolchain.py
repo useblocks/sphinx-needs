@@ -990,7 +990,9 @@ _RESPONSE_FILES = {"x.rsp": "X --specs=nano.specs\n", "b.rsp": "X -Bpico/\n"}
         pytest.param([], ["-undefined", "--specs=nano.specs"], id="undefined"),
         pytest.param([], ["-isystem", "-B"], id="a_value"),
         pytest.param(["env", "CPATH=pico/include"], [], id="env_cpath"),
-        pytest.param(["env", "C_INCLUDE_PATH=pico/include"], [], id="env_c_include_path"),
+        pytest.param(
+            ["env", "C_INCLUDE_PATH=pico/include"], [], id="env_c_include_path"
+        ),
         pytest.param(["time"], [], id="time"),
     ],
 )

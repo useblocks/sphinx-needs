@@ -647,9 +647,7 @@ class SourceAnalyse:
         word, where = compiler, directory
 
         def derived(_args: list[str], triple: str) -> str | None:
-            sysroot = self.toolchains.sysroot_for(
-                word, where, triple, refused=refused
-            )
+            sysroot = self.toolchains.sysroot_for(word, where, triple, refused=refused)
             if sysroot is not None:
                 path = compiler_path(word, where)
                 if _first_report(sysroot, str(path)):
