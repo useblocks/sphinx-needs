@@ -44,6 +44,14 @@ New and Improved
 Fixes
 .....
 
+- 🐛 C, C++, C# and Go: a Doxygen command line holding a comma in a ``/**``, ``/*!``, ``///`` or ``//!`` comment
+  (``* @param a First operand, the augend``) is a ``doxygen_tag`` warning rather than a need with the id
+  ``the augend``, under the default start sequence ``@``: the rule ``--!`` comments in VHDL follow, with the same
+  command list (:ref:`oneline_invalid`). So a marker whose title starts with a Doxygen command in such a comment
+  (``@brief Does a, IMPL_1``) is now that warning, and no need; a ``//`` or ``/* */`` comment, Go's ``//``
+  documentation comment included, and any other start sequence are read as before.
+  (`#2171 <https://github.com/useblocks/sphinx-needs/issues/2171>`__)
+
 - 🐛 C/C++: a ``compile_commands.json`` entry in the ``command`` form written on Windows is read with its
   backslashes. Its ``command`` string was split by POSIX shell rules, which remove every backslash, so a
   compiler's path such as ``C:\gnu\bin\arm-none-eabi-gcc.exe`` lost the target its name carries and every

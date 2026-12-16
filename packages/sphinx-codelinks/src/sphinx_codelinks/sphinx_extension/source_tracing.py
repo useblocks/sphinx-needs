@@ -207,8 +207,10 @@ def setup(app: Sphinx) -> dict[str, Any]:
         # with a directory and that has no `sysroot` setting reads the C library beside
         # its compiler (`sysroot_source` `compiler`), which an environment at 17 read
         # without, and its scope records keep what each compiler derived
-        # (`ScopeRecord.toolchains`), which records at 17 lack
-        "env_version": 18,
+        # (`ScopeRecord.toolchains`), which records at 17 lack; 19: a Doxygen command
+        # line in a C, C++, C# or Go `/**`, `/*!`, `///` or `//!` comment is a
+        # `doxygen_tag` warning, where an environment at 18 holds the need it made
+        "env_version": 19,
         "parallel_read_safe": True,
         "parallel_write_safe": True,
     }

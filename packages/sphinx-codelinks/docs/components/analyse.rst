@@ -687,8 +687,9 @@ requirement collects both kinds of reference:
   ``remote_url_pattern``, as above) or :ref:`set_local_url` is on. Without it nothing is attached, ``impl_url`` and
   ``test_url`` are not registered, and a filter naming them is invalid.
 - **Why** ``start_sequence = "@@"``. The default one-line start sequence is ``@``, so a Doxygen line such as
-  ``@param a, b`` -- it holds the field separator -- is read as a one-line need (see
-  :ref:`the note on documentation tags <oneline_doc_tags>`). Any start sequence Doxygen does not use avoids that.
+  ``@param a, b`` -- it holds the field separator -- is a ``doxygen_tag`` warning in a ``/**``, ``/*!``, ``///`` or
+  ``//!`` comment and a one-line need in any other (see
+  :ref:`the note on documentation tags <oneline_doc_tags>`). Any start sequence Doxygen does not use avoids both.
 - **One id per command.** Everything after a marker, up to the next marker on the line, is read as ids: Doxygen's
   optional ``(short description)`` after the id (``\satisfies REQ_2 (stops it, safely)``) is read as the ids
   ``(stops``, ``it`` and ``safely)``, which warn as unknown needs. Leave the description out.

@@ -300,15 +300,23 @@ reported as one of these kinds, the kind leading the message:
   sequence. Under ``[[``, ECMAScript's internal-slot notation in a JSDoc line is read as a
   marker: ``[[Prototype]]`` alone is a ``too_few_fields`` warning, and
   ``[[Prototype]], [[Extensible]]`` a need.
-- ``doxygen_tag`` -- a line of a Doxygen comment (a VHDL line comment opened by ``--!``,
-  under ``comment_type = "vhdl"``) is a ``doxygen_tag`` warning, and never a need, under the
+- ``doxygen_tag`` -- a line of a Doxygen comment (in C, C++, C# and Go, under
+  ``comment_type`` ``cpp``, ``cs`` and ``go``, a block comment opened by ``/**`` or ``/*!``
+  or a line comment opened by ``///`` or ``//!``; in VHDL, under
+  ``comment_type = "vhdl"``, a line comment opened by ``--!``) is a ``doxygen_tag``
+  warning, and never a need, under the
   same rule as ``jsdoc_tag``, with Doxygen's special commands as the Doxygen 1.19.0 manual
   lists them (``param``, ``brief``, ``return``, ``see``, the requirements commands
   ``requirement``, ``satisfies`` and ``verifies``, ...) as the list and a command that ends
   at a space, a tab, ``[``, ``{`` or the line end (``@param[in] clk``, ``@code{.vhd}``):
   ``'@param' is a Doxygen tag, not a one-line need; use a start sequence that Doxygen
-  comments do not contain``. A ``--`` comment is no Doxygen comment, and neither is a
-  ``--!!`` comment (commented-out code, as ``////`` is beside ``///``).
+  comments do not contain``. So in ``/** @param a First operand, the augend */`` the
+  ``@param`` line is that warning rather than a need with the id ``the augend``, while
+  ``/// @Real Need, IMPL_1, impl`` (``Real`` is no command) is a need. A ``//`` or
+  ``/* */`` comment is no Doxygen comment (Go's own documentation comment, ``//``,
+  included), and neither is a ``////``, a ``/***`` or an empty ``/**/`` comment; in VHDL a
+  ``--`` comment is none, and neither is a ``--!!`` comment (commented-out code, as
+  ``////`` is beside ``///``).
 - ``swift_attribute`` -- a line of any Swift comment (``//``, ``///``, ``/* */``, ``/** */``,
   under ``comment_type = "swift"``) is a ``swift_attribute`` warning, and never a need, when
   all hold: the one-line start sequence is ``@`` (the sigil of Swift's attributes); nothing
@@ -368,10 +376,11 @@ no need and no warning. That is what keeps documentation tags quiet on the defau
     * @return nothing
     */
 
-``@param x the value`` and ``@return nothing`` are not markers; ``@brief Does a, IMPL_1``
-has the separator, so it is the need ``IMPL_1`` titled ``brief Does a``, as it always was.
-A tag line that does contain a comma is read as a marker, and warns if it does not fit the
-style, or if it fits but Sphinx-Needs refuses the need -- an id that does not match
-``needs_id_regex``, say.
+``@param x the value`` and ``@return nothing`` are not markers. ``@brief Does a, IMPL_1``
+has the separator: in this ``/**`` comment, a Doxygen comment, it is a ``doxygen_tag``
+warning (see above); in a ``/* */`` comment it is the need ``IMPL_1`` titled
+``brief Does a``. A tag line that does contain a comma, and that no tag rule above covers,
+is read as a marker, and warns if it does not fit the style, or if it fits but
+Sphinx-Needs refuses the need -- an id that does not match ``needs_id_regex``, say.
 A multi-character start sequence such as ``[[`` is specific enough to be a marker on its
 own, so ``[[ only-title ]]`` on a style requiring two fields warns ``too_few_fields``.
