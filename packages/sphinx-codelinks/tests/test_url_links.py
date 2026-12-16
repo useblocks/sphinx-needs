@@ -7,6 +7,7 @@ the last project read decide every need's remote link.
 """
 
 import json
+import pickle
 import re
 import subprocess
 from collections.abc import Callable
@@ -16,6 +17,7 @@ from types import SimpleNamespace
 import pytest
 import sphinx
 from sphinx.testing.util import SphinxTestApp
+from sphinx.util.console import strip_colors
 from sphinx.util.parallel import parallel_available
 
 from sphinx_codelinks.config import CodeLinksConfig
@@ -557,3 +559,30 @@ def test_a_submodule_traced_at_its_root_links_to_its_own_commit(
     ]
     roots = project_roots(app.confdir, CodeLinksConfig.from_sphinx(app.config))
     assert roots == {"code": (firmware / "ext").resolve().as_posix()}
+
+
+def test_an_environment_pickled_at_env_version_18_is_read_again(
+    tmp_path: Path, make_app: Callable[..., SphinxTestApp]
+) -> None:
+    """An environment of ``env_version`` 18 or older holds the records of a ``src_dir``
+    that is a nested work tree's root, read against the enclosing repository (#2706).
+    Nothing in the sources or the configuration changed, so ``env_version`` 19 is what
+    has the build discard it and read every document again."""
+    _issue_project(tmp_path)
+    _commit_all(tmp_path)
+    app = make_app(srcdir=tmp_path / "docs", freshenv=True)
+    app.build()
+    pickled = Path(app.doctreedir, "environment.pickle")
+    env = pickle.loads(pickled.read_bytes())
+    assert env.version["sphinx_codelinks"] >= 19
+    env.version["sphinx_codelinks"] = 18
+    pickled.write_bytes(pickle.dumps(env, pickle.HIGHEST_PROTOCOL))
+
+    app = make_app(srcdir=tmp_path / "docs", freshenv=False)
+    app.build()
+
+    status = strip_colors(app._status.getvalue())
+    assert (
+        "loading pickled environment... failed: build environment version not current"
+        in status
+    )
