@@ -352,9 +352,10 @@ class NeedLabels(Transform):
     reads ``ids[0]`` as the need's id and writes the others as anchors on the card), so
     the label is an anchor on the need, as a label before a note or a paragraph is.
 
-    Only a target that received a name is touched: an anonymous target before a need
-    (``.. __:``) gives it an id alone, built before, and its reference keeps linking to
-    the need's own id.
+    Only a target that received a name and an id other than the need's is touched: an
+    anonymous target before a need (``.. __:``) gives it an id alone, and a label whose
+    id is the need's own gives it nothing new; both built before, and their references
+    keep linking to the need's own id.
     """
 
     default_priority = 261
@@ -376,14 +377,23 @@ class NeedLabels(Transform):
             ):
                 continue
             moved = [i for i in target["ids"] if i != need_id]
+            if not moved:
+                # a label whose id is the need's own (an id pattern can admit
+                # docutils' ids): Sphinx resolves it to the target itself, which
+                # holds its name, and the need's anchor is the label's
+                continue
             need["ids"].extend(i for i in moved if i not in need["ids"])
             need["names"].extend(target["names"])
             target["ids"] = [need_id]
             target["names"] = []
             for label_id in moved:
                 self.document.ids[label_id] = need
-            # what marks the label referenced when the need is: docutils keeps it
-            # on the node holding the label's ids, so it moves with them
+            # such a label stacked with another: docutils registered the need's id
+            # at the target, which holds no name any more
+            if self.document.ids.get(need_id) is target:
+                self.document.ids[need_id] = need
+            # the names and what marks the label referenced move with its ids, to
+            # keep the doctree consistent: no output depends on them
             for attr in ("expect_referenced_by_name", "expect_referenced_by_id"):
                 if expected := getattr(target, attr, None):
                     setattr(need, attr, {**getattr(need, attr, {}), **expected})
