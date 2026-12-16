@@ -632,6 +632,99 @@ def test_the_derivation_is_memoised_per_compiler(
     assert len(derived) == 3
 
 
+def test_the_memo_is_keyed_by_the_joined_compiler_path(tmp_path: Path) -> None:
+    """Two entries write the same relative compiler, ``toolchain/bin/arm-none-eabi-gcc``,
+    from two directories that each hold their own toolchain: the memo is keyed by the
+    path joined to the entry's directory, never by the word as written, so each entry
+    derives its own sysroot."""
+    root = tmp_path.resolve()
+    _toolchain(root / "a" / "toolchain")
+    _toolchain(root / "b" / "toolchain", "debian")
+    chains = toolchain.Toolchains(lambda _triple: True)
+    word = "toolchain/bin/arm-none-eabi-gcc"
+    assert chains.sysroot_for(word, root / "a", "arm-none-eabi") == str(
+        root / "a" / "toolchain" / "arm-none-eabi"
+    )
+    assert chains.sysroot_for(word, root / "b", "arm-none-eabi") == str(
+        root / "b" / "toolchain" / "lib" / "arm-none-eabi"
+    )
+
+
+def test_two_directories_derive_their_own_sysroot_through_the_engine(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The same as :func:`test_the_memo_is_keyed_by_the_joined_compiler_path`, end to
+    end: one database, two entries, each read with its own toolchain's C library."""
+    root = tmp_path.resolve()
+    _toolchain(root / "a" / "toolchain")
+    _toolchain(root / "b" / "toolchain", "debian")
+    entries = []
+    for name in ("a", "b"):
+        (root / name / "main.c").write_text(MAIN)
+        entries.append(
+            {
+                "directory": str(root / name),
+                "file": "main.c",
+                "arguments": ["toolchain/bin/arm-none-eabi-gcc", "-c", "main.c"],
+            }
+        )
+    db = root / "compile_commands.json"
+    db.write_text(json.dumps(entries))
+    monkeypatch.setattr(analyse_module, "logger", _Logger())
+    analyse_module.forget_reported_sysroots()
+    analyse = SourceAnalyse(
+        SourceAnalyseConfig(
+            src_files=[root / "a" / "main.c", root / "b" / "main.c"],
+            src_dir=root,
+            comment_type=CommentType.cpp,
+            get_oneline_needs=True,
+            preprocessor=PreprocessorConfig(compile_commands=db, std="c11"),
+        )
+    )
+    analyse.git_remote_url = None
+    analyse.git_commit_rev = None
+    analyse.run()
+    derived = {
+        path.parent.name: decision.sysroot.dir
+        for path, _ordinal, _args, decision in analyse._entries_for(db)
+    }
+    assert derived == {
+        "a": str(root / "a" / "toolchain" / "arm-none-eabi"),
+        "b": str(root / "b" / "toolchain" / "lib" / "arm-none-eabi"),
+    }
+    ids = {need.need["id"] for need in analyse.oneline_needs}
+    assert {"IMPL_TARBALL", "IMPL_DEBIAN"} <= ids
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        # U+0130 lower-cases to two characters ("i" and a combining dot): a slice of
+        # the written name as long as the prefix ends one character late
+        pytest.param("arm-none-eab\u0130-gcc", id="dotted_capital_i_in_the_triple"),
+        pytest.param("\u0130arm-none-eabi-gcc", id="dotted_capital_i_first"),
+        # U+212A, the Kelvin sign, lower-cases to an ASCII "k": the written spelling
+        # is no ASCII triple, which GCC's own directories always are
+        pytest.param("\u212aarm-none-eabi-gcc", id="kelvin_sign"),
+    ],
+)
+def test_a_name_whose_prefix_cannot_be_spelled_as_written_derives_nothing(
+    tmp_path: Path, name: str
+) -> None:
+    """The candidate directories are spelled with the compiler's prefix as written; a
+    name whose written prefix is not an ASCII spelling of its lower-cased triple gives
+    no such spelling, so nothing is derived, whatever directories exist (the one a
+    slice by characters would spell included)."""
+    root = tmp_path.resolve()
+    compiler = root / "tc" / "bin" / name
+    compiler.parent.mkdir(parents=True)
+    compiler.write_text("")
+    for spelled in {name[:end] for end in range(len(name) - 6, len(name) - 1)}:
+        (root / "tc" / spelled / "include").mkdir(parents=True, exist_ok=True)
+        (root / "tc" / spelled / "include" / "stdio.h").write_text("")
+    assert toolchain.derive(compiler) is None
+
+
 # --- give: where a derived sysroot is used (T1) -------------------------------------------
 
 WD = "-working-directory=/w"
