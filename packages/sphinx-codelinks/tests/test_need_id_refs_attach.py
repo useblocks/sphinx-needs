@@ -152,3 +152,23 @@ def test_reference_remote_url_path_is_posix_for_windows_paths() -> None:
         3,
     )
     assert url == f"https://github.com/o/r/blob/{SHA}/src/deeper/refs.cpp#L3"
+
+
+def test_fill_remote_url_keeps_unknown_placeholders_literal() -> None:
+    """Unknown placeholders (like ``{rev}`` or ``{end_line}``) and format specs stay
+    literal instead of raising ``KeyError`` / ``ValueError``."""
+    url = fill_remote_url(
+        "https://github.com/o/r/blob/{rev}/{path}#L{line}-L{end_line}",
+        SHA,
+        PureWindowsPath("src") / PureWindowsPath("widget.cpp"),  # ty: ignore[invalid-argument-type]
+        7,
+    )
+    assert url == "https://github.com/o/r/blob/{rev}/src/widget.cpp#L7-L{end_line}"
+
+    url_spec = fill_remote_url(
+        "https://github.com/o/r/blob/{commit:.7}/{path}#L{line}",
+        SHA,
+        PureWindowsPath("src") / PureWindowsPath("widget.cpp"),  # ty: ignore[invalid-argument-type]
+        7,
+    )
+    assert url_spec == "https://github.com/o/r/blob/{commit:.7}/src/widget.cpp#L7"

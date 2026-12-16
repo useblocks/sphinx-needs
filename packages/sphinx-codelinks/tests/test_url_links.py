@@ -403,3 +403,78 @@ def test_pattern_separator_warning_is_suppressible(
     app.build()
 
     assert_no_warnings(app)
+
+
+@pytest.mark.parametrize(
+    ("pattern", "unknown"),
+    [
+        pytest.param(
+            "https://github.com/o/r/blob/{rev}/{path}#L{line}",
+            "rev",
+            id="rev",
+        ),
+        pytest.param(
+            "https://github.com/o/r/blob/{commit}/{path}#L{line}-L{end_line}",
+            "end_line",
+            id="end_line",
+        ),
+        pytest.param(
+            "https://github.com/o/r/blob/{commit:.7}/{path}#L{line}",
+            "commit:.7",
+            id="format_spec",
+        ),
+    ],
+)
+def test_pattern_with_unknown_placeholder_warns_and_builds(
+    tmp_path: Path,
+    make_app: Callable[..., SphinxTestApp],
+    pattern: str,
+    unknown: str,
+) -> None:
+    """An unknown placeholder in ``remote_url_pattern`` warns at ``config-inited``
+    under ``codelinks.config`` and lets the build complete without ``KeyError``."""
+    _project(tmp_path, patterns={"a": pattern})
+    app = make_app(srcdir=tmp_path / "docs", freshenv=True)
+    app.build()
+
+    suffix = " [codelinks.config]" if _SHOWS_WARNING_TYPES else ""
+    assert build_warnings(app) == [
+        f"WARNING: Project 'a': remote_url_pattern {pattern!r} uses unknown "
+        f"placeholder {{{unknown}}}; known placeholders are "
+        f"{{commit}}, {{path}}, {{line}}.{suffix}"
+    ]
+
+
+def test_unknown_placeholder_warning_needs_remote_urls(
+    tmp_path: Path, make_app: Callable[..., SphinxTestApp]
+) -> None:
+    """With remote URLs off the pattern is never filled in: no warning."""
+    _project(
+        tmp_path,
+        patterns={"a": "https://github.com/o/r/blob/{rev}/{path}#L{line}"},
+    )
+    toml = tmp_path / "docs" / "ubproject.toml"
+    toml.write_text(
+        toml.read_text(encoding="utf-8").replace(
+            "set_remote_url = true", "set_remote_url = false"
+        ),
+        encoding="utf-8",
+    )
+    app = make_app(srcdir=tmp_path / "docs", freshenv=True)
+    app.build()
+
+    assert_no_warnings(app)
+
+
+def test_unknown_placeholder_warning_is_suppressible(
+    tmp_path: Path, make_app: Callable[..., SphinxTestApp]
+) -> None:
+    _project(
+        tmp_path,
+        patterns={"a": "https://github.com/o/r/blob/{rev}/{path}#L{line}"},
+        conf_extra='suppress_warnings = ["codelinks.config"]\n',
+    )
+    app = make_app(srcdir=tmp_path / "docs", freshenv=True)
+    app.build()
+
+    assert_no_warnings(app)

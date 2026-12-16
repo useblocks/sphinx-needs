@@ -1649,6 +1649,9 @@ def form_https_url(
     )
 
 
+_KNOWN_REMOTE_URL_PLACEHOLDER_RE = re.compile(r"\{(commit|path|line)\}")
+
+
 def fill_remote_url(
     remote_url_pattern: str, commit: str | None, remote_path: PurePath, line: int | str
 ) -> str:
@@ -1656,8 +1659,15 @@ def fill_remote_url(
 
     ``{path}`` is POSIX on every platform, as a URL path is. The one place a created
     need's ``remote-url``, a reference's remote URL and ``codelinks analyse``'s
-    ``remote_url`` are formed from the pattern.
+    ``remote_url`` are formed from the pattern. Only the literal ``{commit}``,
+    ``{path}`` and ``{line}`` tokens are substituted in a single pass; unknown
+    placeholders remain literal rather than raising ``KeyError``.
     """
-    return remote_url_pattern.format(
-        commit=commit, path=remote_path.as_posix(), line=line
+    values = {
+        "commit": str(commit),
+        "path": remote_path.as_posix(),
+        "line": str(line),
+    }
+    return _KNOWN_REMOTE_URL_PLACEHOLDER_RE.sub(
+        lambda match: values[match.group(1)], remote_url_pattern
     )
