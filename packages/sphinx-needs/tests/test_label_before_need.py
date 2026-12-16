@@ -24,6 +24,7 @@ from pathlib import Path
 import pytest
 from sphinx.testing.util import SphinxTestApp
 
+from sphinx_needs.nodes import Need
 from sphinx_needs_testkit import assert_no_warnings, build_warnings
 
 _IMPORTED = {
@@ -346,6 +347,11 @@ def test_label_with_the_need_id(
     assert html.count('href="#req-host"') == 4, html
     assert html.count('id="req-host"') == 1, html
     assert re.search(r'<table [^>]*\bid="req-host">', html), html
+    # and the doctree as read is docutils' own: the need's target keeps the label
+    (need,) = app.env.get_doctree("index").findall(Need)
+    target = need.parent[need.parent.index(need) - 1]
+    assert (need["ids"], need["names"]) == (["req-host"], [])
+    assert target["names"] == ["req-host"]
 
 
 def test_stacked_label_with_the_need_id(
