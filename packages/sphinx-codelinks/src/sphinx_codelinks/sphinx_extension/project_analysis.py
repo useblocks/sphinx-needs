@@ -27,6 +27,7 @@ from sphinx_codelinks.config import (
     SourceAnalyseConfig,
     anchor_preproc_paths,
     config_base_dir,
+    effective_local_url_field,
     git_root_problem,
     git_root_warning,
     locate_src_dir,
@@ -130,7 +131,8 @@ class UrlContext:
     """``src_dir``, ``out_dir``, ``target_dir`` (the copies), and ``remote_src_dir``
     (the source directory below the git root) when remote URLs are on."""
     local_url_field: str | None
-    """The local URL field, when local URLs are on."""
+    """The local URL field, when local URLs are on and it is not the remote one's
+    name (:func:`~sphinx_codelinks.config.effective_local_url_field`)."""
     remote_url_field: str | None
     """The remote URL field, when remote URLs are on and the project has a pattern."""
     remote_url_pattern: str | None
@@ -150,11 +152,10 @@ def url_context(
         "out_dir": out_dir,
         "target_dir": out_dir / src_dir.name,
     }
-    local_url_field = None
+    # none when it shares the remote field's name (the remote URL is written there)
+    local_url_field = effective_local_url_field(codelinks_config)
     remote_url_field = None
     remote_url_pattern = None
-    if codelinks_config.set_local_url:
-        local_url_field = codelinks_config.local_url_field
     if codelinks_config.set_remote_url and project_config["remote_url_pattern"]:
         remote_url_field = codelinks_config.remote_url_field
         remote_url_pattern = project_config["remote_url_pattern"]

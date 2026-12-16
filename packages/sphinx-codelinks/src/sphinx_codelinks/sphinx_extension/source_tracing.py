@@ -21,12 +21,14 @@ from sphinx_codelinks.config import (
     CodeLinksProjectConfigType,
     check_configuration,
     declared_link_types,
+    effective_local_url_field,
     generate_project_configs,
     get_rst_ignored_warning,
     is_back_link_name,
     load_codelinks_table,
     need_id_refs_field_names,
     remote_url_pattern_warnings,
+    url_fields_warning,
 )
 from sphinx_codelinks.logger import configure_sphinx
 from sphinx_codelinks.sphinx_extension import debug
@@ -468,8 +470,11 @@ def update_sn_extra_options(_app: Sphinx, config: _SphinxConfig) -> None:
     _register_sn_field("project", "Source-tracing project")
     _register_sn_field("file", "Source file")
     _register_sn_field("directory", "Source directory")
-    if src_trace_sphinx_config.set_local_url:
-        _register_sn_field(src_trace_sphinx_config.local_url_field, "Local source URL")
+    # not registered when it shares the remote field's name: the remote URL is written
+    # there (``check_sphinx_configuration`` warns)
+    local_url_field = effective_local_url_field(src_trace_sphinx_config)
+    if local_url_field is not None:
+        _register_sn_field(local_url_field, "Local source URL")
     if src_trace_sphinx_config.set_remote_url:
         _register_sn_field(
             src_trace_sphinx_config.remote_url_field, "Remote source URL"
@@ -553,6 +558,10 @@ def prepare_env(
 
 def check_sphinx_configuration(app: Sphinx, _config: _SphinxConfig) -> None:
     config = CodeLinksConfig.from_sphinx(app.config)
+    # before the errors, which stop the build: a ``ref_url_field`` naming the shared
+    # URL field is one of them, and the warning names the settings behind it
+    if (equal_fields := url_fields_warning(config)) is not None:
+        logger.warning(equal_fields, type="codelinks", subtype="config")
     errors = check_configuration(config, declared_link_types(app.config))
     if errors:
         raise Exception("\n".join(errors))

@@ -1309,6 +1309,38 @@ def remote_url_pattern_warnings(config: CodeLinksConfig) -> list[str]:
     return warnings
 
 
+def effective_local_url_field(config: CodeLinksConfig) -> str | None:
+    """The field the local URL is written to, or ``None`` when none is written.
+
+    ``None`` when local URLs are off, and when remote URLs are on under the same field
+    name: the remote URL is written to the shared name and the local one is not, the
+    rule every writer of the local URL takes from here (#2709);
+    :func:`url_fields_warning` says so.
+    """
+    if not config.set_local_url:
+        return None
+    if config.set_remote_url and config.remote_url_field == config.local_url_field:
+        return None
+    return config.local_url_field
+
+
+def url_fields_warning(config: CodeLinksConfig) -> str | None:
+    """The warning for a local URL field that is not written because it shares its
+    name with the remote one, both kinds being on (:func:`effective_local_url_field`),
+    or ``None`` (``codelinks.config``)."""
+    if not (
+        config.set_local_url
+        and config.set_remote_url
+        and config.remote_url_field == config.local_url_field
+    ):
+        return None
+    return (
+        f'remote_url_field and local_url_field are both "{config.remote_url_field}"; '
+        "the remote URL is written to it and the local URL is not. Give "
+        "local_url_field another name to keep both"
+    )
+
+
 def _url_fields(config: CodeLinksConfig) -> set[str]:
     """The names of the URL fields the extension registers (when switched on)."""
     names: set[str] = set()
