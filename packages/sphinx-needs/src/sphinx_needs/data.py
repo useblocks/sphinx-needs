@@ -1649,9 +1649,22 @@ def merge_data(
             needs[other_id] = other_need
         elif other_id in needs:
             already_held.append(other_id)
-            # we only want to warn if the need comes from one of the docs parsed in this worker
+            # warn about a need only if this worker created it: a need of one of the
+            # documents it read, and not one it inherited when it was forked
             _docname = other_need["docname"]
-            if _docname in docnames:
+            if _docname in docnames or (
+                # A need ``add_need`` created with ``docname=None`` cannot say which
+                # worker created it. A worker forked after that need's chunk was
+                # merged inherited it, and hands back a copy equal to the need held
+                # here; a need this worker created under the same id differs from it
+                # (#2121). Every worker inherits the external needs, which have no
+                # docname either: the one held here may since have been replaced by a
+                # need of the project (above, from another worker), and the worker's
+                # copy of the external need is no duplicate.
+                _docname is None
+                and not other_need["is_external"]
+                and other_need != needs[other_id]
+            ):
                 message = (
                     f"A need with ID {other_id} already exists, "
                     f"title: {other_need['title']!r}."
