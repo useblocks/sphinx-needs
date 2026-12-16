@@ -2,7 +2,7 @@
 
 An opener (``[[``, ``<<``, ``<{``) with no closer (``]]``, ``>>``, ``}>``) after it opens
 nothing: it is two characters of the value, which is kept as written, with one
-``needs.unclosed_function`` warning where the value is written. Until 9.x+1 the text
+``needs.unclosed_function`` warning where the value is written. Before 9.5.0 the text
 after such an opener was applied as the call it looked like, silently, whenever it
 parsed (``:status: [[copy("id")`` set the need's id), and a lone ``<<`` in a variant
 field ate the text after it.
