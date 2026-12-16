@@ -1657,7 +1657,10 @@ def merge_data(
                 # worker created it. A worker forked after that need's chunk was
                 # merged inherited it, and hands back a copy equal to the need held
                 # here; a need this worker created under the same id differs from it
-                # (#2121). Every worker inherits the external needs, which have no
+                # (#2121), unless the two are equal in every field: such a duplicate
+                # is taken for the inherited copy and is not reported. A worker that
+                # wrote into the need it inherited hands back a copy that differs, and
+                # is reported. Every worker inherits the external needs, which have no
                 # docname either: the one held here may since have been replaced by a
                 # need of the project (above, from another worker), and the worker's
                 # copy of the external need is no duplicate.

@@ -638,7 +638,8 @@ def test_an_inherited_need_without_a_docname_is_not_reported(
     and at its merge it hands back the need it inherited, which is the need already
     held: the merge must not report it. A need with no document cannot say which
     worker created it; the inherited copy is equal to the held need, a worker's own
-    duplicate is not. That ``page_b``'s worker inherited the need is shown by the
+    duplicate is not, unless the two are equal in every field (see
+    :func:`test_two_equal_needs_without_a_docname_in_two_workers`). That ``page_b``'s worker inherited the need is shown by the
     refusal itself, which it can only give if it did.
     """
     app = test_app
@@ -690,6 +691,78 @@ def test_two_needs_without_a_docname_in_two_workers(
         return
     loser = "page_b" if kept == "index" else "index"
     assert warnings == [UNLOCATED.format(loser)]
+    assert cards(app) == {"index": 1, "page_b": 1}
+
+
+#: a page creating ``REQ_DUP`` with no docname; ``index`` and ``page_b`` are both this
+#: text, so their needs are equal in every field: line, section, title and content
+SAME_PAGE = """:orphan:
+
+Same
+====
+
+.. no-docname:: Same title
+
+   Same content.
+"""
+
+
+def same_page_files(merged_first: int) -> list[tuple[Path, str]]:
+    """``index`` and ``page_b`` are both :data:`SAME_PAGE`."""
+    conf_py, _, _, *pads = no_docname_files(merged_first)
+    return [
+        conf_py,
+        (Path("index.rst"), SAME_PAGE),
+        (Path("page_b.rst"), SAME_PAGE),
+        *pads,
+    ]
+
+
+@pytest.mark.parametrize(
+    ("test_app", "merged_first"),
+    [
+        pytest.param(
+            {"buildername": "html", "files": same_page_files(0)}, None, id="html-serial"
+        ),
+        *[
+            pytest.param(
+                {"buildername": "html", "files": same_page_files(order), "parallel": 2},
+                CHUNKS[order][0],
+                id=f"html-j2-{name}-merged-first",
+                marks=PARALLEL,
+            )
+            for order, name in ((0, "index"), (1, "page_b"))
+        ],
+    ],
+    indirect=["test_app"],
+)
+def test_two_equal_needs_without_a_docname_in_two_workers(
+    test_app: Sphinx, merged_first: str | None
+):
+    """A KNOWN LIMIT, pinned as it is: two documents create ``REQ_DUP`` with no
+    docname, and the two needs are equal in every field.
+
+    Serially the second ``add_need`` is refused and the extension reports it: one card.
+    Under ``-j 2`` the merge takes the dropped need for the copy a worker inherits when
+    it is forked after the need's chunk was merged, which is equal to the held need in
+    the same way: it is not reported, and, as for any two needs created without a
+    docname, both cards are rendered. Telling the two apart would need the merge to
+    know which worker created the need, which a need with no docname does not record.
+    This is what the build does, not what it should do.
+    """
+    app = test_app
+    app.build()
+    assert_merged_first(app, merged_first)
+    warnings = build_warnings(app)
+    assert needs_by_id(app)["REQ_DUP"]["docname"] is None
+    if app.parallel < 2:
+        assert warnings == [
+            "<srcdir>/page_b.rst:6: WARNING: Extension could not create the need: "
+            "A need with ID 'REQ_DUP' already exists."
+        ]
+        assert cards(app) == {"index": 1, "page_b": 0}
+        return
+    assert warnings == []
     assert cards(app) == {"index": 1, "page_b": 1}
 
 

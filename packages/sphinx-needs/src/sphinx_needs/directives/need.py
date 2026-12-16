@@ -552,10 +552,12 @@ def format_need_nodes(
             # The tag alone decides: a need's own node carries that need's docname,
             # so it always matches. A tag of ``None`` is a tag too: it is the node of
             # a need ``add_need`` created with ``docname=None``, which is the kept
-            # need's own node when the kept need has no docname either, and the node
-            # of a dropped duplicate when the kept need has one. Only a node without
-            # the tag, from a doctree pickled before nodes carried it, is rendered
-            # whatever the kept need's docname.
+            # need's own node when the kept need has no docname either (or the node
+            # of another need created without a docname, which this rule cannot tell
+            # from it: both are rendered), and the node of a dropped duplicate when
+            # the kept need has one. Only a node without the tag, from a doctree
+            # pickled before nodes carried it, is rendered whatever the kept need's
+            # docname.
             LOGGER.debug(
                 f"Not rendering need {need_id!r} in {node_need['docname']!r}: "
                 f"the need is recorded on {need_data['docname']!r}"
