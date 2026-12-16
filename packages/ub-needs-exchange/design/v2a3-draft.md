@@ -465,14 +465,13 @@ What was measured or argued and ruled out, so that nobody repeats it or overturn
   2 of 7 the same), because predicates, defaults and an import's filter read the value earlier. It buys file bytes
   only: the two URL fields were 20.1 % of a 3,600-need code-traced file raw and 29.3 % gzipped, and nothing in a
   reader's memory or views changes. It costs a `null` that means "no link" (a link deleted downstream comes back
-  otherwise), a field name and a restricted pattern grammar in the table, a new interface between sphinx-codelinks and
-  Sphinx-Needs, and a clash with leaving out defaults once a schema block exists. So
-  a remote link stays a stored field. What would reopen it: file size becoming a measured problem for a code-traced
-  project.
-- **Turning on git facts because a project set a remote-link pattern for its traced code.** That pattern publishes
-  the traced code's repository through a pattern its author chose; the table publishes the source directory's
-  checkout (its `origin` remote and its branch), which need not be the same repository. Git facts are turned on by
-  their own key only.
+  otherwise), a field name and a restricted pattern grammar in the table, a new interface between sphinx-codelinks
+  and Sphinx-Needs, and a clash with leaving out defaults once a schema block exists. So a remote link stays a
+  stored field. What would reopen it: file size becoming a measured problem for a code-traced project.
+- **Git facts implied by sphinx-codelinks' `set_remote_url`.** That setting publishes the traced code's repository
+  through a pattern its author chose; the table publishes the source directory's checkout (its `origin` remote and
+  its branch), which need not be the same repository. Git facts answer to their own key (`needs_json_origin.git`)
+  only.
 - **No repository for a configuration that can only change the remote** (an include, an `insteadOf`, a url that is
   not text). No such trigger can move the commit, the branch, the work tree or `repo_path` (measured: git reads
   `core.bare` and `core.worktree` without includes), and no repository would be written for every default
