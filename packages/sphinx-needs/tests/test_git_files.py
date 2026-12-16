@@ -917,20 +917,53 @@ def test_a_repo_path_that_is_not_utf8_is_not_kept(git, tmp_path: Path):
 # ------------------------------------------- rule 18: the differences from git, one per row
 
 
-def test_a_head_that_is_a_symlink_gives_a_commit_and_no_branch(git, tmp_path: Path):
-    """Rule 18: git (2.50.1) reads a symlinked ``HEAD`` as the branch it points to; this
-    reader reads the file it names, a sha: a commit, and no branch."""
+def test_a_head_that_is_a_symlink_gives_no_repository(git, tmp_path: Path, monkeypatch):
+    """Rule 18: a ``HEAD`` that is a symbolic link gives no repository, on every
+    platform, whatever it points to (git reads it as the branch it names). The reader
+    decides by ``os.path.islink`` on ``HEAD`` before reading it, so this test stands
+    a regular ``HEAD`` in for a link through that one call: it runs where no symbolic
+    link can be created. The links themselves are
+    :func:`test_a_head_that_is_a_real_symlink_gives_no_repository`."""
     root = _repository(git, tmp_path / "repo")
-    sha = git(root, "rev-parse", "HEAD")
+    assert isinstance(read_work_tree(root / "docs"), WorkTree)
+    islink = os.path.islink
+    monkeypatch.setattr(
+        _git.os.path, "islink", lambda path: Path(path).name == "HEAD" or islink(path)
+    )
+    assert read_work_tree(root / "docs") == NoWorkTree()
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        pytest.param(lambda head: "refs/heads/main", id="relative-with-slashes"),
+        pytest.param(
+            lambda head: os.path.join("refs", "heads", "main"), id="relative-native"
+        ),
+        pytest.param(
+            lambda head: str(head.parent / "refs" / "heads" / "main"), id="absolute"
+        ),
+    ],
+)
+def test_a_head_that_is_a_real_symlink_gives_no_repository(git, tmp_path: Path, target):
+    """Rule 18: a ``HEAD`` that is a symbolic link to the branch's loose ref gives no
+    repository, whichever way the link is spelt -- with ``/`` (which Windows does not
+    follow in a link's target: there the link dangles), in the platform's form, or
+    absolute. Skipped only where the link cannot be created. The failure message says
+    what the reader saw."""
+    root = _repository(git, tmp_path / "repo")
     head = root / ".git" / "HEAD"
     head.unlink()
     try:
-        head.symlink_to("refs/heads/main")
+        head.symlink_to(target(head))
     except OSError:
-        pytest.skip("no symlinks here")
-    found = _read(root / "docs")
-    assert found.commit == sha
-    assert found.branch is None
+        pytest.skip("no symbolic links here")
+    found = read_work_tree(root / "docs")
+    seen = (
+        f"HEAD -> {os.readlink(head)!r}, a file to the OS: {os.path.isfile(head)}; "
+        f"the reader: {found!r}"
+    )
+    assert found == NoWorkTree(), seen
 
 
 def test_a_symref_chain_under_refs_heads_gives_no_repository(git, tmp_path: Path):
