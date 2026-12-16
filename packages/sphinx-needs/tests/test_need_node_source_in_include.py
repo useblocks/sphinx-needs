@@ -344,3 +344,38 @@ def test_layout_icon_warning_on_host_page(
         assert warning.startswith(
             "<srcdir>/index.rst:4: WARNING: Icon 'nope-icon' not found."
         ), warning
+
+
+def test_template_text_location_unchanged(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path
+) -> None:
+    """Only the need's node moves: the text a ``pre_template`` renders for a need in an
+    included file is in no file, and is still parsed as the including page's text, as
+    it was before (what is located in it is located there)."""
+    srcdir = tmp_path / "src"
+    files = {
+        "index.rst": "Index\n=====\n\npara one\n\n.. include:: frag1.rst\n",
+        "frag1.rst": (
+            "frag1 para\n\n"
+            ".. req:: In the fragment\n"
+            "   :id: REQ_FRAG1\n"
+            "   :pre_template: pre\n"
+        ),
+        "needs_templates/pre.need": "Template text.\n",
+    }
+    conf = 'extensions = ["sphinx_needs"]\nexclude_patterns = ["_build", "frag*"]\n'
+    _write(srcdir, files, conf)
+    found: dict[str, str | None] = {}
+
+    def collect(app: Sphinx, doctree: nodes.document) -> None:
+        for node in doctree.findall(nodes.paragraph):
+            found[node.astext()] = node.source
+        for node in doctree.findall(Need):
+            found[node["ids"][0]] = node.source
+
+    app = make_app("html", srcdir=srcdir, freshenv=True)
+    app.connect("doctree-read", collect)
+    app.build()
+    assert build_warnings(app) == []
+    assert found["Template text."] == str(srcdir / "index.rst")
+    assert found["REQ_FRAG1"] == str(srcdir / "frag1.rst")
