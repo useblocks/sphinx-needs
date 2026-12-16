@@ -13,10 +13,11 @@ the same file. When several programs read one file, a rule written down in only 
 them is a rule the others drift from, and the same file can give different needs in
 different tools.
 
-**The idea.** This document is the one record of how the file is READ: which of its
-versions is read, what each need's record holds, which defaults fill it, and what refuses
-the file or is only reported. A file holds a project's needs by version, each need a
-record under its id:
+**The idea.** This document is the one record of how the file is READ. It says which of
+its versions is read, what each need's record holds, which of the file's own defaults fill
+it, and what refuses the file or is only reported; and, in its last section, how a need id
+splits into a namespace and a local id. A file holds a project's needs by version, each
+need a record under its id:
 
 ```json
 {
@@ -29,16 +30,17 @@ record under its id:
 ```
 
 With no version asked for, a reader reads the records of `current_version`, here `1.0`.
-The rules come with a conformance corpus, a file of cases that each give a needs.json and
-what a reader must make of it: this package's tests run every case, and ubCode runs a
-copy of it.
+The rules come with a conformance corpus: a file of cases, each a needs.json and what a
+reader must make of it. The tests of this package, `ub-needs-exchange`, run every case, and
+ubCode runs a copy of the corpus.
 
 **What it does not do.** It does not specify how a file is written: sphinx-needs' writer
 (`NeedsList`) is not part of this package yet, and only what a reader, or another feature,
-depends on in a writer's output is written down here. Nor does it say what a project
-makes of a record (which keys it keeps, how a value becomes the project's field, a prefix
-added to ids, whether a finding is worth a warning): that is each reader's own. The draft
-of the next format, `"2a2"`, has a document of its own, [`v2a2-draft.md`](v2a2-draft.md).
+depends on in a writer's output is written down here. Nor does it decide what a project
+makes of a record: which keys it keeps, how a value becomes the project's field, a prefix
+added to ids, whether a finding is worth a warning. Those are each reader's own, as §11
+lists them. The draft of the next format, `"2a2"`, has a document of its own,
+[`v2a2-draft.md`](v2a2-draft.md).
 
 It exists because the file is written by two writers (sphinx-needs' `needs` builder and
 ubCode) and read for its records by six readers in two languages (sphinx-needs' `needimport`

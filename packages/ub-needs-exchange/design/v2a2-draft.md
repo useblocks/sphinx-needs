@@ -7,20 +7,22 @@ way.
 
 ## In plain words
 
-**The problem.** Format 1 of needs.json was made for a project writing its needs and
-reading them back, and needs now travel further: from other programs into sphinx-needs,
-from one project into another, and between the steps of a build. On that road format 1
-loses where a need was first written as soon as another project imports it and writes it
-again, mixes the values a need was given with values a reader must ignore or recompute,
-and writes a link to a part as a string (`REQ_3.p1`) in which an id holding a `.` cannot
-be told apart from a part.
+**The problem.** A needs.json carries needs from one project into another (`needimport`,
+`needs_external_needs`) and from other programs into sphinx-needs (ub-test-reports'
+converted test results among them). On that road format 1 loses where a need was first
+written as soon as another project imports it and writes it again, and mixes the values a
+need was given with values a reader must ignore or recompute. It also writes a link to a
+part, a named piece of a need's text that a link can point at, as a string (`REQ_3.p1`)
+in which an id holding a `.` cannot be told apart from a part.
 
 **The idea.** Format 2 writes what a need was given, and leaves out what a reader can work
-out for itself, such as back links. One file is one snapshot of one project version, and
-each need is a record of its id, its type, its fields, its links, its content, its parts,
-and its source: the list of places its text passed through, to which a project that
-imports the need and writes it again appends its own. A link to a part is an object, not a
-spelling to parse. A record, as this document's own example gives it:
+out for itself, such as back links. This draft carries no schema yet, so it also writes
+the defaults of the need's type beside what the need was given. One file is one snapshot
+of one project version, and each need is a record of its id, its type, its fields, its
+links, its content, its parts, and its source: the list of places its text passed through,
+to which a project that imports the need and writes it again appends its own. A link to a
+part is an object, not a spelling to parse. A record, as this document's own example gives
+it:
 
 ```json
 {
@@ -34,18 +36,23 @@ spelling to parse. A record, as this document's own example gives it:
 }
 ```
 
-This package hands such a record on in the shape a format-1 record has (`REQ_3.p1` among
-its `links`, `index` as its `docname`), so a tool that reads format 1's records reads it
-unchanged.
+This package, `ub-needs-exchange`, hands such a record on in the shape a format-1 record
+has (`REQ_3.p1` among its `links`, `index` as its `docname`). So a tool that reads format
+1's records, once it asks for the draft, reads it as it reads theirs, less the computed
+keys a draft does not carry (§3.2).
 
 **What this draft does not do.** It makes no promise: this package reads it only when its
 caller asks for it, nothing promises that a later release reads a `"2a2"` file, and
-without the request the file is refused as every later format is. Id namespaces, a schema
-per need type, a table of the upstream projects, and where a part sits in its content are
-left for later drafts (see "What this draft leaves for later ones" below); format 1, read
-with or without the request, is [`exchange-contract.md`](exchange-contract.md). How a
-project asks sphinx-needs to write a `"2a2"` file is in sphinx-needs' documentation, under
-its `needs_json_format_version` option.
+without the request the file is refused as every later format is. Nor does a reader of the
+projection get the link object back. Each link is spelled as format 1 spells it, so an id
+holding a `.` is as ambiguous there as in format 1 (§5.1). The object stays in the
+document itself (`Version.data`). Among what is left for later drafts are a record's
+namespace key (`ns`), a schema per need type, a table of the upstream projects, and where
+a part sits in its content; the full list is "What this draft leaves for later ones"
+below. Format 1, read with or without the request, is
+[`exchange-contract.md`](exchange-contract.md). How a project asks sphinx-needs to write a
+`"2a2"` file is in sphinx-needs' documentation, under its `needs_json_format_version`
+option.
 
 **Experimental.** `"2a2"` is the second alpha of the next format (format 2). It may change,
 or be removed, in any release while it is a draft, and a file of it is **readable only by
@@ -73,12 +80,11 @@ read `"2a1"`).
 
 ## Why a format 2
 
-A needs.json is no longer only a project writing its needs and reading them back. It is
-the file other programs hand needs to sphinx-needs in (code traced by sphinx-codelinks,
-test results converted by ub-test-reports, requirements exported from other tools), the
-file one project imports another's needs from (`needimport`, `needs_external_needs`), and
-a build artefact passed between build steps and kept as a baseline. Format 1 was designed
-for the first of these, and falls short of the others:
+A needs.json is the file other programs hand needs to sphinx-needs in (code traced by
+sphinx-codelinks, test results converted by ub-test-reports, requirements exported from
+other tools), the file one project imports another's needs from (`needimport`,
+`needs_external_needs`), and a build artefact passed between build steps and kept as a
+baseline. On these roads format 1 falls short:
 
 1. **Where a need came from is two keys.** A record says where it is placed (`docname`,
    `lineno`, `sections`), not where its text was written: the file it is written in when
