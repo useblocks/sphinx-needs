@@ -1310,3 +1310,55 @@ derived_not_with_iwithprefix_in_wp_libclang:
   # Each item of a -Wp, list is read as a word of its own: -iwithprefix there refuses as
   # it does written alone: nothing is derived, and pfx/inc's stdio.h is read, as GCC
   # reads it: IMPL_D20_ALWAYS, IMPL_D20_PREFIX.
+
+derived_not_after_an_env_launcher_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+    inc/stdio.h: "#pragma once\n#define CPATH_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["env", "CPATH=inc", "toolchain/bin/arm-none-eabi-gcc", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D21_ALWAYS, impl, [REQ]
+    #ifdef CPATH_LIBC
+    // @cpath, IMPL_D21_CPATH, impl, [REQ]
+    #elif defined(TOOLCHAIN_LIBC)
+    // @toolchain, IMPL_D21_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D21_OTHER, impl, [REQ]
+    #endif
+  # Only ccache, sccache and distcc may stand before the compiler: GCC reads inc/stdio.h
+  # through CPATH here, which the engine does not model, so nothing is derived and the
+  # toolchain's stdio.h is not read: IMPL_D21_ALWAYS, IMPL_D21_OTHER (read as before).
+
+derived_not_with_a_refused_word_as_a_value_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "-isystem", "-Bnowhere/", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D22_ALWAYS, impl, [REQ]
+    #ifdef TOOLCHAIN_LIBC
+    // @toolchain, IMPL_D22_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D22_OTHER, impl, [REQ]
+    #endif
+  # Every word after the compiler is judged on its own, also as another option's
+  # separate value: "-Bnowhere/" refuses though it is -isystem's directory (libclang
+  # reads it as one, which does not exist), so nothing is derived: IMPL_D22_ALWAYS,
+  # IMPL_D22_OTHER.

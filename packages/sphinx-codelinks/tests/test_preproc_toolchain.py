@@ -188,10 +188,11 @@ def test_the_evidence_reads_the_inclusions_under_its_sysroot(
     assert target.reads_include_not_usr_include(paths) is read
 
 
-# --- the refusals of the entry's words (T5, A2.1 to A2.5) ----------------------------------
+# --- the refusals of the entry's words (T5, A2.1 to A2.5, A3.1 to A3.4) ------------------
 
 # THE SHARED ARGUMENTS TABLE: an entry's words as the database writes them (after its
-# compiler), and whether they let a sysroot be derived. ubCode carries the same rows.
+# compiler), and whether they let a sysroot be derived. Every word is judged on its own,
+# also where it is another option's separate value (A3.1).
 # Where a row was measured against the Arm GNU Toolchain 13.2.Rel1's GCC, the comment says
 # what GCC read: NEWLIB (the default C library), NANO (newlib-nano), PICO (a directory of
 # the entry's own holding a picolibc stdio.h), or that GCC refused the command.
@@ -212,18 +213,31 @@ SHARED_ARGUMENTS_TABLE = [
     ("ffreestanding", ["-ffreestanding"], True),  # GCC NEWLIB
     ("cortex_m4_hard", ["-mcpu=cortex-m4", "-mthumb", "-mfloat-abi=hard"], True),
     ("unrelated", ["-I", "specs"], True),
-    # handed to another tool, not read: GCC NEWLIB
-    ("xlinker_specs", ["-Xlinker", "--specs=nano.specs"], True),
+    # a -Wl, or -Wa, list is one word, starting with no refused prefix: GCC NEWLIB
     ("wl_specs", ["-Wl,--specs=nano.specs"], True),
     ("wa_b", ["-Wa,-B"], True),
-    ("xassembler_b", ["-Xassembler", "-B"], True),
-    ("xclang_b", ["-Xclang", "-B"], True),
-    # the separate value of an option is a value, not an option
-    ("isystem_value", ["-isystem", "-B"], True),
-    ("isystem_value_joined", ["-isystem", "-Bdir"], True),
-    ("iwithprefixbefore_value", ["-iwithprefixbefore", "-Bx"], True),
-    ("define_value", ["-D", "--specs"], True),
-    ("output_value", ["-o", "-B.o"], True),
+    ("wl_response_file", ["-Wl,@x.rsp"], True),  # one word, which GCC does not expand
+    ("wa_long", ["-Wa,--x"], True),
+    ("xlinker_map", ["-Xlinker", "-Map=out.map"], True),
+    # a separate value is judged as a word too (A3.1): the price, on the safe side
+    ("xlinker_specs", ["-Xlinker", "--specs=nano.specs"], False),  # GCC NEWLIB
+    ("xassembler_b", ["-Xassembler", "-B"], False),
+    ("xclang_b", ["-Xclang", "-B"], False),
+    ("isystem_value", ["-isystem", "-B"], False),
+    ("isystem_value_joined", ["-isystem", "-Bdir"], False),
+    ("iwithprefixbefore_value", ["-iwithprefixbefore", "-Bx"], False),
+    ("define_value", ["-D", "--specs"], False),
+    ("output_value", ["-o", "-B.o"], False),
+    # clang takes a separate value for these, GCC reads a flag and then the next word as
+    # an option of its own (GCC PICO with -B, NANO with --specs)
+    ("isystem_after_b", ["-isystem-after", "-B/p/pico/"], False),
+    ("undefined_specs", ["-undefined", "--specs=nano.specs"], False),
+    ("dependency_file_b", ["-dependency-file", "-B/p/pico/"], False),
+    # a response file in a value position: GCC expands it before it reads any option
+    ("define_response_file", ["-D", "@x.rsp"], False),  # GCC NANO
+    ("output_response_file", ["-o", "@x.rsp"], False),  # GCC NANO
+    ("xlinker_response_file", ["-Xlinker", "@x.rsp"], False),  # GCC NANO
+    ("isystem_response_file", ["-isystem", "@b.rsp"], False),  # GCC PICO
     # -iwithprefixbefore is searched before the C library in GCC and clang alike
     ("iwithprefixbefore_separate", ["-iwithprefixbefore", "inc"], True),
     ("iwithprefixbefore_joined", ["-iwithprefixbeforeinc"], True),
@@ -323,30 +337,47 @@ SHARED_ARGUMENTS_TABLE = [
     [pytest.param(w, d, id=i) for i, w, d in SHARED_ARGUMENTS_TABLE],
 )
 def test_the_shared_arguments_table(words: list[str], derives: bool) -> None:
-    """The entry's words AS THE DATABASE WRITES THEM decide (GCC saw those words):
-    ``--specs``, ``-specs``, ``-B``, ``-iwithprefix`` (not ``-iwithprefixbefore``),
-    ``-no-canonical-prefixes`` and a response file refuse; a long option derives only
-    when it is on the short allow-list, since GCC reads any unique abbreviation of a
-    long option and has long aliases of most short ones; the items of a ``-Wp,`` list
-    and the values of ``-Xpreprocessor`` are read as words of their own; the separate
-    value of an option is a value."""
+    """The entry's words after its compiler, AS THE DATABASE WRITES THEM, decide (GCC
+    saw those words), each judged on its own wherever it stands, also as another
+    option's separate value: a response file (``@file``), ``-specs``, ``-B``,
+    ``-iwithprefix`` (not ``-iwithprefixbefore``) and ``-no-canonical-prefixes``
+    refuse; a long option derives only when it is on the short allow-list, since GCC
+    reads any unique abbreviation of a long option and has long aliases of most short
+    ones; the items of a ``-Wp,`` list are read as words of their own."""
     assert toolchain.selects_other_headers(words) is not derives
 
 
+# THE SHARED LAUNCHER TABLE: the words of an entry BEFORE its compiler word, and whether
+# they let a sysroot be derived (A3.3): only ccache, sccache and distcc, by their bare
+# name or a path to it, the letter case and a final ``.exe`` aside.
+SHARED_LAUNCHER_TABLE = [
+    ("none", [], True),
+    ("ccache", ["ccache"], True),
+    ("ccache_path", ["/usr/bin/ccache"], True),
+    ("sccache", ["sccache"], True),
+    ("distcc", ["distcc"], True),
+    ("ccache_exe_upper", ["CCACHE.EXE"], True),
+    ("ccache_sccache", ["ccache", "sccache"], True),
+    ("env", ["env"], False),
+    ("env_cpath", ["env", "CPATH=/p/pico/include"], False),  # GCC PICO
+    ("cpath", ["CPATH=/p/pico/include"], False),
+    ("time", ["time"], False),
+    ("nice", ["nice"], False),
+    ("ccache_env", ["ccache", "env"], False),
+    ("wrapper_script", ["./wrap.sh"], False),
+    ("icecc", ["icecc"], False),
+]
+
+
 @pytest.mark.parametrize(
-    "words",
-    [
-        pytest.param(["gcc", "-c", "f.c"], id="the_compiler"),
-        pytest.param(["ccache", "gcc", "-c", "f.c"], id="a_launcher"),
-        pytest.param(
-            ["C:\\gnu\\bin\\arm-none-eabi-gcc.exe", "-c", "f.c"], id="windows"
-        ),
-    ],
+    ("words", "derives"),
+    [pytest.param(w, d, id=i) for i, w, d in SHARED_LAUNCHER_TABLE],
 )
-def test_the_words_before_the_options_are_not_read(words: list[str]) -> None:
-    """The refusal reads every word of an entry: its compiler and a launcher before it
-    are neither options nor response files."""
-    assert not toolchain.selects_other_headers(words)
+def test_the_shared_launcher_table(words: list[str], derives: bool) -> None:
+    """Every word before the compiler word must be a known compiler launcher: any other
+    one (``env``, an environment assignment such as ``CPATH=<dir>``, ``time``, a wrapper
+    script) can change what GCC reads, and derives nothing."""
+    assert toolchain.known_launchers(words) is derives
 
 
 # --- the compiler's path (T3) and the candidates (T4) -------------------------------------
@@ -550,8 +581,8 @@ def test_sysroot_for_reads_the_name_the_arguments_the_path_and_the_evidence(
     word = "tc/bin/arm-none-eabi-gcc"
     expected = str(root / "tc" / "arm-none-eabi")
     assert chains.sysroot_for(word, root, "arm-none-eabi") == expected
-    assert chains.sysroot_for(word, root, "arm-none-eabi", other_headers=True) is None
-    assert chains.sysroot_for(word, root, "arm-none-eabi", other_headers=True) is None
+    assert chains.sysroot_for(word, root, "arm-none-eabi", refused=True) is None
+    assert chains.sysroot_for(word, root, "arm-none-eabi", refused=True) is None
     assert chains.sysroot_for("arm-none-eabi-gcc", root, "arm-none-eabi") is None
     assert chains.sysroot_for(word, root, "aarch64-linux-gnu") is None
     assert asked == ["arm-none-eabi"]
@@ -927,18 +958,65 @@ def test_the_setting_wins_over_a_derivable_toolchain(
         pytest.param(
             ["--std=c11", "--param", "max-inline-insns-single=1"], id="allowed"
         ),
-        pytest.param(["-isystem", "-B"], id="a_value"),
         pytest.param(["-Wp,-MD,x.d", "-Wp,-D,X"], id="wp_items"),
     ],
 )
 def test_an_entry_whose_words_are_harmless_derives(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flags: list[str]
 ) -> None:
-    """Words the allow-list and the value rule let through: derived through the
-    engine."""
+    """Words the allow-list lets through, and ``-Wp,`` items that refuse nothing:
+    derived through the engine."""
     root = tmp_path.resolve()
     compiler = _toolchain(root / "tc")
     analyse, ids, _ = _analyse(root, monkeypatch, [str(compiler), *flags])
+    assert "IMPL_TARBALL" in ids
+    assert _decision(analyse, root).sysroot.source is SysrootSource.compiler
+
+
+_RESPONSE_FILES = {"x.rsp": "X --specs=nano.specs\n", "b.rsp": "X -Bpico/\n"}
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        # review 3: each read another C library in GCC while a sysroot was derived
+        pytest.param([], ["-D", "@x.rsp"], id="define_response_file"),
+        pytest.param([], ["-I", "@x.rsp"], id="include_dir_response_file"),
+        pytest.param([], ["-o", "@x.rsp"], id="output_response_file"),
+        pytest.param([], ["-D", "@b.rsp"], id="define_response_file_b"),
+        pytest.param([], ["-isystem", "@b.rsp"], id="isystem_response_file"),
+        pytest.param([], ["-Xlinker", "@x.rsp"], id="xlinker_response_file"),
+        pytest.param([], ["-isystem-after", "--specs=nano.specs"], id="isystem_after"),
+        pytest.param([], ["-undefined", "--specs=nano.specs"], id="undefined"),
+        pytest.param([], ["-isystem", "-B"], id="a_value"),
+        pytest.param(["env", "CPATH=pico/include"], [], id="env_cpath"),
+        pytest.param(["env", "C_INCLUDE_PATH=pico/include"], [], id="env_c_include_path"),
+        pytest.param(["time"], [], id="time"),
+    ],
+)
+def test_the_wrong_derived_entries_derive_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, before: list[str], after: list[str]
+) -> None:
+    """The entries the third review measured as reading another C library in GCC (a
+    response file in a value position, a value clang's table skips where GCC reads a
+    flag, an ``env`` launcher setting ``CPATH``) while a sysroot was derived: nothing is
+    derived for any of them, and no derivation is even tried."""
+    root = tmp_path.resolve()
+    compiler = _toolchain(root / "tc")
+    analyse, _ids, _ = _analyse(
+        root, monkeypatch, [*before, str(compiler), *after], files=_RESPONSE_FILES
+    )
+    assert _decision(analyse, root).sysroot.source is SysrootSource.none
+    assert analyse.toolchains.record() == ()
+
+
+def test_a_known_launcher_derives(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``ccache <compiler>``: the launcher is known, so the sysroot is derived."""
+    root = tmp_path.resolve()
+    compiler = _toolchain(root / "tc")
+    analyse, ids, _ = _analyse(root, monkeypatch, ["ccache", str(compiler)])
     assert "IMPL_TARBALL" in ids
     assert _decision(analyse, root).sysroot.source is SysrootSource.compiler
 
@@ -1339,7 +1417,7 @@ def test_an_entry_with_a_response_file_derives_nothing(tmp_path: Path) -> None:
     chains = toolchain.Toolchains(lambda _triple: True)
     word = "tc/bin/arm-none-eabi-gcc"
     assert chains.sysroot_for(word, root, "arm-none-eabi") is not None
-    assert chains.sysroot_for(word, root, "arm-none-eabi", other_headers=True) is None
+    assert chains.sysroot_for(word, root, "arm-none-eabi", refused=True) is None
 
 
 def test_a_response_file_through_the_engine(

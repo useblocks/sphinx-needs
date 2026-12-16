@@ -954,13 +954,14 @@ def test_windows_command_names_its_compiler(tmp_path: Path) -> None:
     assert entry.args[1:] == [r"-IC:\inc"]
 
 
-def test_the_loader_keeps_whether_the_words_as_written_select_other_headers(
+def test_the_loader_keeps_whether_the_words_as_written_refuse_a_derivation(
     tmp_path: Path,
 ) -> None:
     """The refusal of a derived sysroot reads the entry's words AS THE DATABASE WRITES
     THEM (GCC saw those words), not the arguments the compile-command filter keeps: that
-    drops an ``@file`` word, which GCC expands, and long options it does not know. The
-    loader keeps the verdict, one boolean, rather than the words."""
+    drops an ``@file`` word, which GCC expands, and long options it does not know; and
+    the words before the compiler word, which only a known launcher may be. The loader
+    keeps the verdict, one boolean, rather than the words."""
     (tmp_path / "f.c").write_text("")
     db = tmp_path / "compile_commands.json"
     words = [
@@ -970,6 +971,9 @@ def test_the_loader_keeps_whether_the_words_as_written_select_other_headers(
         ["arm-none-eabi-gcc", "-iprefix", "p/", "-Wp,-iwithprefix,inc", "-c", "f.c"],
         "arm-none-eabi-gcc -iprefix p/ --include-with-prefix inc -c f.c",
         ["arm-none-eabi-gcc", "-isystem", "-B", "-c", "f.c"],
+        ["arm-none-eabi-gcc", "-D", "@x.rsp", "-c", "f.c"],
+        ["env", "CPATH=pico/include", "arm-none-eabi-gcc", "-c", "f.c"],
+        "ccache arm-none-eabi-gcc -c f.c",
         ["arm-none-eabi-gcc", "-c", "f.c"],
     ]
     db.write_text(
@@ -986,7 +990,10 @@ def test_the_loader_keeps_whether_the_words_as_written_select_other_headers(
     )
     entries = [entry for _path, entry in compile_db.load_entries(db)]
     assert "@nano.rsp" not in entries[0].args
-    assert [entry.other_headers for entry in entries] == [
+    assert [entry.derivation_refused for entry in entries] == [
+        True,
+        True,
+        True,
         True,
         True,
         True,
