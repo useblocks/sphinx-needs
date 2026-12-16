@@ -129,6 +129,8 @@ def _git_runner(tmp_path: Path):
             check=False,
             capture_output=True,
             text=True,
+            # git's message quotes a path, which may hold a byte that is not UTF-8
+            errors="backslashreplace",
         )
         if completed.returncode == 0:
             return completed.stdout.strip()
@@ -994,12 +996,15 @@ NO_BLANK_AT_A_NAME_S_END = (
 #: The ``.git`` file's spellings (rule 15.2, as git's ``read_gitfile_gently`` reads one):
 #: the bytes, ``{P}`` standing for the git directory, and whether git 2.41.0 and 2.50.1
 #: read it (validation B's truth table). It must START with ``gitdir: `` -- one space;
-#: every trailing LF and CR is dropped; every other byte is the path, blanks included.
+#: every trailing LF and CR is dropped, in any order; every other byte is the path,
+#: blanks included, and a byte that is not UTF-8 too (the reader keeps it, never raises).
 GIT_FILES = {
     "lf": (b"gitdir: {P}\n", True),
     "crlf": (b"gitdir: {P}\r\n", True),
+    "lf-then-cr": (b"gitdir: {P}\n\r", True),
     "no-line-end": (b"gitdir: {P}", True),
     "two-lfs": (b"gitdir: {P}\n\n", True),
+    "a-byte-that-is-not-utf8": (b"gitdir: {P}\xff\n", False),
     "no-space": (b"gitdir:{P}\n", False),
     "two-spaces": (b"gitdir:  {P}\n", False),
     "a-tab": (b"gitdir:\t{P}\n", False),
@@ -1036,10 +1041,15 @@ def test_a_git_file_is_parsed_as_git_parses_it(
 ):
     """Rule 15.2 (G1; A's H-V5): a ``.git`` file must start with the bytes ``gitdir: ``
     (ONE space); the rest, every trailing LF and CR dropped, is the path, byte for byte
-    -- a blank at either end of it is part of it. git reads exactly the four spellings
+    -- a blank at either end of it is part of it. git reads exactly the spellings
     marked so, and so does the reader; every other gives no repository, as git refuses
     it (the unfixed reader stripped blanks at both ends and after ``gitdir:``, so read
-    six of them). The git directory named absolute and relative, by hand-made files."""
+    six of them). A path ending in LF then CR is read (A's x5-2: a reader that dropped
+    the LFs, then the CRs, kept the LF and gave none); a byte in the path that is not
+    UTF-8 names no directory here, and the reader gives none WITHOUT RAISING (A's x5-1:
+    a strict decode raised out of :func:`read_work_tree`; the byte is file content, so
+    the row runs on every file system). The git directory named absolute and relative,
+    by hand-made files."""
     if spelling in GIT_FILE_BLANKS and sys.platform == "win32":
         pytest.skip(NO_BLANK_AT_A_NAME_S_END)
     content, reads = GIT_FILES[spelling]
@@ -1053,6 +1063,26 @@ def test_a_git_file_is_parsed_as_git_parses_it(
     else:
         assert git(w / "docs", "rev-parse", "HEAD", check=False) is None
         assert read_work_tree(w / "docs") == NoWorkTree()
+
+
+def test_a_git_file_with_no_path_never_reads_the_root_as_the_git_directory(
+    git, tmp_path: Path
+):
+    """Rule 15.2 (A's x5-4; B's p6): ``gitdir: `` with nothing after it but a line end
+    names no git directory: no repository, as git refuses it ("no path in gitfile") --
+    though the work tree's ROOT holds ``HEAD`` (a sha), ``objects/`` and ``refs/``, which
+    a reader that joined the empty path to the root read as the git directory. Control:
+    ``gitdir: .`` names that root, and git and the reader both read it."""
+    w, sha, _ = _separated(git, tmp_path, "relative")
+    (w / "HEAD").write_bytes(sha.encode("ascii") + b"\n")
+    shutil.copytree(tmp_path / "gd" / "objects", w / "objects")
+    shutil.copytree(tmp_path / "gd" / "refs", w / "refs")
+    (w / ".git").write_bytes(b"gitdir: .\n")
+    assert git(w / "docs", "rev-parse", "HEAD") == sha
+    assert _read(w / "docs").commit == sha
+    (w / ".git").write_bytes(GIT_FILES["no-path"][0])
+    assert git(w / "docs", "rev-parse", "HEAD", check=False) is None
+    assert read_work_tree(w / "docs") == NoWorkTree()
 
 
 class _Missing(StandIn):
@@ -1302,7 +1332,9 @@ def test_a_common_directory_that_cannot_be_searched_gives_no_repository(
     examined, an error, so no repository whatever ``HEAD`` holds (the unfixed reader
     gave a repository with no remote under a sha). git refuses it too. Control: the
     same files at mode 0755 give the commit. The stand-in fails ``stat`` of
-    ``<common>/objects``."""
+    ``<git dir>/../common/objects``, the path as the reader asks for it (``commondir``
+    joined to the git directory as written, never normalised), and the row asserts
+    that the reader asked for that spelling."""
     main = _repository(git, tmp_path / "main")
     sha = git(main, "rev-parse", "HEAD")
     shutil.copytree(main / ".git", tmp_path / "common")
@@ -1315,8 +1347,12 @@ def test_a_common_directory_that_cannot_be_searched_gives_no_repository(
     docs = _inner(tmp_path, f"gitdir: {git_dir}\n")
     assert _read(docs).commit == sha
     if how == "stand-in":
-        files = StandIn().fail("stat", tmp_path / "common" / "objects", errno.EACCES)
+        objects = os.path.join(str(git_dir), "../common", "objects")
+        files = StandIn().fail("stat", objects, errno.EACCES)
         assert _where(files, docs) == NoWorkTree()
+        assert ("stat", objects) in files.calls, (
+            "the reader never stat-ed the path as it joins it"
+        )
     else:
         with _unreadable(tmp_path / "common", 0o600):
             assert git(docs, "rev-parse", "HEAD", check=False) is None
@@ -1872,13 +1908,15 @@ def test_a_blank_commondir_is_a_linked_work_tree(git, outer: Path, tmp_path: Pat
 
 
 #: A LINKED work tree's ``commondir`` (git writes ``../..`` and an LF), as git reads
-#: it: every trailing LF and CR dropped, nothing else; the rest the path, byte for byte.
+#: it: every trailing LF and CR dropped, in any order, nothing else; the rest the path,
+#: byte for byte (``lf-then-cr``: A's x5-3, a reader that dropped the LFs, then the CRs).
 #: Whether git 2.41.0 and 2.50.1 read the work tree (validation B's truth table): a
 #: blank at either end is part of the path, and an empty one names the linked git
 #: directory itself, which holds no ``objects/`` (15.6).
 LINKED_COMMONDIRS = {
     "lf": (b"../..\n", True),
     "crlf": (b"../..\r\n", True),
+    "lf-then-cr": (b"../..\n\r", True),
     "no-line-end": (b"../..", True),
     "two-lfs": (b"../..\n\n", True),
     "a-leading-blank": (b" ../..\n", False),
