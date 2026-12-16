@@ -132,6 +132,10 @@ If you do not specify the id option, we calculate a short hash value based on th
 also include title if :ref:`needs_id_from_title` is set to **True**.
 If you don’t change the title, the id will work for all upcoming documentation generations.
 
+The id is the reference to a need that shows its title (:ref:`role_need`);
+a label written directly before a need (``.. _my-label:``) is an anchor on the need,
+as a label before any other directive is, so a ``:ref:`` to it gives its own text: ``:ref:`see the need <my-label>```.
+
 .. _need_status:
 
 status

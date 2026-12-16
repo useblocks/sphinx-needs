@@ -5,6 +5,7 @@ from collections.abc import Callable, Iterable, Sequence
 from typing import Any, Final
 
 from docutils import nodes
+from docutils.transforms import Transform
 from sphinx.application import Sphinx
 from sphinx.environment import BuildEnvironment
 from sphinx.util.docutils import SphinxDirective
@@ -339,6 +340,56 @@ def _get_title(
         return "", None
 
 
+class NeedLabels(Transform):
+    """A label written directly before a need is an anchor on the need (#2126).
+
+    docutils' ``PropagateTargets`` (priority 260) moves a label's ids and names onto the
+    element that follows it, and before a need that is the need's own target, which
+    points at the need's id (``refid``). Sphinx's ``std`` domain then reads the label as
+    an indirect target and looks the need's id up among the document's ids, where no
+    node of a need is registered, and the build ends. This moves what the label gave
+    the target on to the ``Need`` node, after the need's id (``format_need_nodes``
+    reads ``ids[0]`` as the need's id and writes the others as anchors on the card), so
+    the label is an anchor on the need, as a label before a note or a paragraph is.
+
+    Only a target that received a name is touched: an anonymous target before a need
+    (``.. __:``) gives it an id alone, built before, and its reference keeps linking to
+    the need's own id.
+    """
+
+    default_priority = 261
+
+    def apply(self, **kwargs: Any) -> None:
+        for need in self.document.findall(Need):
+            parent = need.parent
+            if parent is None or not need["ids"]:
+                continue
+            index = parent.index(need)
+            if index == 0:
+                continue
+            need_id = need["ids"][0]
+            target = parent[index - 1]
+            if not (
+                isinstance(target, nodes.target)
+                and target.get("refid") == need_id
+                and target["names"]
+            ):
+                continue
+            moved = [i for i in target["ids"] if i != need_id]
+            need["ids"].extend(i for i in moved if i not in need["ids"])
+            need["names"].extend(target["names"])
+            target["ids"] = [need_id]
+            target["names"] = []
+            for label_id in moved:
+                self.document.ids[label_id] = need
+            # what marks the label referenced when the need is: docutils keeps it
+            # on the node holding the label's ids, so it moves with them
+            for attr in ("expect_referenced_by_name", "expect_referenced_by_id"):
+                if expected := getattr(target, attr, None):
+                    setattr(need, attr, {**getattr(need, attr, {}), **expected})
+                    setattr(target, attr, {})
+
+
 def purge_needs(app: Sphinx, env: BuildEnvironment, docname: str) -> None:
     """
     Gets executed, if a doc file needs to be purged/ read in again.
@@ -576,6 +627,9 @@ def format_need_nodes(
             # card as it draws a visible need's, so nothing Sphinx moved into or out
             # of the body (a toctree's documents, a footnote, a citation) is lost
             rendered_node = draw_collapsed(rendered_node, need_data)
+        # the ids of the labels written directly before the need (``NeedLabels``):
+        # anchors on the outermost node, so outside a collapsed need's disclosure
+        rendered_node["ids"].extend(node_need["ids"][1:])
         node_need.parent.replace(node_need, rendered_node)
 
 
