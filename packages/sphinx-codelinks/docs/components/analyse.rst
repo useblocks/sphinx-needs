@@ -1641,7 +1641,8 @@ It is derived only:
   spec file that ships with the toolchain and is proven not to change which headers GCC
   reads, or to change them only in ``nano.specs``' way. Spec files are read only for an
   Arm bare-metal EABI toolchain (a triple whose first part starts with ``arm`` and whose
-  last starts with ``eabi``: ``arm-none-eabi``, ``arm-zephyr-eabi``), and only for an
+  last starts with ``eabi``, in any letter case: ``arm-none-eabi``, ``arm-zephyr-eabi``,
+  ``ARM-NONE-EABI``), and only for an
   entry that every other condition here already lets derive. The file is looked for in
   the directories GCC itself searches for it, measured with GCC 13.2:
   ``<bin>/../lib/gcc/<triple>/<version>``, ``<bin>/../lib/gcc``,
@@ -1650,14 +1651,20 @@ It is derived only:
   (Debian's ``<sysroot>/newlib`` is read through its ``lib`` link, as GCC reads it); a
   copy in any of them whose contents differ from another's derives nothing.
   ``<bin>/../lib/gcc/<triple>`` must hold exactly one version directory: the compiler is
-  not run, so with two it is not known which one GCC searches. Nowhere else is looked
+  not run, so with two it is not known which one GCC searches. In the Arm GNU layout,
+  ``<bin>/../libexec/gcc/<triple>/<version>``, where that GCC's ``cc1`` is, must be a
+  directory too, or the version directory may not be GCC's own; Debian's GCC keeps its
+  ``cc1`` in the version directory itself (measured), so it needs nothing more there.
+  Nowhere else is looked
   in: a spec file of the project's own (GCC also reads one from its working directory)
   derives nothing, and so does a name with a directory or a ``:`` in it, one over
-  64 KiB, one that is not UTF-8 or one that cannot be read. The file may hold only empty
-  lines, ``#`` comments, ``%rename OLD NEW`` lines and ``*NAME:`` definitions (each name
+  64 KiB, one that is not UTF-8 or one that cannot be read. A CR may stand only directly
+  before an LF, and such a pair reads as an LF (a CR-LF file reads as the LF file); a
+  file with a CR anywhere else derives nothing (GCC also drops a CR right after an LF,
+  which is not followed). The file may hold only empty lines, ``#`` comments, ``%rename OLD NEW`` lines and ``*NAME:`` definitions (each name
   a letter then letters, digits and ``_``), each body running to the next empty line; the
   line right after a ``*NAME:`` line must be there and, after its leading spaces and
-  tabs, be neither empty nor a ``#`` comment, because GCC skips such lines and would
+  tabs, be neither empty nor start with ``#``, because GCC skips such lines and would
   take the next block as the body (measured). It may rename and define only the
   link-time specs (``link``, ``lib``,
   ``libgcc``, ``startfile``, ``endfile``, ``link_gcc_c_sequence`` and the eight link-time
@@ -1679,7 +1686,9 @@ It is derived only:
   Known limits of the spec files read: GCC's own spec names, which a file must not
   touch, were measured for ``arm-none-eabi`` with GCC 13 only, so for any other target
   (``riscv64-unknown-elf``, ``powerpc-eabi``, ``xtensa-esp32-elf``) an entry with a spec
-  word derives nothing, as before spec files were read. The places, and the words
+  word derives nothing, as before spec files were read. A file with a CR that is not
+  directly before an LF derives nothing, even where GCC would read it the same. The
+  places, the ``libexec`` check of the Arm GNU layout, and the words
   below, were measured with GCC 13.2; another GCC version may search elsewhere or take
   the next word after other options. A spec file that adds a directory is read only
   when the word before its spec word is the compiler, a word not starting with ``-``
