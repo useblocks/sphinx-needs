@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797519569576,
+  "lastUpdate": 1797527346653,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -34062,6 +34062,48 @@ window.BENCHMARK_DATA = {
             "value": 204.119008,
             "unit": "MB",
             "extra": "Commit: cad01e0c8146f20a8d9ed6847a15d87314011f0b\nBranch: master\nTime: 2026-12-17T15:58:08+01:00\nCPU: AMD EPYC 9V45 96-Core Processor"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a65c8ea0c03bd0dbe73772ce59227f8e958aa468",
+          "message": "✨ sphinx-codelinks: read the toolchain's `--specs` files where a sysroot is derived (#2713)\n\n## What\n\nIn sphinx-codelinks (`packages/sphinx-codelinks`), a\n`compile_commands.json` entry with a `--specs` word got no sysroot\nderived from its cross compiler's path until now. That is how most STM32\nbuilds compile (`--specs=nano.specs --specs=nosys.specs`), so their C\nlibrary headers were not found and every `#if` on newlib was read as if\nit were missing.\n\nWith this change, such an entry of an Arm EABI toolchain\n(`arm-none-eabi` and its kin, in any letter case) derives the sysroot\nlike any other entry, as long as each spec file ships with the toolchain\nand is proven not to change which headers GCC reads. The one exception\nis the way `nano.specs` changes them.\n\nWhat a user gets:\n\n- `--specs=nosys.specs`, `--specs=rdimon.specs` and the other link-time\nspec files shipped with the Arm GNU toolchain and with Debian's\n`gcc-arm-none-eabi` now let the entry read its C library. With them, GCC\nsearches the same directories, in the same order, as without them\n(measured with both GCC 13.2 builds).\n- `--specs=nano.specs` now reads the toolchain's `include/newlib-nano`\nfirst, where GCC searches it: after the entry's `-I` directories and\nbefore its `-isystem` directories and the sysroot's. So newlib-nano's\n`newlib.h` decides `_NANO_FORMATTED_IO`, `_NANO_MALLOC` and the rest, as\nin the build.\n- If a spec file is edited, added or removed, the next build reads the\ndocuments it changes again.\n- `env_version` moves to 20, so the first build after the upgrade reads\nevery document again.\n\nHow a spec file is judged:\n\n- `NAME` (from `--specs=NAME` or `-specs=NAME`) must be a bare file\nname, with no `/`, `\\` or `:`. It is looked up in the directories GCC\n13.2 itself searches, measured per layout by planting one file at a\ntime:\n- Arm GNU: `<bin>/../lib/gcc/<triple>/<version>`, `<bin>/../lib/gcc`,\n`<sysroot>/lib/<triple>/<version>`, `<sysroot>/lib`,\n`<sysroot>/usr/lib/<triple>/<version>`, `<sysroot>/usr/lib`;\n- Debian: the first four (Debian's `newlib` is reached through its `lib`\nlink, as GCC reaches it).\n- Every copy found in those places must have the same bytes, and\n`<bin>/../lib/gcc/<triple>` must hold exactly one version directory. In\nthe Arm GNU layout `<bin>/../libexec/gcc/<triple>/<version>` (where that\nGCC's `cc1` is) must be a directory too; Debian's GCC keeps `cc1` in the\nversion directory itself (measured), so it needs nothing more. It never\nreads the working directory.\n- The file may only:\n- rename and define the link-time specs, and names of its own reached\nfrom them;\n- hold `nano.specs`' one header-changing form: `%rename\ncpp_unique_options X`, then a `*cpp_unique_options:` whose body is one\nline of `-isystem <dir>` pairs followed by `%(X)`, separated by spaces\nand tabs only.\n- GCC reads all of an entry's spec files as one: no other spec file of\nthe entry may define or rename either name the adding file's pair uses\n(`cpp_unique_options` and the name it is renamed to). Link-only files\nmay still share names with each other (`nano.specs` and `nosys.specs`\nboth rename `link_gcc_c_sequence`).\n- Anything else means nothing is derived: `%include`, a definition of\n`cpp` or `cc1`, `picolibc.specs`, a file found twice with different\ncontents, an unreadable file.\n- Lines are read the way GCC reads them: a definition's body runs to the\nnext empty line. The line right after a `*NAME:` line must exist and\nmust not be empty, blank or a `#` comment, because GCC skips those and\ntakes the next block as the body. Names start with a letter. A CR may\nstand only directly before an LF (a CR-LF file reads as the LF file); a\nfile with any other CR derives nothing.\n\nLimits:\n\n- Spec files are read only for an Arm EABI toolchain: GCC's own spec\nnames, which a file must not touch, were measured for `arm-none-eabi`\nwith GCC 13 only. For any other target (`riscv64-unknown-elf`,\n`powerpc-eabi`, ...), an entry with a spec word derives nothing, as\nbefore.\n- The places, the one version directory and the neighbouring words were\nmeasured with GCC 13.2. Another GCC version may search elsewhere.\n- An entry that gives GCC's preprocessor an `-isysroot` (`-isysroot\nDIR`, `-isysroot<DIR>`, inside `-Wp,`, or after `-Xpreprocessor`) moves\na spec file's `=` directories under it (measured), so a file adding an\n`=` directory derives nothing there. A file whose directories are all\nabsolute (Debian's `nano.specs`) and a link-only file still derive.\n- A spec file of the project's own, which GCC also reads from its\nworking directory, derives nothing.\n- The two-word spelling `--specs nano.specs` and abbreviations such as\n`--spec=` derive nothing.\n- A spec file that adds a directory is read only where the word before\nits spec word cannot take it as a value. For example, `-Xlinker\n--specs=nano.specs` derives nothing, because there GCC hands the word to\nthe linker. The allowed words were measured against every option GCC\n13.2 lists plus generated words; `-fintrinsic-modules-path`, `-gnat…`\nand a `-W` word with a `,` but no `=` are not among them.\n- The `=` form of `nano.specs` is read only in the Arm GNU layout, whose\nGCC has its sysroot beside the compiler. In the Debian layout it derives\nnothing. Debian's own `nano.specs` names an absolute directory and is\nread where that directory exists.\n- An Arm GNU-layout toolchain whose GCC was built without a sysroot and\nthat ships an `=`-form spec file would be read as if its sysroot were\nthere.\n- With the `sysroot` setting set, spec words change nothing: the setting\ngives the toolchain's default C library headers.\n\n## Why\n\nThe sysroot derived from a bare-metal compiler's path (the previous\nchange) refused every entry with a `--specs` word, because a spec file\ncan change which headers GCC reads. Most STM32 builds pass\n`--specs=nano.specs --specs=nosys.specs`, so for them that derivation\nnever applied. ubCode reads the same shared tables and cases, so both\ntools decide the same way.\n\n## Tests\n\n- Two shared tables, read row for row:\n- `tests/data/preproc/spec_files_table.json`: 204 rows, including the 13\nshipped files of each real toolchain.\n- `tests/data/preproc/spec_words_table.json`: 125 rows, three of them\nagainst a second toolchain in the Debian layout (`toolchain_debian`,\npicked by a row's `layout`).\n- Eight shared extraction cases, `derived_specs_*`, including another\ntarget and two version directories.\n- The places, parametrised per layout: each place alone, a differing\ncopy in each, the directories GCC does not search, and a linked version\ndirectory.\n- A libclang placement test, with competing headers in the `-I`,\nnewlib-nano, entry `-isystem` and sysroot directories.\n- A Sphinx staleness test, failure-injection tests and memo tests,\nincluding two toolchains in one analysis answering differently for the\nsame file name.\n- Every check in the rules has a test that goes red when the check is\nremoved.\n- Ground truth: every row was compared with what the real Arm GNU 13.2\nGCC (and Debian's) does with the same files and words: 214 equal, 18\nwhere GCC itself fails, 509 refused, 0 where the product derives\nsomething GCC does not.\n- Three review rounds, each re-run by hand; the last found nothing to\nfix. A later review of the ubCode port found two cases where GCC reads\nother headers (`-isysroot`, and a second spec file naming the adding\nfile's names); both are fixed here, with shared rows.\n\n## Checklist\n\n- [x] I wrote this change myself and have read every line of it; it was\nnot generated automatically from an issue.\n- [x] I ran the package's tests (`uv run poe test-<package>`) and they\npass. (The full sphinx-codelinks suite with libclang: 7613 passed; 4\ntests skip because this container runs as root.)\n- [x] Documentation is updated where behaviour or options change.\n(`components/analyse.rst`, the derived-sysroot section.)\n- [x] The package's `docs/changelog.rst` has an entry under\n*Unreleased*.\n- [x] `uv run poe lint` and `uv run poe typecheck` pass.",
+          "timestamp": "2026-12-17T18:07:47+01:00",
+          "tree_id": "c635ee03dedf820b77237e1b61ad786632679049",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/a65c8ea0c03bd0dbe73772ce59227f8e958aa468"
+        },
+        "date": 1797527345122,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.04914806599998656,
+            "unit": "s",
+            "extra": "Commit: a65c8ea0c03bd0dbe73772ce59227f8e958aa468\nBranch: master\nTime: 2026-12-17T18:07:47+01:00\nCPU: Intel(R) Xeon(R) 6973P-C"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 10.272226245000013,
+            "unit": "s",
+            "extra": "Commit: a65c8ea0c03bd0dbe73772ce59227f8e958aa468\nBranch: master\nTime: 2026-12-17T18:07:47+01:00\nCPU: Intel(R) Xeon(R) 6973P-C"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 204.119008,
+            "unit": "MB",
+            "extra": "Commit: a65c8ea0c03bd0dbe73772ce59227f8e958aa468\nBranch: master\nTime: 2026-12-17T18:07:47+01:00\nCPU: Intel(R) Xeon(R) 6973P-C"
           }
         ]
       }
