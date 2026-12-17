@@ -337,6 +337,13 @@ Specifies the root directory for source file discovery. This path is resolved re
 - ``"../src"`` - Parent directory's src folder
 - ``"./my_project/source"`` - Subdirectory within current directory
 
+Discovery never descends into a ``.git`` directory -- the repository's own, when ``src_dir`` is at or above its root,
+or a nested repository's --, whatever ``gitignore``, ``include`` and ``exclude`` say: git never counts one as part of
+its work tree. So a file git keeps there is not traced, and one this user may not read stops nothing (the git reading
+warns about it once, see :ref:`git_root`). One case still stops discovery: a linked worktree's ``.git`` file that
+cannot be read, for a ``src_dir`` below the worktree's root while ``gitignore`` is on (the ignore rules are looked up
+through it).
+
 exclude
 ^^^^^^^
 
@@ -526,7 +533,8 @@ When set to ``true`` (recommended), the following ignore sources are respected:
 - Global gitignore (e.g. ``~/.config/git/ignore``)
 - Parent directory ignore files
 
-When set to ``false``, all ignore files are disregarded and every matching file is processed.
+When set to ``false``, all ignore files are disregarded and every matching file is processed (a ``.git`` directory
+is still never walked, see ``src_dir``).
 
 follow_links
 ^^^^^^^^^^^^
