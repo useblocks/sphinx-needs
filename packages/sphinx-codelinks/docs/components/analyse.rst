@@ -1683,13 +1683,23 @@ It is derived only:
   directories are then searched first among the system directories, after the entry's
   ``-I`` directories and before its ``-isystem`` ones and the sysroot's, as GCC searches
   them, so ``include/newlib-nano``'s ``newlib.h`` is the one read. Each directory must
-  exist. At most one spec file of an entry may add directories.
+  exist. At most one spec file of an entry may add directories, and GCC reads all of an
+  entry's spec files as one: no other spec file of the entry may define or rename
+  either of the two names that file's pair uses (``cpp_unique_options`` and the name
+  it is renamed to, ``nano_cpp_unique_options`` in ``nano.specs``), in either order.
+  Link-only files may share names with each other (``nano.specs`` and ``nosys.specs``
+  both rename ``link_gcc_c_sequence``).
 
   Known limits of the spec files read: GCC's own spec names, which a file must not
   touch, were measured for ``arm-none-eabi`` with GCC 13 only, so for any other target
   (``riscv64-unknown-elf``, ``powerpc-eabi``, ``xtensa-esp32-elf``) an entry with a spec
   word derives nothing, as before spec files were read. A file with a CR that is not
-  directly before an LF derives nothing, even where GCC would read it the same. The
+  directly before an LF derives nothing, even where GCC would read it the same. An
+  entry that gives GCC's preprocessor an ``-isysroot`` (``-isysroot DIR``,
+  ``-isysroot<DIR>``, also inside ``-Wp,`` or after ``-Xpreprocessor``; GCC refuses
+  ``--isysroot``) moves a spec file's ``=`` directories under it (measured), so a spec
+  file that adds an ``=`` directory derives nothing for it; one whose directories are
+  all absolute (Debian's ``nano.specs``) and a link-only one still derive. The
   places, the ``libexec`` check of the Arm GNU layout, and the words
   below, were measured with GCC 13.2; another GCC version may search elsewhere or take
   the next word after other options. A spec file that adds a directory is read only
@@ -1729,6 +1739,9 @@ a candidate not accepted, never an error.
 A parse made again without its declared target is made without it, as without the
 setting's.
 
+Each compiler's toolchain is looked at, and each of its spec files read, once per
+analysis: a ``src-trace`` directive's when its document is read, a project's in
+``codelinks analyse``; the check a later build makes reads each once for that build.
 What is derived is read again on every build, the spec files an entry names included: a
 spec file edited, added or removed reads the documents it changes again. A toolchain
 installed beside the compiler

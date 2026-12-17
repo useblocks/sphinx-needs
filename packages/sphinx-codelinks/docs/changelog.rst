@@ -48,8 +48,9 @@ New and Improved
   project built with ``--specs=nano.specs --specs=nosys.specs`` now sees newlib-nano's ``newlib.h``
   (``_NANO_FORMATTED_IO``, ``_NANO_MALLOC``). Anything else in a spec file (``%include``, a compile-time spec such
   as ``cpp`` or ``cc1``, ``picolibc.specs``), a spec file found only in the project, the two-word spelling
-  ``--specs nano.specs``, and a ``nano.specs`` word right after an option that may take it as its value
-  (``-Xlinker --specs=nano.specs``) still derive nothing. A spec file edited between builds reads the documents it
+  ``--specs nano.specs``, a ``nano.specs`` word right after an option that may take it as its value
+  (``-Xlinker --specs=nano.specs``), a ``nano.specs`` entry that also names an ``-isysroot``, and a second spec file
+  that defines or renames ``nano.specs``' own names still derive nothing. A spec file edited between builds reads the documents it
   changes again. ``env_version`` is 20, so the first build after the upgrade reads every document again.
 
 Fixes
