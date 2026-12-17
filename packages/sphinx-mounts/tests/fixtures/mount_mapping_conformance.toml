@@ -2430,6 +2430,22 @@ paths = { "api/page" = "../bundle/page.rst" }
 findings = []
 
 [[case]]
+name = "path-check-allow-folder-identity-ignores-file-links-behind-its-directory-links"
+section = "confinement"
+why = "the folder's identity set never enters a directory link inside it, so a file link behind one adds nothing: a reference through that path resolves to the file link's target and escapes (section 9 identity set, sphinx-needs#2700)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+path_check_allow = ["../gen/"]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: ../gen/linked/x.txt\n", "cache/x.txt" = "cache\n", "elsewhere/x.txt" = { link = "../cache/x.txt" }, "gen/own.txt" = "own\n", "gen/linked" = { link = "../elsewhere" } }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = ["path_escape"]
+
+[[case]]
 name = "a-path-check-allow-folder-not-on-disk-is-silent"
 section = "confinement"
 why = "a folder entry naming nothing on disk is not reported, as a file entry is not (sections 4, 9)"
