@@ -34,13 +34,15 @@ import os
 import re
 import tempfile
 import tomllib
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Mapping
 from io import StringIO
 from pathlib import Path, PurePath, PurePosixPath, PureWindowsPath
 from typing import Any, NamedTuple
 
 import pytest
+from docutils.parsers.rst.directives import misc, tables
+from sphinx.directives.code import LiteralInclude
 
 from sphinx_mounts.api import mounted_docnames
 from sphinx_mounts.config import MountConfigError, TomlConfigError, VariantRuleError
@@ -54,7 +56,7 @@ CONTRACT_PATH = TESTS_DIR.parent / "design" / "mapping-contract.md"
 #:
 #: Raising it is the normal consequence of adding a case; lowering it needs a reason in
 #: the commit message, and ubCode's vendored copy has to follow either way.
-EXPECTED_CASE_COUNT = 162
+EXPECTED_CASE_COUNT = 163
 
 #: The sections, in the order the corpus gives them.
 SECTIONS = (
@@ -420,9 +422,59 @@ def _codes(text: str) -> list[str]:
     ]
 
 
-def _run(case: Mapping[str, Any], root: Path, make_app: Any) -> Outcome:
+class _Reads(NamedTuple):
+    """What ``env.dependencies`` does not say about the table's references, per docname:
+    the ``:diff:`` file a ``literalinclude`` reads, which Sphinx records nowhere, and
+    the files a ``csv-table`` or ``raw`` ``:file:`` reads, which docutils records though
+    they are no reference of the table."""
+
+    diff: dict[str, set[Path]]
+    outside: dict[str, set[Path]]
+
+
+def _record_reads(monkeypatch: pytest.MonkeyPatch) -> _Reads:
+    """Instrument the three directives for one build.
+
+    The ``literalinclude`` probe is a plain function, no ``functools.wraps``: sphinx-mounts
+    then wraps it in turn, so its own ``relfn2path`` call for ``:diff:`` is made inside
+    the table entry and answered as Sphinx's own call for it is.
+    """
+    reads = _Reads(defaultdict(set), defaultdict(set))
+    original_run = LiteralInclude.run
+
+    def literalinclude_run(self: LiteralInclude) -> Any:
+        if "diff" in self.options:
+            _rel, absolute = self.env.relfn2path(self.options["diff"])
+            reads.diff[self.env.docname].add(Path(absolute).resolve())
+        return original_run(self)
+
+    monkeypatch.setattr(LiteralInclude, "run", literalinclude_run)
+    for owner in (tables.CSVTable, misc.Raw):
+
+        def run(self: Any, _original: Any = owner.run) -> Any:
+            settings = self.state.document.settings
+            before = set(settings.record_dependencies.list)
+            try:
+                return _original(self)
+            finally:
+                added = set(settings.record_dependencies.list) - before
+                # docutils records a path relative to the working directory
+                docname = settings.env.docname
+                reads.outside[docname].update(Path(a).resolve() for a in added)
+
+        monkeypatch.setattr(owner, "run", run)
+    return reads
+
+
+def _run(
+    case: Mapping[str, Any],
+    root: Path,
+    make_app: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> Outcome:
     """Build the case and read off its outcome."""
     host = _materialise(case, root)
+    reads = _record_reads(monkeypatch)
     status, warning = StringIO(), StringIO()
     try:
         app = make_app(
@@ -459,20 +511,27 @@ def _run(case: Mapping[str, Any], root: Path, make_app: Any) -> Outcome:
         sorted(app.env.found_docs),
         paths,
         sorted(findings),
-        _dependencies(app, host),
+        _dependencies(app, host, reads),
     )
 
 
-def _dependencies(app: Any, host: Path) -> dict[str, list[str]]:
-    """Every document's recorded dependencies, as the corpus states them: each joined
-    to the source directory (Sphinx records them relative to it, absolute, or climbing,
-    depending on its version), RESOLVED, kept if it is a file, and rendered relative to
-    the resolved ``host/``, ``/``-separated and sorted."""
+def _dependencies(app: Any, host: Path, reads: _Reads) -> dict[str, list[str]]:
+    """Every document's dependencies as the corpus defines them: the files it reads
+    through a reference of the contract's table 3.1. Read from the build environment's
+    recorded dependencies (Sphinx records them relative to the source directory,
+    absolute, or climbing, depending on its version), each joined to the source
+    directory and RESOLVED, plus a ``literalinclude``'s ``:diff:`` file and less a
+    ``csv-table`` or ``raw`` ``:file:`` (:class:`_Reads`); kept if it is a file, and
+    rendered relative to the resolved ``host/``, ``/``-separated and sorted. (A file a
+    page reads both through the table and through ``:file:`` would be left out: no case
+    does that.)"""
     srcdir = Path(app.srcdir)
     root = host.resolve()
     found: dict[str, list[str]] = {}
-    for docname, deps in app.env.dependencies.items():
-        files = {(srcdir / dep).resolve() for dep in deps}
+    for docname in set(app.env.dependencies) | set(reads.diff):
+        deps = app.env.dependencies.get(docname, ())
+        files = {(srcdir / dep).resolve() for dep in deps} | reads.diff[docname]
+        files -= reads.outside[docname]
         found[docname] = sorted(
             Path(os.path.relpath(f, root)).as_posix() for f in files if f.is_file()
         )
@@ -531,10 +590,15 @@ def _params() -> list[Any]:
 
 
 @pytest.mark.parametrize("case", _params())
-def test_case(case: dict[str, Any], tmp_path: Path, make_app: Any) -> None:
+def test_case(
+    case: dict[str, Any],
+    tmp_path: Path,
+    make_app: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """The case's expectation holds -- or, for a case marked for this reader, fails, and
     what the marker says this reader answers instead holds."""
-    outcome = _run(case, tmp_path, make_app)
+    outcome = _run(case, tmp_path, make_app, monkeypatch)
     problems = _problems(case["expect"], outcome)
     marker = case.get("divergent", {}).get(THIS_TOOL)
     if marker is None:

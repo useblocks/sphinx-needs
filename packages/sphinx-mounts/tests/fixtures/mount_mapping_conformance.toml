@@ -60,8 +60,9 @@
 #                    reader that is not a class
 #       dependencies - optional: for each listed docname (host or mounted), every EXISTING
 #                    file the document reads through a reference of the contract's table
-#                    3.1 -- an include, a literalinclude, an image, a download, a diagram
-#                    file, a needs file, a report template; the list is exhaustive -- each
+#                    3.1 -- an include, a literalinclude and its `:diff:`, an image, a
+#                    download, a diagram file, a needs file, a report template, never a
+#                    `csv-table` or `raw` `:file:`; the list is exhaustive -- each
 #                    RESOLVED (symlinks followed) and relative to the resolved `host/`,
 #                    `/`-separated, sorted by code point; `[]` for none. A docname not
 #                    listed is not compared
@@ -1988,6 +1989,22 @@ docnames = ["api/linked/page", "index"]
 paths = { "api/linked/page" = "../bundle/linked/page.rst" }
 dependencies = { "api/linked/page" = ["../outside.txt"] }
 findings = ["path_escape"]
+
+[[case]]
+name = "dependencies-are-the-files-read-through-the-table"
+section = "links"
+why = "a document's dependencies are the files it reads through a reference of table 3.1, a literalinclude's :diff: included, and never a csv-table's or a raw directive's :file:, which docutils resolves itself (section 3.1)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: a.txt\n   :diff: b.txt\n\n.. csv-table::\n   :file: t.csv\n\n.. raw:: html\n   :file: r.html\n", "bundle/a.txt" = "one\n", "bundle/b.txt" = "two\n", "bundle/t.csv" = "x,y\n", "bundle/r.html" = "<p>raw</p>\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+dependencies = { "api/page" = ["../bundle/a.txt", "../bundle/b.txt"] }
+findings = []
 
 # --- confinement -------------------------------------------------------------------------
 
