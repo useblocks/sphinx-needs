@@ -900,6 +900,46 @@ def test_a_backslash_is_no_separator_of_a_start_on_posix(git, tmp_path: Path):
     assert _read(root / "docs" / "a\\..").repo_path == "docs/a\\.."
 
 
+def test_a_segment_holding_two_dots_is_no_parent_segment(git, tmp_path: Path):
+    """Rule 15.1, on every platform: only a segment that is EXACTLY ``..`` is refused,
+    so a start through a directory NAMED ``a..b`` reads (a reader that looked for
+    ``..`` anywhere in the start's text would refuse it)."""
+    root = _repository(git, tmp_path / "repo")
+    (root / "docs" / "a..b").mkdir()
+    assert _read(root / "docs" / "a..b").repo_path == "docs/a..b"
+
+
+class _WindowsOs:
+    """``os`` as :mod:`sphinx_needs._git` sees it on Windows, for its separator alone:
+    every other name is the running platform's."""
+
+    sep = "\\"
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(os, name)
+
+
+@pytest.mark.parametrize(
+    ("text", "parent"),
+    [
+        pytest.param("C:/a/../b", True, id="a-slash"),
+        pytest.param("C:\\a\\..\\b", True, id="a-backslash"),
+        pytest.param("C:/a/..b", False, id="two-dots-starting-a-segment"),
+        pytest.param("C:/a/b..", False, id="two-dots-ending-a-segment"),
+    ],
+)
+def test_a_windows_start_is_split_at_both_separators(
+    monkeypatch: pytest.MonkeyPatch, text: str, parent: bool
+):
+    """Rule 15.1 on Windows, run on every platform: with ``\\`` the platform's
+    separator, the start's text is split at ``/`` AND at ``\\`` (Windows takes both), so
+    ``C:/a/../b`` holds a parent segment as ``C:\\a\\..\\b`` does; two dots that are not
+    a whole segment are none. A reader that split at the platform's separator alone
+    would read ``C:/a/../b`` there."""
+    monkeypatch.setattr(_git, "os", _WindowsOs())
+    assert _git._has_parent_segment(text) is parent
+
+
 # ------------------------------------------------------------------------- 2. the walk
 
 
@@ -2628,6 +2668,78 @@ def test_packed_refs_naming_the_branch_twice_give_no_repository(
         encoding="utf-8",
     )
     assert _read(root / "docs").commit == first
+
+
+@pytest.mark.parametrize("header", [True, False], ids=["sorted-header", "no-header"])
+def test_packed_refs_naming_the_branch_on_lines_apart_give_no_repository(
+    git, tmp_path: Path, header: bool
+):
+    """Rule 15.5: two lines that name the branch give no repository wherever they sit,
+    another line between them too, with git's ``sorted`` header or without it (a reader
+    that looked for a second line only next to the first, or that trusted the header
+    and stopped at the first line sorting after the branch, would read the first line).
+
+    On this very file git (2.41.0 and 2.50.1) gives the FIRST line's commit under the
+    ``sorted`` header, where its binary search lands, and the LAST line's without the
+    header: which line git reads depends on the file, so no reader can follow it.
+    Control: one line naming the branch, beside the other line, reads."""
+    root = _repository(git, tmp_path / "repo")
+    first = git(root, "rev-parse", "HEAD")
+    (root / "docs" / "two.rst").write_text("y\n", encoding="utf-8")
+    git(root, "add", ".")
+    git(root, "commit", "-q", "-m", "two")
+    last = git(root, "rev-parse", "HEAD")
+    assert last != first
+    head = PACKED_HEADER if header else ""
+    (root / ".git" / "refs" / "heads" / "main").unlink()
+    (root / ".git" / "packed-refs").write_text(
+        head
+        + f"{first} refs/heads/main\n"
+        + f"{first} refs/heads/other\n"
+        + f"{last} refs/heads/main\n",
+        encoding="utf-8",
+    )
+    # git: `first` under the header, `last` without it (measured, see above)
+    assert read_work_tree(root / "docs") == NoWorkTree()
+    (root / ".git" / "packed-refs").write_text(
+        head + f"{first} refs/heads/main\n{first} refs/heads/other\n",
+        encoding="utf-8",
+    )
+    assert _read(root / "docs").commit == first
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        pytest.param("refs/heads/x/refs/heads/main", id="a-branch-ending-in-the-ref"),
+        pytest.param("refs/heads/x refs/heads/main", id="a-name-holding-a-space"),
+    ],
+)
+def test_a_packed_line_names_only_the_ref_that_is_its_whole_name(
+    git, tmp_path: Path, other: str
+):
+    """Rule 15.5: a line NAMES the branch only when its bytes after its first space are
+    exactly the ref's, so a line whose name merely holds or ends in
+    ``refs/heads/main`` -- the branch ``x/refs/heads/main``, or a name holding a space --
+    is no second line naming ``main``: beside the one line ``<sha> refs/heads/main``,
+    that line's commit is read, which git reads too (2.41.0 and 2.50.1, both lines). A
+    reader that counted the lines that CONTAIN the ref, or that END in it, would give
+    no repository."""
+    root = _repository(git, tmp_path / "repo")
+    first = git(root, "rev-parse", "HEAD")
+    (root / "docs" / "two.rst").write_text("y\n", encoding="utf-8")
+    git(root, "add", ".")
+    git(root, "commit", "-q", "-m", "two")
+    main = git(root, "rev-parse", "HEAD")
+    (root / ".git" / "refs" / "heads" / "main").unlink()
+    (root / ".git" / "packed-refs").write_text(
+        f"{first} {other}\n{main} refs/heads/main\n", encoding="utf-8"
+    )
+    found = _read(root / "docs")
+    assert found.commit == main
+    assert found.branch == "main"
+    if "/x/" in other:
+        assert git(root / "docs", "rev-parse", "HEAD") == main
 
 
 #: Branch names after ``refs/heads/`` in ``HEAD``: the loose ref files each row plants

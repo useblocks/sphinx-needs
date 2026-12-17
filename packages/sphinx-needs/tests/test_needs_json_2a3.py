@@ -27,6 +27,7 @@ from __future__ import annotations
 import ast
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -40,6 +41,7 @@ from sphinx.util.parallel import parallel_available
 
 from sphinx_needs._need_source import UpstreamOrigins
 from sphinx_needs.data import SphinxNeedsData
+from sphinx_needs.exceptions import NeedsApiConfigWarning
 from sphinx_needs.need_item import NeedItemSource
 from sphinx_needs_testkit import build_warnings
 from tests.test_git_files import _env as _git_env
@@ -699,14 +701,22 @@ REMOTE_UNSURE_INCLUDE = (
 
 
 @pytest.mark.parametrize(
-    ("lines", "warning"),
+    ("url", "lines", "warning"),
     [
         pytest.param(
+            None,
             '[includeIf "gitdir:/nowhere/"]\n\tpath = /nowhere/creds.config\n',
             REMOTE_UNSURE_INCLUDE,
             id="include",
         ),
         pytest.param(
+            "/srv/git/fw.git",
+            "[include]\n\tpath = more.conf\n",
+            REMOTE_UNSURE_INCLUDE,
+            id="include-beside-a-url-that-does-not-reduce",
+        ),
+        pytest.param(
+            None,
             '[url "https://mirror.example.org/"]\n\tinsteadOf = git@gitlab\n',
             "WARNING: needs_json_origin: the remote is not written: the repository's "
             "git configuration rewrites the origin url (an insteadOf value is a prefix "
@@ -716,18 +726,30 @@ REMOTE_UNSURE_INCLUDE = (
     ],
 )
 def test_a_remote_left_out_is_one_warning(
-    make_app: Any, tmp_path: Path, lines: str, warning: str
+    make_app: Any, tmp_path: Path, url: str | None, lines: str, warning: str
 ) -> None:
     """Rules 16.9 and 17: a work tree whose configuration includes a
     file, or rewrites the origin url by ``insteadOf``, writes its repository without a
     remote -- keyed by its root, ``srcdir`` -- and ONE warning naming the cause and the
-    way out. A build run with ``-W`` fails on it, as on any configuration warning."""
+    way out. A build run with ``-W`` fails on it, as on any configuration warning.
+
+    An include beside a url says that the configuration includes another file, whether
+    or not that url reduces by rule 6 (``/srv/git/fw.git`` does not): rule 16 gave a url,
+    so the text is never the one of an include with no url
+    (:func:`test_an_include_with_no_url_is_one_warning`)."""
     root = tmp_path / "repo"
     src = _write(
         root / "docs", {"conf.py": _conf("fw", origin=GIT), "index.rst": A_INDEX}
     )
     commit = _work_tree(root, tmp_path / "home")
-    with (root / ".git" / "config").open("a", encoding="utf-8") as config:
+    config_file = root / ".git" / "config"
+    if url is not None:
+        text = config_file.read_text(encoding="utf-8")
+        assert "git@gitlab.example.com:group/sub/fw.git" in text
+        text = text.replace("git@gitlab.example.com:group/sub/fw.git", url)
+        config_file.write_text(text, encoding="utf-8")
+        assert _origins.reduce_remote(url) is None
+    with config_file.open("a", encoding="utf-8") as config:
         config.write(lines)
     app = _build(make_app, src)
     assert _warnings(app) == [warning]
@@ -1481,14 +1503,42 @@ def test_a_2a3_file_carries_no_local_link(
     assert held["local-url"] == "src/x.cpp#L1"
 
 
-@pytest.mark.parametrize("upstream", ["2a3", "2a2"])
-def test_a_chain_copies_no_local_link(
-    make_app: Any, tmp_path: Path, upstream: str
-) -> None:
-    """Rule 26: B, which switches the local link on in the same field, imports A's file
-    and writes "2a3": no record of B's file carries a local link, A's included -- from a
-    "2a3" upstream, which carries none, and from a "2a2" one, which does and whose value
-    B's build holds."""
+#: A url-shaped value of the local-link field, written into an upstream "2a2" file.
+A_URL = "https://a.example.org/src/x.cpp#L1"
+
+#: The rows of :func:`test_a_chain_copies_no_local_link`: A's format; whether A's value of
+#: ``local-url`` is rewritten to :data:`A_URL` in its file; B's ``[codelinks]`` table;
+#: whether B declares ``local-url`` itself (``needs_fields``); whether B's "2a3" file
+#: holds A's value.
+CHAIN_ROWS = {
+    "2a3": ("2a3", False, "set_local_url = true\n", False, False),
+    "2a2": ("2a2", False, "set_local_url = true\n", False, False),
+    "2a2-a-url": ("2a2", True, "set_local_url = true\n", False, False),
+    "gap-another-local-field": (
+        "2a2",
+        False,
+        'set_local_url = true\nlocal_url_field = "lurl"\n',
+        True,
+        True,
+    ),
+    "gap-the-local-link-off": ("2a2", False, "set_local_url = false\n", True, True),
+}
+
+
+@pytest.mark.parametrize("row", list(CHAIN_ROWS))
+def test_a_chain_copies_no_local_link(make_app: Any, tmp_path: Path, row: str) -> None:
+    """Rule 26: A (sphinx-codelinks, its local link on in ``local-url``) writes a file;
+    B imports it and writes "2a3". Where B's own local-link field is ``local-url``, no
+    record of B's file carries it, A's included -- from a "2a3" upstream, which carries
+    none, and from a "2a2" one, which does and whose value B's build holds, a value that
+    is a url too (every value of the field is left out, whatever it looks like).
+
+    The ``gap`` rows pin rule 26's gap as it is, so that a later slice flips them on
+    purpose: Sphinx-Needs leaves out ONE field, the writing project's own local-link
+    field, so a field of any other name is written as any other field is. B declares a
+    field ``local-url`` itself, and its own local-link field is ``lurl``, or it has none
+    (the local link off): B's "2a3" file holds A's local link."""
+    upstream, a_url, table, declares, holds = CHAIN_ROWS[row]
     a_src = _codelinks_project(tmp_path / "a", tmp_path / "home", remote=False)
     if upstream == "2a2":
         conf = (a_src / "conf.py").read_text(encoding="utf-8")
@@ -1499,7 +1549,14 @@ def test_a_chain_copies_no_local_link(
             encoding="utf-8",
         )
     a = _build(make_app, a_src)
-    assert _document(a)["format_version"] == upstream
+    a_file = _document(a)
+    assert a_file["format_version"] == upstream
+    a_value = None if upstream == "2a3" else "src/x.cpp#L1"
+    if a_url:
+        fields = _records(a_file)["IMPL_APPLY"]["fields"]
+        assert fields["local-url"] == a_value
+        fields["local-url"] = a_value = A_URL
+    b_conf = {"needs_fields": {"local-url": {}}} if declares else {}
     b_src = _write(
         tmp_path / "b",
         {
@@ -1507,18 +1564,24 @@ def test_a_chain_copies_no_local_link(
                 "sys",
                 extensions=["sphinx_needs", "sphinx_codelinks"],
                 src_trace_config_from_toml="ubproject.toml",
+                **b_conf,
             ),
-            "ubproject.toml": "[codelinks]\nset_local_url = true\n",
+            "ubproject.toml": "[codelinks]\n" + table,
             "index.rst": "B\n=\n\n.. needimport:: a.json\n   :id_prefix: A_\n",
         },
     )
-    shutil.copy(Path(a.outdir, "needs.json"), b_src / "a.json")
+    (b_src / "a.json").write_text(json.dumps(a_file), encoding="utf-8")
     b = _build(make_app, b_src)
     records = _records(_document(b))
     assert set(records) == {"A_IMPL_APPLY", "A_REQ_001"}
-    assert [r for r in records.values() if "local-url" in r["fields"]] == []
+    written = {
+        r["id"]: r["fields"]["local-url"]
+        for r in records.values()
+        if "local-url" in r["fields"]
+    }
+    assert written == ({"A_IMPL_APPLY": a_value} if holds else {})
     held = SphinxNeedsData(b.env).get_needs_view()["A_IMPL_APPLY"]
-    assert held["local-url"] == ("src/x.cpp#L1" if upstream == "2a2" else None)
+    assert held["local-url"] == a_value
 
 
 def test_a_local_link_field_named_source_keeps_every_hop(
@@ -1595,3 +1658,76 @@ def test_a_reference_field_still_holds_a_local_link(
     app = _build(make_app, src)
     record = _records(_document(app))["REQ_001"]
     assert record["fields"]["code_url"] == ["src/x.cpp#L3"]
+
+
+def test_an_authored_local_link_is_left_out(make_app: Any, tmp_path: Path) -> None:
+    """Rule 26: every value of the local-link field is left out, AUTHORED ones too, and
+    one that looks like no path: a ``.. req::`` (a directive need, with no ``code`` hop)
+    whose ``:local-url:`` is a url writes no ``local-url`` in a "2a3" file. Its build
+    holds the value."""
+    src = _codelinks_project(tmp_path / "repo", tmp_path / "home", remote=False)
+    authored = "https://authored.example.org/x"
+    (src / "index.rst").write_text(
+        CODE_INDEX.replace(
+            "   :id: REQ_001\n", f"   :id: REQ_001\n   :local-url: {authored}\n"
+        ),
+        encoding="utf-8",
+    )
+    app = _build(make_app, src)
+    record = _records(_document(app))["REQ_001"]
+    assert [hop.get("kind") for hop in record["source"]] != []
+    assert "code" not in [hop.get("kind") for hop in record["source"]]
+    assert "local-url" not in record["fields"]
+    held = SphinxNeedsData(app.env).get_needs_view()["REQ_001"]
+    assert held["local-url"] == authored
+
+
+def test_one_field_for_both_links_stops_the_build(
+    make_app: Any, tmp_path: Path
+) -> None:
+    """Rule 26: where the two link fields are one (``remote_url_field`` set to the
+    local-link field's name, ``local-url``), sphinx-codelinks' second registration of
+    the field stops the build with an unhandled "Duplicate need field" from
+    ``add_field``: no file is written that could hold the field."""
+    src = _codelinks_project(tmp_path / "repo", tmp_path / "home")
+    toml = (src / "ubproject.toml").read_text(encoding="utf-8")
+    (src / "ubproject.toml").write_text(
+        toml.replace(
+            "set_remote_url = true\n",
+            'set_remote_url = true\nremote_url_field = "local-url"\n',
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(
+        NeedsApiConfigWarning, match=re.escape("Duplicate need field 'local-url'")
+    ):
+        _build(make_app, src)
+
+
+@pytest.mark.parametrize("upstream", ["2a3", "2a2"])
+def test_a_project_without_the_field_is_not_told_of_a_2a3_local_link(
+    make_app: Any, tmp_path: Path, upstream: str
+) -> None:
+    """Rule 26: a project that declares no field of the local-link field's name drops
+    an upstream value of it on import, with the ``needs.unknown_import_keys`` warning
+    naming the keys it dropped. A "2a3" upstream carries no local link, so that warning
+    no longer names ``local-url``; a "2a2" upstream (the control) still does."""
+    a_src = _codelinks_project(tmp_path / "a", tmp_path / "home", remote=False)
+    conf = (a_src / "conf.py").read_text(encoding="utf-8")
+    (a_src / "conf.py").write_text(
+        conf.replace('"2a3"', f'"{upstream}"'), encoding="utf-8"
+    )
+    a = _build(make_app, a_src)
+    b_src = _write(
+        tmp_path / "b",
+        {
+            "conf.py": _conf("sys"),
+            "index.rst": "B\n=\n\n.. needimport:: a.json\n   :id_prefix: A_\n",
+        },
+    )
+    shutil.copy(Path(a.outdir, "needs.json"), b_src / "a.json")
+    b = _build(make_app, b_src)
+    unknown = [w for w in _warnings(b) if "unknown_import_keys" in w]
+    assert len(unknown) == 1, _warnings(b)
+    assert ("'local-url'" in unknown[0]) is (upstream == "2a2"), unknown[0]
+    assert "'code_url'" in unknown[0]

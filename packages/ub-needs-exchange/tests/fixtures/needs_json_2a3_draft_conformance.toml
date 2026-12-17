@@ -3288,6 +3288,15 @@ git = "True"
 reads = false
 
 [[case]]
+name = "the-text-true-in-upper-case-reads-nothing"
+why = "rule 17: `\"TRUE\"` is not valid either (only `\"true\"` exactly), so `git` is not told: nothing is read"
+layer = "decision"
+[case.told]
+git = "TRUE"
+[case.expect]
+reads = false
+
+[[case]]
 name = "the-number-one-reads-nothing"
 why = "rule 17: `1` is not valid (a boolean, or the text `\"true\"` or `\"false\"`), so `git` is not told: nothing is read"
 layer = "decision"
