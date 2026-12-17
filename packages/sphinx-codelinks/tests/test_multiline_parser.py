@@ -287,8 +287,9 @@ def test_only_a_space_or_a_tab_after_the_star_makes_a_leader(
     after: str, stripped: bool
 ) -> None:
     """A ``*`` leader is the star then ONE space or ONE tab (or the line's end), and no
-    other whitespace; the shared cases cannot carry a form feed or a vertical tab, which
-    YAML does not allow, so this pins those two here."""
+    other whitespace: the run's lines directly, beside the shared cases that pin the same
+    through the whole analysis (``cpp_star_then_form_feed_or_vertical_tab_is_no_leader``
+    among them)."""
     text = f"/**\n *{after}@need impl: T\n *{after}@endneed\n */"
 
     (run,) = form_runs([_node(text, 0)])

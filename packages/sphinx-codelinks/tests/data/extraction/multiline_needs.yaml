@@ -1222,3 +1222,32 @@ cpp_star_then_no_break_space_is_no_leader:
      * @endneed
      */
     void no_break_space() {}
+
+cpp_tab_indented_tab_leader:
+  # Tab-indented C: each line of a comment inside a struct starts with a TAB, then " *"
+  # and a TAB, or "*" and a TAB with no space; the leader is the star and its one tab,
+  # the TAB before it is whitespace.
+  lang: cpp
+  config: default
+  source: |
+    struct s {
+    	/**
+    	 *	@need impl: Indented
+    	 *	:id: IMPL_TAB_INDENTED
+    	 *
+    	 *	Behind a tab-indented tab leader.
+    	*	And one with no space before its star.
+    	 *	@endneed
+    	 */
+    	int x;
+    };
+
+cpp_star_then_form_feed_or_vertical_tab_is_no_leader:
+  # Only a space or a TAB after the "*" makes a leader: behind a form feed (U+000C), in
+  # the first comment, or a vertical tab (U+000B), in the second, the lines do not all
+  # carry one, nothing is stripped, and each open word behind a star is
+  # multiline_need_header. A double-quoted scalar, since a block scalar cannot carry
+  # either character.
+  lang: cpp
+  config: default
+  source: "/**\n *\f@need impl: Form feed\n *\f:id: IMPL_FF\n *\f@endneed\n */\nvoid ff() {}\n/**\n *\v@need impl: Vertical tab\n *\v:id: IMPL_VT\n *\v@endneed\n */\nvoid vt() {}\n"
