@@ -425,6 +425,45 @@ def _cpp_declares_function(node: TreeSitterNode) -> bool:
     return False
 
 
+# The names a friend's function declarator may have for the attachment to look through
+# the ``friend`` to it: a plain identifier or an operator's name. A qualified name
+# (``friend void ns2::q(int);``, ``::gl``, ``X::operator()``) names a function its
+# qualifier looks up, which the syntax cannot resolve, and a specialisation's
+# (``friend void tf<>(W);``) is a template function's.
+_CPP_FRIEND_NAME_TYPES = frozenset({"identifier", "operator_name"})
+
+
+def _cpp_friend_wraps(inner: TreeSitterNode) -> bool:
+    """Whether a marker before the ``friend`` declaration or definition whose
+    declaration is ``inner`` documents that declaration's function: its function
+    declarator is named by a plain identifier or operator name (seen through pointer,
+    reference and attribute declarators), the declaration holds no parse error (the
+    grammar misreads ``friend X::~X();`` and ``friend X::X();``), and its type is not a
+    qualified identifier (the grammar reads ``friend X::operator int() const;`` as the
+    type ``X::operator``). Any other friend wraps nothing, and a marker before it stays
+    with the class around it."""
+    if inner.has_error:
+        return False
+    kind = inner.child_by_field_name("type")
+    if kind is not None and kind.type == "qualified_identifier":
+        return False
+    declarator = inner.child_by_field_name("declarator")
+    for _ in range(8):
+        if declarator is None:
+            return False
+        if declarator.type == "function_declarator":
+            name = declarator.child_by_field_name("declarator")
+            while name is not None and name.type == "attributed_declarator":
+                name = name.named_children[0] if name.named_children else None
+            return name is not None and name.type in _CPP_FRIEND_NAME_TYPES
+        if declarator.type not in _CPP_DECLARATOR_WRAPPERS:
+            return False
+        declarator = declarator.child_by_field_name("declarator") or (
+            declarator.named_children[-1] if declarator.named_children else None
+        )
+    return False
+
+
 def in_function_body(node: TreeSitterNode) -> bool:
     """Whether the C or C++ ``node`` is inside a function's body (a compound statement,
     a lambda's included)."""
@@ -548,9 +587,11 @@ ENTITY_HEAD_TYPES = frozenset(
 # name, or ``None`` for the last named child that is no comment. The entity is the
 # wrapped node, so a decorated or templated definition's lines exclude its decorators
 # or its template header. A C++ ``friend`` declaration or definition wraps the function
-# it declares or defines, which is named in its namespace (``_cpp_is_friend``): a marker
-# before it documents that function, as Doxygen documents a friend. A friend class
-# wraps no entity, so a marker before one stays with the class around it.
+# it declares or defines, which is named in its namespace (``_cpp_is_friend``), when that
+# function's name is a plain identifier or operator name (``_cpp_friend_wraps``): a
+# marker before it documents that function, as Doxygen documents a friend. A friend
+# class, and a friend with a qualified name, wrap no entity, so a marker before one
+# stays with the class around it.
 WRAPPER_TYPES: dict[CommentType, dict[str, str | None]] = {
     CommentType.cpp: {
         "template_declaration": None,
@@ -653,6 +694,12 @@ def unwrap_entity(
         if inner is None:
             named = [c for c in node.named_children if c.type not in COMMENT_TYPES]
             inner = named[-1] if named else None
+        if (
+            node.type == "friend_declaration"
+            and inner is not None
+            and not _cpp_friend_wraps(inner)
+        ):
+            return None
         node = inner
     return None
 
