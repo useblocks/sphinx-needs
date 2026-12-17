@@ -1360,10 +1360,12 @@ def remote_url_pattern_problems(project: str, pattern: str) -> list[str]:
     whose name, the text before its first ``.`` or ``[``, is none of the three (one
     message per distinct one, as written); and, when neither, a fill with the values
     the build passes -- a sha, a POSIX path, and the line as a number (a reference,
-    ``codelinks analyse``) and as the text a need spanning lines gets (``"1-L2"``) --
-    that raises (``{commit:d}``, ``{commit.x}``). Everything else fills as it always
-    did, format specs and doubled braces included. A project whose pattern has a
-    problem gets no remote links (:func:`remote_url_pattern_fills`).
+    ``codelinks analyse``) and as the text a created need gets (``"1"``, ``"1-L2"``
+    for a marker spanning lines) -- that raises (``{commit:d}``, ``{commit.x}``), or
+    that gives the line as a number and as text differently (``{line:03}``), since a
+    created need's link and a reference's would then disagree. Everything else fills
+    as it always did, format specs and doubled braces included. A project whose
+    pattern has a problem gets no remote links (:func:`remote_url_pattern_fills`).
     """
     left_out = "and the project's remote links are left out"
     try:
@@ -1389,14 +1391,24 @@ def remote_url_pattern_problems(project: str, pattern: str) -> list[str]:
             f"{left_out}"
             for placeholder in unknown
         ]
-    for line in (1, "1-L2"):
+    filled: dict[int | str, str] = {}
+    for line in (1, "1", "1-L2"):
         try:
-            pattern.format(commit="0" * 40, path="a/b.c", line=line)
+            filled[line] = pattern.format(commit="0" * 40, path="a/b.c", line=line)
         except _FILL_ERRORS as error:
             return [
                 f"project {project!r}: remote_url_pattern '{pattern}' cannot be "
                 f"filled ({error}), {left_out}"
             ]
+    if filled[1] != filled["1"]:
+        # the same line written by its type: a created need's link and a reference's
+        # would disagree (``{line:03}`` is ``001`` for one, ``100`` for the other)
+        return [
+            f"project {project!r}: remote_url_pattern '{pattern}' cannot be filled "
+            "alike for every link ({line} is text in a created need's link and a "
+            "number in a reference's, and this pattern formats the two differently), "
+            f"{left_out}"
+        ]
     return []
 
 
