@@ -1111,6 +1111,7 @@ def test_the_wrong_derived_entries_derive_nothing(
     (root / "tc" / "arm-none-eabi" / "include" / "newlib-nano").mkdir()
     (root / "tc" / "arm-none-eabi" / "lib").mkdir()
     (root / "tc" / "lib" / "gcc" / "arm-none-eabi" / "13.2.1").mkdir(parents=True)
+    (root / "tc" / "libexec" / "gcc" / "arm-none-eabi" / "13.2.1").mkdir(parents=True)
     (root / "tc" / "arm-none-eabi" / "lib" / "nano.specs").write_bytes(
         b"%rename cpp_unique_options nano_cpp_unique_options\n\n"
         b"*cpp_unique_options:\n-isystem =/include/newlib-nano %(nano_cpp_unique_options)\n"

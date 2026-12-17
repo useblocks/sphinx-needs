@@ -182,14 +182,15 @@ P5_ABSOLUTE = (
 
 
 VERSION_DIR = f"toolchain/lib/gcc/{TRIPLE}/13.2.1"
+LIBEXEC_DIR = f"toolchain/libexec/gcc/{TRIPLE}/13.2.1"
 
 
 def _plain_toolchain(
     root: Path, layout: str = "tarball", *, compiler: str = COMPILER
 ) -> tuple[str, str]:
     """A toolchain with ``include/stdio.h``, newlib-nano's directory and GCC's one
-    version directory; the compiler word (relative to ``root``) and the derived
-    sysroot."""
+    version directory (in the tarball layout with its ``libexec`` twin, where cc1
+    is); the compiler word (relative to ``root``) and the derived sysroot."""
     prefix = Path(compiler).name.removesuffix("-gcc")
     sysroot = root / "toolchain" / (prefix if layout == "tarball" else f"lib/{prefix}")
     _write(
@@ -199,6 +200,11 @@ def _plain_toolchain(
             f"{sysroot.relative_to(root).as_posix()}/include/stdio.h": "",
             f"{sysroot.relative_to(root).as_posix()}/include/newlib-nano/newlib.h": "",
             f"toolchain/lib/gcc/{prefix}/13.2.1/README": "",
+            **(
+                {f"toolchain/libexec/gcc/{prefix}/13.2.1/README": ""}
+                if layout == "tarball"
+                else {}
+            ),
         },
     )
     return compiler, str(sysroot)
@@ -333,6 +339,43 @@ def test_gccs_version_directory_must_be_one(
     assert _derive_words(root, []) is not None
 
 
+@pytest.mark.parametrize(
+    "libexec",
+    [None, "9.9.9", "file"],
+    ids=["no_libexec", "libexec_of_another_version", "libexec_entry_a_file"],
+)
+def test_the_tarball_version_directory_needs_its_libexec_twin(
+    tmp_path: Path, libexec: str | None
+) -> None:
+    """A4.2: in the Arm GNU layout the one version directory ``V`` counts only when
+    ``TOP/libexec/gcc/P/V`` is a directory too (where GCC's own cc1 lives): a lone
+    ``lib/gcc/P/V`` beside a GCC of another version is not what it searches
+    (measured), so the copy there is not read."""
+    root = tmp_path.resolve()
+    files: dict[str, str | bytes] = {
+        COMPILER: "",
+        f"toolchain/{TRIPLE}/include/stdio.h": "",
+        f"toolchain/lib/gcc/{TRIPLE}/13.2.1/nosys.specs": NOSYS,
+    }
+    if libexec == "9.9.9":
+        files[f"toolchain/libexec/gcc/{TRIPLE}/9.9.9/cc1"] = ""
+    elif libexec == "file":
+        files[f"toolchain/libexec/gcc/{TRIPLE}/13.2.1"] = ""
+    _write(root, files)
+    assert _derive(root, "nosys.specs") is None
+    assert _derive_words(root, []) is not None
+
+
+def test_the_debian_version_directory_needs_no_libexec(tmp_path: Path) -> None:
+    """A4.2: Debian's GCC keeps cc1 in ``TOP/lib/gcc/P/V`` itself (measured), so the
+    one version directory there is its own or GCC cannot run: no ``libexec``."""
+    root = tmp_path.resolve()
+    _compiler, sysroot = _plain_toolchain(root, "debian")
+    _write(root, {f"toolchain/lib/{TRIPLE}/lib/nosys.specs": NOSYS})
+    assert not (root / "toolchain" / "libexec").exists()
+    assert _derive(root, "nosys.specs") == (sysroot, ())
+
+
 @UNIX
 def test_debians_lib_link_reaches_newlib(tmp_path: Path) -> None:
     """A3.4: the Debian package's ``D/lib`` is a link to ``newlib``: a file in
@@ -357,6 +400,7 @@ def test_d_lib_is_spelled_as_gcc_spells_it(tmp_path: Path) -> None:
             f"toolchain/{TRIPLE}/include/stdio.h": "",
             f"toolchain/{TRIPLE}/lib/nosys.specs": NOSYS,
             "elsewhere/a/b/c/13.2.1/README": "",
+            f"{LIBEXEC_DIR}/README": "",
             f"elsewhere/{TRIPLE}/lib/nosys.specs": "# another file\n" + NOSYS,
         },
     )
@@ -691,6 +735,7 @@ def test_an_added_directory_that_is_missing_is_not_accepted(tmp_path: Path) -> N
             f"toolchain/{TRIPLE}/include/stdio.h": "",
             f"toolchain/{TRIPLE}/lib/nano.specs": NANO,
             f"{VERSION_DIR}/README": "",
+            f"{LIBEXEC_DIR}/README": "",
         },
     )
     assert _derive(root, "nano.specs") is None
@@ -804,6 +849,7 @@ SPECS_PROJECT_FILES = {
     "toolchain/arm-none-eabi/include/stdio.h": "#pragma once\n#define __NEWLIB__ 1\n",
     "toolchain/arm-none-eabi/lib/nosys.specs": NOSYS,
     "toolchain/lib/gcc/arm-none-eabi/13.2.1/README": "",
+    "toolchain/libexec/gcc/arm-none-eabi/13.2.1/README": "",
     "src/refs.cpp": (
         "#include <stdio.h>\n"
         "// @need-ids: REQ_001\nvoid implements_a() {}\n"
@@ -946,6 +992,7 @@ def _placement(root: Path, argv: list[str], *, with_i: bool) -> set[str]:
         f"toolchain/{TRIPLE}/include/newlib-nano/newlib.h": "#define FROM_NANO 1\n",
         f"toolchain/{TRIPLE}/lib/nano.specs": NANO,
         f"{VERSION_DIR}/README": "",
+        f"{LIBEXEC_DIR}/README": "",
         "esys/newlib.h": "#define FROM_ENTRY_ISYSTEM 1\n",
     }
     if with_i:

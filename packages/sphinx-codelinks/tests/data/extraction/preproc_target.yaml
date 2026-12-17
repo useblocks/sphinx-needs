@@ -1383,6 +1383,7 @@ derived_specs_nosys_libclang:
   files:
     toolchain/bin/arm-none-eabi-gcc: ""
     toolchain/lib/gcc/arm-none-eabi/13.2.1/README: "GCC's one version directory\n"
+    toolchain/libexec/gcc/arm-none-eabi/13.2.1/README: "where its cc1 lives\n"
     toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
     toolchain/arm-none-eabi/include/newlib.h: "#pragma once\n#define DEFAULT_NEWLIB 1\n"
     toolchain/arm-none-eabi/lib/nosys.specs: "%rename link_gcc_c_sequence                nosys_link_gcc_c_sequence\n\n*nosys_libgloss:\n-lnosys\n\n*nosys_libc:\n%{!specs=nano.specs:-lc} %{specs=nano.specs:-lc_nano}\n\n*link_gcc_c_sequence:\n%(nosys_link_gcc_c_sequence) --start-group %G %(nosys_libc) %(nosys_libgloss) --end-group\n\n"
@@ -1412,6 +1413,7 @@ derived_specs_nano_reads_newlib_nano_first_libclang:
   files:
     toolchain/bin/arm-none-eabi-gcc: ""
     toolchain/lib/gcc/arm-none-eabi/13.2.1/README: "GCC's one version directory\n"
+    toolchain/libexec/gcc/arm-none-eabi/13.2.1/README: "where its cc1 lives\n"
     toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
     toolchain/arm-none-eabi/include/newlib.h: "#pragma once\n#define DEFAULT_NEWLIB 1\n"
     toolchain/arm-none-eabi/include/newlib-nano/newlib.h: "#pragma once\n#define NANO_LIBC 1\n"
@@ -1442,6 +1444,7 @@ derived_specs_refused_file_libclang:
   files:
     toolchain/bin/arm-none-eabi-gcc: ""
     toolchain/lib/gcc/arm-none-eabi/13.2.1/README: "GCC's one version directory\n"
+    toolchain/libexec/gcc/arm-none-eabi/13.2.1/README: "where its cc1 lives\n"
     toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
     toolchain/arm-none-eabi/include/newlib.h: "#pragma once\n#define DEFAULT_NEWLIB 1\n"
     toolchain/arm-none-eabi/include/newlib-nano/newlib.h: "#pragma once\n#define NANO_LIBC 1\n"
@@ -1472,6 +1475,7 @@ derived_specs_missing_from_the_toolchain_libclang:
   files:
     toolchain/bin/arm-none-eabi-gcc: ""
     toolchain/lib/gcc/arm-none-eabi/13.2.1/README: "GCC's one version directory\n"
+    toolchain/libexec/gcc/arm-none-eabi/13.2.1/README: "where its cc1 lives\n"
     toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
     toolchain/arm-none-eabi/include/newlib.h: "#pragma once\n#define DEFAULT_NEWLIB 1\n"
     nosys.specs: "%rename link_gcc_c_sequence                nosys_link_gcc_c_sequence\n\n*nosys_libgloss:\n-lnosys\n\n*nosys_libc:\n%{!specs=nano.specs:-lc} %{specs=nano.specs:-lc_nano}\n\n*link_gcc_c_sequence:\n%(nosys_link_gcc_c_sequence) --start-group %G %(nosys_libc) %(nosys_libgloss) --end-group\n\n"
@@ -1532,6 +1536,7 @@ derived_specs_nano_after_xlinker_libclang:
   files:
     toolchain/bin/arm-none-eabi-gcc: ""
     toolchain/lib/gcc/arm-none-eabi/13.2.1/README: "GCC's one version directory\n"
+    toolchain/libexec/gcc/arm-none-eabi/13.2.1/README: "where its cc1 lives\n"
     toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
     toolchain/arm-none-eabi/include/newlib.h: "#pragma once\n#define DEFAULT_NEWLIB 1\n"
     toolchain/arm-none-eabi/include/newlib-nano/newlib.h: "#pragma once\n#define NANO_LIBC 1\n"
@@ -1593,6 +1598,7 @@ derived_specs_not_with_two_version_directories_libclang:
   files:
     toolchain/bin/arm-none-eabi-gcc: ""
     toolchain/lib/gcc/arm-none-eabi/13.2.1/README: "one version directory\n"
+    toolchain/libexec/gcc/arm-none-eabi/13.2.1/README: "where its cc1 lives\n"
     toolchain/lib/gcc/arm-none-eabi/14.1.0/README: "and another\n"
     toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
     toolchain/arm-none-eabi/include/newlib.h: "#pragma once\n#define DEFAULT_NEWLIB 1\n"

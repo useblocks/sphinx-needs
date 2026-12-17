@@ -3,6 +3,7 @@
   "toolchain": {
     "toolchain/bin/arm-none-eabi-gcc": "",
     "toolchain/lib/gcc/arm-none-eabi/13.2.1/README": "GCC's one version directory (A3.4)\n",
+    "toolchain/libexec/gcc/arm-none-eabi/13.2.1/README": "where that GCC's cc1 lives (A4.2)\n",
     "toolchain/arm-none-eabi/include/stdio.h": "#pragma once\n",
     "toolchain/arm-none-eabi/include/newlib-nano/newlib.h": "#pragma once\n",
     "toolchain/arm-none-eabi/include/nano2/newlib.h": "#pragma once\n",

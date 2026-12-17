@@ -1313,6 +1313,241 @@
       "text": "%rename link Old9_Link\n\n*link:\n%(Old9_Link)\n",
       "accepted": true,
       "adds": []
+    },
+    {
+      "id": "first_cr_hash",
+      "rule": "A4.1",
+      "text": "*link:\n\r# c\n\n%rename cpp_unique_options X\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(X)\n",
+      "accepted": false,
+      "adds": [],
+      "note": "GCC: the P5 lines are link's body, default headers (measured)"
+    },
+    {
+      "id": "first_cr_space",
+      "rule": "A4.1",
+      "text": "*link:\n\r \n\n%rename cpp_unique_options X\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(X)\n",
+      "accepted": false,
+      "adds": [],
+      "note": "GCC: the P5 lines are link's body, default headers (measured)"
+    },
+    {
+      "id": "first_cr_tab",
+      "rule": "A4.1",
+      "text": "*link:\n\r\t\n\n%rename cpp_unique_options X\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(X)\n",
+      "accepted": false,
+      "adds": [],
+      "note": "GCC: the P5 lines are link's body, default headers (measured)"
+    },
+    {
+      "id": "first_crcr",
+      "rule": "A4.1",
+      "text": "*link:\n\r\r\n\n%rename cpp_unique_options X\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(X)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "crcr_line_in_link_body_then_p5",
+      "rule": "A4.1",
+      "text": "%rename link old\n\n*link:\n%(old)\n\r\r\n%rename cpp_unique_options X\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(X)\n",
+      "accepted": false,
+      "adds": [],
+      "note": "GCC: an empty line: newlib-nano first (measured)"
+    },
+    {
+      "id": "crcr_line_in_link_body_then_cpp",
+      "rule": "A4.1",
+      "text": "%rename link old\n\n*link:\n%(old)\n\r\r\n*cpp:\n-isystem /tmp -D_EVIL=1 %(cpp_options)\n",
+      "accepted": false,
+      "adds": [],
+      "note": "GCC: an empty line: /tmp first (measured)"
+    },
+    {
+      "id": "crcr_hides_cpp_unique_redef",
+      "rule": "A4.1",
+      "text": "%rename link old\n\n*link:\n%(old)\n\r\r\n%rename cpp_unique_options Y\n*cpp_unique_options:\n-isystem /tmp %(Y)\n",
+      "accepted": false,
+      "adds": [],
+      "note": "GCC: /tmp first (measured)"
+    },
+    {
+      "id": "crcr_hides_cc1_define",
+      "rule": "A4.1",
+      "text": "%rename link old\n\n*link:\n%(old)\n\r\r\n%rename cc1 Z\n*cc1:\n-D_EVIL=1 %(Z)\n",
+      "accepted": false,
+      "adds": [],
+      "note": "GCC: defines _EVIL (measured)"
+    },
+    {
+      "id": "crcr_hides_cpp_define",
+      "rule": "A4.1",
+      "text": "%rename link old\n\n*link:\n%(old)\n\r\r\n%rename cpp W\n*cpp:\n-D_EVIL=1 %(W)\n",
+      "accepted": false,
+      "adds": [],
+      "note": "GCC: defines _EVIL (measured)"
+    },
+    {
+      "id": "cr_hash_first_line_hides_cc1",
+      "rule": "A4.1",
+      "text": "*link:\n\r# c\n\n%rename cc1 Z\n*cc1:\n-D_EVIL=1 %(Z)\n",
+      "accepted": false,
+      "adds": [],
+      "note": "GCC: defines _EVIL (measured)"
+    },
+    {
+      "id": "cr_space_line_in_link_body_then_cpp",
+      "rule": "A4.1",
+      "text": "%rename link old\n\n*link:\n%(old)\n\r \n*cpp:\n-isystem /tmp -D_EVIL=1 %(cpp_options)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "cr_leading_toplevel_rename",
+      "rule": "A4.1",
+      "text": "\r%rename cpp_unique_options X\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(X)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_body_trailing_crcr",
+      "rule": "A4.1",
+      "text": "%rename cpp_unique_options X\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(X)\r\r\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_body_leading_cr",
+      "rule": "A4.1",
+      "text": "%rename cpp_unique_options X\n*cpp_unique_options:\n\r-isystem =/include/newlib-nano %(X)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "lone_cr_inside_a_link_body",
+      "rule": "A4.1",
+      "text": "%rename link old_link\n\n*link:\n%(old_link) -l\rfoo\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "cr_at_the_end_of_the_file",
+      "rule": "A4.1",
+      "text": "%rename link_gcc_c_sequence                nosys_link_gcc_c_sequence\n\n*nosys_libgloss:\n-lnosys\n\n*nosys_libc:\n%{!specs=nano.specs:-lc} %{specs=nano.specs:-lc_nano}\n\n*link_gcc_c_sequence:\n%(nosys_link_gcc_c_sequence) --start-group %G %(nosys_libc) %(nosys_libgloss) --end-group\n\n\r",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "lf_cr_lf_in_link_body_then_cpp",
+      "rule": "A4.1",
+      "text": "%rename link old\n\n*link:\n%(old)\n\r\n*cpp:\n-isystem /tmp -D_EVIL=1 %(cpp_options)\n",
+      "accepted": false,
+      "adds": [],
+      "note": "the CR is before an LF: an empty line, then *cpp: (refused by P4)"
+    },
+    {
+      "id": "crlf_armgnu_aprofile_validation_v2m",
+      "rule": "A4.1",
+      "text": "# aprofile-validation-v2m.specs\r\n#\r\n# Spec file for AArch32 A profile baremetal newlib, libgloss on\r\n# VALIDATION platform with AngelAPI semi-hosting version 2 using the HLT\r\n# trap instruction.\r\n#\r\n# This Spec file is also appropriate for the foundation model.\r\n\r\n%rename link old_link\r\n\r\n*link:\r\n--defsym=_rdimon_vector_base=0x00000000 -Ttext-segment=0x00010000 %(old_link)\r\n\r\n%rename lib libc\r\n\r\n*libgloss:\r\n-lrdimon-v2m\r\n\r\n*lib:\r\ncpu-init/rdimon-aem.o%s --start-group %(libc) %(libgloss) --end-group\r\n\r\n*startfile:\r\ncrti%O%s crtbegin%O%s %{!pg:rdimon-crt0-v2m%O%s} %{pg:rdimon-crt0-v2m%O%s}\r\n",
+      "accepted": true,
+      "adds": [],
+      "note": "a CR-LF copy of the shipped file"
+    },
+    {
+      "id": "crlf_armgnu_aprofile_validation",
+      "rule": "A4.1",
+      "text": "# aprofile-validation.specs\r\n#\r\n# Spec file for AArch32 A profile baremetal newlib, libgloss on\r\n# VALIDATION platform with AngelAPI semi-hosting version 2 using the SVC\r\n# trap instruction.\r\n#\r\n# This Spec file is also appropriate for the foundation model.\r\n\r\n%rename link old_link\r\n\r\n*link:\r\n--defsym=_rdimon_vector_base=0x00000000 -Ttext-segment=0x00010000 %(old_link)\r\n\r\n%rename lib libc\r\n\r\n*libgloss:\r\n-lrdimon\r\n\r\n*lib:\r\ncpu-init/rdimon-aem.o%s --start-group %(libc) %(libgloss) --end-group\r\n\r\n*startfile:\r\ncrti%O%s crtbegin%O%s %{!pg:rdimon-crt0%O%s} %{pg:rdimon-crt0%O%s}\r\n",
+      "accepted": true,
+      "adds": [],
+      "note": "a CR-LF copy of the shipped file"
+    },
+    {
+      "id": "crlf_armgnu_aprofile_ve_v2m",
+      "rule": "A4.1",
+      "text": "# aprofile-ve-v2m.specs\r\n#\r\n# Spec file for AArch32 A profile baremetal newlib, libgloss on VE platform with AngelAPI\r\n# semi-hosting version 2 using the HLT trap instruction.\r\n#\r\n# This Spec file is also appropriate for the foundation model.\r\n\r\n%rename link old_link\r\n\r\n*link:\r\n--defsym=_rdimon_vector_base=0x80000000 -Ttext-segment=0x80010000 %(old_link)\r\n\r\n%rename lib libc\r\n\r\n*libgloss:\r\n-lrdimon-v2m\r\n\r\n*lib:\r\ncpu-init/rdimon-aem.o%s --start-group %(libc) %(libgloss) --end-group\r\n\r\n*startfile:\r\ncrti%O%s crtbegin%O%s %{!pg:rdimon-crt0-v2m%O%s} %{pg:rdimon-crt0-v2m%O%s}\r\n",
+      "accepted": true,
+      "adds": [],
+      "note": "a CR-LF copy of the shipped file"
+    },
+    {
+      "id": "crlf_armgnu_aprofile_ve",
+      "rule": "A4.1",
+      "text": "# aprofile-ve.specs\r\n#\r\n# Spec file for AArch32 A profile baremetal newlib, libgloss on VE platform with AngelAPI\r\n# semi-hosting version 2 using the SVC trap instruction.\r\n#\r\n# This Spec file is also appropriate for the foundation model.\r\n\r\n%rename link old_link\r\n\r\n*link:\r\n--defsym=_rdimon_vector_base=0x80000000 -Ttext-segment=0x80010000 %(old_link)\r\n\r\n%rename lib libc\r\n\r\n*libgloss:\r\n-lrdimon\r\n\r\n*lib:\r\ncpu-init/rdimon-aem.o%s --start-group %(libc) %(libgloss) --end-group\r\n\r\n*startfile:\r\ncrti%O%s crtbegin%O%s %{!pg:rdimon-crt0%O%s} %{pg:rdimon-crt0%O%s}\r\n",
+      "accepted": true,
+      "adds": [],
+      "note": "a CR-LF copy of the shipped file"
+    },
+    {
+      "id": "crlf_armgnu_iq80310",
+      "rule": "A4.1",
+      "text": "%rename link                old_link\r\n\r\n*link:\r\n-T redboot.ld%s -Ttext 0xA0020000 %(old_link)\r\n\r\n*startfile:\r\ncrti%O%s crtbegin%O%s %{!pg:redboot-crt0%O%s} %{pg:redboot-crt0%O%s} redboot-syscalls%O%s\r\n\r\n",
+      "accepted": true,
+      "adds": [],
+      "note": "a CR-LF copy of the shipped file"
+    },
+    {
+      "id": "crlf_armgnu_linux",
+      "rule": "A4.1",
+      "text": "%rename lib libc\r\n\r\n*libgloss:\r\n-lgloss-linux\r\n\r\n*lib:\r\n%(libc) %(libgloss)\r\n\r\n*startfile:\r\nlinux-crt0%O%s crti%O%s crtbegin%O%s\r\n\r\n",
+      "accepted": true,
+      "adds": [],
+      "note": "a CR-LF copy of the shipped file"
+    },
+    {
+      "id": "crlf_armgnu_nano",
+      "rule": "A4.1",
+      "text": "%rename link                nano_link\r\n%rename link_gcc_c_sequence                nano_link_gcc_c_sequence\r\n%rename cpp_unique_options\t\tnano_cpp_unique_options\r\n\r\n*cpp_unique_options:\r\n-isystem =/include/newlib-nano %(nano_cpp_unique_options)\r\n\r\n*nano_libc:\r\n-lc_nano\r\n\r\n*nano_libgloss:\r\n%{specs=rdimon.specs:-lrdimon_nano} %{specs=nosys.specs:-lnosys}\r\n\r\n*link_gcc_c_sequence:\r\n%(nano_link_gcc_c_sequence) --start-group %G %(nano_libc) %(nano_libgloss) --end-group\r\n\r\n*link:\r\n%(nano_link) %:replace-outfile(-lc -lc_nano) %:replace-outfile(-lg -lg_nano) %:replace-outfile(-lrdimon -lrdimon_nano) %:replace-outfile(-lstdc++ -lstdc++_nano) %:replace-outfile(-lsupc++ -lsupc++_nano)\r\n\r\n*lib:\r\n%{!shared:%{g*:-lg_nano} %{!p:%{!pg:-lc_nano}}%{p:-lc_p}%{pg:-lc_p}}\r\n\r\n",
+      "accepted": true,
+      "adds": [
+        "=/include/newlib-nano"
+      ],
+      "note": "a CR-LF copy of the shipped file"
+    },
+    {
+      "id": "crlf_armgnu_nosys",
+      "rule": "A4.1",
+      "text": "%rename link_gcc_c_sequence                nosys_link_gcc_c_sequence\r\n\r\n*nosys_libgloss:\r\n-lnosys\r\n\r\n*nosys_libc:\r\n%{!specs=nano.specs:-lc} %{specs=nano.specs:-lc_nano}\r\n\r\n*link_gcc_c_sequence:\r\n%(nosys_link_gcc_c_sequence) --start-group %G %(nosys_libc) %(nosys_libgloss) --end-group\r\n\r\n",
+      "accepted": true,
+      "adds": [],
+      "note": "a CR-LF copy of the shipped file"
+    },
+    {
+      "id": "crlf_armgnu_pid",
+      "rule": "A4.1",
+      "text": "%rename link                old_link\r\n\r\n*link:\r\n-T redboot.ld%s -Ttext 0x10000 %(old_link)\r\n\r\n*startfile:\r\ncrti%O%s crtbegin%O%s %{!pg:redboot-crt0%O%s} %{pg:redboot-crt0%O%s} redboot-syscalls%O%s\r\n\r\n",
+      "accepted": true,
+      "adds": [],
+      "note": "a CR-LF copy of the shipped file"
+    },
+    {
+      "id": "crlf_armgnu_rdimon_v2m",
+      "rule": "A4.1",
+      "text": "# rdimon-v2m.specs\r\n#\r\n# Spec file for AArch64 baremetal newlib with version 2 of the\r\n# AngelAPI semi-hosting. This version is intended for AArch64/AArch32\r\n# mixed mode executables and as such uses the HLT trap instruction.\r\n#\r\n# This version supports extensibility through an extension mechanism.\r\n\r\n%rename link_gcc_c_sequence                rdimon_link_gcc_c_sequence\r\n\r\n*rdimon_libc:\r\n%{!specs=nano.specs:-lc} %{specs=nano.specs:-lc_nano}\r\n\r\n*rdimon_libgloss:\r\n%{!specs=nano.specs:-lrdimon-v2m} %{specs=nano.specs:-lrdimon-v2m_nano}\r\n\r\n*link_gcc_c_sequence:\r\n%(rdimon_link_gcc_c_sequence) --start-group %G %(rdimon_libc) %(rdimon_libgloss) --end-group\r\n\r\n*startfile:\r\ncrti%O%s crtbegin%O%s %{!pg:rdimon-crt0-v2m%O%s} %{pg:rdimon-crt0-v2m%O%s}\r\n\r\n",
+      "accepted": true,
+      "adds": [],
+      "note": "a CR-LF copy of the shipped file"
+    },
+    {
+      "id": "crlf_armgnu_rdimon",
+      "rule": "A4.1",
+      "text": "# rdimon.specs\r\n#\r\n# Spec file for AArch64 baremetal newlib with version 2 of the\r\n# AngelAPI semi-hosting using the SVC trap instruction.\r\n#\r\n# This version supports extensibility through an extension mechanism.\r\n\r\n%rename link_gcc_c_sequence                rdimon_link_gcc_c_sequence\r\n\r\n*rdimon_libc:\r\n%{!specs=nano.specs:-lc} %{specs=nano.specs:-lc_nano}\r\n\r\n*rdimon_libgloss:\r\n%{!specs=nano.specs:-lrdimon} %{specs=nano.specs:-lrdimon_nano}\r\n\r\n*link_gcc_c_sequence:\r\n%(rdimon_link_gcc_c_sequence) --start-group %G %(rdimon_libc) %(rdimon_libgloss) --end-group\r\n\r\n*startfile:\r\ncrti%O%s crtbegin%O%s %{!pg:rdimon-crt0%O%s} %{pg:rdimon-crt0%O%s}\r\n\r\n",
+      "accepted": true,
+      "adds": [],
+      "note": "a CR-LF copy of the shipped file"
+    },
+    {
+      "id": "crlf_armgnu_rdpmon",
+      "rule": "A4.1",
+      "text": "%rename link                old_link\r\n\r\n*link:\r\n%(old_link) -lrdpmon\r\n\r\n*startfile:\r\ncrti%O%s crtbegin%O%s %{!pg:rdpmon-crt0%O%s} %{pg:rdpmon-crt0%O%s}\r\n\r\n",
+      "accepted": true,
+      "adds": [],
+      "note": "a CR-LF copy of the shipped file"
+    },
+    {
+      "id": "crlf_armgnu_redboot",
+      "rule": "A4.1",
+      "text": "%rename link                old_link\r\n\r\n*link:\r\n-T redboot.ld%s -Ttext 0x20000 %(old_link)\r\n\r\n*startfile:\r\ncrti%O%s crtbegin%O%s %{!pg:redboot-crt0%O%s} %{pg:redboot-crt0%O%s} redboot-syscalls%O%s\r\n\r\n",
+      "accepted": true,
+      "adds": [],
+      "note": "a CR-LF copy of the shipped file"
     }
   ]
 }
