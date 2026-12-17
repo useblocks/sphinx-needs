@@ -57,6 +57,7 @@ src/sphinx_mounts/
 ├── dialect.py          # the variant-condition dialect
 ├── variants.py         # the variant-condition engine (the map comes from ub-project)
 ├── logging.py          # typed `mounts.*` warning helpers (suppress_warnings)
+├── reference_lookup.py # answers `env.relfn2path` for a mounted page's references
 ├── warnings.py         # warning topics
 └── mounter.py          # core logic -- discovers external files and injects them
 

@@ -20,7 +20,7 @@ from sphinx.project import EXCLUDE_PATHS
 from sphinx.util import logging
 from sphinx.util.matching import get_matching_files, patmatch
 
-from sphinx_mounts import __version__, dialect
+from sphinx_mounts import __version__, dialect, reference_lookup
 from sphinx_mounts import logging as mounts_logging
 from sphinx_mounts import warnings as mount_warnings
 from sphinx_mounts.config import (
@@ -3024,6 +3024,14 @@ def setup(app: Sphinx) -> dict[str, Any]:
     # harness — has its own genuine toctree warnings silenced and attributed
     # to a rule in a different project, with `_warncount` one lower.
     app.connect("build-finished", _on_remove_variant_filter)
+    # A relative reference from a mounted page is resolved beside the page's recorded
+    # path, `..` collapsed by string (sphinx-needs#2716): an instance override of
+    # `env.relfn2path`, per build, installed before any document is read and removed
+    # before the environment is pickled, and again when the build ends whatever
+    # happened. See `sphinx_mounts.reference_lookup`.
+    app.connect("env-before-read-docs", reference_lookup.on_env_before_read_docs)
+    app.connect("env-updated", reference_lookup.on_env_updated)
+    app.connect("build-finished", reference_lookup.on_build_finished)
     # Must run before the read phase: it is what makes an ``attach_to`` host
     # doc be re-read when a mount's set of wired entries changed, which is
     # the only way ``_on_doctree_read`` gets a chance to fix the wiring.
@@ -3109,6 +3117,13 @@ def setup(app: Sphinx) -> dict[str, Any]:
         #   exclusions, and the variant host-arm patterns kept out of them),
         #   and two more for following directory symlinks (the setting, and
         #   the links each walk followed, which join that root signature).
+        #
+        #   Still unreleased, so riding on the same bump: a relative reference from a
+        #   mounted page is resolved beside the page's recorded path, `..` collapsed
+        #   by string (sphinx-needs#2716). Nothing new is stored -- the override that
+        #   does it is removed before the environment is pickled -- but on Sphinx 8.2
+        #   and later the same page can read another file and record another
+        #   dependency than an environment written before holds.
         "env_version": 4,
         "parallel_read_safe": True,
         "parallel_write_safe": True,

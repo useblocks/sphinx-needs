@@ -1897,6 +1897,98 @@ paths = { "api/page" = "../bundle/page.rst" }
 dependencies = { "api/page" = ["shared.txt"] }
 findings = ["path_escape"]
 
+[[case]]
+name = "step-one-collapses-dot-dot-before-following-a-link"
+section = "links"
+why = "a relative reference joins the page's recorded directory and collapses .. by string, so below a linked bundle root ../ is the link's own parent, never its target's (section 3)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "cache/gen/page.rst" = "Page\n====\n\n.. literalinclude:: ../beside.txt\n", "beside.txt" = "lexical\n", "cache/beside.txt" = "physical\n", "bundle" = { link = "cache/gen" } }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+dependencies = { "api/page" = ["../beside.txt"] }
+findings = ["path_escape"]
+
+[[case]]
+name = "a-dot-dot-below-a-followed-directory-link-stays-in-the-bundle"
+section = "links"
+why = "a page walked through a followed directory link is recorded through the link, so its ../ is the link's own parent inside the bundle, not the target's parent outside it, and nothing escapes (section 3)"
+toml = '''
+[source]
+follow_links = true
+
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "sibling/page.rst" = "Page\n====\n\n.. literalinclude:: ../beside.txt\n", "bundle/beside.txt" = "lexical\n", "beside.txt" = "physical\n", "bundle/linked" = { link = "../sibling" } }
+[case.expect]
+docnames = ["api/linked/page", "index"]
+paths = { "api/linked/page" = "../bundle/linked/page.rst" }
+dependencies = { "api/linked/page" = ["../bundle/beside.txt"] }
+findings = []
+
+[[case]]
+name = "an-image-below-a-followed-directory-link-is-found-beside-the-link"
+section = "links"
+why = "an image reference from a page below a followed directory link collapses .. by string from the recorded directory, as every reference of table 3.1 does, so it names the bundle's file (section 3)"
+toml = '''
+[source]
+follow_links = true
+
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "sibling/page.rst" = "Page\n====\n\n.. image:: ../logo.png\n", "bundle/logo.png" = "", "logo.png" = "", "bundle/linked" = { link = "../sibling" } }
+[case.expect]
+docnames = ["api/linked/page", "index"]
+paths = { "api/linked/page" = "../bundle/linked/page.rst" }
+dependencies = { "api/linked/page" = ["../bundle/logo.png"] }
+findings = []
+
+[[case]]
+name = "an-include-below-a-followed-directory-link-is-found-beside-the-link"
+section = "links"
+why = "an included file named from a page below a followed directory link collapses .. by string from the recorded directory, never canonicalised first, so it names the bundle's file (section 3)"
+toml = '''
+[source]
+follow_links = true
+
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "sibling/page.rst" = "Page\n====\n\n.. include:: ../snippet.inc\n", "bundle/snippet.inc" = "lexical\n", "snippet.inc" = "physical\n", "bundle/linked" = { link = "../sibling" } }
+[case.expect]
+docnames = ["api/linked/page", "index"]
+paths = { "api/linked/page" = "../bundle/linked/page.rst" }
+dependencies = { "api/linked/page" = ["../bundle/snippet.inc"] }
+findings = []
+
+[[case]]
+name = "a-lexical-climb-out-of-the-bundle-still-escapes"
+section = "links"
+why = "the escape check judges the lexical answer, so a .. climb that leaves the bundle from a page below a followed directory link is still an escape, and names the file beside the bundle (sections 3, 9)"
+toml = '''
+[source]
+follow_links = true
+
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "sibling/page.rst" = "Page\n====\n\n.. literalinclude:: ../../outside.txt\n", "outside.txt" = "outside\n", "bundle/linked" = { link = "../sibling" } }
+[case.expect]
+docnames = ["api/linked/page", "index"]
+paths = { "api/linked/page" = "../bundle/linked/page.rst" }
+dependencies = { "api/linked/page" = ["../outside.txt"] }
+findings = ["path_escape"]
+
 # --- confinement -------------------------------------------------------------------------
 
 [[case]]

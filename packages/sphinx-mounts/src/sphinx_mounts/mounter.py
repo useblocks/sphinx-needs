@@ -24,6 +24,7 @@ import unicodedata
 from pathlib import Path, PurePath
 from typing import TYPE_CHECKING, Any, NamedTuple
 
+from docutils.parsers.rst import directives as _docutils_directives
 from ignore import DirEntry, Walk, WalkBuilder
 from ignore import Error as WalkError
 from ignore import IOError as WalkIOError
@@ -32,7 +33,9 @@ from sphinx import version_info as _sphinx_version_info
 from sphinx.errors import ExtensionError
 from sphinx.project import EXCLUDE_PATHS, Project
 from sphinx.util import logging
+from sphinx.util import osutil as _sphinx_osutil
 from sphinx.util.matching import Matcher
+from sphinx.util.osutil import canon_path
 
 from sphinx_mounts.config import (
     MountConfig,
@@ -316,7 +319,7 @@ class BundleTargets:
     its external repositories, generated ``bazel-out`` data) makes the mount
     root a real directory of per-file symlinks into a cache or an execroot
     spelled differently. Every dependency of a mounted page then resolves into
-    that other tree — Sphinx 8.1 and later resolve an image or
+    that other tree — Sphinx 8.2 and later resolve an image or
     ``literalinclude`` target before recording it, and the confinement check
     resolves every dependency — so a perfectly bundle-local reference was
     reported as an escape (sphinx-needs#1852).
@@ -1845,3 +1848,99 @@ def install_mount_aware_project(
     new._docname_to_path = dict(app_project._docname_to_path)
     new._path_to_docname = dict(app_project._path_to_docname)
     return new
+
+
+# ---------------------------------------------------------------------------
+# Relative references from a mounted page (sphinx-needs#2716)
+# ---------------------------------------------------------------------------
+
+#: Whether the running Sphinx resolves a reference's join in
+#: ``BuildEnvironment.relfn2path`` -- following a directory link before ``..`` is
+#: collapsed -- rather than ``normpath``-ing it. Measured: 7.4.7, 8.0.2 and 8.1.3
+#: ``normpath`` (``sphinx/environment/__init__.py``, ``relfn2path``); 8.2.0, 8.2.3,
+#: 9.0.4, 9.1.1 and 9.2.0 call ``.resolve()`` on ``srcdir.joinpath(doc_dir, file_name)``.
+SPHINX_RESOLVES_REFERENCES = _sphinx_version_info >= (8, 2)
+
+# ``sphinx.util.osutil._relative_path`` is private, and exists exactly where the join is
+# resolved (8.2 and later): ``relfn2path`` builds its srcdir-relative half with it there.
+_relative_path: Any = getattr(_sphinx_osutil, "_relative_path", None)
+
+
+def lexical_relfn2path(
+    srcdir: str | os.PathLike[str], document: str | os.PathLike[str], filename: str
+) -> tuple[str, str]:
+    """The ``relfn2path`` answer for a relative *filename* from *document*, lexically.
+
+    The reference is joined to the document's recorded directory with ``.`` and ``..``
+    collapsed by string and symlinks kept, as the document itself is recorded
+    (``design/mapping-contract.md`` §3). The pair is then built as the running Sphinx
+    builds its own from a join, so its dependency bookkeeping is unchanged in kind:
+
+    * below 8.2 (``sphinx/environment/__init__.py``, ``BuildEnvironment.relfn2path``,
+      7.4.7 :440): ``canon_path(normpath(rel_fn))`` and ``normpath(join(srcdir,
+      rel_fn))``, where ``rel_fn`` is the join to the document's directory -- absolute
+      for a mounted document, so both halves are the absolute lexical path, which is
+      exactly what Sphinx answers there;
+    * from 8.2 (9.2.0 :475-478): the absolute half ``resolve()``d, as Sphinx resolves
+      its own -- after the collapse, so a link is followed only where the lexical path
+      still passes through one -- and the srcdir-relative half
+      ``_relative_path(abs, srcdir).as_posix()``.
+
+    :param srcdir: The project's source directory.
+    :param document: The document's recorded absolute path.
+    :param filename: The reference as written; relative, not ``/``-rooted.
+    :return: ``(srcdir-relative, absolute)``, as ``relfn2path`` returns.
+    """
+    joined = os.path.normpath(os.path.join(os.path.dirname(document), filename))
+    if not SPHINX_RESOLVES_REFERENCES or _relative_path is None:
+        return canon_path(joined), os.path.normpath(os.path.join(srcdir, joined))
+    resolved = Path(joined).resolve()
+    return _relative_path(resolved, Path(srcdir)).as_posix(), os.fspath(resolved)
+
+
+def registered_directive(name: str) -> Any:
+    """The class docutils holds for directive *name*, or ``None``.
+
+    Reads ``docutils.parsers.rst.directives._directives``, the private registry
+    ``directives.register_directive`` writes and Sphinx's ``app.add_directive`` writes
+    through (``sphinx/util/docutils.py``, ``register_directive``), so it names what a
+    project registered last, ``override=True`` included. A directive docutils would only
+    load lazily from its own ``_directive_registry`` is not in it, and is not one this
+    extension asks about.
+    """
+    return getattr(_docutils_directives, "_directives", {}).get(name)
+
+
+def wrap_listeners(
+    app: Any,
+    event: str,
+    owner: type,
+    wrap: Callable[[Callable[..., Any]], Callable[..., Any]],
+    wrapped: Callable[[Callable[..., Any]], bool],
+) -> bool:
+    """Replace the handler of each *event* listener bound to an *owner* instance.
+
+    Sphinx's environment collectors connect their BOUND ``process_doc`` while the
+    built-in extensions load, before this one, so wrapping the class reaches nothing;
+    the listener entry itself is rewritten. ``app.events.listeners`` is
+    ``dict[str, list[EventListener]]`` and ``EventListener`` a ``NamedTuple`` of
+    ``(id, handler, priority)`` (``sphinx/events.py``, measured on 7.4.7, 8.1.3, 8.2.3
+    and 9.2.0), so ``_replace`` keeps the listener's id, priority and place, and
+    ``app.disconnect(id)`` still removes it. A handler *wrapped* already accepts is left
+    alone.
+
+    :return: Whether any listener bound to an *owner* instance is connected.
+    """
+    listeners = getattr(getattr(app, "events", None), "listeners", {}).get(event, [])
+    found = False
+    for index, listener in enumerate(listeners):
+        handler = listener.handler
+        inner = handler
+        while hasattr(inner, "__wrapped__"):
+            inner = inner.__wrapped__
+        if not isinstance(getattr(inner, "__self__", None), owner):
+            continue
+        found = True
+        if not wrapped(handler):
+            listeners[index] = listener._replace(handler=wrap(handler))
+    return found

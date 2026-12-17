@@ -1270,7 +1270,15 @@ Directives that reference files — ``literalinclude``, ``include``,
 and ``mermaid`` (sphinxcontrib-mermaid) — resolve **relative paths**
 against the document's own location. For a mounted doc, that location is
 the bundle on disk, so a relative reference resolves *inside the bundle*,
-exactly as it would when the bundle is built standalone.
+exactly as it would when the bundle is built standalone. That location is
+the page's path as recorded, through any directory symlink, and ``..`` is
+collapsed against it before the file is opened, so a ``..`` after a directory
+symlink means the symlink's own parent on every Sphinx version -- where Sphinx
+8.2 and later, left to themselves, climb from the symlink's target. That holds
+for ``include``, ``literalinclude``, ``image``, ``figure``, the ``download``
+role, ``graphviz``, ``uml``, ``mermaid``, ``needimport`` and ``needreport``
+(and their MyST forms); a host page, a reference starting with ``/`` and any
+other directive keep Sphinx's own answer.
 
 **What the bundle root is.** In directory mode it is ``dir`` — one root.
 In file-list mode with :ref:`files_root <files-root>` it is ``files_root`` —
@@ -2333,6 +2341,14 @@ at once), and escalated to a failed build:
    * - ``mounts.path_escape``
      - a mounted doc references a file outside its bundle root (the default
        ``path_check = "warn"``; ``"error"`` aborts instead of warning)
+   * - ``mounts.reference_lookup_unreachable``
+     - a relative reference from a mounted page cannot be resolved beside the
+       page's recorded path, because another extension replaced Sphinx's
+       ``relfn2path`` without delegating, registered its own class for one of the
+       directives that resolve such a reference, or disconnected Sphinx's image or
+       download collector, or because a loaded plugin lacks the function
+       sphinx-mounts wraps; reported once per build, and those references resolve
+       as Sphinx resolves them
    * - ``mounts.toctree_index``
      - ``toctree_index`` exceeds the number of toctrees in the
        ``attach_to`` document; the mount is left unwired and its docs are

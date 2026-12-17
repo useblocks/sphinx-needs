@@ -313,7 +313,10 @@ generated tree that links a shared directory in loses those pages. Turn on
    follow_links = true
 
 A page behind a link is mounted, and recorded, at the path through the link,
-and its references to the files beside it pass the path check. Not every link
+and its references to the files beside it pass the path check. A ``..`` in such
+a page climbs from the link's own place in the tree, not from its target, so
+``../shared.txt`` from a page below ``bundle/linked/`` names
+``bundle/shared.txt`` on every Sphinx version. Not every link
 is followed, and what is skipped is reported:
 
 - a link back into the host's source directory or into the mount -- to either

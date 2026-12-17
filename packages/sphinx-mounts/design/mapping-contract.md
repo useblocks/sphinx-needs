@@ -224,6 +224,10 @@ Consequences a second implementation must reproduce or knowingly deviate from:
   This is the same mechanism that makes an edit to `ubproject.toml` correctly
   invalidate the cache, so it is a deliberate trade.
   Comment-only edits change nothing.
+- A relative reference in a mounted page, of one of the kinds of §3.1's table, is
+  resolved beside the page's **recorded** path, `..` collapsed by string, symlinks
+  kept — the rule this section records the page itself by — and only then read,
+  following links as opening a file does (§3.1).
 - In file-list mode a listed symlink keeps its own name: the docname tail is the
   **listed** basename — or, with `files_root`, the listed path below it (§6) —
   and a relative reference in the file is looked up beside the listed path,
@@ -263,6 +267,35 @@ not in the table.
 A reference inside an included file is resolved for the **including document**, as
 every reference in an included file is in both readers (Sphinx's `include` resolves
 against the document's directory, never the snippet's, at every depth).
+
+**A relative reference from a mounted page is resolved lexically.** For a document of a
+mount (§6) and a reference of the table without a leading `/`, the reference is joined to
+the document's **recorded** directory (§3) and `.` and `..` are collapsed by string,
+symlinks kept: a `..` after a directory link means the link's own parent, never its
+target's, exactly as the document's own path was recorded. Only then is the file looked
+for and read, and that follows links as opening a file does, so a reference that names a
+file through a directory link reads the link target's file, and a dangling link is a file
+that does not exist. The dependency a reader records, and so what §9 judges, is that file.
+
+Untouched, in both readers: a **host** document's references, a reference written with a
+leading `/` (the host source directory, §9 shape 1), and every reference not in the table.
+Each is resolved as the reader resolves it without mounts — in this reader, as the running
+Sphinx does: Sphinx 7.4, 8.0 and 8.1 join and `normpath`, the same lexical rule; Sphinx 8.2
+and later resolve the join, following a directory link before `..` is collapsed. So on one
+mounted page under Sphinx 8.2 or later, a `..` read through a directive outside the table
+(another extension's own call) can name another file than the same `..` in a
+`literalinclude`; and MyST, deciding by itself whether a plain link names a file, decides
+physically.
+
+*How this reader does it.* Sphinx has no extension point for the resolution, so for the
+length of every build in which a mount contributes a document, this reader puts its own
+answer in front of the environment's `relfn2path`, chained to whatever was there before,
+and answers only the calls made by the table's own directives and collectors — not those
+of content such a directive parses, nor of the listeners of an event it emits. It removes
+its answer before the environment is saved and when the build ends, leaving another
+extension's in place. When another extension or a re-registered directive keeps a row of
+the table from reaching it, those references resolve as Sphinx resolves them, and the
+build reports why, once (`mounts.reference_lookup_unreachable`, §7.1).
 
 ## 4. Per-key reference
 
@@ -683,6 +716,7 @@ or repurposed without a breaking release.
 | `mounts.mount_at_occupied` | `strict_mount_at` set, host has a directory at `mount_at` | whole mount skipped |
 | `mounts.mount_gate_unevaluable` | a mount `if` is declared where this reader never evaluates one (§13) | whole mount gated off |
 | `mounts.path_escape` | a reference leaves the bundle root, `path_check = "warn"` (the default) | reported only |
+| `mounts.reference_lookup_unreachable` | a mount contributes a document, and a row of §3.1's table cannot reach this reader's lexical answer: another extension replaced the environment's path resolution without delegating, a table directive is registered as a class that does not run the table's function, a plugin the project loads lacks that function, or an image or download collector's listener is gone | reported once per build; those references resolve as Sphinx resolves them |
 | `mounts.toctree_index` | `toctree_index` exceeds the toctrees present | mount left unwired, its docs marked orphan |
 | `mounts.unknown_key` | a mount entry or a `variant_sources` entry carries an unmodelled key (§4), or the `[variants]` table does (§12.6) | reported only; the key is ignored |
 | `mounts.unknown_suffix` | a listed file has no registered suffix | whole mount skipped |
@@ -827,10 +861,16 @@ It is built lazily — nothing is walked or resolved for a mount with no
 dependency outside its roots — and once per mount per check. It accepts a dependency by its resolved **target**, however the
 reference was spelled — a `..` climb out of the root (`../../cache/docs/x.txt`)
 is accepted when one of the bundle's files is a link to that same target.
-Whether Sphinx recorded the dependency lexically (7.4 and 8.0 record the path
-as written, e.g. `<sandbox>/docs/img.png`) or resolved (8.1 on record
-`srcdir / relpath(<cache>/docs/img.png)`), the check resolves it first, so the
+Whether Sphinx recorded the dependency lexically (7.4, 8.0 and 8.1 record the path
+as written, e.g. `<sandbox>/docs/img.png`) or resolved (8.2 and later record
+`relpath(<cache>/docs/img.png)`, 9.x joined to `srcdir`; measured on 7.4.7, 8.0.2,
+8.1.3, 8.2.0, 8.2.3, 9.0.4, 9.1.1 and 9.2.0), the check resolves it first, so the
 verdict is the same on every supported version.
+What it resolves is the file the reference named, and for a reference of §3.1's table
+from a mounted page that is the lexical join of §3.1: a `..` below a directory link stays
+at the link's own parent, so a page walked through a followed link that climbs back into
+its bundle is inside it, and one that climbs out of the bundle is an escape, on every
+version.
 The comparison is per path component, on both sides passed through the platform's
 case normalisation, because resolving a path does not fold case.
 That normalisation is `os.path.normcase`, which folds on **Windows only** — on
@@ -997,6 +1037,7 @@ rows describe the paired implementation rather than one already in the field.
 | Following directory symlinks (§5.1) | `[source] follow_links` when the file describes the walk, else the `mounts_follow_links` confval; a disagreeing confval is reported (`mounts.follow_links_conflict`). Only a link the walk would enter is considered (judged with the ignore files the walk read on its lexical path from the mount root, none above it), and one the host's exclusions drop is not followed, silently. One pointing back to the host's source directory, the mount root or an ancestor of either is not followed and is reported (`mounts.walk_error`); so is a loop; a dangling link is skipped in silence; that part is skipped, the rest mounted. The walk always ends (§5.1). | `[source] follow_links`, the host's, inherited by every mount walk (`mount_source_config`, `rust/ubc_parser_ctrl/src/mount_walk.rs`); no `conf.py` route. The same rules: only a link the walk would enter is considered (judged with the ignore files on its lexical path from the mount root and, as its walker reads them, those above the mount root), a link back to the host's source root, the mount root or an ancestor of either is not followed and is reported, so is a loop, a dangling link is skipped in silence (a debug log), and the rest is mounted. Each report is a warning, `config.mount_walk_error`, at `source.mounts.N.dir`, naming the path relative to the **configuration directory**. The host walk's own errors go to a debug log only. | **Parity** on the document set and on the posture: one key, one default, a page behind a link recorded through it, the same links not followed and reported, dangling links silent, the skipped part skipped and the rest kept, and the same limit — a link into a subdirectory of the host's source directory, or to another mount's root, republishes those pages (§5.1). They differ in the code (`mounts.walk_error` against `config.mount_walk_error`), in which ignore files judge a loop (this reader reads none above the mount root; the parent-ignore-files row), in what is a link the walk enters (the hidden-entries row), and in that only this reader has a second, `conf.py` route, which yields to the file. |
 | Hidden entries in directory mode (§5.1) | Skipped. | Walked, exactly as ubCode's host walk treats them everywhere. | Internal consistency within one tool beats per-feature parity across two, and a dotfile that should not publish can be excluded. |
 | The path a mounted page is recorded at (§3) | Lexical: anchored, `..` collapsed by string, symlinks kept; resolved only for confinement and invalidation. | Lexical: `normalize_path_to`, never canonicalised. | **Parity**, adopted deliberately (it used to be resolved here): a page reached through a symlink has one path in both readers — `../bazel-bin/gen/page.rst`, not the machine-specific target — so a filter on a need's source path selects the same needs in both tools. |
+| A relative reference from a mounted page (§3.1) | Joined to the page's recorded directory, `..` collapsed by string, symlinks kept, then read following links, for the references of §3.1's table, on every supported Sphinx (7.4 to 8.1 did so already; from 8.2 this reader answers Sphinx's own resolution, which follows a directory link first). A host page, a `/`-rooted reference and a reference outside the table keep the running Sphinx's answer, which from 8.2 resolves. | The same for a mounted document: every reference of the table — an image, an `include` or `literalinclude`, a download, a diagram file, a `needimport` file, a `needreport` template — collapses `..` by string from the recorded directory before the disk is touched, and the read then follows links. Host documents keep ubCode's own resolution. ubCode resolves every row in its own code, so it has no caller outside the table and no unreachable report. | **Parity**, adopted deliberately: one written `..` names one file in both readers, on every Sphinx, as one recorded page path does (the row above); before it, ubCode followed the link (an image argument joined without collapsing, an included path canonicalised) and agreed with Sphinx 8.2 and later only. What still differs is outside a mounted document's table: a host page below a directory link, which each reader resolves as it does without mounts. Corpus cases `step-one-collapses-dot-dot-before-following-a-link` to `a-lexical-climb-out-of-the-bundle-still-escapes`. |
 | Symlinks in the containment check (§9) | Both sides resolved, plus the identity set: a dependency that is the resolved target of a file symlink under a root (unfiltered), or of a file behind a directory link the walk followed, is accepted, however the reference was spelled — a `..` climb out of the root to a file link's target included; a file reached through a directory symlink the walk did not follow, pointing out of the bundle, is an escape. | An included file is compared by its real path with each root as written and with its real path. An asset reference (an image, a figure, a `:download:` target) is resolved against the document lexically and then by its real path, whether or not it leaves the roots as written, and asked the same two questions; plus the same identity set (the targets of the file symlinks under a root, unfiltered; the files behind a directory link the walk follows; a `files` mount's file links under its listed roots), computed when a reference first leaves the roots (`mount_escape.rs`). | **Parity**, adopted deliberately (ubCode used to compare as written, and reported neither shape): neither reader reports a staged bundle, both accept a `..` climb that lands on one of the bundle's own staged targets, and both report a file reached through a directory link the walk did not follow that points out of the bundle, for every kind of reference: an `include` or `literalinclude`, an image or figure, a `:download:` target. What "the walk follows" means differs only where the walks differ: ubCode walks hidden entries (the hidden-entries row), so a hidden directory link is followed there and its files are the bundle's own. |
 | Case folding in the containment check (§9) | Folds on **Windows only**: `os.path.normcase` is the identity on POSIX, macOS included. | Folds on Windows only, by an explicit platform-gated fold. | **Parity in behaviour.** §9 states the shared position: on macOS the comparison is case-sensitive even though the default filesystem is not, so the written case must match the root's spelling there. |
 | A missing or wrong-kind listed file (§5.2, §7) | The **whole mount** is skipped (`mounts.missing_path`), its other listed files included. | Only that entry is lost (`config.mount_missing`, at the entry); the rest of the list is mounted. | Each reader follows its own established posture, for the reasons the collision row above gives: a whole-mount skip here keeps a partial bundle from leaving its siblings dangling, while ubCode's discovery is per file and holds an absent entry's earlier pages under the absent-root retention below. Corpus cases `a-missing-listed-file-skips-the-whole-mount` and `a-listed-directory-is-a-missing-path`. |

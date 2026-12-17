@@ -52,6 +52,7 @@ WarningTopics = Literal[
     "mount_at_occupied",
     "mount_gate_unevaluable",
     "path_escape",
+    "reference_lookup_unreachable",
     "toctree_index",
     "unknown_key",
     "unknown_suffix",
