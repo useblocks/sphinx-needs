@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797501162260,
+  "lastUpdate": 1797519569576,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -34020,6 +34020,48 @@ window.BENCHMARK_DATA = {
             "value": 203.19357,
             "unit": "MB",
             "extra": "Commit: f606f7f252a85dfeba3210ba46f0c29c8515d750\nBranch: master\nTime: 2026-12-17T10:50:46+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "cad01e0c8146f20a8d9ed6847a15d87314011f0b",
+          "message": "✨ needs.json draft \"2a3\": git facts on request, no local-link field, three reader gaps closed (unreleased) (#2717)\n\n## The problem\n\nThe unreleased needs.json draft \"2a3\" records, per project, where its\nneeds come from. Three things in it were wrong for a reader of the file:\n\n- a writer read the source directory's git repository (commit, branch,\nremote) unless told `git = false`, so every project published its\ncheckout's facts without asking;\n- a \"2a3\" file carried sphinx-codelinks' local-link field, a path into\nthe writing project's own html output, dead for every reader of the\nfile;\n- the git-file reader answered three hand-made inputs badly: a branch\nname such as `../../x` in `HEAD` read ANOTHER repository's commit; a\nbranch listed twice in `packed-refs` gave a commit git may not name (git\nmay read either line, or neither, depending on the file's other lines);\na start path holding `..` was answered differently by platform and\nPython release (no product hands one: Sphinx resolves `srcdir`). And it\ngave no warning when the only `origin` url may sit in an included\nconfiguration file.\n\n## The idea\n\n- Git facts on request only: the work tree is read only where\n`needs_json_origin` tells a valid `git = true` (the boolean, or the text\n`\"true\"` exactly). One pure function,\n`ub_needs_exchange._origins.reads_the_work_tree`, decides it, and both\n`own_entry` and the writer ask it.\n- sphinx-codelinks names its local-link field to Sphinx-Needs by a\nprivate, guarded call beside its registration; the name lives on the\nSphinx application, and both draft writers leave that one field out of\nevery record's `fields`, under \"2a3\" only.\n- The reader gives no repository for those three inputs; an include is a\ncause of \"remote not written\" with or without a url, with a warning of\nits own where no url can be read.\n\n## What it does not do\n\n- Nothing released changes: \"2a3\" is reached by no configuration value.\nFormat 1 and \"2a2\" files are byte-identical base against tip with\n`needs_reproducible_json` (without it every file differs by its\n`created` timestamps, base and tip alike), measured on a\nsphinx-codelinks project with `-b needs`, and html with\n`needs_build_json` and the per-id files.\n- Only the writer's OWN local-link field is left out. A field of any\nother name is written as any other field, so a local link copied from a\nformat 1 or \"2a2\" upstream survives in any field of the project that is\nnot its own local-link field (one it declares, or one an extension\nregisters). This is pinned as it is.\n- The reference fields (`code_url`) still hold a local link where the\nlocal link is on and no remote link is made: a documented gap, pinned as\nit is, to be closed by a later slice.\n- The values sphinx-codelinks writes into its remote-link field and\n`code_url` still carry a commit and a host without `git = true`: the\nrequest is about the project's own entry.\n- A loose ref or `packed-refs` that is a symbolic link is still\nfollowed, as git follows it: the name `HEAD` gives can no longer leave\nthe common directory, a link can.\n- No public API changes, and no version is owed (`needs_json_origin`\nmoves no cache; the field name is never pickled).\n\n## Mechanics\n\n- `ub-needs-exchange`: `_origins.reads_the_work_tree(told)`; `own_entry`\ntakes `read` only where it says so; `_work_tree_config` hands the\ninclude cause whether or not rule 16 gives a url, `insteadOf` only where\nit gives one. Corpus: a new `decision` layer (13 cases, among them\n`\"True\"`, `\"TRUE\"`, `\" true\"` and `\"true \"`, which read nothing); 25\n`entry` cases tell `git = true`, one changes its answer, 5 are new;\n`git-config` flips `include-is-not-applied` and the renamed\n`an-include-with-no-url-is-still-the-cause`, and adds 7.\n- `sphinx-needs`: `_git` tests the start's text for a `..` segment\nbefore resolving it; refuses a branch name with an empty, `.` or `..`\nsegment or a `\\`, `:` or NUL; refuses a `packed-refs` that names the\nbranch twice (by its whole name, byte for byte, whatever the lines' shas\nand wherever they sit); and keeps the url before rule 16.9\n(`WorkTree.origin_url_read`) so that the writer words the no-url\nwarning. `_needsfile_draft._name_local_link_field` / `_local_link_field`\nand `NeedsFileDraft(local_link_field=...)` are handed the name by\n`NeedsBuilder._finish_draft` and `NeedsIdBuilder.finish`.\n- `sphinx-codelinks`: `update_sn_extra_options` names the local-link\nfield through a `getattr`-guarded call, so it keeps working against the\npublished sphinx-needs.\n- The contract `packages/ub-needs-exchange/design/v2a3-draft.md`: rules\n15 to 18 and 26, the plain words, the status, every \"Enforced by\" line\nand \"Considered and not done\".\n\nubCode owes a twin: a re-vendor of the corpus, the same decision, the\ninclude cause, the three reader closures and the local-link field.\n\n## Changelog\n\n- Sphinx-Needs, Internal changes: the #2711 bullet now says the remote\nis left out where the work tree is read, which is only where the project\nasks for it; a new bullet for this pull request.\n- ub-needs-exchange, Unreleased: one bullet.\n- sphinx-codelinks, Internal changes: one bullet (the private call; the\nunknown-import-keys warning of a project without the field no longer\nlists it for a \"2a3\" upstream).",
+          "timestamp": "2026-12-17T15:58:08+01:00",
+          "tree_id": "342155dee808e7a51758c71b0fb69bd74c468818",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/cad01e0c8146f20a8d9ed6847a15d87314011f0b"
+        },
+        "date": 1797519568635,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.04333340099999816,
+            "unit": "s",
+            "extra": "Commit: cad01e0c8146f20a8d9ed6847a15d87314011f0b\nBranch: master\nTime: 2026-12-17T15:58:08+01:00\nCPU: AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 10.732031819,
+            "unit": "s",
+            "extra": "Commit: cad01e0c8146f20a8d9ed6847a15d87314011f0b\nBranch: master\nTime: 2026-12-17T15:58:08+01:00\nCPU: AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 204.119008,
+            "unit": "MB",
+            "extra": "Commit: cad01e0c8146f20a8d9ed6847a15d87314011f0b\nBranch: master\nTime: 2026-12-17T15:58:08+01:00\nCPU: AMD EPYC 9V45 96-Core Processor"
           }
         ]
       }
