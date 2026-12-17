@@ -926,6 +926,7 @@ class _WindowsOs:
         pytest.param("C:\\a\\..\\b", True, id="a-backslash"),
         pytest.param("C:/a/..b", False, id="two-dots-starting-a-segment"),
         pytest.param("C:/a/b..", False, id="two-dots-ending-a-segment"),
+        pytest.param("\\\\s\\h\\a\\..\\b", True, id="a-unc-start"),
     ],
 )
 def test_a_windows_start_is_split_at_both_separators(
@@ -2742,6 +2743,47 @@ def test_a_packed_line_names_only_the_ref_that_is_its_whole_name(
     assert found.branch == "main"
     if "/x/" in other:
         assert git(root / "docs", "rev-parse", "HEAD") == main
+
+
+def test_a_line_naming_the_branch_with_no_sha_still_counts(git, tmp_path: Path):
+    """Rule 15.5: every line that names the branch counts, whatever its sha: with no
+    header, ``not-a-sha refs/heads/main`` then ``<sha> refs/heads/main`` are two lines
+    naming ``main``, so no repository (a reader that counted only the lines whose sha is
+    valid would read the second). On this file git (2.41.0 and 2.50.1) finds no commit
+    either."""
+    root = _repository(git, tmp_path / "repo")
+    sha = git(root, "rev-parse", "HEAD")
+    (root / ".git" / "refs" / "heads" / "main").unlink()
+    (root / ".git" / "packed-refs").write_text(
+        f"not-a-sha refs/heads/main\n{sha} refs/heads/main\n", encoding="utf-8"
+    )
+    assert read_work_tree(root / "docs") == NoWorkTree()
+    (root / ".git" / "packed-refs").write_text(
+        f"{sha} refs/heads/main\n", encoding="utf-8"
+    )
+    assert _read(root / "docs").commit == sha
+
+
+def test_a_line_naming_the_branch_in_another_case_is_another_ref(git, tmp_path: Path):
+    """Rule 15.5: a line names the branch only by the ref's exact bytes, never folded
+    to one case: under the ``sorted`` header, ``<first> refs/heads/Main`` beside
+    ``<second> refs/heads/main`` is one line naming ``main``, and ``<second>`` is read
+    (a reader that counted a name equal to the ref ignoring case would give no
+    repository). git (2.41.0 and 2.50.1) reads ``<second>`` too."""
+    root = _repository(git, tmp_path / "repo")
+    first = git(root, "rev-parse", "HEAD")
+    (root / "docs" / "two.rst").write_text("y\n", encoding="utf-8")
+    git(root, "add", ".")
+    git(root, "commit", "-q", "-m", "two")
+    second = git(root, "rev-parse", "HEAD")
+    (root / ".git" / "refs" / "heads" / "main").unlink()
+    (root / ".git" / "packed-refs").write_text(
+        PACKED_HEADER + f"{first} refs/heads/Main\n{second} refs/heads/main\n",
+        encoding="utf-8",
+    )
+    found = _read(root / "docs")
+    assert found.commit == second
+    assert found.branch == "main"
 
 
 #: Branch names after ``refs/heads/`` in ``HEAD``: the loose ref files each row plants

@@ -51,7 +51,7 @@ EXPECTED_LAYER_COUNTS = {
     "document": 101,
     "git-config": 158,
     "entry": 41,
-    "decision": 11,
+    "decision": 13,
     "copy": 42,
 }
 

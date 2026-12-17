@@ -3297,6 +3297,24 @@ git = "TRUE"
 reads = false
 
 [[case]]
+name = "the-text-true-after-a-blank-reads-nothing"
+why = "rule 17: `\" true\"` is not valid (only `\"true\"` exactly, no blank dropped), so `git` is not told: nothing is read"
+layer = "decision"
+[case.told]
+git = " true"
+[case.expect]
+reads = false
+
+[[case]]
+name = "the-text-true-before-a-blank-reads-nothing"
+why = "rule 17: `\"true \"` is not valid (only `\"true\"` exactly, no blank dropped), so `git` is not told: nothing is read"
+layer = "decision"
+[case.told]
+git = "true "
+[case.expect]
+reads = false
+
+[[case]]
 name = "the-number-one-reads-nothing"
 why = "rule 17: `1` is not valid (a boolean, or the text `\"true\"` or `\"false\"`), so `git` is not told: nothing is read"
 layer = "decision"

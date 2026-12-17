@@ -1522,6 +1522,14 @@ CHAIN_ROWS = {
         True,
     ),
     "gap-the-local-link-off": ("2a2", False, "set_local_url = false\n", True, True),
+    "gap-a-field-an-extension-registers": (
+        "2a2",
+        False,
+        'set_local_url = true\nlocal_url_field = "lurl"\n'
+        'set_remote_url = true\nremote_url_field = "local-url"\n',
+        False,
+        True,
+    ),
 }
 
 
@@ -1535,9 +1543,11 @@ def test_a_chain_copies_no_local_link(make_app: Any, tmp_path: Path, row: str) -
 
     The ``gap`` rows pin rule 26's gap as it is, so that a later slice flips them on
     purpose: Sphinx-Needs leaves out ONE field, the writing project's own local-link
-    field, so a field of any other name is written as any other field is. B declares a
-    field ``local-url`` itself, and its own local-link field is ``lurl``, or it has none
-    (the local link off): B's "2a3" file holds A's local link."""
+    field, so a field of any other name is written as any other field is, whoever
+    registers it. B declares a field ``local-url`` itself, and its own local-link field
+    is ``lurl``, or it has none (the local link off); or B declares nothing, and its
+    sphinx-codelinks registers ``local-url`` as its REMOTE-link field beside its own
+    local-link field ``lurl``: B's "2a3" file holds A's local link."""
     upstream, a_url, table, declares, holds = CHAIN_ROWS[row]
     a_src = _codelinks_project(tmp_path / "a", tmp_path / "home", remote=False)
     if upstream == "2a2":
@@ -1582,6 +1592,54 @@ def test_a_chain_copies_no_local_link(make_app: Any, tmp_path: Path, row: str) -
     assert written == ({"A_IMPL_APPLY": a_value} if holds else {})
     held = SphinxNeedsData(b.env).get_needs_view()["A_IMPL_APPLY"]
     assert held["local-url"] == a_value
+
+
+def test_an_external_need_carries_no_local_link(make_app: Any, tmp_path: Path) -> None:
+    """Rule 26: the local-link field is left out of every record a "2a3" writer writes,
+    external needs' too. A writes "2a2" with its local link in ``local-url``; B, whose
+    own local-link field is ``local-url``, reads A's file through
+    ``needs_external_needs`` and writes its external needs (``needs_builder_filter``
+    empty): no record of B's file carries ``local-url``, though B's build holds A's
+    value."""
+    a_src = _codelinks_project(tmp_path / "a", tmp_path / "home", remote=False)
+    conf = (a_src / "conf.py").read_text(encoding="utf-8")
+    (a_src / "conf.py").write_text(conf.replace('"2a3"', '"2a2"'), encoding="utf-8")
+    a = _build(make_app, a_src)
+    assert _records(_document(a))["IMPL_APPLY"]["fields"]["local-url"] == (
+        "src/x.cpp#L1"
+    )
+    b_src = _write(
+        tmp_path / "b",
+        {
+            "conf.py": _conf(
+                "sys",
+                extensions=["sphinx_needs", "sphinx_codelinks"],
+                src_trace_config_from_toml="ubproject.toml",
+                needs_builder_filter="",
+                needs_external_needs=[
+                    {
+                        "json_path": "a.json",
+                        "base_url": "http://a.example.org",
+                        "id_prefix": "A_",
+                    }
+                ],
+            ),
+            "ubproject.toml": "[codelinks]\nset_local_url = true\n",
+            "index.rst": "B\n=\n\n.. req:: Own\n   :id: OWN_1\n",
+        },
+    )
+    shutil.copy(Path(a.outdir, "needs.json"), b_src / "a.json")
+    b = _build(make_app, b_src)
+    records = _records(_document(b))
+    assert {"OWN_1", "A_IMPL_APPLY", "A_REQ_001"} <= set(records)
+    held = SphinxNeedsData(b.env).get_needs_view()["A_IMPL_APPLY"]
+    assert held["is_external"]
+    assert held["local-url"] == "src/x.cpp#L1"
+    assert {
+        i: r["fields"]["local-url"]
+        for i, r in records.items()
+        if "local-url" in r["fields"]
+    } == {}
 
 
 def test_a_local_link_field_named_source_keeps_every_hop(
