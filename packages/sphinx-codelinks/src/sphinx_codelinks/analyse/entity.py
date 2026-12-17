@@ -436,14 +436,22 @@ _CPP_FRIEND_NAME_TYPES = frozenset({"identifier", "operator_name"})
 def _cpp_friend_wraps(inner: TreeSitterNode) -> bool:
     """Whether a marker before the ``friend`` declaration or definition whose
     declaration is ``inner`` documents that declaration's function: its function
-    declarator (seen through pointer and reference declarators) is named by a plain
-    identifier or operator name, the declaration holds no parse error (the grammar
-    misreads ``friend X::~X();``, ``friend X::X();`` and a macro before the return
-    type), and its type is not a qualified name ending in ``operator`` (the grammar
-    reads ``friend X::operator int() const;`` as the type ``X::operator``; a qualified
-    return type such as ``std::ostream&`` is looked through). Any other friend wraps
-    nothing, and a marker before it stays with the class around it."""
-    if inner.has_error:
+    declarator (seen through the pointer, reference and attributed declarators around
+    it) is named by a plain identifier or operator name, its head -- all of it but a
+    definition's body -- holds no parse error (the grammar misreads
+    ``friend X::~X();``, ``friend X::X();`` and a macro before the return type; an
+    error in a hidden friend's body, such as a macro statement without ``;``, misreads
+    nothing of the function), and its type is not a qualified name ending in
+    ``operator`` (the grammar reads ``friend X::operator int() const;`` as the type
+    ``X::operator``; a qualified return type such as ``std::ostream&`` is looked
+    through). Any other friend wraps nothing, and a marker before it stays with the
+    class around it."""
+    body = inner.child_by_field_name("body")
+    if any(
+        child.has_error
+        for child in inner.children
+        if body is None or child.id != body.id
+    ):
         return False
     kind = inner.child_by_field_name("type")
     if kind is not None and kind.type == "qualified_identifier":

@@ -54,9 +54,9 @@ Fixes
   ``ns::operator==``). Such a marker was attached to the class around the friend, and a marker before any other
   friend still is: a friend class (``friend class Other;``), which is no entity; a friend whose name is qualified
   (``friend void ns2::q(int);``, ``friend void ::g(int);``, a member of another class such as
-  ``friend void Other::g();``), whose lookup is not resolved; a friend the grammar misreads (a conversion operator,
-  constructor or destructor of another class such as ``friend X::operator int() const;``, a macro before the return
-  type); a defaulted or deleted friend operator
+  ``friend void Other::g();``), whose lookup is not resolved; a friend whose head the grammar misreads (a conversion
+  operator, constructor or destructor of another class such as ``friend X::operator int() const;``, a macro before
+  the return type; a parse error in a hidden friend's body does not count); a defaulted or deleted friend operator
   (``= default``, ``= delete``); a specialisation (``friend void f<>(W);``, ``operator== <>`` in a class template);
   and a friend returning a function pointer. ``env_version`` is 22, so the first build after the upgrade reads
   every document again. After lennard-ub's prototype in `#2600 <https://github.com/useblocks/sphinx-needs/pull/2600>`__.

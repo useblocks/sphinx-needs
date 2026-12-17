@@ -249,8 +249,9 @@ A marker before any other friend is attached to the class around it:
 a friend class (``friend class Other;``), which is no entity;
 a friend whose name is qualified (``friend void ns2::q(int);``, ``friend void ::g(int);``,
 a member of another class such as ``friend void Other::g();``), whose lookup the syntax cannot resolve;
-a friend the grammar misreads (a conversion operator, constructor or destructor of another class such as
-``friend X::operator int() const;``, a macro before the return type);
+a friend whose head the grammar misreads (a conversion operator, constructor or destructor of another class such
+as ``friend X::operator int() const;``, a macro before the return type), where a parse error in a hidden friend's
+body (a macro statement without ``;``) does not count;
 a defaulted or deleted friend operator (``friend bool operator==(const W&, const W&) = default;``);
 a specialisation (``friend void f<>(W);``, and ``friend bool operator== <>(const K&, const K&);``
 in a class template);
@@ -279,9 +280,9 @@ so that it can be joined with what a compiler reports, and so that two spellings
   its members' names) or a conversion operator.
 - **A friend is named in its namespace.** A function a ``friend`` declaration declares or defines is named in its
   innermost enclosing namespace, not in the class (``ns::operator==``, a hidden friend's ``ns::touch``),
-  so a friend declared in its class and defined in its namespace has one name;
-  a qualified friend keeps its qualifier (``friend void Other::h();`` is ``ns::Other::h``),
-  though a marker before one is attached to the class around it (see above).
+  so a friend declared in its class and defined in its namespace has one name.
+  (A friend with a qualified name, ``friend void Other::h();``, is named by no marker:
+  it cannot be defined where it is declared, and a marker before it is attached to the class around it, see above.)
 - Both are left out **except where two definitions of the file would then share a name and parameters**:
   two classes' hidden ``operator==``, one function in two inline namespaces,
   the ``#if`` and ``#else`` arms of an ABI version (``inline namespace v1`` and ``v2``).
