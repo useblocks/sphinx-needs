@@ -33,20 +33,27 @@ every caller and for nothing else in the process:
   flag, so they change no answer anywhere else.
 * **Answered** for an admitted call, a mounted document and a reference without a
   leading ``/``: lexically (:func:`~sphinx_mounts.mounter.lexical_relfn2path`). Every
-  other call goes to what was bound before, under **suspend**, so an older partial of
-  ours another extension's override still holds passes it through.
+  other call goes to what was bound before. (An older partial of ours that another
+  extension's override still holds, further down that chain, answers exactly as this
+  one would: the partial carries nothing of the build it was made in. A partial that
+  does carry per-build data must make that delegation under **suspend**.)
 * **Removed** at ``env-updated`` -- every document read, before the environment is
   pickled -- and again at ``build-finished``, so a build that fails between the two
   leaves nothing behind; each only if the bound attribute is still ours, putting back
-  what was there before. ``environment.pickle`` so holds no name of this module. A
-  parallel reader pickles its environment with the override in it; that round trip works
-  because the partial holds only the environment and what it chains to.
+  what was there before, so ``environment.pickle`` holds no name of this module --
+  unless another extension's override installed after ours delegates to it and is never
+  removed: that override, pickled with the environment, holds our partial. A parallel
+  reader pickles its environment with the override in it; that round trip works because
+  the partial holds only the environment and what it chains to.
 * **Reported** once per build, as ``mounts.reference_lookup_unreachable``, when a row of
   the table cannot reach the override: a later override replaced ours without
   delegating (found at ``env-updated`` or ``build-finished`` by a probe call), a table
-  directive is registered as a class that does not run the wrapped function, a loaded
-  plugin lacks the function the table names, or a collector's listener is gone. Those
-  rows then resolve as Sphinx resolves them.
+  directive is registered as a class that does not have the wrapped function anywhere in
+  its MRO (a class unrelated to the table's own; a subclass that overrides the function
+  without calling it is not detected, rather than reporting every subclass that does),
+  a loaded plugin lacks the function the table names, or a collector's listener is gone.
+  Those rows then resolve as Sphinx resolves them. Reported on Sphinx 8.2 and later
+  only: below 8.2 Sphinx's own answer is the lexical one, so nothing changes for them.
 
 The flags are per call, not per calling extension: code that runs inside a table
 function's call without parsing content or emitting an event -- a wrapper another
@@ -67,6 +74,7 @@ from sphinx.util import logging
 
 from sphinx_mounts.logging import log_warning
 from sphinx_mounts.mounter import (
+    SPHINX_RESOLVES_REFERENCES,
     lexical_relfn2path,
     registered_directive,
     wrap_listeners,
@@ -226,6 +234,20 @@ def _carries(func: object, flag: str) -> bool:
     return False
 
 
+def _reaches(registered: type, attribute: str) -> bool:
+    """Whether a class's own *attribute* or one it inherits is wrapped to ADMIT.
+
+    A subclass of the table's class that overrides the function and calls ``super()``
+    reaches the wrap, and is not reported. One that overrides it without calling it
+    passes too: telling the two apart needs running it, and a false report would fail a
+    ``-W`` build that is answered correctly.
+    """
+    return any(
+        _carries(vars(klass).get(attribute), ADMIT)
+        for klass in getattr(registered, "__mro__", ())
+    )
+
+
 def _wrap_table(app: Sphinx) -> list[str]:
     """Wrap every row the application loaded; return what could not be reached."""
     causes: list[str] = []
@@ -247,7 +269,7 @@ def _wrap_table(app: Sphinx) -> list[str]:
         registered = registered_directive(row.directive)
         if registered is None:
             continue
-        if not _carries(getattr(registered, row.attribute, None), ADMIT):
+        if not _reaches(registered, row.attribute):
             causes.append(
                 f"the {row.directive!r} directive is registered as "
                 f"{registered.__module__}.{registered.__qualname__}, which does not run "
@@ -286,14 +308,14 @@ def lexical_answer(
 
 
 def _delegate(env: Any, previous: Any, filename: Any, docname: str | None) -> Any:
-    """What was bound before ours answers, under SUSPEND."""
-    token = _FLAG.set(SUSPEND)
-    try:
-        if previous is None:
-            return type(env).relfn2path(env, filename, docname)
-        return previous(filename, docname)
-    finally:
-        _FLAG.reset(token)
+    """What was bound before ours answers.
+
+    Not under SUSPEND: an older partial of ours further down the chain is bound to the
+    same environment and carries nothing else, so it answers what this one would.
+    """
+    if previous is None:
+        return type(env).relfn2path(env, filename, docname)
+    return previous(filename, docname)
 
 
 def _relfn2path(
@@ -335,6 +357,11 @@ def remove(app: Sphinx, env: Any) -> None:
     if state is None or not state.installed or state.removed or env is None:
         return
     bound = env.__dict__.get("relfn2path")
+    if bound is None:
+        # deleted under us (another extension removing "its" override with a plain
+        # `del`): there is nothing left to remove, and nothing displaced ours
+        state.removed = True
+        return
     if _is_ours(bound):
         previous = bound.args[1]
         if previous is None:
@@ -371,7 +398,8 @@ def _report(app: Sphinx, state: _BuildState, causes: list[str]) -> None:
     Once per build: the install reports first, and :func:`remove` probes only while
     nothing was reported, so the first that finds a cause reports every cause it found.
     """
-    if not causes:
+    if not causes or not SPHINX_RESOLVES_REFERENCES:
+        # below Sphinx 8.2 the answer these references fall back to is the same one
         return
     state.reported = True
     state.causes = list(causes)
@@ -379,8 +407,8 @@ def _report(app: Sphinx, state: _BuildState, causes: list[str]) -> None:
         logger,
         "sphinx-mounts: a relative reference from a mounted page can no longer be "
         "resolved beside the page's recorded path, because "
-        f"{'; '.join(causes)}. Those references resolve as Sphinx resolves them (from "
-        "Sphinx 8.2, through a directory link before '..' is collapsed). This is a "
+        f"{'; '.join(causes)}. Those references resolve as Sphinx resolves them, "
+        "through a directory link before '..' is collapsed. This is a "
         "conflict with another extension in this project, or with its version.",
         "reference_lookup_unreachable",
     )

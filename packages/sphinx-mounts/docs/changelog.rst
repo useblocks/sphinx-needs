@@ -16,8 +16,9 @@ Unreleased
   parent, for ``include``, ``literalinclude``, images, downloads, ``graphviz``, ``uml``,
   ``mermaid``, ``needimport`` and ``needreport :template:``; the file is still read through the
   link. Host pages, ``/``-rooted references and other directives keep Sphinx's own answer.
-  Sphinx 7.4 to 8.1 already resolved this way and see no change. Another extension that keeps
-  these references from reaching sphinx-mounts is reported (``mounts.reference_lookup_unreachable``).
+  Sphinx 7.4 to 8.1 already resolved this way and see no change. On Sphinx 8.2 and later, another
+  extension that keeps these references from reaching sphinx-mounts is reported
+  (``mounts.reference_lookup_unreachable``).
 - ‼️ A file symlink inside a bundle that points out of it is no longer reported as an escape
   (``mounts.path_escape``): it is exactly what a staged bundle is made of, and the two cannot
   be told apart. ubCode applies the same rule.

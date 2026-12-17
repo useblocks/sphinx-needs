@@ -296,7 +296,7 @@ def test_a_listed_symlink_keeps_the_path_it_is_listed_under(
     staged = tmp_path / "sandbox" / "docs"
     (staged / "guide").mkdir(parents=True)
     (staged / "guide" / "intro.rst").symlink_to(blobs / "0a1b.rst")
-    # Staged like the page: a link into the cache. Sphinx 8.1+ records the image
+    # Staged like the page: a link into the cache. Sphinx 8.2+ records the image
     # resolved, so it is accepted only as one of the bundle's own files -- the
     # identity set walked under files_root.
     (staged / "guide" / "img.png").symlink_to(blobs / "9f8e.png")
@@ -503,8 +503,8 @@ def test_a_file_under_a_symlinked_subdirectory_keeps_its_neighbours(
     ``files_root`` UNION the listed files' resolved parents, so its relative
     references pass at ``path_check = "error"``, as they did without
     ``files_root``. (A ``..`` reference out of the linked directory is not used
-    here: Sphinx before 8.1 collapses it lexically and 8.1 on resolves it, so it
-    names different files on different versions.)
+    here: what it names depends on the caller and the Sphinx version, which
+    sphinx-needs#2716 and ``test_reference_lookup.py`` pin.)
     """
     elsewhere = tmp_path / "elsewhere"
     _page(

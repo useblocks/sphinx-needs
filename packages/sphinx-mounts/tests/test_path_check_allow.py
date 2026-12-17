@@ -477,8 +477,8 @@ def _mount(host: Path, repo: Path, allow: list[str], **extra: str) -> None:
 def _escaped(app) -> list[str]:
     """The RESOLVED dependency each ``mounts.path_escape`` names, ``/``-separated.
 
-    Resolved, because what Sphinx records differs by version (7.4 and 8.0 record the
-    path as written, 8.1 on resolve an included file first), and the message prints
+    Resolved, because what Sphinx records differs by version (7.4, 8.0 and 8.1 record
+    the path as written, 8.2 on resolve an included file first), and the message prints
     the resolved form beside the recorded one only where the two differ."""
     recorded = (
         w.split("the recorded dependency ", 1)[1].split(", which is not", 1)[0]

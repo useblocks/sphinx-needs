@@ -34,6 +34,7 @@ from sphinx import version_info
 from sphinx.directives.code import LiteralInclude
 from sphinx.environment import BuildEnvironment
 from sphinx.environment.collectors.asset import ImageCollector
+from sphinx.errors import ExtensionError
 
 from sphinx_mounts import reference_lookup
 from sphinx_needs_testkit import build_warnings
@@ -327,6 +328,18 @@ def _unreachable(app: Any) -> list[str]:
     return [w for w in build_warnings(app) if UNREACHABLE in w]
 
 
+def _assert_reported(app: Any, *names: str) -> None:
+    """One report naming each of *names* on Sphinx 8.2 and later; none below, where
+    the answer the references fall back to is the lexical one anyway."""
+    reports = _unreachable(app)
+    if not RESOLVES:
+        assert reports == []
+        return
+    assert len(reports) == 1, reports
+    for name in names:
+        assert name in reports[0], (name, reports[0])
+
+
 def _sphinxs_own(root: Path, lexical: str, physical: str) -> Path:
     """The file Sphinx itself names for the issue's shape on the running version."""
     return (root / (physical if RESOLVES else lexical)).resolve()
@@ -517,6 +530,98 @@ def test_a_table_function_that_raises_resets_its_flag(
     ]
 
 
+def _probe_role(calls: list[tuple[str, str]]) -> Callable[..., Any]:
+    """A role outside the table that resolves its text through Sphinx."""
+
+    def proberole(
+        _name: str,
+        _rawtext: str,
+        text: str,
+        _lineno: int,
+        inliner: Any,
+        _options: Any = None,
+        _content: Any = None,
+    ) -> tuple[list[nodes.Node], list[nodes.Node]]:
+        calls.append(inliner.document.settings.env.relfn2path(text))
+        return [], []
+
+    return proberole
+
+
+def test_content_a_table_entry_parses_is_not_answered(
+    make_app, make_host_project, tmp_path
+):
+    """An unlisted directive in content a table entry parses with ``nested_parse``
+    (an imported need's description) gets Sphinx's own answer, while the import itself
+    is answered."""
+    pytest.importorskip("sphinx_needs")
+    needs = json.loads(_needs_json("LEX_1", LEX))
+    needs["versions"]["1.0"]["needs"]["LEX_1"]["description"] = (
+        ".. probefile:: ../data.txt"
+    )
+    host = _project(
+        tmp_path,
+        make_host_project,
+        text=".. needimport:: ../needs.json\n",
+        lexical={"needs.json": json.dumps(needs), "data.txt": f"{LEX}\n"},
+        physical={"data.txt": f"{PHY}\n"},
+        extensions=("sphinx_needs",),
+    )
+    app = make_app("dummy", srcdir=host, freshenv=True)
+    calls: list[tuple[str, str]] = []
+    app.add_directive("probefile", _probe_directive(calls))
+    app.build()
+    assert (tmp_path / "bundle" / "needs.json").resolve() in _dependencies(app)
+    assert [Path(a).resolve() for _, a in calls] == [
+        _sphinxs_own(tmp_path, "bundle/data.txt", "data.txt")
+    ]
+
+
+def test_inline_text_a_table_entry_parses_is_not_answered(
+    make_app, make_host_project, tmp_path
+):
+    """An unlisted role in inline text a table entry parses itself (a ``graphviz``
+    caption, through ``Inliner.parse``) gets Sphinx's own answer, while the diagram
+    file is answered."""
+    host = _project(
+        tmp_path,
+        make_host_project,
+        text=".. graphviz:: ../g.dot\n   :caption: :proberole:`../data.txt`\n",
+        lexical={"g.dot": f"digraph {{ {LEX} }}\n", "data.txt": f"{LEX}\n"},
+        physical={"g.dot": f"digraph {{ {PHY} }}\n", "data.txt": f"{PHY}\n"},
+        extensions=("sphinx.ext.graphviz",),
+    )
+    app = make_app("dummy", srcdir=host, freshenv=True)
+    calls: list[tuple[str, str]] = []
+    app.add_role("proberole", _probe_role(calls))
+    app.build()
+    assert LEX in app.env.get_doctree(DOC).pformat()
+    assert [Path(a).resolve() for _, a in calls] == [
+        _sphinxs_own(tmp_path, "bundle/data.txt", "data.txt")
+    ]
+
+
+def test_a_file_include_parses_itself_is_not_answered(
+    make_app, make_host_project, tmp_path
+):
+    """An unlisted directive in a file ``include`` parses into a document of its own
+    (``:parser:``, inside docutils' ``Include.run``) gets Sphinx's own answer."""
+    host = _project(
+        tmp_path,
+        make_host_project,
+        text=".. include:: ../snip.inc\n   :parser: rst\n",
+        lexical={"snip.inc": ".. probefile:: ../data.txt\n", "data.txt": f"{LEX}\n"},
+        physical={"snip.inc": "\n", "data.txt": f"{PHY}\n"},
+    )
+    app = make_app("dummy", srcdir=host, freshenv=True)
+    calls: list[tuple[str, str]] = []
+    app.add_directive("probefile", _probe_directive(calls))
+    app.build()
+    assert [Path(a).resolve() for _, a in calls] == [
+        _sphinxs_own(tmp_path, "bundle/data.txt", "data.txt")
+    ]
+
+
 # --- chaining, removal and the report ---------------------------------------------------
 
 
@@ -605,9 +710,7 @@ def test_a_displacing_override_is_reported_once(make_app, make_host_project, tmp
 
     app.connect("env-before-read-docs", install, priority=900)
     app.build()
-    reports = _unreachable(app)
-    assert len(reports) == 1, reports
-    assert "_displacing" in reports[0]
+    _assert_reported(app, "_displacing")
     assert app.env.__dict__["relfn2path"].func is _displacing
     if RESOLVES:
         assert _readings(app, tmp_path) == (False, True)
@@ -634,9 +737,7 @@ def test_every_cause_of_a_build_is_one_report(
 
     app.connect("env-before-read-docs", install, priority=900)
     app.build()
-    reports = _unreachable(app)
-    assert len(reports) == 1, reports
-    assert "get_mm_code" in reports[0]
+    _assert_reported(app, "get_mm_code")
 
 
 def test_a_stale_override_of_ours_is_not_chained(make_app, make_host_project, tmp_path):
@@ -678,9 +779,7 @@ def test_a_missing_table_function_is_reported(
     )
     app = make_app("dummy", srcdir=host, freshenv=True)
     app.build()
-    reports = _unreachable(app)
-    assert len(reports) == 1, reports
-    assert "sphinxcontrib.mermaid.Mermaid.get_mm_code" in reports[0]
+    _assert_reported(app, "sphinxcontrib.mermaid.Mermaid.get_mm_code")
 
     (host / "ubproject.toml").write_text("", encoding="utf-8")
     again = make_app("dummy", srcdir=host, freshenv=True)
@@ -688,37 +787,81 @@ def test_a_missing_table_function_is_reported(
     assert _unreachable(again) == []
 
 
+class _OwnLiteralInclude(Directive):
+    """A class of its own registered as ``literalinclude``: it never reaches ours."""
+
+    required_arguments = 1
+
+    def run(self) -> list[nodes.Node]:
+        return []
+
+
+class _InheritingLiteralInclude(LiteralInclude):
+    """A subclass that inherits ``run``."""
+
+
+class _ExtendingLiteralInclude(LiteralInclude):
+    """A subclass that overrides ``run`` and calls the table's own."""
+
+    option_spec = dict(LiteralInclude.option_spec, extra=str)
+
+    def run(self) -> list[nodes.Node]:
+        return super().run()
+
+
+class _ReplacingLiteralInclude(LiteralInclude):
+    """A subclass that overrides ``run`` without calling the table's own."""
+
+    def run(self) -> list[nodes.Node]:
+        return []
+
+
 def test_a_reregistered_table_directive_is_reported(
     make_app, make_host_project, tmp_path
 ):
-    """``literalinclude`` registered again with a class of its own is named; one
-    registered with a subclass that inherits ``run`` is answered, and not named."""
+    """``literalinclude`` registered again with a class of its own, unrelated to
+    Sphinx's, is named (on Sphinx 8.2 and later, where it changes an answer)."""
     host = _literalinclude_project(tmp_path, make_host_project)
-
-    class OwnLiteralInclude(Directive):
-        required_arguments = 1
-        has_content = False
-
-        def run(self) -> list[nodes.Node]:
-            return []
-
-    class SubLiteralInclude(LiteralInclude):
-        pass
-
     app = make_app("dummy", srcdir=host, freshenv=True)
     app.add_directive("probefile", _probe_directive([]))
-    app.add_directive("literalinclude", OwnLiteralInclude, override=True)
+    app.add_directive("literalinclude", _OwnLiteralInclude, override=True)
     app.build()
-    reports = _unreachable(app)
-    assert len(reports) == 1, reports
-    assert "OwnLiteralInclude" in reports[0]
+    _assert_reported(app, "_OwnLiteralInclude")
 
-    sub = make_app("dummy", srcdir=host, freshenv=True)
-    sub.add_directive("probefile", _probe_directive([]))
-    sub.add_directive("literalinclude", SubLiteralInclude, override=True)
-    sub.build()
-    assert _unreachable(sub) == []
-    assert _readings(sub, tmp_path) == (True, False)
+
+@pytest.mark.parametrize(
+    "registered",
+    [_InheritingLiteralInclude, _ExtendingLiteralInclude],
+    ids=["inherits-run", "calls-super"],
+)
+def test_a_subclass_reaching_the_table_function_is_not_reported(
+    registered: type, make_app, make_host_project, tmp_path
+):
+    """A subclass of the table's class that inherits ``run``, or overrides it and
+    calls ``super().run()``, reaches the wrapped function: answered, and not named."""
+    host = _literalinclude_project(tmp_path, make_host_project)
+    app = make_app("dummy", srcdir=host, freshenv=True)
+    app.add_directive("probefile", _probe_directive([]))
+    app.add_directive("literalinclude", registered, override=True)
+    app.build()
+    assert _unreachable(app) == []
+    assert _readings(app, tmp_path) == (True, False)
+
+
+def test_a_subclass_replacing_the_table_function_is_not_reported(
+    make_app, make_host_project, tmp_path
+):
+    """The accepted false negative: a subclass that overrides ``run`` without calling
+    the table's own reads nothing through us and is not named either, because telling
+    it from one that does call it needs running it, and a false report would fail a
+    ``-W`` build that is answered correctly."""
+    host = _literalinclude_project(tmp_path, make_host_project)
+    app = make_app("dummy", srcdir=host, freshenv=True)
+    app.add_directive("probefile", _probe_directive([]))
+    app.add_directive("literalinclude", _ReplacingLiteralInclude, override=True)
+    app.build()
+    assert _unreachable(app) == []
+    assert LEX not in app.env.get_doctree(DOC).pformat()
 
 
 def test_a_disconnected_collector_is_reported(make_app, make_host_project, tmp_path):
@@ -734,9 +877,7 @@ def test_a_disconnected_collector_is_reported(make_app, make_host_project, tmp_p
         if isinstance(getattr(listener.handler, "__self__", None), ImageCollector):
             app.disconnect(listener.id)
     app.build()
-    reports = _unreachable(app)
-    assert len(reports) == 1, reports
-    assert "ImageCollector" in reports[0]
+    _assert_reported(app, "ImageCollector")
 
 
 def test_an_unloaded_plugin_is_neither_imported_nor_reported(
@@ -796,6 +937,43 @@ def test_the_override_is_gone_after_the_build(
     assert held == [None]
 
 
+def test_a_failed_build_leaves_no_override(make_app, make_host_project, tmp_path):
+    """A build that stops between the install and ``env-updated`` (a listener raising
+    while documents are read) still ends with no override of ours in the
+    environment: ``build-finished`` removes it."""
+    host = _literalinclude_project(tmp_path, make_host_project)
+    app = make_app("dummy", srcdir=host, freshenv=True)
+    app.add_directive("probefile", _probe_directive([]))
+
+    def fail(_app: Any, _doctree: Any) -> None:
+        raise ExtensionError("stopped by the test")
+
+    app.connect("doctree-read", fail)
+    with pytest.raises(ExtensionError, match="stopped by the test"):
+        app.build()
+    assert "relfn2path" not in app.env.__dict__
+
+
+def test_an_override_deleted_under_us_is_not_reported(
+    make_app, make_host_project, tmp_path
+):
+    """An extension that removes "its" override with a plain ``del`` while ours is on
+    top removes ours too: there is nothing left to remove, nothing displaced ours,
+    and nothing is reported."""
+    host = _literalinclude_project(tmp_path, make_host_project)
+    app = make_app("dummy", srcdir=host, freshenv=True)
+    app.add_directive("probefile", _probe_directive([]))
+
+    def delete(_app: Any, env: Any) -> None:
+        env.__dict__.pop("relfn2path", None)
+
+    app.connect("env-updated", delete, priority=100)
+    app.build()
+    assert _readings(app, tmp_path) == (True, False)
+    assert _unreachable(app) == []
+    assert "relfn2path" not in app.env.__dict__
+
+
 def test_no_live_mount_installs_nothing(make_app, make_host_project, tmp_path):
     """A project whose mounts contribute no document reads with Sphinx's own method."""
     host = make_host_project()
@@ -853,6 +1031,10 @@ def test_the_answer_is_sphinxs_own_where_sphinx_does_not_resolve(
         lexical = Path(os.path.normpath(Path(document).parent / reference))
         if RESOLVES:
             assert ours[1] == os.fspath(lexical.resolve())
-            assert Path(os.path.normpath(srcdir / ours[0])) == lexical.resolve()
+            # srcdir-relative, as 8.2 derives it: never the absolute path
+            assert not Path(ours[0]).is_absolute(), ours
+            assert ours[0] == os.path.relpath(lexical.resolve(), srcdir).replace(
+                os.sep, "/"
+            )
         else:
             assert ours == BuildEnvironment.relfn2path(env, reference, DOC)

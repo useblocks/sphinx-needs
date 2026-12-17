@@ -2342,13 +2342,14 @@ at once), and escalated to a failed build:
      - a mounted doc references a file outside its bundle root (the default
        ``path_check = "warn"``; ``"error"`` aborts instead of warning)
    * - ``mounts.reference_lookup_unreachable``
-     - a relative reference from a mounted page cannot be resolved beside the
-       page's recorded path, because another extension replaced Sphinx's
-       ``relfn2path`` without delegating, registered its own class for one of the
-       directives that resolve such a reference, or disconnected Sphinx's image or
-       download collector, or because a loaded plugin lacks the function
-       sphinx-mounts wraps; reported once per build, and those references resolve
-       as Sphinx resolves them
+     - Sphinx 8.2 or later only: a relative reference from a mounted page cannot be
+       resolved beside the page's recorded path, because another extension replaced
+       Sphinx's ``relfn2path`` without delegating, registered a class of its own
+       (not a subclass of Sphinx's or the plugin's) for one of the directives that
+       resolve such a reference, or disconnected Sphinx's image or download
+       collector, or because a loaded plugin lacks the function sphinx-mounts wraps;
+       reported once per build, and those references resolve as Sphinx resolves
+       them
    * - ``mounts.toctree_index``
      - ``toctree_index`` exceeds the number of toctrees in the
        ``attach_to`` document; the mount is left unwired and its docs are

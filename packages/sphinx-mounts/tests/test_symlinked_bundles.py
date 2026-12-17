@@ -4,7 +4,7 @@ A build system that stages a bundle — Bazel's sandbox and runfiles trees, its
 external repositories, its generated ``bazel-out`` data — makes the mount root a
 real directory of per-file symlinks into a cache or an execroot with a different
 spelling. Sphinx resolves the target of an image or a ``literalinclude`` before it
-records the dependency (8.1 on; 7.4 and 8.0 record it lexically and the check
+records the dependency (8.2 on; 7.4, 8.0 and 8.1 record it lexically and the check
 resolves it), so the dependency lands in the OTHER tree, and the confinement check
 reported every bundle-local reference as an escape.
 
