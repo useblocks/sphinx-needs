@@ -335,15 +335,16 @@ class _Unit:
     record: "UnitRecord"
 
 
-_REPORTED_SYSROOTS: set[tuple[str, str]] = set()
-"""The ``(sysroot, compiler)`` pairs whose derivation was logged in this process since
-the build began (:func:`forget_reported_sysroots`)."""
+_REPORTED_SYSROOTS: set[tuple[str, str, tuple[str, ...]]] = set()
+"""The ``(sysroot, compiler, added directories)`` whose derivation was logged in this
+process since the build began (:func:`forget_reported_sysroots`)."""
 
 
-def _first_report(sysroot: str, compiler: str) -> bool:
-    """Whether the line ``sysroot <dir> derived from the compiler <path>`` is due: once
-    per distinct compiler per build."""
-    key = (sysroot, compiler)
+def _first_report(sysroot: str, compiler: str, added: tuple[str, ...]) -> bool:
+    """Whether the line ``sysroot <dir> derived from the compiler <path>[, reading
+    <dirs> first]`` is due: once per distinct compiler and added directories per
+    build."""
+    key = (sysroot, compiler, added)
     if key in _REPORTED_SYSROOTS:
         return False
     _REPORTED_SYSROOTS.add(key)
@@ -666,7 +667,7 @@ class SourceAnalyse:
             if found is not None:
                 sysroot, added = found
                 path = compiler_path(word, where)
-                if _first_report(sysroot, str(path)):
+                if _first_report(sysroot, str(path), added):
                     first = f", reading {', '.join(added)} first" if added else ""
                     logger.debug(
                         f"codelinks: sysroot {sysroot} derived from the compiler "

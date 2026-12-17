@@ -397,6 +397,7 @@ def test_a_name_with_a_colon_is_not_read(tmp_path: Path) -> None:
         ("arm-linux-gnueabi", False),
         ("thumb-none-eabi", False),
         ("xarm-none-eabi", False),
+        ("arm-none-EAB\u0130", False),  # lower-cased: "eabi" and a combining dot
     ],
 )
 def test_spec_files_are_read_only_for_an_arm_eabi_toolchain(
@@ -609,6 +610,19 @@ def test_every_file_system_failure_is_not_accepted(
     _failing(monkeypatch, seam, lambda path: "gcc" in path or "specs" in path, error)
     assert _derive(root, "nosys.specs") is None
     assert toolchain.specs_changed(record, {})
+
+
+@pytest.mark.parametrize("seam", ["_stat", "_read"])
+def test_a_failure_on_the_spec_file_alone_is_not_accepted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, seam: str
+) -> None:
+    """P2: GCC's version directory read, a failure on the spec file itself is "not
+    accepted", never an exception."""
+    root = tmp_path.resolve()
+    _plain_toolchain(root)
+    _write(root, {f"toolchain/{TRIPLE}/lib/nosys.specs": NOSYS})
+    _failing(monkeypatch, seam, lambda path: path.endswith("nosys.specs"))
+    assert _derive(root, "nosys.specs") is None
 
 
 def test_an_absent_version_directory_is_not_accepted(tmp_path: Path) -> None:
@@ -1040,9 +1054,20 @@ def test_the_log_line_names_the_added_directories_for_every_entry(
         )
     )
     lines: list[str] = []
-    monkeypatch.setattr(
-        analyse_module.logger, "debug", lambda msg, *_a, **_k: lines.append(str(msg))
-    )
+
+    class Spy:
+        """The module's logger, its ``debug`` lines kept."""
+
+        def __init__(self, real: Any) -> None:
+            self.real = real
+
+        def debug(self, message: object, *_args: Any, **_kwargs: Any) -> None:
+            lines.append(str(message))
+
+        def __getattr__(self, name: str) -> Any:
+            return getattr(self.real, name)
+
+    monkeypatch.setattr(analyse_module, "logger", Spy(analyse_module.logger))
     analyse_module.forget_reported_sysroots()
     analyse = SourceAnalyse(
         SourceAnalyseConfig(

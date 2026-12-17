@@ -9,26 +9,35 @@ change linking. So an entry with spec words derives its sysroot only when every 
 its spec files is PROVEN not to change which headers are read, or to change them only in
 the one measured way ``nano.specs`` does; everything else derives nothing.
 
-Where the file is (:func:`read_spec_file`): NAME is a bare file name, looked for in the
-toolchain the sysroot is derived from, and nowhere else (not GCC's working-directory
-fallback): ``<sysroot>/lib/NAME``, ``<sysroot>/newlib/NAME`` and
-``<top>/lib/gcc/<triple>/<version>/NAME``. Found in none, found twice with different
-bytes, a file over 64 KiB, bytes that are not UTF-8, or any file-system failure: not
-accepted.
+Which toolchains (:func:`reads_spec_files`): an Arm bare-metal EABI one only, the target
+whose GCC's own spec names were measured (:data:`BUILTIN`); for any other an entry with a
+spec word derives nothing.
+
+Where the file is (:func:`read_spec_file`): NAME is a bare file name (no ``/``, ``\\``
+or ``:``), looked for in the places GCC 13.2 itself searches for it, measured per layout
+(:func:`_places`), and nowhere else (not GCC's working-directory fallback). Those places
+name GCC's version directory, so ``<top>/lib/gcc/<triple>`` must hold exactly one
+directory. Found in none, a copy in any place whose bytes differ from another's, a file
+over 64 KiB, bytes that are not UTF-8, or any file-system failure: not accepted.
 
 What it may hold (:func:`classify`, an allow-list; anything else is not accepted):
 
 - lines as GCC reads them: a NUL anywhere refuses; a CR before an LF is dropped; a
   definition's body ends only at an EMPTY line, and inside a body every line is body
   text; outside a body only empty lines, ``#`` comments, ``%rename OLD NEW`` and
-  ``*NAME:`` lines (names ``[A-Za-z0-9_]+``);
+  ``*NAME:`` lines (names ``[A-Za-z][A-Za-z0-9_]*``);
+- the line directly after a ``*NAME:`` line exists and, after its leading spaces and
+  tabs, is not empty and does not start with ``#``: GCC skips white space, empty lines
+  and comments after ``*NAME:`` up to two empty lines in a row, so its body could
+  otherwise begin in the next block (measured);
 - renames and definitions of the link-time specs (:data:`LINK`) and of names local to
   the file (renamed from a link-time or local name, or defined and referenced as
   ``%(NAME)`` from a link-time or local definition); their bodies are only used when
   linking and are not read;
-- once, the ``nano.specs`` form: ``%rename cpp_unique_options X`` and a
-  ``*cpp_unique_options:`` whose body is one or more ``-isystem DIR`` then ``%(X)``,
-  X named nowhere else in the file. DIR is a path starting with ``/`` of the characters
+- once, the ``nano.specs`` form: ``%rename cpp_unique_options X`` and, after it, a
+  ``*cpp_unique_options:`` whose body is ONE line of one or more ``-isystem DIR`` then
+  ``%(X)``, separated by spaces and tabs only, X named nowhere else in the file. DIR is
+  a path starting with ``/`` of the characters
   ``A-Z a-z 0-9 _ . / + -``, no ``..`` component, optionally after ``=`` (GCC's
   sysroot). The file then adds those directories, searched first among the system
   directories.
@@ -136,11 +145,11 @@ to a file."""
 MAX_SPEC_FILE_BYTES = 64 * 1024
 """The largest spec file read (the shipped ones are under 1 KiB)."""
 
-_NAME = r"[A-Za-z0-9_]+"
+_NAME = r"[A-Za-z][A-Za-z0-9_]*"
 _RENAME = re.compile(rf"%rename[ \t]+({_NAME})[ \t]+({_NAME})[ \t]*")
 _DEFINITION = re.compile(rf"\*({_NAME}):[ \t]*")
 _DIR = re.compile(r"=?/[A-Za-z0-9_./+\-]*")
-_ASCII_WHITE_SPACE = re.compile(r"[ \t\n\r\f\v]+")
+_SEPARATORS = re.compile(r"[ \t]+")
 _HEADERS = "cpp_unique_options"
 """The one compile-time spec a file may redefine, in ``nano.specs``' form."""
 
@@ -170,14 +179,28 @@ def spec_name(word: str) -> str | None:
 
 
 def bare_name(name: str) -> bool:
-    """Whether a spec word's NAME is a bare file name: no ``/`` or ``\\``, not ``.``
-    or ``..``, no NUL."""
+    """Whether a spec word's NAME is a bare file name: no ``/``, ``\\`` or ``:`` (a
+    drive on Windows), not ``.`` or ``..``, no NUL."""
     return (
         "/" not in name
         and "\\" not in name
+        and ":" not in name
         and "\0" not in name
         and name not in (".", "..")
     )
+
+
+def reads_spec_files(prefix: str) -> bool:
+    """Whether spec files are read for a toolchain whose triple prefix is ``prefix``:
+    an Arm bare-metal EABI one, its first ``-``-separated component starting with
+    ``arm`` and its last with ``eabi`` (ASCII, any case: ``arm-none-eabi``,
+    ``armeb-none-eabi``, ``arm-zephyr-eabi``). :data:`BUILTIN` is that target's
+    measured list (GCC 13.2); another target's GCC has spec names of its own a file
+    could redefine to change the headers (``powerpc-eabi``'s ``cpp_os_default``)."""
+    if not prefix.isascii():
+        return False
+    parts = prefix.lower().split("-")
+    return parts[0].startswith("arm") and parts[-1].startswith("eabi")
 
 
 _SHAPE_D = re.compile(r"-[fmWOg][A-Za-z0-9_+.\-]*")
@@ -233,10 +256,12 @@ def may_precede_an_adding_spec_word(word: str) -> bool:
 
 def _headers_body(lines: list[str], x: str) -> tuple[str, ...] | None:
     """The directories of a ``*cpp_unique_options:`` body in ``nano.specs``' form
-    (``-isystem DIR`` pairs, then ``%(X)``), as written; ``None`` for any other body."""
-    if any(not line.strip() or line[0] in "*%#" for line in lines):
+    (one line: ``-isystem DIR`` pairs, then ``%(X)``, separated by spaces and tabs
+    only: any other character, a form feed or a lone CR included, is inside a token,
+    which then matches none), as written; ``None`` for any other body."""
+    if len(lines) != 1:
         return None
-    tokens = [t for t in _ASCII_WHITE_SPACE.split(" ".join(lines)) if t]
+    tokens = [t for t in _SEPARATORS.split(lines[0]) if t]
     if len(tokens) < 3 or len(tokens) % 2 == 0 or tokens[-1] != f"%({x})":
         return None
     dirs: list[str] = []
@@ -261,7 +286,13 @@ def classify(text: str) -> SpecFile:
     for raw in text.split("\n"):
         line = raw.removesuffix("\r")
         if body is not None:
-            if line == "":
+            if not body:
+                # the first body line: GCC would skip it, and an empty line after it
+                first = line.lstrip(" \t")
+                if first == "" or first.startswith("#"):
+                    return NOT_ACCEPTED
+                body.append(line)
+            elif line == "":
                 body = None
             else:
                 body.append(line)
@@ -274,8 +305,14 @@ def classify(text: str) -> SpecFile:
         if definition := _DEFINITION.fullmatch(line):
             body = []
             definitions.append((definition.group(1), body))
+            if definition.group(1) == _HEADERS and not any(
+                old == _HEADERS for old, _new in renames
+            ):
+                return NOT_ACCEPTED  # nano.specs' rename stands before its definition
             continue
         return NOT_ACCEPTED
+    if body is not None and not body:
+        return NOT_ACCEPTED  # a *NAME: line at the end of the file
 
     # the one header-changing form, at most once, both halves together
     headers_renames = [new for old, new in renames if old == _HEADERS]
@@ -352,9 +389,11 @@ def _read(path: str) -> bytes:
         return handle.read(MAX_SPEC_FILE_BYTES + 1)
 
 
-def _file(path: str) -> bytes | None:
-    """The bytes of the spec file at ``path``, ``None`` when there is none; raises
-    :class:`_NotAccepted` for a non-regular or too large file, or a failure."""
+def _file(path: str, seen: set[tuple[int, int]]) -> bytes | None:
+    """The bytes of the spec file at ``path``, ``None`` when there is none or it is a
+    file already in ``seen`` (its device and inode, where the system gives them: one
+    file GCC's list names twice is read once); raises :class:`_NotAccepted` for a
+    non-regular or too large file, or a failure."""
     try:
         status = _stat(path)
     except (FileNotFoundError, NotADirectoryError):
@@ -363,6 +402,11 @@ def _file(path: str) -> bytes | None:
         raise _NotAccepted from error
     if not stat.S_ISREG(status.st_mode) or status.st_size > MAX_SPEC_FILE_BYTES:
         raise _NotAccepted
+    if status.st_ino:
+        identity = (status.st_dev, status.st_ino)
+        if identity in seen:
+            return None
+        seen.add(identity)
     try:
         data = _read(path)
     except (OSError, ValueError) as error:
@@ -372,17 +416,51 @@ def _file(path: str) -> bytes | None:
     return data
 
 
-def _versions(toolchain: Toolchain) -> list[str]:
-    """``<top>/lib/gcc/<triple>/<each entry>``, sorted; none when that directory does
-    not exist; raises :class:`_NotAccepted` when it cannot be listed."""
+def _version(toolchain: Toolchain) -> str:
+    """The name of GCC's version directory, the one directory in
+    ``<top>/lib/gcc/<triple>``; raises :class:`_NotAccepted` when there is none, more
+    than one, or the directory cannot be listed or read: the compiler, not run, does not
+    say which version it is."""
     base = os.path.join(toolchain.top, "lib", "gcc", toolchain.prefix)
     try:
         names = _listdir(base)
-    except (FileNotFoundError, NotADirectoryError):
-        return []
     except (OSError, ValueError) as error:
         raise _NotAccepted from error
-    return [os.path.join(base, name) for name in sorted(names)]
+    versions = [name for name in names if _is_dir(os.path.join(base, name))]
+    if len(versions) != 1:
+        raise _NotAccepted
+    return versions[0]
+
+
+def _places(toolchain: Toolchain, version: str) -> list[str]:
+    """The directories GCC 13.2 looks in for a spec file, in its order, before its
+    working directory: what ``-print-search-dirs`` prints as its libraries, measured
+    per layout by planting a file in one place at a time (TOP the toolchain's top, D the
+    sysroot, P the triple, V the version). ``D/lib`` is spelled as GCC spells it,
+    through V and ``..``, so a linked V resolves as GCC's does.
+
+    - Arm GNU (candidate 1): ``TOP/lib/gcc/P/V``, ``TOP/lib/gcc``, ``D/lib/P/V``,
+      ``D/lib`` (each spelled twice: through ``TOP/lib/gcc/P/V/../../../..`` and as
+      ``TOP/P``), ``D/usr/lib/P/V``, ``D/usr/lib``.
+    - Debian (candidate 2): ``TOP/lib/gcc/P/V``, ``TOP/lib/gcc``, ``D/lib/P/V``,
+      ``D/lib`` (through ``TOP/lib/gcc/P/V/../../..``); not ``D/newlib`` by that name
+      (the package reaches it through its link ``D/lib -> newlib``), no ``D/usr``.
+
+    Never a multilib directory: GCC does not search one for a spec file (measured)."""
+    gcc = os.path.join(toolchain.top, "lib", "gcc")
+    v = os.path.join(gcc, toolchain.prefix, version)
+    ups = ("..",) * (4 if toolchain.first else 3)
+    up = os.path.join(v, *ups, toolchain.prefix, "lib")
+    places = [v, gcc, os.path.join(up, toolchain.prefix, version), up]
+    if toolchain.first:
+        d = toolchain.sysroot
+        places += [
+            os.path.join(d, "lib", toolchain.prefix, version),
+            os.path.join(d, "lib"),
+            os.path.join(d, "usr", "lib", toolchain.prefix, version),
+            os.path.join(d, "usr", "lib"),
+        ]
+    return places
 
 
 def _is_dir(path: str) -> bool:
@@ -395,18 +473,19 @@ def _is_dir(path: str) -> bool:
 def read_spec_file(toolchain: Toolchain, name: str) -> tuple[str, ...] | None:
     """The directories the spec file ``name`` of ``toolchain`` adds, resolved (an ``=``
     DIR joined to the sysroot, in the Arm GNU layout only), each an existing directory;
-    ``None`` when it is not accepted: not a bare name, found nowhere, copies that
-    differ, a file :func:`classify` does not accept, an added directory that does not
+    ``None`` when it is not accepted: not a bare name, GCC's version directory not
+    one, found in none of :func:`_places`, copies that differ, a file :func:`classify` does not accept, an added directory that does not
     exist, or any file-system failure. Never raises."""
     if not bare_name(name):
         return None
     try:
-        places = [
-            os.path.join(toolchain.sysroot, "lib", name),
-            os.path.join(toolchain.sysroot, "newlib", name),
-            *(os.path.join(version, name) for version in _versions(toolchain)),
+        places = _places(toolchain, _version(toolchain))
+        seen: set[tuple[int, int]] = set()
+        found = [
+            data
+            for data in (_file(os.path.join(place, name), seen) for place in places)
+            if data is not None
         ]
-        found = [data for data in map(_file, places) if data is not None]
     except _NotAccepted:
         return None
     if not found or any(data != found[0] for data in found[1:]):

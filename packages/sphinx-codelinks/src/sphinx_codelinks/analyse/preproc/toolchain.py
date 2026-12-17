@@ -385,6 +385,8 @@ class Toolchains:
         found = self._derived[key]
         if found is None or not self._evidence(triple):
             return None
+        if specs and not spec_files.reads_spec_files(found.prefix):
+            return None
         added: tuple[str, ...] = ()
         adding: set[str] = set()
         for name, may_add in specs:
