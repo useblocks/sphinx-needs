@@ -2650,8 +2650,8 @@ def test_packed_refs_naming_the_branch_twice_give_no_repository(
     repository, whatever the two shas, with git's ``sorted`` header or without it. git
     writes no such file, but keeps one (``git pack-refs`` rewrites both lines). On this
     two-line file git reads the last line, where the unfixed reader took the first;
-    which line git reads depends on the file's other lines, so a hand-made or merged
-    file could otherwise name another commit than git's. Controls: one line reads, and
+    which line git reads, if any, depends on the file's other lines, so a hand-made or
+    merged file could otherwise name another commit than git's. Controls: one line reads, and
     the lookup is reached only where there is no loose ref (the loose ref beside the
     same two lines reads). Lines apart:
     :func:`test_packed_refs_naming_the_branch_on_lines_apart_give_no_repository`."""
@@ -2686,8 +2686,8 @@ def test_packed_refs_naming_the_branch_on_lines_apart_give_no_repository(
     and stopped at the first line sorting after the branch, would read the first line).
 
     On this very file git (2.41.0 and 2.50.1) gives the FIRST line's commit under the
-    ``sorted`` header and the last line's without the header: which line git reads
-    depends on the file's other lines, so no reader can follow it.
+    ``sorted`` header and the last line's without the header: which line git reads, if
+    any, depends on the file's other lines, so no reader can follow it.
     Control: one line naming the branch, beside the other line, reads."""
     root = _repository(git, tmp_path / "repo")
     first = git(root, "rev-parse", "HEAD")

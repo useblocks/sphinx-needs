@@ -232,8 +232,8 @@ Internal changes
   A ``"2a3"`` writer leaves out one field, the project's own local-link field, which sphinx-codelinks names to
   Sphinx-Needs by a private call (its value is a path into the project's own output); a field of any other name is
   written as before, so a local link copied from a format 1 or ``"2a2"`` file into any field of the project that is
-  not its own local-link field (one it declares, or one an extension registers) is still written. Format 1 and ``"2a2"`` still write the local-link field. Nothing a build writes changes:
-  the draft is unreachable. (:pr:`XXXX`)
+  not its own local-link field (one it declares, or one an extension registers) is still written. Format 1 and
+  ``"2a2"`` still write the local-link field. Nothing a build writes changes: the draft is unreachable. (:pr:`XXXX`)
 
 Documentation
 .............

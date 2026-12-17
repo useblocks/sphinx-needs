@@ -278,9 +278,10 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
        in CR names no ref, as git reads it); a line that starts with `#` or `^` is skipped; a line NAMES the ref when
        its bytes after its first space are exactly the ref's bytes, and its bytes before that space must then be such
        a sha (else no repository). So the line is `<sha>`, one space, the ref: nothing before, nothing after. No line
-       names it: no commit. Two or more lines name it: no repository, whatever their shas, wherever they sit (which
-       of them git reads depends on the file's other lines, so a reader that took any one could name another commit
-       than git's). A line names the ref only by its whole name: a line whose name merely holds or ends in the ref
+       names it: no commit. Two or more lines name it: no repository, whatever their shas, wherever they sit (git
+       may read either line, or neither where a `sorted` header does not match the file; which depends on the file's
+       other lines, so a reader that took any one could name another commit than git's). A line names the ref only by
+       its whole name: a line whose name merely holds or ends in the ref
        (`refs/heads/x/refs/heads/main`) is not a second line naming `refs/heads/main`. git writes no such file, but
        keeps one: `git pack-refs` rewrites both lines, adjacent, under a `sorted` header.
     6. **The common directory is a repository's.** `<common>/objects` and `<common>/refs` must **stat** as
@@ -541,7 +542,10 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
       (15.3: a directory or a link loop at `shallow`, or at the loose ref of a packed branch, where git reads the
       repository); and, in `HEAD` or a loose ref, a CR or an LF between `ref:` and the name (git skips its own white
       space there), a sha followed by a space and more, or by a line end and another line (git reads the sha, as it
-      reads `FETCH_HEAD`), and a sha in upper case (git reads it; 15.5 takes lowercase hex digits alone); and a
+      reads `FETCH_HEAD`), and a sha in upper case (git reads it; 15.5 takes lowercase hex digits alone); a
+      `packed-refs` line naming the branch with no sha, beside a line naming it with one (git reads the good line
+      under a `sorted` header, and with or without one where the bad line's first word is forty characters long,
+      measured with forty `g`); and a
       directory between the root and the start that cannot be listed (15.9; git reads the repository).
     - A branch name git refuses that cannot leave the ref directory (`.x`, `a.lock`, `a..b`: 15.5 takes only the
       rules that keep a name inside it) is read: its loose ref's commit is written under that name, where git
@@ -554,7 +558,7 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
       `.git` file's path, `commondir`, `core.worktree`) has its `..` folded lexically by the platform, so a path
       through a regular file then `..` is read there where it gives no repository elsewhere (refusing `..` in such a
       path would refuse every submodule, `gitdir: ../.git/modules/x`); a
-      segment of a branch name ending in `.` or a space is trimmed by the platform (`a./b`, which git creates, opens
+      segment of a branch name ending in `.` is trimmed by the platform (`a./b`, which git creates, opens
       `a/b`), so a sibling branch's loose ref can be read; a device name (`NUL`, `CON`) is no regular file (15.3: no
       repository); and file identity (15.8, 15.9) rests on the volume and the file index the platform reports, not
       measured there.
