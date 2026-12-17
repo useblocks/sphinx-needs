@@ -114,13 +114,18 @@ class DocRoot(NamedTuple):
     :param label: The owning mount's :func:`mount_label`, so a message about
         an escape can name the mount that has to be fixed rather than
         speaking of "the bundle root" in the abstract.
-    :param allowed: The owning mount's ``path_check_allow``: exact files
-        outside the roots a doc may still reference, as recorded (lexical) and
+    :param allowed: The owning mount's ``path_check_allow`` file entries (written
+        without a trailing separator): exact files outside the roots a doc may still reference, as recorded (lexical) and
         compared resolved (:func:`allowed_keys`).
     :param followed: For a directory mount, the directory links its walk
         followed, as the walk names them: with the file symlinks under its roots,
         the source of its identity set (:class:`BundleTargets`). ``None`` for a
         file-list mount, which has no walk.
+    :param allowed_folders: The owning mount's ``path_check_allow`` folders (the
+        entries written with a trailing separator): a doc may reference any file
+        below one, as recorded (lexical) and compared resolved
+        (:func:`allowed_folders`), or the resolved target of one of its own file
+        symlinks (:meth:`BundleTargets.in_allowed_folder`).
     """
 
     roots: tuple[Path, ...]
@@ -128,6 +133,7 @@ class DocRoot(NamedTuple):
     label: str
     allowed: tuple[Path, ...] = ()
     followed: tuple[str, ...] | None = None
+    allowed_folders: tuple[Path, ...] = ()
 
 
 def _dir_root(mount_dir: Path) -> tuple[Path, ...]:
@@ -247,6 +253,20 @@ def is_allowed(keys: frozenset[str], resolved: Path) -> bool:
     return bool(keys) and os.path.normcase(str(resolved)) in keys
 
 
+def allowed_folders(folders: Iterable[Path]) -> tuple[Path, ...]:
+    """A mount's ``path_check_allow`` folders as the check compares them: each
+    RESOLVED, exactly as a root is (:func:`_dir_root`).
+
+    A dependency below one is then judged by :func:`_is_within_any`, component
+    by component and case-normalised, never as a string prefix, so the folder's
+    sibling ``gen-old/`` is not below ``gen/``. Resolved when the check runs, as
+    the file entries are (:func:`allowed_keys`), so a folder generated during
+    the build resolves where it ended up; a folder that does not exist resolves
+    to its own spelling and holds nothing.
+    """
+    return tuple(folder.resolve() for folder in folders)
+
+
 def _link_targets(root: Path) -> frozenset[str]:
     """The resolved targets of every file symlink under ``root``, normcased.
 
@@ -329,6 +349,21 @@ class BundleTargets:
         if cached is None:
             cached = self._by_mount[id(doc_root)] = _followed_targets(doc_root.followed)
         return key in cached
+
+    def in_allowed_folder(self, folders: Iterable[Path], candidate: Path) -> bool:
+        """Whether ``candidate`` is the target of a file symlink below one of a
+        mount's allowed folders (:func:`allowed_folders`, already resolved).
+
+        A staged folder — a Bazel tree artifact in the sandbox is a real directory
+        of file symlinks into the execroot — has every file resolve out of it, so
+        a reference to one of its files is below the folder only by identity
+        (sphinx-needs#2700): the identity rule above, extended to the folders the
+        mount allows. Found as a root's file links are (:func:`_link_targets`):
+        unfiltered, no directory link entered, and walked lazily, once per folder
+        per check, sharing the cache with the roots.
+        """
+        key = os.path.normcase(str(candidate))
+        return any(key in self._root_targets(folder) for folder in folders)
 
     def _root_targets(self, root: Path) -> frozenset[str]:
         key = os.path.normcase(str(root))
@@ -1643,6 +1678,7 @@ def _attach_entries(
         _label(project, mount, index),
         mount.path_check_allow,
         followed,
+        mount.path_check_allow_folders,
     )
     for docname, abs_path in entries:
         project.docnames.add(docname)
