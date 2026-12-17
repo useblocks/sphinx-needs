@@ -852,6 +852,7 @@ def test_a_write_is_checked_against_its_needs_type_refusing(test_app: Sphinx):
 
 
 EXTENDED_RETYPED_CONF = """\
+import json
 from pathlib import Path
 
 extensions = ["sphinx_needs"]
@@ -862,13 +863,59 @@ def setup(app):
 
     # an extension's declaration, which no configuration value records: changing it
     # reads no document again
-    kind = Path(__file__).with_name("kind.txt").read_text(encoding="utf-8").strip()
-    add_field("x", description="x", schema={"type": kind}, nullable=True)
+    schema = json.loads(Path(__file__).with_name("kind.json").read_text("utf-8"))
+    add_field("x", description="x", schema=schema, nullable=True)
 """
 
+STRINGS = '{"type": "array", "items": {"type": "string"}}'
+INTEGERS = '{"type": "array", "items": {"type": "integer"}}'
 
+
+@pytest.mark.parametrize(
+    ("kinds", "need_option", "extend_option", "value", "message"),
+    [
+        pytest.param(
+            ('{"type": "string"}', '{"type": "integer"}'),
+            "",
+            ":x: text",
+            "text",
+            '"text" is not of type "integer"',
+            id="replace",
+        ),
+        pytest.param(
+            (STRINGS, INTEGERS),
+            "",
+            ":+x: 1",
+            ["1"],
+            '"1" is not of type "integer"',
+            id="append-list",
+        ),
+        pytest.param(
+            ('{"type": "string"}', '{"type": "integer"}'),
+            "",
+            ":+x: more",
+            "more",
+            '"more" is not of type "integer"',
+            id="append-string-to-empty",
+        ),
+        pytest.param(
+            ('{"type": "string"}', '{"type": "integer"}'),
+            "   :x: a\n",
+            ":+x: more",
+            "a more",
+            '"a more" is not of type "integer"',
+            id="append-string",
+        ),
+    ],
+)
 def test_a_needextend_kept_from_an_earlier_build_is_not_refused(
-    make_app: Callable[..., SphinxTestApp], tmp_path: Path
+    make_app: Callable[..., SphinxTestApp],
+    tmp_path: Path,
+    kinds: tuple[str, str],
+    need_option: str,
+    extend_option: str,
+    value: object,
+    message: str,
 ):
     """A ``needextend`` in a document not read again keeps the value its field's
     declaration converted when the document was read; the field's declaration
@@ -880,11 +927,13 @@ def test_a_needextend_kept_from_an_earlier_build_is_not_refused(
     (srcdir / "conf.py").write_text(EXTENDED_RETYPED_CONF, encoding="utf-8")
     pages = {
         **RETYPED_PAGES,
-        "a.rst": RETYPED_PAGES["a.rst"] + "\n.. needextend:: REQ_1\n   :x: text\n",
+        "a.rst": RETYPED_PAGES["a.rst"]
+        + need_option
+        + f"\n.. needextend:: REQ_1\n   {extend_option}\n",
     }
     for name, text in pages.items():
         (srcdir / name).write_text(text, encoding="utf-8")
-    (srcdir / "kind.txt").write_text("string", encoding="utf-8")
+    (srcdir / "kind.json").write_text(kinds[0], encoding="utf-8")
 
     app = make_app("html", srcdir=srcdir, freshenv=True)
     try:
@@ -893,7 +942,7 @@ def test_a_needextend_kept_from_an_earlier_build_is_not_refused(
     finally:
         app.cleanup()
 
-    (srcdir / "kind.txt").write_text("integer", encoding="utf-8")
+    (srcdir / "kind.json").write_text(kinds[1], encoding="utf-8")
     b = srcdir / "b.rst"
     b.write_text(pages["b.rst"] + "\nMore prose.\n", encoding="utf-8")
     later = b.stat().st_mtime + 10
@@ -904,12 +953,9 @@ def test_a_needextend_kept_from_an_earlier_build_is_not_refused(
         app.build()
         assert _read_documents(app) == ["b"]
         warnings = build_warnings(app)
-        assert SphinxNeedsData(app.env).get_needs_view()["REQ_1"]["x"] == "text"
+        assert SphinxNeedsData(app.env).get_needs_view()["REQ_1"]["x"] == value
     finally:
         app.cleanup()
     assert len(warnings) == 1
     assert "Need path:      REQ_1" in warnings[0]
-    assert (
-        'Schema message: "text" is not of type "integer" '
-        "[sn_schema_violation.field_fail]"
-    ) in warnings[0]
+    assert f"Schema message: {message} [sn_schema_violation.field_fail]" in warnings[0]

@@ -207,8 +207,8 @@ Bug fixes
   ``SphinxNeedsData.get_needs_mutable()``) now raises ``TypeError`` naming the field, the need, the type its
   declaration expects and the value, as a link value that is not a list already did, for every extra field and every
   core field with a schema that a callback may write (``status``, ``tags``, ``title``, ``style``, ``layout``,
-  ``collapse``, ``hide``, ``constraints``). A value of the field's type is kept as written, ``None`` where the field
-  admits it. Before, the value was kept: a later :ref:`needextend` appending to the field (``:+refs: a`` after
+  ``collapse``, ``hide``, and ``constraints``, whose written value is checked but, as before, not kept). A value of the
+  field's type is kept as written, ``None`` where the field admits it. Before, the value was kept: a later :ref:`needextend` appending to the field (``:+refs: a`` after
   ``need["refs"] = 5``) ended the build with a traceback from inside sphinx-needs, and otherwise the value reached the
   ``needs.json`` and the schema validation. The build still ends, now at the extension's write, which Sphinx names;
   fix the value the callback writes. Where the callback is a third-party extension's, upgrade that extension, or

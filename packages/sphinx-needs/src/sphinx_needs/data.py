@@ -350,9 +350,9 @@ build after upgrading reads every document again.
 Version 45 changes the shape: :class:`~sphinx_needs.need_item.NeedItem` gains a slot
 ``_fields``, the fields of the need's type, which ``need[key] = value`` checks a value
 against (#2124). A need pickled by version 44 has no such slot, and reading it before
-this build's ``env-updated`` would raise. Each stored need is pointed at the schema of the build that keeps it
-(``env-updated``), so the environment pickles that one schema. The first build after
-upgrading reads every document again.
+this build's ``env-updated`` would raise. Each stored need is pointed at the schema of
+the build that keeps it (``env-updated``), so the environment pickles that one schema.
+The first build after upgrading reads every document again.
 """
 
 
