@@ -44,6 +44,17 @@ New and Improved
 Fixes
 .....
 
+- 🐛 Multi-line needs: a ``*`` followed by a tab is a block comment's line leader, as a ``*`` followed by a space is
+  (:ref:`multiline_needs`). A ``/* … */``, ``/** … */`` or ``/*! … */`` comment whose lines start with a star and a
+  tab, as tab-indented C writes them, kept its leaders, so its open word sat behind a star and drew a
+  ``multiline_need_header`` warning instead of producing the need. Such a block, and one mixing the two leaders line
+  by line, now produces the need, each leader taking the star and one tab (a second tab is the line's indentation).
+  A block in which one line lacks the leader still keeps every leader, and its ``multiline_need_unterminated``
+  message now names the missing leader as the likely cause when its other lines carry tab leaders. One-line needs
+  and ``@need-ids:`` references in such comments are found as before. ``env_version`` is 23, so the first build
+  after the upgrade reads every document again. After lennard-ub's prototype in
+  `#2600 <https://github.com/useblocks/sphinx-needs/pull/2600>`__.
+
 - 🐛 C, C++, C# and Go: a Doxygen command line holding a comma in a ``/**``, ``/*!``, ``///`` or ``//!`` comment
   (``* @param a First operand, the augend``) is a ``doxygen_tag`` warning rather than a need with the id
   ``the augend``, under the default start sequence ``@``: the rule ``--!`` comments in VHDL follow, with the same

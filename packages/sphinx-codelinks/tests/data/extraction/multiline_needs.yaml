@@ -40,7 +40,7 @@
 #   block comment ("/*", "/**", "/*!" openers) first loses a first row holding only
 #   its opener (with any number of stars) and a last row holding only its closer (any
 #   number of stars then "*/"), then its delimiters, then a "*" leader ("*" plus one
-#   space, or a lone "*") from every line, only when every non-blank line between the
+#   space or one tab, or a lone "*") from every line, only when every non-blank line between the
 #   opener's row and the closer's has one; a line of stars only counts as having one
 #   and becomes a blank line. When the leader is not stripped, a line whose open word
 #   sits behind stars is multiline_need_header at that line, consumed with the lines
@@ -1115,3 +1115,110 @@ swift_doc_block_comment:
      * @endneed
      */
     func stop() {}
+
+cpp_tab_leader:
+  # A doxygen /** */ block whose lines carry a "*" then a TAB: a tab after the star is a
+  # leader as one space is, so it is stripped from every line and the need is produced.
+  # The one-line need and the reference outside the block are found as in any comment.
+  lang: cpp
+  config: default
+  source: |
+    /**
+     *	@need impl: Tab leader
+     *	:id: IMPL_TAB_LEADER
+     *	:links: REQ_TAB
+     *
+     *	Lines whose leader is a star then a tab.
+     *	@endneed
+     *	@Tab one-liner, IMPL_TAB_ONELINE, impl
+     *	@need-ids: REQ_TAB_REF
+     */
+    void tab_leader() {}
+
+cpp_tab_and_space_leaders:
+  # Leaders mixing "* " and "*<TAB>" line by line: every line carries a leader, so each
+  # loses its star and its one space or one tab, and the need is produced.
+  lang: cpp
+  config: default
+  source: |
+    /**
+     * @need impl: Mixed leaders
+     *	:id: IMPL_MIXED_LEADERS
+     *
+     * A line behind a space leader.
+     *	A line behind a tab leader.
+     *	@endneed
+     */
+    void mixed_leaders() {}
+
+cpp_tab_leader_two_tabs:
+  # "*" then two TABs: the leader takes the star and ONE tab; the second tab is the
+  # line's indentation. The body's common indentation (one tab) is removed, and a line
+  # indented one tab deeper keeps that tab.
+  lang: cpp
+  config: default
+  source: |
+    /**
+     *		@need impl: Two tabs
+     *		:id: IMPL_TWO_TABS
+     *
+     *		First body line.
+     *			Indented body line.
+     *		@endneed
+     */
+    void two_tabs() {}
+
+cpp_star_glued_to_text_is_no_leader:
+  # A "*" followed directly by text, with no space or tab, is no leader: the block's
+  # lines do not all carry one, nothing is stripped, and the open word behind the star
+  # is multiline_need_header, consumed up to its close line.
+  lang: cpp
+  config: default
+  source: |
+    /**
+     *@need impl: Glued
+     *:id: IMPL_GLUED
+     *@endneed
+     */
+    void glued() {}
+
+cpp_tab_leader_line_without_leader:
+  # Tab leaders on every line but one: the every-line rule holds for a tab leader as for
+  # a space one, so nothing is stripped and the open word behind the star is
+  # multiline_need_header.
+  lang: cpp
+  config: default
+  source: |
+    /**
+     *	@need impl: Partial
+     *	:id: IMPL_PARTIAL
+       a line without the leader
+     *	@endneed
+     */
+    void partial() {}
+
+cpp_tab_leader_unterminated_names_the_leader:
+  # A block of tab leaders but one line, with no close line: a tab leader makes the block
+  # MIXED, so the multiline_need_unterminated message names the missing leader.
+  lang: cpp
+  config: default
+  source: |
+    /**
+     *	@need impl: Open
+       a line without the leader
+     */
+    void open_block() {}
+
+cpp_star_then_no_break_space_is_no_leader:
+  # Only a space (U+0020) or a TAB after the "*" makes a leader, not any other
+  # whitespace: behind a no-break space (U+00A0) the lines do not all carry one, nothing
+  # is stripped, and the open word behind the star is multiline_need_header.
+  lang: cpp
+  config: default
+  source: |
+    /**
+     * @need impl: No-break space
+     * :id: IMPL_NBSP
+     * @endneed
+     */
+    void no_break_space() {}

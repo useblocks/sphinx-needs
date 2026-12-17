@@ -209,8 +209,13 @@ def setup(app: Sphinx) -> dict[str, Any]:
         # without, and its scope records keep what each compiler derived
         # (`ScopeRecord.toolchains`), which records at 17 lack; 19: a Doxygen command
         # line in a C, C++, C# or Go `/**`, `/*!`, `///` or `//!` comment is a
-        # `doxygen_tag` warning, where an environment at 18 holds the need it made
-        "env_version": 19,
+        # `doxygen_tag` warning, where an environment at 18 holds the need it made;
+        # 23: a `*` then a tab is a block comment's line leader, so a multi-line need
+        # written behind such leaders is a need, where an environment at 22 holds a
+        # `multiline_need_header` refusal (20, 21 and 22 are taken by three branches
+        # open beside this one: whichever of them merges later renumbers to the first
+        # number above master's)
+        "env_version": 23,
         "parallel_read_safe": True,
         "parallel_write_safe": True,
     }

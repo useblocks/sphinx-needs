@@ -9,6 +9,7 @@ the four cells (page markup by body markup) render the same role link, reference
 """
 
 import hashlib
+import pickle
 import re
 from pathlib import Path
 from typing import Any
@@ -16,6 +17,7 @@ from typing import Any
 import myst_parser
 import pytest
 from sphinx.testing.util import SphinxTestApp
+from sphinx.util.console import strip_colors
 from sphinx.util.parallel import parallel_available
 
 from sphinx_needs_testkit import build_warnings
@@ -1444,4 +1446,38 @@ def test_a_fallback_on_a_myst_page_is_myst(tmp_path: Path, make_app: _MakeApp) -
     assert _need(app, "REQ_FBM")["doctype"] == ".txt"  # type: ignore[index]
     assert '<a class="reference external" href="https://x.example">link</a>' in (
         _content_html(app, "page_m.html", "REQ_FBM")
+    )
+
+
+def test_an_environment_pickled_at_env_version_22_is_read_again(
+    tmp_path: Path, make_app: _MakeApp
+) -> None:
+    """A block comment whose lines carry ``*`` then a tab is a leader block, and its
+    multi-line need is rendered. An environment of ``env_version`` 22 holds no need for
+    such a block (its open word was a ``multiline_need_header`` refusal): ``env_version``
+    23 is what has the build discard it and read every document again, though nothing in
+    the sources or the configuration changed."""
+    _blocks(
+        tmp_path,
+        {
+            "docs/page_t.rst": "T\n=\n\n.. src-trace::\n   :project: src\n   :file: t.c\n",
+            "src/t.c": "/**\n *\t@need req: Tab leader\n *\t:id: REQ_TAB\n *\n"
+            " *\tBehind tab leaders.\n *\t@endneed\n */\nvoid f() {}\n",
+        },
+    )
+    app = _build(tmp_path, make_app)
+    assert _warnings(app) == []
+    assert _need(app, "REQ_TAB")["content"] == "Behind tab leaders."  # type: ignore[index]
+    pickled = Path(app.doctreedir, "environment.pickle")
+    env = pickle.loads(pickled.read_bytes())
+    assert env.version["sphinx_codelinks"] >= 23
+    env.version["sphinx_codelinks"] = 22
+    pickled.write_bytes(pickle.dumps(env, pickle.HIGHEST_PROTOCOL))
+
+    app = _build(tmp_path, make_app, freshenv=False)
+
+    status = strip_colors(app._status.getvalue())
+    assert (
+        "loading pickled environment... failed: build environment version not current"
+        in status
     )
