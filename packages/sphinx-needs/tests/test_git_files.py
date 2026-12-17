@@ -911,7 +911,10 @@ def test_a_segment_holding_two_dots_is_no_parent_segment(git, tmp_path: Path):
 
 class _WindowsOs:
     """``os`` as :mod:`sphinx_needs._git` sees it on Windows, for its separator alone:
-    every other name is the running platform's."""
+    every other name is the running platform's, ``altsep`` included. So the rows that
+    use it are coupled to the reader reading ``os.sep``, as the reader's ``os`` fence
+    (:data:`ALLOWED_OS`) is: a version that read ``os.altsep`` instead is red there, by
+    design."""
 
     sep = "\\"
 
@@ -934,9 +937,9 @@ def test_a_windows_start_is_split_at_both_separators(
 ):
     """Rule 15.1 on Windows, run on every platform: with ``\\`` the platform's
     separator, the start's text is split at ``/`` AND at ``\\`` (Windows takes both), so
-    ``C:/a/../b`` holds a parent segment as ``C:\\a\\..\\b`` does; two dots that are not
-    a whole segment are none. A reader that split at the platform's separator alone
-    would read ``C:/a/../b`` there."""
+    ``C:/a/../b`` holds a parent segment as ``C:\\a\\..\\b`` and the UNC start
+    ``\\\\s\\h\\a\\..\\b`` do; two dots that are not a whole segment are none. A reader
+    that split at the platform's separator alone would read ``C:/a/../b`` there."""
     monkeypatch.setattr(_git, "os", _WindowsOs())
     assert _git._has_parent_segment(text) is parent
 
@@ -2645,12 +2648,12 @@ def test_packed_refs_naming_the_branch_twice_give_no_repository(
 ):
     """Rule 15.5: ``packed-refs`` with two lines that name the branch gives no
     repository, whatever the two shas, with git's ``sorted`` header or without it. git
-    writes no such file, but keeps one (``git pack-refs`` rewrites both lines), and
-    reads the last of two adjacent lines, where the unfixed reader took the first: a
-    hand-made or merged file could otherwise name another commit than git's. Controls:
-    one line reads, and the lookup is reached only where there is no loose ref (the
-    loose ref beside the same two lines reads). Lines apart, where a ``sorted`` file
-    makes git read the one its search lands on:
+    writes no such file, but keeps one (``git pack-refs`` rewrites both lines). On this
+    two-line file git reads the last line, where the unfixed reader took the first;
+    which line git reads depends on the file's other lines, so a hand-made or merged
+    file could otherwise name another commit than git's. Controls: one line reads, and
+    the lookup is reached only where there is no loose ref (the loose ref beside the
+    same two lines reads). Lines apart:
     :func:`test_packed_refs_naming_the_branch_on_lines_apart_give_no_repository`."""
     root = _repository(git, tmp_path / "repo")
     first = git(root, "rev-parse", "HEAD")
@@ -2683,8 +2686,8 @@ def test_packed_refs_naming_the_branch_on_lines_apart_give_no_repository(
     and stopped at the first line sorting after the branch, would read the first line).
 
     On this very file git (2.41.0 and 2.50.1) gives the FIRST line's commit under the
-    ``sorted`` header, where its binary search lands, and the last line's without the
-    header: which line git reads depends on the file, so no reader can follow it.
+    ``sorted`` header and the last line's without the header: which line git reads
+    depends on the file's other lines, so no reader can follow it.
     Control: one line naming the branch, beside the other line, reads."""
     root = _repository(git, tmp_path / "repo")
     first = git(root, "rev-parse", "HEAD")

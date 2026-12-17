@@ -398,9 +398,8 @@ def _resolve_ref(common_dir: str, ref: str, files: _Files) -> str | None:
     ending in CR names no ref); a line that names the ref is EXACTLY ``<sha> <ref>``:
     the bytes after its first space are the ref's bytes, nothing more, and the bytes
     before it must be a sha. Two or more lines that name the ref: :class:`_Unusual`
-    (git reads the last of adjacent lines, and the last in a file without the
-    ``sorted`` header; of lines a ``sorted`` file holds apart, the one its binary
-    search lands on).
+    (which of them git reads depends on the file's other lines, so a reader that took
+    any one could name another commit than git's).
 
     ``ref``'s name has passed :func:`_is_branch_name`, and the WHOLE ``ref`` is joined
     to the common directory as one string, never segment by segment (on Windows a
@@ -425,8 +424,7 @@ def _resolve_ref(common_dir: str, ref: str, files: _Files) -> str | None:
     if not named:
         return None
     if len(named) > 1:
-        # named twice: git reads the last of adjacent lines or of an unsorted file,
-        # and where its search lands in a sorted file holding them apart
+        # named twice: which line git reads depends on the file's other lines
         raise _Unusual
     text = named[0].decode("utf-8", "surrogateescape")
     if not _is_commit(text):
