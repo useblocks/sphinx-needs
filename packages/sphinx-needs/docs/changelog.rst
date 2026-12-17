@@ -218,9 +218,20 @@ Internal changes
   configuration places elsewhere gives no repository, where the reader used to read on and could name another one.
   A ``.git`` file and ``commondir`` are read as git reads them, a blank at either end of the path included, so a git
   directory whose name ends in a blank is read rather than another one beside it; the inputs measured where it
-  still answers otherwise than git are listed in the draft's contract. An include or a rewritten url in the
-  configuration leaves out only the remote, with one warning per build saying how to tell it. Nothing a build
-  writes changes: the draft is unreachable. (:pr:`2711`)
+  still answers otherwise than git are listed in the draft's contract. Where the work tree is read, which is only
+  where the project asks for it (``git = true``, :pr:`XXXX`), an include or a rewritten url in the configuration
+  leaves out only the remote, with one warning per build saying how to tell it. Nothing a build writes changes: the
+  draft is unreachable. (:pr:`2711`)
+
+- 🧪 The ``"2a3"`` draft writes git facts only on request: the source directory's repository is read only where
+  ``needs_json_origin`` tells ``git = true``, never by default, and told facts imply nothing (a told ``commit`` alone
+  reads no branch or remote). An include in the git configuration is warned of where no origin url can be read too,
+  since the included file may hold it. The reader gives no repository for a start whose path holds ``..``, for a
+  branch name that could leave the ref directory (an empty, ``.`` or ``..`` segment, or a ``\``, ``:`` or NUL in
+  it: such a name could read another repository's commit), and for a ``packed-refs`` that names the branch twice.
+  A ``"2a3"`` file no longer carries sphinx-codelinks' local-link field, a path into the writing project's own
+  output, which sphinx-codelinks names to Sphinx-Needs by a private call; format 1 and ``"2a2"`` still write it.
+  Nothing a build writes changes: the draft is unreachable. (:pr:`XXXX`)
 
 Documentation
 .............

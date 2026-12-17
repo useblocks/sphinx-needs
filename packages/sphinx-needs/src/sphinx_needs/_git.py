@@ -17,9 +17,13 @@ repository is worse than none. Every file-system test is one of three calls -- `
 no repository). No call that answers a boolean (``os.path.isdir`` and the like, which turn
 an error into "not there") is made. Every file read is first tested by ``stat`` and must be
 a REGULAR file, so that a FIFO or a device is never opened. Two more calls: the start is
-resolved strictly (``os.path.realpath(..., strict=True)``), and the directories between the
-work tree's root and the start are listed, to spell ``repo_path`` as the file system stores
-it.
+resolved strictly (``os.path.realpath(..., strict=True)``), after its text is tested for a
+``..`` segment, and the directories between the work tree's root and the start are listed,
+to spell ``repo_path`` as the file system stores it. A branch name ``HEAD`` gives is
+followed only where it cannot leave the ref directory, and ``packed-refs`` naming it twice
+is no repository.
+
+Read only where the project asks for git facts (``needs_json_origin``'s ``git = true``).
 
 Private, and reached by the unreleased ``"2a3"`` writer only, which imports this module
 inside its ``"2a3"`` branch: the configuration's grammar is ub-needs-exchange's private

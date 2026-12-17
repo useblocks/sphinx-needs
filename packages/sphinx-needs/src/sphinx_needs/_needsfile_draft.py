@@ -41,7 +41,9 @@ writer's own entry and the entries of its upstreams that the hops it writes name
 each upstream hop's ``origin`` as that table keys it. The writer's and the two readers'
 ``"2a3"`` branches (this module's writer, ``needimport`` and ``needs_external_needs``) are
 the only routes to ub-needs-exchange's private ``_origins``, each importing it inside that
-branch alone.
+branch alone. Its second slice reads the work tree's git facts only where the project asks
+(``needs_json_origin``'s ``git = true``), and leaves sphinx-codelinks' local-link field,
+which that extension names through :func:`_name_local_link_field`, out of every record.
 """
 
 from __future__ import annotations

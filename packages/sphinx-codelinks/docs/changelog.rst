@@ -249,6 +249,16 @@ Fixes
   remote URLs on or off, and failed a ``-W`` build.
   (`#2653 <https://github.com/useblocks/sphinx-needs/issues/2653>`__)
 
+Internal changes
+................
+
+- 🧪 With :ref:`set_local_url` on, the extension names its local-link field to Sphinx-Needs, through a private call
+  that a Sphinx-Needs without it (9.4.0) is left alone by, so that Sphinx-Needs' unreleased needs.json draft
+  ``"2a3"`` leaves the field out of every record it writes: its value is a path into the writing project's own
+  output. Nothing a released build writes changes. A project that imports such a file and declares no field of that
+  name no longer sees the field in its ``needs.unknown_import_keys`` warning.
+  (`#XXXX <https://github.com/useblocks/sphinx-needs/pull/XXXX>`__)
+
 .. _`release:2.3.0`:
 
 2.3.0
