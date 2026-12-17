@@ -13,6 +13,7 @@ from sphinx.environment import BuildEnvironment
 from sphinx.util import logging
 from sphinx.util.fileutil import copy_asset
 
+from sphinx_codelinks.analyse.analyse import forget_reported_sysroots
 from sphinx_codelinks.config import (
     DEFAULT_CONFIG_TOML,
     CodeLinksConfig,
@@ -206,12 +207,18 @@ def setup(app: Sphinx) -> dict[str, Any]:
         # `gnu` by the host check, so `x86_64-redhat-linux-gcc` on an x86-64 Linux
         # machine no longer takes it; an entry's `-isysroot` no longer keeps it out
         # where libclang reads it beside), and nothing re-reads a document whose
-        # parses' arguments alone changed; 19: the git root of a `src_dir` that is
-        # itself the root of a work tree inside another repository's (a submodule, a
-        # nested repository, a linked worktree inside the checkout) is that work tree,
-        # where an older environment holds records, commits and paths read against
-        # the enclosing repository (#2706)
-        "env_version": 19,
+        # parses' arguments alone changed; 18: a bare-metal entry whose compiler is named
+        # with a directory and that has no `sysroot` setting reads the C library beside
+        # its compiler (`sysroot_source` `compiler`), which an environment at 17 read
+        # without, and its scope records keep what each compiler derived
+        # (`ScopeRecord.toolchains`), which records at 17 lack; 19: a Doxygen command
+        # line in a C, C++, C# or Go `/**`, `/*!`, `///` or `//!` comment is a
+        # `doxygen_tag` warning, where an environment at 18 holds the need it made;
+        # 20: the git root of a `src_dir` that is itself the root of a work tree inside
+        # another repository's (a submodule, a nested repository, a linked worktree
+        # inside the checkout) is that work tree, where an older environment holds
+        # records, commits and paths read against the enclosing repository (#2706)
+        "env_version": 20,
         "parallel_read_safe": True,
         "parallel_write_safe": True,
     }
@@ -549,6 +556,8 @@ def prepare_env(
     reset_builtin_header_warnings(env)
     # and each project's repository read, and its git warning made, once per build
     reset_git_states(env)
+    # and each sysroot derived from a compiler's path logged once per build
+    forget_reported_sysroots()
 
     # Set time measurement flag
     if src_trace_sphinx_config.debug_measurement:

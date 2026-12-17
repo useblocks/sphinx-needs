@@ -345,11 +345,15 @@ class PreprocessorConfig:
     FreeBSD, and does
     not for macOS, iOS, Cygwin or generic ELF, nor for a target it cannot answer for);
     an entry's ``-isystem`` directories are still searched first, and its
-    ``-isysroot`` still places its ``=``-prefixed directories. If None,
-    such a parse finds no C library for a bare-metal target (``arm-none-eabi``), and on a
-    Linux machine the machine's own ``/usr/include`` for a Linux one
-    (``aarch64-linux-gnu``), the wrong C library, of which a header can then be missing
-    too. ``""`` is None."""
+    ``-isysroot`` still places its ``=``-prefixed directories. If None, an entry of a
+    bare-metal GNU toolchain (``<triple>-gcc``, named with a directory) can be given the
+    C library beside its compiler instead (``<bin>/../<triple>`` or
+    ``<bin>/../lib/<triple>``, the first holding ``include/stdio.h``), by the rules the
+    documentation's "A sysroot derived from the compiler's path" states in full
+    (:mod:`.analyse.preproc.toolchain`); any other such parse finds no C library for a
+    bare-metal target (``arm-none-eabi``), and on a Linux machine the machine's own
+    ``/usr/include`` for a Linux one (``aarch64-linux-gnu``), the wrong C library, of
+    which a header can then be missing too. ``""`` is None."""
 
 
 def anchor_preproc_paths(preproc: PreprocessorConfig, base: Path) -> PreprocessorConfig:

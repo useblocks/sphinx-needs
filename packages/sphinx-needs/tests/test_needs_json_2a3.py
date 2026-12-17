@@ -6,11 +6,11 @@ no released route reaches it. A chain of builds, all of sphinx-needs:
 - A1 and A2, both named ``fw`` (two upstreams of one name, told different commits), each
   write a "2a3" file with their own entry;
 - B, ``sys``, imports both (``I1_``, ``I2_``) and writes "2a3": the second ``fw`` is
-  re-keyed ``fw~2``, and B's own entry joins them;
+  re-keyed ``fw~2``, and B adds its own entry;
 - C, ``top``, imports B with a filter that leaves the ``I2_`` needs out: ``fw~2`` is named
   only by records C does not write, and is not copied.
 
-Beside it: B's file read through ``needs_external_needs`` (the same table and hop keys
+Beside it: the file of B read through ``needs_external_needs`` (the same table and hop keys
 as through ``needimport``), what a reader holds (one shared tuple per import and hop
 pattern, at ``-j 2`` too, in a build's working copy as in the stored needs, and one text
 per entry across hop patterns), one application built twice writing the same file, a
@@ -24,6 +24,7 @@ commit that reads nothing again, and the private surface (no released route impo
 
 from __future__ import annotations
 
+import ast
 import json
 import os
 import shutil
@@ -302,7 +303,7 @@ def _upstream_keys(document: dict[str, Any]) -> dict[str, list[str]]:
 def test_needs_external_needs_reads_the_table_as_needimport_does(
     make_app: Any, chain: dict[str, Any], tmp_path: Path
 ) -> None:
-    """B's "2a3" file read through ``needs_external_needs`` (under the switch, as
+    """The "2a3" file of B read through ``needs_external_needs`` (under the switch, as
     ``needimport`` reads it): each need holds the entries its hops name, and the file
     written carries the same table and upstream hop keys as the ``needimport`` route."""
     b_json = Path(chain["b"].outdir, "needs.json")
@@ -404,7 +405,8 @@ def test_the_per_id_builder_warns_the_told_table_s_findings_once(
 
 
 def test_the_needs_of_one_import_share_what_they_hold(chain: dict[str, Any]) -> None:
-    """R5-b: one tuple per import and hop pattern, one text per entry; the text is the
+    """What a reader holds (rule 13), shared: one tuple per import and hop pattern,
+    one text per entry; the text is the
     entry's JSON in the file's key order."""
     needs = SphinxNeedsData(chain["b"].env).get_needs_view()
     sources = {need_id: needs[need_id].source for need_id in needs}
@@ -424,7 +426,7 @@ def test_the_needs_of_one_import_share_what_they_hold(chain: dict[str, Any]) -> 
 def test_a_build_s_working_copy_shares_what_its_stored_need_holds(
     chain: dict[str, Any],
 ) -> None:
-    """R5-b over a build's working copy (#2702): each need of the view is the build's
+    """What a reader holds (rule 13), shared over a build's working copy (#2702): each need of the view is the build's
     own copy of a stored need, and holds the stored need's very source, so the tuple an
     import shares is not copied per need nor per build; the sharing holds on the stored
     needs as on the view."""
@@ -482,7 +484,7 @@ def test_one_application_built_twice_writes_the_same_file(
 
 
 def test_two_hop_patterns_holding_one_entry_share_its_text() -> None:
-    """R5-b: one text per entry of an import, whatever hop pattern holds it -- not only
+    """What a reader holds (rule 13), shared: one text per entry of an import, whatever hop pattern holds it -- not only
     one tuple per pattern (tuples equal by value would be shared anyway)."""
     fw = {"project": {"name": "fw", "version": "1"}, "roots": {"srcdir": {}}}
     other = {"project": {"name": "x", "version": "1"}, "roots": {"srcdir": {}}}
@@ -499,7 +501,7 @@ def test_two_hop_patterns_holding_one_entry_share_its_text() -> None:
 def test_a_2a2_import_is_re_exported_with_every_hop(
     make_app: Any, tmp_path: Path
 ) -> None:
-    """V-5: a "2a2" import holds ``None`` per hop, aligned, never ``()``; re-exported
+    """Rules 13 and 25: a "2a2" import holds ``None`` per hop, aligned, never ``()``; re-exported
     as "2a3" it keeps every hop, and its origin names no entry."""
     up = _build(
         make_app,
@@ -652,16 +654,17 @@ def test_a_repo_path_that_is_not_utf8_is_not_written(
     """Rule 15: a ``repo_path`` whose bytes are not UTF-8 is not written, so the
     ``srcdir`` root names its repository and no ``repo_path`` (rule 7: absent when not
     known). The files reader is handed the source directory's child ``a<FF>b`` as
-    Python holds such a name (a surrogate escape), since only some file systems can
+    Python holds such a name (a surrogate escape), through ``test_git_files.py``'s
+    stand-in that makes it an existing directory, since only some file systems can
     make it (``test_git_files.py`` pins the reader alone)."""
     from sphinx_needs import _git
+    from tests.test_git_files import _Aliased
 
-    read_work_tree = _git.read_work_tree
-    monkeypatch.setattr(
-        _git,
-        "read_work_tree",
-        lambda directory: read_work_tree(os.path.join(directory, "a\udcffb")),
-    )
+    def read_work_tree(directory: Any) -> Any:
+        alias = os.path.join(os.fspath(directory), "a\udcffb")
+        return _git._read_work_tree_where(alias, _Aliased(alias, Path(directory)))
+
+    monkeypatch.setattr(_git, "read_work_tree", read_work_tree)
     root = tmp_path / "repo"
     src = _write(root / "docs", {"conf.py": _conf("fw"), "index.rst": A_INDEX})
     commit = _work_tree(root, tmp_path / "home")
@@ -671,6 +674,128 @@ def test_a_repo_path_that_is_not_utf8_is_not_written(
     repository = "gitlab.example.com/group/sub/fw"
     assert entry["repositories"][repository]["git"]["commit"] == commit
     assert entry["roots"] == {"srcdir": {"repo": repository}}
+
+
+#: How ``json_origin_remote_unsure`` names the way out: the key in both spellings.
+TELL_REMOTE = (
+    "to write one, tell it: the key 'remote' of needs_json_origin (conf.py) or of "
+    "[needs.json_origin] (ubproject.toml) [needs.config]"
+)
+
+#: The warning of a remote rule 16.9 left out for an include.
+REMOTE_UNSURE_INCLUDE = (
+    "WARNING: needs_json_origin: the remote is not written: the repository's git "
+    "configuration includes another file ([include] or [includeIf]) "
+    f"(json_origin_remote_unsure); {TELL_REMOTE}"
+)
+
+
+@pytest.mark.parametrize(
+    ("lines", "warning"),
+    [
+        pytest.param(
+            '[includeIf "gitdir:/nowhere/"]\n\tpath = /nowhere/creds.config\n',
+            REMOTE_UNSURE_INCLUDE,
+            id="include",
+        ),
+        pytest.param(
+            '[url "https://mirror.example.org/"]\n\tinsteadOf = git@gitlab\n',
+            "WARNING: needs_json_origin: the remote is not written: the repository's "
+            "git configuration rewrites the origin url (an insteadOf value is a prefix "
+            f"of it) (json_origin_remote_unsure); {TELL_REMOTE}",
+            id="insteadOf",
+        ),
+    ],
+)
+def test_a_remote_left_out_is_one_warning(
+    make_app: Any, tmp_path: Path, lines: str, warning: str
+) -> None:
+    """Rules 16.9 and 17: a work tree whose configuration includes a
+    file, or rewrites the origin url by ``insteadOf``, writes its repository without a
+    remote -- keyed by its root, ``srcdir`` -- and ONE warning naming the cause and the
+    way out. A build run with ``-W`` fails on it, as on any configuration warning."""
+    root = tmp_path / "repo"
+    src = _write(root / "docs", {"conf.py": _conf("fw"), "index.rst": A_INDEX})
+    commit = _work_tree(root, tmp_path / "home")
+    with (root / ".git" / "config").open("a", encoding="utf-8") as config:
+        config.write(lines)
+    app = _build(make_app, src)
+    assert _warnings(app) == [warning]
+    assert _document(app)["origins"]["fw"] == {
+        "project": {"name": "fw", "version": "1.0"},
+        "repositories": {
+            "srcdir": {"git": {"commit": commit, "branch": "main", "shallow": False}}
+        },
+        "roots": {"srcdir": {"repo": "srcdir", "repo_path": "docs"}},
+    }
+
+
+def test_a_build_that_writes_two_files_warns_once(
+    make_app: Any, tmp_path: Path
+) -> None:
+    """Rule 17: every ``json_origin_*`` finding is given ONCE per build,
+    however many files the build writes: the html builder with ``needs_build_json`` AND
+    ``needs_build_json_per_id`` makes a writer for each (each reads the work tree), and
+    the warning is given once, not twice. Both files are written."""
+    root = tmp_path / "repo"
+    src = _write(
+        root / "docs",
+        {
+            "conf.py": _conf("fw", needs_build_json=True, needs_build_json_per_id=True),
+            "index.rst": A_INDEX,
+        },
+    )
+    _work_tree(root, tmp_path / "home")
+    with (root / ".git" / "config").open("a", encoding="utf-8") as config:
+        config.write("[include]\n\tpath = more.conf\n")
+    app = _build(make_app, src, "html")
+    assert _warnings(app) == [REMOTE_UNSURE_INCLUDE]
+    assert "origins" in _document(app)
+    assert list(Path(app.outdir, "needs_id").glob("*.json"))
+
+
+def test_a_build_that_writes_two_files_gives_the_reftable_reason_once(
+    make_app: Any, tmp_path: Path
+) -> None:
+    """Rule 15.10 with rule 17's once, for the reason, which is warned by a call of
+    its own:
+    a repository on the reftable ref backend, written by hand as git writes one, read
+    by the html builder with ``needs_build_json`` AND ``needs_build_json_per_id`` (a
+    writer for each): the reason is given once, not twice. Both files are written."""
+    from tests.test_git_files import _reftable
+
+    src = _reftable(tmp_path / "repo")
+    conf = _conf("fw", needs_build_json=True, needs_build_json_per_id=True)
+    (src / "conf.py").write_text(conf, encoding="utf-8")
+    (src / "index.rst").write_text(A_INDEX, encoding="utf-8")
+    app = _build(make_app, src, "html")
+    assert _warnings(app) == [
+        "WARNING: needs_json_origin: the repository keeps its refs in the reftable "
+        "format, which is not read: no commit, so no repository is written "
+        "[needs.config]"
+    ]
+    assert "origins" in _document(app)
+    assert list(Path(app.outdir, "needs_id").glob("*.json"))
+
+
+def test_a_told_remote_silences_the_warning(make_app: Any, tmp_path: Path) -> None:
+    """Rule 17: the way out the warning names -- a told ``remote`` -- writes that remote
+    and silences it; nothing else is told, so the rest is read."""
+    root = tmp_path / "repo"
+    told = {"remote": "https://gitlab.example.com/group/sub/fw.git"}
+    src = _write(
+        root / "docs", {"conf.py": _conf("fw", origin=told), "index.rst": A_INDEX}
+    )
+    commit = _work_tree(root, tmp_path / "home")
+    with (root / ".git" / "config").open("a", encoding="utf-8") as config:
+        config.write("[include]\n\tpath = more.conf\n")
+    app = _build(make_app, src)
+    assert _warnings(app) == []
+    git = _document(app)["origins"]["fw"]["repositories"][
+        "gitlab.example.com/group/sub/fw"
+    ]["git"]
+    assert git["commit"] == commit
+    assert git["remote"] == {"host": "gitlab.example.com", "path": "group/sub/fw"}
 
 
 @pytest.mark.parametrize("route", ["conf.py", "ubproject.toml"])
@@ -864,7 +989,7 @@ def test_a_dotted_override_wins_over_the_toml_table(
 
 
 def test_a_told_commit_reads_nothing_again(make_app: Any, tmp_path: Path) -> None:
-    """R7-c: ``needs_json_origin`` changes no cache: a new commit told re-reads no
+    """Rule 19: ``needs_json_origin`` changes no cache: a new commit told re-reads no
     document, and the file written (at ``build-finished``) names it."""
     src = _write(
         tmp_path / "p",
@@ -929,10 +1054,86 @@ print(json.dumps(sorted(n["id"] for n in written["needs"])))
 """
 
 
+#: The private modules no module of sphinx-needs may import when it is itself imported:
+#: a released ub-needs-exchange has no ``_origins``, and a release imports every module.
+PRIVATE_MODULES = ("ub_needs_exchange._origins", "sphinx_needs._git")
+
+
+def _module_level_imports(path: Path, package: str) -> list[str]:
+    """The modules ``path`` (a module of ``package``) imports outside any function --
+    at its top level, in a class body, under an ``if`` or a ``try`` -- each as the
+    dotted name of every module it may load (``from a import b``: ``a`` and ``a.b``),
+    relative imports resolved against ``package``."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    imported: list[str] = []
+    pending: list[ast.AST] = list(tree.body)
+    while pending:
+        node = pending.pop()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+            continue
+        if isinstance(node, ast.Import):
+            imported += [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            base = node.module or ""
+            if node.level:
+                parts = package.split(".")[: len(package.split(".")) - node.level + 1]
+                base = ".".join([*parts, *([base] if base else [])])
+            imported.append(base)
+            imported += [f"{base}.{alias.name}" for alias in node.names]
+        pending.extend(ast.iter_child_nodes(node))
+    return imported
+
+
+def _private_imports_at_module_level(root: Path) -> list[str]:
+    found: list[str] = []
+    for path in sorted(root.rglob("*.py")):
+        relative = path.relative_to(root.parent).with_suffix("")
+        parts = list(relative.parts)
+        package = ".".join(parts if parts[-1] == "__init__" else parts[:-1])
+        package = package.removesuffix(".__init__")
+        for name in _module_level_imports(path, package):
+            if name in PRIVATE_MODULES and ".".join(parts) != name:
+                found.append(f"{'/'.join(relative.parts)}: {name}")
+    return found
+
+
+def test_no_module_imports_the_private_modules_at_module_level(tmp_path: Path) -> None:
+    """The private surface: no module under ``packages/sphinx-needs/src`` imports
+    ``ub_needs_exchange._origins`` or ``sphinx_needs._git`` when it is itself imported
+    -- only inside a function, in a ``"2a3"`` branch. A release imports every module of
+    the built wheel against the released packages (``uv run poe import-check-needs``,
+    ``release.yaml``), and a released ub-needs-exchange has no ``_origins``. Read as
+    source (an ``ast`` walk); the check is shown red on a planted package of three
+    spellings."""
+    import sphinx_needs
+
+    root = Path(sphinx_needs.__file__).parent
+    assert _private_imports_at_module_level(root) == []
+    planted = tmp_path / "sphinx_needs"
+    (planted / "sub").mkdir(parents=True)
+    (planted / "__init__.py").write_text("", encoding="utf-8")
+    (planted / "a.py").write_text(
+        "from ub_needs_exchange import _origins\n", encoding="utf-8"
+    )
+    (planted / "sub" / "b.py").write_text(
+        "try:\n    from .. import _git\nexcept ImportError:\n    pass\n"
+        "def lazy():\n    from sphinx_needs._git import read_work_tree\n",
+        encoding="utf-8",
+    )
+    (planted / "c.py").write_text(
+        "class C:\n    import ub_needs_exchange._origins\n", encoding="utf-8"
+    )
+    assert _private_imports_at_module_level(planted) == [
+        "sphinx_needs/a: ub_needs_exchange._origins",
+        "sphinx_needs/c: ub_needs_exchange._origins",
+        "sphinx_needs/sub/b: sphinx_needs._git",
+    ]
+
+
 def test_no_released_route_reaches_the_private_surface(
     make_app: Any, tmp_path: Path
 ) -> None:
-    """R2r-4 / V-1 / V-2: in a FRESH interpreter where ``ub_needs_exchange._origins``
+    """The private surface: in a FRESH interpreter where ``ub_needs_exchange._origins``
     cannot be imported and ``Version._origins`` is gone, sphinx-needs imports, a
     ``needimport`` and a ``needs_external_needs`` source of a format-1 and of a "2a2"
     file are read, and "2a2" is written through ``-b needs``, the per-id builder and

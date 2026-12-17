@@ -303,6 +303,12 @@ class ScopeRecord:
     """Where the files the analysis' C/C++ parses did not find would have been found
     (``SourceAnalyse.pending``, #2584): one that appears there re-reads the document,
     though no file of the scope changed. A default, as for ``deferred``."""
+    toolchains: tuple[tuple[str, str | None], ...] = ()
+    """Each compiler path the analysis' C/C++ parses derived a sysroot for, or tried to,
+    with what it derived (``None``: nothing; ``SourceAnalyse.toolchain_record``): a
+    toolchain installed, removed or moved there since re-reads the document, though no
+    file of the scope and no argument of the database changed. A default, as for
+    ``deferred``."""
 
 
 def scope_store(env: BuildEnvironment) -> dict[str, list[ScopeRecord]]:
@@ -482,6 +488,10 @@ class ConfigOnlyScan:
     """Where the files the analysis' C/C++ parses did not find would have been found
     (``SourceAnalyse.pending``, #2584): one that appears there analyses the project
     again. A plain default, as for ``pages``."""
+    toolchains: tuple[tuple[str, str | None], ...] = ()
+    """What each compiler path the analysis derived a sysroot for gave
+    (``SourceAnalyse.toolchain_record``): a different derivation analyses the project
+    again. A plain default, as for ``pages``."""
 
 
 def config_only_refs_store(env: BuildEnvironment) -> dict[str, ConfigOnlyScan]:
@@ -609,6 +619,7 @@ def scan_config_only_project(
         and dependencies_fingerprint(Path(path) for path, *_ in previous.dependencies)
         == previous.dependencies
         and previous.pending.holds()
+        and not toolchains_changed(previous.toolchains, {})
     ):
         return previous
     if not files:
@@ -659,6 +670,7 @@ def scan_config_only_project(
         tuple(pages),
         dependencies_fingerprint(src_analyse.dependencies),
         src_analyse.pending,
+        src_analyse.toolchain_record(),
     )
 
 
@@ -705,6 +717,20 @@ def update_config_only_refs(
     return analysed
 
 
+def toolchains_changed(
+    record: tuple[tuple[str, str | None], ...], memo: dict[str, str | None]
+) -> bool:
+    """Whether a sysroot derived from a compiler's path (``ScopeRecord.toolchains``)
+    would be derived differently now (:func:`.preproc.toolchain.changed`); ``memo``
+    keeps each compiler's answer for one check of every record. An empty record asks
+    nothing (and needs no libclang)."""
+    if not record:
+        return False
+    from sphinx_codelinks.analyse.preproc import toolchain
+
+    return toolchain.changed(record, memo)
+
+
 # -- the handlers --------------------------------------------------------------------
 
 #: each build's references before its read, from ``env-get-outdated`` to
@@ -719,12 +745,17 @@ def _scope_changed(
     codelinks_config: CodeLinksConfig,
     scope: ScopeRecord,
     memo: dict[tuple[str, ScopeKind, str], Fingerprint | None],
+    toolchain_memo: dict[str, str | None],
 ) -> bool:
     """Whether ``scope``'s files differ from when it was recorded, or a file one of
-    its analysis' parses did not find is there now (``ScopeRecord.pending``); a project
-    no longer configured, or a scope that cannot be walked, counts as changed (the
-    re-read lets the directive report it)."""
+    its analysis' parses did not find is there now (``ScopeRecord.pending``), or a
+    sysroot derived from a compiler's path would be derived differently now
+    (``ScopeRecord.toolchains``: ``toolchain_memo`` keeps each compiler's answer); a
+    project no longer configured, or a scope that cannot be walked, counts as changed
+    (the re-read lets the directive report it)."""
     if not scope.pending.holds():
+        return True
+    if toolchains_changed(scope.toolchains, toolchain_memo):
         return True
     projects = codelinks_config.projects
     project_config = projects.get(scope.project) if isinstance(projects, dict) else None
@@ -771,6 +802,7 @@ def find_outdated_scopes(
     _PURGED_TARGETS[env] = set()
     skip = added | changed | removed
     memo: dict[tuple[str, ScopeKind, str], Fingerprint | None] = {}
+    toolchain_memo: dict[str, str | None] = {}
     candidates = [
         (docname, scopes)
         for docname, scopes in sorted(scope_store(env).items())
@@ -779,7 +811,10 @@ def find_outdated_scopes(
     rescoped = {
         docname
         for docname, scopes in candidates
-        if any(_scope_changed(app, codelinks_config, scope, memo) for scope in scopes)
+        if any(
+            _scope_changed(app, codelinks_config, scope, memo, toolchain_memo)
+            for scope in scopes
+        )
     }
     # an owner read again may no longer define the need (its scope narrowed, or the
     # file left it), and a removed one defines nothing: the skipping document must

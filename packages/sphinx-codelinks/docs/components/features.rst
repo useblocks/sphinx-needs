@@ -51,6 +51,9 @@ Features
    * Support for standard C comment conventions
    * Attachment to the adjacent function, prototype, struct, union or enum, never across code
      (see :ref:`attachment`)
+   * A Doxygen command line in a ``/**``, ``/*!``, ``///`` or ``//!`` comment
+     (``* @param a First operand, the augend``) under the start sequence ``@`` is a ``doxygen_tag``
+     warning, never a need
 
    .. fault:: Traceability objects are not detected in C language
       :id: FAULT_C_1
@@ -77,6 +80,9 @@ Features
    * Template and method declaration handling
    * Accurate association with member functions and constructors
    * Support for modern C++ features (C++11/14/17/20)
+   * A Doxygen command line in a ``/**``, ``/*!``, ``///`` or ``//!`` comment
+     (``* @param a First operand, the augend``) under the start sequence ``@`` is a ``doxygen_tag``
+     warning, never a need
 
    .. fault:: Traceability objects are not detected in C++ language
       :id: FAULT_CPP_1
@@ -102,6 +108,9 @@ Features
      interfaces, records, enums and namespaces
    * Support for standard C# comment conventions
    * Qualified names such as ``Acme.Gfx.Widget.Draw`` (see :ref:`attachment`)
+   * A Doxygen command line in a ``/**``, ``/*!``, ``///`` or ``//!`` comment
+     (``/// @param a First operand, the augend``) under the start sequence ``@`` is a ``doxygen_tag``
+     warning, never a need
 
    .. fault:: Traceability objects are not detected in C# language
       :id: FAULT_CSHARP_1
@@ -205,6 +214,10 @@ Features
    * Association of comments with functions, methods, types and interface methods
    * Support for standard Go comment conventions
    * Qualified names such as ``Widget.Area`` (see :ref:`attachment`)
+   * A Doxygen command line in a ``/**``, ``/*!``, ``///`` or ``//!`` comment
+     (``* @param a First operand, the augend``) under the start sequence ``@`` is a ``doxygen_tag``
+     warning, never a need; a ``//`` comment, Go's own
+     documentation comment, is no Doxygen comment
    * File extension ``.go`` auto-discovered when ``comment_type = "go"``
 
    .. fault:: Traceability objects are not detected in Go language
@@ -417,8 +430,8 @@ Features
      ``record``, ``class`` or ``type``); a process, a statement or a data element such
      as a port or a signal has no kind, and is named all the same
    * Multi-line needs over runs of ``--``, ``---`` and ``--!`` comments
-   * A Doxygen command line (``--! @param clk Clock input, rising edge``) under a start
-     sequence Doxygen also uses is a ``doxygen_tag`` warning, never a need; a ``--!!``
+   * A Doxygen command line (``--! @param clk Clock input, rising edge``) under the start
+     sequence ``@`` is a ``doxygen_tag`` warning, never a need; a ``--!!``
      comment is a plain comment
    * File extensions ``.vhd`` and ``.vhdl`` auto-discovered when ``comment_type = "vhdl"``
 

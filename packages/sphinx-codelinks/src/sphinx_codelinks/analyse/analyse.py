@@ -1,7 +1,7 @@
 import json
 import os
 import time
-from collections.abc import Generator, Iterable
+from collections.abc import Callable, Generator, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
@@ -13,7 +13,7 @@ from sphinx_codelinks.analyse import multiline_parser, utils
 from sphinx_codelinks.analyse.entity import (
     CodeScope,
     code_scope,
-    is_doc_comment,
+    is_doxygen_comment,
     scope_language,
 )
 from sphinx_codelinks.analyse.models import (
@@ -56,6 +56,7 @@ if TYPE_CHECKING:
     )
     from sphinx_codelinks.analyse.preproc.libclang_parser import LibclangComment
     from sphinx_codelinks.analyse.preproc.target import Decision
+    from sphinx_codelinks.analyse.preproc.toolchain import Toolchains
 
 logger = get_logger(__name__)
 
@@ -339,6 +340,27 @@ class _Unit:
     record: "UnitRecord"
 
 
+_REPORTED_SYSROOTS: set[tuple[str, str]] = set()
+"""The ``(sysroot, compiler)`` pairs whose derivation was logged in this process since
+the build began (:func:`forget_reported_sysroots`)."""
+
+
+def _first_report(sysroot: str, compiler: str) -> bool:
+    """Whether the line ``sysroot <dir> derived from the compiler <path>`` is due: once
+    per distinct compiler per build."""
+    key = (sysroot, compiler)
+    if key in _REPORTED_SYSROOTS:
+        return False
+    _REPORTED_SYSROOTS.add(key)
+    return True
+
+
+def forget_reported_sysroots() -> None:
+    """A new build: log each derived sysroot again (``env-before-read-docs``; a
+    ``codelinks analyse`` run is a process of its own)."""
+    _REPORTED_SYSROOTS.clear()
+
+
 class SourceAnalyse:
     def __init__(
         self,
@@ -405,6 +427,9 @@ class SourceAnalyse:
         # Each database entry's target decision, by the same keys (see
         # ``_flags_map_for``).
         self._decisions_cache: dict[Path, dict[Path, Decision]] = {}
+        # The sysroots derived from the entries' compilers' paths, memoised per
+        # compiler, and what each gave (``_entries_for``).
+        self._toolchains: Toolchains | None = None
         # Every entry of each database, in order (``_entries_for``).
         self._entries_cache: dict[
             Path, list[tuple[Path, int, list[str], Decision]] | None
@@ -586,10 +611,63 @@ class SourceAnalyse:
                 setting=self._sysroot_setting(),
                 host=target.host_by,
                 sysroot_read=target.reads_the_sysroot_beside_isysroot_by,
+                toolchain=self._toolchain_of(
+                    entry.compiler, entry.directory, refused=entry.derivation_refused
+                ),
             )
             entries.append((path, ordinal, args, decision))
         self._entries_cache[db_path] = entries
         return entries
+
+    @property
+    def toolchains(self) -> "Toolchains":
+        """What the analysis derived from its entries' compilers' paths
+        (:mod:`.preproc.toolchain`), made on first use (the libclang engine's alone)."""
+        if self._toolchains is None:
+            from sphinx_codelinks.analyse.preproc import target, toolchain
+
+            self._toolchains = toolchain.Toolchains(target.bare_metal_sysroot_by)
+        return self._toolchains
+
+    def toolchain_record(self) -> tuple[tuple[str, str | None], ...]:
+        """Each compiler path the analysis read the file system for, with the sysroot
+        it derived (``None``: none) (:meth:`.Toolchains.record`): the Sphinx extension
+        keeps it and derives each again in a later build. Empty for an analysis that
+        derived for none, the tree-sitter engine's among them."""
+        return () if self._toolchains is None else self._toolchains.record()
+
+    def _toolchain_of(
+        self,
+        compiler: str | None,
+        directory: Path | None,
+        *,
+        refused: bool = False,
+    ) -> Callable[[list[str], str], str | None] | None:
+        """What :func:`.preproc.sysroot.give` asks for the sysroot derived from an
+        entry's compiler (``compiler`` as written, run in ``directory``, its words as
+        the database writes them refusing a derivation or not: ``refused``): the entry's
+        arguments (unread: the verdict on its words decides) and triple in, the
+        directory out (:meth:`.Toolchains.sysroot_for`),
+        each derivation logged at the verbose level at least once per build (each
+        parallel worker may repeat it); ``None`` for an
+        entry whose compiler is not known."""
+        from sphinx_codelinks.analyse.preproc.toolchain import compiler_path
+
+        if compiler is None or directory is None:
+            return None
+        word, where = compiler, directory
+
+        def derived(_args: list[str], triple: str) -> str | None:
+            sysroot = self.toolchains.sysroot_for(word, where, triple, refused=refused)
+            if sysroot is not None:
+                path = compiler_path(word, where)
+                if _first_report(sysroot, str(path)):
+                    logger.debug(
+                        f"codelinks: sysroot {sysroot} derived from the compiler {path}"
+                    )
+            return sysroot
+
+        return derived
 
     def _target_setting(self) -> str | None:
         """The ``[preprocessor] target`` setting, if one is set."""
@@ -1702,10 +1780,11 @@ class SourceAnalyse:
             src_comment.text
         )
         in_powershell = self.analyse_config.comment_type == CommentType.powershell
-        # Only a VHDL ``--!`` comment, Doxygen's VHDL comment, can hold Doxygen commands
-        # (a ``--!!`` comment is a plain one)
-        in_doxygen = self.analyse_config.comment_type == CommentType.vhdl and (
-            is_doc_comment(src_comment.node, CommentType.vhdl, text=src_comment.text)
+        # Only a Doxygen comment can hold Doxygen commands: a C, C++, C# or Go ``/**``,
+        # ``/*!``, ``///`` or ``//!`` comment, or a VHDL ``--!`` one (a ``////`` or a
+        # ``--!!`` comment is a plain one)
+        in_doxygen = is_doxygen_comment(
+            src_comment.text, self.analyse_config.comment_type
         )
         # Any Swift comment can hold an attribute's shape (``@available(iOS 15, *)``)
         in_swift = self.analyse_config.comment_type == CommentType.swift

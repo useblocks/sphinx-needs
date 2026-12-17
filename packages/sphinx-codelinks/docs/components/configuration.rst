@@ -933,8 +933,24 @@ limitations.
   C library's headers; for a bare-metal target, a GNU toolchain's C++ standard headers
   (``<vector>``, ``<cstdint>``) are still not found (not in full when the entry passes
   ``-stdlib=libstdc++``), and an ``#if`` on what they define is read as without them. A directory that does not exist is passed all the same, with no
-  warning. If omitted or empty (``""``), such a parse finds no C library for a bare-metal
-  target (``arm-none-eabi``) and, on a Linux machine, the machine's own ``/usr/include``
+  warning. If omitted or empty (``""``), an entry of a bare-metal GNU toolchain
+  (``arm-none-eabi-gcc``, ``-g++``, ``-c++`` or ``-cpp``; not a ``clang`` driver) whose
+  compiler is named with a directory, never through ``PATH``, with nothing but
+  ``ccache``, ``sccache`` or ``distcc`` before it, and no word after it, each judged on
+  its own, also as another option's value, selecting other headers (no word starting
+  with ``-specs``, ``-B``, ``-iwithprefix`` or ``-no-canonical-prefixes``, no response
+  file, ``@file``, and no long option outside ``--std``, ``--param``, ``--coverage``,
+  ``--pedantic``, ``--pedantic-errors``, ``--sysroot`` and ``--target``; every
+  ``--specs`` entry is refused for now), whose target comes from the compiler's name (not
+  from the entry's own ``--target``), is one the loaded libclang reads as bare metal
+  (``arm-none-eabi``, ``riscv64-unknown-elf``; not ``x86_64-elf`` or ``msp430-elf``) and
+  is not the machine itself, and that names no system headers of its own (``--sysroot``,
+  ``-nostdinc``), is given
+  the C library beside its compiler: ``<bin>/../<triple>`` (Arm's GNU toolchain) or
+  ``<bin>/../lib/<triple>`` (Debian, Ubuntu), the first that holds ``include/stdio.h``;
+  run with ``-v`` to see each one derived, and set ``sysroot`` to override it; see
+  :ref:`preprocessor_sysroot_derived`. Any other such parse finds no C library for a
+  bare-metal target and, on a Linux machine, the machine's own ``/usr/include``
   for a Linux one (``aarch64-linux-gnu``), the wrong C library, of which a header can
-  then be missing too (``<bits/libc-header-start.h>`` on an x86-64 Ubuntu machine); see
-  :ref:`preprocessor_sysroot`.
+  then be missing too (``<bits/libc-header-start.h>`` on an x86-64 Ubuntu machine); a
+  Linux cross or MinGW toolchain is not derived for; see :ref:`preprocessor_sysroot`.

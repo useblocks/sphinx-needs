@@ -6,6 +6,41 @@ Changelog
 Unreleased
 ----------
 
+New and Improved
+................
+
+- ✨ C/C++: a bare-metal GNU toolchain's C library is found with no configuration
+  (:ref:`preprocessor_sysroot_derived`). An entry of ``compile_commands.json`` whose compiler is named with a
+  directory (``/opt/gcc-arm/bin/arm-none-eabi-gcc``, or a path relative to the entry's ``directory``), with no
+  ``[preprocessor] sysroot`` setting, is now read with the C library beside its compiler, where GCC finds it:
+  ``<bin>/../<triple>`` (Arm's GNU toolchain) or ``<bin>/../lib/<triple>`` (Debian's and Ubuntu's
+  ``gcc-arm-none-eabi``), the compiler's links resolved, the first that holds ``include/stdio.h``. On upgrade, such
+  a project sees more ``#if`` branches decided: an ``#ifdef __NEWLIB__`` that read the ``#else`` branch (no
+  ``<stdio.h>`` found) now reads the branch the build compiles. Only for a bare-metal target (its name's last part
+  starts with ``eabi`` or ``elf``, and the loaded libclang reads a bare-metal sysroot for it: ``arm-none-eabi``,
+  ``aarch64-none-elf``, ``riscv64-unknown-elf``, ``powerpc-eabi``; not generic ELF such as ``x86_64-elf``) and a GNU
+  driver (``<triple>-gcc``, ``-g++``, ``-c++`` or ``-cpp``, with a version or ``.exe``; not ``<triple>-clang``, which
+  reads another directory); never for a compiler named without a directory (``PATH`` is not read), an entry passing
+  a word before the compiler other than ``ccache``, ``sccache`` or ``distcc`` (``env CPATH=<dir>``, ``time``, a
+  wrapper), a word after it that selects other headers, each word judged on its own, also as another option's value
+  (one starting with ``-specs``, ``-B``, ``-iwithprefix`` but not ``-iwithprefixbefore``, or
+  ``-no-canonical-prefixes``; a response file, ``@file``, in any position; any long option but ``--std``,
+  ``--param``, ``--coverage``, ``--pedantic``, ``--pedantic-errors``, ``--sysroot``, ``--target`` and ``--``, since
+  GCC reads ``--spec`` as ``--specs`` and ``--include-with-prefix`` as ``-iwithprefix``; the items of a ``-Wp,``
+  list read alike), an entry whose target is not its compiler's (its own ``--target``), a header no entry includes
+  or a file no entry applies to; such an entry is read as before. The
+  ``sysroot`` setting, when set, and an entry's own ``--sysroot`` always win. Known limit: every ``--specs`` entry
+  derives nothing, ``--specs=nosys.specs`` and ``--specs=rdimon.specs`` (which only change linking) and the
+  ``--specs=nano.specs`` common in STM32 builds included; the ``sysroot`` setting gives such an entry the
+  toolchain's default C library headers, not the ``include/newlib-nano`` a ``nano.specs`` build reads first;
+  reading the named spec file is left for later. What a build's environment selects (``CPATH``,
+  ``C_INCLUDE_PATH``, ``COMPILER_PATH``, ``GCC_EXEC_PREFIX``) is not seen.
+  ``sphinx-build -v`` (``codelinks analyse --verbose``) logs each one derived, at least once per build (each
+  parallel worker may repeat it). A
+  toolchain installed, removed or moved there reads the documents it changes again. Not found still: the C++
+  standard library, Linux cross and MinGW toolchains' headers. ``env_version`` is 18, so the first build after the
+  upgrade reads every document again.
+
 Fixes
 .....
 
@@ -19,7 +54,7 @@ Fixes
   as a ``HEAD`` (``codelinks.git_head``) and a ``config`` (``codelinks.git_config``) that do not exist, where the
   enclosing repository's commit used to be taken: a directory with a
   ``.git`` but no ``HEAD`` is no work tree, never the enclosing repository's, as Sphinx-Needs' own git reader rules.
-  ``env_version`` is 19, so the first build after the upgrade reads every document again.
+  ``env_version`` is 20, so the first build after the upgrade reads every document again.
   (`#2706 <https://github.com/useblocks/sphinx-needs/issues/2706>`__)
 - 🐛 A ``remote_url_pattern`` that cannot be filled -- an unknown placeholder (``{rev}``, ``{end_line}``), an
   unbalanced brace, or a format specification the values do not take (``{commit:d}``) -- is a
@@ -50,6 +85,31 @@ Fixes
   used to stop at start-up with Sphinx-Needs' "Duplicate need field" error, which named neither setting;
   ``codelinks analyse`` now gives the warning too.
   (`#2709 <https://github.com/useblocks/sphinx-needs/issues/2709>`__)
+
+- 🐛 C, C++, C# and Go: a Doxygen command line holding a comma in a ``/**``, ``/*!``, ``///`` or ``//!`` comment
+  (``* @param a First operand, the augend``) is a ``doxygen_tag`` warning rather than a need with the id
+  ``the augend``, under the default start sequence ``@``: the rule ``--!`` comments in VHDL follow, with the same
+  command list (:ref:`oneline_invalid`). So a marker whose title starts with a Doxygen command in such a comment
+  is now that warning, and no need: ``@brief Does a, IMPL_1``, and also ``@test the parser, TEST_1`` or
+  ``@todo …, ID``, since ``test``, ``todo``, ``note`` and the one-letter ``a``, ``b``, ``c``, ``e``, ``n`` and ``p``
+  are Doxygen commands. The commands are matched with their case, so a title that starts with a capital letter
+  (``@Test the parser, TEST_1``) is still a need, as is the marker in a ``//`` or ``/* */`` comment or under
+  another start sequence (``[[``): those, Go's ``//`` documentation comment included, are read as before.
+  (`#2171 <https://github.com/useblocks/sphinx-needs/issues/2171>`__)
+
+- 🐛 C/C++: a ``compile_commands.json`` entry in the ``command`` form written on Windows is read with its
+  backslashes. Its ``command`` string was split by POSIX shell rules, which remove every backslash, so a
+  compiler's path such as ``C:\gnu\bin\arm-none-eabi-gcc.exe`` lost the target its name carries and every
+  ``-I``, ``-isystem`` or ``-include`` path holding one named a directory that does not exist. The string is now
+  split by one rule on every machine: words are separated by ASCII space, tab, line feed and carriage return
+  only, and a backslash escapes a quote, a backslash or one of those four and is kept before any
+  other character. A command written by a POSIX shell splits as before, but in these ways: a backslash before any
+  other character is kept (``a\b`` stays ``a\b``, was ``ab``); inside double quotes a backslash before a single
+  quote or whitespace escapes it (``"a\ b"`` is ``a b``, was ``a\ b``); a word made only of empty quotes (``''``)
+  is no argument (was an empty one); and a trailing backslash or an unclosed quote is read rather than making the
+  whole database unreadable.
+  (`#2692 <https://github.com/useblocks/sphinx-needs/issues/2692>`__)
+
 - 🐛 C/C++: which parses take the ``[preprocessor] sysroot`` setting
   (:ref:`preprocessor_sysroot`). Two corrections, measured with libclang 18.1.1 and against GCC:
 
