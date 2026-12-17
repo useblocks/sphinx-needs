@@ -202,6 +202,21 @@ def _replace_file(path: Path, data: bytes) -> None:
     path.write_bytes(data)
 
 
+def _write_packed_refs(root: Path, data: str | bytes, *, append: bool = False) -> None:
+    """``root``'s ``.git/packed-refs`` holding exactly ``data`` (a ``str`` as UTF-8),
+    or with ``data`` added at its end: in bytes, so the file is the same on every
+    platform. Text mode would write each LF as CR LF on Windows, where rule 15.5 (split
+    at LF alone, no CR dropped) then finds no line naming the branch, for git and for
+    the reader. Every write of the file in this module goes through here, fenced by
+    :func:`test_packed_refs_is_written_in_bytes_alone`."""
+    raw = data.encode("utf-8") if isinstance(data, str) else data
+    if append:
+        with (root / ".git" / "packed-refs").open("ab") as packed:
+            packed.write(raw)
+    else:
+        (root / ".git" / "packed-refs").write_bytes(raw)
+
+
 @contextlib.contextmanager
 def _unreadable(path: Path, mode: int = 0) -> Iterator[None]:
     """``path`` at ``mode`` (000: nothing in it can be read or searched) for the block,
@@ -780,6 +795,102 @@ def test_the_reader_splits_and_strips_at_no_unicode_white_space():
     ]
 
 
+def _source(path: Path) -> str:
+    """``path``'s text with every CR LF made LF: under ``* text=auto`` a Windows
+    checkout holds every source file, this module too, in CR LF."""
+    return path.read_bytes().decode("utf-8").replace("\r\n", "\n")
+
+
+def _names_packed_refs(node: ast.AST, bound: set[str]) -> bool:
+    """Whether ``node`` holds the name ``packed-refs`` or a name bound to a path to it."""
+    return any(
+        (
+            isinstance(inner, ast.Constant)
+            and isinstance(inner.value, str)
+            and inner.value.split("/")[-1] == "packed-refs"
+        )
+        or (isinstance(inner, ast.Name) and inner.id in bound)
+        for inner in ast.walk(node)
+    )
+
+
+def _packed_refs_text_writes(source: str) -> list[str]:
+    """Every call in ``source`` that writes a ``packed-refs`` path in text mode:
+    ``Path.write_text``, and ``Path.open`` or ``open`` with a mode that writes and
+    holds no ``b`` (a mode that is no constant counts as text). A path is one that holds
+    the name, or a name a function binds to such a path."""
+    found: set[str] = set()
+    for function in ast.walk(ast.parse(source)):
+        if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        bound = {
+            target.id
+            for node in ast.walk(function)
+            if isinstance(node, ast.Assign)
+            and not isinstance(node.value, ast.Call)
+            and _names_packed_refs(node.value, set())
+            for target in node.targets
+            if isinstance(target, ast.Name)
+        }
+        for node in ast.walk(function):
+            if not isinstance(node, ast.Call):
+                continue
+            func, args = node.func, list(node.args)
+            if isinstance(func, ast.Attribute) and func.attr in ("write_text", "open"):
+                path, name = func.value, func.attr
+            elif isinstance(func, ast.Name) and func.id == "open" and args:
+                path, name = args.pop(0), "open"
+            else:
+                continue
+            if not _names_packed_refs(path, bound):
+                continue
+            if name == "open":
+                mode = next((k.value for k in node.keywords if k.arg == "mode"), None)
+                if not _writes_text(mode if mode is not None or not args else args[0]):
+                    continue
+            found.add(f"{name} at line {node.lineno}")
+    return sorted(found)
+
+
+def _writes_text(mode: ast.expr | None) -> bool:
+    """Whether an ``open`` mode writes in text mode: no mode reads; a constant writes
+    text when it holds ``w``, ``a``, ``x`` or ``+`` and no ``b``; any other expression
+    counts as writing text."""
+    if mode is None:
+        return False
+    if isinstance(mode, ast.Constant) and isinstance(mode.value, str):
+        return "b" not in mode.value and bool(set("wax+") & set(mode.value))
+    return True
+
+
+def test_packed_refs_is_written_in_bytes_alone(tmp_path: Path):
+    """Every write of a ``packed-refs`` in this module is in bytes, through
+    :func:`_write_packed_refs`: by a static fence over the module's own source, no
+    ``write_text`` of a ``packed-refs`` path and no ``open`` of one in a text mode that
+    writes. Text mode writes each LF as CR LF on Windows, where rule 15.5 then finds no
+    line naming the branch (a line ending in CR names no ref, for git and for the
+    reader), so a fixture meant to name it names nothing there and the test is red on
+    that platform alone. The source is read through :func:`_source`, since a Windows
+    checkout holds it in CR LF. The check itself is shown red on three planted writes,
+    in LF and in CR LF."""
+    assert _packed_refs_text_writes(_source(Path(__file__))) == []
+    planted = (
+        "def _planted(root, text):\n"
+        '    (root / ".git" / "packed-refs").write_text(text, encoding="utf-8")\n'
+        '    with open(root / ".git/packed-refs", "w") as file:\n'
+        "        file.write(text)\n"
+        '    packed = root / ".git" / "packed-refs"\n'
+        '    with packed.open("a", encoding="utf-8") as file:\n'
+        "        file.write(text)\n"
+    )
+    expected = ["open at line 3", "open at line 6", "write_text at line 2"]
+    assert _packed_refs_text_writes(planted) == expected
+    crlf = tmp_path / "planted.py"
+    crlf.write_bytes(planted.replace("\n", "\r\n").encode("utf-8"))
+    assert "\r" not in _source(crlf)
+    assert _packed_refs_text_writes(_source(crlf)) == expected
+
+
 # ------------------------------------------------------------------- 1. the start
 
 
@@ -852,6 +963,96 @@ def test_a_start_that_is_a_file_gives_no_repository(git, tmp_path: Path):
     root = _repository(git, tmp_path / "repo")
     assert _read(root / "docs").repo_path == "docs"
     assert read_work_tree(root / "docs" / "index.rst") == NoWorkTree()
+
+
+#: Starts whose TEXT has a segment that is exactly ``..`` (``/`` the separator; also
+#: ``\\`` on Windows), each relative to the repository's root: a directory then ``..``
+#: (which every platform resolves), a regular file then ``..`` (which CPython's strict
+#: resolution answers by release and macOS folds), a missing entry then ``..``, and a
+#: ``..`` in the middle of a start that names an existing directory.
+PARENT_STARTS = {
+    "a-directory-then-up": ("docs", "sub", ".."),
+    "a-file-then-up": ("docs", "index.rst", ".."),
+    "a-missing-entry-then-up": ("docs", "missing", ".."),
+    "up-in-the-middle": ("docs", "sub", "..", "sub"),
+}
+
+
+@pytest.mark.parametrize("row", list(PARENT_STARTS))
+def test_a_start_holding_a_parent_segment_gives_no_repository(
+    git, tmp_path: Path, row: str
+):
+    """Rule 15.1: a start whose text, split at ``/`` (and at ``\\`` on Windows), has a
+    segment that is exactly ``..`` gives no repository, tested BEFORE the start is
+    resolved: the stand-in sees no call at all, so no platform's resolution decides
+    the answer (the unfixed reader read ``docs`` for a directory then ``..`` on every
+    platform, and for a file then ``..`` where the resolution folds it). Controls: the
+    same directories with no ``..`` read, and a ``.`` segment changes no answer."""
+    root = _repository(git, tmp_path / "repo")
+    (root / "docs" / "sub").mkdir()
+    assert _read(root / "docs" / "sub").repo_path == "docs/sub"
+    assert _read(os.path.join(root, ".", "docs")).repo_path == "docs"
+    start = os.path.join(root, *PARENT_STARTS[row])
+    files = StandIn()
+    assert _where(files, start) == NoWorkTree()
+    assert files.calls == []
+    assert read_work_tree(start) == NoWorkTree()
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32", reason="on Windows a backslash separates segments"
+)
+def test_a_backslash_is_no_separator_of_a_start_on_posix(git, tmp_path: Path):
+    """Rule 15.1: the start's text is split at ``/`` alone where ``\\`` is no separator,
+    so a directory NAMED ``a\\..`` is an ordinary segment: it reads (a reader that split
+    at ``\\`` everywhere would refuse it)."""
+    root = _repository(git, tmp_path / "repo")
+    (root / "docs" / "a\\..").mkdir()
+    assert _read(root / "docs" / "a\\..").repo_path == "docs/a\\.."
+
+
+def test_a_segment_holding_two_dots_is_no_parent_segment(git, tmp_path: Path):
+    """Rule 15.1, on every platform: only a segment that is EXACTLY ``..`` is refused,
+    so a start through a directory NAMED ``a..b`` reads (a reader that looked for
+    ``..`` anywhere in the start's text would refuse it)."""
+    root = _repository(git, tmp_path / "repo")
+    (root / "docs" / "a..b").mkdir()
+    assert _read(root / "docs" / "a..b").repo_path == "docs/a..b"
+
+
+class _WindowsOs:
+    """``os`` as :mod:`sphinx_needs._git` sees it on Windows, for its separator alone:
+    every other name is the running platform's, ``altsep`` included. So the rows that
+    use it are coupled to the reader reading ``os.sep``, as the reader's ``os`` fence
+    (:data:`ALLOWED_OS`) is: a version that read ``os.altsep`` instead is red there, by
+    design."""
+
+    sep = "\\"
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(os, name)
+
+
+@pytest.mark.parametrize(
+    ("text", "parent"),
+    [
+        pytest.param("C:/a/../b", True, id="a-slash"),
+        pytest.param("C:\\a\\..\\b", True, id="a-backslash"),
+        pytest.param("C:/a/..b", False, id="two-dots-starting-a-segment"),
+        pytest.param("C:/a/b..", False, id="two-dots-ending-a-segment"),
+        pytest.param("\\\\s\\h\\a\\..\\b", True, id="a-unc-start"),
+    ],
+)
+def test_a_windows_start_is_split_at_both_separators(
+    monkeypatch: pytest.MonkeyPatch, text: str, parent: bool
+):
+    """Rule 15.1 on Windows, run on every platform: with ``\\`` the platform's
+    separator, the start's text is split at ``/`` AND at ``\\`` (Windows takes both), so
+    ``C:/a/../b`` holds a parent segment as ``C:\\a\\..\\b`` and the UNC start
+    ``\\\\s\\h\\a\\..\\b`` do; two dots that are not a whole segment are none. A reader
+    that split at the platform's separator alone would read ``C:/a/../b`` there."""
+    monkeypatch.setattr(_git, "os", _WindowsOs())
+    assert _git._has_parent_segment(text) is parent
 
 
 # ------------------------------------------------------------------------- 2. the walk
@@ -1620,23 +1821,15 @@ def test_a_git_path_through_no_directory_then_up_gives_no_repository(
     "ref",
     [
         pytest.param("refs/heads/main/", id="trailing-slash"),
-        pytest.param(
-            "refs/heads/main/.",
-            id="trailing-dot",
-            marks=pytest.mark.skipif(
-                sys.platform == "win32",
-                reason="Windows drops a trailing '.' component before the file system "
-                "sees the path, so there it names the loose ref 'main', for every reader "
-                "that looks the name up as written",
-            ),
-        ),
+        pytest.param("refs/heads/main/.", id="trailing-dot"),
     ],
 )
 def test_a_loose_ref_is_looked_up_by_its_name_as_written(git, tmp_path: Path, ref: str):
-    """Rule 15.3: ``ref: <ref>`` is read as a file by its name as written, never through a
-    normalisation that drops a trailing ``/`` or ``/.``: ``refs/heads/main/`` names no
-    file (``main`` is a file: "not a directory", absent), and no line of ``packed-refs``
-    either: no commit, so no repository. git finds no commit either."""
+    """Rule 15.5: ``ref: <ref>`` is never read through a normalisation that drops a
+    trailing ``/`` or ``/.``: the name's empty or ``.`` segment gives no repository
+    before any file is looked up, on every platform (Windows, which drops a trailing
+    ``.`` segment before the file system sees the path, would otherwise read the loose
+    ref ``main``), though ``main`` is loose and packed. git finds no commit either."""
     root = _repository(git, tmp_path / "repo")
     sha = git(root, "rev-parse", "HEAD")
     git(root, "pack-refs", "--all")
@@ -1669,8 +1862,7 @@ def test_a_ref_name_that_is_not_utf8_gives_no_branch(git, tmp_path: Path):
     its commit, as git does, and no branch."""
     root = _repository(git, tmp_path / "repo")
     sha = git(root, "rev-parse", "HEAD")
-    with (root / ".git" / "packed-refs").open("ab") as packed:
-        packed.write(sha.encode("ascii") + b" refs/heads/a\xffb\n")
+    _write_packed_refs(root, sha.encode("ascii") + b" refs/heads/a\xffb\n", append=True)
     (root / ".git" / "HEAD").write_bytes(b"ref: refs/heads/a\xffb\n")
     assert git(root, "rev-parse", "HEAD") == sha
     found = _read(root / "docs")
@@ -2318,8 +2510,7 @@ def test_a_head_naming_no_branch_and_no_commit_gives_no_repository(
     refs = root / ".git" / "refs"
     (refs / "remotes" / "origin").mkdir(parents=True)
     (refs / "remotes" / "origin" / "main").write_text(sha + "\n", encoding="utf-8")
-    with (root / ".git" / "packed-refs").open("a", encoding="utf-8") as packed:
-        packed.write(f"{sha} refs/heads/\n")
+    _write_packed_refs(root, f"{sha} refs/heads/\n", append=True)
     (root / ".git" / "HEAD").write_text(head + "\n", encoding="utf-8")
     assert read_work_tree(root / "docs") == NoWorkTree()
 
@@ -2547,9 +2738,7 @@ def test_a_packed_refs_line_is_exactly_a_sha_a_space_and_the_ref(
     root = _repository(git, tmp_path / "repo")
     sha = git(root, "rev-parse", "HEAD")
     (root / ".git" / "refs" / "heads" / "main").unlink()
-    (root / ".git" / "packed-refs").write_bytes(
-        packed.format(sha=sha, other="1" * 40, nosha="g" * 40).encode("utf-8")
-    )
+    _write_packed_refs(root, packed.format(sha=sha, other="1" * 40, nosha="g" * 40))
     found = read_work_tree(root / "docs")
     if reads:
         assert isinstance(found, WorkTree), found
@@ -2557,6 +2746,250 @@ def test_a_packed_refs_line_is_exactly_a_sha_a_space_and_the_ref(
     else:
         assert found == NoWorkTree()
         assert git(root / "docs", "rev-parse", "HEAD", check=False) is None
+
+
+@pytest.mark.parametrize("second", ["another-commit", "the-same-commit"])
+@pytest.mark.parametrize("header", [True, False], ids=["sorted-header", "no-header"])
+def test_packed_refs_naming_the_branch_twice_give_no_repository(
+    git, tmp_path: Path, header: bool, second: str
+):
+    """Rule 15.5: ``packed-refs`` with two lines that name the branch gives no
+    repository, whatever the two shas, with git's ``sorted`` header or without it. git
+    writes no such file, but keeps one (``git pack-refs`` rewrites both lines). On this
+    two-line file git reads the last line, where the unfixed reader took the first;
+    which line git reads, if any, depends on the file's other lines, so a hand-made or
+    merged file could otherwise name another commit than git's. Controls: one line reads, and
+    the lookup is reached only where there is no loose ref (the loose ref beside the
+    same two lines reads). Lines apart:
+    :func:`test_packed_refs_naming_the_branch_on_lines_apart_give_no_repository`."""
+    root = _repository(git, tmp_path / "repo")
+    first = git(root, "rev-parse", "HEAD")
+    (root / "docs" / "two.rst").write_text("y\n", encoding="utf-8")
+    git(root, "add", ".")
+    git(root, "commit", "-q", "-m", "two")
+    last = git(root, "rev-parse", "HEAD") if second == "another-commit" else first
+    lines = f"{first} refs/heads/main\n{last} refs/heads/main\n"
+    packed = (PACKED_HEADER if header else "") + lines
+    _write_packed_refs(root, packed)
+    assert _read(root / "docs").commit == git(root, "rev-parse", "refs/heads/main")
+    loose = root / ".git" / "refs" / "heads" / "main"
+    loose.unlink()
+    assert git(root / "docs", "rev-parse", "HEAD") == last
+    assert read_work_tree(root / "docs") == NoWorkTree()
+    _write_packed_refs(
+        root, (PACKED_HEADER if header else "") + f"{first} refs/heads/main\n"
+    )
+    assert _read(root / "docs").commit == first
+
+
+@pytest.mark.parametrize("header", [True, False], ids=["sorted-header", "no-header"])
+def test_packed_refs_naming_the_branch_on_lines_apart_give_no_repository(
+    git, tmp_path: Path, header: bool
+):
+    """Rule 15.5: two lines that name the branch give no repository wherever they sit,
+    another line between them too, with git's ``sorted`` header or without it (a reader
+    that looked for a second line only next to the first, or that trusted the header
+    and stopped at the first line sorting after the branch, would read the first line).
+
+    On this very file git (2.41.0 and 2.50.1) gives the FIRST line's commit under the
+    ``sorted`` header and the last line's without the header: which line git reads, if
+    any, depends on the file's other lines, so no reader can follow it.
+    Control: one line naming the branch, beside the other line, reads."""
+    root = _repository(git, tmp_path / "repo")
+    first = git(root, "rev-parse", "HEAD")
+    (root / "docs" / "two.rst").write_text("y\n", encoding="utf-8")
+    git(root, "add", ".")
+    git(root, "commit", "-q", "-m", "two")
+    last = git(root, "rev-parse", "HEAD")
+    assert last != first
+    head = PACKED_HEADER if header else ""
+    (root / ".git" / "refs" / "heads" / "main").unlink()
+    _write_packed_refs(
+        root,
+        head
+        + f"{first} refs/heads/main\n"
+        + f"{first} refs/heads/other\n"
+        + f"{last} refs/heads/main\n",
+    )
+    # git: `first` under the header, `last` without it (measured, see above)
+    assert read_work_tree(root / "docs") == NoWorkTree()
+    _write_packed_refs(
+        root, head + f"{first} refs/heads/main\n{first} refs/heads/other\n"
+    )
+    assert _read(root / "docs").commit == first
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        pytest.param("refs/heads/x/refs/heads/main", id="a-branch-ending-in-the-ref"),
+        pytest.param("refs/heads/x refs/heads/main", id="a-name-holding-a-space"),
+    ],
+)
+def test_a_packed_line_names_only_the_ref_that_is_its_whole_name(
+    git, tmp_path: Path, other: str
+):
+    """Rule 15.5: a line NAMES the branch only when its bytes after its first space are
+    exactly the ref's, so a line whose name merely holds or ends in
+    ``refs/heads/main`` -- the branch ``x/refs/heads/main``, or a name holding a space --
+    is no second line naming ``main``: beside the one line ``<sha> refs/heads/main``,
+    that line's commit is read, which git reads too (2.41.0 and 2.50.1, both lines). A
+    reader that counted the lines that CONTAIN the ref, or that END in it, would give
+    no repository."""
+    root = _repository(git, tmp_path / "repo")
+    first = git(root, "rev-parse", "HEAD")
+    (root / "docs" / "two.rst").write_text("y\n", encoding="utf-8")
+    git(root, "add", ".")
+    git(root, "commit", "-q", "-m", "two")
+    main = git(root, "rev-parse", "HEAD")
+    (root / ".git" / "refs" / "heads" / "main").unlink()
+    _write_packed_refs(root, f"{first} {other}\n{main} refs/heads/main\n")
+    found = _read(root / "docs")
+    assert found.commit == main
+    assert found.branch == "main"
+    if "/x/" in other:
+        assert git(root / "docs", "rev-parse", "HEAD") == main
+
+
+def test_a_line_naming_the_branch_with_no_sha_still_counts(git, tmp_path: Path):
+    """Rule 15.5: every line that names the branch counts, whatever its sha: with no
+    header, ``not-a-sha refs/heads/main`` then ``<sha> refs/heads/main`` are two lines
+    naming ``main``, so no repository (a reader that counted only the lines whose sha is
+    valid would read the second). On this file git (2.41.0 and 2.50.1) finds no commit
+    either."""
+    root = _repository(git, tmp_path / "repo")
+    sha = git(root, "rev-parse", "HEAD")
+    (root / ".git" / "refs" / "heads" / "main").unlink()
+    _write_packed_refs(root, f"not-a-sha refs/heads/main\n{sha} refs/heads/main\n")
+    assert read_work_tree(root / "docs") == NoWorkTree()
+    _write_packed_refs(root, f"{sha} refs/heads/main\n")
+    assert _read(root / "docs").commit == sha
+
+
+def test_a_line_naming_the_branch_in_another_case_is_another_ref(git, tmp_path: Path):
+    """Rule 15.5: a line names the branch only by the ref's exact bytes, never folded
+    to one case: under the ``sorted`` header, ``<first> refs/heads/Main`` beside
+    ``<second> refs/heads/main`` is one line naming ``main``, and ``<second>`` is read
+    (a reader that counted a name equal to the ref ignoring case would give no
+    repository). git (2.41.0 and 2.50.1) reads ``<second>`` too."""
+    root = _repository(git, tmp_path / "repo")
+    first = git(root, "rev-parse", "HEAD")
+    (root / "docs" / "two.rst").write_text("y\n", encoding="utf-8")
+    git(root, "add", ".")
+    git(root, "commit", "-q", "-m", "two")
+    second = git(root, "rev-parse", "HEAD")
+    (root / ".git" / "refs" / "heads" / "main").unlink()
+    _write_packed_refs(
+        root, PACKED_HEADER + f"{first} refs/heads/Main\n{second} refs/heads/main\n"
+    )
+    found = _read(root / "docs")
+    assert found.commit == second
+    assert found.branch == "main"
+
+
+#: Branch names after ``refs/heads/`` in ``HEAD``: the loose ref files each row plants
+#: (holding a second commit's sha), whether the reader reads that commit, and whether
+#: git's ``check-ref-format`` accepts the name (``None``: a name no argument can carry).
+#: Rule 15.5 refuses a name with an empty, ``.`` or ``..`` segment, or holding ``\\``,
+#: ``:`` or NUL; the rows git refuses and the reader reads (``.x``, ``a.lock``,
+#: ``a..b``) are the documented gap of rule 18: names that cannot leave the directory.
+BRANCH_NAMES = {
+    "plain": ("main", ("main",), True, True),
+    "nested": (
+        "dependabot/npm_and_yarn/lodash-4.17.21",
+        ("dependabot/npm_and_yarn/lodash-4.17.21",),
+        True,
+        True,
+    ),
+    "an-at": ("@", ("@",), True, True),
+    "a-segment-ending-in-a-dot": ("a./b", ("a./b",), True, True),
+    "an-empty-segment": ("a//b", ("a/b",), False, False),
+    "a-dot-segment-first": ("./a", ("a",), False, False),
+    "a-dot-segment-last": ("a/.", ("a/x",), False, False),
+    "a-parent-segment": ("a/..", ("a/x",), False, False),
+    "only-a-parent": ("..", (), False, False),
+    "a-trailing-slash": ("a/", ("a/x",), False, False),
+    "a-backslash": ("a\\b", ("a\\b",), False, False),
+    "a-colon": ("a:b", ("a:b",), False, False),
+    "a-drive": ("D:x", ("D:x",), False, False),
+    "a-nul": ("a\x00b", ("a",), False, None),
+    "gap-a-leading-dot": (".x", (".x",), True, False),
+    "gap-a-lock-suffix": ("a.lock", ("a.lock",), True, False),
+    "gap-two-dots": ("a..b", ("a..b",), True, False),
+}
+
+
+def _plant(heads: Path, name: str, sha: str) -> None:
+    """A loose ref file at ``heads``/``name`` holding ``sha``, where the platform can
+    make one (Windows cannot name a file with ``\\`` and makes ``a:b`` a stream): the
+    row's answer is the reader's whether or not the file is there."""
+    path = os.path.join(heads, name)
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as file:
+            file.write(sha + "\n")
+    except OSError:
+        pass
+
+
+@pytest.mark.parametrize("row", list(BRANCH_NAMES))
+def test_a_branch_name_is_read_only_where_it_cannot_leave_the_directory(
+    git, tmp_path: Path, row: str
+):
+    """Rule 15.5: the name after ``refs/heads/`` in ``HEAD``, split at ``/``, must have no
+    empty, ``.`` or ``..`` segment and hold no ``\\``, ``:`` or NUL; else no repository,
+    whatever file the name would reach (the unfixed reader read ``a//b`` as ``a/b``,
+    ``./a`` as ``a``, and the files ``a\\b`` and ``a:b``, each a commit under a name git
+    refuses). Every name git takes is read: ``@`` and ``a./b`` included. The rows git
+    refuses and the reader still reads are rule 18's gap; git's own answer is held
+    beside each row."""
+    name, planted, reads, git_accepts = BRANCH_NAMES[row]
+    if row == "a-segment-ending-in-a-dot" and sys.platform == "win32":
+        pytest.skip("Windows trims a segment's trailing dot: rule 18's gap")
+    root = _repository(git, tmp_path / "repo")
+    (root / "docs" / "two.rst").write_text("y\n", encoding="utf-8")
+    git(root, "add", ".")
+    git(root, "commit", "-q", "-m", "two")
+    other = git(root, "rev-parse", "HEAD")
+    git(root, "reset", "-q", "--hard", "HEAD~1")
+    assert git(root, "rev-parse", "HEAD") != other
+    heads = root / ".git" / "refs" / "heads"
+    for path in planted:
+        _plant(heads, path, other)
+    if git_accepts is not None:
+        accepted = git(root, "check-ref-format", f"refs/heads/{name}", check=False)
+        assert (accepted is not None) is git_accepts
+    (root / ".git" / "HEAD").write_bytes(
+        b"ref: refs/heads/" + name.encode("utf-8") + b"\n"
+    )
+    found = read_work_tree(root / "docs")
+    if reads:
+        assert isinstance(found, WorkTree), found
+        assert found.commit == other
+        assert found.branch == name
+    else:
+        assert found == NoWorkTree()
+
+
+def test_a_branch_name_cannot_lead_to_another_repository(git, tmp_path: Path):
+    """Rule 15.5: ``HEAD`` naming ``refs/heads/../../../../other/.git/refs/heads/main``
+    reaches, joined to the common directory, ANOTHER repository's loose ref: the
+    unfixed reader wrote that repository's commit, under that string as the branch,
+    where git finds no commit. The name's ``..`` segments give no repository. Controls:
+    each repository read from its own ``HEAD``."""
+    root = _repository(git, tmp_path / "repo")
+    other = _repository(git, tmp_path / "other")
+    (other / "docs" / "two.rst").write_text("y\n", encoding="utf-8")
+    git(other, "add", ".")
+    git(other, "commit", "-q", "-m", "two")
+    assert _read(root / "docs").commit == git(root, "rev-parse", "HEAD")
+    assert _read(other / "docs").commit == git(other, "rev-parse", "HEAD")
+    assert (other / ".git" / "refs" / "heads" / "main").is_file()
+    (root / ".git" / "HEAD").write_text(
+        "ref: refs/heads/../../../../other/.git/refs/heads/main\n", encoding="utf-8"
+    )
+    assert git(root / "docs", "rev-parse", "HEAD", check=False) is None
+    assert read_work_tree(root / "docs") == NoWorkTree()
 
 
 # ------------------------------------------------------ 6. the common directory is a repository's
