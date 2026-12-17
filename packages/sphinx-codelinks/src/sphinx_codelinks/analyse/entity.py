@@ -439,15 +439,17 @@ def _cpp_friend_wraps(inner: TreeSitterNode) -> bool:
     declarator (seen through pointer and reference declarators) is named by a plain
     identifier or operator name, the declaration holds no parse error (the grammar
     misreads ``friend X::~X();``, ``friend X::X();`` and a macro before the return
-    type), and its type is not a qualified identifier (the grammar reads
-    ``friend X::operator int() const;`` as the type ``X::operator``; a friend returning
-    ``std::ostream&`` is left out with it). Any other friend wraps nothing, and a marker
-    before it stays with the class around it."""
+    type), and its type is not a qualified name ending in ``operator`` (the grammar
+    reads ``friend X::operator int() const;`` as the type ``X::operator``; a qualified
+    return type such as ``std::ostream&`` is looked through). Any other friend wraps
+    nothing, and a marker before it stays with the class around it."""
     if inner.has_error:
         return False
     kind = inner.child_by_field_name("type")
     if kind is not None and kind.type == "qualified_identifier":
-        return False
+        last = kind.child_by_field_name("name")
+        if last is not None and last.text == b"operator":
+            return False
     declarator = inner.child_by_field_name("declarator")
     for _ in range(8):
         if declarator is None:

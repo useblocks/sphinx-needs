@@ -2579,27 +2579,35 @@ rule_cpp_marker_before_a_friend_with_a_trailing_return_type:
     - {id: IMPL_R_FRA_2, outcome: exact, entity_kind: "function", qualified_name: "ns::tr", start: 4, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: auto ns::tr(W &) -> int"}
 
 rule_cpp_marker_before_a_friend_with_a_qualified_type_or_a_misread_head:
-  # A friend whose type is a qualified name (``io::Stream&``) is not looked through:
-  # the grammar reads a friend conversion operator of another class the same way, as
-  # the type ``X::operator``. Nor is one whose declaration the grammar misreads (a macro
-  # before the return type). A marker before either stays with the class around it.
+  # A friend whose return type is a qualified name (``io::Stream&``, ``::io::Text``) is
+  # looked through as any other: only a qualified type whose last name is ``operator``
+  # is not, the grammar's reading of a friend conversion operator of another class
+  # (rule_cpp_marker_before_a_qualified_friend_keeps_its_class). A friend whose
+  # declaration the grammar misreads (a macro before the return type) is not looked
+  # through either: a marker before it stays with the class around it.
   lang: cpp
   config: default
   extract: [oneline, need_refs]
   source: |
     #define EXPORT
-    namespace io { struct Stream; }
+    namespace io { struct Stream; struct Text; }
     namespace ns {
     struct W {
         // @A qualified return type, IMPL_R_FRT_1, impl
         friend io::Stream& operator<<(io::Stream&, const W&);
         // @A macro before the return type, IMPL_R_FRT_2, impl
         friend EXPORT void ex(W&);
+        // @A qualified return type by value, IMPL_R_FRT_3, impl
+        friend io::Text to_text(const W&);
+        // @need-ids: IMPL_R_FRT_4
+        friend ::io::Text from_global(W&);
     };
     }
   truth:
-    - {id: IMPL_R_FRT_1, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 4, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: io::Stream &ns::operator<<(io::Stream &, const W &) -- a friend of a qualified type is not looked through, so the class around it"}
+    - {id: IMPL_R_FRT_1, outcome: exact, entity_kind: "operator", qualified_name: "ns::operator<<", start: 6, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: io::Stream &ns::operator<<(io::Stream &, const W &)"}
     - {id: IMPL_R_FRT_2, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 4, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: void ns::ex(W &) -- the grammar misreads the macro (an error node), so the class around it"}
+    - {id: IMPL_R_FRT_3, outcome: exact, entity_kind: "function", qualified_name: "ns::to_text", start: 10, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: io::Text ns::to_text(const W &)"}
+    - {id: IMPL_R_FRT_4, outcome: exact, entity_kind: "function", qualified_name: "ns::from_global", start: 12, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: ::io::Text ns::from_global(W &)"}
 
 rule_cpp_reopened_inline_namespace:
   # A namespace that reopens one of the file's inline namespaces without inline is

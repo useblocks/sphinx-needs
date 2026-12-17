@@ -243,15 +243,14 @@ it is bound without a name, or not at all.
 A ``friend`` declaration or definition of a function whose name is a plain identifier or operator name wraps that
 function: a marker before it, or after it on its line, is attached to the function, named in its namespace
 (as Doxygen documents a friend): ``friend void swap(W&, W&);``, a hidden friend defined in its class,
-``friend bool operator==(const W&, const W&);``, a friend template.
+``friend bool operator==(const W&, const W&);``, ``friend std::ostream& operator<<(std::ostream&, const W&);``,
+a friend template.
 A marker before any other friend is attached to the class around it:
 a friend class (``friend class Other;``), which is no entity;
 a friend whose name is qualified (``friend void ns2::q(int);``, ``friend void ::g(int);``,
 a member of another class such as ``friend void Other::g();``), whose lookup the syntax cannot resolve;
-a friend whose type is a qualified name (``friend std::ostream& operator<<(std::ostream&, const W&);``),
-left out with the friend conversion operator of another class the grammar reads the same way
-(``friend X::operator int() const;``);
-a friend the grammar otherwise misreads (a friend constructor or destructor, a macro before the return type);
+a friend the grammar misreads (a conversion operator, constructor or destructor of another class such as
+``friend X::operator int() const;``, a macro before the return type);
 a defaulted or deleted friend operator (``friend bool operator==(const W&, const W&) = default;``);
 a specialisation (``friend void f<>(W);``, and ``friend bool operator== <>(const K&, const K&);``
 in a class template);

@@ -12,25 +12,25 @@
         "column": 51
       }
     },
-    "tagged_scope": "struct W {\n    // @A qualified return type, IMPL_R_FRT_1, impl\n    friend io::Stream& operator<<(io::Stream&, const W&);\n    // @A macro before the return type, IMPL_R_FRT_2, impl\n    friend EXPORT void ex(W&);\n}",
+    "tagged_scope": "io::Stream& operator<<(io::Stream&, const W&);",
     "scope": {
-      "kind": "struct_specifier",
-      "start": 4,
-      "end": 9,
+      "kind": "declaration",
+      "start": 6,
+      "end": 6,
       "language": "cpp",
-      "entity_kind": "struct",
-      "qualified_name": "ns::W",
+      "entity_kind": "operator",
+      "qualified_name": "ns::operator<<",
       "semantic": [
         {
           "kind": "namespace",
           "name": "ns"
         },
         {
-          "kind": "struct",
-          "name": "W"
+          "kind": "operator",
+          "name": "operator<<"
         }
       ],
-      "mechanism": "enclosing"
+      "mechanism": "leading"
     },
     "need": {
       "title": "A qualified return type",
@@ -39,7 +39,7 @@
       "links": []
     },
     "type": "need",
-    "tagged_scope_type": "struct_specifier"
+    "tagged_scope_type": "declaration"
   },
   {
     "filepath": "case.cpp",
@@ -54,11 +54,11 @@
         "column": 58
       }
     },
-    "tagged_scope": "struct W {\n    // @A qualified return type, IMPL_R_FRT_1, impl\n    friend io::Stream& operator<<(io::Stream&, const W&);\n    // @A macro before the return type, IMPL_R_FRT_2, impl\n    friend EXPORT void ex(W&);\n}",
+    "tagged_scope": "struct W {\n    // @A qualified return type, IMPL_R_FRT_1, impl\n    friend io::Stream& operator<<(io::Stream&, const W&);\n    // @A macro before the return type, IMPL_R_FRT_2, impl\n    friend EXPORT void ex(W&);\n    // @A qualified return type by value, IMPL_R_FRT_3, impl\n    friend io::Text to_text(const W&);\n    // @need-ids: IMPL_R_FRT_4\n    friend ::io::Text from_global(W&);\n}",
     "scope": {
       "kind": "struct_specifier",
       "start": 4,
-      "end": 9,
+      "end": 13,
       "language": "cpp",
       "entity_kind": "struct",
       "qualified_name": "ns::W",
@@ -82,5 +82,87 @@
     },
     "type": "need",
     "tagged_scope_type": "struct_specifier"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 8,
+        "column": 8
+      },
+      "end": {
+        "row": 8,
+        "column": 60
+      }
+    },
+    "tagged_scope": "io::Text to_text(const W&);",
+    "scope": {
+      "kind": "declaration",
+      "start": 10,
+      "end": 10,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "ns::to_text",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "function",
+          "name": "to_text"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A qualified return type by value",
+      "id": "IMPL_R_FRT_3",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 10,
+        "column": 18
+      },
+      "end": {
+        "row": 10,
+        "column": 30
+      }
+    },
+    "tagged_scope": "::io::Text from_global(W&);",
+    "scope": {
+      "kind": "declaration",
+      "start": 12,
+      "end": 12,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "ns::from_global",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "function",
+          "name": "from_global"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need_ids": [
+      "IMPL_R_FRT_4"
+    ],
+    "marker": "@need-ids:",
+    "type": "need-id-refs",
+    "tagged_scope_type": "declaration"
   }
 ]
