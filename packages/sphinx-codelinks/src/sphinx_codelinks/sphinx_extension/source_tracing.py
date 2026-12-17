@@ -209,8 +209,12 @@ def setup(app: Sphinx) -> dict[str, Any]:
         # without, and its scope records keep what each compiler derived
         # (`ScopeRecord.toolchains`), which records at 17 lack; 19: a Doxygen command
         # line in a C, C++, C# or Go `/**`, `/*!`, `///` or `//!` comment is a
-        # `doxygen_tag` warning, where an environment at 18 holds the need it made
-        "env_version": 19,
+        # `doxygen_tag` warning, where an environment at 18 holds the need it made;
+        # 21: a reference marker's ids are read by the ID-list grammar
+        # (`analyse/id_list.py`: brackets separate, a `( … )` or `{ … }` span is no id,
+        # braces right after the marker hold the ids), where an environment at 20 holds
+        # the records of the commas-and-whitespace reading (`[REQ_1` for `[REQ_1, REQ_2]`)
+        "env_version": 21,
         "parallel_read_safe": True,
         "parallel_write_safe": True,
     }

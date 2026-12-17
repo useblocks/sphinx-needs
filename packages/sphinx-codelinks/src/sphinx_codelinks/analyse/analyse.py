@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any, cast
 from tree_sitter import Node as TreeSitterNode
 from tree_sitter import Parser, Query
 
-from sphinx_codelinks.analyse import multiline_parser, utils
+from sphinx_codelinks.analyse import id_list, multiline_parser, utils
 from sphinx_codelinks.analyse.entity import (
     CodeScope,
     code_scope,
@@ -1642,11 +1642,15 @@ class SourceAnalyse:
     ) -> Generator[tuple[str, list[str], int, int, int], None, None]:
         """Yield each reference-marker match of ``text`` with its ids.
 
-        Yields ``(marker, need_ids, row_offset, start_column, end_column)``, the
-        columns spanning the match's own id text. The matches of a line are found by
-        :func:`find_marker_matches`; a match's id text runs from its end to the start
-        of the next match on the line, or to the end of the line. A match with no id
-        yields nothing.
+        Yields ``(marker, need_ids, row_offset, start_column, end_column)``. The
+        matches of a line are found by :func:`find_marker_matches`; a match's id text
+        runs from its end to the start of the next match on the line, or to the end of
+        the line. That text loses a one-line block comment's closing ``*/`` (only the
+        last match's text can end in one), and its ids are read by the grammar of
+        :mod:`~sphinx_codelinks.analyse.id_list`: commas, brackets and whitespace
+        separate them, a ``(description)`` is no id, and braces right after the marker
+        hold an alias's arguments. A match with no id yields nothing. The columns span
+        the trimmed text, whatever the ids in it.
         """
         markers = self.analyse_config.need_id_refs_config.markers
         row_offset = 0
@@ -1657,11 +1661,13 @@ class SourceAnalyse:
                 after_marker = (
                     line[end:] if is_last else line[end : matches[index + 1][1]]
                 )
-                markered_text = after_marker.strip()
-                if is_last and markered_text.endswith("*/"):
+                if is_last and after_marker.rstrip().endswith("*/"):
                     # The end of a one-line block comment, not an id.
-                    markered_text = markered_text[:-2].rstrip()
-                need_ids = markered_text.replace(",", " ").split()
+                    after_marker = after_marker.rstrip()[:-2]
+                markered_text = after_marker.strip()
+                # The untrimmed text: whether a ``{`` follows the marker directly
+                # decides how the list is read.
+                need_ids = id_list.split(after_marker)
                 if not need_ids:
                     continue
                 start_column = end + len(after_marker) - len(after_marker.lstrip())
