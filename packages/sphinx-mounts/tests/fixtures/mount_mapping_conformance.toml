@@ -81,7 +81,8 @@
 #     not, whose own `include` and `exclude` take them -- which this reader names under
 #     the walking mount and does not report.
 #     `path_escape` is judged on the documents' dependencies, so its cases reference files
-#     with `literalinclude`, which both readers record as a dependency
+#     with `literalinclude`, which both readers record as a dependency, or with `image`
+#     where the case is about an asset reference, which both readers check too
 #   - a case carrying `divergent` is one a tool answers otherwise. Each key names a tool,
 #     its value a table of what that tool answers INSTEAD, in the keys of `expect` (a key
 #     it does not give is the case's), plus its reason:
@@ -2230,7 +2231,7 @@ findings = []
 [[case]]
 name = "a-path-check-allow-glob-is-refused"
 section = "confinement"
-why = "an entry is an exact file, and a glob is a hard error (sections 4, 9)"
+why = "an entry names a file, or a folder when written with a trailing /, never a pattern: a glob is a hard error (sections 4, 9)"
 toml = '''
 [[source.mounts]]
 dir = "../bundle"
@@ -2249,7 +2250,7 @@ refused = true
 [[case]]
 name = "a-path-check-allow-directory-is-refused"
 section = "confinement"
-why = "an entry naming an existing directory is a hard error, since it would exempt a tree (sections 4, 9)"
+why = "an entry written without a trailing / names one file, so one naming an existing directory is a hard error: the spelling decides, never the disk (sections 4, 9)"
 toml = '''
 [[source.mounts]]
 dir = "../bundle"
@@ -2396,6 +2397,39 @@ paths = { "api/page" = "../bundle/page.rst" }
 findings = ["path_escape"]
 
 [[case]]
+name = "path-check-allow-folder-image-through-a-directory-link-escapes"
+section = "confinement"
+why = "an asset reference below an allowed folder as written, reaching out through a directory link inside it, is asked where it really is, as under a root, and escapes (sections 3, 9)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+path_check_allow = ["../gen/"]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. image:: ../gen/linked/x.png\n\n.. image:: ../gen/own.png\n", "elsewhere/x.png" = "png\n", "gen/own.png" = "png\n", "gen/linked" = { link = "../elsewhere" } }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = ["path_escape"]
+
+[[case]]
+name = "path-check-allow-folder-staged-image-is-inside"
+section = "confinement"
+why = "an asset reference through a file link of an allowed folder resolves to the link's target, which counts as below the folder (section 9 identity set, sphinx-needs#2700)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+path_check = "error"
+path_check_allow = ["../staged/"]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. image:: ../staged/a.png\n", "cache/a.png" = "png\n", "staged/a.png" = { link = "../cache/a.png" } }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = []
+
+[[case]]
 name = "a-path-check-allow-folder-not-on-disk-is-silent"
 section = "confinement"
 why = "a folder entry naming nothing on disk is not reported, as a file entry is not (sections 4, 9)"
@@ -2426,6 +2460,24 @@ tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: ../gen/a/x.txt\n
 [case.expect]
 docnames = ["api/page", "index"]
 paths = { "api/page" = "../bundle/page.rst" }
+findings = []
+
+[[case]]
+name = "path-check-allow-folder-on-a-file-list-with-files-root"
+section = "confinement"
+why = "a folder entry applies to a file-list mount with files_root as to any mount, beside the root set files_root adds (sections 4, 5.2, 9)"
+toml = '''
+[[source.mounts]]
+files = ["../bundle/guide/page.rst"]
+files_root = "../bundle"
+mount_at = "api"
+path_check = "error"
+path_check_allow = ["../gen/"]
+'''
+tree = { "bundle/guide/page.rst" = "Page\n====\n\n.. literalinclude:: ../../gen/a/x.txt\n\n.. literalinclude:: ../snippets/s.txt\n", "bundle/snippets/s.txt" = "s\n", "gen/a/x.txt" = "gen\n" }
+[case.expect]
+docnames = ["api/guide/page", "index"]
+paths = { "api/guide/page" = "../bundle/guide/page.rst" }
 findings = []
 
 [[case]]

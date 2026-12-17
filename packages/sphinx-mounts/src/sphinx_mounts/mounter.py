@@ -115,8 +115,9 @@ class DocRoot(NamedTuple):
         an escape can name the mount that has to be fixed rather than
         speaking of "the bundle root" in the abstract.
     :param allowed: The owning mount's ``path_check_allow`` file entries (written
-        without a trailing separator): exact files outside the roots a doc may still reference, as recorded (lexical) and
-        compared resolved (:func:`allowed_keys`).
+        without a trailing separator): exact files outside the roots a doc may
+        still reference, as recorded (lexical) and compared resolved
+        (:func:`allowed_keys`).
     :param followed: For a directory mount, the directory links its walk
         followed, as the walk names them: with the file symlinks under its roots,
         the source of its identity set (:class:`BundleTargets`). ``None`` for a

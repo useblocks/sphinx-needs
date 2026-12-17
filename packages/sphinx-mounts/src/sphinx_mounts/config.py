@@ -888,7 +888,9 @@ def _check_allow_entries(mount: MountConfig, index: int, confdir: Path) -> None:
         msg = (
             f"sphinx-mounts: mounts[{index}] path_check_allow names a directory "
             f"without a trailing '/': {listed}. An entry without one names a single "
-            f"file; add a trailing '/' to allow every file below the folder."
+            f"file; to allow every file below the folder, write the entry as a "
+            f"string with a trailing '/' (a pathlib.Path cannot keep one), or list "
+            f"it in path_check_allow_folders on a MountConfig built in Python."
         )
         raise MountConfigError(msg)
     files = [

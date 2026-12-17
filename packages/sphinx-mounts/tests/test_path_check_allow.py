@@ -327,6 +327,9 @@ def test_a_directory_is_refused(tmp_path):
     with pytest.raises(MountConfigError, match="directory") as caught:
         parse_mounts([{"dir": "docs", "path_check_allow": ["src"]}], tmp_path)
     assert "trailing '/'" in str(caught.value)
+    # A `Path` cannot keep the `/`, so the message names both ways to write a folder.
+    assert "as a string" in str(caught.value)
+    assert "path_check_allow_folders" in str(caught.value)
 
 
 @pytest.mark.skipif(os.name == "nt", reason="symlinks need elevated rights on Windows")
@@ -615,9 +618,27 @@ def test_a_mount_config_instance_names_folders_in_their_own_field(tmp_path):
         MountConfig(dir=Path("/docs"), path_check_allow_folders=("gen/",))  # type: ignore[arg-type]
 
 
-def test_path_check_allow_folders_is_not_a_toml_key(tmp_path):
-    """Written in TOML it is an unknown key, reported and ignored, so the one key a
-    user writes stays ``path_check_allow``."""
+def test_path_check_allow_folders_is_not_a_toml_key(
+    make_app, make_host_project, tmp_path
+):
+    """Written in TOML it is an unknown key, REPORTED and ignored, so the one key a
+    user writes stays ``path_check_allow``. Were it a known field, ``from_dict`` would
+    accept it silently and never read it: no folder, and no word about it."""
+    repo = _bundle(tmp_path, "../gen/x.txt")
+    _write(repo / "gen" / "x.txt", "gen\n")
+    host = make_host_project()
+    # By hand: `write_ubproject_toml` writes only the keys it knows.
+    _write(
+        host / "ubproject.toml",
+        '[[source.mounts]]\ndir = "../repo/docs"\nmount_at = "guide"\n'
+        'path_check_allow_folders = ["../repo/gen"]\n',
+    )
+    _replace_index_toctree(host, "guide/index")
+    app = _build(make_app, host)
+
+    (unknown,) = _of(app, "mounts.unknown_key")
+    assert "path_check_allow_folders" in unknown
+    assert [p.rsplit("repo/", 1)[1] for p in _escaped(app)] == ["gen/x.txt"]
     (mount,) = parse_mounts(
         [{"dir": "docs", "path_check_allow_folders": ["gen"]}], tmp_path
     )
@@ -662,6 +683,19 @@ def test_a_trailing_backslash_names_a_folder_on_windows(tmp_path):
     (mount,) = parse_mounts([{"dir": "docs", "path_check_allow": ["gen\\"]}], tmp_path)
     assert mount.path_check_allow_folders == (tmp_path / "gen",)
     assert mount.path_check_allow == ()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="a trailing backslash is Windows' spelling")
+def test_a_trailing_backslash_names_a_folder_through_the_toml_on_windows(tmp_path):
+    """The TOML route anchors the entry first, and ``ntpath.normpath`` drops the
+    trailing ``\\``: the folder spelling is put back, so the entry stays a folder."""
+    from sphinx_mounts.config import _anchor_toml_paths
+
+    raw = [{"dir": "docs", "path_check_allow": ["..\\gen\\", "..\\src\\BUILD"]}]
+    _anchor_toml_paths(raw, tmp_path / "cfg")
+    (mount,) = parse_mounts(raw, tmp_path)
+    assert mount.path_check_allow_folders == (tmp_path / "gen",)
+    assert mount.path_check_allow == (tmp_path / "src" / "BUILD",)
 
 
 @pytest.mark.skipif(os.name == "nt", reason="a backslash is a separator on Windows")
