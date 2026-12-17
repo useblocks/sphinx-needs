@@ -1233,7 +1233,9 @@ def _analyse_at_the_repository_root(tmp_path: Path, lock: bool) -> tuple[object,
     repo = tmp_path / "repo"
     _fake_git_repo(repo)
     (repo / "a.c").write_text("// @First, IMPL_1, impl\n", encoding="utf-8")
-    (repo / ".git" / "hook.c").write_text("// @Hook, IMPL_HOOK, impl\n", encoding="utf-8")
+    (repo / ".git" / "hook.c").write_text(
+        "// @Hook, IMPL_HOOK, impl\n", encoding="utf-8"
+    )
     config = repo / "ubproject.toml"
     config.write_text(
         "[codelinks]\nset_remote_url = true\n"
