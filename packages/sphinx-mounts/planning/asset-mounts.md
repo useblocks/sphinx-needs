@@ -171,24 +171,35 @@ other, whatever resolves it.
   no case;
 - any reference with a scheme (`https://…`) or a `data:` URI;
 - the reference of any directive or role not in the table, even where it resolves
-  its path through `BuildEnvironment.relfn2path`: this reader looks a reference up
-  only for a caller the table names. That holds inside the content a table entry
-  parses as well — an unlisted directive or role in an included MyST snippet, or in
-  the content of an imported need, is not looked up, while a table entry there is.
-  Sphinx's translated-name probe for an image (`figure_language_filename`) is looked
-  up only where it serves the table's image and `graphviz` rows; probing for any
-  other caller, it is not.
+  its path through `BuildEnvironment.relfn2path`. This reader closes the table **per
+  call**, not per calling extension: it looks a reference up for a call made while a
+  function the table names is running, and not for a call made from the content
+  that function parses or from an event it emits. So an unlisted directive or role
+  in an included MyST snippet, or in the content of an imported need, is not looked
+  up, while a table entry there is; an `include-read` listener is not looked up,
+  under `include` and MyST's `{include}` alike. Code that runs inside a table
+  function's call without parsing content or emitting an event is inside it: a
+  wrapper another extension put around a table function before this reader's own
+  wrap has its calls looked up, as the function's own are. Sphinx's translated-name
+  probe for an image (`figure_language_filename`) is looked up only where it serves
+  the table's image and `graphviz` rows; probing for any other caller, it is not.
 
 **When the lookup cannot be reached.** This reader looks a reference up from inside
-the build, and another extension can stand between a table entry and the lookup —
-by replacing the environment's path resolution without delegating to what it
-replaced — or a listed plugin can have moved the function the table names. Then the
-table's references resolve as they would without assets, so each one an asset
-alone would answer is reported missing by its directive, and the reader says why
-once per build: `mounts.asset_lookup_unreachable`, naming what it found in the
-lookup's place, or the function it could not find. It is reported only for a
-project with a contributing mount that declares assets. ubCode resolves every row in
-its own code and has no such report.
+the build, and a row of the table can stop reaching the lookup in three ways:
+another extension replaces the environment's path resolution without delegating to
+what it replaced; it registers its own directive under a table directive's name
+(`override=True`), or disconnects one of the collectors that resolve images and
+downloads, so the function the table names is no longer what runs; or a plugin
+the project loads no longer has the function the table names. Then that row's
+references resolve as they would without assets, so each one an asset alone would
+answer is reported missing by its directive, and the reader says why, once per
+build however many causes it finds: `mounts.asset_lookup_unreachable`, naming what
+it found in the lookup's place, the directive's registered class, or the function
+it could not find. It is reported only for a project with a contributing mount that
+declares assets, and only about an extension **loaded in that project's
+application** — one merely installed in the same Python environment is never
+imported, wrapped or reported. ubCode resolves every row in its own code and has no
+such report.
 
 ### 14.4 Confinement
 
@@ -413,7 +424,7 @@ gains: "for every mounted document, as §14.2 step 1 states, `..` collapsed by s
 §7.1, two new rows, in alphabetical place:
 
 ```markdown
-| `mounts.asset_lookup_unreachable` | a contributing mount declares assets, and the lookup cannot be reached: another extension replaced the environment's path resolution without delegating, or a function §14.3's table names is missing from an installed plugin (§14.3) | reported once per build; the references go on resolving without assets |
+| `mounts.asset_lookup_unreachable` | a contributing mount declares assets, and a row of §14.3's table cannot reach the lookup: another extension replaced the environment's path resolution without delegating, re-registered a table directive or disconnected an asset collector, or a plugin loaded in the application lacks the function the table names (§14.3) | reported once per build; the rows concerned go on resolving without assets |
 | `mounts.missing_asset` | an asset's `src` names nothing on disk, judging a symlink by its target (§14.7) | that asset dropped: not looked up, not copied; the rest of the mount is mounted |
 ```
 
@@ -583,6 +594,18 @@ runs; with one that delegates and is never removed (`PROTO_HOSTILE=chain`), ever
 looked up and nothing was reported, and on a second, incremental build the earlier build's
 partial, carried inside the other override through `environment.pickle`, answered nothing.
 
+The review's probe (`sn2699/probe-review/flags/`), against the prototype as revised for the three
+points above, on the same two versions and both `-j` values: an `include-read` listener's call is
+suspended under `include` and under MyST's `{include}` alike (it was answered under `{include}`
+before `EventManager.emit` was suspended); a wrapper around `LiteralInclude.run` installed at
+`setup` has its call answered, and one around `Graphviz.run` installed after ours does not;
+re-registering `literalinclude` with a class of its own (`override=True`) is reported once, naming
+that class; a build whose configuration loads neither sphinxcontrib-plantuml nor
+sphinxcontrib-mermaid, both installed, ends with neither module imported and nothing reported; and
+the displacing override above is reported once per build although `env-updated` and
+`build-finished` both check. The prototype's own case gave the same lookups as before, with no
+report, on all four runs.
+
 **Why MyST's plain links are excluded.** With an override that answers every caller, a page's
 `[API](doxygen/index.html)` stops being an unresolved cross-reference (`myst.xref_missing`) and
 becomes `<a class="reference download internal" href="_downloads/<hash>/index.html">`: MyST's
@@ -652,9 +675,16 @@ never by inspecting the call stack:
   function is a non-data descriptor, so an entry in the instance `__dict__` shadows the class
   attribute for every caller of section 4, and nothing else in the process sees it.
 - **Flag the table's callers.** One `contextvars.ContextVar` holds a stack of flags; the override
-  answers a call only when the flag on top is **admit**. sphinx-mounts sets it from the callers'
-  side, at `env-before-read-docs` (after every extension's `setup`, so every listed plugin that is
-  installed has been imported), idempotently:
+  answers a call only when the flag on top is **admit**. Every wrapper below pushes its flag on
+  entry and resets it in a `finally`, so a directive that raises (a missing include) leaves the
+  stack as it found it (measured: the next unlisted directive and role on the page were not
+  admitted). sphinx-mounts sets the flags from the callers' side, at `env-before-read-docs`, after
+  every extension's `setup`, and idempotently. It touches only what the application **loaded**:
+  Sphinx's and docutils' own rows always, a plugin's rows only when its extension is in
+  `app.extensions` (`sphinx.ext.graphviz`, `sphinxcontrib.plantuml`, `sphinxcontrib.mermaid`,
+  `sphinx_needs`, `myst_parser`), whose modules that extension's `setup` has already imported.
+  It never imports a module to wrap it, so a plugin merely installed beside the project is
+  neither loaded nor reported.
   - it wraps each function of section 4's table, on its class, with `functools.wraps` so
     `__wrapped__` and the name survive, in a wrapper that pushes **admit** for the length of the
     call: `sphinx.directives.other.Include.run`, `sphinx.directives.code.LiteralInclude.run`,
@@ -664,8 +694,10 @@ never by inspecting the call stack:
     `needreport.NeedReportDirective.run`, and `myst_parser.mocking.MockIncludeDirective.run`. The
     class attribute is wrapped as it is found, so `NeedimportDirective.run` is wrapped outside
     whatever decorators it carries (`@measure_time`, `_refusing`), and a later replacement of an
-    admitted function is wrapped in turn at the next build. A wrapper already ours, found
-    anywhere in the attribute's `__wrapped__` chain, is not wrapped again;
+    admitted function is wrapped in turn at the next build. Before wrapping, the attribute's whole
+    `__wrapped__` chain is walked (with a guard against a cycle); a wrapper of ours with the same
+    flag found anywhere in it means the attribute is not wrapped again, so another extension that
+    wraps over ours between two builds in one process does not get a second wrap of ours inside it;
   - the two collectors are reached through their listeners, because `ImageCollector` and
     `DownloadFileCollector` connected their **bound** `process_doc` while the built-in extensions
     loaded, before sphinx-mounts, so wrapping the class reaches nothing: each `doctree-read`
@@ -673,12 +705,18 @@ never by inspecting the call stack:
     by `entry._replace(handler=<wrapper>)`, keeping its id, priority and position (measured on
     7.4.7 and 9.2.0: `EventListener` is a `NamedTuple` there in both). That is a private Sphinx
     name, so it lives in `mounter.py` with its comment, as the package's `AGENTS.md` requires;
-  - it wraps the entry points that parse **nested content** in a wrapper that pushes
-    **suspend**: docutils' `misc.Include.run` (which Sphinx's `include` calls), `RSTState.nested_parse`
-    and `Inliner.parse`, and MyST's `DocutilsRenderer.nested_render_text`. So a table entry that
-    parses content — a MyST `{include}`, imported need content — admits its own call and not the
-    unlisted directives and roles in that content, while a table entry inside the content pushes
-    **admit** again and is answered;
+  - it wraps the entry points that parse **nested content**, and the one that runs other
+    extensions' listeners, in a wrapper that pushes **suspend**: docutils' `misc.Include.run`
+    (which Sphinx's `include` calls), `RSTState.nested_parse` and `Inliner.parse`, MyST's
+    `DocutilsRenderer.nested_render_text`, and Sphinx's `EventManager.emit` (through which
+    `app.emit` and `emit_firstresult` go). So a table entry that parses content — a MyST
+    `{include}`, imported need content — admits its own call and not the unlisted directives and
+    roles in that content, while a table entry inside the content pushes **admit** again and is
+    answered; and a listener a table entry triggers — `include-read`, which Sphinx emits under `include` from
+    inside docutils' `Include.run` (its patched `insert_input`), and `MockIncludeDirective.run`
+    emits directly under MyST's `{include}` —
+    is suspended in both syntaxes. The collectors still answer: their own listener wrappers push
+    **admit** above the **suspend** of the `doctree-read` emit;
   - `search_image_for_language` is not wrapped. Its two callers, the image collector and
     `graphviz`, are table entries, so its probe is answered inside their extent; called by
     anything else it is unflagged and gets the class method's answer.
@@ -686,9 +724,13 @@ never by inspecting the call stack:
   The wrappers are left in place for the life of the process. Outside a build of a project with
   a live mount nothing reads the flag, so they change no answer anywhere else. A flag stack is
   per thread and per process, so a forked parallel reader starts with an empty one. A function
-  of the table that an installed plugin no longer has is not wrapped. Its row then resolves as
+  of the table that a loaded plugin no longer has is not wrapped. Its row then resolves as
   without assets, and the build reports it (**Detect** below). Each row is pinned by a suite test
-  on every supported version.
+  on every supported version. What the flags cannot tell apart is code that runs within a table
+  function's call without parsing or emitting: a wrapper another extension installed around
+  `LiteralInclude.run` at its `setup`, before ours, runs inside our admit and its own
+  `relfn2path` call is answered from assets (measured), while one installed after ours runs
+  outside it and is not. §14.3 states this as "closed per call".
 - **Answer.** For an admitted call, a mounted document (its docname in `project._doc_roots`) and
   a relative reference, the override answers §14.2 itself: step 1 lexically (the recorded
   directory, `os.path.join`, `os.path.normpath`; for `.*`, a `glob` there), then steps 2 and 3.
@@ -720,7 +762,17 @@ never by inspecting the call stack:
   under **probe**, marks the probe reached and delegates. If the mark is not set (or the call
   raises), a later override replaced ours without delegating, and the warning names its type
   (for a `functools.partial`, its `func`'s qualified name). The install reports, under the same
-  subtype, each function of the table that an installed plugin lacks. A delegating
+  subtype, two more causes. One is each function of the table that a loaded plugin lacks. The
+  other is each table directive whose registered class — what
+  `docutils.parsers.rst.directives._directives` holds for `include`, `literalinclude`, `graphviz`,
+  `uml`, `mermaid`, `needimport` and `needreport` (MyST's `{include}` resolves `include` there too)
+  — no longer leads to our wrapper: its function's whole `__wrapped__` chain is walked, so a
+  subclass that inherits the wrapped function passes and a class registered with `override=True`
+  that does not, fails. A collector whose `doctree-read` listener is gone is reported too. The
+  report is made **once per build**: the install, `env-updated` and `build-finished` share one
+  flag on the environment, reset at the install, and whichever finds a cause first reports every
+  cause it found then; `build-finished` checks only if `env-updated` did not already remove our
+  override. A delegating
   override installed after ours is reached by the table's calls with the flag still on top, so
   every row is still answered, and nothing is reported; one installed and removed again while
   documents are read is not seen. Measured with the prototype on both versions and both `-j`
@@ -810,6 +862,11 @@ new `tests/test_assets.py`, each on every supported Sphinx:
   `{include}`d snippet and inside imported need content is answered;
 - `test_nested_content_in_an_admitted_extent_is_not_looked_up` — an unlisted directive and an
   unlisted role, from a test extension, inside the same two places get the class method's answer;
+- `test_an_event_listener_inside_a_table_entry_is_not_looked_up[include|myst-include]` — an
+  `include-read` listener's own `relfn2path` call gets the class method's answer in both syntaxes;
+- `test_a_wrapper_installed_before_ours_is_looked_up` — pins §14.3's "closed per call": a test
+  extension's wrapper around `LiteralInclude.run`, installed at its `setup`, has its call answered,
+  and one installed after ours does not;
 - `test_a_myst_link_is_never_looked_up` — a plain and a `project:` link to an asset keep
   `myst.xref_missing`, and `_downloads/` stays empty;
 - `test_an_unlisted_caller_is_not_looked_up` — the same test extension's directive and role on a
@@ -819,9 +876,21 @@ new `tests/test_assets.py`, each on every supported Sphinx:
   every row looked up, reports nothing and survives both removals; and on an incremental second
   build, with that override still holding our first partial, the lookups are the first build's;
 - `test_a_displacing_override_is_reported` — one installed after ours that does not delegate is
-  named by `mounts.asset_lookup_unreachable`, once, and the references resolve without assets;
-- `test_a_missing_table_function_is_reported` — with a listed plugin's function deleted by the
+  named by `mounts.asset_lookup_unreachable`, exactly once although `env-updated` and
+  `build-finished` both check, and the references resolve without assets;
+- `test_a_missing_table_function_is_reported` — with a loaded plugin's function deleted by the
   test, `mounts.asset_lookup_unreachable` names it, and a project without assets reports nothing;
+- `test_a_reregistered_table_directive_is_reported` — `literalinclude` re-registered with a class
+  of its own (`override=True`) is named; one re-registered with a subclass of `LiteralInclude` that
+  inherits `run` is looked up and not reported;
+- `test_a_disconnected_collector_is_reported` — the image collector's listener disconnected by the
+  test is named;
+- `test_an_unloaded_plugin_is_neither_imported_nor_reported` — a project that does not load
+  sphinxcontrib-mermaid, with it installed (and with its function deleted), builds with the module
+  absent from `sys.modules` and nothing reported;
+- `test_a_rewrap_between_builds_is_not_wrapped_twice` — two builds in one process with a test
+  extension wrapping `LiteralInclude.run` over ours in between: the chain holds one wrapper of ours,
+  and every row is looked up once per reference;
 - `test_override_is_gone_after_the_build` — absent from `env.__dict__` and from
   `environment.pickle`, serially and with `-j 2`, and a second application built in the same
   process without assets sees the class method; built twice in one process with assets, the
@@ -1084,5 +1153,11 @@ The design rulings left these open, or did not reach them:
   reading the call stack, which a decorator, a helper or another extension's delegating override
   defeats.
 - **A lookup that cannot be reached is reported** (§14.3), as `mounts.asset_lookup_unreachable`,
-  rather than left to show up only as missing-file reports: a later override that does not
-  delegate, or a table function a plugin no longer has, would otherwise silently undo every asset.
+  once per build, rather than left to show up only as missing-file reports: a later override that
+  does not delegate, a table directive re-registered over ours, a disconnected collector, or a
+  table function a loaded plugin no longer has would otherwise silently undo the assets of those
+  rows. Only extensions the application loaded are wrapped or reported.
+- **The table is closed per call** (§14.3): a call made while a table function runs is looked up,
+  one made from content it parses or an event it emits is not. A third party's wrapper around a
+  table function installed before ours is inside the call; telling it apart would take reading the
+  call stack, which the flags were chosen to avoid.
