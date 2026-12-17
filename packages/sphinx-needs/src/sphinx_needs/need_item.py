@@ -1547,10 +1547,8 @@ class NeedItem:
            A value of the wrong type for a field (a core field with a schema, such as
            ``status`` or ``tags``, or an extra field) is refused; it was set.
         """
-        if key in self._derived:
-            raise KeyError(
-                f"Cannot set derived field {key!r} in NeedItem: its value is computed by its derive rule."
-            )
+        self._refuse_derived(key)
+        self._refuse_closed(key)
         if (
             self._fields is not None
             and (
@@ -1563,6 +1561,18 @@ class NeedItem:
                 f"Value for field {key!r} of need {self.id!r} must be "
                 f"{_expected_type(field)}, not {type(value).__name__} {value!r}."
             )
+        self._store(key, value)
+
+    def _set_extended(self, key: str, value: Any) -> None:
+        """Set a field as a ``needextend`` applies it.
+
+        Every refusal of ``need[key] = value`` holds here but the type check: the value
+        was converted by the field's declaration when the needextend's document was
+        read, and a need kept from an earlier build is checked against this build's
+        declarations, which a field declared from code may have changed since (the
+        schema validation then reports the value, as it did before the check).
+        """
+        self._refuse_derived(key)
         self._set_resolved(key, value)
 
     def _set_resolved(self, key: str, value: Any) -> None:
@@ -1576,19 +1586,39 @@ class NeedItem:
         of a field, as the resolver checks the type of what it computes itself, and
         reports a value of the wrong type as a warning.
         """
+        self._refuse_closed(key)
+        self._store(key, value)
+
+    def _refuse_derived(self, key: str) -> None:
+        """:raises KeyError: if ``key`` is a derived field, which its rule computes."""
+        if key in self._derived:
+            raise KeyError(
+                f"Cannot set derived field {key!r} in NeedItem: its value is computed by its derive rule."
+            )
+
+    def _refuse_closed(self, key: str) -> None:
+        """:raises KeyError: if ``key`` is closed to every write: immutable, computed,
+        a source or content key, or ``constraints`` once its results are computed."""
         if key in self._immutable_core:
             raise KeyError(f"Cannot modify immutable key {key!r} in NeedItem.")
-        elif key == "constraints":
-            if self._constraint_results is not None:
-                raise KeyError(
-                    "Cannot modify 'constraints' if 'constraints_results' has already been computed."
-                )
-        elif key in self._computed:
+        if key == "constraints" and self._constraint_results is not None:
+            raise KeyError(
+                "Cannot modify 'constraints' if 'constraints_results' has already been computed."
+            )
+        if key in self._computed:
             raise KeyError(f"Cannot modify computed key {key!r} in NeedItem.")
-        elif key in self._source.dict_repr:
+        if key in self._source.dict_repr:
             raise KeyError(f"Cannot modify source key {key!r} in NeedItem.")
-        elif key in self._content.dict_repr:
+        if key in self._content.dict_repr:
             raise KeyError(f"Cannot modify content key {key!r} in NeedItem.")
+
+    def _store(self, key: str, value: Any) -> None:
+        """Store ``value`` under ``key``, a link's value checked and converted, once the
+        refusals of the caller have run."""
+        if key == "constraints":
+            # as before the refusals were split from the writes: a write of
+            # ``constraints`` its results do not refuse stores nothing
+            pass
         elif key in self._core:
             self._core[key] = value  # ty: ignore[non-literal-typed-dict-key]
         elif key in self._extras:

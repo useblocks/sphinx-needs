@@ -449,22 +449,25 @@ def extend_needs_data(
                             if isinstance(field_value.value, list):
                                 # an unset nullable field is None: appending sets it
                                 current = need[option_name]
-                                need[option_name] = [
-                                    *(current if current is not None else []),
-                                    *field_value.value,
-                                ]
+                                need._set_extended(
+                                    option_name,
+                                    [
+                                        *(current if current is not None else []),
+                                        *field_value.value,
+                                    ],
+                                )
                             elif isinstance(field_value.value, str):
                                 current = need[option_name]
                                 if not current:
                                     # an unset or empty value: the text as written
-                                    need[option_name] = field_value.value
+                                    need._set_extended(option_name, field_value.value)
                                 elif option_name not in COMMA_APPENDED:
-                                    need[option_name] = (
-                                        current + " " + field_value.value
+                                    need._set_extended(
+                                        option_name, current + " " + field_value.value
                                     )
                                 elif field_value.value:
-                                    need[option_name] = (
-                                        f"{current}, {field_value.value}"
+                                    need._set_extended(
+                                        option_name, f"{current}, {field_value.value}"
                                     )
                             else:
                                 current = need[option_name]
@@ -515,12 +518,12 @@ def extend_needs_data(
                             continue
                         need._dynamic_fields.pop(option_name, None)
                         parts.pop((need.id, option_name), None)
-                        need[option_name] = typed_empty(field)
+                        need._set_extended(option_name, typed_empty(field))
                     case (ExtendType.REPLACE | ExtendType.DELETE, FieldLiteralValue()):
                         if (df := need._dynamic_fields.get(option_name)) is not None:
                             need._dynamic_fields.pop(option_name, None)
                         parts.pop((need.id, option_name), None)
-                        need[option_name] = field_value.value
+                        need._set_extended(option_name, field_value.value)
                     case (ExtendType.REPLACE | ExtendType.DELETE, FieldFunctionArray()):
                         need._dynamic_fields[option_name] = field_value
                         parts.pop((need.id, option_name), None)
@@ -613,7 +616,7 @@ def _hold_placeholder(need: NeedItem, option_name: str, schema: FieldsSchema) ->
     the call was written in the need or set by an extend. An array keeps the items
     written before a call was appended to them; anything else is empty.
     """
-    need[option_name] = placeholder(need, option_name, schema)
+    need._set_extended(option_name, placeholder(need, option_name, schema))
 
 
 #: What computes the fields a needextend filter names, keyed by (a declared rule

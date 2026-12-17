@@ -398,7 +398,7 @@ what its rule computes, and ``need[name] = value`` raises ``KeyError``.
 A value must be of the type the field's declaration gives: ``need[name] = value`` raises
 ``TypeError``, naming the field, the need and the type expected, for a value of another type
 (``need["tags"] = "a,b"`` for a list of strings, ``True`` for an integer) and for ``None`` where
-the field does not admit it (not nullable, at the default severity ``violation``), as it does for a
+the field does not admit it (not nullable, at severity ``violation``, the default), as it does for a
 link value that is not a list. The value is kept
 as written (an integer in a ``number`` field is not converted to a float). Write a new value
 rather than change the one a need holds in place (``need["tags"] = [*need["tags"], "new"]``, not
