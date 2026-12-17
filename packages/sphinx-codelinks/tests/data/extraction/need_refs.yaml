@@ -330,6 +330,28 @@ brace_after_space_is_text:
     /// @implements {REQ_1} REQ_2
     void f() {}
 
+brace_alias_keeps_parentheses:
+  # Between an alias's braces a ``(`` opens no description: the parentheses belong to the
+  # id, which is how an id that holds them can be referenced.
+  lang: cpp
+  config:
+    need_id_markers: ["@implements"]
+  extract: [need_refs]
+  source: |
+    /// @implements{REQ(1)}
+    void f() {}
+
+brace_alias_first_close_ends:
+  # An alias's arguments end at the first ``}``: braces do not nest, and a ``{`` between
+  # them belongs to the id.
+  lang: cpp
+  config:
+    need_id_markers: ["@implements"]
+  extract: [need_refs]
+  source: |
+    /// @implements{REQ_{1}}
+    void f() {}
+
 unclosed_paren:
   # A description that is not closed runs to the end of the text: nothing after its
   # ``(`` is read.
