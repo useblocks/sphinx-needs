@@ -692,6 +692,13 @@ def _left_out(message: str) -> str:
     return f"project 'code': remote_url_pattern {message}, and the project's remote links are left out"
 
 
+#: why a pattern that formats the line by its type is flagged (#2707)
+_LINE_TYPES = (
+    "cannot be filled alike for every link ({line} is text in a created need's link "
+    "and a number in a reference's, and this pattern formats the two differently)"
+)
+
+
 def _unknown(placeholder: str) -> str:
     return _left_out(
         f"uses the unknown placeholder {placeholder}; the known ones are {{commit}}, "
@@ -782,6 +789,21 @@ def _unknown(placeholder: str) -> str:
         pytest.param("https://h/static", [], id="no-placeholder"),
         pytest.param("h/{line:>5}", [], id="valid-line-spec"),
         pytest.param(
+            "h/{line:03}",
+            [_left_out(f"'h/{{line:03}}' {_LINE_TYPES}")],
+            id="line-zero-padded-number-or-text",
+        ),
+        pytest.param(
+            "h/{line:5}",
+            [_left_out(f"'h/{{line:5}}' {_LINE_TYPES}")],
+            id="line-aligned-by-type",
+        ),
+        pytest.param(
+            "h/{line!r}",
+            [_left_out(f"'h/{{line!r}}' {_LINE_TYPES}")],
+            id="line-repr",
+        ),
+        pytest.param(
             "h/{commit:{line}}",
             [
                 _left_out(
@@ -830,6 +852,11 @@ _REV_PATTERN = "https://github.com/example-org/example-firmware/blob/{rev}/{path
                 )
             ],
             id="unbalanced",
+        ),
+        pytest.param(
+            "https://h/{commit}/{path}#L{line:03}",
+            [_left_out(f"'https://h/{{commit}}/{{path}}#L{{line:03}}' {_LINE_TYPES}")],
+            id="line-by-type",
         ),
     ],
 )

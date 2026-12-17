@@ -525,12 +525,17 @@ def _tree_with_git_directories(root: Path) -> None:
 
 
 @pytest.mark.parametrize("gitignore", [True, False], ids=["gitignore", "no-gitignore"])
-@pytest.mark.parametrize("include", [[], ["**/*.cpp"]], ids=["all", "include"])
+@pytest.mark.parametrize(
+    "include",
+    [[], ["**/*.cpp"], ["**"], ["*"]],
+    ids=["all", "include", "include-everything", "include-any-name"],
+)
 def test_discovery_never_enters_a_git_directory(
     tmp_path: Path, gitignore: bool, include: list[str]
 ) -> None:
     """Discovery does not descend into a ``.git`` directory, at the top or nested, as
-    git itself never treats one as part of the work tree. A ``src_dir`` at or above a
+    git itself never treats one as part of the work tree, whatever the include patterns
+    say (``**`` and ``*`` match the ``.git`` directory itself). A ``src_dir`` at or above a
     repository's root used to walk its git directory: a source-suffixed file there was
     traced, and an unreadable ``.git`` stopped the walk with a permission error
     (#2708)."""
