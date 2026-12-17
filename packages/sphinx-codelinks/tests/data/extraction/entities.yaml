@@ -2562,6 +2562,45 @@ rule_cpp_marker_before_colliding_hidden_friends:
     - {id: IMPL_R_FRK2_3, outcome: exact, entity_kind: "function", qualified_name: "ns::link", start: 13, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: void ns::link(A &, B &), one function declared a friend in A and in B"}
     - {id: IMPL_R_FRK2_4, outcome: exact, entity_kind: "function", qualified_name: "ns::link", start: 17, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: void ns::link(A &, B &), one function declared a friend in A and in B"}
 
+rule_cpp_marker_before_a_friend_with_a_trailing_return_type:
+  # A friend declared with a placeholder type and a trailing return type is looked
+  # through as any other friend with a plain name.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    namespace ns {
+    struct W {
+        // @A trailing return type, IMPL_R_FRA_2, impl
+        friend auto tr(W&) -> int;
+    };
+    }
+  truth:
+    - {id: IMPL_R_FRA_2, outcome: exact, entity_kind: "function", qualified_name: "ns::tr", start: 4, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: auto ns::tr(W &) -> int"}
+
+rule_cpp_marker_before_a_friend_with_a_qualified_type_or_a_misread_head:
+  # A friend whose type is a qualified name (``io::Stream&``) is not looked through:
+  # the grammar reads a friend conversion operator of another class the same way, as
+  # the type ``X::operator``. Nor is one whose declaration the grammar misreads (a macro
+  # before the return type). A marker before either stays with the class around it.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    #define EXPORT
+    namespace io { struct Stream; }
+    namespace ns {
+    struct W {
+        // @A qualified return type, IMPL_R_FRT_1, impl
+        friend io::Stream& operator<<(io::Stream&, const W&);
+        // @A macro before the return type, IMPL_R_FRT_2, impl
+        friend EXPORT void ex(W&);
+    };
+    }
+  truth:
+    - {id: IMPL_R_FRT_1, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 4, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: io::Stream &ns::operator<<(io::Stream &, const W &) -- a friend of a qualified type is not looked through, so the class around it"}
+    - {id: IMPL_R_FRT_2, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 4, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: void ns::ex(W &) -- the grammar misreads the macro (an error node), so the class around it"}
+
 rule_cpp_reopened_inline_namespace:
   # A namespace that reopens one of the file's inline namespaces without inline is
   # inline too: what it holds, and a definition written through it, leave it out.

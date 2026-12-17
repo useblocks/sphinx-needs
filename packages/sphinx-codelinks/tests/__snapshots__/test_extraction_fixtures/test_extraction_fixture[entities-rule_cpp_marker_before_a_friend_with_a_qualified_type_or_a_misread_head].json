@@ -1,0 +1,86 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 4,
+        "column": 8
+      },
+      "end": {
+        "row": 4,
+        "column": 51
+      }
+    },
+    "tagged_scope": "struct W {\n    // @A qualified return type, IMPL_R_FRT_1, impl\n    friend io::Stream& operator<<(io::Stream&, const W&);\n    // @A macro before the return type, IMPL_R_FRT_2, impl\n    friend EXPORT void ex(W&);\n}",
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 4,
+      "end": 9,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "ns::W",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "struct",
+          "name": "W"
+        }
+      ],
+      "mechanism": "enclosing"
+    },
+    "need": {
+      "title": "A qualified return type",
+      "id": "IMPL_R_FRT_1",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "struct_specifier"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 6,
+        "column": 8
+      },
+      "end": {
+        "row": 6,
+        "column": 58
+      }
+    },
+    "tagged_scope": "struct W {\n    // @A qualified return type, IMPL_R_FRT_1, impl\n    friend io::Stream& operator<<(io::Stream&, const W&);\n    // @A macro before the return type, IMPL_R_FRT_2, impl\n    friend EXPORT void ex(W&);\n}",
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 4,
+      "end": 9,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "ns::W",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "struct",
+          "name": "W"
+        }
+      ],
+      "mechanism": "enclosing"
+    },
+    "need": {
+      "title": "A macro before the return type",
+      "id": "IMPL_R_FRT_2",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "struct_specifier"
+  }
+]
