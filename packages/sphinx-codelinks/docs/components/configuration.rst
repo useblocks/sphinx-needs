@@ -894,8 +894,9 @@ limitations.
   with ``-specs``, ``-B``, ``-iwithprefix`` or ``-no-canonical-prefixes``, no response
   file, ``@file``, and no long option outside ``--std``, ``--param``, ``--coverage``,
   ``--pedantic``, ``--pedantic-errors``, ``--sysroot`` and ``--target``; a
-  ``--specs=NAME`` or ``-specs=NAME`` word counts only when its spec file ships with the
-  toolchain and changes no header but in ``nano.specs``' way), whose target comes from the compiler's name (not
+  ``--specs=NAME`` or ``-specs=NAME`` word counts only for an Arm EABI toolchain and when
+  its spec file ships with the toolchain and changes no header but in ``nano.specs``'
+  way), whose target comes from the compiler's name (not
   from the entry's own ``--target``), is one the loaded libclang reads as bare metal
   (``arm-none-eabi``, ``riscv64-unknown-elf``; not ``x86_64-elf`` or ``msp430-elf``) and
   is not the machine itself, and that names no system headers of its own (``--sysroot``,

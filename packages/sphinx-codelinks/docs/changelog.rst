@@ -39,8 +39,10 @@ New and Improved
 
 - ✨ C/C++: an entry with ``--specs=NAME`` (or ``-specs=NAME``) words derives its C library as above when each spec
   file ships with the toolchain and does not change which headers GCC reads, or changes them only as
-  ``nano.specs`` does (:ref:`preprocessor_sysroot_derived`). The file is read from ``<sysroot>/lib``,
-  ``<sysroot>/newlib`` or ``<bin>/../lib/gcc/<triple>/<version>``, never from the project. ``nosys.specs``,
+  ``nano.specs`` does (:ref:`preprocessor_sysroot_derived`), for an Arm EABI toolchain (``arm-none-eabi``) only:
+  GCC's own spec names were measured for that target with GCC 13. The file is read from the directories GCC 13.2
+  searches for it (``<sysroot>/lib``, ``<bin>/../lib/gcc``, ``<bin>/../lib/gcc/<triple>/<version>``, ...), every
+  copy there the same, with exactly one ``<version>`` directory, never from the project. ``nosys.specs``,
   ``rdimon.specs`` and the other link-time files of the Arm GNU toolchain and of Debian derive as an entry without
   them; with ``nano.specs`` the toolchain's ``include/newlib-nano`` is read first, as GCC reads it, so an STM32
   project built with ``--specs=nano.specs --specs=nosys.specs`` now sees newlib-nano's ``newlib.h``

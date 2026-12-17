@@ -1639,15 +1639,27 @@ It is derived only:
 
 - when every spec word, ``--specs=NAME`` or ``-specs=NAME`` (wherever it stands), names a
   spec file that ships with the toolchain and is proven not to change which headers GCC
-  reads, or to change them only in ``nano.specs``' way. Its spec files are read only for
-  an entry that every other condition here already lets derive. The file is looked for
-  in ``<sysroot>/lib``, ``<sysroot>/newlib`` and ``<bin>/../lib/gcc/<triple>/<version>``,
-  and nowhere else: a spec file of the project's own (GCC also reads one from its working
-  directory) derives nothing, and so does a name with a directory in it, a file found
-  twice with different contents, one over 64 KiB, one that is not UTF-8 or one that
-  cannot be read. The file may hold only empty lines, ``#`` comments, ``%rename OLD NEW``
-  lines and ``*NAME:`` definitions, each body running to the next empty line, as GCC
-  reads it; it may rename and define only the link-time specs (``link``, ``lib``,
+  reads, or to change them only in ``nano.specs``' way. Spec files are read only for an
+  Arm bare-metal EABI toolchain (a triple whose first part starts with ``arm`` and whose
+  last starts with ``eabi``: ``arm-none-eabi``, ``arm-zephyr-eabi``), and only for an
+  entry that every other condition here already lets derive. The file is looked for in
+  the directories GCC itself searches for it, measured with GCC 13.2:
+  ``<bin>/../lib/gcc/<triple>/<version>``, ``<bin>/../lib/gcc``,
+  ``<sysroot>/lib/<triple>/<version>`` and ``<sysroot>/lib`` in both layouts, and also
+  ``<sysroot>/usr/lib/<triple>/<version>`` and ``<sysroot>/usr/lib`` in the Arm GNU one
+  (Debian's ``<sysroot>/newlib`` is read through its ``lib`` link, as GCC reads it); a
+  copy in any of them whose contents differ from another's derives nothing.
+  ``<bin>/../lib/gcc/<triple>`` must hold exactly one version directory: the compiler is
+  not run, so with two it is not known which one GCC searches. Nowhere else is looked
+  in: a spec file of the project's own (GCC also reads one from its working directory)
+  derives nothing, and so does a name with a directory or a ``:`` in it, one over
+  64 KiB, one that is not UTF-8 or one that cannot be read. The file may hold only empty
+  lines, ``#`` comments, ``%rename OLD NEW`` lines and ``*NAME:`` definitions (each name
+  a letter then letters, digits and ``_``), each body running to the next empty line; the
+  line right after a ``*NAME:`` line must be there and, after its leading spaces and
+  tabs, be neither empty nor a ``#`` comment, because GCC skips such lines and would
+  take the next block as the body (measured). It may rename and define only the
+  link-time specs (``link``, ``lib``,
   ``libgcc``, ``startfile``, ``endfile``, ``link_gcc_c_sequence`` and the eight link-time
   names GCC's link command uses) and names of its own reached from them, whose bodies are
   only used when linking. So ``nosys.specs``, ``rdimon.specs`` and the other link-time
@@ -1655,22 +1667,32 @@ It is derived only:
   (measured with both GCC 13.2 builds: the same directories, in the same order). Anything
   else derives nothing: ``%include``, a definition of ``cpp``, ``cc1`` or
   ``self_spec``, ``picolibc.specs``. The one header-changing form read is
-  ``nano.specs``': a ``%rename cpp_unique_options X`` with a ``*cpp_unique_options:``
-  whose body is ``-isystem <dir>`` pairs then ``%(X)``, each ``<dir>`` a plain absolute
+  ``nano.specs``': a ``%rename cpp_unique_options X`` followed later by a
+  ``*cpp_unique_options:`` whose body is one line of ``-isystem <dir>`` pairs then
+  ``%(X)``, separated by spaces and tabs only, each ``<dir>`` a plain absolute
   path, or one after ``=`` that names a directory under the sysroot. Such a file's
   directories are then searched first among the system directories, after the entry's
   ``-I`` directories and before its ``-isystem`` ones and the sysroot's, as GCC searches
   them, so ``include/newlib-nano``'s ``newlib.h`` is the one read. Each directory must
   exist. At most one spec file of an entry may add directories.
 
-  Known limits of the spec files read: a spec file that adds a directory is read only
-  when the word before its spec word is the compiler, a file or an option's value, an
-  option written with ``=`` (``-mcpu=cortex-m4``), a ``-f``, ``-m``, ``-W``, ``-O`` or
-  ``-g`` option, a ``-D``, ``-U`` or ``-I`` option with its value joined, or one of the
-  flags ``-c``, ``-S``, ``-E``, ``-pipe``, ``-MD``, ``-MMD``, ``-MP``, ``-ansi``,
-  ``-pedantic``, ``-nostdlib``, ``-nostartfiles`` and ``-nodefaultlibs``; after any
-  other word (``-Xlinker``, ``-isystem``, ``-o``) GCC may hand the spec word to that
-  option and read no spec file (measured), so nothing is derived. The ``=`` form of
+  Known limits of the spec files read: GCC's own spec names, which a file must not
+  touch, were measured for ``arm-none-eabi`` with GCC 13 only, so for any other target
+  (``riscv64-unknown-elf``, ``powerpc-eabi``, ``xtensa-esp32-elf``) an entry with a spec
+  word derives nothing, as before spec files were read. The places, and the words
+  below, were measured with GCC 13.2; another GCC version may search elsewhere or take
+  the next word after other options. A spec file that adds a directory is read only
+  when the word before its spec word is the compiler, a word not starting with ``-``
+  (a file, or an option's value), a word starting with ``-`` that holds ``=`` after
+  some other character (``-mcpu=cortex-m4``, ``-Wl,-Map=x``), a ``-f``, ``-m``, ``-W``,
+  ``-O`` or ``-g`` option of ASCII letters, digits and ``_ + . -`` only (not
+  ``-fintrinsic-modules-path`` or any ``-gnat`` option, which take the next word, nor a
+  ``-W`` option with a ``,`` and no ``=``, such as ``-Wa,-x``), a ``-D``, ``-U`` or
+  ``-I`` option with its value joined, or one of the flags ``-c``, ``-S``, ``-E``,
+  ``-pipe``, ``-MD``, ``-MMD``, ``-MP``, ``-ansi``, ``-pedantic``, ``-nostdlib``,
+  ``-nostartfiles`` and ``-nodefaultlibs``; after any other word (``-Xlinker``,
+  ``-isystem``, ``-o``) GCC may hand the spec word to that option and read no spec file
+  (measured), so nothing is derived. The ``=`` form of
   ``nano.specs`` is read only in the Arm GNU layout (``<bin>/../<triple>``), whose GCC has
   its sysroot there; in the Debian layout, whose GCC has none, it derives nothing
   (Debian's own ``nano.specs`` names ``/usr/include/newlib/nano`` and is read). A
