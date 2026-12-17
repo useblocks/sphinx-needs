@@ -44,6 +44,16 @@ New and Improved
 Fixes
 .....
 
+- 🐛 C++: a marker before a ``friend`` declaration or definition of a function documents that function, as Doxygen
+  documents a friend (:ref:`attachment`). A one-line need, a multi-line need or a need-id reference directly above
+  ``friend void swap(Widget&, Widget&);``, a hidden friend defined in its class, a friend operator or a friend
+  template (or after it on its line) is now attached to that function, named as the compiler names it: in its
+  namespace, whatever classes are around it (``ns::swap``, ``ns::operator==``); a friend member of another class is
+  that member (``ns::Other::g``). Such a marker was attached to the class around the friend. A marker before a
+  friend class (``friend class Other;``) is attached to the class around it, as before: a friend class is no
+  entity. ``env_version`` is 22, so the first build after the upgrade reads every document again. After
+  lennard-ub's prototype in `#2600 <https://github.com/useblocks/sphinx-needs/pull/2600>`__.
+
 - 🐛 C, C++, C# and Go: a Doxygen command line holding a comma in a ``/**``, ``/*!``, ``///`` or ``//!`` comment
   (``* @param a First operand, the augend``) is a ``doxygen_tag`` warning rather than a need with the id
   ``the augend``, under the default start sequence ``@``: the rule ``--!`` comments in VHDL follow, with the same

@@ -240,7 +240,9 @@ since the compiler's function is the macro's expansion
 (a macro whose arguments are not names, such as Catch2's ``TEST_CASE("…")``, may not be bound at all).
 A class declared with an export macro (``class EXPORT_API Widget``) is misread by the grammar:
 it is bound without a name, or not at all.
-A ``friend`` declaration is no entity a marker before it can bind: such a marker is attached to the class.
+A ``friend`` declaration or definition of a function wraps that function: a marker before it is attached to the
+function, named in its namespace (as Doxygen documents a friend); a friend class is no entity, and a marker before
+one is attached to the class around it.
 In Rust, an ``impl`` inside a function is named without the function's path,
 and an ``impl W`` for a ``W`` brought in with ``use`` is named in the module the ``impl`` is written in.
 The needs ``src-trace`` creates carry no field for the entity: it is recorded here, in the analysis output,
@@ -386,8 +388,9 @@ In this order:
    item.
 6. **A leading marker** belongs to the entity right after it, when only *trivia* stands between: other comments,
    blank lines, attributes (Rust ``#[...]``, C++ ``[[...]]``) and decorators (TypeScript). The entity is looked for
-   through what wraps it: a Python decorator, a C++ ``template <...>`` header or ``extern "C"``, a TypeScript
-   ``export`` or ``declare``. In Python, a comment between ``def f():`` and the first line of its body belongs to that
+   through what wraps it: a Python decorator, a C++ ``template <...>`` header, ``extern "C"`` or ``friend`` (a
+   marker before a ``friend`` declaration or definition of a function belongs to that function, named in its
+   namespace; a friend class is no entity), a TypeScript ``export`` or ``declare``. In Python, a comment between ``def f():`` and the first line of its body belongs to that
    first line's entity, if it is one. In VHDL, a comment before a design unit's context clauses belongs to the unit
    they open, and a comment before the first declaration of a process, a block or a generate, or before the first
    generic or port of a list, belongs to that declaration, generic or port, if it is an entity.
