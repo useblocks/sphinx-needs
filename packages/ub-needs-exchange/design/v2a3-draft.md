@@ -37,7 +37,8 @@ Its executable half is this package's own corpus,
 run by `tests/test_draft_2a3_conformance.py` over five layers: `document` (rule 12, and the
 `"2a2"` cases carried over), `git-config` (rules 6 and 16, and what rule 15.8 reads of the
 configuration files), `entry` (rules 5 to 7 and 17 on what rule 15 read), `decision` (rule
-17: whether the work tree is read at all) and `copy` (rules 10, 13, 14 and 20 to 24). The rest of rule 15, reading a work tree's files, is pinned per
+17: whether the work tree is read at all) and `copy` (rules 10, 13, 14 and 20 to 24). The
+rest of rule 15, reading a work tree's files, is pinned per
 tool against real repositories (Sphinx-Needs: `packages/sphinx-needs/tests/test_git_files.py`,
 each unusual construction beside its control, and `test_git_checkouts.py`, the ordinary
 checkouts the rule must keep). The pure
@@ -455,8 +456,8 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     commit, with no branch, remote, `shallow` or `repo_path` read. Where nothing is read, no reason of 15.10 and no
     `json_origin_remote_unsure` is given. Each tool decides this in ONE pure function (Python
     `ub_needs_exchange._origins.reads_the_work_tree`, Rust `origins::reads_the_work_tree`), which the writer asks
-    before it reads and `own_entry` asks before it uses what was read, so the two cannot differ. Valid: `git`, `dirty`, `shallow` a boolean, or the text `"true"` or `"false"`
-    exactly; `commit` 40 or 64 lowercase hex digits; `branch` a non-empty string, not `HEAD`; `remote` a string that
+    before it reads and `own_entry` asks before it uses what was read, so the two cannot differ. Valid: `git`,
+    `dirty`, `shallow` a boolean, or the text `"true"` or `"false"` exactly; `commit` 40 or 64 lowercase hex digits; `branch` a non-empty string, not `HEAD`; `remote` a string that
     reduces by rule 6 (written reduced, never raw); `repo_path` `.` or `/`-separated segments none of which is
     empty, `.` or `..`. A told value that is not valid is a configuration warning (`json_origin_invalid`, at the
     key) and is not told; an unknown key is a warning (`json_origin_unknown_key`); told facts with no `commit` (read
