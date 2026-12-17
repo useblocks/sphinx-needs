@@ -455,11 +455,13 @@ and never neither.
        ``"error"``, or ``"off"``. See :ref:`path-confinement` below.
    * - ``path_check_allow``
      - no
-     - Array of exact **files** outside the bundle root that the mount's
-       documents may reference anyway — a package's ``BUILD`` file shown
-       beside its documentation, say. Same :ref:`path anchoring
-       <path-anchoring>` as ``files``. Either mode. A glob or a directory
-       stops the build. See :ref:`path-check-allow` below.
+     - Array of **files**, and of **folders** written with a trailing ``/``,
+       outside the bundle root that the mount's documents may reference
+       anyway — a package's ``BUILD`` file shown beside its documentation, or
+       a generated folder. Same :ref:`path anchoring <path-anchoring>` as
+       ``files``. Either mode. A glob, a file entry naming a directory or a
+       folder entry naming a file stops the build. See
+       :ref:`path-check-allow` below.
    * - ``if``
      - no
      - A condition over the variant map. When it is **false** for the
@@ -1362,9 +1364,9 @@ with the host project's own files.
   is wanted without ``-W``.
 - ``"off"``: disable the check for this mount.
 
-To let a bundle reference one particular file outside it without relaxing the
-check for everything else, list the file in :ref:`path_check_allow
-<path-check-allow>`.
+To let a bundle reference one particular file, or the files of one folder,
+outside it without relaxing the check for everything else, list them in
+:ref:`path_check_allow <path-check-allow>`.
 
 ``"warn"`` is the default because it is what the rest of this extension does:
 :ref:`warnings-and-errors` states the doctrine that every mount-specific
@@ -1433,13 +1435,14 @@ and the bundle roots are recomputed on each build.
 
 .. _path-check-allow:
 
-Allowing named files outside the bundle: ``path_check_allow``
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Allowing files and folders outside the bundle: ``path_check_allow``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-A bundle sometimes means to show one file from outside it — a package's
-``BUILD`` file, a shared schema — and the alternatives are a copy kept in step
-by hand, or ``path_check = "off"`` for the whole mount. ``path_check_allow``
-names the files instead:
+A bundle sometimes means to show a file from outside it — a package's
+``BUILD`` file, a shared schema, a page of generated API documentation — and
+the alternatives are a copy kept in step by hand, or ``path_check = "off"`` for
+the whole mount. ``path_check_allow`` names the files, or the folders that hold
+them, instead:
 
 .. code-block:: toml
 
@@ -1447,34 +1450,56 @@ names the files instead:
    dir = "docs"
    mount_at = "guide"
    path_check = "error"
-   path_check_allow = ["src/example/BUILD"]
+   path_check_allow = ["src/example/BUILD", "build/api/"]
 
-A reference to ``src/example/BUILD`` now passes; a reference to its neighbour
-``src/example/OTHER`` is still an escape.
+A reference to ``src/example/BUILD`` now passes, and so does a reference to
+any file below ``build/api/``, at any depth; a reference to the neighbour
+``src/example/OTHER``, or to a file beside ``build/api/``, is still an escape.
 
-- **Exact files only.** An entry written with ``*`` or ``?``, ending with a
-  separator, or naming an existing directory (or a link to one) stops the
-  build: a pattern or a directory would admit a whole tree, which is
-  ``path_check = "off"`` by another name. ``[`` and ``{`` are ordinary
-  file-name characters — ``app/[slug]/BUILD`` names that file — and the entry
-  is judged as you wrote it, so a checkout whose own path holds one of these
-  characters is fine. In ``conf.py`` an entry built as an absolute path (from
-  ``__file__``, say) is written with the checkout's path in it, so there a
-  ``*`` or ``?`` in that path stops the build: write the entry relative.
+- **The trailing** ``/`` **decides.** An entry ending with ``/`` names a
+  folder, and allows every file below it; on Windows a trailing ``\`` does
+  too. Any other entry names exactly one file. Mix the two in one list as you
+  need. What an entry is comes from how you wrote it, never from what is on
+  disk: an entry without the ``/`` that names an existing directory (or a link
+  to one) stops the build and says to add the ``/``, and an entry with the
+  ``/`` that names an existing file (or a link to one) stops it too.
+- **No patterns.** An entry written with ``*`` or ``?`` stops the build: a
+  pattern admits whatever it matches, which a list nobody re-reads can widen
+  without anyone noticing. A folder entry admits exactly the folder you named.
+  ``[`` and ``{`` are ordinary file-name characters — ``app/[slug]/BUILD``
+  names that file — and the entry is judged as you wrote it, so a checkout
+  whose own path holds one of these characters is fine. In ``conf.py`` an entry
+  built as an absolute path (from ``__file__``, say) is written with the
+  checkout's path in it, so there a ``*`` or ``?`` in that path stops the
+  build: write the entry relative.
 - **Anchored like** ``files``: relative to the ``ubproject.toml`` that declares
-  the mount, or to ``confdir`` in ``conf.py``.
-- **Compared as the rest of the check compares**: an entry and a reference
+  the mount, or to ``confdir`` in ``conf.py``. A ``pathlib.Path`` cannot keep a
+  trailing ``/``, so in ``conf.py`` write a folder entry as a string.
+- **Compared as the rest of the check compares**: a file entry and a reference
   that resolve to the same file match, so an entry may name a symlink or its
   target. Only the resolved files are compared: a reference spelled
   ``src/link/../BUILD``, through a directory link elsewhere, is the file beside
-  the link's target, not ``src/BUILD``.
+  the link's target, not ``src/BUILD``. A folder entry is resolved as a bundle
+  root is, and compared by whole path components, so ``build/api-old/`` is not
+  below ``build/api/``; a file reached through a directory link inside the
+  folder that points out of it is not below it either.
+- **A staged folder works.** When the folder is a directory of file symlinks
+  into another tree — a Bazel tree artifact in the sandbox — a reference to one
+  of its files resolves out of it, and is still allowed: the target of one of
+  the folder's own file links counts as below the folder, as a staged bundle's
+  own files do (:ref:`bazel-staged-bundles`).
+- **However wide.** A folder that holds the bundle, the host's source
+  directory or ``confdir`` is allowed as written; it is your choice, and
+  nothing is reported.
 - An entry that does not exist is not reported — it may be generated later in
   the build — and neither is an entry nothing references.
 - With ``path_check = "off"`` there is nothing to allow.
+- ``path_check_allow`` never changes which pages are built, and copies nothing
+  to the output beyond what the directives themselves copy.
 
-`ubCode`_ honours the key too, comparing the paths as written. A tool that does
-not know it yet keeps reporting those references as escapes, but builds the
-same pages, so the key is safe to adopt before every tool has it.
+`ubCode`_ honours the key too, folders included. A tool that does not know it
+yet keeps reporting those references as escapes, but builds the same pages, so
+the key is safe to adopt before every tool has it.
 
 .. _needs-file-references:
 

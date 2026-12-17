@@ -29,17 +29,30 @@ New and Improved
   GCC reads ``--spec`` as ``--specs`` and ``--include-with-prefix`` as ``-iwithprefix``; the items of a ``-Wp,``
   list read alike), an entry whose target is not its compiler's (its own ``--target``), a header no entry includes
   or a file no entry applies to; such an entry is read as before. The
-  ``sysroot`` setting, when set, and an entry's own ``--sysroot`` always win. Known limit: every ``--specs`` entry
-  derives nothing, ``--specs=nosys.specs`` and ``--specs=rdimon.specs`` (which only change linking) and the
-  ``--specs=nano.specs`` common in STM32 builds included; the ``sysroot`` setting gives such an entry the
-  toolchain's default C library headers, not the ``include/newlib-nano`` a ``nano.specs`` build reads first;
-  reading the named spec file is left for later. What a build's environment selects (``CPATH``,
+  ``sysroot`` setting, when set, and an entry's own ``--sysroot`` always win. An entry's ``--specs`` words are read
+  as the next entry says. What a build's environment selects (``CPATH``,
   ``C_INCLUDE_PATH``, ``COMPILER_PATH``, ``GCC_EXEC_PREFIX``) is not seen.
   ``sphinx-build -v`` (``codelinks analyse --verbose``) logs each one derived, at least once per build (each
   parallel worker may repeat it). A
   toolchain installed, removed or moved there reads the documents it changes again. Not found still: the C++
-  standard library, Linux cross and MinGW toolchains' headers. ``env_version`` is 18, so the first build after the
-  upgrade reads every document again.
+  standard library, Linux cross and MinGW toolchains' headers.
+
+- ✨ C/C++: an entry with ``--specs=NAME`` (or ``-specs=NAME``) words derives its C library as above when each spec
+  file ships with the toolchain and does not change which headers GCC reads, or changes them only as
+  ``nano.specs`` does (:ref:`preprocessor_sysroot_derived`), for an Arm EABI toolchain (``arm-none-eabi``) only:
+  GCC's own spec names were measured for that target with GCC 13. The file is read from the directories GCC 13.2
+  searches for it (``<sysroot>/lib``, ``<bin>/../lib/gcc``, ``<bin>/../lib/gcc/<triple>/<version>``, ...), every
+  copy there the same, with exactly one ``<version>`` directory, never from the project. ``nosys.specs``,
+  ``rdimon.specs`` and the other link-time files of the Arm GNU toolchain and of Debian derive as an entry without
+  them; with ``nano.specs`` the toolchain's ``include/newlib-nano`` is read first, as GCC reads it, so an STM32
+  project built with ``--specs=nano.specs --specs=nosys.specs`` now sees newlib-nano's ``newlib.h``
+  (``_NANO_FORMATTED_IO``, ``_NANO_MALLOC``). Anything else in a spec file (``%include``, a compile-time spec such
+  as ``cpp`` or ``cc1``, ``picolibc.specs``), a spec file found only in the project, the two-word spelling
+  ``--specs nano.specs``, a ``nano.specs`` word right after an option that may take it as its value
+  (``-Xlinker --specs=nano.specs``), a ``nano.specs`` entry that also names an ``-isysroot``, and a second spec file
+  that defines or renames ``nano.specs``' own names still derive nothing. A spec file edited between builds reads the documents it
+  changes again.
+
 - ‼️ A reference marker's ids are read by one ID-list grammar (:ref:`need_id_refs_ids`), the one ubCode is to read
   them by, in every language and comment form, where the text after the marker was split on commas and whitespace alone.
   Brackets separate the ids: ``\satisfies [REQ_1, REQ_2]`` gives ``REQ_1`` and ``REQ_2``, where it gave ``[REQ_1`` and
@@ -266,6 +279,16 @@ Fixes
   the remote URL at all: a repository whose ``origin`` is on Bitbucket warned ``codelinks.git_host`` once per marker,
   remote URLs on or off, and failed a ``-W`` build.
   (`#2653 <https://github.com/useblocks/sphinx-needs/issues/2653>`__)
+
+Internal changes
+................
+
+- 🧪 With :ref:`set_local_url` on, the extension names its local-link field to Sphinx-Needs, through a private call
+  that a Sphinx-Needs without it (9.4.0) is left alone by, so that Sphinx-Needs' unreleased needs.json draft
+  ``"2a3"`` leaves the field out of every record it writes: its value is a path into the writing project's own
+  output. Nothing a released build writes changes. A project that imports such a file and declares no field of that
+  name no longer sees the field in its ``needs.unknown_import_keys`` warning.
+  (`#2717 <https://github.com/useblocks/sphinx-needs/pull/2717>`__)
 
 .. _`release:2.3.0`:
 
