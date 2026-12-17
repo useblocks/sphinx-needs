@@ -240,9 +240,19 @@ since the compiler's function is the macro's expansion
 (a macro whose arguments are not names, such as Catch2's ``TEST_CASE("…")``, may not be bound at all).
 A class declared with an export macro (``class EXPORT_API Widget``) is misread by the grammar:
 it is bound without a name, or not at all.
-A ``friend`` declaration or definition of a function wraps that function: a marker before it is attached to the
-function, named in its namespace (as Doxygen documents a friend); a friend class is no entity, and a marker before
-one is attached to the class around it.
+A ``friend`` declaration or definition of a function whose name is a plain identifier or operator name wraps that
+function: a marker before it, or after it on its line, is attached to the function, named in its namespace
+(as Doxygen documents a friend): ``friend void swap(W&, W&);``, a hidden friend defined in its class,
+``friend bool operator==(const W&, const W&);``, a friend template.
+A marker before any other friend is attached to the class around it:
+a friend class (``friend class Other;``), which is no entity;
+a friend whose name is qualified (``friend void ns2::q(int);``, ``friend void ::g(int);``,
+a member of another class such as ``friend void Other::g();``), whose lookup the syntax cannot resolve;
+a friend the grammar misreads (``friend X::operator int() const;``, a friend constructor or destructor);
+a defaulted or deleted friend operator (``friend bool operator==(const W&, const W&) = default;``);
+a specialisation (``friend void f<>(W);``, and ``friend bool operator== <>(const K&, const K&);``
+in a class template);
+and a friend returning a function pointer (``friend void (*fp(W&))(int);``).
 In Rust, an ``impl`` inside a function is named without the function's path,
 and an ``impl W`` for a ``W`` brought in with ``use`` is named in the module the ``impl`` is written in.
 The needs ``src-trace`` creates carry no field for the entity: it is recorded here, in the analysis output,
@@ -268,7 +278,8 @@ so that it can be joined with what a compiler reports, and so that two spellings
 - **A friend is named in its namespace.** A function a ``friend`` declaration declares or defines is named in its
   innermost enclosing namespace, not in the class (``ns::operator==``, a hidden friend's ``ns::touch``),
   so a friend declared in its class and defined in its namespace has one name;
-  a qualified friend keeps its qualifier (``friend void Other::h();`` is ``ns::Other::h``).
+  a qualified friend keeps its qualifier (``friend void Other::h();`` is ``ns::Other::h``),
+  though a marker before one is attached to the class around it (see above).
 - Both are left out **except where two definitions of the file would then share a name and parameters**:
   two classes' hidden ``operator==``, one function in two inline namespaces,
   the ``#if`` and ``#else`` arms of an ABI version (``inline namespace v1`` and ``v2``).
@@ -389,9 +400,12 @@ In this order:
 6. **A leading marker** belongs to the entity right after it, when only *trivia* stands between: other comments,
    blank lines, attributes (Rust ``#[...]``, C++ ``[[...]]``) and decorators (TypeScript). The entity is looked for
    through what wraps it: a Python decorator, a C++ ``template <...>`` header, ``extern "C"`` or ``friend`` (a
-   marker before a ``friend`` declaration or definition of a function belongs to that function, named in its
-   namespace; a friend class is no entity), a TypeScript ``export`` or ``declare``. In Python, a comment between ``def f():`` and the first line of its body belongs to that
-   first line's entity, if it is one. In VHDL, a comment before a design unit's context clauses belongs to the unit
+   marker before a ``friend`` declaration or definition of a function with a plain name belongs to that function,
+   named in its namespace; a marker before a friend class, a qualified friend or another friend listed above stays
+   with the class around it),
+   a TypeScript ``export`` or ``declare``.
+   In Python, a comment between ``def f():`` and the first line of its body belongs to that first line's entity,
+   if it is one. In VHDL, a comment before a design unit's context clauses belongs to the unit
    they open, and a comment before the first declaration of a process, a block or a generate, or before the first
    generic or port of a list, belongs to that declaration, generic or port, if it is an entity.
    In Swift, a declaration's attributes and modifiers are part of it, so a marker between them and the declaration

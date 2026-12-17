@@ -210,10 +210,11 @@ def setup(app: Sphinx) -> dict[str, Any]:
         # (`ScopeRecord.toolchains`), which records at 17 lack; 19: a Doxygen command
         # line in a C, C++, C# or Go `/**`, `/*!`, `///` or `//!` comment is a
         # `doxygen_tag` warning, where an environment at 18 holds the need it made;
-        # 22: a marker before a C++ `friend` function is attached to that function,
-        # named in its namespace, where an environment at 21 holds the class around it
-        # (20 and 21 are taken by two branches open beside this one: whichever of them
-        # merges later renumbers to the first number above master's)
+        # 22: a marker before a C++ `friend` function with a plain name is attached
+        # to that function, named in its namespace, where an environment at 21 holds
+        # the class around it (20 and 21 are taken by two branches open beside this
+        # one: whichever of them merges later renumbers to the first number above
+        # master's)
         "env_version": 22,
         "parallel_read_safe": True,
         "parallel_write_safe": True,
