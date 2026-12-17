@@ -1,6 +1,8 @@
 # @Test suite for source file discovery with gitignore support, TEST_DISC_1, test, [IMPL_DISC_1]
 import json
+import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -508,3 +510,65 @@ def test_a_link_to_outside_the_root_is_not_listed(
     listing = _listing(_links_tree(tmp_path), follow_links=follow_links)
     assert not any(path.startswith("outside/") for path in listing)
     assert not any("link" in path for path in listing)
+
+
+def _tree_with_git_directories(root: Path) -> None:
+    """A source in ``src/``, one in a nested repository ``lib/``, and a source-suffixed
+    file inside each of the two ``.git`` directories."""
+    (root / ".git" / "hooks").mkdir(parents=True)
+    (root / ".git" / "hooks" / "hook.cpp").write_text("// kept by git\n")
+    (root / "src").mkdir()
+    (root / "src" / "a.cpp").write_text("// a source\n")
+    (root / "lib" / ".git").mkdir(parents=True)
+    (root / "lib" / ".git" / "x.cpp").write_text("// kept by git\n")
+    (root / "lib" / "b.cpp").write_text("// a source\n")
+
+
+@pytest.mark.parametrize("gitignore", [True, False], ids=["gitignore", "no-gitignore"])
+@pytest.mark.parametrize("include", [[], ["**/*.cpp"]], ids=["all", "include"])
+def test_discovery_never_enters_a_git_directory(
+    tmp_path: Path, gitignore: bool, include: list[str]
+) -> None:
+    """Discovery does not descend into a ``.git`` directory, at the top or nested, as
+    git itself never treats one as part of the work tree. A ``src_dir`` at or above a
+    repository's root used to walk its git directory: a source-suffixed file there was
+    traced, and an unreadable ``.git`` stopped the walk with a permission error
+    (#2708)."""
+    _tree_with_git_directories(tmp_path)
+    config = SourceDiscoverConfig(
+        src_dir=tmp_path, comment_type="cpp", gitignore=gitignore, include=include
+    )
+
+    found = SourceDiscover(config).source_paths
+
+    assert [path.relative_to(tmp_path.resolve()).as_posix() for path in found] == [
+        "lib/b.cpp",
+        "src/a.cpp",
+    ]
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32" or (hasattr(os, "geteuid") and os.geteuid() == 0),
+    reason="needs POSIX permissions that bind the running user",
+)
+@pytest.mark.parametrize("gitignore", [True, False], ids=["gitignore", "no-gitignore"])
+def test_discovery_passes_a_git_directory_this_user_may_not_read(
+    tmp_path: Path, gitignore: bool
+) -> None:
+    """A ``.git`` at mode 000 inside ``src_dir`` is not walked, so it stops nothing:
+    the sources around it are found (#2708)."""
+    _tree_with_git_directories(tmp_path)
+    config = SourceDiscoverConfig(
+        src_dir=tmp_path, comment_type="cpp", gitignore=gitignore
+    )
+    locked = tmp_path / ".git"
+    locked.chmod(0)
+    try:
+        found = SourceDiscover(config).source_paths
+    finally:
+        locked.chmod(0o755)
+
+    assert [path.relative_to(tmp_path.resolve()).as_posix() for path in found] == [
+        "lib/b.cpp",
+        "src/a.cpp",
+    ]

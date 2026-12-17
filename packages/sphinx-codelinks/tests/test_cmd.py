@@ -1,6 +1,8 @@
 # @Test suite for CLI commands including analyse\, discover\, and write, TEST_CLI_1, test, [IMPL_CLI_ANALYZE, IMPL_CLI_DISCOVER, IMPL_CLI_WRITE]
 import json
+import os
 import re
+import sys
 import tomllib
 from pathlib import Path
 
@@ -1223,3 +1225,58 @@ def test_analyse_warns_once_for_a_ref_that_cannot_be_read(tmp_path: Path) -> Non
         output.count(re.sub(r"\s+", "", f"project 'demo': {ref} cannot be read (")) == 1
     )
     assert "noremotelinksarewrittenforit" in output
+
+
+def _analyse_at_the_repository_root(tmp_path: Path, lock: bool) -> tuple[object, Path]:
+    """``codelinks analyse`` of a repository whose ``src_dir`` is its root, with a
+    marker in a file inside ``.git``; ``lock`` makes ``.git`` mode 000 meanwhile."""
+    repo = tmp_path / "repo"
+    _fake_git_repo(repo)
+    (repo / "a.c").write_text("// @First, IMPL_1, impl\n", encoding="utf-8")
+    (repo / ".git" / "hook.c").write_text("// @Hook, IMPL_HOOK, impl\n", encoding="utf-8")
+    config = repo / "ubproject.toml"
+    config.write_text(
+        "[codelinks]\nset_remote_url = true\n"
+        "[codelinks.projects.demo]\n"
+        f'remote_url_pattern = "{BITBUCKET_PATTERN}"\n'
+        "[codelinks.projects.demo.source_discover]\n"
+        'src_dir = "."\ncomment_type = "cpp"\n'
+        "[codelinks.projects.demo.analyse]\nget_oneline_needs = true\n",
+        encoding="utf-8",
+    )
+    outdir = tmp_path / "out"
+    outdir.mkdir()
+    if lock:
+        (repo / ".git").chmod(0)
+    try:
+        result = runner.invoke(app, ["analyse", str(config), "--outdir", str(outdir)])
+    finally:
+        (repo / ".git").chmod(0o755)
+    return result, outdir
+
+
+def test_analyse_does_not_walk_the_git_directory(tmp_path: Path) -> None:
+    """``codelinks analyse`` with ``src_dir`` at the repository's root does not trace a
+    file inside ``.git`` (#2708)."""
+    result, outdir = _analyse_at_the_repository_root(tmp_path, lock=False)
+
+    assert result.exit_code == 0, result.output
+    marked = json.loads((outdir / "marked_content.json").read_text(encoding="utf-8"))
+    assert [record["need"]["id"] for record in marked["demo"]] == ["IMPL_1"]
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32" or (hasattr(os, "geteuid") and os.geteuid() == 0),
+    reason="needs POSIX permissions that bind the running user",
+)
+def test_analyse_passes_an_unreadable_git_directory(tmp_path: Path) -> None:
+    """``.git`` at mode 000 with ``src_dir`` at the repository's root: exit 0, one
+    warning naming ``HEAD``, no ``remote_url`` (#2708); it used to exit 1 with an
+    ``ignore.Error`` traceback from discovery."""
+    result, outdir = _analyse_at_the_repository_root(tmp_path, lock=True)
+
+    assert result.exit_code == 0, result.output
+    marked = json.loads((outdir / "marked_content.json").read_text(encoding="utf-8"))
+    assert [record["remote_url"] for record in marked["demo"]] == [None]
+    output = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]|\s+", "", result.output)
+    assert "/.git/HEADcannotberead(" in output

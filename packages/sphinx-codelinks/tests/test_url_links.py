@@ -994,3 +994,57 @@ def test_a_git_directory_this_user_may_not_read_is_one_warning(
     assert warnings[0].startswith(f"WARNING: project 'code': {head} cannot be read (")
     assert "Permission denied" in warnings[0]
     assert _needs(app)["IMPL_ONE"].get("remote_url") is None
+
+
+def _project_at_the_repository_root(root: Path) -> None:
+    """The issue project with ``src_dir`` the repository's root (``..`` from
+    ``docs``), and a source-suffixed file with a marker inside ``.git``."""
+    _issue_project(root, src_dir="..")
+    (root / "src").mkdir()
+    (root / "src" / "widget.cpp").write_text(_ISSUE_SOURCE, encoding="utf-8")
+    _commit_all(root)
+    (root / ".git" / "hooks").mkdir(exist_ok=True)
+    (root / ".git" / "hooks" / "hook.cpp").write_text(
+        "// @A hook git keeps, IMPL_HOOK, impl\n", encoding="utf-8"
+    )
+
+
+def test_a_src_dir_at_the_repository_root_skips_the_git_directory(
+    tmp_path: Path, make_app: Callable[..., SphinxTestApp]
+) -> None:
+    """With ``src_dir`` at the repository's root, discovery does not walk ``.git``: a
+    marker in a file there creates no need (it used to), and nothing in it can stop
+    the walk (#2708)."""
+    _project_at_the_repository_root(tmp_path)
+    app = make_app(srcdir=tmp_path / "docs", freshenv=True)
+    app.build()
+
+    assert_no_warnings(app)
+    needs = _needs(app)
+    assert "IMPL_HOOK" not in needs
+    assert needs["IMPL_ONE"]["remote_url"] is not None
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32" or (hasattr(os, "geteuid") and os.geteuid() == 0),
+    reason="needs POSIX permissions that bind the running user",
+)
+def test_an_unreadable_git_directory_at_the_src_dir_is_one_warning(
+    tmp_path: Path, make_app: Callable[..., SphinxTestApp]
+) -> None:
+    """``.git`` at mode 000 with ``src_dir`` at the repository's root: the walk passes
+    it, and the git reading's one warning names ``HEAD`` (#2708). Discovery used to
+    stop the build with ``ignore.Error … .git: Permission denied``."""
+    _project_at_the_repository_root(tmp_path)
+    head = tmp_path / ".git" / "HEAD"
+    (tmp_path / ".git").chmod(0)
+    try:
+        app = make_app(srcdir=tmp_path / "docs", freshenv=True)
+        app.build()
+    finally:
+        (tmp_path / ".git").chmod(0o755)
+
+    warnings = build_warnings(app)
+    assert len(warnings) == 1, warnings
+    assert warnings[0].startswith(f"WARNING: project 'code': {head} cannot be read (")
+    assert _needs(app)["IMPL_ONE"].get("remote_url") is None
