@@ -22,7 +22,9 @@ over 64 KiB, bytes that are not UTF-8, or any file-system failure: not accepted.
 
 What it may hold (:func:`classify`, an allow-list; anything else is not accepted):
 
-- lines as GCC reads them: a NUL anywhere refuses; a CR before an LF is dropped; a
+- lines as GCC reads them: a NUL anywhere refuses, and so does a CR anywhere but
+  directly before an LF (GCC also drops a CR right after an LF, which is not
+  modelled: no shipped file holds one); a CR before an LF is dropped; a
   definition's body ends only at an EMPTY line, and inside a body every line is body
   text; outside a body only empty lines, ``#`` comments, ``%rename OLD NEW`` and
   ``*NAME:`` lines (names ``[A-Za-z][A-Za-z0-9_]*``);
@@ -278,7 +280,7 @@ def classify(text: str) -> SpecFile:
     """Whether a spec file's ``text`` changes which headers GCC reads in no way but the
     directories it adds first (the module docs): an allow-list, anything else
     :data:`NOT_ACCEPTED`."""
-    if "\0" in text:
+    if "\0" in text or "\r" in text.replace("\r\n", ""):
         return NOT_ACCEPTED
     renames: list[tuple[str, str]] = []
     definitions: list[tuple[str, list[str]]] = []
@@ -418,9 +420,12 @@ def _file(path: str, seen: set[tuple[int, int]]) -> bytes | None:
 
 def _version(toolchain: Toolchain) -> str:
     """The name of GCC's version directory, the one directory in
-    ``<top>/lib/gcc/<triple>``; raises :class:`_NotAccepted` when there is none, more
-    than one, or the directory cannot be listed or read: the compiler, not run, does not
-    say which version it is."""
+    ``<top>/lib/gcc/<triple>``, in the Arm GNU layout only when
+    ``<top>/libexec/gcc/<triple>/<it>`` is a directory too, where that GCC's cc1 is
+    (Debian's GCC keeps cc1 in the version directory itself); raises
+    :class:`_NotAccepted` when there is none, more than one, no such twin, or the
+    directory cannot be listed or read: the compiler, not run, does not say which
+    version it is."""
     base = os.path.join(toolchain.top, "lib", "gcc", toolchain.prefix)
     try:
         names = _listdir(base)
@@ -428,6 +433,12 @@ def _version(toolchain: Toolchain) -> str:
         raise _NotAccepted from error
     versions = [name for name in names if _is_dir(os.path.join(base, name))]
     if len(versions) != 1:
+        raise _NotAccepted
+    # the Arm GNU layout keeps cc1 in TOP/libexec/gcc/P/V: V is GCC's own only when
+    # that is a directory too; Debian's keeps cc1 in V itself (measured)
+    if toolchain.first and not _is_dir(
+        os.path.join(toolchain.top, "libexec", "gcc", toolchain.prefix, versions[0])
+    ):
         raise _NotAccepted
     return versions[0]
 
