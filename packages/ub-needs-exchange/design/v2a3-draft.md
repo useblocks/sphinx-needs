@@ -28,9 +28,12 @@ stated once however many needs point at it.
 **What these slices do not do.** They write, copy and read the table. A need's remote
 link stays a field stored on the need: composing it from the table was measured and not
 done (see [Considered and not done](#considered-and-not-done)). One field is no longer
-written: sphinx-codelinks' local link, a path into the writing project's own html output,
-dead for every reader of the file (rule 26); a reader that composes it from the table is a
-later slice.
+written: the writing project's own local-link field, which holds sphinx-codelinks' local
+link, a path into that project's own html output, dead for every reader of the file. A
+field of any other name is written as any other field is, so a local link copied from an
+upstream file in format 1 or `"2a2"` is still written wherever it sits in a field that is
+not the writer's own local-link field (rule 26). A reader that composes the local link
+from the table is a later slice.
 
 Its executable half is this package's own corpus,
 [`tests/fixtures/needs_json_2a3_draft_conformance.toml`](../tests/fixtures/needs_json_2a3_draft_conformance.toml),
@@ -275,9 +278,13 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
        in CR names no ref, as git reads it); a line that starts with `#` or `^` is skipped; a line NAMES the ref when
        its bytes after its first space are exactly the ref's bytes, and its bytes before that space must then be such
        a sha (else no repository). So the line is `<sha>`, one space, the ref: nothing before, nothing after. No line
-       names it: no commit. Two or more lines name it: no repository, whatever their shas (git reads the last; a
-       reader that took another could name another commit than git's). git writes no such file, but keeps one: `git
-       pack-refs` rewrites both lines under a `sorted` header.
+       names it: no commit. Two or more lines name it: no repository, whatever their shas, wherever they sit (git
+       reads the last of adjacent lines, and the last in a file without the `sorted` header; of lines a `sorted`
+       file holds apart, the one its binary search lands on: which line git reads depends on the file, so a reader
+       that took any one could name another commit than git's). A line names the ref only by its whole name: a line
+       whose name merely holds or ends in the ref (`refs/heads/x/refs/heads/main`) is not a second line naming
+       `refs/heads/main`. git writes no such file, but keeps one: `git pack-refs` rewrites both lines, adjacent,
+       under a `sorted` header.
     6. **The common directory is a repository's.** `<common>/objects` and `<common>/refs` must **stat** as
        directories; otherwise no repository.
     7. **No git directory on the way.** For each directory D from the resolved start up to, not including, the root:
@@ -318,7 +325,8 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     `test_a_start_through_a_link_to_a_missing_directory_gives_no_repository`,
     `test_an_empty_or_relative_start_gives_no_repository`, `test_a_start_that_is_a_file_gives_no_repository`,
     `test_a_start_holding_a_parent_segment_gives_no_repository`,
-    `test_a_backslash_is_no_separator_of_a_start_on_posix`;
+    `test_a_backslash_is_no_separator_of_a_start_on_posix`, `test_a_segment_holding_two_dots_is_no_parent_segment`,
+    `test_a_windows_start_is_split_at_both_separators`;
     15.2 `test_a_start_whose_git_cannot_be_examined_gives_no_repository`,
     `test_a_git_that_is_neither_a_directory_nor_a_file_stops_the_walk`,
     `test_a_dangling_git_through_the_stand_in_stops_the_walk`, `test_a_git_whose_path_is_too_long_gives_no_repository`,
@@ -347,6 +355,8 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     `test_packed_refs_name_a_branch_by_its_whole_name`,
     `test_a_packed_refs_line_is_exactly_a_sha_a_space_and_the_ref`,
     `test_packed_refs_naming_the_branch_twice_give_no_repository`,
+    `test_packed_refs_naming_the_branch_on_lines_apart_give_no_repository`,
+    `test_a_packed_line_names_only_the_ref_that_is_its_whole_name`,
     `test_a_branch_name_is_read_only_where_it_cannot_leave_the_directory`,
     `test_a_branch_name_cannot_lead_to_another_repository`,
     `test_a_loose_ref_is_looked_up_by_its_name_as_written`; 15.6
@@ -461,8 +471,8 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     reduces by rule 6 (written reduced, never raw); `repo_path` `.` or `/`-separated segments none of which is
     empty, `.` or `..`. A told value that is not valid is a configuration warning (`json_origin_invalid`, at the
     key) and is not told; an unknown key is a warning (`json_origin_unknown_key`); told facts with no `commit` (read
-    or told) are a warning (`json_origin_no_commit`, at the key `commit`) and write no repository. A remote that rule
-    16.9 left out of a work tree that was read, with no valid `remote` told, is a warning (`json_origin_remote_unsure`,
+    or told) are a warning (`json_origin_no_commit`, at the key `commit`) and write no repository. A cause rule 16.9
+    handed for a work tree that was read, with no valid `remote` told, is a warning (`json_origin_remote_unsure`,
     at the key `remote`) that names the cause and the way out in both spellings of the table: tell `remote`
     (`needs_json_origin` in `conf.py`, `[needs.json_origin]` in `ubproject.toml`). What it says of the cause: for an
     include where rule 16 gives no url (none, or one that is not UTF-8), that the configuration has no origin url
@@ -472,8 +482,8 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     keyed by its root (rule 5). In Sphinx-Needs each finding is a `needs.config` warning, given once per build however
     many files the build writes, so a build run with `-W` fails on it.
 
-    Enforced by: the corpus's `decision` layer (nothing told, `true`, `"true"`, `false`, `"false"`, `"True"`, `1`,
-    `""`, a told `commit` alone, `git = true` beside other keys), its `entry` cases
+    Enforced by: the corpus's `decision` layer (nothing told, `true`, `"true"`, `false`, `"false"`, `"True"`,
+    `"TRUE"`, `1`, `""`, a told `commit` alone, `git = true` beside other keys), its `entry` cases
     `a-read-with-nothing-told-is-not-used`, `a-told-commit-alone-reads-nothing`,
     `a-left-out-remote-with-nothing-told-is-no-finding`,
     `a-boolean-text-other-than-true-or-false-is-not-told`, `a-remote-left-out-for-an-include-is-a-finding`,
@@ -545,7 +555,9 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
       through a regular file then `..` is read there where it gives no repository elsewhere (refusing `..` in such a
       path would refuse every submodule, `gitdir: ../.git/modules/x`); a
       segment of a branch name ending in `.` or a space is trimmed by the platform (`a./b`, which git creates, opens
-      `a/b`), so a sibling branch's loose ref can be read; a device name (`NUL`, `CON`) is no regular file (15.3: no
+      `a/b`), so a sibling branch's loose ref can be read, and a trailing space can make the last segment `..`
+      (`x/.. ` opens `refs\heads`; `a/b/.. ` the loose ref of `a`, a name git refuses): one level up at most, still
+      inside `refs`; a device name (`NUL`, `CON`) is no regular file (15.3: no
       repository); and file identity (15.8, 15.9) rests on the volume and the file index the platform reports, not
       measured there.
     - Hand-made files beyond these (a NUL inside a valid `gitdir:`, a `.git` file over git's size limit) are not
@@ -554,15 +566,19 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     Two gaps of rule 26 (the local link), the same in both tools, are recorded here too:
 
     - A reference field (a project's `ref_url_field`, `code_url` by default, and a marker table's `field`) holds the
-      LOCAL link wherever no remote link is made, and is written as any field is: Sphinx-Needs a relative path in a
+      LOCAL link where the local link is on and no remote link is made (with the local link off it holds no value),
+      and is written as any field is: Sphinx-Needs a relative path in a
       list, ubCode a `file://` value. Neither tool can tell which values of such a field are local without a second
       channel (the kind is per traced project, and a list can mix them), and leaving out ubCode's `file:` values
       alone would make the two tools write different files for one configuration. The arc that makes the URL fields
       computed, read-only fields, or the slice that composes the local link on read, closes it.
-    - A project that does not switch the local link on, but declares a field of the same name itself, writes that
-      field's value as any other's, including a local link copied from an upstream file in format 1 or `"2a2"` (no
-      `"2a3"` file carries one). A project that declares no such field drops the value on import
-      (`needs.unknown_import_keys`).
+    - A writer leaves out ONE field: its own project's local-link field (Sphinx-Needs: the name its
+      sphinx-codelinks named; ubCode: its own `local_url_field`). A field of any other name is written as any other
+      field is, so a local link copied from an upstream file in format 1 or `"2a2"` (no `"2a3"` file carries one)
+      is written wherever it sits in a field that is not the writer's own local-link field: by a project that
+      declares a field of the upstream's name itself, whether or not it switches its own local link on, and under
+      whatever other name its own local-link field has. A project that declares no field of that name drops the
+      value on import (`needs.unknown_import_keys`).
 
 19. The key changes no cache: Sphinx-Needs declares `needs_json_origin` with no rebuild; ubCode removes
     `needs.json_origin` from its configuration hash, as it removes `json_format_version`. A dotted
@@ -626,11 +642,15 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     - Format 1 and `"2a2"` write the field as before, and its value in the build (pages, filters, needs tables) does
       not change. A project that declares no field of that name drops an upstream value of it on import
       (`needs.unknown_import_keys`), so that warning no longer names the field for a `"2a3"` upstream.
-    - Gaps (rule 18): the reference fields, which hold the local link wherever no remote link is made; and a
-      project that declares a field of the same name itself without switching the local link on.
+    - Gaps (rule 18): the reference fields, which hold the local link where the local link is on and no remote
+      link is made; and every field that is not the writer's own local-link field, which is written as any other
+      field is, a local link copied from a format 1 or `"2a2"` upstream included.
 
     Enforced by: `packages/sphinx-needs/tests/test_needs_json_2a3.py::test_a_2a3_file_carries_no_local_link` (the
-    `needs` builder, `needs_build_json`, the per-id files), `test_a_chain_copies_no_local_link`,
+    `needs` builder, `needs_build_json`, the per-id files), `test_an_authored_local_link_is_left_out`,
+    `test_a_chain_copies_no_local_link` (imported values, a url-shaped one too, and, as they are, the gap rows of a
+    field that is not the writer's own local-link field), `test_one_field_for_both_links_stops_the_build`,
+    `test_a_project_without_the_field_is_not_told_of_a_2a3_local_link`,
     `test_a_local_link_field_named_source_keeps_every_hop`, `test_format_1_and_2a2_keep_the_local_link`,
     `test_a_second_application_keeps_its_own_field_of_that_name`, `test_a_reference_field_still_holds_a_local_link`
     (the gap, as it is), and

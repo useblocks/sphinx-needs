@@ -229,9 +229,11 @@ Internal changes
   since the included file may hold it. The reader gives no repository for a start whose path holds ``..``, for a
   branch name that could leave the ref directory (an empty, ``.`` or ``..`` segment, or a ``\``, ``:`` or NUL in
   it: such a name could read another repository's commit), and for a ``packed-refs`` that names the branch twice.
-  A ``"2a3"`` file no longer carries sphinx-codelinks' local-link field, a path into the writing project's own
-  output, which sphinx-codelinks names to Sphinx-Needs by a private call; format 1 and ``"2a2"`` still write it.
-  Nothing a build writes changes: the draft is unreachable. (:pr:`XXXX`)
+  A ``"2a3"`` writer leaves out one field, the project's own local-link field, which sphinx-codelinks names to
+  Sphinx-Needs by a private call (its value is a path into the project's own output); a field of any other name is
+  written as before, so a local link copied from a format 1 or ``"2a2"`` file into a field the project declares
+  itself is still written. Format 1 and ``"2a2"`` still write the local-link field. Nothing a build writes changes:
+  the draft is unreachable. (:pr:`XXXX`)
 
 Documentation
 .............

@@ -1651,8 +1651,9 @@ def test_a_reference_field_still_holds_a_local_link(
     make_app: Any, tmp_path: Path
 ) -> None:
     """Rule 26's documented gap, pinned as it is: a reference field (here the default
-    ``code_url``, which an ``@need-ids`` marker attaches) holds the LOCAL link wherever
-    no remote link is made, and a "2a3" file still writes it. The slice that composes
+    ``code_url``, which an ``@need-ids`` marker attaches) holds the LOCAL link where
+    the local link is on and no remote link is made (with it off, the field holds no
+    value), and a "2a3" file still writes it. The slice that composes
     the local link on read closes the gap, and flips this test on purpose."""
     src = _codelinks_project(tmp_path / "repo", tmp_path / "home", remote=False)
     app = _build(make_app, src)
