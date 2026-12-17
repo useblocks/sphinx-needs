@@ -15,11 +15,11 @@ as through ``needimport``), what a reader holds (one shared tuple per import and
 pattern, at ``-j 2`` too, in a build's working copy as in the stored needs, and one text
 per entry across hop patterns), one application built twice writing the same file, a
 "2a2" import re-exported as "2a3" keeping every hop, the per-id builder's own table per
-file and its findings warned once, the own entry read from a real work tree (read when a
-told ``git`` is ``true`` or not valid, never when it is ``false``), the told
-configuration and its warnings, a dotted ``-D`` over ``[needs.json_origin]``, a told
-commit that reads nothing again, and the private surface (no released route imports
-``_origins``).
+file and its findings warned once, the own entry read from a real work tree (read only
+when the told table holds a valid ``git = true``), the told configuration and its
+warnings, a dotted ``-D`` over ``[needs.json_origin]``, a told commit that reads nothing
+again, the private surface (no released route imports ``_origins``), and
+sphinx-codelinks' local-link field, which no "2a3" file carries.
 """
 
 from __future__ import annotations
@@ -50,6 +50,9 @@ BETA = "[needs.beta]"
 COMMIT_A = "a" * 40
 COMMIT_B = "b" * 40
 COMMIT_TOLD = "0123456789abcdef0123456789abcdef01234567"
+
+#: The told table that asks for the work tree's facts (rule 17: nothing else reads it).
+GIT = {"git": True}
 
 
 @pytest.fixture(autouse=True)
@@ -586,11 +589,11 @@ def test_the_sharing_holds_at_j2_and_through_the_pickled_environment(
     assert one.upstream_origins[0] is not None
 
 
-def _work_tree(root: Path, home: Path) -> str:
+def _work_tree(root: Path, home: Path, *, remote: bool = True) -> str:
     """Make ``root`` a git repository of one commit (on ``main``), whose ``origin`` is
-    ``git@gitlab.example.com:group/sub/fw.git``, in the git environment
-    ``test_git_files.py`` uses (``HOME`` and ``XDG_CONFIG_HOME`` at ``home``, no system
-    configuration); return the commit."""
+    ``git@gitlab.example.com:group/sub/fw.git`` (none with ``remote=False``), in the git
+    environment ``test_git_files.py`` uses (``HOME`` and ``XDG_CONFIG_HOME`` at ``home``,
+    no system configuration); return the commit."""
     git = shutil.which("git")
     if git is None:
         pytest.skip("needs git")
@@ -609,7 +612,8 @@ def _work_tree(root: Path, home: Path) -> str:
     run("init", "-q")
     run("add", ".")
     run("commit", "-q", "-m", "one")
-    run("remote", "add", "origin", "git@gitlab.example.com:group/sub/fw.git")
+    if remote:
+        run("remote", "add", "origin", "git@gitlab.example.com:group/sub/fw.git")
     return run("rev-parse", "HEAD")
 
 
@@ -617,7 +621,9 @@ def test_the_own_entry_is_read_from_the_work_tree(
     make_app: Any, tmp_path: Path
 ) -> None:
     root = tmp_path / "repo"
-    src = _write(root / "docs", {"conf.py": _conf("fw"), "index.rst": A_INDEX})
+    src = _write(
+        root / "docs", {"conf.py": _conf("fw", origin=GIT), "index.rst": A_INDEX}
+    )
     commit = _work_tree(root, tmp_path / "home")
     app = _build(make_app, src)
     assert _warnings(app) == []
@@ -666,7 +672,9 @@ def test_a_repo_path_that_is_not_utf8_is_not_written(
 
     monkeypatch.setattr(_git, "read_work_tree", read_work_tree)
     root = tmp_path / "repo"
-    src = _write(root / "docs", {"conf.py": _conf("fw"), "index.rst": A_INDEX})
+    src = _write(
+        root / "docs", {"conf.py": _conf("fw", origin=GIT), "index.rst": A_INDEX}
+    )
     commit = _work_tree(root, tmp_path / "home")
     app = _build(make_app, src)
     assert _warnings(app) == []
@@ -715,7 +723,9 @@ def test_a_remote_left_out_is_one_warning(
     remote -- keyed by its root, ``srcdir`` -- and ONE warning naming the cause and the
     way out. A build run with ``-W`` fails on it, as on any configuration warning."""
     root = tmp_path / "repo"
-    src = _write(root / "docs", {"conf.py": _conf("fw"), "index.rst": A_INDEX})
+    src = _write(
+        root / "docs", {"conf.py": _conf("fw", origin=GIT), "index.rst": A_INDEX}
+    )
     commit = _work_tree(root, tmp_path / "home")
     with (root / ".git" / "config").open("a", encoding="utf-8") as config:
         config.write(lines)
@@ -741,7 +751,9 @@ def test_a_build_that_writes_two_files_warns_once(
     src = _write(
         root / "docs",
         {
-            "conf.py": _conf("fw", needs_build_json=True, needs_build_json_per_id=True),
+            "conf.py": _conf(
+                "fw", origin=GIT, needs_build_json=True, needs_build_json_per_id=True
+            ),
             "index.rst": A_INDEX,
         },
     )
@@ -765,7 +777,7 @@ def test_a_build_that_writes_two_files_gives_the_reftable_reason_once(
     from tests.test_git_files import _reftable
 
     src = _reftable(tmp_path / "repo")
-    conf = _conf("fw", needs_build_json=True, needs_build_json_per_id=True)
+    conf = _conf("fw", origin=GIT, needs_build_json=True, needs_build_json_per_id=True)
     (src / "conf.py").write_text(conf, encoding="utf-8")
     (src / "index.rst").write_text(A_INDEX, encoding="utf-8")
     app = _build(make_app, src, "html")
@@ -780,9 +792,9 @@ def test_a_build_that_writes_two_files_gives_the_reftable_reason_once(
 
 def test_a_told_remote_silences_the_warning(make_app: Any, tmp_path: Path) -> None:
     """Rule 17: the way out the warning names -- a told ``remote`` -- writes that remote
-    and silences it; nothing else is told, so the rest is read."""
+    and silences it; nothing else is told but ``git = true``, so the rest is read."""
     root = tmp_path / "repo"
-    told = {"remote": "https://gitlab.example.com/group/sub/fw.git"}
+    told = {"git": True, "remote": "https://gitlab.example.com/group/sub/fw.git"}
     src = _write(
         root / "docs", {"conf.py": _conf("fw", origin=told), "index.rst": A_INDEX}
     )
@@ -798,13 +810,29 @@ def test_a_told_remote_silences_the_warning(make_app: Any, tmp_path: Path) -> No
     assert git["remote"] == {"host": "gitlab.example.com", "path": "group/sub/fw"}
 
 
+def _calls_of_the_reader(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
+    """The directories the files reader is called with, recorded (it still reads)."""
+    from sphinx_needs import _git
+
+    calls: list[Any] = []
+    read_work_tree = _git.read_work_tree
+    monkeypatch.setattr(
+        _git,
+        "read_work_tree",
+        lambda directory: calls.append(directory) or read_work_tree(directory),
+    )
+    return calls
+
+
 @pytest.mark.parametrize("route", ["conf.py", "ubproject.toml"])
-def test_a_told_git_that_is_not_a_boolean_reads_the_work_tree(
-    make_app: Any, tmp_path: Path, route: str
+def test_a_told_git_that_is_not_a_boolean_reads_nothing(
+    make_app: Any, tmp_path: Path, route: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Rule 17: a told ``git = 0`` is not valid: a warning at the key ``git``, and it is
-    not told -- so the work tree is read and written. Only a valid ``false`` (a boolean,
-    or the text ``"false"``) reads nothing."""
+    not told -- so, as with nothing told, the work tree is not read: the files reader is
+    never called, and no repository is written. Only a valid ``true`` (a boolean, or the
+    text ``"true"``) reads it."""
+    calls = _calls_of_the_reader(monkeypatch)
     files = {
         "conf.py": _conf("fw", origin={"git": 0} if route == "conf.py" else None),
         "index.rst": A_INDEX,
@@ -814,16 +842,17 @@ def test_a_told_git_that_is_not_a_boolean_reads_the_work_tree(
         files["ubproject.toml"] = "[needs.json_origin]\ngit = 0\n"
     root = tmp_path / "repo"
     src = _write(root / "docs", files)
-    commit = _work_tree(root, tmp_path / "home")
+    _work_tree(root, tmp_path / "home")
     app = _build(make_app, src)
     assert _warnings(app) == [
         "WARNING: needs_json_origin: the value of 'git' is not valid "
         "(json_origin_invalid); it is not told [needs.config]"
     ]
-    entry = _document(app)["origins"]["fw"]
-    assert entry["repositories"]["gitlab.example.com/group/sub/fw"]["git"][
-        "commit"
-    ] == (commit)
+    assert calls == []
+    assert _document(app)["origins"]["fw"] == {
+        "project": {"name": "fw", "version": "1.0"},
+        "roots": {"srcdir": {}},
+    }
 
 
 #: A VALID told ``git`` by each route: conf.py's boolean, conf.py's text, and ``-D``.
@@ -863,15 +892,7 @@ def test_a_told_git_false_reads_nothing(
 ) -> None:
     """Rule 17: ``git = false`` (a boolean, or the text ``"false"``) is valid and reads
     nothing: the files reader is never called, and no repository is written."""
-    from sphinx_needs import _git
-
-    calls: list[Any] = []
-    read_work_tree = _git.read_work_tree
-    monkeypatch.setattr(
-        _git,
-        "read_work_tree",
-        lambda directory: calls.append(directory) or read_work_tree(directory),
-    )
+    calls = _calls_of_the_reader(monkeypatch)
     origin, overrides = _told_git(route, False)
     root = tmp_path / "repo"
     src = _write(
@@ -884,6 +905,154 @@ def test_a_told_git_false_reads_nothing(
     assert _document(app)["origins"]["fw"] == {
         "project": {"name": "fw", "version": "1.0"},
         "roots": {"srcdir": {}},
+    }
+
+
+def test_nothing_told_reads_nothing(
+    make_app: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Rule 17: git facts are written only on request: with no ``needs_json_origin``, a
+    project in a work tree, whose configuration includes another file, reads nothing --
+    the files reader is never called, no repository is written, and nothing is warned
+    (no remote was left out, since none was read). Control: the same project told
+    ``git = true`` writes its repository and warns."""
+    calls = _calls_of_the_reader(monkeypatch)
+    root = tmp_path / "repo"
+    src = _write(root / "docs", {"conf.py": _conf("fw"), "index.rst": A_INDEX})
+    commit = _work_tree(root, tmp_path / "home")
+    with (root / ".git" / "config").open("a", encoding="utf-8") as config:
+        config.write("[include]\n\tpath = more.conf\n")
+    app = _build(make_app, src)
+    assert _warnings(app) == []
+    assert calls == []
+    assert _document(app)["origins"]["fw"] == {
+        "project": {"name": "fw", "version": "1.0"},
+        "roots": {"srcdir": {}},
+    }
+    (src / "conf.py").write_text(_conf("fw", origin=GIT), encoding="utf-8")
+    app = _build(make_app, src)
+    assert _warnings(app) == [REMOTE_UNSURE_INCLUDE]
+    assert len(calls) == 1
+    git = _document(app)["origins"]["fw"]["repositories"]["srcdir"]["git"]
+    assert git["commit"] == commit
+
+
+def test_a_told_commit_alone_reads_nothing(
+    make_app: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Rule 17: told keys imply nothing: a told ``commit`` alone, in a work tree on a
+    branch with a remote, writes that commit and nothing read -- no branch, no remote,
+    no ``shallow``, no ``repo_path`` -- and the files reader is never called."""
+    calls = _calls_of_the_reader(monkeypatch)
+    root = tmp_path / "repo"
+    told = {"commit": COMMIT_TOLD}
+    src = _write(
+        root / "docs", {"conf.py": _conf("fw", origin=told), "index.rst": A_INDEX}
+    )
+    _work_tree(root, tmp_path / "home")
+    app = _build(make_app, src)
+    assert _warnings(app) == []
+    assert calls == []
+    assert _document(app)["origins"]["fw"] == {
+        "project": {"name": "fw", "version": "1.0"},
+        "repositories": {"srcdir": {"git": {"commit": COMMIT_TOLD}}},
+        "roots": {"srcdir": {"repo": "srcdir"}},
+    }
+
+
+#: Projects whose file needs no own entry, each with ``git = true`` told, so that
+#: reading nothing is the rule each names and not the request missing: a file that
+#: writes no record (and so no hop), one written without ``source``, and a project
+#: that names none.
+NO_OWN_ENTRY = {
+    "no-record": ({"project": "fw"}, "P\n=\n"),
+    "without-source": (
+        {"project": "fw", "needs_json_exclude_fields": ["source"]},
+        A_INDEX,
+    ),
+    "an-unnamed-project": ({"project": None}, A_INDEX),
+}
+
+
+@pytest.mark.parametrize("row", list(NO_OWN_ENTRY))
+def test_a_file_that_needs_no_own_entry_reads_no_work_tree(
+    make_app: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, row: str
+) -> None:
+    """Rules 14 and 20: a file that writes no record, a file written without
+    ``source``, and a project that names none write no own entry, so the work tree is
+    not read even where ``git = true`` is told -- the files reader is never called, and
+    the include in the configuration is warned of nowhere. Control: the first project
+    with a record reads it (:func:`test_the_own_entry_is_read_from_the_work_tree`)."""
+    calls = _calls_of_the_reader(monkeypatch)
+    settings, index = NO_OWN_ENTRY[row]
+    extra = {k: v for k, v in settings.items() if k != "project"}
+    conf = _conf(settings["project"], origin=GIT, **extra)
+    root = tmp_path / "repo"
+    src = _write(root / "docs", {"conf.py": conf, "index.rst": index})
+    _work_tree(root, tmp_path / "home")
+    with (root / ".git" / "config").open("a", encoding="utf-8") as config:
+        config.write("[include]\n\tpath = more.conf\n")
+    app = _build(make_app, src)
+    assert calls == []
+    assert [w for w in _warnings(app) if "needs_json_origin" in w] == []
+    document = _document(app)
+    if row == "an-unnamed-project":
+        assert "name" not in document["project"]
+    assert "fw" not in document.get("origins", {})
+
+
+#: The warning of a remote rule 16.9 left out for an include where rule 16 gives no
+#: url (none, or one that is not UTF-8): the included file may hold the remote.
+REMOTE_UNSURE_INCLUDE_NO_URL = (
+    "WARNING: needs_json_origin: the remote is not written: the repository's git "
+    "configuration has no origin url that can be read and includes another file "
+    "([include] or [includeIf]), which may hold it (json_origin_remote_unsure); "
+    f"{TELL_REMOTE}"
+)
+
+
+@pytest.mark.parametrize(
+    ("url", "lines"),
+    [
+        pytest.param(None, "[include]\n\tpath = more.conf\n", id="include"),
+        pytest.param(
+            None,
+            '[includeIf "gitdir:/nowhere/"]\n\tpath = /nowhere/remote.config\n',
+            id="includeIf",
+        ),
+        pytest.param(
+            b"https://gitlab.example.com/group/\xff.git",
+            "[include]\n\tpath = more.conf\n",
+            id="a-url-that-is-not-utf8",
+        ),
+    ],
+)
+def test_an_include_with_no_url_is_one_warning(
+    make_app: Any, tmp_path: Path, url: bytes | None, lines: str
+) -> None:
+    """Rules 16.9 and 17: a configuration that names no origin url rule 16 can read
+    (none, or one that is not UTF-8) and includes another file may hold the remote in
+    that file: ONE warning says so and names the way out, and the repository is written
+    without a remote, keyed by its root. Its text is not the one of an include beside a
+    url (:func:`test_a_remote_left_out_is_one_warning`)."""
+    root = tmp_path / "repo"
+    src = _write(
+        root / "docs", {"conf.py": _conf("fw", origin=GIT), "index.rst": A_INDEX}
+    )
+    commit = _work_tree(root, tmp_path / "home", remote=False)
+    with (root / ".git" / "config").open("ab") as config:
+        if url is not None:
+            config.write(b'[remote "origin"]\n\turl = ' + url + b"\n")
+        config.write(lines.encode("utf-8"))
+    app = _build(make_app, src)
+    assert _warnings(app) == [REMOTE_UNSURE_INCLUDE_NO_URL]
+    assert REMOTE_UNSURE_INCLUDE_NO_URL != REMOTE_UNSURE_INCLUDE
+    assert _document(app)["origins"]["fw"] == {
+        "project": {"name": "fw", "version": "1.0"},
+        "repositories": {
+            "srcdir": {"git": {"commit": commit, "branch": "main", "shallow": False}}
+        },
+        "roots": {"srcdir": {"repo": "srcdir", "repo_path": "docs"}},
     }
 
 
@@ -1209,3 +1378,220 @@ def test_upstream_origins_is_aligned_with_upstream() -> None:
     # a text is not a sequence of texts, even where its length matches
     with pytest.raises(TypeError, match="not a text"):
         NeedItemSource(upstream=[hop], upstream_origins="x")
+
+
+# ------------------------------------------- sphinx-codelinks' local-link field (rule 26)
+
+#: A traced source file: a one-line need (line 1) and an ``@need-ids`` marker naming
+#: ``REQ_001`` (line 3).
+CODE = (
+    "// @ An implementation, IMPL_APPLY, impl\n"
+    "void apply() {}\n"
+    "// @need-ids: REQ_001\n"
+    "void refs() {}\n"
+)
+
+#: The page that traces it, beside the requirement its marker names.
+CODE_INDEX = (
+    "P\n=\n\n.. req:: A requirement\n   :id: REQ_001\n\n"
+    ".. src-trace::\n   :project: eng\n"
+)
+
+#: The ``[codelinks]`` table: the local link on, the remote link as told.
+CODELINKS_TOML = """\
+[codelinks]
+set_local_url = true
+set_remote_url = {remote}
+{field}
+[codelinks.projects.eng]
+{pattern}
+[codelinks.projects.eng.source_discover]
+src_dir = "src"
+comment_type = "cpp"
+"""
+
+REMOTE_PATTERN = (
+    'remote_url_pattern = "https://gitlab.example.com/group/sub/fw/-/blob/'
+    '{commit}/{path}#L{line}"'
+)
+
+
+def _codelinks_project(
+    root: Path,
+    home: Path,
+    *,
+    remote: bool = True,
+    field: str | None = None,
+    name: str = "fw",
+    **conf: Any,
+) -> Path:
+    """A project at ``root/docs`` that loads sphinx-codelinks, traces ``src/x.cpp`` with
+    the local link on (in the field ``field``, its default ``local-url`` where
+    ``None``) and, with ``remote``, the remote link too; ``root`` is a git work tree
+    (with an ``origin`` where ``remote``). The source directory."""
+    toml = CODELINKS_TOML.format(
+        remote="true" if remote else "false",
+        field="" if field is None else f"local_url_field = {field!r}\n",
+        pattern=REMOTE_PATTERN if remote else "",
+    )
+    files = {
+        "conf.py": _conf(
+            name,
+            extensions=["sphinx_needs", "sphinx_codelinks"],
+            src_trace_config_from_toml="ubproject.toml",
+            **conf,
+        ),
+        "ubproject.toml": toml,
+        "index.rst": CODE_INDEX,
+        "src/x.cpp": CODE,
+    }
+    src = _write(root / "docs", files)
+    _work_tree(root, home, remote=remote)
+    return src
+
+
+def _records(document: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    return {record["id"]: record for record in document["needs"]}
+
+
+@pytest.mark.parametrize("route", ["-b needs", "needs_build_json", "per-id"])
+def test_a_2a3_file_carries_no_local_link(
+    make_app: Any, tmp_path: Path, route: str
+) -> None:
+    """Rule 26: a "2a3" file never carries sphinx-codelinks' local-link field (a path
+    into the writing project's own html output), through every writer: the ``needs``
+    builder, ``needs_build_json`` and the per-id files. The remote-link field is
+    written as before, and the field's value in the build is unchanged."""
+    src = _codelinks_project(
+        tmp_path / "repo",
+        tmp_path / "home",
+        needs_build_json=route == "needs_build_json",
+        needs_build_json_per_id=route == "per-id",
+    )
+    app = _build(make_app, src, "needs" if route == "-b needs" else "html")
+    if route == "per-id":
+        record = _document(app, "needs_id/IMPL_APPLY.json")["needs"][0]
+    else:
+        record = _records(_document(app))["IMPL_APPLY"]
+    assert "local-url" not in record["fields"]
+    assert record["fields"]["remote-url"].startswith(
+        "https://gitlab.example.com/group/sub/fw/-/blob/"
+    )
+    held = SphinxNeedsData(app.env).get_needs_view()["IMPL_APPLY"]
+    assert held["local-url"] == "src/x.cpp#L1"
+
+
+@pytest.mark.parametrize("upstream", ["2a3", "2a2"])
+def test_a_chain_copies_no_local_link(
+    make_app: Any, tmp_path: Path, upstream: str
+) -> None:
+    """Rule 26: B, which switches the local link on in the same field, imports A's file
+    and writes "2a3": no record of B's file carries a local link, A's included -- from a
+    "2a3" upstream, which carries none, and from a "2a2" one, which does and whose value
+    B's build holds."""
+    a_src = _codelinks_project(tmp_path / "a", tmp_path / "home", remote=False)
+    if upstream == "2a2":
+        conf = (a_src / "conf.py").read_text(encoding="utf-8")
+        (a_src / "conf.py").write_text(
+            conf.replace(
+                'needs_json_format_version = "2a3"', 'needs_json_format_version = "2a2"'
+            ),
+            encoding="utf-8",
+        )
+    a = _build(make_app, a_src)
+    assert _document(a)["format_version"] == upstream
+    b_src = _write(
+        tmp_path / "b",
+        {
+            "conf.py": _conf(
+                "sys",
+                extensions=["sphinx_needs", "sphinx_codelinks"],
+                src_trace_config_from_toml="ubproject.toml",
+            ),
+            "ubproject.toml": "[codelinks]\nset_local_url = true\n",
+            "index.rst": "B\n=\n\n.. needimport:: a.json\n   :id_prefix: A_\n",
+        },
+    )
+    shutil.copy(Path(a.outdir, "needs.json"), b_src / "a.json")
+    b = _build(make_app, b_src)
+    records = _records(_document(b))
+    assert set(records) == {"A_IMPL_APPLY", "A_REQ_001"}
+    assert [r for r in records.values() if "local-url" in r["fields"]] == []
+    held = SphinxNeedsData(b.env).get_needs_view()["A_IMPL_APPLY"]
+    assert held["local-url"] == ("src/x.cpp#L1" if upstream == "2a2" else None)
+
+
+def test_a_local_link_field_named_source_keeps_every_hop(
+    make_app: Any, tmp_path: Path
+) -> None:
+    """Rule 26: the local-link field is left out of a record's ``fields`` alone, never
+    through ``needs_json_exclude_fields``, whose name ``source`` also leaves out every
+    record's hops and the ``origins`` table: with the field named ``source``, the field
+    is left out and every hop and the table are kept."""
+    src = _codelinks_project(
+        tmp_path / "repo", tmp_path / "home", remote=False, field="source"
+    )
+    app = _build(make_app, src)
+    document = _document(app)
+    assert "fw" in document["origins"]
+    for record in document["needs"]:
+        assert "source" not in record["fields"], record["id"]
+        assert record["source"], record["id"]
+    assert _records(document)["IMPL_APPLY"]["source"][0]["kind"] == "code"
+
+
+@pytest.mark.parametrize("version", ["1", "2a2"])
+def test_format_1_and_2a2_keep_the_local_link(
+    make_app: Any, tmp_path: Path, version: str
+) -> None:
+    """Rule 26: format 1 and "2a2" are unchanged: each still writes the local-link field."""
+    src = _codelinks_project(tmp_path / "repo", tmp_path / "home", remote=False)
+    conf = (src / "conf.py").read_text(encoding="utf-8")
+    written = "1" if version == "1" else '"2a2"'
+    (src / "conf.py").write_text(conf.replace('"2a3"', written), encoding="utf-8")
+    document = _document(_build(make_app, src))
+    if version == "1":
+        needs = document["versions"]["1.0"]["needs"]
+        assert needs["IMPL_APPLY"]["local-url"] == "src/x.cpp#L1"
+    else:
+        fields = _records(document)["IMPL_APPLY"]["fields"]
+        assert fields["local-url"] == "src/x.cpp#L1"
+
+
+def test_a_second_application_keeps_its_own_field_of_that_name(
+    make_app: Any, tmp_path: Path
+) -> None:
+    """Rule 26: the name sphinx-codelinks gives is the application's, so a second
+    application in the same process, without sphinx-codelinks, keeps a field of the
+    same name that its project declares itself."""
+    first = _build(
+        make_app,
+        _codelinks_project(tmp_path / "repo", tmp_path / "home", remote=False),
+    )
+    assert "local-url" not in _records(_document(first))["IMPL_APPLY"]["fields"]
+    second = _build(
+        make_app,
+        _write(
+            tmp_path / "own",
+            {
+                "conf.py": _conf("own", needs_extra_options=["local-url"]),
+                "index.rst": (
+                    "O\n=\n\n.. req:: Own\n   :id: OWN_1\n   :local-url: kept\n"
+                ),
+            },
+        ),
+    )
+    assert _records(_document(second))["OWN_1"]["fields"]["local-url"] == "kept"
+
+
+def test_a_reference_field_still_holds_a_local_link(
+    make_app: Any, tmp_path: Path
+) -> None:
+    """Rule 26's documented gap, pinned as it is: a reference field (here the default
+    ``code_url``, which an ``@need-ids`` marker attaches) holds the LOCAL link wherever
+    no remote link is made, and a "2a3" file still writes it. The slice that composes
+    the local link on read closes the gap, and flips this test on purpose."""
+    src = _codelinks_project(tmp_path / "repo", tmp_path / "home", remote=False)
+    app = _build(make_app, src)
+    record = _records(_document(app))["REQ_001"]
+    assert record["fields"]["code_url"] == ["src/x.cpp#L3"]
