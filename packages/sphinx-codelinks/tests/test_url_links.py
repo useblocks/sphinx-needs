@@ -1048,3 +1048,26 @@ def test_an_unreadable_git_directory_at_the_src_dir_is_one_warning(
     assert len(warnings) == 1, warnings
     assert warnings[0].startswith(f"WARNING: project 'code': {head} cannot be read (")
     assert _needs(app)["IMPL_ONE"].get("remote_url") is None
+
+
+@pytest.mark.parametrize("case", ["no-repository", "flagged-pattern"])
+def test_equal_url_fields_never_fall_back_to_the_local_url(
+    tmp_path: Path, make_app: Callable[..., SphinxTestApp], case: str
+) -> None:
+    """Equal URL field names with both kinds on, where no remote URL can be formed
+    (outside every repository, or a pattern that cannot be filled): the shared field
+    holds nothing -- the local URL is not written in the remote one's place -- and the
+    references attach nothing (#2709: the rule is the configuration's, not the
+    project's)."""
+    flagged = case == "flagged-pattern"
+    pattern = "https://h/{rev}/{path}#L{line}" if flagged else GITHUB
+    _issue_project(tmp_path, pattern, remote_field="url", local_field="url")
+    if flagged:
+        _commit_all(tmp_path)
+    app = make_app(srcdir=tmp_path / "docs", freshenv=True)
+    app.build()
+
+    assert _suffixed(EQUAL_URL_FIELDS, "config") in build_warnings(app)
+    needs = _needs(app)
+    assert needs["IMPL_ONE"].get("url") is None
+    assert needs["REQ_A1"]["code_url"] is None
