@@ -13,7 +13,7 @@ from sphinx_codelinks.analyse import multiline_parser, utils
 from sphinx_codelinks.analyse.entity import (
     CodeScope,
     code_scope,
-    is_doc_comment,
+    is_doxygen_comment,
     scope_language,
 )
 from sphinx_codelinks.analyse.models import (
@@ -1769,10 +1769,11 @@ class SourceAnalyse:
             src_comment.text
         )
         in_powershell = self.analyse_config.comment_type == CommentType.powershell
-        # Only a VHDL ``--!`` comment, Doxygen's VHDL comment, can hold Doxygen commands
-        # (a ``--!!`` comment is a plain one)
-        in_doxygen = self.analyse_config.comment_type == CommentType.vhdl and (
-            is_doc_comment(src_comment.node, CommentType.vhdl, text=src_comment.text)
+        # Only a Doxygen comment can hold Doxygen commands: a C, C++, C# or Go ``/**``,
+        # ``/*!``, ``///`` or ``//!`` comment, or a VHDL ``--!`` one (a ``////`` or a
+        # ``--!!`` comment is a plain one)
+        in_doxygen = is_doxygen_comment(
+            src_comment.text, self.analyse_config.comment_type
         )
         # Any Swift comment can hold an attribute's shape (``@available(iOS 15, *)``)
         in_swift = self.analyse_config.comment_type == CommentType.swift
