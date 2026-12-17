@@ -54,11 +54,11 @@
         "column": 58
       }
     },
-    "tagged_scope": "struct W {\n    // @A qualified return type, IMPL_R_FRT_1, impl\n    friend io::Stream& operator<<(io::Stream&, const W&);\n    // @A macro before the return type, IMPL_R_FRT_2, impl\n    friend EXPORT void ex(W&);\n    // @A qualified return type by value, IMPL_R_FRT_3, impl\n    friend io::Text to_text(const W&);\n    // @need-ids: IMPL_R_FRT_4\n    friend ::io::Text from_global(W&);\n}",
+    "tagged_scope": "struct W {\n    // @A qualified return type, IMPL_R_FRT_1, impl\n    friend io::Stream& operator<<(io::Stream&, const W&);\n    // @A macro before the return type, IMPL_R_FRT_2, impl\n    friend EXPORT void ex(W&);\n    // @A qualified return type by value, IMPL_R_FRT_3, impl\n    friend io::Text to_text(const W&);\n    // @need-ids: IMPL_R_FRT_4\n    friend ::io::Text from_global(W&);\n    // @An attribute on the declarator, IMPL_R_FRT_5, impl\n    friend void fa [[maybe_unused]] (W&);\n    // @A macro before a definition's return type, IMPL_R_FRT_6, impl\n    friend EXPORT void ex2(W&) {}\n}",
     "scope": {
       "kind": "struct_specifier",
       "start": 4,
-      "end": 13,
+      "end": 17,
       "language": "cpp",
       "entity_kind": "struct",
       "qualified_name": "ns::W",
@@ -164,5 +164,89 @@
     "marker": "@need-ids:",
     "type": "need-id-refs",
     "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 12,
+        "column": 8
+      },
+      "end": {
+        "row": 12,
+        "column": 58
+      }
+    },
+    "tagged_scope": "struct W {\n    // @A qualified return type, IMPL_R_FRT_1, impl\n    friend io::Stream& operator<<(io::Stream&, const W&);\n    // @A macro before the return type, IMPL_R_FRT_2, impl\n    friend EXPORT void ex(W&);\n    // @A qualified return type by value, IMPL_R_FRT_3, impl\n    friend io::Text to_text(const W&);\n    // @need-ids: IMPL_R_FRT_4\n    friend ::io::Text from_global(W&);\n    // @An attribute on the declarator, IMPL_R_FRT_5, impl\n    friend void fa [[maybe_unused]] (W&);\n    // @A macro before a definition's return type, IMPL_R_FRT_6, impl\n    friend EXPORT void ex2(W&) {}\n}",
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 4,
+      "end": 17,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "ns::W",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "struct",
+          "name": "W"
+        }
+      ],
+      "mechanism": "enclosing"
+    },
+    "need": {
+      "title": "An attribute on the declarator",
+      "id": "IMPL_R_FRT_5",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "struct_specifier"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 14,
+        "column": 8
+      },
+      "end": {
+        "row": 14,
+        "column": 69
+      }
+    },
+    "tagged_scope": "struct W {\n    // @A qualified return type, IMPL_R_FRT_1, impl\n    friend io::Stream& operator<<(io::Stream&, const W&);\n    // @A macro before the return type, IMPL_R_FRT_2, impl\n    friend EXPORT void ex(W&);\n    // @A qualified return type by value, IMPL_R_FRT_3, impl\n    friend io::Text to_text(const W&);\n    // @need-ids: IMPL_R_FRT_4\n    friend ::io::Text from_global(W&);\n    // @An attribute on the declarator, IMPL_R_FRT_5, impl\n    friend void fa [[maybe_unused]] (W&);\n    // @A macro before a definition's return type, IMPL_R_FRT_6, impl\n    friend EXPORT void ex2(W&) {}\n}",
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 4,
+      "end": 17,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "ns::W",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "struct",
+          "name": "W"
+        }
+      ],
+      "mechanism": "enclosing"
+    },
+    "need": {
+      "title": "A macro before a definition's return type",
+      "id": "IMPL_R_FRT_6",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "struct_specifier"
   }
 ]

@@ -2584,7 +2584,9 @@ rule_cpp_marker_before_a_friend_with_a_qualified_type_or_a_misread_head:
   # is not, the grammar's reading of a friend conversion operator of another class
   # (rule_cpp_marker_before_a_qualified_friend_keeps_its_class). A friend whose
   # declaration the grammar misreads (a macro before the return type) is not looked
-  # through either: a marker before it stays with the class around it.
+  # through either, a declaration or a definition, and nor is one with an attribute on
+  # its declarator (which clang refuses): a marker before it stays with the class around
+  # it.
   lang: cpp
   config: default
   extract: [oneline, need_refs]
@@ -2601,6 +2603,10 @@ rule_cpp_marker_before_a_friend_with_a_qualified_type_or_a_misread_head:
         friend io::Text to_text(const W&);
         // @need-ids: IMPL_R_FRT_4
         friend ::io::Text from_global(W&);
+        // @An attribute on the declarator, IMPL_R_FRT_5, impl
+        friend void fa [[maybe_unused]] (W&);
+        // @A macro before a definition's return type, IMPL_R_FRT_6, impl
+        friend EXPORT void ex2(W&) {}
     };
     }
   truth:
@@ -2608,6 +2614,43 @@ rule_cpp_marker_before_a_friend_with_a_qualified_type_or_a_misread_head:
     - {id: IMPL_R_FRT_2, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 4, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: void ns::ex(W &) -- the grammar misreads the macro (an error node), so the class around it"}
     - {id: IMPL_R_FRT_3, outcome: exact, entity_kind: "function", qualified_name: "ns::to_text", start: 10, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: io::Text ns::to_text(const W &)"}
     - {id: IMPL_R_FRT_4, outcome: exact, entity_kind: "function", qualified_name: "ns::from_global", start: 12, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: ::io::Text ns::from_global(W &)"}
+    - {id: IMPL_R_FRT_5, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 4, mechanism: enclosing, compiler: "clang.cindex 18.1.1 refuses it: an attribute list cannot appear here -- an attribute on the declarator is no plain name, so the class around it"}
+    - {id: IMPL_R_FRT_6, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 4, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: void ns::ex2(W &) -- the grammar misreads the macro in the definition's head (an error node), so the class around it"}
+
+rule_cpp_marker_before_a_hidden_friend_whose_body_the_grammar_misreads:
+  # Only a friend's head decides whether it is looked through: a parse error in a hidden
+  # friend's body (a macro statement without ``;``, Qt's ``foreach``, a bare macro line)
+  # is no misread of the function, so a marker before it documents that function.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    #define Q_UNUSED(x) (void)x;
+    #define foreach(decl, range) for (decl : range)
+    #define LOG_ENTER ;
+    namespace ns {
+    struct W {
+        int items[2];
+        // @A macro statement without its semicolon, IMPL_R_FRB_1, impl
+        friend void e1(W& w) {
+            Q_UNUSED(w)
+            int x = 0;
+        }
+        // @need-ids: IMPL_R_FRB_2
+        friend void e2(W& w) {
+            foreach (int v, w.items) { (void)v; }
+        }
+        // @A bare macro line, IMPL_R_FRB_3, impl
+        friend int e3(W&) {
+            LOG_ENTER
+            return 0;
+        }
+    };
+    }
+  truth:
+    - {id: IMPL_R_FRB_1, outcome: exact, entity_kind: "function", qualified_name: "ns::e1", start: 8, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: void ns::e1(W &w)"}
+    - {id: IMPL_R_FRB_2, outcome: exact, entity_kind: "function", qualified_name: "ns::e2", start: 13, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: void ns::e2(W &w)"}
+    - {id: IMPL_R_FRB_3, outcome: exact, entity_kind: "function", qualified_name: "ns::e3", start: 17, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: int ns::e3(W &)"}
 
 rule_cpp_reopened_inline_namespace:
   # A namespace that reopens one of the file's inline namespaces without inline is
