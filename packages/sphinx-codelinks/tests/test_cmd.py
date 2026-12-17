@@ -1174,17 +1174,16 @@ def test_analyse_leaves_out_the_links_of_a_pattern_that_cannot_be_filled(
 
 
 def test_analyse_checks_the_pattern_with_remote_urls_off(tmp_path: Path) -> None:
-    """With remote URLs off the pattern is still checked, and the links are derived
-    from the remote as before, since the pattern is not what forms them."""
+    """With remote URLs off the pattern is still checked, and a flagged pattern leaves
+    the project's remote links out there too: none is derived from the remote in its
+    place, so the warning's "left out" holds whatever ``set_remote_url`` says."""
     urls, output = _analyse_remote(
         tmp_path,
         "https://github.com/test/repo.git",
         project="remote_url_pattern = 'https://h/{rev}/{path}#L{line}'\n",
     )
 
-    assert urls == [
-        f"https://github.com/test/repo/blob/abc123def456/src/a.c#L{n}" for n in (1, 3)
-    ]
+    assert urls == [None, None]
     assert "unknown placeholder {rev}" in _normalize_output(output)
 
 
