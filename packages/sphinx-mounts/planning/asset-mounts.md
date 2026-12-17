@@ -89,14 +89,15 @@ For a document **of the mount** (a mounted docname, §6 — never a host documen
 and never a document of another mount), a **relative** path argument of one of the
 references of §14.3 is resolved in this order:
 
-1. **Beside the page, lexically.** The reference is joined to the directory of the
-   document's **recorded** path (§3) and `.` and `..` are collapsed **by string**,
-   symlinks kept, exactly as §3 records paths: a `..` after a directory link means
-   the link's own parent, never its target's. If a file **exists** at that path,
+1. **Beside the page, as the reader resolves it today.** The reference is
+   resolved for the document exactly as this reader resolves a relative reference
+   of a mounted document that has no assets. If a file **exists** at that answer,
    that is the answer, and no asset is consulted. For an image whose argument ends
    in `.*` (Sphinx's candidate selection), a file exists there when the pattern
    matches at least one file there. A link is judged by its target, so a dangling
-   one does not exist.
+   one does not exist. For a `..` reference from a document whose recorded
+   directory crosses a directory link, the readers resolve differently today, and
+   this section does not change that: §11 declares it.
 2. **Its mounted path.** Otherwise the reference is joined to the document's
    docname directory (the docname without its last segment) and normalised
    lexically, `.` and `..` collapsed by string. If the result does not lie
@@ -135,9 +136,9 @@ already is in both readers (Sphinx's `include` resolves against the document's
 directory, never the snippet's, at every depth): so it is looked up from that
 document's docname directory, among that document's mount's assets.
 
-Step 1 holds for every reference of §14.3 in every mounted document, whether or
-not its mount declares assets: it is how a mounted page's relative reference is
-resolved, and the lookup only adds steps 2 and 3 to it.
+This section changes nothing for a mount without assets: step 1 is how its
+references are resolved already, and steps 2 and 3 are only reached for a mount
+that declares assets.
 
 ### 14.3 Which references are looked up
 
@@ -417,9 +418,7 @@ Inserted after the `path_check_allow` row:
 ```
 
 and step 2's first sentence names it too ("Every `dir`, every `files` entry, every
-`files_root` and every asset `src` is then normalised **lexically**"). §3's last bullet
-of consequences ("a relative reference in the file is looked up beside the listed path")
-gains: "for every mounted document, as §14.2 step 1 states, `..` collapsed by string".
+`files_root` and every asset `src` is then normalised **lexically**").
 
 §7.1, two new rows, in alphabetical place:
 
@@ -460,18 +459,19 @@ After "The bundle is out of the build, not merely unwired.", add:
 Its assets are not looked up or copied (§14.8).
 ```
 
-### 2.6 §11: three new rows
+### 2.6 §11: four new rows
 
 Appended to the table. The corpus cites them by their first column.
 
 ```markdown
 | A malformed `assets` entry (§14.7) | Hard `MountConfigError`, naming the mount and the asset; the build stops. | Reported (`config.mount_invalid`, at `source.mounts.N.assets.M`) and **that asset is dropped**; the mount and its other assets stand. | The posture of the invalid-`mount_at` row, for the same reason. Both readers fail closed: the asset is neither looked up nor copied, so a reference to it is reported by its directive in both. Corpus cases `an-asset-src-with-a-glob-is-refused` to `a-gated-off-mounts-malformed-asset-is-still-refused`. |
 | An asset collision (§14.6) | The build stops (`AssetCollisionError`) before any document is read, naming both claimants. | Reported (`config.mount_asset_collision`) and the later claimant is dropped: a page wins over an asset; between assets of different mounts, the earlier mount; within one mount, the earlier asset; an asset under a builder folder is dropped; of a folder asset only the colliding file is dropped. | ubCode has no configuration-time hard stop, so a collision follows its report-and-drop posture, choosing the claimant §7 would choose for docnames (the host, then the earlier mount). Both readers refuse to let one file silently overwrite another, and both apply §14.5's shadowing first, so a lookup and a copy never disagree. Corpus cases `two-assets-of-one-mount-at-one-at-are-refused` and the collision cases after it. |
+| A `..` reference across a directory link (§14.2 step 1) | Resolved as the running Sphinx resolves it. Sphinx 7.x collapses `..` by string, so `../x.txt` from a page below a linked directory means the link's own parent (measured on 7.4.7). Newer Sphinx resolves the path first, following the link, so it means the link target's parent (measured on 9.2.0; believed to start with 8.1, not measured). | Follows the link: an image argument is joined to the page's directory without collapsing `..` and the file is then opened, so the operating system follows the link first; an included file's path is canonicalised, which does the same. | The difference predates assets and concerns every mounted page, assets or not, so this version leaves both readers as they are. With assets it decides whether a file beside the page exists, and so whether the assets are consulted at all. The fix, collapsing `..` by string as §3 records paths, is tracked in its own issue. No case: each reader's answer depends on the Sphinx version. |
 | A `?` or `#` in an image reference (§14.2) | An ordinary file-name character: `img/logo#1.png` is looked up as that file. | The image argument is cut at the first `?` or `#` before it is resolved (`clean_local_image_uri`), as ubCode does for every image, so `img/logo#1.png` is looked up as `img/logo`. | ubCode treats an image argument as a URI everywhere, and the lookup inherits that; changing it is a change to every image, not to assets. Downloads and the other rows keep the character in both readers. A **candidate for convergence**. Corpus case `a-hash-in-an-image-reference-is-a-file-name-character`. |
 ```
 
 Every other point of §14 is **parity**, to be held by the corpus with no marker: the lookup
-and its lexical step 1, the closed table of §14.3 (ubCode implements every row, including
+(step 1 wherever the readers agree, and steps 2 and 3), the closed table of §14.3 (ubCode implements every row, including
 `needimport` and `needreport :template:`, and none of the "not looked up" ones), confinement,
 which builders copy (ubCode's `ubc build html` is its `html`; `ubc build pdf` copies nothing),
 the shadowing, an unknown key in an asset table (`config.mount_unknown_key`, at
@@ -631,8 +631,9 @@ which follows a directory link **before** collapsing `..`, and returns a srcdir-
 climbing form beside it (`_relative_path`). Measured on a bundle `dir = "../bundle"` where
 `bundle` links to `cache/gen` and a page writes `.. literalinclude:: ../beside.txt`, with a
 different `beside.txt` at the case root and in `cache/`: 7.4.7 includes the case root's,
-9.2.0 includes `cache/`'s. With the prototype override both include the case root's, which is
-what §3's recording and §14.2 step 1 say.
+9.2.0 includes `cache/`'s. That is the difference the fourth §11 row of section 2.6 declares:
+this design leaves step 1 as each version has it (the prototype takes the running Sphinx's own
+answer for step 1), and the lexical rule goes to its own issue.
 
 **What a missing include does.** docutils reports
 `CRITICAL: Problems with "include" directive path` on both versions (§14.9).
@@ -660,9 +661,9 @@ emitted in it, in either version, and every caller of section 4 calls `self.env.
 directly. The reporter's extension replaces the method on the **class** for the length of a
 build, which leaks into every other project built in the same process and into any other
 extension doing the same. The proposal is an **instance** override, installed by
-sphinx-mounts whenever the project has a live mount (step 1 of §14.2 applies to every mounted
-page, assets or not), and told which calls to answer by **flags the table's callers set**,
-never by inspecting the call stack:
+sphinx-mounts only when a contributing mount declares assets, so a project without assets runs
+exactly the code it runs today, and told which calls to answer by **flags the table's callers
+set**, never by inspecting the call stack:
 
 - **Install** at `env-before-read-docs` — emitted on every build, after `find_files` has settled
   the document set and before any document is read, and before a parallel read forks.
@@ -722,7 +723,7 @@ never by inspecting the call stack:
     anything else it is unflagged and gets the class method's answer.
 
   The wrappers are left in place for the life of the process. Outside a build of a project with
-  a live mount nothing reads the flag, so they change no answer anywhere else. A flag stack is
+  assets nothing reads the flag, so they change no answer anywhere else. A flag stack is
   per thread and per process, so a forked parallel reader starts with an empty one. A function
   of the table that a loaded plugin no longer has is not wrapped. Its row then resolves as
   without assets, and the build reports it (**Detect** below). Each row is pinned by a suite test
@@ -732,25 +733,24 @@ never by inspecting the call stack:
   `relfn2path` call is answered from assets (measured), while one installed after ours runs
   outside it and is not. §14.3 states this as "closed per call".
 - **Answer.** For an admitted call, a mounted document (its docname in `project._doc_roots`) and
-  a relative reference, the override answers §14.2 itself: step 1 lexically (the recorded
-  directory, `os.path.join`, `os.path.normpath`; for `.*`, a `glob` there), then steps 2 and 3.
-  Everything else goes to `previous`, under a pushed **suspend**, so that an older partial of ours
-  that another extension's override still holds further down the chain passes the call through
-  rather than answering it with an earlier build's assets. The answer for a file — step 1's or an asset's — is built
-  **directly from that file**, never routed back through Sphinx's join, which on 9.x would
-  follow a directory link in the page's recorded directory before collapsing `..` and name the
-  wrong file: the absolute half is the file `Path.resolve()`d where the running Sphinx resolves
-  (`sphinx.version_info >= (8, 1)`, the version §9 records as the first to store resolved
-  dependencies; 9.2.0 measured) and `os.path.normpath`ed before it; the srcdir-relative half is
-  derived from it as that version derives it (`_relative_path(abs, srcdir).as_posix()` from 8.1,
-  `canon_path(abs)` before, which for a mounted document is the absolute path, as 7.4.7's own
-  answer is). The private `_relative_path` and `canon_path` uses live in `mounter.py`, as the
-  package's `AGENTS.md` requires. On Sphinx 8.1 and later this changes the answer for a `..`
-  reference from a mounted page whose recorded directory crosses a directory link, from the
-  link target's parent to the link's own parent — a user-visible change, owed a changelog entry,
-  that makes those versions agree with 7.x and with §3's recording. It does **not** make them
-  agree with ubCode as it is today: its image `stat` and its include `canonicalize` follow the
-  link too, and section 6 lists them as changes ubCode owes.
+  a relative reference, the override answers §14.2 itself. Step 1 is the answer the reader gives
+  today: the override asks `previous` (or the class method) for it, and takes it unchanged when a
+  file exists at its absolute half (for `.*`, when the pattern matches there). Otherwise it runs
+  steps 2 and 3, and with no asset it returns step 1's answer. Every call to `previous` — step 1's,
+  and every call it does not answer — is made under a pushed **suspend**, so that an older partial
+  of ours that another extension's override still holds further down the chain passes the call
+  through rather than answering it with an earlier build's assets. The answer for an asset's file
+  is built **directly from that file**, never routed back through Sphinx's join with a reference
+  rewritten to reach it, which on 9.x would resolve through any directory link in the page's
+  recorded directory and could name another file. The absolute half is the file
+  `Path.resolve()`d where the running Sphinx resolves (`sphinx.version_info >= (8, 1)`, the
+  version §9 records as the first to store resolved dependencies; 9.2.0 measured) and
+  `os.path.normpath`ed before it. The srcdir-relative half is derived from it as that version
+  derives it (`_relative_path(abs, srcdir).as_posix()` from 8.1, `canon_path(abs)` before, which
+  for a mounted document is the absolute path, as 7.4.7's own answer is). The private
+  `_relative_path` and `canon_path` uses live in `mounter.py`, as the package's `AGENTS.md`
+  requires. Step 1 is not changed: a `..` reference across a directory link keeps the running
+  Sphinx's answer, as §11 declares.
 - **Record.** It records each file the lookup answered in a per-document environment attribute
   (purged at `env-purge-doc`, merged at `env-merge-info`, as `_UNWIRED_ENTRIES_ATTR` is), which
   is what §14.4 needs: the confinement check sees only files, so the lookup has to say which
@@ -844,9 +844,12 @@ the existing ones.
 **Tests.** The corpus cases (section 7) and, for what the corpus cannot express, suite tests in a
 new `tests/test_assets.py`, each on every supported Sphinx:
 
-- `test_lookup_under_a_linked_bundle_root` — the bundle reached through a directory link, an
-  asset and a `..` reference whose lexical and physical answers differ: the asset's own bytes
-  and the lexical file, on 9.x as on 7.x (M1's shape);
+- `test_lookup_under_a_linked_bundle_root` — the bundle reached through a directory link: an
+  asset is answered with its own bytes on every version (M1's shape), and a `..` reference that
+  exists beside the page gets the running Sphinx's own answer, the override changing nothing for
+  it (the §11 row);
+- `test_a_project_without_assets_is_untouched` — no override is installed and no function is
+  wrapped when no contributing mount declares assets;
 - `test_each_admitted_caller_is_looked_up[<row>]` — one parametrised case per row of §14.3,
   each an asset only the lookup can answer, so a row that stops being looked up turns red
   instead of quietly reporting a missing file. The ids, one per row of section 4's proof table
@@ -940,10 +943,9 @@ lookup, and needs the host document's mount and docname (`MountTable::docname_wi
    declared: a needs file only Sphinx finds is the divergence in which needs exist that this
    whole feature is meant to remove.
 
-**Step 1 is lexical** (§14.2). The image path joins `doc_dir` and the argument and then
-`stat`s, and the include path `canonicalize`s: both follow a directory link before a `..`
-after it, so both must collapse `..` by string (`normalize_path_to`, as the recorded paths
-already are) before touching the disk, for a mounted document.
+**Step 1 is unchanged** (§14.2). The image path joins `doc_dir` and the argument and then
+opens it, and the include path is canonicalised: both follow a directory link before a `..`
+after it, which the §11 row declares, and the lookup runs only where that finds no file.
 
 `image_uri::containment_consumers()` is the registry of every surface that turns a URI into a
 file it opens, and its comment says registering a new one is a human act: the lookup is a
@@ -958,9 +960,7 @@ doc comments are published as JSON-schema descriptions: user-facing only) gains 
 `PathCheckAllowR` reads it, an unknown key reported as `config.mount_unknown_key` at
 `source.mounts.N.assets.M.<key>` with the asset kept. Serialising the resolved list puts it into
 the configuration hash the cache directory is keyed by, so a project that adds assets gets a
-fresh cache; a project without them computes what it computes today, except where step 1's
-lexical `..` changes an answer, which is a semantics change for `CACHE_VERSION` to weigh with
-its ledger note.
+fresh cache; a project without them computes what it computes today.
 
 **Confinement** (`rust/ubc_parser_ctrl/src/mount_escape.rs`, `mount_path_escapes`). The check
 is per reference there, but §14.4 is per (document, file): collect the files the document's
@@ -1068,33 +1068,6 @@ ubCode does not have and is skipped there. `assets-that-are-not-an-array-of-tabl
 carries no marker on the expectation that ubCode's typed schema refuses a wrongly typed key at
 parse, as §1 rule 6 says it does for the types it reads; its runner will say if it does not.
 
-### 7.4 Held for the step 1 decision
-
-The case below tests §14.2 step 1 for every mounted page, assets or not: it declares no asset,
-and on Sphinx 9.2.0 the reader fails it today, so it is a behaviour-change case rather than an
-asset case. Whether step 1 is lexical for every mounted page, and whether that belongs in #2699
-at all, is a question held for the maintainers (the review's S2), so the case is kept here,
-verbatim and out of the cases file, until that is settled: into the `links` section with the
-step 1 change, or dropped with it.
-
-```toml
-[[case]]
-name = "step-one-collapses-dot-dot-before-following-a-link"
-section = "assets"
-why = "step 1 joins the reference to the page's recorded directory and collapses .. by string, so below a linked bundle root ../ is the link's own parent, never its target's (sections 3, 14.2)"
-toml = '''
-[[source.mounts]]
-dir = "../bundle"
-mount_at = "api"
-'''
-tree = { "cache/gen/page.rst" = "Page\n====\n\n.. literalinclude:: ../beside.txt\n", "beside.txt" = "lexical\n", "cache/beside.txt" = "physical\n", "bundle" = { link = "cache/gen" } }
-[case.expect]
-docnames = ["api/page", "index"]
-paths = { "api/page" = "../bundle/page.rst" }
-dependencies = { "api/page" = ["../beside.txt"] }
-findings = ["path_escape"]
-```
-
 ## 8. Decisions this draft took
 
 The design rulings left these open, or did not reach them:
@@ -1118,9 +1091,10 @@ The design rulings left these open, or did not reach them:
   its `{include}` rewriting options are out of this version, and the sphinx-mounts override
   answers only calls the table's functions flag, so their callers are never answered (measured: no
   `_downloads/` copy, the `myst.xref_missing` warning kept).
-- **Step 1 is lexical for every mounted page** (§14.2), and sphinx-mounts makes Sphinx 8.1 and
-  later agree by answering step 1 itself — a behaviour change there for a `..` that crosses a
-  directory link, owed a changelog entry.
+- **Step 1 stays as each reader resolves it today** (§14.2), and the readers' difference for a
+  `..` across a directory link is declared in §11, not fixed here: the fix changes every mounted
+  page, assets or not, in both readers, and is tracked in its own issue. The override is
+  installed only for a project with assets, so one without them is untouched.
 - **Shadowing, not refusal, within one mount** (§14.5, §14.6): an inner `at` hides an outer folder
   asset's files in the copy exactly as in the lookup, so the two never disagree — a folder's `at`
   at and below it, a file's `at` that one path only. Refused within a mount: an identical `at`, a
