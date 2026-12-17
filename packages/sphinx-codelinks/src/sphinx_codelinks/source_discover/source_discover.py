@@ -94,20 +94,20 @@ class SourceDiscover:
 
         self.source_paths = self._discover()
 
-    def _build_overrides(self) -> OverrideBuilder | None:
+    def _build_overrides(self) -> OverrideBuilder:
         """Build an OverrideBuilder for include/exclude patterns.
 
         Include patterns are added as whitelist globs.
         Exclude patterns are added as negated globs (prefixed with ``!``).
+        Last, and so winning over both, every ``.git`` is excluded: git never counts
+        a git directory as part of its work tree, and walking one traced the files
+        git keeps there and stopped at one this user may not read (#2708).
         """
         include = self.src_discover_config.include
         # ``SourceDiscoverConfig.__post_init__`` always resolves ``exclude``
         # to a concrete list (never leaves it ``None``); the ``| None`` on
         # the field itself only exists to detect "not explicitly set".
         exclude = self.src_discover_config.exclude
-
-        if not include and not exclude:
-            return None
 
         ob = OverrideBuilder(self.src_discover_config.src_dir)
 
@@ -119,6 +119,8 @@ class SourceDiscover:
             for pattern in exclude:
                 ob.add(f"!{pattern}")
 
+        # a name without a slash matches at any depth, so a nested repository's too
+        ob.add("!.git")
         return ob
 
     def _discover(self) -> list[Path]:
@@ -140,9 +142,7 @@ class SourceDiscover:
         builder.hidden(False)
         builder.follow_links(self.src_discover_config.follow_links)
 
-        override_builder = self._build_overrides()
-        if override_builder is not None:
-            builder.overrides(override_builder.build())
+        builder.overrides(self._build_overrides().build())
 
         boundary = (self.boundary or src_dir).resolve()
         discovered_files = []
