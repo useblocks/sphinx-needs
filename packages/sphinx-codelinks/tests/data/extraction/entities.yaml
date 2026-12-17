@@ -2336,8 +2336,10 @@ rule_cpp_marker_before_a_friend_documents_its_function:
   # a template header wraps its entity: a marker before it (or after it on its line) is
   # attached to that function, named as clang names it, in its namespace (the class
   # around it adds nothing), as Doxygen documents a friend. Every marker kind, a friend
-  # declared and one defined inline, an operator and a friend template. A friend member
-  # of another class is that member. Before, each was attached to the class around it.
+  # declared and one defined inline, an operator and a friend template. Before, each was
+  # attached to the class around it. A friend member of another class has a qualified
+  # name, which the analysis does not resolve: a marker before it stays with the class
+  # around it (rule_cpp_marker_before_a_qualified_friend_keeps_its_class).
   lang: cpp
   config: default
   source: |
@@ -2374,7 +2376,7 @@ rule_cpp_marker_before_a_friend_documents_its_function:
     - {id: IMPL_R_FRD_5, outcome: exact, entity_kind: "function", qualified_name: "ns::visit", start: 17, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: template <typename V> void ns::visit(Widget &, V)"}
     - {id: IMPL_R_FRD_6, outcome: exact, entity_kind: "operator", qualified_name: "ns::operator<", start: 20, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: template <typename T> bool ns::operator<(const Widget &, const T &)"}
     - {id: IMPL_R_FRD_7, outcome: exact, entity_kind: "function", qualified_name: "ns::trail", start: 21, mechanism: trailing, compiler: "clang.cindex 18.1.1, fully qualified: void ns::trail(Widget &)"}
-    - {id: IMPL_R_FRD_8, outcome: exact, entity_kind: "method", qualified_name: "ns::Other::g", start: 23, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: void ns::Other::g(), a FRIEND_DECL's CXX_METHOD whose semantic parent is Other"}
+    - {id: IMPL_R_FRD_8, outcome: fallback, entity_kind: "class", qualified_name: "ns::Widget", start: 4, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: void ns::Other::g(), a FRIEND_DECL's CXX_METHOD whose semantic parent is Other -- a qualified friend is not resolved, so the class around it"}
 
 rule_cpp_marker_before_a_friend_class_keeps_its_class:
   # A friend class is no entity (clang's FRIEND_DECL holds a reference to the class, or
@@ -2444,6 +2446,121 @@ rule_cpp_marker_inside_a_friend_head:
   truth:
     - {id: IMPL_R_FRH_1, outcome: exact, entity_kind: "function", qualified_name: "ns::f", start: 3, mechanism: trailing, compiler: "clang.cindex 18.1.1, fully qualified: void ns::f(W &)"}
     - {id: IMPL_R_FRH_2, outcome: exact, entity_kind: "function", qualified_name: "ns::h", start: 4, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: template <typename T> void ns::h(T)"}
+
+rule_cpp_marker_before_a_qualified_friend_keeps_its_class:
+  # A friend whose name is qualified names a function declared elsewhere, which its
+  # qualifier looks up: the analysis does not resolve that lookup, so a marker before
+  # such a friend stays with the class around it, as before. So does one before a friend
+  # member that the grammar misreads (a conversion operator, a constructor or a
+  # destructor of another class).
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    void gl(int);
+    namespace ns2 { void q(int); struct M { void m(); }; }
+    namespace ns {
+    struct W;
+    void self(W&);
+    namespace detail { void help(W&); }
+    struct X { operator int() const; X(); ~X(); };
+    struct W {
+        // @Its own namespace written out, IMPL_R_FRQ_1, impl
+        friend void ns::self(W&);
+        // @need-ids: IMPL_R_FRQ_2
+        friend void ns2::q(int);
+        // @The global namespace, IMPL_R_FRQ_3, impl
+        friend void ::gl(int);
+        // @A member of a class of another namespace, IMPL_R_FRQ_4, impl
+        friend void ns2::M::m();
+        // @A nested namespace, IMPL_R_FRQ_5, impl
+        friend void detail::help(W&);
+        // @A conversion operator of another class, IMPL_R_FRQ_6, impl
+        friend X::operator int() const;
+        // @A destructor of another class, IMPL_R_FRQ_7, impl
+        friend X::~X();
+        // @A constructor of another class, IMPL_R_FRQ_8, impl
+        friend X::X();
+    };
+    }
+  truth:
+    - {id: IMPL_R_FRQ_1, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 8, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: void ns::self(W &) -- a qualified friend is not resolved, so the class around it"}
+    - {id: IMPL_R_FRQ_2, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 8, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: void ns2::q(int) -- a qualified friend is not resolved, so the class around it"}
+    - {id: IMPL_R_FRQ_3, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 8, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: void gl(int) -- a qualified friend is not resolved, so the class around it"}
+    - {id: IMPL_R_FRQ_4, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 8, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: void ns2::M::m() -- a qualified friend is not resolved, so the class around it"}
+    - {id: IMPL_R_FRQ_5, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 8, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: void ns::detail::help(W &) -- a qualified friend is not resolved, so the class around it"}
+    - {id: IMPL_R_FRQ_6, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 8, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: ns::X::operator int() const -- the grammar reads X::operator as a type, so the class around it"}
+    - {id: IMPL_R_FRQ_7, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 8, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: ns::X::~X() -- the grammar misreads it (a missing node), so the class around it"}
+    - {id: IMPL_R_FRQ_8, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 8, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: ns::X::X() -- the grammar misreads it, so the class around it"}
+
+rule_cpp_marker_before_a_friend_the_grammar_misses:
+  # The friend functions a marker before still leaves with the class around them: a
+  # defaulted comparison (the grammar reads ``= default`` as an initializer, as it does
+  # ``= delete``, at namespace scope too), a specialisation of a function template (``<>``,
+  # which in a class template the grammar does not read at all) and a function returning
+  # a function pointer.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    namespace ns {
+    template <class T> void tf(T);
+    template <class T> struct K;
+    template <class T> bool operator==(const K<T>&, const K<T>&);
+    struct W {
+        // @A defaulted equality, IMPL_R_FRG_1, impl
+        friend bool operator==(const W&, const W&) = default;
+        // @A deleted comparison, IMPL_R_FRG_2, impl
+        friend bool operator<(const W&, const W&) = delete;
+        // @A specialisation, IMPL_R_FRG_3, impl
+        friend void tf<>(W);
+        // @A function pointer's return, IMPL_R_FRG_4, impl
+        friend void (*fp(W&))(int);
+    };
+    template <class T> struct K {
+        // @A specialisation in a class template, IMPL_R_FRG_5, impl
+        friend bool operator== <>(const K&, const K&);
+    };
+    }
+  truth:
+    - {id: IMPL_R_FRG_1, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 5, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: bool ns::operator==(const W &, const W &) = default -- read as an initialised declaration, so the class around it"}
+    - {id: IMPL_R_FRG_2, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 5, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: bool ns::operator<(const W &, const W &) = delete -- read as an initialised declaration, so the class around it"}
+    - {id: IMPL_R_FRG_3, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 5, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: template<> void ns::tf<>(W) -- a specialisation is not named, so the class around it"}
+    - {id: IMPL_R_FRG_4, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 5, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: void (*ns::fp(W &))(int) -- a function pointer's return is no function declarator here, so the class around it"}
+    - {id: IMPL_R_FRG_5, outcome: fallback, entity_kind: "struct", qualified_name: "ns::K", start: 15, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: template<> bool ns::operator==<>(const K<T> &, const K<T> &) -- the grammar does not read it, so the class around it"}
+
+rule_cpp_marker_before_colliding_hidden_friends:
+  # A marker before one of two classes' hidden friends of one name and parameters keeps
+  # its classes, as a marker inside one does (rule_cpp_friends_keep_their_class_where_names_collide);
+  # a friend declared in two classes is one function, named in the namespace.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    namespace ns {
+    class List { public: class iterator {
+        // @Before List's, IMPL_R_FRK2_1, impl
+        friend bool operator==(const iterator&, const iterator&) { return true; }
+    }; };
+    class Map { public: class iterator {
+        // @need-ids: IMPL_R_FRK2_2
+        friend bool operator==(const iterator&, const iterator&) { return false; }
+    }; };
+    struct A; struct B;
+    struct A {
+        // @Declared in A, IMPL_R_FRK2_3, impl
+        friend void link(A&, B&);
+    };
+    struct B {
+        // @Declared in B, IMPL_R_FRK2_4, impl
+        friend void link(A&, B&);
+    };
+    }
+  truth:
+    - {id: IMPL_R_FRK2_1, outcome: fallback, entity_kind: "operator", qualified_name: "ns::List::iterator::operator==", start: 4, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: bool ns::operator==(const iterator &, const iterator &) for both hidden friends -- one name for two definitions, so each keeps its classes"}
+    - {id: IMPL_R_FRK2_2, outcome: fallback, entity_kind: "operator", qualified_name: "ns::Map::iterator::operator==", start: 8, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: bool ns::operator==(const iterator &, const iterator &) for both hidden friends -- one name for two definitions, so each keeps its classes"}
+    - {id: IMPL_R_FRK2_3, outcome: exact, entity_kind: "function", qualified_name: "ns::link", start: 13, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: void ns::link(A &, B &), one function declared a friend in A and in B"}
+    - {id: IMPL_R_FRK2_4, outcome: exact, entity_kind: "function", qualified_name: "ns::link", start: 17, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: void ns::link(A &, B &), one function declared a friend in A and in B"}
 
 rule_cpp_reopened_inline_namespace:
   # A namespace that reopens one of the file's inline namespaces without inline is

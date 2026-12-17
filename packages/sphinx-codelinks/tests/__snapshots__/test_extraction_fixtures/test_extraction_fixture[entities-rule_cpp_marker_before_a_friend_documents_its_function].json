@@ -324,14 +324,14 @@
         "column": 60
       }
     },
-    "tagged_scope": "void Other::g();",
+    "tagged_scope": "class Widget {\npublic:\n    // @Swaps two widgets, IMPL_R_FRD_1, impl\n    friend void swap(Widget&, Widget&);\n    // @need-ids: IMPL_R_FRD_2\n    friend void touch(Widget&) {}\n    // @need impl: A hidden friend's equality\n    // :id: IMPL_R_FRD_3\n    // @endneed\n    friend bool operator==(const Widget&, const Widget&) { return true; }\n    /** @Streams a widget, IMPL_R_FRD_4, impl */\n    friend Log& operator<<(Log&, const Widget&);\n    // @Visits a widget, IMPL_R_FRD_5, impl\n    template <typename V> friend void visit(Widget&, V);\n    // @Compares with any value, IMPL_R_FRD_6, impl\n    template <typename T>\n    friend bool operator<(const Widget&, const T&) { return false; }\n    friend void trail(Widget&); // @After a friend on its line, IMPL_R_FRD_7, impl\n    // @A friend member of another class, IMPL_R_FRD_8, impl\n    friend void Other::g();\n}",
     "scope": {
-      "kind": "declaration",
-      "start": 23,
-      "end": 23,
+      "kind": "class_specifier",
+      "start": 4,
+      "end": 24,
       "language": "cpp",
-      "entity_kind": "method",
-      "qualified_name": "ns::Other::g",
+      "entity_kind": "class",
+      "qualified_name": "ns::Widget",
       "semantic": [
         {
           "kind": "namespace",
@@ -339,14 +339,10 @@
         },
         {
           "kind": "class",
-          "name": "Other"
-        },
-        {
-          "kind": "method",
-          "name": "g"
+          "name": "Widget"
         }
       ],
-      "mechanism": "leading"
+      "mechanism": "enclosing"
     },
     "need": {
       "title": "A friend member of another class",
@@ -355,6 +351,6 @@
       "links": []
     },
     "type": "need",
-    "tagged_scope_type": "declaration"
+    "tagged_scope_type": "class_specifier"
   }
 ]
