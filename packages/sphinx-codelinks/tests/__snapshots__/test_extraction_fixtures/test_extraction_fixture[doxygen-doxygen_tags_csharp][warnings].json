@@ -1,0 +1,30 @@
+[
+  {
+    "file_path": "case.cs",
+    "lineno": 4,
+    "msg": "'@param' is a Doxygen tag, not a one-line need; use a start sequence that Doxygen comments do not contain",
+    "type": "need",
+    "sub_type": "doxygen_tag"
+  },
+  {
+    "file_path": "case.cs",
+    "lineno": 10,
+    "msg": "'@param' is a Doxygen tag, not a one-line need; use a start sequence that Doxygen comments do not contain",
+    "type": "need",
+    "sub_type": "doxygen_tag"
+  },
+  {
+    "file_path": "case.cs",
+    "lineno": 15,
+    "msg": "'@param' is a Doxygen tag, not a one-line need; use a start sequence that Doxygen comments do not contain",
+    "type": "need",
+    "sub_type": "doxygen_tag"
+  },
+  {
+    "file_path": "case.cs",
+    "lineno": 19,
+    "msg": "'@param' is a Doxygen tag, not a one-line need; use a start sequence that Doxygen comments do not contain",
+    "type": "need",
+    "sub_type": "doxygen_tag"
+  }
+]

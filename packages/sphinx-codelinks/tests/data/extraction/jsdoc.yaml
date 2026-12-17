@@ -111,12 +111,13 @@ jsdoc_in_javascript:
 
 doxygen_in_cpp_is_no_jsdoc:
   # Only comment_type ts reads JSDoc: in C++ a /** */ comment's tag lines are left to
-  # the one-line parser, so this @see line is a need, not a jsdoc_tag warning.
+  # the one-line parser, so this @summary line is a need, not a jsdoc_tag warning
+  # (``summary`` is a JSDoc tag and no Doxygen command, which ``doxygen.yaml`` reads).
   lang: cpp
   config: default
   source: |
     /**
-     * @see Retry policy, IMPL_RETRY, impl
+     * @summary Retry policy, IMPL_RETRY, impl
      */
     void retry() {}
 

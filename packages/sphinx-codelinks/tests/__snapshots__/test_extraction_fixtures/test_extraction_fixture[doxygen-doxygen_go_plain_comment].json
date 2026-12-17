@@ -1,0 +1,40 @@
+[
+  {
+    "filepath": "case.go",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 2,
+        "column": 4
+      },
+      "end": {
+        "row": 2,
+        "column": 44
+      }
+    },
+    "tagged_scope": "func Add(a, b int) int { return a + b }",
+    "scope": {
+      "kind": "function_declaration",
+      "start": 4,
+      "end": 4,
+      "language": "go",
+      "entity_kind": "function",
+      "qualified_name": "Add",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "Add"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "param First operand",
+      "id": "IMPL_GO_PLAIN",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "function_declaration"
+  }
+]

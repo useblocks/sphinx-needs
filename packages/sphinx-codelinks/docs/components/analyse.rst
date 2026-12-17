@@ -687,8 +687,9 @@ requirement collects both kinds of reference:
   ``remote_url_pattern``, as above) or :ref:`set_local_url` is on. Without it nothing is attached, ``impl_url`` and
   ``test_url`` are not registered, and a filter naming them is invalid.
 - **Why** ``start_sequence = "@@"``. The default one-line start sequence is ``@``, so a Doxygen line such as
-  ``@param a, b`` -- it holds the field separator -- is read as a one-line need (see
-  :ref:`the note on documentation tags <oneline_doc_tags>`). Any start sequence Doxygen does not use avoids that.
+  ``@param a, b`` -- it holds the field separator -- is a ``doxygen_tag`` warning in a ``/**``, ``/*!``, ``///`` or
+  ``//!`` comment and a one-line need in any other C or C++ comment (see
+  :ref:`the note on documentation tags <oneline_doc_tags>`). Any start sequence Doxygen does not use avoids both.
 - **One id per command.** Everything after a marker, up to the next marker on the line, is read as ids: Doxygen's
   optional ``(short description)`` after the id (``\satisfies REQ_2 (stops it, safely)``) is read as the ids
   ``(stops``, ``it`` and ``safely)``, which warn as unknown needs. Leave the description out.
@@ -1661,7 +1662,8 @@ It is derived only:
   64 KiB, one that is not UTF-8 or one that cannot be read. A CR may stand only directly
   before an LF, and such a pair reads as an LF (a CR-LF file reads as the LF file); a
   file with a CR anywhere else derives nothing (GCC also drops a CR right after an LF,
-  which is not followed). The file may hold only empty lines, ``#`` comments, ``%rename OLD NEW`` lines and ``*NAME:`` definitions (each name
+  which is not followed). The file may hold only empty lines, ``#`` comments,
+  ``%rename OLD NEW`` lines and ``*NAME:`` definitions (each name
   a letter then letters, digits and ``_``), each body running to the next empty line; the
   line right after a ``*NAME:`` line must be there and, after its leading spaces and
   tabs, be neither empty nor start with ``#``, because GCC skips such lines and would

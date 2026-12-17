@@ -902,17 +902,17 @@ def test_p9_a_spec_file_edited_between_builds(
     assert _traced(app) == {"S_NEWLIB"}
 
 
-def test_an_environment_pickled_at_env_version_18_is_read_again(
+def test_an_environment_pickled_at_env_version_19_is_read_again(
     tmp_path: Path, make_app: Callable[..., SphinxTestApp]
 ) -> None:
-    """P10: an environment of ``env_version`` 18 read every ``--specs`` entry without a
-    derived sysroot: 19 discards it and reads every document again."""
+    """P10: an environment of ``env_version`` 19 read every ``--specs`` entry without a
+    derived sysroot: 20 discards it and reads every document again."""
     _project(tmp_path, toml_extra=SPECS_PROJECT_TOML, files=SPECS_PROJECT_FILES)
     app = _build(tmp_path, make_app)
     pickled = Path(app.doctreedir, "environment.pickle")
     env = pickle.loads(pickled.read_bytes())
-    assert env.version["sphinx_codelinks"] >= 19
-    env.version["sphinx_codelinks"] = 18
+    assert env.version["sphinx_codelinks"] >= 20
+    env.version["sphinx_codelinks"] = 19
     pickled.write_bytes(pickle.dumps(env, pickle.HIGHEST_PROTOCOL))
     app = _build(tmp_path, make_app, freshenv=False)
     assert (

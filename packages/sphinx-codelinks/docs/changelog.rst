@@ -50,10 +50,21 @@ New and Improved
   as ``cpp`` or ``cc1``, ``picolibc.specs``), a spec file found only in the project, the two-word spelling
   ``--specs nano.specs``, and a ``nano.specs`` word right after an option that may take it as its value
   (``-Xlinker --specs=nano.specs``) still derive nothing. A spec file edited between builds reads the documents it
-  changes again. ``env_version`` is 19, so the first build after the upgrade reads every document again.
+  changes again. ``env_version`` is 20, so the first build after the upgrade reads every document again.
 
 Fixes
 .....
+
+- 🐛 C, C++, C# and Go: a Doxygen command line holding a comma in a ``/**``, ``/*!``, ``///`` or ``//!`` comment
+  (``* @param a First operand, the augend``) is a ``doxygen_tag`` warning rather than a need with the id
+  ``the augend``, under the default start sequence ``@``: the rule ``--!`` comments in VHDL follow, with the same
+  command list (:ref:`oneline_invalid`). So a marker whose title starts with a Doxygen command in such a comment
+  is now that warning, and no need: ``@brief Does a, IMPL_1``, and also ``@test the parser, TEST_1`` or
+  ``@todo …, ID``, since ``test``, ``todo``, ``note`` and the one-letter ``a``, ``b``, ``c``, ``e``, ``n`` and ``p``
+  are Doxygen commands. The commands are matched with their case, so a title that starts with a capital letter
+  (``@Test the parser, TEST_1``) is still a need, as is the marker in a ``//`` or ``/* */`` comment or under
+  another start sequence (``[[``): those, Go's ``//`` documentation comment included, are read as before.
+  (`#2171 <https://github.com/useblocks/sphinx-needs/issues/2171>`__)
 
 - 🐛 C/C++: a ``compile_commands.json`` entry in the ``command`` form written on Windows is read with its
   backslashes. Its ``command`` string was split by POSIX shell rules, which remove every backslash, so a
