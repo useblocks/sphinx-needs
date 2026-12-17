@@ -2427,6 +2427,24 @@ rule_cpp_marker_before_a_nested_friend:
     - {id: IMPL_R_FRN_1, outcome: exact, entity_kind: "function", qualified_name: "a::b::reset", start: 5, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: void a::b::reset(Inner &)"}
     - {id: IMPL_R_FRN_2, outcome: exact, entity_kind: "function", qualified_name: "size", start: 11, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: int size(const Global &)"}
 
+rule_cpp_marker_inside_a_friend_head:
+  # A comment between ``friend`` and the function it declares is on that function's
+  # line, so a marker there is trailing to it; one between a template header and
+  # ``friend`` leads the friend template. Before, both were attached to the class.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    namespace ns {
+    struct W {
+        friend /* @Between friend and its function, IMPL_R_FRH_1, impl */ void f(W&);
+        template <typename T> /* @After a template header, IMPL_R_FRH_2, impl */ friend void h(T);
+    };
+    }
+  truth:
+    - {id: IMPL_R_FRH_1, outcome: exact, entity_kind: "function", qualified_name: "ns::f", start: 3, mechanism: trailing, compiler: "clang.cindex 18.1.1, fully qualified: void ns::f(W &)"}
+    - {id: IMPL_R_FRH_2, outcome: exact, entity_kind: "function", qualified_name: "ns::h", start: 4, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: template <typename T> void ns::h(T)"}
+
 rule_cpp_reopened_inline_namespace:
   # A namespace that reopens one of the file's inline namespaces without inline is
   # inline too: what it holds, and a definition written through it, leave it out.
