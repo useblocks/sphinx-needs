@@ -165,9 +165,31 @@ class SpecFile:
     adds: tuple[str, ...] = ()
     """The directories it searches first among the system directories, as written
     (``=/include/newlib-nano``)."""
+    names: frozenset[str] = frozenset()
+    """Every spec name the file names: defined (``*NAME:``), or renamed (``%rename``'s
+    OLD and NEW)."""
+    headers: frozenset[str] = frozenset()
+    """For a file in ``nano.specs``' form, the two names its pair touches
+    (``cpp_unique_options`` and its X); no other spec file of the same entry may name
+    them, since GCC reads an entry's spec files into one namespace."""
 
 
 NOT_ACCEPTED = SpecFile(accepted=False)
+
+
+@dataclass(frozen=True)
+class SpecRead:
+    """What :func:`read_spec_file` gives for an accepted spec file of a toolchain."""
+
+    adds: tuple[str, ...]
+    """The directories it adds, resolved, each an existing directory."""
+    sysroot_relative: bool
+    """One of them was written in the ``=`` form (relative to GCC's sysroot), which an
+    entry's ``-isysroot`` moves."""
+    names: frozenset[str]
+    """:attr:`SpecFile.names`."""
+    headers: frozenset[str]
+    """:attr:`SpecFile.headers`."""
 
 
 def spec_name(word: str) -> str | None:
@@ -371,7 +393,13 @@ def classify(text: str) -> SpecFile:
     for name, _lines in definitions:
         if name != _HEADERS and name not in LINK and name not in local:
             return NOT_ACCEPTED
-    return SpecFile(accepted=True, adds=adds)
+    return SpecFile(
+        accepted=True,
+        adds=adds,
+        names=frozenset(name for pair in renames for name in pair)
+        | frozenset(name for name, _lines in definitions),
+        headers=frozenset({_HEADERS, x}) if x is not None else frozenset(),
+    )
 
 
 # -- the file system: one seam per call, every failure "not accepted" ------------------
@@ -481,10 +509,10 @@ def _is_dir(path: str) -> bool:
         return False
 
 
-def read_spec_file(toolchain: Toolchain, name: str) -> tuple[str, ...] | None:
-    """The directories the spec file ``name`` of ``toolchain`` adds, resolved (an ``=``
-    DIR joined to the sysroot, in the Arm GNU layout only), each an existing directory;
-    ``None`` when it is not accepted: not a bare name, GCC's version directory not
+def read_spec_file(toolchain: Toolchain, name: str) -> SpecRead | None:
+    """What the spec file ``name`` of ``toolchain`` is: the directories it adds,
+    resolved (an ``=`` DIR joined to the sysroot, in the Arm GNU layout only), each an
+    existing directory, and the names it touches; ``None`` when it is not accepted: not a bare name, GCC's version directory not
     one, found in none of :func:`_places`, copies that differ, a file :func:`classify` does not accept, an added directory that does not
     exist, or any file-system failure. Never raises."""
     if not bare_name(name):
@@ -519,4 +547,9 @@ def read_spec_file(toolchain: Toolchain, name: str) -> tuple[str, ...] | None:
         if not _is_dir(directory):
             return None
         added.append(directory)
-    return tuple(added)
+    return SpecRead(
+        adds=tuple(added),
+        sysroot_relative=any(written.startswith("=") for written in verdict.adds),
+        names=verdict.names,
+        headers=verdict.headers,
+    )

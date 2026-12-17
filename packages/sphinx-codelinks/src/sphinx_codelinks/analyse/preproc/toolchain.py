@@ -210,6 +210,25 @@ def spec_words(argv: list[str], compiler: int | None) -> tuple[tuple[str, bool],
     return tuple(found)
 
 
+_ISYSROOT = "-isysroot"
+
+
+def names_an_isysroot(argv: list[str], compiler: int | None) -> bool:
+    """Whether an entry's words ``argv`` after its compiler word (index ``compiler``)
+    give GCC's preprocessor an ``-isysroot``, which moves a spec file's ``=``
+    directories (measured, Arm GNU 13.2): a word starting ``-isysroot`` (the value in
+    the next word or joined, ``-isysroot=DIR`` included, and the word after
+    ``-Xpreprocessor``), or an item of a ``-Wp,`` word starting so. ``--isysroot`` is
+    not one: the driver refuses it."""
+    if compiler is None:
+        return False
+    for word in argv[compiler + 1 :]:
+        items = word[len(_WP) :].split(",") if word.startswith(_WP) else [word]
+        if any(item.startswith(_ISYSROOT) for item in items):
+            return True
+    return False
+
+
 def known_launchers(words: list[str]) -> bool:
     """Whether every word of an entry BEFORE its compiler word is a known compiler
     launcher (:data:`_LAUNCHERS`), named by its bare name or a path to it (``/`` or
@@ -324,7 +343,7 @@ Derivation = tuple[str, tuple[str, ...]]
 """A derived sysroot and the directories its entry's spec files add (each searched
 first among the system directories, in order)."""
 
-SpecRecord = tuple[tuple[Toolchain, str, tuple[str, ...] | None], ...]
+SpecRecord = tuple[tuple[Toolchain, str, spec_files.SpecRead | None], ...]
 """Each ``(toolchain, NAME)`` an analysis read a spec file for, with what
 :func:`.specs.read_spec_file` gave (``None``: not accepted)."""
 
@@ -339,7 +358,7 @@ class Toolchains:
         a triple (:func:`.target.bare_metal_sysroot_by`)."""
         self._evidence = evidence
         self._derived: dict[str, Toolchain | None] = {}
-        self._specs: dict[tuple[Toolchain, str], tuple[str, ...] | None] = {}
+        self._specs: dict[tuple[Toolchain, str], spec_files.SpecRead | None] = {}
 
     def sysroot_for(
         self,
@@ -362,6 +381,7 @@ class Toolchains:
         *,
         refused: bool = False,
         specs: tuple[tuple[str, bool], ...] = (),
+        isysroot: bool = False,
     ) -> Derivation | None:
         """The sysroot derived for an entry whose compiler is ``word``, run in
         ``directory``, whose parse is for ``triple`` (the triple its compiler's name
@@ -373,7 +393,11 @@ class Toolchains:
             :attr:`.compile_db.DatabaseEntry.derivation_refused`).
         :param specs: The entry's spec words (:func:`spec_words`, kept as
             :attr:`.compile_db.DatabaseEntry.specs`); read only once a sysroot would
-            be derived without them."""
+            be derived without them.
+        :param isysroot: The entry gives its preprocessor an ``-isysroot``
+            (:func:`names_an_isysroot`, kept as
+            :attr:`.compile_db.DatabaseEntry.isysroot`): a spec file adding an ``=``
+            directory is then not accepted, since that moves it."""
         if refused or not bare_metal_name(triple) or not gnu_driver_name(word):
             return None
         path = compiler_path(word, directory)
@@ -389,20 +413,27 @@ class Toolchains:
             return None
         added: tuple[str, ...] = ()
         adding: set[str] = set()
+        read: list[tuple[str, spec_files.SpecRead]] = []
+        headers: frozenset[str] = frozenset()
         for name, may_add in specs:
-            directories = self._spec(found, name)
-            if directories is None:
+            spec = self._spec(found, name)
+            if spec is None:
                 return None
-            if directories:
-                if not may_add:
+            if spec.adds:
+                if not may_add or (isysroot and spec.sysroot_relative):
                     return None
                 adding.add(name)
-                added = directories
+                added = spec.adds
+                headers = spec.headers
+            read.append((name, spec))
         if len(adding) > 1:
+            return None
+        # one namespace per entry: no other spec file names the adding file's two names
+        if any(name not in adding and spec.names & headers for name, spec in read):
             return None
         return found.sysroot, added
 
-    def _spec(self, found: Toolchain, name: str) -> tuple[str, ...] | None:
+    def _spec(self, found: Toolchain, name: str) -> spec_files.SpecRead | None:
         key = (found, name)
         if key not in self._specs:
             self._specs[key] = spec_files.read_spec_file(found, name)
@@ -445,7 +476,7 @@ def changed(
 
 
 def specs_changed(
-    record: SpecRecord, memo: dict[tuple[Toolchain, str], tuple[str, ...] | None]
+    record: SpecRecord, memo: dict[tuple[Toolchain, str], spec_files.SpecRead | None]
 ) -> bool:
     """Whether a spec file of ``record`` (:meth:`Toolchains.spec_record`) gives another
     answer now; ``memo`` keeps each ``(toolchain, NAME)``'s answer for the caller's

@@ -1,9 +1,10 @@
 {
-  "description": "THE SHARED SPEC WORDS TABLE: an entry's words after its compiler word (the compiler is toolchain/bin/arm-none-eabi-gcc, named with a directory, with the toolchain of 'toolchain' written into the entry's directory) -> whether a sysroot is derived and the directories the spec files add, as written. 'gcc' is what GCC 13.2 (Arm GNU) did with the row's words, measured by the ground-truth probe.",
+  "description": "THE SHARED SPEC WORDS TABLE: an entry's words after its compiler word (the compiler is toolchain/bin/arm-none-eabi-gcc, named with a directory, with the toolchain of 'toolchain', or of 'toolchain_debian' for a row whose 'layout' is 'debian' (its nano.specs in Debian's form, an absolute directory, '/' so that it exists everywhere), written into the entry's directory) -> whether a sysroot is derived and the directories the spec files add, as written. 'gcc' is what GCC 13.2 (Arm GNU) did with the row's words, measured by the ground-truth probe.",
   "toolchain": {
     "toolchain/bin/arm-none-eabi-gcc": "",
     "toolchain/lib/gcc/arm-none-eabi/13.2.1/README": "GCC's one version directory (A3.4)\n",
     "toolchain/libexec/gcc/arm-none-eabi/13.2.1/README": "where that GCC's cc1 lives (A4.2)\n",
+    "toolchain/arm-none-eabi/lib/absolute.specs": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem / %(x_cuo)\n",
     "toolchain/arm-none-eabi/lib/x_defines_nano_x.specs": "*nano_cpp_unique_options:\n-isystem /tmp/zz_evil -D_EVIL=1\n\n*link:\n%(nano_cpp_unique_options) -lc\n",
     "toolchain/arm-none-eabi/lib/x_defines_nano_x_plain.specs": "%rename link old_link\n\n*link:\n%(old_link) %(nano_cpp_unique_options)\n\n*nano_cpp_unique_options:\n-D_EVIL=1\n",
     "toolchain/arm-none-eabi/lib/x_renames_into_nano_x.specs": "%rename link nano_cpp_unique_options\n\n*link:\n%(nano_cpp_unique_options)\n",
@@ -15,6 +16,12 @@
     "toolchain/arm-none-eabi/lib/nano.specs": "%rename link                nano_link\n%rename link_gcc_c_sequence                nano_link_gcc_c_sequence\n%rename cpp_unique_options\t\tnano_cpp_unique_options\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(nano_cpp_unique_options)\n\n*nano_libc:\n-lc_nano\n\n*nano_libgloss:\n%{specs=rdimon.specs:-lrdimon_nano} %{specs=nosys.specs:-lnosys}\n\n*link_gcc_c_sequence:\n%(nano_link_gcc_c_sequence) --start-group %G %(nano_libc) %(nano_libgloss) --end-group\n\n*link:\n%(nano_link) %:replace-outfile(-lc -lc_nano) %:replace-outfile(-lg -lg_nano) %:replace-outfile(-lrdimon -lrdimon_nano) %:replace-outfile(-lstdc++ -lstdc++_nano) %:replace-outfile(-lsupc++ -lsupc++_nano)\n\n*lib:\n%{!shared:%{g*:-lg_nano} %{!p:%{!pg:-lc_nano}}%{p:-lc_p}%{pg:-lc_p}}\n\n",
     "toolchain/arm-none-eabi/lib/nano2.specs": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem =/include/nano2 %(x_cuo)\n",
     "toolchain/arm-none-eabi/lib/refused.specs": "*cpp:\n-isystem /x %(cpp)\n"
+  },
+  "toolchain_debian": {
+    "toolchain/bin/arm-none-eabi-gcc": "",
+    "toolchain/lib/arm-none-eabi/include/stdio.h": "#pragma once\n",
+    "toolchain/lib/gcc/arm-none-eabi/13.2.1/README": "Debian's GCC keeps cc1 here: no libexec (A4.2)\n",
+    "toolchain/lib/arm-none-eabi/lib/nano.specs": "%rename link nano_link\n%rename cpp_unique_options nano_cpp_unique_options\n\n*cpp_unique_options:\n-isystem / %(nano_cpp_unique_options)\n\n*link:\n%(nano_link)\n"
   },
   "rows": [
     {
@@ -1245,6 +1252,47 @@
       "derives": false,
       "adds": [],
       "gcc": "refuses the command (rc 1)"
+    },
+    {
+      "id": "isysroot_an_absolute_dir_tarball",
+      "rule": "A5.1b",
+      "words": [
+        "-isysroot",
+        "/x",
+        "--specs=absolute.specs"
+      ],
+      "derives": true,
+      "adds": [
+        "/"
+      ],
+      "gcc": "-isystem / stays first: GCC does not move an absolute -isystem"
+    },
+    {
+      "id": "isysroot_debian_layout_nano",
+      "rule": "A5.1b",
+      "layout": "debian",
+      "words": [
+        "-isysroot",
+        "/x",
+        "--specs=nano.specs"
+      ],
+      "derives": true,
+      "adds": [
+        "/"
+      ],
+      "gcc": "the Debian GCC: its nano.specs' absolute directory stays first (measured)"
+    },
+    {
+      "id": "debian_layout_nano",
+      "rule": "A5.1b",
+      "layout": "debian",
+      "words": [
+        "--specs=nano.specs"
+      ],
+      "derives": true,
+      "adds": [
+        "/"
+      ]
     },
     {
       "id": "isysroot_upper_case",

@@ -60,9 +60,10 @@ from sphinx_codelinks.analyse.analyse import BuiltinHeaderWarnings, SourceAnalys
 from sphinx_codelinks.analyse.pending import NOTHING, Pending
 
 if TYPE_CHECKING:
+    from sphinx_codelinks.analyse.preproc.specs import SpecRead
     from sphinx_codelinks.analyse.preproc.toolchain import SpecRecord, Toolchain
 
-    SpecMemo = dict[tuple[Toolchain, str], tuple[str, ...] | None]
+    SpecMemo = dict[tuple[Toolchain, str], SpecRead | None]
 from sphinx_codelinks.analyse.references import NeedIdRef
 from sphinx_codelinks.config import (
     CodeLinksConfig,

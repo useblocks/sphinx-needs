@@ -36,7 +36,7 @@ pytest.importorskip("clang.cindex")
 
 from sphinx_codelinks.analyse import analyse as analyse_module
 from sphinx_codelinks.analyse.analyse import SourceAnalyse
-from sphinx_codelinks.analyse.preproc import toolchain
+from sphinx_codelinks.analyse.preproc import compile_db, toolchain
 from sphinx_codelinks.analyse.preproc.sysroot import SysrootSource, give
 from sphinx_codelinks.analyse.preproc.target import Decision, TargetSource, again
 from sphinx_codelinks.config import PreprocessorConfig, SourceAnalyseConfig
@@ -99,7 +99,12 @@ def test_the_shared_spec_files_table_holds_the_26_shipped_files() -> None:
 # --- THE SHARED SPEC WORDS TABLE ----------------------------------------------------------
 
 
-def _toolchain_root(root: Path) -> str:
+def _toolchain_root(root: Path, layout: str = "tarball") -> str:
+    """The table's toolchain written into ``root`` (its Debian-layout one for a row
+    whose ``layout`` is ``debian``); the sysroot it derives."""
+    if layout == "debian":
+        _write(root, WORDS_TABLE["toolchain_debian"])
+        return str(root / "toolchain" / "lib" / TRIPLE)
     _write(root, WORDS_TABLE["toolchain"])
     return str(root / "toolchain" / TRIPLE)
 
@@ -117,6 +122,7 @@ def _derive_words(
         TRIPLE,
         refused=toolchain.refuses(argv, 0),
         specs=toolchain.spec_words(argv, 0),
+        isysroot=toolchain.names_an_isysroot(argv, 0),
     )
 
 
@@ -125,9 +131,10 @@ def _derive_words(
 )
 def test_the_shared_spec_words_table(tmp_path: Path, row: dict[str, Any]) -> None:
     """P1 (the spellings), P2 (where the file is), P6 (two adding files) and A2.1 (the
-    word before an adding spec word), against the table's toolchain."""
+    word before an adding spec word), A5.1 (``-isysroot``) and A5.2 (one namespace per
+    entry), against the table's toolchain of the row's layout."""
     root = tmp_path.resolve()
-    sysroot = _toolchain_root(root)
+    sysroot = _toolchain_root(root, row.get("layout", "tarball"))
     derived = _derive_words(root, row["words"])
     assert (derived is not None) is row["derives"]
     if derived is not None:
@@ -1164,3 +1171,82 @@ def test_two_toolchains_in_one_analysis_read_their_own_spec_files(
         }
         assert got[COMPILER] == (sysroot, (_joined(sysroot, "=/include/newlib-nano"),))
         assert got[other] is None
+
+
+@pytest.mark.parametrize(
+    ("words", "isysroot"),
+    [
+        pytest.param(["-isysroot", "/x"], True, id="separate"),
+        pytest.param(["-Wp,-isysroot,/x"], True, id="wp"),
+        pytest.param(["--isysroot", "/x"], False, id="long_spelling"),
+        pytest.param(["-mthumb"], False, id="none"),
+    ],
+)
+def test_the_loader_keeps_whether_an_entry_names_an_isysroot(
+    tmp_path: Path, words: list[str], isysroot: bool
+) -> None:
+    """A5.1: the database loader keeps the verdict of :func:`.names_an_isysroot` on
+    the entry's words as the database writes them, for the derivation to read."""
+    db = tmp_path / "compile_commands.json"
+    db.write_text(
+        json.dumps(
+            [
+                {
+                    "directory": str(tmp_path),
+                    "file": "a.c",
+                    "arguments": [COMPILER, *words, "--specs=nano.specs", "-c", "a.c"],
+                }
+            ]
+        )
+    )
+    [(_path, entry)] = compile_db.load_entries(db)
+    assert entry.isysroot is isysroot
+
+
+def test_an_entry_with_an_isysroot_reads_no_equals_form_spec_file(
+    tmp_path: Path,
+) -> None:
+    """A5.1 through the analysis: with ``-isysroot`` the nosys.specs entry still
+    derives, the nano.specs one (an ``=`` directory, which ``-isysroot`` moves) does
+    not."""
+    root = tmp_path.resolve()
+    _plain_toolchain(root)
+    _write(
+        root,
+        {
+            "a.c": "int a;\n",
+            "b.c": "int b;\n",
+            "xr/include/stdio.h": "",
+            f"toolchain/{TRIPLE}/lib/nano.specs": NANO,
+            f"toolchain/{TRIPLE}/lib/nosys.specs": NOSYS,
+        },
+    )
+    db = root / "compile_commands.json"
+    db.write_text(
+        json.dumps(
+            [
+                {
+                    "directory": str(root),
+                    "file": name,
+                    "arguments": [COMPILER, "-isysroot", "xr", spec, "-c", name],
+                }
+                for name, spec in (
+                    ("a.c", "--specs=nosys.specs"),
+                    ("b.c", "--specs=nano.specs"),
+                )
+            ]
+        )
+    )
+    analyse = SourceAnalyse(
+        SourceAnalyseConfig(
+            src_files=[],
+            src_dir=root,
+            comment_type=CommentType.cpp,
+            preprocessor=PreprocessorConfig(compile_commands=db, std="c11"),
+        )
+    )
+    sources = {
+        path.name: decision.sysroot.source
+        for path, _ordinal, _args, decision in analyse._entries_for(db)
+    }
+    assert sources == {"a.c": SysrootSource.compiler, "b.c": SysrootSource.none}

@@ -606,6 +606,7 @@ class SourceAnalyse:
                     entry.directory,
                     refused=entry.derivation_refused,
                     specs=entry.specs,
+                    isysroot=entry.isysroot,
                 ),
             )
             entries.append((path, ordinal, args, decision))
@@ -642,11 +643,12 @@ class SourceAnalyse:
         *,
         refused: bool = False,
         specs: tuple[tuple[str, bool], ...] = (),
+        isysroot: bool = False,
     ) -> Callable[[list[str], str], tuple[str, tuple[str, ...]] | None] | None:
         """What :func:`.preproc.sysroot.give` asks for the sysroot derived from an
         entry's compiler (``compiler`` as written, run in ``directory``, its words as
         the database writes them refusing a derivation or not: ``refused``, its spec
-        words ``specs``): the entry's arguments (unread: the verdict on its words
+        words ``specs``, an ``-isysroot`` among them: ``isysroot``): the entry's arguments (unread: the verdict on its words
         decides) and triple in, the directory and the directories its spec files add
         out (:meth:`.Toolchains.derivation_for`),
         each derivation logged at the verbose level at least once per build (each
@@ -662,7 +664,7 @@ class SourceAnalyse:
             _args: list[str], triple: str
         ) -> tuple[str, tuple[str, ...]] | None:
             found = self.toolchains.derivation_for(
-                word, where, triple, refused=refused, specs=specs
+                word, where, triple, refused=refused, specs=specs, isysroot=isysroot
             )
             if found is not None:
                 sysroot, added = found
