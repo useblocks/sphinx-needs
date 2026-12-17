@@ -271,6 +271,17 @@ def typed_fields(count_type: str = "integer") -> TypeFieldsSchema:
         FieldSchema(name="ratio", schema={"type": "number"}, nullable=True)
     )
     schema.add_extra_field(FieldSchema(name="kept", schema={"type": "string"}))
+    schema.add_extra_field(
+        FieldSchema(
+            name="nums",
+            schema={"type": "array", "items": {"type": "integer"}},
+            nullable=True,
+        )
+    )
+    # a content key, closed to every write, with a schema
+    schema.add_core_field(
+        FieldSchema(name="template", schema={"type": "string"}, nullable=True)
+    )
     # not nullable, at a severity below violation: a need may hold None
     schema.add_extra_field(
         FieldSchema(name="soft", schema={"type": "string"}, severity="warning")
@@ -284,7 +295,14 @@ def typed_item(fields: TypeFieldsSchema | None) -> NeedItem:
     return NeedItem(
         core=core(),
         content=content(),
-        extras={"count": None, "ratio": None, "kept": "k", "soft": "s", "free": "f"},
+        extras={
+            "count": None,
+            "ratio": None,
+            "kept": "k",
+            "soft": "s",
+            "nums": None,
+            "free": "f",
+        },
         links={"links": []},
         source=None,
         fields=fields,
@@ -344,6 +362,18 @@ WRONG_TYPED_WRITES = [
         "status",
         5,
         "Value for field 'status' of need 'abc' must be a string or None, not int 5.",
+    ),
+    (
+        "nums",
+        ["a"],
+        "Value for field 'nums' of need 'abc' must be a list of integers or None, "
+        "not list ['a'].",
+    ),
+    (
+        # not nullable, below violation: it admits None, so the refusal says so
+        "soft",
+        5,
+        "Value for field 'soft' of need 'abc' must be a string or None, not int 5.",
     ),
 ]
 
@@ -870,3 +900,49 @@ def test_need_item_keeps_the_need_it_is_written_in():
     other = item.copy()
     other._set_nested_in(None)
     assert other != item
+
+
+def test_need_item_set_refuses_a_closed_key_before_its_type():
+    """A key ``need[key] = value`` cannot write is refused as it was before the type
+    check, whatever the value: a content key with a schema (``template``), and
+    ``constraints`` once its results are computed, with their ``KeyError``."""
+    item = typed_item(typed_fields())
+    for value in ("x", 5):
+        with pytest.raises(KeyError, match=r"Cannot modify content key 'template'"):
+            item["template"] = value
+
+    fields = FieldsSchema()
+    fields.add_core_field(
+        FieldSchema(
+            name="constraints", schema={"type": "array", "items": {"type": "string"}}
+        )
+    )
+    constrained = NeedItem(
+        core=core(),
+        content=content(),
+        extras={},
+        links={},
+        source=None,
+        constraint_results=NeedConstraintResults({"const1": (("check", True, None),)}),
+        fields=fields.for_type(None),
+    )
+    for value in (["c"], "c"):
+        with pytest.raises(
+            KeyError,
+            match=r"Cannot modify 'constraints' if 'constraints_results' has already",
+        ):
+            constrained["constraints"] = value
+
+
+def test_need_item_extended_write_does_not_check():
+    """A ``needextend``'s write (``_set_extended``) is not type-checked: its value was
+    converted by the field's declaration when its document was read, which a need kept
+    from an earlier build may no longer share. Every other refusal holds."""
+    item = typed_item(typed_fields())
+    item._set_extended("count", "3")
+    assert item["count"] == "3"
+    with pytest.raises(KeyError, match=r"Cannot modify content key 'template'"):
+        item._set_extended("template", "x")
+    derived = derived_item()
+    with pytest.raises(KeyError, match=DERIVED_REFUSAL):
+        derived._set_extended("x", 1)

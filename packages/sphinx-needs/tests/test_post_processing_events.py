@@ -719,7 +719,8 @@ def test_the_needs_a_parallel_build_merges_hold_its_schema(
         app.cleanup()
 
 
-#: every core field with a schema, each of which ``need[key] = value`` checks
+#: every core field with a schema that ``need[key] = value`` can write, each of which
+#: it checks; the others (the content keys) are closed to every write
 CHECKED_CORE_FIELDS = (
     "status",
     "tags",
@@ -748,14 +749,167 @@ CHECKED_CORE_FIELDS = (
 )
 def test_the_stored_needs_check_field_types(test_app: Sphinx):
     """The needs ``get_needs_mutable()`` hands out after the build are checked too, for
-    every core field with a schema and every extra field; a core field without one
-    (``signature``) is not."""
+    every core field with a schema that a write can reach and every extra field; a
+    content key with a schema is refused as closed, as before, whatever the value; a
+    core field without a schema (``signature``) is not checked."""
     app = test_app
     app.build()
     assert build_warnings(app) == []
-    need = SphinxNeedsData(app.env).get_needs_mutable()["REQ_1"]
-    for key in (*CHECKED_CORE_FIELDS, "refs", "count", "label"):
+    data = SphinxNeedsData(app.env)
+    need = data.get_needs_mutable()["REQ_1"]
+    checked, closed = [], []
+    for field in data.get_schema().for_type("req").iter_core_fields():
+        try:
+            need[field.name] = object()
+        except TypeError as exc:
+            assert str(exc).startswith(f"Value for field '{field.name}' of need")
+            checked.append(field.name)
+        except KeyError as exc:
+            assert exc.args == (
+                f"Cannot modify content key {field.name!r} in NeedItem.",
+            )
+            closed.append(field.name)
+    assert sorted(checked) == sorted(CHECKED_CORE_FIELDS)
+    assert sorted(closed) == ["post_template", "pre_template", "template"]
+    for key in ("refs", "count", "label"):
         with pytest.raises(TypeError, match=rf"^Value for field '{key}' of need"):
             need[key] = object()
     need["signature"] = 5
     assert need["signature"] == 5
+
+
+#: ``x`` a nullable string, which the need type ``spec`` makes not nullable
+OVERLAY_CONF = """\
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+extensions = ["sphinx_needs", "{extension}"]
+needs_build_json = True
+needs_fields = {"x": {"schema": {"type": "string"}, "nullable": True}}
+needs_types = {"spec": {"fields": {"x": {"nullable": False, "default": "d"}}}}
+"""
+
+OVERLAY_INDEX = """\
+Index
+=====
+
+.. req:: One
+   :id: REQ_1
+
+.. spec:: Two
+   :id: SPEC_1
+"""
+
+
+def _overlay_project(need_id: str) -> dict:
+    extension = f"overlay_{need_id.lower()}"
+    source = (
+        "def setup(app):\n"
+        "    def write(app, needs):\n"
+        f"        needs[{need_id!r}]['x'] = None\n"
+        "\n"
+        "    app.connect('needs-before-post-processing', write)\n"
+        "    return {'parallel_read_safe': True, 'parallel_write_safe': True}\n"
+    )
+    return {
+        "buildername": "html",
+        "files": [
+            (Path("conf.py"), OVERLAY_CONF.replace("{extension}", extension)),
+            (Path(f"{extension}.py"), source),
+            (Path("index.rst"), OVERLAY_INDEX),
+        ],
+    }
+
+
+@pytest.mark.parametrize(
+    "test_app", [_overlay_project("REQ_1")], indirect=True, ids=["req"]
+)
+def test_a_write_is_checked_against_its_needs_type_allowing(test_app: Sphinx):
+    """``None`` into ``x`` of a need of a type that keeps it nullable is taken."""
+    app = test_app
+    app.build()
+    assert build_warnings(app) == []
+    assert needs_by_id(app)["REQ_1"]["x"] is None
+
+
+@pytest.mark.parametrize(
+    "test_app", [_overlay_project("SPEC_1")], indirect=True, ids=["spec"]
+)
+def test_a_write_is_checked_against_its_needs_type_refusing(test_app: Sphinx):
+    """``None`` into ``x`` of a need of the type that makes ``x`` not nullable is
+    refused: the need's own type's declaration is the one checked, not the field as
+    every type shares it (which admits ``None``)."""
+    app = test_app
+    with pytest.raises(ExtensionError) as excinfo:
+        app.build()
+    cause = excinfo.value.__cause__
+    assert isinstance(cause, TypeError)
+    assert cause.args == (
+        "Value for field 'x' of need 'SPEC_1' must be a string, not NoneType None.",
+    )
+
+
+EXTENDED_RETYPED_CONF = """\
+from pathlib import Path
+
+extensions = ["sphinx_needs"]
+
+
+def setup(app):
+    from sphinx_needs.api import add_field
+
+    # an extension's declaration, which no configuration value records: changing it
+    # reads no document again
+    kind = Path(__file__).with_name("kind.txt").read_text(encoding="utf-8").strip()
+    add_field("x", description="x", schema={"type": kind}, nullable=True)
+"""
+
+
+def test_a_needextend_kept_from_an_earlier_build_is_not_refused(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path
+):
+    """A ``needextend`` in a document not read again keeps the value its field's
+    declaration converted when the document was read; the field's declaration
+    changes type in code between two builds. The extend still applies, and the schema
+    validation reports the value, as before the type check: ``need[key] = value``
+    refuses an extension's write, not sphinx-needs' own (no traceback)."""
+    srcdir = tmp_path / "src"
+    srcdir.mkdir()
+    (srcdir / "conf.py").write_text(EXTENDED_RETYPED_CONF, encoding="utf-8")
+    pages = {
+        **RETYPED_PAGES,
+        "a.rst": RETYPED_PAGES["a.rst"] + "\n.. needextend:: REQ_1\n   :x: text\n",
+    }
+    for name, text in pages.items():
+        (srcdir / name).write_text(text, encoding="utf-8")
+    (srcdir / "kind.txt").write_text("string", encoding="utf-8")
+
+    app = make_app("html", srcdir=srcdir, freshenv=True)
+    try:
+        app.build()
+        assert build_warnings(app) == []
+    finally:
+        app.cleanup()
+
+    (srcdir / "kind.txt").write_text("integer", encoding="utf-8")
+    b = srcdir / "b.rst"
+    b.write_text(pages["b.rst"] + "\nMore prose.\n", encoding="utf-8")
+    later = b.stat().st_mtime + 10
+    os.utime(b, (later, later))
+
+    app = make_app("html", srcdir=srcdir, freshenv=False)
+    try:
+        app.build()
+        assert _read_documents(app) == ["b"]
+        warnings = build_warnings(app)
+        assert SphinxNeedsData(app.env).get_needs_view()["REQ_1"]["x"] == "text"
+    finally:
+        app.cleanup()
+    assert len(warnings) == 1
+    assert "Need path:      REQ_1" in warnings[0]
+    assert (
+        'Schema message: "text" is not of type "integer" '
+        "[sn_schema_violation.field_fail]"
+    ) in warnings[0]
