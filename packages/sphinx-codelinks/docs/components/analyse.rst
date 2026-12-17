@@ -612,7 +612,7 @@ How the ids are read
 ^^^^^^^^^^^^^^^^^^^^
 
 The text after a marker (up to the next marker on the line, or the end of the line) is read by one grammar, the same
-for every marker, language and comment form; ubCode reads it alike:
+for every marker, language and comment form (ubCode is to read the ids by the same grammar):
 
 1. **Braces right after the marker hold the ids**, the arguments of a Doxygen alias: when the text starts with ``{``,
    with no space between it and the marker, the ids are the ones between that ``{`` and the first ``}`` (or the end of
@@ -631,10 +631,23 @@ for every marker, language and comment form; ubCode reads it alike:
 stick to the first and last id of a list (``[REQ_1, REQ_2]`` gave the ids ``[REQ_1`` and ``REQ_2]``); a
 ``(description)`` and a ``{…}`` after a space are no longer read as ids (they warned as unknown needs); and braces right
 after the marker give the ids between them, where ``@implements{REQ_1,REQ_2} REQ_3`` gave ``{REQ_1``, ``REQ_2}`` and
-``REQ_3``. Two readings give fewer ids than before: a ``(`` that is never closed hides every id after it, and nothing
-after an alias's ``}`` is read. An id that itself holds a ``[`` or ``]`` can no longer be referenced, and one that holds
-a ``(`` or ``{`` is cut there; write the latter right after the marker in braces, which keep parentheses and ``{``:
-``@need-ids:{REQ(1)}`` gives ``REQ(1)``.
+``REQ_3``. Some text gives fewer ids than before:
+
+- a ``(``, or a ``{`` after a space, that is never closed hides every id after it: ``REQ_1 (stops REQ_2`` and
+  ``REQ_1 {see REQ_2, REQ_3`` give ``REQ_1`` only;
+- a whole list in parentheses, or in braces after a space, is no reference, and warns of nothing: ``\satisfies (REQ_1,
+  REQ_2)`` gave the ids ``(REQ_1`` and ``REQ_2)``, two unknown needs;
+- nothing after an alias's ``}`` is read;
+- an id that itself holds a ``(`` is cut there (``REQ(1)`` gives ``REQ``): write it right after the marker in braces,
+  where parentheses belong to the id, ``@need-ids:{REQ(1)}`` gives ``REQ(1)``. An id that holds a ``[`` or ``]``,
+  or a ``{`` and the ``}`` that closes it, can no longer be referenced at all, even in braces:
+  ``@need-ids:{REQ_{1}}`` gives ``REQ_{1``.
+
+A one-line need written after the ids on the same line is read as ids too, as it was before, but without its
+brackets now: with the one-line style ``[[`` … ``]]``, ``\verifies REQ_2 [[A title, IMPL_1]]`` gives the ids ``REQ_2``,
+``A``, ``title`` and ``IMPL_1``, where it gave ``[[A`` and ``IMPL_1]]``. So the one-line need's own id (or a need of
+that id defined elsewhere) now gets the marker's reference, with no warning for it, while ``A`` and ``title`` still warn
+as unknown needs. Write the one-line need on a line of its own.
 
 .. _need_id_refs_in_build:
 

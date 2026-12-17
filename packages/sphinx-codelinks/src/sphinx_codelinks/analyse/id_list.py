@@ -20,10 +20,10 @@ starts right after the marker:
    ID it touches.
 
 The whitespace is Python's (``str.split``, whose characters the regular expressions'
-``\\s`` matches exactly), where ubCode's is Rust's ``char::is_whitespace``: the two differ
-on U+001C to U+001F, the documented non-goal of the shared ``need_refs.yaml`` cases.
-Offsets are positions in the ``str``, so they count code points; ubCode's count UTF-8
-bytes.
+``\\s`` matches exactly), where ubCode's port is to use Rust's ``char::is_whitespace``:
+the two differ on U+001C to U+001F, the documented non-goal of the shared
+``need_refs.yaml`` cases. Offsets are positions in the ``str``, so they count code
+points; ubCode's are to count UTF-8 bytes.
 """
 
 import re

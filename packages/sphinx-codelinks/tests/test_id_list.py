@@ -2,8 +2,8 @@
 """The need-ID list grammar of ``analyse/id_list.py``, rule by rule, and its use by
 ``SourceAnalyse.extract_marker``.
 
-ubCode's ``markers::id_list`` and ``markers::need_refs`` unit tests are to hold the same
-tables, case for case, so the two grammars read every list alike. The text is what
+ubCode's port of the grammar (``markers::id_list`` and ``markers::need_refs``) is to be
+held to the same tables, case for case, so that the two read every list alike. The text is what
 follows the marker, so a leading space is the space after it and decides between an
 alias's arguments (rule 1) and the other rules.
 """
@@ -94,8 +94,8 @@ def test_the_spans_of_a_list(
 ) -> None:
     """Each id's span is its place in the text: the spans slice out exactly the ids
     ``split`` reads, and an alias's spans count its ``{``. They count code points;
-    ubCode's spans of the same text count UTF-8 bytes (``utf8``, its expected values),
-    which these convert to."""
+    ubCode's port is to count UTF-8 bytes (``utf8``, the values it is to expect), which
+    these convert to."""
     spans = id_list.spans(text)
     assert spans == expected
     assert [text[start:end] for start, end in spans] == id_list.split(text)
@@ -191,8 +191,9 @@ def test_a_references_ids_are_read_by_the_list_grammar(
     description in parentheses is no id, and braces right after the marker hold an
     alias's arguments, where braces after a space are dropped like a description. The
     span still covers the whole trimmed text after the marker, whatever the ids in it.
-    ubCode's ``ids_are_read_by_the_list_grammar``, one record per marker match here
-    where ubCode has one per id, with the same columns."""
+    The table ubCode's port is to hold (``ids_are_read_by_the_list_grammar``), with
+    one record per marker match here where ubCode makes one per id, at the same
+    columns."""
     assert _extract(tmp_path, [SATISFIES, VERIFIES], line) == expected
 
 
