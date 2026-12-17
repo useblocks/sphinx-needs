@@ -547,9 +547,16 @@ ENTITY_HEAD_TYPES = frozenset(
 # The node kinds an entity can be wrapped in, and where the wrapped node is: a field
 # name, or ``None`` for the last named child that is no comment. The entity is the
 # wrapped node, so a decorated or templated definition's lines exclude its decorators
-# or its template header.
+# or its template header. A C++ ``friend`` declaration or definition wraps the function
+# it declares or defines, which is named in its namespace (``_cpp_is_friend``): a marker
+# before it documents that function, as Doxygen documents a friend. A friend class
+# wraps no entity, so a marker before one stays with the class around it.
 WRAPPER_TYPES: dict[CommentType, dict[str, str | None]] = {
-    CommentType.cpp: {"template_declaration": None, "linkage_specification": "body"},
+    CommentType.cpp: {
+        "template_declaration": None,
+        "friend_declaration": None,
+        "linkage_specification": "body",
+    },
     CommentType.python: {"decorated_definition": "definition"},
     # an ``export_statement`` is an entity itself when it exports a function or class
     # value (``export default () => {}``)
