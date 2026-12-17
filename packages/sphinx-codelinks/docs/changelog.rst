@@ -257,7 +257,7 @@ Internal changes
   ``"2a3"`` leaves the field out of every record it writes: its value is a path into the writing project's own
   output. Nothing a released build writes changes. A project that imports such a file and declares no field of that
   name no longer sees the field in its ``needs.unknown_import_keys`` warning.
-  (`#XXXX <https://github.com/useblocks/sphinx-needs/pull/XXXX>`__)
+  (`#2717 <https://github.com/useblocks/sphinx-needs/pull/2717>`__)
 
 .. _`release:2.3.0`:
 

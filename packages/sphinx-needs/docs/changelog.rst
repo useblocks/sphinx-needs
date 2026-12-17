@@ -219,7 +219,7 @@ Internal changes
   A ``.git`` file and ``commondir`` are read as git reads them, a blank at either end of the path included, so a git
   directory whose name ends in a blank is read rather than another one beside it; the inputs measured where it
   still answers otherwise than git are listed in the draft's contract. Where the work tree is read, which is only
-  where the project asks for it (``git = true``, :pr:`XXXX`), an include or a rewritten url in the configuration
+  where the project asks for it (``git = true``, :pr:`2717`), an include or a rewritten url in the configuration
   leaves out only the remote, with one warning per build saying how to tell it. Nothing a build writes changes: the
   draft is unreachable. (:pr:`2711`)
 
@@ -233,7 +233,7 @@ Internal changes
   Sphinx-Needs by a private call (its value is a path into the project's own output); a field of any other name is
   written as before, so a local link copied from a format 1 or ``"2a2"`` file into any field of the project that is
   not its own local-link field (one it declares, or one an extension registers) is still written. Format 1 and
-  ``"2a2"`` still write the local-link field. Nothing a build writes changes: the draft is unreachable. (:pr:`XXXX`)
+  ``"2a2"`` still write the local-link field. Nothing a build writes changes: the draft is unreachable. (:pr:`2717`)
 
 Documentation
 .............
