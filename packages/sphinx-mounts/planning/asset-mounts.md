@@ -66,16 +66,19 @@ One optional key on a mount entry, in either location (§1) and either mode:
 
 | Key | Type | Meaning |
 | --- | --- | --- |
-| `assets` | array of tables | The mount's assets, each a table of exactly two keys, `src` and `at`. Absent or empty: the mount has none. |
+| `assets` | array of tables | The mount's assets, each a table with the two keys `src` and `at`. Absent or empty: the mount has none. |
 
 | Asset key | Type | Meaning |
 | --- | --- | --- |
 | `src` | string | The asset on disk, anchored and normalised like a `files` entry (§3): relative to the directory of the TOML file that declares the mounts array, `..` collapsed by string, symlinks kept. The **spelling** says what it names, never the disk, exactly as for `path_check_allow` (§4): written with a trailing `/` (on Windows a trailing `\` too), a **folder**, every file at any depth below which is an asset; otherwise exactly one **file**. |
-| `at` | string | Where the asset appears, **relative to the mount's `mount_at`** (to the project root when `mount_at` is absent), `/`-separated. A folder asset's `at` names the folder, a file asset's the file. A trailing `/` is allowed and stripped; it does not make a file asset a folder. |
+| `at` | string | Where the asset appears, **relative to the mount's `mount_at`** (to the project root when `mount_at` is absent), `/`-separated. A folder asset's `at` names the folder, a file asset's the file. One trailing `/` is allowed and stripped; it does not make a file asset a folder. |
 
 `at` is compared as written: no case folding and no Unicode normalisation, on any
 platform, as Sphinx joins a directive's path as written. Two `at` values name one
-place only when they are the same string once a trailing `/` is stripped.
+place only when they are the same string once one trailing `/` is stripped. The
+docname part of a mounted path (§14.2 step 2) is NFC, as every docname is (§4.1,
+§6), so below a page directory whose name is not ASCII an `at` matches only when it
+is written NFC.
 
 Both tables can be written either way TOML allows (`assets = [{ src = …, at = … }]`,
 or `[[source.mounts.assets]]` tables after the mount's own), and read the same.
@@ -86,12 +89,14 @@ For a document **of the mount** (a mounted docname, §6 — never a host documen
 and never a document of another mount), a **relative** path argument of one of the
 references of §14.3 is resolved in this order:
 
-1. **As today.** The reference is resolved against the document's file, as for any
-   document (§3: beside the recorded path). If a file **exists** there, that is
-   the answer, and no asset is consulted. For an image whose argument ends in `.*`
-   (Sphinx's candidate selection), a file exists there when the pattern matches at
-   least one file there. A link is judged by its target, so a dangling one does
-   not exist.
+1. **Beside the page, lexically.** The reference is joined to the directory of the
+   document's **recorded** path (§3) and `.` and `..` are collapsed **by string**,
+   symlinks kept, exactly as §3 records paths: a `..` after a directory link means
+   the link's own parent, never its target's. If a file **exists** at that path,
+   that is the answer, and no asset is consulted. For an image whose argument ends
+   in `.*` (Sphinx's candidate selection), a file exists there when the pattern
+   matches at least one file there. A link is judged by its target, so a dangling
+   one does not exist.
 2. **Its mounted path.** Otherwise the reference is joined to the document's
    docname directory (the docname without its last segment) and normalised
    lexically, `.` and `..` collapsed by string. If the result does not lie
@@ -100,11 +105,15 @@ references of §14.3 is resolved in this order:
    Otherwise the part below `mount_at` is the reference's **mounted path**.
 3. **The longest asset.** Among the mount's assets, the candidates are a file
    asset whose `at` equals the mounted path, and a folder asset whose `at` equals
-   it or is a parent of it, by whole `/`-separated segments (`data` is a parent of
-   `data/x.txt`, never of `data-old/x.txt`). The candidate with the **longest** `at`
-   wins. A file asset answers its `src`; a folder asset answers its `src` joined
-   with the rest of the mounted path below its `at`. With no candidate, the
-   reference keeps the answer of step 1.
+   it or is a parent of it, by whole segments (`data` is a parent of `data/x.txt`,
+   never of `data-old/x.txt`). The candidate with the **longest** `at` wins. A
+   file asset answers its `src`; a folder asset answers its `src` joined with the
+   rest of the mounted path below its `at`. With no candidate, the reference keeps
+   the answer of step 1.
+
+A reference is split into segments on `/`, and on Windows on `\` too. `?` and `#`
+are ordinary file-name characters here, as they are to Sphinx, which opens the path
+as written: `img/logo.png?v=2` names a file of that name.
 
 The answer of step 3 is final. If no file is there — a folder asset that holds no
 such file — the reference names that missing path and its directive reports it
@@ -126,25 +135,44 @@ already is in both readers (Sphinx's `include` resolves against the document's
 directory, never the snippet's, at every depth): so it is looked up from that
 document's docname directory, among that document's mount's assets.
 
+Step 1 holds for every reference of §14.3 in every mounted document, whether or
+not its mount declares assets: it is how a mounted page's relative reference is
+resolved, and the lookup only adds steps 2 and 3 to it.
+
 ### 14.3 Which references are looked up
 
-| Reference | Directive or role |
-| --- | --- |
-| an included file | `include` |
-| a literal include and its diff | `literalinclude` (its argument and `:diff:`) |
-| an image | `image`, `figure` (and the translated name `figure_language_filename` derives) |
-| a download | the `download` role |
-| a diagram file | `graphviz`, `uml` (sphinxcontrib-plantuml), `mermaid` (sphinxcontrib-mermaid) |
-| a needs file and a report template | sphinx-needs' `needimport` (a local path) and `needreport` (`:template:`) |
+This table is **closed**: both readers look up exactly these references, and no
+other, whatever resolves it.
 
-These are the references Sphinx resolves through `BuildEnvironment.relfn2path`,
-and this reader looks up exactly what goes through it, so a further extension
-whose directive resolves its path there is looked up too. A second reader states
-which of its own references it looks up.
+| Reference | reStructuredText | MyST |
+| --- | --- | --- |
+| an included file | `include` | `{include}`, MyST's own directive (its `:relative-images:` and `:relative-docs:` options: below) |
+| a literal include and its diff | `literalinclude` (its argument and `:diff:`) | `{literalinclude}` |
+| an image | `image`, `figure`, and the translated name `figure_language_filename` derives | `{image}`, `{figure}`, the inline `![alt](path)` |
+| a download | the `download` role | the `{download}` role, and a `path:` link (`[text](path:files/a.pdf)`), which MyST makes a download before anything is resolved |
+| a diagram file | the file argument of `graphviz`, `uml` (sphinxcontrib-plantuml), `mermaid` (sphinxcontrib-mermaid) | the same directives |
+| a needs file and a report template | sphinx-needs' `needimport` (a local path) and `needreport` (`:template:`) | the same directives |
 
-**Not looked up**: the `:file:` option of `csv-table` and of `raw`, which docutils
-resolves itself against the file being read; and any reference with a scheme
-(`https://…`) or a `data:` URI.
+**Not looked up**, in either reader:
+
+- the `:file:` option of `csv-table` and of `raw`, which docutils resolves itself
+  against the file being read;
+- a MyST link without a scheme (`[text](doxygen/index.html)`) and a `project:`
+  link. How MyST classifies such a link — a document, a download, or a
+  cross-reference — is outside this version: the lookup never answers it, so a
+  plain link to an asset keeps the answer it has without assets (Sphinx warns
+  `myst.xref_missing`), and never becomes a silent copy into `_downloads/`. A
+  plain link reaches a copied asset in the HTML output by its mounted path
+  (§14.5), as a link to any file in the output does;
+- the references MyST's `{include}` rewrites under `:relative-images:` or
+  `:relative-docs:`, which are rewritten against the snippet's **physical**
+  directory before any reader resolves them, so the last paragraph of §14.2 does
+  not hold for them. This version specifies nothing for them, and the corpus has
+  no case;
+- any reference with a scheme (`https://…`) or a `data:` URI;
+- the reference of any directive or role not in the table, even where it resolves
+  its path through `BuildEnvironment.relfn2path`: this reader admits a caller only
+  if it is one of the table's.
 
 ### 14.4 Confinement
 
@@ -168,21 +196,34 @@ file, not the spelling.
 
 ### 14.5 Output
 
-The `html` and `dirhtml` builders copy **every** asset of every mount that
-contributes to the build (§14.8): a file asset to `<outdir>/<mount_at>/<at>`, and
-each file below a folder asset to the same place joined with its path below
-`src` (`<outdir>/<at>` and below for a root mount) — whether or not a page
-references it, so a plain link to a Doxygen page or a PDF resolves.
+The `html` and `dirhtml` builders — by builder **name**, so a builder of another
+name copies nothing even where it derives from them — copy the assets of every
+mount that contributes to the build (§14.8): a file asset to
+`<outdir>/<mount_at>/<at>`, and each file below a folder asset to the same place
+joined with its path below `src` (`<outdir>/<at>` and below for a root mount) —
+whether or not a page references it, so a plain link to a Doxygen page or a PDF
+resolves.
+
+**The copy agrees with the lookup.** Within one mount, a file is copied to an
+output path only from the asset §14.2 step 3 would answer for that mounted path:
+an asset's `at` **shadows** the files of every folder asset of the same mount whose
+`at` is shorter, at and below it. A shadowed path is copied from the inner asset or
+not at all: a file the inner folder asset does not hold is not copied from the
+outer one, exactly as the lookup does not fall back to it.
 
 - A file link is copied as the bytes of the file it names, as a regular file. A
   directory link below a folder asset is not descended (as §9 descends none for a
   folder's identity), and what is behind it is not copied.
 - Below a folder asset every file is copied, hidden ones included: no ignore file,
   hidden-entry rule or exclusion pattern applies to an asset.
-- A destination that already holds the same bytes is not rewritten, so an
-  incremental build leaves it, and its modification time, alone.
-- Copying happens once the build has written its pages, and only when it
-  succeeded.
+- A destination that already holds the same bytes, compared byte for byte, is not
+  rewritten, so an incremental build leaves it, and its modification time, alone;
+  one whose bytes differ is rewritten.
+- Copying happens once the build has written its pages, and only when the build
+  raised no exception. A warning never prevents it, whatever the build driver
+  later makes of the warning count (`--fail-on-warning`, ubCode's `deny`); on
+  Sphinx 7.x, `-W` without `--keep-going` raises at the first warning, and then
+  nothing is copied.
 
 **Every other builder copies nothing**: `singlehtml`, whose single page inlines
 every document, so a relative link written in a mounted page is resolved from the
@@ -207,59 +248,63 @@ Two things claiming one output path are refused rather than ordered, because the
 loser would be overwritten in silence. Two output paths **collide** when they are
 the same path, or when one lies below the other by whole segments — a path cannot
 be a file and a folder at once. Compared exactly, segment by segment, after the
-mount's `mount_at` and the folder expansion are applied:
+mount's `mount_at`, the folder expansion and the shadowing of §14.5 are applied:
 
-1. **Two assets of one mount with the same `at`** (§14.1: a trailing `/`
+1. **Two assets of one mount with the same `at`** (§14.1: one trailing `/`
    stripped). This makes the lookup ambiguous, so it is refused in **every**
    builder, at configuration time.
-2. **Two assets** — of one mount or of two — whose output paths collide, file by
-   file for a folder asset.
+2. **Two assets** whose output paths collide, file by file for a folder asset:
+   two assets of different mounts, or, within one mount, a file asset whose `at`
+   lies above another asset's (shadowing settles every other overlap within a
+   mount).
 3. **An asset and a page**: an asset whose output path collides with the output
    file the builder writes for a document — `<docname>.html` for `html`; for
    `dirhtml` `<docname>/index.html`, or `<docname>.html` for a docname whose last
    segment is `index`.
 4. **An asset in a builder folder**: an asset whose output path lies below the
    builder's own `_static/`, `_images/`, `_downloads/` or `_sources/` folder.
+5. **A folder asset that holds the build**: a folder asset whose resolved `src`
+   is, or holds, the output directory or the doctree directory, which would copy
+   earlier output into the output, more of it on every build.
 
-Rules 2 to 4 are about what is copied, so they are judged only by a builder that
+Rules 2 to 5 are about what is copied, so they are judged only by a builder that
 copies (§14.5), with that builder's page paths; a build with any other builder
 builds the project. A folder asset's files are those on disk when the build
 starts. A collision **stops the build** before any document is read and names
 both claimants (`AssetCollisionError`, a hard error, not a warning). Only mounts
 that contribute to the build take part (§14.8).
 
-### 14.7 Malformed and missing entries
+### 14.7 Malformed, unknown and missing entries
 
 A configuration this reader cannot interpret is refused (`MountConfigError`,
 naming the mount and the asset's position in its `assets`), like every other
 malformed mount entry:
 
 - `assets` that is not an array of tables;
-- an asset table without `src` or without `at`, or with any other key;
+- an asset table without `src` or without `at`;
 - `src` or `at` that is not a string;
-- `src` written with `*` or `?`, judged on the entry as written, exactly as a
+- `src` or `at` written with `*` or `?`, judged as written, exactly as a
   `path_check_allow` entry is (§9: `[` and `{` are ordinary file-name characters);
 - `at` that is empty, starts with `/`, holds a `\`, or has an empty, `.` or `..`
-  segment (`a//b`, `a/./b`, `../x`); a trailing `/` is the one thing stripped;
+  segment once its one trailing `/` is stripped (`a//b`, `a/./b`, `../x`, `data//`);
 - `src` written as a folder that names an existing file, or written as a file that
   names an existing directory, each judged through a link — the messages
   `path_check_allow` gives (§4);
 - two assets of one mount with the same `at` (§14.6 rule 1).
 
-**An unknown key in an asset table is refused**, unlike one on a mount entry,
-which is reported and ignored (§4). The table is new and exactly two keys wide, so
-the tolerance argument of §4 — a key one reader does not model is routine across
-release cadences — has no key to protect yet; refusing keeps every asset table
-readable as written, and a later key can relax it.
+**An unknown key in an asset table is reported and ignored**
+(`mounts.unknown_key`, naming `assets[M].<key>` of the mount), and the asset is
+read without it — the posture of §4 for a mount entry, for §4's reason: a later
+asset key must not abort every build on a reader that predates it.
 
 **A `src` that names nothing on disk** is not malformed (§3: existence is not
 normalisation). It is reported as `mounts.missing_asset`, naming the mount, the
 asset and its path rendered as §3 renders paths, and **that asset** is dropped —
-not looked up, not copied — while the rest of the mount, its documents and its
-other assets, is mounted. Not a whole-mount skip (§7): an asset is no document, so
-dropping it leaves no sibling page dangling, and each reference to it is reported
-by its own directive. Judged through a link, so a dangling link names nothing.
-Checked on every build, when the mounts are discovered.
+not looked up, not copied, shadowing nothing — while the rest of the mount, its
+documents and its other assets, is mounted. Not a whole-mount skip (§7): an asset
+is no document, so dropping it leaves no sibling page dangling, and each reference
+to it is reported by its own directive. Judged through a link, so a dangling link
+names nothing. Checked on every build, when the mounts are discovered.
 
 ### 14.8 Interactions
 
@@ -275,19 +320,33 @@ Checked on every build, when the mounts are discovered.
 - **Invalidation.** `assets` is part of the `mounts` value, which is
   `rebuild="env"`, so changing an asset re-reads every document. A change to an
   asset's file re-reads the documents that depend on it, as for any dependency.
+- **Where a need comes from.** The source location sphinx-needs records for a need
+  defined in an included asset snippet is not covered here; it belongs to
+  sphinx-needs' own contract.
 
 ### 14.9 Release coupling
 
-`assets` **never changes the document set or its names**, so under §4 it is not
-release-coupled: it may ship in one reader first. A reader without it reports the
-key itself (`mounts.unknown_key`, ubCode's `config.mount_unknown_key`) and then
-reports every reference the key would have answered — an `include` it cannot
-read, an image it cannot find, a dependency outside the bundle — so it
-over-reports and never builds less in silence. What it loses is real: the needs
-defined inside an included asset snippet, and the links into them, exist in one
-reader and not the other. A project should not lean on assets until every reader
-it runs has the key; that is advice, not a coupling, because nothing is lost
-without a diagnostic.
+`assets` **never changes the document set or its names**, which is §4's test, so
+it is not release-coupled: it may ship in one reader first. That is a judgement,
+not a free pass. A reader without the key builds a different project, and says
+so, but not of everything:
+
+- **Reported**: the key itself (`mounts.unknown_key`, ubCode's
+  `config.mount_unknown_key`); every `include`, `literalinclude`, image, download,
+  diagram file and needs file it cannot find; every dependency outside the bundle.
+- **Not reported**: a plain link to a file only the copy put in the output, which
+  dangles in the published site; and an image whose translated name
+  (`figure_language_filename`) only an asset provides, which falls back to the
+  untranslated image in silence.
+- **Lost, loudly**: the needs defined inside an included asset snippet, and the
+  links into them. The build of the older reader still exits 0 without `-W`, with
+  a needs.json that lacks them.
+
+The judgement is that a loss announced by an error-level report on the include
+itself is acceptable for a key that changes no docname: the author learns of it on
+the first build, where a gating or renaming key would publish a different project
+with nothing to say. A project should not lean on assets until every reader it runs
+has the key.
 
 ### 14.10 What this does not promise
 
@@ -311,7 +370,7 @@ without a diagnostic.
 Inserted after the `path_check_allow` row:
 
 ```markdown
-| `assets` | array of tables | `[]` | Either mode. Files and folders the mount's documents use that are never documents, each `{ src = "...", at = "..." }`: `src` anchored like `files` (§3), a folder when **written** with a trailing `/` (as for `path_check_allow`), and `at` the place relative to `mount_at` where a relative reference of a document of the mount finds it when no file exists beside the page, and where the `html` and `dirhtml` builders copy it (§14). Never changes the document set, so it is not release-coupled (above). |
+| `assets` | array of tables | `[]` | Either mode. Files and folders the mount's documents use that are never documents, each `{ src = "...", at = "..." }`: `src` anchored like `files` (§3), a folder when **written** with a trailing `/` (as for `path_check_allow`), and `at` the place relative to `mount_at` where a relative reference of a document of the mount finds it when no file exists beside the page, and where the `html` and `dirhtml` builders copy it (§14). An unknown key in an asset table is reported and ignored, as on a mount entry. Never changes the document set, so it is not release-coupled (above). |
 ```
 
 ### 2.3 §3 step 1, and §7.1
@@ -323,12 +382,20 @@ Inserted after the `path_check_allow` row:
 ```
 
 and step 2's first sentence names it too ("Every `dir`, every `files` entry, every
-`files_root` and every asset `src` is then normalised **lexically**").
+`files_root` and every asset `src` is then normalised **lexically**"). §3's last bullet
+of consequences ("a relative reference in the file is looked up beside the listed path")
+gains: "for every mounted document, as §14.2 step 1 states, `..` collapsed by string".
 
-§7.1, one row, in alphabetical place:
+§7.1, one new row, in alphabetical place:
 
 ```markdown
 | `mounts.missing_asset` | an asset's `src` names nothing on disk, judging a symlink by its target (§14.7) | that asset dropped: not looked up, not copied; the rest of the mount is mounted |
+```
+
+the `mounts.unknown_key` row's condition becomes:
+
+```markdown
+| `mounts.unknown_key` | a mount entry, an asset table of one (§14.7) or a `variant_sources` entry carries an unmodelled key (§4), or the `[variants]` table does (§12.6) | reported only; the key is ignored |
 ```
 
 and, in the paragraph after the table, after the sentence about the four refusals of §12.4:
@@ -357,20 +424,24 @@ After "The bundle is out of the build, not merely unwired.", add:
 Its assets are not looked up or copied (§14.8).
 ```
 
-### 2.6 §11: two new rows
+### 2.6 §11: three new rows
 
 Appended to the table. The corpus cites them by their first column.
 
 ```markdown
-| A malformed `assets` entry (§14.7) | Hard `MountConfigError`, naming the mount and the asset; the build stops. An unknown key in an asset table is malformed. | Reported (`config.mount_invalid`, at `source.mounts.N.assets.M`) and **that asset is dropped**; the mount and its other assets stand. | The posture of the invalid-`mount_at` row, for the same reason. Both readers fail closed: the asset is neither looked up nor copied, so a reference to it is reported by its directive in both. Corpus cases `an-asset-src-with-a-glob-is-refused` to `an-unknown-key-in-an-asset-is-refused`. |
-| An asset collision (§14.6) | The build stops (`AssetCollisionError`) before any document is read, naming both claimants. | Reported (`config.mount_asset_collision`) and the later claimant is dropped: a page wins over an asset; between assets, the earlier mount, then the earlier asset of one mount; an asset under a builder folder is dropped; of a folder asset only the colliding file is dropped. | ubCode has no configuration-time hard stop, so a collision follows its report-and-drop posture, choosing the claimant §7 would choose for docnames (the host, then the earlier mount). Both readers refuse to let one file silently overwrite another. Corpus cases `two-assets-of-one-mount-at-one-at-are-refused` and the collision cases after it. |
+| A malformed `assets` entry (§14.7) | Hard `MountConfigError`, naming the mount and the asset; the build stops. | Reported (`config.mount_invalid`, at `source.mounts.N.assets.M`) and **that asset is dropped**; the mount and its other assets stand. | The posture of the invalid-`mount_at` row, for the same reason. Both readers fail closed: the asset is neither looked up nor copied, so a reference to it is reported by its directive in both. Corpus cases `an-asset-src-with-a-glob-is-refused` to `a-gated-off-mounts-malformed-asset-is-still-refused`. |
+| An asset collision (§14.6) | The build stops (`AssetCollisionError`) before any document is read, naming both claimants. | Reported (`config.mount_asset_collision`) and the later claimant is dropped: a page wins over an asset; between assets of different mounts, the earlier mount; within one mount, the earlier asset; an asset under a builder folder is dropped; of a folder asset only the colliding file is dropped. | ubCode has no configuration-time hard stop, so a collision follows its report-and-drop posture, choosing the claimant §7 would choose for docnames (the host, then the earlier mount). Both readers refuse to let one file silently overwrite another, and both apply §14.5's shadowing first, so a lookup and a copy never disagree. Corpus cases `two-assets-of-one-mount-at-one-at-are-refused` and the collision cases after it. |
+| A `?` or `#` in an image reference (§14.2) | An ordinary file-name character: `img/logo#1.png` is looked up as that file. | The image argument is cut at the first `?` or `#` before it is resolved (`clean_local_image_uri`), as ubCode does for every image, so `img/logo#1.png` is looked up as `img/logo`. | ubCode treats an image argument as a URI everywhere, and the lookup inherits that; changing it is a change to every image, not to assets. Downloads and the other rows keep the character in both readers. A **candidate for convergence**. Corpus case `a-hash-in-an-image-reference-is-a-file-name-character`. |
 ```
 
-Every other point of §14 is **parity**, to be held by the corpus with no marker: the lookup,
-the references of §14.3 (ubCode covers the rows it implements and none of the "not looked up"
-ones), confinement, which builders copy (ubCode's `ubc build html` is its `html`; `ubc build
-pdf` copies nothing), the missing asset (`config.mount_asset_missing`, a warning, that asset
-dropped), release coupling and the interactions.
+Every other point of §14 is **parity**, to be held by the corpus with no marker: the lookup
+and its lexical step 1, the closed table of §14.3 (ubCode implements every row, including
+`needimport` and `needreport :template:`, and none of the "not looked up" ones), confinement,
+which builders copy (ubCode's `ubc build html` is its `html`; `ubc build pdf` copies nothing),
+the shadowing, an unknown key in an asset table (`config.mount_unknown_key`, at
+`source.mounts.N.assets.M.<key>`, the asset kept), the missing asset
+(`config.mount_asset_missing`, a warning, that asset dropped), release coupling and the
+interactions.
 
 ### 2.7 The corpus header
 
@@ -396,7 +467,7 @@ that builds today breaking.
 | 1 | Relative references only, or `/`-rooted ones too? | Relative only (§14.2): a `/`-rooted reference keeps Sphinx's meaning, the host source directory. | Look a `/`-rooted reference up only when nothing exists at the host path. A reference that resolves today still resolves to the same file; only one that fails today could start to resolve. |
 | 2 | A trailing `/` on `src` marks a folder? | Yes, exactly as `path_check_allow` (#2700): the spelling decides, never the disk, and the mismatch is refused. | Settled in the reply; nothing to widen. |
 | 3 | Does a parent bundle see a child's assets? | No: a page consults its own mount's assets only (§14.2). | Consult other mounts' assets after the own mount found nothing (or an explicit export key). Every lookup that answers today answers the same. |
-| 4 | Output: copy each asset; collisions are errors? | `html` and `dirhtml` copy everything; every collision stops the build; `singlehtml` and every other builder copy nothing (§14.5, §14.6). | Copying for another builder adds files and changes no answer; relaxing a collision into an ordering rule only lets build a configuration that was refused. |
+| 4 | Output: copy each asset; collisions are errors? | `html` and `dirhtml` copy everything the lookup would answer; every collision stops the build; `singlehtml` and every other builder copy nothing (§14.5, §14.6). | Copying for another builder adds files and changes no answer; relaxing a collision into an ordering rule only lets build a configuration that was refused. |
 | 5 | Why the Bazel manifest, and can one generated `ubproject.toml` serve both the sandbox and the IDE? | Outside the contract: nothing in §14 depends on where the file comes from. | — |
 
 On question 5, one constraint the contract already fixes is worth telling the reporter: the
@@ -406,19 +477,24 @@ each mount with its assets — not just the assets. Every `src` is anchored at t
 declares the array (§3), so a file generated into a different directory from the one it
 describes must write paths relative to itself.
 
-Two more decisions in section 2 are defaults of the same kind:
+Three more decisions in section 2 are defaults of the same kind:
 
 - `at` is compared as written, with no case folding or Unicode normalisation (§14.1).
   Normalising later only lets match a reference that fails to match today.
-- An unknown key in an asset table is refused (§14.7), where a mount entry's unknown key is
-  reported and ignored. Relaxing it to the §4 posture later lets build a file that was
-  refused. Section 8 says why this is the one place the draft does not follow §4.
+- MyST's link classification, and the references its `{include}` rewrites under
+  `:relative-images:` / `:relative-docs:`, are out of this version (§14.3). Looking them up
+  later only answers a link that has no file today.
+- `?` and `#` are file-name characters for the lookup (§14.2), which is what Sphinx does;
+  ubCode's image handling cuts at them, declared in §11.
 
 ## 4. What was verified, and where
 
-Measured against Sphinx **7.4.7** (`.venvs/sphinx-7`, the floor) and **9.2.0** (`.venv`,
-the newest the workspace installs), sphinxcontrib-plantuml 0.31, sphinxcontrib-mermaid 2.1.1,
-and the sphinx-needs in this tree.
+Measured against Sphinx **7.4.7** (`.venvs/sphinx-7`, the floor, with MyST-Parser 4.0.1) and
+**9.2.0** (`.venv`, the newest the workspace installs, with MyST-Parser 5.2.0),
+sphinxcontrib-plantuml 0.31, sphinxcontrib-mermaid 2.1.1, and the sphinx-needs in this tree.
+The probes are under the session scratchpad (`sn2699/exp/`, `sn2699/proto/`); the prototype
+override (`sn2699/proto/ext/assetproto.py`) is the one section 5 describes, built with
+sphinx-mounts against a bundle reached through a directory link.
 
 **Who calls `relfn2path`.** Every caller, by grep and by a probe extension that wrapped the
 method and logged each call while building a page with every directive below:
@@ -426,50 +502,70 @@ method and logged each call while building a page with every directive below:
 | Caller | 7.4.7 | 9.2.0 |
 | --- | --- | --- |
 | `include` (`sphinx/directives/other.py`, `Include.run`) | :421 | :413 |
-| `literalinclude` argument and `:diff:` (`sphinx/directives/code.py`) | :429, :424 | :463, :455 |
+| `literalinclude` argument and `:diff:` (`sphinx/directives/code.py`, `LiteralInclude.run`) | :429, :424 | :463, :455 |
 | `image` / `figure`, plain and `.*`, and the translated name (`sphinx/environment/collectors/asset.py`, `ImageCollector.process_doc`) | :62, :67, :79 | :70, :75, :87 |
-| the `download` role (`asset.py`, `DownloadFileCollector.process_doc`) | :131 | :159 |
+| the `download` role and MyST's `path:` link (`asset.py`, `DownloadFileCollector.process_doc`) | :131 | :159 |
 | `figure_language_filename` probing (`sphinx/util/i18n.py`, `search_image_for_language`) | :280 | :339 |
-| `graphviz` file argument (`sphinx/ext/graphviz.py`) | :138 | :145 |
-| `uml` (sphinxcontrib-plantuml `plantuml.py`) | :128 | :128 |
-| `mermaid` (sphinxcontrib-mermaid `__init__.py`) | :116 | :116 |
+| `graphviz` file argument (`sphinx/ext/graphviz.py`, `Graphviz.run`) | :138 | :145 |
+| `uml` (sphinxcontrib-plantuml `plantuml.py`, `UmlDirective.run`) | :128 | :128 |
+| `mermaid` (sphinxcontrib-mermaid `__init__.py`, `Mermaid.run`) | :116 | :116 |
 | `needimport`, `needreport :template:` (`packages/sphinx-needs/src/sphinx_needs/directives/needimport.py`, `needreport.py`) | :180, :182 | :180, :182 |
+| MyST `{include}` (`myst_parser/mocking.py`, `MockIncludeDirective.run`) | :391 | :532 |
+| MyST plain and `project:` links (`myst_parser/mdit_to_docutils/sphinx_.py`, `render_link_unknown`, `render_link_project`) — **not admitted** | :143, :88 | :147, :93 |
 
 Not callers: `csv-table :file:` (Sphinx's `CSVTable` in `sphinx/directives/patches.py` only
 rewrites a `/`-rooted path; a relative one goes to docutils, which resolves it against
 `current_source`; the probe logged no call), `raw :file:` (docutils), and sphinx-needs'
-`needuml` / `needarch`, which take no file argument at all.
+`needuml` / `needarch`, which take no file argument at all. MyST's `{image}`, `{figure}`,
+`{literalinclude}`, `{download}` and inline `![alt](path)` reach the Sphinx callers above
+(measured for `{literalinclude}`, the inline image, `{download}` and a `path:` link).
 
-**How `include` resolves.** In both versions `Include.run` calls `relfn2path` with no
-docname, so `env.docname` — the document being read — is used at every depth. Measured: a
-page `sub/page.rst` including `../snips/a.rst`, which includes `nested.rst`, got
-`sub/nested.rst`, not `snips/nested.rst`, serially and with `-j 2`, on both versions. ubCode
-states and implements the same rule (`resolve_include_path`, section 6). That is why §14.2
-looks up a reference in an included snippet from the including document.
+**Why MyST's plain links are excluded.** With an override that answers every caller, a page's
+`[API](doxygen/index.html)` stops being an unresolved cross-reference (`myst.xref_missing`) and
+becomes `<a class="reference download internal" href="_downloads/<hash>/index.html">`: MyST's
+`render_link_unknown` sees a file, makes a download, and one file is copied into `_downloads/`
+with no warning. With the admitted-caller set of section 5 the same page keeps its
+`myst.xref_missing` warning and `#doxygen/index.html` link, and `_downloads/` holds nothing, on
+both versions, serially and with `-j 2`.
 
-**What `relfn2path` returns for a mounted document.** It joins the reference to the
+**How `include` resolves.** In both versions `Include.run` (and MyST's
+`MockIncludeDirective.run`) call `relfn2path` with no docname, so `env.docname` — the document
+being read — is used at every depth. Measured: a page `sub/page.rst` including
+`../snips/a.rst`, which includes `nested.rst`, got `sub/nested.rst`, not `snips/nested.rst`,
+serially and with `-j 2`, on both versions. ubCode states and implements the same rule
+(`resolve_include_path`, section 6). That is why §14.2 looks up a reference in an included
+snippet from the including document.
+
+**What `relfn2path` returns for a mounted document, and step 1.** It joins the reference to the
 directory of `doc2path(docname, base=False)`, which for a mounted document is the recorded
 absolute path (`mounter.py`: `_MountAwareProject` stores absolute paths in
-`_docname_to_path`). 7.4.7 returns that joined path `normpath`ed, as both halves of its
-answer; 9.2.0 `resolve()`s it and returns a srcdir-relative climbing form beside it
-(`_relative_path`). So "as today" in §14.2 is "beside the recorded path", lexically on 7.4
-and resolved on 9.2; the existence test of step 1 follows links either way.
+`_docname_to_path`). 7.4.7 `normpath`s the join, which collapses `..` by string, and returns it
+as both halves of its answer. 9.2.0 `resolve()`s the join (`environment/__init__.py:475`),
+which follows a directory link **before** collapsing `..`, and returns a srcdir-relative
+climbing form beside it (`_relative_path`). Measured on a bundle `dir = "../bundle"` where
+`bundle` links to `cache/gen` and a page writes `.. literalinclude:: ../beside.txt`, with a
+different `beside.txt` at the case root and in `cache/`: 7.4.7 includes the case root's,
+9.2.0 includes `cache/`'s. With the prototype override both include the case root's, which is
+what §3's recording and §14.2 step 1 say.
 
 **What a missing include does.** docutils reports
-`CRITICAL: Problems with "include" directive path` on both versions, so a reader without
-`assets` is never silent about a snippet it cannot find (§14.9).
+`CRITICAL: Problems with "include" directive path` on both versions (§14.9).
 
-**`singlehtml`.** `SingleFileHTMLBuilder.get_target_uri` returns `#document-<docname>` for
-every document (`sphinx/builders/singlehtml.py`, both versions) and the builder writes the
-root document's page only, so a relative link in a mounted page is resolved from the root
-page's directory. **`dirhtml`** writes `<docname>/index.html`, or `<docname>.html` for a
-docname ending in `index` (`DirectoryHTMLBuilder.get_outfilename`, `sphinx/builders/dirhtml.py`).
+**`singlehtml`, `dirhtml`, `text`.** `SingleFileHTMLBuilder.get_target_uri` returns
+`#document-<docname>` for every document (`sphinx/builders/singlehtml.py`, both versions); the
+builder writes the root document's page, `objects.inv` and `.buildinfo` and nothing else outside
+`_static/`. `dirhtml` writes `<docname>/index.html`, or `<docname>.html` for a docname ending in
+`index`: `DirectoryHTMLBuilder.get_outfilename` in 7.4.7; in 9.2.0 `DirectoryHTMLBuilder.get_output_path`,
+to which the inherited `get_outfilename` delegates, so `get_outfilename` answers for both builders on
+both versions. The `text` builder writes `<docname>.txt` and has no
+`get_outfilename`.
 
 **`copyfile` differs between the versions.** `sphinx.util.osutil.copyfile` compares with
 `filecmp.cmp(..., shallow=False)` in both, but on a destination with different bytes 7.4.7
 overwrites (an INFO `misc.copy_overwrite`) while 9.2.0 **refuses** without `force=True` (a
 WARNING `misc.copy_overwrite`, nothing copied). The keyword differs too
-(`__overwrite_warning__` against `force`). Section 5 recommends not using it.
+(`__overwrite_warning__` against `force`). Section 5 uses a helper of its own with the same
+byte comparison.
 
 ## 5. Implementation notes: sphinx-mounts
 
@@ -478,46 +574,71 @@ emitted in it, in either version, and every caller of section 4 calls `self.env.
 directly. The reporter's extension replaces the method on the **class** for the length of a
 build, which leaks into every other project built in the same process and into any other
 extension doing the same. The proposal is an **instance** override, installed by
-sphinx-mounts:
+sphinx-mounts whenever the project has a live mount (step 1 of §14.2 applies to every mounted
+page, assets or not):
 
-- At `env-before-read-docs` — emitted on every build, after `find_files` has settled the
-  document set and before any document is read, and before a parallel read forks — set
-  `env.relfn2path = functools.partial(_relfn2path_with_assets, env)`. A function is a
-  non-data descriptor, so an entry in the instance `__dict__` shadows the class attribute
-  for every caller of section 4, and nothing else in the process sees it.
-- At `env-updated` (every document read, before the environment is pickled), remove it
-  again (`env.__dict__.pop("relfn2path", None)`), and once more at `build-finished`, so a
-  build that fails between the two leaves nothing behind. `BuildEnvironment.__getstate__`
-  copies `__dict__` (7.4.7 :275, 9.2.0 :242), so the removal is what keeps
-  `environment.pickle` free of sphinx-mounts names, the discipline `_MountAwareProject.__getstate__`
-  already follows. Measured with a probe on both versions: with the override removed at
-  `env-updated`, `environment.pickle` holds no reference to it; with `-j 2`, each worker
-  pickles its environment with the partial in it (`Builder._read_parallel`), and that round
-  trip works because a `functools.partial` of a module-level function pickles by name.
-- `_relfn2path_with_assets(env, filename, docname=None)` calls the class's own method first
-  and returns its answer unless §14.2 steps 2 and 3 apply: a mounted document (its docname
-  in `project._doc_roots`), a relative reference, no file at the physical answer (`.*`:
-  `glob` there), a mounted path below `mount_at`, and a winning asset. Then it answers what
-  the running Sphinx would answer for a reference written as the asset file's path relative
-  to the document's physical directory — by calling the class method again with
-  `os.path.relpath(asset_file, doc_dir)` — so the two halves keep the version's own shape
-  (lexical on 7.4, resolved on 9.2). `relpath` raises across Windows drives; there, an
-  absolute answer is built by hand.
-- It records the resolved file in a per-document environment attribute (purged at
-  `env-purge-doc`, merged at `env-merge-info`, as `_UNWIRED_ENTRIES_ATTR` is), which is what
-  §14.4 needs: the confinement check sees only files, so the lookup has to say which files
-  it answered for which document.
-
-Every use of a Sphinx private name stays in `mounter.py`, as the package's `AGENTS.md`
-requires; the override shadows a public method and needs none.
+- **Install** at `env-before-read-docs` — emitted on every build, after `find_files` has settled
+  the document set and before any document is read, and before a parallel read forks.
+  `previous = env.__dict__.get("relfn2path")` (another extension's instance override, or `None`
+  for the class's own method), then
+  `env.relfn2path = functools.partial(_relfn2path_with_assets, env, assets, previous)`. A
+  function is a non-data descriptor, so an entry in the instance `__dict__` shadows the class
+  attribute for every caller of section 4, and nothing else in the process sees it.
+- **Admit only the table's callers.** The override reads its caller's code object,
+  `sys._getframe(1).f_code` (`functools.partial` adds no Python frame), and compares it with the
+  `__code__` of the functions of section 4's table, imported once from whichever of those
+  modules are installed: `Include.run`, `LiteralInclude.run`, `ImageCollector.process_doc`,
+  `DownloadFileCollector.process_doc`, `search_image_for_language`, `Graphviz.run`,
+  `UmlDirective.run`, `Mermaid.run`, `NeedimportDirective.run`, `NeedReportDirective.run` and
+  MyST's `MockIncludeDirective.run`. Any other caller — MyST's `render_link_unknown` and
+  `render_link_project` among them — goes to `previous` (or the class method) unchanged.
+  The code objects live in a module-level cache, never in the partial: a code object cannot be
+  pickled, and measured, holding them in the partial makes `-j 2` fail on 9.2.0 ("Sphinx
+  parallel build error"). An admitted function that moves upstream (a refactor that calls
+  `relfn2path` from a helper) stops matching and fails closed — no lookup, so the reference is
+  reported missing — and the suite tests below pin every row on every supported version.
+- **Answer.** For an admitted caller, a mounted document (its docname in `project._doc_roots`) and
+  a relative reference, the override answers §14.2 itself: step 1 lexically (the recorded
+  directory, `os.path.join`, `os.path.normpath`; for `.*`, a `glob` there), then steps 2 and 3.
+  Everything else goes to `previous`. The answer for a file — step 1's or an asset's — is built
+  **directly from that file**, never routed back through Sphinx's join, which on 9.x would
+  follow a directory link in the page's recorded directory before collapsing `..` and name the
+  wrong file: the absolute half is the file `Path.resolve()`d where the running Sphinx resolves
+  (`sphinx.version_info >= (8, 1)`, the version §9 records as the first to store resolved
+  dependencies; 9.2.0 measured) and `os.path.normpath`ed before it; the srcdir-relative half is
+  derived from it as that version derives it (`_relative_path(abs, srcdir).as_posix()` from 8.1,
+  `canon_path(abs)` before, which for a mounted document is the absolute path, as 7.4.7's own
+  answer is). The private `_relative_path` and `canon_path` uses live in `mounter.py`, as the
+  package's `AGENTS.md` requires. On Sphinx 8.1 and later this changes the answer for a `..`
+  reference from a mounted page whose recorded directory crosses a directory link, from the
+  link target's parent to the link's own parent — a user-visible change, owed a changelog entry,
+  that makes those versions agree with 7.x, with §3's recording and with ubCode.
+- **Record.** It records each file the lookup answered in a per-document environment attribute
+  (purged at `env-purge-doc`, merged at `env-merge-info`, as `_UNWIRED_ENTRIES_ATTR` is), which
+  is what §14.4 needs: the confinement check sees only files, so the lookup has to say which
+  files it answered for which document.
+- **Remove** at `env-updated` (every document read, before the environment is pickled), and once
+  more at `build-finished`, so a build that fails between the two leaves nothing behind. Both
+  removals act only if `env.__dict__["relfn2path"]` is still **ours** (a `functools.partial`
+  whose `func` is `_relfn2path_with_assets`): then `previous` is put back, or the entry deleted
+  when `previous` is `None`; another extension's override installed after ours is left alone.
+  `BuildEnvironment.__getstate__` copies `__dict__` (7.4.7 :275, 9.2.0 :242), so the removal is
+  what keeps `environment.pickle` free of sphinx-mounts names, the discipline
+  `_MountAwareProject.__getstate__` already follows. Measured with the prototype on both
+  versions: after removal `environment.pickle` holds no `functools.partial`; with `-j 2` each
+  worker pickles its environment with the partial in it (`Builder._read_parallel`), and that
+  round trip works because the partial holds only the environment, a tuple of plain values and
+  `previous`.
 
 **Configuration** (`config.py`). An `AssetConfig` frozen, slotted dataclass (`src: Path`, the
-recorded path; `at: str`, the trailing `/` stripped; `folder: bool`, from the spelling) and
+recorded path; `at: str`, its one trailing `/` stripped; `folder: bool`, from the spelling) and
 `MountConfig.assets: tuple[AssetConfig, ...] = ()`, parsed in `MountConfig.from_dict` for a
-TOML table and a `conf.py` mapping alike. The spelling helpers are `path_check_allow`'s:
-`_refuse_allow_spelling` for the glob, `_is_folder_spelling` for the trailing separator, and
-the disk-kind check of `_check_allow_entries` for the F5 refusal. The duplicate-`at` check of
-§14.6 rule 1 belongs here too, since it needs no disk.
+TOML table and a `conf.py` mapping alike; an unknown key in an asset table goes through the
+helper that reports `mounts.unknown_key` for a mount entry, naming `assets[M].<key>`. The
+spelling helpers are `path_check_allow`'s: `_refuse_allow_spelling` for the glob (applied to
+`at` too), `_is_folder_spelling` for the trailing separator, and the disk-kind check of
+`_check_allow_entries` for the F5 refusal. The duplicate-`at` check of §14.6 rule 1 belongs
+here too, since it needs no disk.
 
 **Discovery** (`mounter.py`). `_attach_mount` checks each asset's `src` exists
 (`mounts.missing_asset`, through `_mount_problem`, which already sends a gated mount's report
@@ -526,18 +647,21 @@ them: either on `DocRoot` (one more field, which the confinement check reads alr
 per-mount table on `_MountAwareProject`, excluded from its `__getstate__` like its other
 fields.
 
-**Collisions and copying** (`extension.py`). Rules 2 to 4 of §14.6 run at
-`env-before-read-docs` when `app.builder.name` is `html` or `dirhtml`: the folder assets are
-expanded once (file links followed, directory links not descended, nothing filtered) into an
-output plan, compared with each other, with every document's output file
-(`app.builder.get_outfilename(docname)` for both builders) and with the four folders, and a
-collision raises `AssetCollisionError`. Making it a subclass of `MountConfigError` keeps the
-conformance runner's refusal tuple as it is. The plan is copied at `build-finished` when its
-`exception` is `None`, with a helper of our own — `filecmp.cmp(src, dest)` (its default shallow
-test: equal type, size and modification time is taken as equal, which is what keeps an
-unchanged Doxygen tree from being read twice per build), `shutil.copyfile`, then the times
-copied — rather than `sphinx.util.osutil.copyfile`, whose overwrite behaviour and keyword
-differ between the supported versions (section 4).
+**Collisions and copying** (`extension.py`). Rules 2 to 5 of §14.6 run at
+`env-before-read-docs` when `app.builder.name` is `html` or `dirhtml`: each mount's folder
+assets are expanded once (file links followed, directory links not descended, nothing filtered)
+into an output plan with §14.5's shadowing applied — a mounted path goes to the asset the lookup
+would answer, or nowhere — and the plan is compared across mounts, with every document's output
+file (`app.builder.get_outfilename(docname)`, which on 9.2.0 delegates to the `get_output_path`
+`dirhtml` overrides), with the four folders, and with `app.outdir` and `app.doctreedir`; a collision raises
+`AssetCollisionError`. Making it a subclass of `MountConfigError` keeps the conformance runner's
+refusal tuple as it is. The plan is copied at `build-finished` when its `exception` is `None`,
+with a helper of our own — `filecmp.cmp(src, dest, shallow=False)`, which reads both files and
+compares their bytes, as Sphinx's `copyfile` does, so a regenerated asset with the same size and
+a fixed modification time (a Nix store, a reproducible archive) is still rewritten;
+`shutil.copyfile`; then the times copied — rather than `sphinx.util.osutil.copyfile`, whose
+overwrite behaviour and keyword differ between the supported versions (section 4). Reading an
+unchanged Doxygen tree twice per build is the price of that promise.
 
 **Confinement** (`extension.py`, `_on_check_path_confinement`). One more acceptance test, after
 `path_check_allow` and before the identity set: the dependency, resolved, is one the lookup
@@ -549,51 +673,90 @@ targets, through `BundleTargets.in_allowed_folder`).
 `_MountAwareProject` gains state, so `env_version` goes from 4 to 5 with a note in the style of
 the existing ones.
 
-**Tests.** The corpus cases (section 7), plus suite tests for what the corpus cannot express:
-an incremental build that leaves an unchanged copy's modification time alone and rewrites a
-changed one; `-j 2`; the override gone from the environment after a build and from
-`environment.pickle`; two applications built in one process, one with assets and one without,
-the second seeing the class method; an included asset snippet defining a need, which
-sphinx-needs then holds.
+**Tests.** The corpus cases (section 7) and, for what the corpus cannot express, suite tests in a
+new `tests/test_assets.py`, each on every supported Sphinx:
+
+- `test_lookup_under_a_linked_bundle_root` — the bundle reached through a directory link, an
+  asset and a `..` reference whose lexical and physical answers differ: the asset's own bytes
+  and the lexical file, on 9.x as on 7.x (M1's shape);
+- `test_each_admitted_caller_is_looked_up` — one parametrised case per row of §14.3 the corpus
+  does not run: `:diff:`, the `figure_language_filename` probe, `graphviz`, `uml`, `mermaid`,
+  `needimport`, `needreport :template:`, MyST `{include}`, `{literalinclude}`, `{image}`, the
+  inline image, `{download}` and a `path:` link;
+- `test_a_myst_link_is_never_looked_up` — a plain and a `project:` link to an asset keep
+  `myst.xref_missing`, and `_downloads/` stays empty;
+- `test_an_unlisted_caller_is_not_looked_up` — a test extension calling `relfn2path` from its
+  own directive gets the class method's answer;
+- `test_override_chains_and_leaves_others_alone` — a second instance override installed before
+  ours is called for every other reference, and one installed after ours survives both removals;
+- `test_override_is_gone_after_the_build` — absent from `env.__dict__` and from
+  `environment.pickle`, serially and with `-j 2`, and a second application built in the same
+  process without assets sees the class method;
+- `test_an_unchanged_copy_is_left_alone` and `test_a_changed_copy_with_the_same_mtime_is_rewritten`;
+- `test_a_folder_asset_holding_the_output_is_refused` (§14.6 rule 5, whose output directory the
+  corpus runner chooses);
+- `test_an_included_asset_snippet_defines_a_need`, which sphinx-needs then holds.
 
 ## 6. Implementation notes: ubCode
 
 Read at `useblocks/ubcode@84424eeb` (`origin/main`), read-only. ubCode has no single
-`relfn2path`; a relative path is resolved in three places, and each needs the lookup:
+`relfn2path`. Every place that resolves a §14.3 reference against a document needs the
+lookup, and needs the host document's mount and docname (`MountTable::docname_with_origin_rank`,
+`rust/ubc_needs/src/file.rs`) and that mount's resolved assets threaded in. They are:
 
 1. **Included files.** `ubc_ast::resolve_include_path` (`rust/ubc_ast/src/includes/include.rs`)
-   is the one function for `include` and `literalinclude` (and `raw :file:`), called by the
-   index's `PrefetchProvider::resolve` (`rust/ubc_parser_ctrl/src/include_prefetch.rs`) and the
-   editor's provider (`rust/ubc_lsp/src/ext/include.rs`). It already resolves against the
-   top-level host document at every depth, as Sphinx does. It takes `(argument, src_dir,
-   host_file)` and knows nothing of mounts, so the lookup needs the host document's mount and
-   docname (`MountTable::docname_with_origin_rank`, `rust/ubc_needs/src/file.rs`) and that
-   mount's resolved assets threaded in, or a wrapper both callers use. `raw :file:` must not
-   take the lookup (§14.3).
-2. **Images and downloads.** `resolve_local_image_path` and `resolve_local_image_source`, and the
-   per-build `GlobImageMemo` built on them (`rust/ubc_parser_ctrl/src/image_uri.rs`), used by the
-   site image and download tables (`resolve_site_images`, `resolve_site_downloads` in
+   is the one function for `include` and `literalinclude` (and `raw :file:`, which must not take
+   the lookup). It already resolves against the top-level host document at every depth, as
+   Sphinx does. It takes `(argument, src_dir, host_file)` and knows nothing of mounts. Its call
+   sites: the index's `PrefetchProvider::resolve` (`rust/ubc_parser_ctrl/src/include_prefetch.rs`),
+   `rust/ubc_parser_ctrl/src/process_file.rs:3417`, the editor's provider
+   (`rust/ubc_lsp/src/ext/include.rs`), and `select_report_template`
+   (`rust/ubc_parser_ctrl/src/report_template.rs:189`, its call at :196), which is `needreport
+   :template:`.
+2. **Images and downloads.** `resolve_local_image_path`, `resolve_local_image_source` and
+   `resolve_local_image_glob`, and the per-build `GlobImageMemo` built on them
+   (`rust/ubc_parser_ctrl/src/image_uri.rs`). Their callers: the site image and download tables
+   (`resolve_site_images`, `resolve_site_downloads`, `page_download_pairs` in
    `rust/ubc_build_html/src/lib.rs`), the render (`resolve_image_href`, `resolve_download_href`,
-   `make_image_resolver` in `rust/ubc_build_html/src/page.rs`) and the PDF builder
-   (`rust/ubc_build_ir/src/walk.rs`). They take `(clean, doc_dir, srcdir)`; the `.*` branch
-   needs the "a match beside the page" test of §14.2 step 1.
+   `make_image_resolver` in `rust/ubc_build_html/src/page.rs`), the build IR
+   (`rust/ubc_build_ir/src/walk.rs`) and the PDF builder (`rust/ubc_build_pdf/src/lib.rs:2282`).
+   They take `(clean, doc_dir, srcdir)`; the `.*` branch needs the "a match beside the page" test
+   of §14.2 step 1. A download produced by a MyST **plain** link that `link_scheme.rs` classifies
+   as a download by its extension (`LinkRef::Download`, `rust/ubc_parser_md/src/link_scheme.rs`)
+   must **not** take the lookup (§14.3); the `{download}` role and a `path:` link (the same
+   enum's `LinkTarget::Path` arm) must.
 3. **Diagram files.** `ubc_sphinx::image::ImageType::new`, which resolves the file form of the
-   diagram directives (the containment registry's "diagram-file resolver").
+   diagram directives (the containment registry's "diagram-file resolver"). Its call sites:
+   `rust/ubc_parser_ctrl/src/process_file.rs:3736`, `rust/ubc_sphinx/src/diagram_assets.rs:194`,
+   `rust/ubc_build_pdf/src/lib.rs:2190`, and the editor's `rust/ubc_lsp/src/ext/rst/hover.rs:348`
+   and `rust/ubc_lsp/src/ext/rst/completions.rs:1427`.
+4. **Needs files.** `needimport`'s local path is resolved by `make_local_path`
+   (`rust/ubc_needs/src/file.rs:3175`, called at :2189 and :2194). It takes the lookup like the
+   rest, so an asset needs.json imports the same needs in both readers. Implemented, not
+   declared: a needs file only Sphinx finds is the divergence in which needs exist that this
+   whole feature is meant to remove.
+
+**Step 1 is lexical** (§14.2). The image path joins `doc_dir` and the argument and then
+`stat`s, and the include path `canonicalize`s: both follow a directory link before a `..`
+after it, so both must collapse `..` by string (`normalize_path_to`, as the recorded paths
+already are) before touching the disk, for a mounted document.
 
 `image_uri::containment_consumers()` is the registry of every surface that turns a URI into a
 file it opens, and its comment says registering a new one is a human act: the lookup is a
 change to each consumer's resolution, and the wire-form property gate
-(`rust/ubc_build_html/tests/wire_form_property.rs`) should drive it.
+(`rust/ubc_build_html/tests/wire_form_property.rs`) should drive it. The image argument's `?` /
+`#` cut (`clean_local_image_uri`) stays, declared in §11.
 
 **Configuration** (`rust/ubc_config/src/mounts.rs`). `MountConfig` (the schema struct, whose
 doc comments are published as JSON-schema descriptions: user-facing only) gains `assets`;
 `MountR` gains the resolved list, validated in `resolve_mount` with `config.mount_invalid` at
 `source.mounts.N.assets.M` and the asset dropped (§11 row), the spelling read as
-`PathCheckAllowR` reads it. Serialising the resolved list puts it into the configuration hash
-the cache directory is keyed by, so a project that adds assets gets a fresh cache; a project
-without them computes what it computes today, so no `CACHE_VERSION` bump is owed for that
-(the lookup's answers ride `SourceFilesCache`'s dependency edges, which are recomputed for a
-new configuration hash).
+`PathCheckAllowR` reads it, an unknown key reported as `config.mount_unknown_key` at
+`source.mounts.N.assets.M.<key>` with the asset kept. Serialising the resolved list puts it into
+the configuration hash the cache directory is keyed by, so a project that adds assets gets a
+fresh cache; a project without them computes what it computes today, except where step 1's
+lexical `..` changes an answer, which is a semantics change for `CACHE_VERSION` to weigh with
+its ledger note.
 
 **Confinement** (`rust/ubc_parser_ctrl/src/mount_escape.rs`, `mount_path_escapes`). The check
 is per reference there, but §14.4 is per (document, file): collect the files the document's
@@ -604,14 +767,14 @@ identity set).
 
 **Copying** (`rust/ubc_build_html/src/lib.rs`). Beside `copy_referenced_assets` (the `_images/`
 and `_downloads/` families) and `stream_content_assets`, a third family: every live mount's
-assets, through the projection's `write_compared` (`rust/ubc_build_html/src/projection.rs`),
-which already leaves an unchanged destination alone. The collision check needs the page set
-(`<docname>.html`, as `lib.rs` writes it) and the builder folders; its posture is the §11 row:
-report `config.mount_asset_collision` and drop the later claimant. `ubc build pdf` copies
-nothing.
+assets with §14.5's shadowing applied, through the projection's `write_compared`
+(`rust/ubc_build_html/src/projection.rs`), which already leaves an unchanged destination alone.
+The collision check needs the page set (`<docname>.html`, as `lib.rs` writes it), the builder
+folders and the output directory; its posture is the §11 row: report
+`config.mount_asset_collision` and drop the later claimant. `ubc build pdf` copies nothing.
 
 **Release.** Not coupled (§14.9): ubCode can ship `assets` before or after sphinx-mounts, and
-until it does it reports `config.mount_unknown_key` and every reference the key would answer.
+until it does it reports `config.mount_unknown_key` and most references the key would answer.
 
 ## 7. The corpus schema extension, and the cases
 
@@ -621,22 +784,25 @@ Worded as they are to be pasted into the corpus header's rules:
 
 ```text
 #   - `builder` (optional) is the builder the case is built with; absent, `dummy`. A case
-#     naming one is about what the build writes, and states `copied`. A runner whose tool
-#     has no such builder SKIPS the case, saying why, as it skips a symlink it cannot
-#     create; ubCode's `html` is `ubc build html`
+#     naming one is about what the build writes, and states `copied` unless it refuses. A
+#     runner whose tool has no such builder SKIPS the case, saying why, as it skips a
+#     symlink it cannot create; ubCode's `html` is `ubc build html`
 #   - in `expect`:
 #       dependencies - optional: for each listed docname (host or mounted), every EXISTING
-#                    file the document reads through a path reference -- an include, a
-#                    literalinclude, an image, a download -- each RESOLVED (symlinks
-#                    followed) and relative to the resolved `host/`, `/`-separated, sorted
-#                    by code point; `[]` for none. A docname not listed is not compared
-#       copied     - required when `builder` is given, absent otherwise: every file below
-#                    the output directory except the output file of each document, what is
-#                    below the builder's own `_static/`, `_images/`, `_downloads/` and
-#                    `_sources/`, and the other files the builder writes itself (each runner
-#                    lists its builder's), keyed by its path relative to the output
-#                    directory, `/`-separated, each mapped to the file whose bytes it holds,
-#                    as recorded (section 3) and relative to `host/`. `{}`: nothing copied
+#                    file the document reads through a reference of the contract's table
+#                    14.3 -- an include, a literalinclude, an image, a download, a diagram
+#                    file, a needs file, a report template; the list is exhaustive -- each
+#                    RESOLVED (symlinks followed) and relative to the resolved `host/`,
+#                    `/`-separated, sorted by code point; `[]` for none. A docname not
+#                    listed is not compared
+#       copied     - required when `builder` is given and the case does not refuse, absent
+#                    otherwise: every file below the output directory except the output
+#                    file of each document, what is below the builder's own `_static/`,
+#                    `_images/`, `_downloads/` and `_sources/`, and the other files the
+#                    builder writes itself (each runner lists its builder's), keyed by its
+#                    path relative to the output directory, `/`-separated, each mapped to
+#                    the file whose bytes it holds, as recorded (section 3) and relative to
+#                    `host/`. `{}`: nothing copied
 ```
 
 `findings` stays a multiset of classes; the two new classes are in section 2.7. A collision is
@@ -647,48 +813,54 @@ before any document is read; ubCode's answers are its `divergent` markers.
 
 In `tests/test_mount_mapping_conformance.py`, when the cases move:
 
-- `EXPECTED_CASE_COUNT` up by the number of cases moved (58 today); `"assets"` last in
+- `EXPECTED_CASE_COUNT` up by the number of cases moved (68 today); `"assets"` last in
   `SECTIONS`; the two classes in `CLASSES`; `builder` in `_CASE_KEYS`; `dependencies` and
   `copied` in `_EXPECT_KEYS` (and so in `_MARKER_KEYS`);
 - `_check_case` / `_check_expectation`: `builder` one of the builders the runner knows;
-  `copied` present exactly when `builder` is; each `dependencies` list sorted and unique, of a
-  listed docname;
+  `copied` present exactly when `builder` is and the expectation does not refuse; each
+  `dependencies` list sorted and unique, of a listed docname;
 - `_run`: build with `case.get("builder", "dummy")`; read `dependencies` from
   `app.env.dependencies[docname]`, each joined to `srcdir`, resolved, kept if it is a file, and
   rendered relative to the resolved `host/`; read `copied` by walking the output directory and
-  leaving out every document's `app.builder.get_outfilename(docname)` (for `singlehtml` the root
-  document's), the four builder folders, and the builder's own files (for `html`:
-  `genindex.html`, `search.html`, `searchindex.js`, `objects.inv`, `.buildinfo`; `dirhtml`:
-  `genindex/index.html` and `search/index.html` in place of the first two; `text`: nothing else),
+  leaving out
+  - each document's output file, computed per builder rather than through a method only some
+    builders have: `html` and `dirhtml` through `app.builder.get_outfilename(docname)` (on 9.2.0 it delegates
+    to `get_output_path`), `singlehtml` the root document's `<root_doc>.html` only, `text`
+    `<docname>.txt`, a builder that has no `get_outfilename`;
+  - the four builder folders;
+  - the builder's own files: `html` `genindex.html`, `search.html`, `searchindex.js`,
+    `objects.inv`, `.buildinfo`; `dirhtml` `genindex/index.html` and `search/index.html` in place
+    of the first two; `singlehtml` `objects.inv` and `.buildinfo`; `text` nothing;
+
   then check each listed file holds the bytes of its source;
 - `_problems`: compare `dependencies` for the listed docnames, and `copied`, when the expectation
   states them.
 
 The cases were checked for structure with the runner's own `_check_case`, its key sets patched
-as above and every `ubcode` marker matched against section 2.6, and with no clash with a live
-case name.
+as above, `copied` checked present exactly for the builder cases that do not refuse, every
+`ubcode` marker matched against section 2.6, and no clash with a live case name.
 
 ### 7.3 The cases
 
-[`asset_mounts_cases.toml`](asset_mounts_cases.toml), 58 cases in one new section, `assets`:
+[`asset_mounts_cases.toml`](asset_mounts_cases.toml), 68 cases in one new section, `assets`:
 
 | Rule | Cases |
 | --- | --- |
 | §14.1 shape | `a-file-asset-is-found-by-its-mounted-path`, `a-folder-asset-is-found-below-its-mounted-path`, `a-folder-asset-at-may-end-with-a-slash`, `assets-may-be-written-as-an-array-of-tables`, `assets-in-the-deprecated-location-are-read`, `assets-on-a-file-list-mount` |
-| §14.2 lookup | `a-root-mount-looks-up-below-the-project-root`, `a-file-beside-the-page-wins-over-an-asset`, `the-longest-asset-at-wins`, `the-reference-is-joined-to-the-page-directory`, `a-rooted-reference-is-not-looked-up`, `a-climb-above-mount-at-is-not-looked-up`, `only-the-pages-own-mount-sees-its-assets`, `a-host-page-does-not-look-up-assets`, `a-wildcard-image-with-a-candidate-beside-the-page-stays-there`, `a-wildcard-image-with-no-candidate-beside-the-page-is-looked-up`, `the-longest-asset-decides-even-when-its-file-is-missing` |
+| §14.2 lookup | `a-root-mount-looks-up-below-the-project-root`, `a-file-beside-the-page-wins-over-an-asset`, `step-one-collapses-dot-dot-before-following-a-link`, `the-longest-asset-at-wins`, `the-reference-is-joined-to-the-page-directory`, `a-file-list-page-looks-up-from-its-docname-directory`, `a-rooted-reference-is-not-looked-up`, `a-climb-above-mount-at-is-not-looked-up`, `only-the-pages-own-mount-sees-its-assets`, `a-host-page-does-not-look-up-assets`, `a-wildcard-image-with-a-candidate-beside-the-page-stays-there`, `a-wildcard-image-with-no-candidate-beside-the-page-is-looked-up`, `the-longest-asset-decides-even-when-its-file-is-missing`, `a-hash-in-an-image-reference-is-a-file-name-character` |
 | §14.3 references | `an-asset-snippet-is-included`, `a-reference-in-an-included-asset-resolves-against-the-page`, `an-image-is-looked-up`, `a-download-is-looked-up` (and `literalinclude` throughout) |
 | §14.4 confinement | `a-file-asset-is-found-by-its-mounted-path` (at `path_check = "error"`), `the-asset-file-by-its-physical-path-still-escapes`, `a-staged-folder-asset-is-inside`, `a-lookup-through-a-directory-link-in-a-folder-asset-escapes` |
-| §14.5 output | `html-copies-every-asset-whether-referenced-or-not`, `dirhtml-copies-as-html-does`, `singlehtml-copies-nothing`, `a-builder-outside-the-html-family-copies-nothing`, `an-asset-with-a-source-suffix-is-not-a-document`, `copying-a-folder-asset-follows-its-file-links`, `copying-a-folder-asset-does-not-enter-its-directory-links`, `a-folder-asset-is-copied-unfiltered`, `a-root-mount-asset-is-copied-below-the-output-root` |
-| §14.6 collisions | `two-assets-of-one-mount-at-one-at-are-refused`, `two-mounts-assets-at-one-output-path-are-refused`, `an-asset-at-a-pages-output-path-is-refused`, `a-file-below-a-folder-asset-at-a-pages-output-path-is-refused`, `an-asset-file-where-dirhtml-needs-a-folder-is-refused`, `an-asset-in-a-builder-folder-is-refused`, `an-output-collision-is-not-judged-where-nothing-is-copied` |
-| §14.7 malformed and missing | `an-asset-src-with-a-glob-is-refused`, `an-absolute-at-is-refused`, `an-at-with-a-dot-dot-segment-is-refused`, `an-at-with-a-dot-segment-is-refused`, `an-empty-at-is-refused`, `an-at-with-an-empty-segment-is-refused`, `an-at-with-a-backslash-is-refused`, `an-asset-written-as-a-folder-naming-a-file-is-refused`, `an-asset-written-as-a-file-naming-a-directory-is-refused`, `an-asset-without-at-is-refused`, `an-asset-without-src-is-refused`, `an-unknown-key-in-an-asset-is-refused`, `assets-that-are-not-an-array-of-tables-are-refused`, `an-asset-naming-nothing-is-reported-and-dropped`, `an-asset-through-a-dangling-link-is-missing` |
-| §14.8 interactions | `a-walked-file-declared-as-an-asset-stays-a-document`, `a-gated-off-mount-copies-nothing`, `a-gated-off-mounts-missing-asset-is-not-reported` |
+| §14.5 output | `html-copies-every-asset-whether-referenced-or-not`, `dirhtml-copies-as-html-does`, `singlehtml-copies-nothing`, `a-builder-outside-the-html-family-copies-nothing`, `an-asset-with-a-source-suffix-is-not-a-document`, `copying-a-folder-asset-follows-its-file-links`, `copying-a-folder-asset-does-not-enter-its-directory-links`, `a-folder-asset-is-copied-unfiltered`, `a-root-mount-asset-is-copied-below-the-output-root`, `the-longest-asset-at-also-decides-the-copy`, `a-shadowed-path-is-not-copied-from-the-outer-folder` |
+| §14.6 collisions | `two-assets-of-one-mount-at-one-at-are-refused`, `two-mounts-assets-at-one-output-path-are-refused`, `a-file-asset-above-another-asset-of-its-mount-collides`, `an-asset-at-a-pages-output-path-is-refused`, `a-file-below-a-folder-asset-at-a-pages-output-path-is-refused`, `an-asset-file-where-dirhtml-needs-a-folder-is-refused`, `an-asset-in-a-builder-folder-is-refused`, `a-page-beside-a-folder-asset-of-its-name-is-no-collision`, `an-output-collision-is-not-judged-where-nothing-is-copied` |
+| §14.7 malformed, unknown and missing | `an-asset-src-with-a-glob-is-refused`, `an-at-with-a-glob-is-refused`, `an-absolute-at-is-refused`, `an-at-with-a-dot-dot-segment-is-refused`, `an-at-with-a-dot-segment-is-refused`, `an-empty-at-is-refused`, `an-at-with-an-empty-segment-is-refused`, `an-at-with-a-backslash-is-refused`, `an-asset-written-as-a-folder-naming-a-file-is-refused`, `an-asset-written-as-a-file-naming-a-directory-is-refused`, `an-asset-without-at-is-refused`, `an-asset-without-src-is-refused`, `a-gated-off-mounts-malformed-asset-is-still-refused`, `assets-that-are-not-an-array-of-tables-are-refused`, `an-unknown-key-in-an-asset-is-reported-and-ignored`, `an-asset-naming-nothing-is-reported-and-dropped`, `an-asset-through-a-dangling-link-is-missing` |
+| §14.8 interactions | `a-walked-file-declared-as-an-asset-stays-a-document`, `a-gated-off-mount-copies-nothing`, `a-skipped-mount-copies-nothing`, `a-gated-off-mounts-missing-asset-is-not-reported` |
 | §14.9 release coupling | none: an older reader is not something a case can build |
 
-Twelve cases carry a `ubcode` marker for the malformed row and five for the collision row;
-`an-asset-file-where-dirhtml-needs-a-folder-is-refused` names a builder ubCode does not have and
-is skipped there. `assets-that-are-not-an-array-of-tables-are-refused` carries no marker on the
-expectation that ubCode's typed schema refuses a wrongly typed key at parse, as §1 rule 6 says
-it does for the types it reads; its runner will say if it does not.
+Thirteen cases carry a `ubcode` marker for the malformed row, six for the collision row and one
+for the `?`/`#` row; `an-asset-file-where-dirhtml-needs-a-folder-is-refused` names a builder
+ubCode does not have and is skipped there. `assets-that-are-not-an-array-of-tables-are-refused`
+carries no marker on the expectation that ubCode's typed schema refuses a wrongly typed key at
+parse, as §1 rule 6 says it does for the types it reads; its runner will say if it does not.
 
 ## 8. Decisions this draft took
 
@@ -703,28 +875,43 @@ The design rulings left these open, or did not reach them:
   of the mount mounted (§14.7). A subtype of its own, not `mounts.missing_path`, because the
   effect differs (one asset, not the whole mount) and §7.1's subtypes are a stable contract a
   user suppresses by.
-- **Not release-coupled** (§14.9), because `assets` changes neither the document set nor its
-  names, and every reader without it reports both the key and each reference it would have
-  answered.
-- **The list of references** (§14.3) is what goes through `relfn2path` in 7.4.7 and 9.2.0,
-  measured: `include`, `literalinclude` (and `:diff:`), `image` / `figure`, `download`,
-  `graphviz`, `uml`, `mermaid`, `needimport`, `needreport :template:`. `csv-table :file:` and
-  `raw :file:` are not, and sphinx-needs' `needuml` takes no file.
-- **Confinement is per (document, file)** (§14.4). The rulings say a reference reaching an
-  asset's file by its physical path is judged as today; Sphinx records files, not spellings, so
-  for a document that reaches one file both ways the reader cannot tell the two references apart.
-  The contract states the granularity, and asks ubCode, which could tell them apart, to use the
-  same one.
-- **Additions to the malformed list**: an `at` with a `\` (a separator on one platform and a
-  file-name character on another, which ubCode already refuses in docname-shaped values) or with
-  an empty segment (`a//b`), so every `at` has one spelling.
+- **Not release-coupled** (§14.9), as a judgement: `assets` changes neither the document set nor
+  its names, and what a reader without it loses is announced on the build that loses it, except
+  for plain links to copied files and translated images, which §14.9 lists.
+- **The closed list of references** (§14.3): the reStructuredText rows are what goes through
+  `relfn2path` in 7.4.7 and 9.2.0, measured; the MyST rows are the directive and role forms that
+  reach those same Sphinx callers, plus the inline image and the `path:` link, which reach them
+  too and are a download or an image before anything is resolved. MyST's link classification and
+  its `{include}` rewriting options are out of this version, and the sphinx-mounts override
+  excludes their callers by code object (measured: no `_downloads/` copy, the `myst.xref_missing`
+  warning kept).
+- **Step 1 is lexical for every mounted page** (§14.2), and sphinx-mounts makes Sphinx 8.1 and
+  later agree by answering step 1 itself — a behaviour change there for a `..` that crosses a
+  directory link, owed a changelog entry.
+- **Shadowing, not refusal, within one mount** (§14.5, §14.6): an inner `at` hides an outer folder
+  asset's files in the copy exactly as in the lookup, so the two never disagree; only an identical
+  `at`, or a file asset above another asset, is refused within a mount.
+- **An unknown key in an asset table is reported and ignored** (§14.7), as on a mount entry.
+- **Confinement is per (document, file)** (§14.4). Sphinx records files, not spellings, so for a
+  document that reaches one file both through the lookup and by its physical path the reader
+  cannot tell the two references apart. The contract states the granularity, and asks ubCode,
+  which could tell them apart, to use the same one.
+- **Additions to the malformed list**: an `at` with a `\`, with `*` or `?`, or with an empty
+  segment (`a//b`, and `data//`, since only one trailing `/` is stripped), so every `at` has one
+  spelling and none is read as a pattern.
 - **Output collisions are judged only by a builder that copies** (§14.6), while two assets of one
   mount with the same `at` are refused everywhere: the first is about outputs, the second makes
-  the lookup itself ambiguous.
+  the lookup itself ambiguous. A folder asset holding the output or doctree directory is refused
+  by a copying builder too.
 - **Declaring an asset removes nothing from the document set** (§14.8), which is what makes
   "assets do not change the document set" true and keeps the key out of §4's coupling rule.
 - **Which files a folder asset holds**: every file below it, unfiltered, file links followed,
   directory links not descended — §9's rule for a `path_check_allow` folder, so the lookup, the
   confinement check and the copy see one set.
-- **Where it hooks in** (section 5): an instance override installed at `env-before-read-docs`
-  and removed at `env-updated`, rather than the class patch the reporter's extension uses.
+- **The copy compares bytes**, as Sphinx's `copyfile` does, and runs whenever the build raised no
+  exception, whatever its warnings.
+- **Builders are chosen by name** (§14.5): an HTML builder of another name copies nothing.
+- **Where it hooks in** (section 5): an instance override that admits only the table's callers,
+  chains to whatever was bound before it and removes itself only if still its own, installed at
+  `env-before-read-docs` and removed at `env-updated` and `build-finished`, rather than the class
+  patch the reporter's extension uses.
