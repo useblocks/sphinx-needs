@@ -2331,6 +2331,102 @@ rule_cpp_friend_of_a_kept_class:
     - {id: IMPL_R_FRK_1, outcome: exact, entity_kind: "function", qualified_name: "lib::swap", start: 3, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: void lib::swap(Widget &, Widget &)"}
     - {id: IMPL_R_FRK_2, outcome: exact, entity_kind: "method", qualified_name: "lib::v1::Widget::draw", start: 6, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: void lib::v1::Widget::draw() (kept: lib::Widget would name two classes)"}
 
+rule_cpp_marker_before_a_friend_documents_its_function:
+  # A ``friend`` declaration or definition wraps the function it declares or defines, as
+  # a template header wraps its entity: a marker before it (or after it on its line) is
+  # attached to that function, named as clang names it, in its namespace (the class
+  # around it adds nothing), as Doxygen documents a friend. Every marker kind, a friend
+  # declared and one defined inline, an operator and a friend template. A friend member
+  # of another class is that member. Before, each was attached to the class around it.
+  lang: cpp
+  config: default
+  source: |
+    namespace ns {
+    struct Log;
+    struct Other { void g(); };
+    class Widget {
+    public:
+        // @Swaps two widgets, IMPL_R_FRD_1, impl
+        friend void swap(Widget&, Widget&);
+        // @need-ids: IMPL_R_FRD_2
+        friend void touch(Widget&) {}
+        // @need impl: A hidden friend's equality
+        // :id: IMPL_R_FRD_3
+        // @endneed
+        friend bool operator==(const Widget&, const Widget&) { return true; }
+        /** @Streams a widget, IMPL_R_FRD_4, impl */
+        friend Log& operator<<(Log&, const Widget&);
+        // @Visits a widget, IMPL_R_FRD_5, impl
+        template <typename V> friend void visit(Widget&, V);
+        // @Compares with any value, IMPL_R_FRD_6, impl
+        template <typename T>
+        friend bool operator<(const Widget&, const T&) { return false; }
+        friend void trail(Widget&); // @After a friend on its line, IMPL_R_FRD_7, impl
+        // @A friend member of another class, IMPL_R_FRD_8, impl
+        friend void Other::g();
+    };
+    }
+  truth:
+    - {id: IMPL_R_FRD_1, outcome: exact, entity_kind: "function", qualified_name: "ns::swap", start: 7, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: void ns::swap(Widget &, Widget &), a FRIEND_DECL's FUNCTION_DECL whose semantic parent is the namespace ns"}
+    - {id: IMPL_R_FRD_2, outcome: exact, entity_kind: "function", qualified_name: "ns::touch", start: 9, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: void ns::touch(Widget &)"}
+    - {id: IMPL_R_FRD_3, outcome: exact, entity_kind: "operator", qualified_name: "ns::operator==", start: 13, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: bool ns::operator==(const Widget &, const Widget &)"}
+    - {id: IMPL_R_FRD_4, outcome: exact, entity_kind: "operator", qualified_name: "ns::operator<<", start: 15, mechanism: doc_comment, compiler: "clang.cindex 18.1.1, fully qualified: Log &ns::operator<<(Log &, const Widget &)"}
+    - {id: IMPL_R_FRD_5, outcome: exact, entity_kind: "function", qualified_name: "ns::visit", start: 17, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: template <typename V> void ns::visit(Widget &, V)"}
+    - {id: IMPL_R_FRD_6, outcome: exact, entity_kind: "operator", qualified_name: "ns::operator<", start: 20, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: template <typename T> bool ns::operator<(const Widget &, const T &)"}
+    - {id: IMPL_R_FRD_7, outcome: exact, entity_kind: "function", qualified_name: "ns::trail", start: 21, mechanism: trailing, compiler: "clang.cindex 18.1.1, fully qualified: void ns::trail(Widget &)"}
+    - {id: IMPL_R_FRD_8, outcome: exact, entity_kind: "method", qualified_name: "ns::Other::g", start: 23, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: void ns::Other::g(), a FRIEND_DECL's CXX_METHOD whose semantic parent is Other"}
+
+rule_cpp_marker_before_a_friend_class_keeps_its_class:
+  # A friend class is no entity (clang's FRIEND_DECL holds a reference to the class, or
+  # a CLASS_TEMPLATE for a friend class template, which declares no member of the class
+  # around it): a marker before one, of any kind, stays attached to the class around it.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    namespace ns {
+    struct Other;
+    template <typename T> struct Box;
+    class Widget {
+        // @Befriends a class, IMPL_R_FRCL_1, impl
+        friend class Other;
+        // @need-ids: IMPL_R_FRCL_2
+        friend struct Helper;
+        // @Befriends a type without its keyword, IMPL_R_FRCL_3, impl
+        friend Other;
+        // @Befriends a class template, IMPL_R_FRCL_4, impl
+        template <typename T> friend class Box;
+    };
+    }
+  truth:
+    - {id: IMPL_R_FRCL_1, outcome: fallback, entity_kind: "class", qualified_name: "ns::Widget", start: 4, mechanism: enclosing, compiler: "clang.cindex 18.1.1: FRIEND_DECL holds a TYPE_REF to ns::Other, no declaration -- the class around it"}
+    - {id: IMPL_R_FRCL_2, outcome: fallback, entity_kind: "class", qualified_name: "ns::Widget", start: 4, mechanism: enclosing, compiler: "clang.cindex 18.1.1: FRIEND_DECL holds a TYPE_REF to ns::Helper, no declaration -- the class around it"}
+    - {id: IMPL_R_FRCL_3, outcome: fallback, entity_kind: "class", qualified_name: "ns::Widget", start: 4, mechanism: enclosing, compiler: "clang.cindex 18.1.1: FRIEND_DECL holds a TYPE_REF to ns::Other, no declaration -- the class around it"}
+    - {id: IMPL_R_FRCL_4, outcome: fallback, entity_kind: "class", qualified_name: "ns::Widget", start: 4, mechanism: enclosing, compiler: "clang.cindex 18.1.1: FRIEND_DECL holds CLASS_TEMPLATE template <typename T> class Box, a friend class -- the class around it"}
+
+rule_cpp_marker_before_a_nested_friend:
+  # A friend in a nested class is named in its innermost enclosing namespace, however
+  # many classes are around it; outside every namespace, by its own name alone.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    namespace a { namespace b {
+    struct Outer {
+        struct Inner {
+            // @A nested class's friend, IMPL_R_FRN_1, impl
+            friend void reset(Inner&);
+        };
+    };
+    } }
+    struct Global {
+        // @need-ids: IMPL_R_FRN_2
+        friend int size(const Global&) { return 0; }
+    };
+  truth:
+    - {id: IMPL_R_FRN_1, outcome: exact, entity_kind: "function", qualified_name: "a::b::reset", start: 5, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: void a::b::reset(Inner &)"}
+    - {id: IMPL_R_FRN_2, outcome: exact, entity_kind: "function", qualified_name: "size", start: 11, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: int size(const Global &)"}
+
 rule_cpp_reopened_inline_namespace:
   # A namespace that reopens one of the file's inline namespaces without inline is
   # inline too: what it holds, and a definition written through it, leave it out.

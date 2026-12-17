@@ -1,0 +1,360 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 5,
+        "column": 8
+      },
+      "end": {
+        "row": 5,
+        "column": 45
+      }
+    },
+    "tagged_scope": "void swap(Widget&, Widget&);",
+    "scope": {
+      "kind": "declaration",
+      "start": 7,
+      "end": 7,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "ns::swap",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "function",
+          "name": "swap"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Swaps two widgets",
+      "id": "IMPL_R_FRD_1",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 7,
+        "column": 18
+      },
+      "end": {
+        "row": 7,
+        "column": 30
+      }
+    },
+    "tagged_scope": "void touch(Widget&) {}",
+    "scope": {
+      "kind": "function_definition",
+      "start": 9,
+      "end": 9,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "ns::touch",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "function",
+          "name": "touch"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need_ids": [
+      "IMPL_R_FRD_2"
+    ],
+    "marker": "@need-ids:",
+    "type": "need-id-refs",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 9,
+        "column": 7
+      },
+      "end": {
+        "row": 11,
+        "column": 15
+      }
+    },
+    "tagged_scope": "bool operator==(const Widget&, const Widget&) { return true; }",
+    "need": {
+      "type": "impl",
+      "title": "A hidden friend's equality",
+      "id": "IMPL_R_FRD_3",
+      "content": "",
+      "doctype": ".rst"
+    },
+    "markup": "rst",
+    "source": {
+      "project": "",
+      "path": "case.cpp",
+      "root": "src_dir",
+      "commit": null,
+      "start": {
+        "line": 10,
+        "col": 7
+      },
+      "end": {
+        "line": 12,
+        "col": 15
+      },
+      "content_start": null,
+      "option_lines": {
+        "id": 11
+      },
+      "scope": {
+        "kind": "function_definition",
+        "start": 13,
+        "end": 13,
+        "language": "cpp",
+        "entity_kind": "operator",
+        "qualified_name": "ns::operator==",
+        "semantic": [
+          {
+            "kind": "namespace",
+            "name": "ns"
+          },
+          {
+            "kind": "operator",
+            "name": "operator=="
+          }
+        ],
+        "mechanism": "leading"
+      }
+    },
+    "type": "multiline-need",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 13,
+        "column": 9
+      },
+      "end": {
+        "row": 13,
+        "column": 46
+      }
+    },
+    "tagged_scope": "Log& operator<<(Log&, const Widget&);",
+    "scope": {
+      "kind": "declaration",
+      "start": 15,
+      "end": 15,
+      "language": "cpp",
+      "entity_kind": "operator",
+      "qualified_name": "ns::operator<<",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "operator",
+          "name": "operator<<"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "need": {
+      "title": "Streams a widget",
+      "id": "IMPL_R_FRD_4",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 15,
+        "column": 8
+      },
+      "end": {
+        "row": 15,
+        "column": 43
+      }
+    },
+    "tagged_scope": "void visit(Widget&, V);",
+    "scope": {
+      "kind": "declaration",
+      "start": 17,
+      "end": 17,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "ns::visit",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "function",
+          "name": "visit"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Visits a widget",
+      "id": "IMPL_R_FRD_5",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 17,
+        "column": 8
+      },
+      "end": {
+        "row": 17,
+        "column": 51
+      }
+    },
+    "tagged_scope": "bool operator<(const Widget&, const T&) { return false; }",
+    "scope": {
+      "kind": "function_definition",
+      "start": 20,
+      "end": 20,
+      "language": "cpp",
+      "entity_kind": "operator",
+      "qualified_name": "ns::operator<",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "operator",
+          "name": "operator<"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Compares with any value",
+      "id": "IMPL_R_FRD_6",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 20,
+        "column": 36
+      },
+      "end": {
+        "row": 20,
+        "column": 82
+      }
+    },
+    "tagged_scope": "void trail(Widget&);",
+    "scope": {
+      "kind": "declaration",
+      "start": 21,
+      "end": 21,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "ns::trail",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "function",
+          "name": "trail"
+        }
+      ],
+      "mechanism": "trailing"
+    },
+    "need": {
+      "title": "After a friend on its line",
+      "id": "IMPL_R_FRD_7",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 21,
+        "column": 8
+      },
+      "end": {
+        "row": 21,
+        "column": 60
+      }
+    },
+    "tagged_scope": "void Other::g();",
+    "scope": {
+      "kind": "declaration",
+      "start": 23,
+      "end": 23,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "ns::Other::g",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "class",
+          "name": "Other"
+        },
+        {
+          "kind": "method",
+          "name": "g"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A friend member of another class",
+      "id": "IMPL_R_FRD_8",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  }
+]

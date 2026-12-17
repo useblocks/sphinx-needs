@@ -12,6 +12,7 @@ by nothing.
 import codecs
 import json
 import os
+import pickle
 import re
 import shutil
 import subprocess
@@ -819,3 +820,32 @@ def test_an_unsupported_remote_host_does_not_warn_in_the_build(
         assert code_urls == [_url(commit, 1), _url(commit, 3)]
     else:
         assert code_urls == ["src/refs.cpp#L1", "src/refs.cpp#L3"]
+
+
+def test_an_environment_pickled_at_env_version_21_is_read_again(
+    tmp_path: Path, make_app: _MakeApp
+) -> None:
+    """An environment of ``env_version`` 21 holds the record of a marker before a C++
+    ``friend`` function as one of the class around it: ``env_version`` 22 attaches it
+    to the function the ``friend`` declares, named in its namespace. Nothing in the
+    sources or the configuration changed: the new version is what has the build
+    discard the old environment and read every document again."""
+    friend = (
+        "namespace ns {\nstruct Widget {\n  // @need-ids: REQ_001\n"
+        "  friend void swap(Widget&, Widget&);\n};\n}\n"
+    )
+    _project(tmp_path, files={"src/refs.cpp": friend})
+    app = _build(tmp_path, make_app)
+    pickled = Path(app.doctreedir, "environment.pickle")
+    env = pickle.loads(pickled.read_bytes())
+    assert env.version["sphinx_codelinks"] >= 22
+    env.version["sphinx_codelinks"] = 21
+    pickled.write_bytes(pickle.dumps(env, pickle.HIGHEST_PROTOCOL))
+
+    app = _build(tmp_path, make_app, freshenv=False)
+
+    status = strip_colors(app._status.getvalue())
+    assert (
+        "loading pickled environment... failed: build environment version not current"
+        in status
+    )
