@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797466603964,
+  "lastUpdate": 1797501162260,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -33978,6 +33978,48 @@ window.BENCHMARK_DATA = {
             "value": 204.104922,
             "unit": "MB",
             "extra": "Commit: 93d93a529a6cee36e681ca69101fb38570f8d31b\nBranch: master\nTime: 2026-12-17T01:14:43+01:00\nCPU: AMD EPYC 9V74 80-Core Processor"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f606f7f252a85dfeba3210ba46f0c29c8515d750",
+          "message": "✨ sphinx-mounts: `path_check_allow` folder entries (#2714)\n\n## What\n\n`packages/sphinx-mounts`: a `path_check_allow` entry written with a\ntrailing `/` (on Windows a trailing `\\` too) now\nnames a **folder**, and every file at any depth below it passes the\nmount's escape check, for that mount only. Files\nbeside the folder and its parent stay escapes. Any other entry still\nnames exactly one file, and the two kinds mix in\none list. The spelling decides, never the disk: an entry without the `/`\nthat names a directory is refused with a\nmessage saying to add it, and an entry with the `/` that names a file is\nrefused too. Globs stay refused; an entry\nnaming nothing on disk stays silent.\n\nA folder entry is compared as a root is: the reference under the\nresolved folder, by path component (so `gen-old/` is\nnot below `gen/`). A staged folder — a Bazel tree artifact in the\nsandbox is a real directory of file symlinks into the\nexecroot — is handled by the identity rule of #1852 extended to allowed\nfolders: the target of one of the folder's own\nfile symlinks counts as below it, built lazily from the existing\nidentity-set machinery, without entering directory\nlinks inside the folder. A folder is allowed however wide it is.\n`path_check_allow` still changes no document set and\ncopies nothing to the output.\n\nThe mapping contract's §4 row, §9 and the §11 `path_check_allow` row are\nrewritten for folders; the §11 ubCode cell is\nalso corrected to what ubCode does since useblocks/ubcode#5373 (an entry\ncompared as written and, for an included\nfile, with the entry's directory resolved). The key is unreleased, so\nits meaning changes with no shim.\n\n## Why\n\nS-CORE's docs-as-code embeds a Bazel-generated Doxygen tree that sits\noutside the mount root: hundreds of files whose\nnames change with the API, which file-by-file entries cannot list.\n\nCloses #2700\n\n## Tests\n\n- `tests/test_path_check_allow.py`: folder entries at depth 1 and 4;\nneighbours, the parent and a prefix-sharing sibling\nfolder still escape; mixed folder and file entries; `conf.py` anchoring;\nsplitting by spelling (TOML and `conf.py`,\na `Path` always a file, a trailing `\\` on Windows only); the\n`path_check_allow_folders` field on a `MountConfig`\ninstance and its absence as a TOML key; each refusal (file entry naming\na directory, folder entry naming a file or a\nfile link, a glob folder); a dangling link silent; a staged folder of\nfile links (through the folder and straight to\nthe target, an unstaged file still escaping); directory links inside the\nfolder not entered; a folder named through\na directory link; the folder identity set built only for an escape;\n`path_check = \"off\"`; the escape message.\n- `tests/fixtures/mount_mapping_conformance.toml`: 18 new cases (154\ntotal), among them an image reaching out through a directory link inside\nan\nallowed folder (an escape), an image staged as a file link of the\nfolder, a folder entry on a `files` mount with\n`files_root`, and a file link behind a directory link inside the folder\n(an escape); the three refusal cases are\nmarked against the §11 `path_check_allow` row. ubCode re-vendors the\nfile (ubCode PR: useblocks/ubcode#5607).\n- Every load-bearing branch was mutation-tested (14 mutations, each\nturning at least one test red), then\nreviewed adversarially from both sides; the review probes are kept as\ntests.\n\n## Checklist\n\n- [x] I wrote this change myself and have read every line of it; it was\nnot generated automatically from an issue.\n- [x] I ran the package's tests (`uv run poe test-<package>`) and they\npass.\n- [x] Documentation is updated where behaviour or options change.\n- [x] The package's `docs/changelog.rst` has an entry under\n*Unreleased*.\n- [x] `uv run poe lint` and `uv run poe typecheck` pass.",
+          "timestamp": "2026-12-17T10:50:46+01:00",
+          "tree_id": "38e44a4f292fbeacd9485d8e0101c829b32ac7f7",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/f606f7f252a85dfeba3210ba46f0c29c8515d750"
+        },
+        "date": 1797501161616,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.0752751620000005,
+            "unit": "s",
+            "extra": "Commit: f606f7f252a85dfeba3210ba46f0c29c8515d750\nBranch: master\nTime: 2026-12-17T10:50:46+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 16.974144853000006,
+            "unit": "s",
+            "extra": "Commit: f606f7f252a85dfeba3210ba46f0c29c8515d750\nBranch: master\nTime: 2026-12-17T10:50:46+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 203.19357,
+            "unit": "MB",
+            "extra": "Commit: f606f7f252a85dfeba3210ba46f0c29c8515d750\nBranch: master\nTime: 2026-12-17T10:50:46+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
           }
         ]
       }
