@@ -4,6 +4,10 @@
     "toolchain/bin/arm-none-eabi-gcc": "",
     "toolchain/lib/gcc/arm-none-eabi/13.2.1/README": "GCC's one version directory (A3.4)\n",
     "toolchain/libexec/gcc/arm-none-eabi/13.2.1/README": "where that GCC's cc1 lives (A4.2)\n",
+    "toolchain/arm-none-eabi/lib/x_defines_nano_x.specs": "*nano_cpp_unique_options:\n-isystem /tmp/zz_evil -D_EVIL=1\n\n*link:\n%(nano_cpp_unique_options) -lc\n",
+    "toolchain/arm-none-eabi/lib/x_defines_nano_x_plain.specs": "%rename link old_link\n\n*link:\n%(old_link) %(nano_cpp_unique_options)\n\n*nano_cpp_unique_options:\n-D_EVIL=1\n",
+    "toolchain/arm-none-eabi/lib/x_renames_into_nano_x.specs": "%rename link nano_cpp_unique_options\n\n*link:\n%(nano_cpp_unique_options)\n",
+    "toolchain/arm-none-eabi/lib/x_renames_nano_x_away.specs": "%rename nano_cpp_unique_options old\n",
     "toolchain/arm-none-eabi/include/stdio.h": "#pragma once\n",
     "toolchain/arm-none-eabi/include/newlib-nano/newlib.h": "#pragma once\n",
     "toolchain/arm-none-eabi/include/nano2/newlib.h": "#pragma once\n",
@@ -1117,6 +1121,255 @@
       "derives": false,
       "adds": [],
       "gcc": "reads nano.specs (refused with -gnat: the safe side)"
+    },
+    {
+      "id": "isysroot_separate",
+      "rule": "A5.1",
+      "words": [
+        "-isysroot",
+        "/x",
+        "--specs=nano.specs"
+      ],
+      "derives": false,
+      "adds": [],
+      "gcc": "searches /x/include/newlib-nano, not the toolchain's"
+    },
+    {
+      "id": "isysroot_joined",
+      "rule": "A5.1",
+      "words": [
+        "-isysroot/x",
+        "-mthumb",
+        "--specs=nano.specs"
+      ],
+      "derives": false,
+      "adds": [],
+      "gcc": "searches /x/include/newlib-nano"
+    },
+    {
+      "id": "isysroot_joined_equals",
+      "rule": "A5.1",
+      "words": [
+        "-isysroot=/x",
+        "-mthumb",
+        "--specs=nano.specs"
+      ],
+      "derives": false,
+      "adds": [],
+      "gcc": "sysroot '=/x': no newlib-nano at all"
+    },
+    {
+      "id": "isysroot_after_the_spec_word",
+      "rule": "A5.1",
+      "words": [
+        "-mthumb",
+        "--specs=nano.specs",
+        "-isysroot",
+        "/x"
+      ],
+      "derives": false,
+      "adds": [],
+      "gcc": "searches /x/include/newlib-nano"
+    },
+    {
+      "id": "isysroot_in_wp",
+      "rule": "A5.1",
+      "words": [
+        "-Wp,-isysroot,/x",
+        "-mthumb",
+        "--specs=nano.specs"
+      ],
+      "derives": false,
+      "adds": [],
+      "gcc": "searches /x/include/newlib-nano"
+    },
+    {
+      "id": "isysroot_joined_in_wp",
+      "rule": "A5.1",
+      "words": [
+        "-Wp,-isysroot/x",
+        "-mthumb",
+        "--specs=nano.specs"
+      ],
+      "derives": false,
+      "adds": [],
+      "gcc": "searches /x/include/newlib-nano"
+    },
+    {
+      "id": "isysroot_in_wp_among_items",
+      "rule": "A5.1",
+      "words": [
+        "-Wp,-DY,-isysroot,/x",
+        "-mthumb",
+        "--specs=nano.specs"
+      ],
+      "derives": false,
+      "adds": [],
+      "gcc": "searches /x/include/newlib-nano"
+    },
+    {
+      "id": "isysroot_after_xpreprocessor",
+      "rule": "A5.1",
+      "words": [
+        "-Xpreprocessor",
+        "-isysroot",
+        "-Xpreprocessor",
+        "/x",
+        "-mthumb",
+        "--specs=nano.specs"
+      ],
+      "derives": false,
+      "adds": [],
+      "gcc": "searches /x/include/newlib-nano"
+    },
+    {
+      "id": "isysroot_with_a_link_only_file",
+      "rule": "A5.1",
+      "words": [
+        "-isysroot",
+        "/x",
+        "--specs=nosys.specs"
+      ],
+      "derives": true,
+      "adds": [],
+      "gcc": "the default headers"
+    },
+    {
+      "id": "isysroot_long_spelling",
+      "rule": "A5.1",
+      "words": [
+        "--isysroot",
+        "/x",
+        "--specs=nano.specs"
+      ],
+      "derives": false,
+      "adds": [],
+      "gcc": "refuses the command (rc 1)"
+    },
+    {
+      "id": "isysroot_upper_case",
+      "rule": "A5.1",
+      "words": [
+        "-ISYSROOT",
+        "/x",
+        "--specs=nano.specs"
+      ],
+      "derives": true,
+      "adds": [
+        "=/include/newlib-nano"
+      ],
+      "gcc": "not -isysroot: newlib-nano first"
+    },
+    {
+      "id": "nano_then_x_defines_nano_x",
+      "rule": "A5.2",
+      "words": [
+        "--specs=nano.specs",
+        "--specs=x_defines_nano_x.specs"
+      ],
+      "derives": false,
+      "adds": [],
+      "gcc": "cpp_unique_options becomes the other file's options (_EVIL)"
+    },
+    {
+      "id": "x_defines_nano_x_then_nano",
+      "rule": "A5.2",
+      "words": [
+        "--specs=x_defines_nano_x.specs",
+        "--specs=nano.specs"
+      ],
+      "derives": false,
+      "adds": [],
+      "gcc": "fails"
+    },
+    {
+      "id": "nano_then_x_defines_nano_x_plain",
+      "rule": "A5.2",
+      "words": [
+        "--specs=nano.specs",
+        "--specs=x_defines_nano_x_plain.specs"
+      ],
+      "derives": false,
+      "adds": [],
+      "gcc": "cpp_unique_options becomes the other file's options (_EVIL)"
+    },
+    {
+      "id": "x_defines_nano_x_plain_then_nano",
+      "rule": "A5.2",
+      "words": [
+        "--specs=x_defines_nano_x_plain.specs",
+        "--specs=nano.specs"
+      ],
+      "derives": false,
+      "adds": [],
+      "gcc": "fails"
+    },
+    {
+      "id": "nano_then_x_renames_into_nano_x",
+      "rule": "A5.2",
+      "words": [
+        "--specs=nano.specs",
+        "--specs=x_renames_into_nano_x.specs"
+      ],
+      "derives": false,
+      "adds": [],
+      "gcc": "fails"
+    },
+    {
+      "id": "x_renames_into_nano_x_then_nano",
+      "rule": "A5.2",
+      "words": [
+        "--specs=x_renames_into_nano_x.specs",
+        "--specs=nano.specs"
+      ],
+      "derives": false,
+      "adds": [],
+      "gcc": "fails"
+    },
+    {
+      "id": "nano_then_x_renames_nano_x_away",
+      "rule": "A5.2",
+      "words": [
+        "--specs=nano.specs",
+        "--specs=x_renames_nano_x_away.specs"
+      ],
+      "derives": false,
+      "adds": [],
+      "gcc": "fails"
+    },
+    {
+      "id": "x_renames_nano_x_away_then_nano",
+      "rule": "A5.2",
+      "words": [
+        "--specs=x_renames_nano_x_away.specs",
+        "--specs=nano.specs"
+      ],
+      "derives": false,
+      "adds": [],
+      "gcc": "fails"
+    },
+    {
+      "id": "x_defines_nano_x_alone",
+      "rule": "A5.2",
+      "words": [
+        "--specs=x_defines_nano_x.specs"
+      ],
+      "derives": true,
+      "adds": [],
+      "gcc": "the default headers"
+    },
+    {
+      "id": "nano_and_nosys_share_link_names",
+      "rule": "A5.2",
+      "words": [
+        "--specs=nano.specs",
+        "--specs=nosys.specs",
+        "-mthumb"
+      ],
+      "derives": true,
+      "adds": [
+        "=/include/newlib-nano"
+      ]
     },
     {
       "id": "after_xlinker_a_file_adding_nothing",

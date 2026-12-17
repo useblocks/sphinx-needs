@@ -1132,3 +1132,35 @@ def test_the_log_line_names_the_added_directories_for_every_entry(
     nano = _joined(sysroot, "=/include/newlib-nano")
     assert len(derived) == 2, derived
     assert sum(f", reading {nano} first" in line for line in derived) == 1
+
+
+def test_two_toolchains_in_one_analysis_read_their_own_spec_files(
+    tmp_path: Path,
+) -> None:
+    """A5.3: two toolchains in one analysis, each with a ``nano.specs``: the first's
+    adds its newlib-nano, the second's names a directory it lacks (not accepted).
+    Each entry gets its own toolchain's answer, in either order: the memo is per
+    toolchain and NAME, not per NAME."""
+    root = tmp_path.resolve()
+    _compiler, sysroot = _plain_toolchain(root)
+    other = "other/bin/arm-none-eabi-gcc"
+    _write(
+        root,
+        {
+            f"toolchain/{TRIPLE}/lib/nano.specs": NANO,
+            other: "",
+            f"other/{TRIPLE}/include/stdio.h": "",
+            f"other/lib/gcc/{TRIPLE}/13.2.1/README": "",
+            f"other/libexec/gcc/{TRIPLE}/13.2.1/README": "",
+            f"other/{TRIPLE}/lib/nano.specs": NANO,
+        },
+    )
+    specs = (("nano.specs", True),)
+    for order in ((COMPILER, other), (other, COMPILER)):
+        chains = toolchain.Toolchains(lambda _triple: True)
+        got = {
+            word: chains.derivation_for(word, root, TRIPLE, specs=specs)
+            for word in order
+        }
+        assert got[COMPILER] == (sysroot, (_joined(sysroot, "=/include/newlib-nano"),))
+        assert got[other] is None
