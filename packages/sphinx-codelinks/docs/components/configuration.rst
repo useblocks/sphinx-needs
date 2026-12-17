@@ -236,8 +236,9 @@ Each record ``codelinks analyse`` writes to ``marked_content.json`` has a ``remo
   record's line, exactly as the Sphinx build fills it, for any host; ``null`` outside a git repository, in one
   without a commit or whose commit cannot be read (see :ref:`git_root`), and for a pattern that cannot be filled (see
   :ref:`remote_url_pattern <remote_url_pattern>`), which derives no link from the remote either.
-- Otherwise it is derived from the URL of the repository's ``origin`` remote, for these hosts only (in any letter
-  case), each link pointing at the remote's own host:
+- Otherwise it is derived from the URL of the repository's ``origin`` remote -- unless the project's
+  ``remote_url_pattern`` cannot be filled, which leaves its links out (``null``) with remote URLs off too --, for these
+  hosts only (in any letter case), each link pointing at the remote's own host:
 
   - **GitHub:** ``github.com`` -- ``https://github.com/<owner>/<repo>/blob/<commit>/<path>#L<line>``;
   - **GitLab:** ``gitlab.com``, and a self-hosted GitLab whose host name's first label is ``gitlab``
