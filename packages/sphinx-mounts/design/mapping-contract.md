@@ -236,6 +236,34 @@ configuration error; it is reported later, during discovery, as
 `mounts.missing_path` (§7), whose message tells the two apart.
 A build whose upstream bundle has not been produced yet still runs.
 
+### 3.1 References from a page
+
+A page names another file through a **reference**: one of the directives and roles of
+the table below, each with a path argument. This table is **closed**: it is the set of
+references this section, and the corpus's `dependencies` expectation, speak about, and no
+other, whatever resolves it.
+
+| Reference | reStructuredText | MyST |
+| --- | --- | --- |
+| an included file | `include` | `{include}`, MyST's own directive |
+| a literal include and its diff | `literalinclude` (its argument and `:diff:`) | `{literalinclude}` |
+| an image | `image`, `figure`, and the translated name `figure_language_filename` derives | `{image}`, `{figure}`, the inline `![alt](path)` |
+| a download | the `download` role | the `{download}` role, and a `path:` link (`[text](path:files/a.pdf)`), which MyST makes a download before anything is resolved |
+| a diagram file | the file argument of `graphviz`, `uml` (sphinxcontrib-plantuml), `mermaid` (sphinxcontrib-mermaid) | the same directives |
+| a needs file and a report template | sphinx-needs' `needimport` (a local path) and `needreport` (`:template:`) | the same directives |
+
+**Not in the table**, in either reader: the `:file:` option of `csv-table` and of `raw`,
+which docutils resolves itself against the file being read; a MyST link without a scheme
+(`[text](doxygen/index.html)`) and a `project:` link, which MyST classifies itself; any
+reference with a scheme (`https://…`) or a `data:` URI; the references MyST's `{include}`
+rewrites under its `:relative-images:` or `:relative-docs:` option, against the snippet's
+own directory, before any reader resolves them; and the reference of any directive or role
+not in the table.
+
+A reference inside an included file is resolved for the **including document**, as
+every reference in an included file is in both readers (Sphinx's `include` resolves
+against the document's directory, never the snippet's, at every depth).
+
 ## 4. Per-key reference
 
 One table is one mount entry.

@@ -58,6 +58,13 @@
 #                    (ubCode's `config.mount_at_root`, `config.mount_unmodelled_key` and
 #                    `config.mount_gated_contested`, Sphinx's `toc.not_included`). A case provokes no diagnostic of this
 #                    reader that is not a class
+#       dependencies - optional: for each listed docname (host or mounted), every EXISTING
+#                    file the document reads through a reference of the contract's table
+#                    3.1 -- an include, a literalinclude, an image, a download, a diagram
+#                    file, a needs file, a report template; the list is exhaustive -- each
+#                    RESOLVED (symlinks followed) and relative to the resolved `host/`,
+#                    `/`-separated, sorted by code point; `[]` for none. A docname not
+#                    listed is not compared
 #   - the classes, with sphinx-mounts' code and ubCode's (`-`: that reader has none):
 #     class                sphinx-mounts                    ubCode
 #     missing_path         mounts.missing_path              config.mount_missing
@@ -113,7 +120,7 @@
 #   tree           - optional; the other files, see the rules above
 #   source_suffix  - optional; the registered suffixes, in order
 #   divergent      - optional; { ubcode = {...}, sphinx-mounts = {...} }, see above
-#   [case.expect]  - refused, or docnames, paths and findings
+#   [case.expect]  - refused, or docnames, paths and findings, and optionally dependencies
 
 # --- locations ---------------------------------------------------------------------------
 
@@ -1838,6 +1845,57 @@ tree = { ".git" = { dir = true }, "bundle/.gitignore" = "cache\n", "bundle/index
 docnames = ["api/index", "index"]
 paths = { "api/index" = "../bundle/index.rst" }
 findings = []
+
+[[case]]
+name = "a-reference-below-a-followed-link-is-read-through-it"
+section = "links"
+why = "a relative reference from a page below a followed directory link is joined to its recorded directory, and the file is then read through the link, as opening a file does, so the dependency is the link target's file and inside the bundle (sections 3, 9)"
+toml = '''
+[source]
+follow_links = true
+
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "sibling/page.rst" = "Page\n====\n\n.. literalinclude:: here.txt\n", "sibling/here.txt" = "here\n", "bundle/linked" = { link = "../sibling" } }
+[case.expect]
+docnames = ["api/linked/page", "index"]
+paths = { "api/linked/page" = "../bundle/linked/page.rst" }
+dependencies = { "api/linked/page" = ["../sibling/here.txt"] }
+findings = []
+
+[[case]]
+name = "a-host-pages-relative-reference-is-not-a-mounted-one"
+section = "links"
+why = "a relative reference from a host page is resolved as the host resolves it, beside the page in the source directory, whatever a mount beside it does (section 3)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "host/sub/page.rst" = "Page\n====\n\n.. literalinclude:: ../data.txt\n", "host/data.txt" = "host\n", "cache/gen/page.rst" = "", "bundle" = { link = "cache/gen" } }
+[case.expect]
+docnames = ["api/page", "index", "sub/page"]
+paths = { "api/page" = "../bundle/page.rst" }
+dependencies = { "sub/page" = ["data.txt"] }
+findings = []
+
+[[case]]
+name = "a-rooted-reference-from-a-mounted-page-names-the-host"
+section = "links"
+why = "a reference with a leading / keeps its meaning for a mounted page below a linked bundle root, the host source directory, and is an escape (sections 3, 9 shape 1)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+'''
+tree = { "cache/gen/page.rst" = "Page\n====\n\n.. literalinclude:: /shared.txt\n", "host/shared.txt" = "host\n", "cache/shared.txt" = "physical\n", "bundle" = { link = "cache/gen" } }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+dependencies = { "api/page" = ["shared.txt"] }
+findings = ["path_escape"]
 
 # --- confinement -------------------------------------------------------------------------
 

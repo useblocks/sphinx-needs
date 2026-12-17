@@ -15,8 +15,9 @@ the diagnostics are the build's own warning and status streams -- nothing here
 re-implements the mapping. Asserted:
 
 * each case's outcome: whether the configuration is refused, the sorted docnames, the
-  recorded path of every mounted docname (and that no other docname is mounted), and the
-  findings as a multiset of classes;
+  recorded path of every mounted docname (and that no other docname is mounted), the
+  findings as a multiset of classes, and, for each docname a case lists under
+  ``dependencies``, the files it reads through a reference, resolved;
 * a case marked ``divergent`` for sphinx-mounts FAILS against its expectation and PASSES
   against what the marker says this reader does instead, so a fix cannot leave its
   marker behind;
@@ -53,7 +54,7 @@ CONTRACT_PATH = TESTS_DIR.parent / "design" / "mapping-contract.md"
 #:
 #: Raising it is the normal consequence of adding a case; lowering it needs a reason in
 #: the commit message, and ubCode's vendored copy has to follow either way.
-EXPECTED_CASE_COUNT = 154
+EXPECTED_CASE_COUNT = 157
 
 #: The sections, in the order the corpus gives them.
 SECTIONS = (
@@ -115,7 +116,7 @@ _CASE_KEYS = {
     "divergent",
     "expect",
 }
-_EXPECT_KEYS = {"refused", "docnames", "paths", "findings"}
+_EXPECT_KEYS = {"refused", "docnames", "paths", "findings", "dependencies"}
 _MARKER_KEYS = {
     "sphinx-mounts": {"issue", *_EXPECT_KEYS},
     "ubcode": {"row", *_EXPECT_KEYS},
@@ -202,6 +203,15 @@ def _check_expectation(name: str, expect: Mapping[str, Any]) -> None:
     findings = expect["findings"]
     assert findings == sorted(findings), name
     assert set(findings) <= set(CLASSES), (name, sorted(set(findings) - set(CLASSES)))
+    dependencies = expect.get("dependencies", {})
+    assert set(dependencies) <= set(docnames), (
+        name,
+        sorted(set(dependencies) - set(docnames)),
+    )
+    for files in dependencies.values():
+        assert files == sorted(set(files)), name
+        assert all(isinstance(f, str) and f and "\\" not in f for f in files), name
+        assert not any(PurePosixPath(f).is_absolute() for f in files), name
 
 
 def _check_case(case: Mapping[str, Any]) -> None:
@@ -306,6 +316,9 @@ class Outcome(NamedTuple):
     docnames: list[str]
     paths: dict[str, str]
     findings: list[str]
+    #: Every docname's dependencies, as the corpus states them; compared only for the
+    #: docnames a case lists.
+    dependencies: dict[str, list[str]]
 
 
 def _inside(relative: str) -> Path:
@@ -422,7 +435,7 @@ def _run(case: Mapping[str, Any], root: Path, make_app: Any) -> Outcome:
         )
         app.build()
     except _REFUSALS:
-        return Outcome(True, [], {}, [])
+        return Outcome(True, [], {}, [], {})
     unknown: list[str] = []
     findings: list[str] = []
     records = [*build_warnings(app), *status.getvalue().splitlines()]
@@ -441,7 +454,29 @@ def _run(case: Mapping[str, Any], root: Path, make_app: Any) -> Outcome:
         ).as_posix()
         for docname in mounted
     }
-    return Outcome(False, sorted(app.env.found_docs), paths, sorted(findings))
+    return Outcome(
+        False,
+        sorted(app.env.found_docs),
+        paths,
+        sorted(findings),
+        _dependencies(app, host),
+    )
+
+
+def _dependencies(app: Any, host: Path) -> dict[str, list[str]]:
+    """Every document's recorded dependencies, as the corpus states them: each joined
+    to the source directory (Sphinx records them relative to it, absolute, or climbing,
+    depending on its version), RESOLVED, kept if it is a file, and rendered relative to
+    the resolved ``host/``, ``/``-separated and sorted."""
+    srcdir = Path(app.srcdir)
+    root = host.resolve()
+    found: dict[str, list[str]] = {}
+    for docname, deps in app.env.dependencies.items():
+        files = {(srcdir / dep).resolve() for dep in deps}
+        found[docname] = sorted(
+            Path(os.path.relpath(f, root)).as_posix() for f in files if f.is_file()
+        )
+    return found
 
 
 def _answer(expect: Mapping[str, Any], marker: Mapping[str, Any]) -> dict[str, Any]:
@@ -470,6 +505,10 @@ def _problems(expect: Mapping[str, Any], outcome: Outcome) -> list[str]:
         problems.append(f"paths {outcome.paths}, expected {expect['paths']}")
     if outcome.findings != expect["findings"]:
         problems.append(f"findings {outcome.findings}, expected {expect['findings']}")
+    for docname, files in expect.get("dependencies", {}).items():
+        found = outcome.dependencies.get(docname, [])
+        if found != files:
+            problems.append(f"dependencies of {docname} {found}, expected {files}")
     return problems
 
 
