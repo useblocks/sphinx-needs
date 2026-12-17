@@ -202,6 +202,21 @@ def _replace_file(path: Path, data: bytes) -> None:
     path.write_bytes(data)
 
 
+def _write_packed_refs(root: Path, data: str | bytes, *, append: bool = False) -> None:
+    """``root``'s ``.git/packed-refs`` holding exactly ``data`` (a ``str`` as UTF-8),
+    or with ``data`` added at its end: in bytes, so the file is the same on every
+    platform. Text mode would write each LF as CR LF on Windows, where rule 15.5 (split
+    at LF alone, no CR dropped) then finds no line naming the branch, for git and for
+    the reader. Every write of the file in this module goes through here, fenced by
+    :func:`test_packed_refs_is_written_in_bytes_alone`."""
+    raw = data.encode("utf-8") if isinstance(data, str) else data
+    if append:
+        with (root / ".git" / "packed-refs").open("ab") as packed:
+            packed.write(raw)
+    else:
+        (root / ".git" / "packed-refs").write_bytes(raw)
+
+
 @contextlib.contextmanager
 def _unreadable(path: Path, mode: int = 0) -> Iterator[None]:
     """``path`` at ``mode`` (000: nothing in it can be read or searched) for the block,
@@ -778,6 +793,102 @@ def test_the_reader_splits_and_strips_at_no_unicode_white_space():
         "splitlines() at line 2",
         "strip() at line 2",
     ]
+
+
+def _source(path: Path) -> str:
+    """``path``'s text with every CR LF made LF: under ``* text=auto`` a Windows
+    checkout holds every source file, this module too, in CR LF."""
+    return path.read_bytes().decode("utf-8").replace("\r\n", "\n")
+
+
+def _names_packed_refs(node: ast.AST, bound: set[str]) -> bool:
+    """Whether ``node`` holds the name ``packed-refs`` or a name bound to a path to it."""
+    return any(
+        (
+            isinstance(inner, ast.Constant)
+            and isinstance(inner.value, str)
+            and inner.value.split("/")[-1] == "packed-refs"
+        )
+        or (isinstance(inner, ast.Name) and inner.id in bound)
+        for inner in ast.walk(node)
+    )
+
+
+def _packed_refs_text_writes(source: str) -> list[str]:
+    """Every call in ``source`` that writes a ``packed-refs`` path in text mode:
+    ``Path.write_text``, and ``Path.open`` or ``open`` with a mode that writes and
+    holds no ``b`` (a mode that is no constant counts as text). A path is one that holds
+    the name, or a name a function binds to such a path."""
+    found: set[str] = set()
+    for function in ast.walk(ast.parse(source)):
+        if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        bound = {
+            target.id
+            for node in ast.walk(function)
+            if isinstance(node, ast.Assign)
+            and not isinstance(node.value, ast.Call)
+            and _names_packed_refs(node.value, set())
+            for target in node.targets
+            if isinstance(target, ast.Name)
+        }
+        for node in ast.walk(function):
+            if not isinstance(node, ast.Call):
+                continue
+            func, args = node.func, list(node.args)
+            if isinstance(func, ast.Attribute) and func.attr in ("write_text", "open"):
+                path, name = func.value, func.attr
+            elif isinstance(func, ast.Name) and func.id == "open" and args:
+                path, name = args.pop(0), "open"
+            else:
+                continue
+            if not _names_packed_refs(path, bound):
+                continue
+            if name == "open":
+                mode = next((k.value for k in node.keywords if k.arg == "mode"), None)
+                if not _writes_text(mode if mode is not None or not args else args[0]):
+                    continue
+            found.add(f"{name} at line {node.lineno}")
+    return sorted(found)
+
+
+def _writes_text(mode: ast.expr | None) -> bool:
+    """Whether an ``open`` mode writes in text mode: no mode reads; a constant writes
+    text when it holds ``w``, ``a``, ``x`` or ``+`` and no ``b``; any other expression
+    counts as writing text."""
+    if mode is None:
+        return False
+    if isinstance(mode, ast.Constant) and isinstance(mode.value, str):
+        return "b" not in mode.value and bool(set("wax+") & set(mode.value))
+    return True
+
+
+def test_packed_refs_is_written_in_bytes_alone(tmp_path: Path):
+    """Every write of a ``packed-refs`` in this module is in bytes, through
+    :func:`_write_packed_refs`: by a static fence over the module's own source, no
+    ``write_text`` of a ``packed-refs`` path and no ``open`` of one in a text mode that
+    writes. Text mode writes each LF as CR LF on Windows, where rule 15.5 then finds no
+    line naming the branch (a line ending in CR names no ref, for git and for the
+    reader), so a fixture meant to name it names nothing there and the test is red on
+    that platform alone. The source is read through :func:`_source`, since a Windows
+    checkout holds it in CR LF. The check itself is shown red on three planted writes,
+    in LF and in CR LF."""
+    assert _packed_refs_text_writes(_source(Path(__file__))) == []
+    planted = (
+        "def _planted(root, text):\n"
+        '    (root / ".git" / "packed-refs").write_text(text, encoding="utf-8")\n'
+        '    with open(root / ".git/packed-refs", "w") as file:\n'
+        "        file.write(text)\n"
+        '    packed = root / ".git" / "packed-refs"\n'
+        '    with packed.open("a", encoding="utf-8") as file:\n'
+        "        file.write(text)\n"
+    )
+    expected = ["open at line 3", "open at line 6", "write_text at line 2"]
+    assert _packed_refs_text_writes(planted) == expected
+    crlf = tmp_path / "planted.py"
+    crlf.write_bytes(planted.replace("\n", "\r\n").encode("utf-8"))
+    assert "\r" not in _source(crlf)
+    assert _packed_refs_text_writes(_source(crlf)) == expected
 
 
 # ------------------------------------------------------------------- 1. the start
@@ -1751,8 +1862,7 @@ def test_a_ref_name_that_is_not_utf8_gives_no_branch(git, tmp_path: Path):
     its commit, as git does, and no branch."""
     root = _repository(git, tmp_path / "repo")
     sha = git(root, "rev-parse", "HEAD")
-    with (root / ".git" / "packed-refs").open("ab") as packed:
-        packed.write(sha.encode("ascii") + b" refs/heads/a\xffb\n")
+    _write_packed_refs(root, sha.encode("ascii") + b" refs/heads/a\xffb\n", append=True)
     (root / ".git" / "HEAD").write_bytes(b"ref: refs/heads/a\xffb\n")
     assert git(root, "rev-parse", "HEAD") == sha
     found = _read(root / "docs")
@@ -2400,8 +2510,7 @@ def test_a_head_naming_no_branch_and_no_commit_gives_no_repository(
     refs = root / ".git" / "refs"
     (refs / "remotes" / "origin").mkdir(parents=True)
     (refs / "remotes" / "origin" / "main").write_text(sha + "\n", encoding="utf-8")
-    with (root / ".git" / "packed-refs").open("a", encoding="utf-8") as packed:
-        packed.write(f"{sha} refs/heads/\n")
+    _write_packed_refs(root, f"{sha} refs/heads/\n", append=True)
     (root / ".git" / "HEAD").write_text(head + "\n", encoding="utf-8")
     assert read_work_tree(root / "docs") == NoWorkTree()
 
@@ -2629,9 +2738,7 @@ def test_a_packed_refs_line_is_exactly_a_sha_a_space_and_the_ref(
     root = _repository(git, tmp_path / "repo")
     sha = git(root, "rev-parse", "HEAD")
     (root / ".git" / "refs" / "heads" / "main").unlink()
-    (root / ".git" / "packed-refs").write_bytes(
-        packed.format(sha=sha, other="1" * 40, nosha="g" * 40).encode("utf-8")
-    )
+    _write_packed_refs(root, packed.format(sha=sha, other="1" * 40, nosha="g" * 40))
     found = read_work_tree(root / "docs")
     if reads:
         assert isinstance(found, WorkTree), found
@@ -2663,15 +2770,14 @@ def test_packed_refs_naming_the_branch_twice_give_no_repository(
     last = git(root, "rev-parse", "HEAD") if second == "another-commit" else first
     lines = f"{first} refs/heads/main\n{last} refs/heads/main\n"
     packed = (PACKED_HEADER if header else "") + lines
-    (root / ".git" / "packed-refs").write_text(packed, encoding="utf-8")
+    _write_packed_refs(root, packed)
     assert _read(root / "docs").commit == git(root, "rev-parse", "refs/heads/main")
     loose = root / ".git" / "refs" / "heads" / "main"
     loose.unlink()
     assert git(root / "docs", "rev-parse", "HEAD") == last
     assert read_work_tree(root / "docs") == NoWorkTree()
-    (root / ".git" / "packed-refs").write_text(
-        (PACKED_HEADER if header else "") + f"{first} refs/heads/main\n",
-        encoding="utf-8",
+    _write_packed_refs(
+        root, (PACKED_HEADER if header else "") + f"{first} refs/heads/main\n"
     )
     assert _read(root / "docs").commit == first
 
@@ -2698,18 +2804,17 @@ def test_packed_refs_naming_the_branch_on_lines_apart_give_no_repository(
     assert last != first
     head = PACKED_HEADER if header else ""
     (root / ".git" / "refs" / "heads" / "main").unlink()
-    (root / ".git" / "packed-refs").write_text(
+    _write_packed_refs(
+        root,
         head
         + f"{first} refs/heads/main\n"
         + f"{first} refs/heads/other\n"
         + f"{last} refs/heads/main\n",
-        encoding="utf-8",
     )
     # git: `first` under the header, `last` without it (measured, see above)
     assert read_work_tree(root / "docs") == NoWorkTree()
-    (root / ".git" / "packed-refs").write_text(
-        head + f"{first} refs/heads/main\n{first} refs/heads/other\n",
-        encoding="utf-8",
+    _write_packed_refs(
+        root, head + f"{first} refs/heads/main\n{first} refs/heads/other\n"
     )
     assert _read(root / "docs").commit == first
 
@@ -2738,9 +2843,7 @@ def test_a_packed_line_names_only_the_ref_that_is_its_whole_name(
     git(root, "commit", "-q", "-m", "two")
     main = git(root, "rev-parse", "HEAD")
     (root / ".git" / "refs" / "heads" / "main").unlink()
-    (root / ".git" / "packed-refs").write_text(
-        f"{first} {other}\n{main} refs/heads/main\n", encoding="utf-8"
-    )
+    _write_packed_refs(root, f"{first} {other}\n{main} refs/heads/main\n")
     found = _read(root / "docs")
     assert found.commit == main
     assert found.branch == "main"
@@ -2757,13 +2860,9 @@ def test_a_line_naming_the_branch_with_no_sha_still_counts(git, tmp_path: Path):
     root = _repository(git, tmp_path / "repo")
     sha = git(root, "rev-parse", "HEAD")
     (root / ".git" / "refs" / "heads" / "main").unlink()
-    (root / ".git" / "packed-refs").write_text(
-        f"not-a-sha refs/heads/main\n{sha} refs/heads/main\n", encoding="utf-8"
-    )
+    _write_packed_refs(root, f"not-a-sha refs/heads/main\n{sha} refs/heads/main\n")
     assert read_work_tree(root / "docs") == NoWorkTree()
-    (root / ".git" / "packed-refs").write_text(
-        f"{sha} refs/heads/main\n", encoding="utf-8"
-    )
+    _write_packed_refs(root, f"{sha} refs/heads/main\n")
     assert _read(root / "docs").commit == sha
 
 
@@ -2780,9 +2879,8 @@ def test_a_line_naming_the_branch_in_another_case_is_another_ref(git, tmp_path: 
     git(root, "commit", "-q", "-m", "two")
     second = git(root, "rev-parse", "HEAD")
     (root / ".git" / "refs" / "heads" / "main").unlink()
-    (root / ".git" / "packed-refs").write_text(
-        PACKED_HEADER + f"{first} refs/heads/Main\n{second} refs/heads/main\n",
-        encoding="utf-8",
+    _write_packed_refs(
+        root, PACKED_HEADER + f"{first} refs/heads/Main\n{second} refs/heads/main\n"
     )
     found = _read(root / "docs")
     assert found.commit == second
