@@ -599,11 +599,42 @@ Each line of a comment is scanned from left to right for the configured markers
 - **At one position, the longest marker wins**, and the scan goes on after it, so two matches never overlap: with
   both ``\verifies`` and ``\verifiesall`` configured, ``\verifiesall REQ_3`` is a ``\verifiesall`` reference.
 - **A marker's ids run to the next marker on the line**, or to the end of the line: ``\satisfies REQ_1 \verifies
-  REQ_2`` gives ``\satisfies`` the id ``REQ_1`` and ``\verifies`` the id ``REQ_2``. The ids are split on commas and
-  whitespace; a ``*/`` closing the line is not an id. A marker with no id after it gives no reference.
+  REQ_2`` gives ``\satisfies`` the id ``REQ_1`` and ``\verifies`` the id ``REQ_2``. A ``*/`` closing the line is not
+  part of that text, and the ids are read from it as :ref:`need_id_refs_ids` says. A marker with no id after it gives no
+  reference.
 - **Every match counts**: the same marker twice on a line gives both its references.
 - A line whose first marker has no letter or number before it (after the comment's own decoration; the same Unicode
   letters and numbers) is a reference line, and never a one-line need.
+
+.. _need_id_refs_ids:
+
+How the ids are read
+^^^^^^^^^^^^^^^^^^^^
+
+The text after a marker (up to the next marker on the line, or the end of the line) is read by one grammar, the same
+for every marker, language and comment form; ubCode reads it alike:
+
+1. **Braces right after the marker hold the ids**, the arguments of a Doxygen alias: when the text starts with ``{``,
+   with no space between it and the marker, the ids are the ones between that ``{`` and the first ``}`` (or the end of
+   the text when there is none), split as rule 3 says, and nothing after the ``}`` is read.
+   ``@implements{REQ_1,REQ_2} REQ_3`` gives ``REQ_1`` and ``REQ_2``.
+2. **A span in parentheses or braces is no id** in any other text: everything from a ``(`` to the next ``)``, and from a
+   ``{`` to the next ``}``, is dropped, or to the end of the text when the span is not closed -- Doxygen's
+   ``(short description)``, a JSDoc-style ``{type}``. Spans do not nest, and a dropped span separates the text on either
+   side of it as a space does. ``\satisfies REQ_1 (stops the motor), REQ_2 (logs it)`` gives ``REQ_1`` and ``REQ_2``;
+   ``@implements {REQ_1} REQ_2`` gives ``REQ_2``; ``\satisfies REQ_1 (stops REQ_2`` gives ``REQ_1`` only.
+3. **Commas, brackets and whitespace separate the ids**, and empty pieces are dropped. Every other character belongs to
+   an id: ``\satisfies [REQ_1, REQ_2]`` gives ``REQ_1`` and ``REQ_2``, ``ns::REQ_1`` and ``REQ_1.p1`` are one id each,
+   and a ``)`` or ``}`` that closes no span is part of the id it touches (``REQ_1)`` is one id).
+
+**What changed.** Before, the ids were the text split on commas and whitespace alone. Now ``[`` and ``]`` no longer
+stick to the first and last id of a list (``[REQ_1, REQ_2]`` gave the ids ``[REQ_1`` and ``REQ_2]``); a
+``(description)`` and a ``{…}`` after a space are no longer read as ids (they warned as unknown needs); and braces right
+after the marker give the ids between them, where ``@implements{REQ_1,REQ_2} REQ_3`` gave ``{REQ_1``, ``REQ_2}`` and
+``REQ_3``. Two readings give fewer ids than before: a ``(`` that is never closed hides every id after it, and nothing
+after an alias's ``}`` is read. An id that itself holds a ``[`` or ``]`` can no longer be referenced, and one that holds
+a ``(`` or ``{`` is cut there; write the latter right after the marker in braces, which keep parentheses and ``{``:
+``@need-ids:{REQ(1)}`` gives ``REQ(1)``.
 
 .. _need_id_refs_in_build:
 
@@ -690,11 +721,10 @@ requirement collects both kinds of reference:
   ``@param a, b`` -- it holds the field separator -- is a ``doxygen_tag`` warning in a ``/**``, ``/*!``, ``///`` or
   ``//!`` comment and a one-line need in any other C or C++ comment (see
   :ref:`the note on documentation tags <oneline_doc_tags>`). Any start sequence Doxygen does not use avoids both.
-- **One id per command.** Everything after a marker, up to the next marker on the line, is read as ids: Doxygen's
-  optional ``(short description)`` after the id (``\satisfies REQ_2 (stops it, safely)``) is read as the ids
-  ``(stops``, ``it`` and ``safely)``, which warn as unknown needs. Leave the description out.
-- **Brace aliases are not read.** ``@implements{REQ_1}`` is no reference unless ``@implements`` is a marker, and then
-  its id is ``{REQ_1}``.
+- **Lists, descriptions and aliases.** Everything after a marker, up to the next marker on the line, is read as
+  :ref:`need_id_refs_ids` says: a list in brackets (``\satisfies [REQ_1, REQ_2]``) gives its ids, Doxygen's optional
+  ``(short description)`` after an id (``\satisfies REQ_2 (stops it, safely)``) is no id, and an alias's arguments
+  (``@implements{REQ_1,REQ_2}``, with ``@implements`` configured as a marker) give the ids between the braces.
 - **A trailing** ``///<`` **on a data member** is recorded against the entity around it: data members are not entities
   (see :ref:`attachment`). The reference still reaches the requirement.
 - **Documented entities do not become needs**: a reference fills a field of the requirement, and makes no need on the

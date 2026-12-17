@@ -40,6 +40,18 @@ New and Improved
   toolchain installed, removed or moved there reads the documents it changes again. Not found still: the C++
   standard library, Linux cross and MinGW toolchains' headers. ``env_version`` is 18, so the first build after the
   upgrade reads every document again.
+- ‼️ A reference marker's ids are read by one ID-list grammar (:ref:`need_id_refs_ids`), the one ubCode reads them
+  by, in every language and comment form, where the text after the marker was split on commas and whitespace alone.
+  Brackets separate the ids: ``\satisfies [REQ_1, REQ_2]`` gives ``REQ_1`` and ``REQ_2``, where it gave ``[REQ_1`` and
+  ``REQ_2]``, two unknown needs. A span in parentheses or braces is no id: Doxygen's ``(short description)``
+  (``\satisfies REQ_1 (stops the motor)``) and a ``{type}`` after a space were read as ids and warned as unknown needs.
+  Braces right after the marker hold the ids, a Doxygen alias's arguments: ``@implements{REQ_1,REQ_2} REQ_3`` gives
+  ``REQ_1`` and ``REQ_2``, where it gave ``{REQ_1``, ``REQ_2}`` and ``REQ_3``. Fewer ids than before: nothing after an
+  alias's ``}`` is read, a ``(`` that is never closed hides every id after it (``REQ_1 (stops REQ_2`` gives ``REQ_1``),
+  an id that holds a ``[`` or ``]`` can no longer be referenced, and one that holds a ``(`` or ``{`` is cut there --
+  write the latter in braces right after the marker, ``@need-ids:{REQ(1)}``. A ``)`` or ``}`` that closes no span, a
+  namespaced ``ns::REQ_1`` and a part ``REQ_1.p1`` are still one id each. ``env_version`` is 21, so the first build
+  after the upgrade reads every document again.
 
 Fixes
 .....
