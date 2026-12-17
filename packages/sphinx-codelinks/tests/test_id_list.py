@@ -47,6 +47,11 @@ VERIFIES = "\\verifies"
         pytest.param(" ns::ID, other::X", ["ns::ID", "other::X"], id="namespaces"),
         pytest.param(" ID.part, [X.y]", ["ID.part", "X.y"], id="parts"),
         pytest.param(" A) B}", ["A)", "B}"], id="closing_marks_without_a_span"),
+        pytest.param(
+            " A;B|C\"D'E<F>G@H\\I",
+            ["A;B|C\"D'E<F>G@H\\I"],
+            id="other_characters_belong_to_the_id",
+        ),
         # rule 2: removed spans
         pytest.param(" REQ_2 (stops it)", ["REQ_2"], id="description"),
         pytest.param(
