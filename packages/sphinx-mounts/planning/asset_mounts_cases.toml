@@ -1,0 +1,1100 @@
+# PROPOSED conformance cases for ASSET MOUNTS (`assets` on a mount entry, sphinx-needs#2699):
+# the cases `planning/asset-mounts.md` proposes for the mount mapping conformance corpus,
+# written in that corpus's own format, with the fields that document's section 7 adds.
+#
+# NOT RUN. Nothing reads this file: the feature is designed, not implemented, so no reader
+# can pass these cases yet, and putting them in the live corpus would turn both readers'
+# runners red. The implementation pull request moves every `[[case]]` below, unchanged and
+# in this order, to the END of `tests/fixtures/mount_mapping_conformance.toml` (a new last
+# section, `assets`), applies the header and runner changes section 7 of the planning
+# document lists, pastes its section 2 text into `design/mapping-contract.md`, and deletes
+# this file. The `ubcode` markers below cite section 11 rows that section 2.6 of the
+# planning document proposes; they do not exist in the contract yet.
+#
+# Do not reformat this file, for the reason the corpus header gives: every `toml` body and
+# every `tree` file is a case input. The taplo hook excludes it and `.gitattributes` pins
+# its line endings, as for the corpus it is to join.
+#
+# The new fields, in brief (section 7 of the planning document is normative):
+#   builder        - optional case key: the builder the case is built with. Absent, the
+#                    corpus's `dummy`. A runner whose tool has no such builder SKIPS the
+#                    case, saying why, exactly as it skips a symlink it cannot create
+#   [case.expect]
+#     dependencies - optional: for each listed docname, every EXISTING file the document
+#                    reads through a path reference, resolved (symlinks followed),
+#                    relative to the resolved `host/`, `/`-separated, sorted by code
+#                    point. A docname not listed is not compared
+#     copied       - required when `builder` is given, absent otherwise: every file the
+#                    build placed in the output directory that is not the output of a
+#                    document and not the builder's own (its `_static/`, `_images/`,
+#                    `_downloads/` and `_sources/` folders, and the files it writes
+#                    outside them), keyed by its path relative to the output directory,
+#                    `/`-separated, each mapped to the file whose bytes it holds, as
+#                    recorded (section 3: anchored, `..` collapsed, symlinks KEPT),
+#                    relative to `host/`. `{}`: nothing was copied
+#   two classes:   missing_asset    mounts.missing_asset   config.mount_asset_missing
+#                  asset_collision  (a refusal)            config.mount_asset_collision
+
+# --- assets ------------------------------------------------------------------------------
+
+[[case]]
+name = "a-file-asset-is-found-by-its-mounted-path"
+section = "assets"
+why = "a relative reference no file answers beside the page is looked up among the mount's assets, and what it reaches is inside for path_check (sections 14.2, 14.4)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+path_check = "error"
+assets = [{ src = "../shared/x.txt", at = "snippets/x.txt" }]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: snippets/x.txt\n", "shared/x.txt" = "shared\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+dependencies = { "api/page" = ["../shared/x.txt"] }
+findings = []
+
+[[case]]
+name = "a-folder-asset-is-found-below-its-mounted-path"
+section = "assets"
+why = "a src written with a trailing / names a folder, and the rest of the mounted path is joined below it (sections 14.1, 14.2, 14.4)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+path_check = "error"
+assets = [{ src = "../gen/doxygen/", at = "api/doxygen" }]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: api/doxygen/sub/a.txt\n", "gen/doxygen/sub/a.txt" = "a\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+dependencies = { "api/page" = ["../gen/doxygen/sub/a.txt"] }
+findings = []
+
+[[case]]
+name = "a-folder-asset-at-may-end-with-a-slash"
+section = "assets"
+why = "a trailing / on at is allowed and changes nothing: at names the place, src says whether it is a folder (section 14.1)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+assets = [{ src = "../gen/", at = "data/" }]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: data/x.txt\n", "gen/x.txt" = "x\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+dependencies = { "api/page" = ["../gen/x.txt"] }
+findings = []
+
+[[case]]
+name = "assets-may-be-written-as-an-array-of-tables"
+section = "assets"
+why = "assets is an array of tables, so the [[source.mounts.assets]] spelling reads as the inline one does (section 14.1)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+
+[[source.mounts.assets]]
+src = "../shared/x.txt"
+at = "snippets/x.txt"
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: snippets/x.txt\n", "shared/x.txt" = "shared\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+dependencies = { "api/page" = ["../shared/x.txt"] }
+findings = []
+
+[[case]]
+name = "assets-in-the-deprecated-location-are-read"
+section = "assets"
+why = "a mount in the deprecated top-level [[mounts]] carries assets exactly as one in [[source.mounts]] (sections 1, 14.1)"
+toml = '''
+[[mounts]]
+dir = "../bundle"
+mount_at = "api"
+assets = [{ src = "../shared/x.txt", at = "snippets/x.txt" }]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: snippets/x.txt\n", "shared/x.txt" = "shared\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+dependencies = { "api/page" = ["../shared/x.txt"] }
+findings = ["deprecated_location"]
+
+[[case]]
+name = "assets-on-a-file-list-mount"
+section = "assets"
+why = "a file-list mount carries assets as a directory one does, looked up below its mount_at (sections 14.1, 14.2)"
+toml = '''
+[[source.mounts]]
+files = ["../bundle/page.rst"]
+mount_at = "api"
+path_check = "error"
+assets = [{ src = "../shared/x.txt", at = "snippets/x.txt" }]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: snippets/x.txt\n", "shared/x.txt" = "shared\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+dependencies = { "api/page" = ["../shared/x.txt"] }
+findings = []
+
+[[case]]
+name = "a-root-mount-looks-up-below-the-project-root"
+section = "assets"
+why = "on a mount with no mount_at, at is relative to the project root (section 14.2)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+assets = [{ src = "../shared/x.txt", at = "snippets/x.txt" }]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: snippets/x.txt\n", "shared/x.txt" = "shared\n" }
+[case.expect]
+docnames = ["index", "page"]
+paths = { "page" = "../bundle/page.rst" }
+dependencies = { "page" = ["../shared/x.txt"] }
+findings = []
+
+[[case]]
+name = "a-file-beside-the-page-wins-over-an-asset"
+section = "assets"
+why = "the reference is resolved as today first, and a file that exists there wins over an asset at the same mounted path (section 14.2)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+assets = [{ src = "../shared/x.txt", at = "snippets/x.txt" }]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: snippets/x.txt\n", "bundle/snippets/x.txt" = "beside\n", "shared/x.txt" = "shared\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+dependencies = { "api/page" = ["../bundle/snippets/x.txt"] }
+findings = []
+
+[[case]]
+name = "the-longest-asset-at-wins"
+section = "assets"
+why = "of the assets whose at is the mounted path or a folder above it, the one with the longest at wins (section 14.2)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+assets = [{ src = "../gen/", at = "data" }, { src = "../special/x.txt", at = "data/x.txt" }]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: data/x.txt\n", "gen/x.txt" = "gen\n", "special/x.txt" = "special\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+dependencies = { "api/page" = ["../special/x.txt"] }
+findings = []
+
+[[case]]
+name = "the-reference-is-joined-to-the-page-directory"
+section = "assets"
+why = "the mounted path is the page's docname directory joined with the reference and normalised, so a .. that stays below mount_at is looked up (section 14.2)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+assets = [{ src = "../shared/x.txt", at = "snippets/x.txt" }]
+'''
+tree = { "bundle/guide/page.rst" = "Page\n====\n\n.. literalinclude:: ../snippets/x.txt\n", "shared/x.txt" = "shared\n" }
+[case.expect]
+docnames = ["api/guide/page", "index"]
+paths = { "api/guide/page" = "../bundle/guide/page.rst" }
+dependencies = { "api/guide/page" = ["../shared/x.txt"] }
+findings = []
+
+[[case]]
+name = "a-rooted-reference-is-not-looked-up"
+section = "assets"
+why = "a reference with a leading / keeps Sphinx's meaning, the host source directory, and is never looked up among assets (sections 9, 14.2)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+assets = [{ src = "../shared/x.txt", at = "snippets/x.txt" }]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: /snippets/x.txt\n", "host/snippets/x.txt" = "host\n", "shared/x.txt" = "shared\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+dependencies = { "api/page" = ["snippets/x.txt"] }
+findings = ["path_escape"]
+
+[[case]]
+name = "a-climb-above-mount-at-is-not-looked-up"
+section = "assets"
+why = "a mounted path that climbs above mount_at is no asset lookup, so the reference stays where Sphinx puts it and escapes (sections 9, 14.2)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+assets = [{ src = "../shared/x.txt", at = "x.txt" }]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: ../x.txt\n", "shared/x.txt" = "shared\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+dependencies = { "api/page" = [] }
+findings = ["path_escape"]
+
+[[case]]
+name = "only-the-pages-own-mount-sees-its-assets"
+section = "assets"
+why = "a page consults its own mount's assets only, so a nested bundle does not see its parent's even at a matching mounted path (section 14.2)"
+toml = '''
+[[source.mounts]]
+dir = "../comp"
+mount_at = "comp"
+assets = [{ src = "../shared/x.txt", at = "sub/x.txt" }]
+
+[[source.mounts]]
+dir = "../subbundle"
+mount_at = "comp/sub"
+'''
+tree = { "comp/index.rst" = "", "subbundle/page.rst" = "Page\n====\n\n.. literalinclude:: x.txt\n", "shared/x.txt" = "shared\n" }
+[case.expect]
+docnames = ["comp/index", "comp/sub/page", "index"]
+paths = { "comp/index" = "../comp/index.rst", "comp/sub/page" = "../subbundle/page.rst" }
+dependencies = { "comp/sub/page" = [] }
+findings = []
+
+[[case]]
+name = "a-host-page-does-not-look-up-assets"
+section = "assets"
+why = "only a mounted document looks up assets; a host page naming a mounted path is resolved as today (section 14.2)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+assets = [{ src = "../shared/x.txt", at = "snippets/x.txt" }]
+'''
+tree = { "host/index.rst" = "Host\n====\n\n.. literalinclude:: api/snippets/x.txt\n", "bundle/page.rst" = "", "shared/x.txt" = "shared\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+dependencies = { "index" = [] }
+findings = []
+
+[[case]]
+name = "an-asset-snippet-is-included"
+section = "assets"
+why = "include is one of the references looked up, so a snippet kept outside the bundle is included by its mounted path (sections 14.2, 14.3)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+path_check = "error"
+assets = [{ src = "../shared/part.rst", at = "snippets/part.rst" }]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. include:: snippets/part.rst\n", "shared/part.rst" = "Part text.\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+dependencies = { "api/page" = ["../shared/part.rst"] }
+findings = []
+
+[[case]]
+name = "a-reference-in-an-included-asset-resolves-against-the-page"
+section = "assets"
+why = "a reference inside an included snippet is relative to the including document's directory, never the snippet's, so it is looked up from the page (sections 14.2, 14.3)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+path_check = "error"
+assets = [{ src = "../shared/snips/", at = "snips" }, { src = "../gen/data/", at = "data" }]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. include:: snips/part.rst\n", "shared/snips/part.rst" = ".. literalinclude:: data/x.txt\n", "shared/snips/data/x.txt" = "beside the snippet\n", "gen/data/x.txt" = "gen\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+dependencies = { "api/page" = ["../gen/data/x.txt", "../shared/snips/part.rst"] }
+findings = []
+
+[[case]]
+name = "an-image-is-looked-up"
+section = "assets"
+why = "an image argument is one of the references looked up (sections 14.2, 14.3)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+path_check = "error"
+assets = [{ src = "../art/", at = "img" }]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. image:: img/logo.png\n", "art/logo.png" = "png\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+dependencies = { "api/page" = ["../art/logo.png"] }
+findings = []
+
+[[case]]
+name = "a-download-is-looked-up"
+section = "assets"
+why = "a :download: target is one of the references looked up (sections 14.2, 14.3)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+path_check = "error"
+assets = [{ src = "../shared/manual.pdf", at = "files/manual.pdf" }]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\nGet :download:`the manual <files/manual.pdf>`.\n", "shared/manual.pdf" = "pdf\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+dependencies = { "api/page" = ["../shared/manual.pdf"] }
+findings = []
+
+[[case]]
+name = "a-wildcard-image-with-a-candidate-beside-the-page-stays-there"
+section = "assets"
+why = "for an image ending in .*, a file exists beside the page when the pattern matches one there, and then no asset is consulted (section 14.2)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+assets = [{ src = "../art/", at = "img" }]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. image:: img/logo.*\n", "bundle/img/logo.png" = "png\n", "art/logo.svg" = "<svg/>\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+dependencies = { "api/page" = ["../bundle/img/logo.png"] }
+findings = []
+
+[[case]]
+name = "a-wildcard-image-with-no-candidate-beside-the-page-is-looked-up"
+section = "assets"
+why = "an image ending in .* that matches nothing beside the page is looked up, and its candidates are chosen below the asset (section 14.2)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+path_check = "error"
+assets = [{ src = "../art/", at = "img" }]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. image:: img/logo.*\n", "art/logo.svg" = "<svg/>\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+dependencies = { "api/page" = ["../art/logo.svg"] }
+findings = []
+
+[[case]]
+name = "the-longest-asset-decides-even-when-its-file-is-missing"
+section = "assets"
+why = "the longest matching at decides; a file missing below it does not fall back to a shorter asset (section 14.2)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+assets = [{ src = "../gen/", at = "data" }, { src = "../gen2/", at = "data/sub" }]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: data/sub/x.txt\n", "gen/sub/x.txt" = "gen\n", "gen2/other.txt" = "other\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+dependencies = { "api/page" = [] }
+findings = []
+
+[[case]]
+name = "the-asset-file-by-its-physical-path-still-escapes"
+section = "assets"
+why = "an asset adds no second way out: a reference that names the asset's file by its physical path is judged exactly as before (section 14.4)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+assets = [{ src = "../shared/x.txt", at = "snippets/x.txt" }]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: ../shared/x.txt\n", "shared/x.txt" = "shared\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+dependencies = { "api/page" = ["../shared/x.txt"] }
+findings = ["path_escape"]
+
+[[case]]
+name = "a-staged-folder-asset-is-inside"
+section = "assets"
+why = "a folder asset that is a directory of file links into another tree (a Bazel tree artifact) reaches each link's target through the lookup, and that target is inside (section 14.4, section 9 identity set)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+path_check = "error"
+assets = [{ src = "../sandbox/doxygen/", at = "doxygen" }]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: doxygen/html/index.txt\n", "execroot/doxygen/html/index.txt" = "index\n", "sandbox/doxygen/html/index.txt" = { link = "../../../execroot/doxygen/html/index.txt" } }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+dependencies = { "api/page" = ["../execroot/doxygen/html/index.txt"] }
+findings = []
+
+[[case]]
+name = "a-lookup-through-a-directory-link-in-a-folder-asset-escapes"
+section = "assets"
+why = "a file reached through a directory link inside a folder asset resolves outside it, and the folder's own file links are the only identity it has, so it escapes (section 14.4, section 9)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+assets = [{ src = "../gen/", at = "data" }]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: data/linked/x.txt\n", "gen/own.txt" = "own\n", "elsewhere/x.txt" = "elsewhere\n", "gen/linked" = { link = "../elsewhere" } }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+dependencies = { "api/page" = ["../elsewhere/x.txt"] }
+findings = ["path_escape"]
+
+[[case]]
+name = "html-copies-every-asset-whether-referenced-or-not"
+section = "assets"
+why = "the html builder copies every asset, a file or every file below a folder, to its mounted path in the output, whether or not a page names it (section 14.5)"
+builder = "html"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+assets = [{ src = "../shared/arch.svg", at = "diagrams/arch.svg" }, { src = "../gen/doxygen/", at = "doxygen" }]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n", "shared/arch.svg" = "<svg/>\n", "gen/doxygen/index.html" = "<p>index</p>\n", "gen/doxygen/sub/a.html" = "<p>a</p>\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+copied = { "api/diagrams/arch.svg" = "../shared/arch.svg", "api/doxygen/index.html" = "../gen/doxygen/index.html", "api/doxygen/sub/a.html" = "../gen/doxygen/sub/a.html" }
+findings = []
+
+[[case]]
+name = "dirhtml-copies-as-html-does"
+section = "assets"
+why = "the dirhtml builder copies every asset to its mounted path, as the html builder does (section 14.5)"
+builder = "dirhtml"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+assets = [{ src = "../shared/arch.svg", at = "diagrams/arch.svg" }]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n", "shared/arch.svg" = "<svg/>\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+copied = { "api/diagrams/arch.svg" = "../shared/arch.svg" }
+findings = []
+
+[[case]]
+name = "singlehtml-copies-nothing"
+section = "assets"
+why = "the singlehtml builder copies no asset: every document is inlined into the root page, so a relative link written in a mounted page does not reach the mounted path (section 14.5)"
+builder = "singlehtml"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+assets = [{ src = "../shared/arch.svg", at = "diagrams/arch.svg" }]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n", "shared/arch.svg" = "<svg/>\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+copied = {}
+findings = []
+
+[[case]]
+name = "a-builder-outside-the-html-family-copies-nothing"
+section = "assets"
+why = "only the html and dirhtml builders copy assets; any other builder copies nothing (section 14.5)"
+builder = "text"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+assets = [{ src = "../shared/arch.svg", at = "diagrams/arch.svg" }]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n", "shared/arch.svg" = "<svg/>\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+copied = {}
+findings = []
+
+[[case]]
+name = "an-asset-with-a-source-suffix-is-not-a-document"
+section = "assets"
+why = "an asset never becomes a document, even with a registered source suffix: it is copied as a file and no page is built from it (sections 14.5, 14.8)"
+builder = "html"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+assets = [{ src = "../shared/part.rst", at = "snippets/part.rst" }]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n", "shared/part.rst" = "Part text.\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+copied = { "api/snippets/part.rst" = "../shared/part.rst" }
+findings = []
+
+[[case]]
+name = "a-walked-file-declared-as-an-asset-stays-a-document"
+section = "assets"
+why = "declaring an asset removes nothing from the document set: a file the walk mounts is still a page, and is copied as well (section 14.8)"
+builder = "html"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+assets = [{ src = "../bundle/part.rst", at = "raw/part.rst" }]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n", "bundle/part.rst" = "Part\n====\n" }
+[case.expect]
+docnames = ["api/page", "api/part", "index"]
+paths = { "api/page" = "../bundle/page.rst", "api/part" = "../bundle/part.rst" }
+copied = { "api/raw/part.rst" = "../bundle/part.rst" }
+findings = []
+
+[[case]]
+name = "copying-a-folder-asset-follows-its-file-links"
+section = "assets"
+why = "a file link below a folder asset is copied as the file it names, so a staged tree is published with its bytes (section 14.5)"
+builder = "html"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+assets = [{ src = "../sandbox/doxygen/", at = "doxygen" }]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n", "execroot/doxygen/index.html" = "<p>index</p>\n", "sandbox/doxygen/index.html" = { link = "../../execroot/doxygen/index.html" } }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+copied = { "api/doxygen/index.html" = "../sandbox/doxygen/index.html" }
+findings = []
+
+[[case]]
+name = "copying-a-folder-asset-does-not-enter-its-directory-links"
+section = "assets"
+why = "a directory link below a folder asset is not descended when copying, as section 9 never descends one for a folder's identity (section 14.5)"
+builder = "html"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+assets = [{ src = "../gen/", at = "gen" }]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n", "gen/own.html" = "<p>own</p>\n", "elsewhere/x.html" = "<p>x</p>\n", "gen/linked" = { link = "../elsewhere" } }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+copied = { "api/gen/own.html" = "../gen/own.html" }
+findings = []
+
+[[case]]
+name = "a-folder-asset-is-copied-unfiltered"
+section = "assets"
+why = "every file below a folder asset is copied, hidden ones included: no ignore file, hidden-entry rule or host exclusion applies to an asset (section 14.5)"
+builder = "html"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+assets = [{ src = "../gen/", at = "gen" }]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n", "gen/.nojekyll" = "", "gen/a.html" = "<p>a</p>\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+copied = { "api/gen/.nojekyll" = "../gen/.nojekyll", "api/gen/a.html" = "../gen/a.html" }
+findings = []
+
+[[case]]
+name = "a-root-mount-asset-is-copied-below-the-output-root"
+section = "assets"
+why = "on a mount with no mount_at an asset is copied to its at below the output directory itself (section 14.5)"
+builder = "html"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+assets = [{ src = "../shared/manual.pdf", at = "files/manual.pdf" }]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n", "shared/manual.pdf" = "pdf\n" }
+[case.expect]
+docnames = ["index", "page"]
+paths = { "page" = "../bundle/page.rst" }
+copied = { "files/manual.pdf" = "../shared/manual.pdf" }
+findings = []
+
+[[case]]
+name = "a-gated-off-mount-copies-nothing"
+section = "assets"
+why = "a mount whose if is false contributes nothing, its assets included: nothing is copied (sections 13.2, 14.8)"
+builder = "html"
+toml = '''
+[variants]
+data = { edition = "basic" }
+
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "pro"
+if = "var.edition == 'pro'"
+assets = [{ src = "../shared/arch.svg", at = "diagrams/arch.svg" }]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n", "shared/arch.svg" = "<svg/>\n" }
+[case.expect]
+docnames = ["index"]
+paths = {}
+copied = {}
+findings = ["mount_gated"]
+
+[[case]]
+name = "two-assets-of-one-mount-at-one-at-are-refused"
+section = "assets"
+why = "two assets of one mount whose at is the same (a trailing / stripped) make the lookup ambiguous, and are refused in every builder (section 14.6)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+assets = [{ src = "../a/", at = "data" }, { src = "../b/", at = "data/" }]
+'''
+tree = { "bundle/page.rst" = "", "a/x.txt" = "a\n", "b/x.txt" = "b\n" }
+[case.divergent.ubcode]
+row = "An asset collision (§14.6)"
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = ["asset_collision"]
+[case.expect]
+refused = true
+
+[[case]]
+name = "two-mounts-assets-at-one-output-path-are-refused"
+section = "assets"
+why = "two assets of any mounts that would be copied to one output path stop the build (section 14.6)"
+builder = "html"
+toml = '''
+[[source.mounts]]
+dir = "../comp"
+mount_at = "comp"
+assets = [{ src = "../one/x.txt", at = "sub/x.txt" }]
+
+[[source.mounts]]
+dir = "../sub"
+mount_at = "comp/sub"
+assets = [{ src = "../two/x.txt", at = "x.txt" }]
+'''
+tree = { "comp/index.rst" = "", "sub/page.rst" = "", "one/x.txt" = "one\n", "two/x.txt" = "two\n" }
+[case.divergent.ubcode]
+row = "An asset collision (§14.6)"
+docnames = ["comp/index", "comp/sub/page", "index"]
+paths = { "comp/index" = "../comp/index.rst", "comp/sub/page" = "../sub/page.rst" }
+copied = { "comp/sub/x.txt" = "../one/x.txt" }
+findings = ["asset_collision"]
+[case.expect]
+refused = true
+
+[[case]]
+name = "an-asset-at-a-pages-output-path-is-refused"
+section = "assets"
+why = "an asset that would be copied to the output file of a page stops the build (section 14.6)"
+builder = "html"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+assets = [{ src = "../shared/guide.html", at = "guide.html" }]
+'''
+tree = { "bundle/guide.rst" = "Guide\n=====\n", "shared/guide.html" = "<p>clash</p>\n" }
+[case.divergent.ubcode]
+row = "An asset collision (§14.6)"
+docnames = ["api/guide", "index"]
+paths = { "api/guide" = "../bundle/guide.rst" }
+copied = {}
+findings = ["asset_collision"]
+[case.expect]
+refused = true
+
+[[case]]
+name = "a-file-below-a-folder-asset-at-a-pages-output-path-is-refused"
+section = "assets"
+why = "a folder asset is judged file by file: one of its files at the output file of a page stops the build (section 14.6)"
+builder = "html"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+assets = [{ src = "../gen/", at = "ref" }]
+'''
+tree = { "bundle/ref/index.rst" = "Ref\n===\n", "gen/index.html" = "<p>clash</p>\n", "gen/other.html" = "<p>other</p>\n" }
+[case.divergent.ubcode]
+row = "An asset collision (§14.6)"
+docnames = ["api/ref/index", "index"]
+paths = { "api/ref/index" = "../bundle/ref/index.rst" }
+copied = { "api/ref/other.html" = "../gen/other.html" }
+findings = ["asset_collision"]
+[case.expect]
+refused = true
+
+[[case]]
+name = "an-asset-file-where-dirhtml-needs-a-folder-is-refused"
+section = "assets"
+why = "a path cannot be a file and a folder at once: an asset file at the folder dirhtml writes a page into stops the build (section 14.6)"
+builder = "dirhtml"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+assets = [{ src = "../shared/guide", at = "guide" }]
+'''
+tree = { "bundle/guide.rst" = "Guide\n=====\n", "shared/guide" = "clash\n" }
+[case.expect]
+refused = true
+
+[[case]]
+name = "an-asset-in-a-builder-folder-is-refused"
+section = "assets"
+why = "an asset that would be copied below the builder's own _static, _images, _downloads or _sources folder stops the build (section 14.6)"
+builder = "html"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+assets = [{ src = "../shared/x.css", at = "_static/x.css" }]
+'''
+tree = { "bundle/page.rst" = "", "shared/x.css" = "p {}\n" }
+[case.divergent.ubcode]
+row = "An asset collision (§14.6)"
+docnames = ["index", "page"]
+paths = { "page" = "../bundle/page.rst" }
+copied = {}
+findings = ["asset_collision"]
+[case.expect]
+refused = true
+
+[[case]]
+name = "an-output-collision-is-not-judged-where-nothing-is-copied"
+section = "assets"
+why = "an output collision is about what is copied, so a builder that copies nothing builds the project (section 14.6)"
+toml = '''
+[[source.mounts]]
+dir = "../comp"
+mount_at = "comp"
+assets = [{ src = "../one/x.txt", at = "sub/x.txt" }]
+
+[[source.mounts]]
+dir = "../sub"
+mount_at = "comp/sub"
+assets = [{ src = "../two/x.txt", at = "x.txt" }]
+'''
+tree = { "comp/index.rst" = "", "sub/page.rst" = "", "one/x.txt" = "one\n", "two/x.txt" = "two\n" }
+[case.expect]
+docnames = ["comp/index", "comp/sub/page", "index"]
+paths = { "comp/index" = "../comp/index.rst", "comp/sub/page" = "../sub/page.rst" }
+findings = []
+
+[[case]]
+name = "an-asset-src-with-a-glob-is-refused"
+section = "assets"
+why = "src names a file, or a folder when written with a trailing /, never a pattern: one written with * or ? is malformed (section 14.7)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+assets = [{ src = "../gen/*.svg", at = "img" }]
+'''
+tree = { "bundle/page.rst" = "", "gen/a.svg" = "<svg/>\n" }
+[case.divergent.ubcode]
+row = "A malformed `assets` entry (§14.7)"
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = ["invalid_mount"]
+[case.expect]
+refused = true
+
+[[case]]
+name = "an-absolute-at-is-refused"
+section = "assets"
+why = "at is relative to mount_at, so one starting with / is malformed (section 14.7)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+assets = [{ src = "../shared/x.txt", at = "/snippets/x.txt" }]
+'''
+tree = { "bundle/page.rst" = "", "shared/x.txt" = "shared\n" }
+[case.divergent.ubcode]
+row = "A malformed `assets` entry (§14.7)"
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = ["invalid_mount"]
+[case.expect]
+refused = true
+
+[[case]]
+name = "an-at-with-a-dot-dot-segment-is-refused"
+section = "assets"
+why = "an at with a .. segment would place the asset outside mount_at, and is malformed (section 14.7)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+assets = [{ src = "../shared/x.txt", at = "../x.txt" }]
+'''
+tree = { "bundle/page.rst" = "", "shared/x.txt" = "shared\n" }
+[case.divergent.ubcode]
+row = "A malformed `assets` entry (§14.7)"
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = ["invalid_mount"]
+[case.expect]
+refused = true
+
+[[case]]
+name = "an-at-with-a-dot-segment-is-refused"
+section = "assets"
+why = "an at with a . segment is malformed rather than collapsed, so every at has one spelling (section 14.7)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+assets = [{ src = "../shared/x.txt", at = "snippets/./x.txt" }]
+'''
+tree = { "bundle/page.rst" = "", "shared/x.txt" = "shared\n" }
+[case.divergent.ubcode]
+row = "A malformed `assets` entry (§14.7)"
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = ["invalid_mount"]
+[case.expect]
+refused = true
+
+[[case]]
+name = "an-empty-at-is-refused"
+section = "assets"
+why = "an empty at names no place, and is malformed (section 14.7)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+assets = [{ src = "../gen/", at = "" }]
+'''
+tree = { "bundle/page.rst" = "", "gen/x.txt" = "x\n" }
+[case.divergent.ubcode]
+row = "A malformed `assets` entry (§14.7)"
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = ["invalid_mount"]
+[case.expect]
+refused = true
+
+[[case]]
+name = "an-at-with-an-empty-segment-is-refused"
+section = "assets"
+why = "an at with an empty interior segment is malformed rather than collapsed, so every at has one spelling (section 14.7)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+assets = [{ src = "../shared/x.txt", at = "snippets//x.txt" }]
+'''
+tree = { "bundle/page.rst" = "", "shared/x.txt" = "shared\n" }
+[case.divergent.ubcode]
+row = "A malformed `assets` entry (§14.7)"
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = ["invalid_mount"]
+[case.expect]
+refused = true
+
+[[case]]
+name = "an-at-with-a-backslash-is-refused"
+section = "assets"
+why = "at is /-separated on every platform, so a backslash, a separator on one platform and a file-name character on another, is malformed everywhere (section 14.7)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+assets = [{ src = "../shared/x.txt", at = 'snippets\x.txt' }]
+'''
+tree = { "bundle/page.rst" = "", "shared/x.txt" = "shared\n" }
+[case.divergent.ubcode]
+row = "A malformed `assets` entry (§14.7)"
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = ["invalid_mount"]
+[case.expect]
+refused = true
+
+[[case]]
+name = "an-asset-written-as-a-folder-naming-a-file-is-refused"
+section = "assets"
+why = "a src written with a trailing / that names an existing file is malformed: the spelling decides, never the disk (sections 9, 14.7)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+assets = [{ src = "../shared/x.txt/", at = "snippets/x.txt" }]
+'''
+tree = { "bundle/page.rst" = "", "shared/x.txt" = "shared\n" }
+[case.divergent.ubcode]
+row = "A malformed `assets` entry (§14.7)"
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = ["invalid_mount"]
+[case.expect]
+refused = true
+
+[[case]]
+name = "an-asset-written-as-a-file-naming-a-directory-is-refused"
+section = "assets"
+why = "a src written without a trailing / that names an existing directory, judged through a link, is malformed: the spelling decides, never the disk (sections 9, 14.7)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+assets = [{ src = "../alias", at = "gen" }]
+'''
+tree = { "bundle/page.rst" = "", "gen/x.txt" = "x\n", "alias" = { link = "gen" } }
+[case.divergent.ubcode]
+row = "A malformed `assets` entry (§14.7)"
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = ["invalid_mount"]
+[case.expect]
+refused = true
+
+[[case]]
+name = "an-asset-without-at-is-refused"
+section = "assets"
+why = "an asset table without at says nothing about where the asset appears, and is malformed (section 14.7)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+assets = [{ src = "../shared/x.txt" }]
+'''
+tree = { "bundle/page.rst" = "", "shared/x.txt" = "shared\n" }
+[case.divergent.ubcode]
+row = "A malformed `assets` entry (§14.7)"
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = ["invalid_mount"]
+[case.expect]
+refused = true
+
+[[case]]
+name = "an-asset-without-src-is-refused"
+section = "assets"
+why = "an asset table without src names no file, and is malformed (section 14.7)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+assets = [{ at = "snippets/x.txt" }]
+'''
+tree = { "bundle/page.rst" = "" }
+[case.divergent.ubcode]
+row = "A malformed `assets` entry (§14.7)"
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = ["invalid_mount"]
+[case.expect]
+refused = true
+
+[[case]]
+name = "an-unknown-key-in-an-asset-is-refused"
+section = "assets"
+why = "an asset table holds src and at and nothing else: an unknown key there is malformed, unlike one on the mount entry (sections 4, 14.7)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+assets = [{ src = "../shared/x.txt", at = "snippets/x.txt", copy = false }]
+'''
+tree = { "bundle/page.rst" = "", "shared/x.txt" = "shared\n" }
+[case.divergent.ubcode]
+row = "A malformed `assets` entry (§14.7)"
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = ["invalid_mount"]
+[case.expect]
+refused = true
+
+[[case]]
+name = "assets-that-are-not-an-array-of-tables-are-refused"
+section = "assets"
+why = "assets of any other type than an array of tables is a configuration this reader cannot interpret (sections 7.1, 14.7)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+assets = "../shared/"
+'''
+tree = { "bundle/page.rst" = "", "shared/x.txt" = "shared\n" }
+[case.expect]
+refused = true
+
+[[case]]
+name = "an-asset-naming-nothing-is-reported-and-dropped"
+section = "assets"
+why = "an asset whose src names nothing on disk is reported and dropped, and the rest of the mount is mounted (section 14.7)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+assets = [{ src = "../shared/x.txt", at = "snippets/x.txt" }]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: snippets/x.txt\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+dependencies = { "api/page" = [] }
+findings = ["missing_asset"]
+
+[[case]]
+name = "an-asset-through-a-dangling-link-is-missing"
+section = "assets"
+why = "src is judged through a link, so a dangling one names nothing and the asset is reported and dropped (section 14.7)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+assets = [{ src = "../shared/x.txt", at = "snippets/x.txt" }]
+'''
+tree = { "bundle/page.rst" = "", "shared/x.txt" = { link = "../nowhere/x.txt" } }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = ["missing_asset"]
+
+[[case]]
+name = "a-gated-off-mounts-missing-asset-is-not-reported"
+section = "assets"
+why = "a gated-off mount makes no report of its own, so its missing asset is not reported (sections 13.2, 14.8)"
+toml = '''
+[variants]
+data = { edition = "basic" }
+
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "pro"
+if = "var.edition == 'pro'"
+assets = [{ src = "../shared/x.txt", at = "snippets/x.txt" }]
+'''
+tree = { "bundle/page.rst" = "" }
+[case.expect]
+docnames = ["index"]
+paths = {}
+findings = ["mount_gated"]
