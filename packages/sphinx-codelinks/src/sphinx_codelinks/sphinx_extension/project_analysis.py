@@ -153,7 +153,12 @@ def url_context(
     local_url_field = None
     remote_url_field = None
     remote_url_pattern = None
-    if codelinks_config.set_local_url:
+    same_url_field = (
+        codelinks_config.set_local_url
+        and codelinks_config.set_remote_url
+        and codelinks_config.local_url_field == codelinks_config.remote_url_field
+    )
+    if codelinks_config.set_local_url and not same_url_field:
         local_url_field = codelinks_config.local_url_field
     if codelinks_config.set_remote_url and project_config["remote_url_pattern"]:
         remote_url_field = codelinks_config.remote_url_field
