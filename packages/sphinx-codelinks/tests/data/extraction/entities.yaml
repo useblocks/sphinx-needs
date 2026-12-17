@@ -3394,3 +3394,40 @@ rule_swift_names_inside_an_unnamed_property:
     }
   truth:
     - {id: IMPL_N_SWIFT_NAMELESS, outcome: exact, entity_kind: "function", qualified_name: null, start: 4, mechanism: leading, compiler: "syntax-only: rule case"}
+
+rule_cpp_marker_before_a_friend_of_another_shape:
+  # A friend returning a pointer to a pointer is looked through. A marker before these
+  # friends stays with the class around them: one returning a pointer to a member
+  # function and one whose name is parenthesised (neither name is a plain one), and a
+  # hidden friend whose body is only macro statements without ``;``, which the grammar
+  # reads as a declaration with a braced initializer rather than a definition. That
+  # declaration runs on to the next ``;``, so a marker after such a friend, before the
+  # next member, stays with the class around too.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    #define M(x) (void)x;
+    namespace ns {
+    struct W {
+        // @A pointer to a pointer, IMPL_R_FRS_1, impl
+        friend const W* const* pp(W&);
+        // @A member function pointer's return, IMPL_R_FRS_2, impl
+        friend void (W::*mp(W&))();
+        // @A parenthesised name, IMPL_R_FRS_3, impl
+        friend void (pn)(W&);
+        // @A body of one macro statement, IMPL_R_FRS_4, impl
+        friend void m1(W& w) { M(w) }
+        // @need-ids: IMPL_R_FRS_5
+        friend void m2(W& w) { M(w) M(w) }
+        // @After a body of macro statements, IMPL_R_FRS_6, impl
+        friend void after(W&);
+    };
+    }
+  truth:
+    - {id: IMPL_R_FRS_1, outcome: exact, entity_kind: "function", qualified_name: "ns::pp", start: 5, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: const W *const *ns::pp(W &)"}
+    - {id: IMPL_R_FRS_2, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 3, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: void (ns::W::*ns::mp(W &))() -- a member function pointer's return is no plain name, so the class around it"}
+    - {id: IMPL_R_FRS_3, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 3, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: void (ns::pn)(W &) -- a parenthesised name is no plain name, so the class around it"}
+    - {id: IMPL_R_FRS_4, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 3, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: void ns::m1(W &w) -- read as a declaration with a braced initializer, so the class around it"}
+    - {id: IMPL_R_FRS_5, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 3, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: void ns::m2(W &w) -- read as a declaration with a braced initializer (measured alone too), and the marker sits inside the misread declaration of m1 before it, so the class around it"}
+    - {id: IMPL_R_FRS_6, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 3, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: void ns::after(W &) -- the marker sits inside the misread declaration before it, so the class around it"}

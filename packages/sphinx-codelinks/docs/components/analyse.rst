@@ -249,13 +249,19 @@ A marker before any other friend is attached to the class around it:
 a friend class (``friend class Other;``), which is no entity;
 a friend whose name is qualified (``friend void ns2::q(int);``, ``friend void ::g(int);``,
 a member of another class such as ``friend void Other::g();``), whose lookup the syntax cannot resolve;
+a friend whose name is otherwise no plain one: an attribute on it (``friend void f [[maybe_unused]] (W&);``)
+or parentheses around it (``friend void (f)(W&);``);
 a friend whose head the grammar misreads (a conversion operator, constructor or destructor of another class such
 as ``friend X::operator int() const;``, a macro before the return type), where a parse error in a hidden friend's
-body (a macro statement without ``;``) does not count;
+body (a macro statement without ``;``) does not count while the grammar still reads a body;
+a hidden friend whose body is only macro statements without ``;`` (``friend void f(W& w) { M(w) }``),
+which the grammar reads as a declaration with a braced initializer running on to the next ``;``,
+so that a marker after it, before the next member, is attached to the class around too;
 a defaulted or deleted friend operator (``friend bool operator==(const W&, const W&) = default;``);
 a specialisation (``friend void f<>(W);``, and ``friend bool operator== <>(const K&, const K&);``
 in a class template);
-and a friend returning a function pointer (``friend void (*fp(W&))(int);``).
+and a friend returning a pointer to a function or to a member function (``friend void (*fp(W&))(int);``,
+``friend void (W::*mp(W&))();``).
 In Rust, an ``impl`` inside a function is named without the function's path,
 and an ``impl W`` for a ``W`` brought in with ``use`` is named in the module the ``impl`` is written in.
 The needs ``src-trace`` creates carry no field for the entity: it is recorded here, in the analysis output,
