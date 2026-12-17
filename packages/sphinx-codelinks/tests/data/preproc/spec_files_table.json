@@ -1,0 +1,1553 @@
+{
+  "description": "THE SHARED SPEC FILES TABLE: a spec file's text -> accepted? and the directories it adds, as written (sphinx-codelinks' analyse/preproc/specs.py: classify). The shipped rows are the 13 files of the Arm GNU 13.2.Rel1 toolchain and of Debian's gcc-arm-none-eabi 13.2.1, copied byte for byte. A '=' DIR is joined to the derived sysroot by the lookup, not here, and only for the Arm GNU layout.",
+  "rows": [
+    {
+      "id": "armgnu_aprofile_validation_v2m",
+      "rule": "shipped",
+      "text": "# aprofile-validation-v2m.specs\n#\n# Spec file for AArch32 A profile baremetal newlib, libgloss on\n# VALIDATION platform with AngelAPI semi-hosting version 2 using the HLT\n# trap instruction.\n#\n# This Spec file is also appropriate for the foundation model.\n\n%rename link old_link\n\n*link:\n--defsym=_rdimon_vector_base=0x00000000 -Ttext-segment=0x00010000 %(old_link)\n\n%rename lib libc\n\n*libgloss:\n-lrdimon-v2m\n\n*lib:\ncpu-init/rdimon-aem.o%s --start-group %(libc) %(libgloss) --end-group\n\n*startfile:\ncrti%O%s crtbegin%O%s %{!pg:rdimon-crt0-v2m%O%s} %{pg:rdimon-crt0-v2m%O%s}\n",
+      "accepted": true,
+      "adds": [],
+      "note": "Arm GNU 13.2.Rel1"
+    },
+    {
+      "id": "armgnu_aprofile_validation",
+      "rule": "shipped",
+      "text": "# aprofile-validation.specs\n#\n# Spec file for AArch32 A profile baremetal newlib, libgloss on\n# VALIDATION platform with AngelAPI semi-hosting version 2 using the SVC\n# trap instruction.\n#\n# This Spec file is also appropriate for the foundation model.\n\n%rename link old_link\n\n*link:\n--defsym=_rdimon_vector_base=0x00000000 -Ttext-segment=0x00010000 %(old_link)\n\n%rename lib libc\n\n*libgloss:\n-lrdimon\n\n*lib:\ncpu-init/rdimon-aem.o%s --start-group %(libc) %(libgloss) --end-group\n\n*startfile:\ncrti%O%s crtbegin%O%s %{!pg:rdimon-crt0%O%s} %{pg:rdimon-crt0%O%s}\n",
+      "accepted": true,
+      "adds": [],
+      "note": "Arm GNU 13.2.Rel1"
+    },
+    {
+      "id": "armgnu_aprofile_ve_v2m",
+      "rule": "shipped",
+      "text": "# aprofile-ve-v2m.specs\n#\n# Spec file for AArch32 A profile baremetal newlib, libgloss on VE platform with AngelAPI\n# semi-hosting version 2 using the HLT trap instruction.\n#\n# This Spec file is also appropriate for the foundation model.\n\n%rename link old_link\n\n*link:\n--defsym=_rdimon_vector_base=0x80000000 -Ttext-segment=0x80010000 %(old_link)\n\n%rename lib libc\n\n*libgloss:\n-lrdimon-v2m\n\n*lib:\ncpu-init/rdimon-aem.o%s --start-group %(libc) %(libgloss) --end-group\n\n*startfile:\ncrti%O%s crtbegin%O%s %{!pg:rdimon-crt0-v2m%O%s} %{pg:rdimon-crt0-v2m%O%s}\n",
+      "accepted": true,
+      "adds": [],
+      "note": "Arm GNU 13.2.Rel1"
+    },
+    {
+      "id": "armgnu_aprofile_ve",
+      "rule": "shipped",
+      "text": "# aprofile-ve.specs\n#\n# Spec file for AArch32 A profile baremetal newlib, libgloss on VE platform with AngelAPI\n# semi-hosting version 2 using the SVC trap instruction.\n#\n# This Spec file is also appropriate for the foundation model.\n\n%rename link old_link\n\n*link:\n--defsym=_rdimon_vector_base=0x80000000 -Ttext-segment=0x80010000 %(old_link)\n\n%rename lib libc\n\n*libgloss:\n-lrdimon\n\n*lib:\ncpu-init/rdimon-aem.o%s --start-group %(libc) %(libgloss) --end-group\n\n*startfile:\ncrti%O%s crtbegin%O%s %{!pg:rdimon-crt0%O%s} %{pg:rdimon-crt0%O%s}\n",
+      "accepted": true,
+      "adds": [],
+      "note": "Arm GNU 13.2.Rel1"
+    },
+    {
+      "id": "armgnu_iq80310",
+      "rule": "shipped",
+      "text": "%rename link                old_link\n\n*link:\n-T redboot.ld%s -Ttext 0xA0020000 %(old_link)\n\n*startfile:\ncrti%O%s crtbegin%O%s %{!pg:redboot-crt0%O%s} %{pg:redboot-crt0%O%s} redboot-syscalls%O%s\n\n",
+      "accepted": true,
+      "adds": [],
+      "note": "Arm GNU 13.2.Rel1"
+    },
+    {
+      "id": "armgnu_linux",
+      "rule": "shipped",
+      "text": "%rename lib libc\n\n*libgloss:\n-lgloss-linux\n\n*lib:\n%(libc) %(libgloss)\n\n*startfile:\nlinux-crt0%O%s crti%O%s crtbegin%O%s\n\n",
+      "accepted": true,
+      "adds": [],
+      "note": "Arm GNU 13.2.Rel1"
+    },
+    {
+      "id": "armgnu_nano",
+      "rule": "shipped",
+      "text": "%rename link                nano_link\n%rename link_gcc_c_sequence                nano_link_gcc_c_sequence\n%rename cpp_unique_options\t\tnano_cpp_unique_options\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(nano_cpp_unique_options)\n\n*nano_libc:\n-lc_nano\n\n*nano_libgloss:\n%{specs=rdimon.specs:-lrdimon_nano} %{specs=nosys.specs:-lnosys}\n\n*link_gcc_c_sequence:\n%(nano_link_gcc_c_sequence) --start-group %G %(nano_libc) %(nano_libgloss) --end-group\n\n*link:\n%(nano_link) %:replace-outfile(-lc -lc_nano) %:replace-outfile(-lg -lg_nano) %:replace-outfile(-lrdimon -lrdimon_nano) %:replace-outfile(-lstdc++ -lstdc++_nano) %:replace-outfile(-lsupc++ -lsupc++_nano)\n\n*lib:\n%{!shared:%{g*:-lg_nano} %{!p:%{!pg:-lc_nano}}%{p:-lc_p}%{pg:-lc_p}}\n\n",
+      "accepted": true,
+      "adds": [
+        "=/include/newlib-nano"
+      ],
+      "note": "Arm GNU 13.2.Rel1"
+    },
+    {
+      "id": "armgnu_nosys",
+      "rule": "shipped",
+      "text": "%rename link_gcc_c_sequence                nosys_link_gcc_c_sequence\n\n*nosys_libgloss:\n-lnosys\n\n*nosys_libc:\n%{!specs=nano.specs:-lc} %{specs=nano.specs:-lc_nano}\n\n*link_gcc_c_sequence:\n%(nosys_link_gcc_c_sequence) --start-group %G %(nosys_libc) %(nosys_libgloss) --end-group\n\n",
+      "accepted": true,
+      "adds": [],
+      "note": "Arm GNU 13.2.Rel1"
+    },
+    {
+      "id": "armgnu_pid",
+      "rule": "shipped",
+      "text": "%rename link                old_link\n\n*link:\n-T redboot.ld%s -Ttext 0x10000 %(old_link)\n\n*startfile:\ncrti%O%s crtbegin%O%s %{!pg:redboot-crt0%O%s} %{pg:redboot-crt0%O%s} redboot-syscalls%O%s\n\n",
+      "accepted": true,
+      "adds": [],
+      "note": "Arm GNU 13.2.Rel1"
+    },
+    {
+      "id": "armgnu_rdimon_v2m",
+      "rule": "shipped",
+      "text": "# rdimon-v2m.specs\n#\n# Spec file for AArch64 baremetal newlib with version 2 of the\n# AngelAPI semi-hosting. This version is intended for AArch64/AArch32\n# mixed mode executables and as such uses the HLT trap instruction.\n#\n# This version supports extensibility through an extension mechanism.\n\n%rename link_gcc_c_sequence                rdimon_link_gcc_c_sequence\n\n*rdimon_libc:\n%{!specs=nano.specs:-lc} %{specs=nano.specs:-lc_nano}\n\n*rdimon_libgloss:\n%{!specs=nano.specs:-lrdimon-v2m} %{specs=nano.specs:-lrdimon-v2m_nano}\n\n*link_gcc_c_sequence:\n%(rdimon_link_gcc_c_sequence) --start-group %G %(rdimon_libc) %(rdimon_libgloss) --end-group\n\n*startfile:\ncrti%O%s crtbegin%O%s %{!pg:rdimon-crt0-v2m%O%s} %{pg:rdimon-crt0-v2m%O%s}\n\n",
+      "accepted": true,
+      "adds": [],
+      "note": "Arm GNU 13.2.Rel1"
+    },
+    {
+      "id": "armgnu_rdimon",
+      "rule": "shipped",
+      "text": "# rdimon.specs\n#\n# Spec file for AArch64 baremetal newlib with version 2 of the\n# AngelAPI semi-hosting using the SVC trap instruction.\n#\n# This version supports extensibility through an extension mechanism.\n\n%rename link_gcc_c_sequence                rdimon_link_gcc_c_sequence\n\n*rdimon_libc:\n%{!specs=nano.specs:-lc} %{specs=nano.specs:-lc_nano}\n\n*rdimon_libgloss:\n%{!specs=nano.specs:-lrdimon} %{specs=nano.specs:-lrdimon_nano}\n\n*link_gcc_c_sequence:\n%(rdimon_link_gcc_c_sequence) --start-group %G %(rdimon_libc) %(rdimon_libgloss) --end-group\n\n*startfile:\ncrti%O%s crtbegin%O%s %{!pg:rdimon-crt0%O%s} %{pg:rdimon-crt0%O%s}\n\n",
+      "accepted": true,
+      "adds": [],
+      "note": "Arm GNU 13.2.Rel1"
+    },
+    {
+      "id": "armgnu_rdpmon",
+      "rule": "shipped",
+      "text": "%rename link                old_link\n\n*link:\n%(old_link) -lrdpmon\n\n*startfile:\ncrti%O%s crtbegin%O%s %{!pg:rdpmon-crt0%O%s} %{pg:rdpmon-crt0%O%s}\n\n",
+      "accepted": true,
+      "adds": [],
+      "note": "Arm GNU 13.2.Rel1"
+    },
+    {
+      "id": "armgnu_redboot",
+      "rule": "shipped",
+      "text": "%rename link                old_link\n\n*link:\n-T redboot.ld%s -Ttext 0x20000 %(old_link)\n\n*startfile:\ncrti%O%s crtbegin%O%s %{!pg:redboot-crt0%O%s} %{pg:redboot-crt0%O%s} redboot-syscalls%O%s\n\n",
+      "accepted": true,
+      "adds": [],
+      "note": "Arm GNU 13.2.Rel1"
+    },
+    {
+      "id": "debian_aprofile_validation_v2m",
+      "rule": "shipped",
+      "text": "# aprofile-validation-v2m.specs\n#\n# Spec file for AArch32 A profile baremetal newlib, libgloss on\n# VALIDATION platform with AngelAPI semi-hosting version 2 using the HLT\n# trap instruction.\n#\n# This Spec file is also appropriate for the foundation model.\n\n%rename link old_link\n\n*link:\n--defsym=_rdimon_vector_base=0x00000000 -Ttext-segment=0x00010000 %(old_link)\n\n%rename lib libc\n\n*libgloss:\n-lrdimon-v2m\n\n*lib:\ncpu-init/rdimon-aem.o%s --start-group %(libc) %(libgloss) --end-group\n\n*startfile:\ncrti%O%s crtbegin%O%s %{!pg:rdimon-crt0-v2m%O%s} %{pg:rdimon-crt0-v2m%O%s}\n",
+      "accepted": true,
+      "adds": [],
+      "note": "Debian gcc-arm-none-eabi 15:13.2.rel1-2"
+    },
+    {
+      "id": "debian_aprofile_validation",
+      "rule": "shipped",
+      "text": "# aprofile-validation.specs\n#\n# Spec file for AArch32 A profile baremetal newlib, libgloss on\n# VALIDATION platform with AngelAPI semi-hosting version 2 using the SVC\n# trap instruction.\n#\n# This Spec file is also appropriate for the foundation model.\n\n%rename link old_link\n\n*link:\n--defsym=_rdimon_vector_base=0x00000000 -Ttext-segment=0x00010000 %(old_link)\n\n%rename lib libc\n\n*libgloss:\n-lrdimon\n\n*lib:\ncpu-init/rdimon-aem.o%s --start-group %(libc) %(libgloss) --end-group\n\n*startfile:\ncrti%O%s crtbegin%O%s %{!pg:rdimon-crt0%O%s} %{pg:rdimon-crt0%O%s}\n",
+      "accepted": true,
+      "adds": [],
+      "note": "Debian gcc-arm-none-eabi 15:13.2.rel1-2"
+    },
+    {
+      "id": "debian_aprofile_ve_v2m",
+      "rule": "shipped",
+      "text": "# aprofile-ve-v2m.specs\n#\n# Spec file for AArch32 A profile baremetal newlib, libgloss on VE platform with AngelAPI\n# semi-hosting version 2 using the HLT trap instruction.\n#\n# This Spec file is also appropriate for the foundation model.\n\n%rename link old_link\n\n*link:\n--defsym=_rdimon_vector_base=0x80000000 -Ttext-segment=0x80010000 %(old_link)\n\n%rename lib libc\n\n*libgloss:\n-lrdimon-v2m\n\n*lib:\ncpu-init/rdimon-aem.o%s --start-group %(libc) %(libgloss) --end-group\n\n*startfile:\ncrti%O%s crtbegin%O%s %{!pg:rdimon-crt0-v2m%O%s} %{pg:rdimon-crt0-v2m%O%s}\n",
+      "accepted": true,
+      "adds": [],
+      "note": "Debian gcc-arm-none-eabi 15:13.2.rel1-2"
+    },
+    {
+      "id": "debian_aprofile_ve",
+      "rule": "shipped",
+      "text": "# aprofile-ve.specs\n#\n# Spec file for AArch32 A profile baremetal newlib, libgloss on VE platform with AngelAPI\n# semi-hosting version 2 using the SVC trap instruction.\n#\n# This Spec file is also appropriate for the foundation model.\n\n%rename link old_link\n\n*link:\n--defsym=_rdimon_vector_base=0x80000000 -Ttext-segment=0x80010000 %(old_link)\n\n%rename lib libc\n\n*libgloss:\n-lrdimon\n\n*lib:\ncpu-init/rdimon-aem.o%s --start-group %(libc) %(libgloss) --end-group\n\n*startfile:\ncrti%O%s crtbegin%O%s %{!pg:rdimon-crt0%O%s} %{pg:rdimon-crt0%O%s}\n",
+      "accepted": true,
+      "adds": [],
+      "note": "Debian gcc-arm-none-eabi 15:13.2.rel1-2"
+    },
+    {
+      "id": "debian_iq80310",
+      "rule": "shipped",
+      "text": "%rename link                old_link\n\n*link:\n-T redboot.ld%s -Ttext 0xA0020000 %(old_link)\n\n*startfile:\ncrti%O%s crtbegin%O%s %{!pg:redboot-crt0%O%s} %{pg:redboot-crt0%O%s} redboot-syscalls%O%s\n\n",
+      "accepted": true,
+      "adds": [],
+      "note": "Debian gcc-arm-none-eabi 15:13.2.rel1-2"
+    },
+    {
+      "id": "debian_linux",
+      "rule": "shipped",
+      "text": "%rename lib libc\n\n*libgloss:\n-lgloss-linux\n\n*lib:\n%(libc) %(libgloss)\n\n*startfile:\nlinux-crt0%O%s crti%O%s crtbegin%O%s\n\n",
+      "accepted": true,
+      "adds": [],
+      "note": "Debian gcc-arm-none-eabi 15:13.2.rel1-2"
+    },
+    {
+      "id": "debian_nano",
+      "rule": "shipped",
+      "text": "%rename link                nano_link\n%rename link_gcc_c_sequence                nano_link_gcc_c_sequence\n%rename cpp_unique_options\t\tnano_cpp_unique_options\n\n*cpp_unique_options:\n-isystem /usr/include/newlib/nano %(nano_cpp_unique_options)\n\n*nano_libc:\n-lc_nano\n\n*nano_libgloss:\n%{specs=rdimon.specs:-lrdimon_nano} %{specs=nosys.specs:-lnosys}\n\n*link_gcc_c_sequence:\n%(nano_link_gcc_c_sequence) --start-group %G %(nano_libc) %(nano_libgloss) --end-group\n\n*link:\n%(nano_link) %:replace-outfile(-lc -lc_nano) %:replace-outfile(-lg -lg_nano) %:replace-outfile(-lrdimon -lrdimon_nano) %:replace-outfile(-lstdc++ -lstdc++_nano) %:replace-outfile(-lsupc++ -lsupc++_nano)\n\n*lib:\n%{!shared:%{g*:-lg_nano} %{!p:%{!pg:-lc_nano}}%{p:-lc_p}%{pg:-lc_p}}\n\n",
+      "accepted": true,
+      "adds": [
+        "/usr/include/newlib/nano"
+      ],
+      "note": "Debian gcc-arm-none-eabi 15:13.2.rel1-2"
+    },
+    {
+      "id": "debian_nosys",
+      "rule": "shipped",
+      "text": "%rename link_gcc_c_sequence                nosys_link_gcc_c_sequence\n\n*nosys_libgloss:\n-lnosys\n\n*nosys_libc:\n%{!specs=nano.specs:-lc} %{specs=nano.specs:-lc_nano}\n\n*link_gcc_c_sequence:\n%(nosys_link_gcc_c_sequence) --start-group %G %(nosys_libc) %(nosys_libgloss) --end-group\n\n",
+      "accepted": true,
+      "adds": [],
+      "note": "Debian gcc-arm-none-eabi 15:13.2.rel1-2"
+    },
+    {
+      "id": "debian_pid",
+      "rule": "shipped",
+      "text": "%rename link                old_link\n\n*link:\n-T redboot.ld%s -Ttext 0x10000 %(old_link)\n\n*startfile:\ncrti%O%s crtbegin%O%s %{!pg:redboot-crt0%O%s} %{pg:redboot-crt0%O%s} redboot-syscalls%O%s\n\n",
+      "accepted": true,
+      "adds": [],
+      "note": "Debian gcc-arm-none-eabi 15:13.2.rel1-2"
+    },
+    {
+      "id": "debian_rdimon_v2m",
+      "rule": "shipped",
+      "text": "# rdimon-v2m.specs\n#\n# Spec file for AArch64 baremetal newlib with version 2 of the\n# AngelAPI semi-hosting. This version is intended for AArch64/AArch32\n# mixed mode executables and as such uses the HLT trap instruction.\n#\n# This version supports extensibility through an extension mechanism.\n\n%rename link_gcc_c_sequence                rdimon_link_gcc_c_sequence\n\n*rdimon_libc:\n%{!specs=nano.specs:-lc} %{specs=nano.specs:-lc_nano}\n\n*rdimon_libgloss:\n%{!specs=nano.specs:-lrdimon-v2m} %{specs=nano.specs:-lrdimon-v2m_nano}\n\n*link_gcc_c_sequence:\n%(rdimon_link_gcc_c_sequence) --start-group %G %(rdimon_libc) %(rdimon_libgloss) --end-group\n\n*startfile:\ncrti%O%s crtbegin%O%s %{!pg:rdimon-crt0-v2m%O%s} %{pg:rdimon-crt0-v2m%O%s}\n\n",
+      "accepted": true,
+      "adds": [],
+      "note": "Debian gcc-arm-none-eabi 15:13.2.rel1-2"
+    },
+    {
+      "id": "debian_rdimon",
+      "rule": "shipped",
+      "text": "# rdimon.specs\n#\n# Spec file for AArch64 baremetal newlib with version 2 of the\n# AngelAPI semi-hosting using the SVC trap instruction.\n#\n# This version supports extensibility through an extension mechanism.\n\n%rename link_gcc_c_sequence                rdimon_link_gcc_c_sequence\n\n*rdimon_libc:\n%{!specs=nano.specs:-lc} %{specs=nano.specs:-lc_nano}\n\n*rdimon_libgloss:\n%{!specs=nano.specs:-lrdimon} %{specs=nano.specs:-lrdimon_nano}\n\n*link_gcc_c_sequence:\n%(rdimon_link_gcc_c_sequence) --start-group %G %(rdimon_libc) %(rdimon_libgloss) --end-group\n\n*startfile:\ncrti%O%s crtbegin%O%s %{!pg:rdimon-crt0%O%s} %{pg:rdimon-crt0%O%s}\n\n",
+      "accepted": true,
+      "adds": [],
+      "note": "Debian gcc-arm-none-eabi 15:13.2.rel1-2"
+    },
+    {
+      "id": "debian_rdpmon",
+      "rule": "shipped",
+      "text": "%rename link                old_link\n\n*link:\n%(old_link) -lrdpmon\n\n*startfile:\ncrti%O%s crtbegin%O%s %{!pg:rdpmon-crt0%O%s} %{pg:rdpmon-crt0%O%s}\n\n",
+      "accepted": true,
+      "adds": [],
+      "note": "Debian gcc-arm-none-eabi 15:13.2.rel1-2"
+    },
+    {
+      "id": "debian_redboot",
+      "rule": "shipped",
+      "text": "%rename link                old_link\n\n*link:\n-T redboot.ld%s -Ttext 0x20000 %(old_link)\n\n*startfile:\ncrti%O%s crtbegin%O%s %{!pg:redboot-crt0%O%s} %{pg:redboot-crt0%O%s} redboot-syscalls%O%s\n\n",
+      "accepted": true,
+      "adds": [],
+      "note": "Debian gcc-arm-none-eabi 15:13.2.rel1-2"
+    },
+    {
+      "id": "include",
+      "rule": "P3",
+      "text": "%include <nosys.specs>\n",
+      "accepted": false,
+      "adds": [],
+      "note": "M6: GCC reads another file"
+    },
+    {
+      "id": "include_noerr",
+      "rule": "P3",
+      "text": "%include_noerr <nosys.specs>\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "other_directive",
+      "rule": "P3",
+      "text": "%rename link old_link\n%frobnicate\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "suffix_rule",
+      "rule": "P3",
+      "text": ".zz:\n@c\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "text_outside_a_definition",
+      "rule": "P3",
+      "text": "-lfoo\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "nul_anywhere",
+      "rule": "A1.4",
+      "text": "# a comment\u0000\n%rename link_gcc_c_sequence                nosys_link_gcc_c_sequence\n\n*nosys_libgloss:\n-lnosys\n\n*nosys_libc:\n%{!specs=nano.specs:-lc} %{specs=nano.specs:-lc_nano}\n\n*link_gcc_c_sequence:\n%(nosys_link_gcc_c_sequence) --start-group %G %(nosys_libc) %(nosys_libgloss) --end-group\n\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "crlf_nosys",
+      "rule": "A1.4",
+      "text": "%rename link_gcc_c_sequence                nosys_link_gcc_c_sequence\r\n\r\n*nosys_libgloss:\r\n-lnosys\r\n\r\n*nosys_libc:\r\n%{!specs=nano.specs:-lc} %{specs=nano.specs:-lc_nano}\r\n\r\n*link_gcc_c_sequence:\r\n%(nosys_link_gcc_c_sequence) --start-group %G %(nosys_libc) %(nosys_libgloss) --end-group\r\n\r\n",
+      "accepted": true,
+      "adds": [],
+      "note": "GCC reads it as the LF file (measured)"
+    },
+    {
+      "id": "crlf_nano",
+      "rule": "A1.4",
+      "text": "%rename link                nano_link\r\n%rename link_gcc_c_sequence                nano_link_gcc_c_sequence\r\n%rename cpp_unique_options\t\tnano_cpp_unique_options\r\n\r\n*cpp_unique_options:\r\n-isystem =/include/newlib-nano %(nano_cpp_unique_options)\r\n\r\n*nano_libc:\r\n-lc_nano\r\n\r\n*nano_libgloss:\r\n%{specs=rdimon.specs:-lrdimon_nano} %{specs=nosys.specs:-lnosys}\r\n\r\n*link_gcc_c_sequence:\r\n%(nano_link_gcc_c_sequence) --start-group %G %(nano_libc) %(nano_libgloss) --end-group\r\n\r\n*link:\r\n%(nano_link) %:replace-outfile(-lc -lc_nano) %:replace-outfile(-lg -lg_nano) %:replace-outfile(-lrdimon -lrdimon_nano) %:replace-outfile(-lstdc++ -lstdc++_nano) %:replace-outfile(-lsupc++ -lsupc++_nano)\r\n\r\n*lib:\r\n%{!shared:%{g*:-lg_nano} %{!p:%{!pg:-lc_nano}}%{p:-lc_p}%{pg:-lc_p}}\r\n\r\n",
+      "accepted": true,
+      "adds": [
+        "=/include/newlib-nano"
+      ],
+      "note": "GCC: newlib-nano first (measured)"
+    },
+    {
+      "id": "no_final_newline",
+      "rule": "A1.4",
+      "text": "%rename link_gcc_c_sequence                nosys_link_gcc_c_sequence\n\n*nosys_libgloss:\n-lnosys\n\n*nosys_libc:\n%{!specs=nano.specs:-lc} %{specs=nano.specs:-lc_nano}\n\n*link_gcc_c_sequence:\n%(nosys_link_gcc_c_sequence) --start-group %G %(nosys_libc) %(nosys_libgloss) --end-group",
+      "accepted": true,
+      "adds": []
+    },
+    {
+      "id": "empty",
+      "rule": "A1.4",
+      "text": "",
+      "accepted": true,
+      "adds": []
+    },
+    {
+      "id": "only_comments_and_blank_lines",
+      "rule": "A1.4",
+      "text": "# a\n\n#b\n\n",
+      "accepted": true,
+      "adds": []
+    },
+    {
+      "id": "white_space_line_outside_a_body",
+      "rule": "A1.4",
+      "text": "%rename link old_link\n  \n*link:\n%(old_link)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "white_space_line_in_a_body",
+      "rule": "A1.4",
+      "text": "%rename link old_link\n\n*link:\n%(old_link)\n   \n*cpp:\n-isystem /x %(cpp)\n",
+      "accepted": true,
+      "adds": [],
+      "note": "GCC: the *cpp: line is body text (measured)"
+    },
+    {
+      "id": "definition_line_in_a_body",
+      "rule": "A1.4",
+      "text": "%rename link old_link\n\n*link:\n%(old_link)\n*cpp:\n-isystem /x %(cpp)\n",
+      "accepted": true,
+      "adds": [],
+      "note": "GCC: body text (measured)"
+    },
+    {
+      "id": "comment_line_in_a_body",
+      "rule": "A1.4",
+      "text": "%rename link old_link\n\n*link:\n%(old_link)\n# not a comment here\n",
+      "accepted": true,
+      "adds": []
+    },
+    {
+      "id": "cr_alone_in_a_name",
+      "rule": "A1.4",
+      "text": "%rename link old\rlink\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_body_with_a_definition_line",
+      "rule": "A1.4",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(x_cuo)\n*cpp:\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_body_with_a_white_space_line",
+      "rule": "A1.4",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano\n   \n%(x_cuo)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_body_with_its_token_on_a_line_of_its_own",
+      "rule": "A1.4",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano\n%(x_cuo)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_body_with_a_comment_line",
+      "rule": "A1.4",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(x_cuo)\n# c\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "rename_tab_separated",
+      "rule": "A1.5",
+      "text": "%rename\tlink\told_link\t\n\n*link:\n%(old_link)\n",
+      "accepted": true,
+      "adds": []
+    },
+    {
+      "id": "rename_name_with_a_dash",
+      "rule": "A1.5",
+      "text": "%rename link old-link\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "rename_three_fields",
+      "rule": "A1.5",
+      "text": "%rename link old_link extra\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "rename_one_field",
+      "rule": "A1.5",
+      "text": "%rename link\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "rename_leading_white_space",
+      "rule": "A1.5",
+      "text": " %rename link old_link\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "rename_no_separator",
+      "rule": "A1.5",
+      "text": "%renamelink old_link\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "definition_trailing_white_space",
+      "rule": "A1.5",
+      "text": "*link:  \n-lfoo\n",
+      "accepted": true,
+      "adds": []
+    },
+    {
+      "id": "definition_space_before_the_colon",
+      "rule": "A1.5",
+      "text": "*link :\n-lfoo\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "definition_body_on_its_line",
+      "rule": "A1.5",
+      "text": "*link: -lfoo\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "definition_empty_name",
+      "rule": "A1.5",
+      "text": "*:\n-lfoo\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "definition_non_ascii_name",
+      "rule": "A1.5",
+      "text": "*l\u00efnk:\n-lfoo\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "definition_empty_body",
+      "rule": "A3.1'",
+      "text": "*link:\n\n",
+      "accepted": false,
+      "adds": [],
+      "note": "GCC takes the next block as the body (measured)"
+    },
+    {
+      "id": "defines_cpp",
+      "rule": "P4",
+      "text": "*cpp:\n-isystem /x\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "defines_cc1",
+      "rule": "P4",
+      "text": "*cc1:\n-isystem /x\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "defines_self_spec",
+      "rule": "P4",
+      "text": "*self_spec:\n-isystem /x\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "defines_sysroot_spec",
+      "rule": "P4",
+      "text": "*sysroot_spec:\n-isystem /x\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "defines_multilib",
+      "rule": "P4",
+      "text": "*multilib:\n-isystem /x\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "defines_cpp_options",
+      "rule": "P4",
+      "text": "*cpp_options:\n-isystem /x\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "defines_cc1_options",
+      "rule": "P4",
+      "text": "*cc1_options:\n-isystem /x\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "defines_asm",
+      "rule": "P4",
+      "text": "*asm:\n-isystem /x\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "defines_link_command",
+      "rule": "P4",
+      "text": "*link_command:\n-isystem /x\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "renames_cpp",
+      "rule": "P4",
+      "text": "%rename cpp old_cpp\n\n*cpp:\n-isystem /x %(old_cpp)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "renames_link_to_a_builtin",
+      "rule": "P4",
+      "text": "%rename link cc1\n\n*cc1:\n-D_X=1\n",
+      "accepted": false,
+      "adds": [],
+      "note": "GCC: a fatal error (measured)"
+    },
+    {
+      "id": "renames_link_onto_a_builtin",
+      "rule": "P4",
+      "text": "%rename link cc1\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "defines_a_builtin_referenced_from_link",
+      "rule": "P4",
+      "text": "*cc1:\n-D_X=1\n\n*link:\n%(cc1)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "renames_an_unknown_name",
+      "rule": "P4",
+      "text": "%rename foo bar\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "renames_a_local_name",
+      "rule": "P4",
+      "text": "%rename link old_link\n%rename old_link older_link\n\n*link:\n%(older_link)\n",
+      "accepted": true,
+      "adds": []
+    },
+    {
+      "id": "defines_a_name_never_referenced",
+      "rule": "P4",
+      "text": "*my_local:\n-lfoo\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "defines_a_name_referenced_from_a_refused_one",
+      "rule": "P4",
+      "text": "*a_local:\n-lfoo\n\n*cc1:\n%(a_local)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "defines_a_name_referenced_from_link",
+      "rule": "P4",
+      "text": "*a_local:\n-lfoo\n\n*link:\n%(a_local)\n",
+      "accepted": true,
+      "adds": []
+    },
+    {
+      "id": "defines_a_name_referenced_through_a_local",
+      "rule": "P4",
+      "text": "*b_local:\n-lb\n\n*a_local:\n%(b_local)\n\n*lib:\n%(a_local)\n",
+      "accepted": true,
+      "adds": []
+    },
+    {
+      "id": "defines_a_renamed_local",
+      "rule": "P4",
+      "text": "%rename link old_link\n\n*old_link:\n-lfoo\n",
+      "accepted": true,
+      "adds": []
+    },
+    {
+      "id": "defines_every_link_name",
+      "rule": "P4",
+      "text": "*link:\n-lfoo\n\n*lib:\n-lfoo\n\n*libgcc:\n-lfoo\n\n*startfile:\n-lfoo\n\n*endfile:\n-lfoo\n\n*link_gcc_c_sequence:\n-lfoo\n\n",
+      "accepted": true,
+      "adds": []
+    },
+    {
+      "id": "defines_link_itm",
+      "rule": "A1.6",
+      "text": "*link_itm:\n-lfoo\n",
+      "accepted": true,
+      "adds": [],
+      "note": "referenced only from GCC 13.2's link_command, not in -dumpspecs (measured)"
+    },
+    {
+      "id": "defines_link_libasan",
+      "rule": "A1.6",
+      "text": "*link_libasan:\n-lfoo\n",
+      "accepted": true,
+      "adds": [],
+      "note": "referenced only from GCC 13.2's link_command, not in -dumpspecs (measured)"
+    },
+    {
+      "id": "defines_link_libhwasan",
+      "rule": "A1.6",
+      "text": "*link_libhwasan:\n-lfoo\n",
+      "accepted": true,
+      "adds": [],
+      "note": "referenced only from GCC 13.2's link_command, not in -dumpspecs (measured)"
+    },
+    {
+      "id": "defines_link_liblsan",
+      "rule": "A1.6",
+      "text": "*link_liblsan:\n-lfoo\n",
+      "accepted": true,
+      "adds": [],
+      "note": "referenced only from GCC 13.2's link_command, not in -dumpspecs (measured)"
+    },
+    {
+      "id": "defines_link_libtsan",
+      "rule": "A1.6",
+      "text": "*link_libtsan:\n-lfoo\n",
+      "accepted": true,
+      "adds": [],
+      "note": "referenced only from GCC 13.2's link_command, not in -dumpspecs (measured)"
+    },
+    {
+      "id": "defines_link_libubsan",
+      "rule": "A1.6",
+      "text": "*link_libubsan:\n-lfoo\n",
+      "accepted": true,
+      "adds": [],
+      "note": "referenced only from GCC 13.2's link_command, not in -dumpspecs (measured)"
+    },
+    {
+      "id": "defines_mflib",
+      "rule": "A1.6",
+      "text": "*mflib:\n-lfoo\n",
+      "accepted": true,
+      "adds": [],
+      "note": "referenced only from GCC 13.2's link_command, not in -dumpspecs (measured)"
+    },
+    {
+      "id": "defines_mfwrap",
+      "rule": "A1.6",
+      "text": "*mfwrap:\n-lfoo\n",
+      "accepted": true,
+      "adds": [],
+      "note": "referenced only from GCC 13.2's link_command, not in -dumpspecs (measured)"
+    },
+    {
+      "id": "renames_mflib",
+      "rule": "A1.6",
+      "text": "%rename mflib old_mflib\n\n*mflib:\n%(old_mflib)\n",
+      "accepted": true,
+      "adds": []
+    },
+    {
+      "id": "p5_nano_shape",
+      "rule": "P5",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(x_cuo)\n",
+      "accepted": true,
+      "adds": [
+        "=/include/newlib-nano"
+      ]
+    },
+    {
+      "id": "p5_absolute_dir",
+      "rule": "P5",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem /usr/include/newlib/nano %(x_cuo)\n",
+      "accepted": true,
+      "adds": [
+        "/usr/include/newlib/nano"
+      ]
+    },
+    {
+      "id": "p5_two_dirs",
+      "rule": "P5",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano -isystem =/include %(x_cuo)\n",
+      "accepted": true,
+      "adds": [
+        "=/include/newlib-nano",
+        "=/include"
+      ],
+      "note": "GCC: both first, in order (measured)"
+    },
+    {
+      "id": "p5_white_space_between_tokens",
+      "rule": "P5",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem\t=/include/newlib-nano   %(x_cuo)  \n",
+      "accepted": true,
+      "adds": [
+        "=/include/newlib-nano"
+      ]
+    },
+    {
+      "id": "p5_second_option",
+      "rule": "P5",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano -DX=1 %(x_cuo)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_relative_dir",
+      "rule": "P5",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem include/newlib-nano %(x_cuo)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_equals_relative_dir",
+      "rule": "P5",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem =include/newlib-nano %(x_cuo)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_without_its_rename",
+      "rule": "P5",
+      "text": "*cpp_unique_options:\n-isystem =/include/newlib-nano %(cpp_unique_options)\n",
+      "accepted": false,
+      "adds": [],
+      "note": "GCC crashes (measured)"
+    },
+    {
+      "id": "p5_rename_without_its_definition",
+      "rule": "P5",
+      "text": "%rename cpp_unique_options x_cuo\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_twice",
+      "rule": "P5",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(x_cuo)\n\n*cpp_unique_options:\n-isystem =/include %(x_cuo)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_twice_each_half",
+      "rule": "P5",
+      "text": "%rename cpp_unique_options x_cuo\n%rename cpp_unique_options y_cuo\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(x_cuo)\n\n*cpp_unique_options:\n-isystem =/include %(x_cuo)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_idirafter",
+      "rule": "P5",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-idirafter =/include/newlib-nano %(x_cuo)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_capital_i",
+      "rule": "P5",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-I =/include/newlib-nano %(x_cuo)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_two_renames",
+      "rule": "P5",
+      "text": "%rename cpp_unique_options x_cuo\n%rename cpp_unique_options y_cuo\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(x_cuo)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_x_builtin",
+      "rule": "P5",
+      "text": "%rename cpp_unique_options cpp_options\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(cpp_options)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_no_dir",
+      "rule": "P5",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n%(x_cuo)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_dir_without_isystem",
+      "rule": "P5",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n=/include/newlib-nano %(x_cuo)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_other_final_token",
+      "rule": "P5",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(other)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_text_after_its_token",
+      "rule": "P5",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(x_cuo) -DX\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_token_first",
+      "rule": "P5",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n%(x_cuo) -isystem =/include/newlib-nano\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_isystem_joined",
+      "rule": "P5",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem=/include/newlib-nano %(x_cuo)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_dotdot_component",
+      "rule": "P5",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem =/include/../newlib-nano %(x_cuo)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_dotdot_last",
+      "rule": "P5",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem /usr/include/.. %(x_cuo)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_dots_in_a_name",
+      "rule": "P5",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem /usr/include/newlib..nano %(x_cuo)\n",
+      "accepted": true,
+      "adds": [
+        "/usr/include/newlib..nano"
+      ]
+    },
+    {
+      "id": "p5_x_redefined",
+      "rule": "A1.1",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(x_cuo)\n\n*x_cuo:\n-isystem /tmp/zz_evil -D_EVIL=1\n\n*link:\n%(x_cuo)\n",
+      "accepted": false,
+      "adds": [],
+      "note": "GCC: cpp_unique_options becomes the injected options (measured)"
+    },
+    {
+      "id": "p5_x_renamed_into",
+      "rule": "A1.1",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(x_cuo)\n\n%rename link x_cuo\n",
+      "accepted": false,
+      "adds": [],
+      "note": "GCC: a fatal error (measured)"
+    },
+    {
+      "id": "p5_x_renamed_out",
+      "rule": "A1.1",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(x_cuo)\n\n%rename x_cuo y_cuo\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_x_referenced_from_link",
+      "rule": "A1.1",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(x_cuo)\n\n*link:\n%(x_cuo)\n",
+      "accepted": true,
+      "adds": [
+        "=/include/newlib-nano"
+      ],
+      "note": "a %(X) inside a link body is not inspected"
+    },
+    {
+      "id": "p5_dir_with_percent",
+      "rule": "A1.2",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem /tmp/zzp%(nano_x) %(x_cuo)\n",
+      "accepted": false,
+      "adds": [],
+      "note": "GCC expands it: /tmp/zzp%(nano_x) is read as /tmp/zzp-y (measured)"
+    },
+    {
+      "id": "p5_dir_with_double_quote",
+      "rule": "A1.2",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem /tmp/zzp\" %(x_cuo)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_dir_with_single_quote",
+      "rule": "A1.2",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem /tmp/zzp' %(x_cuo)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_dir_with_backslash",
+      "rule": "A1.2",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem /tmp/zzp\\x %(x_cuo)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_dir_with_brace",
+      "rule": "A1.2",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem /tmp/zzp{x} %(x_cuo)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_dir_with_comma",
+      "rule": "A1.2",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem /tmp/zzp, %(x_cuo)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_dir_with_colon",
+      "rule": "A1.2",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem /tmp/zzp: %(x_cuo)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_dir_with_asterisk",
+      "rule": "A1.2",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem /tmp/zzp* %(x_cuo)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_dir_with_dollar",
+      "rule": "A1.2",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem /tmp/zzp$x %(x_cuo)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_dir_with_at",
+      "rule": "A1.2",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem /tmp/zzp@x %(x_cuo)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_dir_with_tilde",
+      "rule": "A1.2",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem /tmp/zzp~ %(x_cuo)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_dir_with_non_ascii",
+      "rule": "A1.2",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem /tmp/zzp\u00e9 %(x_cuo)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_dir_with_equals_inside",
+      "rule": "A1.2",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem /tmp/zzp=x %(x_cuo)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_dir_every_allowed_character",
+      "rule": "A1.2",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem =/AZaz09_./+-x %(x_cuo)\n",
+      "accepted": true,
+      "adds": [
+        "=/AZaz09_./+-x"
+      ]
+    },
+    {
+      "id": "p5_dir_root",
+      "rule": "A1.2",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem / %(x_cuo)\n",
+      "accepted": true,
+      "adds": [
+        "/"
+      ]
+    },
+    {
+      "id": "p5_dir_equals_alone",
+      "rule": "A1.2",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem = %(x_cuo)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_dir_double_equals",
+      "rule": "A1.2",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem ==/x %(x_cuo)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_dir_windows_drive",
+      "rule": "A1.2",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem C:/x %(x_cuo)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "first_body_line_an_empty_line",
+      "rule": "A3.1'",
+      "text": "*link:\n\n\n%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(x_cuo)\n",
+      "accepted": false,
+      "adds": [],
+      "note": "GCC: the P5 lines are link's body, default headers (measured)"
+    },
+    {
+      "id": "first_body_line_a_comment",
+      "rule": "A3.1'",
+      "text": "*link:\n# c\n\n%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(x_cuo)\n",
+      "accepted": false,
+      "adds": [],
+      "note": "GCC: the P5 lines are link's body, default headers (measured)"
+    },
+    {
+      "id": "first_body_line_an_indented_comment",
+      "rule": "A3.1'",
+      "text": "*link:\n  # c\n\n%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(x_cuo)\n",
+      "accepted": false,
+      "adds": [],
+      "note": "GCC: the P5 lines are link's body, default headers (measured)"
+    },
+    {
+      "id": "first_body_line_a_line_of_spaces",
+      "rule": "A3.1'",
+      "text": "*link:\n   \n\n%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(x_cuo)\n",
+      "accepted": false,
+      "adds": [],
+      "note": "GCC: the P5 lines are link's body, default headers (measured)"
+    },
+    {
+      "id": "first_body_line_a_line_of_tabs",
+      "rule": "A3.1'",
+      "text": "*link:\n\t\t\n\n%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(x_cuo)\n",
+      "accepted": false,
+      "adds": [],
+      "note": "GCC: the P5 lines are link's body, default headers (measured)"
+    },
+    {
+      "id": "first_body_line_a_cr_alone",
+      "rule": "A3.1'",
+      "text": "*link:\n\r\n\n%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(x_cuo)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "definition_at_the_end_of_the_file",
+      "rule": "A3.1'",
+      "text": "%rename link old_link\n\n*link:",
+      "accepted": false,
+      "adds": [],
+      "note": "GCC fails (measured)"
+    },
+    {
+      "id": "definition_then_a_newline_at_the_end",
+      "rule": "A3.1'",
+      "text": "%rename link old_link\n\n*link:\n",
+      "accepted": false,
+      "adds": [],
+      "note": "GCC fails (measured)"
+    },
+    {
+      "id": "nano_then_a_definition_at_the_end",
+      "rule": "A3.1'",
+      "text": "%rename link                nano_link\n%rename link_gcc_c_sequence                nano_link_gcc_c_sequence\n%rename cpp_unique_options\t\tnano_cpp_unique_options\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(nano_cpp_unique_options)\n\n*nano_libc:\n-lc_nano\n\n*nano_libgloss:\n%{specs=rdimon.specs:-lrdimon_nano} %{specs=nosys.specs:-lnosys}\n\n*link_gcc_c_sequence:\n%(nano_link_gcc_c_sequence) --start-group %G %(nano_libc) %(nano_libgloss) --end-group\n\n*link:\n%(nano_link) %:replace-outfile(-lc -lc_nano) %:replace-outfile(-lg -lg_nano) %:replace-outfile(-lrdimon -lrdimon_nano) %:replace-outfile(-lstdc++ -lstdc++_nano) %:replace-outfile(-lsupc++ -lsupc++_nano)\n\n*lib:\n%{!shared:%{g*:-lg_nano} %{!p:%{!pg:-lc_nano}}%{p:-lc_p}%{pg:-lc_p}}\n\n*endfile:\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "empty_body_then_nano",
+      "rule": "A3.1'",
+      "text": "*startfile:\n\n%rename link                nano_link\n%rename link_gcc_c_sequence                nano_link_gcc_c_sequence\n%rename cpp_unique_options\t\tnano_cpp_unique_options\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(nano_cpp_unique_options)\n\n*nano_libc:\n-lc_nano\n\n*nano_libgloss:\n%{specs=rdimon.specs:-lrdimon_nano} %{specs=nosys.specs:-lnosys}\n\n*link_gcc_c_sequence:\n%(nano_link_gcc_c_sequence) --start-group %G %(nano_libc) %(nano_libgloss) --end-group\n\n*link:\n%(nano_link) %:replace-outfile(-lc -lc_nano) %:replace-outfile(-lg -lg_nano) %:replace-outfile(-lrdimon -lrdimon_nano) %:replace-outfile(-lstdc++ -lstdc++_nano) %:replace-outfile(-lsupc++ -lsupc++_nano)\n\n*lib:\n%{!shared:%{g*:-lg_nano} %{!p:%{!pg:-lc_nano}}%{p:-lc_p}%{pg:-lc_p}}\n\n",
+      "accepted": false,
+      "adds": [],
+      "note": "GCC: default headers (measured)"
+    },
+    {
+      "id": "comment_then_a_body_line",
+      "rule": "A3.1'",
+      "text": "*link:\n# c\n-lfoo\n",
+      "accepted": false,
+      "adds": [],
+      "note": "GCC: -lfoo is the body (measured, the same headers); refused: the stricter form"
+    },
+    {
+      "id": "p5_definition_empty_line_then_its_body",
+      "rule": "A3.1'",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n\n-isystem =/include/newlib-nano %(x_cuo)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "first_body_line_indented",
+      "rule": "A3.1'",
+      "text": "%rename link old_link\n\n*link:\n  %(old_link) -lfoo\n",
+      "accepted": true,
+      "adds": []
+    },
+    {
+      "id": "p5_body_indented",
+      "rule": "A3.1'",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n  -isystem =/include/newlib-nano %(x_cuo)\n",
+      "accepted": true,
+      "adds": [
+        "=/include/newlib-nano"
+      ]
+    },
+    {
+      "id": "p5_separator_form_feed",
+      "rule": "A3.2",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem\f=/include/newlib-nano %(x_cuo)\n",
+      "accepted": false,
+      "adds": [],
+      "note": "GCC: one word -isystem<sep>=/..., default headers (measured)"
+    },
+    {
+      "id": "p5_trailing_form_feed",
+      "rule": "A3.2",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(x_cuo)\f\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_separator_vertical_tab",
+      "rule": "A3.2",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem\u000b=/include/newlib-nano %(x_cuo)\n",
+      "accepted": false,
+      "adds": [],
+      "note": "GCC: one word -isystem<sep>=/..., default headers (measured)"
+    },
+    {
+      "id": "p5_trailing_vertical_tab",
+      "rule": "A3.2",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(x_cuo)\u000b\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_separator_cr",
+      "rule": "A3.2",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem\r=/include/newlib-nano %(x_cuo)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_trailing_cr",
+      "rule": "A3.2",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(x_cuo)\r\n",
+      "accepted": true,
+      "adds": [
+        "=/include/newlib-nano"
+      ]
+    },
+    {
+      "id": "p5_separator_no_break_space",
+      "rule": "A3.2",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem\u00a0=/include/newlib-nano %(x_cuo)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_trailing_no_break_space",
+      "rule": "A3.2",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(x_cuo)\u00a0\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_separator_unit_separator",
+      "rule": "A3.2",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem\u001f=/include/newlib-nano %(x_cuo)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_trailing_unit_separator",
+      "rule": "A3.2",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(x_cuo)\u001f\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_separator_line_separator",
+      "rule": "A3.2",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem\u2028=/include/newlib-nano %(x_cuo)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_trailing_line_separator",
+      "rule": "A3.2",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(x_cuo)\u2028\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_separator_escape",
+      "rule": "A3.2",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem\u001b=/include/newlib-nano %(x_cuo)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_trailing_escape",
+      "rule": "A3.2",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(x_cuo)\u001b\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_two_crs_at_the_end",
+      "rule": "A3.2",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(x_cuo)\r\r\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_crlf_body",
+      "rule": "A3.2",
+      "text": "%rename cpp_unique_options x_cuo\r\n\r\n*cpp_unique_options:\r\n-isystem =/include/newlib-nano %(x_cuo)\r\n",
+      "accepted": true,
+      "adds": [
+        "=/include/newlib-nano"
+      ],
+      "note": "a CR before an LF is dropped, as GCC does"
+    },
+    {
+      "id": "p5_tabs_only",
+      "rule": "A3.2",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n\t-isystem\t\t=/include/newlib-nano\t%(x_cuo)\t\n",
+      "accepted": true,
+      "adds": [
+        "=/include/newlib-nano"
+      ]
+    },
+    {
+      "id": "p5_body_on_two_lines",
+      "rule": "A3.2",
+      "text": "%rename cpp_unique_options x_cuo\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano\n%(x_cuo)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_definition_before_its_rename",
+      "rule": "A3.3",
+      "text": "*cpp_unique_options:\n-isystem =/include/newlib-nano %(x_cuo)\n\n%rename cpp_unique_options x_cuo\n",
+      "accepted": false,
+      "adds": [],
+      "note": "GCC: cpp_unique_options empty, <stdin> preprocessed (measured)"
+    },
+    {
+      "id": "p5_rename_after_link_before_definition",
+      "rule": "A3.3",
+      "text": "%rename link nano_link\n%rename cpp_unique_options x_cuo\n\n*link:\n%(nano_link)\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(x_cuo)\n",
+      "accepted": true,
+      "adds": [
+        "=/include/newlib-nano"
+      ]
+    },
+    {
+      "id": "rename_new_name_starts_with_a_digit",
+      "rule": "A3.6",
+      "text": "%rename link 9old\n\n*link:\n%(9old)\n",
+      "accepted": false,
+      "adds": [],
+      "note": "GCC fails (measured)"
+    },
+    {
+      "id": "rename_new_name_starts_with_an_underscore",
+      "rule": "A3.6",
+      "text": "%rename link _old\n\n*link:\n%(_old)\n",
+      "accepted": false,
+      "adds": [],
+      "note": "GCC fails (measured)"
+    },
+    {
+      "id": "definition_name_starts_with_an_underscore",
+      "rule": "A3.6",
+      "text": "*_mine:\n-lfoo\n\n*link:\n%(_mine)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "definition_name_starts_with_a_digit",
+      "rule": "A3.6",
+      "text": "*9mine:\n-lfoo\n\n*link:\n%(9mine)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_x_starts_with_an_underscore",
+      "rule": "A3.6",
+      "text": "%rename cpp_unique_options _x\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(_x)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "name_with_capitals_and_digits",
+      "rule": "A3.6",
+      "text": "%rename link Old9_Link\n\n*link:\n%(Old9_Link)\n",
+      "accepted": true,
+      "adds": []
+    },
+    {
+      "id": "first_cr_hash",
+      "rule": "A4.1",
+      "text": "*link:\n\r# c\n\n%rename cpp_unique_options X\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(X)\n",
+      "accepted": false,
+      "adds": [],
+      "note": "GCC: the P5 lines are link's body, default headers (measured)"
+    },
+    {
+      "id": "first_cr_space",
+      "rule": "A4.1",
+      "text": "*link:\n\r \n\n%rename cpp_unique_options X\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(X)\n",
+      "accepted": false,
+      "adds": [],
+      "note": "GCC: the P5 lines are link's body, default headers (measured)"
+    },
+    {
+      "id": "first_cr_tab",
+      "rule": "A4.1",
+      "text": "*link:\n\r\t\n\n%rename cpp_unique_options X\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(X)\n",
+      "accepted": false,
+      "adds": [],
+      "note": "GCC: the P5 lines are link's body, default headers (measured)"
+    },
+    {
+      "id": "first_crcr",
+      "rule": "A4.1",
+      "text": "*link:\n\r\r\n\n%rename cpp_unique_options X\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(X)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "crcr_line_in_link_body_then_p5",
+      "rule": "A4.1",
+      "text": "%rename link old\n\n*link:\n%(old)\n\r\r\n%rename cpp_unique_options X\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(X)\n",
+      "accepted": false,
+      "adds": [],
+      "note": "GCC: an empty line: newlib-nano first (measured)"
+    },
+    {
+      "id": "crcr_line_in_link_body_then_cpp",
+      "rule": "A4.1",
+      "text": "%rename link old\n\n*link:\n%(old)\n\r\r\n*cpp:\n-isystem /tmp -D_EVIL=1 %(cpp_options)\n",
+      "accepted": false,
+      "adds": [],
+      "note": "GCC: an empty line: /tmp first (measured)"
+    },
+    {
+      "id": "crcr_hides_cpp_unique_redef",
+      "rule": "A4.1",
+      "text": "%rename link old\n\n*link:\n%(old)\n\r\r\n%rename cpp_unique_options Y\n*cpp_unique_options:\n-isystem /tmp %(Y)\n",
+      "accepted": false,
+      "adds": [],
+      "note": "GCC: /tmp first (measured)"
+    },
+    {
+      "id": "crcr_hides_cc1_define",
+      "rule": "A4.1",
+      "text": "%rename link old\n\n*link:\n%(old)\n\r\r\n%rename cc1 Z\n*cc1:\n-D_EVIL=1 %(Z)\n",
+      "accepted": false,
+      "adds": [],
+      "note": "GCC: defines _EVIL (measured)"
+    },
+    {
+      "id": "crcr_hides_cpp_define",
+      "rule": "A4.1",
+      "text": "%rename link old\n\n*link:\n%(old)\n\r\r\n%rename cpp W\n*cpp:\n-D_EVIL=1 %(W)\n",
+      "accepted": false,
+      "adds": [],
+      "note": "GCC: defines _EVIL (measured)"
+    },
+    {
+      "id": "cr_hash_first_line_hides_cc1",
+      "rule": "A4.1",
+      "text": "*link:\n\r# c\n\n%rename cc1 Z\n*cc1:\n-D_EVIL=1 %(Z)\n",
+      "accepted": false,
+      "adds": [],
+      "note": "GCC: defines _EVIL (measured)"
+    },
+    {
+      "id": "cr_space_line_in_link_body_then_cpp",
+      "rule": "A4.1",
+      "text": "%rename link old\n\n*link:\n%(old)\n\r \n*cpp:\n-isystem /tmp -D_EVIL=1 %(cpp_options)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "cr_leading_toplevel_rename",
+      "rule": "A4.1",
+      "text": "\r%rename cpp_unique_options X\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(X)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_body_trailing_crcr",
+      "rule": "A4.1",
+      "text": "%rename cpp_unique_options X\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(X)\r\r\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "p5_body_leading_cr",
+      "rule": "A4.1",
+      "text": "%rename cpp_unique_options X\n*cpp_unique_options:\n\r-isystem =/include/newlib-nano %(X)\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "lone_cr_inside_a_link_body",
+      "rule": "A4.1",
+      "text": "%rename link old_link\n\n*link:\n%(old_link) -l\rfoo\n",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "cr_at_the_end_of_the_file",
+      "rule": "A4.1",
+      "text": "%rename link_gcc_c_sequence                nosys_link_gcc_c_sequence\n\n*nosys_libgloss:\n-lnosys\n\n*nosys_libc:\n%{!specs=nano.specs:-lc} %{specs=nano.specs:-lc_nano}\n\n*link_gcc_c_sequence:\n%(nosys_link_gcc_c_sequence) --start-group %G %(nosys_libc) %(nosys_libgloss) --end-group\n\n\r",
+      "accepted": false,
+      "adds": []
+    },
+    {
+      "id": "lf_cr_lf_in_link_body_then_cpp",
+      "rule": "A4.1",
+      "text": "%rename link old\n\n*link:\n%(old)\n\r\n*cpp:\n-isystem /tmp -D_EVIL=1 %(cpp_options)\n",
+      "accepted": false,
+      "adds": [],
+      "note": "the CR is before an LF: an empty line, then *cpp: (refused by P4)"
+    },
+    {
+      "id": "crlf_armgnu_aprofile_validation_v2m",
+      "rule": "A4.1",
+      "text": "# aprofile-validation-v2m.specs\r\n#\r\n# Spec file for AArch32 A profile baremetal newlib, libgloss on\r\n# VALIDATION platform with AngelAPI semi-hosting version 2 using the HLT\r\n# trap instruction.\r\n#\r\n# This Spec file is also appropriate for the foundation model.\r\n\r\n%rename link old_link\r\n\r\n*link:\r\n--defsym=_rdimon_vector_base=0x00000000 -Ttext-segment=0x00010000 %(old_link)\r\n\r\n%rename lib libc\r\n\r\n*libgloss:\r\n-lrdimon-v2m\r\n\r\n*lib:\r\ncpu-init/rdimon-aem.o%s --start-group %(libc) %(libgloss) --end-group\r\n\r\n*startfile:\r\ncrti%O%s crtbegin%O%s %{!pg:rdimon-crt0-v2m%O%s} %{pg:rdimon-crt0-v2m%O%s}\r\n",
+      "accepted": true,
+      "adds": [],
+      "note": "a CR-LF copy of the shipped file"
+    },
+    {
+      "id": "crlf_armgnu_aprofile_validation",
+      "rule": "A4.1",
+      "text": "# aprofile-validation.specs\r\n#\r\n# Spec file for AArch32 A profile baremetal newlib, libgloss on\r\n# VALIDATION platform with AngelAPI semi-hosting version 2 using the SVC\r\n# trap instruction.\r\n#\r\n# This Spec file is also appropriate for the foundation model.\r\n\r\n%rename link old_link\r\n\r\n*link:\r\n--defsym=_rdimon_vector_base=0x00000000 -Ttext-segment=0x00010000 %(old_link)\r\n\r\n%rename lib libc\r\n\r\n*libgloss:\r\n-lrdimon\r\n\r\n*lib:\r\ncpu-init/rdimon-aem.o%s --start-group %(libc) %(libgloss) --end-group\r\n\r\n*startfile:\r\ncrti%O%s crtbegin%O%s %{!pg:rdimon-crt0%O%s} %{pg:rdimon-crt0%O%s}\r\n",
+      "accepted": true,
+      "adds": [],
+      "note": "a CR-LF copy of the shipped file"
+    },
+    {
+      "id": "crlf_armgnu_aprofile_ve_v2m",
+      "rule": "A4.1",
+      "text": "# aprofile-ve-v2m.specs\r\n#\r\n# Spec file for AArch32 A profile baremetal newlib, libgloss on VE platform with AngelAPI\r\n# semi-hosting version 2 using the HLT trap instruction.\r\n#\r\n# This Spec file is also appropriate for the foundation model.\r\n\r\n%rename link old_link\r\n\r\n*link:\r\n--defsym=_rdimon_vector_base=0x80000000 -Ttext-segment=0x80010000 %(old_link)\r\n\r\n%rename lib libc\r\n\r\n*libgloss:\r\n-lrdimon-v2m\r\n\r\n*lib:\r\ncpu-init/rdimon-aem.o%s --start-group %(libc) %(libgloss) --end-group\r\n\r\n*startfile:\r\ncrti%O%s crtbegin%O%s %{!pg:rdimon-crt0-v2m%O%s} %{pg:rdimon-crt0-v2m%O%s}\r\n",
+      "accepted": true,
+      "adds": [],
+      "note": "a CR-LF copy of the shipped file"
+    },
+    {
+      "id": "crlf_armgnu_aprofile_ve",
+      "rule": "A4.1",
+      "text": "# aprofile-ve.specs\r\n#\r\n# Spec file for AArch32 A profile baremetal newlib, libgloss on VE platform with AngelAPI\r\n# semi-hosting version 2 using the SVC trap instruction.\r\n#\r\n# This Spec file is also appropriate for the foundation model.\r\n\r\n%rename link old_link\r\n\r\n*link:\r\n--defsym=_rdimon_vector_base=0x80000000 -Ttext-segment=0x80010000 %(old_link)\r\n\r\n%rename lib libc\r\n\r\n*libgloss:\r\n-lrdimon\r\n\r\n*lib:\r\ncpu-init/rdimon-aem.o%s --start-group %(libc) %(libgloss) --end-group\r\n\r\n*startfile:\r\ncrti%O%s crtbegin%O%s %{!pg:rdimon-crt0%O%s} %{pg:rdimon-crt0%O%s}\r\n",
+      "accepted": true,
+      "adds": [],
+      "note": "a CR-LF copy of the shipped file"
+    },
+    {
+      "id": "crlf_armgnu_iq80310",
+      "rule": "A4.1",
+      "text": "%rename link                old_link\r\n\r\n*link:\r\n-T redboot.ld%s -Ttext 0xA0020000 %(old_link)\r\n\r\n*startfile:\r\ncrti%O%s crtbegin%O%s %{!pg:redboot-crt0%O%s} %{pg:redboot-crt0%O%s} redboot-syscalls%O%s\r\n\r\n",
+      "accepted": true,
+      "adds": [],
+      "note": "a CR-LF copy of the shipped file"
+    },
+    {
+      "id": "crlf_armgnu_linux",
+      "rule": "A4.1",
+      "text": "%rename lib libc\r\n\r\n*libgloss:\r\n-lgloss-linux\r\n\r\n*lib:\r\n%(libc) %(libgloss)\r\n\r\n*startfile:\r\nlinux-crt0%O%s crti%O%s crtbegin%O%s\r\n\r\n",
+      "accepted": true,
+      "adds": [],
+      "note": "a CR-LF copy of the shipped file"
+    },
+    {
+      "id": "crlf_armgnu_nano",
+      "rule": "A4.1",
+      "text": "%rename link                nano_link\r\n%rename link_gcc_c_sequence                nano_link_gcc_c_sequence\r\n%rename cpp_unique_options\t\tnano_cpp_unique_options\r\n\r\n*cpp_unique_options:\r\n-isystem =/include/newlib-nano %(nano_cpp_unique_options)\r\n\r\n*nano_libc:\r\n-lc_nano\r\n\r\n*nano_libgloss:\r\n%{specs=rdimon.specs:-lrdimon_nano} %{specs=nosys.specs:-lnosys}\r\n\r\n*link_gcc_c_sequence:\r\n%(nano_link_gcc_c_sequence) --start-group %G %(nano_libc) %(nano_libgloss) --end-group\r\n\r\n*link:\r\n%(nano_link) %:replace-outfile(-lc -lc_nano) %:replace-outfile(-lg -lg_nano) %:replace-outfile(-lrdimon -lrdimon_nano) %:replace-outfile(-lstdc++ -lstdc++_nano) %:replace-outfile(-lsupc++ -lsupc++_nano)\r\n\r\n*lib:\r\n%{!shared:%{g*:-lg_nano} %{!p:%{!pg:-lc_nano}}%{p:-lc_p}%{pg:-lc_p}}\r\n\r\n",
+      "accepted": true,
+      "adds": [
+        "=/include/newlib-nano"
+      ],
+      "note": "a CR-LF copy of the shipped file"
+    },
+    {
+      "id": "crlf_armgnu_nosys",
+      "rule": "A4.1",
+      "text": "%rename link_gcc_c_sequence                nosys_link_gcc_c_sequence\r\n\r\n*nosys_libgloss:\r\n-lnosys\r\n\r\n*nosys_libc:\r\n%{!specs=nano.specs:-lc} %{specs=nano.specs:-lc_nano}\r\n\r\n*link_gcc_c_sequence:\r\n%(nosys_link_gcc_c_sequence) --start-group %G %(nosys_libc) %(nosys_libgloss) --end-group\r\n\r\n",
+      "accepted": true,
+      "adds": [],
+      "note": "a CR-LF copy of the shipped file"
+    },
+    {
+      "id": "crlf_armgnu_pid",
+      "rule": "A4.1",
+      "text": "%rename link                old_link\r\n\r\n*link:\r\n-T redboot.ld%s -Ttext 0x10000 %(old_link)\r\n\r\n*startfile:\r\ncrti%O%s crtbegin%O%s %{!pg:redboot-crt0%O%s} %{pg:redboot-crt0%O%s} redboot-syscalls%O%s\r\n\r\n",
+      "accepted": true,
+      "adds": [],
+      "note": "a CR-LF copy of the shipped file"
+    },
+    {
+      "id": "crlf_armgnu_rdimon_v2m",
+      "rule": "A4.1",
+      "text": "# rdimon-v2m.specs\r\n#\r\n# Spec file for AArch64 baremetal newlib with version 2 of the\r\n# AngelAPI semi-hosting. This version is intended for AArch64/AArch32\r\n# mixed mode executables and as such uses the HLT trap instruction.\r\n#\r\n# This version supports extensibility through an extension mechanism.\r\n\r\n%rename link_gcc_c_sequence                rdimon_link_gcc_c_sequence\r\n\r\n*rdimon_libc:\r\n%{!specs=nano.specs:-lc} %{specs=nano.specs:-lc_nano}\r\n\r\n*rdimon_libgloss:\r\n%{!specs=nano.specs:-lrdimon-v2m} %{specs=nano.specs:-lrdimon-v2m_nano}\r\n\r\n*link_gcc_c_sequence:\r\n%(rdimon_link_gcc_c_sequence) --start-group %G %(rdimon_libc) %(rdimon_libgloss) --end-group\r\n\r\n*startfile:\r\ncrti%O%s crtbegin%O%s %{!pg:rdimon-crt0-v2m%O%s} %{pg:rdimon-crt0-v2m%O%s}\r\n\r\n",
+      "accepted": true,
+      "adds": [],
+      "note": "a CR-LF copy of the shipped file"
+    },
+    {
+      "id": "crlf_armgnu_rdimon",
+      "rule": "A4.1",
+      "text": "# rdimon.specs\r\n#\r\n# Spec file for AArch64 baremetal newlib with version 2 of the\r\n# AngelAPI semi-hosting using the SVC trap instruction.\r\n#\r\n# This version supports extensibility through an extension mechanism.\r\n\r\n%rename link_gcc_c_sequence                rdimon_link_gcc_c_sequence\r\n\r\n*rdimon_libc:\r\n%{!specs=nano.specs:-lc} %{specs=nano.specs:-lc_nano}\r\n\r\n*rdimon_libgloss:\r\n%{!specs=nano.specs:-lrdimon} %{specs=nano.specs:-lrdimon_nano}\r\n\r\n*link_gcc_c_sequence:\r\n%(rdimon_link_gcc_c_sequence) --start-group %G %(rdimon_libc) %(rdimon_libgloss) --end-group\r\n\r\n*startfile:\r\ncrti%O%s crtbegin%O%s %{!pg:rdimon-crt0%O%s} %{pg:rdimon-crt0%O%s}\r\n\r\n",
+      "accepted": true,
+      "adds": [],
+      "note": "a CR-LF copy of the shipped file"
+    },
+    {
+      "id": "crlf_armgnu_rdpmon",
+      "rule": "A4.1",
+      "text": "%rename link                old_link\r\n\r\n*link:\r\n%(old_link) -lrdpmon\r\n\r\n*startfile:\r\ncrti%O%s crtbegin%O%s %{!pg:rdpmon-crt0%O%s} %{pg:rdpmon-crt0%O%s}\r\n\r\n",
+      "accepted": true,
+      "adds": [],
+      "note": "a CR-LF copy of the shipped file"
+    },
+    {
+      "id": "crlf_armgnu_redboot",
+      "rule": "A4.1",
+      "text": "%rename link                old_link\r\n\r\n*link:\r\n-T redboot.ld%s -Ttext 0x20000 %(old_link)\r\n\r\n*startfile:\r\ncrti%O%s crtbegin%O%s %{!pg:redboot-crt0%O%s} %{pg:redboot-crt0%O%s} redboot-syscalls%O%s\r\n\r\n",
+      "accepted": true,
+      "adds": [],
+      "note": "a CR-LF copy of the shipped file"
+    }
+  ]
+}

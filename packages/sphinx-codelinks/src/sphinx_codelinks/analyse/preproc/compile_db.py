@@ -1004,6 +1004,15 @@ class DatabaseEntry:
     known launcher, or a word after it that selects other headers, such as a response
     file, which GCC expands and :func:`filter_args` leaves out). The verdict is kept,
     not the words."""
+    specs: tuple[tuple[str, bool], ...] = ()
+    """Its spec words (``--specs=NAME``, ``-specs=NAME``) after the compiler word, as
+    :func:`.toolchain.spec_words` reads them: each NAME and whether the word before it
+    may precede a spec file that adds directories. Read only where a sysroot is
+    derived (:meth:`.toolchain.Toolchains.derivation_for`)."""
+    isysroot: bool = False
+    """Whether its words give the preprocessor an ``-isysroot``
+    (:func:`.toolchain.names_an_isysroot`), which moves a spec file's ``=``
+    directories."""
 
 
 # @Resolve per-file compiler flags from the compilation database, IMPL_PREPROC_4, impl, [FE_PREPROC]
@@ -1026,7 +1035,11 @@ def load_entries(db_path: Path) -> list[tuple[Path, DatabaseEntry]]:
     carries.
     """
     # toolchain imports this module
-    from sphinx_codelinks.analyse.preproc.toolchain import refuses
+    from sphinx_codelinks.analyse.preproc.toolchain import (
+        names_an_isysroot,
+        refuses,
+        spec_words,
+    )
 
     entries = json.loads(db_path.read_text())
     clear_path_checks()  # each read of a database sees the file system as it is now
@@ -1059,6 +1072,8 @@ def load_entries(db_path: Path) -> list[tuple[Path, DatabaseEntry]]:
                     compiler,
                     directory,
                     refuses(argv, index),
+                    spec_words(argv, index),
+                    names_an_isysroot(argv, index),
                 ),
             )
         )
