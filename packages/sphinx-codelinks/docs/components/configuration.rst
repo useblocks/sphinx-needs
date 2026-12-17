@@ -196,16 +196,20 @@ Defines the URL pattern of a project's links to its source code in a remote repo
 
 - ``{commit}`` - Git commit hash
 - ``{path}`` - Relative path to the source file
-- ``{line}`` - Line number in the source file (``3-L5`` for a need whose marker spans lines 3 to 5)
+- ``{line}`` - Line number in the source file: text in a created need's link (``3``, or ``3-L5`` for a marker
+  spanning lines 3 to 5), a number in a reference's link and in ``codelinks analyse``
 
 The pattern is filled by Python's ``str.format``, so a format specification applies (``{commit:.7}`` is the commit's
 first seven characters) and ``{{`` and ``}}`` are literal braces. A pattern that cannot be filled -- one with any other
 placeholder (``{rev}``, ``{end_line}``, ``{}``), an unbalanced brace, or a specification the values do not take
-(``{commit:d}``; ``{line:d}``, since a spanning need's line is text) -- is warned about when the configuration is
+(``{commit:d}``; ``{line:d}``, since a created need's line is text), or one that formats the line as a number and as
+text differently (``{line:03}``, which a need's link and a reference's would disagree on) -- is warned about when the
+configuration is
 read, for every project that sets one, whether or not :ref:`set_remote_url` is on: one ``codelinks.remote_url_pattern``
 warning per unknown placeholder, naming the project and the placeholder, or one naming the pattern and the error.
 Such a project's remote links are left out: its needs get no remote URL, and its references fall back to the local
-URL when :ref:`set_local_url` is on, as without a commit. ``codelinks analyse`` warns the same way and writes the
+URL when :ref:`set_local_url` is on, as without a commit (but not when ``local_url_field`` shares the remote field's
+name: see ``local_url_field``). ``codelinks analyse`` warns the same way and writes the
 project's records with ``remote_url`` ``null``.
 
 .. code-block:: toml
@@ -340,9 +344,9 @@ Specifies the root directory for source file discovery. This path is resolved re
 Discovery never descends into a ``.git`` directory -- the repository's own, when ``src_dir`` is at or above its root,
 or a nested repository's --, whatever ``gitignore``, ``include`` and ``exclude`` say: git never counts one as part of
 its work tree. So a file git keeps there is not traced, and one this user may not read stops nothing (the git reading
-warns about it once, see :ref:`git_root`). One case still stops discovery: a linked worktree's ``.git`` file that
-cannot be read, for a ``src_dir`` below the worktree's root while ``gitignore`` is on (the ignore rules are looked up
-through it).
+warns about it once, see :ref:`git_root`). One case still stops discovery: a ``.git`` file that cannot be read (a
+linked worktree's or a submodule's) above ``src_dir``, that is for a ``src_dir`` below that work tree's root, while
+``gitignore`` is on (the ignore rules are looked up through it).
 
 exclude
 ^^^^^^^
@@ -680,7 +684,8 @@ worktree's ``commondir`` -- never by running ``git``. A file that is there and c
 build may not read, a directory where a file belongs, a directory that cannot be searched) is one warning for the
 project, naming the file and the error: ``codelinks.git_head`` for the git directory, a ``.git`` file, ``commondir``
 and ``HEAD``, ``codelinks.git_ref`` for the ref. The project then gets no remote links, and its references fall back
-to the local URL when :ref:`set_local_url` is on. That warning, and ``git root is not found`` when no repository is
+to the local URL when :ref:`set_local_url` is on (unless ``local_url_field`` shares the remote field's name: see
+``local_url_field``). That warning, and ``git root is not found`` when no repository is
 above ``src_dir``, is made once per project in a Sphinx build, however many ``src-trace`` directives trace it (under
 ``-j N``, once per reading process that analyses it), and once per project by ``codelinks analyse``. An unreadable
 ``config`` alone is warned about (``codelinks.git_config``) and the links are still written, since they need only the

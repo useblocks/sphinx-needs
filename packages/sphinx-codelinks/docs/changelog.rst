@@ -16,7 +16,8 @@ Fixes
   relative to it (``ext/src/lib.cpp``), which the submodule does not have, and its references' root was the outer
   work tree. A ``src_dir`` below the nested root was already right. A ``.git`` directory with no ``HEAD`` at
   ``src_dir`` (an interrupted ``git init``) is now that project's git root too, so it gets no remote links, warned
-  as a ``HEAD`` that does not exist, where the enclosing repository's commit used to be taken: a directory with a
+  as a ``HEAD`` (``codelinks.git_head``) and a ``config`` (``codelinks.git_config``) that do not exist, where the
+  enclosing repository's commit used to be taken: a directory with a
   ``.git`` but no ``HEAD`` is no work tree, never the enclosing repository's, as Sphinx-Needs' own git reader rules.
   ``env_version`` is 19, so the first build after the upgrade reads every document again.
   (`#2706 <https://github.com/useblocks/sphinx-needs/issues/2706>`__)
@@ -24,11 +25,13 @@ Fixes
   unbalanced brace, or a format specification the values do not take (``{commit:d}``) -- is a
   ``codelinks.remote_url_pattern`` warning when the configuration is read, naming the project and the placeholder or
   the error, and the project's remote links are left out, as without a commit: its references fall back to the local
-  URL (:ref:`remote_url_pattern`). It used to stop the Sphinx build at the first link with a ``KeyError`` crash
+  URL, where ``local_url_field`` is a field of its own (:ref:`remote_url_pattern`). It used to stop the Sphinx build at the first link with a ``KeyError`` crash
   report, and ``codelinks analyse`` with a traceback; ``codelinks analyse`` now warns the same way and writes
   ``remote_url`` as ``null`` for the project, with :ref:`set_remote_url` on or off (no link derived from ``origin``
-  in its place). Every other pattern is filled as before, except one whose fill depends on the line's form:
-  ``{commit:{line}}`` and ``{line:d}`` fail for a need spanning lines (whose line is ``3-L5``), and are flagged now.
+  in its place). Every other pattern is filled as before, except one whose fill depends on the line's type:
+  ``{line}`` is text in a created need's link (``3``, or ``3-L5`` for a marker spanning lines) and a number in a
+  reference's, so ``{line:d}`` (which failed for every created need), ``{commit:{line}}`` (for a spanning one) and
+  ``{line:03}`` (which wrote ``#L300`` for a need and ``#L003`` for a reference) are flagged now.
   (`#2707 <https://github.com/useblocks/sphinx-needs/issues/2707>`__)
 - 🐛 A git file the build cannot read -- the git directory, a ``.git`` file, ``commondir``, ``HEAD``, a branch ref or
   ``packed-refs``, at a mode the user may not read, or a directory where a file belongs -- is one warning naming it and
@@ -37,8 +40,8 @@ Fixes
   with a ``PermissionError``; with ``src_dir`` at or above the repository's root, discovery stopped first, at the
   unreadable ``.git``. Discovery now never descends into a ``.git`` directory (:ref:`src_dir <source_dir>`), so it
   stops nothing, and a source-suffixed file git keeps there is no longer traced. One case still stops discovery: a
-  linked worktree's ``.git`` file that cannot be read, for a ``src_dir`` below the worktree's root with ``gitignore``
-  on. Each project's git warning, ``git root is not
+  ``.git`` FILE that cannot be read (a linked worktree's or a submodule's) above ``src_dir``, that is for a
+  ``src_dir`` below that work tree's root, with ``gitignore`` on. Each project's git warning, ``git root is not
   found`` included, is made once per project in a build rather than once per ``src-trace`` directive (under
   ``-j N``, once per reading process that analyses the project).
   (`#2708 <https://github.com/useblocks/sphinx-needs/issues/2708>`__)
