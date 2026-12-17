@@ -436,12 +436,13 @@ _CPP_FRIEND_NAME_TYPES = frozenset({"identifier", "operator_name"})
 def _cpp_friend_wraps(inner: TreeSitterNode) -> bool:
     """Whether a marker before the ``friend`` declaration or definition whose
     declaration is ``inner`` documents that declaration's function: its function
-    declarator is named by a plain identifier or operator name (seen through pointer,
-    reference and attribute declarators), the declaration holds no parse error (the
-    grammar misreads ``friend X::~X();`` and ``friend X::X();``), and its type is not a
-    qualified identifier (the grammar reads ``friend X::operator int() const;`` as the
-    type ``X::operator``). Any other friend wraps nothing, and a marker before it stays
-    with the class around it."""
+    declarator (seen through pointer and reference declarators) is named by a plain
+    identifier or operator name, the declaration holds no parse error (the grammar
+    misreads ``friend X::~X();``, ``friend X::X();`` and a macro before the return
+    type), and its type is not a qualified identifier (the grammar reads
+    ``friend X::operator int() const;`` as the type ``X::operator``; a friend returning
+    ``std::ostream&`` is left out with it). Any other friend wraps nothing, and a marker
+    before it stays with the class around it."""
     if inner.has_error:
         return False
     kind = inner.child_by_field_name("type")
@@ -453,8 +454,6 @@ def _cpp_friend_wraps(inner: TreeSitterNode) -> bool:
             return False
         if declarator.type == "function_declarator":
             name = declarator.child_by_field_name("declarator")
-            while name is not None and name.type == "attributed_declarator":
-                name = name.named_children[0] if name.named_children else None
             return name is not None and name.type in _CPP_FRIEND_NAME_TYPES
         if declarator.type not in _CPP_DECLARATOR_WRAPPERS:
             return False

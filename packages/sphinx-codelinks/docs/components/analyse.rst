@@ -248,7 +248,10 @@ A marker before any other friend is attached to the class around it:
 a friend class (``friend class Other;``), which is no entity;
 a friend whose name is qualified (``friend void ns2::q(int);``, ``friend void ::g(int);``,
 a member of another class such as ``friend void Other::g();``), whose lookup the syntax cannot resolve;
-a friend the grammar misreads (``friend X::operator int() const;``, a friend constructor or destructor);
+a friend whose type is a qualified name (``friend std::ostream& operator<<(std::ostream&, const W&);``),
+left out with the friend conversion operator of another class the grammar reads the same way
+(``friend X::operator int() const;``);
+a friend the grammar otherwise misreads (a friend constructor or destructor, a macro before the return type);
 a defaulted or deleted friend operator (``friend bool operator==(const W&, const W&) = default;``);
 a specialisation (``friend void f<>(W);``, and ``friend bool operator== <>(const K&, const K&);``
 in a class template);
