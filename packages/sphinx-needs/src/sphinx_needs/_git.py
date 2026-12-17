@@ -80,9 +80,14 @@ class WorkTree:
     then ``config.worktree`` where the work-tree configuration selects it; ``None``
     where there is none or rule 16.9 leaves it out."""
     origin_dropped: str | None = None
-    """Why rule 16.9 left a url out: ``"include"`` (a file of the configuration
-    includes another) or ``"insteadOf"`` (an ``insteadOf`` value is a prefix of the
-    url); ``None`` otherwise."""
+    """The cause rule 16.9 hands: ``"include"`` (a file of the configuration includes
+    another, which may hold the remote, whether or not there is a url) or
+    ``"insteadOf"`` (an ``insteadOf`` value is a prefix of the url); ``None``
+    otherwise."""
+    origin_url_read: str | None = None
+    """The url rule 16 reads, before rule 16.9: :attr:`origin_url` where nothing is left
+    out, the url left out where 16.9 leaves one out; ``None`` where rule 16 gives none
+    (none, or one that is not UTF-8)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -182,8 +187,10 @@ def _read_work_tree_where(
 
 
 def _read(given: str, files: _Files) -> WorkTree | NoWorkTree:
-    # 1. the start: a non-empty absolute path, resolved strictly, a directory
-    if not given or not os.path.isabs(given):
+    # 1. the start: a non-empty absolute path whose text holds no ".." segment (tested
+    # before it is resolved, so that no platform's resolution decides), resolved
+    # strictly, a directory
+    if not given or not os.path.isabs(given) or _has_parent_segment(given):
         raise _Unusual
     try:
         start = files.realpath(given)
@@ -251,8 +258,10 @@ def _read(given: str, files: _Files) -> WorkTree | NoWorkTree:
     ref: str | None = None
     if head.startswith(_REF_PREFIX):
         ref = head[len(_REF_PREFIX) :].lstrip(" \t")
-        if not ref.startswith(_BRANCH_PREFIX) or ref == _BRANCH_PREFIX:
-            raise _Unusual  # a ref outside refs/heads/, or no name
+        if not ref.startswith(_BRANCH_PREFIX):
+            raise _Unusual  # a ref outside refs/heads/
+        if not _is_branch_name(ref[len(_BRANCH_PREFIX) :]):
+            raise _Unusual  # no name, or one that could leave the ref directory
     elif not _is_commit(head):
         raise _Unusual
 
@@ -307,7 +316,32 @@ def _read(given: str, files: _Files) -> WorkTree | NoWorkTree:
         config=config,
         origin_url=None if configuration.dropped else configuration.url,
         origin_dropped=configuration.dropped,
+        origin_url_read=configuration.url,
     )
+
+
+def _has_parent_segment(path: str) -> bool:
+    """Whether ``path``'s TEXT, split at the platform's separators (``/``; also ``\\``
+    on Windows), has a segment that is exactly ``..``: a test of text, never of the file
+    system."""
+    if os.sep == "\\":
+        path = path.replace("\\", "/")
+    return ".." in path.split("/")
+
+
+#: The bytes a branch name may not hold (rule 15.5): a separator on Windows, a drive
+#: or a stream there, and the end of a C string.
+_REFUSED_IN_A_NAME = frozenset("\\:\x00")
+
+
+def _is_branch_name(name: str) -> bool:
+    """Whether ``name`` (after ``refs/heads/``) is a branch the reader follows: split at
+    ``/``, no segment is empty, ``.`` or ``..``, and it holds no ``\\``, ``:`` or NUL --
+    so that the loose ref, joined to the common directory, cannot leave its ``refs``
+    directory on any platform. The rest of git's rules for a ref name are not taken."""
+    if any(char in _REFUSED_IN_A_NAME for char in name):
+        return False
+    return all(segment not in ("", ".", "..") for segment in name.split("/"))
 
 
 def _repo_path(root: str, start: str, files: _Files) -> str:
@@ -359,8 +393,12 @@ def _resolve_ref(common_dir: str, ref: str, files: _Files) -> str | None:
     ``packed-refs`` is split on LF alone and no CR is dropped, as git reads it (a line
     ending in CR names no ref); a line that names the ref is EXACTLY ``<sha> <ref>``:
     the bytes after its first space are the ref's bytes, nothing more, and the bytes
-    before it must be a sha."""
-    # joined as written: a normalisation would drop a trailing "/" or "/."
+    before it must be a sha. Two or more lines that name the ref: :class:`_Unusual`
+    (git reads the last).
+
+    ``ref``'s name has passed :func:`_is_branch_name`, and the WHOLE ``ref`` is joined
+    to the common directory as one string, never segment by segment (on Windows a
+    segment such as ``D:x`` would replace the path it is joined to)."""
     data = _read_file(files, os.path.join(common_dir, _ref_file_name(ref)))
     if data is not None:
         sha = _text(data)
@@ -371,16 +409,21 @@ def _resolve_ref(common_dir: str, ref: str, files: _Files) -> str | None:
     if packed is None:
         return None
     wanted = ref.encode("utf-8", "surrogateescape")
+    named = []
     for line in packed.split(b"\n"):
         if line.startswith((b"#", b"^")):
             continue  # the header, and a peeled tag's line
         sha, _, name = line.partition(b" ")
         if name == wanted:
-            text = sha.decode("utf-8", "surrogateescape")
-            if not _is_commit(text):
-                raise _Unusual
-            return text
-    return None
+            named.append(sha)
+    if not named:
+        return None
+    if len(named) > 1:
+        raise _Unusual  # the branch named twice: git reads the last, a reader the first
+    text = named[0].decode("utf-8", "surrogateescape")
+    if not _is_commit(text):
+        raise _Unusual
+    return text
 
 
 def _is_commit(sha: str) -> bool:

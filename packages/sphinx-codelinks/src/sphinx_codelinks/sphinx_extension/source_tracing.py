@@ -84,6 +84,23 @@ def _register_sn_field(name: str, description: str) -> None:
     add_field(name, description, schema={"type": "string"})
 
 
+def _name_local_link_field(app: Sphinx, name: str) -> None:
+    """Name the local-link field to sphinx-needs, whose unreleased needs.json draft
+    leaves it out of every record (its value is a path into this build's own output).
+
+    A private call of sphinx-needs, looked up rather than assumed: a sphinx-needs
+    without it (the published 9.4.0) is left alone. sphinx-needs reads no setting of
+    this extension.
+    """
+    try:
+        from sphinx_needs import _needsfile_draft
+    except ImportError:
+        return
+    name_it = getattr(_needsfile_draft, "_name_local_link_field", None)
+    if callable(name_it):
+        name_it(app, name)
+
+
 def _check_sphinx_needs_dependency(app: Sphinx) -> bool:
     """Check if sphinx-needs is actually loaded as an extension."""
     # Check if sphinx-needs is in the loaded extensions
@@ -466,13 +483,14 @@ def set_config_to_sphinx(
         config[f"src_trace_{key}"] = value
 
 
-def update_sn_extra_options(_app: Sphinx, config: _SphinxConfig) -> None:
+def update_sn_extra_options(app: Sphinx, config: _SphinxConfig) -> None:
     src_trace_sphinx_config = CodeLinksConfig.from_sphinx(config)
     _register_sn_field("project", "Source-tracing project")
     _register_sn_field("file", "Source file")
     _register_sn_field("directory", "Source directory")
     if src_trace_sphinx_config.set_local_url:
         _register_sn_field(src_trace_sphinx_config.local_url_field, "Local source URL")
+        _name_local_link_field(app, src_trace_sphinx_config.local_url_field)
     if src_trace_sphinx_config.set_remote_url:
         _register_sn_field(
             src_trace_sphinx_config.remote_url_field, "Remote source URL"
