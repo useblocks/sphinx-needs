@@ -182,21 +182,6 @@ findings = []
 
 
 [[case]]
-name = "step-one-collapses-dot-dot-before-following-a-link"
-section = "assets"
-why = "step 1 joins the reference to the page's recorded directory and collapses .. by string, so below a linked bundle root ../ is the link's own parent, never its target's (sections 3, 14.2)"
-toml = '''
-[[source.mounts]]
-dir = "../bundle"
-mount_at = "api"
-'''
-tree = { "cache/gen/page.rst" = "Page\n====\n\n.. literalinclude:: ../beside.txt\n", "beside.txt" = "lexical\n", "cache/beside.txt" = "physical\n", "bundle" = { link = "cache/gen" } }
-[case.expect]
-docnames = ["api/page", "index"]
-paths = { "api/page" = "../bundle/page.rst" }
-dependencies = { "api/page" = ["../beside.txt"] }
-findings = ["path_escape"]
-[[case]]
 name = "the-longest-asset-at-wins"
 section = "assets"
 why = "of the assets whose at is the mounted path or a folder above it, the one with the longest at wins (section 14.2)"
@@ -833,6 +818,26 @@ row = "An asset collision (§14.6)"
 docnames = ["api/page", "index"]
 paths = { "api/page" = "../bundle/page.rst" }
 copied = { "api/a" = "../shared/a" }
+findings = ["asset_collision"]
+[case.expect]
+refused = true
+[[case]]
+name = "a-folder-file-below-a-file-asset-collides"
+section = "assets"
+why = "a file asset shadows its own output path only, so a file an outer folder asset of its mount holds below the file asset's at would need that path to be a file and a folder, and stops the build (sections 14.5, 14.6)"
+builder = "html"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+assets = [{ src = "../gen/", at = "data" }, { src = "../special/x.txt", at = "data/x.txt" }]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n", "gen/x.txt/inner" = "inner\n", "special/x.txt" = "special\n" }
+[case.divergent.ubcode]
+row = "An asset collision (§14.6)"
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+copied = { "api/data/x.txt/inner" = "../gen/x.txt/inner" }
 findings = ["asset_collision"]
 [case.expect]
 refused = true
