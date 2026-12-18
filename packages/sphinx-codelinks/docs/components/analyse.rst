@@ -649,6 +649,30 @@ brackets now: with the one-line style ``[[`` … ``]]``, ``\verifies REQ_2 [[A t
 that id defined elsewhere) now gets the marker's reference, with no warning for it, while ``A`` and ``title`` still warn
 as unknown needs. Write the one-line need on a line of its own.
 
+.. _need_id_refs_id_list_changed:
+
+**A warning where the ids read differently.** Each marker whose ids the grammar reads differently than the split
+before it warns at its source line, once per marker, of type ``codelinks.id_list_changed``, naming the ids read now
+and the ids read before (``none`` for a marker that now gives no id, which is no reference any more):
+
+.. code-block:: text
+
+   src/motor.cpp:12: WARNING: id_list_changed: reference ids now read as REQ_1 (before: REQ_1, (stops, REQ_2; see how
+   the ids are read in the codelinks documentation) [codelinks.id_list_changed]
+
+Only text that holds a parenthesis, a bracket or a brace can read differently, so only that text is also read the old
+way; the rest costs nothing. ``codelinks analyse`` prints the warning too, and a project that no ``src-trace``
+directive traces reports it when its sources are analysed. The warning is reported when a document is read, as every
+other warning about a source line: the first build after the upgrade reads every document (``env_version`` 21), and a
+later one repeats it only for the files it analyses again.
+
+A line written for the grammar warns too, in every release that has the warning: ``\satisfies [REQ_1, REQ_2]`` or a
+Doxygen ``(description)`` reads differently than the old split by design. So check each warned line: where the ids
+read now are not the ones meant, rewrite the line; where they are, nothing is wrong. Once every warned line is
+checked, add ``codelinks.id_list_changed`` to ``suppress_warnings`` to silence the rest. Under ``-W`` (``-nW``) it
+fails the build like any warning, so such a build needs the line rewritten or the entry. It is a migration aid, and is
+to be removed in a later release with the old reading.
+
 .. _need_id_refs_in_build:
 
 Need ID references in the build
