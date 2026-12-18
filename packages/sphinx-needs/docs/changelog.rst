@@ -82,7 +82,7 @@ Bug fixes
   label before a note; :ref:`role_need` is the reference that shows the need's title. An input that built before
   renders as it did, except where an id pattern lets a label's id equal the need's id and another label or an
   anonymous target is stacked with it: the card now carries each label's own anchor, and references that led to an
-  anchor the page did not have, or to the need's, now lead to it. (:issue:`2126`, :pr:`NNNN`)
+  anchor the page did not have, or to the need's, now lead to it. (:issue:`2126`, :pr:`2722`)
 
 - 🐛 **An application built again gives what a first build gives**: when one Sphinx application was built more than
   once in a process (an editor integration, an auto-rebuilding server, a test calling ``app.build()`` twice), the
