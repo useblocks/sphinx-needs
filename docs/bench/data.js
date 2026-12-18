@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797607613276,
+  "lastUpdate": 1797620003540,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -34230,6 +34230,48 @@ window.BENCHMARK_DATA = {
             "value": 204.119008,
             "unit": "MB",
             "extra": "Commit: 42acee019fe11e02aedcdb0aab5d9534a4c13637\nBranch: master\nTime: 2026-12-18T16:25:17+01:00\nCPU: AMD EPYC 9V74 80-Core Processor"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e4306e7907f1c61ee3554e0ee9f84fbf27086d8f",
+          "message": "⚡️ sphinx-codelinks: import no Sphinx, and run the libclang audit in two CI cells (#2726)\n\n## What\n\nTwo changes to **sphinx-codelinks** (`packages/sphinx-codelinks`) and\nthe Extensions CI cells, which together cut the\ntime the libclang audit costs CI. No test and no test case is removed.\n\n1. **Importing `sphinx_codelinks` no longer imports Sphinx.** `setup` is\nloaded on first access through a module\n`__getattr__` (the way Sphinx looks it up after importing the module),\nso `extensions = [\"sphinx_codelinks\"]` and\n`from sphinx_codelinks import setup` work as before. `logger.py` imports\nno typer and imports Sphinx's logging when\nthe Sphinx backend is created; `config.py` names Sphinx's classes in\nannotations only (`TYPE_CHECKING`); jsonschema\nis imported by the `check_schema` methods that use it. Importing the\npackage, its analysis layer, the libclang\nengine's `compile_db` and `loader`, or the CLI now loads none of Sphinx,\nSphinx-Needs, docutils, typer (the CLI\n   aside), Jinja or jsonschema.\n2. **The libclang audit runs in two Extensions cells of four.** Its 1240\ncases (the five parse-running tests of\n   `test_preproc_compile_command_audit.py` and\n\n`test_no_compile_command_option_makes_the_parse_write_print_or_read_stdin`)\ncarry a new `libclang_audit` marker.\nA new `test-extensions.yaml` input, `codelinks-libclang-audit` (default\n`true`), deselects them with\n`-m \"not libclang_audit\"` when `false`; `ci.yaml` sets it `false` for\nthe ubuntu sphinx-7 and sphinx-8 cells, so the\naudit still runs on ubuntu (sphinx-9, the coverage cell) and on Windows.\n\n## Why\n\nSince the libclang audit landed (#2662) the sphinx-codelinks step takes\nfour to five times as long in every\nExtensions cell, and the serial sphinx-8 ubuntu cell became the longest\njob of the run (847 s, 655 s of it the\ncodelinks step, in run 50311993786). The audit starts one Python process\nper case, and each process spent about\n0.45 s importing Sphinx and Sphinx-Needs through\n`sphinx_codelinks/__init__.py` to run a libclang parse of about a\nmillisecond. The audit tests libclang and the compile-command filter; no\nsphinx takes part in its parses, so running\nit under all three sphinx series repeated the same parses.\n\nMeasured on a 4-core Linux machine (medians of three where repeated):\n\n| | before | after |\n|---|--:|--:|\n| `python -c \"import sphinx_codelinks.analyse.preproc.compile_db\"` |\n0.46 s | 0.09 s |\n| `-X importtime` total of that import | 360 ms | 70 ms |\n| `codelinks --help` | 0.42 s | 0.19 s |\n| the 1240 audit cases, `-n 4` | 206 s | 42 s |\n| the whole suite, `-n 4` | 261 s (recon run) | 101 s |\n| the whole suite without the audit, `-n 4` | 69 s (recon run) | 46 s |\n\nNothing cached changes, so `env_version` stays as it is.\n\n## Tests\n\n- `tests/test_lean_imports.py` (new, committed first and red on master):\nin a fresh interpreter, importing the\npackage, its analysis layer, the audit child's modules and the CLI\nleaves Sphinx, Sphinx-Needs, docutils, typer\n(allowed for the CLI), Jinja and jsonschema out of `sys.modules`; and\n`sphinx_codelinks.setup` is the extension's\n`setup`. That Sphinx still loads the extension by module name is every\nSphinx build of the suite, among them\n`test_multiline_needs_render.py`'s `extensions = [\"sphinx_needs\",\n\"sphinx_codelinks\", \"myst_parser\"]`.\n- Proofs: re-adding a module-level `import sphinx` to `logger.py` turns\nthree cases of the fence red; removing the\nmarker from `test_each_trigger_acts_without_the_filter` raises the `-m\n\"not libclang_audit\"` count by its 12 cases.\n- The workflows pass `actionlint` (which rejects a misspelt input name\nof the reusable workflow).\n\n## Checklist\n\n- [ ] I wrote this change myself and have read every line of it; it was\nnot generated automatically from an issue.\n- [x] I ran the package's tests (`uv run poe test-<package>`) and they\npass.\n- [x] Documentation is updated where behaviour or options change.\n- [x] The package's `docs/changelog.rst` has an entry under\n*Unreleased*.\n- [x] `uv run poe lint` and `uv run poe typecheck` pass.",
+          "timestamp": "2026-12-18T19:51:52+01:00",
+          "tree_id": "ded39d2ffe1937aaa1a175fa3b8beb1ff9d7dd80",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/e4306e7907f1c61ee3554e0ee9f84fbf27086d8f"
+        },
+        "date": 1797620002642,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.04605071299999963,
+            "unit": "s",
+            "extra": "Commit: e4306e7907f1c61ee3554e0ee9f84fbf27086d8f\nBranch: master\nTime: 2026-12-18T19:51:52+01:00\nCPU: AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 12.118577729000002,
+            "unit": "s",
+            "extra": "Commit: e4306e7907f1c61ee3554e0ee9f84fbf27086d8f\nBranch: master\nTime: 2026-12-18T19:51:52+01:00\nCPU: AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 204.119008,
+            "unit": "MB",
+            "extra": "Commit: e4306e7907f1c61ee3554e0ee9f84fbf27086d8f\nBranch: master\nTime: 2026-12-18T19:51:52+01:00\nCPU: AMD EPYC 9V45 96-Core Processor"
           }
         ]
       }
