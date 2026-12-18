@@ -49,6 +49,9 @@ class WarningSubTypeEnum(str, Enum):  # noqa: UP042  # StrEnum changes str(membe
     """A C or C++ marker directly above a preprocessor conditional's line, outside a
     function's body, or a Swift marker directly above an ``#if`` line among
     declarations, which is attached to no entity."""
+    id_list_changed = "id_list_changed"
+    """A reference marker whose ids the ID-list grammar reads differently than the
+    split on commas and whitespace before it: a migration aid, to be removed."""
 
 
 class SourceComment:

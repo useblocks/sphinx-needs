@@ -156,11 +156,7 @@ def _message(now: str, before: str) -> str:
         pytest.param(
             [SATISFIES],
             "/// \\satisfies REQ_1 (stops the motor), REQ_2 (logs it)",
-            [
-                _message(
-                    "REQ_1, REQ_2", "REQ_1, (stops, the, motor), REQ_2, (logs, it)"
-                )
-            ],
+            [_message("REQ_1, REQ_2", "REQ_1, (stops, the, motor), REQ_2, (logs, it)")],
             id="description_parens",
         ),
         pytest.param(

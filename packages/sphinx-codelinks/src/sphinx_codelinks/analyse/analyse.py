@@ -1660,6 +1660,7 @@ class SourceAnalyse:
     def extract_marker(
         self,
         text: str,
+        changes: list[tuple[int, list[str], list[str]]] | None = None,
     ) -> Generator[tuple[str, list[str], int, int, int], None, None]:
         """Yield each reference-marker match of ``text`` with its ids.
 
@@ -1672,6 +1673,11 @@ class SourceAnalyse:
         separate them, a ``(description)`` is no id, and braces right after the marker
         hold an alias's arguments. A match with no id yields nothing. The columns span
         the trimmed text, whatever the ids in it.
+
+        :param changes: Where given, each match whose ids the split before the grammar
+            read differently (:func:`.id_list.changed`) appends ``(row_offset, ids,
+            old_ids)`` to it, a match with no id now included: the
+            ``id_list_changed`` warning, a migration aid.
         """
         markers = self.analyse_config.need_id_refs_config.markers
         row_offset = 0
@@ -1689,6 +1695,10 @@ class SourceAnalyse:
                 # The untrimmed text: whether a ``{`` follows the marker directly
                 # decides how the list is read.
                 need_ids = id_list.split(after_marker)
+                if changes is not None:
+                    old_ids = id_list.changed(after_marker, need_ids)
+                    if old_ids is not None:
+                        changes.append((row_offset, need_ids, old_ids))
                 if not need_ids:
                     continue
                 start_column = end + len(after_marker) - len(after_marker.lstrip())
@@ -1718,13 +1728,14 @@ class SourceAnalyse:
         if first_column is None:
             first_column = src_comment.column
         anchors: list[NeedIdRefs] = []
+        changes: list[tuple[int, list[str], list[str]]] = []
         for (
             marker,
             need_ids,
             row_offset,
             start_column,
             end_column,
-        ) in self.extract_marker(text):
+        ) in self.extract_marker(text, changes):
             lineno = first_row + row_offset + 1
             line_column = first_column if row_offset == 0 else 0
             remote_url = self.remote_url(filepath, lineno)
@@ -1748,6 +1759,16 @@ class SourceAnalyse:
                     need_ids,
                     marker,
                     scope=scope,
+                )
+            )
+        for row_offset, need_ids, old_ids in changes:
+            self.warnings.append(
+                AnalyseWarning(
+                    str(filepath),
+                    first_row + row_offset + 1,
+                    id_list.changed_message(need_ids, old_ids),
+                    MarkedContentType.need_id_refs,
+                    WarningSubTypeEnum.id_list_changed.value,
                 )
             )
         return anchors

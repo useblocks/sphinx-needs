@@ -69,3 +69,54 @@ def split(text: str) -> list[str]:
     :return: The IDs.
     """
     return [text[start:end] for start, end in spans(text)]
+
+
+# The reading the grammar replaced, kept for one migration warning
+# (``id_list_changed``) that a later release is to remove with it.
+
+_MARKS = frozenset("()[]{}")
+"""The characters without which the grammar reads a text as the old split does: rule 3
+minus the brackets is that split, and rules 1 and 2 need a brace or a parenthesis."""
+
+_CHANGED_DOCS = "see how the ids are read in the codelinks documentation"
+"""Where a ``id_list_changed`` warning sends the reader: words, not a link, because
+ubCode writes the same message and the shared cases snapshot it."""
+
+
+def before(text: str) -> list[str]:
+    """The ids ``text`` gave before this grammar: split on ``,`` and whitespace
+    alone, empty pieces dropped (the trimming that came first changes no piece).
+
+    :param text: The text after a reference marker, its closing ``*/`` removed.
+    :return: The ids.
+    """
+    return text.replace(",", " ").split()
+
+
+def changed(text: str, ids: list[str]) -> list[str] | None:
+    """The ids ``text`` gave before this grammar, where they differ from ``ids``.
+
+    Text holding none of ``()[]{}`` reads alike by both and is not read again, so the
+    old reading costs nothing where it cannot differ.
+
+    :param text: The text after a reference marker, its closing ``*/`` removed.
+    :param ids: What :func:`split` reads from ``text``.
+    :return: The old ids, or ``None`` when they are ``ids``, in order.
+    """
+    if _MARKS.isdisjoint(text):
+        return None
+    old = before(text)
+    return None if old == ids else old
+
+
+def changed_message(ids: list[str], old: list[str]) -> str:
+    """The message of an ``id_list_changed`` warning, the same words in ubCode.
+
+    :param ids: The ids read now (none for a marker that is no reference any more).
+    :param old: The ids read before this grammar.
+    :return: The message.
+    """
+    return (
+        f"reference ids now read as {', '.join(ids) or 'none'} "
+        f"(before: {', '.join(old)}; {_CHANGED_DOCS})"
+    )
