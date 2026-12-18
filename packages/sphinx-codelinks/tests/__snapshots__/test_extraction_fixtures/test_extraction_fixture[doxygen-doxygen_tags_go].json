@@ -1,0 +1,154 @@
+[
+  {
+    "filepath": "case.go",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 4,
+        "column": 4
+      },
+      "end": {
+        "row": 4,
+        "column": 36
+      }
+    },
+    "tagged_scope": "func Add(a, b int) int { return a + b }",
+    "scope": {
+      "kind": "function_declaration",
+      "start": 7,
+      "end": 7,
+      "language": "go",
+      "entity_kind": "function",
+      "qualified_name": "Add",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "Add"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Real Need",
+      "id": "IMPL_GO_JAVADOC",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "function_declaration"
+  },
+  {
+    "filepath": "case.go",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 10,
+        "column": 4
+      },
+      "end": {
+        "row": 10,
+        "column": 31
+      }
+    },
+    "tagged_scope": "func Sub(a, b int) int { return a - b }",
+    "scope": {
+      "kind": "function_declaration",
+      "start": 13,
+      "end": 13,
+      "language": "go",
+      "entity_kind": "function",
+      "qualified_name": "Sub",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "Sub"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Real Need",
+      "id": "IMPL_GO_QT",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "function_declaration"
+  },
+  {
+    "filepath": "case.go",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 15,
+        "column": 5
+      },
+      "end": {
+        "row": 15,
+        "column": 36
+      }
+    },
+    "tagged_scope": "func Mul(a, b int) int { return a * b }",
+    "scope": {
+      "kind": "function_declaration",
+      "start": 17,
+      "end": 17,
+      "language": "go",
+      "entity_kind": "function",
+      "qualified_name": "Mul",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "Mul"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Real Need",
+      "id": "IMPL_GO_TRIPLE",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "function_declaration"
+  },
+  {
+    "filepath": "case.go",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 19,
+        "column": 5
+      },
+      "end": {
+        "row": 19,
+        "column": 34
+      }
+    },
+    "tagged_scope": "func Quo(a, b int) int { return a / b }",
+    "scope": {
+      "kind": "function_declaration",
+      "start": 21,
+      "end": 21,
+      "language": "go",
+      "entity_kind": "function",
+      "qualified_name": "Quo",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "Quo"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Real Need",
+      "id": "IMPL_GO_BANG",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "function_declaration"
+  }
+]

@@ -108,6 +108,11 @@ Specifies the custom field name used for local source code links.
    [codelinks]
    local_url_field = "local-url"
 
+With both :ref:`set_local_url` and :ref:`set_remote_url` on, it names another field than ``remote_url_field``. When the
+two names are the same, the remote URL is written to that field and the local URL is not (created needs and references
+alike), with one ``codelinks.config`` warning naming both settings: at configuration time in a Sphinx build, once in
+``codelinks analyse``. With only one of the two kinds on, the names may be the same.
+
 .. _`set_remote_url`:
 
 set_remote_url
@@ -138,6 +143,9 @@ Specifies the custom field name used for remote source code links.
 
    [codelinks]
    remote_url_field = "remote-url"
+
+With :ref:`set_local_url` on too, the same name as ``local_url_field`` keeps the remote URL only: see
+``local_url_field``.
 
 outdir
 ~~~~~~
@@ -188,7 +196,21 @@ Defines the URL pattern of a project's links to its source code in a remote repo
 
 - ``{commit}`` - Git commit hash
 - ``{path}`` - Relative path to the source file
-- ``{line}`` - Line number in the source file
+- ``{line}`` - Line number in the source file: text in a created need's link (``3``, or ``3-L5`` for a marker
+  spanning lines 3 to 5), a number in a reference's link and in ``codelinks analyse``
+
+The pattern is filled by Python's ``str.format``, so a format specification applies (``{commit:.7}`` is the commit's
+first seven characters) and ``{{`` and ``}}`` are literal braces. A pattern that cannot be filled -- one with any other
+placeholder (``{rev}``, ``{end_line}``, ``{}``), an unbalanced brace, or a specification the values do not take
+(``{commit:d}``; ``{line:d}``, since a created need's line is text), or one that formats the line as a number and as
+text differently (``{line:03}``, which a need's link and a reference's would disagree on) -- is warned about when the
+configuration is
+read, for every project that sets one, whether or not :ref:`set_remote_url` is on: one ``codelinks.remote_url_pattern``
+warning per unknown placeholder, naming the project and the placeholder, or one naming the pattern and the error.
+Such a project's remote links are left out: its needs get no remote URL, and its references fall back to the local
+URL when :ref:`set_local_url` is on, as without a commit (but not when ``local_url_field`` shares the remote field's
+name: see ``local_url_field``). ``codelinks analyse`` warns the same way and writes the
+project's records with ``remote_url`` ``null``.
 
 .. code-block:: toml
 
@@ -215,10 +237,12 @@ The ``remote_url`` of ``codelinks analyse``
 Each record ``codelinks analyse`` writes to ``marked_content.json`` has a ``remote_url``:
 
 - With :ref:`set_remote_url` on and a ``remote_url_pattern`` for the project, it is that pattern filled in for the
-  record's line, exactly as the Sphinx build fills it, for any host; ``null`` outside a git repository or in one
-  without a commit.
-- Otherwise it is derived from the URL of the repository's ``origin`` remote, for these hosts only (in any letter
-  case), each link pointing at the remote's own host:
+  record's line, exactly as the Sphinx build fills it, for any host; ``null`` outside a git repository, in one
+  without a commit or whose commit cannot be read (see :ref:`git_root`), and for a pattern that cannot be filled (see
+  :ref:`remote_url_pattern <remote_url_pattern>`), which derives no link from the remote either.
+- Otherwise it is derived from the URL of the repository's ``origin`` remote -- unless the project's
+  ``remote_url_pattern`` cannot be filled, which leaves its links out (``null``) with remote URLs off too --, for these
+  hosts only (in any letter case), each link pointing at the remote's own host:
 
   - **GitHub:** ``github.com`` -- ``https://github.com/<owner>/<repo>/blob/<commit>/<path>#L<line>``;
   - **GitLab:** ``gitlab.com``, and a self-hosted GitLab whose host name's first label is ``gitlab``
@@ -316,6 +340,13 @@ Specifies the root directory for source file discovery. This path is resolved re
 - ``"./"`` - Current directory (relative to config file)
 - ``"../src"`` - Parent directory's src folder
 - ``"./my_project/source"`` - Subdirectory within current directory
+
+Discovery never descends into a ``.git`` directory -- the repository's own, when ``src_dir`` is at or above its root,
+or a nested repository's --, whatever ``gitignore``, ``include`` and ``exclude`` say: git never counts one as part of
+its work tree. So a file git keeps there is not traced, and one this user may not read stops nothing (the git reading
+warns about it once, see :ref:`git_root`). One case still stops discovery: a ``.git`` file that cannot be read (a
+linked worktree's or a submodule's) above ``src_dir``, that is for a ``src_dir`` below that work tree's root, while
+``gitignore`` is on (the ignore rules are looked up through it).
 
 exclude
 ^^^^^^^
@@ -506,7 +537,8 @@ When set to ``true`` (recommended), the following ignore sources are respected:
 - Global gitignore (e.g. ``~/.config/git/ignore``)
 - Parent directory ignore files
 
-When set to ``false``, all ignore files are disregarded and every matching file is processed.
+When set to ``false``, all ignore files are disregarded and every matching file is processed (a ``.git`` directory
+is still never walked, see ``src_dir``).
 
 follow_links
 ^^^^^^^^^^^^
@@ -642,7 +674,22 @@ Specifies an explicit path to the Git repository root directory. This option is 
 - **Deeply nested configurations**: Where ``conf.py`` is located in a deep subdirectory far from the repository root
 - **Custom build systems**: Where the working directory is different from the source repository
 
-When not set, **Sphinx-CodeLinks** will automatically traverse parent directories to locate the ``.git`` folder.
+When not set, **Sphinx-CodeLinks** takes the nearest directory holding a ``.git`` directory, or a ``.git`` file naming
+one, starting at ``src_dir`` itself and going up. A ``src_dir`` that is the root of a work tree inside another
+repository's -- a submodule, a nested repository, a linked worktree placed inside the main checkout -- so links with
+that work tree's own commit and paths relative to it, not the enclosing repository's.
+
+The commit is read from the files of the git directory -- ``HEAD``, the ref it names or ``packed-refs``, and a
+worktree's ``commondir`` -- never by running ``git``. A file that is there and cannot be read (one the user running the
+build may not read, a directory where a file belongs, a directory that cannot be searched) is one warning for the
+project, naming the file and the error: ``codelinks.git_head`` for the git directory, a ``.git`` file, ``commondir``
+and ``HEAD``, ``codelinks.git_ref`` for the ref. The project then gets no remote links, and its references fall back
+to the local URL when :ref:`set_local_url` is on (unless ``local_url_field`` shares the remote field's name: see
+``local_url_field``). That warning, and ``git root is not found`` when no repository is
+above ``src_dir``, is made once per project in a Sphinx build, however many ``src-trace`` directives trace it (under
+``-j N``, once per reading process that analyses it), and once per project by ``codelinks analyse``. An unreadable
+``config`` alone is warned about (``codelinks.git_config``) and the links are still written, since they need only the
+commit.
 
 It must be ``src_dir`` or a directory above it, since every source path is relative to it;
 otherwise it is ignored with a ``codelinks.git_root`` warning and the repository root is
@@ -886,8 +933,26 @@ limitations.
   C library's headers; for a bare-metal target, a GNU toolchain's C++ standard headers
   (``<vector>``, ``<cstdint>``) are still not found (not in full when the entry passes
   ``-stdlib=libstdc++``), and an ``#if`` on what they define is read as without them. A directory that does not exist is passed all the same, with no
-  warning. If omitted or empty (``""``), such a parse finds no C library for a bare-metal
-  target (``arm-none-eabi``) and, on a Linux machine, the machine's own ``/usr/include``
+  warning. If omitted or empty (``""``), an entry of a bare-metal GNU toolchain
+  (``arm-none-eabi-gcc``, ``-g++``, ``-c++`` or ``-cpp``; not a ``clang`` driver) whose
+  compiler is named with a directory, never through ``PATH``, with nothing but
+  ``ccache``, ``sccache`` or ``distcc`` before it, and no word after it, each judged on
+  its own, also as another option's value, selecting other headers (no word starting
+  with ``-specs``, ``-B``, ``-iwithprefix`` or ``-no-canonical-prefixes``, no response
+  file, ``@file``, and no long option outside ``--std``, ``--param``, ``--coverage``,
+  ``--pedantic``, ``--pedantic-errors``, ``--sysroot`` and ``--target``; a
+  ``--specs=NAME`` or ``-specs=NAME`` word counts only for an Arm EABI toolchain and when
+  its spec file ships with the toolchain and changes no header but in ``nano.specs``'
+  way), whose target comes from the compiler's name (not
+  from the entry's own ``--target``), is one the loaded libclang reads as bare metal
+  (``arm-none-eabi``, ``riscv64-unknown-elf``; not ``x86_64-elf`` or ``msp430-elf``) and
+  is not the machine itself, and that names no system headers of its own (``--sysroot``,
+  ``-nostdinc``), is given
+  the C library beside its compiler: ``<bin>/../<triple>`` (Arm's GNU toolchain) or
+  ``<bin>/../lib/<triple>`` (Debian, Ubuntu), the first that holds ``include/stdio.h``;
+  run with ``-v`` to see each one derived, and set ``sysroot`` to override it; see
+  :ref:`preprocessor_sysroot_derived`. Any other such parse finds no C library for a
+  bare-metal target and, on a Linux machine, the machine's own ``/usr/include``
   for a Linux one (``aarch64-linux-gnu``), the wrong C library, of which a header can
-  then be missing too (``<bits/libc-header-start.h>`` on an x86-64 Ubuntu machine); see
-  :ref:`preprocessor_sysroot`.
+  then be missing too (``<bits/libc-header-start.h>`` on an x86-64 Ubuntu machine); a
+  Linux cross or MinGW toolchain is not derived for; see :ref:`preprocessor_sysroot`.

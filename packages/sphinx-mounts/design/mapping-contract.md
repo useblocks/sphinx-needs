@@ -294,7 +294,7 @@ reader is the strict one.
 | `attach_each` | bool | `false` | Wire *every* file instead of `entry_doc`. Requires `files` **and** `attach_to`, and is mutually exclusive with a non-default `entry_doc`. |
 | `strict_mount_at` | bool | `false` | Skip the mount if the host srcdir already has a directory at `mount_at`. Requires an explicit `mount_at`. |
 | `path_check` | `"warn"` \| `"error"` \| `"off"` | `"warn"` | Reaction to a reference that escapes the bundle root (§9). |
-| `path_check_allow` | array of strings | `[]` | Either mode. Exact **files** outside the root set that the mount's documents may reference (§9), anchored like `files` (§3). A glob (an entry **written** with `*` or `?`; `[` and `{` are literal file-name characters) or a directory (an existing one, a link to one, or an entry written with a trailing separator) is a hard error; an entry that does not exist is silent. Never changes the document set, so it is not release-coupled (above). |
+| `path_check_allow` | array of strings | `[]` | Either mode. Files and folders outside the root set that the mount's documents may reference (§9), anchored like `files` (§3). The **spelling** says which, never the disk: an entry **written** with a trailing `/` (on Windows a trailing `\` too) names a **folder**, and every file at any depth below it may be referenced; any other entry names exactly one **file**. Folder and file entries mix in one list. A glob (an entry written with `*` or `?`; `[` and `{` are literal file-name characters), a file entry naming an existing directory (or a link to one), and a folder entry naming an existing file (or a link to one) are hard errors; an entry that names nothing on disk is silent. Never changes the document set, so it is not release-coupled (above). |
 | `if` | string \| absent | absent | A condition over the variant map (§12.5). When it is **false** for the current variant the whole mount is gated off (§13). Absent means the mount is always built. |
 
 ### 4.1 Docname-shaped values
@@ -813,25 +813,51 @@ reported as an escape there, and matching the case is the fix.
 A second implementation must fold on Windows or it will reject legitimate
 references; on macOS it may match this behaviour or fold, but must say which.
 
-A dependency equal to one of the mount's `path_check_allow` entries (§4) is
-inside too. Equality is by the same canonicalisation the rest of the check
-uses — the dependency and the entry both **resolved**, and nothing else. Not
-the recorded spelling as well: `src/link/../BUILD`, with `link` a directory
-link elsewhere, collapses lexically onto an allowed `src/BUILD` but names, on
-disk, the `BUILD` beside the link's target — the file a reader opens — and it
-stays an escape. An entry exempts exactly one file, never a tree, so allowing
-`src/BUILD` leaves `src/OTHER` an escape. It is resolved when the check runs,
-not when the configuration is read, so an entry that does not exist yet (a file
-generated later in the build) is not an error and exempts the file it becomes;
-an entry nothing references is not reported either. With `path_check = "off"`
-the key is moot. Only exact files: a pattern or a directory would let a
-configured list widen the bound arbitrarily (`../**` is `"off"` by another
-name), which is what this section's bound exists to refuse. A pattern is judged
-on the entry as **written**, never as anchored, so a checkout whose own path
-holds a glob character cannot turn an entry into a refused one; and only `*`
-and `?` make one, since `[` and `{` are ordinary file-name characters
-(`app/[slug]/BUILD`, `{{cookiecutter.name}}/BUILD`) that an entry names
-literally.
+A dependency equal to one of the mount's `path_check_allow` **file** entries
+(§4: written without a trailing separator) is inside too. Equality is by the
+same canonicalisation the rest of the check uses — the dependency and the entry
+both **resolved**, and nothing else. Not the recorded spelling as well:
+`src/link/../BUILD`, with `link` a directory link elsewhere, collapses lexically
+onto an allowed `src/BUILD` but names, on disk, the `BUILD` beside the link's
+target — the file a reader opens — and it stays an escape. A file entry exempts
+exactly one file, never a tree, so allowing `src/BUILD` leaves `src/OTHER` an
+escape.
+
+A dependency below one of the mount's `path_check_allow` **folder** entries
+(§4: written with a trailing separator) is inside too, at any depth, for that
+mount only. A folder entry is compared exactly as a root is: the dependency
+under the **resolved** folder, per path component (never as a string prefix, so
+`gen-old/x.txt` is not below `gen/`), case-normalised as above. Files beside the
+folder, and the folder's parent, stay escapes. A folder whose files are
+symlinks to somewhere else — a Bazel tree artifact in the sandbox is a real
+directory of file symlinks into the execroot, and generated documentation
+(Doxygen) is exactly such a tree, with file names that change between builds —
+is handled by the identity rule, extended to allowed folders: a dependency that
+is the resolved target of one of the folder's **own file symlinks** (any depth
+below it, unfiltered, without descending a directory link inside it) counts as
+below the folder, however the reference was spelled. It is built lazily, only
+for a dependency that would otherwise escape, as the mount's identity set is. So
+no reader resolves the folder "through one of its files", and a file reached
+through a directory link inside the folder, which resolves outside it, stays an
+escape. A folder is allowed as written however wide it is — one holding the
+mount root, the host source directory or `confdir` is the author's explicit
+choice, and nothing is reported.
+
+Both kinds are resolved when the check runs, not when the configuration is
+read, so an entry that does not exist yet (a file or folder generated later in
+the build) is not an error and exempts what it becomes; an entry nothing
+references is not reported either. With `path_check = "off"` the key is moot.
+What an entry is comes from its **spelling**, never from the disk: a file entry
+naming an existing directory, or a folder entry naming an existing file, is
+refused rather than read as the other kind, so an entry never widens because
+of what happens to exist. No patterns: a pattern would let a configured list
+widen the bound by whatever it matches, which is what this section's bound
+exists to refuse; a folder entry widens it by exactly the folder its author
+named. A pattern is judged on the entry as **written**, never as anchored, so a
+checkout whose own path holds a glob character cannot turn an entry into a
+refused one; and only `*` and `?` make one, since `[` and `{` are ordinary
+file-name characters (`app/[slug]/BUILD`, `{{cookiecutter.name}}/BUILD`) that an
+entry names literally.
 
 Three shapes escape:
 
@@ -935,7 +961,7 @@ rows describe the paired implementation rather than one already in the field.
 | `files_root` on a `dir` mount (§4, §5.2) | Hard `MountConfigError`. | Reported (`config.mount_dead_option`) and ignored; the mount walks as if it were absent. | The cross-key posture of each reader, as for `attach_each` below: a walked tree's docnames are already its paths below `dir`, so the key can only be a mistake, and ubCode has no config-time hard stop. The document set agrees whenever the build here runs at all. |
 | A listed file not under `files_root` (§5.2) | Hard `MountConfigError` naming every such file; the build stops. | Reported (`config.mount_invalid`, one per such file) and the **mount is dropped**. | Identical to the invalid-`mount_at` row above, for the identical reason: a file with no path below the root has no docname, so neither reader guesses one. Both compare the recorded (lexical) paths, never resolved, and both fold case on **Windows only** — `os.path.normcase` here, ubCode's platform-gated fold there (`path_below_files_root`) — so they agree on which files are outside. As a confinement **root**, `files_root` is compared as written and resolved in both (§9 and the containment row below). |
 | `attach_each` misuse (§4) | Hard `MountConfigError` in all three shapes: without `files`, without `attach_to`, and with a non-default `entry_doc`. | Reported and normalised away; where `attach_each` meets a non-default `entry_doc`, **`attach_each` wins**. | With no hard stop available an outcome has to be chosen, and `attach_each` wires a superset of what `entry_doc` would wire, so choosing it loses nothing. |
-| `path_check_allow` (§4, §9) | Equal when both are **resolved**, never as recorded. An entry written with `*` or `?`, written with a trailing separator, or naming a directory (judged through a link) is a hard `MountConfigError`; `[` and `{` are literal. | Equal **as written** (`normalize_path_to`), never resolved, though the rest of its check resolves (the containment row below); a directory entry is reported (`config.mount_invalid`) and ignored while the rest of the list stands. A glob is not refused: compared literally, `*` and `?` name a file of that name, which a build system never writes, so the entry matches nothing; `[` and `{` are literal there too. A trailing separator is dropped by the normalisation, so the entry names the file of that name. | **Parity on every entry both accept**, `[` and `{` included: the readers agree on which escapes an exact file exempts, except where a symlink stands between the spelling and the file: this reader compares the entry and the reference resolved, ubCode the entry as written with the reference as its check holds it (an included file by its real path, an asset as written), so an entry naming a link, or a reference reaching the entry through one, can pass in one reader only. On a malformed entry each reader takes its own posture, and both fail closed: ubCode keeps reporting the references the entry meant to exempt. Not release-coupled (§4): ubCode without the key reports the exempted references as escapes, a warning, and builds the same documents. |
+| `path_check_allow` (§4, §9) | A file entry is equal when both are **resolved**, never as recorded; a folder entry (written with a trailing separator) holds a dependency under the **resolved** folder, or the resolved target of one of the folder's own file symlinks (§9). An entry written with `*` or `?`, a file entry naming a directory, and a folder entry naming a file (each judged through a link) are a hard `MountConfigError`; `[` and `{` are literal. | A file entry is equal **as written** (`normalize_path_to`) and, for a resolved dependency (an `.. include::` or `literalinclude` target), with the entry's directory resolved and its file name kept as written; a folder entry holds a dependency under the folder as written or, for a resolved dependency, under the folder's real path, or the resolved target of one of the folder's own file symlinks; an asset reference (an image, a figure, a `:download:` target) under the folder as written is resolved as well and asked those questions where it really is, as one under a root is, so one reaching out through a directory link inside the folder is an escape. A file entry naming a directory and a folder entry naming a file are reported (`config.mount_invalid`) and that entry ignored while the rest of the list stands. A glob is not refused: compared literally, `*` and `?` name a file or folder of that name, which a build system never writes, so the entry matches nothing; `[` and `{` are literal there too. | **Parity on every entry both accept**, folder entries and `[` and `{` included: the readers agree on which escapes an entry exempts, except where a symlink stands between a file entry's spelling and the file: this reader compares the entry and the reference resolved, ubCode keeps the entry's file name as written, so a file entry naming a file link exempts the file it points to here and nothing there. On a malformed entry each reader takes its own posture, and both fail closed: ubCode keeps reporting the references the entry meant to exempt. Not release-coupled (§4): ubCode without the key reports the exempted references as escapes, a warning, and builds the same documents. |
 | `path_check` severity (§9) | Per-mount `warn` / `error` / `off`. | One fixed-severity warning (`build.mount_path_escape`), suppressible project-wide with `lint.ignore`, per tree with `lint.per_file_ignores` globbed on the mount root, and escalatable with `[build.html] deny`. | A fourth severity mechanism inside ubCode would be a support burden for no gain. The **default** reaction agrees on both sides (`"warn"`). |
 | The escape diagnostic's name (§7.1) | `mounts.path_escape`. | `build.mount_path_escape`. | `build.*` is where ubCode's asset-resolution diagnostics already live; a `mounts.*` namespace for one code was not worth introducing. |
 | When the escape check runs (§9) | From `env-check-consistency`, so it is skipped on a build that reads no document (§9 states the limit). | A project-level scan on every pass, so it survives a warm rebuild. | Strictly stronger, and recorded as a deliberate improvement rather than a violation: §9 already asks a second implementation to state its own position on that limit instead of inheriting it silently. |
