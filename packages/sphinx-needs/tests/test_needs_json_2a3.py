@@ -31,6 +31,7 @@ import shutil
 import subprocess
 import sys
 import textwrap
+import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -457,6 +458,10 @@ def test_one_application_built_twice_writes_the_same_file(
         shutil.copytree(
             chain[stage].srcdir, src, ignore=shutil.ignore_patterns("_build")
         )
+        # the copy keeps the source's mtime; an hour old pins the slow case, where the
+        # page is read long after it was written
+        old = time.time_ns() - 3_600_000_000_000
+        os.utime(src / "index.rst", ns=(old, old))
         reads: list[str] = []
         app = make_app("needs", srcdir=src, freshenv=True)
         app.connect("env-before-read-docs", _recording(reads))
@@ -465,8 +470,10 @@ def test_one_application_built_twice_writes_the_same_file(
             first = _document(app)
             if edit:
                 index = src / "index.rst"
-                # past the read's time stamp, whatever the file system's resolution
-                stamp = index.stat().st_mtime_ns + 2_000_000_000
+                # Sphinx re-reads a page whose mtime is later than the time it was READ,
+                # so stamp past both the file's mtime and the present, whatever the
+                # file system's resolution
+                stamp = max(index.stat().st_mtime_ns, time.time_ns()) + 2_000_000_000
                 index.write_text(
                     index.read_text(encoding="utf-8") + "\nMore prose.\n",
                     encoding="utf-8",
