@@ -37,7 +37,8 @@ design/                 # import-commit-map.txt: old hash -> new hash for the 20
                         #   preproc-compile-command-filter.md: the libclang engine's rule table
 
 src/sphinx_codelinks/   # Main source code
-├── __init__.py         # `__version__` (public, in `__all__`) and the Sphinx `setup()`
+├── __init__.py         # `__version__` (public, in `__all__`) and the Sphinx `setup()`, imported
+│                       #   on first access: importing the package loads no Sphinx (test_lean_imports.py)
 ├── cmd.py              # CLI commands using Typer
 ├── config.py           # Configuration dataclasses + TypedDicts, and the TOML loader, `load_codelinks_table`
 ├── logger.py           # Logging utilities
@@ -214,7 +215,9 @@ def form_https_url(
 
 `uv run poe test-codelinks` (trailing arguments go to pytest), and
 `test-codelinks-sphinx7/8/9` for one matrix cell each. Snapshots:
-`uv run poe test-codelinks --snapshot-update`.
+`uv run poe test-codelinks --snapshot-update`. `uv run poe test-codelinks -m "not libclang_audit"`
+leaves out the libclang audit (1240 cases, a Python process each, about half of the suite's time at `-n 4`), as
+CI's sphinx-7 and sphinx-8 Extensions cells do (`codelinks-libclang-audit` in `test-extensions.yaml`).
 
 **No `--` before the pytest arguments.** poe appends trailing words to the task's command
 verbatim and forwards a `--` along with them, and pytest then reads `--snapshot-update` as
