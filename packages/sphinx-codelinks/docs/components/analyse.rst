@@ -646,15 +646,15 @@ after the marker give the ids between them, where ``@implements{REQ_1,REQ_2} REQ
 A one-line need written after the ids on the same line is read as ids too, as it was before, but without its
 brackets now: with the one-line style ``[[`` … ``]]``, ``\verifies REQ_2 [[A title, IMPL_1]]`` gives the ids ``REQ_2``,
 ``A``, ``title`` and ``IMPL_1``, where it gave ``[[A`` and ``IMPL_1]]``. So the one-line need's own id (or a need of
-that id defined elsewhere) now gets the marker's reference, with no warning for it, while ``A`` and ``title`` still warn
-as unknown needs. Write the one-line need on a line of its own.
+that id defined elsewhere) now gets the marker's reference, flagged only by the warning below,
+while ``A`` and ``title`` still warn as unknown needs. Write the one-line need on a line of its own.
 
 .. _need_id_refs_id_list_changed:
 
 **A warning where the ids read differently.** Each marker whose ids the grammar reads differently than the split
 before it warns at its source line, of type ``codelinks.id_list_changed``, naming the ids read now and the ids read
 before (``none`` for a marker that now gives no id, which is no reference any more). It warns once for each analysis
-that reads its file, as every other warning about a source line does: a file two ``src-trace`` directives trace warns
+that reads its file, as every other analysis warning does: a file two ``src-trace`` directives trace warns
 once for each.
 
 .. code-block:: text
