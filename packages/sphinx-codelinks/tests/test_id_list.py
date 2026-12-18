@@ -21,6 +21,7 @@ from sphinx_codelinks.config import NeedIdRefsConfig, SourceAnalyseConfig
 from sphinx_codelinks.sphinx_extension.need_id_refs import need_id_refs_store
 from sphinx_needs_testkit import build_warnings
 
+from .test_id_list_changed import _changed_warning, _message
 from .test_need_id_refs import _build, _json, _MakeApp, _project, _url
 
 SATISFIES = "\\satisfies"
@@ -237,14 +238,19 @@ def test_an_environment_pickled_at_env_version_20_is_read_again(
     ID-list grammar -- ``\\satisfies [REQ_002, REQ_003]`` gave the ids ``[REQ_002``
     and ``REQ_003]``, two unknown needs. Nothing in the sources or the configuration
     changed: ``env_version`` 21 is what has the build discard it and read every
-    document again, rather than keep those records."""
+    document again, rather than keep those records -- and so what reports the
+    ``id_list_changed`` warning on the first build after an upgrade, the analysis'
+    warnings being reported when a document is read."""
     markers = (
         '\n[codelinks.projects.src.analyse.need_id_refs]\nmarkers = ["\\\\satisfies"]\n'
     )
     source = "/// \\satisfies [REQ_002, REQ_003]\nvoid both() {}\n"
     commit = _project(tmp_path, toml_extra=markers, files={"src/refs.cpp": source})
+    changed = _changed_warning(
+        "src/refs.cpp:1", _message("REQ_002, REQ_003", "[REQ_002, REQ_003]")
+    )
     app = _build(tmp_path, make_app)
-    assert build_warnings(app) == []
+    assert build_warnings(app) == [changed]
     assert _json(app)["needs"]["REQ_002"]["code_url"] == [_url(commit, 1)]
     assert _json(app)["needs"]["REQ_003"]["code_url"] == [_url(commit, 1)]
 
@@ -267,5 +273,6 @@ def test_an_environment_pickled_at_env_version_20_is_read_again(
     )
     # a second application in one process re-registers Sphinx's nodes, which warns
     assert not [w for w in build_warnings(app) if "unknown need" in w]
+    assert [w for w in build_warnings(app) if "id_list_changed" in w] == [changed]
     assert _json(app)["needs"]["REQ_002"]["code_url"] == [_url(commit, 1)]
     assert _json(app)["needs"]["REQ_003"]["code_url"] == [_url(commit, 1)]

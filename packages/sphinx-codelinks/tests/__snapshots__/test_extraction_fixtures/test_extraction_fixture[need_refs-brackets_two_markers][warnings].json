@@ -1,1 +1,16 @@
-[]
+[
+  {
+    "file_path": "case.cpp",
+    "lineno": 1,
+    "msg": "reference ids now read as REQ_1, REQ_2 (before: [REQ_1, REQ_2]; see how the ids are read in the codelinks documentation)",
+    "type": "need-id-refs",
+    "sub_type": "id_list_changed"
+  },
+  {
+    "file_path": "case.cpp",
+    "lineno": 1,
+    "msg": "reference ids now read as REQ_3 (before: [REQ_3]; see how the ids are read in the codelinks documentation)",
+    "type": "need-id-refs",
+    "sub_type": "id_list_changed"
+  }
+]
