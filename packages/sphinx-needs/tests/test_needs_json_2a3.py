@@ -1739,16 +1739,14 @@ def test_an_authored_local_link_is_left_out(make_app: Any, tmp_path: Path) -> No
     assert held["local-url"] == authored
 
 
-def test_one_field_for_both_links_stops_the_build(
+def test_one_field_for_both_links_holds_the_remote_link(
     make_app: Any, tmp_path: Path
 ) -> None:
     """Rule 26 where the two link fields are one (``remote_url_field`` set to the
     local-link field's name, ``local-url``): sphinx-codelinks warns once
     (``codelinks.config``), writes the REMOTE link to that field and the local link
     nowhere (#2709), and names no local-link field to Sphinx-Needs, so a "2a3" file
-    writes the field with the remote link in it. (Before #2709 the second registration
-    of the field stopped the build with "Duplicate need field"; the test keeps that
-    name because ``v2a3-draft.md``'s rule 26 cites it, until the rule is reworded.)"""
+    writes the field, holding the remote link, the value the build holds."""
     src = _codelinks_project(tmp_path / "repo", tmp_path / "home")
     toml = (src / "ubproject.toml").read_text(encoding="utf-8")
     (src / "ubproject.toml").write_text(
