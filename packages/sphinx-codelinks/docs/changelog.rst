@@ -51,7 +51,36 @@ New and Improved
   ``--specs nano.specs``, a ``nano.specs`` word right after an option that may take it as its value
   (``-Xlinker --specs=nano.specs``), a ``nano.specs`` entry that also names an ``-isysroot``, and a second spec file
   that defines or renames ``nano.specs``' own names still derive nothing. A spec file edited between builds reads the documents it
-  changes again. ``env_version`` is 20, so the first build after the upgrade reads every document again.
+  changes again.
+
+- ‼️ A reference marker's ids are read by one ID-list grammar (:ref:`need_id_refs_ids`), the one ubCode is to read
+  them by, in every language and comment form, where the text after the marker was split on commas and whitespace alone.
+  Brackets separate the ids: ``\satisfies [REQ_1, REQ_2]`` gives ``REQ_1`` and ``REQ_2``, where it gave ``[REQ_1`` and
+  ``REQ_2]``, two unknown needs. A span in parentheses or braces is no id: Doxygen's ``(short description)``
+  (``\satisfies REQ_1 (stops the motor)``) and a ``{type}`` after a space were read as ids and warned as unknown needs.
+  Braces right after the marker hold the ids, a Doxygen alias's arguments: ``@implements{REQ_1,REQ_2} REQ_3`` gives
+  ``REQ_1`` and ``REQ_2``, where it gave ``{REQ_1``, ``REQ_2}`` and ``REQ_3``. Fewer ids than before: nothing after an
+  alias's ``}`` is read; a ``(``, or a ``{`` after a space, that is never closed hides every id after it
+  (``REQ_1 (stops REQ_2`` and ``REQ_1 {see REQ_2`` give ``REQ_1``); a whole list in parentheses, or in braces after a
+  space, is no reference and warns of nothing (``\satisfies (REQ_1, REQ_2)``); an id that holds a ``(`` is cut there --
+  write it in braces right after the marker, ``@need-ids:{REQ(1)}`` -- and one that holds a ``[`` or ``]``, or a
+  ``{`` and the ``}`` that closes it, can no longer be referenced at all (``@need-ids:{REQ_{1}}`` gives ``REQ_{1``). A
+  one-line need written after the ids on the same line is still read as ids, but without its brackets:
+  ``\verifies REQ_2 [[A title, IMPL_1]]`` now gives ``IMPL_1`` rather than ``IMPL_1]]``, so the one-line need's own id
+  (or a need of that id) gets the marker's reference, flagged only by the warning below, while ``A`` and ``title``
+  still warn; write the one-line need on a line of its own.
+  A ``)`` or ``}`` that closes no span, a namespaced ``ns::REQ_1`` and a part
+  ``REQ_1.p1`` are still one id each. ``env_version`` is 21, so the first build after the upgrade reads every document
+  again.
+
+  Each marker whose ids are now read differently warns at its line, for each analysis that reads its file, naming
+  the ids read now and the ids read before (``codelinks.id_list_changed``; ``codelinks analyse`` prints it too),
+  including a marker that now gives no id: ``reference ids now read as REQ_1 (before: REQ_1, (stops, REQ_2; see how
+  the ids are read in the codelinks documentation)``. Only text holding a parenthesis, a bracket or a brace can read
+  differently, and only that text is read the old way too. It is a migration aid: a line written for the grammar
+  (``[REQ_1, REQ_2]``, a ``(description)``) warns too, so check each warned line,
+  rewrite those whose ids are not the ones meant, and then add ``codelinks.id_list_changed`` to ``suppress_warnings``.
+  Under ``-W`` it fails the build until then. It is to be removed in a later release, with the old reading.
 
 Fixes
 .....

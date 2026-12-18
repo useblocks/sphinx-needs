@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any, cast
 from tree_sitter import Node as TreeSitterNode
 from tree_sitter import Parser, Query
 
-from sphinx_codelinks.analyse import multiline_parser, utils
+from sphinx_codelinks.analyse import id_list, multiline_parser, utils
 from sphinx_codelinks.analyse.entity import (
     CodeScope,
     code_scope,
@@ -1660,14 +1660,24 @@ class SourceAnalyse:
     def extract_marker(
         self,
         text: str,
+        changes: list[tuple[int, list[str], list[str]]] | None = None,
     ) -> Generator[tuple[str, list[str], int, int, int], None, None]:
         """Yield each reference-marker match of ``text`` with its ids.
 
-        Yields ``(marker, need_ids, row_offset, start_column, end_column)``, the
-        columns spanning the match's own id text. The matches of a line are found by
-        :func:`find_marker_matches`; a match's id text runs from its end to the start
-        of the next match on the line, or to the end of the line. A match with no id
-        yields nothing.
+        Yields ``(marker, need_ids, row_offset, start_column, end_column)``. The
+        matches of a line are found by :func:`find_marker_matches`; a match's id text
+        runs from its end to the start of the next match on the line, or to the end of
+        the line. That text loses a one-line block comment's closing ``*/`` (only the
+        last match's text can end in one), and its ids are read by the grammar of
+        :mod:`~sphinx_codelinks.analyse.id_list`: commas, brackets and whitespace
+        separate them, a ``(description)`` is no id, and braces right after the marker
+        hold an alias's arguments. A match with no id yields nothing. The columns span
+        the trimmed text, whatever the ids in it.
+
+        :param changes: Where given, each match whose ids the split before the grammar
+            read differently (:func:`.id_list.changed`) appends ``(row_offset, ids,
+            old_ids)`` to it, a match with no id now included: the
+            ``id_list_changed`` warning, a migration aid.
         """
         markers = self.analyse_config.need_id_refs_config.markers
         row_offset = 0
@@ -1678,11 +1688,17 @@ class SourceAnalyse:
                 after_marker = (
                     line[end:] if is_last else line[end : matches[index + 1][1]]
                 )
-                markered_text = after_marker.strip()
-                if is_last and markered_text.endswith("*/"):
+                if is_last and after_marker.rstrip().endswith("*/"):
                     # The end of a one-line block comment, not an id.
-                    markered_text = markered_text[:-2].rstrip()
-                need_ids = markered_text.replace(",", " ").split()
+                    after_marker = after_marker.rstrip()[:-2]
+                markered_text = after_marker.strip()
+                # The untrimmed text: whether a ``{`` follows the marker directly
+                # decides how the list is read.
+                need_ids = id_list.split(after_marker)
+                if changes is not None:
+                    old_ids = id_list.changed(after_marker, need_ids)
+                    if old_ids is not None:
+                        changes.append((row_offset, need_ids, old_ids))
                 if not need_ids:
                     continue
                 start_column = end + len(after_marker) - len(after_marker.lstrip())
@@ -1712,13 +1728,14 @@ class SourceAnalyse:
         if first_column is None:
             first_column = src_comment.column
         anchors: list[NeedIdRefs] = []
+        changes: list[tuple[int, list[str], list[str]]] = []
         for (
             marker,
             need_ids,
             row_offset,
             start_column,
             end_column,
-        ) in self.extract_marker(text):
+        ) in self.extract_marker(text, changes):
             lineno = first_row + row_offset + 1
             line_column = first_column if row_offset == 0 else 0
             remote_url = self.remote_url(filepath, lineno)
@@ -1742,6 +1759,16 @@ class SourceAnalyse:
                     need_ids,
                     marker,
                     scope=scope,
+                )
+            )
+        for row_offset, need_ids, old_ids in changes:
+            self.warnings.append(
+                AnalyseWarning(
+                    str(filepath),
+                    first_row + row_offset + 1,
+                    id_list.changed_message(need_ids, old_ids),
+                    MarkedContentType.need_id_refs,
+                    WarningSubTypeEnum.id_list_changed.value,
                 )
             )
         return anchors

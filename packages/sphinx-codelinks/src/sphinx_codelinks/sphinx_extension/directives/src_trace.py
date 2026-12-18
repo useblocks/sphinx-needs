@@ -12,10 +12,8 @@ from sphinx.util.docutils import SphinxDirective
 from sphinx_codelinks.analyse.analyse import SourceAnalyse
 from sphinx_codelinks.analyse.entity import scope_language
 from sphinx_codelinks.analyse.models import (
-    MarkedContentType,
     MultilineNeed,
     OneLineNeed,
-    WarningSubTypeEnum,
 )
 from sphinx_codelinks.analyse.references import _relative_posix
 from sphinx_codelinks.config import (
@@ -44,6 +42,7 @@ from sphinx_codelinks.sphinx_extension.rediscovery import (
     files_fingerprint,
     header_units_store,
     is_unread,
+    report_analyse_warning,
     scope_store,
     source_pages_store,
 )
@@ -385,33 +384,15 @@ def multiline_record(
 
 
 def report_oneline_warnings(src_analyse: SourceAnalyse, root: Path) -> None:
-    """Report the analysis' warnings, each at its source line.
-
-    One type per kind of marker, so one ``suppress_warnings`` entry silences each:
-    ``codelinks.oneline`` for malformed one-line markers, ``codelinks.multiline_need``
-    for multi-line needs (as for every other warning about them in the build); the
-    kind leads the message. A marker attached to no entity because it stands directly
-    above a preprocessor conditional is ``codelinks.marker_above_conditional``,
-    whatever kind of marker it is.
+    """Report the analysis' warnings, each at its source line, of the type
+    :func:`.rediscovery.report_analyse_warning` gives it.
 
     :param src_analyse: An analysis that has run.
     :param root: The root the locations are relative to, as for the other warnings at a
         source line.
     """
     for warning in src_analyse.warnings:
-        if warning.sub_type == WarningSubTypeEnum.marker_above_conditional:
-            subtype = WarningSubTypeEnum.marker_above_conditional.value
-        elif warning.type == MarkedContentType.multiline_need:
-            subtype = "multiline_need"
-        else:
-            subtype = "oneline"
-        logger.warning(
-            f"{warning.sub_type}: {warning.msg}",
-            type="codelinks",
-            subtype=subtype,
-            location=f"{_relative_posix(Path(warning.file_path), root)}:"
-            f"{warning.lineno}",
-        )
+        report_analyse_warning(warning, root)
 
 
 def _configuration_read(confdir: str | Path, config: CodeLinksConfig) -> str:

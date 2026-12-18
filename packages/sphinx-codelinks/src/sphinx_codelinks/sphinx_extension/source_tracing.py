@@ -231,8 +231,12 @@ def setup(app: Sphinx) -> dict[str, Any]:
         # toolchain and change no header but nano.specs' way derives too (reading
         # newlib-nano first), which an environment at 19 read without, and its scope
         # records keep what each spec file gave (`ScopeRecord.spec_files`), which
-        # records at 19 lack
-        "env_version": 20,
+        # records at 19 lack;
+        # 21: a reference marker's ids are read by the ID-list grammar
+        # (`analyse/id_list.py`: brackets separate, a `( … )` or `{ … }` span is no id,
+        # braces right after the marker hold the ids), where an environment at 20 holds
+        # the records of the commas-and-whitespace reading (`[REQ_1` for `[REQ_1, REQ_2]`)
+        "env_version": 21,
         "parallel_read_safe": True,
         "parallel_write_safe": True,
     }

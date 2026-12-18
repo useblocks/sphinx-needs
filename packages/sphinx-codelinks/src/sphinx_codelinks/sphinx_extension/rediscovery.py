@@ -56,7 +56,12 @@ from sphinx.application import Sphinx
 from sphinx.environment import CONFIG_OK, BuildEnvironment
 from sphinx.util import logging
 
-from sphinx_codelinks.analyse.analyse import BuiltinHeaderWarnings, SourceAnalyse
+from sphinx_codelinks.analyse.analyse import (
+    AnalyseWarning,
+    BuiltinHeaderWarnings,
+    SourceAnalyse,
+)
+from sphinx_codelinks.analyse.models import MarkedContentType, WarningSubTypeEnum
 from sphinx_codelinks.analyse.pending import NOTHING, Pending
 
 if TYPE_CHECKING:
@@ -64,7 +69,7 @@ if TYPE_CHECKING:
     from sphinx_codelinks.analyse.preproc.toolchain import SpecRecord, Toolchain
 
     SpecMemo = dict[tuple[Toolchain, str], SpecRead | None]
-from sphinx_codelinks.analyse.references import NeedIdRef
+from sphinx_codelinks.analyse.references import NeedIdRef, _relative_posix
 from sphinx_codelinks.config import (
     CodeLinksConfig,
     CodeLinksProjectConfigType,
@@ -632,6 +637,12 @@ def scan_config_only_project(
         derive_remote_url=False,
     )
     src_analyse.run(log_summary=False)
+    # of the analysis' warnings only the references' migration aid: no need is created
+    for warning in src_analyse.warnings:
+        if warning.sub_type == WarningSubTypeEnum.id_list_changed:
+            report_analyse_warning(
+                warning, src_analyse.git_root or src_analyse.analyse_config.src_dir
+            )
     context = url_context(
         codelinks_config, project_config, src_analyse, src_dir, Path(app.outdir)
     )
@@ -660,6 +671,38 @@ def scan_config_only_project(
         src_analyse.pending,
         src_analyse.toolchain_record(),
         src_analyse.spec_record(),
+    )
+
+
+def report_analyse_warning(warning: AnalyseWarning, root: Path) -> None:
+    """Report one of the analysis' warnings at its source line.
+
+    One type per kind of marker, so one ``suppress_warnings`` entry silences each:
+    ``codelinks.oneline`` for malformed one-line markers, ``codelinks.multiline_need``
+    for multi-line needs (as for every other warning about them in the build); the
+    kind leads the message. A marker attached to no entity because it stands directly
+    above a preprocessor conditional is ``codelinks.marker_above_conditional``,
+    whatever kind of marker it is, and a reference whose ids the ID-list grammar reads
+    differently than before it is ``codelinks.id_list_changed``.
+
+    :param warning: A warning of an analysis that has run.
+    :param root: The root the location is relative to, as for the other warnings at a
+        source line.
+    """
+    if warning.sub_type in (
+        WarningSubTypeEnum.marker_above_conditional,
+        WarningSubTypeEnum.id_list_changed,
+    ):
+        subtype = warning.sub_type
+    elif warning.type == MarkedContentType.multiline_need:
+        subtype = "multiline_need"
+    else:
+        subtype = "oneline"
+    logger.warning(
+        f"{warning.sub_type}: {warning.msg}",
+        type="codelinks",
+        subtype=subtype,
+        location=f"{_relative_posix(Path(warning.file_path), root)}:{warning.lineno}",
     )
 
 
