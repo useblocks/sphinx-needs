@@ -652,8 +652,10 @@ as unknown needs. Write the one-line need on a line of its own.
 .. _need_id_refs_id_list_changed:
 
 **A warning where the ids read differently.** Each marker whose ids the grammar reads differently than the split
-before it warns at its source line, once per marker, of type ``codelinks.id_list_changed``, naming the ids read now
-and the ids read before (``none`` for a marker that now gives no id, which is no reference any more):
+before it warns at its source line, of type ``codelinks.id_list_changed``, naming the ids read now and the ids read
+before (``none`` for a marker that now gives no id, which is no reference any more). It warns once for each analysis
+that reads its file, as every other warning about a source line does: a file two ``src-trace`` directives trace warns
+once for each.
 
 .. code-block:: text
 
@@ -664,7 +666,8 @@ Only text that holds a parenthesis, a bracket or a brace can read differently, s
 way; the rest costs nothing. ``codelinks analyse`` prints the warning too, and a project that no ``src-trace``
 directive traces reports it when its sources are analysed. The warning is reported when a document is read, as every
 other warning about a source line: the first build after the upgrade reads every document (``env_version`` 21), and a
-later one repeats it only for the files it analyses again.
+later one repeats it only for the files it analyses again -- a directive's scope, and a project no directive traces, is
+analysed as a whole, so one changed file in it repeats the warning for every file of it.
 
 A line written for the grammar warns too, in every release that has the warning: ``\satisfies [REQ_1, REQ_2]`` or a
 Doxygen ``(description)`` reads differently than the old split by design. So check each warned line: where the ids
