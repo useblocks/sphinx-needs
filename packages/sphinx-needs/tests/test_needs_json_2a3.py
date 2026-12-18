@@ -27,7 +27,6 @@ from __future__ import annotations
 import ast
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -41,7 +40,6 @@ from sphinx.util.parallel import parallel_available
 
 from sphinx_needs._need_source import UpstreamOrigins
 from sphinx_needs.data import SphinxNeedsData
-from sphinx_needs.exceptions import NeedsApiConfigWarning
 from sphinx_needs.need_item import NeedItemSource
 from sphinx_needs_testkit import build_warnings
 from tests.test_git_files import _env as _git_env
@@ -1744,10 +1742,13 @@ def test_an_authored_local_link_is_left_out(make_app: Any, tmp_path: Path) -> No
 def test_one_field_for_both_links_stops_the_build(
     make_app: Any, tmp_path: Path
 ) -> None:
-    """Rule 26: where the two link fields are one (``remote_url_field`` set to the
-    local-link field's name, ``local-url``), sphinx-codelinks' second registration of
-    the field stops the build with an unhandled "Duplicate need field" from
-    ``add_field``: no file is written that could hold the field."""
+    """Rule 26 where the two link fields are one (``remote_url_field`` set to the
+    local-link field's name, ``local-url``): sphinx-codelinks warns once
+    (``codelinks.config``), writes the REMOTE link to that field and the local link
+    nowhere (#2709), and names no local-link field to Sphinx-Needs, so a "2a3" file
+    writes the field with the remote link in it. (Before #2709 the second registration
+    of the field stopped the build with "Duplicate need field"; the test keeps that
+    name because ``v2a3-draft.md``'s rule 26 cites it, until the rule is reworded.)"""
     src = _codelinks_project(tmp_path / "repo", tmp_path / "home")
     toml = (src / "ubproject.toml").read_text(encoding="utf-8")
     (src / "ubproject.toml").write_text(
@@ -1757,10 +1758,18 @@ def test_one_field_for_both_links_stops_the_build(
         ),
         encoding="utf-8",
     )
-    with pytest.raises(
-        NeedsApiConfigWarning, match=re.escape("Duplicate need field 'local-url'")
-    ):
-        _build(make_app, src)
+    app = _build(make_app, src)
+    assert [
+        w
+        for w in _warnings(app)
+        if 'remote_url_field and local_url_field are both "local-url"' in w
+    ], _warnings(app)
+    record = _records(_document(app))["IMPL_APPLY"]
+    assert record["fields"]["local-url"].startswith(
+        "https://gitlab.example.com/group/sub/fw/-/blob/"
+    )
+    held = SphinxNeedsData(app.env).get_needs_view()["IMPL_APPLY"]
+    assert held["local-url"] == record["fields"]["local-url"]
 
 
 @pytest.mark.parametrize("upstream", ["2a3", "2a2"])
