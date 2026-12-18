@@ -81,7 +81,7 @@ Improvements
   the one such input that builds with no warning and now reads as unmodified. A value that reads the counts (a
   ``[[copy("modifications", …)]]``) moves with them. The two fields' descriptions in the ``needs.json`` schema state
   the new rule. No warning is added. See :ref:`needextend_modifications`. ``ENV_DATA_VERSION`` is 45: the first build after upgrading reads
-  every document again. (:issue:`2123`, :pr:`NNNN`)
+  every document again. (:issue:`2123`, :pr:`2726`)
   **(changed output)**
 
 Bug fixes
