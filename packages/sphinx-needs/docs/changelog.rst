@@ -224,6 +224,28 @@ Internal changes
   another project recorded; it stays empty until the draft is released. So ``ENV_DATA_VERSION`` is 44: the first
   build after upgrading reads every document again. (:pr:`2703`)
 
+- 🧪 The ``"2a3"`` draft's reader of a source directory's git files follows one rule: a path it cannot examine, a
+  file that is not a regular one, a ``HEAD`` that names neither a branch nor a commit, or a work tree that its
+  configuration places elsewhere gives no repository, where the reader used to read on and could name another one.
+  A ``.git`` file and ``commondir`` are read as git reads them, a blank at either end of the path included, so a git
+  directory whose name ends in a blank is read rather than another one beside it; the inputs measured where it
+  still answers otherwise than git are listed in the draft's contract. Where the work tree is read, which is only
+  where the project asks for it (``git = true``, :pr:`2717`), an include or a rewritten url in the configuration
+  leaves out only the remote, with one warning per build saying how to tell it. Nothing a build writes changes: the
+  draft is unreachable. (:pr:`2711`)
+
+- 🧪 The ``"2a3"`` draft writes git facts only on request: the source directory's repository is read only where
+  ``needs_json_origin`` tells ``git = true``, never by default, and told facts imply nothing (a told ``commit`` alone
+  reads no branch or remote). An include in the git configuration is warned of where no origin url can be read too,
+  since the included file may hold it. The reader gives no repository for a start whose path holds ``..``, for a
+  branch name that could leave the ref directory (an empty, ``.`` or ``..`` segment, or a ``\``, ``:`` or NUL in
+  it: such a name could read another repository's commit), and for a ``packed-refs`` that names the branch twice.
+  A ``"2a3"`` writer leaves out one field, the project's own local-link field, which sphinx-codelinks names to
+  Sphinx-Needs by a private call (its value is a path into the project's own output); a field of any other name is
+  written as before, so a local link copied from a format 1 or ``"2a2"`` file into any field of the project that is
+  not its own local-link field (one it declares, or one an extension registers) is still written. Format 1 and
+  ``"2a2"`` still write the local-link field. Nothing a build writes changes: the draft is unreachable. (:pr:`2717`)
+
 Documentation
 .............
 

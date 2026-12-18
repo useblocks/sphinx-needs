@@ -19,7 +19,7 @@
 # input or an expected value of a case, so a formatter touching one silently changes what the
 # case tests.
 #
-# Four LAYERS:
+# Five LAYERS:
 #
 #   document    - what the shared reader owns, with no project: parse the text, check the
 #                 draft's envelope, select its one version, and hand out its records with
@@ -27,12 +27,18 @@
 #                 the "2a2" corpus are here, their format moved to "2a3": everything
 #                 `v2a2-draft.md` says holds for "2a3".
 #   git-config  - rule 16 and rule 6: the url of the remote `origin` in the bytes of a git
-#                 `config` file, and that url reduced to `{host, path}`. No `git` is run.
-#   entry       - rules 5 to 7 and 17 on what rule 15 read, and rule 15's last sentence
-#                 (the rest of rule 15, reading the files, is pinned per tool): the
+#                 `config` file (and of a `config.worktree` after it), that url reduced
+#                 to `{host, path}`, whether rule 16.9 leaves it out, and what rule
+#                 15.8 reads of those files. No `git` is run.
+#   entry       - rules 5 to 7 and 17 on what rule 15 read (no work tree: no
+#                 repository), and rule 16.9's remote left out (the rest of rule
+#                 15, reading the files, is pinned per tool): the
 #                 writer's own entry, from what the files reader found and what the
-#                 configuration tells. The writer's `project` is {"name": "fw",
-#                 "version": "1.0"} in every case.
+#                 configuration tells. What was read is used only where the told
+#                 table asks for it (`git = true`, rule 17). The writer's `project` is
+#                 {"name": "fw", "version": "1.0"} in every case.
+#   decision    - rule 17: whether the writer reads the work tree at all, from the told
+#                 table alone (only a valid told `git = true` reads it).
 #   copy        - rules 10, 13, 14 and 20 to 24: what a writer writes when it re-exports
 #                 records of upstream files, its table and each upstream hop's `origin`.
 #
@@ -66,7 +72,7 @@
 # Each `[[case]]` has:
 #   name         - unique, kebab-case
 #   why          - one line saying what the case pins
-#   layer        - "document", "git-config", "entry" or "copy"
+#   layer        - "document", "git-config", "entry", "decision" or "copy"
 #
 # A `document` case has:
 #   json         - the file's text
@@ -99,21 +105,51 @@
 #                    table's key order is not part of its value)
 #
 # A `git-config` case has:
-#   config | config_bytes - the file (above); exactly one of them
+#   config | config_bytes - the common directory's `config` (above); exactly one of them
+#   config_worktree - optional; the TEXT of the git directory's `config.worktree`, read
+#                  (after `config`, starting outside any section) only when `config`
+#                  sets `extensions.worktreeConfig` (its last) to `true`. Absent: no
+#                  such file
+#   linked       - optional; true: the git directory has a `commondir` (a linked work
+#                  tree), whose work-tree configuration is `config` then
+#                  `config.worktree` under the extension, and NOTHING without it.
+#                  Absent: false (the main work tree: `config`, then `config.worktree`
+#                  under the extension)
 #   [case.expect]
-#     url        - the url rule 16 reads (before rule 6); absent: none
+#     url        - the url rule 16 reads from `config`, then `config.worktree` where it
+#                  is read, as one sequence of items (before rule 6); absent: none.
+#                  Without `config_worktree` it is the url of `config` alone
 #     remote     - that url reduced by rule 6, `{host, path}`; absent: none (also when
 #                  there is no url)
+#     dropped    - "include" or "insteadOf" when rule 16.9 hands that cause (an
+#                  include named first): "include" whether or not there is a url (the
+#                  included file may hold one), "insteadOf" only where there is one;
+#                  absent: no cause
+#     worktree   - the last `core.worktree` value of the work-tree configuration (rule
+#                  15, test 8), as text; absent: none set
+#     refused    - true when rule 15's test 8 gives no repository from these files
+#                  alone (a file breaks rule 16.1 to 16.4; `extensions.worktreeConfig`
+#                  is neither `true` nor `false`; the last `core.bare` is not `false`;
+#                  the last `core.worktree` has no value); absent: false
 #
 # An `entry` case has:
 #   [case.read]  - optional; what the files reader found: `commit`, and where known
 #                  `branch`, `origin_url` (the url rule 16 read from the work tree's
-#                  `config`), `shallow`, `repo_path`. Absent: no work tree
+#                  `config`, before 16.9; absent where rule 16 gives none),
+#                  `origin_dropped` (the cause rule 16.9 handed: "include" or
+#                  "insteadOf"), `shallow`, `repo_path`. Absent: no work tree. Used
+#                  only where the told table holds a valid `git = true`
 #   [case.told]  - optional; the `[needs.json_origin]` table, its values as TOML gives them
 #                  or as the text a command line gives (`"true"`). Absent: nothing told
 #   [case.expect]
 #     entry      - the entry, as JSON text (its key order compared)
 #     findings   - each configuration finding as [code, key], compared sorted
+#
+# A `decision` case has:
+#   [case.told]  - optional; the `[needs.json_origin]` table, as for `entry`. Absent:
+#                  nothing told
+#   [case.expect]
+#     reads      - whether the writer reads the work tree (a boolean)
 #
 # A `copy` case has:
 #   own          - optional; the ids of records of the writer's own build it writes, each
@@ -186,6 +222,8 @@
 #   json_origin_invalid      - a told value that is not valid (rule 17); it is not told
 #   json_origin_unknown_key  - a told key rule 17 does not name
 #   json_origin_no_commit    - told facts and no commit, read or told; key `commit`
+#   json_origin_remote_unsure - the work tree was read, rule 16.9 handed a cause and no
+#                              valid `remote` is told; key `remote`
 
 # --- the opt-in ---------------------------------------------------------------------
 
@@ -1310,6 +1348,7 @@ why = "an unknown escape gives no remote (rule 16)"
 layer = "git-config"
 config = "[remote \"origin\"]\n\turl = https://h.example.org/a\\xb/c.git\n"
 [case.expect]
+refused = true
 
 [[case]]
 name = "a-backslash-at-the-end-of-a-line-joins-the-next"
@@ -1326,6 +1365,7 @@ why = "a quote open at the end of a line gives no remote (rule 16)"
 layer = "git-config"
 config = "[remote \"origin\"]\n\turl = \"https://github.com/example-org/example-firmware.git\n"
 [case.expect]
+refused = true
 
 [[case]]
 name = "internal-whitespace-is-kept-and-trailing-whitespace-cut"
@@ -1452,6 +1492,7 @@ why = "no space before the subsection gives no remote (rule 16)"
 layer = "git-config"
 config = "[remote\"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n"
 [case.expect]
+refused = true
 
 [[case]]
 name = "a-space-after-the-opening-bracket-gives-no-remote"
@@ -1459,6 +1500,7 @@ why = "a space after the opening bracket gives no remote (rule 16)"
 layer = "git-config"
 config = "[ remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n"
 [case.expect]
+refused = true
 
 [[case]]
 name = "a-space-before-the-closing-bracket-gives-no-remote"
@@ -1466,6 +1508,7 @@ why = "a space before the closing bracket gives no remote (rule 16)"
 layer = "git-config"
 config = "[remote \"origin\" ]\n\turl = https://github.com/example-org/example-firmware.git\n"
 [case.expect]
+refused = true
 
 [[case]]
 name = "an-empty-section-name-with-a-subsection"
@@ -1516,6 +1559,7 @@ why = "a bad line anywhere gives no remote (rule 16)"
 layer = "git-config"
 config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[unterminated\n"
 [case.expect]
+refused = true
 
 [[case]]
 name = "a-bad-key-anywhere-gives-no-remote"
@@ -1523,6 +1567,7 @@ why = "a bad key anywhere gives no remote (rule 16)"
 layer = "git-config"
 config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[other]\n\tbad_key = x\n"
 [case.expect]
+refused = true
 
 [[case]]
 name = "a-byte-order-mark-at-the-start-is-skipped"
@@ -1551,10 +1596,11 @@ config = "[core]\n\tbare = false\n"
 
 [[case]]
 name = "include-is-not-applied"
-why = "include is not applied (rules 16 and 18)"
+why = "include is not applied (rules 16 and 18): no url is read from the included file, and the include is still handed as the cause (16.9), since that file may hold the remote"
 layer = "git-config"
 config = "[include]\n\tpath = remotes.cfg\n"
 [case.expect]
+dropped = "include"
 
 [[case]]
 name = "insteadof-is-not-applied"
@@ -1563,6 +1609,7 @@ layer = "git-config"
 config = "[url \"https://github.com/\"]\n\tinsteadOf = gh:\n[remote \"origin\"]\n\turl = gh:example-org/example-firmware\n"
 [case.expect]
 url = "gh:example-org/example-firmware"
+dropped = "insteadOf"
 
 [[case]]
 name = "bytes-that-are-not-utf-8-outside-the-url-are-read"
@@ -1586,6 +1633,7 @@ why = "a key letter outside ascii gives no remote (rule 16)"
 layer = "git-config"
 config_bytes = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[core]\n\tcaf\u00E9 = 1\n"
 [case.expect]
+refused = true
 
 [[case]]
 name = "a-https-remote-is-reduced"
@@ -1881,6 +1929,662 @@ why = "rule 16: a byte order mark is skipped at the very start only; anywhere el
 layer = "git-config"
 config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n\uFEFF[core]\n\tbare = false\n"
 [case.expect]
+refused = true
+
+# --- the work-tree configuration and the remote left out: layer `git-config` (slice 2) ----
+
+[[case]]
+name = "an-include-leaves-the-remote-out"
+why = "rule 16.9: an `[include]` section with a `path` gives no remote (the included file can set the url); the url is still read"
+layer = "git-config"
+config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[include]\n\tpath = more.conf\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+dropped = "include"
+
+[[case]]
+name = "an-include-before-the-url-leaves-the-remote-out"
+why = "rule 16.9: where the include stands does not matter"
+layer = "git-config"
+config = "[include]\n\tpath = more.conf\n[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+dropped = "include"
+
+[[case]]
+name = "an-includeif-leaves-the-remote-out"
+why = "rule 16.9: an `[includeIf \"...\"]` section with a `path` gives no remote; no condition is evaluated"
+layer = "git-config"
+config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[includeIf \"gitdir:/home/runner/work/fw/fw/.git\"]\n\tpath = /home/runner/work/_temp/git-credentials-0001.config\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+dropped = "include"
+
+[[case]]
+name = "an-include-section-names-ascii-case-insensitively"
+why = "rule 16.9: the section name is compared ASCII-case-insensitively (`IncludeIF`), as every section name"
+layer = "git-config"
+config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[IncludeIF \"onbranch:main\"]\n\tPATH = x.conf\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+dropped = "include"
+
+[[case]]
+name = "an-include-with-a-subsection-leaves-the-remote-out"
+why = "rule 16.9: a section `include` with a subsection (`[include \"x\"]`) counts too: the rule names the section, whatever its subsection"
+layer = "git-config"
+config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[include \"x\"]\n\tpath = more.conf\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+dropped = "include"
+
+[[case]]
+name = "an-old-form-include-leaves-the-remote-out"
+why = "rule 16.9: the old form `[includeIf.x]` is the section `includeif`"
+layer = "git-config"
+config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[includeIf.x]\n\tpath = more.conf\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+dropped = "include"
+
+[[case]]
+name = "an-include-section-with-no-path-keeps-the-remote"
+why = "rule 16.9: only a `path` key counts; another key of the section keeps the remote"
+layer = "git-config"
+config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[include]\n\tother = more.conf\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+
+[[case]]
+name = "an-include-path-with-no-value-keeps-the-remote"
+why = "rule 16.7: a key with no value is skipped, `include.path` too"
+layer = "git-config"
+config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[include]\n\tpath\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+
+[[case]]
+name = "a-path-key-outside-an-include-keeps-the-remote"
+why = "rule 16.9: a `path` key in another section (`[core]`) is no include"
+layer = "git-config"
+config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[core]\n\tpath = more.conf\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+
+[[case]]
+name = "an-insteadof-prefix-of-the-url-leaves-the-remote-out"
+why = "rule 16.9: an `insteadOf` value of a `url.<base>` section that is a byte prefix of the url gives no remote (git rewrites the url to `<base>`)"
+layer = "git-config"
+config = "[url \"https://mirror.example.org/\"]\n\tinsteadOf = https://github.com/\n[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+dropped = "insteadOf"
+
+[[case]]
+name = "an-insteadof-equal-to-the-url-leaves-the-remote-out"
+why = "rule 16.9: the whole url is a prefix of itself"
+layer = "git-config"
+config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[url \"https://mirror.example.org/x.git\"]\n\tinsteadOf = https://github.com/example-org/example-firmware.git\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+dropped = "insteadOf"
+
+[[case]]
+name = "an-insteadof-that-is-not-a-prefix-keeps-the-remote"
+why = "rule 16.9: GitHub's submodule line `insteadOf = git@github.com:` beside an https url changes nothing"
+layer = "git-config"
+config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[url \"https://github.com/\"]\n\tinsteadOf = git@github.com:\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+
+[[case]]
+name = "an-insteadof-that-is-not-utf8-is-compared-byte-for-byte"
+why = "rule 16.9: an `insteadOf` value is compared as its bytes, decoded never: `https:<FF>//` is not a prefix of the url (a reader that dropped the byte that is not UTF-8 would see `https://`)"
+layer = "git-config"
+config_bytes = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[url \"https://mirror.example.org/\"]\n\tinsteadOf = https:\u00FF//\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+
+[[case]]
+name = "an-insteadof-prefix-is-compared-byte-for-byte"
+why = "rule 16.9: a byte prefix, case-sensitive: `https://GitHub.com/` is not a prefix of `https://github.com/...`"
+layer = "git-config"
+config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[url \"https://mirror.example.org/\"]\n\tinsteadOf = https://GitHub.com/\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+
+[[case]]
+name = "an-empty-insteadof-leaves-the-remote-out"
+why = "rule 16.9: an empty value is a byte prefix of every url"
+layer = "git-config"
+config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[url \"https://mirror.example.org/\"]\n\tinsteadOf =\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+dropped = "insteadOf"
+
+[[case]]
+name = "an-insteadof-with-no-value-keeps-the-remote"
+why = "rule 16.7: a key with no value is skipped, `insteadOf` too"
+layer = "git-config"
+config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[url \"https://mirror.example.org/\"]\n\tinsteadOf\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+
+[[case]]
+name = "a-pushinsteadof-keeps-the-remote"
+why = "rule 16.9: `pushInsteadOf` is not read (it never changes the url git fetches from)"
+layer = "git-config"
+config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[url \"https://mirror.example.org/\"]\n\tpushInsteadOf = https://github.com/\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+
+[[case]]
+name = "an-old-form-url-section-counts"
+why = "rule 16.9: the old form `[url.mirror]` is the section `url` with the subsection `mirror`"
+layer = "git-config"
+config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[url.mirror]\n\tinsteadOf = https://\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+dropped = "insteadOf"
+
+[[case]]
+name = "a-url-section-with-no-base-keeps-the-remote"
+why = "rule 16.9: `insteadOf` counts only in a `url.<base>` section; `[url]` has no base"
+layer = "git-config"
+config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[url]\n\tinsteadOf = https://\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+
+[[case]]
+name = "an-include-is-named-before-an-insteadof"
+why = "rule 16.9: with both, the cause named is the include"
+layer = "git-config"
+config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[include]\n\tpath = x.conf\n[url \"https://mirror.example.org/\"]\n\tinsteadOf = https://\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+dropped = "include"
+
+[[case]]
+name = "an-include-with-no-url-is-still-the-cause"
+why = "rule 16.9: an include is handed as the cause whether or not rule 16 gives a url: the included file may hold the remote"
+layer = "git-config"
+config = "[include]\n\tpath = more.conf\n"
+[case.expect]
+dropped = "include"
+
+[[case]]
+name = "an-includeif-with-no-url-is-the-cause"
+why = "rule 16.9: the same for an `includeIf` with no url"
+layer = "git-config"
+config = "[includeIf \"gitdir:/nowhere/\"]\n\tpath = /nowhere/remote.conf\n"
+[case.expect]
+dropped = "include"
+
+[[case]]
+name = "an-include-beside-a-url-that-is-not-utf8-is-the-cause"
+why = "rule 16.9: a url that is not UTF-8 is no url (16.8), and the include beside it is still handed as the cause"
+layer = "git-config"
+config_bytes = "[remote \"origin\"]\n\turl = https://github.com/example-org/\u00FF.git\n[include]\n\tpath = more.conf\n"
+[case.expect]
+dropped = "include"
+
+[[case]]
+name = "an-insteadof-with-no-url-is-no-cause"
+why = "rule 16.9: an `insteadOf` is a cause only where there is a url it is a prefix of: with none, nothing is handed"
+layer = "git-config"
+config = "[url \"https://mirror.example.org/\"]\n\tinsteadOf = gh:\n"
+[case.expect]
+
+[[case]]
+name = "an-insteadof-beside-a-url-that-is-not-utf8-is-no-cause"
+why = "rule 16.9: a url that is not UTF-8 is no url (16.8), so an `insteadOf`, even an empty one, is no cause beside it"
+layer = "git-config"
+config_bytes = "[remote \"origin\"]\n\turl = https://github.com/example-org/\u00FF.git\n[url \"https://mirror.example.org/\"]\n\tinsteadOf =\n"
+[case.expect]
+
+[[case]]
+name = "an-include-section-with-no-path-and-no-url-is-no-cause"
+why = "rule 16.9: only an include section with a `path` key that has a value is a cause, with no url as with one"
+layer = "git-config"
+config = "[include]\n\tother = x\n\tpath\n"
+[case.expect]
+
+[[case]]
+name = "actions-checkout-v6-writes-includeif"
+why = "rule 16.9, measured: `actions/checkout` v6 and v7 write four `includeIf` sections naming a credentials file into the local config; the remote is left out"
+layer = "git-config"
+config = "[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[includeIf \"gitdir:/home/runner/work/fw/fw/.git\"]\n\tpath = /home/runner/work/_temp/git-credentials-0001.config\n[includeIf \"gitdir:/home/runner/work/fw/fw/.git/worktrees/*\"]\n\tpath = /home/runner/work/_temp/git-credentials-0001.config\n[includeIf \"gitdir:/github/workspace/.git\"]\n\tpath = /github/runner_temp/git-credentials-0001.config\n[includeIf \"gitdir:/github/workspace/.git/worktrees/*\"]\n\tpath = /github/runner_temp/git-credentials-0001.config\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+dropped = "include"
+
+[[case]]
+name = "actions-checkout-v4-writes-a-header-only"
+why = "rule 16.9, measured: `actions/checkout` v4 and v5 write an `http.<url>.extraheader` key, which keeps the remote"
+layer = "git-config"
+config = "[core]\n\tbare = false\n[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[http \"https://github.com/\"]\n\textraheader = AUTHORIZATION: basic eDpGQUtF\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+
+[[case]]
+name = "actions-checkout-submodule-insteadof-keeps-an-https-remote"
+why = "rule 16.9, measured: in each submodule's config `actions/checkout` v4 to v7 add `url.https://github.com/.insteadOf git@github.com:`, no prefix of an https url"
+layer = "git-config"
+config = "[core]\n\tbare = false\n\tworktree = ../../../sub\n[remote \"origin\"]\n\turl = https://github.com/example-org/sub.git\n[http \"https://github.com/\"]\n\textraheader = AUTHORIZATION: basic eDpGQUtF\n[url \"https://github.com/\"]\n\tinsteadOf = git@github.com:\n\tinsteadOf = org-123@github.com:\n"
+[case.expect]
+url = "https://github.com/example-org/sub.git"
+remote = { "host" = "github.com", "path" = "example-org/sub" }
+worktree = "../../../sub"
+
+[[case]]
+name = "gitlab-runner-writes-an-include"
+why = "rule 16.9, measured: GitLab runner from 18.6.0 writes `[include] path` to a file under the build's temporary directory into every checkout; the remote is left out"
+layer = "git-config"
+config = "[core]\n\tbare = false\n[include]\n\tpath = /builds/grp/proj.tmp/.gitlab-runner.ext.conf\n[remote \"origin\"]\n\turl = https://gitlab.example.org/grp/proj.git\n"
+[case.expect]
+url = "https://gitlab.example.org/grp/proj.git"
+remote = { "host" = "gitlab.example.org", "path" = "grp/proj" }
+dropped = "include"
+
+[[case]]
+name = "core-worktree-is-read"
+why = "rule 15 (8): the last `core.worktree` value is the work tree the reader checks against the root"
+layer = "git-config"
+config = "[core]\n\tworktree = ../../../sub\n"
+[case.expect]
+worktree = "../../../sub"
+
+[[case]]
+name = "the-last-core-worktree-wins"
+why = "rule 15 (8): the LAST `core.worktree` value counts"
+layer = "git-config"
+config = "[core]\n\tworktree = /x\n[core]\n\tworktree = ../y\n"
+[case.expect]
+worktree = "../y"
+
+[[case]]
+name = "core-worktree-in-a-subsection-is-not-read"
+why = "rule 15 (8): `[core \"x\"]` is another section (`core.x.worktree`)"
+layer = "git-config"
+config = "[core \"x\"]\n\tworktree = /x\n"
+[case.expect]
+
+[[case]]
+name = "core-worktree-with-no-value-is-refused"
+why = "rule 15 (8): a `core.worktree` with no value gives no repository (git refuses the file)"
+layer = "git-config"
+config = "[core]\n\tworktree\n"
+[case.expect]
+refused = true
+
+[[case]]
+name = "core-bare-false-in-any-case-is-a-work-tree"
+why = "rule 15 (8): `core.bare` must be `false`, ASCII-case-insensitively"
+layer = "git-config"
+config = "[core]\n\tbare = FaLsE\n"
+[case.expect]
+
+[[case]]
+name = "core-bare-true-is-refused"
+why = "rule 15 (8): `core.bare = true` in the work-tree configuration gives no repository"
+layer = "git-config"
+config = "[core]\n\tbare = true\n"
+[case.expect]
+refused = true
+
+[[case]]
+name = "core-bare-maybe-is-refused"
+why = "rule 15 (8): a `core.bare` that is neither `true` nor `false` gives no repository"
+layer = "git-config"
+config = "[core]\n\tbare = maybe\n"
+[case.expect]
+refused = true
+
+[[case]]
+name = "core-bare-yes-is-refused"
+why = "rule 15 (8): git's other spellings of a boolean (`yes`, `1`, `on`) are refused: only `false` is a work tree"
+layer = "git-config"
+config = "[core]\n\tbare = yes\n"
+[case.expect]
+refused = true
+
+[[case]]
+name = "core-bare-with-no-value-is-refused"
+why = "rule 15 (8): a `core.bare` with no value (git reads it as true) gives no repository"
+layer = "git-config"
+config = "[core]\n\tbare\n"
+[case.expect]
+refused = true
+
+[[case]]
+name = "the-last-core-bare-wins"
+why = "rule 15 (8): the LAST `core.bare` value counts"
+layer = "git-config"
+config = "[core]\n\tbare = true\n\tbare = false\n"
+[case.expect]
+
+[[case]]
+name = "core-bare-in-another-section-is-not-read"
+why = "rule 15 (8): `[core \"x\"] bare = true` is another key"
+layer = "git-config"
+config = "[core \"x\"]\n\tbare = true\n"
+[case.expect]
+
+[[case]]
+name = "worktree-config-reads-config-worktree"
+why = "rule 15 (8): with `extensions.worktreeConfig = true` in the common config, `config.worktree` is read after it"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n"
+config_worktree = "[core]\n\tworktree = ../elsewhere\n"
+[case.expect]
+worktree = "../elsewhere"
+
+[[case]]
+name = "worktree-config-in-any-case"
+why = "rule 15 (8): `extensions.worktreeConfig` is `true` ASCII-case-insensitively"
+layer = "git-config"
+config = "[extensions]\n\tworktreeconfig = TRUE\n"
+config_worktree = "[core]\n\tbare = true\n"
+[case.expect]
+refused = true
+
+[[case]]
+name = "worktree-config-false-does-not-read-config-worktree"
+why = "rule 15 (8): `false` selects nothing: `config.worktree` is not read"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = false\n[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n"
+config_worktree = "[core]\n\tbare = true\n[include]\n\tpath = x\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+
+[[case]]
+name = "no-worktree-config-does-not-read-config-worktree"
+why = "rule 15 (8): without the key, `config.worktree` is not read (git ignores it)"
+layer = "git-config"
+config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n"
+config_worktree = "[core]\n\tbare = true\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+
+[[case]]
+name = "worktree-config-yes-is-refused"
+why = "rule 15 (8): `extensions.worktreeConfig` set to anything but `true` or `false` gives no repository"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = yes\n"
+[case.expect]
+refused = true
+
+[[case]]
+name = "worktree-config-with-no-value-is-refused"
+why = "rule 15 (8): `extensions.worktreeConfig` with no value (git reads it as true) gives no repository"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig\n"
+[case.expect]
+refused = true
+
+[[case]]
+name = "the-last-worktree-config-counts"
+why = "rule 15 (8): the common config's LAST `extensions.worktreeConfig` counts: `false` then `true` selects `config.worktree`, whose `core.bare = true` gives no repository (git refuses it too)"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = false\n\tworktreeConfig = true\n"
+config_worktree = "[core]\n\tbare = true\n"
+[case.expect]
+refused = true
+
+[[case]]
+name = "the-last-worktree-config-counts-when-it-is-false"
+why = "rule 15 (8): `true` then `false` selects nothing: `config.worktree` is not read"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n\tworktreeConfig = false\n"
+config_worktree = "[core]\n\tbare = true\n"
+[case.expect]
+
+[[case]]
+name = "worktree-config-is-read-from-the-common-config-only"
+why = "rule 15 (8): `extensions.*` are read from the common config; one in `config.worktree` is not"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n"
+config_worktree = "[extensions]\n\tworktreeConfig = maybe\n"
+[case.expect]
+
+[[case]]
+name = "a-missing-config-worktree-is-an-empty-file"
+why = "rule 15 (8): selected and absent, `config.worktree` adds nothing"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+
+[[case]]
+name = "a-config-worktree-that-breaks-the-grammar-is-refused"
+why = "rule 15 (8): a selected `config.worktree` with a line that breaks rule 16 gives no repository, and no url"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n"
+config_worktree = "[core\n"
+[case.expect]
+refused = true
+
+[[case]]
+name = "the-url-is-read-on-into-config-worktree"
+why = "rule 16.9: the url is read from the common config then `config.worktree` as one sequence; an empty url there resets the list"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n"
+config_worktree = "[remote \"origin\"]\n\turl =\n\turl = https://gitlab.example.com/g/wt.git\n"
+[case.expect]
+url = "https://gitlab.example.com/g/wt.git"
+remote = { "host" = "gitlab.example.com", "path" = "g/wt" }
+
+[[case]]
+name = "the-first-url-of-the-sequence-is-the-common-one"
+why = "rule 16.9: with no reset, the first url of the sequence is the common config's"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n"
+config_worktree = "[remote \"origin\"]\n\turl = https://gitlab.example.com/g/wt.git\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+
+[[case]]
+name = "config-worktree-starts-outside-any-section"
+why = "rule 15 (8): `config.worktree` is read starting outside any section: a key before its first header is skipped, though the common config ended in `[remote \"origin\"]`"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n"
+config_worktree = "url = https://gitlab.example.com/g/wt.git\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+
+[[case]]
+name = "an-include-with-no-url-in-config-worktree-is-the-cause"
+why = "rule 16.9: an include in a selected `config.worktree`, with no url in either file, is handed as the cause"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n"
+config_worktree = "[include]\n\tpath = x.conf\n"
+[case.expect]
+dropped = "include"
+
+[[case]]
+name = "an-include-with-no-url-in-an-unselected-config-worktree-is-no-cause"
+why = "rule 16.9: a `config.worktree` the extension does not select is not read, so its include is no cause, with no url as with one"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = false\n"
+config_worktree = "[include]\n\tpath = x.conf\n"
+[case.expect]
+
+[[case]]
+name = "an-include-in-config-worktree-leaves-the-remote-out"
+why = "rule 16.9: an include in a selected `config.worktree` gives no remote"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n"
+config_worktree = "[include]\n\tpath = x.conf\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+dropped = "include"
+
+[[case]]
+name = "an-insteadof-in-config-worktree-leaves-the-remote-out"
+why = "rule 16.9: a matching `insteadOf` in a selected `config.worktree` gives no remote"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n"
+config_worktree = "[url \"https://mirror.example.org/\"]\n\tinsteadOf = https://\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+dropped = "insteadOf"
+
+[[case]]
+name = "the-main-work-tree-reads-both-files"
+why = "rule 15 (8): a MAIN work tree's configuration is the common config then `config.worktree`: the later `core.worktree` wins"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n[core]\n\tworktree = /common\n"
+config_worktree = "[core]\n\tworktree = ../wt\n"
+[case.expect]
+worktree = "../wt"
+
+[[case]]
+name = "the-main-work-tree-keeps-a-common-core-worktree"
+why = "rule 15 (8): a MAIN work tree reads `core.worktree` from the common config when `config.worktree` sets none"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n[core]\n\tworktree = /common\n"
+config_worktree = "[core]\n\tsparseCheckout = true\n"
+[case.expect]
+worktree = "/common"
+
+[[case]]
+name = "a-linked-work-tree-ignores-the-common-core-bare"
+why = "rule 15 (8): without `extensions.worktreeConfig`, a LINKED work tree's configuration is nothing: the common `core.bare = true` of a bare repository's linked work tree is not read"
+layer = "git-config"
+config = "[core]\n\tbare = true\n[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n"
+linked = true
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+
+[[case]]
+name = "a-linked-work-tree-ignores-the-common-core-worktree"
+why = "rule 15 (8): nor, without `extensions.worktreeConfig`, the common `core.worktree` (git ignores both there only without the extension)"
+layer = "git-config"
+config = "[core]\n\tworktree = /elsewhere\n"
+linked = true
+[case.expect]
+
+[[case]]
+name = "a-linked-work-tree-reads-core-worktree-from-config-worktree"
+why = "rule 15 (8): a linked work tree's `core.worktree` in its `config.worktree`"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n"
+config_worktree = "[core]\n\tworktree = ../../elsewhere\n"
+linked = true
+[case.expect]
+worktree = "../../elsewhere"
+
+[[case]]
+name = "a-linked-work-tree-reads-core-bare-from-config-worktree"
+why = "rule 15 (8): a linked work tree's `core.bare = true` in its `config.worktree` gives no repository"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n"
+config_worktree = "[core]\n\tbare = true\n"
+linked = true
+[case.expect]
+refused = true
+
+[[case]]
+name = "a-linked-work-tree-still-reads-the-common-url"
+why = "rule 16.9: a linked work tree reads the url from the common config (then `config.worktree`)"
+layer = "git-config"
+config = "[core]\n\tbare = true\n[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n"
+linked = true
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+
+[[case]]
+name = "a-linked-work-tree-is-refused-for-a-bad-worktree-config"
+why = "rule 15 (8): `extensions.worktreeConfig` is the common config's, for a linked work tree too"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = 1\n"
+linked = true
+[case.expect]
+refused = true
+
+[[case]]
+name = "a-linked-work-tree-under-the-extension-reads-the-common-core-worktree"
+why = "rule 15 (8): under `extensions.worktreeConfig = true` a LINKED work tree's configuration is the common config then its own `config.worktree`: git applies the common `core.worktree` there"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n[core]\n\tworktree = /elsewhere\n"
+linked = true
+[case.expect]
+worktree = "/elsewhere"
+
+[[case]]
+name = "a-linked-work-tree-under-the-extension-is-refused-for-a-common-core-bare"
+why = "rule 15 (8): under the extension the common `core.bare = true` applies to a linked work tree: no repository (git: \"must be run in a work tree\")"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n[core]\n\tbare = true\n"
+linked = true
+[case.expect]
+refused = true
+
+[[case]]
+name = "a-linked-work-tree-s-config-worktree-overrides-the-common-core-worktree"
+why = "rule 15 (8): under the extension, the linked work tree's own `config.worktree` comes after the common config: its `core.worktree` is the last"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n[core]\n\tworktree = /elsewhere\n"
+config_worktree = "[core]\n\tworktree = ../../../wt\n"
+linked = true
+[case.expect]
+worktree = "../../../wt"
+
+[[case]]
+name = "a-linked-work-tree-s-config-worktree-overrides-the-common-core-bare"
+why = "rule 15 (8): under the extension, `core.bare = false` in the linked work tree's own `config.worktree` is the last: a work tree"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n[core]\n\tbare = true\n"
+config_worktree = "[core]\n\tbare = false\n"
+linked = true
+[case.expect]
+
+[[case]]
+name = "a-linked-work-tree-with-the-extension-false-ignores-the-common-configuration"
+why = "rule 15 (8): with `extensions.worktreeConfig = false` a linked work tree's configuration is nothing: the common `core.bare = true` and `core.worktree` are not read"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = false\n[core]\n\tbare = true\n\tworktree = /elsewhere\n"
+linked = true
+[case.expect]
+
+[[case]]
+name = "a-linked-work-tree-with-no-extension-ignores-the-common-configuration"
+why = "rule 15 (8): with no `extensions.worktreeConfig` a linked work tree's configuration is nothing: the common `core.bare = true` and `core.worktree` are not read"
+layer = "git-config"
+config = "[core]\n\tbare = true\n\tworktree = /elsewhere\n"
+linked = true
+[case.expect]
 
 # --- the writer's own entry: layer `entry` -----------------------------------------------
 
@@ -1902,6 +2606,8 @@ branch = "main"
 origin_url = "https://github.com/example-org/example-firmware.git"
 shallow = false
 repo_path = "docs"
+[case.told]
+git = true
 [case.expect]
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
 findings = []
@@ -1915,6 +2621,8 @@ commit = "2f9e42e713d962a64610f7baa8e438d7edc55c81"
 origin_url = "https://github.com/example-org/example-firmware.git"
 shallow = false
 repo_path = "docs"
+[case.told]
+git = true
 [case.expect]
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
 findings = []
@@ -1929,6 +2637,8 @@ branch = "main"
 origin_url = "https://github.com/example-org/example-firmware.git"
 shallow = true
 repo_path = "docs"
+[case.told]
+git = true
 [case.expect]
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": true}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
 findings = []
@@ -1942,6 +2652,8 @@ commit = "2f9e42e713d962a64610f7baa8e438d7edc55c81"
 branch = "main"
 shallow = false
 repo_path = "docs"
+[case.told]
+git = true
 [case.expect]
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"srcdir": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "shallow": false}}}, "roots": {"srcdir": {"repo": "srcdir", "repo_path": "docs"}}}'''
 findings = []
@@ -1956,6 +2668,8 @@ branch = "main"
 origin_url = "file://localhost/srv/git/fw.git"
 shallow = false
 repo_path = "docs"
+[case.told]
+git = true
 [case.expect]
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"srcdir": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "shallow": false}}}, "roots": {"srcdir": {"repo": "srcdir", "repo_path": "docs"}}}'''
 findings = []
@@ -1970,6 +2684,8 @@ branch = "main"
 origin_url = "https://github.com/example-org/example-firmware.git"
 shallow = false
 repo_path = "."
+[case.told]
+git = true
 [case.expect]
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "."}}}'''
 findings = []
@@ -1985,6 +2701,7 @@ origin_url = "https://github.com/example-org/example-firmware.git"
 shallow = false
 repo_path = "docs"
 [case.told]
+git = true
 dirty = true
 [case.expect]
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "dirty": true, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
@@ -2001,6 +2718,7 @@ origin_url = "https://github.com/example-org/example-firmware.git"
 shallow = false
 repo_path = "docs"
 [case.told]
+git = true
 commit = "0123456789abcdef0123456789abcdef01234567"
 branch = "release/1.0"
 [case.expect]
@@ -2063,6 +2781,7 @@ origin_url = "https://github.com/example-org/example-firmware.git"
 shallow = false
 repo_path = "docs"
 [case.told]
+git = true
 commit = "HEAD"
 [case.expect]
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
@@ -2079,6 +2798,7 @@ origin_url = "https://github.com/example-org/example-firmware.git"
 shallow = false
 repo_path = "docs"
 [case.told]
+git = true
 tag = "v1"
 [case.expect]
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
@@ -2121,6 +2841,7 @@ origin_url = "https://github.com/example-org/example-firmware.git"
 shallow = false
 repo_path = "docs"
 [case.told]
+git = true
 dirty = "true"
 shallow = "true"
 [case.expect]
@@ -2129,7 +2850,7 @@ findings = []
 
 [[case]]
 name = "a-boolean-text-other-than-true-or-false-is-not-told"
-why = "a boolean text other than true or false is not told (rule 17)"
+why = "a boolean text other than true or false is not told (rule 17); `git` is then not told `true`, so the work tree is not read: no repository"
 layer = "entry"
 [case.read]
 commit = "2f9e42e713d962a64610f7baa8e438d7edc55c81"
@@ -2141,7 +2862,7 @@ repo_path = "docs"
 dirty = "yes"
 git = "False"
 [case.expect]
-entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "roots": {"srcdir": {}}}'''
 findings = [["json_origin_invalid", "dirty"], ["json_origin_invalid", "git"]]
 
 [[case]]
@@ -2155,6 +2876,7 @@ origin_url = "https://github.com/example-org/example-firmware.git"
 shallow = false
 repo_path = "docs"
 [case.told]
+git = true
 repo_path = "."
 [case.expect]
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "."}}}'''
@@ -2171,6 +2893,7 @@ origin_url = "https://github.com/example-org/example-firmware.git"
 shallow = false
 repo_path = "docs"
 [case.told]
+git = true
 repo_path = "a/b/docs"
 [case.expect]
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "a/b/docs"}}}'''
@@ -2187,6 +2910,7 @@ origin_url = "https://github.com/example-org/example-firmware.git"
 shallow = false
 repo_path = "docs"
 [case.told]
+git = true
 repo_path = "./docs"
 [case.expect]
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
@@ -2203,6 +2927,7 @@ origin_url = "https://github.com/example-org/example-firmware.git"
 shallow = false
 repo_path = "docs"
 [case.told]
+git = true
 repo_path = "docs/"
 [case.expect]
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
@@ -2219,6 +2944,7 @@ origin_url = "https://github.com/example-org/example-firmware.git"
 shallow = false
 repo_path = "docs"
 [case.told]
+git = true
 repo_path = "docs//x"
 [case.expect]
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
@@ -2235,6 +2961,7 @@ origin_url = "https://github.com/example-org/example-firmware.git"
 shallow = false
 repo_path = "docs"
 [case.told]
+git = true
 repo_path = "a/../docs"
 [case.expect]
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
@@ -2251,6 +2978,7 @@ origin_url = "https://github.com/example-org/example-firmware.git"
 shallow = false
 repo_path = "docs"
 [case.told]
+git = true
 repo_path = "/docs"
 [case.expect]
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
@@ -2267,6 +2995,7 @@ origin_url = "https://github.com/example-org/example-firmware.git"
 shallow = false
 repo_path = "docs"
 [case.told]
+git = true
 repo_path = ""
 [case.expect]
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
@@ -2294,6 +3023,7 @@ origin_url = "https://github.com/example-org/example-firmware.git"
 shallow = false
 repo_path = "docs"
 [case.told]
+git = true
 remote = "file://localhost/srv/git/fw.git"
 [case.expect]
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
@@ -2318,6 +3048,310 @@ dirty = true
 [case.expect]
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "roots": {"srcdir": {}}}'''
 findings = [["json_origin_no_commit", "commit"]]
+
+# --- git facts on request: layer `entry` (slice 2) ----------------------------------------
+
+[[case]]
+name = "a-read-with-nothing-told-is-not-used"
+why = "rule 17: only a valid told `git = true` reads the work tree; with nothing told, what the files reader found is not used: no repository"
+layer = "entry"
+[case.read]
+commit = "2f9e42e713d962a64610f7baa8e438d7edc55c81"
+branch = "main"
+origin_url = "https://github.com/example-org/example-firmware.git"
+shallow = false
+repo_path = "docs"
+[case.expect]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "roots": {"srcdir": {}}}'''
+findings = []
+
+[[case]]
+name = "a-told-commit-alone-reads-nothing"
+why = "rule 17: told keys imply nothing: a told `commit` alone is the commit, and no branch, remote, `shallow` or `repo_path` is read"
+layer = "entry"
+[case.read]
+commit = "2f9e42e713d962a64610f7baa8e438d7edc55c81"
+branch = "main"
+origin_url = "https://github.com/example-org/example-firmware.git"
+shallow = false
+repo_path = "docs"
+[case.told]
+commit = "0123456789abcdef0123456789abcdef01234567"
+[case.expect]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"srcdir": {"git": {"commit": "0123456789abcdef0123456789abcdef01234567"}}}, "roots": {"srcdir": {"repo": "srcdir"}}}'''
+findings = []
+
+[[case]]
+name = "a-left-out-remote-with-nothing-told-is-no-finding"
+why = "rule 17: with nothing told the work tree is not read, so nothing was left out: no json_origin_remote_unsure"
+layer = "entry"
+[case.read]
+commit = "2f9e42e713d962a64610f7baa8e438d7edc55c81"
+branch = "main"
+shallow = false
+repo_path = "docs"
+origin_dropped = "include"
+[case.expect]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "roots": {"srcdir": {}}}'''
+findings = []
+
+# --- a remote left out by rule 16.9: layer `entry` (slice 2) -----------------------------
+
+[[case]]
+name = "a-remote-left-out-for-an-include-is-a-finding"
+why = "rule 16.9 and 17: the reader left the remote out for an include: no remote is written, and a json_origin_remote_unsure finding at `remote` says to tell it"
+layer = "entry"
+[case.read]
+commit = "2f9e42e713d962a64610f7baa8e438d7edc55c81"
+branch = "main"
+shallow = false
+repo_path = "docs"
+origin_url = "https://github.com/example-org/example-firmware.git"
+origin_dropped = "include"
+[case.told]
+git = true
+[case.expect]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"srcdir": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "shallow": false}}}, "roots": {"srcdir": {"repo": "srcdir", "repo_path": "docs"}}}'''
+findings = [["json_origin_remote_unsure", "remote"]]
+
+[[case]]
+name = "a-remote-left-out-for-an-insteadof-is-a-finding"
+why = "rule 16.9 and 17: the same for a matching `insteadOf`"
+layer = "entry"
+[case.read]
+commit = "2f9e42e713d962a64610f7baa8e438d7edc55c81"
+branch = "main"
+shallow = false
+repo_path = "docs"
+origin_url = "https://github.com/example-org/example-firmware.git"
+origin_dropped = "insteadOf"
+[case.told]
+git = true
+[case.expect]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"srcdir": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "shallow": false}}}, "roots": {"srcdir": {"repo": "srcdir", "repo_path": "docs"}}}'''
+findings = [["json_origin_remote_unsure", "remote"]]
+
+[[case]]
+name = "a-told-remote-silences-the-finding"
+why = "rule 17: a valid told `remote` is written, and there is no finding"
+layer = "entry"
+[case.read]
+commit = "2f9e42e713d962a64610f7baa8e438d7edc55c81"
+branch = "main"
+shallow = false
+repo_path = "docs"
+origin_url = "https://github.com/example-org/example-firmware.git"
+origin_dropped = "include"
+[case.told]
+git = true
+remote = "https://github.com/example-org/example-firmware.git"
+[case.expect]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = []
+
+[[case]]
+name = "an-invalid-told-remote-does-not-silence-the-finding"
+why = "rule 17: a told `remote` that does not reduce is not told: its own finding, and the remote is still left out"
+layer = "entry"
+[case.read]
+commit = "2f9e42e713d962a64610f7baa8e438d7edc55c81"
+branch = "main"
+shallow = false
+repo_path = "docs"
+origin_url = "https://github.com/example-org/example-firmware.git"
+origin_dropped = "insteadOf"
+[case.told]
+git = true
+remote = "gh:example-org/example-firmware"
+[case.expect]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"srcdir": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "shallow": false}}}, "roots": {"srcdir": {"repo": "srcdir", "repo_path": "docs"}}}'''
+findings = [["json_origin_invalid", "remote"], ["json_origin_remote_unsure", "remote"]]
+
+[[case]]
+name = "a-left-out-remote-ignores-an-origin-url"
+why = "rule 16.9: a url the reader left out is never written, even beside an `origin_url`"
+layer = "entry"
+[case.read]
+commit = "2f9e42e713d962a64610f7baa8e438d7edc55c81"
+branch = "main"
+shallow = false
+repo_path = "docs"
+origin_url = "https://github.com/example-org/example-firmware.git"
+origin_dropped = "include"
+[case.told]
+git = true
+[case.expect]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"srcdir": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "shallow": false}}}, "roots": {"srcdir": {"repo": "srcdir", "repo_path": "docs"}}}'''
+findings = [["json_origin_remote_unsure", "remote"]]
+
+[[case]]
+name = "an-include-with-no-url-is-a-finding"
+why = "rules 16.9 and 17: the configuration includes another file and rule 16 gives no url (no `origin_url`): the included file may hold the remote, so the finding is given"
+layer = "entry"
+[case.read]
+commit = "2f9e42e713d962a64610f7baa8e438d7edc55c81"
+branch = "main"
+shallow = false
+repo_path = "docs"
+origin_dropped = "include"
+[case.told]
+git = true
+[case.expect]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"srcdir": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "shallow": false}}}, "roots": {"srcdir": {"repo": "srcdir", "repo_path": "docs"}}}'''
+findings = [["json_origin_remote_unsure", "remote"]]
+
+[[case]]
+name = "a-told-remote-silences-the-finding-for-an-include-with-no-url"
+why = "rule 17: the way out holds with no url too: a valid told `remote` is written, and there is no finding"
+layer = "entry"
+[case.read]
+commit = "2f9e42e713d962a64610f7baa8e438d7edc55c81"
+branch = "main"
+shallow = false
+repo_path = "docs"
+origin_dropped = "include"
+[case.told]
+git = true
+remote = "https://github.com/example-org/example-firmware.git"
+[case.expect]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = []
+
+[[case]]
+name = "git-false-reads-nothing-and-finds-nothing"
+why = "rule 17: `git = false` reads nothing, so nothing was left out: no finding"
+layer = "entry"
+[case.read]
+commit = "2f9e42e713d962a64610f7baa8e438d7edc55c81"
+branch = "main"
+shallow = false
+repo_path = "docs"
+origin_dropped = "include"
+[case.told]
+git = false
+[case.expect]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "roots": {"srcdir": {}}}'''
+findings = []
+
+# --- whether the work tree is read: layer `decision` (slice 2) ---------------------------
+
+[[case]]
+name = "nothing-told-reads-nothing"
+why = "rule 17: with no `git` told, the work tree is not read"
+layer = "decision"
+[case.expect]
+reads = false
+
+[[case]]
+name = "git-true-reads"
+why = "rule 17: a told `git = true` reads the work tree"
+layer = "decision"
+[case.told]
+git = true
+[case.expect]
+reads = true
+
+[[case]]
+name = "the-text-true-reads"
+why = "rule 17: the text `\"true\"` exactly (what a command line gives) is `true`"
+layer = "decision"
+[case.told]
+git = "true"
+[case.expect]
+reads = true
+
+[[case]]
+name = "git-false-asks-for-no-read"
+why = "rule 17: a told `git = false` reads nothing"
+layer = "decision"
+[case.told]
+git = false
+[case.expect]
+reads = false
+
+[[case]]
+name = "the-text-false-reads-nothing"
+why = "rule 17: the text `\"false\"` reads nothing"
+layer = "decision"
+[case.told]
+git = "false"
+[case.expect]
+reads = false
+
+[[case]]
+name = "the-text-true-in-another-case-reads-nothing"
+why = "rule 17: `\"True\"` is not valid (only `\"true\"` exactly), so `git` is not told: nothing is read"
+layer = "decision"
+[case.told]
+git = "True"
+[case.expect]
+reads = false
+
+[[case]]
+name = "the-text-true-in-upper-case-reads-nothing"
+why = "rule 17: `\"TRUE\"` is not valid either (only `\"true\"` exactly), so `git` is not told: nothing is read"
+layer = "decision"
+[case.told]
+git = "TRUE"
+[case.expect]
+reads = false
+
+[[case]]
+name = "the-text-true-after-a-blank-reads-nothing"
+why = "rule 17: `\" true\"` is not valid (only `\"true\"` exactly, no blank dropped), so `git` is not told: nothing is read"
+layer = "decision"
+[case.told]
+git = " true"
+[case.expect]
+reads = false
+
+[[case]]
+name = "the-text-true-before-a-blank-reads-nothing"
+why = "rule 17: `\"true \"` is not valid (only `\"true\"` exactly, no blank dropped), so `git` is not told: nothing is read"
+layer = "decision"
+[case.told]
+git = "true "
+[case.expect]
+reads = false
+
+[[case]]
+name = "the-number-one-reads-nothing"
+why = "rule 17: `1` is not valid (a boolean, or the text `\"true\"` or `\"false\"`), so `git` is not told: nothing is read"
+layer = "decision"
+[case.told]
+git = 1
+[case.expect]
+reads = false
+
+[[case]]
+name = "the-empty-text-reads-nothing"
+why = "rule 17: an empty text is not valid, so `git` is not told: nothing is read"
+layer = "decision"
+[case.told]
+git = ""
+[case.expect]
+reads = false
+
+[[case]]
+name = "a-told-commit-alone-asks-for-no-read"
+why = "rule 17: told keys imply nothing: a told `commit` with no `git` reads nothing"
+layer = "decision"
+[case.told]
+commit = "0123456789abcdef0123456789abcdef01234567"
+[case.expect]
+reads = false
+
+[[case]]
+name = "git-true-beside-other-keys-reads"
+why = "rule 17: `git = true` reads the work tree whatever else is told beside it, an unknown key and an invalid value included"
+layer = "decision"
+[case.told]
+git = true
+commit = "0123456789abcdef0123456789abcdef01234567"
+remote = "gh:example-org/example-firmware"
+tag = "v1"
+[case.expect]
+reads = true
 
 # --- the copy: layer `copy` ------------------------------------------------------------
 

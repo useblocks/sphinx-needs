@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import os
-import shlex
 import stat
 from dataclasses import dataclass
 from functools import lru_cache
@@ -994,6 +993,26 @@ class DatabaseEntry:
     compiler_target: str | None
     """The target its compiler's name carries (:func:`target_of_compiler`), whether
     or not the loaded libclang models it."""
+    compiler: str | None = None
+    """Its compiler as written (:func:`compiler_of`: a launcher before it skipped), for
+    the sysroot its path may hold (:mod:`.toolchain`)."""
+    directory: Path | None = None
+    """Its ``directory``, resolved: where a relative compiler path is joined."""
+    derivation_refused: bool = False
+    """Whether its words AS THE DATABASE WRITES THEM refuse a sysroot derived from its
+    compiler's path (:func:`.toolchain.refuses`: a word before the compiler that is no
+    known launcher, or a word after it that selects other headers, such as a response
+    file, which GCC expands and :func:`filter_args` leaves out). The verdict is kept,
+    not the words."""
+    specs: tuple[tuple[str, bool], ...] = ()
+    """Its spec words (``--specs=NAME``, ``-specs=NAME``) after the compiler word, as
+    :func:`.toolchain.spec_words` reads them: each NAME and whether the word before it
+    may precede a spec file that adds directories. Read only where a sysroot is
+    derived (:meth:`.toolchain.Toolchains.derivation_for`)."""
+    isysroot: bool = False
+    """Whether its words give the preprocessor an ``-isysroot``
+    (:func:`.toolchain.names_an_isysroot`), which moves a spec file's ``=``
+    directories."""
 
 
 # @Resolve per-file compiler flags from the compilation database, IMPL_PREPROC_4, impl, [FE_PREPROC]
@@ -1015,6 +1034,13 @@ def load_entries(db_path: Path) -> list[tuple[Path, DatabaseEntry]]:
     Its compiler, which :func:`filter_args` leaves out, is read for the target its name
     carries.
     """
+    # toolchain imports this module
+    from sphinx_codelinks.analyse.preproc.toolchain import (
+        names_an_isysroot,
+        refuses,
+        spec_words,
+    )
+
     entries = json.loads(db_path.read_text())
     clear_path_checks()  # each read of a database sees the file system as it is now
     db_dir = db_path.absolute().parent
@@ -1025,14 +1051,15 @@ def load_entries(db_path: Path) -> list[tuple[Path, DatabaseEntry]]:
         if "arguments" in entry:
             argv = list(entry["arguments"])
         elif "command" in entry:
-            argv = shlex.split(entry["command"])
+            argv = split_command(entry["command"])
         else:
             continue
         # an absolute ``directory`` replaces ``db_dir`` in the join
         directory = (db_dir / entry["directory"]).resolve()
         file_field = entry["file"]
         abs_file = (directory / file_field).resolve()
-        compiler = compiler_of(argv, file_field)
+        index = compiler_index(argv, file_field)
+        compiler = argv[index] if index is not None else None
         database.append(
             (
                 abs_file,
@@ -1042,10 +1069,80 @@ def load_entries(db_path: Path) -> list[tuple[Path, DatabaseEntry]]:
                         *filter_args(argv, file_field, directory),
                     ],
                     target_of_compiler(compiler) if compiler is not None else None,
+                    compiler,
+                    directory,
+                    refuses(argv, index),
+                    spec_words(argv, index),
+                    names_an_isysroot(argv, index),
                 ),
             )
         )
     return database
+
+
+_WHITESPACE = frozenset(" \t\n\r")
+"""The characters that separate words of a ``command``: ASCII space, tab, line feed and
+carriage return, as POSIX ``shlex`` and a shell split them. Any other character (a
+no-break space in a path, ``\\v``, ``\\f``) stays inside its word."""
+
+_ESCAPABLE = frozenset("\"'\\") | _WHITESPACE
+"""What a backslash escapes in a ``command``; before any other character it is kept."""
+
+
+def split_command(command: str) -> list[str]:
+    """A compilation database's ``command`` string split into its arguments, one rule
+    on every machine (#2692).
+
+    Words are separated by ASCII space, tab, line feed and carriage return
+    (:data:`_WHITESPACE`); quotes group (``"a b"``, ``'a b'``); inside single quotes
+    everything is literal. A backslash, outside single quotes, escapes a quote, a
+    backslash or one of those four whitespace characters, and is KEPT before any other
+    character, so that a path written on Windows (``C:\\gnu\\bin\\gcc.exe``) keeps its
+    separators where POSIX ``shlex`` removes them.
+
+    Against POSIX ``shlex``, a command a POSIX shell could have written splits
+    differently in exactly these ways: a backslash before any other character is kept
+    (``a\\b`` is ``a\\b``, not ``ab``); inside double quotes a backslash before a single
+    quote or one of the four whitespace characters escapes it (``"a\\ b"`` is ``a b``, not ``a\\ b``; ``"a\\'b"`` is
+    ``a'b``); a word made only of empty quotes (``''``, ``""``) is no argument; and a
+    trailing backslash (dropped) or an unclosed quote (running to the end of the string)
+    is read, where ``shlex`` raises. Everything else splits as ``shlex`` splits it.
+    """
+    out: list[str] = []
+    current: list[str] = []
+    quote: str | None = None
+    escaped = False
+    for char in command:
+        if escaped:
+            if char not in _ESCAPABLE:
+                current.append("\\")
+            current.append(char)
+            escaped = False
+        elif quote == "'":
+            if char == "'":
+                quote = None
+            else:
+                current.append(char)
+        elif quote == '"':
+            if char == '"':
+                quote = None
+            elif char == "\\":
+                escaped = True
+            else:
+                current.append(char)
+        elif char == "\\":
+            escaped = True
+        elif char in ('"', "'"):
+            quote = char
+        elif char in _WHITESPACE:
+            if current:
+                out.append("".join(current))
+                current = []
+        else:
+            current.append(char)
+    if current:
+        out.append("".join(current))
+    return out
 
 
 def load_flags_map(db_path: Path) -> dict[Path, list[str]]:
@@ -1055,7 +1152,15 @@ def load_flags_map(db_path: Path) -> dict[Path, list[str]]:
 
 
 def compiler_of(argv: list[str], input_file: str) -> str | None:
-    """The compiler of a compile command ``argv`` whose input is ``input_file``.
+    """The compiler of a compile command ``argv`` whose input is ``input_file``
+    (:func:`compiler_index`)."""
+    index = compiler_index(argv, input_file)
+    return argv[index] if index is not None else None
+
+
+def compiler_index(argv: list[str], input_file: str) -> int | None:
+    """The index in ``argv`` of the compiler of a compile command whose input is
+    ``input_file``.
 
     The last of its leading words that are not options (a launcher, ``ccache``,
     ``sccache``, ``distcc``, comes before it) that is neither the input itself (``gcc
@@ -1063,11 +1168,11 @@ def compiler_of(argv: list[str], input_file: str) -> str | None:
     libclang does not read).
     """
     compiler = None
-    for arg in argv:
+    for index, arg in enumerate(argv):
         if arg.startswith("-"):
             break
         if not arg.startswith("@") and not is_input(arg, input_file):
-            compiler = arg
+            compiler = index
     return compiler
 
 

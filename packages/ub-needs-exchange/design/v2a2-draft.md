@@ -143,8 +143,9 @@ For format 2 as a whole; §§1–7 are how far this draft goes.
   schema. A field whose value is `null` is left out, and a reader reads it as unset (§3).
   Whether a type declares a field a record leaves unset is schema information, and
   returns with that block.
-- **An origins table** in the envelope (each upstream project's name, URL patterns,
-  revision and roots), so URLs are composed on read rather than stored per need.
+- **An origins table** in the envelope (each upstream project's repository, revision and
+  roots), which `"2a3"` adds; a need's URLs stay stored on the need (`v2a3-draft.md`,
+  "Considered and not done").
 - **Where a part came from.** A part is an id and its text (§3.4); the key `anchor` of a
   part entry is reserved for a later draft (a span of the content), and a reader ignores
   it. Its absence says nothing: a part its content marks need not have a place in the
