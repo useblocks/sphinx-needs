@@ -13,8 +13,9 @@ Two things start a fresh interpreter and pay for every module the import chain p
 
 So the package's ``setup`` is loaded only when it is asked for (Sphinx asks with
 ``getattr``, which a module ``__getattr__`` answers), ``logger.py`` imports Sphinx's
-logging and nothing of typer at module level, and ``config.py`` names Sphinx's classes
-in annotations only. That ``extensions = ["sphinx_codelinks"]`` still loads the extension
+logging and nothing of typer at module level, ``config.py`` names Sphinx's classes
+in annotations only, and jsonschema is imported by the ``check_schema`` methods that use
+it. That ``extensions = ["sphinx_codelinks"]`` still loads the extension
 is every Sphinx build of this suite, ``test_multiline_needs_render.py``'s
 ``extensions = ["sphinx_needs", "sphinx_codelinks", "myst_parser"]`` among them; that
 ``from sphinx_codelinks import setup`` still names it is
@@ -34,8 +35,9 @@ from pathlib import Path
 
 import pytest
 
-#: What none of these imports may load.
-_HEAVY = ("sphinx", "sphinx_needs", "docutils", "typer", "jinja2")
+#: What none of these imports may load. jsonschema is only needed to check a
+#: configuration, and imported where one is checked.
+_HEAVY = ("sphinx", "sphinx_needs", "docutils", "typer", "jinja2", "jsonschema")
 
 _PROBE = """
 import importlib, json, sys
@@ -93,7 +95,8 @@ def test_import_loads_no_sphinx(
     tmp_path: Path, modules: list[str], allowed: tuple[str, ...]
 ) -> None:
     """Importing these modules in a fresh interpreter leaves Sphinx, Sphinx-Needs,
-    docutils, typer and Jinja out of ``sys.modules`` (typer allowed for the CLI)."""
+    docutils, typer, Jinja and jsonschema out of ``sys.modules`` (typer allowed for the
+    CLI)."""
     loaded = _loaded_top_level(modules, tmp_path)
     assert sorted(set(_HEAVY) - set(allowed) & loaded) == []
 
@@ -112,4 +115,4 @@ def test_setup_is_the_extension_setup() -> None:
     assert sphinx_codelinks.setup is extension_setup
     assert "setup" in sphinx_codelinks.__all__
     with pytest.raises(AttributeError, match="no_such_name"):
-        _ = sphinx_codelinks.no_such_name  # ty: ignore[unresolved-attribute]
+        _ = sphinx_codelinks.no_such_name

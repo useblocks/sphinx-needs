@@ -82,6 +82,11 @@ New and Improved
   rewrite those whose ids are not the ones meant, and then add ``codelinks.id_list_changed`` to ``suppress_warnings``.
   Under ``-W`` it fails the build until then. It is to be removed in a later release, with the old reading.
 
+- 👌 Importing ``sphinx_codelinks`` no longer imports Sphinx, Sphinx-Needs, typer or jsonschema: the extension's
+  ``setup`` is loaded when Sphinx asks for it, so ``extensions = ["sphinx_codelinks"]`` and
+  ``from sphinx_codelinks import setup`` work as before. The ``codelinks`` command starts faster: ``codelinks --help``
+  took 0.42 s and takes 0.19 s, and importing the analysis layer 0.46 s and 0.09 s (one Linux machine, medians of three).
+
 Fixes
 .....
 

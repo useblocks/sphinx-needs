@@ -5,11 +5,7 @@ from collections.abc import Collection
 from dataclasses import MISSING, dataclass, field, fields, replace
 from enum import Enum
 from pathlib import Path
-from typing import Any, Literal, TypedDict, cast
-
-from jsonschema import ValidationError, validate
-from sphinx.application import Sphinx
-from sphinx.config import Config as _SphinxConfig
+from typing import TYPE_CHECKING, Any, Literal, TypedDict, cast
 
 from sphinx_codelinks.source_discover.config import (
     CommentType,
@@ -18,6 +14,16 @@ from sphinx_codelinks.source_discover.config import (
 )
 from sphinx_codelinks.source_discover.source_discover import SourceDiscover
 from ub_project import ProjectConfigError, anchor, load_project, select_table
+
+# jsonschema is imported in each `check_schema`, where a configuration is checked, and not
+# here: it is a third of what importing the analysis layer costs, and a process that only
+# analyses (the libclang audit's children, `codelinks --help`) checks nothing
+
+if TYPE_CHECKING:
+    # annotations only: importing Sphinx here would load it in every process that reads
+    # a configuration, the CLI and the libclang engine's included
+    from sphinx.application import Sphinx
+    from sphinx.config import Config as _SphinxConfig
 
 UNIX_NEWLINE = "\n"
 
@@ -157,6 +163,8 @@ class NeedIdRefsConfig:
         return None
 
     def check_schema(self) -> list[str]:
+        from jsonschema import ValidationError, validate
+
         errors = []
         for _field_name in self.field_names():
             schema = self.get_schema(_field_name)
@@ -228,6 +236,8 @@ class MultilineNeedsConfig:
         return None
 
     def check_schema(self) -> list[str]:
+        from jsonschema import ValidationError, validate
+
         errors = []
         for _field_name in self.field_names():
             schema = self.get_schema(_field_name)
@@ -504,6 +514,8 @@ class OneLineCommentStyle:
         return None
 
     def check_schema(self) -> list[str]:
+        from jsonschema import ValidationError, validate
+
         errors = []
         for _field_name in self.field_names():
             schema = self.get_schema(_field_name)
@@ -697,6 +709,8 @@ class SourceAnalyseConfig:
         return None
 
     def check_schema(self) -> list[str]:
+        from jsonschema import ValidationError, validate
+
         errors = []
         for _field_name in self.field_names():
             schema = self.get_schema(_field_name)
@@ -944,7 +958,7 @@ class CodeLinksConfigType(TypedDict):
 @dataclass
 class CodeLinksConfig:
     @classmethod
-    def from_sphinx(cls, sphinx_config: _SphinxConfig) -> "CodeLinksConfig":
+    def from_sphinx(cls, sphinx_config: "_SphinxConfig") -> "CodeLinksConfig":
         obj = cls()
         src_trace_projects = getattr(sphinx_config, "src_trace_projects", None)
         if isinstance(src_trace_projects, dict):
@@ -994,7 +1008,7 @@ class CodeLinksConfig:
         return object.__setattr__(self, name, value)
 
     @classmethod
-    def add_config_values(cls, app: Sphinx) -> None:
+    def add_config_values(cls, app: "Sphinx") -> None:
         """Add all config values to Sphinx application"""
         for item in fields(cls):
             if item.default_factory is not MISSING:
@@ -1138,6 +1152,8 @@ class CodeLinksConfig:
 
 def check_schema(config: CodeLinksConfig) -> list[str]:
     """Check only first layer's of schema, so that the nested dict is not validated here."""
+    from jsonschema import ValidationError, validate
+
     errors = []
     for _field_name in CodeLinksConfig.field_names():
         schema = CodeLinksConfig.get_schema(_field_name)
@@ -1453,7 +1469,7 @@ CORE_LINK_TYPES: frozenset[str] = frozenset({"links", "parent_needs"})
 """The link types every Sphinx-Needs project has."""
 
 
-def declared_link_types(sphinx_config: _SphinxConfig) -> frozenset[str]:
+def declared_link_types(sphinx_config: "_SphinxConfig") -> frozenset[str]:
     """The need link types a Sphinx configuration declares.
 
     The core ones, ``needs_links``' keys and ``needs_extra_links``' ``option`` names:

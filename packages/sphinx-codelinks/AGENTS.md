@@ -37,7 +37,8 @@ design/                 # import-commit-map.txt: old hash -> new hash for the 20
                         #   preproc-compile-command-filter.md: the libclang engine's rule table
 
 src/sphinx_codelinks/   # Main source code
-├── __init__.py         # `__version__` (public, in `__all__`) and the Sphinx `setup()`
+├── __init__.py         # `__version__` (public, in `__all__`) and the Sphinx `setup()`, imported
+│                       #   on first access: importing the package loads no Sphinx (test_lean_imports.py)
 ├── cmd.py              # CLI commands using Typer
 ├── config.py           # Configuration dataclasses + TypedDicts, and the TOML loader, `load_codelinks_table`
 ├── logger.py           # Logging utilities
