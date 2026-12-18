@@ -82,7 +82,7 @@ Bug fixes
   shows one, and now fails under ``-W``: give the need a document or an id of its own, or add
   ``"needs.duplicate_id"`` to ``suppress_warnings``. Two needs created without a document under one id, in two
   workers, are reported the same way, unless they are equal in every field (then neither is reported), but both
-  cards are still rendered. (:issue:`2121`, :pr:`NNNN`) **(changed output)**
+  cards are still rendered. (:issue:`2121`, :pr:`2724`) **(changed output)**
 
 - 🐛 **An application built again gives what a first build gives**: when one Sphinx application was built more than
   once in a process (an editor integration, an auto-rebuilding server, a test calling ``app.build()`` twice), the
