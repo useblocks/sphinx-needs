@@ -638,9 +638,10 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
       exclusion set (`json_exclude_fields`), whose names `source`, `content`, `doctype` and `parts` also leave out
       record keys and the `origins` table: a local-link field named `source` keeps every hop and the table. Every
       value of the field is left out, authored, imported or traced.
-    - Where the two fields are one: ubCode accepts `remote_url_field = local_url_field` and writes the local value
-      after the remote one, so that field is the local one and is left out; in Sphinx-Needs the second registration
-      stops the build with an unhandled "Duplicate need field" from `add_field`.
+    - Where the two fields are one (`remote_url_field` names the same field as `local_url_field`, both links on):
+      both tools warn once, keep the REMOTE link in that field and write the local link nowhere (Sphinx-Needs since
+      sphinx-needs#2719, whose sphinx-codelinks warns `codelinks.config`; ubCode with ubcode#5623), and neither
+      names a local-link field, so a `"2a3"` writer writes that field, holding the remote link.
     - Format 1 and `"2a2"` write the field as before, and its value in the build (pages, filters, needs tables) does
       not change. A project with no field of that name drops an upstream value of it on import
       (`needs.unknown_import_keys`), so that warning no longer names the field for a `"2a3"` upstream.
@@ -652,7 +653,7 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     `needs` builder, `needs_build_json`, the per-id files), `test_an_authored_local_link_is_left_out`,
     `test_an_external_need_carries_no_local_link`,
     `test_a_chain_copies_no_local_link` (imported values, a url-shaped one too, and, as they are, the gap rows of a
-    field that is not the writer's own local-link field), `test_one_field_for_both_links_stops_the_build`,
+    field that is not the writer's own local-link field), `test_one_field_for_both_links_holds_the_remote_link`,
     `test_a_project_without_the_field_is_not_told_of_a_2a3_local_link`,
     `test_a_local_link_field_named_source_keeps_every_hop`, `test_format_1_and_2a2_keep_the_local_link`,
     `test_a_second_application_keeps_its_own_field_of_that_name`, `test_a_reference_field_still_holds_a_local_link`
