@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797527346653,
+  "lastUpdate": 1797596443003,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -34104,6 +34104,48 @@ window.BENCHMARK_DATA = {
             "value": 204.119008,
             "unit": "MB",
             "extra": "Commit: a65c8ea0c03bd0dbe73772ce59227f8e958aa468\nBranch: master\nTime: 2026-12-17T18:07:47+01:00\nCPU: Intel(R) Xeon(R) 6973P-C"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5db17956d785df74f2790961ff41e1aa66c9ecb1",
+          "message": "‼️ sphinx-codelinks: read a reference marker's ids by one ID-list grammar (#2718)\n\n## Is this breaking for you?\n\nProbably not. Only reference markers whose id text holds a bracket,\nparenthesis or brace read differently;\na plain list such as `@need-ids: REQ_1, REQ_2` reads exactly as before.\n\n- **Fixed:** `[REQ_1, REQ_2]`, a Doxygen `(description)` and\n`@implements{REQ_1,REQ_2}` used to give wrong ids\n  (and unknown-need warnings); they now give the ids meant.\n- **Can lose a link:**\n  - an id containing `(`, `[`, `]` or braces;\n- ids after a `(` that is never closed (`REQ_1 (stops REQ_2` gives only\n`REQ_1`);\n- ids after an alias's closing `}` (`@implements{REQ_1} REQ_3` drops\n`REQ_3`);\n- a list wholly in parentheses (`\\satisfies (REQ_1, REQ_2)` gives none);\n- a one-line need written after the ids on the same line (`\\verifies\nREQ_2 [[A title, IMPL_1]]`)\n    now links that need to itself.\n- **How you'll know:** each marker that reads differently warns at its\nline, as `codelinks.id_list_changed`,\nshowing the ids read now and before. Under `-W` this fails the build\nuntil handled.\n- **How to fix:** put an id containing a parenthesis in braces right\nafter the marker (`@need-ids:{REQ(1)}`;\nan id with `[` or `]` cannot be referenced any more); move a one-line\nneed onto its own line;\nonce every warned line is checked, add `codelinks.id_list_changed` to\n`suppress_warnings`.\n  The warning is a migration aid and will be removed in a later release.\n\n## What\n\n`packages/sphinx-codelinks`: the ids after a need-ID reference marker\n(`@need-ids:`, `\\satisfies`, any configured\nmarker) are now read by one grammar, `analyse/id_list.py`, instead of a\nsplit on commas and whitespace:\n\n1. Text that starts directly with `{` (a Doxygen alias's arguments,\n`\\implements{A,B}`) holds the ids between that `{`\n   and the first `}` (or the text's end); nothing after the `}` is read.\n2. Any other text loses every span from `(` to the next `)` and from `{`\nto the next `}` (or the text's end when not\nclosed): Doxygen's `(short description)`, a `{type}`. Spans do not nest,\nand a dropped span separates like whitespace.\n3. The rest is split on `,`, `[`, `]` and whitespace; every other\ncharacter belongs to an id (`ns::REQ_1`, `REQ_1.p1`),\n   and a `)` or `}` that closes no span is part of the id it touches.\n\n`SourceAnalyse.extract_marker` reads every reference marker through it,\nin every language and comment form, after a\none-line block comment's `*/` is removed. `env_version` is 21. Docs: a\nnew section \"How the ids are read\" in\n`components/analyse.rst` (one example per rule, and what changed), the\n\"Coming from Doxygen\" notes it supersedes, and an\n*Unreleased* changelog entry.\n\nWhat reads differently (measured over every marker the suite reads, 188\ndistinct inputs, 14 of them changed):\n\n- `[REQ_1, REQ_2]` gives `REQ_1`, `REQ_2` (was `[REQ_1`, `REQ_2]`);\n- `REQ_1 (stops the motor)` and `{type} REQ_1` no longer read the span\nas ids (they warned as unknown needs);\n- `@implements{REQ_1,REQ_2} REQ_3` gives `REQ_1`, `REQ_2` (was `{REQ_1`,\n`REQ_2}`, `REQ_3`);\n- fewer ids than before: nothing after an alias's `}`; nothing after a\n`(`, or a `{` after a space, that is never\nclosed (`REQ_1 (stops REQ_2` and `REQ_1 {see REQ_2` give `REQ_1`); a\nwhole list in parentheses, or in braces after a\nspace, is no reference and warns of nothing (`\\satisfies (REQ_1,\nREQ_2)`); an id holding `(` is cut there (way out:\n`@need-ids:{REQ(1)}` gives `REQ(1)`); an id holding `[` or `]`, or a `{`\nwith its closing `}`, can no longer be\nreferenced at all, even in braces (`@need-ids:{REQ_{1}}` gives\n`REQ_{1`);\n- a one-line need written after the ids on the same line is still read\nas ids, now without its brackets:\n`\\verifies REQ_2 [[A title, IMPL_1]]` gives `IMPL_1` rather than\n`IMPL_1]]`, so the one-line need's own id (or a\nneed of that id) gets the marker's reference, flagged only by the\n`id_list_changed` warning below, while `A` and `title` still warn. Write\nthe\none-line need on its own line. (Ending the list where the one-line start\nsequence begins is left for a later\ndecision: it cannot apply as such to the default `@` start sequence,\nwhich every `@…` marker starts with too.)\n\n### A warning where a marker's ids now read differently\n\nEach reference marker whose ids the new grammar reads differently than\nthe old split (commas and whitespace)\nwarns at its source line, once for each analysis that reads the file (a\nfile two `src-trace`\ndirectives trace warns once for each, as every other analysis warning),\nas `codelinks.id_list_changed`, naming the ids read now and before:\n\n```text\nsrc/motor.cpp:12: WARNING: id_list_changed: reference ids now read as REQ_1 (before: REQ_1, (stops, REQ_2; see how the ids are read in the codelinks documentation) [codelinks.id_list_changed]\n```\n\n- Only text holding `(`, `)`, `[`, `]`, `{` or `}` can read differently,\nso only that text is read the old way too\n(a 5000-file probe measured no difference without brackets, about +5% of\nthe extraction step when 40% of the\nmarkers warn). A marker that now gives no id warns too (\"now read as\nnone\").\n- It is reported where the directive's other analysis warnings are, by a\nproject with no `src-trace` directive as\nwell, and by `codelinks analyse`. It appears on the first build after\nthe upgrade (`env_version` 21 reads every\n  document again).\n- A line written for the grammar (`[REQ_1, REQ_2]`, a Doxygen\n`(description)`) warns too, by design: check each\nwarned line, rewrite the ones whose ids are not meant, then add\n`codelinks.id_list_changed` to\n  `suppress_warnings`. Under `-W` it fails the build until then.\n- It is a migration aid, to be removed in a later release with the old\nreading. ubCode writes the same message under\nthe same code; the shared `need_refs.yaml` cases snapshot it (11\n`[warnings]` snapshots moved from `[]`).\n\n## Why\n\nThis is the first, always-on slice of reading needs from Doxygen\ncomments: the trace commands that come later read\ntheir ids by the same grammar, so it lands first and on its own for\nreference markers, where it also closes the\ndocumented gaps (\"a `(short description)` is read as ids\", \"brace\naliases are not read\"). sphinx-codelinks is the\nrecord; ubCode is to read the ids by the same grammar, ported afterwards\nwith the shared cases.\n\nThe grammar and its cases are lennard-ub's, from the prototype in\n\n[useblocks/sphinx-needs#2600](https://github.com/useblocks/sphinx-needs/pull/2600):\n`id_list.py`'s `spans` and `split`\n(rules 1 to 3; the list-continuation functions, `command_word` and\neverything else there are left for later slices),\nthe seven `need_refs.yaml` cases and their snapshots, and the unit\ntests. Thank you, Lennard.\n\n## Tests\n\n- `tests/data/extraction/need_refs.yaml` (shared with ubCode, byte for\nbyte): nine cases, `brackets`,\n`brackets_two_markers`, `description_parens`, `brace_alias`,\n`brace_after_space_is_text`, `unclosed_paren`,\n`block_closer_after_ids`, plus `brace_alias_keeps_parentheses`\n(`@implements{REQ(1)}` gives `REQ(1)`) and\n`brace_alias_first_close_ends` (`@implements{REQ_{1}}` gives `REQ_{1`),\nwith their snapshots. Two existing snapshots move, `digit_after_marker`\nand\n`letter_or_number_before_marker`: a one-line need's `[[A title,\nIMPL_1]]` after the ids now gives `A`, `IMPL_1` where\nit gave `[[A`, `IMPL_1]]`. Every need_refs snapshot the prototype has is\nbyte-identical to its.\n- `tests/test_id_list.py`: every rule and its edge cases as ids and as\nspans (code points, with ubCode's UTF-8 offsets\nconverted), the whitespace (`str.split`'s, U+001C to U+001F included:\nthe documented non-goal of the shared cases),\n`extract_marker`'s ids and columns, the block closer, and an environment\npickled at `env_version` 20 that the build\n  discards.\n- The tests were committed first and shown red against the old reading.\nEach rule, each separator, the stray closer\nand the `env_version` bump was mutated in turn and turned at least one\ntest red.\n\n## Checklist\n\n- [x] I wrote this change myself and have read every line of it; it was\nnot generated automatically from an issue.\n- [x] I ran the package's tests (`uv run poe test-<package>`) and they\npass.\n- [x] Documentation is updated where behaviour or options change.\n- [x] The package's `docs/changelog.rst` has an entry under\n*Unreleased*.\n- [x] `uv run poe lint` and `uv run poe typecheck` pass.",
+          "timestamp": "2026-12-18T13:19:16+01:00",
+          "tree_id": "96aa8224f2e66ae61b94fa52a859242db371b203",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/5db17956d785df74f2790961ff41e1aa66c9ecb1"
+        },
+        "date": 1797596442071,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.0456672410000003,
+            "unit": "s",
+            "extra": "Commit: 5db17956d785df74f2790961ff41e1aa66c9ecb1\nBranch: master\nTime: 2026-12-18T13:19:16+01:00\nCPU: AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 11.002167084,
+            "unit": "s",
+            "extra": "Commit: 5db17956d785df74f2790961ff41e1aa66c9ecb1\nBranch: master\nTime: 2026-12-18T13:19:16+01:00\nCPU: AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 204.119008,
+            "unit": "MB",
+            "extra": "Commit: 5db17956d785df74f2790961ff41e1aa66c9ecb1\nBranch: master\nTime: 2026-12-18T13:19:16+01:00\nCPU: AMD EPYC 9V45 96-Core Processor"
           }
         ]
       }
