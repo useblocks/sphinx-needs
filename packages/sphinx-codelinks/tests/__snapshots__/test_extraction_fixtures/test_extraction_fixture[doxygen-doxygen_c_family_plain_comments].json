@@ -1,0 +1,154 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 4
+      },
+      "end": {
+        "row": 0,
+        "column": 46
+      }
+    },
+    "tagged_scope": "void f(int a);",
+    "scope": {
+      "kind": "declaration",
+      "start": 2,
+      "end": 2,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "f",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "f"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "param First operand",
+      "id": "IMPL_PLAIN_LINE",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 3,
+        "column": 4
+      },
+      "end": {
+        "row": 3,
+        "column": 49
+      }
+    },
+    "tagged_scope": "void g(int b);",
+    "scope": {
+      "kind": "declaration",
+      "start": 5,
+      "end": 5,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "g",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "g"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "param Second operand",
+      "id": "IMPL_PLAIN_BLOCK",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 6,
+        "column": 6
+      },
+      "end": {
+        "row": 6,
+        "column": 48
+      }
+    },
+    "tagged_scope": "void h(int c);",
+    "scope": {
+      "kind": "declaration",
+      "start": 8,
+      "end": 8,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "h",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "h"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "param Third operand",
+      "id": "IMPL_PLAIN_QUAD",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 10,
+        "column": 4
+      },
+      "end": {
+        "row": 10,
+        "column": 48
+      }
+    },
+    "tagged_scope": "void k(int d);",
+    "scope": {
+      "kind": "declaration",
+      "start": 13,
+      "end": 13,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "k",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "k"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "param Fourth operand",
+      "id": "IMPL_PLAIN_STARS",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  }
+]

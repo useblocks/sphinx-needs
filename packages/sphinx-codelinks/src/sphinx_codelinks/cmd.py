@@ -17,6 +17,8 @@ from sphinx_codelinks.config import (
     git_root_problem,
     git_root_warning,
     load_codelinks_table,
+    remote_url_pattern_problems,
+    url_fields_warning,
 )
 from sphinx_codelinks.logger import configure_cli, get_logger, logger
 from sphinx_codelinks.needextend_write import MarkedObjType, convert_marked_content
@@ -130,12 +132,21 @@ def analyse(  # for CLI, so it needs the branches
     if project_errors:
         raise typer.BadParameter(f"{linesep.join(project_errors)}")
 
+    # the build's warning, once: the CLI writes no local URL, so nothing else changes
+    if (equal_fields := url_fields_warning(codelinks_config)) is not None:
+        analysis_logger.warning(equal_fields, subtype="config")
+
     specifed_project_configs: dict[str, CodeLinksProjectConfigType] = {}
     for project, _config in codelinks_config.projects.items():
         if projects and project not in projects:
             continue
         if (ignored := get_rst_ignored_warning(project, _config)) is not None:
             analysis_logger.warning(ignored, subtype="config")
+        # the build's check of the pattern, for every project that sets one
+        pattern = _config.get("remote_url_pattern")
+        if isinstance(pattern, str) and pattern:
+            for problem in remote_url_pattern_problems(project, pattern):
+                analysis_logger.warning(problem, subtype="remote_url_pattern")
         # Get source_discover configuration
         src_discover_config = _config["source_discover_config"]
 
