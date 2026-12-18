@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797603021875,
+  "lastUpdate": 1797607613276,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -34188,6 +34188,48 @@ window.BENCHMARK_DATA = {
             "value": 204.119008,
             "unit": "MB",
             "extra": "Commit: eeb18e4dddd498efeece7fa73b4c88c79513582c\nBranch: master\nTime: 2026-12-18T15:08:29+01:00\nCPU: INTEL(R) XEON(R) PLATINUM 8573C"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "42acee019fe11e02aedcdb0aab5d9534a4c13637",
+          "message": "📚 ub-needs-exchange: rule 26 says where one field holds both links, the remote link is kept (#2721)\n\n## The problem\n\nRule 26 of the draft needs.json \"2a3\"\n(`packages/ub-needs-exchange/design/v2a3-draft.md`) still said that\nnaming the\nsame field for `remote_url_field` and `local_url_field` stops a\nSphinx-Needs build with \"Duplicate need field\". Since\n#2719 it does not: sphinx-codelinks warns once and the field keeps the\nremote link. The test that pins this still had\nthe old name, `test_one_field_for_both_links_stops_the_build`, because\nthe rule cited it.\n\n## The idea\n\nReword the bullet to the rule both tools now share, rename the test to\nsay what it checks, and update the rule's\ncitation.\n\n## What it does not do\n\n- No code changes and no change to the warning's words. Nothing a build\nwrites changes: \"2a3\" is unreleased and no\n  configuration reaches it, so there is no changelog entry.\n- No ubCode change. ubCode takes the same rule in ubcode#5623.\n\n## Changes\n\n- `v2a3-draft.md`, rule 26, \"Where the two fields are one\": when\n`remote_url_field` names the same field as\n`local_url_field` and both links are on, both tools warn once, keep the\nremote link in that field and write the local\nlink nowhere. Neither names a local-link field, so a \"2a3\" writer writes\nthat field, holding the remote link. The\n  rule's \"Enforced by\" cites the renamed test.\n- `packages/sphinx-needs/tests/test_needs_json_2a3.py`:\n`test_one_field_for_both_links_stops_the_build` is renamed to\n`test_one_field_for_both_links_holds_the_remote_link`. The docstring\nsays what it checks, and the body is unchanged.\n\n- `test_one_application_built_twice_writes_the_same_file[page_edited]`\n(same file) failed once in CI: Sphinx reads a page\nagain only when its mtime is later than the time it was read, and the\ntest stamped its edit 2 s past the copied file's\nmtime, which the copy keeps from the fixture and which can be older than\nthat read. It now stamps past the present,\nand sets the copied page an hour back first, so the slow case is tested\non every run (red on the old stamp).\n\nThe commits are in red-first order: the rename alone turns\n`test_design_links.py`'s \"Enforced by\" fence red, and the\nrule's rewording makes it green again.",
+          "timestamp": "2026-12-18T16:25:17+01:00",
+          "tree_id": "a708f0db12ca25ee66dab0997d35d3f6ba134a75",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/42acee019fe11e02aedcdb0aab5d9534a4c13637"
+        },
+        "date": 1797607612309,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.05436925699999762,
+            "unit": "s",
+            "extra": "Commit: 42acee019fe11e02aedcdb0aab5d9534a4c13637\nBranch: master\nTime: 2026-12-18T16:25:17+01:00\nCPU: AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 12.185719202999998,
+            "unit": "s",
+            "extra": "Commit: 42acee019fe11e02aedcdb0aab5d9534a4c13637\nBranch: master\nTime: 2026-12-18T16:25:17+01:00\nCPU: AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 204.119008,
+            "unit": "MB",
+            "extra": "Commit: 42acee019fe11e02aedcdb0aab5d9534a4c13637\nBranch: master\nTime: 2026-12-18T16:25:17+01:00\nCPU: AMD EPYC 9V74 80-Core Processor"
           }
         ]
       }
