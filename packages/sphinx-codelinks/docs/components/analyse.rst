@@ -240,7 +240,28 @@ since the compiler's function is the macro's expansion
 (a macro whose arguments are not names, such as Catch2's ``TEST_CASE("…")``, may not be bound at all).
 A class declared with an export macro (``class EXPORT_API Widget``) is misread by the grammar:
 it is bound without a name, or not at all.
-A ``friend`` declaration is no entity a marker before it can bind: such a marker is attached to the class.
+A ``friend`` declaration or definition of a function whose name is a plain identifier or operator name wraps that
+function: a marker before it, or after it on its line, is attached to the function, named in its namespace
+(as Doxygen documents a friend): ``friend void swap(W&, W&);``, a hidden friend defined in its class,
+``friend bool operator==(const W&, const W&);``, ``friend std::ostream& operator<<(std::ostream&, const W&);``,
+a friend template.
+A marker before any other friend is attached to the class around it:
+a friend class (``friend class Other;``), which is no entity;
+a friend whose name is qualified (``friend void ns2::q(int);``, ``friend void ::g(int);``,
+a member of another class such as ``friend void Other::g();``), whose lookup the syntax cannot resolve;
+a friend whose name is otherwise no plain one: an attribute on it (``friend void f [[maybe_unused]] (W&);``)
+or parentheses around it (``friend void (f)(W&);``);
+a friend whose head the grammar misreads (a conversion operator, constructor or destructor of another class such
+as ``friend X::operator int() const;``, a macro before the return type), where a parse error in a hidden friend's
+body (a macro statement without ``;``) does not count while the grammar still reads a body;
+a hidden friend whose body is only macro statements without ``;`` (``friend void f(W& w) { M(w) }``),
+which the grammar reads as a declaration with a braced initializer running on to the next ``;``,
+so that a marker after it, before the next member, is attached to the class around too;
+a defaulted or deleted friend operator (``friend bool operator==(const W&, const W&) = default;``);
+a specialisation (``friend void f<>(W);``, and ``friend bool operator== <>(const K&, const K&);``
+in a class template);
+and a friend returning a pointer to a function or to a member function (``friend void (*fp(W&))(int);``,
+``friend void (W::*mp(W&))();``).
 In Rust, an ``impl`` inside a function is named without the function's path,
 and an ``impl W`` for a ``W`` brought in with ``use`` is named in the module the ``impl`` is written in.
 The needs ``src-trace`` creates carry no field for the entity: it is recorded here, in the analysis output,
@@ -265,8 +286,9 @@ so that it can be joined with what a compiler reports, and so that two spellings
   its members' names) or a conversion operator.
 - **A friend is named in its namespace.** A function a ``friend`` declaration declares or defines is named in its
   innermost enclosing namespace, not in the class (``ns::operator==``, a hidden friend's ``ns::touch``),
-  so a friend declared in its class and defined in its namespace has one name;
-  a qualified friend keeps its qualifier (``friend void Other::h();`` is ``ns::Other::h``).
+  so a friend declared in its class and defined in its namespace has one name.
+  (A friend with a qualified name, ``friend void Other::h();``, is named by no marker:
+  it cannot be defined where it is declared, and a marker before it is attached to the class around it, see above.)
 - Both are left out **except where two definitions of the file would then share a name and parameters**:
   two classes' hidden ``operator==``, one function in two inline namespaces,
   the ``#if`` and ``#else`` arms of an ABI version (``inline namespace v1`` and ``v2``).
@@ -386,9 +408,13 @@ In this order:
    item.
 6. **A leading marker** belongs to the entity right after it, when only *trivia* stands between: other comments,
    blank lines, attributes (Rust ``#[...]``, C++ ``[[...]]``) and decorators (TypeScript). The entity is looked for
-   through what wraps it: a Python decorator, a C++ ``template <...>`` header or ``extern "C"``, a TypeScript
-   ``export`` or ``declare``. In Python, a comment between ``def f():`` and the first line of its body belongs to that
-   first line's entity, if it is one. In VHDL, a comment before a design unit's context clauses belongs to the unit
+   through what wraps it: a Python decorator, a C++ ``template <...>`` header, ``extern "C"`` or ``friend`` (a
+   marker before a ``friend`` declaration or definition of a function with a plain name belongs to that function,
+   named in its namespace; a marker before a friend class, a qualified friend or another friend listed above stays
+   with the class around it),
+   a TypeScript ``export`` or ``declare``.
+   In Python, a comment between ``def f():`` and the first line of its body belongs to that first line's entity,
+   if it is one. In VHDL, a comment before a design unit's context clauses belongs to the unit
    they open, and a comment before the first declaration of a process, a block or a generate, or before the first
    generic or port of a list, belongs to that declaration, generic or port, if it is an entity.
    In Swift, a declaration's attributes and modifiers are part of it, so a marker between them and the declaration

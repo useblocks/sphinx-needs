@@ -243,8 +243,11 @@ def setup(app: Sphinx) -> dict[str, Any]:
         # 22: the git root of a `src_dir` that is itself the root of a work tree inside
         # another repository's (a submodule, a nested repository, a linked worktree
         # inside the checkout) is that work tree, where an older environment holds
-        # records, commits and paths read against the enclosing repository (#2706)
-        "env_version": 22,
+        # records, commits and paths read against the enclosing repository (#2706);
+        # 23: a marker before a C++ `friend` function with a plain name is attached
+        # to that function, named in its namespace, where an environment at 22 holds
+        # the class around it
+        "env_version": 23,
         "parallel_read_safe": True,
         "parallel_write_safe": True,
     }
