@@ -1,5 +1,5 @@
 """The naming of a definition node, ``describe_entity``, its components and how
-they render, and the doc-comment test.
+they render, and the doc-comment and Doxygen-comment tests.
 
 The extraction fixtures pin the names of the entities a marker is attached to;
 these cases call the naming directly, for node kinds and spellings no marker in them
@@ -18,6 +18,7 @@ from sphinx_codelinks.analyse.entity import (
     SemanticElement,
     describe_entity,
     is_doc_comment,
+    is_doxygen_comment,
     name_chain,
     render_semantic,
     scope_language,
@@ -1408,3 +1409,47 @@ def test_is_doc_comment(
         if n.type in ("comment", "line_comment", "block_comment", "multiline_comment")
     ]
     assert is_doc_comment(nodes[0], comment_type) is expected
+
+
+@pytest.mark.parametrize(
+    ("comment_type", "comment", "expected"),
+    [
+        *[
+            pytest.param(
+                comment_type, comment, expected, id=f"{comment_type.value}-{comment}"
+            )
+            for comment_type in (CommentType.cpp, CommentType.cs, CommentType.go)
+            for comment, expected in (
+                ("/** doc */", True),
+                ("/*! doc */", True),
+                ("/// doc", True),
+                ("//! doc", True),
+                ("/**@param a, b */", True),
+                ("/*!@param a, b */", True),
+                ("//// banner", False),
+                ("/**/", False),
+                ("/*** banner */", False),
+                ("// plain", False),
+                ("/* plain */", False),
+            )
+        ],
+        pytest.param(CommentType.vhdl, "--! doc", True, id="vhdl-doxygen"),
+        pytest.param(CommentType.vhdl, "--!! code", False, id="vhdl-double-bang"),
+        pytest.param(CommentType.vhdl, "-- plain", False, id="vhdl-plain"),
+        # Doxygen does not read these languages: their documentation comments are no
+        # Doxygen comments, so the rule never runs there
+        pytest.param(CommentType.rust, "/// doc", False, id="rust-doc"),
+        pytest.param(CommentType.rust, "/** doc */", False, id="rust-block-doc"),
+        pytest.param(CommentType.ts, "/** JSDoc */", False, id="ts-jsdoc"),
+        pytest.param(CommentType.swift, "/// doc", False, id="swift-doc"),
+        pytest.param(CommentType.python, "# doc", False, id="python"),
+    ],
+)
+def test_is_doxygen_comment(
+    comment_type: CommentType, comment: str, expected: bool
+) -> None:
+    """The comments the ``doxygen_tag`` rule reads (the header of the shared corpus file
+    ``doxygen.yaml``): Doxygen's comment blocks for C-like languages in C, C++, C# and Go
+    whatever each language's own documentation comment is, and VHDL's ``--!``; their
+    look-alikes and every other language's comments are not."""
+    assert is_doxygen_comment(comment.encode("utf-8"), comment_type) is expected

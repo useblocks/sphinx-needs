@@ -14,6 +14,27 @@ Unreleased
   read through the private ``Version._origins``, and the rules live in the private module
   ``ub_needs_exchange._origins``, which nothing in the package imports. ubCode owes a
   re-vendor of the corpus.
+- 🧪 **The draft "2a3": the git-file reader's one rule (unreleased, private).** The contract's
+  rule 15 replaces its list of corner cases by one rule for a reader of a work tree's files:
+  every test of a path is one of three calls, and a failure that is not "not there" gives no
+  repository; rule 18 lists the measured cases where the reader still answers otherwise than git.
+  It reads a ``.git`` file and ``commondir`` as git does (``gitdir:`` and one space; every trailing
+  LF and CR dropped, nothing else), a linked work tree's configuration as git does under
+  ``extensions.worktreeConfig``, a branch from the common directory only, and ``packed-refs`` by an exact line
+  grammar. Rule 16 reads the url on into ``config.worktree``,
+  leaves the remote out where the configuration includes a file or an ``insteadOf`` matches
+  the url, and gives the facts of the work-tree configuration from one parse; the corpus's
+  ``git-config`` and ``entry`` layers grow by those cases. ubCode owes a re-vendor.
+- 🧪 **The draft "2a3": git facts on request, no local link, three reader gaps closed
+  (unreleased, private).** Rule 17: only a valid told ``git = true`` reads the work tree,
+  decided by one pure function, ``_origins.reads_the_work_tree``, which ``own_entry`` asks
+  too; a new corpus layer, ``decision``, pins it, and the ``entry`` cases that use what was
+  read now tell ``git = true``. Rule 16.9: an include is handed as the cause whether or not
+  a url is read (the included file may hold it); ``include-is-not-applied`` and the renamed
+  ``an-include-with-no-url-is-still-the-cause`` now expect it. Rule 15: a start whose text
+  holds a ``..`` segment, a branch name with an empty, ``.`` or ``..`` segment or a ``\``,
+  ``:`` or NUL, and a ``packed-refs`` naming the branch twice give no repository. Rule 26: a
+  ``"2a3"`` file leaves out sphinx-codelinks' local-link field. ubCode owes a re-vendor.
 
 .. _`release:1.3.1`:
 

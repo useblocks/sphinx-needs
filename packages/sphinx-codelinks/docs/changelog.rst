@@ -6,8 +6,150 @@ Changelog
 Unreleased
 ----------
 
+New and Improved
+................
+
+- ✨ C/C++: a bare-metal GNU toolchain's C library is found with no configuration
+  (:ref:`preprocessor_sysroot_derived`). An entry of ``compile_commands.json`` whose compiler is named with a
+  directory (``/opt/gcc-arm/bin/arm-none-eabi-gcc``, or a path relative to the entry's ``directory``), with no
+  ``[preprocessor] sysroot`` setting, is now read with the C library beside its compiler, where GCC finds it:
+  ``<bin>/../<triple>`` (Arm's GNU toolchain) or ``<bin>/../lib/<triple>`` (Debian's and Ubuntu's
+  ``gcc-arm-none-eabi``), the compiler's links resolved, the first that holds ``include/stdio.h``. On upgrade, such
+  a project sees more ``#if`` branches decided: an ``#ifdef __NEWLIB__`` that read the ``#else`` branch (no
+  ``<stdio.h>`` found) now reads the branch the build compiles. Only for a bare-metal target (its name's last part
+  starts with ``eabi`` or ``elf``, and the loaded libclang reads a bare-metal sysroot for it: ``arm-none-eabi``,
+  ``aarch64-none-elf``, ``riscv64-unknown-elf``, ``powerpc-eabi``; not generic ELF such as ``x86_64-elf``) and a GNU
+  driver (``<triple>-gcc``, ``-g++``, ``-c++`` or ``-cpp``, with a version or ``.exe``; not ``<triple>-clang``, which
+  reads another directory); never for a compiler named without a directory (``PATH`` is not read), an entry passing
+  a word before the compiler other than ``ccache``, ``sccache`` or ``distcc`` (``env CPATH=<dir>``, ``time``, a
+  wrapper), a word after it that selects other headers, each word judged on its own, also as another option's value
+  (one starting with ``-specs``, ``-B``, ``-iwithprefix`` but not ``-iwithprefixbefore``, or
+  ``-no-canonical-prefixes``; a response file, ``@file``, in any position; any long option but ``--std``,
+  ``--param``, ``--coverage``, ``--pedantic``, ``--pedantic-errors``, ``--sysroot``, ``--target`` and ``--``, since
+  GCC reads ``--spec`` as ``--specs`` and ``--include-with-prefix`` as ``-iwithprefix``; the items of a ``-Wp,``
+  list read alike), an entry whose target is not its compiler's (its own ``--target``), a header no entry includes
+  or a file no entry applies to; such an entry is read as before. The
+  ``sysroot`` setting, when set, and an entry's own ``--sysroot`` always win. An entry's ``--specs`` words are read
+  as the next entry says. What a build's environment selects (``CPATH``,
+  ``C_INCLUDE_PATH``, ``COMPILER_PATH``, ``GCC_EXEC_PREFIX``) is not seen.
+  ``sphinx-build -v`` (``codelinks analyse --verbose``) logs each one derived, at least once per build (each
+  parallel worker may repeat it). A
+  toolchain installed, removed or moved there reads the documents it changes again. Not found still: the C++
+  standard library, Linux cross and MinGW toolchains' headers.
+
+- ✨ C/C++: an entry with ``--specs=NAME`` (or ``-specs=NAME``) words derives its C library as above when each spec
+  file ships with the toolchain and does not change which headers GCC reads, or changes them only as
+  ``nano.specs`` does (:ref:`preprocessor_sysroot_derived`), for an Arm EABI toolchain (``arm-none-eabi``) only:
+  GCC's own spec names were measured for that target with GCC 13. The file is read from the directories GCC 13.2
+  searches for it (``<sysroot>/lib``, ``<bin>/../lib/gcc``, ``<bin>/../lib/gcc/<triple>/<version>``, ...), every
+  copy there the same, with exactly one ``<version>`` directory, never from the project. ``nosys.specs``,
+  ``rdimon.specs`` and the other link-time files of the Arm GNU toolchain and of Debian derive as an entry without
+  them; with ``nano.specs`` the toolchain's ``include/newlib-nano`` is read first, as GCC reads it, so an STM32
+  project built with ``--specs=nano.specs --specs=nosys.specs`` now sees newlib-nano's ``newlib.h``
+  (``_NANO_FORMATTED_IO``, ``_NANO_MALLOC``). Anything else in a spec file (``%include``, a compile-time spec such
+  as ``cpp`` or ``cc1``, ``picolibc.specs``), a spec file found only in the project, the two-word spelling
+  ``--specs nano.specs``, a ``nano.specs`` word right after an option that may take it as its value
+  (``-Xlinker --specs=nano.specs``), a ``nano.specs`` entry that also names an ``-isysroot``, and a second spec file
+  that defines or renames ``nano.specs``' own names still derive nothing. A spec file edited between builds reads the documents it
+  changes again.
+
+- ‼️ A reference marker's ids are read by one ID-list grammar (:ref:`need_id_refs_ids`), the one ubCode is to read
+  them by, in every language and comment form, where the text after the marker was split on commas and whitespace alone.
+  Brackets separate the ids: ``\satisfies [REQ_1, REQ_2]`` gives ``REQ_1`` and ``REQ_2``, where it gave ``[REQ_1`` and
+  ``REQ_2]``, two unknown needs. A span in parentheses or braces is no id: Doxygen's ``(short description)``
+  (``\satisfies REQ_1 (stops the motor)``) and a ``{type}`` after a space were read as ids and warned as unknown needs.
+  Braces right after the marker hold the ids, a Doxygen alias's arguments: ``@implements{REQ_1,REQ_2} REQ_3`` gives
+  ``REQ_1`` and ``REQ_2``, where it gave ``{REQ_1``, ``REQ_2}`` and ``REQ_3``. Fewer ids than before: nothing after an
+  alias's ``}`` is read; a ``(``, or a ``{`` after a space, that is never closed hides every id after it
+  (``REQ_1 (stops REQ_2`` and ``REQ_1 {see REQ_2`` give ``REQ_1``); a whole list in parentheses, or in braces after a
+  space, is no reference and warns of nothing (``\satisfies (REQ_1, REQ_2)``); an id that holds a ``(`` is cut there --
+  write it in braces right after the marker, ``@need-ids:{REQ(1)}`` -- and one that holds a ``[`` or ``]``, or a
+  ``{`` and the ``}`` that closes it, can no longer be referenced at all (``@need-ids:{REQ_{1}}`` gives ``REQ_{1``). A
+  one-line need written after the ids on the same line is still read as ids, but without its brackets:
+  ``\verifies REQ_2 [[A title, IMPL_1]]`` now gives ``IMPL_1`` rather than ``IMPL_1]]``, so the one-line need's own id
+  (or a need of that id) gets the marker's reference, flagged only by the warning below, while ``A`` and ``title``
+  still warn; write the one-line need on a line of its own.
+  A ``)`` or ``}`` that closes no span, a namespaced ``ns::REQ_1`` and a part
+  ``REQ_1.p1`` are still one id each. ``env_version`` is 21, so the first build after the upgrade reads every document
+  again.
+
+  Each marker whose ids are now read differently warns at its line, for each analysis that reads its file, naming
+  the ids read now and the ids read before (``codelinks.id_list_changed``; ``codelinks analyse`` prints it too),
+  including a marker that now gives no id: ``reference ids now read as REQ_1 (before: REQ_1, (stops, REQ_2; see how
+  the ids are read in the codelinks documentation)``. Only text holding a parenthesis, a bracket or a brace can read
+  differently, and only that text is read the old way too. It is a migration aid: a line written for the grammar
+  (``[REQ_1, REQ_2]``, a ``(description)``) warns too, so check each warned line,
+  rewrite those whose ids are not the ones meant, and then add ``codelinks.id_list_changed`` to ``suppress_warnings``.
+  Under ``-W`` it fails the build until then. It is to be removed in a later release, with the old reading.
+
 Fixes
 .....
+
+- 🐛 The git root of a ``src_dir`` that is itself the root of a work tree inside another repository's -- a
+  submodule, a nested repository, a linked worktree placed inside the main checkout -- is that work tree
+  (:ref:`git_root`). The search for the nearest ``.git`` tested ``src_dir`` itself after all its parents, so the
+  enclosing repository won: every remote link of such a project named the outer repository's commit and a path
+  relative to it (``ext/src/lib.cpp``), which the submodule does not have, and its references' root was the outer
+  work tree. A ``src_dir`` below the nested root was already right. A ``.git`` directory with no ``HEAD`` at
+  ``src_dir`` (an interrupted ``git init``) is now that project's git root too, so it gets no remote links, warned
+  as a ``HEAD`` (``codelinks.git_head``) and a ``config`` (``codelinks.git_config``) that do not exist, where the
+  enclosing repository's commit used to be taken: a directory with a
+  ``.git`` but no ``HEAD`` is no work tree, never the enclosing repository's, as Sphinx-Needs' own git reader rules.
+  ``env_version`` is 22, so the first build after the upgrade reads every document again.
+  (`#2706 <https://github.com/useblocks/sphinx-needs/issues/2706>`__)
+- 🐛 A ``remote_url_pattern`` that cannot be filled -- an unknown placeholder (``{rev}``, ``{end_line}``), an
+  unbalanced brace, or a format specification the values do not take (``{commit:d}``) -- is a
+  ``codelinks.remote_url_pattern`` warning when the configuration is read, naming the project and the placeholder or
+  the error, and the project's remote links are left out, as without a commit: its references fall back to the local
+  URL, where ``local_url_field`` is a field of its own (:ref:`remote_url_pattern`). It used to stop the Sphinx build at the first link with a ``KeyError`` crash
+  report, and ``codelinks analyse`` with a traceback; ``codelinks analyse`` now warns the same way and writes
+  ``remote_url`` as ``null`` for the project, with :ref:`set_remote_url` on or off (no link derived from ``origin``
+  in its place). Every other pattern is filled as before, except one whose fill depends on the line's type:
+  ``{line}`` is text in a created need's link (``3``, or ``3-L5`` for a marker spanning lines) and a number in a
+  reference's, so ``{line:d}`` (which failed for every created need), ``{commit:{line}}`` (for a spanning one) and
+  ``{line:03}`` (which wrote ``#L300`` for a need and ``#L003`` for a reference) are flagged now.
+  (`#2707 <https://github.com/useblocks/sphinx-needs/issues/2707>`__)
+- 🐛 A git file the build cannot read -- the git directory, a ``.git`` file, ``commondir``, ``HEAD``, a branch ref or
+  ``packed-refs``, at a mode the user may not read, or a directory where a file belongs -- is one warning naming it and
+  the error (``codelinks.git_head``, or ``codelinks.git_ref`` for the ref), and the project gets no remote links, as an
+  unreadable ``config`` already was a warning (:ref:`git_root`). It stopped the Sphinx build and ``codelinks analyse``
+  with a ``PermissionError``; with ``src_dir`` at or above the repository's root, discovery stopped first, at the
+  unreadable ``.git``. Discovery now never descends into a ``.git`` directory (:ref:`src_dir <source_dir>`), so it
+  stops nothing, and a source-suffixed file git keeps there is no longer traced. One case still stops discovery: a
+  ``.git`` FILE that cannot be read (a linked worktree's or a submodule's) above ``src_dir``, that is for a
+  ``src_dir`` below that work tree's root, with ``gitignore`` on. Each project's git warning, ``git root is not
+  found`` included, is made once per project in a build rather than once per ``src-trace`` directive (under
+  ``-j N``, once per reading process that analyses the project).
+  (`#2708 <https://github.com/useblocks/sphinx-needs/issues/2708>`__)
+- 🐛 ``remote_url_field`` equal to ``local_url_field`` with both URL kinds on is one ``codelinks.config`` warning naming
+  both settings, and the field holds the remote URL; the local URL is not written (``local_url_field``). The build
+  used to stop at start-up with Sphinx-Needs' "Duplicate need field" error, which named neither setting;
+  ``codelinks analyse`` now gives the warning too.
+  (`#2709 <https://github.com/useblocks/sphinx-needs/issues/2709>`__)
+
+- 🐛 C, C++, C# and Go: a Doxygen command line holding a comma in a ``/**``, ``/*!``, ``///`` or ``//!`` comment
+  (``* @param a First operand, the augend``) is a ``doxygen_tag`` warning rather than a need with the id
+  ``the augend``, under the default start sequence ``@``: the rule ``--!`` comments in VHDL follow, with the same
+  command list (:ref:`oneline_invalid`). So a marker whose title starts with a Doxygen command in such a comment
+  is now that warning, and no need: ``@brief Does a, IMPL_1``, and also ``@test the parser, TEST_1`` or
+  ``@todo …, ID``, since ``test``, ``todo``, ``note`` and the one-letter ``a``, ``b``, ``c``, ``e``, ``n`` and ``p``
+  are Doxygen commands. The commands are matched with their case, so a title that starts with a capital letter
+  (``@Test the parser, TEST_1``) is still a need, as is the marker in a ``//`` or ``/* */`` comment or under
+  another start sequence (``[[``): those, Go's ``//`` documentation comment included, are read as before.
+  (`#2171 <https://github.com/useblocks/sphinx-needs/issues/2171>`__)
+
+- 🐛 C/C++: a ``compile_commands.json`` entry in the ``command`` form written on Windows is read with its
+  backslashes. Its ``command`` string was split by POSIX shell rules, which remove every backslash, so a
+  compiler's path such as ``C:\gnu\bin\arm-none-eabi-gcc.exe`` lost the target its name carries and every
+  ``-I``, ``-isystem`` or ``-include`` path holding one named a directory that does not exist. The string is now
+  split by one rule on every machine: words are separated by ASCII space, tab, line feed and carriage return
+  only, and a backslash escapes a quote, a backslash or one of those four and is kept before any
+  other character. A command written by a POSIX shell splits as before, but in these ways: a backslash before any
+  other character is kept (``a\b`` stays ``a\b``, was ``ab``); inside double quotes a backslash before a single
+  quote or whitespace escapes it (``"a\ b"`` is ``a b``, was ``a\ b``); a word made only of empty quotes (``''``)
+  is no argument (was an empty one); and a trailing backslash or an unclosed quote is read rather than making the
+  whole database unreadable.
+  (`#2692 <https://github.com/useblocks/sphinx-needs/issues/2692>`__)
 
 - 🐛 C/C++: which parses take the ``[preprocessor] sysroot`` setting
   (:ref:`preprocessor_sysroot`). Two corrections, measured with libclang 18.1.1 and against GCC:
@@ -189,6 +331,16 @@ Fixes
   the remote URL at all: a repository whose ``origin`` is on Bitbucket warned ``codelinks.git_host`` once per marker,
   remote URLs on or off, and failed a ``-W`` build.
   (`#2653 <https://github.com/useblocks/sphinx-needs/issues/2653>`__)
+
+Internal changes
+................
+
+- 🧪 With :ref:`set_local_url` on, the extension names its local-link field to Sphinx-Needs, through a private call
+  that a Sphinx-Needs without it (9.4.0) is left alone by, so that Sphinx-Needs' unreleased needs.json draft
+  ``"2a3"`` leaves the field out of every record it writes: its value is a path into the writing project's own
+  output. Nothing a released build writes changes. A project that imports such a file and declares no field of that
+  name no longer sees the field in its ``needs.unknown_import_keys`` warning.
+  (`#2717 <https://github.com/useblocks/sphinx-needs/pull/2717>`__)
 
 .. _`release:2.3.0`:
 

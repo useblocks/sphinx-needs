@@ -1,0 +1,170 @@
+[
+  {
+    "filepath": "case.cs",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 4,
+        "column": 8
+      },
+      "end": {
+        "row": 4,
+        "column": 40
+      }
+    },
+    "tagged_scope": "int Add(int a, int b) { return a + b; }",
+    "scope": {
+      "kind": "method_declaration",
+      "start": 7,
+      "end": 7,
+      "language": "csharp",
+      "entity_kind": "method",
+      "qualified_name": "Calc.Add",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Calc"
+        },
+        {
+          "kind": "method",
+          "name": "Add"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "need": {
+      "title": "Real Need",
+      "id": "IMPL_CS_JAVADOC",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "method_declaration"
+  },
+  {
+    "filepath": "case.cs",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 10,
+        "column": 8
+      },
+      "end": {
+        "row": 10,
+        "column": 35
+      }
+    },
+    "tagged_scope": "int Sub(int a, int b) { return a - b; }",
+    "scope": {
+      "kind": "method_declaration",
+      "start": 13,
+      "end": 13,
+      "language": "csharp",
+      "entity_kind": "method",
+      "qualified_name": "Calc.Sub",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Calc"
+        },
+        {
+          "kind": "method",
+          "name": "Sub"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Real Need",
+      "id": "IMPL_CS_QT",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "method_declaration"
+  },
+  {
+    "filepath": "case.cs",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 15,
+        "column": 9
+      },
+      "end": {
+        "row": 15,
+        "column": 40
+      }
+    },
+    "tagged_scope": "int Mul(int a, int b) { return a * b; }",
+    "scope": {
+      "kind": "method_declaration",
+      "start": 17,
+      "end": 17,
+      "language": "csharp",
+      "entity_kind": "method",
+      "qualified_name": "Calc.Mul",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Calc"
+        },
+        {
+          "kind": "method",
+          "name": "Mul"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "need": {
+      "title": "Real Need",
+      "id": "IMPL_CS_TRIPLE",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "method_declaration"
+  },
+  {
+    "filepath": "case.cs",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 19,
+        "column": 9
+      },
+      "end": {
+        "row": 19,
+        "column": 38
+      }
+    },
+    "tagged_scope": "int Quo(int a, int b) { return a / b; }",
+    "scope": {
+      "kind": "method_declaration",
+      "start": 21,
+      "end": 21,
+      "language": "csharp",
+      "entity_kind": "method",
+      "qualified_name": "Calc.Quo",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Calc"
+        },
+        {
+          "kind": "method",
+          "name": "Quo"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Real Need",
+      "id": "IMPL_CS_BANG",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "method_declaration"
+  }
+]

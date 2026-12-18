@@ -256,7 +256,47 @@ for the whole mount:
 
 The entry is one file, anchored like ``dir``: a reference to a neighbour of
 it is still reported. An entry written with ``*`` or ``?``, or naming a
-directory, stops the build. An entry that does not exist yet is not reported.
+directory without a trailing ``/``, stops the build. An entry that does not
+exist yet is not reported.
+
+.. _bazel-path-check-allow-folder:
+
+Show generated documentation from another target
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A guide that embeds pages a different rule generates -- a Doxygen run's HTML or
+XML tree, say -- references files outside the bundle, and hundreds of them,
+whose names change whenever the API does. Listing them one by one is not an
+option. Name the folder instead, with a trailing ``/``:
+
+.. code-block:: toml
+
+   [[source.mounts]]
+   dir = "../components/motor/docs"
+   mount_at = "motor"
+   path_check_allow = ["../bazel-bin/components/motor/doxygen/"]
+
+.. code-block:: rst
+
+   .. literalinclude:: ../../../bazel-bin/components/motor/doxygen/xml/index.xml
+      :language: xml
+
+Every file at any depth below that folder may now be referenced; a file beside
+it, or in its parent, is still reported. The trailing ``/`` is what makes the
+entry a folder: without it the entry names one file, and naming a directory
+that way stops the build with a message telling you to add the ``/``.
+
+Inside the sandbox, the folder is a tree artifact: a real directory whose files
+are symlinks into the execroot, so every reference to one of them resolves out
+of the folder. That is still allowed -- the target of one of the folder's own
+file links counts as below the folder, exactly as a
+:ref:`staged bundle's <bazel-staged-bundles>` own files do -- and nothing has
+to be done to the folder. A directory link inside the folder that points out
+of it does not bring what is behind it in: that is still an escape.
+
+A folder entry relaxes the check and nothing else: it builds no page from the
+folder, and copies nothing to the output beyond what the directives that
+reference its files copy themselves.
 
 .. _bazel-follow-links:
 
@@ -421,7 +461,8 @@ list of codes is under :ref:`warnings-and-errors`.
    a path with a leading ``/`` (the host's source directory), or a file reached
    through a directory link the walk did not follow. The message prints the
    reference and the root, resolved where that differs. Keep the file inside
-   the bundle, name it in :ref:`path_check_allow <path-check-allow>`, follow
+   the bundle, name it -- or its folder, with a trailing ``/`` -- in
+   :ref:`path_check_allow <path-check-allow>`, follow
    the link (:ref:`follow-links`), or relax the mount with ``path_check``.
    Staged per-file links are never the cause.
 
