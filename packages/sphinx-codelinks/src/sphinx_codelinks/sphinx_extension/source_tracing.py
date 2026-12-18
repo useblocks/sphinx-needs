@@ -497,7 +497,13 @@ def update_sn_extra_options(app: Sphinx, config: _SphinxConfig) -> None:
     _register_sn_field("project", "Source-tracing project")
     _register_sn_field("file", "Source file")
     _register_sn_field("directory", "Source directory")
-    if src_trace_sphinx_config.set_local_url:
+    same_url_field = (
+        src_trace_sphinx_config.set_local_url
+        and src_trace_sphinx_config.set_remote_url
+        and src_trace_sphinx_config.local_url_field
+        == src_trace_sphinx_config.remote_url_field
+    )
+    if src_trace_sphinx_config.set_local_url and not same_url_field:
         _register_sn_field(src_trace_sphinx_config.local_url_field, "Local source URL")
         _name_local_link_field(app, src_trace_sphinx_config.local_url_field)
     if src_trace_sphinx_config.set_remote_url:

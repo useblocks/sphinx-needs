@@ -1439,6 +1439,16 @@ def check_configuration(
 ) -> list[str]:
     errors = []
     errors.extend(check_schema(config))
+    if (
+        config.set_local_url
+        and config.set_remote_url
+        and isinstance(config.local_url_field, str)
+        and isinstance(config.remote_url_field, str)
+        and config.local_url_field == config.remote_url_field
+    ):
+        errors.append(
+            f"remote_url_field and local_url_field are both {config.remote_url_field!r}; they must differ"
+        )
     errors.extend(check_project_configuration(config, link_types))
     return errors
 

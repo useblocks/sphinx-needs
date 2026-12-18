@@ -158,3 +158,30 @@ def _gate(
 def test_attach_gate(kwargs: dict[str, object], expected: dict[str, str]) -> None:
     """ubCode's gate: URLs on, references extracted, a marker, and a non-empty field."""
     assert _gate(**kwargs) == expected  # ty: ignore[invalid-argument-type]
+
+
+def test_equal_remote_and_local_url_field_reported_when_both_enabled():
+    config = CodeLinksConfig(
+        set_local_url=True,
+        set_remote_url=True,
+        local_url_field="url",
+        remote_url_field="url",
+        projects={},
+    )
+    errors = check_configuration(config)
+    assert any(
+        "remote_url_field and local_url_field are both 'url'; they must differ" in err
+        for err in errors
+    )
+
+
+def test_equal_remote_and_local_url_field_allowed_when_only_one_enabled():
+    config = CodeLinksConfig(
+        set_local_url=False,
+        set_remote_url=True,
+        local_url_field="url",
+        remote_url_field="url",
+        projects={},
+    )
+    errors = check_configuration(config)
+    assert not any("remote_url_field and local_url_field" in err for err in errors)

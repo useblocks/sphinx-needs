@@ -106,7 +106,12 @@ def register_string_links(_app: Sphinx, config: _SphinxConfig) -> None:
     """
     codelinks_config = CodeLinksConfig.from_sphinx(config)
     entries: dict[str, dict[str, Any]] = {}
-    if codelinks_config.set_local_url:
+    same_url_field = (
+        codelinks_config.set_local_url
+        and codelinks_config.set_remote_url
+        and codelinks_config.local_url_field == codelinks_config.remote_url_field
+    )
+    if codelinks_config.set_local_url and not same_url_field:
         entries[codelinks_config.local_url_field] = local_url_string_link(
             codelinks_config.local_url_field
         )
