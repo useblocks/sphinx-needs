@@ -1,7 +1,11 @@
 import json
 
 from sphinx_codelinks.analyse.analyse import BuiltinHeaderWarnings, SourceAnalyse
-from sphinx_codelinks.config import CodeLinksConfig, CodeLinksProjectConfigType
+from sphinx_codelinks.config import (
+    CodeLinksConfig,
+    CodeLinksProjectConfigType,
+    remote_url_pattern_fills,
+)
 from sphinx_codelinks.logger import get_logger
 
 logger = get_logger(__name__)
@@ -22,14 +26,19 @@ class AnalyseProjects:
         for project, config in self.projects_configs.items():
             # with remote URLs on, a project's pattern forms its records' remote_url, as
             # it forms the Sphinx build's links; else it is derived from the remote URL
-            pattern = config.get("remote_url_pattern") if self.set_remote_url else None
+            pattern = config.get("remote_url_pattern")
+            if not (isinstance(pattern, str) and pattern):
+                pattern = None
+            # a pattern that cannot be filled leaves the project's remote links out
+            # (#2707; ``cmd.analyse`` has warned), with remote URLs on or off: no
+            # pattern, and none derived from the remote URL in its place either
+            fills = pattern is None or remote_url_pattern_fills(pattern)
             src_analyse = SourceAnalyse(
                 config["analyse_config"],
                 name=project,
                 builtin_header_warnings=warnings,
-                remote_url_pattern=pattern
-                if isinstance(pattern, str) and pattern
-                else None,
+                remote_url_pattern=pattern if fills and self.set_remote_url else None,
+                derive_remote_url=fills,
             )
             src_analyse.run()
             self.projects_analyse[project] = src_analyse

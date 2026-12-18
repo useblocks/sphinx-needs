@@ -240,7 +240,28 @@ since the compiler's function is the macro's expansion
 (a macro whose arguments are not names, such as Catch2's ``TEST_CASE("…")``, may not be bound at all).
 A class declared with an export macro (``class EXPORT_API Widget``) is misread by the grammar:
 it is bound without a name, or not at all.
-A ``friend`` declaration is no entity a marker before it can bind: such a marker is attached to the class.
+A ``friend`` declaration or definition of a function whose name is a plain identifier or operator name wraps that
+function: a marker before it, or after it on its line, is attached to the function, named in its namespace
+(as Doxygen documents a friend): ``friend void swap(W&, W&);``, a hidden friend defined in its class,
+``friend bool operator==(const W&, const W&);``, ``friend std::ostream& operator<<(std::ostream&, const W&);``,
+a friend template.
+A marker before any other friend is attached to the class around it:
+a friend class (``friend class Other;``), which is no entity;
+a friend whose name is qualified (``friend void ns2::q(int);``, ``friend void ::g(int);``,
+a member of another class such as ``friend void Other::g();``), whose lookup the syntax cannot resolve;
+a friend whose name is otherwise no plain one: an attribute on it (``friend void f [[maybe_unused]] (W&);``)
+or parentheses around it (``friend void (f)(W&);``);
+a friend whose head the grammar misreads (a conversion operator, constructor or destructor of another class such
+as ``friend X::operator int() const;``, a macro before the return type), where a parse error in a hidden friend's
+body (a macro statement without ``;``) does not count while the grammar still reads a body;
+a hidden friend whose body is only macro statements without ``;`` (``friend void f(W& w) { M(w) }``),
+which the grammar reads as a declaration with a braced initializer running on to the next ``;``,
+so that a marker after it, before the next member, is attached to the class around too;
+a defaulted or deleted friend operator (``friend bool operator==(const W&, const W&) = default;``);
+a specialisation (``friend void f<>(W);``, and ``friend bool operator== <>(const K&, const K&);``
+in a class template);
+and a friend returning a pointer to a function or to a member function (``friend void (*fp(W&))(int);``,
+``friend void (W::*mp(W&))();``).
 In Rust, an ``impl`` inside a function is named without the function's path,
 and an ``impl W`` for a ``W`` brought in with ``use`` is named in the module the ``impl`` is written in.
 The needs ``src-trace`` creates carry no field for the entity: it is recorded here, in the analysis output,
@@ -265,8 +286,9 @@ so that it can be joined with what a compiler reports, and so that two spellings
   its members' names) or a conversion operator.
 - **A friend is named in its namespace.** A function a ``friend`` declaration declares or defines is named in its
   innermost enclosing namespace, not in the class (``ns::operator==``, a hidden friend's ``ns::touch``),
-  so a friend declared in its class and defined in its namespace has one name;
-  a qualified friend keeps its qualifier (``friend void Other::h();`` is ``ns::Other::h``).
+  so a friend declared in its class and defined in its namespace has one name.
+  (A friend with a qualified name, ``friend void Other::h();``, is named by no marker:
+  it cannot be defined where it is declared, and a marker before it is attached to the class around it, see above.)
 - Both are left out **except where two definitions of the file would then share a name and parameters**:
   two classes' hidden ``operator==``, one function in two inline namespaces,
   the ``#if`` and ``#else`` arms of an ABI version (``inline namespace v1`` and ``v2``).
@@ -386,9 +408,13 @@ In this order:
    item.
 6. **A leading marker** belongs to the entity right after it, when only *trivia* stands between: other comments,
    blank lines, attributes (Rust ``#[...]``, C++ ``[[...]]``) and decorators (TypeScript). The entity is looked for
-   through what wraps it: a Python decorator, a C++ ``template <...>`` header or ``extern "C"``, a TypeScript
-   ``export`` or ``declare``. In Python, a comment between ``def f():`` and the first line of its body belongs to that
-   first line's entity, if it is one. In VHDL, a comment before a design unit's context clauses belongs to the unit
+   through what wraps it: a Python decorator, a C++ ``template <...>`` header, ``extern "C"`` or ``friend`` (a
+   marker before a ``friend`` declaration or definition of a function with a plain name belongs to that function,
+   named in its namespace; a marker before a friend class, a qualified friend or another friend listed above stays
+   with the class around it),
+   a TypeScript ``export`` or ``declare``.
+   In Python, a comment between ``def f():`` and the first line of its body belongs to that first line's entity,
+   if it is one. In VHDL, a comment before a design unit's context clauses belongs to the unit
    they open, and a comment before the first declaration of a process, a block or a generate, or before the first
    generic or port of a list, belongs to that declaration, generic or port, if it is an entity.
    In Swift, a declaration's attributes and modifiers are part of it, so a marker between them and the declaration
@@ -599,11 +625,82 @@ Each line of a comment is scanned from left to right for the configured markers
 - **At one position, the longest marker wins**, and the scan goes on after it, so two matches never overlap: with
   both ``\verifies`` and ``\verifiesall`` configured, ``\verifiesall REQ_3`` is a ``\verifiesall`` reference.
 - **A marker's ids run to the next marker on the line**, or to the end of the line: ``\satisfies REQ_1 \verifies
-  REQ_2`` gives ``\satisfies`` the id ``REQ_1`` and ``\verifies`` the id ``REQ_2``. The ids are split on commas and
-  whitespace; a ``*/`` closing the line is not an id. A marker with no id after it gives no reference.
+  REQ_2`` gives ``\satisfies`` the id ``REQ_1`` and ``\verifies`` the id ``REQ_2``. A ``*/`` closing the line is not
+  part of that text, and the ids are read from it as :ref:`need_id_refs_ids` says. A marker with no id after it gives no
+  reference.
 - **Every match counts**: the same marker twice on a line gives both its references.
 - A line whose first marker has no letter or number before it (after the comment's own decoration; the same Unicode
   letters and numbers) is a reference line, and never a one-line need.
+
+.. _need_id_refs_ids:
+
+How the ids are read
+^^^^^^^^^^^^^^^^^^^^
+
+The text after a marker (up to the next marker on the line, or the end of the line) is read by one grammar, the same
+for every marker, language and comment form (ubCode is to read the ids by the same grammar):
+
+1. **Braces right after the marker hold the ids**, the arguments of a Doxygen alias: when the text starts with ``{``,
+   with no space between it and the marker, the ids are the ones between that ``{`` and the first ``}`` (or the end of
+   the text when there is none), split as rule 3 says, and nothing after the ``}`` is read.
+   ``@implements{REQ_1,REQ_2} REQ_3`` gives ``REQ_1`` and ``REQ_2``.
+2. **A span in parentheses or braces is no id** in any other text: everything from a ``(`` to the next ``)``, and from a
+   ``{`` to the next ``}``, is dropped, or to the end of the text when the span is not closed -- Doxygen's
+   ``(short description)``, a JSDoc-style ``{type}``. Spans do not nest, and a dropped span separates the text on either
+   side of it as a space does. ``\satisfies REQ_1 (stops the motor), REQ_2 (logs it)`` gives ``REQ_1`` and ``REQ_2``;
+   ``@implements {REQ_1} REQ_2`` gives ``REQ_2``; ``\satisfies REQ_1 (stops REQ_2`` gives ``REQ_1`` only.
+3. **Commas, brackets and whitespace separate the ids**, and empty pieces are dropped. Every other character belongs to
+   an id: ``\satisfies [REQ_1, REQ_2]`` gives ``REQ_1`` and ``REQ_2``, ``ns::REQ_1`` and ``REQ_1.p1`` are one id each,
+   and a ``)`` or ``}`` that closes no span is part of the id it touches (``REQ_1)`` is one id).
+
+**What changed.** Before, the ids were the text split on commas and whitespace alone. Now ``[`` and ``]`` no longer
+stick to the first and last id of a list (``[REQ_1, REQ_2]`` gave the ids ``[REQ_1`` and ``REQ_2]``); a
+``(description)`` and a ``{…}`` after a space are no longer read as ids (they warned as unknown needs); and braces right
+after the marker give the ids between them, where ``@implements{REQ_1,REQ_2} REQ_3`` gave ``{REQ_1``, ``REQ_2}`` and
+``REQ_3``. Some text gives fewer ids than before:
+
+- a ``(``, or a ``{`` after a space, that is never closed hides every id after it: ``REQ_1 (stops REQ_2`` and
+  ``REQ_1 {see REQ_2, REQ_3`` give ``REQ_1`` only;
+- a whole list in parentheses, or in braces after a space, is no reference, and warns of nothing: ``\satisfies (REQ_1,
+  REQ_2)`` gave the ids ``(REQ_1`` and ``REQ_2)``, two unknown needs;
+- nothing after an alias's ``}`` is read;
+- an id that itself holds a ``(`` is cut there (``REQ(1)`` gives ``REQ``): write it right after the marker in braces,
+  where parentheses belong to the id, ``@need-ids:{REQ(1)}`` gives ``REQ(1)``. An id that holds a ``[`` or ``]``,
+  or a ``{`` and the ``}`` that closes it, can no longer be referenced at all, even in braces:
+  ``@need-ids:{REQ_{1}}`` gives ``REQ_{1``.
+
+A one-line need written after the ids on the same line is read as ids too, as it was before, but without its
+brackets now: with the one-line style ``[[`` … ``]]``, ``\verifies REQ_2 [[A title, IMPL_1]]`` gives the ids ``REQ_2``,
+``A``, ``title`` and ``IMPL_1``, where it gave ``[[A`` and ``IMPL_1]]``. So the one-line need's own id (or a need of
+that id defined elsewhere) now gets the marker's reference, flagged only by the warning below,
+while ``A`` and ``title`` still warn as unknown needs. Write the one-line need on a line of its own.
+
+.. _need_id_refs_id_list_changed:
+
+**A warning where the ids read differently.** Each marker whose ids the grammar reads differently than the split
+before it warns at its source line, of type ``codelinks.id_list_changed``, naming the ids read now and the ids read
+before (``none`` for a marker that now gives no id, which is no reference any more). It warns once for each analysis
+that reads its file, as every other analysis warning does: a file two ``src-trace`` directives trace warns
+once for each.
+
+.. code-block:: text
+
+   src/motor.cpp:12: WARNING: id_list_changed: reference ids now read as REQ_1 (before: REQ_1, (stops, REQ_2; see how
+   the ids are read in the codelinks documentation) [codelinks.id_list_changed]
+
+Only text that holds a parenthesis, a bracket or a brace can read differently, so only that text is also read the old
+way; the rest costs nothing. ``codelinks analyse`` prints the warning too, and a project that no ``src-trace``
+directive traces reports it when its sources are analysed. The warning is reported when a document is read, as every
+other warning about a source line: the first build after the upgrade reads every document (``env_version`` 21), and a
+later one repeats it only for the files it analyses again -- a directive's scope, and a project no directive traces, is
+analysed as a whole, so one changed file in it repeats the warning for every file of it.
+
+A line written for the grammar warns too, in every release that has the warning: ``\satisfies [REQ_1, REQ_2]`` or a
+Doxygen ``(description)`` reads differently than the old split by design. So check each warned line: where the ids
+read now are not the ones meant, rewrite the line; where they are, nothing is wrong. Once every warned line is
+checked, add ``codelinks.id_list_changed`` to ``suppress_warnings`` to silence the rest. Under ``-W`` (``-nW``) it
+fails the build like any warning, so such a build needs the line rewritten or the entry. It is a migration aid, and is
+to be removed in a later release with the old reading.
 
 .. _need_id_refs_in_build:
 
@@ -690,11 +787,10 @@ requirement collects both kinds of reference:
   ``@param a, b`` -- it holds the field separator -- is a ``doxygen_tag`` warning in a ``/**``, ``/*!``, ``///`` or
   ``//!`` comment and a one-line need in any other C or C++ comment (see
   :ref:`the note on documentation tags <oneline_doc_tags>`). Any start sequence Doxygen does not use avoids both.
-- **One id per command.** Everything after a marker, up to the next marker on the line, is read as ids: Doxygen's
-  optional ``(short description)`` after the id (``\satisfies REQ_2 (stops it, safely)``) is read as the ids
-  ``(stops``, ``it`` and ``safely)``, which warn as unknown needs. Leave the description out.
-- **Brace aliases are not read.** ``@implements{REQ_1}`` is no reference unless ``@implements`` is a marker, and then
-  its id is ``{REQ_1}``.
+- **Lists, descriptions and aliases.** Everything after a marker, up to the next marker on the line, is read as
+  :ref:`need_id_refs_ids` says: a list in brackets (``\satisfies [REQ_1, REQ_2]``) gives its ids, Doxygen's optional
+  ``(short description)`` after an id (``\satisfies REQ_2 (stops it, safely)``) is no id, and an alias's arguments
+  (``@implements{REQ_1,REQ_2}``, with ``@implements`` configured as a marker) give the ids between the braces.
 - **A trailing** ``///<`` **on a data member** is recorded against the entity around it: data members are not entities
   (see :ref:`attachment`). The reference still reaches the requirement.
 - **Documented entities do not become needs**: a reference fills a field of the requirement, and makes no need on the
@@ -1622,8 +1718,10 @@ It is derived only:
   engine's, and GCC expands a response file before it reads any option. So nothing is
   derived for an entry with:
 
-  - a word starting with ``-specs``, ``-B``, ``-iwithprefix`` (``-iwithprefixbefore``,
-    searched first by both, does not count) or ``-no-canonical-prefixes``;
+  - a word starting with ``-specs`` (but a spec word, ``--specs=NAME`` or
+    ``-specs=NAME``, whose file decides: below), ``-B``, ``-iwithprefix``
+    (``-iwithprefixbefore``, searched first by both, does not count) or
+    ``-no-canonical-prefixes``;
   - a long option (``--...``) other than ``--std``, ``--param``, ``--coverage``,
     ``--pedantic``, ``--pedantic-errors``, ``--sysroot`` and ``--target`` (with its value,
     joined by ``=`` or separate) and ``--`` itself. GCC reads any unique abbreviation of a
@@ -1638,13 +1736,92 @@ It is derived only:
   these words also derives nothing (``-isystem -B``, ``-o -B.o``, ``-Xlinker
   --gc-sections``). An entry for which nothing is derived is read as before.
 
-  Known limit: every ``--specs`` entry derives nothing, though ``--specs=nosys.specs``
-  and ``--specs=rdimon.specs`` only change linking and ``--specs=nano.specs`` is common in
-  STM32 builds; reading the named spec file is left for later. The ``sysroot`` setting
-  gives such an entry the toolchain's DEFAULT C library headers, not the directory a
-  specs file puts first (``include/newlib-nano`` with ``nano.specs``, whose ``newlib.h``
-  differs from the default one), so an ``#if`` on what that file defines is read as
-  without ``--specs``.
+- when every spec word, ``--specs=NAME`` or ``-specs=NAME`` (wherever it stands), names a
+  spec file that ships with the toolchain and is proven not to change which headers GCC
+  reads, or to change them only in ``nano.specs``' way. Spec files are read only for an
+  Arm bare-metal EABI toolchain (a triple whose first part starts with ``arm`` and whose
+  last starts with ``eabi``, in any letter case: ``arm-none-eabi``, ``arm-zephyr-eabi``,
+  ``ARM-NONE-EABI``), and only for an
+  entry that every other condition here already lets derive. The file is looked for in
+  the directories GCC itself searches for it, measured with GCC 13.2:
+  ``<bin>/../lib/gcc/<triple>/<version>``, ``<bin>/../lib/gcc``,
+  ``<sysroot>/lib/<triple>/<version>`` and ``<sysroot>/lib`` in both layouts, and also
+  ``<sysroot>/usr/lib/<triple>/<version>`` and ``<sysroot>/usr/lib`` in the Arm GNU one
+  (Debian's ``<sysroot>/newlib`` is read through its ``lib`` link, as GCC reads it); a
+  copy in any of them whose contents differ from another's derives nothing.
+  ``<bin>/../lib/gcc/<triple>`` must hold exactly one version directory: the compiler is
+  not run, so with two it is not known which one GCC searches. In the Arm GNU layout,
+  ``<bin>/../libexec/gcc/<triple>/<version>``, where that GCC's ``cc1`` is, must be a
+  directory too, or the version directory may not be GCC's own; Debian's GCC keeps its
+  ``cc1`` in the version directory itself (measured), so it needs nothing more there.
+  Nowhere else is looked
+  in: a spec file of the project's own (GCC also reads one from its working directory)
+  derives nothing, and so does a name with a directory or a ``:`` in it, one over
+  64 KiB, one that is not UTF-8 or one that cannot be read. A CR may stand only directly
+  before an LF, and such a pair reads as an LF (a CR-LF file reads as the LF file); a
+  file with a CR anywhere else derives nothing (GCC also drops a CR right after an LF,
+  which is not followed). The file may hold only empty lines, ``#`` comments,
+  ``%rename OLD NEW`` lines and ``*NAME:`` definitions (each name
+  a letter then letters, digits and ``_``), each body running to the next empty line; the
+  line right after a ``*NAME:`` line must be there and, after its leading spaces and
+  tabs, be neither empty nor start with ``#``, because GCC skips such lines and would
+  take the next block as the body (measured). It may rename and define only the
+  link-time specs (``link``, ``lib``,
+  ``libgcc``, ``startfile``, ``endfile``, ``link_gcc_c_sequence`` and the eight link-time
+  names GCC's link command uses) and names of its own reached from them, whose bodies are
+  only used when linking. So ``nosys.specs``, ``rdimon.specs`` and the other link-time
+  files the Arm GNU toolchain and Debian ship derive as an entry without them would
+  (measured with both GCC 13.2 builds: the same directories, in the same order). Anything
+  else derives nothing: ``%include``, a definition of ``cpp``, ``cc1`` or
+  ``self_spec``, ``picolibc.specs``. The one header-changing form read is
+  ``nano.specs``': a ``%rename cpp_unique_options X`` followed later by a
+  ``*cpp_unique_options:`` whose body is one line of ``-isystem <dir>`` pairs then
+  ``%(X)``, separated by spaces and tabs only, each ``<dir>`` a plain absolute
+  path, or one after ``=`` that names a directory under the sysroot. Such a file's
+  directories are then searched first among the system directories, after the entry's
+  ``-I`` directories and before its ``-isystem`` ones and the sysroot's, as GCC searches
+  them, so ``include/newlib-nano``'s ``newlib.h`` is the one read. Each directory must
+  exist. At most one spec file of an entry may add directories, and GCC reads all of an
+  entry's spec files as one: no other spec file of the entry may define or rename
+  either of the two names that file's pair uses (``cpp_unique_options`` and the name
+  it is renamed to, ``nano_cpp_unique_options`` in ``nano.specs``), in either order.
+  Link-only files may share names with each other (``nano.specs`` and ``nosys.specs``
+  both rename ``link_gcc_c_sequence``).
+
+  Known limits of the spec files read: GCC's own spec names, which a file must not
+  touch, were measured for ``arm-none-eabi`` with GCC 13 only, so for any other target
+  (``riscv64-unknown-elf``, ``powerpc-eabi``, ``xtensa-esp32-elf``) an entry with a spec
+  word derives nothing, as before spec files were read. A file with a CR that is not
+  directly before an LF derives nothing, even where GCC would read it the same. An
+  entry that gives GCC's preprocessor an ``-isysroot`` (``-isysroot DIR``,
+  ``-isysroot<DIR>``, also inside ``-Wp,`` or after ``-Xpreprocessor``; GCC refuses
+  ``--isysroot``) moves a spec file's ``=`` directories under it (measured), so a spec
+  file that adds an ``=`` directory derives nothing for it; one whose directories are
+  all absolute (Debian's ``nano.specs``) and a link-only one still derive. The
+  places, the ``libexec`` check of the Arm GNU layout, and the words
+  below, were measured with GCC 13.2; another GCC version may search elsewhere or take
+  the next word after other options. A spec file that adds a directory is read only
+  when the word before its spec word is the compiler, a word not starting with ``-``
+  (a file, or an option's value), a word starting with ``-`` that holds ``=`` after
+  some other character (``-mcpu=cortex-m4``, ``-Wl,-Map=x``), a ``-f``, ``-m``, ``-W``,
+  ``-O`` or ``-g`` option of ASCII letters, digits and ``_ + . -`` only (not
+  ``-fintrinsic-modules-path`` or any ``-gnat`` option, which take the next word, nor a
+  ``-W`` option with a ``,`` and no ``=``, such as ``-Wa,-x``), a ``-D``, ``-U`` or
+  ``-I`` option with its value joined, or one of the flags ``-c``, ``-S``, ``-E``,
+  ``-pipe``, ``-MD``, ``-MMD``, ``-MP``, ``-ansi``, ``-pedantic``, ``-nostdlib``,
+  ``-nostartfiles`` and ``-nodefaultlibs``; after any other word (``-Xlinker``,
+  ``-isystem``, ``-o``) GCC may hand the spec word to that option and read no spec file
+  (measured), so nothing is derived. The ``=`` form of
+  ``nano.specs`` is read only in the Arm GNU layout (``<bin>/../<triple>``), whose GCC has
+  its sysroot there; in the Debian layout, whose GCC has none, it derives nothing
+  (Debian's own ``nano.specs`` names ``/usr/include/newlib/nano`` and is read). A
+  toolchain of the Arm GNU layout whose GCC was built without a sysroot and that ships
+  an ``=``-form file is read as if its sysroot were there. The two-word spellings
+  (``--specs nano.specs``, ``-specs nano.specs``) and abbreviations (``--spec=``) still
+  derive nothing. With the ``sysroot`` setting set, spec words change nothing: the
+  setting gives the toolchain's DEFAULT C library headers, not the directory a spec file
+  puts first (``include/newlib-nano`` with ``nano.specs``), so an ``#if`` on what that
+  ``newlib.h`` defines is read as without ``--specs``.
 
 The derived sysroot is the toolchain's default C library: a build that selects another one
 by other means than those above is read with the default. What the build's environment
@@ -1660,7 +1837,12 @@ a candidate not accepted, never an error.
 A parse made again without its declared target is made without it, as without the
 setting's.
 
-What is derived is read again on every build: a toolchain installed beside the compiler
+Each compiler's toolchain is looked at, and each of its spec files read, once per
+analysis: a ``src-trace`` directive's when its document is read, a project's in
+``codelinks analyse``; the check a later build makes reads each once for that build.
+What is derived is read again on every build, the spec files an entry names included: a
+spec file edited, added or removed reads the documents it changes again. A toolchain
+installed beside the compiler
 after a build, removed, or a database naming another installation reads the
 ``src-trace`` documents whose analysis it changes again (for a project no directive
 traces, analyses that project again), though no source changed.

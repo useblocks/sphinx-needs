@@ -22,12 +22,15 @@ from sphinx_codelinks.config import (
     CodeLinksProjectConfigType,
     check_configuration,
     declared_link_types,
+    effective_local_url_field,
     generate_project_configs,
     get_rst_ignored_warning,
     is_back_link_name,
     load_codelinks_table,
     need_id_refs_field_names,
     remote_url_pattern_warnings,
+    remote_url_placeholder_warnings,
+    url_fields_warning,
 )
 from sphinx_codelinks.logger import configure_sphinx
 from sphinx_codelinks.sphinx_extension import debug
@@ -53,6 +56,7 @@ from sphinx_codelinks.sphinx_extension.rediscovery import (
     purged_documents,
     purged_targets,
     reset_builtin_header_warnings,
+    reset_git_states,
     scope_store,
     source_pages_store,
 )
@@ -82,6 +86,23 @@ def _register_sn_field(name: str, description: str) -> None:
     schema on needs that never set it.
     """
     add_field(name, description, schema={"type": "string"})
+
+
+def _name_local_link_field(app: Sphinx, name: str) -> None:
+    """Name the local-link field to sphinx-needs, whose unreleased needs.json draft
+    leaves it out of every record (its value is a path into this build's own output).
+
+    A private call of sphinx-needs, looked up rather than assumed: a sphinx-needs
+    without it (the published 9.4.0) is left alone. sphinx-needs reads no setting of
+    this extension.
+    """
+    try:
+        from sphinx_needs import _needsfile_draft
+    except ImportError:
+        return
+    name_it = getattr(_needsfile_draft, "_name_local_link_field", None)
+    if callable(name_it):
+        name_it(app, name)
 
 
 def _check_sphinx_needs_dependency(app: Sphinx) -> bool:
@@ -210,12 +231,26 @@ def setup(app: Sphinx) -> dict[str, Any]:
         # (`ScopeRecord.toolchains`), which records at 17 lack; 19: a Doxygen command
         # line in a C, C++, C# or Go `/**`, `/*!`, `///` or `//!` comment is a
         # `doxygen_tag` warning, where an environment at 18 holds the need it made;
-        # 23: a `*` then a tab is a block comment's line leader, so a multi-line need
-        # written behind such leaders is a need, where an environment at 22 holds a
-        # `multiline_need_header` refusal (20, 21 and 22 are taken by three branches
-        # open beside this one: whichever of them merges later renumbers to the first
-        # number above master's)
-        "env_version": 23,
+        # 20: a bare-metal entry with `--specs` words whose files ship with the
+        # toolchain and change no header but nano.specs' way derives too (reading
+        # newlib-nano first), which an environment at 19 read without, and its scope
+        # records keep what each spec file gave (`ScopeRecord.spec_files`), which
+        # records at 19 lack;
+        # 21: a reference marker's ids are read by the ID-list grammar
+        # (`analyse/id_list.py`: brackets separate, a `( … )` or `{ … }` span is no id,
+        # braces right after the marker hold the ids), where an environment at 20 holds
+        # the records of the commas-and-whitespace reading (`[REQ_1` for `[REQ_1, REQ_2]`);
+        # 22: the git root of a `src_dir` that is itself the root of a work tree inside
+        # another repository's (a submodule, a nested repository, a linked worktree
+        # inside the checkout) is that work tree, where an older environment holds
+        # records, commits and paths read against the enclosing repository (#2706);
+        # 23: a marker before a C++ `friend` function with a plain name is attached
+        # to that function, named in its namespace, where an environment at 22 holds
+        # the class around it;
+        # 24: a `*` then a tab is a block comment's line leader, so a multi-line need
+        # written behind such leaders is a need, where an environment at 23 holds a
+        # `multiline_need_header` refusal
+        "env_version": 24,
         "parallel_read_safe": True,
         "parallel_write_safe": True,
     }
@@ -471,13 +506,17 @@ def set_config_to_sphinx(
         config[f"src_trace_{key}"] = value
 
 
-def update_sn_extra_options(_app: Sphinx, config: _SphinxConfig) -> None:
+def update_sn_extra_options(app: Sphinx, config: _SphinxConfig) -> None:
     src_trace_sphinx_config = CodeLinksConfig.from_sphinx(config)
     _register_sn_field("project", "Source-tracing project")
     _register_sn_field("file", "Source file")
     _register_sn_field("directory", "Source directory")
-    if src_trace_sphinx_config.set_local_url:
-        _register_sn_field(src_trace_sphinx_config.local_url_field, "Local source URL")
+    # not registered when it shares the remote field's name: the remote URL is written
+    # there (``check_sphinx_configuration`` warns)
+    local_url_field = effective_local_url_field(src_trace_sphinx_config)
+    if local_url_field is not None:
+        _register_sn_field(local_url_field, "Local source URL")
+        _name_local_link_field(app, local_url_field)
     if src_trace_sphinx_config.set_remote_url:
         _register_sn_field(
             src_trace_sphinx_config.remote_url_field, "Remote source URL"
@@ -548,6 +587,8 @@ def prepare_env(
     note_documents_to_read(env, docnames)
     # each builtin-header warning once per build, across every analysis it makes
     reset_builtin_header_warnings(env)
+    # and each project's repository read, and its git warning made, once per build
+    reset_git_states(env)
     # and each sysroot derived from a compiler's path logged once per build
     forget_reported_sysroots()
 
@@ -563,10 +604,16 @@ def prepare_env(
 
 def check_sphinx_configuration(app: Sphinx, _config: _SphinxConfig) -> None:
     config = CodeLinksConfig.from_sphinx(app.config)
+    # before the errors, which stop the build: a ``ref_url_field`` naming the shared
+    # URL field is one of them, and the warning names the settings behind it
+    if (equal_fields := url_fields_warning(config)) is not None:
+        logger.warning(equal_fields, type="codelinks", subtype="config")
     errors = check_configuration(config, declared_link_types(app.config))
     if errors:
         raise Exception("\n".join(errors))
     for warning in remote_url_pattern_warnings(config):
+        logger.warning(warning, type="codelinks", subtype="remote_url_pattern")
+    for warning in remote_url_placeholder_warnings(config):
         logger.warning(warning, type="codelinks", subtype="remote_url_pattern")
     if isinstance(config.projects, dict):
         for name, project_config in config.projects.items():

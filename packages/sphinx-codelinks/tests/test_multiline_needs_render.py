@@ -1449,13 +1449,13 @@ def test_a_fallback_on_a_myst_page_is_myst(tmp_path: Path, make_app: _MakeApp) -
     )
 
 
-def test_an_environment_pickled_at_env_version_22_is_read_again(
+def test_an_environment_pickled_at_env_version_23_is_read_again(
     tmp_path: Path, make_app: _MakeApp
 ) -> None:
     """A block comment whose lines carry ``*`` then a tab is a leader block, and its
-    multi-line need is rendered. An environment of ``env_version`` 22 holds no need for
+    multi-line need is rendered. An environment of ``env_version`` 23 holds no need for
     such a block (its open word was a ``multiline_need_header`` refusal): ``env_version``
-    23 is what has the build discard it and read every document again, though nothing in
+    24 is what has the build discard it and read every document again, though nothing in
     the sources or the configuration changed."""
     _blocks(
         tmp_path,
@@ -1470,8 +1470,8 @@ def test_an_environment_pickled_at_env_version_22_is_read_again(
     assert _need(app, "REQ_TAB")["content"] == "Behind tab leaders."  # type: ignore[index]
     pickled = Path(app.doctreedir, "environment.pickle")
     env = pickle.loads(pickled.read_bytes())
-    assert env.version["sphinx_codelinks"] >= 23
-    env.version["sphinx_codelinks"] = 22
+    assert env.version["sphinx_codelinks"] >= 24
+    env.version["sphinx_codelinks"] = 23
     pickled.write_bytes(pickle.dumps(env, pickle.HIGHEST_PROTOCOL))
 
     app = _build(tmp_path, make_app, freshenv=False)

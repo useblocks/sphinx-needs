@@ -209,6 +209,21 @@ def f9_packed_refs(git, tmp: Path) -> Row:
     return Row(clone / "docs", remote=REMOTE_REDUCED)
 
 
+def f9b_packed_refs_beside_a_longer_branch_name(git, tmp: Path) -> Row:
+    """``git branch main-old`` beside ``main``, then ``git pack-refs --all``: no loose
+    ref is left, and ``main``'s line is the one line whose name is ``refs/heads/main``
+    (rule 15.5; a reader that counted the lines CONTAINING it found two, and gave no
+    repository)."""
+    root = _repository(git, tmp / "repo")
+    git(root, "branch", "main-old")
+    git(root, "pack-refs", "--all")
+    assert not (root / ".git" / "refs" / "heads" / "main").exists()
+    packed = (root / ".git" / "packed-refs").read_text(encoding="utf-8")
+    assert " refs/heads/main\n" in packed
+    assert " refs/heads/main-old\n" in packed
+    return Row(root / "docs", remote=REMOTE_REDUCED)
+
+
 def f10_work_tree_through_a_link(git, tmp: Path) -> Row:
     clone = _clone(git, tmp)
     _symlink(tmp / "link", clone, directory=True)
@@ -404,6 +419,7 @@ ROWS: list[Callable[..., Row]] = [
     f7_partial_clone,
     f8_detached,
     f9_packed_refs,
+    f9b_packed_refs_beside_a_longer_branch_name,
     f10_work_tree_through_a_link,
     f11_bare_repository_s_linked_work_tree,
     f11b_bare_repository_s_linked_work_tree_sparse,

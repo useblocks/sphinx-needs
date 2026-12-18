@@ -16,24 +16,32 @@ field (sphinx-codelinks' `remote-url`), written need by need on the needs that c
 envelope, and each step of a need's source names its project's entry by key: an upstream
 step by its `origin`, a step of the writer's own build, which states none, the writer's own
 entry under its `project.name`. A writer that names its project puts in its own entry (its
-project; the repository its source directory is in, where one is found: the commit, the
-branch, the remote and whether the clone is shallow; and where the source directory sits in
-that repository), and copies, as it held it, every entry that a step of a need it writes
+project; and, only where its configuration asks for git facts with `git = true` (rule 17),
+the repository its source directory is in, where one is found: the commit, the branch, the
+remote and whether the clone is shallow; and where the source directory sits in that
+repository), and copies, as it held it, every entry that a step of a need it writes
 names — an upstream file's own entry and the entries that file copied in turn — under a new
 key (`fw~2`) only where two different entries would take one key. So the last file of a
 chain still holds the entry of every project its needs came through that wrote one, each
 stated once however many needs point at it.
 
-**What this slice does not do.** It writes, copies and reads the table. No link field
-changes: a need's remote link stays a field stored on the need. Composing it from the table
-was measured and not done (see [Considered and not done](#considered-and-not-done)).
+**What these slices do not do.** They write, copy and read the table. A need's remote
+link stays a field stored on the need: composing it from the table was measured and not
+done (see [Considered and not done](#considered-and-not-done)). One field is no longer
+written: the writing project's own local-link field, which holds sphinx-codelinks' local
+link, a path into that project's own html output, dead for every reader of the file. A
+field of any other name is written as any other field is, so a local link copied from an
+upstream file in format 1 or `"2a2"` is still written wherever it sits in a field that is
+not the writer's own local-link field (rule 26). A reader that composes the local link
+from the table is a later slice.
 
 Its executable half is this package's own corpus,
 [`tests/fixtures/needs_json_2a3_draft_conformance.toml`](../tests/fixtures/needs_json_2a3_draft_conformance.toml),
-run by `tests/test_draft_2a3_conformance.py` over four layers: `document` (rule 12, and the
+run by `tests/test_draft_2a3_conformance.py` over five layers: `document` (rule 12, and the
 `"2a2"` cases carried over), `git-config` (rules 6 and 16, and what rule 15.8 reads of the
-configuration files), `entry` (rules 5 to 7 and 17 on what rule 15 read) and `copy` (rules
-10, 13, 14 and 20 to 24). The rest of rule 15, reading a work tree's files, is pinned per
+configuration files), `entry` (rules 5 to 7 and 17 on what rule 15 read), `decision` (rule
+17: whether the work tree is read at all) and `copy` (rules 10, 13, 14 and 20 to 24). The
+rest of rule 15, reading a work tree's files, is pinned per
 tool against real repositories (Sphinx-Needs: `packages/sphinx-needs/tests/test_git_files.py`,
 each unusual construction beside its control, and `test_git_checkouts.py`, the ordinary
 checkouts the rule must keep). The pure
@@ -50,8 +58,9 @@ opt-in for git facts, no local link in the file; roots beyond `srcdir`; `ns`; th
 slice turns it on in both tools at once, and until then this package's surface for it is private and reached by no
 released code. That slice retires the NAME `"2a2"` (accepted and ignored in `drafts`, a configuration warning naming
 `"2a3"`); the `"2a2"` FILE stays readable for one more minor of ub-needs-exchange, so that an installed sphinx-needs
-that writes `"2a2"` does not refuse its own files on an upgrade of this package. This document describes slice 1 and,
-of slice 2, the reader's rule (rules 15 to 18).
+that writes `"2a2"` does not refuse its own files on an upgrade of this package. This document describes slices 1 and
+2: the table and its copy, the reader's rule (rules 15 to 18), git facts on request (rule 17) and no local link in the
+file (rule 26).
 Everything `v2a2-draft.md` says holds for `"2a3"` with `"2a2"` read as `"2a3"`, except where this document adds to
 it, and where rule 25 amends its §4.
 
@@ -186,12 +195,13 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
 
 14. A writer that names its project writes its own entry, under `project.name`, when a hop it writes has no
     `origin`; one that names none writes none.
-15. Its `project` is its envelope's. Its facts come from the work tree its source directory is in, read from FILES by
+15. Its `project` is its envelope's. When told `git = true` (rule 17), and only then, its facts come from the work
+    tree its source directory is in, read from FILES by
     the one rule below, never by running `git`; the environment (`GIT_DIR`, `GIT_WORK_TREE`, `GIT_COMMON_DIR`) is
     ignored. `commit` from `HEAD` (15.5): a sha, or `ref: refs/heads/<name>` resolved as a file in the COMMON
     directory, then through the common directory's `packed-refs`, never from a linked work tree's own git directory,
-    where git never reads a branch (the file is looked up by the ref as written, never normalised, so
-    `refs/heads/main/` and `refs/heads/main/.` name no file where `main` is one: not a directory, absent); `branch` = `<name>`, none for a sha, none when `<name>` is `HEAD`, and none when its bytes are
+    where git never reads a branch (a `<name>` that could leave the ref directory is no repository, 15.5); `branch` =
+    `<name>`, none for a sha, none when `<name>` is `HEAD`, and none when its bytes are
     not UTF-8 (as rule 16 gives no remote for such a url); `remote` by rule 16, reduced by rule 6; `shallow` = the
     common directory holds a file `shallow`; `repo_path` = the resolved start relative to the work tree's root (15.9),
     none when its bytes are not UTF-8 (so the `srcdir` root has no `repo_path`, rule 7). `dirty` is not read. No work
@@ -213,10 +223,16 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     15.4). `HEAD` and a loose ref lose space, tab, CR and LF at their end (15.5). `packed-refs` loses nothing (15.5).
     No repository carries no reason, except the one of 15.10.
 
-    1. **The start** must be a non-empty absolute path; it is resolved strictly (Python
+    1. **The start** must be a non-empty absolute path whose TEXT, split at `/` (and also at `\` on Windows), has no
+       segment that is exactly `..`, tested before it is resolved (a test of text both tools implement alike:
+       Python's `PurePath.parts` and Rust's `Path::components()` disagree on a verbatim Windows path such as
+       `\\?\C:\a/../b`); it is then resolved strictly (Python
        `os.path.realpath(start, strict=True)`; Rust `fs::canonicalize`, then `dunce`'s simplification), and the result
        must **stat** as a directory. Any failure, absent included: no repository; no fallback to the path as given,
-       never the working directory.
+       never the working directory. Why `..` is refused: platforms resolve `<regular file>/..` differently (macOS
+       folds it, CPython's strict resolution answers by release: 3.13 refuses it, 3.10 to 3.12 fold it), so two
+       readers could differ; no product hands the reader such a start (Sphinx's `app.srcdir` is absolute and
+       resolved; ubCode folds `srcdir` lexically). A `.` segment is not refused (it changes no answer).
     2. **The walk.** For each directory D from the resolved start up to the file-system root: D but the start is
        **lstat**ed, and an error, or a device other than the start's (`st_dev`; on Windows the volume), ends the walk
        with no repository (a file-system boundary, where git's discovery stops too). Then `D/.git` is **lstat**ed:
@@ -248,13 +264,26 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
        repository. Every other file is read through links, by 15.3's test of a file read.
     5. **`HEAD` names a branch or a commit.** `HEAD`, space, tab, CR and LF dropped at its end (a blank or a line end
        at its start is kept), is 40 or 64 lowercase hex digits, or `ref:`, optional spaces and tabs, `refs/heads/`
-       and a non-empty name; anything else (a ref outside `refs/heads/`, a tag included): no repository. A loose ref
-       that is there must hold such a sha, read the same way (a symbolic ref: no repository). `packed-refs` is split
+       and a name; anything else (a ref outside `refs/heads/`, a tag included): no repository. **The name** (after
+       `refs/heads/`), split at `/`, must have no empty, `.` or `..` segment, and it must hold no `\`, `:` or NUL
+       byte; else no repository. Why: the loose ref is a path joined to the common directory, so
+       `ref: refs/heads/../../../../other/.git/refs/heads/main` read another repository's loose ref and wrote its sha
+       as the commit, where git finds none (git refuses every such name: `git check-ref-format`); `\` is a separator
+       on Windows, and `:` a drive or a stream there. The rest of git's ref-name rules are not taken (rule 18). The
+       loose ref is the whole `refs/heads/<name>` joined to the common directory ONCE, never segment by segment
+       (which on Windows turns a segment such as `D:x` into a drive-relative path). A loose ref
+       that is there must hold such a sha, read the same way (a symbolic ref: no repository). Only where there is no
+       loose ref is `packed-refs` read. It is split
        at LF (0x0A) alone and NO CR (0x0D) is dropped (no other line break, no white space stripped: a line that ends
        in CR names no ref, as git reads it); a line that starts with `#` or `^` is skipped; a line NAMES the ref when
        its bytes after its first space are exactly the ref's bytes, and its bytes before that space must then be such
        a sha (else no repository). So the line is `<sha>`, one space, the ref: nothing before, nothing after. No line
-       names it: no commit.
+       names it: no commit. Two or more lines name it: no repository, whatever their shas, wherever they sit (git
+       may read either line, or neither where a `sorted` header does not match the file; which depends on the file's
+       other lines, so a reader that took any one could name another commit than git's). A line names the ref only by
+       its whole name: a line whose name merely holds or ends in the ref
+       (`refs/heads/x/refs/heads/main`) is not a second line naming `refs/heads/main`. git writes no such file, but
+       keeps one: `git pack-refs` rewrites both lines, adjacent, under a `sorted` header.
     6. **The common directory is a repository's.** `<common>/objects` and `<common>/refs` must **stat** as
        directories; otherwise no repository.
     7. **No git directory on the way.** For each directory D from the resolved start up to, not including, the root:
@@ -293,7 +322,10 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     (the three calls), and, per test: 15.1
     `test_git_files.py::test_a_start_that_does_not_resolve_strictly_gives_no_repository`,
     `test_a_start_through_a_link_to_a_missing_directory_gives_no_repository`,
-    `test_an_empty_or_relative_start_gives_no_repository`, `test_a_start_that_is_a_file_gives_no_repository`;
+    `test_an_empty_or_relative_start_gives_no_repository`, `test_a_start_that_is_a_file_gives_no_repository`,
+    `test_a_start_holding_a_parent_segment_gives_no_repository`,
+    `test_a_backslash_is_no_separator_of_a_start_on_posix`, `test_a_segment_holding_two_dots_is_no_parent_segment`,
+    `test_a_windows_start_is_split_at_both_separators`;
     15.2 `test_a_start_whose_git_cannot_be_examined_gives_no_repository`,
     `test_a_git_that_is_neither_a_directory_nor_a_file_stops_the_walk`,
     `test_a_dangling_git_through_the_stand_in_stops_the_walk`, `test_a_git_whose_path_is_too_long_gives_no_repository`,
@@ -320,7 +352,15 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     `test_head_and_a_loose_ref_lose_blanks_at_their_end_only`,
     `test_a_branch_is_read_from_the_common_directory_only`,
     `test_packed_refs_name_a_branch_by_its_whole_name`,
-    `test_a_packed_refs_line_is_exactly_a_sha_a_space_and_the_ref`; 15.6
+    `test_a_packed_refs_line_is_exactly_a_sha_a_space_and_the_ref`,
+    `test_packed_refs_naming_the_branch_twice_give_no_repository`,
+    `test_packed_refs_naming_the_branch_on_lines_apart_give_no_repository`,
+    `test_a_packed_line_names_only_the_ref_that_is_its_whole_name`,
+    `test_a_line_naming_the_branch_with_no_sha_still_counts`,
+    `test_a_line_naming_the_branch_in_another_case_is_another_ref`,
+    `test_a_branch_name_is_read_only_where_it_cannot_leave_the_directory`,
+    `test_a_branch_name_cannot_lead_to_another_repository`,
+    `test_a_loose_ref_is_looked_up_by_its_name_as_written`; 15.6
     `test_a_git_directory_with_no_objects_or_no_refs_gives_no_repository`; 15.7
     `test_a_source_directory_inside_a_git_directory_gives_no_repository`,
     `test_a_source_directory_in_a_bare_repository_gives_no_repository`,
@@ -392,7 +432,9 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
        subsection) with a `path` key that has a value; or when an `insteadOf` key with a value, in a `url` section
        with a subsection (`url.<base>`) of either file, is a byte prefix of the url's bytes (an empty value is one).
        The reader opens no file outside the git directory and evaluates no condition; `pushInsteadOf` is not read.
-       Where there is a url, the cause (an include named before an `insteadOf`) is handed to the writer (rule 17).
+       The cause is handed to the writer (rule 17), an include named before an `insteadOf`: an include whether or not
+       rule 16 gives a url (none, or one that is not UTF-8, 8), since the included file may hold the remote; an
+       `insteadOf` only where it gives one, since there is nothing else for it to rewrite.
     10. **What else one parse gives** (rule 15.8): every `worktree` and `bare` key of a section `core` with no
         subsection, and every `worktreeConfig` key of a section `extensions` with no subsection, a key with no value
         included (unlike 7); the last of each counts. The old form `[a.b]` is the section `a` and the subsection `b`
@@ -409,32 +451,56 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     `an-insteadof-that-is-not-a-prefix-keeps-the-remote`, `an-insteadof-that-is-not-utf8-is-compared-byte-for-byte`,
     `a-pushinsteadof-keeps-the-remote`,
     `the-url-is-read-on-into-config-worktree`, `config-worktree-starts-outside-any-section`,
-    `actions-checkout-v6-writes-includeif`, `gitlab-runner-writes-an-include`, among its cases), and
+    `actions-checkout-v6-writes-includeif`, `gitlab-runner-writes-an-include`, and, with no url,
+    `include-is-not-applied`, `an-include-with-no-url-is-still-the-cause`, `an-includeif-with-no-url-is-the-cause`,
+    `an-include-beside-a-url-that-is-not-utf8-is-the-cause`, `an-include-with-no-url-in-config-worktree-is-the-cause`,
+    `an-include-with-no-url-in-an-unselected-config-worktree-is-no-cause`, `an-insteadof-with-no-url-is-no-cause`,
+    `an-insteadof-beside-a-url-that-is-not-utf8-is-no-cause`,
+    `an-include-section-with-no-path-and-no-url-is-no-cause`, among its cases), and
     `packages/sphinx-needs/tests/test_git_files.py::test_an_include_leaves_the_remote_out`,
     `test_an_insteadof_prefix_of_the_url_leaves_the_remote_out`,
     `test_the_url_is_read_from_config_worktree_when_it_is_selected`.
 17. **Told wins, key by key.** The configuration `[needs.json_origin]` (Sphinx-Needs `needs_json_origin`) may set
     `git`, `commit`, `branch`, `remote`, `repo_path`, `dirty`, `shallow`. A valid told value replaces the read one;
-    `git = false` reads nothing. Valid: `git`, `dirty`, `shallow` a boolean, or the text `"true"` or `"false"`
-    exactly; `commit` 40 or 64 lowercase hex digits; `branch` a non-empty string, not `HEAD`; `remote` a string that
+    only a valid told `git = true` reads the work tree (rule 15). Nothing told, `git = false`, a `git` that is not
+    valid, and any other key told without it read nothing: told keys imply nothing, so a told `commit` alone is that
+    commit, with no branch, remote, `shallow` or `repo_path` read. Where nothing is read, no reason of 15.10 and no
+    `json_origin_remote_unsure` is given. Each tool decides this in ONE pure function (Python
+    `ub_needs_exchange._origins.reads_the_work_tree`, Rust `origins::reads_the_work_tree`), which the writer asks
+    before it reads and `own_entry` asks before it uses what was read, so the two cannot differ. Valid: `git`,
+    `dirty`, `shallow` a boolean, or the text `"true"` or `"false"` exactly; `commit` 40 or 64 lowercase hex digits; `branch` a non-empty string, not `HEAD`; `remote` a string that
     reduces by rule 6 (written reduced, never raw); `repo_path` `.` or `/`-separated segments none of which is
     empty, `.` or `..`. A told value that is not valid is a configuration warning (`json_origin_invalid`, at the
     key) and is not told; an unknown key is a warning (`json_origin_unknown_key`); told facts with no `commit` (read
-    or told) are a warning (`json_origin_no_commit`, at the key `commit`) and write no repository. A remote that rule
-    16.9 left out of a work tree that was read, with no valid `remote` told, is a warning (`json_origin_remote_unsure`,
+    or told) are a warning (`json_origin_no_commit`, at the key `commit`) and write no repository. A cause rule 16.9
+    handed for a work tree that was read, with no valid `remote` told, is a warning (`json_origin_remote_unsure`,
     at the key `remote`) that names the cause and the way out in both spellings of the table: tell `remote`
-    (`needs_json_origin` in `conf.py`, `[needs.json_origin]` in `ubproject.toml`). The repository is still written,
+    (`needs_json_origin` in `conf.py`, `[needs.json_origin]` in `ubproject.toml`). What it says of the cause: for an
+    include where rule 16 gives no url (none, or one that is not UTF-8), that the configuration has no origin url
+    that can be read and includes another file, which may hold it; for an include beside a url, that the
+    configuration includes another file; for an `insteadOf`, that it rewrites the origin url. The contract fixes
+    that content, not one string: each tool keeps its own prefix and order. The repository is still written,
     keyed by its root (rule 5). In Sphinx-Needs each finding is a `needs.config` warning, given once per build however
     many files the build writes, so a build run with `-W` fails on it.
 
-    Enforced by: the corpus's `entry` cases `a-remote-left-out-for-an-include-is-a-finding`,
-    `a-told-remote-silences-the-finding`, `an-invalid-told-remote-does-not-silence-the-finding`,
-    `git-false-reads-nothing-and-finds-nothing`, and
-    `packages/sphinx-needs/tests/test_needs_json_2a3.py::test_a_remote_left_out_is_one_warning`,
-    `test_a_build_that_writes_two_files_warns_once`, `test_a_told_remote_silences_the_warning`.
+    Enforced by: the corpus's `decision` layer (nothing told, `true`, `"true"`, `false`, `"false"`, `"True"`,
+    `"TRUE"`, `" true"`, `"true "`, `1`, `""`, a told `commit` alone, `git = true` beside other keys), its `entry`
+    cases `a-read-with-nothing-told-is-not-used`, `a-told-commit-alone-reads-nothing`,
+    `a-left-out-remote-with-nothing-told-is-no-finding`,
+    `a-boolean-text-other-than-true-or-false-is-not-told`, `a-remote-left-out-for-an-include-is-a-finding`,
+    `an-include-with-no-url-is-a-finding`, `a-told-remote-silences-the-finding`,
+    `a-told-remote-silences-the-finding-for-an-include-with-no-url`,
+    `an-invalid-told-remote-does-not-silence-the-finding`, `git-false-reads-nothing-and-finds-nothing`, and
+    `packages/sphinx-needs/tests/test_needs_json_2a3.py::test_nothing_told_reads_nothing`,
+    `test_a_told_commit_alone_reads_nothing`, `test_a_told_git_that_is_not_a_boolean_reads_nothing`,
+    `test_a_told_git_true_reads_the_work_tree`, `test_a_told_git_false_reads_nothing`,
+    `test_a_file_that_needs_no_own_entry_reads_no_work_tree`, `test_a_remote_left_out_is_one_warning`,
+    `test_an_include_with_no_url_is_one_warning`, `test_a_build_that_writes_two_files_warns_once`,
+    `test_a_told_remote_silences_the_warning`.
 18. **Documented gaps**, the same in every reader of this contract: where the reader still answers otherwise than
-    git (measured against git 2.50.1). None of them can name another commit or work tree than git's; the first can
-    name a remote git would not print.
+    git (measured against git 2.50.1). None of them can name another commit or work tree than the one git names,
+    where git names one; the first can name a remote git would not print, and a branch name git refuses (below)
+    names a commit where git names none.
     - The global and system configuration are not read: an `insteadOf` or an include there can make git use another
       url, so the remote may be one git would not print; never another commit or work tree (git reads `core.bare` and
       `core.worktree` from the repository's own configuration only).
@@ -454,7 +520,10 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     - A remote whose name begins with `/` is ignored by git, with a warning, and by this reader, which reads only
       `origin`: the url is the same.
     - Includes are not followed and their conditions not evaluated, and `insteadOf` is not applied: no remote where
-      git prints one (16.9).
+      git prints one (16.9), with one warning where the work tree is read (`git = true`, rule 17). An include is
+      warned of with no url too: where the configuration's only `origin` url is in the included file, the warning
+      says so; where the configuration includes a file for another reason and names no `origin` (a clone whose one
+      remote has another name), it is a false alarm, and the way out still works.
     - No repository where git gives one: a `.git` that `lstat` finds and that does not lead to a directory or a
       regular file (a dangling link, where git walks on to an enclosing repository; a link loop or a FIFO, which git
       walks past before 2.54.0 and refuses from it); a `HEAD` that is a symbolic link, which git writes under
@@ -473,9 +542,45 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
       (15.3: a directory or a link loop at `shallow`, or at the loose ref of a packed branch, where git reads the
       repository); and, in `HEAD` or a loose ref, a CR or an LF between `ref:` and the name (git skips its own white
       space there), a sha followed by a space and more, or by a line end and another line (git reads the sha, as it
-      reads `FETCH_HEAD`), and a sha in upper case (git reads it; 15.5 takes lowercase hex digits alone).
-    - Hand-made files beyond these (a NUL inside a valid `gitdir:` or `HEAD`, ref names git refuses, a `.git` file
-      over git's size limit) are not followed either; the list is what was measured, not a complete one.
+      reads `FETCH_HEAD`), and a sha in upper case (git reads it; 15.5 takes lowercase hex digits alone); a
+      `packed-refs` line naming the branch with no sha, beside a line naming it with one (git reads the good line
+      under a `sorted` header, and with or without one where the bad line's first word is forty characters long,
+      measured with forty `g`); and a
+      directory between the root and the start that cannot be listed (15.9; git reads the repository).
+    - A branch name git refuses that cannot leave the ref directory (`.x`, `a.lock`, `a..b`: 15.5 takes only the
+      rules that keep a name inside it) is read: its loose ref's commit is written under that name, where git
+      resolves `HEAD` to nothing.
+    - Files read through a link (15.3): a loose ref or `packed-refs` that is a symbolic link leads git and this reader
+      alike to the file it names, another repository's loose ref included (measured: that repository's commit). The
+      NAME `HEAD` gives cannot leave the common directory (15.5); a link can, as in git, and a repository tool's git
+      directory of links needs one. The `.git` file, `commondir` and `core.worktree` name directories by design.
+    - Windows (argued from the platform's path rules, not measured): every path joined from a file's contents (a
+      `.git` file's path, `commondir`, `core.worktree`) has its `..` folded lexically by the platform, so a path
+      through a regular file then `..` is read there where it gives no repository elsewhere (refusing `..` in such a
+      path would refuse every submodule, `gitdir: ../.git/modules/x`); a
+      segment of a branch name ending in `.` is trimmed by the platform (`a./b`, which git creates, opens
+      `a/b`), so a sibling branch's loose ref can be read; a device name (`NUL`, `CON`) is no regular file (15.3: no
+      repository); and file identity (15.8, 15.9) rests on the volume and the file index the platform reports, not
+      measured there.
+    - Hand-made files beyond these (a NUL inside a valid `gitdir:`, a `.git` file over git's size limit) are not
+      followed either; the list is what was measured, not a complete one.
+
+    Two gaps of rule 26 (the local link), the same in both tools, are recorded here too:
+
+    - A reference field (a project's `ref_url_field`, `code_url` by default, and a marker table's `field`) holds the
+      LOCAL link where the local link is on and no remote link is made (with the local link off it holds no value),
+      and is written as any field is: Sphinx-Needs a relative path in a
+      list, ubCode a `file://` value. Neither tool can tell which values of such a field are local without a second
+      channel (the kind is per traced project, and a list can mix them), and leaving out ubCode's `file:` values
+      alone would make the two tools write different files for one configuration. The arc that makes the URL fields
+      computed, read-only fields, or the slice that composes the local link on read, closes it.
+    - A writer leaves out ONE field: its own project's local-link field (Sphinx-Needs: the name its
+      sphinx-codelinks named; ubCode: its own `local_url_field`). A field of any other name is written as any other
+      field is, so a local link copied from an upstream file in format 1 or `"2a2"` (no `"2a3"` file carries one)
+      is written wherever it sits in a field that is not the writer's own local-link field. For example, a field of
+      the upstream's name that the project declares itself, or that an extension registers (sphinx-codelinks'
+      remote-link field named `local-url`, beside a local-link field of another name). A project with no field of
+      that name drops the value on import (`needs.unknown_import_keys`).
 
 19. The key changes no cache: Sphinx-Needs declares `needs_json_origin` with no rebuild; ubCode removes
     `needs.json_origin` from its configuration hash, as it removes `json_format_version`. A dotted
@@ -513,11 +618,48 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     `origin`, which it writes by rules 21 to 24 — a stated origin may be rewritten and re-keyed in the file it writes.
     A reader still never changes a stated origin of a hop it holds.
 
-### Not in this draft (slice 1)
+### The link fields, and what is not in this draft (slices 1 and 2)
 
 26. No source URL pattern in an entry (a need's remote link stays a field stored on the need: see
-    [Considered and not done](#considered-and-not-done)), no root but `srcdir`, no
-    `dirty` read from the work tree, and no change to any field: `remote-url` and `local-url` are written as before.
+    [Considered and not done](#considered-and-not-done)), no root but `srcdir`, and no `dirty` read from the work
+    tree. Of sphinx-codelinks' two link fields, the REMOTE-link field (`remote-url` by default) is written as before;
+    the LOCAL-link field (`local-url` by default), a path into the writing project's own html output, is NOT written
+    by a `"2a3"` writer, on any record it writes: its own needs' and those it copies from an upstream file alike.
+    - Which field. Sphinx-Needs: the field sphinx-codelinks registers as its local-link field
+      (`src_trace_local_url_field`, registered only where `src_trace_set_local_url` is on), which sphinx-codelinks
+      names to Sphinx-Needs by a PRIVATE call beside that registration (`update_sn_extra_options`, at
+      `config-inited`), looked up rather than assumed, so that a Sphinx-Needs without the call (9.4.0) is left
+      alone. The call stores the name on the Sphinx application (never module state, never `Config`, which is
+      pickled), both draft writers (`NeedsBuilder._finish_draft`, `NeedsIdBuilder.finish`) hand it to the writer,
+      and Sphinx-Needs reads no sphinx-codelinks setting. ubCode: `[codelinks] local_url_field`, where
+      `[codelinks] set_local_url` is on, as resolved (empty where `[codelinks]` refused it as a core field: nothing
+      is left out). Neither registered: nothing is left out.
+    - How. The field is left out of the record's `fields` alone, as a `null` value is, and never through the
+      exclusion set (`json_exclude_fields`), whose names `source`, `content`, `doctype` and `parts` also leave out
+      record keys and the `origins` table: a local-link field named `source` keeps every hop and the table. Every
+      value of the field is left out, authored, imported or traced.
+    - Where the two fields are one (`remote_url_field` names the same field as `local_url_field`, both links on):
+      both tools warn once, keep the REMOTE link in that field and write the local link nowhere (Sphinx-Needs since
+      sphinx-needs#2719, whose sphinx-codelinks warns `codelinks.config`; ubCode with ubcode#5623), and neither
+      names a local-link field, so a `"2a3"` writer writes that field, holding the remote link.
+    - Format 1 and `"2a2"` write the field as before, and its value in the build (pages, filters, needs tables) does
+      not change. A project with no field of that name drops an upstream value of it on import
+      (`needs.unknown_import_keys`), so that warning no longer names the field for a `"2a3"` upstream.
+    - Gaps (rule 18): the reference fields, which hold the local link where the local link is on and no remote
+      link is made; and every field that is not the writer's own local-link field, which is written as any other
+      field is, a local link copied from a format 1 or `"2a2"` upstream included.
+
+    Enforced by: `packages/sphinx-needs/tests/test_needs_json_2a3.py::test_a_2a3_file_carries_no_local_link` (the
+    `needs` builder, `needs_build_json`, the per-id files), `test_an_authored_local_link_is_left_out`,
+    `test_an_external_need_carries_no_local_link`,
+    `test_a_chain_copies_no_local_link` (imported values, a url-shaped one too, and, as they are, the gap rows of a
+    field that is not the writer's own local-link field), `test_one_field_for_both_links_holds_the_remote_link`,
+    `test_a_project_without_the_field_is_not_told_of_a_2a3_local_link`,
+    `test_a_local_link_field_named_source_keeps_every_hop`, `test_format_1_and_2a2_keep_the_local_link`,
+    `test_a_second_application_keeps_its_own_field_of_that_name`, `test_a_reference_field_still_holds_a_local_link`
+    (the gap, as it is), and
+    `packages/sphinx-codelinks/tests/test_local_link_field.py::test_the_local_link_field_is_named_to_sphinx_needs`,
+    `test_a_sphinx_needs_without_the_call_is_left_alone`.
 
 ## Considered and not done
 
@@ -542,3 +684,21 @@ What was measured or argued and ruled out, so that nobody repeats it or overturn
   `actions/checkout` v6 or v7 build and every GitLab runner build from 18.6. Such a configuration gives no remote at
   most (16.9). (Every sparse checkout has another trigger, `extensions.worktreeConfig`, which git writes: refusing
   it would drop every sparse checkout too, so `config.worktree` is read instead, 15.8.)
+- **A public way to mark a field local to the build** (an `add_field` keyword) instead of sphinx-codelinks' private
+  call (rule 26): a public API for a draft format. It may come with the final format 2.
+- **Sphinx-Needs reading sphinx-codelinks' `src_trace_local_url_field` by name** (rule 26): a coupling to another
+  extension's setting that Sphinx-Needs has nowhere else.
+- **Leaving out every `file:`-scheme value instead of a named field** (rule 26): Sphinx-Needs' local links are
+  relative paths, not `file:` URLs, so the two tools would leave out different things.
+- **Leaving out a reference field's values by their `file:` scheme** (rule 18's gap): ubCode could, Sphinx-Needs
+  could not (its local values are relative paths, in a list that can mix them with remote ones), so the two tools
+  would write different files for one configuration. Closed where a writer knows which values are local (the URL
+  fields as computed fields, or the local link composed on read).
+- **Refusing `..` in paths read from files** (a `.git` file's path, `commondir`, `core.worktree`; rule 15): every
+  submodule writes one (`gitdir: ../.git/modules/x`). Only the start, which no product hands with a `..`, is tested
+  (15.1).
+- **Taking git's whole `check-ref-format`** (rule 15.5): only the rules that let a name leave the ref directory are
+  taken (an empty, `.` or `..` segment; `\`, `:`, NUL); git's "a segment ending in `.`" is not, since git creates
+  such names (`a./b`).
+- **Following no link in a loose ref or `packed-refs`** (rule 18): git follows such a link, and a repository tool's
+  git directory of links needs it (15.3 reads files through links on purpose).

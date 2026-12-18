@@ -274,6 +274,7 @@ markers = [
   "jstest: marks tests as JavaScript test (deselect with '-m \"not jstest\"')",
   "benchmark: marks tests as expensive benchmark test (deselect with '-m \"not benchmark\"')",
   "bazel: tests that require a Bazel installation on PATH (deselect with '-m \"not bazel\"')",
+  "libclang_audit: sphinx-codelinks' libclang audit, a process per case, run in two of the four Extensions cells (deselect with '-m \"not libclang_audit\"')",
 ]
 filterwarnings = [
   "ignore:.*removed in Python 3.14.*:DeprecationWarning",

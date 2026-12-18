@@ -1,11 +1,13 @@
 import logging
 from typing import Protocol
 
-import typer
 from rich.console import Console
 from rich.text import Text
-from sphinx import version_info as _sphinx_version_info
-from sphinx.util import logging as sphinx_logging
+
+# Neither typer nor Sphinx is imported at module level: the analysis layer imports this
+# module, and a process that only analyses (the CLI, the libclang audit's children) would
+# otherwise pay for both at start-up. The styles are the values of typer's colour
+# constants, and the Sphinx backend imports Sphinx's logging when it is created
 
 
 class Logger:
@@ -24,7 +26,7 @@ class Logger:
     def debug(
         self,
         *msg: str | Text,
-        style: str | None = typer.colors.BRIGHT_BLACK,
+        style: str | None = "bright_black",
         highlight: bool = False,
         markup: bool = False,
         console: Console | None = None,
@@ -72,7 +74,7 @@ class Logger:
     def warning(
         self,
         *msg: str | Text,
-        style: str | None = typer.colors.YELLOW,
+        style: str | None = "yellow",
         highlight: bool = False,
         markup: bool = False,
         console: Console | None = None,
@@ -85,7 +87,7 @@ class Logger:
     def error(
         self,
         *msg: str | Text,
-        style: str | None = typer.colors.RED,
+        style: str | None = "red",
         highlight: bool = False,
         markup: bool = False,
         console: Console | None = None,
@@ -182,16 +184,22 @@ class _SphinxBackend:
     ``suppress_warnings`` and rendered on the Sphinx warning stream.
     """
 
-    # Sphinx 7 only; remove with the Sphinx 8 floor: Sphinx renders the warning type
-    # itself when show_warning_types is on (its default from 8.0); else it is appended here
-    _sphinx_renders_types = _sphinx_version_info >= (8,)
+    def __init__(self) -> None:
+        from sphinx import version_info
+        from sphinx.util import logging as sphinx_logging
+
+        self._get_logger = sphinx_logging.getLogger
+        # Sphinx 7 only; remove with the Sphinx 8 floor: Sphinx renders the warning type
+        # itself when show_warning_types is on (its default from 8.0); else it is
+        # appended here
+        self._sphinx_renders_types = version_info >= (8,)
 
     def debug(self, name: str, msg: str, _location: str | None, /) -> None:
-        sphinx_logging.getLogger(name).verbose(msg)
+        self._get_logger(name).verbose(msg)
 
     def info(self, name: str, msg: str, location: str | None, /) -> None:
         # an information line, never a warning: a `-W` build does not fail on it
-        sphinx_logging.getLogger(name).info(msg, location=location)
+        self._get_logger(name).info(msg, location=location)
 
     def warning(
         self, name: str, msg: str, subtype: str, location: str | None, /
@@ -199,7 +207,7 @@ class _SphinxBackend:
         message = msg
         if not self._sphinx_renders_types:
             message += f" [codelinks.{subtype}]" if subtype else " [codelinks]"
-        sphinx_logging.getLogger(name).warning(
+        self._get_logger(name).warning(
             message,
             type="codelinks",
             subtype=subtype,

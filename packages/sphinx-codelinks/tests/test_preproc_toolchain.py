@@ -220,7 +220,10 @@ SHARED_ARGUMENTS_TABLE = [
     ("wa_long", ["-Wa,--x"], True),
     ("xlinker_map", ["-Xlinker", "-Map=out.map"], True),
     # a separate value is judged as a word too (A3.1): the price, on the safe side
-    ("xlinker_specs", ["-Xlinker", "--specs=nano.specs"], False),  # GCC NEWLIB
+    # a spec word (--specs=NAME, -specs=NAME) is left to its file and to the word before
+    # it (the SHARED SPEC WORDS TABLE, tests/data/preproc/spec_words_table.json): the
+    # word rule alone no longer refuses it
+    ("xlinker_specs", ["-Xlinker", "--specs=nano.specs"], True),  # GCC NEWLIB
     ("xassembler_b", ["-Xassembler", "-B"], False),
     ("xclang_b", ["-Xclang", "-B"], False),
     ("isystem_value", ["-isystem", "-B"], False),
@@ -231,7 +234,7 @@ SHARED_ARGUMENTS_TABLE = [
     # clang takes a separate value for these, GCC reads a flag and then the next word as
     # an option of its own (GCC PICO with -B, NANO with --specs)
     ("isystem_after_b", ["-isystem-after", "-B/p/pico/"], False),
-    ("undefined_specs", ["-undefined", "--specs=nano.specs"], False),
+    ("undefined_specs", ["-undefined", "--specs=nano.specs"], True),  # spec word
     ("dependency_file_b", ["-dependency-file", "-B/p/pico/"], False),
     # a response file in a value position: GCC expands it before it reads any option
     ("define_response_file", ["-D", "@x.rsp"], False),  # GCC NANO
@@ -242,9 +245,9 @@ SHARED_ARGUMENTS_TABLE = [
     ("iwithprefixbefore_separate", ["-iwithprefixbefore", "inc"], True),
     ("iwithprefixbefore_joined", ["-iwithprefixbeforeinc"], True),
     # --specs, -specs: GCC NANO (picolibc.specs: picolibc)
-    ("specs_joined_long", ["--specs=nano.specs"], False),
+    ("specs_joined_long", ["--specs=nano.specs"], True),  # spec word
     ("specs_separate_long", ["--specs", "picolibc.specs"], False),  # GCC NANO
-    ("specs_joined", ["-specs=nano.specs"], False),
+    ("specs_joined", ["-specs=nano.specs"], True),  # spec word
     ("specs_separate", ["-specs", "nano.specs"], False),  # GCC NANO
     ("spec_abbreviated", ["--spec", "nano.specs"], False),  # GCC NANO
     ("spe_abbreviated", ["--spe", "nano.specs"], False),  # GCC NANO
@@ -621,9 +624,11 @@ def test_the_derivation_is_memoised_per_compiler(
     for name in ("a", "b", "c"):
         _toolchain(root / name)
     derived: list[Path] = []
-    derive = toolchain.derive
+    toolchain_of = toolchain.toolchain_of
     monkeypatch.setattr(
-        toolchain, "derive", lambda path: derived.append(path) or derive(path)
+        toolchain,
+        "toolchain_of",
+        lambda path: derived.append(path) or toolchain_of(path),
     )
     chains = toolchain.Toolchains(lambda _triple: True)
     for index in range(10_000):
@@ -731,10 +736,12 @@ WD = "-working-directory=/w"
 DERIVED = "/tc/arm-none-eabi"
 
 
-def _toolchain_fn(calls: list[str]) -> Callable[[list[str], str], str | None]:
-    def derived(_args: list[str], triple: str) -> str | None:
+def _toolchain_fn(
+    calls: list[str],
+) -> Callable[[list[str], str], tuple[str, tuple[str, ...]] | None]:
+    def derived(_args: list[str], triple: str) -> tuple[str, tuple[str, ...]]:
         calls.append(triple)
-        return DERIVED
+        return DERIVED, ()
 
     return derived
 
@@ -906,7 +913,7 @@ def test_a_parse_made_again_without_the_target_drops_the_derived_sysroot() -> No
         setting=None,
         host=lambda _t: False,
         sysroot_read=lambda _t: False,
-        toolchain=lambda _a, _t: DERIVED,
+        toolchain=lambda _a, _t: (DERIVED, ()),
     )
     (keep, kept), (drop, dropped) = again(args, decision)
     assert f"--sysroot={DERIVED}" in keep
@@ -1099,11 +1106,22 @@ def test_the_wrong_derived_entries_derive_nothing(
     derived for any of them, and no derivation is even tried."""
     root = tmp_path.resolve()
     compiler = _toolchain(root / "tc")
+    # the toolchain ships nano.specs and its directory: what refuses a spec word here
+    # is the word before it (A2.1), not a missing file
+    (root / "tc" / "arm-none-eabi" / "include" / "newlib-nano").mkdir()
+    (root / "tc" / "arm-none-eabi" / "lib").mkdir()
+    (root / "tc" / "lib" / "gcc" / "arm-none-eabi" / "13.2.1").mkdir(parents=True)
+    (root / "tc" / "libexec" / "gcc" / "arm-none-eabi" / "13.2.1").mkdir(parents=True)
+    (root / "tc" / "arm-none-eabi" / "lib" / "nano.specs").write_bytes(
+        b"%rename cpp_unique_options nano_cpp_unique_options\n\n"
+        b"*cpp_unique_options:\n-isystem =/include/newlib-nano %(nano_cpp_unique_options)\n"
+    )
     analyse, _ids, _ = _analyse(
         root, monkeypatch, [*before, str(compiler), *after], files=_RESPONSE_FILES
     )
     assert _decision(analyse, root).sysroot.source is SysrootSource.none
-    assert analyse.toolchains.record() == ()
+    if not any(word.startswith("--specs=") for word in after):
+        assert analyse.toolchains.record() == ()
 
 
 def test_a_known_launcher_derives(

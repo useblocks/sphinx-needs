@@ -1848,7 +1848,8 @@ class NeedsSphinxConfig:
     """What the writer's own entry of the UNRELEASED draft ``"2a3"`` is told about the
     work tree of the source directory (``git``, ``commit``, ``branch``, ``remote``,
     ``repo_path``, ``dirty``, ``shallow``), each told value winning over the one read;
-    read by that draft's writer only, and checked there. A dotted ``-D
+    the work tree is read only where ``git`` is told ``true``. Read by that draft's
+    writer only, and checked there. A dotted ``-D
     needs_json_origin.<key>=<value>`` wins over the same key of ``ubproject.toml``'s
     ``[needs.json_origin]``. Not documented until the draft is released."""
     build_needumls: str = field(
