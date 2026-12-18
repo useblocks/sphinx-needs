@@ -274,6 +274,11 @@ class AnalyseWarning:
     sub_type: str
 
 
+#: what a project's git reading is kept by (``SourceAnalyse``'s ``git_states``): the
+#: project, its ``src_dir`` and its configured ``git_root``, all it depends on
+GitStateKey = tuple[str, Path, Path | None]
+
+
 @dataclass
 class BuiltinHeaderWarnings:
     """What the libclang engine has already warned about clang's builtin headers, and
@@ -365,6 +370,7 @@ class SourceAnalyse:
         name: str = "",
         builtin_header_warnings: BuiltinHeaderWarnings | None = None,
         unit_memo: "dict[UnitKey, UnitRecord] | None" = None,
+        git_states: "dict[GitStateKey, utils.GitState] | None" = None,
         remote_url_pattern: str | None = None,
         derive_remote_url: bool = True,
     ) -> None:
@@ -383,6 +389,10 @@ class SourceAnalyse:
             headers it includes, kept between analyses (the Sphinx environment keeps
             one), so that an entry whose files did not change is not parsed again; by
             default this analysis' own.
+        :param git_states: What each project's repository said, kept between analyses
+            (a Sphinx build keeps one per build), so that a project's repository is
+            read, and its git warning made, once however many analyses of it there
+            are; by default this analysis' own.
         """
         self.name = name
         self.analyse_config = analyse_config
@@ -392,17 +402,18 @@ class SourceAnalyse:
         self.oneline_needs: list[OneLineNeed] = []
         self.multiline_needs: list[MultilineNeed] = []
         self.all_marked_content: list[NeedIdRefs | OneLineNeed | MultilineNeed] = []
-        # Use explicitly configured git_root if provided, otherwise auto-detect
-        if self.analyse_config.git_root is not None:
-            self.git_root: Path | None = self.analyse_config.git_root.resolve()
-        else:
-            self.git_root = utils.locate_git_root(self.analyse_config.src_dir)
-        self.git_remote_url: str | None = (
-            utils.get_remote_url(self.git_root) if self.git_root else None
-        )
-        self.git_commit_rev: str | None = (
-            utils.get_current_rev(self.git_root) if self.git_root else None
-        )
+        # the configured git_root if given (already checked), else the nearest work
+        # tree: read once per project and memo (#2708), each warning made once
+        git_key = (name, analyse_config.src_dir, analyse_config.git_root)
+        memo = git_states if git_states is not None else {}
+        state = memo.get(git_key)
+        if state is None:
+            state = memo[git_key] = utils.read_git_state(
+                name, analyse_config.src_dir, analyse_config.git_root
+            )
+        self.git_root: Path | None = state.root
+        self.git_remote_url: str | None = state.remote_url
+        self.git_commit_rev: str | None = state.commit
         self.project_path: Path = self.git_root or self.analyse_config.src_dir
         self.remote_url_pattern = remote_url_pattern
         self.derive_remote_url = derive_remote_url

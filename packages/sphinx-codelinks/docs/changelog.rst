@@ -85,6 +85,48 @@ New and Improved
 Fixes
 .....
 
+- 🐛 The git root of a ``src_dir`` that is itself the root of a work tree inside another repository's -- a
+  submodule, a nested repository, a linked worktree placed inside the main checkout -- is that work tree
+  (:ref:`git_root`). The search for the nearest ``.git`` tested ``src_dir`` itself after all its parents, so the
+  enclosing repository won: every remote link of such a project named the outer repository's commit and a path
+  relative to it (``ext/src/lib.cpp``), which the submodule does not have, and its references' root was the outer
+  work tree. A ``src_dir`` below the nested root was already right. A ``.git`` directory with no ``HEAD`` at
+  ``src_dir`` (an interrupted ``git init``) is now that project's git root too, so it gets no remote links, warned
+  as a ``HEAD`` (``codelinks.git_head``) and a ``config`` (``codelinks.git_config``) that do not exist, where the
+  enclosing repository's commit used to be taken: a directory with a
+  ``.git`` but no ``HEAD`` is no work tree, never the enclosing repository's, as Sphinx-Needs' own git reader rules.
+  ``env_version`` is 22, so the first build after the upgrade reads every document again.
+  (`#2706 <https://github.com/useblocks/sphinx-needs/issues/2706>`__)
+- 🐛 A ``remote_url_pattern`` that cannot be filled -- an unknown placeholder (``{rev}``, ``{end_line}``), an
+  unbalanced brace, or a format specification the values do not take (``{commit:d}``) -- is a
+  ``codelinks.remote_url_pattern`` warning when the configuration is read, naming the project and the placeholder or
+  the error, and the project's remote links are left out, as without a commit: its references fall back to the local
+  URL, where ``local_url_field`` is a field of its own (:ref:`remote_url_pattern`). It used to stop the Sphinx build at the first link with a ``KeyError`` crash
+  report, and ``codelinks analyse`` with a traceback; ``codelinks analyse`` now warns the same way and writes
+  ``remote_url`` as ``null`` for the project, with :ref:`set_remote_url` on or off (no link derived from ``origin``
+  in its place). Every other pattern is filled as before, except one whose fill depends on the line's type:
+  ``{line}`` is text in a created need's link (``3``, or ``3-L5`` for a marker spanning lines) and a number in a
+  reference's, so ``{line:d}`` (which failed for every created need), ``{commit:{line}}`` (for a spanning one) and
+  ``{line:03}`` (which wrote ``#L300`` for a need and ``#L003`` for a reference) are flagged now.
+  (`#2707 <https://github.com/useblocks/sphinx-needs/issues/2707>`__)
+- 🐛 A git file the build cannot read -- the git directory, a ``.git`` file, ``commondir``, ``HEAD``, a branch ref or
+  ``packed-refs``, at a mode the user may not read, or a directory where a file belongs -- is one warning naming it and
+  the error (``codelinks.git_head``, or ``codelinks.git_ref`` for the ref), and the project gets no remote links, as an
+  unreadable ``config`` already was a warning (:ref:`git_root`). It stopped the Sphinx build and ``codelinks analyse``
+  with a ``PermissionError``; with ``src_dir`` at or above the repository's root, discovery stopped first, at the
+  unreadable ``.git``. Discovery now never descends into a ``.git`` directory (:ref:`src_dir <source_dir>`), so it
+  stops nothing, and a source-suffixed file git keeps there is no longer traced. One case still stops discovery: a
+  ``.git`` FILE that cannot be read (a linked worktree's or a submodule's) above ``src_dir``, that is for a
+  ``src_dir`` below that work tree's root, with ``gitignore`` on. Each project's git warning, ``git root is not
+  found`` included, is made once per project in a build rather than once per ``src-trace`` directive (under
+  ``-j N``, once per reading process that analyses the project).
+  (`#2708 <https://github.com/useblocks/sphinx-needs/issues/2708>`__)
+- 🐛 ``remote_url_field`` equal to ``local_url_field`` with both URL kinds on is one ``codelinks.config`` warning naming
+  both settings, and the field holds the remote URL; the local URL is not written (``local_url_field``). The build
+  used to stop at start-up with Sphinx-Needs' "Duplicate need field" error, which named neither setting;
+  ``codelinks analyse`` now gives the warning too.
+  (`#2709 <https://github.com/useblocks/sphinx-needs/issues/2709>`__)
+
 - 🐛 C, C++, C# and Go: a Doxygen command line holding a comma in a ``/**``, ``/*!``, ``///`` or ``//!`` comment
   (``* @param a First operand, the augend``) is a ``doxygen_tag`` warning rather than a need with the id
   ``the augend``, under the default start sequence ``@``: the rule ``--!`` comments in VHDL follow, with the same

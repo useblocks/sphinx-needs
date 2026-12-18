@@ -1,3 +1,5 @@
+import re
+import string
 from collections import deque
 from collections.abc import Collection
 from dataclasses import MISSING, dataclass, field, fields, replace
@@ -1310,6 +1312,130 @@ def remote_url_pattern_warnings(config: CodeLinksConfig) -> list[str]:
                 "';'. Sphinx-Needs splits string-linked values on ',' and ';', so this "
                 "pattern's links will not render as one link."
             )
+    return warnings
+
+
+def effective_local_url_field(config: CodeLinksConfig) -> str | None:
+    """The field the local URL is written to, or ``None`` when none is written.
+
+    ``None`` when local URLs are off, and when remote URLs are on under the same field
+    name: the remote URL is written to the shared name and the local one is not, the
+    rule every writer of the local URL takes from here (#2709);
+    :func:`url_fields_warning` says so.
+    """
+    if not config.set_local_url:
+        return None
+    if config.set_remote_url and config.remote_url_field == config.local_url_field:
+        return None
+    return config.local_url_field
+
+
+def url_fields_warning(config: CodeLinksConfig) -> str | None:
+    """The warning for a local URL field that is not written because it shares its
+    name with the remote one, both kinds being on (:func:`effective_local_url_field`),
+    or ``None`` (``codelinks.config``)."""
+    if not (
+        config.set_local_url
+        and config.set_remote_url
+        and config.remote_url_field == config.local_url_field
+    ):
+        return None
+    return (
+        f'remote_url_field and local_url_field are both "{config.remote_url_field}"; '
+        "the remote URL is written to it and the local URL is not. Give "
+        "local_url_field another name to keep both"
+    )
+
+
+#: the placeholders a ``remote_url_pattern`` is filled with
+REMOTE_URL_PLACEHOLDERS = ("commit", "path", "line")
+
+#: what ``str.format`` raises for a pattern it cannot fill with the three placeholders
+_FILL_ERRORS = (KeyError, IndexError, ValueError, AttributeError, TypeError)
+
+
+def remote_url_pattern_problems(project: str, pattern: str) -> list[str]:
+    """Why a project's ``remote_url_pattern`` cannot be filled, one message per
+    problem, or ``[]`` (``codelinks.remote_url_pattern``; #2707).
+
+    The pattern is filled by ``str.format`` with ``commit``, ``path`` and ``line``
+    (:func:`~sphinx_codelinks.analyse.utils.fill_remote_url`), so three things stop
+    it: a pattern ``str.format`` cannot parse (an unbalanced brace); a placeholder
+    whose name, the text before its first ``.`` or ``[``, is none of the three (one
+    message per distinct one, as written); and, when neither, a fill with the values
+    the build passes -- a sha, a POSIX path, and the line as a number (a reference,
+    ``codelinks analyse``) and as the text a created need gets (``"1"``, ``"1-L2"``
+    for a marker spanning lines) -- that raises (``{commit:d}``, ``{commit.x}``), or
+    that gives the line as a number and as text differently (``{line:03}``), since a
+    created need's link and a reference's would then disagree. Everything else fills
+    as it always did, format specs and doubled braces included. A project whose
+    pattern has a problem gets no remote links (:func:`remote_url_pattern_fills`).
+    """
+    left_out = "and the project's remote links are left out"
+    try:
+        fields = [
+            (name, conversion, spec)
+            for _text, name, spec, conversion in string.Formatter().parse(pattern)
+            if name is not None
+        ]
+    except ValueError as error:
+        return [
+            f"project {project!r}: remote_url_pattern '{pattern}' is not a valid "
+            f"pattern ({error}), {left_out}"
+        ]
+    unknown: dict[str, None] = {}
+    for name, conversion, spec in fields:
+        if re.split(r"[.\[]", name, maxsplit=1)[0] not in REMOTE_URL_PLACEHOLDERS:
+            written = name + (f"!{conversion}" if conversion else "")
+            unknown.setdefault("{" + written + (f":{spec}" if spec else "") + "}")
+    if unknown:
+        return [
+            f"project {project!r}: remote_url_pattern uses the unknown placeholder "
+            f"{placeholder}; the known ones are {{commit}}, {{path}} and {{line}}, "
+            f"{left_out}"
+            for placeholder in unknown
+        ]
+    filled: dict[int | str, str] = {}
+    for line in (1, "1", "1-L2"):
+        try:
+            filled[line] = pattern.format(commit="0" * 40, path="a/b.c", line=line)
+        except _FILL_ERRORS as error:
+            return [
+                f"project {project!r}: remote_url_pattern '{pattern}' cannot be "
+                f"filled ({error}), {left_out}"
+            ]
+    if filled[1] != filled["1"]:
+        # the same line written by its type: a created need's link and a reference's
+        # would disagree (``{line:03}`` is ``001`` for one, ``100`` for the other)
+        return [
+            f"project {project!r}: remote_url_pattern '{pattern}' cannot be filled "
+            "alike for every link ({line} is text in a created need's link and a "
+            "number in a reference's, and this pattern formats the two differently), "
+            f"{left_out}"
+        ]
+    return []
+
+
+def remote_url_pattern_fills(pattern: str) -> bool:
+    """Whether ``pattern`` can be filled: the one rule the two places a pattern is
+    taken for filling apply (``project_analysis.url_context``, the build's, and
+    ``AnalyseProjects.run``, ``codelinks analyse``'s), which leave out the remote links
+    of a project whose pattern cannot be (:func:`remote_url_pattern_problems`)."""
+    return not remote_url_pattern_problems("", pattern)
+
+
+def remote_url_placeholder_warnings(config: CodeLinksConfig) -> list[str]:
+    """:func:`remote_url_pattern_problems` of every project that sets a pattern,
+    whether or not remote URLs are on."""
+    if not isinstance(config.projects, dict):
+        return []
+    warnings = []
+    for name, project_config in config.projects.items():
+        if not isinstance(project_config, dict):
+            continue
+        pattern = project_config.get("remote_url_pattern")
+        if isinstance(pattern, str) and pattern:
+            warnings.extend(remote_url_pattern_problems(name, pattern))
     return warnings
 
 
