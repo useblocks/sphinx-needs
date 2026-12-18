@@ -34,7 +34,7 @@ tests/
 ├── test_conformance.py   # runs the corpus and pins its case count
 ├── test_imports.py       # the stdlib-only fence
 ├── test_draft_conformance.py       # runs the draft's own corpus, pins its count
-├── test_draft_2a3_conformance.py   # runs the unreleased draft's corpus, its four layers, through the private switch
+├── test_draft_2a3_conformance.py   # runs the unreleased draft's corpus, its five layers, through the private switch
 ├── test_reader_2a3.py    # the unreleased draft: no released caller reaches it; messages; aliasing
 ├── test_need_id_conformance.py     # runs the need-id corpus, its laws, pins its counts
 ├── test_need_id.py       # what that corpus cannot state: messages, types

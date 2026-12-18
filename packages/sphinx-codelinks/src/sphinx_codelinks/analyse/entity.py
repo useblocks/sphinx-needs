@@ -686,13 +686,61 @@ def is_doc_comment(
         ``node.text`` when not given.
     """
     written = ((node.text or b"") if text is None else text).decode("utf-8", "replace")
-    for opening in _DOC_LINE_OPENINGS.get(comment_type, ()):
+    return _opens_with(
+        written,
+        _DOC_LINE_OPENINGS.get(comment_type, ()),
+        _DOC_BLOCK_OPENINGS.get(comment_type, ()),
+    )
+
+
+# The openings of a Doxygen comment, per language: Doxygen's comment blocks for the
+# C-like languages (``/**``, ``/*!``, ``///``, ``//!``) in C, C++, C# and Go, and its VHDL
+# comment (``--!``), with the plain-comment exceptions of ``_DOC_LINE_OPENINGS``. Apart
+# from ``is_doc_comment``'s table: that one also decides how a marker is attached, and
+# Doxygen's forms are not all a C# or Go documentation comment.
+_DOXYGEN_C_LINE_OPENINGS = ("///", "//!")
+_DOXYGEN_C_BLOCK_OPENINGS = ("/**", "/*!")
+_DOXYGEN_LINE_OPENINGS: dict[CommentType, tuple[str, ...]] = {
+    CommentType.cpp: _DOXYGEN_C_LINE_OPENINGS,
+    CommentType.cs: _DOXYGEN_C_LINE_OPENINGS,
+    CommentType.go: _DOXYGEN_C_LINE_OPENINGS,
+    CommentType.vhdl: ("--!",),
+}
+_DOXYGEN_BLOCK_OPENINGS: dict[CommentType, tuple[str, ...]] = {
+    CommentType.cpp: _DOXYGEN_C_BLOCK_OPENINGS,
+    CommentType.cs: _DOXYGEN_C_BLOCK_OPENINGS,
+    CommentType.go: _DOXYGEN_C_BLOCK_OPENINGS,
+}
+
+
+def is_doxygen_comment(text: bytes, comment_type: CommentType) -> bool:
+    """Whether a comment, written as ``text``, is a Doxygen comment: one whose lines the
+    ``doxygen_tag`` rule reads.
+
+    A C, C++, C# or Go comment opened by ``/**``, ``/*!``, ``///`` or ``//!``, or a VHDL
+    comment opened by ``--!``; ``////``, ``--!!``, ``/***`` and the empty ``/**/`` are
+    plain comments, as for :func:`is_doc_comment`.
+    """
+    return _opens_with(
+        text.decode("utf-8", "replace"),
+        _DOXYGEN_LINE_OPENINGS.get(comment_type, ()),
+        _DOXYGEN_BLOCK_OPENINGS.get(comment_type, ()),
+    )
+
+
+def _opens_with(
+    written: str, line_openings: tuple[str, ...], block_openings: tuple[str, ...]
+) -> bool:
+    """Whether ``written`` opens with one of ``line_openings`` or ``block_openings``,
+    not counting the plain comments a longer opening makes (``////``, ``--!!``,
+    ``/***``, ``/**/``)."""
+    for opening in line_openings:
         if written.startswith(opening):
             return not (
                 (opening == "///" and written.startswith("////"))
                 or (opening == "--!" and written.startswith("--!!"))
             )
-    for opening in _DOC_BLOCK_OPENINGS.get(comment_type, ()):
+    for opening in block_openings:
         if written.startswith(opening):
             return opening == "/*!" or not written[len(opening) :].startswith(
                 ("*", "/")

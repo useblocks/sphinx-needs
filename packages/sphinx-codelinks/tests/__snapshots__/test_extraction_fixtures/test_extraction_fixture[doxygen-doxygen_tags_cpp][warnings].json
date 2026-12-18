@@ -1,0 +1,30 @@
+[
+  {
+    "file_path": "case.cpp",
+    "lineno": 3,
+    "msg": "'@param' is a Doxygen tag, not a one-line need; use a start sequence that Doxygen comments do not contain",
+    "type": "need",
+    "sub_type": "doxygen_tag"
+  },
+  {
+    "file_path": "case.cpp",
+    "lineno": 9,
+    "msg": "'@param' is a Doxygen tag, not a one-line need; use a start sequence that Doxygen comments do not contain",
+    "type": "need",
+    "sub_type": "doxygen_tag"
+  },
+  {
+    "file_path": "case.cpp",
+    "lineno": 14,
+    "msg": "'@param' is a Doxygen tag, not a one-line need; use a start sequence that Doxygen comments do not contain",
+    "type": "need",
+    "sub_type": "doxygen_tag"
+  },
+  {
+    "file_path": "case.cpp",
+    "lineno": 18,
+    "msg": "'@param' is a Doxygen tag, not a one-line need; use a start sequence that Doxygen comments do not contain",
+    "type": "need",
+    "sub_type": "doxygen_tag"
+  }
+]

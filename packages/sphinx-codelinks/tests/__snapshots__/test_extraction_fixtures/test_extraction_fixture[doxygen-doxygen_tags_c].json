@@ -1,0 +1,154 @@
+[
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 2,
+        "column": 4
+      },
+      "end": {
+        "row": 2,
+        "column": 35
+      }
+    },
+    "tagged_scope": "int add(int a, int b);",
+    "scope": {
+      "kind": "declaration",
+      "start": 5,
+      "end": 5,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "add",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "add"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "need": {
+      "title": "Real Need",
+      "id": "IMPL_C_JAVADOC",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 8,
+        "column": 4
+      },
+      "end": {
+        "row": 8,
+        "column": 30
+      }
+    },
+    "tagged_scope": "int sub(int a, int b);",
+    "scope": {
+      "kind": "declaration",
+      "start": 11,
+      "end": 11,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "sub",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "sub"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "need": {
+      "title": "Real Need",
+      "id": "IMPL_C_QT",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 13,
+        "column": 5
+      },
+      "end": {
+        "row": 13,
+        "column": 35
+      }
+    },
+    "tagged_scope": "int mul(int a, int b);",
+    "scope": {
+      "kind": "declaration",
+      "start": 15,
+      "end": 15,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "mul",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "mul"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "need": {
+      "title": "Real Need",
+      "id": "IMPL_C_TRIPLE",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 17,
+        "column": 5
+      },
+      "end": {
+        "row": 17,
+        "column": 33
+      }
+    },
+    "tagged_scope": "int quo(int a, int b);",
+    "scope": {
+      "kind": "declaration",
+      "start": 19,
+      "end": 19,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "quo",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "quo"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "need": {
+      "title": "Real Need",
+      "id": "IMPL_C_BANG",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  }
+]
