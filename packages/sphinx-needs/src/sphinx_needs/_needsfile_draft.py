@@ -41,7 +41,9 @@ writer's own entry and the entries of its upstreams that the hops it writes name
 each upstream hop's ``origin`` as that table keys it. The writer's and the two readers'
 ``"2a3"`` branches (this module's writer, ``needimport`` and ``needs_external_needs``) are
 the only routes to ub-needs-exchange's private ``_origins``, each importing it inside that
-branch alone.
+branch alone. Its second slice reads the work tree's git facts only where the project asks
+(``needs_json_origin``'s ``git = true``), and leaves sphinx-codelinks' local-link field,
+which that extension names through :func:`_name_local_link_field`, out of every record.
 """
 
 from __future__ import annotations
@@ -118,7 +120,15 @@ _REMOTE_UNSURE_CAUSES: Final = {
     "include": "includes another file ([include] or [includeIf])",
     "insteadOf": "rewrites the origin url (an insteadOf value is a prefix of it)",
 }
-"""``"2a3"``: what ``json_origin_remote_unsure`` says of each cause rule 16.9 names."""
+"""``"2a3"``: what ``json_origin_remote_unsure`` says of each cause rule 16.9 names,
+where rule 16 gives a url."""
+
+_REMOTE_UNSURE_INCLUDE_NO_URL: Final = (
+    "has no origin url that can be read and includes another file ([include] or "
+    "[includeIf]), which may hold it"
+)
+"""``"2a3"``: what ``json_origin_remote_unsure`` says of an include where rule 16 gives
+no url (none, or one that is not UTF-8): the included file may hold the remote."""
 
 
 def read_drafts() -> tuple[str, ...]:
@@ -198,6 +208,26 @@ def check_json_format_config(needs_config: NeedsSphinxConfig) -> None:
 _WARNED: Final = "_sphinx_needs_draft_warned"
 """The attribute of the ``Sphinx`` application that says its build has said what a draft
 file is (never of the environment, which is pickled)."""
+
+_LOCAL_LINK_FIELD: Final = "_sphinx_needs_draft_local_link_field"
+"""The attribute of the ``Sphinx`` application that names the field holding a link into
+the build's own output (never of the environment or its configuration, which are
+pickled, and never module state, which would outlive the application)."""
+
+
+def _name_local_link_field(app: Sphinx, name: str, /) -> None:
+    """``"2a3"`` (PRIVATE, for sphinx-codelinks alone): ``name`` is the field of
+    ``app``'s project that holds a link into the build's own html output (a path, dead
+    for every reader of the file), so a ``"2a3"`` file leaves it out of every record it
+    writes. sphinx-codelinks calls it where it registers its local-link field; nothing
+    public changes while ``"2a3"`` is a draft."""
+    setattr(app, _LOCAL_LINK_FIELD, name)
+
+
+def _local_link_field(app: Sphinx, /) -> str | None:
+    """The field :func:`_name_local_link_field` named for ``app``; ``None`` for none."""
+    name = getattr(app, _LOCAL_LINK_FIELD, None)
+    return name if isinstance(name, str) else None
 
 
 def warn_on_write(app: Sphinx, env: BuildEnvironment) -> None:
@@ -328,9 +358,18 @@ def source_hops(need: NeedItem, /) -> tuple[NeedSourceHop, ...]:
 
 
 class NeedsFileDraft:
-    """The records and the envelope of a draft document, for one build's configuration."""
+    """The records and the envelope of a draft document, for one build's configuration.
 
-    def __init__(self, env: BuildEnvironment) -> None:
+    :param local_link_field: ``"2a3"``: the field that holds a link into the build's own
+        output (:func:`_local_link_field` of the application), left out of every
+        record's ``fields`` -- its own needs' and those it copies alike -- and nowhere
+        else: never through ``needs_json_exclude_fields``, whose names also select
+        record keys and the table. ``None``: nothing is left out.
+    """
+
+    def __init__(
+        self, env: BuildEnvironment, *, local_link_field: str | None = None
+    ) -> None:
         self._config = env.config
         self._needs_config = NeedsSphinxConfig(env.config)
         self._schema = SphinxNeedsData(env).get_schema()
@@ -342,6 +381,8 @@ class NeedsFileDraft:
         # "2a3": the writer's own entry, read once per writer (a per-id build writes
         # many files of one build)
         self._own_entry: dict[str, Any] | None = None
+        # "2a3" only: format 1 and "2a2" write the field as before
+        self._left_out = local_link_field if self._format == UNRELEASED_DRAFT else None
 
     def record(
         self, need: NeedItem, /, *, upstream_keys: Sequence[str] = ()
@@ -365,6 +406,9 @@ class NeedsFileDraft:
             for name, value in need.iter_extra_items()
             if name not in exclude and declared.declares(name) and value is not None
         )
+        if self._left_out is not None:
+            # "2a3": a link into the writing build's own output is dead for a reader
+            fields.pop(self._left_out, None)
         links = {
             name: [_link_to_json(link, conditions=self._conditions) for link in items]
             for name, items in need.iter_links_items(as_str=False)
@@ -490,8 +534,8 @@ class NeedsFileDraft:
         if not isinstance(told, Mapping):
             told = {}
         read: dict[str, Any] | None = None
-        # rule 17: only a VALID told false reads nothing; any other value is not told
-        if _origins._told_boolean(told.get("git")) is not False:
+        # rule 17: git facts on request only, a valid told true
+        if _origins.reads_the_work_tree(told):
             found = read_work_tree(self._srcdir)
             if isinstance(found, NoWorkTree):
                 if found.reason is not None:
@@ -509,18 +553,22 @@ class NeedsFileDraft:
                     read["repo_path"] = found.repo_path
                 if found.branch is not None:
                     read["branch"] = found.branch
-                if found.origin_url is not None:
-                    read["origin_url"] = found.origin_url
+                # rule 16's url, before 16.9: own_entry writes no url 16.9 left out
+                if found.origin_url_read is not None:
+                    read["origin_url"] = found.origin_url_read
                 if found.origin_dropped is not None:
                     read["origin_dropped"] = found.origin_dropped
         own, findings = _origins.own_entry(project, read, told)
         dropped = (read or {}).get("origin_dropped")
+        cause = (
+            _REMOTE_UNSURE_INCLUDE_NO_URL
+            if dropped == "include" and "origin_url" not in (read or {})
+            else _REMOTE_UNSURE_CAUSES.get(dropped or "", "")
+        )
         for code, key in findings:
             log_warning(
                 LOGGER,
-                _ORIGIN_FINDINGS[code].format(
-                    key=key, cause=_REMOTE_UNSURE_CAUSES.get(dropped or "", "")
-                ),
+                _ORIGIN_FINDINGS[code].format(key=key, cause=cause),
                 "config",
                 None,
                 once=True,

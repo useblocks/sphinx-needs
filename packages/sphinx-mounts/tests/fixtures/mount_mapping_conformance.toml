@@ -81,7 +81,8 @@
 #     not, whose own `include` and `exclude` take them -- which this reader names under
 #     the walking mount and does not report.
 #     `path_escape` is judged on the documents' dependencies, so its cases reference files
-#     with `literalinclude`, which both readers record as a dependency
+#     with `literalinclude`, which both readers record as a dependency, or with `image`
+#     where the case is about an asset reference, which both readers check too
 #   - a case carrying `divergent` is one a tool answers otherwise. Each key names a tool,
 #     its value a table of what that tool answers INSTEAD, in the keys of `expect` (a key
 #     it does not give is the case's), plus its reason:
@@ -2230,7 +2231,7 @@ findings = []
 [[case]]
 name = "a-path-check-allow-glob-is-refused"
 section = "confinement"
-why = "an entry is an exact file, and a glob is a hard error (sections 4, 9)"
+why = "an entry names a file, or a folder when written with a trailing /, never a pattern: a glob is a hard error (sections 4, 9)"
 toml = '''
 [[source.mounts]]
 dir = "../bundle"
@@ -2249,7 +2250,7 @@ refused = true
 [[case]]
 name = "a-path-check-allow-directory-is-refused"
 section = "confinement"
-why = "an entry naming an existing directory is a hard error, since it would exempt a tree (sections 4, 9)"
+why = "an entry written without a trailing / names one file, so one naming an existing directory is a hard error: the spelling decides, never the disk (sections 4, 9)"
 toml = '''
 [[source.mounts]]
 dir = "../bundle"
@@ -2257,6 +2258,309 @@ mount_at = "api"
 path_check_allow = ["../src"]
 '''
 tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: ../src/BUILD\n", "src/BUILD" = "build\n" }
+[case.divergent.ubcode]
+row = "`path_check_allow` (§4, §9)"
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = ["invalid_mount", "path_escape"]
+[case.expect]
+refused = true
+[[case]]
+name = "path-check-allow-folder-exempts-every-file-below-it"
+section = "confinement"
+why = "an entry written with a trailing / names a folder, and every file at any depth below it is inside (sections 4, 9, sphinx-needs#2700)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+path_check = "error"
+path_check_allow = ["../gen/"]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: ../gen/top.txt\n\n.. literalinclude:: ../gen/a/b/c/deep.txt\n", "gen/top.txt" = "top\n", "gen/a/b/c/deep.txt" = "deep\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = []
+
+[[case]]
+name = "path-check-allow-folder-leaves-its-neighbours-escapes"
+section = "confinement"
+why = "a folder entry exempts what is below the folder, never what is beside it: a file next to the folder still escapes (section 9)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+path_check_allow = ["../out/gen/"]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: ../out/gen/x.txt\n\n.. literalinclude:: ../out/OTHER\n", "out/gen/x.txt" = "gen\n", "out/OTHER" = "other\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = ["path_escape"]
+
+[[case]]
+name = "path-check-allow-folder-is-compared-by-component"
+section = "confinement"
+why = "below a folder is compared component by component, never as a string prefix: a sibling folder whose name starts with the entry's still escapes (section 9)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+path_check_allow = ["../gen/"]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: ../gen-old/x.txt\n", "gen/x.txt" = "gen\n", "gen-old/x.txt" = "old\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = ["path_escape"]
+
+[[case]]
+name = "path-check-allow-mixes-folders-and-files"
+section = "confinement"
+why = "folder and file entries mix in one list, each read by its own spelling: the file entry still exempts one file, so its neighbour escapes (sections 4, 9)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+path_check_allow = ["../gen/", "../src/BUILD"]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: ../gen/x.txt\n\n.. literalinclude:: ../src/BUILD\n\n.. literalinclude:: ../src/OTHER\n", "gen/x.txt" = "gen\n", "src/BUILD" = "build\n", "src/OTHER" = "other\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = ["path_escape"]
+
+[[case]]
+name = "path-check-allow-folder-named-through-a-link"
+section = "confinement"
+why = "a folder entry is compared resolved, as a root is: one written through a directory link (bazel-bin) holds what is below the link's target (sections 3, 9)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+path_check = "error"
+path_check_allow = ["../bazel-bin/doxygen/"]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: ../bazel-bin/doxygen/a.txt\n", "out/real/doxygen/a.txt" = "a\n", "bazel-bin" = { link = "out/real" } }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = []
+
+[[case]]
+name = "path-check-allow-folder-of-file-links-exempts-their-targets"
+section = "confinement"
+why = "a staged folder is a real directory of file links into another tree: a reference through one of its file links resolves to the link's target, which counts as below the folder (section 9 identity set, sphinx-needs#2700)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+path_check = "error"
+path_check_allow = ["../sandbox/doxygen/"]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: ../sandbox/doxygen/index.txt\n\n.. literalinclude:: ../sandbox/doxygen/html/sub/page.txt\n", "execroot/doxygen/index.txt" = "index\n", "execroot/doxygen/html/sub/page.txt" = "page\n", "sandbox/doxygen/index.txt" = { link = "../../execroot/doxygen/index.txt" }, "sandbox/doxygen/html/sub/page.txt" = { link = "../../../../execroot/doxygen/html/sub/page.txt" } }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = []
+
+[[case]]
+name = "path-check-allow-folder-link-target-is-inside-however-spelled"
+section = "confinement"
+why = "a reference spelled straight to the target of one of a staged folder's file links is inside too, as the mount's identity set accepts a climb to one of its targets (section 9 identity set, sphinx-needs#2700)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+path_check_allow = ["../sandbox/doxygen/"]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: ../execroot/doxygen/index.txt\n\n.. literalinclude:: ../execroot/doxygen/unstaged.txt\n", "execroot/doxygen/index.txt" = "index\n", "execroot/doxygen/unstaged.txt" = "unstaged\n", "sandbox/doxygen/index.txt" = { link = "../../execroot/doxygen/index.txt" } }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = ["path_escape"]
+
+[[case]]
+name = "path-check-allow-folder-does-not-enter-its-directory-links"
+section = "confinement"
+why = "a file reached through a directory link inside an allowed folder resolves outside it, and the folder's identity set never enters a directory link, so it escapes (section 9)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+path_check_allow = ["../gen/"]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: ../gen/linked/x.txt\n", "elsewhere/x.txt" = "elsewhere\n", "gen/own.txt" = "own\n", "gen/linked" = { link = "../elsewhere" } }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = ["path_escape"]
+
+[[case]]
+name = "path-check-allow-folder-image-through-a-directory-link-escapes"
+section = "confinement"
+why = "an asset reference below an allowed folder as written, reaching out through a directory link inside it, is asked where it really is, as under a root, and escapes (sections 3, 9)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+path_check_allow = ["../gen/"]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. image:: ../gen/linked/x.png\n\n.. image:: ../gen/own.png\n", "elsewhere/x.png" = "png\n", "gen/own.png" = "png\n", "gen/linked" = { link = "../elsewhere" } }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = ["path_escape"]
+
+[[case]]
+name = "path-check-allow-folder-staged-image-is-inside"
+section = "confinement"
+why = "an asset reference through a file link of an allowed folder resolves to the link's target, which counts as below the folder (section 9 identity set, sphinx-needs#2700)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+path_check = "error"
+path_check_allow = ["../staged/"]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. image:: ../staged/a.png\n", "cache/a.png" = "png\n", "staged/a.png" = { link = "../cache/a.png" } }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = []
+
+[[case]]
+name = "path-check-allow-folder-identity-ignores-file-links-behind-its-directory-links"
+section = "confinement"
+why = "the folder's identity set never enters a directory link inside it, so a file link behind one adds nothing: a reference through that path resolves to the file link's target and escapes (section 9 identity set, sphinx-needs#2700)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+path_check_allow = ["../gen/"]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: ../gen/linked/x.txt\n", "cache/x.txt" = "cache\n", "elsewhere/x.txt" = { link = "../cache/x.txt" }, "gen/own.txt" = "own\n", "gen/linked" = { link = "../elsewhere" } }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = ["path_escape"]
+
+[[case]]
+name = "a-path-check-allow-folder-not-on-disk-is-silent"
+section = "confinement"
+why = "a folder entry naming nothing on disk is not reported, as a file entry is not (sections 4, 9)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+path_check_allow = ["../gen/later/"]
+'''
+tree = { "bundle/page.rst" = "" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = []
+
+[[case]]
+name = "path-check-allow-folder-on-a-file-list"
+section = "confinement"
+why = "a folder entry applies to a file-list mount as to a directory one (section 4)"
+toml = '''
+[[source.mounts]]
+files = ["../bundle/page.rst"]
+mount_at = "api"
+path_check = "error"
+path_check_allow = ["../gen/"]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: ../gen/a/x.txt\n", "gen/a/x.txt" = "gen\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = []
+
+[[case]]
+name = "path-check-allow-folder-on-a-file-list-with-files-root"
+section = "confinement"
+why = "a folder entry applies to a file-list mount with files_root as to any mount, beside the root set files_root adds (sections 4, 5.2, 9)"
+toml = '''
+[[source.mounts]]
+files = ["../bundle/guide/page.rst"]
+files_root = "../bundle"
+mount_at = "api"
+path_check = "error"
+path_check_allow = ["../gen/"]
+'''
+tree = { "bundle/guide/page.rst" = "Page\n====\n\n.. literalinclude:: ../../gen/a/x.txt\n\n.. literalinclude:: ../snippets/s.txt\n", "bundle/snippets/s.txt" = "s\n", "gen/a/x.txt" = "gen\n" }
+[case.expect]
+docnames = ["api/guide/page", "index"]
+paths = { "api/guide/page" = "../bundle/guide/page.rst" }
+findings = []
+
+[[case]]
+name = "path-check-allow-folder-may-hold-the-bundle"
+section = "confinement"
+why = "a folder entry is allowed as written, however wide: one holding the bundle and the host is the author's choice, and nothing is reported (section 9)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+path_check_allow = ["../"]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: ../src/BUILD\n", "src/BUILD" = "build\n" }
+[case.expect]
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = []
+
+[[case]]
+name = "a-path-check-allow-directory-link-is-refused"
+section = "confinement"
+why = "an entry written without a trailing / that names a link to a directory is refused like the directory, judged through the link (sections 4, 9)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+path_check_allow = ["../alias"]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: ../src/BUILD\n", "src/BUILD" = "build\n", "alias" = { link = "src" } }
+[case.divergent.ubcode]
+row = "`path_check_allow` (§4, §9)"
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = ["invalid_mount", "path_escape"]
+[case.expect]
+refused = true
+
+[[case]]
+name = "a-path-check-allow-folder-naming-a-file-is-refused"
+section = "confinement"
+why = "an entry written with a trailing / that names an existing file is a hard error: the spelling says folder, the disk says file (sections 4, 9)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+path_check_allow = ["../src/BUILD/"]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: ../src/BUILD\n", "src/BUILD" = "build\n" }
+[case.divergent.ubcode]
+row = "`path_check_allow` (§4, §9)"
+docnames = ["api/page", "index"]
+paths = { "api/page" = "../bundle/page.rst" }
+findings = ["invalid_mount", "path_escape"]
+[case.expect]
+refused = true
+
+[[case]]
+name = "a-path-check-allow-folder-naming-a-file-link-is-refused"
+section = "confinement"
+why = "an entry written with a trailing / that names a link to a file is refused like the file, judged through the link (sections 4, 9)"
+toml = '''
+[[source.mounts]]
+dir = "../bundle"
+mount_at = "api"
+path_check_allow = ["../src/BUILD.link/"]
+'''
+tree = { "bundle/page.rst" = "Page\n====\n\n.. literalinclude:: ../src/BUILD\n", "src/BUILD" = "build\n", "src/BUILD.link" = { link = "BUILD" } }
 [case.divergent.ubcode]
 row = "`path_check_allow` (§4, §9)"
 docnames = ["api/page", "index"]

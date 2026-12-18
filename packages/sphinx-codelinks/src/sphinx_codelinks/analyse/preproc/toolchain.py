@@ -30,9 +30,9 @@ whose target was decided from its compiler's name, and only when every rule of
   read when the database is loaded): every word before the compiler word is a known
   launcher (:func:`known_launchers`: ``ccache``, ``sccache``, ``distcc``), and no word
   after it, each judged on its own wherever it stands, selects other headers
-  (:func:`selects_other_headers`: a response file, ``-specs``, ``-B``,
-  ``-iwithprefix``, ``-no-canonical-prefixes``, and every long option outside a short
-  allow-list);
+  (:func:`selects_other_headers`: a response file, ``-specs`` in any spelling but
+  ``--specs=NAME`` and ``-specs=NAME``, ``-B``, ``-iwithprefix``,
+  ``-no-canonical-prefixes``, and every long option outside a short allow-list);
 - the compiler is named with a directory (:func:`compiler_path`: a bare name is never
   looked up on ``PATH``, so that the read does not depend on the environment);
 - the resolved compiler is still a GNU driver carrying the triple (a launcher
@@ -41,7 +41,12 @@ whose target was decided from its compiler's name, and only when every rule of
   file-system failure is "not accepted", never an exception);
 - the loaded libclang reads a bare-metal sysroot's ``include`` for the triple, and not
   its ``usr/include`` (the EVIDENCE, :func:`.target.bare_metal_sysroot_by`, asked in
-  memory; every failure is "no").
+  memory; every failure is "no");
+- every spec word (``--specs=NAME``, ``-specs=NAME``: :func:`spec_words`) names a file
+  of that toolchain that :func:`.specs.read_spec_file` accepts, at most one of them adds
+  directories, and the word before each adding one may precede it
+  (:func:`.specs.may_precede_an_adding_spec_word`): the derivation then carries the
+  directories that file adds, searched first among the system directories.
 
 :func:`derive` reads the file system as it is now and nothing else, so the Sphinx
 extension calls it again to see whether a derivation changed (a toolchain installed,
@@ -53,8 +58,10 @@ from __future__ import annotations
 import os
 import re
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
+from sphinx_codelinks.analyse.preproc import specs as spec_files
 from sphinx_codelinks.analyse.preproc.compile_db import target_of_compiler
 
 _BARE_METAL_ENDINGS = ("eabi", "elf")
@@ -81,7 +88,9 @@ def in_scope(triple: str, evidence: Callable[[str], bool]) -> bool:
 _SELECTS_OTHER_HEADERS = ("-specs", "-B", "-iwithprefix", "-no-canonical-prefixes")
 """The single-dash options with which GCC reads other C library headers than its
 default, measured with two GCC 13.2 builds: ``-specs=nano.specs`` (and
-``picolibc.specs``) adds another C library's directory first, ``-B<prefix>`` adds
+``picolibc.specs``) adds another C library's directory first (a spec word,
+``--specs=NAME`` or ``-specs=NAME``, is not judged here: :func:`spec_words` keeps it
+for its file to decide), ``-B<prefix>`` adds
 ``<prefix>/include`` first, ``-iwithprefix <dir>`` puts ``<iprefix><dir>`` on GCC's
 system chain AHEAD of the C library (clang puts it after a sysroot's), and with
 ``-no-canonical-prefixes`` GCC finds its directories from the compiler's path as
@@ -165,15 +174,57 @@ def selects_other_headers(words: list[str]) -> bool:
 
     Every word is judged on its own by :func:`_word_selects_other_headers`, wherever it
     stands, also where it is another option's separate value (``-isystem -B``,
-    ``-D @x.rsp``, ``-Xlinker --specs=f``): which word is a value is GCC's grammar, and
+    ``-D @x.rsp``, ``-Xlinker -B``): which word is a value is GCC's grammar, and
     GCC expands a response file before it reads any option. The items of a ``-Wp,a,b``
     list (GCC splits it at each comma for its preprocessor) are judged the same way; a
-    ``-Wa,`` or ``-Wl,`` list is one word."""
+    ``-Wa,`` or ``-Wl,`` list is one word. A spec word (``--specs=NAME``,
+    ``-specs=NAME``, wherever it stands) is left to its file (:func:`spec_words`); one
+    inside a ``-Wp,`` list is judged here, and refuses."""
     for word in words:
+        if spec_files.spec_name(word) is not None:
+            continue  # its file decides (:func:`spec_words`)
         if word.startswith(_WP):
             if any(map(_word_selects_other_headers, word[len(_WP) :].split(","))):
                 return True
         elif _word_selects_other_headers(word):
+            return True
+    return False
+
+
+def spec_words(argv: list[str], compiler: int | None) -> tuple[tuple[str, bool], ...]:
+    """The spec words of an entry's words ``argv`` after its compiler word (index
+    ``compiler``), as the database writes them: each one's NAME
+    (:func:`.specs.spec_name`) and whether the word directly before it may precede a
+    spec word whose file adds directories (:func:`.specs.may_precede_an_adding_spec_word`;
+    the compiler word itself always may: it does not start with ``-``, since
+    :func:`.compile_db.compiler_index` stops at the first word that does). Empty
+    without a compiler word."""
+    if compiler is None:
+        return ()
+    found: list[tuple[str, bool]] = []
+    for index in range(compiler + 1, len(argv)):
+        name = spec_files.spec_name(argv[index])
+        if name is not None:
+            before = argv[index - 1]
+            found.append((name, spec_files.may_precede_an_adding_spec_word(before)))
+    return tuple(found)
+
+
+_ISYSROOT = "-isysroot"
+
+
+def names_an_isysroot(argv: list[str], compiler: int | None) -> bool:
+    """Whether an entry's words ``argv`` after its compiler word (index ``compiler``)
+    give GCC's preprocessor an ``-isysroot``, which moves a spec file's ``=``
+    directories (measured, Arm GNU 13.2): a word starting ``-isysroot`` (the value in
+    the next word or joined, ``-isysroot=DIR`` included, and the word after
+    ``-Xpreprocessor``), or an item of a ``-Wp,`` word starting so. ``--isysroot`` is
+    not one: the driver refuses it."""
+    if compiler is None:
+        return False
+    for word in argv[compiler + 1 :]:
+        items = word[len(_WP) :].split(",") if word.startswith(_WP) else [word]
+        if any(item.startswith(_ISYSROOT) for item in items):
             return True
     return False
 
@@ -239,8 +290,29 @@ def _is_file(path: Path) -> bool:
         return False
 
 
+@dataclass(frozen=True)
+class Toolchain:
+    """A toolchain a sysroot is derived from (:func:`toolchain_of`)."""
+
+    sysroot: str
+    """The derived sysroot, spelled ``parent(D)/P`` or ``parent(D)/lib/P``."""
+    top: str
+    """``parent(D)``, ``D`` the resolved compiler's directory."""
+    prefix: str
+    """``P``, the triple prefix as the compiler's name writes it."""
+    first: bool
+    """The sysroot is candidate 1, ``parent(D)/P`` (the Arm GNU layout, whose GCC has
+    its sysroot there), not candidate 2, ``parent(D)/lib/P`` (Debian's)."""
+
+
 def derive(compiler: Path) -> str | None:
-    """The sysroot the toolchain of ``compiler`` (a compiler's path, absolute) holds,
+    """The sysroot :func:`toolchain_of` derives for ``compiler``, or ``None``."""
+    found = toolchain_of(compiler)
+    return found.sysroot if found is not None else None
+
+
+def toolchain_of(compiler: Path) -> Toolchain | None:
+    """The toolchain of ``compiler`` (a compiler's path, absolute) and the sysroot it holds,
     by the candidates of the module docs, as the file system is now; ``None`` when the
     compiler is no GNU driver's name (:func:`gnu_driver_name`), does not exist or cannot
     be resolved or read, when the resolved file is no GNU driver either or no longer
@@ -261,21 +333,32 @@ def derive(compiler: Path) -> str | None:
     ):
         return None
     top = resolved.parent.parent
-    for candidate in (top / written, top / "lib" / written):
+    for first, candidate in ((True, top / written), (False, top / "lib" / written)):
         if _is_file(candidate / "include" / "stdio.h"):
-            return str(candidate)
+            return Toolchain(str(candidate), str(top), written, first)
     return None
 
 
+Derivation = tuple[str, tuple[str, ...]]
+"""A derived sysroot and the directories its entry's spec files add (each searched
+first among the system directories, in order)."""
+
+SpecRecord = tuple[tuple[Toolchain, str, spec_files.SpecRead | None], ...]
+"""Each ``(toolchain, NAME)`` an analysis read a spec file for, with what
+:func:`.specs.read_spec_file` gave (``None``: not accepted)."""
+
+
 class Toolchains:
-    """The derivations of one analysis: :func:`derive` memoised per compiler path, and
-    the record of what each compiler the analysis derived for (or tried to) gave."""
+    """The derivations of one analysis: :func:`toolchain_of` memoised per compiler
+    path, each spec file memoised per ``(toolchain, NAME)``, and the records of what
+    each gave."""
 
     def __init__(self, evidence: Callable[[str], bool]) -> None:
         """:param evidence: Whether the loaded libclang reads a bare-metal sysroot for
         a triple (:func:`.target.bare_metal_sysroot_by`)."""
         self._evidence = evidence
-        self._derived: dict[str, str | None] = {}
+        self._derived: dict[str, Toolchain | None] = {}
+        self._specs: dict[tuple[Toolchain, str], spec_files.SpecRead | None] = {}
 
     def sysroot_for(
         self,
@@ -285,14 +368,36 @@ class Toolchains:
         *,
         refused: bool = False,
     ) -> str | None:
+        """The sysroot :meth:`derivation_for` derives for an entry without spec
+        words."""
+        derived = self.derivation_for(word, directory, triple, refused=refused)
+        return derived[0] if derived is not None else None
+
+    def derivation_for(
+        self,
+        word: str,
+        directory: Path,
+        triple: str,
+        *,
+        refused: bool = False,
+        specs: tuple[tuple[str, bool], ...] = (),
+        isysroot: bool = False,
+    ) -> Derivation | None:
         """The sysroot derived for an entry whose compiler is ``word``, run in
         ``directory``, whose parse is for ``triple`` (the triple its compiler's name
-        carries): every rule of the module docs, cheapest first; ``None`` when one
-        fails.
+        carries), and the directories its spec files add: every rule of the module
+        docs, cheapest first; ``None`` when one fails.
 
         :param refused: The entry's words as the database writes them refuse a derived
             sysroot (:func:`refuses`, kept by the loader as
-            :attr:`.compile_db.DatabaseEntry.derivation_refused`)."""
+            :attr:`.compile_db.DatabaseEntry.derivation_refused`).
+        :param specs: The entry's spec words (:func:`spec_words`, kept as
+            :attr:`.compile_db.DatabaseEntry.specs`); read only once a sysroot would
+            be derived without them.
+        :param isysroot: The entry gives its preprocessor an ``-isysroot``
+            (:func:`names_an_isysroot`, kept as
+            :attr:`.compile_db.DatabaseEntry.isysroot`): a spec file adding an ``=``
+            directory is then not accepted, since that moves it."""
         if refused or not bare_metal_name(triple) or not gnu_driver_name(word):
             return None
         path = compiler_path(word, directory)
@@ -300,17 +405,61 @@ class Toolchains:
             return None
         key = os.fspath(path)
         if key not in self._derived:
-            self._derived[key] = derive(path)
-        sysroot = self._derived[key]
-        if sysroot is None or not self._evidence(triple):
+            self._derived[key] = toolchain_of(path)
+        found = self._derived[key]
+        if found is None or not self._evidence(triple):
             return None
-        return sysroot
+        if specs and not spec_files.reads_spec_files(found.prefix):
+            return None
+        added: tuple[str, ...] = ()
+        adding: set[str] = set()
+        read: list[tuple[str, spec_files.SpecRead]] = []
+        headers: frozenset[str] = frozenset()
+        for name, may_add in specs:
+            spec = self._spec(found, name)
+            if spec is None:
+                return None
+            if spec.adds:
+                if not may_add or (isysroot and spec.sysroot_relative):
+                    return None
+                adding.add(name)
+                added = spec.adds
+                headers = spec.headers
+            read.append((name, spec))
+        if len(adding) > 1:
+            return None
+        # one namespace per entry: no other spec file names the adding file's two names
+        if any(name not in adding and spec.names & headers for name, spec in read):
+            return None
+        return found.sysroot, added
+
+    def _spec(self, found: Toolchain, name: str) -> spec_files.SpecRead | None:
+        key = (found, name)
+        if key not in self._specs:
+            self._specs[key] = spec_files.read_spec_file(found, name)
+        return self._specs[key]
 
     def record(self) -> tuple[tuple[str, str | None], ...]:
         """Each compiler path the analysis read the file system for, with what
         :func:`derive` gave (``None``: nothing), sorted: the Sphinx extension derives
         each again in a later build, and a difference re-reads the document."""
-        return tuple(sorted(self._derived.items()))
+        return tuple(
+            sorted(
+                (compiler, found.sysroot if found is not None else None)
+                for compiler, found in self._derived.items()
+            )
+        )
+
+    def spec_record(self) -> SpecRecord:
+        """Each ``(toolchain, NAME)`` the analysis read a spec file for, with what it
+        gave, sorted: the Sphinx extension reads each again in a later build
+        (:func:`specs_changed`)."""
+        return tuple(
+            sorted(
+                ((found, name, given) for (found, name), given in self._specs.items()),
+                key=lambda row: (row[0].sysroot, row[0].top, row[0].prefix, row[1]),
+            )
+        )
 
 
 def changed(
@@ -322,5 +471,20 @@ def changed(
         if compiler not in memo:
             memo[compiler] = derive(Path(compiler))
         if memo[compiler] != sysroot:
+            return True
+    return False
+
+
+def specs_changed(
+    record: SpecRecord, memo: dict[tuple[Toolchain, str], spec_files.SpecRead | None]
+) -> bool:
+    """Whether a spec file of ``record`` (:meth:`Toolchains.spec_record`) gives another
+    answer now; ``memo`` keeps each ``(toolchain, NAME)``'s answer for the caller's
+    checks. Never raises."""
+    for found, name, given in record:
+        key = (found, name)
+        if key not in memo:
+            memo[key] = spec_files.read_spec_file(found, name)
+        if memo[key] != given:
             return True
     return False

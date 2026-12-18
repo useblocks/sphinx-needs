@@ -566,12 +566,12 @@ def test_a_submodule_traced_at_its_root_links_to_its_own_commit(
     assert roots == {"code": (firmware / "ext").resolve().as_posix()}
 
 
-def test_an_environment_pickled_at_env_version_19_is_read_again(
+def test_an_environment_pickled_at_env_version_21_is_read_again(
     tmp_path: Path, make_app: Callable[..., SphinxTestApp]
 ) -> None:
-    """An environment of ``env_version`` 19 or older holds the records of a ``src_dir``
+    """An environment of ``env_version`` 21 or older holds the records of a ``src_dir``
     that is a nested work tree's root, read against the enclosing repository (#2706).
-    Nothing in the sources or the configuration changed, so ``env_version`` 20 is what
+    Nothing in the sources or the configuration changed, so ``env_version`` 22 is what
     has the build discard it and read every document again."""
     _issue_project(tmp_path)
     _commit_all(tmp_path)
@@ -579,8 +579,8 @@ def test_an_environment_pickled_at_env_version_19_is_read_again(
     app.build()
     pickled = Path(app.doctreedir, "environment.pickle")
     env = pickle.loads(pickled.read_bytes())
-    assert env.version["sphinx_codelinks"] >= 20
-    env.version["sphinx_codelinks"] = 19
+    assert env.version["sphinx_codelinks"] >= 22
+    env.version["sphinx_codelinks"] = 21
     pickled.write_bytes(pickle.dumps(env, pickle.HIGHEST_PROTOCOL))
 
     app = make_app(srcdir=tmp_path / "docs", freshenv=False)

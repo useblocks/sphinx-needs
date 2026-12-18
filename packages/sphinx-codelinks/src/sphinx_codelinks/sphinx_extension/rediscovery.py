@@ -50,19 +50,27 @@ from collections import defaultdict
 from collections.abc import Iterable, MutableMapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePath
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from sphinx.application import Sphinx
 from sphinx.environment import CONFIG_OK, BuildEnvironment
 from sphinx.util import logging
 
 from sphinx_codelinks.analyse.analyse import (
+    AnalyseWarning,
     BuiltinHeaderWarnings,
     GitStateKey,
     SourceAnalyse,
 )
+from sphinx_codelinks.analyse.models import MarkedContentType, WarningSubTypeEnum
 from sphinx_codelinks.analyse.pending import NOTHING, Pending
-from sphinx_codelinks.analyse.references import NeedIdRef
+
+if TYPE_CHECKING:
+    from sphinx_codelinks.analyse.preproc.specs import SpecRead
+    from sphinx_codelinks.analyse.preproc.toolchain import SpecRecord, Toolchain
+
+    SpecMemo = dict[tuple[Toolchain, str], SpecRead | None]
+from sphinx_codelinks.analyse.references import NeedIdRef, _relative_posix
 from sphinx_codelinks.analyse.utils import GitState
 from sphinx_codelinks.config import (
     CodeLinksConfig,
@@ -309,6 +317,10 @@ class ScopeRecord:
     toolchain installed, removed or moved there since re-reads the document, though no
     file of the scope and no argument of the database changed. A default, as for
     ``deferred``."""
+    spec_files: SpecRecord = ()
+    """Each ``(toolchain, NAME)`` the analysis read a ``--specs`` file for, with what
+    it gave (``SourceAnalyse.spec_record``): a spec file edited, added or removed there
+    since re-reads the document. A default, as for ``deferred``."""
 
 
 def scope_store(env: BuildEnvironment) -> dict[str, list[ScopeRecord]]:
@@ -492,6 +504,10 @@ class ConfigOnlyScan:
     """What each compiler path the analysis derived a sysroot for gave
     (``SourceAnalyse.toolchain_record``): a different derivation analyses the project
     again. A plain default, as for ``pages``."""
+    spec_files: SpecRecord = ()
+    """What each ``--specs`` file the analysis read gave (``SourceAnalyse.spec_record``):
+    a different answer analyses the project again. A plain default, as for
+    ``pages``."""
 
 
 def config_only_refs_store(env: BuildEnvironment) -> dict[str, ConfigOnlyScan]:
@@ -619,7 +635,7 @@ def scan_config_only_project(
         and dependencies_fingerprint(Path(path) for path, *_ in previous.dependencies)
         == previous.dependencies
         and previous.pending.holds()
-        and not toolchains_changed(previous.toolchains, {})
+        and not toolchains_changed(previous.toolchains, {}, previous.spec_files)
     ):
         return previous
     if not files:
@@ -644,6 +660,12 @@ def scan_config_only_project(
         derive_remote_url=False,
     )
     src_analyse.run(log_summary=False)
+    # of the analysis' warnings only the references' migration aid: no need is created
+    for warning in src_analyse.warnings:
+        if warning.sub_type == WarningSubTypeEnum.id_list_changed:
+            report_analyse_warning(
+                warning, src_analyse.git_root or src_analyse.analyse_config.src_dir
+            )
     context = url_context(
         codelinks_config, project_config, src_analyse, src_dir, Path(app.outdir)
     )
@@ -671,6 +693,39 @@ def scan_config_only_project(
         dependencies_fingerprint(src_analyse.dependencies),
         src_analyse.pending,
         src_analyse.toolchain_record(),
+        src_analyse.spec_record(),
+    )
+
+
+def report_analyse_warning(warning: AnalyseWarning, root: Path) -> None:
+    """Report one of the analysis' warnings at its source line.
+
+    One type per kind of marker, so one ``suppress_warnings`` entry silences each:
+    ``codelinks.oneline`` for malformed one-line markers, ``codelinks.multiline_need``
+    for multi-line needs (as for every other warning about them in the build); the
+    kind leads the message. A marker attached to no entity because it stands directly
+    above a preprocessor conditional is ``codelinks.marker_above_conditional``,
+    whatever kind of marker it is, and a reference whose ids the ID-list grammar reads
+    differently than before it is ``codelinks.id_list_changed``.
+
+    :param warning: A warning of an analysis that has run.
+    :param root: The root the location is relative to, as for the other warnings at a
+        source line.
+    """
+    if warning.sub_type in (
+        WarningSubTypeEnum.marker_above_conditional,
+        WarningSubTypeEnum.id_list_changed,
+    ):
+        subtype = warning.sub_type
+    elif warning.type == MarkedContentType.multiline_need:
+        subtype = "multiline_need"
+    else:
+        subtype = "oneline"
+    logger.warning(
+        f"{warning.sub_type}: {warning.msg}",
+        type="codelinks",
+        subtype=subtype,
+        location=f"{_relative_posix(Path(warning.file_path), root)}:{warning.lineno}",
     )
 
 
@@ -718,17 +773,24 @@ def update_config_only_refs(
 
 
 def toolchains_changed(
-    record: tuple[tuple[str, str | None], ...], memo: dict[str, str | None]
+    record: tuple[tuple[str, str | None], ...],
+    memo: dict[str, str | None],
+    spec_files: SpecRecord = (),
+    spec_memo: SpecMemo | None = None,
 ) -> bool:
     """Whether a sysroot derived from a compiler's path (``ScopeRecord.toolchains``)
-    would be derived differently now (:func:`.preproc.toolchain.changed`); ``memo``
-    keeps each compiler's answer for one check of every record. An empty record asks
-    nothing (and needs no libclang)."""
-    if not record:
+    would be derived differently now (:func:`.preproc.toolchain.changed`), or a
+    ``--specs`` file read for one (``ScopeRecord.spec_files``) gives another answer
+    (:func:`.preproc.toolchain.specs_changed`); ``memo`` and ``spec_memo`` keep each
+    answer for one check of every record. Empty records ask nothing (and need no
+    libclang)."""
+    if not record and not spec_files:
         return False
     from sphinx_codelinks.analyse.preproc import toolchain
 
-    return toolchain.changed(record, memo)
+    return toolchain.changed(record, memo) or toolchain.specs_changed(
+        spec_files, {} if spec_memo is None else spec_memo
+    )
 
 
 # -- the handlers --------------------------------------------------------------------
@@ -746,16 +808,21 @@ def _scope_changed(
     scope: ScopeRecord,
     memo: dict[tuple[str, ScopeKind, str], Fingerprint | None],
     toolchain_memo: dict[str, str | None],
+    spec_memo: SpecMemo | None = None,
 ) -> bool:
     """Whether ``scope``'s files differ from when it was recorded, or a file one of
     its analysis' parses did not find is there now (``ScopeRecord.pending``), or a
     sysroot derived from a compiler's path would be derived differently now
-    (``ScopeRecord.toolchains``: ``toolchain_memo`` keeps each compiler's answer); a
+    (``ScopeRecord.toolchains``: ``toolchain_memo`` keeps each compiler's answer), or
+    a ``--specs`` file read for one gives another answer (``ScopeRecord.spec_files``:
+    ``spec_memo`` keeps each answer); a
     project no longer configured, or a scope that cannot be walked, counts as changed
     (the re-read lets the directive report it)."""
     if not scope.pending.holds():
         return True
-    if toolchains_changed(scope.toolchains, toolchain_memo):
+    if toolchains_changed(
+        scope.toolchains, toolchain_memo, scope.spec_files, spec_memo
+    ):
         return True
     projects = codelinks_config.projects
     project_config = projects.get(scope.project) if isinstance(projects, dict) else None
@@ -803,6 +870,7 @@ def find_outdated_scopes(
     skip = added | changed | removed
     memo: dict[tuple[str, ScopeKind, str], Fingerprint | None] = {}
     toolchain_memo: dict[str, str | None] = {}
+    spec_memo: SpecMemo = {}
     candidates = [
         (docname, scopes)
         for docname, scopes in sorted(scope_store(env).items())
@@ -812,7 +880,9 @@ def find_outdated_scopes(
         docname
         for docname, scopes in candidates
         if any(
-            _scope_changed(app, codelinks_config, scope, memo, toolchain_memo)
+            _scope_changed(
+                app, codelinks_config, scope, memo, toolchain_memo, spec_memo
+            )
             for scope in scopes
         )
     }

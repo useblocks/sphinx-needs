@@ -420,13 +420,19 @@ class Decision:
             else None
         )
         sysroot = self.sysroot.inserted
-        return tuple(
-            arg
-            for arg in args
-            if not arg.startswith(WORKING_DIRECTORY_FLAG)
-            and arg != inserted
-            and arg != sysroot
-        )
+        added = list(self.sysroot.added)
+        kept: list[str] = []
+        for arg in args:
+            if arg in added:
+                added.remove(arg)  # the first of each: the one give inserted
+                continue
+            if (
+                not arg.startswith(WORKING_DIRECTORY_FLAG)
+                and arg != inserted
+                and arg != sysroot
+            ):
+                kept.append(arg)
+        return tuple(kept)
 
     def after_every_refusal(self, args: list[str], *, command: bool) -> Decision:
         """The decision that reports a file whose every parse libclang refused, this
@@ -741,6 +747,9 @@ def again(args: list[str], decision: Decision) -> list[tuple[list[str], Decision
         if sysroot.inserted is not None:
             if sysroot.inserted in without:
                 without.remove(sysroot.inserted)
+            for added in sysroot.added:
+                if added in without:
+                    without.remove(added)
             sysroot = sysroot.dropped()
         refused = Unmodelled(
             triple, decision.source, decision.flag, NotRead.target_refused

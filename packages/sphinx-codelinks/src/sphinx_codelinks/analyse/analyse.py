@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any, cast
 from tree_sitter import Node as TreeSitterNode
 from tree_sitter import Parser, Query
 
-from sphinx_codelinks.analyse import multiline_parser, utils
+from sphinx_codelinks.analyse import id_list, multiline_parser, utils
 from sphinx_codelinks.analyse.entity import (
     CodeScope,
     code_scope,
@@ -56,7 +56,7 @@ if TYPE_CHECKING:
     )
     from sphinx_codelinks.analyse.preproc.libclang_parser import LibclangComment
     from sphinx_codelinks.analyse.preproc.target import Decision
-    from sphinx_codelinks.analyse.preproc.toolchain import Toolchains
+    from sphinx_codelinks.analyse.preproc.toolchain import SpecRecord, Toolchains
 
 logger = get_logger(__name__)
 
@@ -340,15 +340,16 @@ class _Unit:
     record: "UnitRecord"
 
 
-_REPORTED_SYSROOTS: set[tuple[str, str]] = set()
-"""The ``(sysroot, compiler)`` pairs whose derivation was logged in this process since
-the build began (:func:`forget_reported_sysroots`)."""
+_REPORTED_SYSROOTS: set[tuple[str, str, tuple[str, ...]]] = set()
+"""The ``(sysroot, compiler, added directories)`` whose derivation was logged in this
+process since the build began (:func:`forget_reported_sysroots`)."""
 
 
-def _first_report(sysroot: str, compiler: str) -> bool:
-    """Whether the line ``sysroot <dir> derived from the compiler <path>`` is due: once
-    per distinct compiler per build."""
-    key = (sysroot, compiler)
+def _first_report(sysroot: str, compiler: str, added: tuple[str, ...]) -> bool:
+    """Whether the line ``sysroot <dir> derived from the compiler <path>[, reading
+    <dirs> first]`` is due: once per distinct compiler and added directories per
+    build."""
+    key = (sysroot, compiler, added)
     if key in _REPORTED_SYSROOTS:
         return False
     _REPORTED_SYSROOTS.add(key)
@@ -612,7 +613,11 @@ class SourceAnalyse:
                 host=target.host_by,
                 sysroot_read=target.reads_the_sysroot_beside_isysroot_by,
                 toolchain=self._toolchain_of(
-                    entry.compiler, entry.directory, refused=entry.derivation_refused
+                    entry.compiler,
+                    entry.directory,
+                    refused=entry.derivation_refused,
+                    specs=entry.specs,
+                    isysroot=entry.isysroot,
                 ),
             )
             entries.append((path, ordinal, args, decision))
@@ -636,18 +641,27 @@ class SourceAnalyse:
         derived for none, the tree-sitter engine's among them."""
         return () if self._toolchains is None else self._toolchains.record()
 
+    def spec_record(self) -> "SpecRecord":
+        """Each ``(toolchain, NAME)`` the analysis read a spec file for, with what it
+        gave (:meth:`.Toolchains.spec_record`): the Sphinx extension keeps it and reads
+        each again in a later build. Empty for an analysis that read none."""
+        return () if self._toolchains is None else self._toolchains.spec_record()
+
     def _toolchain_of(
         self,
         compiler: str | None,
         directory: Path | None,
         *,
         refused: bool = False,
-    ) -> Callable[[list[str], str], str | None] | None:
+        specs: tuple[tuple[str, bool], ...] = (),
+        isysroot: bool = False,
+    ) -> Callable[[list[str], str], tuple[str, tuple[str, ...]] | None] | None:
         """What :func:`.preproc.sysroot.give` asks for the sysroot derived from an
         entry's compiler (``compiler`` as written, run in ``directory``, its words as
-        the database writes them refusing a derivation or not: ``refused``): the entry's
-        arguments (unread: the verdict on its words decides) and triple in, the
-        directory out (:meth:`.Toolchains.sysroot_for`),
+        the database writes them refusing a derivation or not: ``refused``, its spec
+        words ``specs``, an ``-isysroot`` among them: ``isysroot``): the entry's arguments (unread: the verdict on its words
+        decides) and triple in, the directory and the directories its spec files add
+        out (:meth:`.Toolchains.derivation_for`),
         each derivation logged at the verbose level at least once per build (each
         parallel worker may repeat it); ``None`` for an
         entry whose compiler is not known."""
@@ -657,15 +671,22 @@ class SourceAnalyse:
             return None
         word, where = compiler, directory
 
-        def derived(_args: list[str], triple: str) -> str | None:
-            sysroot = self.toolchains.sysroot_for(word, where, triple, refused=refused)
-            if sysroot is not None:
+        def derived(
+            _args: list[str], triple: str
+        ) -> tuple[str, tuple[str, ...]] | None:
+            found = self.toolchains.derivation_for(
+                word, where, triple, refused=refused, specs=specs, isysroot=isysroot
+            )
+            if found is not None:
+                sysroot, added = found
                 path = compiler_path(word, where)
-                if _first_report(sysroot, str(path)):
+                if _first_report(sysroot, str(path), added):
+                    first = f", reading {', '.join(added)} first" if added else ""
                     logger.debug(
-                        f"codelinks: sysroot {sysroot} derived from the compiler {path}"
+                        f"codelinks: sysroot {sysroot} derived from the compiler "
+                        f"{path}{first}"
                     )
-            return sysroot
+            return found
 
         return derived
 
@@ -1650,14 +1671,24 @@ class SourceAnalyse:
     def extract_marker(
         self,
         text: str,
+        changes: list[tuple[int, list[str], list[str]]] | None = None,
     ) -> Generator[tuple[str, list[str], int, int, int], None, None]:
         """Yield each reference-marker match of ``text`` with its ids.
 
-        Yields ``(marker, need_ids, row_offset, start_column, end_column)``, the
-        columns spanning the match's own id text. The matches of a line are found by
-        :func:`find_marker_matches`; a match's id text runs from its end to the start
-        of the next match on the line, or to the end of the line. A match with no id
-        yields nothing.
+        Yields ``(marker, need_ids, row_offset, start_column, end_column)``. The
+        matches of a line are found by :func:`find_marker_matches`; a match's id text
+        runs from its end to the start of the next match on the line, or to the end of
+        the line. That text loses a one-line block comment's closing ``*/`` (only the
+        last match's text can end in one), and its ids are read by the grammar of
+        :mod:`~sphinx_codelinks.analyse.id_list`: commas, brackets and whitespace
+        separate them, a ``(description)`` is no id, and braces right after the marker
+        hold an alias's arguments. A match with no id yields nothing. The columns span
+        the trimmed text, whatever the ids in it.
+
+        :param changes: Where given, each match whose ids the split before the grammar
+            read differently (:func:`.id_list.changed`) appends ``(row_offset, ids,
+            old_ids)`` to it, a match with no id now included: the
+            ``id_list_changed`` warning, a migration aid.
         """
         markers = self.analyse_config.need_id_refs_config.markers
         row_offset = 0
@@ -1668,11 +1699,17 @@ class SourceAnalyse:
                 after_marker = (
                     line[end:] if is_last else line[end : matches[index + 1][1]]
                 )
-                markered_text = after_marker.strip()
-                if is_last and markered_text.endswith("*/"):
+                if is_last and after_marker.rstrip().endswith("*/"):
                     # The end of a one-line block comment, not an id.
-                    markered_text = markered_text[:-2].rstrip()
-                need_ids = markered_text.replace(",", " ").split()
+                    after_marker = after_marker.rstrip()[:-2]
+                markered_text = after_marker.strip()
+                # The untrimmed text: whether a ``{`` follows the marker directly
+                # decides how the list is read.
+                need_ids = id_list.split(after_marker)
+                if changes is not None:
+                    old_ids = id_list.changed(after_marker, need_ids)
+                    if old_ids is not None:
+                        changes.append((row_offset, need_ids, old_ids))
                 if not need_ids:
                     continue
                 start_column = end + len(after_marker) - len(after_marker.lstrip())
@@ -1702,13 +1739,14 @@ class SourceAnalyse:
         if first_column is None:
             first_column = src_comment.column
         anchors: list[NeedIdRefs] = []
+        changes: list[tuple[int, list[str], list[str]]] = []
         for (
             marker,
             need_ids,
             row_offset,
             start_column,
             end_column,
-        ) in self.extract_marker(text):
+        ) in self.extract_marker(text, changes):
             lineno = first_row + row_offset + 1
             line_column = first_column if row_offset == 0 else 0
             remote_url = self.remote_url(filepath, lineno)
@@ -1732,6 +1770,16 @@ class SourceAnalyse:
                     need_ids,
                     marker,
                     scope=scope,
+                )
+            )
+        for row_offset, need_ids, old_ids in changes:
+            self.warnings.append(
+                AnalyseWarning(
+                    str(filepath),
+                    first_row + row_offset + 1,
+                    id_list.changed_message(need_ids, old_ids),
+                    MarkedContentType.need_id_refs,
+                    WarningSubTypeEnum.id_list_changed.value,
                 )
             )
         return anchors
