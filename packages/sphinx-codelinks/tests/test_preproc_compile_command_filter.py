@@ -362,6 +362,9 @@ def _snapshot(root: Path) -> dict[str, tuple[int, int, bool]]:
     return snapshot
 
 
+# a process per case, like the audit's (test_preproc_compile_command_audit.py), and marked
+# with it: CI runs it in two of the four Extensions cells
+@pytest.mark.libclang_audit
 @pytest.mark.parametrize(("options", "case"), ROWS)
 def test_no_compile_command_option_makes_the_parse_write_print_or_read_stdin(
     tmp_path: Path, options: list[str], case: dict

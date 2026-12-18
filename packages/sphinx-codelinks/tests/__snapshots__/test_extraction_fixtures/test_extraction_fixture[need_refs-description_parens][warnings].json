@@ -1,0 +1,9 @@
+[
+  {
+    "file_path": "case.cpp",
+    "lineno": 1,
+    "msg": "reference ids now read as REQ_1, REQ_2 (before: REQ_1, (stops, the, motor), REQ_2, (logs, it); see how the ids are read in the codelinks documentation)",
+    "type": "need-id-refs",
+    "sub_type": "id_list_changed"
+  }
+]

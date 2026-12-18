@@ -822,11 +822,11 @@ def test_an_unsupported_remote_host_does_not_warn_in_the_build(
         assert code_urls == ["src/refs.cpp#L1", "src/refs.cpp#L3"]
 
 
-def test_an_environment_pickled_at_env_version_21_is_read_again(
+def test_an_environment_pickled_at_env_version_22_is_read_again(
     tmp_path: Path, make_app: _MakeApp
 ) -> None:
-    """An environment of ``env_version`` 21 holds the record of a marker before a C++
-    ``friend`` function as one of the class around it: ``env_version`` 22 attaches it
+    """An environment of ``env_version`` 22 holds the record of a marker before a C++
+    ``friend`` function as one of the class around it: ``env_version`` 23 attaches it
     to the function the ``friend`` declares, named in its namespace. Nothing in the
     sources or the configuration changed: the new version is what has the build
     discard the old environment and read every document again."""
@@ -838,8 +838,8 @@ def test_an_environment_pickled_at_env_version_21_is_read_again(
     app = _build(tmp_path, make_app)
     pickled = Path(app.doctreedir, "environment.pickle")
     env = pickle.loads(pickled.read_bytes())
-    assert env.version["sphinx_codelinks"] >= 22
-    env.version["sphinx_codelinks"] = 21
+    assert env.version["sphinx_codelinks"] >= 23
+    env.version["sphinx_codelinks"] = 22
     pickled.write_bytes(pickle.dumps(env, pickle.HIGHEST_PROTOCOL))
 
     app = _build(tmp_path, make_app, freshenv=False)

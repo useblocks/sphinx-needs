@@ -3,7 +3,9 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Required, TypedDict, cast
 
-from jsonschema import ValidationError, validate
+# jsonschema is imported in each `check_schema`, where a configuration is checked, and not
+# here: it is a third of what importing the analysis layer costs, and a process that only
+# analyses (the libclang audit's children, `codelinks --help`) checks nothing
 
 COMMENT_FILETYPE = {
     "cpp": ["c", "ci", "cpp", "cc", "cxx", "h", "hpp", "hxx", "hh", "ihl"],
@@ -194,6 +196,8 @@ class SourceDiscoverConfig:
         return None
 
     def check_schema(self) -> list[str]:
+        from jsonschema import ValidationError, validate
+
         errors = []
         for _field_name in self.field_names():
             schema = self.get_schema(_field_name)

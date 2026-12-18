@@ -13,6 +13,7 @@ any name here.
 - :func:`config_remote_url` -- rule 16, the ``origin`` remote's url in a git ``config``;
 - :func:`reduce_remote` -- rule 6, a remote URL reduced to ``{"host", "path"}``;
 - :func:`written_origin` -- rule 10, what a writer writes for an upstream origin;
+- :func:`reads_the_work_tree` -- rule 17, whether the writer reads the work tree at all;
 - :func:`own_entry` -- rules 14 to 17, the writer's own entry, told wins key by key;
 - :func:`hold` -- rule 13, the entry each hop of a record holds;
 - :func:`json_equal` -- rule 23, equality of JSON values;
@@ -366,11 +367,13 @@ class _WorkTreeConfig:
     where none is set."""
     url: str | None = None
     """The url rule 16 reads from the sequence of the files (the common ``config``, then
-    ``config.worktree`` when selected), before rule 16.9."""
+    ``config.worktree`` when selected), before rule 16.9; ``None`` where it gives none
+    (none, or one that is not UTF-8)."""
     dropped: str | None = None
-    """Where there is a url: :data:`_DROPPED_INCLUDE` or :data:`_DROPPED_INSTEAD_OF`
-    when rule 16.9 leaves the remote out for that cause (an include first); else
-    ``None``."""
+    """The cause rule 16.9 hands (an include first): :data:`_DROPPED_INCLUDE` for an
+    include, whether or not there is a url (the included file may hold one), and
+    :data:`_DROPPED_INSTEAD_OF` for a matching ``insteadOf``, only where there is a url;
+    else ``None``."""
 
 
 def _work_tree_config(
@@ -431,11 +434,15 @@ def _work_tree_config(
     raw = _url_bytes([url for f in facts for url in f.urls])
     url = _decoded(raw)
     dropped = None
-    if url is not None and raw is not None:
-        if any(f.include for f in facts):
-            dropped = _DROPPED_INCLUDE
-        elif any(raw.startswith(value) for f in facts for value in f.instead_of):
-            dropped = _DROPPED_INSTEAD_OF
+    if any(f.include for f in facts):
+        # with a url or without one: the included file may hold the remote
+        dropped = _DROPPED_INCLUDE
+    elif (
+        url is not None
+        and raw is not None
+        and any(raw.startswith(value) for f in facts for value in f.instead_of)
+    ):
+        dropped = _DROPPED_INSTEAD_OF
     return _WorkTreeConfig(refused=refused, worktree=worktree, url=url, dropped=dropped)
 
 
@@ -635,6 +642,17 @@ def _told(told: Mapping[str, Any]) -> tuple[dict[str, Any], list[tuple[str, str]
     return valid, findings
 
 
+def reads_the_work_tree(told: Mapping[str, Any]) -> bool:
+    """Whether the writer reads the work tree at all (rule 17): only where the told table
+    holds a VALID ``git`` of ``true`` (the boolean, or the text ``"true"`` exactly).
+    Anything else -- nothing told, ``false``, a value that is not valid, other keys
+    alone -- reads nothing: git facts are written only on request.
+
+    :param told: The ``[needs.json_origin]`` table.
+    """
+    return _told_boolean(told.get("git")) is True
+
+
 def own_entry(
     project: Mapping[str, Any],
     read: Mapping[str, Any] | None,
@@ -644,16 +662,16 @@ def own_entry(
 
     :param project: The writer's envelope ``project``.
     :param read: What the files reader found for the work tree of the source directory:
-        ``commit``, and where known ``branch``, ``origin_url`` (rule 16's url),
-        ``origin_dropped`` (why rule 16.9 left the url out: ``"include"`` or
+        ``commit``, and where known ``branch``, ``origin_url`` (rule 16's url, before
+        16.9), ``origin_dropped`` (the cause rule 16.9 handed: ``"include"`` or
         ``"insteadOf"``), ``shallow`` and ``repo_path``; ``None`` for no work tree or no
-        commit.
+        commit. Used only where :func:`reads_the_work_tree` says so.
     :param told: The ``[needs.json_origin]`` table.
     :return: The entry, and each finding as ``(code, key)``.
     """
     valid, findings = _told(told)
     facts: dict[str, Any] = {}
-    if read is not None and valid.get("git", True):
+    if read is not None and reads_the_work_tree(told):
         for key in ("commit", "branch", "shallow", "repo_path"):
             if key in read:
                 facts[key] = read[key]
