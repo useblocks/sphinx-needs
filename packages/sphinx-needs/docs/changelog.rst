@@ -95,7 +95,7 @@ Bug fixes
   (``needs.derive_invalid``). ``[[copy(need.id)``, which was parsed as a call and resolved to nothing
   (``needs.dynamic_function``), is now its text too. A list value (a list in a record, a Python list given to a
   ``default`` or the API) is data and is not reported. ``ENV_DATA_VERSION`` is 45: the first build after upgrading
-  reads every document again. See :ref:`dynamic_functions`. (:issue:`2120`, :pr:`NNNN`) **(changed output)**
+  reads every document again. See :ref:`dynamic_functions`. (:issue:`2120`, :pr:`2725`) **(changed output)**
 
 - 🐛 **An application built again gives what a first build gives**: when one Sphinx application was built more than
   once in a process (an editor integration, an auto-rebuilding server, a test calling ``app.build()`` twice), the
