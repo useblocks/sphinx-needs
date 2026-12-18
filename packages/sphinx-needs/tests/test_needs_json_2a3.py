@@ -31,6 +31,7 @@ import shutil
 import subprocess
 import sys
 import textwrap
+import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -457,6 +458,10 @@ def test_one_application_built_twice_writes_the_same_file(
         shutil.copytree(
             chain[stage].srcdir, src, ignore=shutil.ignore_patterns("_build")
         )
+        # the copy keeps the source's mtime; an hour old pins the slow case, where the
+        # page is read long after it was written
+        old = time.time_ns() - 3_600_000_000_000
+        os.utime(src / "index.rst", ns=(old, old))
         reads: list[str] = []
         app = make_app("needs", srcdir=src, freshenv=True)
         app.connect("env-before-read-docs", _recording(reads))
@@ -465,8 +470,10 @@ def test_one_application_built_twice_writes_the_same_file(
             first = _document(app)
             if edit:
                 index = src / "index.rst"
-                # past the read's time stamp, whatever the file system's resolution
-                stamp = index.stat().st_mtime_ns + 2_000_000_000
+                # Sphinx re-reads a page whose mtime is later than the time it was READ,
+                # so stamp past both the file's mtime and the present, whatever the
+                # file system's resolution
+                stamp = max(index.stat().st_mtime_ns, time.time_ns()) + 2_000_000_000
                 index.write_text(
                     index.read_text(encoding="utf-8") + "\nMore prose.\n",
                     encoding="utf-8",
@@ -1739,16 +1746,14 @@ def test_an_authored_local_link_is_left_out(make_app: Any, tmp_path: Path) -> No
     assert held["local-url"] == authored
 
 
-def test_one_field_for_both_links_stops_the_build(
+def test_one_field_for_both_links_holds_the_remote_link(
     make_app: Any, tmp_path: Path
 ) -> None:
     """Rule 26 where the two link fields are one (``remote_url_field`` set to the
     local-link field's name, ``local-url``): sphinx-codelinks warns once
     (``codelinks.config``), writes the REMOTE link to that field and the local link
     nowhere (#2709), and names no local-link field to Sphinx-Needs, so a "2a3" file
-    writes the field with the remote link in it. (Before #2709 the second registration
-    of the field stopped the build with "Duplicate need field"; the test keeps that
-    name because ``v2a3-draft.md``'s rule 26 cites it, until the rule is reworded.)"""
+    writes the field, holding the remote link, the value the build holds."""
     src = _codelinks_project(tmp_path / "repo", tmp_path / "home")
     toml = (src / "ubproject.toml").read_text(encoding="utf-8")
     (src / "ubproject.toml").write_text(
