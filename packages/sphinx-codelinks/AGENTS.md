@@ -215,7 +215,9 @@ def form_https_url(
 
 `uv run poe test-codelinks` (trailing arguments go to pytest), and
 `test-codelinks-sphinx7/8/9` for one matrix cell each. Snapshots:
-`uv run poe test-codelinks --snapshot-update`.
+`uv run poe test-codelinks --snapshot-update`. `uv run poe test-codelinks -m "not libclang_audit"`
+leaves out the libclang audit (1240 cases, a Python process each, most of the suite's time), as
+CI's sphinx-7 and sphinx-8 Extensions cells do (`codelinks-libclang-audit` in `test-extensions.yaml`).
 
 **No `--` before the pytest arguments.** poe appends trailing words to the task's command
 verbatim and forwards a `--` along with them, and pytest then reads `--snapshot-update` as

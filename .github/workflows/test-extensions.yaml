@@ -11,8 +11,9 @@ name: Test the sphinx extensions
 #
 # WHY ONE JOB AND NOT ONE CALLER OF `test-package.yaml` PER PACKAGE. This used to rest on
 # sphinx-codelinks' suite being under 20 seconds. It is not any more: it is the job's
-# largest step (1051 tests in run 38399647972, 104-147 s serial on ubuntu and 313 s on
-# Windows there; ~30 s under `-n 4` locally, ~100 s on Windows by estimate). The premise
+# largest step (7821 tests in run 50311993786, 366-371 s under `-n 4` on ubuntu, 655 s
+# serial and 469 s on Windows there; 1240 of those cases are the libclang audit, which
+# the `codelinks-libclang-audit` input below runs in two cells of four). The premise
 # changed and the conclusion holds: run as separate cells, every package would pay
 # checkout, setup-uv and a cell sync again (21-27 s on ubuntu, 52 s on Windows, in that
 # run), and the checks list on every pull request would grow by one entry per cell for
@@ -54,6 +55,22 @@ on:
         description: "pytest-xdist's `-n` for the sphinx-mounts, sphinx-codelinks, sphinx-test-reports and ub-test-reports suites; `0` runs them serially."
         type: string
         default: "4"
+      codelinks-libclang-audit:
+        # sphinx-codelinks' libclang audit (`-m libclang_audit`: every case of
+        # `test_preproc_compile_command_audit.py` that runs a parse, and
+        # `test_no_compile_command_option_makes_the_parse_write_print_or_read_stdin`)
+        # starts a Python process per case, 1240 of them, to prove that no compile command
+        # makes a libclang parse write, print or read standard input. It tests libclang and
+        # the compile-command filter, neither of which depends on the sphinx series, and it
+        # was the costliest part of the suite: 1240 of 7826 cases, and the audit module
+        # alone 60% of the ubuntu sphinx-9 cell's codelinks step in run 50311993786.
+        # Measured locally at `-n 4`, the 1240 cases took 206 s before the package's imports
+        # were made lean and 42 s after; the whole suite takes 101 s, and 46 s without
+        # them. So ci.yaml runs it in two cells -- one per OS -- and `false` here deselects
+        # it in the others
+        description: Whether THIS cell runs sphinx-codelinks' libclang audit (the `libclang_audit` marker); `false` deselects it.
+        type: boolean
+        default: true
     secrets:
       CODECOV_TOKEN:
         description: Read only by the upload steps, on this repository's own pull requests and on pushes to master.
@@ -197,6 +214,7 @@ jobs:
         # red either way. This once rested on this suite being 20 seconds and the one above
         # minutes; it is now the largest step in the job (1051 tests in run 38399647972), and
         # the argument is truer for it: the suites are the same order of magnitude.
+        # (7821 tests in run 50311993786: see the header.)
         #
         # But `!cancelled()` ALONE would also run it when `prepare-cell` failed -- and then
         # there is no environment, `uv run --no-sync` silently CREATES an empty one, and
@@ -213,8 +231,9 @@ jobs:
         # `working-directory:` here would also have moved where `--cov-report` writes
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         #
-        # `-n`: see the sphinx-mounts step
-        run: uv run --no-sync pytest -v packages/sphinx-codelinks/tests -n ${{ inputs.pytest-workers }} --durations=25 ${{ inputs.upload-coverage && '--cov=sphinx_codelinks --cov-report=xml:codelinks.xml --cov-report=term-missing' || '' }}
+        # `-n`: see the sphinx-mounts step. The `-m` is the only one this step passes, and
+        # only where `codelinks-libclang-audit` is false: see that input
+        run: uv run --no-sync pytest -v packages/sphinx-codelinks/tests -n ${{ inputs.pytest-workers }} --durations=25 ${{ !inputs.codelinks-libclang-audit && '-m "not libclang_audit"' || '' }} ${{ inputs.upload-coverage && '--cov=sphinx_codelinks --cov-report=xml:codelinks.xml --cov-report=term-missing' || '' }}
         env:
           COVERAGE_CORE: sysmon # see "ONE pytest" above
       - name: "sphinx-codelinks: upload to Codecov"

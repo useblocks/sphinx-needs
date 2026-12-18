@@ -353,8 +353,8 @@ jobs:
     #
     # And ONE cell for all of them rather than a matrix per package. This used to rest on
     # sphinx-codelinks' suite being under 20 seconds; it is now the job's largest step
-    # (1051 tests in run 38399647972, 104-147 s serial on ubuntu and 313 s on Windows there;
-    # ~30 s locally and an estimated ~100 s on Windows under `-n 4`). The premise changed
+    # (7821 tests in run 50311993786, 366-371 s under `-n 4` on ubuntu, 655 s serial and
+    # 469 s on Windows there, before `codelinks-libclang-audit` below). The premise changed
     # and the conclusion holds: a matrix per package would pay the job start-up once more
     # per package and per cell, and put one more entry per cell on every pull request's
     # checks list for each.
@@ -388,6 +388,13 @@ jobs:
       # for one matrix cell. The condition is negated so that `'4'` is the `&&` branch: in
       # `a && b || c` a falsy `b` yields `c`, and `'0'` must not depend on its own truthiness
       pytest-workers: ${{ (matrix.os != 'ubuntu-latest' || matrix.sphinx-group != 'sphinx-8') && '4' || '0' }}
+      # sphinx-codelinks' libclang audit (a Python process per case, 1240 cases) runs in the
+      # ubuntu sphinx-9 cell and the Windows cell only, one per OS. It tests libclang and the
+      # compile-command filter, and no sphinx takes part in its parses, so the sphinx-7 and
+      # sphinx-8 cells would run the same parses again. It made the serial sphinx-8 cell
+      # the run's longest job (847 s, 655 s of it the codelinks step, in run 50311993786),
+      # and 60% of the ubuntu sphinx-9 cell's codelinks step; see the input's own comment
+      codelinks-libclang-audit: ${{ matrix.os != 'ubuntu-latest' || matrix.sphinx-group == 'sphinx-9' }}
     secrets:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
