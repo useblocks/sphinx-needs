@@ -91,13 +91,15 @@ Fixes
 .....
 
 - 🐛 A ``src-trace`` whose ``:directory:`` names no directory below ``src_dir``, or whose project's ``src_dir``
-  does not exist, now warns once at the directive (``codelinks.missing_file``), where it traced nothing and said
-  nothing, so every need of that scope was lost without a finding (:ref:`directive`). The warning names the path:
-  "src-trace: <directory> is not a directory below <src_dir>", or "src-trace: project '<project>': source directory
-  <src_dir> does not exist" -- the latter also for a ``:file:`` scope, which named the file below the missing
-  directory before. A build with ``-W`` that has one fails until the path is fixed or
-  ``suppress_warnings = ["codelinks.missing_file"]`` is set. A project no directive traces already warned
-  (``codelinks.need_id_ref``). The remote links play no part: neither case warns about git.
+  does not exist, now warns once at the directive, where it traced nothing and said nothing, so every need of that
+  scope was lost without a finding (:ref:`directive`): ``codelinks.missing_directory`` ("src-trace: :directory:
+  '<directory>' does not exist below the src_dir of project '<project>'") and ``codelinks.src_dir`` ("src-trace:
+  project '<project>': src_dir '<src_dir>' (in ubproject.toml) does not exist"), each naming the path as it is
+  written. A ``:file:`` scope under a missing ``src_dir`` gets the ``codelinks.src_dir`` warning too, where it named
+  the file below the missing directory (``codelinks.missing_file``). A build with ``-W`` that has one fails until
+  the path is fixed or ``suppress_warnings`` lists the code. A project no directive traces already warned when its
+  references are scanned, a URL setting on (``codelinks.need_id_ref``). The remote links play no part: neither case
+  warns about git.
 
 - 🐛 The git root of a ``src_dir`` that is itself the root of a work tree inside another repository's -- a
   submodule, a nested repository, a linked worktree placed inside the main checkout -- is that work tree

@@ -2,10 +2,13 @@
 
 A ``src-trace`` whose scope names no existing directory traced nothing and said
 nothing, so every need of that scope was lost without a finding. It now warns once at
-the directive (``codelinks.missing_file``, as a ``:file:`` naming no file does), with
-the remote links on and off, and nothing about git: the repository is there, only the
-directory is not. A project no directive traces already warned (``codelinks.need_id_ref``),
-which the last test pins with the remote links on and off.
+the directive, with the remote links on and off, and nothing about git: the repository
+is there, only the directory is not. A ``:directory:`` naming no directory is
+``codelinks.missing_directory``, a ``src_dir`` that does not exist is
+``codelinks.src_dir``; each names the path as it is written. A project no directive
+traces already warned when its references are scanned (``codelinks.need_id_ref``),
+which the config-only tests pin with the remote links on and off. A ``src_dir`` that
+exists but holds no source stays silent.
 
 Every case builds a copy of ``doc_test/need_id_refs`` (see ``test_need_id_refs``).
 """
@@ -73,9 +76,18 @@ def _warning(message: str, subtype: str = "missing_file") -> str:
     return f"<srcdir>/index.rst:{LINE}: WARNING: src-trace: {message}{suffix}"
 
 
-def _no_such_src_dir(root: Path) -> str:
-    missing = (root / "nosuchdir").resolve().as_posix()
-    return _warning(f"project 'src': source directory {missing} does not exist")
+def _no_such_src_dir() -> str:
+    return _warning(
+        "project 'src': src_dir '../nosuchdir' (in ubproject.toml) does not exist",
+        "src_dir",
+    )
+
+
+def _no_such_directory(target: str, problem: str = "does not exist") -> str:
+    return _warning(
+        f":directory: {target!r} {problem} below the src_dir of project 'src'",
+        "missing_directory",
+    )
 
 
 @pytest.mark.parametrize("remote", [True, False], ids=["remote", "no-remote"])
@@ -91,10 +103,7 @@ def test_a_directory_scope_naming_no_directory_warns_at_the_directive(
     )
     app = _build(tmp_path, make_app)
 
-    src = (tmp_path / "src").resolve().as_posix()
-    assert _codelinks_warnings(app) == [
-        _warning(f"nosuchdir/ is not a directory below {src}")
-    ]
+    assert _codelinks_warnings(app) == [_no_such_directory("nosuchdir/")]
     assert "IMPL_TRACED" not in _json(app)["needs"]
 
 
@@ -110,9 +119,8 @@ def test_a_directory_scope_naming_a_file_warns_at_the_directive(
     )
     app = _build(tmp_path, make_app)
 
-    src = (tmp_path / "src").resolve().as_posix()
     assert _codelinks_warnings(app) == [
-        _warning(f"core/app.cpp is not a directory below {src}")
+        _no_such_directory("core/app.cpp", "is not a directory")
     ]
     assert "IMPL_TRACED" not in _json(app)["needs"]
 
@@ -124,10 +132,7 @@ def test_a_created_directory_is_traced_by_the_next_build(
     the document again, without the warning."""
     _setup(tmp_path, remote=True, files=_index("   :directory: core/\n"))
     first = _build(tmp_path, make_app)
-    src = (tmp_path / "src").resolve().as_posix()
-    assert _codelinks_warnings(first) == [
-        _warning(f"core/ is not a directory below {src}")
-    ]
+    assert _codelinks_warnings(first) == [_no_such_directory("core/")]
 
     (tmp_path / "src" / "core").mkdir()
     (tmp_path / "src" / "core" / "app.cpp").write_text(SOURCE, encoding="utf-8")
@@ -151,7 +156,7 @@ def test_a_missing_src_dir_warns_once_at_the_directive(
     _setup(tmp_path, remote=remote, files=_index(option), src_dir_missing=True)
     app = _build(tmp_path, make_app)
 
-    assert _codelinks_warnings(app) == [_no_such_src_dir(tmp_path)]
+    assert _codelinks_warnings(app) == [_no_such_src_dir()]
     assert not any("git" in w for w in build_warnings(app))
 
 
@@ -175,3 +180,19 @@ def test_a_missing_src_dir_of_a_project_no_directive_traces_warns_once(
         "WARNING: codelinks [src]: cannot scan for @need-ids references: "
         f"ConfigOnlyError: source directory {missing} does not exist{suffix}"
     ]
+
+
+@pytest.mark.parametrize("traced", [True, False], ids=["traced", "config-only"])
+def test_an_existing_src_dir_with_no_source_stays_silent(
+    tmp_path: Path, make_app: _MakeApp, traced: bool
+) -> None:
+    """A ``src_dir`` that exists but holds no source (every source deleted, a
+    non-source file left) is no missing directory: nothing to warn about, traced or
+    scanned."""
+    index = INDEX if traced else INDEX.replace(DIRECTIVE, "")
+    _setup(tmp_path, remote=True, files={"docs/index.rst": index})
+    (tmp_path / "src" / "refs.cpp").unlink()
+    (tmp_path / "src" / "README.txt").write_text("not a source\n", encoding="utf-8")
+    app = _build(tmp_path, make_app)
+
+    assert _codelinks_warnings(app) == []
