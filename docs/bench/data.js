@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797671436665,
+  "lastUpdate": 1797684004151,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -34566,6 +34566,48 @@ window.BENCHMARK_DATA = {
             "value": 206.335566,
             "unit": "MB",
             "extra": "Commit: d45d4380f927a13f1b19f28e5bc676f9a7dbc1d9\nBranch: master\nTime: 2026-12-19T10:08:34+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f9797badab55e37f243205a8a9897d7d5da9f330",
+          "message": "🐛 sphinx-codelinks: a missing `src_dir` or `:directory:` warns at the directive (#2734)\n\n\n\n## What\n\n`packages/sphinx-codelinks`: a `src-trace` whose scope names no existing\ndirectory now warns once at the directive, as a `:file:` naming no file\nalready did (#2069), each under its own subtype and naming the path as\nit is written:\n\n- `:directory: <dir>` that is not a directory below `src_dir` (missing,\nor a file), `codelinks.missing_directory`:\n`src-trace: :directory: 'nosuchdir/' does not exist below the src_dir of\nproject 'src'` (or `is not a directory`).\n- a project whose `src_dir` does not exist (or is a file), whatever the\nscope (the whole project, `:directory:` or `:file:`),\n`codelinks.src_dir`:\n`src-trace: project 'src': src_dir '../nosuchdir' (in ubproject.toml)\ndoes not exist`.\n`src_dir` is named as written in the configuration, with the file it is\nwritten in (`conf.py` when it comes from there), since the warning is\nlocated at the directive, on another page. A `:file:` scope under a\nmissing `src_dir` used to name the file below it\n(`codelinks.missing_file`); it now names the directory that is actually\nmissing, still one warning.\n\n`codelinks.missing_file` keeps its meaning (a `:file:` naming no file).\nA missing folder is not a missing file: a project that suppresses\n`missing_file` for intentionally absent files keeps seeing a whole lost\nproject or scope. `missing_directory` is the `:directory:` counterpart\nof `missing_file`; `src_dir` would read wrong there, since the `src_dir`\nexists. `codelinks.src_dir` is the code ubCode reports the same fact\nunder.\n\nThe decision is one function, `missing_scope` in\n`sphinx_extension/directives/src_trace.py`, probing with `os.path`\n(which never raises). The scope is still recorded, so a directory\ncreated later with a source in it reads the document again, without the\nwarning. A `src_dir` that exists but holds no source says nothing.\n\nA project no directive traces is unchanged: when its references are\nscanned (`set_local_url` or `set_remote_url` on), its scan already\nwarned\n`codelinks [<project>]: cannot scan for @need-ids references:\nConfigOnlyError: source directory <src_dir> does not exist\n[codelinks.need_id_ref]`, once per build; with both off nothing is read\nand nothing is said. The new tests pin it beside the directive's cases.\n\nTwo directives of one project with a missing `src_dir` give two\nwarnings, one at each directive: each is a place the build lost needs.\nOn an incremental build that does not read the page again, the warning\ndoes not recur, as for a missing `:file:`.\n\n`env_version` stays 24.\nThe pickled environment holds the same data for the same input: no need\nwas created before or after, and the scope record and its fingerprint\n(empty) are unchanged.\nOnly the warning is new, and Sphinx does not keep warnings in the\nenvironment: an incremental build after the upgrade shows it once the\ndocument is read again (any edit to it, its scope gaining a file, or\n`-E`).\n\n## Why\n\nA `src_dir` or `:directory:` that does not exist (a typo, a moved or\ndeleted folder, the last file of a folder removed with `git rm`) traced\nnothing and said nothing, so every need of that scope was lost without a\nfinding, and a `-W` build stayed green.\nMeasured on `master` (remote links on and off alike):\n\n| case | master | this branch |\n|---|---|---|\n| `:directory: nosuchdir/`, `src_dir` exists | silent, no needs |\n`src-trace: :directory: 'nosuchdir/' does not exist below the src_dir of\nproject 'src'` (`missing_directory`) |\n| `:directory:` naming a file | silent, no needs | `src-trace:\n:directory: 'core/app.cpp' is not a directory below …`\n(`missing_directory`) |\n| `src_dir` missing, no `:directory:` | silent, no needs | `src-trace:\nproject 'src': src_dir '../nosuchdir' (in ubproject.toml) does not\nexist` (`src_dir`) |\n| `src_dir` missing, `:directory: core/` | silent | the same, once |\n| `src_dir` missing, `:file: core/app.cpp` | `core/app.cpp is not a file\nbelow <dir>` (`missing_file`) | the same `src_dir` warning |\n| `src_dir` missing, no directive traces the project, a URL setting on |\n`codelinks.need_id_ref` ConfigOnlyError | unchanged |\n| `src_dir` exists, no source in it | silent | silent |\n\nNone of them says anything about git, before or after: the repository is\nthere, only the directory is not.\n\n## Tests\n\n`tests/test_missing_src_dir.py`, on copies of `doc_test/need_id_refs` (a\ngit repository with remote links on):\n\n- `:directory:` naming no directory, remote links on and off: exactly\none `missing_directory` warning, at the directive's line, and no need;\n- `:directory:` naming a file: one `missing_directory` warning;\n- the directory created between builds with a source in it: the next\nincremental build reads the document again, the need appears, no\nwarning;\n- `src_dir` missing for the whole-project, `:directory:` and `:file:`\nscopes, remote links on and off: exactly one `src_dir` warning naming\n`'../nosuchdir' (in ubproject.toml)`, and no warning mentioning git;\n- `src_dir` missing for a project no directive traces, remote links on\nand off: exactly the existing `need_id_ref` warning;\n- `src_dir` that exists with no source in it, traced and config-only: no\nwarning.\n\nThe first commit holds the tests alone: 10 of its 12 red on `master`\n(the two config-only cases pin existing behaviour); the third commit\nmoves them to the new subtypes and path form and adds the\nempty-`src_dir` cases.\n`tests/test_missing_file_scope.py` (#2069) passes unchanged.\n\n## Checklist\n\n- [ ] I wrote this change myself and have read every line of it; it was\nnot generated automatically from an issue.\n- [x] I ran the package's tests (`uv run poe test-<package>`) and they\npass.\n- [x] Documentation is updated where behaviour or options change.\n- [x] The package's `docs/changelog.rst` has an entry under\n*Unreleased*.\n- [x] `uv run poe lint` and `uv run poe typecheck` pass.",
+          "timestamp": "2026-12-19T12:38:31Z",
+          "tree_id": "bf223a6671babe1b63b6d1041bcc7cecef5692fa",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/f9797badab55e37f243205a8a9897d7d5da9f330"
+        },
+        "date": 1797684003634,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.05168516099999465,
+            "unit": "s",
+            "extra": "Commit: f9797badab55e37f243205a8a9897d7d5da9f330\nBranch: master\nTime: 2026-12-19T12:38:31Z\nCPU: Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 10.721135473999993,
+            "unit": "s",
+            "extra": "Commit: f9797badab55e37f243205a8a9897d7d5da9f330\nBranch: master\nTime: 2026-12-19T12:38:31Z\nCPU: Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 203.876844,
+            "unit": "MB",
+            "extra": "Commit: f9797badab55e37f243205a8a9897d7d5da9f330\nBranch: master\nTime: 2026-12-19T12:38:31Z\nCPU: Intel(R) Xeon(R) 6975P-C"
           }
         ]
       }
