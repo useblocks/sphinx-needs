@@ -905,9 +905,11 @@ line of a block keeps its source line:
    * - ``/* … */``, ``/** … */``, ``/*! … */``
      - first, a first row holding only the opener (with any number of stars, as in a ``/*****``
        banner) and a last row holding only the closer (``***/``) are dropped; then the
-       delimiters; then a ``*`` leader (``*`` and one space, or a lone ``*``), only when every
-       non-blank line between the opener's row and the closer's carries one -- so a plain block's
-       ``*emphasis*`` is kept. A separator line of stars only (``*****``) counts as carrying the
+       delimiters; then a ``*`` leader (``*`` and one space or one tab, or a lone ``*``), only when
+       every non-blank line between the opener's row and the closer's carries one -- so a plain
+       block's ``*emphasis*`` is kept. A ``*`` followed directly by text, or by any other
+       whitespace (a no-break space), is no leader; a second tab after the leader's is the line's
+       indentation. A separator line of stars only (``*****``) counts as carrying the
        leader and is read as a blank line. Give every line the leader or none: when one line lacks
        it, an open word behind a ``*`` is reported (``multiline_need_header``) and no need is
        produced. So is an RST bullet starting ``* @need`` in a plain block's prose outside any

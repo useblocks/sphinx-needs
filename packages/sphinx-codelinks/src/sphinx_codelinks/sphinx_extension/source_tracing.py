@@ -246,8 +246,11 @@ def setup(app: Sphinx) -> dict[str, Any]:
         # records, commits and paths read against the enclosing repository (#2706);
         # 23: a marker before a C++ `friend` function with a plain name is attached
         # to that function, named in its namespace, where an environment at 22 holds
-        # the class around it
-        "env_version": 23,
+        # the class around it;
+        # 24: a `*` then a tab is a block comment's line leader, so a multi-line need
+        # written behind such leaders is a need, where an environment at 23 holds a
+        # `multiline_need_header` refusal
+        "env_version": 24,
         "parallel_read_safe": True,
         "parallel_write_safe": True,
     }
