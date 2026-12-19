@@ -120,6 +120,39 @@ Bug fixes
   in the included file, by design. ``ENV_DATA_VERSION`` is 46: the first build after upgrading reads every document
   again. (:issue:`2122`, :pr:`2723`)
 
+- 🐛 **An unclosed dynamic function or variant is text, not a call**: a value that opens ``[[``, ``<<`` or ``<{``
+  and does not close it -- ``:status: [[copy("id")`` in a need or a :ref:`needextend`, a field's ``default`` or
+  ``predicates``, a string in a ``needs.json`` record that :ref:`needimport` or :ref:`needs_external_needs` reads,
+  an argument of the API -- was applied as if it were closed whenever its inside parsed, silently, and a lone ``<<``
+  in a field with ``parse_variants`` ate the text after it (``a << b`` gave ``a  b``). In a string or array field,
+  and in a link field where it starts an item, such an opener is now two characters of text: the value is kept as
+  written, and a ``,`` after it still ends an item (``a, <<va:x, y`` is three items). Closed calls and values
+  without an opener are unchanged, and so are boolean, integer and number fields, where an unclosed value is refused
+  as before, with no new warning; in a link field, an opener after the start of an item was and is the link's text
+  (``see [[note`` is refused there as before). Each such value warns once where it is written,
+  ``needs.unclosed_function``, which fails a build under ``-W``; a ``default`` or ``predicates`` value warns once
+  for its declaration, not for every need. To silence it, close the call (``]]``, ``>>``, ``}>``) if a call was
+  meant; for literal text there is no escape syntax, so turn the field's parsing off (``parse_dynamic_functions:
+  False`` or no ``parse_variants`` in its declaration), or add ``"needs.unclosed_function"`` to
+  ``suppress_warnings``. Values with such an opener that were refused before are now set to their text, with this
+  warning: in a need, ``see [[note``, a lone ``[[`` or ``[[copy("id"), b`` dropped the need
+  (``needs.create_need``), and in a ``needextend`` skipped the option (``needs.needextend``); a ``default`` or
+  ``predicates`` whose call did not parse was dropped (``needs.config``), a need type's entry holding one was
+  ignored (``needs.type_conflict``), and a ``default`` beside ``derive_by_type`` was refused
+  (``needs.derive_invalid``). ``[[copy(need.id)``, which was parsed as a call and resolved to nothing
+  (``needs.dynamic_function``), is now its text too. A list value (a list in a record, a Python list given to a
+  ``default`` or the API) is data and is not reported. The other way round, some values accepted before are now
+  refused or read differently: in a field with ``parse_variants``, an unclosed ``<<`` or ``<{`` took the rest of the
+  value as its variant, a ``[[…]]`` in it included, and that ``[[…]]`` is now read on its own. In a need,
+  ``:status: a << b [[x]]`` gave ``a  b [[x]]`` and ``:tags: a, << b [[x]]`` gave ``a`` and ``b [[x]]``; both now
+  drop the need (``needs.create_need``), and in a ``needextend`` the first skips the option (``needs.needextend``),
+  with no ``needs.unclosed_function`` since the refusal comes first. ``a <{ b [[x]]``, empty before with
+  ``needs.dynamic_function``, now drops the need too, and ``a << b [[copy("id")]]`` now runs the call (with
+  ``needs.unclosed_function``). To keep the value it gave before, close the variant (``a << b [[x]]>>``); to keep
+  the text as written, turn the field's ``parse_dynamic_functions`` off (it then warns ``needs.unclosed_function``).
+  ``ENV_DATA_VERSION`` is 47: the first build after upgrading reads every document again. See
+  :ref:`dynamic_functions`. (:issue:`2120`, :pr:`2725`) **(changed output)**
+
 - 🐛 **An application built again gives what a first build gives**: when one Sphinx application was built more than
   once in a process (an editor integration, an auto-rebuilding server, a test calling ``app.build()`` twice), the
   second build filtered with the first build's needs view, so a need added since was missing from ``needs.json``,
