@@ -70,8 +70,33 @@ Improvements
   ``run`` set on the class later is not supported. See :ref:`needimport_nested`. (:issue:`2658`)
   **(changed output)**
 
+- 👌 **A needextend that applied nothing is no modification**: a :ref:`needextend` now counts as a modification of
+  a need -- ``is_modified`` true, ``modifications`` one more, in ``needs.json`` and to every filter, ``need_count``
+  and table that reads them -- only when it applied at least one of its options to that need; whether the value
+  changed is not considered, so an extend setting the value a need already has, or appending a link it already has,
+  still counts. Every extend that matched a need counted before, so a need whose extend applied nothing read as
+  modified: one whose every option was skipped with a warning (for example a value that cannot be converted, a
+  ``[[…]]`` or ``<<…>>`` that cannot be parsed, or an unknown option), or refused on the need with a warning (a field
+  its need type does not allow to extend, a parent the need cannot take), and one written with no options at all,
+  the one such input that builds with no warning and now reads as unmodified. A value that reads the counts (a
+  ``[[copy("modifications", …)]]``) moves with them. The two fields' descriptions in the ``needs.json`` schema state
+  the new rule. No warning is added. See :ref:`needextend_modifications`. ``ENV_DATA_VERSION`` is 45: the first build after upgrading reads
+  every document again. (:issue:`2123`, :pr:`2727`)
+  **(changed output)**
+
 Bug fixes
 .........
+
+- 🐛 **A label written directly before a need no longer crashes the build**: a reStructuredText ``.. _label:`` or a
+  MyST ``(label)=`` written directly before a need -- also one in another need's content, collapsed, hidden under
+  ``needs_hidden_needs = "collapsed"``, or before a :ref:`needimport` or a :ref:`list2need` -- ended the build in
+  Sphinx's ``std`` domain (``KeyError`` on Sphinx 9, ``TypeError`` on Sphinx 7 and 8). Now the label is an anchor on
+  the need's card, as a label before a note or a paragraph is an anchor on it: ``:ref:`text <label>``` and ``label_``
+  link to it, and a bare ``:ref:`label``` gets Sphinx's own "title or caption not found" warning, as it does for a
+  label before a note; :ref:`role_need` is the reference that shows the need's title. An input that built before
+  renders as it did, except where an id pattern lets a label's id equal the need's id and another label or an
+  anonymous target is stacked with it: the card now carries each label's own anchor, and references that led to an
+  anchor the page did not have, or to the need's, now lead to it. (:issue:`2126`, :pr:`2722`)
 
 - 🐛 **Under -j N, a need created without a document that loses its id is reported and not rendered**: a need an
   extension creates with no document (``add_need(..., docname=None)``) whose id a need read by another worker also
