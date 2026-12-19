@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797646042307,
+  "lastUpdate": 1797647214519,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -34440,6 +34440,48 @@ window.BENCHMARK_DATA = {
             "value": 203.66012,
             "unit": "MB",
             "extra": "Commit: b99466b6dd20ffc2273c1ae75cf8a0bc88ac3f45\nBranch: master\nTime: 2026-12-19T03:05:39+01:00\nCPU: Intel(R) Xeon(R) 6975P-C"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "953c0a157ecff059a0e2e5a0b685047b44765c0c",
+          "message": "🐛 Under -j N, report and drop a duplicate of a need created without a document (#2724)\n\n## What\n\n**The problem.** Under `-j N`, a need an extension creates with no\ndocument (`add_need(..., docname=None)`) that shares its id with a need\nread by another worker is, when the merge keeps the other need, neither\nreported nor dropped: no warning, one need in `needs.json`, and two\ncards, one of them the kept need's title over the dropped need's\ncontent. A serial build refuses the second need, so it never shows two\ncards.\n\n**The idea.** Two conditions, no new data. The merge (`merge_data`) also\nreports a dropped need that has no document, unless it is the copy of\nthe held need a worker inherited when it was forked after that need's\nchunk was merged (that copy is equal to the held need; a worker's own\nduplicate is not, unless the two are equal in every field, and then it\nis taken for the inherited copy and not reported), and unless it is an\nexternal need, which every worker inherits. And `format_need_nodes`\nreads a node's document tag of `None` as a tag: only a node with no tag\nat all, from a doctree pickled before nodes carried one, is rendered\nwhatever the kept need's document is.\n\n**What it does not do.** It does not choose a different winner: under\n`-j N` the need kept is still the one of the chunk merged first, as\nsince #2106. It does not tag the node with the document being read\n(measured: that removes the docname-less need's own card, serially too).\nTwo needs created without a document under one id in two workers are now\nreported, unless they are equal in every field (same line, section,\ntitle and content), when the merge takes the dropped one for an\ninherited copy and reports nothing. In both cases both cards still\nrender: telling them apart needs the creating document, or the creating\nworker, recorded with the kept need, which is new environment state.\nBoth limits are pinned as they are, with docstrings saying so.\n\nIn `packages/sphinx-needs`:\n\n- `src/sphinx_needs/data.py` `merge_data`: warn `needs.duplicate_id`\nalso when the losing need has docname `None`, is not external, and\ndiffers from the need held; comment says why. The message is unchanged;\nthe location is the existing `None` fallback (the need has no document).\n- `src/sphinx_needs/directives/need.py` `format_need_nodes`: `\"docname\"\nin node_need.attributes and node_need[\"docname\"] !=\nneed_data[\"docname\"]`; comment rewritten.\n\n**New warning occurrence.** No new text and no new subtype: the existing\n`needs.duplicate_id` (\"A need with ID X already exists, title: 'T'.\") is\nnow also emitted, without a location, for a dropped need that has no\ndocument. A build that hit this case now fails under `-W`: give the need\na document or an id of its own, or add `\"needs.duplicate_id\"` to\n`suppress_warnings`.\n\n**ENV_DATA_VERSION** is not bumped: nothing the environment pickles\nchanges. The node tag already exists with the value `None` (in doctrees,\nnot the environment); doctrees pickled before the tag existed keep\ntoday's behaviour.\n\n### ubCode\n\nNot applicable, measured: ubCode has no API that creates a need without\na document, and the winner of a duplicate id is a fixed ordering of the\nsources, not merge order. For two needs sharing an id in two documents\nubCode gives one `needs.duplicate` diagnostic and renders two cards, a\ndifference already recorded in its differences page. Verdict: no change.\n\n## Why\n\nCloses #2121.\n\nA parallel build should give what a serial build gives: one need, one\ncard, one warning. This case gave two cards and no warning, so a `-W`\nbuild passed while rendering a card whose title and content belonged to\ntwo different needs.\n\n## Tests\n\nAll in `tests/test_parallel_duplicate_id.py`; every `-j 2` cell is gated\non `parallel_available` and sequenced by the file's barrier (flag files\ntouched on the public `source-read` / `env-merge-info` events; no sleep\norders anything). The barrier now also records the order the chunks\nmerged in, and every `-j 2` cell of these tests asserts the chunk the\nbarrier was to merge first is the one that merged first.\n\n-\n`test_a_kept_need_without_a_docname_renders_once[html-j2-page_b-merged-first]`\nflipped: the docname-less need is dropped, reported without a location,\nand its card is gone (red before the fix).\n- `test_a_lost_need_without_a_docname_is_dropped` (new; the docname-less\nneed in the second chunk, serial and both merge orders; the extension's\ndirective catches `InvalidNeedException` and reports it as an extension\nwould): `-j2` with `index` merged first is red before the fix.\n- `test_an_inherited_need_without_a_docname_is_not_reported` (new; seven\ndocuments make three chunks, and Sphinx forks the third worker only\nafter a merge, so it inherits the need): only the serial\n`needs.create_need` refusal, no `needs.duplicate_id`. Green before and\nafter; it fails against the fix without the equality test (a worker's\nown duplicate that is equal to the held need in every field is taken for\nit too: see the equal-needs limit).\n- `test_an_inherited_external_need_is_not_reported` (new; a project need\nreplacing an external one in one worker while the other worker still\nholds the external one, serial and both orders): one warning in every\ncell. It fails against the fix without `not is_external`.\n- `test_two_needs_without_a_docname_in_two_workers` (new): the known\nlimit above, pinned as it is.\n- `test_two_equal_needs_without_a_docname_in_two_workers` (new): the\nequal-needs limit above, pinned as it is (base gives the same).\n- `test_a_doctree_pickled_before_the_document_tag_still_renders`\nunchanged and green.\n\nMutations: without the equality test, the inherited test fails; with the\nold node rule, the card counts fail; with the old merge condition, the\nfour warning assertions fail; without `not is_external`, the external\nrow fails.\n\n## Checklist\n\n- [x] I wrote this change myself and have read every line of it; it was\nnot generated automatically from an issue.\n- [x] I ran the package's tests (`uv run poe test-needs`) and they pass\n(bar the two graphviz-9-only rows of `test_link_look_engines.py`, red on\ngraphviz 2.43 here).\n- [x] Documentation is updated where behaviour or options change.\n- [x] The package's `docs/changelog.rst` has an entry under\n*Unreleased*.\n- [x] `uv run poe lint` and `uv run poe typecheck` pass.",
+          "timestamp": "2026-12-19T03:25:20+01:00",
+          "tree_id": "2881acfb5f99cee477b358315b637a44987737ab",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/953c0a157ecff059a0e2e5a0b685047b44765c0c"
+        },
+        "date": 1797647213494,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.049433179999997634,
+            "unit": "s",
+            "extra": "Commit: 953c0a157ecff059a0e2e5a0b685047b44765c0c\nBranch: master\nTime: 2026-12-19T03:25:20+01:00\nCPU: AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 12.664464910999996,
+            "unit": "s",
+            "extra": "Commit: 953c0a157ecff059a0e2e5a0b685047b44765c0c\nBranch: master\nTime: 2026-12-19T03:25:20+01:00\nCPU: AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 202.755788,
+            "unit": "MB",
+            "extra": "Commit: 953c0a157ecff059a0e2e5a0b685047b44765c0c\nBranch: master\nTime: 2026-12-19T03:25:20+01:00\nCPU: AMD EPYC 9V45 96-Core Processor"
           }
         ]
       }
