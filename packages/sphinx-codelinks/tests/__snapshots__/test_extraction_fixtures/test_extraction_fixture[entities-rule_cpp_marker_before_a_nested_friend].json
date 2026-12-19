@@ -1,0 +1,84 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 3,
+        "column": 12
+      },
+      "end": {
+        "row": 3,
+        "column": 55
+      }
+    },
+    "tagged_scope": "void reset(Inner&);",
+    "scope": {
+      "kind": "declaration",
+      "start": 5,
+      "end": 5,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "a::b::reset",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "a"
+        },
+        {
+          "kind": "namespace",
+          "name": "b"
+        },
+        {
+          "kind": "function",
+          "name": "reset"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A nested class's friend",
+      "id": "IMPL_R_FRN_1",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 9,
+        "column": 18
+      },
+      "end": {
+        "row": 9,
+        "column": 30
+      }
+    },
+    "tagged_scope": "int size(const Global&) { return 0; }",
+    "scope": {
+      "kind": "function_definition",
+      "start": 11,
+      "end": 11,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "size",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "size"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need_ids": [
+      "IMPL_R_FRN_2"
+    ],
+    "marker": "@need-ids:",
+    "type": "need-id-refs",
+    "tagged_scope_type": "function_definition"
+  }
+]

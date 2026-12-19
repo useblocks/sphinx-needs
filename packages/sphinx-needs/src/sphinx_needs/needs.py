@@ -104,6 +104,7 @@ from sphinx_needs.derive import (
 from sphinx_needs.directives.list2need import List2Need, List2NeedDirective
 from sphinx_needs.directives.need import (
     NEED_DIRECTIVE_OPTIONS,
+    NeedLabels,
     analyse_need_locations,
     html_depart,
     html_visit,
@@ -503,6 +504,8 @@ def setup(app: Sphinx) -> dict[str, Any]:
     app.connect("env-purge-doc", stash_purged_doc, priority=400)
     app.connect("env-purge-doc", purge_needs)
 
+    # a label written directly before a need: an anchor on the need (#2126)
+    app.add_transform(NeedLabels)
     app.connect("doctree-read", analyse_need_locations)
 
     app.connect("env-merge-info", merge_data)
