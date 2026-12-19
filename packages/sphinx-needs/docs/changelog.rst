@@ -94,8 +94,17 @@ Bug fixes
   ignored (``needs.type_conflict``), and a ``default`` beside ``derive_by_type`` was refused
   (``needs.derive_invalid``). ``[[copy(need.id)``, which was parsed as a call and resolved to nothing
   (``needs.dynamic_function``), is now its text too. A list value (a list in a record, a Python list given to a
-  ``default`` or the API) is data and is not reported. ``ENV_DATA_VERSION`` is 45: the first build after upgrading
-  reads every document again. See :ref:`dynamic_functions`. (:issue:`2120`, :pr:`2725`) **(changed output)**
+  ``default`` or the API) is data and is not reported. The other way round, some values accepted before are now
+  refused or read differently: in a field with ``parse_variants``, an unclosed ``<<`` or ``<{`` took the rest of the
+  value as its variant, a ``[[…]]`` in it included, and that ``[[…]]`` is now read on its own. In a need,
+  ``:status: a << b [[x]]`` gave ``a  b [[x]]`` and ``:tags: a, << b [[x]]`` gave ``a`` and ``b [[x]]``; both now
+  drop the need (``needs.create_need``), and in a ``needextend`` the first skips the option (``needs.needextend``),
+  with no ``needs.unclosed_function`` since the refusal comes first. ``a <{ b [[x]]``, empty before with
+  ``needs.dynamic_function``, now drops the need too, and ``a << b [[copy("id")]]`` now runs the call (with
+  ``needs.unclosed_function``). To keep the value it gave before, close the variant (``a << b [[x]]>>``); to keep
+  the text as written, turn the field's ``parse_dynamic_functions`` off (it then warns ``needs.unclosed_function``).
+  ``ENV_DATA_VERSION`` is 45: the first build after upgrading reads every document again. See
+  :ref:`dynamic_functions`. (:issue:`2120`, :pr:`2725`) **(changed output)**
 
 - 🐛 **An application built again gives what a first build gives**: when one Sphinx application was built more than
   once in a process (an editor integration, an auto-rebuilding server, a test calling ``app.build()`` twice), the
