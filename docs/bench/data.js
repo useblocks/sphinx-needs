@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797641738458,
+  "lastUpdate": 1797644588834,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -34356,6 +34356,48 @@ window.BENCHMARK_DATA = {
             "value": 204.119008,
             "unit": "MB",
             "extra": "Commit: d63e4b1241e1f2c63703d04a57a02ff3e41b98ee\nBranch: master\nTime: 2026-12-19T01:53:56+01:00\nCPU: AMD EPYC 9V74 80-Core Processor"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8a1d760e6deb536f1be73e07a9cd2fe77e117cda",
+          "message": "🐛 A label written directly before a need no longer crashes the build (#2722)\n\n## What\n\n**The problem.** A reStructuredText label (`.. _label:`) or a MyST label\n(`(label)=`) written directly before a need ended the build with a\ntraceback from Sphinx's `std` domain: `KeyError` on Sphinx 9,\n`TypeError: 'NoneType' object is not subscriptable` on Sphinx 7 and 8.\ndocutils moves a label onto the element that follows it; before a need\nthat element is the need's own target node, which points at the need's\nid, so Sphinx read the label as an indirect target and looked up an id\nthat no node of the need registers. Every way of drawing a need hit it:\na visible need, `:collapse: true`, a need in another need's content, a\nhidden need under `needs_hidden_needs = \"collapsed\"`, and the first need\nof a `needimport` or a `list2need`.\n\n**The idea.** A label before a need is an anchor on the need, exactly as\na label before a note or a paragraph is an anchor on that element. A\ntransform that runs right after docutils' `PropagateTargets` moves the\nlabel's ids onto the `Need` node (with its names and docutils'\nreferenced-bookkeeping, which keep the doctree consistent and no output\ndepends on), after the need's id, and the card writes those ids as\nanchors on its outermost element (outside the disclosure of a collapsed\nhidden need). So `` :ref:`text <label>` `` and `label_` link to the\nlabel's own anchor at the card; a bare `` :ref:`label` `` gets Sphinx's\nown \"title or caption not found\" warning, as it does for a label before\na note (`:need:` is the reference that shows a need's title). The need\ndirective's docs say so in one paragraph under `id`.\n\n**What it does not do.** It touches only a need's target that received a\nlabel's name and an id other than the need's own, i.e. the inputs that\ncrashed, plus one that did not: where an id pattern lets a label's id\nequal the need's id and another label or an anonymous target is stacked\nwith it, the card now carries each label's own anchor, and references\nthat led to an anchor the page did not have, or to the need's, now lead\nto it. Every other input that built before builds and renders as it did\n(an anonymous `.. __:` before a need still links to the need's own id; a\nlabel whose id is the need's own, alone, is left exactly as docutils\nmade it; a label before a hidden need with `needs_hidden_needs` unset,\nbefore a need with a `pre_template`, or before a needtable / needflow /\nany other view is untouched). It does not give a label before a need a\ntitle for a bare `:ref:`, and it adds no warning of its own.\n\nPackage: `packages/sphinx-needs`.\n\n### ubCode\n\nMeasured at ubCode `main` `4d26ee277d`: the same inputs (rST and MyST:\nplain, two stacked labels, in a subsection, collapsed, nested in another\nneed, before `needimport`, hidden and collapsed) build with no finding,\nand every label resolves to its own anchor written directly before the\nneed's card; `` :ref:`text <label>` ``, `label_`, and MyST's `{ref}` /\n`[](#label)` link to it. A bare `:ref:` to such a label is linked by\nubCode, which is ubCode's general bare-`:ref:` behaviour, already\nrecorded in its differences page. ubCode needs no change.\n\n## Why\n\nCloses #2126.\n\nA label is the ordinary way to give an anchor to whatever follows it;\nbefore a need it ended the build, on every supported Sphinx and in MyST,\nwith a traceback that does not name the input.\n\n## Tests\n\n`tests/test_label_before_need.py` (new), committed before the fix and\nred against it (every crash case raised `KeyError: 'REQ_HOST'`):\n\n- `test_label_before_need[rst|myst × plain, two-labels, subsection,\ncollapse, nested, needimport, list2need, hidden-collapsed]`: no\nwarnings; `id=\"<label>\"` written once, opening the element that holds\nthe card (the card's container, or the collapsed need's wrapper outside\n`<details>`); a titled `:ref:` and a hyperlink reference each give\n`href=\"#<label>\"`.\n- `test_label_before_need_bare_ref[rst|myst]`: Sphinx's own \"Failed to\ncreate a cross reference. A title or caption not found: 'hostlabel'\" at\n`index.rst` / `index.md` (asserted without the `[ref.ref]` suffix, which\nSphinx 7.4.7 does not print).\n- `test_label_with_the_need_id` (guard, green before and after): with\n`needs_id_regex = r\"^[a-z0-9-]+$\"`, `.. _req-host:` before `:id:\nreq-host` builds with no warning, every reference links to `#req-host`,\nand the doctree as read is docutils' own.\n- `test_stacked_label_with_the_need_id`: that label stacked with\nanother, in either order: builds with no warning, each label links to\nits own anchor (red before: one reference led to a dead `#other-label`).\n- Guards, green before and after: anonymous target → `href=\"#REQ_ANON\"`,\nno new anchor; label before an unread hidden need → no anchor, as\nbefore; label before a `pre_template` need → anchor on the template's\nparagraph, as before; label before a needtable → its anchor, as before.\n\nMutations: unregistering the transform turns the 16 crash cases red\n(`KeyError`); not writing the extra ids on the card turns the 14 anchor\ncases red (no `id=\"<label>\"`); moving an anonymous target's id too turns\nthe anonymous guard red; not re-registering the need's id turns the\nstacked same-id case red (`IndexError`); touching a label with the\nneed's own id turns the doctree assertion of its guard red. Beyond the\ntests, 18 label-before-something and label-free projects were built with\nthe base and the fixed code and their HTML compared byte for byte (card\nuuids normalised): identical.\n\nSphinx 7.4.7, 8.2.3 and 9.2.0 cells green for the module (24 tests).\n`ENV_DATA_VERSION` is not bumped: the stored doctree changes only for\ndocuments that could not be read before, and for the stacked same-id\ninputs above, whose doctree pickled by an older release still renders as\nit did until the page is read again.\n\n## Checklist\n\n- [x] I wrote this change myself and have read every line of it; it was\nnot generated automatically from an issue.\n- [x] I ran the package's tests (`uv run poe test-needs`) and they pass\n(bar the two graphviz-9-only rows of `test_link_look_engines.py`, red on\ngraphviz 2.43 here).\n- [x] Documentation is updated where behaviour or options change.\n- [x] The package's `docs/changelog.rst` has an entry under\n*Unreleased*.\n- [x] `uv run poe lint` and `uv run poe typecheck` pass.",
+          "timestamp": "2026-12-19T02:41:47+01:00",
+          "tree_id": "63fc74fce7b6c88064d263a651fbdcb4a043a8c0",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/8a1d760e6deb536f1be73e07a9cd2fe77e117cda"
+        },
+        "date": 1797644587755,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.04486864700004389,
+            "unit": "s",
+            "extra": "Commit: 8a1d760e6deb536f1be73e07a9cd2fe77e117cda\nBranch: master\nTime: 2026-12-19T02:41:47+01:00\nCPU: AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 10.109894371999985,
+            "unit": "s",
+            "extra": "Commit: 8a1d760e6deb536f1be73e07a9cd2fe77e117cda\nBranch: master\nTime: 2026-12-19T02:41:47+01:00\nCPU: AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 204.139971,
+            "unit": "MB",
+            "extra": "Commit: 8a1d760e6deb536f1be73e07a9cd2fe77e117cda\nBranch: master\nTime: 2026-12-19T02:41:47+01:00\nCPU: AMD EPYC 9V45 96-Core Processor"
           }
         ]
       }
