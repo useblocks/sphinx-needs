@@ -37,6 +37,14 @@ Regarding the **file** and **directory** options:
 - A **file** that is not an existing file below ``src_dir`` (a missing path, or a
   directory) traces nothing: the directive warns once (``codelinks.missing_file``) and the
   build goes on, and the directive traces the file once it exists.
+- A **directory** that is not an existing directory below ``src_dir`` (a missing path, or a
+  file) is the same: one ``codelinks.missing_file`` warning naming it, and the directory is
+  traced once it exists with a source file in it.
+- A ``src_dir`` that does not exist (a typo, or a folder moved or deleted) makes every scope
+  of the project missing: the directive warns once (``codelinks.missing_file``), naming the
+  source directory rather than its own ``file`` or ``directory``, and nothing about git.
+  A project no directive traces says so too, once per build, as its ``@need-ids`` scan
+  failing (``codelinks.need_id_ref``).
 
 Example
 -------

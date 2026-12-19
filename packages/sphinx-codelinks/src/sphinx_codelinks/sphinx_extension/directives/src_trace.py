@@ -128,6 +128,35 @@ def _code_physical(
     )
 
 
+def missing_scope(
+    project: str, src_dir: Path, kind: ScopeKind, target: str
+) -> str | None:
+    """Why a ``src-trace`` scope names no existing path, or ``None`` when it does.
+
+    The project's ``src_dir`` comes first: when it is no directory, every scope below
+    it is missing, and the one message names the directory that is (a typo, or a
+    folder moved or deleted). Otherwise a ``:file:`` must name a file and a
+    ``:directory:`` (or the whole project, ``"./"``) a directory below it. Probed with
+    :mod:`os.path`, which never raises.
+
+    :param project: The directive's ``:project:``.
+    :param src_dir: The project's source directory, anchored and resolved.
+    :param kind: The scope's kind (:meth:`SourceTracingDirective.scope`).
+    :param target: The scope's path, relative to ``src_dir``, as written.
+    :return: The reason, worded for a warning after ``src-trace:``, or ``None``.
+    """
+    shown = src_dir.as_posix()
+    if not os.path.isdir(src_dir):
+        problem = "is not a directory" if os.path.exists(src_dir) else "does not exist"
+        return f"project {project!r}: source directory {shown} {problem}"
+    path = (src_dir / target).resolve()
+    if kind == "file" and not os.path.isfile(path):
+        return f"{target} is not a file below {shown}"
+    if kind == "directory" and not os.path.isdir(path):
+        return f"{target} is not a directory below {shown}"
+    return None
+
+
 def code_hop(
     marker: Marker,
     filepath: Path,
@@ -487,12 +516,13 @@ class SourceTracingDirective(SphinxDirective):
                 self.env.app, parents=not src_discover_config.gitignore
             ),
         )
-        if kind == "file" and not (src_dir / target).resolve().is_file():
-            # a target that is no file (missing, or a directory) traces nothing and
-            # the build goes on (#2069); the
-            # scope is still recorded, so the file re-created reads this document
+        missing = missing_scope(project, src_dir, kind, target)
+        if missing is not None:
+            # a scope that names no existing path traces nothing and the build goes
+            # on (#2069); the scope is still recorded, so the path created reads this
+            # document again
             logger.warning(
-                f"src-trace: {target} is not a file below {src_dir.as_posix()}",
+                f"src-trace: {missing}",
                 location=self.get_location(),
                 type="codelinks",
                 subtype="missing_file",
