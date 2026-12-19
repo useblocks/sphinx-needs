@@ -98,6 +98,17 @@ Bug fixes
   anonymous target is stacked with it: the card now carries each label's own anchor, and references that led to an
   anchor the page did not have, or to the need's, now lead to it. (:issue:`2126`, :pr:`2722`)
 
+- 🐛 **Under -j N, a need created without a document that loses its id is reported and not rendered**: a need an
+  extension creates with no document (``add_need(..., docname=None)``) whose id a need read by another worker also
+  has was, when the merge of a parallel build kept the other need, neither reported nor dropped: the build showed two
+  cards, one of them the kept need's title over the dropped need's content, where a serial build refuses the second
+  need. Now the merge warns ``needs.duplicate_id`` about it, without a location (the need has no document), and its
+  card is not rendered, as for any other duplicate: one need, one card, one warning. A build that showed two cards
+  shows one, and now fails under ``-W``: give the need a document or an id of its own, or add
+  ``"needs.duplicate_id"`` to ``suppress_warnings``. Two needs created without a document under one id, in two
+  workers, are reported the same way, unless they are equal in every field (then neither is reported), but both
+  cards are still rendered. (:issue:`2121`, :pr:`2724`) **(changed output)**
+
 - 🐛 **An application built again gives what a first build gives**: when one Sphinx application was built more than
   once in a process (an editor integration, an auto-rebuilding server, a test calling ``app.build()`` twice), the
   second build filtered with the first build's needs view, so a need added since was missing from ``needs.json``,
