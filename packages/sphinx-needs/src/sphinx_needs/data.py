@@ -44,15 +44,15 @@ if TYPE_CHECKING:
 
 LOGGER = getLogger(__name__)
 
-ENV_DATA_VERSION: Final = 45
+ENV_DATA_VERSION: Final = 46
 """Version of the data stored in the environment.
 
 Bumped whenever the shape of that data changes, so that Sphinx re-reads instead of
 handing a pickled doctree to code that no longer understands it.
 ``tests/test_env_data_fingerprint.py`` fails when the shape changes without a bump. A
 change of what the stored values mean, or of what is rendered from them (versions 8, 10
-to 12, 15, 17, 19 to 25, 27, 29, 30, 32, 35, 38, 40, 41 and 45), leaves the shape as it was, so
-that test cannot see it, and the bump is needed all the same.
+to 12, 15, 17, 19 to 25, 27, 29, 30, 32, 35, 38, 40, 41, 45 and 46), leaves the shape
+as it was, so that test cannot see it, and the bump is needed all the same.
 
 Version 7 adds the resolved needflow presentation options to :class:`NeedsFlowType`.
 They are read while the diagram is rendered, i.e. from the doctree, so an unbumped
@@ -355,6 +355,15 @@ without the bump an upgraded build would keep, on the pages whose sources did no
 the old counts (a ``need_count``, a needtable column, a filter, the ``debug`` layout),
 while ``needs.json`` gave the new ones. The first build after upgrading reads every
 document again.
+
+Version 46 changes what stored values mean: the ``Need`` node of a need written in an
+included file, stored in the environment for ``needextract`` and in its page's doctree,
+names that file as its source (absolute), where version 45 named the including page
+with the included file's line (#2122); so does the node of a need in any other text
+docutils attributes to a source of its own, such as a docstring autodoc reads, named as
+Sphinx names its own warnings there. The sources do not change, so without the bump
+an upgraded build would keep the old location, and the warnings located at the node, on
+the pages it does not read again.
 """
 
 
