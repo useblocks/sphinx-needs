@@ -82,6 +82,11 @@ New and Improved
   rewrite those whose ids are not the ones meant, and then add ``codelinks.id_list_changed`` to ``suppress_warnings``.
   Under ``-W`` it fails the build until then. It is to be removed in a later release, with the old reading.
 
+- 👌 Importing ``sphinx_codelinks`` no longer imports Sphinx, Sphinx-Needs, typer or jsonschema: the extension's
+  ``setup`` is loaded when Sphinx asks for it, so ``extensions = ["sphinx_codelinks"]`` and
+  ``from sphinx_codelinks import setup`` work as before. The ``codelinks`` command starts faster: ``codelinks --help``
+  took 0.42 s and takes 0.19 s, and importing the libclang engine 0.46 s and 0.09 s (one Linux machine, medians of three).
+
 Fixes
 .....
 
@@ -126,6 +131,37 @@ Fixes
   used to stop at start-up with Sphinx-Needs' "Duplicate need field" error, which named neither setting;
   ``codelinks analyse`` now gives the warning too.
   (`#2709 <https://github.com/useblocks/sphinx-needs/issues/2709>`__)
+- 🐛 C++: a marker before a ``friend`` declaration or definition of a function documents that function, as Doxygen
+  documents a friend (:ref:`attachment`). A one-line need, a multi-line need or a need-id reference directly above
+  a friend function, operator or template whose name is a plain identifier or operator name
+  (``friend void swap(Widget&, Widget&);``, a hidden friend defined in its class, ``friend bool operator==(…)``,
+  ``friend std::ostream& operator<<(std::ostream&, const Widget&);``,
+  ``template <typename T> friend void visit(Widget&, T);``), or after it on its line, is now attached to that
+  function, named as the compiler names it: in its namespace, whatever classes are around it (``ns::swap``,
+  ``ns::operator==``). Such a marker was attached to the class around the friend, and a marker before any other
+  friend still is: a friend class (``friend class Other;``), which is no entity; a friend whose name is qualified
+  (``friend void ns2::q(int);``, ``friend void ::g(int);``, a member of another class such as
+  ``friend void Other::g();``), whose lookup is not resolved; a friend whose name carries an attribute or
+  parentheses (``friend void f [[maybe_unused]] (W&);``, ``friend void (f)(W&);``); a friend whose head the grammar
+  misreads (a conversion operator, constructor or destructor of another class such as
+  ``friend X::operator int() const;``, a macro before the return type; a parse error in a hidden friend's body does
+  not count while the grammar still reads a body); a hidden friend whose body is only macro statements without
+  ``;`` (``{ M(w) }``), which the grammar reads as a declaration running on to the next ``;``, so a marker after it,
+  before the next member, stays with the class too; a defaulted or deleted friend operator (``= default``,
+  ``= delete``); a specialisation (``friend void f<>(W);``, ``operator== <>`` in a class template); and a friend
+  returning a pointer to a function or to a member function.
+  ``env_version`` is 23, so the first build after the upgrade reads every document again.
+  After lennard-ub's prototype in `#2600 <https://github.com/useblocks/sphinx-needs/pull/2600>`__.
+- 🐛 Multi-line needs: a ``*`` followed by a tab is a block comment's line leader, as a ``*`` followed by a space is
+  (:ref:`multiline_needs`). A ``/* … */``, ``/** … */`` or ``/*! … */`` comment whose lines start with a star and a
+  tab, as tab-indented C writes them, kept its leaders, so its open word sat behind a star and drew a
+  ``multiline_need_header`` warning instead of producing the need. Such a block, and one mixing the two leaders line
+  by line, now produces the need, each leader taking the star and one tab (a second tab is the line's indentation).
+  A block in which one line lacks the leader still keeps every leader, and its ``multiline_need_unterminated``
+  message now names the missing leader as the likely cause when its other lines carry tab leaders. One-line needs
+  and ``@need-ids:`` references in such comments are found as before. ``env_version`` is 24, so the first build
+  after the upgrade reads every document again. After lennard-ub's prototype in
+  `#2600 <https://github.com/useblocks/sphinx-needs/pull/2600>`__.
 
 - 🐛 C, C++, C# and Go: a Doxygen command line holding a comma in a ``/**``, ``/*!``, ``///`` or ``//!`` comment
   (``* @param a First operand, the augend``) is a ``doxygen_tag`` warning rather than a need with the id

@@ -21,7 +21,12 @@ does. Which finished worker is merged first is likewise up to the machine. So th
 projects carry a barrier in their ``conf.py`` (see :func:`barrier_conf`): the first chunk
 cannot finish before the second is being read, and the chunk that is to merge second
 cannot finish before the other one has merged. The assertions still take the winner from
-the warning.
+the warning, or check the order the barrier recorded.
+
+A need an extension creates through ``add_need`` with no docname cannot say which worker
+created it. The merge reports it when it is dropped unless it is the need already held,
+inherited by a worker forked after its chunk was merged; its node names no document,
+which is a document all the same, and is rendered only where that is the kept need's.
 """
 
 from __future__ import annotations
@@ -122,6 +127,10 @@ def _barrier_read(app, docname, source):
 def _barrier_merged(app, env, docnames, other):
     for docname in docnames:
         _flag(app, f"merged-{docname}").touch()
+    # the chunks in the order the main process merged them, each one sorted (its
+    # documents come in no fixed order), for a test to check the barrier held
+    with _flag(app, "merges").open("a", encoding="utf-8") as merges:
+        merges.write(" ".join(sorted(docnames)) + "\\n")
 
 
 def _barrier_setup(app):
@@ -148,6 +157,12 @@ def barrier_conf(
 
 # the chunks of every project with ``index``, ``page_b`` and four other documents
 CHUNKS = (("index", "pad_1"), ("pad_2", "page_b"))
+
+
+def merged_chunks(app: Sphinx) -> list[str]:
+    """The first document of each chunk, in the order the ``-j 2`` build merged them."""
+    merges = Path(app.doctreedir, "barrier", "merges").read_text(encoding="utf-8")
+    return [line.split()[0] for line in merges.splitlines()]
 
 
 def conf(
@@ -372,102 +387,480 @@ def test_the_root_document_loses_in_an_assembled_document(test_app: Sphinx):
     assert f"Content from {loser}." not in output
 
 
-# A directive creating its need through the API with no docname, as ``add_need`` allows
+# A directive creating its need through the API with no docname, as ``add_need`` allows.
+# Its argument is the need's title. A need ``add_need`` refuses is reported as an
+# extension would report it, where the directive is written: serially, the second
+# ``REQ_DUP`` is refused at creation.
 NO_DOCNAME_DIRECTIVE = """
 from docutils.parsers.rst import Directive
+from sphinx.util import logging
 
-from sphinx_needs.api import add_need
+from sphinx_needs.api import InvalidNeedException, add_need
+
+_LOGGER = logging.getLogger("no_docname")
 
 
 class NoDocname(Directive):
     has_content = True
+    required_arguments = 1
+    final_argument_whitespace = True
 
     def run(self):
-        app = self.state.document.settings.env.app
-        return add_need(
-            app,
-            self.state,
-            None,
-            self.lineno,
-            "req",
-            "Title from index",
-            id="REQ_DUP",
-            content="\\n".join(self.content),
+        env = self.state.document.settings.env
+        try:
+            return add_need(
+                env.app,
+                self.state,
+                None,
+                self.lineno,
+                "req",
+                self.arguments[0],
+                id="REQ_DUP",
+                content="\\n".join(self.content),
+            )
+        except InvalidNeedException as err:
+            _LOGGER.warning(
+                f"Extension could not create the need: {err.message}",
+                location=(env.docname, self.lineno),
+            )
+            return []
+"""
+
+NO_DOCNAME_SETUP = '    app.add_directive("no-docname", NoDocname)\n'
+
+
+def no_docname_files(
+    merged_first: int,
+    *,
+    index: str = "api",
+    page_b: str = "req",
+    pads: int = 4,
+    chunks: tuple[tuple[str, str], tuple[str, str]] = CHUNKS,
+) -> list[tuple[Path, str]]:
+    """A project whose ``index`` and ``page_b`` each create ``REQ_DUP``.
+
+    Each document creates it with a ``req`` directive, or through the API with no
+    docname (``"api"``), at the same line.
+    """
+
+    def api(text: str, docname: str) -> str:
+        return text.replace(
+            f".. req:: Title from {docname}\n   :id: REQ_DUP\n",
+            f".. no-docname:: Title from {docname}\n",
         )
+
+    return [
+        (
+            Path("conf.py"),
+            conf(
+                chunks,
+                merged_first,
+                extra=NO_DOCNAME_DIRECTIVE,
+                setup=NO_DOCNAME_SETUP,
+            ),
+        ),
+        (Path("index.rst"), api(INDEX, "index") if index == "api" else INDEX),
+        (Path("page_b.rst"), api(PAGE_B, "page_b") if page_b == "api" else PAGE_B),
+        *[(Path(f"pad_{n}.rst"), f":orphan:\n\nPad {n}\n=====\n") for n in range(pads)],
+    ]
+
+
+def no_docname_params(cells: list[tuple[Any, ...]], **layout: str) -> list[Any]:
+    """Parameters ``(test_app, merged_first, *cell)``: the layout built serially, then
+    under ``-j 2`` with ``index``'s chunk merged first, then with ``page_b``'s.
+
+    ``merged_first`` is the first document of the chunk the barrier merges first
+    (``None`` serially); each of the three ``cells`` adds its own values.
+    """
+    builds = [
+        ({"buildername": "html", "files": no_docname_files(0, **layout)}, None),
+        *[
+            (
+                {
+                    "buildername": "html",
+                    "files": no_docname_files(merged_first, **layout),
+                    "parallel": 2,
+                },
+                CHUNKS[merged_first][0],
+            )
+            for merged_first in (0, 1)
+        ],
+    ]
+    ids = ["html-serial", "html-j2-index-merged-first", "html-j2-page_b-merged-first"]
+    return [
+        pytest.param(
+            build, merged_first, *cell, id=id_, marks=PARALLEL if merged_first else ()
+        )
+        for (build, merged_first), cell, id_ in zip(builds, cells, ids, strict=True)
+    ]
+
+
+def cards(app: Sphinx) -> dict[str, int]:
+    """How many cards of ``REQ_DUP`` each of ``index`` and ``page_b`` shows."""
+    return {d: page(app, d).count('id="REQ_DUP"') for d in ("index", "page_b")}
+
+
+def assert_merged_first(app: Sphinx, merged_first: str | None) -> None:
+    """The build merged the chunk the barrier was to merge first, or read serially."""
+    if merged_first is None:
+        assert app.parallel < 2
+    else:
+        assert app.parallel == 2
+        assert merged_chunks(app)[0] == merged_first, merged_chunks(app)
+
+
+#: the duplicate the merge reports when the need it drops has no document
+UNLOCATED = (
+    "WARNING: A need with ID REQ_DUP already exists, title: 'Title from {}'. "
+    "[needs.duplicate_id]"
+)
+
+
+@pytest.mark.parametrize(
+    ("test_app", "merged_first", "kept"),
+    no_docname_params([("index",), ("index",), ("page_b",)]),
+    indirect=["test_app"],
+)
+def test_a_kept_need_without_a_docname_renders_once(
+    test_app: Sphinx, merged_first: str | None, kept: str
+):
+    """``index`` creates ``REQ_DUP`` with no docname, ``page_b`` with a ``req``.
+
+    When the docname-less need is kept, ``page_b``'s node names ``page_b``, which is
+    not the kept need's document (``None``), so it is not rendered. When ``page_b``'s
+    chunk is merged first, the docname-less need is the one dropped: the merge warns
+    about it with no location (it has no document), and its node, whose document
+    (``None``) is not the kept need's either, is not rendered (#2121).
+    """
+    app = test_app
+    app.build()
+    assert_merged_first(app, merged_first)
+    warnings = build_warnings(app)
+    needs = needs_by_id(app)
+    pages = {docname: page(app, docname) for docname in ("index", "page_b")}
+    assert pages["page_b"].count('id="REQ_B"') == 1
+    if kept == "page_b":
+        assert warnings == [UNLOCATED.format("index")]
+        assert needs["REQ_DUP"]["docname"] == "page_b"
+        assert cards(app) == {"index": 0, "page_b": 1}
+        assert pages["page_b"].count("Content from page_b.") == 1
+        assert "Content from index." not in pages["index"] + pages["page_b"]
+        return
+    assert winner_and_loser(warnings, app.parallel > 1) == ("index", "page_b")
+    assert needs["REQ_DUP"]["docname"] is None
+    assert cards(app) == {"index": 1, "page_b": 0}
+    assert "Content from page_b." not in pages["index"] + pages["page_b"]
+
+
+@pytest.mark.parametrize(
+    ("test_app", "merged_first", "kept", "expected"),
+    no_docname_params(
+        [
+            (
+                "index",
+                "<srcdir>/page_b.rst:4: WARNING: Extension could not create the need: "
+                "A need with ID 'REQ_DUP' already exists (defined at index:8).",
+            ),
+            ("index", UNLOCATED.format("page_b")),
+            (
+                "page_b",
+                "<srcdir>/index.rst:8: WARNING: A need with ID REQ_DUP already exists, "
+                "title: 'Title from index'. [needs.duplicate_id]",
+            ),
+        ],
+        index="req",
+        page_b="api",
+    ),
+    indirect=["test_app"],
+)
+def test_a_lost_need_without_a_docname_is_dropped(
+    test_app: Sphinx, merged_first: str | None, kept: str, expected: str
+):
+    """``index`` creates ``REQ_DUP`` with a ``req``, ``page_b`` with no docname.
+
+    Serially ``add_need`` refuses ``page_b``'s need and the extension reports it. Under
+    ``-j 2``, with ``index``'s chunk merged first, the merge drops the docname-less
+    need: it is reported, without a location, and its card is not rendered (#2121),
+    so the build shows one need, one card and one warning, as the serial build does.
+    With ``page_b``'s chunk merged first, the docname-less need is kept and
+    ``index``'s copy is reported where it is written.
+    """
+    app = test_app
+    app.build()
+    assert_merged_first(app, merged_first)
+    assert build_warnings(app) == [expected]
+    loser = "page_b" if kept == "index" else "index"
+    needs = needs_by_id(app)
+    assert needs["REQ_DUP"]["docname"] == (None if kept == "page_b" else "index")
+    assert needs["REQ_DUP"]["title"] == f"Title from {kept}"
+    assert cards(app) == {kept: 1, loser: 0}
+    pages = {docname: page(app, docname) for docname in ("index", "page_b")}
+    assert pages[kept].count(f"Content from {kept}.") == 1
+    assert f"Content from {loser}." not in pages["index"] + pages["page_b"]
+    assert pages["page_b"].count('id="REQ_B"') == 1
+
+
+@pytest.mark.parametrize(
+    ("test_app", "merged_first"),
+    [
+        pytest.param(
+            {"buildername": "html", "files": no_docname_files(0, pads=5)},
+            None,
+            id="html-serial",
+        ),
+        pytest.param(
+            {
+                "buildername": "html",
+                # seven documents: chunks ``index, pad_0, pad_1``, ``pad_2, pad_3,
+                # pad_4`` and ``page_b``
+                "files": no_docname_files(
+                    0, pads=5, chunks=(("index", "pad_1"), ("pad_2", "pad_4"))
+                ),
+                "parallel": 2,
+            },
+            "index",
+            id="html-j2",
+            marks=PARALLEL,
+        ),
+    ],
+    indirect=["test_app"],
+)
+def test_an_inherited_need_without_a_docname_is_not_reported(
+    test_app: Sphinx, merged_first: str | None
+):
+    """A worker forked after the docname-less need was merged holds it too, and that
+    copy is not a duplicate.
+
+    Under ``-j 2`` seven documents make three chunks, and Sphinx starts the third
+    worker (``page_b``) only once one of the first two has been merged; the barrier
+    merges ``index``'s first, so that worker starts from an environment that holds the
+    docname-less ``REQ_DUP``. Its ``req`` is refused at creation, exactly as serially,
+    and at its merge it hands back the need it inherited, which is the need already
+    held: the merge must not report it. A need with no document cannot say which
+    worker created it; the inherited copy is equal to the held need, a worker's own
+    duplicate is not, unless the two are equal in every field (see
+    :func:`test_two_equal_needs_without_a_docname_in_two_workers`). That ``page_b``'s worker inherited the need is shown by the
+    refusal itself, which it can only give if it did.
+    """
+    app = test_app
+    app.build()
+    assert_merged_first(app, merged_first)
+    if merged_first:
+        assert sorted(merged_chunks(app)[1:]) == ["pad_2", "page_b"]
+    assert build_warnings(app) == [
+        "<srcdir>/page_b.rst:4: WARNING: Need could not be created: A need with ID "
+        "'REQ_DUP' already exists. [needs.create_need]"
+    ]
+    needs = needs_by_id(app)
+    assert needs["REQ_DUP"]["docname"] is None
+    assert needs["REQ_DUP"]["title"] == "Title from index"
+    assert cards(app) == {"index": 1, "page_b": 0}
+
+
+@pytest.mark.parametrize(
+    ("test_app", "merged_first", "kept"),
+    no_docname_params([("index",), ("index",), ("page_b",)], page_b="api"),
+    indirect=["test_app"],
+)
+def test_two_needs_without_a_docname_in_two_workers(
+    test_app: Sphinx, merged_first: str | None, kept: str
+):
+    """A KNOWN LIMIT, pinned as it is: both documents create ``REQ_DUP`` with no
+    docname.
+
+    Serially the second ``add_need`` is refused and the extension reports it: one card.
+    Under ``-j 2`` the merge keeps one need and reports the other (without a location),
+    but BOTH cards are rendered: each node names the document ``None``, which is the
+    kept need's, so neither can be told from the kept need's own. Telling them apart
+    would need the document that created the kept need recorded beside it, which no
+    need with no docname has. This is what the build does, not what it should do.
+    """
+    app = test_app
+    app.build()
+    assert_merged_first(app, merged_first)
+    warnings = build_warnings(app)
+    needs = needs_by_id(app)
+    assert needs["REQ_DUP"]["docname"] is None
+    assert needs["REQ_DUP"]["title"] == f"Title from {kept}"
+    if app.parallel < 2:
+        assert warnings == [
+            "<srcdir>/page_b.rst:4: WARNING: Extension could not create the need: "
+            "A need with ID 'REQ_DUP' already exists."
+        ]
+        assert cards(app) == {"index": 1, "page_b": 0}
+        return
+    loser = "page_b" if kept == "index" else "index"
+    assert warnings == [UNLOCATED.format(loser)]
+    assert cards(app) == {"index": 1, "page_b": 1}
+
+
+#: a page creating ``REQ_DUP`` with no docname; ``index`` and ``page_b`` are both this
+#: text, so their needs are equal in every field: line, section, title and content
+SAME_PAGE = """:orphan:
+
+Same
+====
+
+.. no-docname:: Same title
+
+   Same content.
 """
 
 
-def no_docname_files(merged_first: int) -> list[tuple[Path, str]]:
-    """``index`` creates ``REQ_DUP`` with no docname, ``page_b`` with a ``req``."""
-    index = INDEX.replace(
-        ".. req:: Title from index\n   :id: REQ_DUP\n", ".. no-docname::\n"
-    )
+def same_page_files(merged_first: int) -> list[tuple[Path, str]]:
+    """``index`` and ``page_b`` are both :data:`SAME_PAGE`."""
+    conf_py, _, _, *pads = no_docname_files(merged_first)
+    return [
+        conf_py,
+        (Path("index.rst"), SAME_PAGE),
+        (Path("page_b.rst"), SAME_PAGE),
+        *pads,
+    ]
+
+
+@pytest.mark.parametrize(
+    ("test_app", "merged_first"),
+    [
+        pytest.param(
+            {"buildername": "html", "files": same_page_files(0)}, None, id="html-serial"
+        ),
+        *[
+            pytest.param(
+                {"buildername": "html", "files": same_page_files(order), "parallel": 2},
+                CHUNKS[order][0],
+                id=f"html-j2-{name}-merged-first",
+                marks=PARALLEL,
+            )
+            for order, name in ((0, "index"), (1, "page_b"))
+        ],
+    ],
+    indirect=["test_app"],
+)
+def test_two_equal_needs_without_a_docname_in_two_workers(
+    test_app: Sphinx, merged_first: str | None
+):
+    """A KNOWN LIMIT, pinned as it is: two documents create ``REQ_DUP`` with no
+    docname, and the two needs are equal in every field.
+
+    Serially the second ``add_need`` is refused and the extension reports it: one card.
+    Under ``-j 2`` the merge takes the dropped need for the copy a worker inherits when
+    it is forked after the need's chunk was merged, which is equal to the held need in
+    the same way: it is not reported, and, as for any two needs created without a
+    docname, both cards are rendered. Telling the two apart would need the merge to
+    know which worker created the need, which a need with no docname does not record.
+    This is what the build does, not what it should do.
+    """
+    app = test_app
+    app.build()
+    assert_merged_first(app, merged_first)
+    warnings = build_warnings(app)
+    assert needs_by_id(app)["REQ_DUP"]["docname"] is None
+    if app.parallel < 2:
+        assert warnings == [
+            "<srcdir>/page_b.rst:6: WARNING: Extension could not create the need: "
+            "A need with ID 'REQ_DUP' already exists."
+        ]
+        assert cards(app) == {"index": 1, "page_b": 0}
+        return
+    assert warnings == []
+    assert cards(app) == {"index": 1, "page_b": 1}
+
+
+EXTERNAL_INDEX = """\
+Index
+=====
+
+.. toctree::
+
+   page_b
+
+.. req:: Title from index
+   :id: REQ_EXT
+
+   Content from index.
+"""
+
+EXTERNAL_NEEDS = json.dumps(
+    {
+        "current_version": "1.0",
+        "versions": {
+            "1.0": {
+                "needs": {
+                    "REQ_EXT": {
+                        "id": "REQ_EXT",
+                        "type": "req",
+                        "title": "Title from elsewhere",
+                        "docname": "index",
+                    }
+                }
+            }
+        },
+    }
+)
+
+
+def external_files(merged_first: int) -> list[tuple[Path, str]]:
+    """``index`` defines ``REQ_EXT``, which an external source also gives."""
     return [
         (
             Path("conf.py"),
             conf(
                 merged_first=merged_first,
-                extra=NO_DOCNAME_DIRECTIVE,
-                setup='    app.add_directive("no-docname", NoDocname)\n',
+                extra='needs_external_needs = [{"json_path": "ext.json", '
+                '"base_url": "http://ext.example"}]\n',
             ),
         ),
-        (Path("index.rst"), index),
-        (Path("page_b.rst"), PAGE_B),
+        (Path("ext.json"), EXTERNAL_NEEDS),
+        (Path("index.rst"), EXTERNAL_INDEX),
+        (Path("page_b.rst"), PAGE_B.split("\n.. req:: Title from")[0]),
         *PADDING,
     ]
 
 
 @pytest.mark.parametrize(
-    ("test_app", "kept"),
+    ("test_app", "merged_first"),
     [
         pytest.param(
-            {"buildername": "html", "files": no_docname_files(0)},
-            "index",
-            id="html-serial",
+            {"buildername": "html", "files": external_files(0)}, None, id="html-serial"
         ),
         *[
             pytest.param(
-                {
-                    "buildername": "html",
-                    "files": no_docname_files(merged_first),
-                    "parallel": 2,
-                },
-                kept,
-                id=f"html-j2-{kept}-merged-first",
+                {"buildername": "html", "files": external_files(order), "parallel": 2},
+                CHUNKS[order][0],
+                id=f"html-j2-{name}-merged-first",
                 marks=PARALLEL,
             )
-            for merged_first, kept in ((0, "index"), (1, "page_b"))
+            for order, name in ((0, "index"), (1, "page_b"))
         ],
     ],
     indirect=["test_app"],
 )
-def test_a_kept_need_without_a_docname_renders_once(test_app: Sphinx, kept: str):
-    """A kept need created with no docname still drops the other document's copy.
+def test_an_inherited_external_need_is_not_reported(
+    test_app: Sphinx, merged_first: str | None
+):
+    """A need of the project replacing an external need is reported once, in every
+    merge order.
 
-    The node of the need that was kept carries no document, so it is rendered; the
-    other copy's node names ``page_b``, which is not the kept need's (``None``).
-
-    When ``page_b``'s chunk is merged first, the docname-less need is the one dropped:
-    the merge does not warn about it (it warns only about the needs of the documents
-    the worker read) and its node, which names no document, is rendered -- two cards.
-    That gap is not closed here; the case pins it as it is.
+    Every worker starts with the external ``REQ_EXT``, which has no document. The
+    worker reading ``index`` replaces it with the project's need (and warns); the
+    other worker still holds the external one. Merged after ``index``'s chunk, that
+    copy differs from the need now held and has no document, but it is not a duplicate
+    a worker created: the merge must not report it.
     """
     app = test_app
     app.build()
-    warnings = build_warnings(app)
-    needs = needs_by_id(app)
-    pages = {docname: page(app, docname) for docname in ("index", "page_b")}
-    cards = {d: html.count('id="REQ_DUP"') for d, html in pages.items()}
-    assert pages["page_b"].count('id="REQ_B"') == 1
-    if kept == "page_b":
-        assert warnings == []
-        assert needs["REQ_DUP"]["docname"] == "page_b"
-        assert cards == {"index": 1, "page_b": 1}
-        return
-    assert winner_and_loser(warnings, app.parallel > 1) == ("index", "page_b")
-    assert needs["REQ_DUP"]["docname"] is None
-    assert cards == {"index": 1, "page_b": 0}
-    assert "Content from page_b." not in pages["index"] + pages["page_b"]
+    assert_merged_first(app, merged_first)
+    assert build_warnings(app) == [
+        "<srcdir>/index.rst:8: WARNING: Need 'REQ_EXT' replaces the external need of "
+        "the same id from http://ext.example/index.html#REQ_EXT [needs.create_need]"
+    ]
+    need = needs_by_id(app)["REQ_EXT"]
+    assert (need["docname"], need["title"], need["is_external"]) == (
+        "index",
+        "Title from index",
+        False,
+    )
+    assert page(app, "index").count('id="REQ_EXT"') == 1
 
 
 EXTRACT_FILES = [

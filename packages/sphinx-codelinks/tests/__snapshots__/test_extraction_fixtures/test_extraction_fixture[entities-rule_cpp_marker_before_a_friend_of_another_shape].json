@@ -1,0 +1,252 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 3,
+        "column": 8
+      },
+      "end": {
+        "row": 3,
+        "column": 50
+      }
+    },
+    "tagged_scope": "const W* const* pp(W&);",
+    "scope": {
+      "kind": "declaration",
+      "start": 5,
+      "end": 5,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "ns::pp",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "function",
+          "name": "pp"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A pointer to a pointer",
+      "id": "IMPL_R_FRS_1",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 5,
+        "column": 8
+      },
+      "end": {
+        "row": 5,
+        "column": 62
+      }
+    },
+    "tagged_scope": "struct W {\n    // @A pointer to a pointer, IMPL_R_FRS_1, impl\n    friend const W* const* pp(W&);\n    // @A member function pointer's return, IMPL_R_FRS_2, impl\n    friend void (W::*mp(W&))();\n    // @A parenthesised name, IMPL_R_FRS_3, impl\n    friend void (pn)(W&);\n    // @A body of one macro statement, IMPL_R_FRS_4, impl\n    friend void m1(W& w) { M(w) }\n    // @need-ids: IMPL_R_FRS_5\n    friend void m2(W& w) { M(w) M(w) }\n    // @After a body of macro statements, IMPL_R_FRS_6, impl\n    friend void after(W&);\n}",
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 3,
+      "end": 16,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "ns::W",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "struct",
+          "name": "W"
+        }
+      ],
+      "mechanism": "enclosing"
+    },
+    "need": {
+      "title": "A member function pointer's return",
+      "id": "IMPL_R_FRS_2",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "struct_specifier"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 7,
+        "column": 8
+      },
+      "end": {
+        "row": 7,
+        "column": 48
+      }
+    },
+    "tagged_scope": "struct W {\n    // @A pointer to a pointer, IMPL_R_FRS_1, impl\n    friend const W* const* pp(W&);\n    // @A member function pointer's return, IMPL_R_FRS_2, impl\n    friend void (W::*mp(W&))();\n    // @A parenthesised name, IMPL_R_FRS_3, impl\n    friend void (pn)(W&);\n    // @A body of one macro statement, IMPL_R_FRS_4, impl\n    friend void m1(W& w) { M(w) }\n    // @need-ids: IMPL_R_FRS_5\n    friend void m2(W& w) { M(w) M(w) }\n    // @After a body of macro statements, IMPL_R_FRS_6, impl\n    friend void after(W&);\n}",
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 3,
+      "end": 16,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "ns::W",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "struct",
+          "name": "W"
+        }
+      ],
+      "mechanism": "enclosing"
+    },
+    "need": {
+      "title": "A parenthesised name",
+      "id": "IMPL_R_FRS_3",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "struct_specifier"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 9,
+        "column": 8
+      },
+      "end": {
+        "row": 9,
+        "column": 57
+      }
+    },
+    "tagged_scope": "struct W {\n    // @A pointer to a pointer, IMPL_R_FRS_1, impl\n    friend const W* const* pp(W&);\n    // @A member function pointer's return, IMPL_R_FRS_2, impl\n    friend void (W::*mp(W&))();\n    // @A parenthesised name, IMPL_R_FRS_3, impl\n    friend void (pn)(W&);\n    // @A body of one macro statement, IMPL_R_FRS_4, impl\n    friend void m1(W& w) { M(w) }\n    // @need-ids: IMPL_R_FRS_5\n    friend void m2(W& w) { M(w) M(w) }\n    // @After a body of macro statements, IMPL_R_FRS_6, impl\n    friend void after(W&);\n}",
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 3,
+      "end": 16,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "ns::W",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "struct",
+          "name": "W"
+        }
+      ],
+      "mechanism": "enclosing"
+    },
+    "need": {
+      "title": "A body of one macro statement",
+      "id": "IMPL_R_FRS_4",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "struct_specifier"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 11,
+        "column": 18
+      },
+      "end": {
+        "row": 11,
+        "column": 30
+      }
+    },
+    "tagged_scope": "struct W {\n    // @A pointer to a pointer, IMPL_R_FRS_1, impl\n    friend const W* const* pp(W&);\n    // @A member function pointer's return, IMPL_R_FRS_2, impl\n    friend void (W::*mp(W&))();\n    // @A parenthesised name, IMPL_R_FRS_3, impl\n    friend void (pn)(W&);\n    // @A body of one macro statement, IMPL_R_FRS_4, impl\n    friend void m1(W& w) { M(w) }\n    // @need-ids: IMPL_R_FRS_5\n    friend void m2(W& w) { M(w) M(w) }\n    // @After a body of macro statements, IMPL_R_FRS_6, impl\n    friend void after(W&);\n}",
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 3,
+      "end": 16,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "ns::W",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "struct",
+          "name": "W"
+        }
+      ],
+      "mechanism": "enclosing"
+    },
+    "need_ids": [
+      "IMPL_R_FRS_5"
+    ],
+    "marker": "@need-ids:",
+    "type": "need-id-refs",
+    "tagged_scope_type": "struct_specifier"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 13,
+        "column": 8
+      },
+      "end": {
+        "row": 13,
+        "column": 60
+      }
+    },
+    "tagged_scope": "struct W {\n    // @A pointer to a pointer, IMPL_R_FRS_1, impl\n    friend const W* const* pp(W&);\n    // @A member function pointer's return, IMPL_R_FRS_2, impl\n    friend void (W::*mp(W&))();\n    // @A parenthesised name, IMPL_R_FRS_3, impl\n    friend void (pn)(W&);\n    // @A body of one macro statement, IMPL_R_FRS_4, impl\n    friend void m1(W& w) { M(w) }\n    // @need-ids: IMPL_R_FRS_5\n    friend void m2(W& w) { M(w) M(w) }\n    // @After a body of macro statements, IMPL_R_FRS_6, impl\n    friend void after(W&);\n}",
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 3,
+      "end": 16,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "ns::W",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "struct",
+          "name": "W"
+        }
+      ],
+      "mechanism": "enclosing"
+    },
+    "need": {
+      "title": "After a body of macro statements",
+      "id": "IMPL_R_FRS_6",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "struct_specifier"
+  }
+]

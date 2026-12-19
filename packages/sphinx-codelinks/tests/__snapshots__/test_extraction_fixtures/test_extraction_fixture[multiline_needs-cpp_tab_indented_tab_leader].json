@@ -1,0 +1,63 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 2,
+        "column": 4
+      },
+      "end": {
+        "row": 7,
+        "column": 12
+      }
+    },
+    "tagged_scope": "struct s {\n\t/**\n\t *\t@need impl: Indented\n\t *\t:id: IMPL_TAB_INDENTED\n\t *\n\t *\tBehind a tab-indented tab leader.\n\t*\tAnd one with no space before its star.\n\t *\t@endneed\n\t */\n\tint x;\n}",
+    "need": {
+      "type": "impl",
+      "title": "Indented",
+      "id": "IMPL_TAB_INDENTED",
+      "content": "Behind a tab-indented tab leader.\nAnd one with no space before its star.",
+      "doctype": ".rst"
+    },
+    "markup": "rst",
+    "source": {
+      "project": "",
+      "path": "case.cpp",
+      "root": "src_dir",
+      "commit": null,
+      "start": {
+        "line": 3,
+        "col": 4
+      },
+      "end": {
+        "line": 8,
+        "col": 12
+      },
+      "content_start": {
+        "line": 6,
+        "col": 4
+      },
+      "option_lines": {
+        "id": 4
+      },
+      "scope": {
+        "kind": "struct_specifier",
+        "start": 1,
+        "end": 11,
+        "language": "cpp",
+        "entity_kind": "struct",
+        "qualified_name": "s",
+        "semantic": [
+          {
+            "kind": "struct",
+            "name": "s"
+          }
+        ],
+        "mechanism": "enclosing"
+      }
+    },
+    "type": "multiline-need",
+    "tagged_scope_type": "struct_specifier"
+  }
+]

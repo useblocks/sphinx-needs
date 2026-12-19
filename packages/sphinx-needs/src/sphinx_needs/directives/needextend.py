@@ -357,12 +357,9 @@ def extend_needs_data(
     for current_needextend, need_ids in targets:
         for need_id in need_ids:
             need = all_needs[need_id]
-            need.add_modification(
-                NeedModification(
-                    docname=current_needextend["docname"],
-                    lineno=current_needextend["lineno"],
-                )
-            )
+            # an extend is a modification of the need when it applies at least one
+            # option to it, whether or not the value changes (#2123)
+            applied = False
 
             location = (
                 current_needextend["docname"],
@@ -381,10 +378,11 @@ def extend_needs_data(
                     continue
                 if option_name == PARENT_NEEDS and not need["is_external"]:
                     # a need has one parent: decided here, as the extends apply
-                    extend_parent(
+                    applied |= extend_parent(
                         need, etype, link_value, f"{location[0]}:{location[1]}"
                     )
                     continue
+                applied = True
                 match (etype, link_value):
                     case (ExtendType.APPEND, LinksLiteralValue()):
                         if (df := _computed_links(need, option_name)) is not None:
@@ -521,6 +519,15 @@ def extend_needs_data(
                         raise RuntimeError(
                             f"Unhandled case {other_field} for {option_name!r}"
                         )
+                applied = True
+
+            if applied:
+                need.add_modification(
+                    NeedModification(
+                        docname=current_needextend["docname"],
+                        lineno=current_needextend["lineno"],
+                    )
+                )
 
     for (location, need_type, option), ids in refused.items():
         log_warning(

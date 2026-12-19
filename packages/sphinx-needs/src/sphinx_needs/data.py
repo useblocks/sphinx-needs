@@ -44,15 +44,15 @@ if TYPE_CHECKING:
 
 LOGGER = getLogger(__name__)
 
-ENV_DATA_VERSION: Final = 45
+ENV_DATA_VERSION: Final = 46
 """Version of the data stored in the environment.
 
 Bumped whenever the shape of that data changes, so that Sphinx re-reads instead of
 handing a pickled doctree to code that no longer understands it.
 ``tests/test_env_data_fingerprint.py`` fails when the shape changes without a bump. A
 change of what the stored values mean, or of what is rendered from them (versions 8, 10
-to 12, 15, 17, 19 to 25, 27, 29, 30, 32, 35, 38, 40, 41 and 45), leaves the shape as it
-was, so that test cannot see it, and the bump is needed all the same.
+to 12, 15, 17, 19 to 25, 27, 29, 30, 32, 35, 38, 40, 41, 45 and 46), leaves the shape
+as it was, so that test cannot see it, and the bump is needed all the same.
 
 Version 7 adds the resolved needflow presentation options to :class:`NeedsFlowType`.
 They are read while the diagram is rendered, i.e. from the doctree, so an unbumped
@@ -347,9 +347,18 @@ old ``dict_repr`` in the new slot and ``dict_repr`` itself unset, and reading
 ``dict_repr`` would raise: every build over an old environment would fail. The first
 build after upgrading reads every document again.
 
-Version 45 changes what stored values mean: the ``Need`` node of a need written in an
+Version 45 changes what the stored values mean: a ``needextend`` counts as a modification
+of a need, in its ``is_modified`` and ``modifications``, only when it applied at least one
+option to it (#2123), where version 44 counted every extend that matched the need. The
+counts are computed when the needs are post-processed and the shape is unchanged, so
+without the bump an upgraded build would keep, on the pages whose sources did not change,
+the old counts (a ``need_count``, a needtable column, a filter, the ``debug`` layout),
+while ``needs.json`` gave the new ones. The first build after upgrading reads every
+document again.
+
+Version 46 changes what stored values mean: the ``Need`` node of a need written in an
 included file, stored in the environment for ``needextract`` and in its page's doctree,
-names that file as its source (absolute), where version 44 named the including page
+names that file as its source (absolute), where version 45 named the including page
 with the included file's line (#2122); so does the node of a need in any other text
 docutils attributes to a source of its own, such as a docstring autodoc reads, named as
 Sphinx names its own warnings there. The sources do not change, so without the bump
@@ -562,13 +571,13 @@ NeedsCoreFields: Final[Mapping[str, CoreFieldParameters]] = {
         "deprecate_df": True,
     },
     "is_modified": {
-        "description": "Whether the need was modified by needextend.",
+        "description": "Whether a needextend applied at least one option to the need.",
         "schema": {"type": "boolean", "default": False},
         "exclude_external": True,
         "exclude_import": True,
     },
     "modifications": {
-        "description": "Number of modifications by needextend.",
+        "description": "Number of needextend directives that applied at least one option to the need.",
         "schema": {"type": "integer", "default": 0},
         "exclude_external": True,
         "exclude_import": True,
@@ -831,9 +840,9 @@ class NeedsInfoComputedType(TypedDict):
     parts: Mapping[str, NeedsPartType]
     """Mapping of parts, a.k.a. sub-needs, IDs to data that overrides the need's data"""
     is_modified: bool
-    """Whether the need was modified by needextend."""
+    """Whether a needextend applied at least one option to the need."""
     modifications: int
-    """Number of modifications by needextend."""
+    """Number of needextend directives that applied at least one option to the need."""
     # additional information required for compatibility with parts
     id_parent: str
     """<parent ID>, or <self ID> if not a part."""
@@ -1658,9 +1667,25 @@ def merge_data(
             needs[other_id] = other_need
         elif other_id in needs:
             already_held.append(other_id)
-            # we only want to warn if the need comes from one of the docs parsed in this worker
+            # warn about a need only if this worker created it: a need of one of the
+            # documents it read, and not one it inherited when it was forked
             _docname = other_need["docname"]
-            if _docname in docnames:
+            if _docname in docnames or (
+                # A need ``add_need`` created with ``docname=None`` cannot say which
+                # worker created it. A worker forked after that need's chunk was
+                # merged inherited it, and hands back a copy equal to the need held
+                # here; a need this worker created under the same id differs from it
+                # (#2121), unless the two are equal in every field: such a duplicate
+                # is taken for the inherited copy and is not reported. A worker that
+                # wrote into the need it inherited hands back a copy that differs, and
+                # is reported. Every worker inherits the external needs, which have no
+                # docname either: the one held here may since have been replaced by a
+                # need of the project (above, from another worker), and the worker's
+                # copy of the external need is no duplicate.
+                _docname is None
+                and not other_need["is_external"]
+                and other_need != needs[other_id]
+            ):
                 message = (
                     f"A need with ID {other_id} already exists, "
                     f"title: {other_need['title']!r}."
