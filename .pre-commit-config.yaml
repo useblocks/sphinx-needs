@@ -17,6 +17,7 @@ repos:
           (?x)^(
             packages/sphinx-mounts/tests/fixtures/variant_condition_conformance\.toml|
             packages/sphinx-mounts/tests/fixtures/mount_mapping_conformance\.toml|
+            packages/sphinx-mounts/planning/asset_mounts_cases\.toml|
             packages/ub-project/tests/fixtures/ubproject_reading_conformance\.toml|
             packages/sphinx-needs/tests/fixtures/derive_conformance\.toml|
             packages/sphinx-needs/tests/fixtures/field_declaration_conformance\.toml|
