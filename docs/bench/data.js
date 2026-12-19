@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797647214519,
+  "lastUpdate": 1797648248328,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -34482,6 +34482,48 @@ window.BENCHMARK_DATA = {
             "value": 202.755788,
             "unit": "MB",
             "extra": "Commit: 953c0a157ecff059a0e2e5a0b685047b44765c0c\nBranch: master\nTime: 2026-12-19T03:25:20+01:00\nCPU: AMD EPYC 9V45 96-Core Processor"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2561e01ce50dd8b8a512b11e696ddeb7640eb363",
+          "message": "🐛 A warning located at a need in an included file names that file (#2723)\n\n## What\n\n**The problem.** The node of a need written in an included file paired\ntwo different files: its `source` was the including page, its `line` the\nneed's line in the included file. Anything located at the node named a\nline of the wrong file: a layout's missing icon in `frag1.rst` line 3\nwas reported as `index.rst:3`, a line that holds the page's title.\n\n**The idea.** The node names the file docutils gives for the need's\ndirective line (`state_machine.get_source_and_line`), made absolute, and\nkeeps its line. That covers an `.. include::` and MyST's `{include}`, a\nnested include, an include's slice (`:start-line:`), and a need a\n`needimport`, a `list2need` or another need's content creates in an\nincluded file. So does a need in any other text docutils attributes to a\nsource of its own, such as a docstring autodoc reads: its node is named\nas Sphinx names its own warnings there (`mymod.py:docstring of\nmymod.func`). A need with no directive line in the parser's count (an\n`add_need` at a line of its caller's own counting) keeps the page, as\nbefore. `ENV_DATA_VERSION` is 45, because the node is stored in the\nenvironment (for `needextract`) and in the page's doctree: without the\nbump, an upgraded build would keep the old location on the pages it does\nnot read again. The first build after upgrading reads every document\nagain.\n\n**What it does not do.** It moves only the node's source. A need's\n`docname` and `lineno`, and `needs.json`, are unchanged: they pair the\nincluding document with the line in the included file, by design. The\nwarnings sphinx-needs locates by `(docname, lineno)` rather than at the\nnode, such as a dead link, still name the including page with the\nincluded file's line: that is #2441, left for its own pull request. The\ntext a need's `pre_template` / `post_template` renders, which is in no\nfile, is parsed as the page's text as before. The views' own nodes\n(needtable, needflow, …) in an included file are not touched.\n\nPackage: `packages/sphinx-needs`.\n\n### ubCode\n\nMeasured at ubCode `main` `4d26ee277d`: need-level findings on a need in\nan included fragment are already located at the fragment's file and line\n(rST, a nested include, and MyST's include): for instance a dead link in\n`frag1.rst` line 3 is reported at `frag1.rst:3`, and a need on the page\nitself at the page. ubCode needs no change.\n\n## Why\n\nCloses #2122.\n\nA location that names one file with another file's line sends the author\nto the wrong place; docutils' own nodes from the same included file\nalready name it.\n\n## Tests\n\n`tests/test_need_node_source_in_include.py` (new), committed before the\nfix and red against it:\n\n- `test_need_node_source_in_include[rst-include, nested-include,\nsliced-include, needimport-in-fragment, list2need-in-fragment,\nouter-need-in-fragment, nested-need-in-fragment, myst-include,\nautodoc-docstring]`: at `doctree-read`, the `Need` node's `(source,\nline)` is `(<srcdir>/<file>, <line in that file>)`, with the source\nabsolute — the project is built from a working directory where docutils\nnames the included file relatively. Red before: the source was\n`index.rst` / `page.md`.\n- `test_layout_icon_warning_in_include`: `<srcdir>/frag1.rst:3: WARNING:\nIcon 'nope-icon' not found.`; red before at `index.rst:3`.\n- Guards, green before and after: a need on the page keeps the page\n(`index.rst`, 11) and its icon warning stays at `index.rst:4`;\n`add_need` called with the caller's own line keeps the page; needs.json\nkeeps `docname` `index` with the included file's line; and (added after\nthe fix, red if the template text's parse were moved too) a\n`pre_template`'s text keeps the page as its source.\n\nMutations: restoring the page as the node's source turns every node and\nwarning case red; dropping the `abspath` turns the seven rST cases red\non the absolute-path assertion; moving the template text's source too\nturns the template guard red.\n\nSphinx 7.4.7, 8.2.3 and 9.2.0 cells green for the module.\n`ENV_DATA_VERSION` 46 (semantic: the stored shape is unchanged, so the\nfingerprint pin moves only its version number). The batch raises it\nthree times from master's 44, in merge order: #2727 takes 45, this pull\nrequest 46, #2725 47.\n\n## Checklist\n\n- [ ] I wrote this change myself and have read every line of it; it was\nnot generated automatically from an issue.\n- [x] I ran the package's tests (`uv run poe test-needs`) and they pass\n(bar the two graphviz-9-only rows of `test_link_look_engines.py`, red on\ngraphviz 2.43 here).\n- [x] Documentation is updated where behaviour or options change. (No\noption or API changed; the changelog entry describes the fix.)\n- [x] The package's `docs/changelog.rst` has an entry under\n*Unreleased*.\n- [x] `uv run poe lint` and `uv run poe typecheck` pass.",
+          "timestamp": "2026-12-19T03:42:43+01:00",
+          "tree_id": "7863a465cedee64afae3c1a248fb0c798ac2126e",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/2561e01ce50dd8b8a512b11e696ddeb7640eb363"
+        },
+        "date": 1797648246847,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.04969192400000111,
+            "unit": "s",
+            "extra": "Commit: 2561e01ce50dd8b8a512b11e696ddeb7640eb363\nBranch: master\nTime: 2026-12-19T03:42:43+01:00\nCPU: Intel(R) Xeon(R) 6973P-C"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 10.713865615000003,
+            "unit": "s",
+            "extra": "Commit: 2561e01ce50dd8b8a512b11e696ddeb7640eb363\nBranch: master\nTime: 2026-12-19T03:42:43+01:00\nCPU: Intel(R) Xeon(R) 6973P-C"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 202.771736,
+            "unit": "MB",
+            "extra": "Commit: 2561e01ce50dd8b8a512b11e696ddeb7640eb363\nBranch: master\nTime: 2026-12-19T03:42:43+01:00\nCPU: Intel(R) Xeon(R) 6973P-C"
           }
         ]
       }
