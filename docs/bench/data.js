@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797644588834,
+  "lastUpdate": 1797646042307,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -34398,6 +34398,48 @@ window.BENCHMARK_DATA = {
             "value": 204.139971,
             "unit": "MB",
             "extra": "Commit: 8a1d760e6deb536f1be73e07a9cd2fe77e117cda\nBranch: master\nTime: 2026-12-19T02:41:47+01:00\nCPU: AMD EPYC 9V45 96-Core Processor"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b99466b6dd20ffc2273c1ae75cf8a0bc88ac3f45",
+          "message": "👌 A needextend that applied nothing is no modification (#2727)\n\n## What\n\n**The problem.** A `needextend` counted as a modification of every need\nit matched, whatever it did to it. A need whose extend applied nothing\n-- every option skipped with a warning, refused on the need's type, or a\nparent the need cannot take -- still read `is_modified: true` and\n`modifications: 1`, in `needs.json` and to every filter, `need_count`\nand table, with every field as it was. So did a need matched by an\nextend written with no options.\n\n**The idea.** An extend counts as a modification of a need when it\napplied at least one of its options to that need; whether the value\nchanged is not considered. `extend_needs_data` adds the modification\nafter the option loops, when an option passed the per-type refusal and\nwas written; `extend_parent` now says whether it applied a\n`parent_needs` modification or refused it. An extend setting the value a\nneed already has still counts, and so does the documentation's own\nexample, a `:+links:` re-adding a link the need has.\n\n**What it does not do.** It adds no warning, and changes no other value\na need stores: only `is_modified` and `modifications` move, and what\nreads them (a `[[copy(\"modifications\", …)]]`, a filter, a `need_count`).\nIt does not compare values (that would depend on order, and on `[[…]]` /\n`<<…>>` values that are only known after resolution). The one input that\nbuilds with no warning and changes is an extend written with no options:\nit no longer counts.\n\n- `directives/needextend.py`: the modification is added per need only\nwhen an option was applied (`applied`).\n- `_parent_needs.py`: `extend_parent` returns whether it applied (false\non its two refusals, each already a `needs.parent_needs` warning).\n- `data.py`: the two `needs.json` schema descriptions say what is\ncounted (21 snapshots in 15 `.ambr` files move with them, only those two\nstrings); `ENV_DATA_VERSION` 45 (below).\n- Docs: `needextend.rst` \"Monitoring modifications\" rewritten, with a\n`versionchanged:: 9.5.0` and a label; changelog entry **(changed\noutput)**.\n\nPackage: `packages/sphinx-needs`.\n\n### ubCode\n\nMeasured at ubCode `main` 4d26ee277d: before this change both tools\ncounted every needextend that matched a need, ubCode on purpose, citing\nSphinx-Needs (an option-less extend and an all-skipped one both gave\n`is_modified: true`, `modifications: 1`; a need matched by two extends,\none applying an option and one applying none, read 2 in both). The same\nrule is built in ubCode in a twin pull request, useblocks/ubcode#5629,\ncomputed when the count is read so that the index keeps every matched\nextend (its layout unchanged). One value difference remains and is\nrecorded there: `:status: [[not a call]]` in a needextend is skipped\nhere (so it no longer counts), while ubCode applies it and fails when it\nresolves (so it counts).\n\n## Why\n\nCloses #2123.\n\nThe question in #2123, answered: a modification is a change the extend\nmade, not a match. The counter is filter vocabulary (`is_modified`,\n`modifications > 1`), and a need whose extend changed nothing should not\nbe selected as modified.\n\n## Tests\n\n- `tests/test_needextend_modifications.py` (new): one project, one need\nper row; asserts `is_modified`, `modifications` and the value each\nextend left in `needs.json`, the build's exact warnings, and a reader:\n`:need_count:` of `is_modified` and of `modifications > 1`. Rows: an\napplied option (1), no options (0), one applied + one all-skipped (1),\nall-skipped (0), equal value (1), `:+links:` re-adding (1), `:+tags:`\nappending an existing value (1), two applying extends (2), no extend\n(0), every option refused on the type (0), one refused + one applied\n(1), a parent given (1), a nested need's parent replaced (0), a second\nparent appended (0), the parent a need states appended again (1), the\nneed it is written in given again (1), a deleted field (1), one extend\napplying two options (1).\n- `tests/test_needextend_invalid_function.py`: the six\nunparsable/unconvertible rows flip to not modified, 0.\n- `tests/test_needflow_link_look.py`: the needs.json digest of\n`test_needs_json_is_as_it_was` is taken again; it moves only by the two\nschema descriptions (+56 bytes).\n- Red first: the tests commit fails 8 tests against the unfixed code;\nmutations (unconditional count; count before the type refusal; count\nonly when the value differs; ignore `extend_parent`'s answer; an equal\nparent not counted; a deleted field not counted; count per option) each\nturn rows red.\n\nNo new warning. `ENV_DATA_VERSION` is 45: the shape of what is pickled\nis unchanged, but the counts a page renders change, so without the bump\nan upgraded build would keep the old counts on the pages whose sources\ndid not change while `needs.json` gave the new ones. The first build\nafter upgrading reads every document again. #2723 and #2725 also raise\nit to 45 from master's 44; whichever lands second renumbers.\n\n## Checklist\n\n- [x] I wrote this change myself and have read every line of it; it was\nnot generated automatically from an issue.\n- [x] I ran the package's tests (`uv run poe test-needs`) and they pass\n(bar the two graphviz-9-only rows of `test_link_look_engines.py`, red on\ngraphviz 2.43 here).\n- [x] Documentation is updated where behaviour or options change.\n- [x] The package's `docs/changelog.rst` has an entry under\n*Unreleased*.\n- [x] `uv run poe lint` and `uv run poe typecheck` pass.",
+          "timestamp": "2026-12-19T03:05:39+01:00",
+          "tree_id": "22e3080821f64f99d0f55a62f5722f4bcf315058",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/b99466b6dd20ffc2273c1ae75cf8a0bc88ac3f45"
+        },
+        "date": 1797646041782,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.051115472000006434,
+            "unit": "s",
+            "extra": "Commit: b99466b6dd20ffc2273c1ae75cf8a0bc88ac3f45\nBranch: master\nTime: 2026-12-19T03:05:39+01:00\nCPU: Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 10.570470923999991,
+            "unit": "s",
+            "extra": "Commit: b99466b6dd20ffc2273c1ae75cf8a0bc88ac3f45\nBranch: master\nTime: 2026-12-19T03:05:39+01:00\nCPU: Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 203.66012,
+            "unit": "MB",
+            "extra": "Commit: b99466b6dd20ffc2273c1ae75cf8a0bc88ac3f45\nBranch: master\nTime: 2026-12-19T03:05:39+01:00\nCPU: Intel(R) Xeon(R) 6975P-C"
           }
         ]
       }
