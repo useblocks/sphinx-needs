@@ -90,6 +90,17 @@ New and Improved
 Fixes
 .....
 
+- 🐛 A ``src-trace`` whose ``:directory:`` names no directory below ``src_dir``, or whose project's ``src_dir``
+  does not exist, now warns once at the directive, where it traced nothing and said nothing, so every need of that
+  scope was lost without a finding (:ref:`directive`): ``codelinks.missing_directory`` ("src-trace: :directory:
+  '<directory>' does not exist below the src_dir of project '<project>'") and ``codelinks.src_dir`` ("src-trace:
+  project '<project>': src_dir '<src_dir>' (in ubproject.toml) does not exist"), each naming the path as it is
+  written. A ``:file:`` scope under a missing ``src_dir`` gets the ``codelinks.src_dir`` warning too, where it named
+  the file below the missing directory (``codelinks.missing_file``). A build with ``-W`` that has one fails until
+  the path is fixed or ``suppress_warnings`` lists the code. A project no directive traces already warned when its
+  references are scanned, a URL setting on (``codelinks.need_id_ref``). The remote links play no part: neither case
+  warns about git.
+
 - 🐛 The git root of a ``src_dir`` that is itself the root of a work tree inside another repository's -- a
   submodule, a nested repository, a linked worktree placed inside the main checkout -- is that work tree
   (:ref:`git_root`). The search for the nearest ``.git`` tested ``src_dir`` itself after all its parents, so the

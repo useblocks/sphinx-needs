@@ -128,6 +128,60 @@ def _code_physical(
     )
 
 
+def missing_scope(
+    project: str,
+    src_dir: Path,
+    written: tuple[str, str],
+    kind: ScopeKind,
+    target: str,
+) -> tuple[str, str] | None:
+    """Why a ``src-trace`` scope names no existing path: the warning's subtype and
+    text, or ``None`` when it names one.
+
+    The project's ``src_dir`` comes first (``codelinks.src_dir``): when it is no
+    directory, every scope below it is missing, and the one message names the
+    directory that is (a typo, or a folder moved or deleted), as it is written in
+    the configuration. Otherwise a ``:directory:`` (or the whole project, ``"./"``)
+    must name a directory below it (``codelinks.missing_directory``, naming the
+    option's value as written) and a ``:file:`` a file (``codelinks.missing_file``,
+    #2069). Probed with :mod:`os.path`, which never raises.
+
+    :param project: The directive's ``:project:``.
+    :param src_dir: The project's source directory, anchored and resolved.
+    :param written: The ``src_dir`` value as written, and the configuration it is
+        written in (:func:`_configuration_file`).
+    :param kind: The scope's kind (:meth:`SourceTracingDirective.scope`).
+    :param target: The scope's path, relative to ``src_dir``, as written.
+    :return: The subtype and the text after ``src-trace:``, or ``None``.
+    """
+    if not os.path.isdir(src_dir):
+        problem = "is not a directory" if os.path.exists(src_dir) else "does not exist"
+        value, where = written
+        return (
+            "src_dir",
+            f"project {project!r}: src_dir {value!r} (in {where}) {problem}",
+        )
+    path = (src_dir / target).resolve()
+    if kind == "file" and not os.path.isfile(path):
+        return "missing_file", f"{target} is not a file below {src_dir.as_posix()}"
+    if kind == "directory" and not os.path.isdir(path):
+        problem = "is not a directory" if os.path.exists(path) else "does not exist"
+        return (
+            "missing_directory",
+            f":directory: {target!r} {problem} below the src_dir of project {project!r}",
+        )
+    return None
+
+
+def _configuration_file(confdir: str | Path, config: CodeLinksConfig) -> str:
+    """Where a project's ``src_dir`` is written, for a message: the TOML file
+    ``src_trace_config_from_toml`` names (as given, or the file an inherited
+    ``[codelinks]`` table came from) when it exists, else :file:`conf.py`."""
+    if config.config_from_toml and Path(confdir, config.config_from_toml).is_file():
+        return Path(config.config_from_toml).as_posix()
+    return "conf.py"
+
+
 def code_hop(
     marker: Marker,
     filepath: Path,
@@ -487,15 +541,26 @@ class SourceTracingDirective(SphinxDirective):
                 self.env.app, parents=not src_discover_config.gitignore
             ),
         )
-        if kind == "file" and not (src_dir / target).resolve().is_file():
-            # a target that is no file (missing, or a directory) traces nothing and
-            # the build goes on (#2069); the
-            # scope is still recorded, so the file re-created reads this document
+        missing = missing_scope(
+            project,
+            src_dir,
+            (
+                Path(src_discover_config.src_dir).as_posix(),
+                _configuration_file(self.env.app.confdir, src_trace_sphinx_config),
+            ),
+            kind,
+            target,
+        )
+        if missing is not None:
+            # a scope that names no existing path traces nothing and the build goes
+            # on (#2069); the scope is still recorded, so the path created reads this
+            # document again
+            subtype, text = missing
             logger.warning(
-                f"src-trace: {target} is not a file below {src_dir.as_posix()}",
+                f"src-trace: {text}",
                 location=self.get_location(),
                 type="codelinks",
-                subtype="missing_file",
+                subtype=subtype,
             )
 
         # add source files into the dependency (discovery's paths are canonical
