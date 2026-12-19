@@ -10,6 +10,11 @@ A row that is ruled names its rule, and is run through the filter; one that is i
 run WITHOUT the filter, so it is the parse itself that is measured to do nothing, and
 ``test_each_trigger_acts_without_the_filter`` shows that every trigger does act when it
 is given at its level unfiltered.
+
+Every test here that runs a parse starts a process per case, so it carries the
+``libclang_audit`` marker: CI runs them in two of the four Extensions cells (the
+``codelinks-libclang-audit`` input of ``.github/workflows/test-extensions.yaml``), and
+``-m "not libclang_audit"`` leaves them out of a local run.
 """
 
 import json
@@ -562,6 +567,7 @@ def _run(
     return changed, process.stdout, result.with_suffix(".stdin").read_bytes(), args
 
 
+@pytest.mark.libclang_audit
 @pytest.mark.parametrize(("mode", "options", "how"), _cases())
 def test_no_audited_option_writes_prints_or_reads_stdin(
     tmp_path: Path, mode: str, options: list[object], how: str
@@ -578,6 +584,7 @@ def test_no_audited_option_writes_prints_or_reads_stdin(
     assert stdin == _STDIN, args
 
 
+@pytest.mark.libclang_audit
 @pytest.mark.parametrize(
     ("mode", "level", "effect"),
     [
@@ -678,6 +685,7 @@ _CARRIER_SPELLINGS = {
 _CARRIED_EFFECTS = {"write": "{ABS}/w.dot", "print": "-"}
 
 
+@pytest.mark.libclang_audit
 @pytest.mark.parametrize("effect", list(_CARRIED_EFFECTS))
 @pytest.mark.parametrize("spelling", list(_CARRIER_SPELLINGS))
 @pytest.mark.parametrize("mode", ["gnu", "cl"])
@@ -703,6 +711,7 @@ def test_a_carrier_behind_any_pass_through_option_writes_and_prints_nothing(
     assert stdout == b"", args
 
 
+@pytest.mark.libclang_audit
 @pytest.mark.parametrize("effect", list(_CARRIED_EFFECTS))
 @pytest.mark.parametrize("option", sorted(CL_IGNORES))
 def test_a_carrier_behind_any_option_clang_cl_ignores_writes_and_prints_nothing(
@@ -923,6 +932,7 @@ def _reviewed_id(row: tuple[str, list[object]]) -> str:
     return f"{mode}:" + " ".join(words)
 
 
+@pytest.mark.libclang_audit
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX paths, pipes and devices")
 @pytest.mark.parametrize(
     ("mode", "options"), _REVIEWED, ids=map(_reviewed_id, _REVIEWED)

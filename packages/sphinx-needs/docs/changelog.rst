@@ -70,8 +70,55 @@ Improvements
   ``run`` set on the class later is not supported. See :ref:`needimport_nested`. (:issue:`2658`)
   **(changed output)**
 
+- 👌 **A needextend that applied nothing is no modification**: a :ref:`needextend` now counts as a modification of
+  a need -- ``is_modified`` true, ``modifications`` one more, in ``needs.json`` and to every filter, ``need_count``
+  and table that reads them -- only when it applied at least one of its options to that need; whether the value
+  changed is not considered, so an extend setting the value a need already has, or appending a link it already has,
+  still counts. Every extend that matched a need counted before, so a need whose extend applied nothing read as
+  modified: one whose every option was skipped with a warning (for example a value that cannot be converted, a
+  ``[[…]]`` or ``<<…>>`` that cannot be parsed, or an unknown option), or refused on the need with a warning (a field
+  its need type does not allow to extend, a parent the need cannot take), and one written with no options at all,
+  the one such input that builds with no warning and now reads as unmodified. A value that reads the counts (a
+  ``[[copy("modifications", …)]]``) moves with them. The two fields' descriptions in the ``needs.json`` schema state
+  the new rule. No warning is added. See :ref:`needextend_modifications`. ``ENV_DATA_VERSION`` is 45: the first build after upgrading reads
+  every document again. (:issue:`2123`, :pr:`2727`)
+  **(changed output)**
+
 Bug fixes
 .........
+
+- 🐛 **A label written directly before a need no longer crashes the build**: a reStructuredText ``.. _label:`` or a
+  MyST ``(label)=`` written directly before a need -- also one in another need's content, collapsed, hidden under
+  ``needs_hidden_needs = "collapsed"``, or before a :ref:`needimport` or a :ref:`list2need` -- ended the build in
+  Sphinx's ``std`` domain (``KeyError`` on Sphinx 9, ``TypeError`` on Sphinx 7 and 8). Now the label is an anchor on
+  the need's card, as a label before a note or a paragraph is an anchor on it: ``:ref:`text <label>``` and ``label_``
+  link to it, and a bare ``:ref:`label``` gets Sphinx's own "title or caption not found" warning, as it does for a
+  label before a note; :ref:`role_need` is the reference that shows the need's title. An input that built before
+  renders as it did, except where an id pattern lets a label's id equal the need's id and another label or an
+  anonymous target is stacked with it: the card now carries each label's own anchor, and references that led to an
+  anchor the page did not have, or to the need's, now lead to it. (:issue:`2126`, :pr:`2722`)
+
+- 🐛 **Under -j N, a need created without a document that loses its id is reported and not rendered**: a need an
+  extension creates with no document (``add_need(..., docname=None)``) whose id a need read by another worker also
+  has was, when the merge of a parallel build kept the other need, neither reported nor dropped: the build showed two
+  cards, one of them the kept need's title over the dropped need's content, where a serial build refuses the second
+  need. Now the merge warns ``needs.duplicate_id`` about it, without a location (the need has no document), and its
+  card is not rendered, as for any other duplicate: one need, one card, one warning. A build that showed two cards
+  shows one, and now fails under ``-W``: give the need a document or an id of its own, or add
+  ``"needs.duplicate_id"`` to ``suppress_warnings``. Two needs created without a document under one id, in two
+  workers, are reported the same way, unless they are equal in every field (then neither is reported), but both
+  cards are still rendered. (:issue:`2121`, :pr:`2724`) **(changed output)**
+
+- 🐛 **A warning located at a need in an included file names that file**: the node of a need written in a file an
+  ``.. include::`` (or MyST's ``{include}``) reads, also through a nested include, an include's slice
+  (``:start-line:``), a :ref:`needimport`, a :ref:`list2need` or another need's content there, named the including
+  page as its source with the included file's line, so a warning located at the need's node, such as a layout's
+  missing icon (``needs.layout``), named a line of the wrong file. Now the node names the included file, with the
+  need's line in it; so does a need in any other text docutils attributes to a source of its own, such as a docstring
+  autodoc reads, which is named as Sphinx names its own warnings there (``mymod.py:docstring of mymod.func``). A
+  need's ``docname`` and ``lineno`` (and ``needs.json``) are unchanged: they pair the including document with the line
+  in the included file, by design. ``ENV_DATA_VERSION`` is 46: the first build after upgrading reads every document
+  again. (:issue:`2122`, :pr:`2723`)
 
 - 🐛 **An unclosed dynamic function or variant is text, not a call**: a value that opens ``[[``, ``<<`` or ``<{``
   and does not close it -- ``:status: [[copy("id")`` in a need or a :ref:`needextend`, a field's ``default`` or
@@ -103,7 +150,7 @@ Bug fixes
   ``needs.dynamic_function``, now drops the need too, and ``a << b [[copy("id")]]`` now runs the call (with
   ``needs.unclosed_function``). To keep the value it gave before, close the variant (``a << b [[x]]>>``); to keep
   the text as written, turn the field's ``parse_dynamic_functions`` off (it then warns ``needs.unclosed_function``).
-  ``ENV_DATA_VERSION`` is 45: the first build after upgrading reads every document again. See
+  ``ENV_DATA_VERSION`` is 47: the first build after upgrading reads every document again. See
   :ref:`dynamic_functions`. (:issue:`2120`, :pr:`2725`) **(changed output)**
 
 - 🐛 **An application built again gives what a first build gives**: when one Sphinx application was built more than
