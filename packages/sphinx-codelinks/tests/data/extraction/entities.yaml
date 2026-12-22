@@ -3718,3 +3718,111 @@ rule_cpp_data_under_libclang:
     - {id: IMPL_R_DATA_LC_MACRO, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the libclang engine attaches no marker (tree-sitter: macro LIMIT)"}
     - {id: IMPL_R_DATA_LC_TYPEDEF, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the libclang engine attaches no marker (tree-sitter: typedef ns::u32)"}
     - {id: IMPL_R_DATA_LC_VAR, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the libclang engine attaches no marker (tree-sitter: variable ns::counter)"}
+
+rule_cpp_data_macro_in_a_class_body:
+  # A macro is never a member: a marker above a ``#define`` in a class body documents the
+  # macro, named by its name alone.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    struct MC {
+        // @A macro in a class body, IMPL_R_DATA_CPP_CLASS_MACRO, impl
+        #define INCL 1
+        int x;
+    };
+  truth:
+    - {id: IMPL_R_DATA_CPP_CLASS_MACRO, outcome: exact, entity_kind: "macro", qualified_name: "INCL", start: 3, mechanism: leading, compiler: "clang.cindex 18.1.1: MACRO_DEFINITION INCL"}
+
+rule_cpp_data_between_namespace_macros:
+  # A data entity between the invocations of a namespace macro the file defines is named
+  # in the macro's namespace, as a function there is.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    #define LIB_NAMESPACE_BEGIN namespace lib {
+    #define LIB_NAMESPACE_END }
+    LIB_NAMESPACE_BEGIN
+    // @Between namespace macros, IMPL_R_DATA_CPP_NSM_VAR, impl
+    int counter = 1;
+    void f();
+    LIB_NAMESPACE_END
+  truth:
+    - {id: IMPL_R_DATA_CPP_NSM_VAR, outcome: exact, entity_kind: "variable", qualified_name: "lib::counter", start: 5, mechanism: leading, compiler: "clang.cindex 18.1.1: VAR_DECL lib::counter"}
+
+rule_cpp_data_written_names:
+  # A trailing marker after a second comment on its row still documents the variable
+  # the row declares; a qualified name written with spaces and a comment in it is
+  # squeezed, the comment left out.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    int x = 1; /* note */ // @After a second comment, IMPL_R_DATA_CPP_TRAIL_SECOND, impl
+    struct W { static int total; };
+    // @Written with spaces and a comment, IMPL_R_DATA_CPP_SPACED, impl
+    int W :: /* the count */ total = 0;
+  truth:
+    - {id: IMPL_R_DATA_CPP_TRAIL_SECOND, outcome: exact, entity_kind: "variable", qualified_name: "x", start: 1, mechanism: trailing, compiler: "clang.cindex 18.1.1: VAR_DECL x"}
+    - {id: IMPL_R_DATA_CPP_SPACED, outcome: exact, entity_kind: "variable", qualified_name: "W::total", start: 4, mechanism: leading, compiler: "clang.cindex 18.1.1: VAR_DECL W::total"}
+
+rule_cpp_data_pointers_to_members_and_template_members:
+  # A pointer to a data member or to a member function is named by the name it
+  # declares, not by its class; a template's static member defined out of line is named
+  # without the template's own parameters, as its out-of-line methods are.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    struct P { int a; int f(int); };
+    // @A pointer to a data member, IMPL_R_DATA_CPP_PTR_MEMBER, impl
+    int P::*pm = &P::a;
+    // @A pointer to a member function, IMPL_R_DATA_CPP_PTR_MEMBER_FN, impl
+    int (P::*pf)(int) = &P::f;
+    template <typename T> struct V { static int t; };
+    // @A template's static member, IMPL_R_DATA_CPP_TEMPLATE_STATIC, impl
+    template <typename T> int V<T>::t = 0;
+  truth:
+    - {id: IMPL_R_DATA_CPP_PTR_MEMBER, outcome: exact, entity_kind: "variable", qualified_name: "pm", start: 3, mechanism: leading, compiler: "clang.cindex 18.1.1: VAR_DECL pm"}
+    - {id: IMPL_R_DATA_CPP_PTR_MEMBER_FN, outcome: exact, entity_kind: "variable", qualified_name: "pf", start: 5, mechanism: leading, compiler: "clang.cindex 18.1.1: VAR_DECL pf"}
+    - {id: IMPL_R_DATA_CPP_TEMPLATE_STATIC, outcome: exact, entity_kind: "variable", qualified_name: "V::t", start: 8, mechanism: leading, compiler: "clang.cindex 18.1.1: VAR_DECL V::t"}
+
+rule_c_data_function_returning_a_function_pointer:
+  # A prototype of a function that returns a pointer to a function (``signal``'s shape)
+  # is no data entity: its marker stays where it was, on no entity here. A variable
+  # holding a function pointer, and an array of them, are variables.
+  lang: c
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    // @Returns a function pointer, IMPL_R_DATA_C_RET_FNPTR, impl
+    int (*get_handler(int))(int);
+    // @signal, IMPL_R_DATA_C_SIGNAL, impl
+    void (*signal(int, void (*)(int)))(int);
+    // @A function pointer variable, IMPL_R_DATA_C_FNPTR_VAR, impl
+    int (*callback)(int);
+    // @An array of function pointers, IMPL_R_DATA_C_FNPTR_ARRAY, impl
+    int (*handlers[4])(int);
+  truth:
+    - {id: IMPL_R_DATA_C_RET_FNPTR, outcome: fallback, entity_kind: null, qualified_name: null, start: null, compiler: "clang.cindex 18.1.1: FUNCTION_DECL get_handler -- a function the syntax does not take for one, so no entity, as before"}
+    - {id: IMPL_R_DATA_C_SIGNAL, outcome: fallback, entity_kind: null, qualified_name: null, start: null, compiler: "clang.cindex 18.1.1: FUNCTION_DECL signal -- a function the syntax does not take for one, so no entity, as before"}
+    - {id: IMPL_R_DATA_C_FNPTR_VAR, outcome: exact, entity_kind: "variable", qualified_name: "callback", start: 6, mechanism: leading, compiler: "clang.cindex 18.1.1: VAR_DECL callback"}
+    - {id: IMPL_R_DATA_C_FNPTR_ARRAY, outcome: exact, entity_kind: "variable", qualified_name: "handlers", start: 8, mechanism: leading, compiler: "clang.cindex 18.1.1: VAR_DECL handlers"}
+
+rule_c_data_open_naming_questions:
+  # Two names the rule gives that clang does not (open questions in the design): a
+  # tagged struct in a typedef is named by the typedef, and a struct defined with a
+  # variable gives the comment to the variable.
+  lang: c
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    void a(void);
+    // @A tagged struct in a typedef, IMPL_R_DATA_C_TAGGED_TYPEDEF, impl
+    typedef struct P { int x; } P_t;
+    // @A struct defined with a variable, IMPL_R_DATA_C_STRUCT_VAR, impl
+    struct R { int a; } rv;
+  truth:
+    - {id: IMPL_R_DATA_C_TAGGED_TYPEDEF, outcome: fallback, entity_kind: "struct", qualified_name: "P_t", start: 3, mechanism: leading, compiler: "clang.cindex 18.1.1: STRUCT_DECL P and TYPEDEF_DECL P_t -- a known difference: the rule names the struct by its typedef, not its tag"}
+    - {id: IMPL_R_DATA_C_STRUCT_VAR, outcome: fallback, entity_kind: "variable", qualified_name: "rv", start: 5, mechanism: leading, compiler: "clang.cindex 18.1.1: STRUCT_DECL R and VAR_DECL rv, the raw comment R's -- a known difference: the rule gives the comment to the variable"}

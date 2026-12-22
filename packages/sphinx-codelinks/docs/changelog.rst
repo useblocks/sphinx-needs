@@ -11,11 +11,11 @@ New and Improved
 
 - ✨ C/C++: a marker above a macro, a ``typedef`` or ``using`` alias, a variable or a type nested in a class is
   attached to it (rule 9 of :ref:`attachment`). A one-line need, a multi-line need or a ``@need-ids:`` reference
-  directly above (or trailing) a ``#define``, a ``typedef``, a ``using`` alias, a variable outside every function
+  directly above (or after it on its line) a ``#define``, a ``typedef``, a ``using`` alias, a variable outside every function
   body (``extern``, ``static``, ``const``, an array, a function pointer, a variable template, a static member's
   definition), or a struct, class, union or enum nested in a class now records that entity as its ``scope``: kind
-  ``macro``, ``typedef``, ``variable``, or the nested type's own kind, named as the compiler names it (a macro by its
-  name alone). **This changes what existing projects record**: such a marker used to be attached to nothing (at file
+  ``macro``, ``typedef``, ``variable``, or the nested type's own kind, named as its declaration writes it, inside its
+  namespaces and classes (a macro by its name alone). **This changes what existing projects record**: such a marker used to be attached to nothing (at file
   level) or to the namespace or class around it, so its ``scope``, its ``tagged_scope`` and its need's code location
   (the entity a need's source names, ``semantic``) now name the variable, macro or typedef instead -- for example
   ``variable ns::counter`` where it read ``namespace ns``. The need's ID, title, type, links and URL fields do not

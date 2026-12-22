@@ -12,7 +12,7 @@
         "column": 57
       }
     },
-    "tagged_scope": "#define FAST 1\n",
+    "tagged_scope": "#define FAST 1",
     "scope": {
       "kind": "preproc_def",
       "start": 3,

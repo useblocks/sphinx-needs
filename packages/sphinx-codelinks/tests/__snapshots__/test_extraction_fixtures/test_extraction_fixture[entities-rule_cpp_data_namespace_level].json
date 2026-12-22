@@ -380,7 +380,7 @@
         "column": 56
       }
     },
-    "tagged_scope": "#define NS_LIMIT 4\n",
+    "tagged_scope": "#define NS_LIMIT 4",
     "scope": {
       "kind": "preproc_def",
       "start": 23,

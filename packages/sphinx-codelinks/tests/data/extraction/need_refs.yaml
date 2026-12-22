@@ -373,3 +373,16 @@ block_closer_after_ids:
   source: |
     /* \satisfies{REQ_1, REQ_2 */
     void f() {}
+
+reference_above_a_macro:
+  # A reference above a ``#define`` is attached to the macro, whose rows end on the
+  # definition's own line (its node holds the line feed): ``scope.end`` 3, and the
+  # reference record's ``scope_rows`` (3, 3), which ``test_need_id_ref_record.py`` reads.
+  lang: c
+  config: default
+  extract: [need_refs]
+  source: |
+    void a(void);
+    /* @need-ids: REQ_MACRO */
+    #define LIMIT 10
+    int x;

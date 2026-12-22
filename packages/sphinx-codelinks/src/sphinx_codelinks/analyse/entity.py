@@ -556,14 +556,19 @@ _CPP_NAME_TYPES = frozenset(
 """The nodes a declarator chain ends in: the declared name."""
 
 
-def _cpp_ends_on_row(node: TreeSitterNode, row: int) -> bool:
-    """Whether the last character of ``node`` is on ``row``: a node that ends at column 0
-    of a row (a macro's line feed) ends on the row before."""
+def last_row(node: TreeSitterNode) -> int:
+    """The last row (0-based) holding a character of ``node``: a node that ends at
+    column 0 of a later row (a macro definition, which holds its line feed) ends on the
+    row before. Every record row of an entity's end is read through this."""
     end = node.end_point
-    last = (
-        end.row - 1 if end.column == 0 and end.row > node.start_point.row else end.row
-    )
-    return last == row
+    if end.column == 0 and end.row > node.start_point.row:
+        return end.row - 1
+    return end.row
+
+
+def _cpp_ends_on_row(node: TreeSitterNode, row: int) -> bool:
+    """Whether the last character of ``node`` is on ``row`` (:func:`last_row`)."""
+    return last_row(node) == row
 
 
 def cpp_data_target(comment: TreeSitterNode, *, trailing: bool) -> DataTarget | None:
@@ -683,7 +688,9 @@ def _cpp_classified(item: TreeSitterNode, in_body: bool) -> DataTarget | None:
             None if name is None else DataTarget(item, "typedef", name, member=in_body)
         )
     if item.type in ("declaration", "field_declaration"):
-        if _cpp_declares_function(item):
+        if _cpp_declares_function(item) or (
+            item.type == "declaration" and _cpp_returns_function_pointer(item)
+        ):
             return None
         declarator = item.child_by_field_name("declarator")
         written = item.child_by_field_name("type")
@@ -706,12 +713,68 @@ def _cpp_classified(item: TreeSitterNode, in_body: bool) -> DataTarget | None:
     return None
 
 
+def _cpp_pointer_to_member(name: TreeSitterNode) -> TreeSitterNode | None:
+    """The pointer declarator a qualified name ends in, when it is a pointer to member
+    (``P::*pm``, ``a::P::*pm``), else ``None``."""
+    last: TreeSitterNode | None = name
+    while last is not None and last.type == "qualified_identifier":
+        last = last.child_by_field_name("name")
+    if last is not None and last.type == "pointer_type_declarator":
+        return last
+    return None
+
+
+# The declarators a function's declarator is looked for through, when the declaration
+# returns a pointer to a function (``int (*get_handler(int))(int);``).
+_CPP_RETURNED_FUNCTION_WRAPPERS = frozenset(
+    {
+        "function_declarator",
+        "parenthesized_declarator",
+        "pointer_declarator",
+        "reference_declarator",
+        "attributed_declarator",
+    }
+)
+
+
+def _cpp_returns_function_pointer(item: TreeSitterNode) -> bool:
+    """Whether the declaration ``item`` declares a function that returns a pointer to a
+    function (``int (*get_handler(int))(int);``, ``signal``'s own prototype): its
+    declarator chain reaches, through function, parenthesized, pointer, reference and
+    attributed declarators, a function declarator whose own declarator is a name. Such a
+    declaration is no data entity, though the entity layer does not take it for a
+    function either; a variable holding a function pointer (``int (*callback)(int);``),
+    or an array of them, is no such declaration."""
+    node = item.child_by_field_name("declarator")
+    for _ in range(16):
+        if node is None or node.type not in _CPP_RETURNED_FUNCTION_WRAPPERS:
+            return False
+        inner = node.child_by_field_name("declarator") or next(
+            (c for c in node.named_children if c.type != "comment"), None
+        )
+        if (
+            node.type == "function_declarator"
+            and inner is not None
+            and inner.type in _CPP_NAME_TYPES
+        ):
+            return True
+        node = inner
+    return False
+
+
 def _cpp_declared_name(declarator: TreeSitterNode | None) -> TreeSitterNode | None:
     """The name a declarator declares: the node its chain ends in, read through the
     declarators that wrap one (their ``declarator`` field, else their first named child
     that is a declarator or a name); ``None`` when it ends in none within 16 steps."""
     node = declarator
     for _ in range(16):
+        if node is not None and node.type == "qualified_identifier":
+            member = _cpp_pointer_to_member(node)
+            if member is not None:
+                # ``int P::*pm``: the grammar reads ``P::*pm`` as a qualified name
+                # whose last part is the pointer's declarator, which declares ``pm``
+                node = member
+                continue
         if node is None or node.type in _CPP_NAME_TYPES:
             return node
         inner = node.child_by_field_name("declarator")
@@ -2126,19 +2189,29 @@ def describe_cpp_data(target: DataTarget, source: bytes | None) -> EntityName:
     """Name the C or C++ data entity ``target`` (:func:`cpp_data_target`).
 
     A macro is named by its name alone, since the preprocessor has no scopes. Any other
-    data entity's own name is the text of its name node (read from ``source`` when
-    given, every comment in it one space, whitespace squeezed), qualified by the
-    namespaces and classes around its node as a function's name is; a name written
-    qualified (``int Counter::total = 0;``) splits at its ``::``, each qualifier a
-    ``scope``.
+    data entity is named as its declaration writes it, inside its namespaces and
+    classes: the text of its name node (read from ``source`` when given, every comment
+    in it one space, whitespace squeezed), spelled as a function's name is
+    (:func:`_cpp_name`: a written qualifier loses the template arguments that are the
+    template header's own parameters, so ``template <typename T> int W<T>::t`` is
+    ``W::t``, as the out-of-line method ``W<T>::f`` is ``W::f``), after the namespaces
+    and classes around its node, an inline namespace left out; a name written qualified
+    (``int Counter::total = 0;``) splits at its ``::``, each qualifier a ``scope``.
 
     :param target: The data entity.
     :param source: The file as written, which the name is read from when given.
     :return: The name, its components and where its own name ends.
     """
-    own = _squeeze(_cpp_text_without_comments(target.name, source))
+    written = _cpp_text_without_comments(target.name, source)
     if target.kind == "macro":
+        own = _squeeze(written)
         return EntityName("macro", own, (_element("macro", own),), target.name.end_byte)
+    own = _cpp_name(
+        written,
+        _cpp_template_headers(target.node, source),
+        strip_last=_cpp_templated(target.node),
+        lookup=_ALONE.specs_at(target.node, source, target.name.end_byte, written),
+    )
     prefix, outer = _cpp_containers(target.node, source, _ALONE)
     return EntityName(
         target.kind,
@@ -4235,11 +4308,7 @@ def code_scope(
     """
     node = association.node
     data = association.data
-    end = node.end_point.row + 1
     if data is not None:
-        # the last row holding a character of the node: a macro's holds its line feed
-        if node.end_point.column == 0 and node.end_point.row > node.start_point.row:
-            end -= 1
         name: EntityName | None = describe_cpp_data(
             data, names.source if names is not None else None
         )
@@ -4254,7 +4323,7 @@ def code_scope(
     return {
         "kind": node.type,
         "start": node.start_point.row + 1,
-        "end": end,
+        "end": last_row(node) + 1,
         "language": language,
         "entity_kind": name.kind if name is not None else None,
         "qualified_name": name.qualified_name if name is not None else None,

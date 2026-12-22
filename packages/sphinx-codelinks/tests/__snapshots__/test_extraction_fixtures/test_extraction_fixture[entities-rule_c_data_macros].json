@@ -12,7 +12,7 @@
         "column": 48
       }
     },
-    "tagged_scope": "#define LIMIT 10\n",
+    "tagged_scope": "#define LIMIT 10",
     "scope": {
       "kind": "preproc_def",
       "start": 3,
@@ -50,7 +50,7 @@
         "column": 53
       }
     },
-    "tagged_scope": "#define MAX(a, b) ((a) > (b) ? (a) : (b))\n",
+    "tagged_scope": "#define MAX(a, b) ((a) > (b) ? (a) : (b))",
     "scope": {
       "kind": "preproc_function_def",
       "start": 5,
@@ -88,7 +88,7 @@
         "column": 55
       }
     },
-    "tagged_scope": "#define WIDTH 4 /* @need-ids: IMPL_R_DATA_C_MACRO_TRAIL */\n",
+    "tagged_scope": "#define WIDTH 4 /* @need-ids: IMPL_R_DATA_C_MACRO_TRAIL */",
     "scope": {
       "kind": "preproc_def",
       "start": 6,

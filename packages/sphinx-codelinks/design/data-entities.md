@@ -58,7 +58,7 @@ An item that then holds a parse error is no target.
 | `enumerator` | in a body, a member; otherwise no target |
 | `type_definition` | named by the declared name (§4) of its first `declarator`; kind `typedef`, except that outside a body, with a `type` that is a class, struct, union or enum specifier with a `body`, and a first declarator that is itself a `type_identifier`, the kind is the specifier's (`class`, `struct`, `union`, `enum`); in a body, a member |
 | `alias_declaration` | kind `typedef`, named by its `name` field; in a body, a member |
-| `declaration`, `field_declaration` | one that declares a function (the entity layer's own rule, `_cpp_declares_function`) is no target; a `field_declaration` with no `declarator` whose `type` is a specifier with a `body` and a `name` is a data entity whose node is that specifier, of its kind, named by its `name` (a type nested in a class), never a member; otherwise kind `variable`, named by the declared name of its first `declarator`; in a body, a member |
+| `declaration`, `field_declaration` | one that declares a function (the entity layer's own rule, `_cpp_declares_function`) is no target, and so is a `declaration` whose declarator chain reaches, through function, parenthesized, pointer, reference and attributed declarators, a `function_declarator` whose own declarator is a name: a function returning a function pointer (`int (*get_handler(int))(int);`, `signal`'s prototype), which the entity layer does not take for a function, so its marker stays where rules 1 to 8 left it (a variable holding a function pointer, `int (*callback)(int);`, and an array of them stay variables); a `field_declaration` with no `declarator` whose `type` is a specifier with a `body` and a `name` is a data entity whose node is that specifier, of its kind, named by its `name` (a type nested in a class), never a member; otherwise kind `variable`, named by the declared name of its first `declarator`; in a body, a member |
 | anything else | no target |
 
 **A member is no entity.** When the target is a member (a data member, a static data member, a
@@ -67,14 +67,17 @@ class, struct, union or enum around it, as before.
 
 ## 4. Declared name
 
-Start at the declarator and repeat at most 16 times: an `identifier`, `field_identifier`,
-`type_identifier` or `qualified_identifier` is the name; else go to its `declarator` field; else
-to its first named child whose type is one of those four or ends in `declarator`; with none,
-there is no name and no target.
+Start at the declarator and repeat at most 16 times: a `qualified_identifier` whose last part
+(its `name` field, followed through nested qualified names) is a `pointer_type_declarator` is a
+pointer to member (`int P::*pm`, `int (P::*pf)(int)`), and the walk goes on from that
+declarator; otherwise an `identifier`, `field_identifier`, `type_identifier` or
+`qualified_identifier` is the name; else go to its `declarator` field; else to its first named
+child whose type is one of those four or ends in `declarator`; with none, there is no name and
+no target.
 
 So `int (*callback)(int);` is `callback`, `const float gains[] = {…};` is `gains`,
-`int left, right;` is `left` (the first declarator), and `auto [first, second] = p;` is `first`
-(the first name of the binding).
+`int P::*pm = &P::a;` is `pm`, `int left, right;` is `left` (the first declarator), and
+`auto [first, second] = p;` is `first` (the first name of the binding).
 
 ## 5. The record
 
@@ -84,17 +87,24 @@ The comment is attached to the data entity's node. Its `scope`:
   a template's or an `extern "C"`'s inner node, so the template header and the `extern "C"` are
   outside it, as for a function;
 - `start`: the node's first row + 1; `end`: the last row holding a character of the node + 1
-  (a macro's node holds its line feed, so it ends on the row before);
+  (a macro's node holds its line feed, so it ends on the row before: `last_row` in
+  `analyse/entity.py`, which a reference record's `scope_rows` reads too, and the record's
+  `tagged_scope` text ends on that row, without the line feed);
 - `entity_kind`: the kind of §3;
 - `mechanism`: `doc_comment` for a documentation comment (`///`, `//!`, `/** */`, `/*! */`),
   else `trailing` for a trailing comment and `leading` for any other;
 - the name:
   - a **macro** is named by its name alone, `semantic` `[{kind: macro, name}]`: no namespace
     around it and no in-file namespace macro is added, since the preprocessor has no scopes;
-  - **any other** data entity's own name is its name node's text from the file as written,
-    every comment in it replaced by one space and whitespace squeezed, qualified by the
-    containers a function gets (namespaces, an inline namespace left out, then classes,
-    structs and unions), joined by `::`. Its `semantic` is the containers' parts, then the own
+  - **any other** data entity is named as its declaration writes it, inside its namespaces and
+    classes: its own name is its name node's text from the file as written, every comment in it
+    replaced by one space and whitespace squeezed, spelled as a function's name is, so a written
+    qualifier loses the template arguments that are its template header's own parameters, as an
+    out-of-line method's does (`template <typename T> int V<T>::t = 0;` is `V::t`, as
+    `template <typename T> void V<T>::f() {}` is `V::f`; `W<int>::t` keeps its argument). It is
+    qualified by the containers a function gets: namespaces, an inline namespace left out (as
+    functions are named: `namespace a { inline namespace v1 { int deep; } }` is `a::deep`, where
+    clang says `a::v1::deep`), then classes, structs and unions, joined by `::`. Its `semantic` is the containers' parts, then the own
     name split at its top-level `::`, each qualifier a `scope`, the last part of the data
     entity's kind (`int W::total = 0;` is `W::total`: `scope W`, `variable total`). The file's
     in-file namespace macros then apply, by the name node's end, as for any entity.
@@ -106,13 +116,23 @@ The comment is attached to the data entity's node. Its `scope`:
 - a forward declaration with no declarator (`struct S;`), a friend declaration, a function
   prototype (which already is an entity), a declaration holding a parse error.
 
-## 7. The libclang engine
+## 7. Open naming questions
+
+Two names follow from the rule as written but are not clang's. They are pinned by
+`rule_c_data_open_naming_questions` (truth `fallback`), and this slice does not change them:
+
+- `typedef struct P { int x; } P_t;` is `struct P_t`: a tagged struct in a typedef could be named
+  by its tag (clang has `STRUCT_DECL P` and `TYPEDEF_DECL P_t`);
+- `struct R { int a; } rv;` is `variable rv`: a struct defined with a variable could take the
+  comment (clang gives a documentation comment there to `STRUCT_DECL R`).
+
+## 8. The libclang engine
 
 Under `[preprocessor]` the libclang engine attaches no marker to any entity (its comments have
 no tree-sitter node): a marker's `scope` is `null` there for a function as for a variable.
 This rule does not change that.
 
-## 8. Relation to the Doxygen needs design
+## 9. Relation to the Doxygen needs design
 
 The rule is the marker half of the data step of the Doxygen needs design (its §3.8.1 to §3.8.5),
 with three adaptations, since a marker comment is not a Doxygen block:

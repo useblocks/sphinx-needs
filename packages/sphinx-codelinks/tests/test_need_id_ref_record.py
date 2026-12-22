@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 import pytest
+import yaml
 
 from sphinx_codelinks.analyse.analyse import SourceAnalyse
 from sphinx_codelinks.analyse.references import NeedIdRef, need_id_ref_records
@@ -182,6 +183,29 @@ def test_scope_is_the_first_line_only(tmp_path: Path) -> None:
     (record,) = need_id_ref_records(analyse.need_id_refs, project="p", root=tmp_path)
     assert record.scope == "int big(int x) {"
     assert record.scope_rows == (2, 101)
+
+
+def test_a_reference_above_a_macro_spans_the_macro_s_line(tmp_path: Path) -> None:
+    """A macro's node holds its line feed, so it ends at column 0 of the next row: the
+    record's ``scope_rows`` end on the definition's own line, as its ``scope.end`` does,
+    and ``scope`` holds no line feed. The source is the shared case
+    ``need_refs.yaml`` ``reference_above_a_macro``."""
+    cases = yaml.safe_load(
+        (Path(__file__).parent / "data/extraction/need_refs.yaml").read_text("utf-8")
+    )
+    src = tmp_path / "src"
+    src.mkdir()
+    source = src / "macro.c"
+    source.write_bytes(cases["reference_above_a_macro"]["source"].encode("utf-8"))
+    analyse = SourceAnalyse(
+        SourceAnalyseConfig(src_files=[source], src_dir=src, git_root=tmp_path)
+    )
+    analyse.run()
+
+    (record,) = need_id_ref_records(analyse.need_id_refs, project="p", root=tmp_path)
+    assert record.scope == "#define LIMIT 10"
+    assert record.scope_rows == (3, 3)
+    assert analyse.need_id_refs[0].scope["end"] == 3  # type: ignore[index]
 
 
 def _analyse(tmp_path: Path, text: str, **config: object) -> SourceAnalyse:

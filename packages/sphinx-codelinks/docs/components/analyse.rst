@@ -457,8 +457,10 @@ In this order:
    the item right after it (comments, blank lines and ``[[...]]`` attributes passed over), or, for a trailing marker,
    the item it follows on its line (the ``#define`` it ends, too): a macro (``#define``, object-like or
    function-like), a ``typedef`` or ``using`` alias, a variable (``extern``, ``static``, ``const``, an array, a
-   function pointer, a variable template, a static member's definition, ``extern "C"`` included), or a struct, class,
-   union or enum nested in a class. The mechanism is ``doc_comment`` for a documentation comment, else ``leading`` or
+   function pointer, a pointer to member, a variable template, a static member's definition, ``extern "C"``
+   included), or a struct, class, union or enum nested in a class. A prototype of a function that returns a function
+   pointer (``signal``'s shape) is none. The name is the one the declaration writes, inside its namespaces and
+   classes, as a function's is. The mechanism is ``doc_comment`` for a documentation comment, else ``leading`` or
    ``trailing``. A data member (a static one too), a member ``typedef`` or ``using`` alias and an enumerator are no
    entities: a marker on one stays with the class, struct, union or enum around it, as rule 4 or 8 left it.
    So ``// @...`` above ``int counter = 1;`` in ``namespace ns`` is attached to ``variable ns::counter`` rather than
@@ -536,7 +538,7 @@ What counts as an entity
     which is a syntax error, and the code after the ``*/`` is lost too, up to the next ``"`` or the end of the file.
     Write such a string as ``"/" + "*"``, or close the ``/*`` in the same string.
 
-Data members, enumerators, variables (but C and C++ ones, rule 9), lambdas bound to a name and macro invocations
+Data members, enumerators, variables (but C and C++ ones outside a function body, rule 9), lambdas bound to a name and macro invocations
 are not entities: a marker above one is attached to the entity it is inside, or to the file.
 VHDL is the deliberate exception: a hardware design traces its ports and signals, so its data elements are entities,
 without a kind.
