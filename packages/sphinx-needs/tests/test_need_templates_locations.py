@@ -131,11 +131,22 @@ def test_a_template_warning_names_the_included_file(
     assert found == sorted(expected)
 
 
+@pytest.mark.parametrize(
+    "source",
+    [
+        "NeedItemSource.on_page(env.docname, lineno=77)",
+        # a file under a root this build does not know, as a test report's test file is
+        'NeedItemSource((NeedSourceHop(kind="code", physical=NeedSourcePhysical('
+        'path="t.py", start_line=3)), NeedSourceHop(kind="page", '
+        "document=env.docname)), lineno=77)",
+    ],
+    ids=["on-page", "unknown-root"],
+)
 def test_a_need_of_no_written_line_is_located_at_its_page(
-    make_app: Callable[..., SphinxTestApp], tmp_path: Path
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path, source: str
 ) -> None:
-    """A need an extension creates at a line of its own counting names no file: its
-    template's warning keeps the page and that line."""
+    """A need an extension creates at a line of its own counting, whose source names no
+    file this build can find, keeps the page and that line in its template's warning."""
     srcdir = tmp_path / "src"
     (srcdir / "needs_templates").mkdir(parents=True)
     (srcdir / "needs_templates" / "typo.need").write_text("{{ typo }}\n", "utf-8")
@@ -150,11 +161,15 @@ extensions = ["sphinx_needs"]
 class ExtNeed(Directive):
     def run(self):
         from sphinx_needs.api import create_need
-        from sphinx_needs.need_item import NeedItemSource
+        from sphinx_needs.need_item import (
+            NeedItemSource,
+            NeedSourceHop,
+            NeedSourcePhysical,
+        )
 
         env = self.state.document.settings.env
         _, nodes = create_need(
-            env.app, self.state, NeedItemSource.on_page(env.docname, lineno=77),
+            env.app, self.state, SOURCE,
             "req", "Made", id="REQ_EXT", fields={"template": "typo"},
         )
         return nodes
@@ -162,7 +177,7 @@ class ExtNeed(Directive):
 
 def setup(app):
     app.add_directive("extneed", ExtNeed)
-""",
+""".replace("SOURCE", source),
         "utf-8",
     )
     app = make_app("html", srcdir=srcdir, freshenv=True)
