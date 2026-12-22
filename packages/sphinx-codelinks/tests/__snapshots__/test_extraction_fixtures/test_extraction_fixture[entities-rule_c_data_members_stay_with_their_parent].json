@@ -1,0 +1,114 @@
+[
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 18
+      },
+      "end": {
+        "row": 1,
+        "column": 42
+      }
+    },
+    "tagged_scope": "enum colour {\n    /* @need-ids: IMPL_R_DATA_C_ENUMERATOR */\n    RED,\n    GREEN\n}",
+    "scope": {
+      "kind": "enum_specifier",
+      "start": 1,
+      "end": 5,
+      "language": "c",
+      "entity_kind": "enum",
+      "qualified_name": "colour",
+      "semantic": [
+        {
+          "kind": "enum",
+          "name": "colour"
+        }
+      ],
+      "mechanism": "enclosing"
+    },
+    "need_ids": [
+      "IMPL_R_DATA_C_ENUMERATOR"
+    ],
+    "marker": "@need-ids:",
+    "type": "need-id-refs",
+    "tagged_scope_type": "enum_specifier"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 6,
+        "column": 8
+      },
+      "end": {
+        "row": 6,
+        "column": 51
+      }
+    },
+    "tagged_scope": "struct gauge {\n    // @A C data member, IMPL_R_DATA_C_MEMBER, impl\n    int level;\n}",
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 6,
+      "end": 9,
+      "language": "c",
+      "entity_kind": "struct",
+      "qualified_name": "gauge",
+      "semantic": [
+        {
+          "kind": "struct",
+          "name": "gauge"
+        }
+      ],
+      "mechanism": "enclosing"
+    },
+    "need": {
+      "title": "A C data member",
+      "id": "IMPL_R_DATA_C_MEMBER",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "struct_specifier"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 10,
+        "column": 8
+      },
+      "end": {
+        "row": 10,
+        "column": 51
+      }
+    },
+    "tagged_scope": "void f(void) {\n    // @A local variable, IMPL_R_DATA_C_LOCAL, impl\n    int local = 1;\n    (void)local;\n}",
+    "scope": {
+      "kind": "function_definition",
+      "start": 10,
+      "end": 14,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "f",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "f"
+        }
+      ],
+      "mechanism": "enclosing"
+    },
+    "need": {
+      "title": "A local variable",
+      "id": "IMPL_R_DATA_C_LOCAL",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "function_definition"
+  }
+]

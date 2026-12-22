@@ -1,0 +1,114 @@
+[
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 4
+      },
+      "end": {
+        "row": 1,
+        "column": 48
+      }
+    },
+    "tagged_scope": "#define LIMIT 10\n",
+    "scope": {
+      "kind": "preproc_def",
+      "start": 3,
+      "end": 3,
+      "language": "c",
+      "entity_kind": "macro",
+      "qualified_name": "LIMIT",
+      "semantic": [
+        {
+          "kind": "macro",
+          "name": "LIMIT"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Object-like macro",
+      "id": "IMPL_R_DATA_C_MACRO",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "preproc_def"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 3,
+        "column": 4
+      },
+      "end": {
+        "row": 3,
+        "column": 53
+      }
+    },
+    "tagged_scope": "#define MAX(a, b) ((a) > (b) ? (a) : (b))\n",
+    "scope": {
+      "kind": "preproc_function_def",
+      "start": 5,
+      "end": 5,
+      "language": "c",
+      "entity_kind": "macro",
+      "qualified_name": "MAX",
+      "semantic": [
+        {
+          "kind": "macro",
+          "name": "MAX"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Function-like macro",
+      "id": "IMPL_R_DATA_C_MACRO_FN",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "preproc_function_def"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 5,
+        "column": 30
+      },
+      "end": {
+        "row": 5,
+        "column": 55
+      }
+    },
+    "tagged_scope": "#define WIDTH 4 /* @need-ids: IMPL_R_DATA_C_MACRO_TRAIL */\n",
+    "scope": {
+      "kind": "preproc_def",
+      "start": 6,
+      "end": 6,
+      "language": "c",
+      "entity_kind": "macro",
+      "qualified_name": "WIDTH",
+      "semantic": [
+        {
+          "kind": "macro",
+          "name": "WIDTH"
+        }
+      ],
+      "mechanism": "trailing"
+    },
+    "need_ids": [
+      "IMPL_R_DATA_C_MACRO_TRAIL"
+    ],
+    "marker": "@need-ids:",
+    "type": "need-id-refs",
+    "tagged_scope_type": "preproc_def"
+  }
+]

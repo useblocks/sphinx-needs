@@ -12,8 +12,22 @@
         "column": 63
       }
     },
-    "tagged_scope": null,
-    "scope": null,
+    "tagged_scope": "const char *s = \"\u00e9\";",
+    "scope": {
+      "kind": "declaration",
+      "start": 1,
+      "end": 1,
+      "language": "cpp",
+      "entity_kind": "variable",
+      "qualified_name": "s",
+      "semantic": [
+        {
+          "kind": "variable",
+          "name": "s"
+        }
+      ],
+      "mechanism": "trailing"
+    },
     "need": {
       "title": "After \u00e9",
       "id": "IMPL_UTF8_CODE",
@@ -23,6 +37,6 @@
       ]
     },
     "type": "need",
-    "tagged_scope_type": null
+    "tagged_scope_type": "declaration"
   }
 ]

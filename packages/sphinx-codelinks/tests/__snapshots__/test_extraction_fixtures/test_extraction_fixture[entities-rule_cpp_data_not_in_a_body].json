@@ -1,0 +1,82 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 2,
+        "column": 8
+      },
+      "end": {
+        "row": 2,
+        "column": 53
+      }
+    },
+    "tagged_scope": "void f() {\n    // @A local variable, IMPL_R_DATA_CPP_LOCAL, impl\n    int local = 1;\n    (void)local;\n}",
+    "scope": {
+      "kind": "function_definition",
+      "start": 2,
+      "end": 6,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "ns::f",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "function",
+          "name": "f"
+        }
+      ],
+      "mechanism": "enclosing"
+    },
+    "need": {
+      "title": "A local variable",
+      "id": "IMPL_R_DATA_CPP_LOCAL",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 7,
+        "column": 8
+      },
+      "end": {
+        "row": 7,
+        "column": 81
+      }
+    },
+    "tagged_scope": "namespace ns {\nvoid f() {\n    // @A local variable, IMPL_R_DATA_CPP_LOCAL, impl\n    int local = 1;\n    (void)local;\n}\nauto handler = [](int v) {\n    // @Inside a lambda that initialises a variable, IMPL_R_DATA_CPP_LAMBDA, impl\n    return v;\n};\n}",
+    "scope": {
+      "kind": "namespace_definition",
+      "start": 1,
+      "end": 11,
+      "language": "cpp",
+      "entity_kind": "namespace",
+      "qualified_name": "ns",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        }
+      ],
+      "mechanism": "enclosing"
+    },
+    "need": {
+      "title": "Inside a lambda that initialises a variable",
+      "id": "IMPL_R_DATA_CPP_LAMBDA",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "namespace_definition"
+  }
+]

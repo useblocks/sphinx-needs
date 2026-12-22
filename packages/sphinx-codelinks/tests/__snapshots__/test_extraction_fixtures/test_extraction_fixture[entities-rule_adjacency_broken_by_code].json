@@ -12,8 +12,22 @@
         "column": 46
       }
     },
-    "tagged_scope": null,
-    "scope": null,
+    "tagged_scope": "int counter = 1;",
+    "scope": {
+      "kind": "declaration",
+      "start": 2,
+      "end": 2,
+      "language": "cpp",
+      "entity_kind": "variable",
+      "qualified_name": "counter",
+      "semantic": [
+        {
+          "kind": "variable",
+          "name": "counter"
+        }
+      ],
+      "mechanism": "leading"
+    },
     "need": {
       "title": "Adjacency broken by code",
       "id": "IMPL_R_ADJ",
@@ -21,6 +35,6 @@
       "links": []
     },
     "type": "need",
-    "tagged_scope_type": null
+    "tagged_scope_type": "declaration"
   }
 ]

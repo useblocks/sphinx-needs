@@ -12,8 +12,22 @@
         "column": 27
       }
     },
-    "tagged_scope": null,
-    "scope": null,
+    "tagged_scope": "int t;",
+    "scope": {
+      "kind": "declaration",
+      "start": 1,
+      "end": 1,
+      "language": "cpp",
+      "entity_kind": "variable",
+      "qualified_name": "t",
+      "semantic": [
+        {
+          "kind": "variable",
+          "name": "t"
+        }
+      ],
+      "mechanism": "trailing"
+    },
     "need": {
       "title": "Row two",
       "id": "IMPL_R2",
@@ -21,6 +35,6 @@
       "links": []
     },
     "type": "need",
-    "tagged_scope_type": null
+    "tagged_scope_type": "declaration"
   }
 ]
