@@ -44,6 +44,10 @@ the only routes to ub-needs-exchange's private ``_origins``, each importing it i
 branch alone. Its second slice reads the work tree's git facts only where the project asks
 (``needs_json_origin``'s ``git = true``), and leaves sphinx-codelinks' local-link field,
 which that extension names through :func:`_name_local_link_field`, out of every record.
+Its third slice asks, where those facts are read, which work tree the file of each hop of
+this build is really in, and writes the hop under a root naming that repository, or
+``local``: a choice of the FILE written, made in :meth:`NeedsFileDraft._rooted`, that
+changes nothing the build holds.
 """
 
 from __future__ import annotations
@@ -110,10 +114,16 @@ _ORIGIN_FINDINGS: Final = {
         "the key 'remote' of needs_json_origin (conf.py) or of [needs.json_origin] "
         "(ubproject.toml)"
     ),
+    "json_origin_root_ambiguous": (
+        "needs_json_origin: the root {key!r} is not written: {cause} "
+        "(json_origin_root_ambiguous); the steps there are written as {root!r}"
+    ),
 }
 """``"2a3"``: the warning of each finding of the told table (``v2a3-draft.md`` rule 17),
 naming the key and never the told value; ``json_origin_remote_unsure`` names its cause
-(:data:`_REMOTE_UNSURE_CAUSES`) instead, and the way out in both spellings of the table.
+(:data:`_REMOTE_UNSURE_CAUSES`) instead, and the way out in both spellings of the table;
+``json_origin_root_ambiguous`` (rule 31) names the root, the reason
+(:data:`_ROOT_AMBIGUOUS_CAUSES`) and the root its steps keep, and no path.
 Each is given ONCE per build (Sphinx's ``once``), however many files the build writes."""
 
 _REMOTE_UNSURE_CAUSES: Final = {
@@ -129,6 +139,18 @@ _REMOTE_UNSURE_INCLUDE_NO_URL: Final = (
 )
 """``"2a3"``: what ``json_origin_remote_unsure`` says of an include where rule 16 gives
 no url (none, or one that is not UTF-8): the included file may hold the remote."""
+
+
+_ROOT_AMBIGUOUS_CAUSES: Final = {
+    "several": (
+        "several checkouts of that repository hold files of the needs, at different "
+        "commits"
+    ),
+    "source": (
+        "files of the needs are in another checkout of the source directory's repository"
+    ),
+}
+"""``"2a3"``: what ``json_origin_root_ambiguous`` says of each reason of rule 31."""
 
 
 def read_drafts() -> tuple[str, ...]:
@@ -381,17 +403,27 @@ class NeedsFileDraft:
         # "2a3": the writer's own entry, read once per writer (a per-id build writes
         # many files of one build)
         self._own_entry: dict[str, Any] | None = None
+        # "2a3": what this writer found of the files its hops name (_git.FileTrees)
+        self._file_trees: Any = None
         # "2a3" only: format 1 and "2a2" write the field as before
         self._left_out = local_link_field if self._format == UNRELEASED_DRAFT else None
 
     def record(
-        self, need: NeedItem, /, *, upstream_keys: Sequence[str] = ()
+        self,
+        need: NeedItem,
+        /,
+        *,
+        upstream_keys: Sequence[str] = (),
+        own_roots: Sequence[tuple[str | None, str | None]] = (),
     ) -> dict[str, Any]:
         """The draft record of ``need``.
 
         :param upstream_keys: ``"2a3"``: the ``origin`` each of the need's upstream hops is
             written with (rules 21 to 24 of ``v2a3-draft.md``), innermost first; empty for
             ``"2a2"``, which writes each as the need holds it.
+        :param own_roots: ``"2a3"``: the root and the path each of the need's hops of
+            this build is written with (rules 28 to 31), innermost first; empty where
+            each is written as the need holds it.
         """
         exclude = self._exclude
         declared = self._schema.for_type(need["type"])
@@ -434,6 +466,16 @@ class NeedsFileDraft:
             # filled on read, so its place in the hop is kept)
             for hop, key in zip(hops, upstream_keys, strict=False):
                 hop["origin"] = key
+            # "2a3": the root and the path of a hop of this build, of its JSON alone
+            for hop, (root, path) in zip(
+                hops[len(hops) - len(own_roots) :], own_roots, strict=True
+            ):
+                if "physical" in hop:
+                    hop["physical"].update(
+                        (key, value)
+                        for key, value in (("root", root), ("path", path))
+                        if value is not None
+                    )
             record["source"] = hops
         return record
 
@@ -464,11 +506,15 @@ class NeedsFileDraft:
             document["created"] = datetime.now().isoformat()
         written = sorted(needs, key=lambda need: need["id"])
         if self._format == UNRELEASED_DRAFT:
-            table, keys = self._origins(project, written)
+            table, keys, roots = self._origins(project, written)
             if table is not None:
                 document["origins"] = table
             document["needs"] = [
-                self.record(need, upstream_keys=keys.get(need["id"], ()))
+                self.record(
+                    need,
+                    upstream_keys=keys.get(need["id"], ()),
+                    own_roots=roots.get(need["id"], ()),
+                )
                 for need in written
             ]
             return document
@@ -477,16 +523,21 @@ class NeedsFileDraft:
 
     def _origins(
         self, project: dict[str, Any], written: Sequence[NeedItem]
-    ) -> tuple[dict[str, Any] | None, dict[str, list[str]]]:
-        """``"2a3"``: the table a file of ``written`` carries, and each written need's
-        upstream hops' written origins (``v2a3-draft.md`` rules 20 to 24). Reached from
+    ) -> tuple[
+        dict[str, Any] | None,
+        dict[str, list[str]],
+        dict[str, list[tuple[str | None, str | None]]],
+    ]:
+        """``"2a3"``: the table a file of ``written`` carries, each written need's
+        upstream hops' written origins (``v2a3-draft.md`` rules 20 to 24), and the root
+        and path of each need's hops of this build (:meth:`_rooted`). Reached from
         the ``"2a3"`` branch only: the writer's and the two readers' ``"2a3"`` branches
         are the only routes to ub-needs-exchange's private rules."""
         from ub_needs_exchange import _origins
 
         if "source" in self._exclude:
             # a file written without source names no origin, and writes no table
-            return None, {}
+            return None, {}, {}
         parsed: dict[str, Any] = {}
 
         def entry(text: str | None) -> Any:
@@ -516,14 +567,100 @@ class NeedsFileDraft:
                 )
             )
         if not any(hops or own for _, hops, own in records):
-            return None, {}
+            return None, {}, {}
         own_key = project.get("name")
-        own = self._own(project) if own_key is not None else None
+        own: Mapping[str, Any] | None = None
+        roots: dict[str, list[tuple[str | None, str | None]]] = {}
+        if own_key is not None:
+            own, roots = self._rooted(self._own(project), written)
         # rule 10 needs the RESOLVED srcdir; Sphinx already resolves it (sphinx/application.py,
         # v7.4.7:176, v8.2.3:206, v9.1.0:212), and this call keeps the rule for any other caller
-        return _origins.copy_origins(
+        table, keys = _origins.copy_origins(
             own_key, own, records, Path(self._srcdir).resolve().as_posix()
         )
+        return table, keys, roots
+
+    def _rooted(
+        self, own: dict[str, Any], written: Sequence[NeedItem]
+    ) -> tuple[Mapping[str, Any], dict[str, list[tuple[str | None, str | None]]]]:
+        """``"2a3"``: the writer's own entry as ONE file of ``written`` carries it, and
+        the root and path of each written need's hops of this build, none where they are
+        written as held (rules 27 to 31). The files are looked for only where the project
+        asks for git facts, by ``_git.FileTrees``, one per writer; the choice is
+        ``_origins``' alone. Nothing the needs hold is changed. An ambiguous name is
+        warned of once per build, however many files the build writes."""
+        from ub_needs_exchange import _origins
+
+        reads = _origins.reads_the_work_tree(self._told())
+        if not reads:
+            return own, {}
+        hops: list[dict[str, Any]] = []
+        counts: list[tuple[str, int]] = []
+        for need in written:
+            source = need.source
+            if isinstance(source, NeedItemSource):
+                hops += [self._placed(hop) for hop in source.hops]
+                counts.append((need["id"], len(source.hops)))
+        chosen, entry, findings = _origins.root_hops(own, reads, hops)
+        repository = own["roots"]["srcdir"].get("repo")
+        for code, key in findings:
+            cause = "source" if key == f"git:{repository}" else "several"
+            log_warning(
+                LOGGER,
+                _ORIGIN_FINDINGS[code].format(
+                    key=key,
+                    cause=_ROOT_AMBIGUOUS_CAUSES[cause],
+                    root="srcdir" if repository is None else "local",
+                ),
+                "config",
+                None,
+                once=True,
+            )
+        roots: dict[str, list[tuple[str | None, str | None]]] = {}
+        start = 0
+        for need_id, count in counts:
+            roots[need_id] = chosen[start : start + count]
+            start += count
+        return entry or own, roots
+
+    def _placed(self, hop: NeedSourceHop) -> dict[str, Any]:
+        """``"2a3"``: a hop of this build as ``_origins.root_hops`` takes it: its origin,
+        root and path, and, where rule 28 lets its root be chosen, what rule 29 finds for
+        its file."""
+        from sphinx_needs._git import FileTree, FileTrees
+        from ub_needs_exchange import _origins
+
+        placed: dict[str, Any] = {}
+        if hop.origin is not None:
+            placed["origin"] = hop.origin
+        if (physical := hop.physical) is not None:
+            if physical.root is not None:
+                placed["root"] = physical.root
+            if physical.path is not None:
+                placed["path"] = physical.path
+        if not _origins.names_a_file(placed):
+            return placed
+        if self._file_trees is None:
+            self._file_trees = FileTrees(os.fspath(self._srcdir))
+        # the source directory as the hop's path was made relative to it, never resolved
+        # (_need_source.physical_for), each ".." folded by text
+        found = self._file_trees.find(
+            os.path.abspath(os.path.join(self._srcdir, placed["path"]))
+        )
+        if isinstance(found, FileTree):
+            placed["found"] = {
+                "tree": found.identity,
+                **({} if found.tree is None else found.tree.facts()),
+                **({} if found.path is None else {"path": found.path}),
+            }
+        else:
+            placed["found"] = found
+        return placed
+
+    def _told(self) -> Mapping[str, Any]:
+        """``"2a3"``: the table ``needs_json_origin``; empty where it is no table."""
+        told = self._needs_config.json_origin
+        return told if isinstance(told, Mapping) else {}
 
     def _own(self, project: dict[str, Any]) -> dict[str, Any]:
         """``"2a3"``: the writer's own entry (rules 14 to 17), read once per writer, its
@@ -536,9 +673,7 @@ class NeedsFileDraft:
         from sphinx_needs._git import NoWorkTree, read_work_tree
         from ub_needs_exchange import _origins
 
-        told = self._needs_config.json_origin
-        if not isinstance(told, Mapping):
-            told = {}
+        told = self._told()
         read: dict[str, Any] | None = None
         # rule 17: git facts on request only, a valid told true
         if _origins.reads_the_work_tree(told):
@@ -553,17 +688,10 @@ class NeedsFileDraft:
                         once=True,
                     )
             else:
-                read = {"commit": found.commit, "shallow": found.shallow}
+                read = found.facts()
                 # rule 15: a repo_path that is not UTF-8 is not written
                 if found.repo_path is not None:
                     read["repo_path"] = found.repo_path
-                if found.branch is not None:
-                    read["branch"] = found.branch
-                # rule 16's url, before 16.9: own_entry writes no url 16.9 left out
-                if found.origin_url_read is not None:
-                    read["origin_url"] = found.origin_url_read
-                if found.origin_dropped is not None:
-                    read["origin_dropped"] = found.origin_dropped
         own, findings = _origins.own_entry(project, read, told)
         dropped = (read or {}).get("origin_dropped")
         cause = (

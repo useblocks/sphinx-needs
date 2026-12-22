@@ -156,12 +156,12 @@ INDEX_HOP = ("srcdir", "index.rst")
 SEVERAL = (
     "WARNING: needs_json_origin: the root 'git:{0}' is not written: several checkouts of "
     "that repository hold files of the needs, at different commits "
-    "(json_origin_root_ambiguous); the steps in them are written as {1!r} [needs.config]"
+    "(json_origin_root_ambiguous); the steps there are written as {1!r} [needs.config]"
 )
 SECOND = (
     "WARNING: needs_json_origin: the root 'git:{0}' is not written: files of the needs are "
     "in another checkout of the source directory's repository "
-    "(json_origin_root_ambiguous); the steps in it are written as {1!r} [needs.config]"
+    "(json_origin_root_ambiguous); the steps there are written as {1!r} [needs.config]"
 )
 
 
@@ -431,8 +431,8 @@ def test_needs_build_json_and_the_per_id_files_are_judged_file_by_file(
     )
     assert _steps(_document(app)) == _expected_steps(on=True)
     assert sorted(_warnings(app)) == [
-        SEVERAL.format(PAIR, "local"),
         SECOND.format(FW, "local"),
+        SEVERAL.format(PAIR, "local"),
     ]
     alone = {
         **PLACES,

@@ -23,6 +23,10 @@ to spell ``repo_path`` as the file system stores it. A branch name ``HEAD`` give
 followed only where it cannot leave the ref directory, and ``packed-refs`` naming it twice
 is no repository.
 
+Beside the source directory's work tree, :class:`FileTrees` finds the one each FILE is in
+(rule 29), by the same walk, and spells the file's path below its root (rule 30.2) as
+``repo_path`` is spelled.
+
 Read only where the project asks for git facts (``needs_json_origin``'s ``git = true``).
 
 Private, and reached by the unreleased ``"2a3"`` writer only, which imports this module
@@ -92,6 +96,20 @@ class WorkTree:
     """The url rule 16 reads, before rule 16.9: :attr:`origin_url` where nothing is left
     out, the url left out where 16.9 leaves one out; ``None`` where rule 16 gives none
     (none, or one that is not UTF-8)."""
+
+    def facts(self) -> dict[str, str | bool]:
+        """What the files say of the repository, as ub-needs-exchange's ``_origins`` takes
+        it (``own_entry``'s ``read`` but for ``repo_path``, a hop's ``found``): the url is
+        rule 16's, BEFORE rule 16.9, beside the cause that rule hands, since ``_origins``
+        writes no url it leaves out."""
+        facts: dict[str, str | bool] = {"commit": self.commit, "shallow": self.shallow}
+        if self.branch is not None:
+            facts["branch"] = self.branch
+        if self.origin_url_read is not None:
+            facts["origin_url"] = self.origin_url_read
+        if self.origin_dropped is not None:
+            facts["origin_dropped"] = self.origin_dropped
+        return facts
 
 
 @dataclass(frozen=True, slots=True)
@@ -190,7 +208,10 @@ def _read_work_tree_where(
         return NoWorkTree()
 
 
-def _read(given: str, files: _Files) -> WorkTree | NoWorkTree:
+def _walk(given: str, files: _Files) -> tuple[str, str]:
+    """The one walk (rule 15, tests 1, 2 and 7): the resolved start and the work tree's
+    ROOT, the first directory from the start up where a ``.git`` is found, whatever that
+    ``.git`` then gives; :class:`_Unusual` where the walk finds none."""
     # 1. the start: a non-empty absolute path whose text holds no ".." segment (tested
     # before it is resolved, so that no platform's resolution decides), resolved
     # strictly, a directory
@@ -210,7 +231,7 @@ def _read(given: str, files: _Files) -> WorkTree | NoWorkTree:
         if root != start and _found(files.lstat, root).st_dev != start_stat.st_dev:
             raise _Unusual  # a file-system boundary
         if _absent_or(files.lstat, os.path.join(root, ".git")) is not None:
-            break
+            return start, root
         if _absent_or(files.lstat, os.path.join(root, "HEAD")) is not None:
             objects = _absent_or(files.stat, os.path.join(root, "objects"))
             refs = _absent_or(files.stat, os.path.join(root, "refs"))
@@ -220,6 +241,11 @@ def _read(given: str, files: _Files) -> WorkTree | NoWorkTree:
         if parent == root:
             raise _Unusual  # the file-system root: no .git anywhere
         root = parent
+
+
+def _read(given: str, files: _Files) -> WorkTree | NoWorkTree:
+    # 1., 2. and 7.
+    start, root = _walk(given, files)
 
     # 2. the .git found, links followed: a directory, or a file "gitdir: <path>"
     dot_git = os.path.join(root, ".git")
@@ -297,7 +323,7 @@ def _read(given: str, files: _Files) -> WorkTree | NoWorkTree:
             raise _Unusual
 
     shallow = _read_file(files, os.path.join(common, "shallow")) is not None
-    repo_path = _repo_path(root, start, files)
+    repo_path = _repo_path(root, start, files, files.listdir)
 
     commit = head if ref is None else _resolve_ref(common, ref, files)
     if commit is None:
@@ -348,18 +374,24 @@ def _is_branch_name(name: str) -> bool:
     return all(segment not in ("", ".", "..") for segment in name.split("/"))
 
 
-def _repo_path(root: str, start: str, files: _Files) -> str:
-    """The start relative to the root, ``/``-separated, each segment spelled as its
-    parent lists it: a segment that is not an entry of its parent's listing (on a
-    case-insensitive file system, a spelling of another case) is replaced by the entry
-    that is the same file (``lstat``); none, or more than one: :class:`_Unusual`."""
+def _repo_path(
+    root: str,
+    start: str,
+    files: _Files,
+    listdir: Callable[[str], list[str] | frozenset[str]],
+) -> str:
+    """The start (or a file) relative to the root, ``/``-separated, each segment spelled
+    as its parent lists it, through ``listdir``: a segment that is not an entry of its
+    parent's listing (on a case-insensitive file system, a spelling of another case) is
+    replaced by the entry that is the same file (``lstat``); none, or more than one:
+    :class:`_Unusual`."""
     relative = os.path.relpath(start, root)
     if relative == os.curdir:
         return "."
     spelled: list[str] = []
     parent = root
     for segment in relative.split(os.sep):
-        names = _found(files.listdir, parent)
+        names = _found(listdir, parent)
         if segment not in names:
             given = _found(files.lstat, os.path.join(parent, segment))
             same = [
@@ -375,6 +407,110 @@ def _repo_path(root: str, start: str, files: _Files) -> str:
         spelled.append(segment)
         parent = os.path.join(parent, segment)
     return "/".join(spelled)
+
+
+#: What :meth:`FileTrees.find` gives for a file in the source directory's work tree.
+IN_SOURCE_TREE = "source"
+
+
+@dataclass(frozen=True, slots=True)
+class FileTree:
+    """The work tree a file is in, where it is not the source directory's."""
+
+    identity: tuple[int, int]
+    """Which work tree it is: the device and the file number of its root."""
+    tree: WorkTree | None
+    """What rule 15 gives with that root as the start; ``None`` for no repository."""
+    path: str | None
+    """The file below the root, ``/``-separated, each segment spelled as its parent
+    directory lists it; ``None`` where it cannot be spelled so, or is not UTF-8."""
+
+
+class FileTrees:
+    """Which work tree each file is in (rule 29 of ``v2a3-draft.md``), for ONE writer:
+    what it finds is remembered -- the root found from each directory, the facts of each
+    root, the listing of each directory -- so that a work tree is read once however many
+    files of it are asked for, and nothing outlives the writer.
+
+    :param srcdir: The source directory, as configured.
+    """
+
+    def __init__(self, srcdir: str, files: _Files = _FILES) -> None:
+        self._files = files
+        self._roots: dict[str, tuple[str, tuple[int, int]] | None] = {}
+        self._facts: dict[tuple[int, int], WorkTree | None] = {}
+        self._listings: dict[str, frozenset[str]] = {}
+        self._below: dict[str, bool] = {}
+        self._found: dict[str, FileTree | str | None] = {}
+        self._srcdir = srcdir
+        self._source = self._root(srcdir)
+
+    def find(self, path: str) -> FileTree | str | None:
+        """Where the file ``path`` (absolute, no ``..`` segment) is: links followed, its
+        last segment included, :data:`IN_SOURCE_TREE`, another work tree, or ``None`` for
+        none -- a file that does not resolve is in none."""
+        if path not in self._found:
+            try:
+                self._found[path] = self._find(self._files.realpath(path))
+            except (OSError, ValueError, _Unusual):
+                self._found[path] = None
+        return self._found[path]
+
+    def _find(self, file: str) -> FileTree | str | None:
+        directory = os.path.dirname(file)
+        found = self._root(directory)
+        if found is None:
+            below = self._source is None and self._is_below_srcdir(directory)
+            return IN_SOURCE_TREE if below else None
+        root, identity = found
+        if self._source is not None and self._source[1] == identity:
+            return IN_SOURCE_TREE
+        if identity not in self._facts:
+            facts = _read_work_tree_where(root, self._files)
+            self._facts[identity] = facts if isinstance(facts, WorkTree) else None
+        try:
+            spelled = _repo_path(root, file, self._files, self._listing)
+        except _Unusual:
+            spelled = None
+        return FileTree(
+            identity=identity,
+            tree=self._facts[identity],
+            path=spelled if spelled is not None and _is_utf8(spelled) else None,
+        )
+
+    def _root(self, directory: str) -> tuple[str, tuple[int, int]] | None:
+        """The root :func:`_walk` finds from ``directory``, with its identity (never its
+        text: one directory can be spelled in two ways); ``None`` where it finds none."""
+        if directory not in self._roots:
+            try:
+                _, root = _walk(directory, self._files)
+                self._roots[directory] = (root, self._identity(root))
+            except _Unusual:
+                self._roots[directory] = None
+        return self._roots[directory]
+
+    def _is_below_srcdir(self, directory: str) -> bool:
+        """Whether the source directory is ``directory`` or one above it, by identity."""
+        if directory not in self._below:
+            source = self._identity(self._srcdir)
+            above = directory
+            while not (below := self._identity(above) == source):
+                parent = os.path.dirname(above)
+                if parent == above:
+                    break  # the file-system root
+                above = parent
+            self._below[directory] = below
+        return self._below[directory]
+
+    def _identity(self, path: str) -> tuple[int, int]:
+        """What ``os.path.samestat`` compares of ``path``, links followed."""
+        found = _found(self._files.stat, path)
+        return (found.st_dev, found.st_ino)
+
+    def _listing(self, directory: str) -> frozenset[str]:
+        if directory not in self._listings:
+            self._listings[directory] = frozenset(self._files.listdir(directory))
+        return self._listings[directory]
 
 
 def _lstat_or_none(files: _Files, path: str) -> os.stat_result | None:
