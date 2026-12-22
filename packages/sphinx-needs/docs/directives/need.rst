@@ -772,7 +772,7 @@ You can use it to show some need-specific analytics, like dependency diagrams or
 How need templates are rendered
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-.. versionchanged:: 9.3.0
+.. versionchanged:: 9.5.0
 
    A template that cannot be rendered keeps its need; undefined names and unresolved fields are reported;
    template files are dependencies of their documents; a heading in pre/post output on a MyST page opens its
