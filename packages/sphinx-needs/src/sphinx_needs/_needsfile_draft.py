@@ -666,8 +666,8 @@ class NeedsFileDraft:
         """``"2a3"``: the writer's own entry (rules 14 to 17), read once per writer, its
         configuration's findings warned about then, each once per build: a build that
         writes ``needs.json`` and the per-id files makes a writer for each. The files
-        reader ``_git``, imported here alone, reads a ``config`` file with ``_origins``'
-        grammar (rule 16)."""
+        reader ``_git``, imported only where git facts are read, reads a ``config`` file
+        with ``_origins``' grammar (rule 16)."""
         if self._own_entry is not None:
             return self._own_entry
         from sphinx_needs._git import NoWorkTree, read_work_tree
