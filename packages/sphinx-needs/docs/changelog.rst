@@ -323,7 +323,7 @@ Internal changes
   commits, or a second one of the project's own, are named by no step, with one ``needs.config`` warning per
   repository and build. The choice is made when the file is written: nothing the build holds, and no filter, changes.
   A project whose name is empty (``project = ""``) names no project in the draft. Nothing a build writes changes: the
-  draft is unreachable. (:pr:`XXXX`)
+  draft is unreachable. (:pr:`2737`)
 
 Documentation
 .............
