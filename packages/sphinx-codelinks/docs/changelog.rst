@@ -9,6 +9,566 @@ Unreleased
 New and Improved
 ................
 
+- ✨ C/C++: a bare-metal GNU toolchain's C library is found with no configuration
+  (:ref:`preprocessor_sysroot_derived`). An entry of ``compile_commands.json`` whose compiler is named with a
+  directory (``/opt/gcc-arm/bin/arm-none-eabi-gcc``, or a path relative to the entry's ``directory``), with no
+  ``[preprocessor] sysroot`` setting, is now read with the C library beside its compiler, where GCC finds it:
+  ``<bin>/../<triple>`` (Arm's GNU toolchain) or ``<bin>/../lib/<triple>`` (Debian's and Ubuntu's
+  ``gcc-arm-none-eabi``), the compiler's links resolved, the first that holds ``include/stdio.h``. On upgrade, such
+  a project sees more ``#if`` branches decided: an ``#ifdef __NEWLIB__`` that read the ``#else`` branch (no
+  ``<stdio.h>`` found) now reads the branch the build compiles. Only for a bare-metal target (its name's last part
+  starts with ``eabi`` or ``elf``, and the loaded libclang reads a bare-metal sysroot for it: ``arm-none-eabi``,
+  ``aarch64-none-elf``, ``riscv64-unknown-elf``, ``powerpc-eabi``; not generic ELF such as ``x86_64-elf``) and a GNU
+  driver (``<triple>-gcc``, ``-g++``, ``-c++`` or ``-cpp``, with a version or ``.exe``; not ``<triple>-clang``, which
+  reads another directory); never for a compiler named without a directory (``PATH`` is not read), an entry passing
+  a word before the compiler other than ``ccache``, ``sccache`` or ``distcc`` (``env CPATH=<dir>``, ``time``, a
+  wrapper), a word after it that selects other headers, each word judged on its own, also as another option's value
+  (one starting with ``-specs``, ``-B``, ``-iwithprefix`` but not ``-iwithprefixbefore``, or
+  ``-no-canonical-prefixes``; a response file, ``@file``, in any position; any long option but ``--std``,
+  ``--param``, ``--coverage``, ``--pedantic``, ``--pedantic-errors``, ``--sysroot``, ``--target`` and ``--``, since
+  GCC reads ``--spec`` as ``--specs`` and ``--include-with-prefix`` as ``-iwithprefix``; the items of a ``-Wp,``
+  list read alike), an entry whose target is not its compiler's (its own ``--target``), a header no entry includes
+  or a file no entry applies to; such an entry is read as before. The
+  ``sysroot`` setting, when set, and an entry's own ``--sysroot`` always win. An entry's ``--specs`` words are read
+  as the next entry says. What a build's environment selects (``CPATH``,
+  ``C_INCLUDE_PATH``, ``COMPILER_PATH``, ``GCC_EXEC_PREFIX``) is not seen.
+  ``sphinx-build -v`` (``codelinks analyse --verbose``) logs each one derived, at least once per build (each
+  parallel worker may repeat it). A
+  toolchain installed, removed or moved there reads the documents it changes again. Not found still: the C++
+  standard library, Linux cross and MinGW toolchains' headers.
+
+- ✨ C/C++: an entry with ``--specs=NAME`` (or ``-specs=NAME``) words derives its C library as above when each spec
+  file ships with the toolchain and does not change which headers GCC reads, or changes them only as
+  ``nano.specs`` does (:ref:`preprocessor_sysroot_derived`), for an Arm EABI toolchain (``arm-none-eabi``) only:
+  GCC's own spec names were measured for that target with GCC 13. The file is read from the directories GCC 13.2
+  searches for it (``<sysroot>/lib``, ``<bin>/../lib/gcc``, ``<bin>/../lib/gcc/<triple>/<version>``, ...), every
+  copy there the same, with exactly one ``<version>`` directory, never from the project. ``nosys.specs``,
+  ``rdimon.specs`` and the other link-time files of the Arm GNU toolchain and of Debian derive as an entry without
+  them; with ``nano.specs`` the toolchain's ``include/newlib-nano`` is read first, as GCC reads it, so an STM32
+  project built with ``--specs=nano.specs --specs=nosys.specs`` now sees newlib-nano's ``newlib.h``
+  (``_NANO_FORMATTED_IO``, ``_NANO_MALLOC``). Anything else in a spec file (``%include``, a compile-time spec such
+  as ``cpp`` or ``cc1``, ``picolibc.specs``), a spec file found only in the project, the two-word spelling
+  ``--specs nano.specs``, a ``nano.specs`` word right after an option that may take it as its value
+  (``-Xlinker --specs=nano.specs``), a ``nano.specs`` entry that also names an ``-isysroot``, and a second spec file
+  that defines or renames ``nano.specs``' own names still derive nothing. A spec file edited between builds reads the documents it
+  changes again.
+
+- ‼️ A reference marker's ids are read by one ID-list grammar (:ref:`need_id_refs_ids`), the one ubCode is to read
+  them by, in every language and comment form, where the text after the marker was split on commas and whitespace alone.
+  Brackets separate the ids: ``\satisfies [REQ_1, REQ_2]`` gives ``REQ_1`` and ``REQ_2``, where it gave ``[REQ_1`` and
+  ``REQ_2]``, two unknown needs. A span in parentheses or braces is no id: Doxygen's ``(short description)``
+  (``\satisfies REQ_1 (stops the motor)``) and a ``{type}`` after a space were read as ids and warned as unknown needs.
+  Braces right after the marker hold the ids, a Doxygen alias's arguments: ``@implements{REQ_1,REQ_2} REQ_3`` gives
+  ``REQ_1`` and ``REQ_2``, where it gave ``{REQ_1``, ``REQ_2}`` and ``REQ_3``. Fewer ids than before: nothing after an
+  alias's ``}`` is read; a ``(``, or a ``{`` after a space, that is never closed hides every id after it
+  (``REQ_1 (stops REQ_2`` and ``REQ_1 {see REQ_2`` give ``REQ_1``); a whole list in parentheses, or in braces after a
+  space, is no reference and warns of nothing (``\satisfies (REQ_1, REQ_2)``); an id that holds a ``(`` is cut there --
+  write it in braces right after the marker, ``@need-ids:{REQ(1)}`` -- and one that holds a ``[`` or ``]``, or a
+  ``{`` and the ``}`` that closes it, can no longer be referenced at all (``@need-ids:{REQ_{1}}`` gives ``REQ_{1``). A
+  one-line need written after the ids on the same line is still read as ids, but without its brackets:
+  ``\verifies REQ_2 [[A title, IMPL_1]]`` now gives ``IMPL_1`` rather than ``IMPL_1]]``, so the one-line need's own id
+  (or a need of that id) gets the marker's reference, flagged only by the warning below, while ``A`` and ``title``
+  still warn; write the one-line need on a line of its own.
+  A ``)`` or ``}`` that closes no span, a namespaced ``ns::REQ_1`` and a part
+  ``REQ_1.p1`` are still one id each. ``env_version`` is 21, so the first build after the upgrade reads every document
+  again.
+
+  Each marker whose ids are now read differently warns at its line, for each analysis that reads its file, naming
+  the ids read now and the ids read before (``codelinks.id_list_changed``; ``codelinks analyse`` prints it too),
+  including a marker that now gives no id: ``reference ids now read as REQ_1 (before: REQ_1, (stops, REQ_2; see how
+  the ids are read in the codelinks documentation)``. Only text holding a parenthesis, a bracket or a brace can read
+  differently, and only that text is read the old way too. It is a migration aid: a line written for the grammar
+  (``[REQ_1, REQ_2]``, a ``(description)``) warns too, so check each warned line,
+  rewrite those whose ids are not the ones meant, and then add ``codelinks.id_list_changed`` to ``suppress_warnings``.
+  Under ``-W`` it fails the build until then. It is to be removed in a later release, with the old reading.
+
+- 👌 Importing ``sphinx_codelinks`` no longer imports Sphinx, Sphinx-Needs, typer or jsonschema: the extension's
+  ``setup`` is loaded when Sphinx asks for it, so ``extensions = ["sphinx_codelinks"]`` and
+  ``from sphinx_codelinks import setup`` work as before. The ``codelinks`` command starts faster: ``codelinks --help``
+  took 0.42 s and takes 0.19 s, and importing the libclang engine 0.46 s and 0.09 s (one Linux machine, medians of three).
+
+Fixes
+.....
+
+- 🐛 A ``src-trace`` whose ``:directory:`` names no directory below ``src_dir``, or whose project's ``src_dir``
+  does not exist, now warns once at the directive, where it traced nothing and said nothing, so every need of that
+  scope was lost without a finding (:ref:`directive`): ``codelinks.missing_directory`` ("src-trace: :directory:
+  '<directory>' does not exist below the src_dir of project '<project>'") and ``codelinks.src_dir`` ("src-trace:
+  project '<project>': src_dir '<src_dir>' (in ubproject.toml) does not exist"), each naming the path as it is
+  written. A ``:file:`` scope under a missing ``src_dir`` gets the ``codelinks.src_dir`` warning too, where it named
+  the file below the missing directory (``codelinks.missing_file``). A build with ``-W`` that has one fails until
+  the path is fixed or ``suppress_warnings`` lists the code. A project no directive traces already warned when its
+  references are scanned, a URL setting on (``codelinks.need_id_ref``). The remote links play no part: neither case
+  warns about git.
+
+- 🐛 The git root of a ``src_dir`` that is itself the root of a work tree inside another repository's -- a
+  submodule, a nested repository, a linked worktree placed inside the main checkout -- is that work tree
+  (:ref:`git_root`). The search for the nearest ``.git`` tested ``src_dir`` itself after all its parents, so the
+  enclosing repository won: every remote link of such a project named the outer repository's commit and a path
+  relative to it (``ext/src/lib.cpp``), which the submodule does not have, and its references' root was the outer
+  work tree. A ``src_dir`` below the nested root was already right. A ``.git`` directory with no ``HEAD`` at
+  ``src_dir`` (an interrupted ``git init``) is now that project's git root too, so it gets no remote links, warned
+  as a ``HEAD`` (``codelinks.git_head``) and a ``config`` (``codelinks.git_config``) that do not exist, where the
+  enclosing repository's commit used to be taken: a directory with a
+  ``.git`` but no ``HEAD`` is no work tree, never the enclosing repository's, as Sphinx-Needs' own git reader rules.
+  ``env_version`` is 22, so the first build after the upgrade reads every document again.
+  (`#2706 <https://github.com/useblocks/sphinx-needs/issues/2706>`__)
+- 🐛 A ``remote_url_pattern`` that cannot be filled -- an unknown placeholder (``{rev}``, ``{end_line}``), an
+  unbalanced brace, or a format specification the values do not take (``{commit:d}``) -- is a
+  ``codelinks.remote_url_pattern`` warning when the configuration is read, naming the project and the placeholder or
+  the error, and the project's remote links are left out, as without a commit: its references fall back to the local
+  URL, where ``local_url_field`` is a field of its own (:ref:`remote_url_pattern`). It used to stop the Sphinx build at the first link with a ``KeyError`` crash
+  report, and ``codelinks analyse`` with a traceback; ``codelinks analyse`` now warns the same way and writes
+  ``remote_url`` as ``null`` for the project, with :ref:`set_remote_url` on or off (no link derived from ``origin``
+  in its place). Every other pattern is filled as before, except one whose fill depends on the line's type:
+  ``{line}`` is text in a created need's link (``3``, or ``3-L5`` for a marker spanning lines) and a number in a
+  reference's, so ``{line:d}`` (which failed for every created need), ``{commit:{line}}`` (for a spanning one) and
+  ``{line:03}`` (which wrote ``#L300`` for a need and ``#L003`` for a reference) are flagged now.
+  (`#2707 <https://github.com/useblocks/sphinx-needs/issues/2707>`__)
+- 🐛 A git file the build cannot read -- the git directory, a ``.git`` file, ``commondir``, ``HEAD``, a branch ref or
+  ``packed-refs``, at a mode the user may not read, or a directory where a file belongs -- is one warning naming it and
+  the error (``codelinks.git_head``, or ``codelinks.git_ref`` for the ref), and the project gets no remote links, as an
+  unreadable ``config`` already was a warning (:ref:`git_root`). It stopped the Sphinx build and ``codelinks analyse``
+  with a ``PermissionError``; with ``src_dir`` at or above the repository's root, discovery stopped first, at the
+  unreadable ``.git``. Discovery now never descends into a ``.git`` directory (:ref:`src_dir <source_dir>`), so it
+  stops nothing, and a source-suffixed file git keeps there is no longer traced. One case still stops discovery: a
+  ``.git`` FILE that cannot be read (a linked worktree's or a submodule's) above ``src_dir``, that is for a
+  ``src_dir`` below that work tree's root, with ``gitignore`` on. Each project's git warning, ``git root is not
+  found`` included, is made once per project in a build rather than once per ``src-trace`` directive (under
+  ``-j N``, once per reading process that analyses the project).
+  (`#2708 <https://github.com/useblocks/sphinx-needs/issues/2708>`__)
+- 🐛 ``remote_url_field`` equal to ``local_url_field`` with both URL kinds on is one ``codelinks.config`` warning naming
+  both settings, and the field holds the remote URL; the local URL is not written (``local_url_field``). The build
+  used to stop at start-up with Sphinx-Needs' "Duplicate need field" error, which named neither setting;
+  ``codelinks analyse`` now gives the warning too.
+  (`#2709 <https://github.com/useblocks/sphinx-needs/issues/2709>`__)
+- 🐛 C++: a marker before a ``friend`` declaration or definition of a function documents that function, as Doxygen
+  documents a friend (:ref:`attachment`). A one-line need, a multi-line need or a need-id reference directly above
+  a friend function, operator or template whose name is a plain identifier or operator name
+  (``friend void swap(Widget&, Widget&);``, a hidden friend defined in its class, ``friend bool operator==(…)``,
+  ``friend std::ostream& operator<<(std::ostream&, const Widget&);``,
+  ``template <typename T> friend void visit(Widget&, T);``), or after it on its line, is now attached to that
+  function, named as the compiler names it: in its namespace, whatever classes are around it (``ns::swap``,
+  ``ns::operator==``). Such a marker was attached to the class around the friend, and a marker before any other
+  friend still is: a friend class (``friend class Other;``), which is no entity; a friend whose name is qualified
+  (``friend void ns2::q(int);``, ``friend void ::g(int);``, a member of another class such as
+  ``friend void Other::g();``), whose lookup is not resolved; a friend whose name carries an attribute or
+  parentheses (``friend void f [[maybe_unused]] (W&);``, ``friend void (f)(W&);``); a friend whose head the grammar
+  misreads (a conversion operator, constructor or destructor of another class such as
+  ``friend X::operator int() const;``, a macro before the return type; a parse error in a hidden friend's body does
+  not count while the grammar still reads a body); a hidden friend whose body is only macro statements without
+  ``;`` (``{ M(w) }``), which the grammar reads as a declaration running on to the next ``;``, so a marker after it,
+  before the next member, stays with the class too; a defaulted or deleted friend operator (``= default``,
+  ``= delete``); a specialisation (``friend void f<>(W);``, ``operator== <>`` in a class template); and a friend
+  returning a pointer to a function or to a member function.
+  ``env_version`` is 23, so the first build after the upgrade reads every document again.
+  After lennard-ub's prototype in `#2600 <https://github.com/useblocks/sphinx-needs/pull/2600>`__.
+- 🐛 Multi-line needs: a ``*`` followed by a tab is a block comment's line leader, as a ``*`` followed by a space is
+  (:ref:`multiline_needs`). A ``/* … */``, ``/** … */`` or ``/*! … */`` comment whose lines start with a star and a
+  tab, as tab-indented C writes them, kept its leaders, so its open word sat behind a star and drew a
+  ``multiline_need_header`` warning instead of producing the need. Such a block, and one mixing the two leaders line
+  by line, now produces the need, each leader taking the star and one tab (a second tab is the line's indentation).
+  A block in which one line lacks the leader still keeps every leader, and its ``multiline_need_unterminated``
+  message now names the missing leader as the likely cause when its other lines carry tab leaders. One-line needs
+  and ``@need-ids:`` references in such comments are found as before. ``env_version`` is 24, so the first build
+  after the upgrade reads every document again. After lennard-ub's prototype in
+  `#2600 <https://github.com/useblocks/sphinx-needs/pull/2600>`__.
+
+- 🐛 C, C++, C# and Go: a Doxygen command line holding a comma in a ``/**``, ``/*!``, ``///`` or ``//!`` comment
+  (``* @param a First operand, the augend``) is a ``doxygen_tag`` warning rather than a need with the id
+  ``the augend``, under the default start sequence ``@``: the rule ``--!`` comments in VHDL follow, with the same
+  command list (:ref:`oneline_invalid`). So a marker whose title starts with a Doxygen command in such a comment
+  is now that warning, and no need: ``@brief Does a, IMPL_1``, and also ``@test the parser, TEST_1`` or
+  ``@todo …, ID``, since ``test``, ``todo``, ``note`` and the one-letter ``a``, ``b``, ``c``, ``e``, ``n`` and ``p``
+  are Doxygen commands. The commands are matched with their case, so a title that starts with a capital letter
+  (``@Test the parser, TEST_1``) is still a need, as is the marker in a ``//`` or ``/* */`` comment or under
+  another start sequence (``[[``): those, Go's ``//`` documentation comment included, are read as before.
+  (`#2171 <https://github.com/useblocks/sphinx-needs/issues/2171>`__)
+
+- 🐛 C/C++: a ``compile_commands.json`` entry in the ``command`` form written on Windows is read with its
+  backslashes. Its ``command`` string was split by POSIX shell rules, which remove every backslash, so a
+  compiler's path such as ``C:\gnu\bin\arm-none-eabi-gcc.exe`` lost the target its name carries and every
+  ``-I``, ``-isystem`` or ``-include`` path holding one named a directory that does not exist. The string is now
+  split by one rule on every machine: words are separated by ASCII space, tab, line feed and carriage return
+  only, and a backslash escapes a quote, a backslash or one of those four and is kept before any
+  other character. A command written by a POSIX shell splits as before, but in these ways: a backslash before any
+  other character is kept (``a\b`` stays ``a\b``, was ``ab``); inside double quotes a backslash before a single
+  quote or whitespace escapes it (``"a\ b"`` is ``a b``, was ``a\ b``); a word made only of empty quotes (``''``)
+  is no argument (was an empty one); and a trailing backslash or an unclosed quote is read rather than making the
+  whole database unreadable.
+  (`#2692 <https://github.com/useblocks/sphinx-needs/issues/2692>`__)
+
+- 🐛 C/C++: which parses take the ``[preprocessor] sysroot`` setting
+  (:ref:`preprocessor_sysroot`). Two corrections, measured with libclang 18.1.1 and against GCC:
+
+  - On a glibc (``gnu``) Linux machine, a Linux triple with no environment, of the machine's own architecture, is the
+    machine itself, as libclang reads it (measured on an x86-64 Linux machine: the same search list and the same
+    ``__GLIBC__`` as no target): on such a machine a compiler named for one (``x86_64-redhat-linux-gcc``, ``x86_64-suse-linux-gcc``,
+    ``x86_64-amazon-linux-gcc``), an entry's own ``--target=x86_64-redhat-linux`` and a
+    ``[preprocessor] target = "x86_64-redhat-linux"`` setting no longer take the ``sysroot`` setting, and read the
+    machine's own headers rather than the sysroot's. The cost: a cross toolchain for the machine's own architecture
+    whose name names no environment (``x86_64-poky-linux-gcc``) and whose entry passes no ``--sysroot`` is read as
+    the machine too, and no longer takes the setting.
+  - An entry's ``-isysroot`` no longer keeps the setting out where libclang reads the setting's sysroot beside it:
+    measured, ``arm-none-eabi``, ``aarch64-none-elf``, ``riscv64-unknown-elf``, ``powerpc-eabi``, Linux with the GNU
+    and musl environments (``aarch64-linux-gnu``, ``x86_64-redhat-linux``, ``x86_64-linux-musl``), Android
+    (``aarch64-linux-android21``), MinGW, FreeBSD and WASI. GCC keeps reading its own C library with ``-isysroot`` given, and libclang found none
+    in it, so such an entry found no C library for a bare-metal target, and for a Linux one the machine's
+    ``<stdio.h>``, then missed ``<bits/libc-header-start.h>`` on a multiarch machine. The setting is now passed
+    beside it, and its ``-isysroot`` still places its ``=``-prefixed directories (``-I=/inc``). Where libclang does
+    not read the setting beside it (macOS, iOS, DriverKit and the ``*-darwin`` spellings, where it is the SDK;
+    Cygwin; generic ELF such as ``x86_64-elf``; ``aarch64-unknown-none``; PS4, PS5; MSVC; ``ve-unknown-linux-gnu``
+    and ``aarch64-unknown-linux-ohos``), and for a target it
+    cannot answer for, ``-isysroot`` stays the entry's own, as before. Which it is, is asked of the loaded libclang,
+    once per target, by a parse in memory.
+
+  A project with a ``sysroot`` setting whose entries pass ``-isysroot``, or whose compilers are named
+  ``x86_64-redhat-linux-gcc`` and the like, may see other ``#if`` branches traced. The docs now also say that
+  Debian's and Ubuntu's ``arm-none-eabi-gcc -print-sysroot`` prints an empty line (the setting is
+  ``/usr/lib/arm-none-eabi`` there). ``env_version`` is 17, so the first build after the upgrade reads every
+  document again.
+
+- 🐛 C/C++: a file an entry read as written did not find is read once it appears. An entry a header is read
+  through whose target is unknown (a target libclang does not model, or one refused while a parse without it was
+  not), or whose every parse was refused, reads the project files it includes as written, but recorded none of the
+  files it did not find: a file that appeared later, a generated header included through it, stayed unread, and so
+  did the headers only that file includes, until something else changed or the build was clean. Such an entry now
+  records every place where its read looked for a file and did not find it: for each ``#include`` and
+  ``#include_next`` line, in any ``#if`` branch, and each forced include that its lexical closure could not resolve,
+  the places that lookup searched (an angled name on the include path only), unless its parse, when it had one,
+  found a file for that line; and what that parse did not find (:ref:`preprocessor_missing_includes`). As for an
+  entry whose target is known, a file appearing at a place searched before the one the parse found (a project
+  ``inc/stddef.h`` in front of the system one) is not watched. These places also join the one record kept for the
+  whole analysis, which past 1,024 places watches directories instead: then a file added to or removed from any of
+  them, such as a generated-header directory on the include path, reads the ``src-trace`` document again and runs its
+  analysis again (for a project no directive traces, analyses that project again), without parsing any entry again. ``env_version`` is 16, so the first build after the upgrade reads
+  every document again.
+  (`#2654 <https://github.com/useblocks/sphinx-needs/issues/2654>`__)
+
+- 🐛 C/C++: the libclang engine leaves out of a ``compile_commands.json`` entry every option measured to make
+  its parse write, modify or delete a file or print on standard output, and hardens it against reading standard
+  input. Measured with libclang 18.1.1, an entry could, through options the engine passed on: make the parse write
+  a dependency file, an include graph, a header-include list, or a directory holding a copy of every header the
+  parse read (``-dependency-file``, ``-dependency-dot``, ``-header-include-file`` and ``-module-dependency-dir``,
+  handed on by ``-Xclang``, ``-Xclang=``, ``-Xpreprocessor`` or in a ``-Wp,`` list, also behind another
+  pass-through option such as ``-Xlinker`` in clang-cl mode; ``-MD -MF`` handed to the driver by
+  ``-Xopenmp-target`` or clang-cl's ``/clang:``), a diagnostic log (``-diagnostic-log-file``) or a
+  compilation-database fragment (``-gen-cdb-fragment-path``, a relative one under the entry's directory, or under
+  the entry's own ``-working-directory``); write a module cache, beside the entry or in the user's cache
+  directory, and delete old modules from it (``-fmodules``); apply whatever a ``--config`` file, or a default
+  configuration file in a ``--config-user-dir=`` or ``--config-system-dir=``, holds, writers included; print on
+  standard output (``-Xclang -dependency-dot -Xclang -``, ``-Xclang -fdump-record-layouts-complete``, ``-Xclang
+  --show-includes``, the driver's ``-print-…`` queries, ``--version``, ``--autocomplete=``, clang-cl's
+  ``/showIncludes`` and ``/?``); read the translation unit from standard input instead of its own file
+  (``-mcpu=help``, ``-mtune=help``, ``-print-supported-cpus``); and read standard input, or wait on a pipe,
+  through an option naming one. What is claimed now comes in three levels, in the driver modes the filter
+  models (``gcc``, ``g++``, ``cpp`` and ``cl``; an entry with another ``--driver-mode=`` is read in the GNU mode):
+
+  1. **Guaranteed**: for every option the filter's design note audits (every option of clang 18.1.1 that hands
+     an argument on, the driver's queries and its actions) and every route measured before, the parse writes
+     no file and prints nothing on standard output. Every word read as an option goes through the same rules,
+     wherever it comes from, and an option waiting for its value at the end of the command line or of a
+     configuration file is left out rather than take the next one's first word.
+  2. **Hardening, not a guarantee**, on Linux and macOS (on Windows no path is examined): an option naming
+     standard input, a pipe or a device (``/dev/null`` excepted; a macro definition such as ``-DTTY=/dev/tty``
+     is text, and is kept), and an ``-include`` whose relative file is one in a folder the entry names, are left
+     out, so the parse does not read standard input or wait on a pipe for an option of the entry; a source file
+     or a header can still ``#include`` such a path itself.
+  3. **Out**: anything the source text asks for, which is read as named.
+
+  Behind ``-Xclang`` and ``-Xpreprocessor``, and in a ``-Wp,`` list, only what changes what the parse reads is
+  now kept (:ref:`preprocessor_compile_db` lists it), a ``-Wp,`` list keeps those values and loses the others,
+  a ``--config`` file named by a path is read in its place, as clang 18 reads it (a byte that is not UTF-8
+  passed on unchanged, at most 256 files and 100 000 words for an entry), and filtered like the command line,
+  and every parse is given ``--no-default-config``. What changes, **on
+  upgrade**:
+
+  - read now, where the parse was refused and the file read as written: an entry using a CMake precompiled
+    header this libclang cannot load (``-Xclang -include-pch``), one with Chromium's ``-Xclang -add-plugin``
+    and ``-plugin-arg-…``, and one naming a C++20 module (``-fmodule-file=``) this libclang cannot load;
+  - ``-include-pch`` is left out in both spellings: CMake's form, which pairs it with ``-include
+    <header>``, reads the header as text; an entry with a precompiled header and no paired ``-include``
+    loses what the header defined;
+  - a modular build is read with textual inclusion, so a macro a module does not export can be visible to a
+    file, and one a module's header undefines can be hidden;
+  - a ``--config`` file named without a directory, which clang looks for in its own folders, is left out,
+    and so is one clang would not read; one named by a path is read in its place and filtered like the
+    command line;
+  - a carried option that changes what is read but is not on the list (``-Xclang -ffast-math``) is left out,
+    so its arm is read as without it;
+  - ``-Wp,-DX,-MD,dep.d``, which a compile refuses, is read with ``X`` defined.
+  - an entry whose ``--driver-mode=`` is ``flang``, ``dxc`` or an unknown value is read in the GNU mode, and an
+    option waiting for its value at the end of the command line (``-Xlinker``, ``-mllvm``) is left out rather
+    than passed on alone.
+
+  ``env_version`` is 15, so the first build after the upgrade reads every document again.
+
+- 🐛 ``src-trace`` written in the content of a need that Sphinx-Needs' ``needimport`` creates is not run, and draws
+  nothing: it creates needs, and Sphinx-Needs runs no such directive in an imported need's content, where the
+  needs.json's records are the needs. Sphinx-Needs reports it once (``needs.import_nested``), whether the imported
+  need is drawn or hidden, so a ``-W`` build that imports such a file fails where it passed; add
+  ``"needs.import_nested"`` to ``suppress_warnings`` to silence it. It takes the Sphinx-Needs release that adds
+  ``generative_directive``; with an earlier one ``src-trace`` runs there as before.
+  (`#1320 <https://github.com/useblocks/sphinx-needs/issues/1320>`__,
+  `#2658 <https://github.com/useblocks/sphinx-needs/issues/2658>`__)
+
+- 🐛 C/C++: a file outside the compilation database is read in the language its suffix names. The libclang engine
+  read every file it reads with the ``[preprocessor]`` table (a file no compilation database applies to, a header no
+  entry includes, every file when the database cannot be read) in the language of the ``[analyse.preprocessor]`` ``std`` setting alone, and its default, ``c++17``,
+  read every ``.c`` file as C++: ``#ifdef __cplusplus`` took the C++ branch and ``__STDC_VERSION__`` was undefined,
+  so a C project's markers in the other branch were lost, silently. With a C++ ``std``, a ``.c`` file is now read as C
+  with a new ``c_std`` setting (default ``c17``), a ``.cpp``, ``.cc``, ``.cxx``, ``.hpp``, ``.hh``, ``.hxx``, ``.C`` or
+  ``.H`` file as C++ with ``std``, and a ``.h`` header (or a ``.ci`` or ``.ihl`` file) in a new ``header_language``
+  setting, ``"c"`` or ``"c++"`` (default ``"c++"``, as before). A C ``std`` reads every such file as C, as before. A
+  file an entry lists keeps the entry's own language and standard (:ref:`preprocessor_language`; the twin of
+  useblocks/ubcode#4863). **On upgrade**, a ``.c`` file no compilation database applies to (in a project without one, in a
+  directory no ``compile_commands.json`` is found from, or when the database cannot be read) is read as C, while a
+  ``.c`` file a readable database does not list is still read through the entry that includes it, or skipped, as
+  before; so markers in ``#ifdef __cplusplus``, ``__STDC_VERSION__``, ``#if true`` or ``<stdbool.h>`` (``#ifdef bool``) branches
+  can move; its ``.h`` headers stay C++ unless it sets ``header_language = "c"``. A header no entry includes in a
+  project with a database keeps both branches of a condition on ``__cplusplus`` or ``__STDC_VERSION__`` whatever its
+  language (:ref:`preprocessor_no_includer`), so ``header_language`` changes a header's markers only in a project
+  without a database, or where the header's own database cannot be read. ``env_version`` is 13, so the first build after the upgrade reads every document again.
+
+- 🐛 The git remote URL and the current branch are read as git writes them. Two kinds of repository were read wrongly,
+  in the Sphinx build and ``codelinks analyse`` alike, remote URLs on or off: one whose remote URL holds a ``%`` (a
+  percent-escaped path, ``.../Department%20Name/_git/repo``, stopped the analysis with ``InterpolationSyntaxError``, and
+  a ``%%`` was read as ``%``), and, under a locale whose encoding is not UTF-8 (as on Windows), one whose
+  ``.git/config`` or branch name holds a non-ASCII character: some, such as ``Ł`` or ``Á``, stopped the analysis
+  (``UnicodeDecodeError``); others, such as ``é``, were misread, giving a wrong remote URL, or no commit for the remote
+  URLs.
+  (`#2617 <https://github.com/useblocks/sphinx-needs/issues/2617>`__)
+
+- 🐛 C/C++: a file the libclang engine did not find is read once it appears. A parse made while a file it includes
+  did not exist yet (a generated ``autoconf.h`` or ``config.h`` the first build writes, an ``-imacros`` configuration
+  header) stayed in use when the file appeared, so the markers behind the macros it defines stayed hidden until
+  something else changed. Each parse now records every place the compiler would have found each file it did not find,
+  in the compiler's search order, and an incremental build reads the ``src-trace`` document again, analyses a project
+  no directive traces again, or parses a header's entry again, as soon as a file is at one of them
+  (:ref:`preprocessor_missing_includes`; the twin of useblocks/ubcode#4971). ``env_version`` is 14, so the first
+  build after the upgrade reads every document again.
+  (`#2584 <https://github.com/useblocks/sphinx-needs/issues/2584>`__)
+
+- 🐛 ``codelinks analyse`` no longer writes links to the wrong host, nor a remote URL in place of a link, and no build
+  warns once per marker about the git host. The ``remote_url`` it derived from the git remote pointed at gitlab.com
+  for a self-hosted GitLab, and for an Azure DevOps remote, which giturlparse reads as GitLab; it is now derived only
+  for github.com, gitlab.com and a self-hosted GitLab whose host name's first label is ``gitlab``
+  (``gitlab.example.com``), each linking to the remote's own host, with a GitLab subgroup kept in the path
+  (:ref:`remote_url_in_analyse`). A github.com or gitlab.com remote given as an ``https``, ``git@host:path``,
+  ``ssh://`` (also spelled ``git+ssh://``, or ``ssh+git://`` on gitlab.com) or ``git://`` URL, with or without
+  ``.git`` or a trailing ``/``, gets the same link as before; so does ``https://gitlab.com:443/...``;
+  ``https://github.com:443/...`` and ``ssh+git://`` on github.com now get their github.com link where they got the
+  remote URL itself, and a github.com remote spelled ``GitHub.com`` or with user information
+  (``https://user@github.com/...``) now gets its github.com link where it got a gitlab.com one. For any other host --
+  Bitbucket, Azure DevOps, ``www.github.com``, any other server -- and for a remote URL whose form no link is derived
+  from -- a remote whose scheme is not ``https``, ``ssh`` or ``git`` (``http://``, with or without user information),
+  a github.com remote that names a port other than ``https``'s ``443``, a ``git@host:path`` remote whose path starts
+  with digits the URL parser takes for a port (it built ``https://gitlab.com/5/r/...`` for
+  ``git@gitlab.com:12345/r.git``), a port that is not a number, a URL whose host cannot be read
+  (``https://[gitlab.example.com]/...``) -- ``remote_url`` is ``null`` where it was a wrong link or the remote URL
+  itself, and the analysis warns once per project, ``codelinks.git_host``, naming the host where it can read one. **On
+  upgrade**, in a repository without a commit, ``remote_url`` is ``null`` too where it was the remote URL as
+  configured, which can carry a credential (``https://oauth2:<token>@...``); and no derived link carries any part of
+  the user information, where an ``ssh://``, ``git://`` or ``git+ssh://`` remote whose user name holds an ``@``
+  (``user@corp.example:<token>@gitlab.com``) put the token into the link's path. ``codelinks write rst`` reads a
+  ``null`` ``remote_url``, which it refused (exit 2) for a record outside a git repository, and writes no
+  ``needextend`` for a need none of whose references has one. With :ref:`set_remote_url` on, ``codelinks analyse``
+  fills the project's :ref:`remote_url_pattern <remote_url_pattern>` instead, as the Sphinx build does, so any host
+  can be linked. The Sphinx build, whose links come from ``remote_url_pattern`` alone, no longer derives a link from
+  the remote URL at all: a repository whose ``origin`` is on Bitbucket warned ``codelinks.git_host`` once per marker,
+  remote URLs on or off, and failed a ``-W`` build.
+  (`#2653 <https://github.com/useblocks/sphinx-needs/issues/2653>`__)
+
+Internal changes
+................
+
+- 🧪 With :ref:`set_local_url` on, the extension names its local-link field to Sphinx-Needs, through a private call
+  that a Sphinx-Needs without it (9.4.0) is left alone by, so that Sphinx-Needs' unreleased needs.json draft
+  ``"2a3"`` leaves the field out of every record it writes: its value is a path into the writing project's own
+  output. Nothing a released build writes changes. A project that imports such a file and declares no field of that
+  name no longer sees the field in its ``needs.unknown_import_keys`` warning.
+  (`#2717 <https://github.com/useblocks/sphinx-needs/pull/2717>`__)
+
+.. _`release:2.3.0`:
+
+2.3.0
+-----
+
+:Released: 07.12.2026
+
+Swift is read, through a new ``tree-sitter-swift`` dependency, and a cross build's C library headers through a new
+``[analyse.preprocessor]`` ``sysroot`` setting. ``[codelinks]`` follows ``extend``, through ub-project, and is taken
+whole from the nearest file, as ubCode takes it. The tree-sitter floor moves to 0.26.1 (``<0.28``), whose core
+attaches more markers near a syntax error. The libclang engine no longer writes a compile command's dependency file,
+and a header no compilation-database entry includes keeps the branches its build may compile, so its markers can now
+clash as ``codelinks.duplicate_need``; a source file that is not UTF-8 is still skipped, now with a
+``codelinks.not_text`` warning, where it was skipped without a word or stopped the build. Both warnings fail a ``-W``
+build that passed, and ``codelinks analyse`` now refuses a ``[codelinks]`` key of the wrong type (the ‼️ entry).
+This release requires Sphinx-Needs 9.4.0 (``>=9.4.0,<10``) and ub-project 1.4.0 (``>=1.4.0,<2``).
+
+New and Improved
+................
+
+- ✨ ``[codelinks]`` follows ``extend``: a ``ubproject.toml`` (or any :ref:`src_trace_config_from_toml` file) whose top-level
+  ``extend`` names a base file is read with the base, and every file the base extends in turn, through ub-project, by the
+  Sphinx extension and ``codelinks analyse`` alike. The ``[codelinks]`` table is taken whole from the nearest file of the
+  chain that has one, as ubCode takes it, so a table kept in a shared base is used, and a project's own table replaces the
+  base's rather than adding to it. Its relative paths (``src_dir``, ``git_root``, the preprocessor paths) are resolved at the
+  directory of the file the table came from (:ref:`a file that extends another <src_trace_config_extend>`). ``extend`` is
+  followed from the directory the file is named in, a symlinked ``ubproject.toml`` included, as ubCode follows it. A chain
+  that cannot be followed (a cycle, a missing or invalid base) is reported as an unreadable file is. It requires
+  ub-project 1.4.0.
+  (`#2469 <https://github.com/useblocks/sphinx-needs/issues/2469>`__)
+- 👌 Every file of an ``extend`` chain is held, on its own, to the type of each ``[codelinks]`` key (``set_local_url`` a
+  boolean, ``outdir`` a string, ``projects`` a table, ...), as ubCode reads every file before it merges them: a base's key
+  of the wrong type stops the Sphinx build, naming the base, even where the project's own table replaces it -- as such a
+  key in the project's own file always did.
+- ‼️ ``codelinks analyse`` refuses a ``[codelinks]`` key of the wrong type as a usage error, naming the file, in a
+  project without ``extend`` too, where it accepted it (or, for ``projects``, failed with a traceback).
+- ✨ C/C++: a cross build's C library headers. The ``[analyse.preprocessor]`` table takes a
+  ``sysroot`` setting, the system root of the cross toolchain (``arm-none-eabi-gcc
+  -print-sysroot``); a relative path resolves against the TOML file. A GCC cross compiler
+  finds its C library itself and ``compile_commands.json`` does not say where, so the
+  libclang engine read a file for a bare-metal target (``arm-none-eabi``) with no
+  ``<stdio.h>``, and one for a Linux target (``aarch64-linux-gnu``) with the machine's own
+  ``/usr/include``, and an ``#if`` on what the C library defines (``__NEWLIB__``) could take
+  the branch the build does not compile. The setting is passed as ``--sysroot`` to each
+  parse read for a target other than the machine the analysis runs on, beside an entry's
+  own ``-isystem`` directories (still searched first), and never overrides an entry that
+  replaces or removes its system directories (``--sysroot``, ``-isysroot``, ``-nostdinc``,
+  ``--no-standard-includes``, ``-nostdlibinc``) (:ref:`preprocessor_sysroot`; the twin of
+  useblocks/ubcode#5207). Without the setting nothing changes.
+- ✨ Swift: ``comment_type = "swift"`` discovers ``.swift`` files and reads markers from
+  their ``//``, ``///``, ``/* */`` and ``/** */`` comments (a nested block comment is one
+  comment), parsed with the ``tree-sitter-swift`` grammar, a new dependency (``>=0.7.4``).
+  A ``/*`` the grammar reads inside a string literal is string content, never a marker. A
+  marker is attached to the declaration next to it, by the rules every language follows
+  (:ref:`attachment`): a class, struct, enum, actor, extension or protocol, a function
+  (free, local or member), an operator function, an initializer, ``deinit``, a subscript, a
+  property of a type, a ``typealias``, an ``associatedtype`` or a macro; a marker in the
+  accessor of a type's property documents that property. A declaration's attributes and modifiers are its head,
+  a shebang line is no item before a file header, and a marker directly above an ``#if``
+  line among declarations is attached to no entity, with the
+  ``codelinks.marker_above_conditional`` warning C and C++ give. Each declaration is named
+  by Swift's full name, its base name and argument labels (``Widget.greet(name:_:)``,
+  ``init(x:)``, ``subscript(_:)``, ``==(_:_:)``), so overloads that differ by label are
+  different entities, with the existing kinds: an actor is a ``class``, an extension an
+  ``impl`` named after the type it extends (``extension Outer.Inner`` is ``scope Outer``,
+  ``impl Inner``), a protocol an ``interface``, a subscript an ``indexer``. Under the start
+  sequence ``@``, a comment line holding an attribute's shape
+  (``// @available(iOS 15, macOS 12, *)``, ``/// @Available(Swift, introduced: 6.3)``) is a
+  new ``swift_attribute`` warning rather than a need. The grammar reads a block comment
+  followed by code on its line at statement level (``/* @T, ID_1, impl */ func f() {}``)
+  as a syntax error, which can cost it and the markers around it their entity: put the
+  comment on a line of its own. A string whose text opens ``/*`` hides the code up to
+  the next ``*/``: silently when that ``*/`` is in another string (``"/*"`` … ``"*/"``),
+  and as a syntax error losing the code after it too when it is anywhere else. Close the
+  ``/*`` in the same string (:need:`FE_SWIFT`).
+- 👌 What may not precede a one-line start sequence, or the start sequence of a tag line
+  (``docstring_tag``, ``jsdoc_tag``, ``doxygen_tag``, ``swift_attribute``), is now one
+  named rule, :ref:`alphanumeric <oneline_alphanumeric>`: a letter or a number of any
+  script by Unicode general category. A combining mark or a circled letter is neither.
+  New shared test cases pin it; nothing extracted changes.
+- 👌 The ``tree-sitter`` requirement is now ``>=0.26.1,<0.28`` (it was ``~=0.25.1``): its
+  newer core recovers better from a syntax error, so a marker near one is attached to its
+  entity more often, mostly in C++, where a marker the error had cut off from its entity was
+  attached to none. Code without a syntax error extracts as before. 0.26.0 is left out: past
+  line 256 it can crash the analysis or report a wrong line. Swift's documented block-comment
+  limit changes shape: after a statement that ends in an expression (``let x = 1``), a block
+  comment followed by code on its line is read into that expression, with the code after it,
+  so a declaration there is no entity, where the older core kept it. Put such a comment on a
+  line of its own.
+
+Fixes
+.....
+
+- 🐛 The libclang engine no longer writes the dependency file or the compilation-database fragment a
+  ``compile_commands.json`` entry asks for, or prints its dependency rule. An entry carrying ``-Wp,-MD,<file>`` or
+  ``-Wp,-MMD,<file>`` (as a Kbuild-style build gives every compile command), ``-MJ <file>``, ``--write-dependencies``
+  or ``--write-user-dependencies`` made the analysis write such a file where its path names, a relative path (and
+  the ``<source stem>.d`` the last two write) from the directory ``sphinx-build`` or ``codelinks analyse`` was started
+  in: over the build's own file when the path is absolute or that directory is the build's. One carrying ``-M``,
+  ``-MM``, ``--dependencies`` or ``--user-dependencies`` printed the dependency rule on standard output. These
+  options are now left out of the parse, with ``-MV``, ``--print-missing-file-dependencies`` and any other ``-Wp,``
+  whose first non-empty value is ``-MD`` or ``-MMD`` (clang skips a ``-Wp,`` list's empty values, so
+  ``-Wp,,-MD,dep.d`` is one) (:ref:`preprocessor_compile_db`); every other ``-Wp,`` is kept. Nothing
+  extracted changes for a command a compiler accepts. (the twin of useblocks/ubcode#4861)
+- 🐛 A ``src-trace`` directive naming a project no configuration declares (a typo, or a project only a base file
+  declared while the project's own ``[codelinks]`` replaces the base's) is one ``codelinks.config`` warning at the
+  directive, naming the project and the file read, and the build goes on; it stopped the build with a ``KeyError``.
+- 🐛 A source file is decoded as UTF-8 whole, where only its first 2048 bytes were checked:
+  a UTF-8 file whose 2048th byte starts a multi-byte character (an ``ü`` near the 2 KiB mark)
+  was taken for a binary file and skipped without a word, and a byte that is not UTF-8 after
+  the first 2048 bytes stopped the whole analysis, and with it the Sphinx build,
+  with a ``UnicodeDecodeError``. A file that is
+  not UTF-8 (saved as Latin-1 or UTF-16, for example), or that holds a NUL byte in its first
+  2048 bytes, is still skipped, now with a new ``codelinks.not_text`` warning naming it and the
+  position and line of the first byte that stops it, and every other file keeps its needs.
+  Both engines apply the rule, so the libclang engine now skips a file it read with the
+  invalid bytes replaced when they came after the first 2048. The new warning fails a ``-W``
+  build until the file is saved as UTF-8 or the warning type suppressed.
+- 🐛 The libclang engine no longer spends minutes on one macro-heavy header: reading a file
+  its translation unit entered once, or telling whether an included file is a system
+  header, no longer asks libclang for a location lookup, which for Zephyr's ``ctf_top.h``
+  took about two minutes, on every build that read it. Nothing extracted changes. A file
+  entered more than once, and every file of a unit that loaded a precompiled header, is
+  looked up as before (the twin of useblocks/ubcode#4982).
+- 🐛 A C/C++ header no ``compile_commands.json`` entry includes no longer hides the branches
+  its build may compile (:ref:`preprocessor_no_includer`). It is still parsed with the
+  ``[analyse.preprocessor]`` ``defines``, ``includes`` and ``target``, but of the ``#if``
+  branches that parse skips, only one whose whole chain they decide is left out: a branch on
+  a macro ``defines`` states, on a literal, on ``__has_include`` of a header name, or, with
+  ``target`` set, on the target's architecture, operating system or byte order (and on
+  whether a data-model macro such as ``__LP64__`` is defined). Every other branch is read
+  as written: one on a macro the entries pass (``#ifdef CONFIG_X``), on a target with no
+  ``target`` set (``#if defined(__arm__)``), on the compiler (``__GNUC__``), on a macro the
+  header defines itself, or on another flag (``__thumb__``). A build, or a
+  ``codelinks analyse`` run, prints one information line per compilation database naming
+  such headers (``codelinks.preprocessor_no_includer``), which does not fail a ``-W``
+  build; it names each header once per build. More markers can be extracted from such
+  headers than before, those of branches the build does not compile among them, and they
+  are checked as any other: the same id in two exclusive branches (``#ifdef BOARD_A`` …
+  ``#else`` …) is now a ``codelinks.duplicate_need`` warning, which fails a ``-W`` build
+  that passed, and the need is made from the first of its markers in the file, which can be
+  the branch the build does not compile. To leave such branches out, state the macros in ``defines`` and the
+  build's target in ``target`` (or give the markers distinct ids). ubCode reads the same
+  branches (the twin of useblocks/ubcode#4866).
+
+The first build after upgrading reads every document again (the extension's
+``env_version`` is now 12, was 10).
+
+A known limitation, of the libclang engine as 2.2.0 shipped it: an incremental build can miss
+a change to a header a C/C++ source includes, when the header appears only after the source
+was read (`#2584 <https://github.com/useblocks/sphinx-needs/issues/2584>`__), and when it is
+edited and the source has its own ``compile_commands.json`` entry or the header lies outside
+the project root (`#2593 <https://github.com/useblocks/sphinx-needs/issues/2593>`__); a full
+build reads it right.
+
+.. _`release:2.2.0`:
+
+2.2.0
+-----
+
+:Released: 19.11.2026
+
+Two more languages, and a C/C++ engine that reads code as the build compiles it. PowerShell and VHDL are read,
+each through a new tree-sitter grammar dependency, and a reference marker can name the field its references go to.
+The libclang engine now reads each file for the target its compilation database declares, a header through every
+entry that includes it, a unity build's included source through its includer, and with clang's builtin headers,
+which the package now ships (its licence expression is ``MIT AND Apache-2.0 WITH LLVM-exception``); a file whose
+target it cannot read, or whose every parse clang refuses, is read as written instead of skipped. What is extracted
+changes with these fixes, five more C++ shapes are named as clang names them, and five new warnings
+(``codelinks.not_in_compile_database``, ``codelinks.builtin_header``, ``codelinks.marker_above_conditional``,
+``codelinks.preprocessor_target_unknown`` and ``codelinks.preprocessor_parse_refused``) fail a ``-W`` build until
+the cause is fixed or the warning type suppressed. Among them, a compiled source the project traces that its
+``compile_commands.json`` does not list, and that no entry includes, is still skipped but now warned about
+(``codelinks.not_in_compile_database``), where 2.1.0 skipped it silently: a compilation database written with the
+absolute paths of another checkout, for one, now fails a ``-W`` build that passed. The first build after upgrading
+reads every document again. This release requires Sphinx-Needs 9.3.0 (``>=9.3.0,<10``).
+
+New and Improved
+................
+
 - ✨ A reference marker can name its own field (:ref:`need_id_refs_config`): an entry of
   ``[analyse.need_id_refs] markers`` is a string, as before, or a table
   ``{ marker = "\\satisfies", field = "impl_url" }`` (a dict in ``conf.py``), whose
@@ -42,10 +602,142 @@ New and Improved
   everything but a friend that a class or namespace kept that way holds. The names of these
   shapes change, in ``marked_content.json`` and on the needs' source: a ``c.source.symbol``
   filter, or a name stored elsewhere, that selects one of them needs updating once.
+- ✨ PowerShell: ``comment_type = "powershell"`` discovers ``.ps1``, ``.psm1`` and
+  ``.psd1`` files and reads markers from their ``#`` and ``<# #>`` comments, parsed with the
+  ``tree-sitter-powershell`` grammar, a new dependency. A marker is attached to the
+  function, filter, workflow, class, method, constructor, property or enum it annotates, and
+  to Pester's blocks, named by their path (``px.starts``): an ``It`` is an entity of the new
+  kind ``test``, a ``Describe`` or a ``Context`` a ``namespace``. Comment-based help first
+  in a function's body documents the function (:ref:`attachment`). A ``#`` inside a
+  string, and a hashtable or array literal (``@{ }``, ``@( )``) opening a comment line, are
+  no markers, so in a PowerShell file a one-line need's title cannot start with ``(`` or
+  ``{``: ``# @(Draft) Login, ID_1, impl`` is dropped without a warning. The grammar cannot read an attribute before a class or an enum
+  (``[DscResource()]``), so a marker above one is attached to no entity, and a UTF-16 file
+  is skipped as a binary one (:need:`FE_POWERSHELL`).
+- ✨ VHDL: ``comment_type = "vhdl"`` discovers ``.vhd`` and ``.vhdl`` files and reads
+  markers from their ``--`` and VHDL-2008 ``/* */`` comments, parsed with the
+  ``tree-sitter-vhdl`` grammar, a new dependency (``>=1.4.0``). A marker is attached to the
+  design element next to it -- the entity, architecture, package, subprogram, type,
+  component, process, block, generate, instance or concurrent statement it stands above or
+  trails, and the port, generic, signal, constant, variable, file or alias too: unlike in
+  other languages, VHDL's data elements are entities, since a hardware design traces its
+  ports and signals -- and otherwise to the one enclosing it, by the rules every language
+  follows (:ref:`attachment`): a marker in the licence banner before the first design
+  unit, a blank line after it, is the file's, and so is one in a run of ``--!`` lines there
+  that holds ``@file``. Each element is named as VHDL's expanded names are written, an architecture
+  under its entity (``counter.rtl.p_main``), with the existing kinds where one fits: an
+  entity is a ``module``, an architecture an ``impl``, a package a ``namespace``, a
+  component an ``interface``, a function or procedure a ``function``, a type an ``enum``,
+  ``record``, ``class`` or ``type``; a process, a statement or a data element has no kind
+  (``entity_kind`` ``null``), its name's last part a ``scope``. Multi-line needs are read
+  from runs of ``--``, ``---`` and ``--!`` comments. A Doxygen command line in a ``--!``
+  comment (``--! @brief Counter with enable, reset and load``) is a ``doxygen_tag``
+  warning rather than a need with the id ``reset and load``; the command list is Doxygen
+  1.19.0's, ``@satisfies`` and ``@verifies`` included, and a ``--!!`` comment is a plain
+  comment (:need:`FE_VHDL`).
+
+- ✨ ``[analyse.preprocessor] resource_dir`` names the clang resource directory the
+  libclang engine passes to every parse (:ref:`preprocessor_builtin_headers`), such as the
+  output of ``clang -print-resource-dir``: for code that includes compiler intrinsics
+  (``immintrin.h``, ``arm_neon.h``), which **Sphinx-CodeLinks** does not ship. A relative
+  path resolves against the configuration file. It is passed even when a
+  ``compile_commands.json`` entry chooses its own builtin headers.
+- ✨ The libclang engine reads a C/C++ header the ``compile_commands.json`` does not list
+  through **every entry that includes it** (:ref:`preprocessor_headers`), where it was
+  parsed standalone, with the ``[analyse.preprocessor]`` ``defines`` alone, for the
+  machine the analysis runs on. Each such entry reads the header with its own flags, its
+  own target and what its source defines before the ``#include``, in the header's first
+  inclusion into it, and a branch of the header is left out only when every one of them
+  leaves it out: a header both an Arm and an x86 entry include keeps the branches of both,
+  and a branch an ``-imacros`` or a ``#define`` before the ``#include`` selects is read.
+  An entry whose target is unknown, or whose every parse is refused, counts every file its
+  forced includes and its ``#include`` and ``#include_next`` lines name as included, and
+  keeps all of their branches. A header no entry includes keeps its standalone parse.
+  What each entry contributes is kept in the Sphinx environment, and an edit to the source
+  of an including entry, or to a project file it includes, reads the header again in an
+  incremental build.
 
 Fixes
 .....
 
+- 🐛 The libclang engine reads each C/C++ file for the target its
+  ``compile_commands.json`` entry declares (:ref:`preprocessor_target`), where it read
+  every file for the machine the analysis runs on: a cross build's
+  ``#if defined(__ARM_ARCH_7M__)`` branches were left out, their markers lost, and its
+  x86 branches read instead. The target is the entry's own ``--target`` or ``-target``;
+  else the triple its compiler's name carries, read as clang's driver reads it
+  (``arm-none-eabi-gcc``, ``aarch64-linux-gnu-g++``, with a version or ``.exe``, behind a
+  launcher such as ``ccache``), when its first part is an architecture the loaded
+  libclang has; else the new ``target`` setting of :ref:`analyse.preprocessor
+  <preprocessor_config>` (``target = "thumbv7em-none-eabihf"``), which a header no entry
+  includes and a file no entry applies to are read for too; else, as before, the machine
+  the analysis runs on. A parse clang refuses for a target with the entry's ``-mcpu=``,
+  ``-march=``, ``-mtune=`` or ``-mabi=`` is made again without them, and the file is
+  warned about once (``codelinks.preprocessor_target_unknown``, naming the flags left
+  out), which fails a ``-W`` build.
+- 🐛 A C/C++ file whose target the loaded libclang cannot read is read **as written**,
+  every ``#if`` branch kept, so nothing is hidden (:ref:`preprocessor_target`): an
+  entry's own ``--target`` naming an architecture libclang does not model
+  (``xtensa-esp32-elf``), whose every parse failed and whose file was skipped; a
+  compiler's name doing so (``xtensa-esp32-elf-gcc``, ``tricore-elf-gcc``); a ``target``
+  setting doing so; and a declared target clang refuses even without the entry's CPU
+  flags (``-mcmse`` with ``arm-none-eabi``). It is less precise: a definition written once
+  in each of two exclusive branches carries the markers of both. Each such file is warned
+  about once, at its first line (``codelinks.preprocessor_target_unknown``), naming the
+  target and where it came from; the warning fails a ``-W`` build until the target is
+  fixed, ``target`` is set where the file takes the setting, or
+  ``codelinks.preprocessor_target_unknown`` is added to ``suppress_warnings``.
+- 🐛 A C/C++ file whose target is known but whose every libclang parse is refused is read
+  as written, every ``#if`` branch kept, where it was skipped with a "could not load it as
+  a translation unit" warning and its markers lost (:ref:`preprocessor_target`): a flag
+  clang does not take for the target (``-mfpmath=vfp``), or arguments it does not take (a
+  second input file, as in ``gcc main.c util.c -o app``, a ``-std`` it does not know, a
+  ``-fprofile-use=`` profile that has moved). It is warned about once, at its first line
+  (``codelinks.preprocessor_parse_refused``), naming what clang refused; the warning fails
+  a ``-W`` build until the compilation database is corrected or
+  ``codelinks.preprocessor_parse_refused`` is added to ``suppress_warnings``. A source
+  with no entry of its own that such an entry ``#include``\ s is read as written through
+  it, with the same warning naming that includer.
+- 🐛 A ``compile_commands.json`` entry whose arguments end their options with ``--``
+  (``-c -- src/a.cpp``, as CMake writes it for clang-cl) is read correctly; before,
+  the libclang engine's own arguments landed after the ``--`` as inputs, no ``#if`` arm
+  was known to be inactive, and the markers of every arm were extracted. A ``--`` that is
+  the value of ``-Xlinker``, ``-I`` or another option listed under
+  :ref:`preprocessor_compile_db` ends nothing: such an entry, which libclang could not load, is read with the options
+  after it.
+- 🐛 The libclang engine passes clang's builtin headers to every parse
+  (:ref:`preprocessor_builtin_headers`). The ``libclang`` wheel carries none, so
+  ``stddef.h``, ``stdarg.h``, ``stdbool.h``, ``float.h``, ``stdatomic.h``, the compiler's
+  half of ``limits.h`` and, on a bare-metal target, ``stdint.h`` were never found, without
+  a word, and an ``#if`` on what they define (``UINT32_MAX``, ``INT_MAX``,
+  ``__has_include(<stdatomic.h>)``, ``bool``) took the branch the compiler does not take,
+  so a marker in it was dropped and one in the other kept. **Sphinx-CodeLinks** now ships
+  clang 18.1.1's 30 portable builtin headers (105 KB, Apache-2.0 WITH LLVM-exception: the
+  package's licence expression is now ``MIT AND Apache-2.0 WITH LLVM-exception``) and
+  passes them as ``-resource-dir``, unless the new ``resource_dir`` setting names another
+  directory or a ``compile_commands.json`` entry chooses its own (``-resource-dir``,
+  ``-nostdinc``, ``-nobuiltininc``). A builtin header a parse still cannot find, such as
+  an intrinsics header, is warned about once per file and build
+  (``codelinks.builtin_header``, which fails a ``-W`` build). Markers in such arms move.
+- 🐛 The libclang engine reads a C/C++ source that a unity (jumbo) build compiles by
+  ``#include``\ -ing it, which has no ``compile_commands.json`` entry of its own, through
+  the entry that includes it (:ref:`preprocessor_compile_db`). Such a source was
+  skipped without a word, so none of its markers were extracted; its markers now follow
+  the including entry's flags, and an ``#if`` branch is inactive when the source's first
+  inclusion skips it. The includer is the first entry, by path, whose own source directly
+  includes the file and whose parse confirms it, so an ``#include`` in an ``#if 0``
+  branch or a comment is none. A compiled source that no entry includes is still
+  skipped, now with a ``codelinks.not_in_compile_database`` warning naming it and the
+  database, which fails a ``-W`` build: list it in ``exclude``, or add
+  ``codelinks.not_in_compile_database`` to ``suppress_warnings``. A header is read
+  through the entries that include it (:ref:`preprocessor_headers`). An edit to the including entry's source, or to a header it includes,
+  reads the source again in an incremental build.
+- 🐛 A ``compile_commands.json`` entry is parsed in its ``directory``, so a relative
+  ``-I``, ``-iquote``, ``-isystem``, ``-include`` or ``-imacros`` resolves as the build
+  resolved it. It resolved against the directory the analysis ran in, which, for a
+  database in a build directory, found no header, and the branches guarded by its macros
+  were dropped as inactive. A relative ``directory`` is taken against the database's own
+  directory.
 - 🐛 A reference marker's ids end at the next marker on the line, and a marker that ends in
   a letter, a digit or ``_`` (any Unicode letter or number) matches a whole word only
   (:ref:`need_id_refs_matching`). ``\satisfies REQ_1 \verifies REQ_2`` gave
@@ -59,8 +751,7 @@ Fixes
   a marker that is the start of a longer word; overlapping markers (``@need-ids`` and
   ``@need-ids:``), where the longest now wins; and an empty marker string, which matched
   every line and now matches nothing. Which lines are reference lines, never one-line
-  needs, follows the same rule. The first build after upgrading reads every document once, so no reference
-  extracted by the old rule is kept (the extension's ``env_version`` is now 4).
+  needs, follows the same rule.
 - 🐛 A C or C++ marker directly above the line of a preprocessor conditional belongs to
   no entity anywhere outside a function's body (at file level, in a namespace, class,
   struct, union or enum body, or in an ``extern "C"`` block), as clang reads it
@@ -96,11 +787,14 @@ Fixes
   with an empty title, its id is then the one the duplicate check and the ``[docs]`` link
   name. The fix is Sphinx-Needs' (its needs.json reader, ub-needs-exchange).
 - 🐛 The libclang engine no longer drops the markers of a file its own includes enter
-  again: a guarded header whose includes include it back, parsed standalone as every
-  header absent from a compilation database is, or a guarded file that includes itself.
+  again: a guarded header whose includes include it back, parsed standalone, as a header
+  no entry includes is, or a guarded file that includes itself.
   The second pass through the preprocessor skips the guarded body, and the engine dropped
   every comment of the file inside what either pass skipped, so it extracted none; only
   the file's own pass decides now.
+
+The first build after upgrading reads every document again (the extension's
+``env_version`` is now 10), so no record extracted by 2.1.0's rules is kept.
 
 .. _`release:2.1.0`:
 

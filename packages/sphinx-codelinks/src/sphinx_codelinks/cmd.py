@@ -17,6 +17,8 @@ from sphinx_codelinks.config import (
     git_root_problem,
     git_root_warning,
     load_codelinks_table,
+    remote_url_pattern_problems,
+    url_fields_warning,
 )
 from sphinx_codelinks.logger import configure_cli, get_logger, logger
 from sphinx_codelinks.needextend_write import MarkedObjType, convert_marked_content
@@ -108,7 +110,7 @@ def analyse(  # for CLI, so it needs the branches
     # @CLI command to analyse source code and extract traceability markers, IMPL_CLI_ANALYZE, impl, [FE_CLI_ANALYZE]
     configure_cli(verbose, quiet)
 
-    data: CodeLinksConfigType = load_config_from_toml(config)
+    data, config_dir = load_config_from_toml(config)
 
     try:
         codelinks_config = CodeLinksConfig(**data)
@@ -130,12 +132,21 @@ def analyse(  # for CLI, so it needs the branches
     if project_errors:
         raise typer.BadParameter(f"{linesep.join(project_errors)}")
 
+    # the build's warning, once: the CLI writes no local URL, so nothing else changes
+    if (equal_fields := url_fields_warning(codelinks_config)) is not None:
+        analysis_logger.warning(equal_fields, subtype="config")
+
     specifed_project_configs: dict[str, CodeLinksProjectConfigType] = {}
     for project, _config in codelinks_config.projects.items():
         if projects and project not in projects:
             continue
         if (ignored := get_rst_ignored_warning(project, _config)) is not None:
             analysis_logger.warning(ignored, subtype="config")
+        # the build's check of the pattern, for every project that sets one
+        pattern = _config.get("remote_url_pattern")
+        if isinstance(pattern, str) and pattern:
+            for problem in remote_url_pattern_problems(project, pattern):
+                analysis_logger.warning(problem, subtype="remote_url_pattern")
         # Get source_discover configuration
         src_discover_config = _config["source_discover_config"]
 
@@ -147,9 +158,10 @@ def analyse(  # for CLI, so it needs the branches
         if errors:
             raise typer.BadParameter(f"{linesep.join(errors)}")
 
-        # src dir shall be relevant to the config file's location
+        # src dir shall be relevant to the config file's location: the file of the
+        # `extend` chain the [codelinks] table came from
         src_discover_config.src_dir = anchor(
-            src_discover_config.src_dir, config.parent
+            src_discover_config.src_dir, config_dir
         ).resolve()
 
         src_discover = SourceDiscover(src_discover_config)
@@ -162,7 +174,7 @@ def analyse(  # for CLI, so it needs the branches
         # git_root shall be relative to the config file's location (like src_dir)
         if analyse_config.git_root is not None:
             analyse_config.git_root = anchor(
-                analyse_config.git_root, config.parent
+                analyse_config.git_root, config_dir
             ).resolve()
             # the build's rule: a git_root that does not contain src_dir is ignored,
             # and the analysis detects the repository from src_dir (#2062)
@@ -177,7 +189,7 @@ def analyse(  # for CLI, so it needs the branches
         # file's location too (like src_dir / git_root).
         if analyse_config.preprocessor is not None:
             analyse_config.preprocessor = anchor_preproc_paths(
-                analyse_config.preprocessor, config.parent
+                analyse_config.preprocessor, config_dir
             )
 
         analyse_errors = analyse_config.check_fields_configuration()
@@ -186,6 +198,10 @@ def analyse(  # for CLI, so it needs the branches
             raise typer.BadParameter(f"{linesep.join(errors)}")
 
         specifed_project_configs[project] = {"analyse_config": analyse_config}
+        if "remote_url_pattern" in _config:
+            specifed_project_configs[project]["remote_url_pattern"] = _config[
+                "remote_url_pattern"
+            ]
 
     codelinks_config.projects = specifed_project_configs
     analyse_projects = AnalyseProjects(codelinks_config)
@@ -367,11 +383,21 @@ def write_rst(  # for CLI, so it takes as many as it requires
     typer.echo(f"Generated {outpath}")
 
 
-def load_config_from_toml(toml_file: Path) -> CodeLinksConfigType:
+def load_config_from_toml(toml_file: Path) -> tuple[CodeLinksConfigType, Path]:
+    """The ``[codelinks]`` table of *toml_file*, following its ``extend`` chain, and the
+    directory its relative paths are anchored at.
+
+    The chain is followed from *toml_file* as given, a symlink kept where it is, as
+    ubCode follows it. The directory is *toml_file*'s own, as given, when the file sets
+    the table, else the directory of the file of the chain it came from.
+
+    :raises typer.BadParameter: If the chain cannot be read or has no ``[codelinks]``.
+    """
     try:
-        codelink_dict = load_codelinks_table(toml_file)
+        table = load_codelinks_table(toml_file, named_directory=toml_file.parent)
     except ProjectConfigError as error:
-        # ub-project's message already names the file and says what is wrong
+        # ub-project's message already names the file and says what is wrong -- for an
+        # `extend` chain it cannot follow, the base and the file that named it
         raise typer.BadParameter(str(error)) from error
     except Exception as error:
         # the TOML parser can also fail with an exception ``load_toml`` does not wrap (a
@@ -380,10 +406,12 @@ def load_config_from_toml(toml_file: Path) -> CodeLinksConfigType:
             f"Failed to load CodeLinks configuration from {toml_file}: {error}"
         ) from error
 
-    if not codelink_dict:
-        raise typer.BadParameter(f"No 'codelinks' section found in {toml_file}")
+    if not table.data or table.directory is None:
+        raise typer.BadParameter(
+            f"No 'codelinks' section found in {toml_file}{table.files_extended()}"
+        )
 
-    return cast(CodeLinksConfigType, codelink_dict)
+    return cast(CodeLinksConfigType, table.data), table.directory
 
 
 if __name__ == "__main__":

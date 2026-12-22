@@ -12,6 +12,7 @@ from sphinx_test_reports.directives.test_common import (
     TestCommonDirective,
     _links_with,
     error_node,
+    generative_directive,
     suite_collision,
     warn,
 )
@@ -21,6 +22,9 @@ class TestFile(nodes.General, nodes.Element):
     pass
 
 
+# generative: never run in an imported need's content, drawn or hidden
+# (sphinx-needs#1320, #2658), where sphinx-needs reports it once
+@generative_directive
 class TestFileDirective(TestCommonDirective):
     """
     Directive for showing test results.

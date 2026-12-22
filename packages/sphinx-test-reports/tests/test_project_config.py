@@ -249,6 +249,38 @@ class TestBridgePrecedence:
         app, _ = _build(docs)
         assert app.config.tr_file_option == "from_the_root"
 
+    def test_the_log_names_the_file_each_key_came_from(self, tmp_path):
+        # Through `extend`, keys come from more than one file: each line names the
+        # file that set its keys, the one to edit -- and a file without `extend`
+        # gives the one line it always gave.
+        docs = _basic_doc(
+            tmp_path,
+            'extend = "../shared/base.toml"\n\n'
+            "[test_reports]\ndeterministic_case_ids = true\n",
+        )
+        shared = tmp_path / "shared"
+        shared.mkdir()
+        _write(
+            shared,
+            "[test_reports]\nfile_option = 'from_base'\nimport_encoding = 'latin1'\n",
+            name="base.toml",
+        )
+        status = StringIO()
+        app, _ = _build(
+            docs, status=status, confoverrides={"tr_import_encoding": "utf-8"}
+        )
+        assert app.config.tr_file_option == "from_base"
+        output = status.getvalue()
+        assert (
+            f"Applied deterministic_case_ids from {docs / DEFAULT_TOML_FILENAME}\n"
+            in output
+        )
+        assert f"Applied file_option from {shared / 'base.toml'}\n" in output
+        assert (
+            f"Kept the -D value of tr_import_encoding over [{SECTION}] in "
+            f"{shared / 'base.toml'}\n"
+        ) in output
+
     def test_a_fruitless_search_says_where_it_ended(self, tmp_path):
         # Not an error and not a warning -- most projects have no file -- but
         # visible with -v, so a misplaced file can be diagnosed.

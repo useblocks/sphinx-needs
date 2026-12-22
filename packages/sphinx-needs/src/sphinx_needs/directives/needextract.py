@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import re
 from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from copy import copy, deepcopy
@@ -15,6 +14,8 @@ from sphinx.environment.collectors.asset import DownloadFileCollector, ImageColl
 from sphinx.transforms import SphinxTransformer
 from sphinx.util.logging import getLogger
 
+from sphinx_needs._namespaced_ids import id_matched_by_patterns, read_id
+from sphinx_needs._part_address import need_at
 from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import NeedsExtractType, SphinxNeedsData
 from sphinx_needs.debug import measure_time
@@ -49,7 +50,7 @@ class Needextract(nodes.General, nodes.Element):
             **kwargs: Unpack[NeedsExtractType],
         ) -> None: ...
 
-        attributes: NeedsExtractType  # ty: ignore[invalid-attribute-override]
+        attributes: NeedsExtractType  # ty: ignore[incompatible-attribute-override]
 
 
 #: View directives that an extract cannot render, and so drops from its copy,
@@ -182,10 +183,16 @@ def process_needextract(
             remove_node_from_tree(node)
             continue
         elif need_filter_arg:
-            # check if given filter argument is need-id
-            if need_filter_arg in all_needs:
-                need_filter_arg = f'id == "{need_filter_arg}"'
-            elif re.fullmatch(needs_config.id_regex, need_filter_arg):
+            # check if given filter argument is need-id, or the address of a part
+            # the need has, which names the need; any other argument is read as before
+            if (need := need_at(all_needs, need_filter_arg)) is not None:
+                need_filter_arg = f'id == "{need["id"]}"'
+            elif id_matched_by_patterns(
+                needs_config.id_regex,
+                need_filter_arg,
+                read_id(need_filter_arg, needs_config.namespaced_ids)[1],
+                full=True,
+            ):
                 # check if given filter argument is need-id, but not exists
                 log_warning(
                     LOGGER,
@@ -376,7 +383,7 @@ def _scratch_document_state(env: BuildEnvironment, docname: str) -> Generator[No
         # Sphinx >= 8.2
         backup = env.current_document
         scratch = deepcopy(backup)
-        scratch.docname = docname  # ty: ignore[unresolved-attribute]
+        scratch.docname = docname  # ty: ignore[missing-attribute]
         env.current_document = scratch  # ty: ignore[invalid-assignment]
         try:
             yield

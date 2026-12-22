@@ -3,6 +3,11 @@
 if
 ==
 
+.. page-summary::
+
+   How to include or leave out a block of content, needs included, depending on the project's variant
+   data, with the ``if`` directive.
+
 .. versionadded:: 8.2.0
 
 The ``if`` directive conditionally includes or excludes content based on

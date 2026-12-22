@@ -154,7 +154,13 @@ def add_need_type(
 
     Call it from a ``config-inited`` handler at a priority above 12, or later, as
     :func:`get_need_types` reads it; an earlier call is narrowed by the project's
-    entries all the same. Unlike a configured entry, the type is not validated.
+    entries all the same. Unlike a configured entry, the type is not validated, but for
+    its directive, which must not have a ``:``: every need type is also written
+    ``.. need:<directive>::``.
+
+    The bare directive is the need's as the type's ``directive_name`` in the project's
+    entry naming it (else :ref:`needs_directive_name`) says, decided at this call
+    against the directives registered by then.
 
     .. versionchanged:: 9.2.0
 
@@ -178,6 +184,11 @@ def add_need_type(
     """
     from sphinx_needs.needs import _normalise_need_types, _register_need_directive
 
+    if ":" in directive:
+        raise NeedsApiConfigException(
+            f"{directive!r} has a ':', which a need type's directive cannot have (its "
+            "needs are written '.. need:<directive>::' too)"
+        )
     configured = NeedsSphinxConfig(app.config)._types
     named = _NEEDS_CONFIG.type_entries
     if named is None and isinstance(configured, list | Mapping):
@@ -230,7 +241,11 @@ def add_need_layout(app: Sphinx, name: str, layout: dict[str, Any]) -> None:
     Call it from a ``config-inited`` handler at a priority above 12, as
     :func:`add_need_type`, or later: before priority 10, the layouts and card layouts
     of a :ref:`needs_from_toml` file are not read yet, and one of their names would
-    replace the added layout without a warning.
+    replace the added layout without a warning. Call it before the needs are
+    post-processed, which happens when the writing starts, or earlier when an extension
+    asks for the needs' data (an ``env-updated`` handler is in time in a build of
+    sphinx-needs alone): :ref:`needs_default_layout` and the layout names of the needs
+    are checked then, and a layout added after it is drawn, but reported as not defined.
 
     **Usage**::
 

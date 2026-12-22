@@ -14,6 +14,7 @@ from sphinx_test_reports.directives.test_common import (
     case_collision,
     error_node,
     find_suite,
+    generative_directive,
     warn,
 )
 
@@ -22,6 +23,9 @@ class TestSuite(nodes.General, nodes.Element):
     pass
 
 
+# generative: never run in an imported need's content, drawn or hidden
+# (sphinx-needs#1320, #2658), where sphinx-needs reports it once
+@generative_directive
 class TestSuiteDirective(TestCommonDirective):
     """
     Directive for showing test suites.

@@ -10,6 +10,7 @@ from sphinx_test_reports.directives.test_common import (
     TestCommonDirective,
     error_node,
     find_suite,
+    generative_directive,
 )
 from ub_test_reports.identity import case_name_and_parameter
 
@@ -18,6 +19,9 @@ class TestCase(nodes.General, nodes.Element):
     pass
 
 
+# generative: never run in an imported need's content, drawn or hidden
+# (sphinx-needs#1320, #2658), where sphinx-needs reports it once
+@generative_directive
 class TestCaseDirective(TestCommonDirective):
     """
     Directive for showing test suites.

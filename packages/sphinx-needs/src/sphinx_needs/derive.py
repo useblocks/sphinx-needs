@@ -37,7 +37,8 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Final, Literal, TypeAlias, TypeGuard
 
-from sphinx_needs._source_facets import READERS as FACET_READERS
+from sphinx_needs._id_facets import IN_NAMESPACE, namespace_argument
+from sphinx_needs._source_facets import facet_read
 from sphinx_needs._wording import title_hint
 
 if TYPE_CHECKING:
@@ -332,6 +333,13 @@ def parse_derive(raw: Any, *, on_link: bool) -> Derive:
                 f"{prefix}: 'summary' is not a role; whether a link type is a summary "
                 "is given on its needs_links entry, beside derive",
             )
+        if unknown[0] == "points_to":
+            # where the linked need stands is no role: an entry gives it, beside derive
+            return DeriveInvalid(
+                kind,
+                f"{prefix}: 'points_to' is not a role; where the linked need stands is "
+                "given on the link type's entry or a need type's, beside derive",
+            )
         return DeriveInvalid(kind, f"{prefix}: {unknown[0]!r} is not a role")
     if on_link and kind not in LINK_KINDS | PATH_KINDS:
         return DeriveInvalid(
@@ -520,9 +528,6 @@ def _combination_problem(kind: str, raw: Mapping[str, Any]) -> str | None:
         # ``false``, the default, says nothing, as on min and max without transitive
         if raw.get("include_self") and "join" not in raw:
             return "takes the role 'include_self' only with 'join'"
-    if kind == "links" and "join" in raw and raw.get("include_parts"):
-        # a join's candidates are needs only
-        return "takes the role 'include_parts' only without 'join'"
     if kind in {"any", "all"} and ("field" in raw) == ("test" in raw):
         return "takes exactly one of the roles 'field' and 'test'"
     if kind in {"min", "max"} and raw.get("include_self") and not raw.get("transitive"):
@@ -1464,8 +1469,9 @@ def filter_problem(text: str) -> str | None:
     ``needs`` (every need), ``current_need`` (the reader) or a ``c.`` check (such as
     ``c.this_doc()``) is not portable, as ubCode cannot evaluate it -- but
     ``c.is_a("<type>")``, which reads the candidate's type alone, against the need
-    types the project declares, and a facet of its source, ``c.source.<facet>``, which
-    reads the candidate's source alone.
+    types the project declares, a facet of its source, ``c.source.<facet>``, which
+    reads the candidate's source alone, and a facet of its id, ``c.id.<facet>``, or
+    ``c.in_namespace("<ns>")``, which read the candidate's id alone.
 
     :param text: The predicate.
     """
@@ -1489,14 +1495,33 @@ def filter_problem(text: str) -> str | None:
         and isinstance(node.args[0], ast.Constant)
         and isinstance(node.args[0].value, str)
     }
-    #: the ``c.source`` of each ``c.source.<facet>``, which reads the candidate alone
+    #: the ``c.in_namespace("<ns>")`` checks, which read the candidate's id alone
+    in_namespace = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == IN_NAMESPACE
+        and isinstance(node.func.value, ast.Name)
+        and node.func.value.id == "c"
+        and len(node.args) == 1
+        and not node.keywords
+        and isinstance(node.args[0], ast.Constant)
+        and isinstance(node.args[0].value, str)
+    ]
+    for node in in_namespace:
+        # a literal naming no namespace is an error of every filter: here, the rule's
+        try:
+            namespace_argument(node.args[0].value)  # ty: ignore[missing-attribute]
+        except ValueError as err:
+            return str(err)
+    is_a |= {id(node.func) for node in in_namespace}
+    #: the ``c.source`` / ``c.id`` of each ``c.source.<facet>`` / ``c.id.<facet>``,
+    #: which reads the candidate alone
     facets = {
         id(node.value)
         for node in ast.walk(tree)
-        if isinstance(node, ast.Attribute)
-        and node.attr in FACET_READERS
-        and isinstance(node.value, ast.Attribute)
-        and node.value.attr == "source"
+        if isinstance(node, ast.Attribute) and facet_read(node) is not None
     }
     for node in ast.walk(tree):
         if isinstance(node, ast.Name) and node.id in {"needs", "current_need"}:

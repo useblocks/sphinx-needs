@@ -4,7 +4,9 @@ which is stored in the Sphinx environment.
 
 from __future__ import annotations
 
+import weakref
 from collections.abc import Mapping
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import (
     TYPE_CHECKING,
@@ -42,15 +44,15 @@ if TYPE_CHECKING:
 
 LOGGER = getLogger(__name__)
 
-ENV_DATA_VERSION: Final = 27
+ENV_DATA_VERSION: Final = 48
 """Version of the data stored in the environment.
 
 Bumped whenever the shape of that data changes, so that Sphinx re-reads instead of
 handing a pickled doctree to code that no longer understands it.
 ``tests/test_env_data_fingerprint.py`` fails when the shape changes without a bump. A
 change of what the stored values mean, or of what is rendered from them (versions 8, 10
-to 12, 15, 17, 19 and 20), leaves the shape as it was, so that test cannot see it, and
-the bump is needed all the same.
+to 12, 15, 17, 19 to 25, 27, 29, 30, 32, 35, 38, 40, 41, 45, 46 and 47), leaves the
+shape as it was, so that test cannot see it, and the bump is needed all the same.
 
 Version 7 adds the resolved needflow presentation options to :class:`NeedsFlowType`.
 They are read while the diagram is rendered, i.e. from the doctree, so an unbumped
@@ -195,7 +197,183 @@ a need read from a ``needs.json`` of the experimental format 2a1 was recorded wi
 project that wrote it (empty for every other need). A source pickled by version 25 has no
 such field.
 
-Version 27 records the need-template inputs the documents were read with
+Version 27 changes what the stored values mean, and what is rendered from them, in four
+ways: a needsequence names its participants as needflow's PlantUML engine names a need
+(an id holding ``::`` or ``-`` no longer makes the diagram a syntax error, and a
+receiver that sends no message is shown by its id); a variant's default item may hold
+``::``; an ``id_prefix`` no longer rewrites an id of the file that is one end of a
+longer ``::``-joined id in a need's content; and a one-word ``needextend`` argument
+holding ``(``, ``=``, ``'`` or ``"`` is stored as a filter. Each is decided when a
+document is read or its diagrams are resolved, so without the bump an upgraded build
+would keep the old values and diagrams on the pages whose sources did not change.
+
+Version 28 adds two slots to every stored need (:class:`~sphinx_needs.need_item.NeedItem`):
+its namespace, a tuple of segments, and its local id, read from its id where it is created
+(``needs_namespaced_ids``, ``design/namespaced-ids.md``). A need pickled by version 27 or
+before has neither, so its first ``need.id_local`` would end with an ``AttributeError``
+rather than re-reading the documents; every project re-reads its sources once after
+upgrading.
+
+Version 29 changes what a stored value means: a link to the empty part of a need,
+``ID.`` (a dead link, as no need has that part), keeps its ``.`` in the filter string
+each stored :class:`~sphinx_needs.need_item.NeedLink` caches (and the stored order of a
+link list, which sorts by that string, moves with it), and in what is written to
+``needs.json``. Version 28 cached ``ID``, so the link was reported and filtered as one to
+the need. The shape is unchanged, so without the bump an upgraded build would report and
+filter ``ID`` from the links it unpickles for the documents whose sources did not change,
+while ``needs.json`` says ``ID.``.
+
+Version 30 changes what a stored value means: the text of a need part written
+``(id) text`` (:class:`~sphinx_needs.need_item.NeedPartData` ``content``) no longer keeps
+the white space at its ends, so ``(p1) first`` stores ``first`` where version 29 stored
+``" first"``. It is decided when a document is read, and the shape is unchanged, so
+without the bump an upgraded build would keep the spaced texts of the documents whose
+sources did not change, in filters, labels and ``needs.json``, beside the stripped texts
+of those it re-reads.
+
+Version 31 adds an attribute to the environment, ``_needs_external_needs_loaded``: the ids
+of the needs ``needs_external_needs`` loaded, which the next build removes before it
+loads its sources again (:attr:`SphinxNeedsData.external_needs_loaded`). An environment
+pickled by version 30 has none, so the external needs it holds would stay beside those
+the next build loads, under an id its sources no longer give.
+
+Version 32 changes what the stored values mean again: a derived field's ``from``
+(``copy`` and ``content_links``) and the ``need_id`` of ``links_from_content`` given a need
+part's address ``ID.part`` read the part's need, where version 31 failed the read and left
+the field empty; and ``include_parts`` beside a derived ``links`` rule's ``join``, refused
+(``needs.derive_invalid``) and so empty, now links the needs and parts that match. The
+configuration does not change, so without the bump an upgraded build would keep the empty
+values on the pages whose sources did not change.
+
+Version 33 adds a field to every stored need part,
+:class:`~sphinx_needs.need_item.NeedPartData` ``origin`` (``"content"`` or ``"stated"``),
+and changes what the stored parts mean: an imported need, and one created with ``parts``
+on a page, keeps the parts it is given that its content does not mark (each whose id is
+one word), after its content's, where version 32 kept its content's alone, each text on
+one line (each run of white space holding a line break, LF, VT, FF, CR, NEL, LS or PS,
+one space), and shows them in a block after its content. A part pickled by version 32
+has no ``origin``, and the documents whose sources did not change would keep their needs
+without the parts their records state.
+
+Version 34 adds ``show_parts`` to :class:`NeedsFlowType`, the attributes of every needflow
+node stored in a doctree. A needflow is drawn from the doctree when its page is written,
+so an unbumped rebuild over an existing ``_build`` would hand the drawing a node pickled
+without the key, and end with a ``KeyError`` rather than re-reading the document.
+
+Version 35 changes what the needs a ``needimport`` stores mean: the directive reads the
+draft ``needs.json`` format ``"2a2"`` and refuses a ``"2a1"`` file, where version 34 read
+``"2a1"`` and refused ``"2a2"``, and a draft's link to the empty part (``{"id": "B",
+"part": ""}``) is the dead link ``B.``, where version 34 read it as a live link to ``B``.
+A needimport's file is read when its page is, and the shape is unchanged, so without the
+bump an upgraded build would keep, on the pages whose sources and files did not change,
+the needs of a ``"2a1"`` file it no longer reads, no need of a ``"2a2"`` file, and the
+live link.
+
+Version 36 appends ``line`` and ``arrow`` to
+:class:`~sphinx_needs.needs_schema.LinkDisplayConfig`, the display of every link type the
+schema stores, and changes what its ``color`` means: a needflow draws it, and the built-in
+link types ``links`` and ``parent_needs`` no longer hold ``#000000`` and ``#333333``. A
+slotted dataclass pickles its fields by position, so a display pickled by version 35 would
+be loaded into the new shape without the two fields, and the fingerprint fence requires the
+bump; the first build re-reads every document either way, the merged ``needs_links``
+having changed.
+
+Version 37 adds a field to every stored link type
+(:class:`~sphinx_needs.needs_schema.LinkSchema`): ``points_to``, where the linked need
+stands, as the link type's entry gives it (``"upstream"`` unless given), and, on a need
+type's declaration of a link type, as the type's entry or an ancestor's gives it. A
+schema pickled by version 36 has no such field.
+
+Version 38 changes what the stored values mean again: a ``needextend``'s ``:+style:``
+joins the need's ``style`` and each appended text with ``", "``, over the parts that are
+not empty, a computed part by the text it resolves to (blanks alone being empty), where
+version 37 joined them with a blank (``red`` and ``green_bar`` gave ``red green_bar``,
+one token that names no class) and kept the blank of an empty append. The sources do
+not change, so without the bump an upgraded build would keep the old classes, on the
+cards and in the diagrams, on the pages whose sources did not change.
+
+Version 39 adds the typed counts of the need types to the stored schema
+(:class:`~sphinx_needs.needs_schema.FieldsSchema`): a slot ``_typed_counts``, each need
+type's :class:`~sphinx_needs.needs_schema.TypedCountSchema` by its direction, link type and
+need type, the ``from`` of a ``back_links`` entry and the ``to`` of a ``links`` entry. A
+schema pickled by version 38 has no such slot. Nothing a need stores changes.
+
+Version 40 changes what the needs a ``needimport`` stores mean (#1320): no need directive,
+nor any other generative directive, written in an imported need's content is run, whatever
+``needs_import_restrict_content`` says, so a need written inside another is made once,
+from its own record, where version 39 made it again from its parent's text and refused the
+record as a duplicate (or, the record sorting first, refused the text); and an imported
+need keeps the ``parent_needs`` its record names when the same ``needimport`` creates that
+parent, where version 39 replaced it by the need the directive stands in, or none. A
+needimport's file is read when its page is, and the shape is unchanged (the kept parent
+is a node attribute, read when the document is), so without the bump an upgraded build
+would keep, on the pages whose sources and files did not change, the children made from
+their parents' text and the parents their records name dropped.
+
+Version 41 changes what the stored values mean again: a ``needextend``'s options are
+applied in the order they are written (#2641), where version 40 applied them last written
+first, so two or three of ``:x:``, ``:+x:`` and ``:-x:`` on one field gave the value of the
+reverse spelling (``:+tags: z`` then ``:-tags:`` kept ``z``). Each needextend's
+``modifications`` and ``list_modifications`` are stored in the order they are applied in,
+which is now the order written; the shape is unchanged, so without the bump an upgraded
+build would keep, on the pages whose sources did not change, the values of the old order.
+The first build after upgrading reads every document again.
+
+Version 42 changes both the shape and what the stored values mean: a need has at most one
+parent (#2661). :class:`~sphinx_needs.need_item.NeedItem` gains a slot ``_nested_in``, the
+need it is written in, which ``analyse_need_locations`` sets and a ``needextend`` reads to
+keep that parent; a need pickled by version 41 has no such slot. A ``:parent_needs:``
+written on a need directive is kept, where version 41 dropped it, and a need given more
+than one parent keeps the first, so without the bump an upgraded build would keep, on the
+pages whose sources did not change, the dropped parents and the second ones.
+The first build after upgrading reads every document again.
+
+Version 43 changes both the shape and what the stored values mean: the stored needs are
+the needs as read, always. Each build post-processes a working copy of them, so nothing
+a ``needextend``, a dynamic function, a back link or a ``needs-before-*`` callback writes
+is stored, and the lock (``_needs_is_post_processed``), the view (``_needs_view``) and
+the ``needs_warnings`` mark (``_needs_warnings_executed``) are no longer kept on the
+environment (:class:`_NeedsBuildState`). A version 42 environment pickled by the second
+build of one application holds the needs of the documents that build did not read as the
+first build post-processed them: loaded as needs as read, they would be post-processed
+once more until each document is read again.
+
+Version 44 changes the shape: :class:`~sphinx_needs.need_item.NeedItemSource` gains a
+field ``upstream_origins``, after ``upstream``, aligned with it: per upstream hop, the
+entry of the file's origins table the hop holds (the unreleased draft ``"2a3"``), or
+``None``. A slotted dataclass pickles its fields by position, so an unbumped rebuild over
+an existing ``_build`` would unpickle EVERY ``NeedItemSource``, imported or not, with the
+old ``dict_repr`` in the new slot and ``dict_repr`` itself unset, and reading
+``dict_repr`` would raise: every build over an old environment would fail. The first
+build after upgrading reads every document again.
+
+Version 45 changes what the stored values mean: a ``needextend`` counts as a modification
+of a need, in its ``is_modified`` and ``modifications``, only when it applied at least one
+option to it (#2123), where version 44 counted every extend that matched the need. The
+counts are computed when the needs are post-processed and the shape is unchanged, so
+without the bump an upgraded build would keep, on the pages whose sources did not change,
+the old counts (a ``need_count``, a needtable column, a filter, the ``debug`` layout),
+while ``needs.json`` gave the new ones. The first build after upgrading reads every
+document again.
+
+Version 46 changes what stored values mean: the ``Need`` node of a need written in an
+included file, stored in the environment for ``needextract`` and in its page's doctree,
+names that file as its source (absolute), where version 45 named the including page
+with the included file's line (#2122); so does the node of a need in any other text
+docutils attributes to a source of its own, such as a docstring autodoc reads, named as
+Sphinx names its own warnings there. The sources do not change, so without the bump
+an upgraded build would keep the old location, and the warnings located at the node, on
+the pages it does not read again.
+
+Version 47 changes what the stored values mean again: a value that opens a dynamic
+function, a variant or a variant data reference (``[[``, ``<<``, ``<{``) and does not close
+it is kept as the text written (#2120), where version 46 applied the text after the opener
+as if it were closed (``[[copy("id")`` stored the call, ``a << b`` a variant). The shape is
+unchanged, so without the bump an upgraded build would keep, on the pages whose sources did
+not change, the calls and variants it stored for such values. The first build after
+upgrading reads every document again.
+
+Version 48 records the need-template inputs the documents were read with
 (``_needs_template_inputs_read_with``: the template folder and the comparable render
 context), which a change re-reads the templated documents by, and the templates a
 ``needimport`` looked for and did not find (``_needs_template_probes``), which re-read
@@ -207,8 +385,6 @@ names are not applied, and a need inside ``{eval-rst}`` on a MyST page is stored
 the doctype ``.rst``. Every such need is created when its document is read, so without
 the bump an upgraded build would keep the old needs of the documents that did not
 change.
-
-See https://www.sphinx-doc.org/en/master/extdev/index.html#extension-metadata
 """
 
 
@@ -416,13 +592,13 @@ NeedsCoreFields: Final[Mapping[str, CoreFieldParameters]] = {
         "deprecate_df": True,
     },
     "is_modified": {
-        "description": "Whether the need was modified by needextend.",
+        "description": "Whether a needextend applied at least one option to the need.",
         "schema": {"type": "boolean", "default": False},
         "exclude_external": True,
         "exclude_import": True,
     },
     "modifications": {
-        "description": "Number of modifications by needextend.",
+        "description": "Number of needextend directives that applied at least one option to the need.",
         "schema": {"type": "integer", "default": 0},
         "exclude_external": True,
         "exclude_import": True,
@@ -685,9 +861,9 @@ class NeedsInfoComputedType(TypedDict):
     parts: Mapping[str, NeedsPartType]
     """Mapping of parts, a.k.a. sub-needs, IDs to data that overrides the need's data"""
     is_modified: bool
-    """Whether the need was modified by needextend."""
+    """Whether a needextend applied at least one option to the need."""
     modifications: int
-    """Number of modifications by needextend."""
+    """Number of needextend directives that applied at least one option to the need."""
     # additional information required for compatibility with parts
     id_parent: str
     """<parent ID>, or <self ID> if not a part."""
@@ -907,6 +1083,12 @@ class NeedsFlowType(NeedsFilteredDiagramBaseType):
     Whether a legend is shown at all is the ``show_legend`` flag of
     :class:`NeedsFilteredDiagramBaseType`; this only says which one."""
 
+    show_parts: bool
+    """Whether each need is drawn with every part it has inside it (``:show_parts:``),
+    the result then holding needs alone, whatever ``needs_views_include_parts`` says; a
+    filter that reads ``needs`` itself is still handed needs and parts under ``True``
+    and needs alone under ``False``, so what it selects can differ by value."""
+
 
 class NeedsGanttType(NeedsFilteredDiagramBaseType):
     """Data for a single (filtered) gantt chart."""
@@ -1027,17 +1209,50 @@ incremental build it is unset until the schema is built again, while the environ
 still holds the previous build's."""
 
 
-def _mark_schema_of_this_build(app: Sphinx, schema: FieldsSchema) -> None:
-    """Record ``schema`` as the one this build built (``create_schema`` calls it)."""
+#: (the need type, or ``None`` for the project-wide declaration; the name of the field
+#: or link type; ``"default"`` or ``"predicates"``) -> the value as the configuration
+#: wrote it: a default as written; for ``"predicates"``, the value of each predicate
+#: the declaration holds, as written, in order
+AuthoredValues = Mapping[tuple[str | None, str, str], Any]
+
+
+@dataclass(frozen=True)
+class _ModelSources:
+    """What the resolved model of a build reads beside its schema, which the schema
+    does not hold: kept with the schema on the application, so it is never pickled and
+    is this build's alone (:func:`sphinx_needs.api.get_resolved_model`)."""
+
+    parents: Mapping[str, str]
+    """The parent of each need type that has one, once ``inherits`` is checked: an
+    ``inherits`` naming no need type, or on a cycle, is ignored, its type a root."""
+    authored: AuthoredValues
+    """The value the configuration wrote for each ``default`` and ``predicates`` the
+    schema's builder set, where it set it: a need type's entry is recorded for the type
+    and for every type inheriting the declaration it makes; an entry it refused is
+    not recorded."""
+
+
+_MODEL_SOURCES_OF_THIS_BUILD: Final = "_needs_model_sources_of_this_build"
+"""The attribute of the application holding this build's :class:`_ModelSources`."""
+
+
+def _mark_schema_of_this_build(
+    app: Sphinx, schema: FieldsSchema, sources: _ModelSources | None = None
+) -> None:
+    """Record ``schema`` as the one this build built, and ``sources``, what the
+    resolved model reads beside it (``create_schema`` calls it)."""
     setattr(app, _SCHEMA_OF_THIS_BUILD, schema)
+    setattr(app, _MODEL_SOURCES_OF_THIS_BUILD, sources)
 
 
 def _forget_schema_of_this_build(app: Sphinx, _exception: Exception | None) -> None:
     """Clear the mark at the end of the build (``build-finished``, after every other
-    handler): an application built again, as a test or an in-process tool does, keeps
-    its environment and that schema in memory, and must not answer from them before its
-    next build has built its own."""
+    handler), and again where the next build starts (``env-get-outdated``, for a build
+    whose ``build-finished`` handler raised before this one ran): an application built
+    again, as a test or an in-process tool does, keeps its environment and that schema
+    in memory, and must not answer from them before its next build has built its own."""
     setattr(app, _SCHEMA_OF_THIS_BUILD, None)
+    setattr(app, _MODEL_SOURCES_OF_THIS_BUILD, None)
 
 
 def _schema_of_this_build(app: Sphinx) -> FieldsSchema | None:
@@ -1047,6 +1262,46 @@ def _schema_of_this_build(app: Sphinx) -> FieldsSchema | None:
     if schema is None or getattr(app.env, "_needs_schema", None) is not schema:
         return None
     return schema
+
+
+def _model_sources_of_this_build(app: Sphinx) -> _ModelSources | None:
+    """What the resolved model reads beside the schema this build built, or ``None``
+    where :func:`_schema_of_this_build` is ``None``."""
+    if _schema_of_this_build(app) is None:
+        return None
+    sources: _ModelSources | None = getattr(app, _MODEL_SOURCES_OF_THIS_BUILD, None)
+    return sources
+
+
+@dataclass(slots=True, eq=False)
+class _NeedsBuildState:
+    """What one build makes of the needs of an environment: kept beside the
+    environment (:data:`_BUILD_STATES`), never in it, so that no pickle of the
+    environment carries it and no parallel reader sends it back.
+
+    The next build of the application replaces it (``env-get-outdated``, the first event
+    of every build), whatever stopped the previous one.
+    """
+
+    in_build: bool = False
+    """A build is running: set where it starts, cleared by ``release_data_locks``."""
+    processing: dict[str, NeedItem] | None = None
+    """The working copy while it is post-processed: the needs every read and write of
+    :class:`SphinxNeedsData` reaches meanwhile, so that what a ``needs-before-*``
+    callback writes through it is this build's, never stored."""
+    view: NeedsView | None = None
+    """The view of the post-processed working copy (which it holds), once made; dropped
+    by a write to the stored needs."""
+    warnings_executed: bool = False
+    """``needs_warnings`` ran in this build."""
+
+
+#: the build state of each environment alive in the process, keyed by the environment:
+#: an application keeps one environment for all its builds, and a new application has a
+#: new one (Sphinx makes or unpickles it when the application is made)
+_BUILD_STATES: weakref.WeakKeyDictionary[BuildEnvironment, _NeedsBuildState] = (
+    weakref.WeakKeyDictionary()
+)
 
 
 class SphinxNeedsData:
@@ -1088,16 +1343,33 @@ class SphinxNeedsData:
         self.env._needs_resolved_schemas = schemas
 
     @property
-    def _env_needs(self) -> dict[str, NeedItem]:
+    def _stored_needs(self) -> dict[str, NeedItem]:
+        """The needs as read, which Sphinx pickles and no post-processing writes into
+        (each build post-processes a working copy of them)."""
         try:
             return self.env._needs_all_needs
         except AttributeError:
             self.env._needs_all_needs = {}
         return self.env._needs_all_needs
 
+    @property
+    def _env_needs(self) -> dict[str, NeedItem]:
+        """The needs this class reads and writes: the stored needs, or, while a build
+        post-processes, its working copy (a callback's write is the build's)."""
+        state = _BUILD_STATES.get(self.env)
+        if state is not None and state.processing is not None:
+            return state.processing
+        return self._stored_needs
+
     def has_need(self, need_id: str) -> bool:
         """Check if a need with the given ID exists."""
         return need_id in self._env_needs
+
+    def find_need(self, need_id: str) -> NeedItem | None:
+        """The need of this id, or ``None``: a lookup, which changes nothing, where
+        :meth:`get_needs_mutable` hands out the needs to write into and so drops the
+        view."""
+        return self._env_needs.get(need_id)
 
     def add_need(self, need: NeedItem) -> None:
         """Add an unprocessed need to the cache.
@@ -1109,6 +1381,7 @@ class SphinxNeedsData:
         """
         if self.needs_is_post_processed:
             raise RuntimeError("Needs have already been post-processed and frozen.")
+        self._forget_view()
         self._env_needs[need["id"]] = need
 
     def remove_need(self, need_id: str) -> None:
@@ -1116,9 +1389,19 @@ class SphinxNeedsData:
 
         .. important:: this should only be called within the read phase,
             before the needs have been fully collected and resolved.
+
+        While a build post-processes (a ``needs-before-*`` callback's ``del_need``), the
+        need is removed from that build's working copy alone, but its node from the
+        environment in memory, until its page is read again: the next build of the same
+        application that does not remove the need has it without its content, and so
+        does a new process over an environment that build pickled. The environment the
+        removing build pickled still holds the node when its needs were post-processed
+        after the pickle (in the write phase, as by default), so a new process over it
+        has the content.
         """
         if self.needs_is_post_processed:
             raise RuntimeError("Needs have already been post-processed and frozen.")
+        self._forget_view()
         if need_id in self._env_needs:
             del self._env_needs[need_id]
         self.remove_need_node(need_id)
@@ -1131,6 +1414,7 @@ class SphinxNeedsData:
         """
         if self.needs_is_post_processed:
             raise RuntimeError("Needs have already been post-processed and frozen.")
+        self._forget_view()
         for need_id in list(self._env_needs):
             if self._env_needs[need_id].is_in_document(docname):
                 del self._env_needs[need_id]
@@ -1149,25 +1433,42 @@ class SphinxNeedsData:
         self.get_or_create_role_refs().pop(docname, None)
 
     def get_needs_mutable(self) -> NeedsMutable:
-        """Get all needs, mapped by ID.
+        """Get all needs, mapped by ID, to write into.
+
+        These are the needs as read: after the build too, where the resolved needs are
+        :meth:`get_needs_view`'s. While a build post-processes (a ``needs-before-*``
+        callback), they are that build's working copy. As anything may be written
+        into them, the view of the needs is dropped: the next :meth:`get_needs_view`
+        post-processes again. Use :meth:`find_need` for a lookup. The mapping must not
+        be kept past the read: written once this build has made its view (in the write
+        phase, at ``build-finished`` or after the build), it changes the stored needs,
+        which later builds start from, and neither this build's view nor its
+        ``needs.json``.
 
         .. important:: this should only be called within the read phase,
             before the needs have been fully collected and resolved.
         """
         if self.needs_is_post_processed:
             raise RuntimeError("Needs have already been post-processed and frozen.")
-        return self._env_needs  # ty: ignore[invalid-return-type]
+        self._forget_view()
+        return self._env_needs  # ty: ignore[invalid-explicit-return]
 
     def get_needs_view(self) -> NeedsView:
         """Return a read-only view of all resolved needs.
 
         .. important:: this should only be called within the write phase,
             after the needs have been fully collected.
-            If not already done, this will ensure all needs are resolved
-            (e.g. back links have been computed etc),
-            and then lock the data to prevent further modification.
+
+        The first call of a build post-processes a working copy of the needs (back
+        links, ``needextend``, dynamic functions, constraints) and makes the view of
+        it; every later call returns that view. In a build, that locks the needs
+        against further modification until the build has finished. The next build
+        of the application drops the view, and so does, after the build, a need
+        created or removed or a call of :meth:`get_needs_mutable` (a lookup included),
+        so the call after it post-processes once more, from the needs as read.
         """
-        if not self.needs_is_post_processed:
+        state = self._build_state()
+        if state.view is None:
             from sphinx_needs.directives.need import post_process_needs_data
 
             # TODO the following code may be good to make access stricter, however,
@@ -1179,12 +1480,37 @@ class SphinxNeedsData:
             #     )
 
             post_process_needs_data(self.env.app)
+        if state.view is None:
+            raise RuntimeError("The needs were not post-processed.")
+        return state.view
 
-        try:
-            return self.env._needs_view
-        except AttributeError:
-            self.env._needs_view = NeedsView._from_needs(self._env_needs)
-        return self.env._needs_view
+    def _build_state(self) -> _NeedsBuildState:
+        """This build's state of the needs (:class:`_NeedsBuildState`), made on first
+        use where no build has started (an application not built yet)."""
+        state = _BUILD_STATES.get(self.env)
+        if state is None:
+            state = _BUILD_STATES[self.env] = _NeedsBuildState()
+        return state
+
+    def _forget_view(self) -> None:
+        """The stored needs are written: drop the view of the working copy, so that the
+        next :meth:`get_needs_view` post-processes them anew. Not while a build
+        post-processes, where every write goes to the working copy."""
+        state = _BUILD_STATES.get(self.env)
+        if state is not None and state.processing is None:
+            state.view = None
+
+    def _start_build(self) -> None:
+        """A build of the application starts (``env-get-outdated``): forget everything
+        the previous one made of the needs -- its working copy, its view, its lock, its
+        ``needs_warnings`` mark -- also where it failed before ``release_data_locks``."""
+        _BUILD_STATES[self.env] = _NeedsBuildState(in_build=True)
+
+    def _end_build(self) -> None:
+        """The build has finished (``release_data_locks``): the needs are unlocked for
+        code that runs after it, and the view stays until they are written or the next
+        build starts."""
+        self._build_state().in_build = False
 
     def get_or_create_docs(self) -> dict[str, list[str]]:
         """Get mapping of need category to docnames containing the need.
@@ -1199,16 +1525,19 @@ class SphinxNeedsData:
 
     @property
     def needs_is_post_processed(self) -> bool:
-        """Whether needs have been post-processed."""
-        try:
-            return self.env._needs_is_post_processed
-        except AttributeError:
-            self.env._needs_is_post_processed = False
-        return self.env._needs_is_post_processed
+        """Whether the needs are locked: this build has post-processed them (it has
+        made its view), and has not finished."""
+        state = _BUILD_STATES.get(self.env)
+        return state is not None and state.in_build and state.view is not None
 
-    @needs_is_post_processed.setter
-    def needs_is_post_processed(self, value: bool) -> None:
-        self.env._needs_is_post_processed = value
+    @property
+    def needs_warnings_executed(self) -> bool:
+        """Whether ``needs_warnings`` ran in this build."""
+        return self._build_state().warnings_executed
+
+    @needs_warnings_executed.setter
+    def needs_warnings_executed(self, value: bool) -> None:
+        self._build_state().warnings_executed = value
 
     @property
     def need_types_read_with(self) -> list[dict[str, Any]] | None:
@@ -1262,6 +1591,22 @@ class SphinxNeedsData:
         except AttributeError:
             self.env._needs_template_probes = {}
         return self.env._needs_template_probes
+
+    @property
+    def external_needs_loaded(self) -> list[str]:
+        """The ids of the needs ``needs_external_needs`` loaded when this environment
+        last loaded its sources, which the next build removes before it loads them
+        again.
+
+        Empty for a fresh environment. An external need added otherwise, such as through
+        :func:`~sphinx_needs.api.need.add_external_need` while a document is read, is
+        not one of them, and that step does not remove it.
+        """
+        return getattr(self.env, "_needs_external_needs_loaded", [])
+
+    @external_needs_loaded.setter
+    def external_needs_loaded(self, value: list[str]) -> None:
+        self.env._needs_external_needs_loaded = value
 
     def get_or_create_services(self) -> ServiceManager:
         """Get information about services.
@@ -1369,9 +1714,25 @@ def merge_data(
             needs[other_id] = other_need
         elif other_id in needs:
             already_held.append(other_id)
-            # we only want to warn if the need comes from one of the docs parsed in this worker
+            # warn about a need only if this worker created it: a need of one of the
+            # documents it read, and not one it inherited when it was forked
             _docname = other_need["docname"]
-            if _docname in docnames:
+            if _docname in docnames or (
+                # A need ``add_need`` created with ``docname=None`` cannot say which
+                # worker created it. A worker forked after that need's chunk was
+                # merged inherited it, and hands back a copy equal to the need held
+                # here; a need this worker created under the same id differs from it
+                # (#2121), unless the two are equal in every field: such a duplicate
+                # is taken for the inherited copy and is not reported. A worker that
+                # wrote into the need it inherited hands back a copy that differs, and
+                # is reported. Every worker inherits the external needs, which have no
+                # docname either: the one held here may since have been replaced by a
+                # need of the project (above, from another worker), and the worker's
+                # copy of the external need is no duplicate.
+                _docname is None
+                and not other_need["is_external"]
+                and other_need != needs[other_id]
+            ):
                 message = (
                     f"A need with ID {other_id} already exists, "
                     f"title: {other_need['title']!r}."

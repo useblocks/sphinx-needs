@@ -1,36 +1,48 @@
 Usage
 =====
 
+.. page-summary::
+
+   How to set up a first mount, reference and auto-wire mounted documents, and what an
+   incremental rebuild picks up when a bundle changes.
+
 A minimal setup
 ---------------
 
-1. Add ``sphinx_mounts`` to ``extensions`` in ``conf.py``:
+.. steps::
 
-   .. code-block:: python
+   .. step:: Add ``sphinx_mounts`` to ``extensions``
 
-      # conf.py
-      extensions = ["sphinx_mounts"]
+      In ``conf.py``:
 
-2. Describe your mounts in ``ubproject.toml`` next to ``conf.py``:
+      .. code-block:: python
 
-   .. code-block:: toml
+         # conf.py
+         extensions = ["sphinx_mounts"]
 
-      # ubproject.toml
-      [[source.mounts]]
-      dir = "/abs/path/to/bazel-bin/docs/api-foo"
-      mount_at = "_generated/api-foo"
+   .. step:: Describe your mounts
 
-3. Reference mounted docs from your host project's ``index.rst`` like any
-   other docname:
+      In ``ubproject.toml`` next to ``conf.py``:
 
-   .. code-block:: rst
+      .. code-block:: toml
 
-      .. toctree::
-         :maxdepth: 2
+         # ubproject.toml
+         [[source.mounts]]
+         dir = "/abs/path/to/bazel-bin/docs/api-foo"
+         mount_at = "_generated/api-foo"
 
-         _generated/api-foo/index
+   .. step:: Reference mounted docs
 
-That is it — there is no third step to copy or stage files. ``sphinx-build``
+      From your host project's ``index.rst``, like any other docname:
+
+      .. code-block:: rst
+
+         .. toctree::
+            :maxdepth: 2
+
+            _generated/api-foo/index
+
+That is it — there is no further step to copy or stage files. ``sphinx-build``
 reads the bundle directly from ``dir``.
 
 How it works
@@ -101,6 +113,12 @@ because the docname-to-path mapping is rebuilt every time
 ``project.discover()`` runs. New files appear, deleted files disappear,
 and changed files are re-read. No extra configuration is required.
 
+A change that moves no recorded path is caught too: when a symlink a mount
+is reached through is repointed -- ``bazel-bin`` switched to another build
+configuration, or a directory link the walk :ref:`follows <follow-links>` --
+the documents behind it are re-read on the next build, even where the new
+target's files are older than the last build.
+
 ``attach_to`` wiring tracks those appearances and disappearances as well.
 Because the mapping is rebuilt on every build, the extension can compare
 the set of entries each mount *would* wire against what it wired last
@@ -117,6 +135,13 @@ happened, with no ``-E``:
 Only documents named by an ``attach_to`` are re-read this way, and only
 when that mount's contribution actually changed, so an unrelated bundle
 churning does not drag host pages into the rebuild.
+
+The same holds for a sidebar that draws the whole site's navigation (the
+global toctree) when one Python process builds the same project more than
+once — a test harness, or an editor or server that drives Sphinx in process:
+when the ``attach_to`` document is the root document, the navigation of the
+next build follows the rewiring too. A ``sphinx-build`` command builds once
+per process and was always covered.
 
 .. important::
 
@@ -153,9 +178,14 @@ Caveats
 - **Sphinx-autobuild** only watches ``srcdir``. External sources changing
   will not trigger an auto-rebuild. For build-system-driven flows (Bazel),
   let the build system invoke ``sphinx-build`` when its inputs change.
-- Sphinx's own ``exclude_patterns`` in ``conf.py`` is evaluated against
-  ``srcdir`` and does not filter mounted files. Use the per-mount
-  ``include`` and ``exclude`` lists in ``ubproject.toml`` instead.
+- Sphinx's own ``exclude_patterns`` in ``conf.py`` reach directory mounts
+  matched **below each mount root**, not against the ``<mount_at>/...``
+  path: ``drafts`` drops ``drafts/`` at the host root and at every mount
+  root, while ``ext/drafts`` does not reach a mount at ``ext``. A mount the
+  patterns empty entirely is reported as ``mounts.host_excluded``. File-list
+  mounts are never filtered, and ``templates_path``, the builder's asset
+  paths and ``include_patterns`` do not apply to mounts. To narrow one bundle, use its own ``include`` and ``exclude`` in
+  ``ubproject.toml``. See :ref:`host-exclude-patterns`.
 - The extension reads ``sphinx.project.Project._docname_to_path``
   (a private attribute). The Sphinx project may refactor it. This
   extension is tested against Sphinx 7.4, 8.x, 9.x.

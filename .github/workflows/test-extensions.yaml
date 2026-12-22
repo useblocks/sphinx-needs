@@ -11,8 +11,9 @@ name: Test the sphinx extensions
 #
 # WHY ONE JOB AND NOT ONE CALLER OF `test-package.yaml` PER PACKAGE. This used to rest on
 # sphinx-codelinks' suite being under 20 seconds. It is not any more: it is the job's
-# largest step (1051 tests in run 38399647972, 104-147 s serial on ubuntu and 313 s on
-# Windows there; ~30 s under `-n 4` locally, ~100 s on Windows by estimate). The premise
+# largest step (7821 tests in run 50311993786, 366-371 s under `-n 4` on ubuntu, 655 s
+# serial and 469 s on Windows there; 1240 of those cases are the libclang audit, which
+# the `codelinks-libclang-audit` input below runs in two cells of four). The premise
 # changed and the conclusion holds: run as separate cells, every package would pay
 # checkout, setup-uv and a cell sync again (21-27 s on ubuntu, 52 s on Windows, in that
 # run), and the checks list on every pull request would grow by one entry per cell for
@@ -43,7 +44,7 @@ on:
         type: string
         required: true
       upload-coverage:
-        description: Whether THIS cell uploads coverage, for every package whose step has an upload.
+        description: Whether THIS cell measures and uploads coverage, for every package whose step has an upload; no other cell measures it.
         type: boolean
         default: false
       pytest-workers:
@@ -54,6 +55,22 @@ on:
         description: "pytest-xdist's `-n` for the sphinx-mounts, sphinx-codelinks, sphinx-test-reports and ub-test-reports suites; `0` runs them serially."
         type: string
         default: "4"
+      codelinks-libclang-audit:
+        # sphinx-codelinks' libclang audit (`-m libclang_audit`: every case of
+        # `test_preproc_compile_command_audit.py` that runs a parse, and
+        # `test_no_compile_command_option_makes_the_parse_write_print_or_read_stdin`)
+        # starts a Python process per case, 1240 of them, to prove that no compile command
+        # makes a libclang parse write, print or read standard input. It tests libclang and
+        # the compile-command filter, neither of which depends on the sphinx series, and it
+        # was the costliest part of the suite: 1240 of 7826 cases on this commit, and the
+        # audit module alone 60% of the ubuntu sphinx-9 cell's codelinks step in run
+        # 50311993786. Measured at `-n 4` on a 4-core Linux container, the 1240 cases took
+        # 206 s before the package's imports were made lean and 42 s after; the whole suite
+        # takes 101 s, and 46 s without them. So ci.yaml runs it in two cells -- one per
+        # OS -- and `false` here deselects it in the others
+        description: Whether THIS cell runs sphinx-codelinks' libclang audit (the `libclang_audit` marker); `false` deselects it.
+        type: boolean
+        default: true
     secrets:
       CODECOV_TOKEN:
         description: Read only by the upload steps, on this repository's own pull requests and on pushes to master.
@@ -67,9 +84,26 @@ jobs:
     runs-on: ${{ inputs.os }}
     permissions:
       contents: read
+    env:
+      # Every pytest session below makes the next numbered `pytest-N` under
+      # `<temp>/pytest-of-<user>/` and, as it finishes, deletes those older than the newest
+      # `tmp_path_retention_count` (default 3), so from the fourth suite on each step paid to
+      # delete the tree of the suite three steps before it. On Windows that was 6-9 s for
+      # ub-test-reports (deleting sphinx-mounts'), 17-23 s for ub-project
+      # (sphinx-codelinks') and 3-5 s for sphinx-ai-index (sphinx-test-reports'): 26-37 s a
+      # job in runs 47298721397 and 47296729266, against 0.5-4 s on ubuntu. Locally the
+      # same three session ends took 2.7, 5.8 and 1.1 s, and 0.35, 0.08 and 0.001 s with
+      # this. 10 is more than the job's seven sessions, so none deletes another's tree
+      # and the runner's VM goes with them. Retention rather than one `--basetemp` per
+      # step: `tmp_path` stays where it was, under the system temp directory, which on
+      # Windows is on C: while the checkout is on D:, so the cross-drive `relpath`
+      # fallbacks of sphinx-codelinks and sphinx-test-reports stay reachable in the cell
+      # that exists for path bugs; and nothing lands in `runner.temp`, which the runner
+      # empties at the end of the job
+      PYTEST_ADDOPTS: -o tmp_path_retention_count=10
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.3.3
+      - uses: astral-sh/setup-uv@v10.4.0
         with:
           enable-cache: true
           cache-suffix: ${{ inputs.cache-suffix }}
@@ -131,11 +165,20 @@ jobs:
       # ONE pytest and ONE codecov upload per package. Each `--cov-report` names its own
       # file: plain `xml` writes `coverage.xml`, so the second run would overwrite the
       # first and both uploads would carry the same numbers under different flags.
+      #
+      # Coverage is measured only in the cell that uploads it, as in `test-package.yaml`,
+      # whose "Run pytest" step has the measurements: without `--cov` pytest-cov is never
+      # activated. Each `a && b || ''` yields `b` because `b` is a non-empty literal and so
+      # truthy. `COVERAGE_CORE: sysmon` on each measuring step is inert without `--cov`,
+      # and matters in the uploading cell: these cells run on the root `.python-version`
+      # (3.13), where coverage's default core is the slow `settrace` one (the sphinx-needs
+      # suite: 687 s with it, 460 s with sysmon, the covered lines identical). sysmon below
+      # 3.14 measures lines, not branches, and nothing here configures branch coverage.
       - name: "sphinx-mounts: pytest"
         # `-m "not bazel"` deselects the two tests the `bazel` job owns
         #
         # `-n`, here and on the next three suites: four workers by default, the runner's core
-        # count, as in the Needs cells. Measured locally in this step's own form, coverage
+        # count, as in the Needs cells. Measured locally in this step's form at the time, coverage
         # on, three runs each (medians): sphinx-codelinks 94 s -> 30 s, sphinx-mounts
         # 42 -> 18, sphinx-test-reports 39 -> 14, ub-test-reports 15.5 -> 6.3, every run green
         # with the serial counts and the same coverage totals (codelinks' to one line, which
@@ -147,7 +190,9 @@ jobs:
         # `_build` under the in-tree `tests/data/sphinx`. The first also showed a race in
         # `codelinks analyse` itself -- two runs creating its output directory -- fixed with
         # it. The job's last step fails on the next such test
-        run: uv run --no-sync pytest -v packages/sphinx-mounts/tests -m "not bazel" -n ${{ inputs.pytest-workers }} --durations=25 --cov=sphinx_mounts --cov-report=xml:mounts.xml --cov-report=term-missing
+        run: uv run --no-sync pytest -v packages/sphinx-mounts/tests -m "not bazel" -n ${{ inputs.pytest-workers }} --durations=25 ${{ inputs.upload-coverage && '--cov=sphinx_mounts --cov-report=xml:mounts.xml --cov-report=term-missing' || '' }}
+        env:
+          COVERAGE_CORE: sysmon # see "ONE pytest" above
       - name: "sphinx-mounts: upload to Codecov"
         # dependabot PRs get no secrets; without a token the upload fails and takes the required `check` gate with it.
         # A push to master uploads too. The fork guard below (#1229, 2024-08) had no push case, so no master commit
@@ -167,8 +212,9 @@ jobs:
         # `!cancelled()` and not the default `success()`: letting a sphinx-mounts failure
         # hide this suite would mean a second push to learn a second fact. The job is still
         # red either way. This once rested on this suite being 20 seconds and the one above
-        # minutes; it is now the largest step in the job (1051 tests in run 38399647972), and
-        # the argument is truer for it: the suites are the same order of magnitude.
+        # minutes; it is now the largest step in the job (7821 tests in run 50311993786: see
+        # the header), and the argument is truer for it: the suites are the same order of
+        # magnitude.
         #
         # But `!cancelled()` ALONE would also run it when `prepare-cell` failed -- and then
         # there is no environment, `uv run --no-sync` silently CREATES an empty one, and
@@ -185,8 +231,11 @@ jobs:
         # `working-directory:` here would also have moved where `--cov-report` writes
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         #
-        # `-n`: see the sphinx-mounts step
-        run: uv run --no-sync pytest -v packages/sphinx-codelinks/tests -n ${{ inputs.pytest-workers }} --durations=25 --cov=sphinx_codelinks --cov-report=xml:codelinks.xml --cov-report=term-missing
+        # `-n`: see the sphinx-mounts step. The `-m` is the only one this step passes, and
+        # only where `codelinks-libclang-audit` is false: see that input
+        run: uv run --no-sync pytest -v packages/sphinx-codelinks/tests -n ${{ inputs.pytest-workers }} --durations=25 ${{ !inputs.codelinks-libclang-audit && '-m "not libclang_audit"' || '' }} ${{ inputs.upload-coverage && '--cov=sphinx_codelinks --cov-report=xml:codelinks.xml --cov-report=term-missing' || '' }}
+        env:
+          COVERAGE_CORE: sysmon # see "ONE pytest" above
       - name: "sphinx-codelinks: upload to Codecov"
         if: inputs.upload-coverage && github.repository == 'useblocks/sphinx-needs' && github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: codecov/codecov-action@v7
@@ -208,7 +257,9 @@ jobs:
         # suite renders a diagram, so neither the graphviz nor the PlantUML the cell
         # already installs for sphinx-mounts is for it. `-n`: see the sphinx-mounts step
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
-        run: uv run --no-sync pytest -v packages/sphinx-test-reports/tests -n ${{ inputs.pytest-workers }} --durations=25 --cov=sphinx_test_reports --cov-report=xml:reports.xml --cov-report=term-missing
+        run: uv run --no-sync pytest -v packages/sphinx-test-reports/tests -n ${{ inputs.pytest-workers }} --durations=25 ${{ inputs.upload-coverage && '--cov=sphinx_test_reports --cov-report=xml:reports.xml --cov-report=term-missing' || '' }}
+        env:
+          COVERAGE_CORE: sysmon # see "ONE pytest" above
       - name: "sphinx-test-reports: upload to Codecov"
         if: inputs.upload-coverage && github.repository == 'useblocks/sphinx-needs' && github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: codecov/codecov-action@v7
@@ -226,7 +277,9 @@ jobs:
         # own; `toolchain-free` in ci.yaml stays the run that proves it imports no Sphinx.
         # Same `if:` as the steps above; `-n`: see the sphinx-mounts step
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
-        run: uv run --no-sync pytest -v packages/ub-test-reports/tests -n ${{ inputs.pytest-workers }} --cov=ub_test_reports --cov-report=xml:ub-test-reports.xml --cov-report=term-missing
+        run: uv run --no-sync pytest -v packages/ub-test-reports/tests -n ${{ inputs.pytest-workers }} ${{ inputs.upload-coverage && '--cov=ub_test_reports --cov-report=xml:ub-test-reports.xml --cov-report=term-missing' || '' }}
+        env:
+          COVERAGE_CORE: sysmon # see "ONE pytest" above
       - name: "ub-test-reports: upload to Codecov"
         if: inputs.upload-coverage && github.repository == 'useblocks/sphinx-needs' && github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: codecov/codecov-action@v7
@@ -253,7 +306,9 @@ jobs:
         # writes its example database into the working directory, the repository root here,
         # which the root `.gitignore` covers. Same `if:` as the steps above
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
-        run: uv run --no-sync pytest -v packages/sphinx-ai-index/tests --cov=sphinx_ai_index --cov-report=xml:ai-index.xml --cov-report=term-missing
+        run: uv run --no-sync pytest -v packages/sphinx-ai-index/tests ${{ inputs.upload-coverage && '--cov=sphinx_ai_index --cov-report=xml:ai-index.xml --cov-report=term-missing' || '' }}
+        env:
+          COVERAGE_CORE: sysmon # see "ONE pytest" above
       - name: "sphinx-ai-index: upload to Codecov"
         if: inputs.upload-coverage && github.repository == 'useblocks/sphinx-needs' && github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: codecov/codecov-action@v7
@@ -270,7 +325,9 @@ jobs:
         # myst-parser and sphinx-design come from the root `test` group. Same `if:` as the
         # steps above
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
-        run: uv run --no-sync pytest -v packages/sphinx-ub-directives/tests -n ${{ inputs.pytest-workers }} --cov=sphinx_ub_directives --cov-report=xml:ub-directives.xml --cov-report=term-missing
+        run: uv run --no-sync pytest -v packages/sphinx-ub-directives/tests -n ${{ inputs.pytest-workers }} ${{ inputs.upload-coverage && '--cov=sphinx_ub_directives --cov-report=xml:ub-directives.xml --cov-report=term-missing' || '' }}
+        env:
+          COVERAGE_CORE: sysmon # see "ONE pytest" above
       - name: "sphinx-ub-directives: upload to Codecov"
         if: inputs.upload-coverage && github.repository == 'useblocks/sphinx-needs' && github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: codecov/codecov-action@v7

@@ -39,6 +39,8 @@ and a key no template can name (``true``, ``none``, ``in``, …) is skipped.
 
 Every template also sees ``var``: the project's variant data,
 the same values ``.. if::`` evaluates against (``[variants]`` in ``ubproject.toml``).
+Without sphinx-needs, variant data that cannot be read (a missing ``data_file``, a key of the wrong type)
+stops the build with a configuration error, as it does with sphinx-needs.
 A context cannot be named ``var``.
 
 .. _templates_declared:
@@ -98,7 +100,8 @@ a value outside ``choices``, a flag written with a value, an argument to a direc
 or a body on a directive without ``content`` is reported on the use (``ub_directives.template_signature``),
 which then renders nothing.
 
-A declaration whose name is already a directive (in any case), that differs only in case from another,
+A declaration whose name is already a directive (in any case), that starts with ``need:``
+(kept for sphinx-needs' need types, ``need:<type>``, even where no such type exists), that differs only in case from another,
 or that gives both or neither of ``template`` and ``body`` is reported once (``ub_directives.directive_template_invalid``) and ignored.
 
 **Markup.** A declared template writes reStructuredText or MyST Markdown:
@@ -146,6 +149,7 @@ Its argument names a context, whose keys are the template's variables. Options:
    Also show the rendered text, as a literal block.
 ``:raw:``
    Emit the rendered text unparsed, as raw content of this output format (``:raw: html``).
+   The format is read as the ``raw`` directive reads it, so ``:raw: HTML`` is ``html``.
 
 How output joins the page
 -------------------------

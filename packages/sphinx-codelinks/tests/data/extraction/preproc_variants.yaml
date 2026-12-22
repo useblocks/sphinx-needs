@@ -62,7 +62,7 @@ variants_branching_libclang:
 
 # A C-extension header (.h) is never a compile_commands entry, so it is parsed
 # standalone with the global defines. libclang infers C from the .h extension, so
-# the engine pins -x to the -std (see defines_to_args); otherwise -std=c++17
+# the engine pins -x (C++ for a .h by default, see standalone_language); otherwise -std=c++17
 # yields a NULL translation unit and the header's markers would be lost. Inactive
 # branches are still excluded.
 header_c_extension_libclang:

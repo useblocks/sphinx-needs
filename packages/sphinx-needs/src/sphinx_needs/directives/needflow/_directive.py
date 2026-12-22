@@ -77,6 +77,7 @@ class NeedflowDirective(FilterBase):
         "show_link_names": show_link_names_option,
         "config": directives.unchanged_required,
         "max_items": directives.nonnegative_int,
+        "show_parts": directives.flag,
         # ubCode compatibility: accepted and ignored by Sphinx-Needs.
         "cypher": directives.unchanged,
         "width": directives.unchanged,
@@ -171,14 +172,14 @@ class NeedflowDirective(FilterBase):
                                 )
                                 continue
                             if key in graphviz_style:
-                                graphviz_style[key].update(value)  # ty: ignore[invalid-key]
+                                graphviz_style[key].update(value)  # ty: ignore[non-literal-typed-dict-key]
                             else:
                                 # copied, so that merging several configs cannot edit
                                 # the configuration itself: the first config's
                                 # attributes used to be taken by reference and then
                                 # updated with the second's, which leaked one diagram's
                                 # styles into every later one naming the same config
-                                graphviz_style[key] = dict(value)  # ty: ignore[invalid-key]
+                                graphviz_style[key] = dict(value)  # ty: ignore[non-literal-typed-dict-key]
                     elif config_name:
                         log_warning(
                             LOGGER,
@@ -239,6 +240,7 @@ class NeedflowDirective(FilterBase):
             # from an explicitly empty value, i.e. a deliberately undescribed diagram
             "alt": self.options.get("alt"),
             "max_items": self.options.get("max_items"),
+            "show_parts": self.options.get("show_parts", False) is None,
             **self.collect_filter_attributes(),
         }
 
@@ -281,7 +283,7 @@ class NeedflowPlantuml(nodes.General, nodes.Element):
             **kwargs: Unpack[NeedsFlowType],
         ) -> None: ...
 
-        attributes: NeedsFlowType  # ty: ignore[invalid-attribute-override]
+        attributes: NeedsFlowType  # ty: ignore[incompatible-attribute-override]
 
 
 class NeedflowGraphiz(nodes.General, nodes.Element):
@@ -294,4 +296,4 @@ class NeedflowGraphiz(nodes.General, nodes.Element):
             **kwargs: Unpack[NeedsFlowType],
         ) -> None: ...
 
-        attributes: NeedsFlowType  # ty: ignore[invalid-attribute-override]
+        attributes: NeedsFlowType  # ty: ignore[incompatible-attribute-override]

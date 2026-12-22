@@ -2,8 +2,9 @@
 
 This document is the **normative** specification of how the parts of `ubproject.toml`
 that more than one tool reads are read: finding and loading the file, selecting a table,
-anchoring a relative path, the `[variants]` table and its `[needs]` fallback, and the
-variant-data merge.
+anchoring a relative path, the `[variants]` table and its `[needs]` fallback, the
+variant-data merge, and following `extend` -- the chain of files a project inherits from,
+and how it is merged (§11).
 
 It exists because the file is read by five readers in two languages — sphinx-needs,
 sphinx-mounts, sphinx-codelinks, sphinx-test-reports and ubCode — and a rule that is only
@@ -42,9 +43,17 @@ corpus and the tests change in the same commit. Every rule names the test that e
 4. Every hard failure is an `ProjectConfigError` whose message names the file (or the dotted
    path inside the data) and the rule broken. Nothing else is raised for a problem with
    the file's bytes, syntax or values. Nesting deeper than a few hundred levels is out of
-   contract; each reader has its own limit.
+   contract -- each reader has its own limit -- but past this package's it is still a
+   `ProjectConfigError`, as is a path holding a NUL.
    Enforced by: `tests/test_variants.py::TestRefusals`, `tests/test_project.py::TestLoadToml`,
+   `tests/test_project.py::test_loads_toml_refuses_what_load_toml_refuses`,
    `tests/test_variant_data.py::TestValidate::test_invalid_shapes_name_the_path_and_the_rule`.
+5. **Following `extend` is in scope** (§11): the chain of files, its refusals, ubCode's merge
+   rule for each table the sphinx-needs family reads, and where each merged value came
+   from. Which tables a consumer reads, whether it follows `extend` at all under a prefix
+   (§11.6), and what it says about a finding stay the consumer's. A table §11.3 does not
+   list is merged by a generic rule, outside this contract.
+   Enforced by: `tests/test_extend.py`; corpus: the `extend-*` cases.
 
 ## 2. Finding the file — `find_project_config`
 
@@ -187,12 +196,19 @@ edition = "pro"
    | neither | nothing: `{}`, no file | — |
 
    Both keys always come from ONE table; a `[needs]` file is never merged under a
-   `[variants]` inline table, nor the reverse. The ignored location's keys are not read,
-   so a missing or malformed file there is no error; its table must still be a table
-   (§4.2).
-   Enforced by: `tests/test_variants.py::TestPrecedence` (the whole class); corpus: the seven
+   `[variants]` inline table, nor the reverse. The ignored location's keys are not
+   opened, merged or reported as data, so a missing or malformed data file there is no
+   error, nor is an empty `data_file` string; but its table must still be a table (§4.2),
+   and its keys are **held to their types** (§6.1, §6.2: `data` / `variant_data` a table,
+   `data_file` / `variant_data_file` a string), as ubCode's typed reading refuses a
+   wrong-typed key wherever it sits. Both readers, `read_variants` and
+   `read_project_variants`, apply that one check.
+   Enforced by: `tests/test_variants.py::TestPrecedence` (the whole class),
+   `tests/test_variants.py::test_the_location_not_read_is_held_to_its_types`,
+   `tests/test_variants.py::test_an_empty_ignored_data_file_is_not_refused`; corpus: the seven
    `neither-location` … `needs-file-and-data` cases, the nine `both-*` cases (every
-   combination of keys on each side), and `ignored-location-is-not-read`.
+   combination of keys on each side), `ignored-location-is-not-read`,
+   `ignored-legacy-data-file-of-the-wrong-type` and `ignored-legacy-data-of-the-wrong-type`.
 5. **`[variants]` is refused if it is not a table.** The name is this contract's; reading
    `variants = [...]` as "no variant data" would be exactly the silent vanishing the table
    exists to end.
@@ -239,11 +255,13 @@ edition = "pro"
    override. Every other key of a command line is the consumer's ordinary configuration
    layer. For ubCode this makes the
    two `-c` spellings one value, lifted out of the `-c` layer before the location is
-   chosen; a key in a file the project `extend`s stays a declaration of the document.
+   chosen; a key in a file the project `extend`s stays a declaration of the document --
+   the location is chosen once, on the merged document of the chain (§11.5), and the
+   override then replaces the data file that document holds, whichever file set it.
    Enforced by: `tests/test_variants.py::TestOverride` (the location, the findings, the
    override used as given, the refusals' wording), `tests/test_variants.py::TestNoDataFile`;
    corpus: the twelve `override-*` cases (the two `override-with-no-file*` for
-   `NO_DATA_FILE`).
+   `NO_DATA_FILE`), and `extend-data-file-override-with-a-base`.
 
 ## 7. Diagnostics
 
@@ -344,12 +362,17 @@ edition = "pro"
    own directory; a case carrying `needs_table` or `variants_table` is Python-only and
    ubCode's runner skips it; a case carrying `data_file_override` is read with that file,
    joined onto the case directory, as the override of §6.8 (`""` is the override that
-   names no file, `NO_DATA_FILE`); codes compare as the bare
+   names no file, `NO_DATA_FILE`); every case is read with its `extend` chain followed
+   (§11: ubCode's runner through its project loader, the Python runner through
+   `load_project` and `read_project_variants`; a case without `extend` is read by
+   `read_variants` too, which must agree), a base above the child being modelled by
+   writing the child below it with `toml_path`; codes compare as the bare
    subcode; integers beyond the signed 64-bit range are
    unspecified. A refusal is compared as a refusal, not by its reason — two rows
    (`data-file-empty-string`, `invalid-file-not-an-object`) would refuse for another
    reason too, and the unit tests pin their actual rule.
-   Enforced by: `tests/test_conformance.py::test_a_case_cannot_write_outside_its_directory`.
+   Enforced by: `tests/test_conformance.py::test_a_case_cannot_write_outside_its_directory`,
+   `tests/test_conformance.py::test_single_file_case_through_read_variants`.
 
 ## 10. For consumers
 
@@ -364,3 +387,206 @@ What a consumer has to do that this package deliberately does not:
 2. **Decide what each finding is worth** (§7): warn, log at a verbose level, or drop.
 3. **Re-raise `ProjectConfigError` in its own vocabulary** (§1.4): a Sphinx configuration
    error, a non-zero exit.
+
+## 11. Following `extend` -- `load_project`, `ProjectChain.merge`, `read_project_variants`
+
+```toml
+extend = "../ubproject.toml"   # ONE path, relative to THIS file's directory
+
+[needs]
+id_regex = "^[A-Z]{3,}"        # this file's value wins over the base's
+```
+
+A project file may name one base in a top-level `extend` key; the base may extend a
+further file, and so on. ubCode reads the chain and folds it, nearest file winning, with a
+hand-written rule per table (its `ExtendConfig` impls, `rust/ubc_config/src`); this
+section is that behaviour, for the tables the sphinx-needs family reads, as of ubCode
+e96caeec. Every `file:line` below is in that tree.
+
+### 11.1 The chain
+
+1. `load_project(path)` reads *path*, then the file its **top-level** `extend` names, then
+   that file's, until a file has none. `ProjectChain.files` is nearest first; each
+   `ProjectFile` holds the file's path and its own parsed document, `extend` included.
+   (`parsing.rs:26-76`, `parse_toml_file_with_extends`.)
+   Enforced by: `tests/test_extend.py::TestLoadProject::test_the_chain_is_nearest_first_and_keeps_each_file_s_own_document`;
+   corpus: `extend-three-hop-chain`.
+2. `extend` is **joined onto the directory of the file that declares it** -- not the named
+   file's, not the working directory; an absolute value is kept, and `~` is a directory
+   name like any other, never the home directory (ubCode's documentation shows
+   `~/.config/...`, which its code does not expand). (`parsing.rs:43-50`, `utils.rs:216-221`.)
+   Enforced by: `…::test_extend_is_joined_onto_the_declaring_file_s_directory`,
+   `…::test_an_absolute_extend_is_followed`, `…::test_a_tilde_is_not_expanded`;
+   corpus: `extend-is-relative-to-the-declaring-file`, `extend-absolute-path`,
+   `extend-tilde-is-not-expanded`.
+3. Every file of the chain is made absolute and **normalised lexically**: `..` is folded,
+   and no symlink is resolved, so a base keeps the name it was reached by. That name is
+   the identity a cycle is detected on (11.2) and the directory the base's own relative
+   paths are anchored at (11.4). It is the one place this package normalises a path
+   (contrast §5.2), because ubCode does (`canonicalize_path(.., false)`, `parsing.rs:50`,
+   `:135-150`). (Out of contract: ubCode keeps a `..` when the extended file is itself a
+   symlink.)
+   Enforced by: `tests/test_extend.py::TestLoadProject::test_a_parent_segment_is_folded_lexically`,
+   `…::test_a_symlink_is_not_resolved`; corpus: `extend-path-is-normalised-lexically`.
+4. **The named file** is named the same way, with one exception: when its path has a `..`
+   and the lexical name is not the file the system opens at that path (a `..` after a
+   symlink: `conf/link/../ubproject.toml`, `link` pointing elsewhere), it keeps the
+   system's file -- its directory resolved, the file itself left in place -- and its
+   `extend` is followed from there. A project without `extend` so reads exactly the file
+   it always read; ubCode would read the lexical one, so this case is **out of contract**.
+   Enforced by: `…::test_a_parent_segment_in_the_named_path_folds_when_it_is_the_same_file`,
+   `…::test_a_named_path_through_a_symlink_and_a_parent_reads_what_the_system_reads`.
+5. This package resolves no other path it is handed. **The rule for consumers:** pass the
+   named file UNRESOLVED (made absolute, a symlink kept), so that `extend` is followed
+   from the link's directory, as ubCode follows it -- one answer for every consumer in a
+   build. A consumer that has always anchored the named file's OWN relative paths at the
+   resolved file's directory keeps doing so by passing that directory as
+   `named_directory` (`MergedProject.directory` / `.anchor`, `read_project_variants`):
+   only the named file's values move, a base's are anchored at the base's lexical
+   directory either way, and a project without `extend` reads exactly as before.
+   Enforced by: `tests/test_extend.py::TestNamedDirectory`,
+   `tests/test_variants.py::test_the_named_file_s_data_file_may_anchor_elsewhere`.
+6. There is no depth limit. `load_project(path, follow=False)` reads *path* alone.
+   Enforced by: `tests/test_extend.py::TestLoadProject::test_there_is_no_depth_limit`,
+   `…::test_follow_false_reads_the_named_file_alone`.
+
+### 11.2 Refusals
+
+Each is a `ProjectConfigError` -- never another exception -- and refuses the whole chain:
+
+| input | message names | ubCode |
+| --- | --- | --- |
+| `extend` not a string (a list of bases included), or `""` | the declaring file and the value | a type error of that file (`top.rs:39`); `""` names the declaring directory, an I/O error |
+| `extend` naming a directory | the declaring file, the value and the directory | an I/O error reading it |
+| a base that is missing, unreadable, not UTF-8 or not valid TOML (nested too deeply included), or a path the system refuses (a NUL in it, which a TOML escape can write, shown escaped) | the base first, then the declaring file and its value | `ParseError::Io` / `Validation`, naming the base (`parsing.rs:95-104`) |
+| a file reached a second time, itself included | `` circular `extend`: <file> is extended again ``, then the chain | `ParseError::CircularExtend` (`parsing.rs:36-38`, `:211-212`) |
+
+Enforced by: `tests/test_extend.py::TestRefusals`; corpus: `extend-missing-base`,
+`extend-cycle`, `extend-self`, `extend-not-a-string`, `extend-names-a-directory`,
+`extend-empty-string`, `extend-base-invalid-toml`.
+
+### 11.3 The merge -- `ProjectChain.merge`
+
+The chain is folded from the outermost file inwards, each nearer file over what it
+inherits (`parsing.rs:60-67`). A key is **set** in a file when the file holds it, whatever
+its value -- `[]`, `{}`, `""` and `false` included (ubCode's `Field::Set`, `utils.rs:13-27`).
+Five rules, one per value, named by `Merge` and given for the whole document by one
+declarative table, `MERGE_RULES`:
+
+- **whole** -- the nearest file that sets the key wins, its value taken whole: an array, or
+  a table of entries, is never merged with the base's (`Field::replace_unset`);
+- **key by key** -- when the nearest value is a table, each of its keys and the base's by
+  its own rule; a nearest value that is not a table is taken whole, and a farther one that
+  is not a table ends the merge there, as the pairwise fold does;
+- **deep** -- key by key at every level where both sides hold a table, the rule of §8.3;
+- **chain** -- arrays concatenated, the outermost file's elements first (ruff's order);
+- **not inherited** -- `extend` is absent from the merged document (it has no further base),
+  and `virtual` is the named file's own or absent (`top.rs:230-231`).
+
+| key | rule | mirrors |
+| --- | --- | --- |
+| `extend` | not inherited, dropped | `top.rs:230` |
+| `virtual` | not inherited, the named file's | `top.rs:231` |
+| `build_tags` | whole | `top.rs:312` |
+| `[project]` | key by key, each whole | `project.rs:151-176` |
+| `[needs]` | key by key, **each whole** -- `types`, `links`, `fields`, `extra_links`, `external_needs` and every other table or array, by entry never | `needs/input.rs:498-627` (`:571` `types`) |
+| `[needs] remote` | whole (a child's table wins wholesale) | `needs/remote.rs:71-79` |
+| `[needs] schema` | whole (sphinx-needs' own key; ubCode has none) | -- |
+| `[needs] variant_data` | deep | `needs/input.rs:612`, `variants.rs:184-190` |
+| `[variants]` | key by key: `data` deep, `data_file` and every unknown key whole | `variants.rs:149-168` |
+| `[parse]` | key by key, each whole (`directive_presets`, `directive_templates`, `template_contexts` included) | `parse.rs:1646-1709` |
+| `[parse] parsers` | by entry name, each entry whole | `parse.rs:1636-1644` |
+| `[parse] extensions` | by entry name, each entry whole; the array spelling `["x"]` is the entries `{ x = true }`, on every side, before the merge | `parse.rs:1312-1331`, `:1622-1633` |
+| `[source]` | key by key, each whole (`exclude`, `include`, `dir`, and the arrays `mounts` and `variant_sources`) | `source.rs:215-273` |
+| `[source] extend_exclude`, `extend_include` | chain | `source.rs:201-213`, `:252-254` |
+| `[codelinks]` | whole: the nearest file's table | `codelinks.rs:1201-1211` |
+| `[test_reports]` | key by key, each whole (unknown keys included) | `test_reports.rs:906-961` |
+| `[test_reports] file`, `suite`, `case` | key by key when both are tables, each key whole; an array spelling is one value, taken whole | `test_reports.rs:1006-1035` |
+| `[test_reports] build`, `build.needs` | key by key, each whole | `test_reports.rs:963-1004` |
+| `[test_reports] report_template` | whole, its origin (11.4) its anchoring base; `""` is not set | `test_reports.rs:890-901`, `:939-942` |
+| any other table | key by key, one level, each whole | **outside this contract** |
+
+A table the last row covers is merged by ubCode's dominant rule, which ubCode does not
+apply everywhere (it merges `[quality.types]` by entry and takes `[needs_json]` whole):
+a consumer that reads such a table owns its rule. ubCode reads every file of the chain
+against its typed schema BEFORE the fold, so a value of the wrong type in a base is a
+refusal there even where a nearer file replaces it; `merge` holds nothing to a type, and
+each reader checks the tables it reads with `ProjectChain.check_types` (11.4.5) --
+`read_project_variants` checks its four keys in every file (11.5).
+
+Enforced by: `tests/test_extend.py::TestMergeRules` (one test per row, each with the
+child's and the base's value), `…::test_the_rules_are_one_declarative_table`.
+
+### 11.4 Origins and anchoring
+
+1. `MergedProject.origins` maps the key path of every value taken whole to the file it
+   came from; `MergedProject.origin(key_path)` answers for that value or anything inside
+   it, and is `None` for a table merged from several files, a chained array, and an
+   absent key. A chained array's `MergedProject.element_origins` names the file of each
+   element. `ProjectChain.nearest(key_path)` names the nearest file holding a key path,
+   for a message about a merged value.
+   Enforced by: `tests/test_extend.py::TestOrigins`,
+   `…::TestMergeRules::test_source_chains_extend_exclude_and_extend_include`,
+   `tests/test_extend.py::TestNearest`.
+2. A relative path read from the merged document is anchored at **its origin's directory**
+   -- where ubCode anchors it, since it anchors each file's paths before the fold
+   (`parsing.rs:105-113`). `MergedProject.anchor(value, key_path)` is §5's `anchor` with
+   that base: joined, never normalised; asking it for a value with no single origin is the
+   caller's mistake (`ValueError`).
+   Enforced by: `…::TestOrigins::test_anchor_joins_at_the_origin_s_directory`,
+   `…::test_anchor_refuses_a_path_with_no_single_origin`; corpus:
+   `extend-base-data-file-anchors-at-the-base-directory`,
+   `extend-base-data-file-parent-segment-is-joined`.
+3. Origins are this package's: ubCode records none (its fold erases them), so the corpus
+   compares none. A message about a merged value names its origin, or the nearest file
+   that holds it.
+4. The merged document is a copy: changing it changes no file's document.
+   Enforced by: `…::TestOrigins::test_the_merged_document_is_a_copy`.
+
+5. **Per-file types -- `ProjectChain.check_types(table, types)`.** ubCode reads every file
+   of the chain against its typed schema before the fold, so a value of the wrong type is
+   refused even where a nearer file replaces it. `check_types` is that check for the keys a
+   consumer reads: in each file's OWN document, every table on the way to *table* must be
+   a table and each listed key, where present, must have its top-level type (a table, an
+   array, a string, a boolean -- which is no integer unless listed -- or a number: `float`
+   admits an integer, as ubCode's `f64` does); it
+   requires nothing, and the merged value's own validity stays the consumer's. A refusal
+   names THE FILE, the table and the key (§7.2 spelling). Each consumer holds the keys it
+   reads to it; `read_project_variants` holds the four variant keys (11.5).
+   Enforced by: `tests/test_extend.py::TestCheckTypes`.
+
+### 11.5 Variant data across a chain -- `read_project_variants`
+
+`read_project_variants(chain, ...)` applies §6 to the merged document:
+
+1. **The location is chosen once, on the merged document** (`variants.rs:27-42`): a key a
+   base sets declares its location exactly as one the named file sets, so a base's
+   `[variants]` makes a child's `[needs] variant_data*` ignored, and a child's `[variants]`
+   is read whole over a base's legacy keys, which are reported at their own paths.
+2. `data` and `variant_data` deep-merge across the chain; the nearest `data_file` (or
+   `variant_data_file`) wins whole, is anchored at the directory of the file that set it,
+   and a data file a nearer one replaces is never opened. Unknown `[variants]` keys are
+   the union of the chain's, each reported once.
+3. **The fold comes before resolution** (§8.4): the merged inline table is deep-merged over
+   the merged data file, so a base's inline value beats a nearer file's data-file value
+   for the same key. This is derived from ubCode's code (the fold, then the choice), not
+   from a ubCode test; the corpus pins it.
+4. **Every file is held to the types of the four keys on its own**, in both locations
+   (§6.4) -- `[variants]` and `[needs]` tables, `data` and `variant_data` tables,
+   `data_file` and `variant_data_file` strings -- as ubCode reads every file before it
+   merges any: a value a nearer file replaces is still refused. Whether a data file is
+   empty, and whether the data is valid, is the merged value's question.
+5. A data-file override (§6.8) applies to the merged document. Messages name the file that
+   set the value they are about.
+
+Enforced by: `tests/test_variants.py::TestProjectVariants`; corpus: the `extend-*` cases
+that are not refusals, and `extend-base-key-of-the-wrong-type`.
+
+### 11.6 A prefix
+
+Only the **top-level** `extend` is a chain: there is no `[tool.acme] extend`. A consumer
+that reads its tables under a prefix (§6.2) decides whether to follow the top-level key at
+all -- sphinx-needs does not, under `needs_from_toml_table`, and warns when the file has an
+`extend` -- and when it does, a prefixed table is merged by the last row of 11.3, outside
+this contract. ubCode has no prefix, so no corpus case combines the two.
+Enforced by: `tests/test_variants.py::TestProjectVariants::test_the_prefix_reads_the_merged_document`.

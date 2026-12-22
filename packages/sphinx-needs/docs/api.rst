@@ -3,6 +3,12 @@
 Python API
 ==========
 
+.. page-summary::
+
+   The Python API other Sphinx extensions use with Sphinx-Needs -- what is public and stable, adding
+   configuration, reading it, creating needs, events, exceptions, and reading needs and their views --
+   and how to migrate from ``add_need``.
+
 **Sphinx-Needs** provides an open API for other Sphinx-extensions to provide specific need-types, create needs or
 make usage of the filter possibilities.
 
@@ -32,8 +38,15 @@ and ``NeedItemSource``'s general constructor with its keywords: a minor release 
 optional field, a hop kind or a keyword, while a rename, a removal, or a change to the
 meaning or type of an existing one waits for 10.0, because published sibling extensions
 construct them. They stay outside the stable surface until the final format version 2 of
-``needs.json`` carries them: the draft ``"2a1"`` (:ref:`needs_builder_format_2a1`), which writes them as they are,
+``needs.json`` carries them: the draft ``"2a2"`` (:ref:`needs_builder_format_draft`), which writes them as they are,
 does not end their provisional status.
+
+What this documentation labels **experimental** may change, or be removed, in a minor release before it is
+declared stable: the namespace names of :ref:`namespaced_ids` -- the filter names ``c.id.ns``, ``c.id.local``
+and ``c.in_namespace()``, and the attributes ``id_ns``, ``id_ns_segments`` and ``id_local`` of a need and of a need
+part; and the output of :func:`~sphinx_needs.api.get_resolved_model` (:ref:`api_resolved_model`), until format 2
+of ``needs.json`` is final. The configuration value :ref:`needs_namespaced_ids` is stable; its default, ``False`` in 9.x, becomes ``True``
+in 10.0.
 
 Anything else is internal, and may change in a minor release without a deprecation: a name
 this page does not document, a module or a name starting with ``_``, and whatever is reached
@@ -92,6 +105,26 @@ Reading the configuration
 
 .. autoclass:: sphinx_needs.functions.functions.Reads
 
+.. _api_resolved_model:
+
+The resolved model
+~~~~~~~~~~~~~~~~~~
+
+What a build makes of the configuration -- each need type's parent, the fields and link types every
+need type has, what a type declares anew, the defaults, the derive rules, how types and link types are
+drawn -- can be printed whole, as one JSON-ready value, for a project to check or to compare with
+another tool. It is **experimental**: its output may change until format 2 of ``needs.json`` is
+final.
+
+The model prints what the build resolved, not what the configuration says: an ``inherits`` on a cycle
+is no parent, a narrowing a child repeats from its parent prints the same as one it inherits, an entry
+the build refuses is not printed, and two spellings of one ``derive`` rule print the same. Its rules,
+and a project for each of them with the model it gives, are the `resolved-model conformance corpus
+<https://github.com/useblocks/sphinx-needs/blob/master/packages/sphinx-needs/tests/fixtures/resolved_model_conformance.toml>`__,
+which ubCode is held to as well.
+
+.. autofunction:: sphinx_needs.api.get_resolved_model
+
 Need
 ----
 
@@ -100,6 +133,16 @@ Need
 .. automodule:: sphinx_needs.api.need
    :members:
    :exclude-members: create_need
+
+.. autofunction:: sphinx_needs.api.generative_directive
+
+.. autofunction:: sphinx_needs.api.calls_generative_run
+
+No function here takes a namespace: a :ref:`namespaced id <namespaced_ids>` is built with
+``ub_needs_exchange.join_id`` and given as the id, so
+``create_need(..., id=join_id(["SUP"], "REQ_1"))`` creates the need ``SUP::REQ_1``, in the
+namespace ``SUP`` with :ref:`needs_namespaced_ids` on, and so does ``add_external_need``
+given the same id.
 
 .. _api_migrating_add_need:
 
@@ -167,7 +210,7 @@ which has no application, does not.
 ``from_directive`` and ``on_page`` are stable, as the class's name is; the hops they build,
 and ``NeedItemSource``'s general constructor with its keywords (``hops``, ``lineno``,
 ``lineno_content``, ``parser_lineno``, ``is_import``, ``upstream``), are provisional until the final
-needs.json format version 2 carries them (the draft ``"2a1"`` does not end that): through 9.x a minor release only adds to them, and a rename or a removal
+needs.json format version 2 carries them (the draft ``"2a2"`` does not end that): through 9.x a minor release only adds to them, and a rename or a removal
 waits for 10.0 (see :ref:`api_public`, and the provisional note under "Data", below). The
 constructor is for sphinx-needs' own producers and advanced use. ``create_need`` takes a
 ``NeedItemSource`` and nothing else: an object with the ``NeedItemSourceProtocol``
@@ -219,13 +262,19 @@ refused that with an ``AssertionError``, ``create_need`` raises ``ValueError``.
    * - ``is_import``
      - ``NeedItemSource(..., is_import=True)`` (the provisional constructor), or
        :func:`~sphinx_needs.api.need.ingest_need_record` for a needs.json-style record
-   * - ``parts``, ``arch``, ``sections``, ``signature``
+   * - ``parts``, ``{part_id: {"id": part_id, "content": text}}``
+     - ``parts={part_id: text}``, a mapping of part id to text, kept by the same rule:
+       the parts the need's content marks, then the given ones it does not mark
+       (:ref:`stated parts <need_stated_parts>`); a part id is one word: ``create_need``
+       refuses one holding white space or a control character, where ``add_need``
+       leaves such a part out of a need on a page;
+       :func:`~sphinx_needs.api.need.add_external_need` takes ``add_need``'s shape
+   * - ``arch``, ``sections``, ``signature``
      - none: for a need on the page they are computed from its content and the page (a
-       record's ``parts`` and ``arch`` through
-       :func:`~sphinx_needs.api.need.ingest_need_record`); an external need ``add_need``
-       made kept them as given, which neither ``create_need`` nor ``add_external_need``
-       takes (``add_need`` warns, once per need on a page, of the given ``parts`` its
-       content drops)
+       record's ``arch`` through :func:`~sphinx_needs.api.need.ingest_need_record`); an
+       external need ``add_need`` made kept them as given, and so does one
+       :func:`~sphinx_needs.api.need.add_external_need` makes, which takes them as
+       keyword arguments
    * - the deprecated ``links_string``, ``hide_tags``, ``hide_status``, ``delete``,
        ``constraints_passed``
      - none (``add_need`` drops them, with a warning)
@@ -288,14 +337,38 @@ following; a later version will, as ubCode's reader already does:
 - anything relying on the page's substitutions or ``rst_prolog``: it works, but the same
   text means something else on another page.
 
+For the content of a need :ref:`needimport` creates, :ref:`needs_import_restrict_content`
+switches off docutils' file insertion and raw markup, removes raw HTML in Markdown and
+refuses a ``needimport`` there; its entry lists what it does not cover.
+
+.. _api_events:
+
 Events
 ------
 
 **Sphinx-Needs** registers two Sphinx events, which an extension connects to with
 ``app.connect(event_name, callback)``. Both are emitted once per build, in the main
 process (also in a parallel build), when the needs are first requested after all
-documents are read. Each callback is called as ``callback(app, needs)``, where ``needs``
-is the mutable mapping of need ids to needs, :py:obj:`~sphinx_needs.data.NeedsMutable`.
+documents are read. Once the build has finished, they are emitted once more when the needs
+are requested after a need was created or removed, or after
+``SphinxNeedsData.get_needs_mutable()`` was called (a lookup included): the needs are then
+post-processed again, and the warnings of the post-processing are logged again. Each
+callback is called as ``callback(app, needs)``, where ``needs`` is the mutable mapping of
+need ids to needs, :py:obj:`~sphinx_needs.data.NeedsMutable`.
+
+``needs`` is this build's copy of the needs as read, not the needs the environment
+stores: what a callback writes into it counts for this build, every later step of it and
+its view, and is not kept for the next build, which gives its callbacks a new copy. So a
+callback's write is applied once per build, however many times an application is built.
+A need a callback adds or removes through the API
+(:func:`~sphinx_needs.api.need.add_external_need`,
+:func:`~sphinx_needs.api.need.create_need`, :func:`~sphinx_needs.api.need.del_need`) is this
+build's too, but for its content, which is not copied: a need a callback removes is back
+in the next build of the same application that has no such callback, without its content
+(a :ref:`needextract` of it finds none) until its page is read again. The environment
+Sphinx pickled during the removing build still has the content when the needs were
+post-processed after the pickle (in the write phase, as by default), so a new process over
+it has it too.
 
 ``needs-before-post-processing``
    Emitted before the ``needextend`` directives are applied and before dynamic
@@ -342,7 +415,7 @@ Data
    constructor and its keywords (``hops``, ``lineno``, ``lineno_content``, ``parser_lineno``, ``is_import``,
    ``upstream``), the stored legacy facts a later release turns into projections, for sphinx-needs' own producers and
    advanced use; and the hops, below. ``upstream`` holds the hops a need read from a needs.json of the draft format
-   ``"2a1"`` was recorded with in the project that wrote it (:ref:`needs_builder_format_2a1`); no legacy key and no
+   ``"2a2"`` was recorded with in the project that wrote it (:ref:`needs_builder_format_draft`); no legacy key and no
    ``c.source`` facet reads them. Provisional means additions only through 9.x: a minor release may add an optional field, a hop
    kind or a keyword, and a rename, a removal, or a change to an existing one's meaning or type waits for 10.0,
    because published sibling extensions construct them (:ref:`api_public`).
@@ -455,6 +528,7 @@ Schema
    :members: FieldsSchema, TypeFieldsSchema, FieldShape, LinkShape, FieldSchema,
              FieldFunctionArray, LinksFunctionArray, FieldLiteralValue, LinkSchema,
              LinkDisplayConfig, LinkTargetTypes, LinksLiteralValue, BackLinksSchema,
+             TypedCountSchema,
              AllowedTypes, narrowing_problems
 
 .. automodule:: sphinx_needs.derive

@@ -3,6 +3,11 @@
 needsequence
 ============
 
+.. page-summary::
+
+   How to draw a sequence diagram from needs and the links between them with ``needsequence``: the start
+   needs, the link types followed, and filtering participants.
+
 .. versionadded:: 0.5.5
 
 ``needsequence`` adds a sequence-chart to your documentation.
@@ -124,7 +129,7 @@ start
 ~~~~~
 
 The ``:start:`` option takes a comma separated list of need ids and uses it as the starting point for
-further examination of sequence data.
+further examination of sequence data. A need part's address (``ID.part``) reads as the part's need.
 
 First need of ``:start:`` gets painted first. The need includes all related messages and other participants.
 

@@ -6,15 +6,15 @@ import difflib
 import json
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from copy import deepcopy
 from functools import partial
 from itertools import chain
 from pathlib import Path
 from timeit import default_timer as timer  # Used for timing measurements
-from typing import Any, Final, Literal, TypedDict, TypeVar, cast
+from typing import Any, Final, Literal, NamedTuple, TypedDict, TypeVar, cast
 
 from docutils import nodes
-from docutils.parsers.rst import directives as rst_directives
 from sphinx.application import Sphinx
 from sphinx.builders import Builder
 from sphinx.config import Config
@@ -24,13 +24,27 @@ from sphinx.environment import BuildEnvironment
 import sphinx_needs.debug as debug  # Need to set global var in it for timeing measurements
 import sphinx_needs.logging as needs_logging
 from sphinx_needs import __version__
-from sphinx_needs._incremental import get_updated_docs, stash_purged_doc
+from sphinx_needs._directive_name import (
+    DIRECTIVE_NAME_VALUES,
+    NeedsDomain,
+    check_directive_name_config,
+    register_need_directive,
+)
+from sphinx_needs._hidden_needs import check_config as check_hidden_needs_config
+from sphinx_needs._incremental import (
+    forget_incremental_stash,
+    get_updated_docs,
+    stash_purged_doc,
+)
+from sphinx_needs._link_look import PROPERTIES as LINK_LOOK_PROPERTIES
+from sphinx_needs._link_look import is_empty, read_link_look
 from sphinx_needs._need_templates import (
     merge_template_probes,
     purge_template_probes,
     reread_on_template_inputs_change,
 )
-from sphinx_needs._needsfile_v2a1 import check_json_format_config
+from sphinx_needs._needsfile_draft import check_json_format_config
+from sphinx_needs._styles import BLANKS, validate_styles
 from sphinx_needs._wording import joined, title_hint
 from sphinx_needs.api import get_needs_view
 from sphinx_needs.builder import (
@@ -46,6 +60,7 @@ from sphinx_needs.card_layouts import compile_card_layouts
 from sphinx_needs.config import (
     _NEEDS_CONFIG,
     DEFAULT_NEED_TYPES,
+    LINK_POINTS_TO_VALUES,
     LinkOptionsType,
     NeedField,
     NeedFields,
@@ -63,6 +78,7 @@ from sphinx_needs.data import (
     SphinxNeedsData,
     _forget_schema_of_this_build,
     _mark_schema_of_this_build,
+    _ModelSources,
     merge_data,
 )
 from sphinx_needs.defaults import (
@@ -93,7 +109,7 @@ from sphinx_needs.derive import (
 from sphinx_needs.directives.list2need import List2Need, List2NeedDirective
 from sphinx_needs.directives.need import (
     NEED_DIRECTIVE_OPTIONS,
-    NeedDirective,
+    NeedLabels,
     analyse_need_locations,
     html_depart,
     html_visit,
@@ -195,6 +211,9 @@ from sphinx_needs.needs_schema import (
     LinkSchema,
     LinksLiteralValue,
     LinkTargetTypes,
+    TypedCountDirection,
+    TypedCountSchema,
+    UnclosedCallback,
     _inherit_keywords,
     create_inherited_field,
     narrowing_problems,
@@ -207,7 +226,12 @@ from sphinx_needs.roles.need_count import NeedCount, process_need_count
 from sphinx_needs.roles.need_func import NeedFunc, NeedFuncRole, process_need_func
 from sphinx_needs.roles.need_incoming import NeedIncoming, process_need_incoming
 from sphinx_needs.roles.need_outgoing import NeedOutgoing, process_need_outgoing
-from sphinx_needs.roles.need_part import NeedPart, NeedPartRole, process_need_part
+from sphinx_needs.roles.need_part import (
+    NeedPart,
+    NeedPartRole,
+    process_need_part,
+    unwrap_need_parts,
+)
 from sphinx_needs.roles.need_ref import NeedRef, process_need_ref
 from sphinx_needs.roles.variant import VariantRole
 from sphinx_needs.schema.config import (
@@ -232,13 +256,16 @@ from sphinx_needs.utils import node_match
 from sphinx_needs.variant_data import VariantDataProxy
 from sphinx_needs.warnings import process_warnings
 from ub_project import (
+    EXTEND_KEY,
     NO_DATA_FILE,
     VARIANT_DATA_LOCATION,
     VARIANTS_UNKNOWN_KEY,
+    MergedProject,
     NoDataFile,
+    ProjectChain,
     ProjectConfigError,
-    load_toml,
-    read_variants,
+    load_project,
+    read_project_variants,
     resolve_variant_data,
     select_table,
 )
@@ -320,33 +347,33 @@ def setup(app: Sphinx) -> dict[str, Any]:
 
     NeedsSphinxConfig.add_config_values(app)
 
-    # Define nodes
-    app.add_node(
-        Need, html=(html_visit, html_depart), latex=(latex_visit, latex_depart)
+    # Define nodes. A node with an html visitor is registered by `_add_html_node`,
+    # which gives the visitor to epub too (its docstring says why epub must be named).
+    _add_html_node(
+        app, Need, (html_visit, html_depart), latex=(latex_visit, latex_depart)
     )
     app.add_node(Needbar)
     app.add_node(Needimport)
     app.add_node(Needlist)
     app.add_node(Needtable)
     # The three docutils sub-classes a needtable's HTML is built from. They exist only so
-    # that the HTML writers can emit attributes docutils has no other channel for (the
-    # markup contract in `design/needstable-contract.md`); NO other builder gets a
-    # visitor, so `SphinxTranslator.dispatch_visit` walks the MRO and latex, text,
-    # texinfo and man render them as the plain `table`/`row`/`entry` they subclass.
-    app.add_node(
-        NeedtableTable,
-        html=(html_visit_needtable_table, html_depart_needtable_table),
+    # that the builders that write HTML can emit attributes docutils has no other channel
+    # for (the markup contract in `design/needstable-contract.md`); NO builder of another
+    # format gets a visitor, so `SphinxTranslator.dispatch_visit` walks the MRO and latex,
+    # text, texinfo and man render them as the plain `table`/`row`/`entry` they subclass.
+    _add_html_node(
+        app, NeedtableTable, (html_visit_needtable_table, html_depart_needtable_table)
     )
-    app.add_node(
-        NeedtableRow,
-        html=(html_visit_needtable_row, html_depart_needtable_row),
+    _add_html_node(
+        app, NeedtableRow, (html_visit_needtable_row, html_depart_needtable_row)
     )
-    app.add_node(
+    _add_html_node(
+        app,
         NeedtableHeader,
-        html=(html_visit_needtable_header, html_depart_needtable_header),
+        (html_visit_needtable_header, html_depart_needtable_header),
     )
     app.add_node(NeedflowPlantuml)
-    app.add_node(NeedflowGraphiz, html=(html_visit_needflow_graphviz, None))
+    _add_html_node(app, NeedflowGraphiz, (html_visit_needflow_graphviz, None))
     app.add_node(Needpie)
     app.add_node(Needsequence)
     app.add_node(Needgantt)
@@ -355,20 +382,25 @@ def setup(app: Sphinx) -> dict[str, Any]:
     app.add_node(Needextend)
     app.add_node(Needuml)
     app.add_node(List2Need)
-    app.add_node(
+    _add_html_node(
+        app,
         NeedPart,
-        html=(visitor_dummy, visitor_dummy),
+        (visitor_dummy, visitor_dummy),
         latex=(visitor_dummy, visitor_dummy),
     )
-    app.add_node(
+    _add_html_node(
+        app,
         NeedRef,
-        html=(visitor_dummy, visitor_dummy),
+        (visitor_dummy, visitor_dummy),
         latex=(visitor_dummy, visitor_dummy),
     )
 
     ########################################################################
     # DIRECTIVES
     ########################################################################
+
+    # every need type's directive under its qualified name, ``need:<directive>``
+    app.add_domain(NeedsDomain)
 
     # Define directives
     app.add_directive("needbar", NeedbarDirective)
@@ -435,6 +467,7 @@ def setup(app: Sphinx) -> dict[str, Any]:
     # EVENTS
     ########################################################################
     # Make connections to events
+    app.connect("config-inited", read_bool_override, priority=9)  # Sphinx 7 only
     app.connect("config-inited", load_config_from_toml, priority=10)  # runs early
     # runs directly after the toml config is loaded, which can set the variant data,
     # and before anything that may want to read the merged map,
@@ -456,6 +489,9 @@ def setup(app: Sphinx) -> dict[str, Any]:
     app.connect("config-inited", compile_string_links, priority=551)
     app.connect("config-inited", check_configuration, priority=600)  # runs late
 
+    # the first event of every build, before anything writes the stored needs (Sphinx
+    # purges a removed document after it); priority 0: a template-input handler runs after it
+    app.connect("env-get-outdated", start_needs_build, priority=0)
     # a change of the template folder, or of the render context, re-reads the
     # documents with templated needs (their template files are dependencies)
     app.connect("env-get-outdated", reread_on_template_inputs_change)
@@ -479,6 +515,8 @@ def setup(app: Sphinx) -> dict[str, Any]:
     app.connect("env-purge-doc", purge_needs)
     app.connect("env-purge-doc", purge_template_probes)
 
+    # a label written directly before a need: an anchor on the need (#2126)
+    app.add_transform(NeedLabels)
     app.connect("doctree-read", analyse_need_locations)
 
     app.connect("env-merge-info", merge_data)
@@ -511,6 +549,8 @@ def setup(app: Sphinx) -> dict[str, Any]:
     )
     app.connect("doctree-resolved", process_need_nodes)
     app.connect("doctree-resolved", process_creator(NODE_TYPES))
+    # last: a writer gets a part in a page's body without its NeedPart wrapper (#2556)
+    app.connect("doctree-resolved", unwrap_need_parts, priority=900)
 
     app.connect("write-started", process_schemas)
     app.connect("write-started", ensure_post_process_needs_data)
@@ -594,26 +634,62 @@ def process_creator(
     return process_caller
 
 
+# --- Sphinx 7 only; remove with the Sphinx 8 floor -----------------------------------
+def read_bool_override(_app: Sphinx, config: Config) -> None:
+    """Read ``-D needs_views_include_parts=0`` (and ``=1``) as the boolean it means.
+
+    From Sphinx 8, ``Config.convert_overrides`` turns ``0`` and ``1`` into ``False`` and
+    ``True`` for a value that may be a boolean. Sphinx 7.4 turns a text into a boolean
+    only for a value whose default is a boolean or whose one valid type is ``bool``,
+    and declares no other type, reading every text but ``0`` and the empty one as
+    true; this value's default is ``None`` and it may be ``None``, so 7.4 passes the
+    text through: read as it came, ``"0"`` would be true, and its type reported.
+    """
+    name = "needs_views_include_parts"
+    overrides = getattr(config, "overrides", None)
+    if not isinstance(overrides, dict) or overrides.get(name) not in ("0", "1"):
+        return
+    if (value := config[name]) in ("0", "1"):
+        config[name] = value == "1"
+
+
+# ------------------------------------------------------------------------------------
+
+
 def load_config_from_toml(app: Sphinx, config: Config) -> None:
     """
     Load config from toml file, if defined in conf.py
 
-    All configs starting with "schema_" are loaded from a dedicated
-    "schema" table in the toml file.
+    Every option is a key of the ``[needs]`` table, the ``schema_*`` ones included
+    (``schema_definitions_from_json``, not a ``[needs.schema]`` sub-table): a
+    ``schema`` key is no option, and is ignored as any other unknown key is, as ubCode
+    ignores it.
 
     The variant data is read by ``ub_project`` (:func:`_load_variants_from_toml`), from
     the ``[variants]`` table or its legacy location, the ``variant_data*`` keys of the
     ``[needs]`` table.
+
+    Read without ``needs_from_toml_table``, the file's ``extend`` is followed through
+    ``ub_project``: the file and every file it inherits from are merged with ubCode's
+    rule (each ``[needs]`` key taken whole from the nearest file that sets it), and a
+    relative path is resolved at the directory of the file that set it. Under
+    ``needs_from_toml_table`` it is not followed, and an ``extend`` key is warned about.
     """
     needs_config = NeedsSphinxConfig(config)
     if needs_config.from_toml is None:
         return
 
-    # resolve relative to confdir
-    toml_file = Path(app.confdir, needs_config.from_toml).resolve()
+    # relative to confdir. `extend` is followed from the file as named, a symlink kept
+    # where it is, as ubCode follows it; the named file's own relative paths are anchored
+    # at the directory of the file it resolves to, as they always were
+    named_file = Path(app.confdir, needs_config.from_toml)
+    toml_file = named_file.resolve()
+    named_directory = toml_file.parent
     toml_path = needs_config.from_toml_table
 
     if not toml_file.exists():
+        # named as checked: the resolved path (a lexical name can differ from it through
+        # a symlink and `..`, and would name a file that may well exist)
         log_warning(
             LOGGER,
             f"'needs_from_toml' file does not exist: {toml_file}",
@@ -622,11 +698,13 @@ def load_config_from_toml(app: Sphinx, config: Config) -> None:
         )
         return
     try:
-        toml_doc = load_toml(toml_file)
+        # under a prefix the tables are someone's `[tool.<name>]`, and ubCode's `extend`
+        # is a top-level key: not followed there (ub-project's contract, section 11.6)
+        chain = load_project(named_file, follow=not toml_path)
     except Exception as e:
-        # not only ProjectConfigError: the TOML parser can also fail with a
-        # RecursionError, for example, which ``load_toml`` does not wrap; either way the
-        # file only warns
+        # every refusal is a ProjectConfigError; anything else is caught all the same,
+        # since an unreadable file only warns -- and so does an `extend` chain it cannot
+        # follow
         log_warning(
             LOGGER,
             f"Error loading 'needs_from_toml' file: {e}",
@@ -634,15 +712,24 @@ def load_config_from_toml(app: Sphinx, config: Config) -> None:
             None,
         )
         return
+    if toml_path and (
+        EXTEND_KEY in chain.files[0].data
+        or _is_present(chain.files[0].data, (*toml_path, EXTEND_KEY))
+    ):
+        log_warning(
+            LOGGER,
+            f"'needs_from_toml' file {chain.path} has an `{EXTEND_KEY}` key, which is not "
+            "followed under needs_from_toml_table: only the tables of this file are read",
+            "config",
+            None,
+        )
+    merged = chain.merge()
+    toml_doc = merged.data
     try:
         toml_data: Any = toml_doc
         for key in (*toml_path, "needs"):
             toml_data = toml_data[key]
         assert isinstance(toml_data, dict), "Data must be a dict"
-        if "schema" in toml_data:
-            assert isinstance(toml_data["schema"], dict), (
-                "'schema' table must be a dict"
-            )
 
     except Exception as e:
         # a file holding a variants table and no needs table is read: the variant data
@@ -676,34 +763,63 @@ def load_config_from_toml(app: Sphinx, config: Config) -> None:
             continue
         if (reason := NeedsSphinxConfig.toml_ignored_reason(key)) is not None:
             # never read, so every occurrence is reported, an empty one included
+            origin = merged.origin((*toml_path, "needs", key))
+            where = (
+                ""
+                if origin is None or origin == merged.path
+                else f" (in {origin}, which it extends)"
+            )
             log_warning(
                 LOGGER,
-                f"'needs_from_toml' file sets {key!r}, which is ignored: {reason}",
+                f"'needs_from_toml' file sets {key!r}{where}, which is ignored: {reason}",
                 "config",
                 None,
             )
             continue
         config[config_key] = NeedsSphinxConfig.convert_field_value(
-            key, value, toml_file.parent
+            key,
+            value,
+            _origin_directory(merged, (*toml_path, "needs", key), named_directory),
         )
-
-    schema_config_overridden = "needs_schema_" in overridden_keys
-    for key, value in toml_data.get("schema", {}).items():
-        if key not in allowed_keys:
-            continue
-        if schema_config_overridden or f"needs_schema_{key}" in overridden_keys:
-            continue
-        config["needs_schema_"][key] = NeedsSphinxConfig.convert_field_value(
-            key, value, toml_file.parent, "schema_"
-        )
+        if key == "json_origin":
+            _keep_dotted_overrides(config, config_key)
 
     _load_variants_from_toml(
         config,
-        toml_doc,
-        toml_file,
+        chain,
+        merged,
         tuple(toml_path),
         overridden_keys,
         Path(app.confdir),
+        named_directory,
+    )
+
+
+def _keep_dotted_overrides(config: Config, name: str) -> None:
+    """A dotted ``-D name.key=value`` wins over the table the TOML file set, key by key
+    (``needs_json_origin`` only: the draft ``"2a3"``'s rule 19).
+
+    Sphinx moves such an override out of ``config.overrides`` into the raw configuration's
+    dict of that name (``_raw_config``, where conf.py's own values are), so the skip
+    above for a ``-D``-set name never sees it, and the TOML value would replace it. That
+    dict cannot tell a ``-D`` key from conf.py's own: a project setting the name in both
+    conf.py and the TOML file gets conf.py's keys over the TOML's (a documented gap).
+    """
+    raw = getattr(config, "_raw_config", None)
+    dotted = raw.get(name) if isinstance(raw, dict) else None
+    told = config[name]
+    if isinstance(dotted, dict) and dotted and isinstance(told, dict):
+        config[name] = {**told, **dotted}
+
+
+def _origin_directory(
+    merged: MergedProject, key_path: tuple[str, ...], named_directory: Path
+) -> Path:
+    """The directory a relative path read at *key_path* is resolved at: that of the file
+    of the ``extend`` chain that set it, *named_directory* for the named file (the
+    directory of the file it resolves to), or when no single file did."""
+    return (
+        merged.directory(key_path, named_directory=named_directory) or named_directory
     )
 
 
@@ -736,11 +852,12 @@ def _is_overridden(legacy_key: str, overridden_keys: set[str]) -> bool:
 
 def _load_variants_from_toml(
     config: Config,
-    toml_doc: dict[str, object],
-    toml_file: Path,
+    chain: ProjectChain,
+    merged: MergedProject,
     prefix: tuple[str, ...],
     overridden_keys: set[str],
     confdir: Path,
+    named_directory: Path,
 ) -> None:
     """Read the variant data of the ``needs_from_toml`` file, through ``ub_project``.
 
@@ -762,7 +879,11 @@ def _load_variants_from_toml(
       time. Writing the merged map instead would override a ``conf.py`` value for a key
       the TOML does not set, which must fill that gap;
     - the findings are reported as warnings, except the legacy location, which is
-      reported with ``-v`` only for now.
+      reported with ``-v`` only for now;
+    - the variant data is read across the ``extend`` chain (*chain*, merged as *merged*):
+      the location is chosen on the merged document, and a relative data file is
+      resolved at the directory of the file that set it -- *named_directory*, that of the
+      resolved file, for the named file's own.
 
     :raises NeedsConfigException: If ``ub_project`` refuses the variant data, or a table
         path with an empty ``needs_from_toml_table`` entry.
@@ -776,12 +897,12 @@ def _load_variants_from_toml(
         override = confdir / value if value else NO_DATA_FILE
 
     try:
-        result = read_variants(
-            toml_doc,
-            toml_file,
+        result = read_project_variants(
+            chain,
             needs_table=needs_table,
             variants_table=variants_table,
             data_file_override=override,
+            named_directory=named_directory,
         )
     except (ProjectConfigError, ValueError) as error:
         # ValueError: a table path ub_project refuses (an empty needs_from_toml_table
@@ -802,9 +923,10 @@ def _load_variants_from_toml(
         return
     if result.location == "variants":
         # absent when an override is read with neither location declared
-        table, keys = select_table(toml_doc, variants_table) or {}, _VARIANT_KEYS
+        table_at, keys = variants_table, _VARIANT_KEYS
     else:
-        table, keys = select_table(toml_doc, needs_table) or {}, _LEGACY_VARIANT_KEYS
+        table_at, keys = needs_table, _LEGACY_VARIANT_KEYS
+    table = select_table(merged.data, table_at) or {}
     inline_key, file_key = keys
     if (inline := table.get(inline_key)) is not None and not _is_overridden(
         "variant_data", overridden_keys
@@ -816,7 +938,9 @@ def _load_variants_from_toml(
         # today's converter (``_abs_path``), so the confval's string is what the [needs]
         # loop wrote; ``result.data_file`` is joined, not resolved
         config["needs_variant_data_file"] = NeedsSphinxConfig.convert_field_value(
-            "variant_data_file", file_value, toml_file.parent
+            "variant_data_file",
+            file_value,
+            _origin_directory(merged, (*table_at, file_key), named_directory),
         )
 
 
@@ -824,6 +948,7 @@ def _load_variants_from_toml(
 #: ``id_regex``: the pattern the ids of the type's needs match, beside ``needs_id_regex``.
 NEED_TYPE_KEYS = (
     "directive",
+    "directive_name",
     "title",
     "prefix",
     "color",
@@ -850,6 +975,9 @@ NEED_TYPE_FIELD_KEYS = (
 
 #: The keys of an entry of a need type's ``links`` table: a link type is not nullable.
 #: ``target_types`` narrows as ``schema`` does: it is no part of a link type's shape.
+#: ``points_to`` is the type's own: a declaration may give any value, which its needs
+#: and those of the types inheriting from it that give none read
+#: (:meth:`~sphinx_needs.needs_schema.FieldsSchema.points_to`).
 NEED_TYPE_LINK_KEYS = (
     "description",
     "schema",
@@ -858,14 +986,22 @@ NEED_TYPE_LINK_KEYS = (
     "derive",
     "target_types",
     "severity",
+    "points_to",
 )
 
 #: The keys of an entry of a need type's ``back_links`` table, named after a link type
 #: ``l``: how many links of ``l`` point to a need of the type, its back links
 #: ``<l>_back`` (``schema``, of :data:`~sphinx_needs.needs_schema.BACK_LINKS_KEYWORDS`
-#: alone), and the severity of a need failing the count. Any other key refuses the
-#: entry.
-NEED_TYPE_BACK_LINK_KEYS = ("description", "schema", "severity")
+#: alone), the severity of a need failing the count, and ``from``, its typed counts by
+#: the source's type (:data:`NEED_TYPE_TYPED_COUNT_KEYS` each). Any other key refuses
+#: the entry.
+NEED_TYPE_BACK_LINK_KEYS = ("description", "schema", "severity", "from")
+
+#: The keys of a typed count, a value of the ``from`` of a ``back_links`` entry or of
+#: the ``to`` of a ``links`` entry (:class:`~sphinx_needs.needs_schema.TypedCountSchema`):
+#: its ``schema`` takes :data:`~sphinx_needs.needs_schema.BACK_LINKS_KEYWORDS` alone.
+#: Any other key refuses the count, and that count alone.
+NEED_TYPE_TYPED_COUNT_KEYS = ("description", "schema", "severity")
 
 #: The keys of a link type that are the same on every need type -- how its links are
 #: drawn, whether they are copied into ``links``, whether a dead link is allowed,
@@ -883,14 +1019,36 @@ NEED_TYPE_LINK_SHAPE_KEYS = (
     "style_part",
     "style_start",
     "style_end",
+    "line",
+    "arrow",
 )
 
-#: The keys of an entry of a need type's ``links`` table, of a link type's declaration.
-_NEED_TYPE_LINK_ENTRY_KEYS = (*NEED_TYPE_LINK_KEYS, *NEED_TYPE_LINK_SHAPE_KEYS)
+#: The keys of an entry of a need type's ``links`` table, of a link type's declaration,
+#: and ``to``, its typed counts by the target's type
+#: (:data:`NEED_TYPE_TYPED_COUNT_KEYS` each), which declares nothing of the link type.
+_NEED_TYPE_LINK_ENTRY_KEYS = (*NEED_TYPE_LINK_KEYS, *NEED_TYPE_LINK_SHAPE_KEYS, "to")
 
 
 def _type_name(value: object) -> str:
     return type(value).__name__
+
+
+def _older_key_not_a_string(key: str, value: object, link: str, where: str) -> str:
+    """The warning for a ``style``, ``style_part``, ``style_start`` or ``style_end`` of
+    the link type *link* of the configuration *where* that is no string, and how it is
+    drawn: a start or an end, and a ``style`` (``style_part``) that is falsy, as an
+    empty string on either engine; any other ``style`` gives no line and no colour, and
+    PlantUML is still given its text in the brackets."""
+    read = (
+        "it gives no line and no colour, and a PlantUML needflow is given its text "
+        "in the arrow's brackets, as before"
+        if key in ("style", "style_part") and value
+        else "it is read as an empty string"
+    )
+    return (
+        f"the value {value!r} of key {key!r} of link type {link!r} in {where!r} is "
+        f"not a string (got {_type_name(value)}); {read}"
+    )
 
 
 def _is_names(value: object) -> bool:
@@ -917,9 +1075,15 @@ _SHAPES: Mapping[str, tuple[str, Callable[[object], bool]]] = {
     "style": ("a string", lambda v: isinstance(v, str)),
     "inherits": ("a non-empty string", lambda v: isinstance(v, str) and bool(v)),
     "id_regex": ("a string", lambda v: isinstance(v, str)),
+    "directive_name": (
+        "one of 'claim', 'yield' and 'qualified'",
+        lambda v: v in DIRECTIVE_NAME_VALUES,
+    ),
     "fields": ("a mapping", lambda v: isinstance(v, Mapping)),
     "links": ("a mapping", lambda v: isinstance(v, Mapping)),
     "back_links": ("a mapping", lambda v: isinstance(v, Mapping)),
+    "from": ("a mapping", lambda v: isinstance(v, Mapping)),
+    "to": ("a mapping", lambda v: isinstance(v, Mapping)),
     "description": ("a string", lambda v: isinstance(v, str)),
     "schema": ("a mapping", lambda v: isinstance(v, Mapping)),
     "nullable": ("a boolean", lambda v: isinstance(v, bool)),
@@ -935,9 +1099,15 @@ _SHAPES: Mapping[str, tuple[str, Callable[[object], bool]]] = {
     "copy": ("a boolean", lambda v: isinstance(v, bool)),
     "allow_dead_links": ("a boolean", lambda v: isinstance(v, bool)),
     "summary": ("a boolean", lambda v: isinstance(v, bool)),
+    "points_to": (
+        f"one of {joined([repr(v) for v in LINK_POINTS_TO_VALUES])}",
+        lambda v: isinstance(v, str) and v in LINK_POINTS_TO_VALUES,
+    ),
     "style_part": ("a string", lambda v: isinstance(v, str)),
     "style_start": ("a string", lambda v: isinstance(v, str)),
     "style_end": ("a string", lambda v: isinstance(v, str)),
+    "line": ("a string", lambda v: isinstance(v, str)),
+    "arrow": ("a string", lambda v: isinstance(v, str)),
 }
 
 
@@ -973,7 +1143,7 @@ def _got(name: str, value: object) -> str:
             if not value
             else "a list with an item that is not a non-empty string"
         )
-    if name == "severity" and isinstance(value, str):
+    if name in ("severity", "directive_name", "points_to") and isinstance(value, str):
         return repr(value)
     return repr(value) if value == "" else _type_name(value)
 
@@ -1077,6 +1247,9 @@ def _normalise_declarations(
 
     A ``back_links`` entry is a count, which refuses the whole entry for a key it does
     not take (:func:`_declare_back_links`): such a key is kept, and not reported here.
+    A ``from`` (of a ``back_links`` entry) or ``to`` (of a ``links`` entry) that is not
+    a mapping is a key not of its shape; what it holds, the typed counts, is checked
+    where each is declared (:func:`_declare_typed_counts`), one count at a time.
     """
     known = {
         "fields": NEED_TYPE_FIELD_KEYS,
@@ -1167,12 +1340,15 @@ def _normalise_need_types(
     ``style*`` that is not a string, a ``schema`` or a ``derive`` that is not a
     mapping, a ``nullable``, ``copy``, ``allow_dead_links`` or ``summary`` that is not
     a boolean, ``predicates`` that are not a list of (filter, value) pairs, a
-    ``severity`` that is not one of ``violation``, ``warning`` and ``info``. Only the
+    ``severity`` that is not one of ``violation``, ``warning`` and ``info``, a
+    ``points_to`` that is not one of ``upstream``, ``downstream`` and ``peer``. Only the
     shape is checked here: what a declaration names, and whether its values apply to
     the field, is for :func:`create_schema`, which knows the fields and every need type.
 
-    A directive name is otherwise not checked: which names docutils accepts is
-    docutils' concern.
+    A directive name with a ``:`` is refused (the entry is dropped): every need type is
+    also written ``need:<directive>``, in the ``need`` domain, and a ``:`` would make
+    that another domain's name. A directive name is otherwise not checked: which names
+    docutils accepts is docutils' concern.
 
     The function is pure: the value is not modified, and nothing is logged. A resolved
     list resolves to itself, with no findings.
@@ -1246,6 +1422,13 @@ def _normalise_need_types(
                 )
             resolved = {"directive": key}
             resolved.update((k, v) for k, v in entry.items() if k != "directive")
+        if ":" in resolved["directive"]:
+            findings.append(
+                f"{named} has directive = {resolved['directive']!r}, which has a ':': "
+                "a directive name of a need type cannot (its needs are written "
+                "'.. need:<directive>::' too); the entry is ignored"
+            )
+            continue
 
         # a bare entry naming a default type narrows it: it is filled below
         default = (
@@ -1359,25 +1542,21 @@ def resolve_need_types(_app: Sphinx, config: Config) -> None:
 
 
 def _register_need_directive(app: Sphinx, name: str) -> None:
-    """Register the need directive under a need type's name, once.
+    """Register the need directive under a need type's name, once, as the type's
+    ``directive_name`` (else ``needs_directive_name``) says.
 
     Both ``load_config`` and ``add_need_type`` register the directive of a need type,
     and either may run first: ``add_need_type`` is called from other extensions'
     ``config-inited`` handlers, at the same priority as ``load_config`` or earlier. A
     name that already holds :class:`NeedDirective` itself is left alone, so a type
-    registers its directive once whichever comes first (#2271). Any other directive
-    under the name is overridden as before, with Sphinx's ``already registered``
-    warning: only the need directive's own registration is skipped.
+    registers its directive once whichever comes first (#2271). Whether another
+    directive has the bare name is decided here, when the type's directive is
+    registered (see :mod:`sphinx_needs._directive_name`).
 
     :param app: The Sphinx application.
     :param name: The need type's directive name.
     """
-    # the registry Sphinx's own ``is_directive_registered`` reads, which docutils'
-    # stubs do not declare
-    registry = rst_directives._directives  # ty: ignore[unresolved-attribute]
-    if registry.get(name) is NeedDirective:
-        return
-    app.add_directive(name, NeedDirective)
+    register_need_directive(app, name)
 
 
 def load_config(app: Sphinx, *_args: Any) -> None:
@@ -1513,6 +1692,7 @@ def load_config(app: Sphinx, *_args: Any) -> None:
                         f"Schema type for option '{option}' is not 'integer' or 'number' as required by needgantt."
                     )
 
+    check_directive_name_config(app.config)
     for t in needs_config.types:
         # Register requested types of needs
         _register_need_directive(app, t["directive"])
@@ -1586,6 +1766,30 @@ def _refuse_global_severity(
             "config",
             None,
         )
+
+
+#: a node's visitor pair for one builder: ``(visit, depart)``, ``depart`` may be ``None``
+_VisitorPair = tuple[Callable[..., Any], Callable[..., Any] | None]
+
+
+def _add_html_node(
+    app: Sphinx, node: type[nodes.Element], html: _VisitorPair, **others: _VisitorPair
+) -> None:
+    """Register a node whose ``html`` visitor pair is given to ``epub`` as well.
+
+    Sphinx looks a node's visitors up under the builder's name, and falls back to its
+    format (``html``, for epub) only when no extension registered any visitor under that
+    name; sphinx-data-viewer, which sphinx-needs loads, registers one for ``epub``. So the
+    epub builder had no visitor for a node registered for ``html`` alone: it wrote the
+    node as the docutils node it subclasses (a needtable's table, rows and cells), or,
+    where it subclasses none the writer knows (a graphviz needflow, a need role or a
+    need part in a title), ended the build on it.
+
+    :param html: The visitor pair of the html builders.
+    :param others: The visitor pairs of other builders, by builder name, as ``add_node``
+        takes them.
+    """
+    app.add_node(node, override=False, html=html, epub=html, **others)
 
 
 def visitor_dummy(*_args: Any, **_kwargs: Any) -> None:
@@ -1857,14 +2061,12 @@ def merge_default_configs(_app: Sphinx, config: Config) -> None:
             "outgoing": "links outgoing",
             "incoming": "links incoming",
             "copy": False,
-            "color": "#000000",
         }
     if "parent_needs" not in needs_config._links:
         needs_config._links["parent_needs"] = {
             "outgoing": "parent needs",
             "incoming": "child needs",
             "copy": False,
-            "color": "#333333",
         }
 
     # Ensure all links have outgoing and incoming defined, so that we can rely on it later on.
@@ -1897,6 +2099,9 @@ def check_configuration(app: Sphinx, config: Config) -> None:
     """
     needs_config = NeedsSphinxConfig(config)
     check_json_format_config(needs_config)
+    check_hidden_needs_config(needs_config)
+    # read once, as the configuration is: a project with no diagram is told too
+    validate_styles(needs_config.styles)
     # a field declared on need types alone is checked as a field (a core field or a
     # link type a type's entry names is none: the entry narrows it, or is refused)
     fields = {
@@ -2164,6 +2369,54 @@ def _type_link_names(needs_config: NeedsSphinxConfig) -> set[str]:
     }
 
 
+def warn_names_ending_in_underscore(app: Sphinx) -> None:
+    """Warn once for each field or link type whose name ends in ``_``.
+
+    docutils parses the name of a reStructuredText directive option as inline markup:
+    ``:a_:`` is a hyperlink reference whose text is ``a``, so it reaches a directive as
+    the option ``a``, and the field or link type ``a_`` is not set from it. Not every
+    such name is read as a reference (``a___``, ``a._`` are not), so the warning says
+    "may". The name is declared all the same, as before (sphinx-needs#2610).
+
+    The fields of ``needs_fields`` and ``needs_extra_options`` (an extension's or a
+    service's are their author's to name), the link types of ``needs_links`` and
+    ``needs_extra_links``, and the fields and link types of each ``needs_types`` entry
+    (an ``ubproject.toml`` table is read into these); a name declared on several of
+    them is named once, by the first.
+    """
+    needs_config = NeedsSphinxConfig(app.config)
+    #: each name, with the declaration that names it and whether it is a link type
+    named: dict[str, tuple[str, str]] = {}
+    for name, params in _NEEDS_CONFIG.fields.items():
+        if params.source in {"needs_fields", "needs_extra_options"}:
+            named.setdefault(name, (f"{params.source}[{name!r}]", "field"))
+    for name, entry in _global_link_entries(needs_config).items():
+        named.setdefault(name, (f"{entry}[{name!r}]", "link type"))
+    # a bare entry narrowing an extension's need type is in ``needs_config.types`` once
+    # the extension has added it; one no extension claims is reported as ignored
+    for entry in needs_config.types:
+        if not isinstance(entry, Mapping):
+            continue
+        declared = f"needs_types[{entry.get('directive')!r}]"
+        for table, kind in (("fields", "field"), ("links", "link type")):
+            if isinstance(names := entry.get(table), Mapping):
+                for name in names:
+                    if isinstance(name, str):
+                        named.setdefault(name, (f"{declared}.{table}[{name!r}]", kind))
+    for name, (declared, kind) in named.items():
+        if not name.endswith("_"):
+            continue
+        escaped = name.replace("_", "\\_")
+        log_warning(
+            LOGGER,
+            f"{declared} declares a {kind} whose name ends in '_': reStructuredText "
+            "may read such an option name as a reference (':x_:' reaches a directive "
+            f"as the option 'x'); rename it (':{escaped}:' and MyST set it as written)",
+            "option_name_underscore",
+            None,
+        )
+
+
 def refuse_case_clashes(app: Sphinx) -> None:
     """Refuse two names a directive option cannot tell apart: equal ignoring case.
 
@@ -2242,6 +2495,7 @@ def create_schema(app: Sphinx, env: BuildEnvironment, _docnames: list[str]) -> N
     # before anything is built from them: every field is registered by now, a service's
     # too, so this sees every name
     refuse_case_clashes(app)
+    warn_names_ending_in_underscore(app)
     schema = FieldsSchema()
     report_unclaimed_narrowings()
     #: the ``derive`` findings, reported once the schema is complete
@@ -2264,8 +2518,15 @@ def create_schema(app: Sphinx, env: BuildEnvironment, _docnames: list[str]) -> N
     # and as ``c.is_a`` reads them, in every filter of this build: set at its start, as
     # the ``var`` proxy is (``NeedsSphinxConfig.is_a_types``)
     _NEEDS_CONFIG.build.is_a_types = below
+    #: each default and list of predicates set below, as the configuration wrote it,
+    #: where it is set: the resolved model prints it (kept with the schema)
+    as_written: dict[tuple[str | None, str, str], Any] = {}
     # a name of no need type in a filter's ``c.is_a`` is reported once per build
     _NEEDS_CONFIG.build.is_a_reported.clear()
+    # and one reading a namespace value while namespaced ids are off
+    _NEEDS_CONFIG.build.namespaced_ids_off_reported.clear()
+    # and a view whose result holds a part while needs_views_include_parts is unset
+    _NEEDS_CONFIG.build.views_include_parts_reported.clear()
     #: one rule for the name of a link type's back links, wherever the field or link
     #: type of that name comes from (every field is registered by now, a service's
     #: too): what it refuses does not exist, and is not read from the configuration
@@ -2445,6 +2706,7 @@ def create_schema(app: Sphinx, env: BuildEnvironment, _docnames: list[str]) -> N
                         core_override["default"],
                         "needs_fields",
                         allow_coercion=True,
+                        authored=as_written,
                     )
                 if "predicates" in core_override:
                     _set_predicates_on_field(
@@ -2452,6 +2714,7 @@ def create_schema(app: Sphinx, env: BuildEnvironment, _docnames: list[str]) -> N
                         core_override["predicates"],
                         "needs_fields",
                         allow_coercion=True,
+                        authored=as_written,
                     )
             except Exception as exc:
                 raise NeedsConfigException(
@@ -2609,6 +2872,7 @@ def create_schema(app: Sphinx, env: BuildEnvironment, _docnames: list[str]) -> N
                         field_data.default,
                         field_data.source,
                         allow_coercion=True,
+                        authored=as_written,
                     )
                 if field_data.predicates is not None:
                     _set_predicates_on_field(
@@ -2616,6 +2880,7 @@ def create_schema(app: Sphinx, env: BuildEnvironment, _docnames: list[str]) -> N
                         field_data.predicates,
                         field_data.source,
                         allow_coercion=True,
+                        authored=as_written,
                     )
             schema.add_extra_field(
                 field,
@@ -2670,9 +2935,41 @@ def create_schema(app: Sphinx, env: BuildEnvironment, _docnames: list[str]) -> N
                 "outgoing": link.get("outgoing", name),
             }
             # Only override optional fields if explicitly set in config
-            for key in ("color", "style", "style_part", "style_start", "style_end"):
+            for key in ("style", "style_part", "style_start", "style_end"):
                 if key in link:
                     display_kwargs[key] = link[key]
+                    # a value that is no string is drawn as the look reads it, and
+                    # said once; not for a need type's declaration, which says it in
+                    # its own words: today that route's shape check drops the key
+                    # before it reaches here, so the condition states the intent
+                    if config_source != "needs_types" and not isinstance(
+                        link[key], str
+                    ):
+                        log_warning(
+                            LOGGER,
+                            _older_key_not_a_string(
+                                key, link[key], name, config_source
+                            ),
+                            "config",
+                            None,
+                        )
+            # a value of line, arrow or color that is not usable is one finding, and
+            # unset: the older keys then draw what they drew; an empty one is unset
+            look_keys = {k: v for k, v in link.items() if k in LINK_LOOK_PROPERTIES}
+            unusable = set()
+            for finding in read_link_look(look_keys)[1]:
+                log_warning(
+                    LOGGER, finding.message(name, config_source), "config", None
+                )
+                unusable.add(finding.key)
+            for key, value in look_keys.items():
+                # a usable value is a string, kept as written
+                if (
+                    key not in unusable
+                    and isinstance(value, str)
+                    and not is_empty(value)
+                ):
+                    display_kwargs[key] = value
             display_config = LinkDisplayConfig(**display_kwargs)
             derive = None
             by_type = None
@@ -2758,6 +3055,15 @@ def create_schema(app: Sphinx, env: BuildEnvironment, _docnames: list[str]) -> N
                     log_warning(LOGGER, text, "config", None)
                     summary = False
             summary = summary or path
+            # where the linked need stands: kept, and acted on nowhere; accepted
+            # beside any rule (on a summary or a union it means nothing). The link
+            # type's own value: a need type's entry may give its own
+            points_to = link.get("points_to", "upstream")
+            if "points_to" in link:
+                wrong, text = _not_of_their_shape(where, link, ("points_to",))
+                if wrong:
+                    log_warning(LOGGER, text, "config", None)
+                    points_to = "upstream"
             copied = link.get("copy", False)
             if summary and copied is True and authored:
                 # a copy in links would draw a summary link as an edge of links, which
@@ -2788,6 +3094,7 @@ def create_schema(app: Sphinx, env: BuildEnvironment, _docnames: list[str]) -> N
                 allow_dead_links=link.get("allow_dead_links", False)
                 and not dead_beside,
                 summary=summary,
+                points_to=points_to,
                 target_types=target_types,
                 derive=derive,
                 derive_by_type=by_type,
@@ -2903,6 +3210,7 @@ def create_schema(app: Sphinx, env: BuildEnvironment, _docnames: list[str]) -> N
                         link["default"],
                         config_source,
                         allow_coercion=True,
+                        authored=as_written,
                     )
                 if "predicates" in link:
                     _set_predicates_on_field(
@@ -2910,6 +3218,7 @@ def create_schema(app: Sphinx, env: BuildEnvironment, _docnames: list[str]) -> N
                         link["predicates"],
                         config_source,
                         allow_coercion=True,
+                        authored=as_written,
                     )
             schema.add_link_field(link_field)
         except Exception as exc:
@@ -2957,6 +3266,7 @@ def create_schema(app: Sphinx, env: BuildEnvironment, _docnames: list[str]) -> N
             default_config,
             allow_coercion=True,
             declared=_declared_defaults(needs_config, registered, links, name),
+            authored=as_written,
         )
 
     _report_derive_problems(
@@ -2986,13 +3296,17 @@ def create_schema(app: Sphinx, env: BuildEnvironment, _docnames: list[str]) -> N
         {"fields": shape_refused, "links": link_refused},
         type_tree=(below, need_types),
         declared_by_extensions=extension_local,
+        authored=as_written,
     )
     _resolve_id_patterns(schema, type_entries, order, parent)
     # the schema is complete: nothing declares a field once it is built
     schema.freeze()
 
     SphinxNeedsData(env)._set_schema(schema)
-    _mark_schema_of_this_build(app, schema)
+    # with what the resolved model reads beside it: never pickled, and this build's
+    _mark_schema_of_this_build(
+        app, schema, _ModelSources(parents=dict(parent), authored=as_written)
+    )
 
 
 def _copy_deprecation(where: str, name: str, schema: FieldsSchema) -> str:
@@ -3125,6 +3439,18 @@ def _read_derive_by_type(
 _SchemaT = TypeVar("_SchemaT", FieldSchema, LinkSchema)
 
 
+def _config_unclosed_reporter(where: str) -> UnclosedCallback:
+    """Report that the value the configuration gives at *where* opens a function it
+    does not close, and is kept as text: once, when the declaration is read, not for
+    each need it applies to (no location, as for the configuration's other
+    findings)."""
+
+    def report(message: str) -> None:
+        log_warning(LOGGER, f"{where}: {message}", "unclosed_function", None)
+
+    return report
+
+
 def _with_off_type_default(
     field: _SchemaT, value: Any, config_name: str
 ) -> tuple[_SchemaT, bool]:
@@ -3139,7 +3465,13 @@ def _with_off_type_default(
     if value is None:
         return field, False
     try:
-        converted = field.convert_or_type_check(value, allow_coercion=True)
+        converted = field.convert_or_type_check(
+            value,
+            allow_coercion=True,
+            on_unclosed=_config_unclosed_reporter(
+                f"{config_name}[{field.name!r}]['default']"
+            ),
+        )
     except Exception as exc:
         log_warning(
             LOGGER,
@@ -3786,7 +4118,9 @@ def _type_local_links(
             other = [
                 k
                 for k in NEED_TYPE_LINK_SHAPE_KEYS
-                if k in keys and keys[k] != shape[k] and not (beside and k == "summary")
+                if k in keys
+                and not _agrees(k, keys[k], shape[k])
+                and not (beside and k == "summary")
             ]
             if other:
                 key = other[0]
@@ -3833,11 +4167,34 @@ def _computes_paths(
         and isinstance(kind := rule.get("kind"), str)
         and kind in PATH_KINDS
         and all(
-            keys[k] == shape[k]
+            _agrees(k, keys[k], shape[k])
             for k in NEED_TYPE_LINK_SHAPE_KEYS
             if k != "summary" and k in keys
         )
         for _, keys in declarations
+    )
+
+
+def _agrees(key: str, value: object, shape: object) -> bool:
+    """Whether a declaration's *value* of the key *key* of a link type's shape agrees
+    with the link type's *shape* value: as written, but for one value.
+
+    A ``color`` of ``#000000`` agrees where the link type's colour is unset, and leaves it
+    unset. ``#000000`` was the colour every link type had before a needflow drew it, and
+    the documentation gave it as the default, so a later need type repeating it beside a
+    first that gives no colour agreed with it then; it is named here so that it still
+    does, and the project draws what it drew. Two cases agree that did not then: the
+    later ``#000000`` is trimmed of blanks, and a first declaration whose ``color`` is
+    empty, or blanks alone, gives no colour (an empty value is unset); both were refused
+    before.
+    """
+    if value == shape:
+        return True
+    return (
+        key == "color"
+        and is_empty(shape)
+        and isinstance(value, str)
+        and value.strip(BLANKS) == "#000000"
     )
 
 
@@ -3999,6 +4356,7 @@ def _resolve_type_declarations(
     *,
     type_tree: tuple[Mapping[str, frozenset[str]], Mapping[str, str]] = ({}, {}),
     declared_by_extensions: Mapping[str, frozenset[str]] | None = None,
+    authored: dict[tuple[str | None, str, str], Any] | None = None,
 ) -> None:
     """Declare the fields and link types of each need type anew, as its ``needs_types``
     entry says: ``inherits``, ``fields`` and ``links``.
@@ -4050,6 +4408,9 @@ def _resolve_type_declarations(
         can be used: one refused (a type conflict, a widening) adds nothing, unlike an
         entry of a field the project's types declare alone, whose shape is refused
         before (``refused``) and whose other refusals still declare it.
+    :param authored: Where the ``default`` and ``predicates`` of each entry used are
+        recorded as written (:func:`_record_authored`), for the type and for every
+        type inheriting the declaration it makes, if anywhere.
     """
     entry_findings, inherits_findings, shape_findings = findings
     #: a need type's ``links`` takes no target types beside them either
@@ -4071,9 +4432,18 @@ def _resolve_type_declarations(
     names: dict[str, set[str]] = {}
     #: need type -> name -> the type whose entry gave the severity it has, if one did
     severity_by: dict[str, dict[str, str]] = {}
+    #: need type -> (direction, link type, need type) -> the type's typed count, the
+    #: type whose entry made it, and the type whose entry gave its severity, if one did
+    count_declared: dict[str, dict[tuple[TypedCountDirection, str, str], _Count]] = {}
+    #: need type -> name -> the ``default`` and ``predicates`` its declaration of the
+    #: field or link type holds, as the entry that set each wrote it (its own, or an
+    #: ancestor's)
+    written_declared: dict[str, dict[str, dict[str, Any]]] = {}
     for need_type in order:
         own = dict(declared[p]) if (p := parent.get(need_type)) else {}
+        written_own = dict(written_declared[p]) if p else {}
         back_own = dict(back_declared[p]) if p else {}
+        count_own = dict(count_declared[p]) if p else {}
         severity_own = dict(severity_by[p]) if p else {}
         names[need_type] = set(names[p]) if p else set()
         names[need_type].update(
@@ -4193,8 +4563,29 @@ def _resolve_type_declarations(
                 ) is not None:
                     own[name] = (field, need_type)
                     names[need_type].add(name)
+                    # as the entry wrote them, read by the declaration that took them
+                    written = {}
+                    if "default" in keys:
+                        written["default"] = keys["default"]
+                    if "predicates" in keys:
+                        written["predicates"] = _kept_predicate_values(
+                            field, keys["predicates"]
+                        )
+                    if written:
+                        written_own[name] = {**written_own.get(name, {}), **written}
                     if "severity" in keys:
                         severity_own[name] = need_type
+                    if table == "links" and "to" in keys:
+                        # an entry refused whole declares no typed count either
+                        _declare_typed_counts(
+                            count_own,
+                            keys["to"],
+                            direction="to",
+                            link_type=name,
+                            where=where,
+                            need_type=need_type,
+                            type_tree=type_tree,
+                        )
         # how many links of each link type point to the type's needs
         for link_name, keys in types[need_type].get("back_links", {}).items():
             where = f"needs_types[{need_type!r}].back_links[{link_name!r}]"
@@ -4222,13 +4613,32 @@ def _resolve_type_declarations(
                 back_own[name] = (back, need_type)
                 if "severity" in keys:
                     severity_own[name] = need_type
+                if "from" in keys:
+                    # an entry refused whole declares no typed count either
+                    _declare_typed_counts(
+                        count_own,
+                        keys["from"],
+                        direction="from",
+                        link_type=link_name,
+                        where=where,
+                        need_type=need_type,
+                        type_tree=type_tree,
+                    )
         declared[need_type] = own
         back_declared[need_type] = back_own
         severity_by[need_type] = severity_own
+        count_declared[need_type] = count_own
+        written_declared[need_type] = written_own
+        if authored is not None:
+            for name, written in written_own.items():
+                for key, value in written.items():
+                    authored[need_type, name, key] = deepcopy(value)
         for field, _ in own.values():
             schema.add_type_overlay(need_type, field)
         for back, _ in back_own.values():
             schema.add_back_links(need_type, back)
+        for count in count_own.values():
+            schema.add_typed_count(need_type, count.count)
     for name in local:
         schema._localise(name, [t for t in order if name in names[t]])
 
@@ -4280,14 +4690,17 @@ def _declare_for_type(
             LOGGER,
             f"{where} sets {' and '.join(map(repr, refused))}, but {previous.name!r} is "
             f"derived ({previous.describe_derived()}): a need type declares only its "
-            f"{'description, schema and severity' if on_link else 'description, schema, nullable and severity'}"
+            f"{'description, schema, severity and points_to' if on_link else 'description, schema, nullable and severity'}"
             "; the entry is ignored",
             "type_conflict",
             None,
         )
         return None
+    # points_to is no narrowing: the type's own value, whatever the one before it
     changes: dict[str, Any] = {
-        key: keys[key] for key in ("description", "nullable", "severity") if key in keys
+        key: keys[key]
+        for key in ("description", "nullable", "severity", "points_to")
+        if key in keys
     }
     if "schema" in keys:
         # a declaration names only what it changes: it takes the rest from before
@@ -4342,7 +4755,11 @@ def _declare_for_type(
         if key not in keys:
             continue
         try:
-            set_value(keys[key], allow_coercion=True)
+            set_value(
+                keys[key],
+                allow_coercion=True,
+                on_unclosed=_config_unclosed_reporter(f"{where} sets {named}"),
+            )
         except ValueError as exc:
             log_warning(
                 LOGGER,
@@ -4482,8 +4899,9 @@ def _declare_back_links(
         log_warning(
             LOGGER,
             f"{where} sets {joined([repr(key) for key in other])}, but a need type "
-            "declares only the description, schema (minItems, maxItems) and severity "
-            f"of a link type's back links ({name!r}); the entry is ignored",
+            "declares only the description, schema (minItems, maxItems), severity "
+            f"and typed counts ('from') of a link type's back links ({name!r}); the "
+            "entry is ignored",
             "type_conflict",
             None,
         )
@@ -4540,6 +4958,182 @@ def _declare_back_links(
             )
         return None
     return back
+
+
+class _Count(NamedTuple):
+    """A typed count as a need type holds it, while the declarations are resolved."""
+
+    count: TypedCountSchema
+    #: the need type whose entry made it
+    declared_by: str
+    #: the need type whose entry gave its severity, if one did
+    severity_by: str | None
+
+
+def _not_a_need_type(name: object, titles: Mapping[str, str]) -> str:
+    """What the finding of a typed count keyed by ``name``, which is no need type, ends
+    on: the need type whose title ``name`` is, else the need type closest to ``name``,
+    if one is close (``difflib.get_close_matches``, cutoff 0.8), as a "did you mean",
+    or nothing.
+
+    :param name: The key.
+    :param titles: Each need type's title, by its name.
+    """
+    if not isinstance(name, str):
+        return ""
+    if hint := title_hint(name, titles):
+        # `` (did you mean 'x'?)``, phrased as a link type's "did you mean"
+        return f"; {hint.strip()[1:-1]}"
+    if close := difflib.get_close_matches(name, list(titles), n=1, cutoff=0.8):
+        return f"; did you mean {close[0]!r}?"
+    return ""
+
+
+def _declare_typed_counts(
+    own: dict[tuple[TypedCountDirection, str, str], _Count],
+    counts: Mapping[Any, Any],
+    *,
+    direction: TypedCountDirection,
+    link_type: str,
+    where: str,
+    need_type: str,
+    type_tree: tuple[Mapping[str, frozenset[str]], Mapping[str, str]],
+) -> None:
+    """Declare the typed counts an entry gives (its ``from`` or ``to``) in ``own``, the
+    need type's counts, each over the count of the same key it inherits, if any.
+
+    Each count is taken or refused on its own, and a refusal costs that count alone:
+    the entry's total and its other counts stand. A key that is no need type, a count
+    that is not a mapping, a key of a count outside :data:`NEED_TYPE_TYPED_COUNT_KEYS`,
+    a value not of its shape, and a schema keyword other than ``minItems`` and
+    ``maxItems`` are a ``needs.type_conflict``; a count widening the one it inherits
+    (a ``minItems`` lower, a ``maxItems`` higher, a ``severity`` lower) is a
+    ``needs.type_widening``, and the inherited one holds. The keys a count leaves out
+    are kept from the count it inherits.
+
+    :param own: The need type's typed counts so far, inherited ones included.
+    :param counts: The entry's ``from`` or ``to``, a mapping.
+    :param direction: ``from`` or ``to``.
+    :param link_type: The link type the entry names.
+    :param where: The entry, as the configuration names it.
+    :param need_type: The need type whose entry it is.
+    :param type_tree: Each need type with the types inheriting from it, and each need
+        type's title (:func:`_resolve_type_declarations`).
+    """
+    below, titles = type_tree
+    for key, value in counts.items():
+        at = f"{where}.{direction}[{key!r}]"
+        if not isinstance(key, str) or key not in below:
+            log_warning(
+                LOGGER,
+                f"{at} counts the links {direction} need type {key!r}, which is not "
+                f"a need type; the count is ignored{_not_a_need_type(key, titles)}",
+                "type_conflict",
+                None,
+            )
+            continue
+        if not isinstance(value, Mapping):
+            log_warning(
+                LOGGER,
+                f"{at} is not a mapping (got {_type_name(value)}); the count is "
+                "ignored",
+                "type_conflict",
+                None,
+            )
+            continue
+        if other := [k for k in value if k not in NEED_TYPE_TYPED_COUNT_KEYS]:
+            log_warning(
+                LOGGER,
+                f"{at} sets {joined([repr(k) for k in other])}, but a typed count "
+                "takes only a description, a schema (minItems, maxItems) and a "
+                "severity; the count is ignored",
+                "type_conflict",
+                None,
+            )
+            continue
+        if wrong := [
+            k
+            for k in NEED_TYPE_TYPED_COUNT_KEYS
+            if k in value and not _SHAPES[k][1](value[k])
+        ]:
+            log_warning(
+                LOGGER,
+                f"{at} has "
+                + " and ".join(
+                    f"{'an' if k[0] in 'aeiou' else 'a'} {k!r} that is not "
+                    f"{_SHAPES[k][0]} (got {_got(k, value[k])})"
+                    for k in wrong
+                )
+                + "; the count is ignored",
+                "type_conflict",
+                None,
+            )
+            continue
+        given = dict(value.get("schema", {}))
+        if other := [k for k in given if k not in BACK_LINKS_KEYWORDS]:
+            log_warning(
+                LOGGER,
+                f"{at} gives the schema {joined([repr(k) for k in other])}, but the "
+                "schema of a typed count takes only 'minItems' and 'maxItems'; the "
+                "count is ignored",
+                "type_conflict",
+                None,
+            )
+            continue
+        previous = own.get((direction, link_type, key))
+        before = None if previous is None else previous.count
+        try:
+            count = TypedCountSchema(
+                link_type=link_type,
+                direction=direction,
+                need_type=key,
+                types=below[key],
+                description=value.get(
+                    "description", "" if before is None else before.description
+                ),
+                schema={**({} if before is None else before.schema), **given},
+                severity=value.get(
+                    "severity", None if before is None else before.severity
+                ),
+            )
+        except ValueError as exc:
+            log_warning(
+                LOGGER,
+                f"{at} cannot be declared: {_reason(exc)}; the count is ignored",
+                "type_conflict",
+                None,
+            )
+            continue
+        if previous is not None and (
+            problems := [
+                *schema_narrowing_problems(
+                    previous.count.json_schema(),
+                    count.json_schema(),
+                    dropped_is_widening=False,
+                ),
+                *severity_problems(previous.count.severity, count.severity),
+            ]
+        ):
+            for reason in problems:
+                as_declared = _as_declared(
+                    previous.severity_by
+                    if _is_severity_reason(reason)
+                    else previous.declared_by
+                )
+                log_warning(
+                    LOGGER,
+                    f"{at} widens the count{as_declared}: {reason}",
+                    "type_widening",
+                    None,
+                )
+            continue
+        own[count.key] = _Count(
+            count,
+            need_type,
+            need_type
+            if "severity" in value
+            else (None if previous is None else previous.severity_by),
+        )
 
 
 def _as_declared(need_type: str | None) -> str:
@@ -4612,6 +5206,7 @@ def _set_global_default(
     *,
     allow_coercion: bool,
     declared: tuple[str, Mapping[str, Any]] | None = None,
+    authored: dict[tuple[str | None, str, str], Any] | None = None,
 ) -> None:
     """Set a field's or link type's ``needs_global_options`` default and predicates.
 
@@ -4619,6 +5214,8 @@ def _set_global_default(
         the ``default`` and ``predicates`` its entry sets (:func:`_declared_defaults`):
         those win, and a key set in both is ignored here and reported, in one warning
         for the field or link type (:issue:`2264`, :issue:`2317`). ``None`` is none.
+    :param authored: Where each value set is recorded as written
+        (:func:`_record_authored`), if anywhere.
     """
     declared_in, keys = declared if declared is not None else ("", {})
     if not isinstance(values, dict):
@@ -4676,26 +5273,89 @@ def _set_global_default(
     # field: a field in the schema is not changed in place (FieldsSchema.freeze)
     field = dataclasses.replace(field_for_default)
     if set_default:
-        _set_default_on_field(field, values["default"], config_name, allow_coercion)
+        _set_default_on_field(
+            field,
+            values["default"],
+            config_name,
+            allow_coercion,
+            authored=authored,
+        )
     if set_predicates:
         _set_predicates_on_field(
-            field, values["predicates"], config_name, allow_coercion
+            field,
+            values["predicates"],
+            config_name,
+            allow_coercion,
+            authored=authored,
         )
     schema.replace_field(field)
 
 
-def _set_default_on_field(
-    field: FieldSchema | LinkSchema, value: Any, config_name: str, allow_coercion: bool
+def _kept_predicate_values(
+    field: FieldSchema | LinkSchema,
+    predicates: Sequence[Sequence[Any]],
+    *,
+    allow_coercion: bool = True,
+) -> list[Any]:
+    """The value of each of *predicates*, as written, that *field* has just taken, in
+    order: one per pair it holds, as a pair whose value reads as no value is dropped
+    where it is set (``_set_predicate_defaults``)."""
+    return [
+        pair[1]
+        for pair in predicates
+        if field.convert_or_type_check(pair[1], allow_coercion=allow_coercion)
+        is not None
+    ]
+
+
+def _record_authored(
+    authored: dict[tuple[str | None, str, str], Any] | None,
+    field: FieldSchema | LinkSchema,
+    key: Literal["default", "predicates"],
+    value: Any,
+    *,
+    allow_coercion: bool,
 ) -> None:
-    """Set default value on field, with errors turned into warnings."""
+    """Record *value*, as the configuration wrote it, as the ``default`` or the
+    ``predicates`` just set on *field*'s project-wide declaration, if *authored* is
+    given (a need type's are recorded by :func:`_resolve_type_declarations`). The
+    resolved model prints a computed value from this record, never from the parsed
+    one."""
+    if authored is None:
+        return
+    if key == "predicates":
+        value = _kept_predicate_values(field, value, allow_coercion=allow_coercion)
+    authored[None, field.name, key] = deepcopy(value)
+
+
+def _set_default_on_field(
+    field: FieldSchema | LinkSchema,
+    value: Any,
+    config_name: str,
+    allow_coercion: bool,
+    *,
+    authored: dict[tuple[str | None, str, str], Any] | None = None,
+) -> None:
+    """Set default value on field, with errors turned into warnings; once set, record
+    it as written in *authored* (:func:`_record_authored`), if given."""
     try:
-        field._set_default(value, allow_coercion=allow_coercion)
+        field._set_default(
+            value,
+            allow_coercion=allow_coercion,
+            on_unclosed=_config_unclosed_reporter(
+                f"{config_name}[{field.name!r}]['default']"
+            ),
+        )
     except Exception as exc:
         log_warning(
             LOGGER,
             f"{config_name}[{field.name!r}]['default'] value is incorrect: {exc}",
             "config",
             None,
+        )
+    else:
+        _record_authored(
+            authored, field, "default", value, allow_coercion=allow_coercion
         )
 
 
@@ -4704,10 +5364,19 @@ def _set_predicates_on_field(
     predicates: list[tuple[str, Any]],
     config_name: str,
     allow_coercion: bool,
+    *,
+    authored: dict[tuple[str | None, str, str], Any] | None = None,
 ) -> None:
-    """Set predicate defaults on field, with errors turned into warnings."""
+    """Set predicate defaults on field, with errors turned into warnings; once set,
+    record them as written in *authored* (:func:`_record_authored`), if given."""
     try:
-        field._set_predicate_defaults(predicates, allow_coercion=allow_coercion)
+        field._set_predicate_defaults(
+            predicates,
+            allow_coercion=allow_coercion,
+            on_unclosed=_config_unclosed_reporter(
+                f"{config_name}[{field.name!r}]['predicates']"
+            ),
+        )
     except Exception as exc:
         log_warning(
             LOGGER,
@@ -4715,14 +5384,40 @@ def _set_predicates_on_field(
             "config",
             None,
         )
+    else:
+        _record_authored(
+            authored,
+            field,
+            "predicates",
+            predicates,
+            allow_coercion=allow_coercion,
+        )
 
 
-def release_data_locks(app: Sphinx, _exception: Exception) -> None:
-    """Release the lock on needs data mutations.
+def release_data_locks(app: Sphinx, _exception: Exception | None) -> None:
+    """End the build's lock on the needs (``build-finished``, after the other handlers).
 
-    This should ONLY be used at the very end of the sphinx processing.
-    The only reason is it is included is because esbonio does not properly re-start sphinx builds,
-    such that this would be re-set.
+    The view the build made stays: ``get_needs_view()`` after the build returns it,
+    until the needs are written or the next build starts. A build whose earlier
+    ``build-finished`` handler raised does not get here; the next build of the
+    application unlocks the needs where it starts (:func:`start_needs_build`).
     """
-    SphinxNeedsData(app.env).needs_is_post_processed = False
-    app.env._needs_warnings_executed = False  # ty: ignore[unresolved-attribute]
+    SphinxNeedsData(app.env)._end_build()
+
+
+def start_needs_build(
+    app: Sphinx,
+    env: BuildEnvironment,
+    _added: AbstractSet[str],
+    _changed: AbstractSet[str],
+    _removed: AbstractSet[str],
+) -> list[str]:
+    """Start this build's state of the needs (``env-get-outdated``, the first event of
+    every ``app.build()``), whatever the previous build of the application left: its
+    view and working copy, its lock, its ``needs_warnings`` mark, its incremental
+    comparison and its schema, also where it failed before clearing them. Re-reads
+    nothing."""
+    SphinxNeedsData(env)._start_build()
+    forget_incremental_stash(app)
+    _forget_schema_of_this_build(app, None)
+    return []

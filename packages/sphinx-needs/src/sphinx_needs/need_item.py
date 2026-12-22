@@ -46,6 +46,7 @@ from sphinx_needs.data import (
     NeedsPartType,
     NeedsSourceInfoType,
 )
+from ub_needs_exchange import format_namespace, join_id
 
 if TYPE_CHECKING:
     import docutils.parsers.rst
@@ -88,8 +89,9 @@ class NeedItemSource:
     provisional, as every hop is), :meth:`on_page`, and reading a source through
     :class:`NeedItemSourceProtocol` (``dict_repr``). **Provisional**: the constructor
     itself and its keywords (``hops``, ``lineno``, ``lineno_content``,
-    ``parser_lineno``, ``is_import``, ``upstream``), like the hop types, until the final
-    ``needs.json`` format version 2 carries them (the draft ``"2a1"`` does not end that):
+    ``parser_lineno``, ``is_import``, ``upstream``, ``upstream_origins``), like the hop
+    types, until the final
+    ``needs.json`` format version 2 carries them (the drafts of it do not end that):
     through 9.x a minor release only adds to them (a new optional keyword), and a
     rename, a removal or a change of a keyword's meaning or type waits for 10.0, because
     published sibling extensions construct them (see :ref:`api_public`). They are the
@@ -138,10 +140,17 @@ class NeedItemSource:
     """Whether :ref:`needimport` read the need from a ``needs.json``."""
     upstream: tuple[NeedSourceHop, ...]
     """The hops the need's text came through before this build read it, innermost
-    first: those a ``needs.json`` of the experimental format 2a1 records for it, read by
-    :ref:`needimport` or :ref:`needs_external_needs`, each with the ``origin`` of the
+    first: those a ``needs.json`` of the experimental draft of format 2 records for it,
+    read by :ref:`needimport` or :ref:`needs_external_needs`, each with the ``origin`` of the
     project it belongs to (**provisional**). They come before ``hops``, which are this
     build's; no legacy key and no ``c.source`` facet reads them."""
+    upstream_origins: tuple[str | None, ...]
+    """Aligned with ``upstream``: for each of its hops, the entry of the file's
+    ``origins`` table the hop holds, as JSON text with its keys in the file's order, or
+    ``None`` where it holds none (**provisional**, and read by the unreleased draft
+    ``"2a3"`` only, whose rule 13 says which entry a hop holds). A file of any other
+    format holds none, so every element is ``None``. The needs of one import whose hops
+    hold the same entries share one tuple, and one text per entry."""
     dict_repr: NeedsSourceInfoType = field(init=False)
 
     def __init__(
@@ -153,8 +162,10 @@ class NeedItemSource:
         parser_lineno: int | None = None,
         is_import: bool = False,
         upstream: Iterable[NeedSourceHop] = (),
+        upstream_origins: Iterable[str | None] | None = None,
     ) -> None:
         hops = checked_hops(hops)
+        upstream = checked_hops(upstream)
         _set(
             self,
             hops=hops,
@@ -162,7 +173,8 @@ class NeedItemSource:
             lineno_content=lineno_content,
             parser_lineno=parser_lineno,
             is_import=is_import,
-            upstream=checked_hops(upstream),
+            upstream=upstream,
+            upstream_origins=_checked_origins(upstream_origins, len(upstream)),
             dict_repr=_legacy_keys(hops, lineno, lineno_content, is_import),
         )
 
@@ -354,6 +366,34 @@ def _legacy_keys(
         "is_import": is_import,
         "is_external": external is not None,
     }
+
+
+def _checked_origins(
+    origins: Iterable[str | None] | None, length: int
+) -> tuple[str | None, ...]:
+    """``upstream_origins`` as given -- the very tuple, so that the needs of one import
+    share it -- or, where none is given, ``None`` for each upstream hop.
+
+    :raises ValueError: if it is not aligned with the upstream hops.
+    :raises TypeError: if it is a text, or an element is neither a text nor ``None``.
+    """
+    if origins is None:
+        return (None,) * length
+    if isinstance(origins, str):
+        raise TypeError(
+            "upstream_origins must be an iterable of texts or None, not a text"
+        )
+    result = origins if isinstance(origins, tuple) else tuple(origins)
+    if len(result) != length:
+        raise ValueError(
+            f"upstream_origins has {len(result)} elements for {length} upstream hops"
+        )
+    for origin in result:
+        if origin is not None and not isinstance(origin, str):
+            raise TypeError(
+                f"an upstream origin must be a text or None, not {origin!r}"
+            )
+    return result
 
 
 def _page(docname: str | None) -> tuple[NeedSourceHop, ...]:
@@ -562,7 +602,7 @@ class NeedsContent:
     pre_template: str | None = None
     post_template: str | None = None
 
-    dict_repr: NeedsContentInfoType = field(
+    dict_repr: NeedsContentInfoType = field(  # ty: ignore[no-matching-overload]
         init=False, default_factory=dict, repr=False
     )
 
@@ -587,6 +627,15 @@ class NeedPartData:
     id: str
     content: str
     backlinks: dict[str, list[NeedLink]] = field(default_factory=dict)
+    origin: Literal["content", "stated"] = "stated"
+    """Where the part comes from: ``"content"``, a part its need's content marks (a
+    :ref:`need_part` role), or ``"stated"``, a part its need is given that the content
+    does not mark (by a record, or by the caller creating the need). A part built
+    without one is stated by the code that builds it. It is not written to needs.json,
+    and a filter does not read it.
+
+    .. versionadded:: 9.4.0
+    """
 
 
 @dataclass(slots=True, frozen=True, kw_only=True)
@@ -664,7 +713,8 @@ class NeedLink:
         object.__setattr__(
             self,
             "_filter_string",
-            f"{self.id}.{self.part}" if self.part else self.id,
+            # the empty part (`ID.`) keeps its `.`: it is no part, and no need
+            f"{self.id}.{self.part}" if self.part is not None else self.id,
         )
 
     @staticmethod
@@ -787,7 +837,7 @@ class NeedLink:
         result reads back through :meth:`from_string` as the same link. An empty
         condition is written ``ID[]``, which reads as no condition.
         """
-        base = f"{self.id}.{self.part}" if self.part else self.id
+        base = f"{self.id}.{self.part}" if self.part is not None else self.id
         if self.condition is None:
             return base
         condition = self.condition
@@ -859,8 +909,11 @@ class NeedItem:
         "_derived",
         "_dynamic_fields",
         "_extras",
+        "_id_local",
+        "_id_ns",
         "_links",
         "_modifications",
+        "_nested_in",
         "_parts",
         "_source",
     )
@@ -882,6 +935,8 @@ class NeedItem:
         dynamic_fields: dict[str, FieldFunctionArray | LinksFunctionArray]
         | None = None,
         derived: Iterable[str] = (),
+        _id_split: tuple[tuple[str, ...], str] | None = None,
+        _nested_in: str | None = None,
         _validate: bool = True,
     ) -> None:
         """Initialize the NeedItem instance.
@@ -900,6 +955,13 @@ class NeedItem:
         :param derived: The keys of the derived fields (extras or links keys), which
             ``need[key] = value`` refuses: they hold what their rules compute
             (:attr:`~sphinx_needs.needs_schema.FieldsSchema.derived_names`).
+        :param _id_split: The need's namespace, as a tuple of segments, and its local
+            id, as the creation of the need read them from its id
+            (:ref:`needs_namespaced_ids`); ``None`` is a plain id, ``((), id)``.
+            Internal: read once, where a need is created, and kept by every copy.
+        :param _nested_in: The id of the need this need is written in, ``None`` for a
+            need written in no need. Internal: set where the need's place is read
+            (``analyse_need_locations``), and kept by every copy.
         :param _validate: Perform runtime type validation of initialisation inputs
         """
         if _validate:
@@ -932,6 +994,11 @@ class NeedItem:
                 )
             if not isinstance(dynamic_fields, None | dict):
                 raise TypeError("NeedItem dynamic_fields must be a dictionary or None.")
+            if _id_split is not None and join_id(*_id_split) != core["id"]:
+                raise ValueError(
+                    f"NeedItem namespace and local id {_id_split!r} do not make its "
+                    f"id {core['id']!r}"
+                )
 
         # set internal fields
         self._dynamic_fields: dict[str, FieldFunctionArray | LinksFunctionArray] = (
@@ -963,6 +1030,14 @@ class NeedItem:
         This is required for distinct access to backlinks in the NeedItem API.
 
         """
+        # set once, where the need is created: the id never changes, so neither can
+        # they. The tuple is shared by the needs of one namespace
+        self._id_ns: tuple[str, ...]
+        self._id_local: str
+        self._id_ns, self._id_local = (
+            ((), core["id"]) if _id_split is None else _id_split
+        )
+        self._nested_in: str | None = _nested_in
         self._content: NeedsContent = content
         self._source: NeedItemSourceProtocol = (
             source if source is not None else NeedItemSource()
@@ -1067,6 +1142,25 @@ class NeedItem:
         return self._core["id"]
 
     @property
+    def id_ns(self) -> str:
+        """The need's namespace, as text: ``"nc::m2"`` for the id ``nc::m2::REQ_1``,
+        ``""`` for a plain id (:ref:`namespaced_ids`). **Experimental.**"""
+        return format_namespace(self._id_ns)
+
+    @property
+    def id_ns_segments(self) -> tuple[str, ...]:
+        """The need's namespace, as its segments: ``("nc", "m2")`` for the id
+        ``nc::m2::REQ_1``, ``()`` for a plain id (:ref:`namespaced_ids`).
+        **Experimental.**"""
+        return self._id_ns
+
+    @property
+    def id_local(self) -> str:
+        """The need's local id: ``"REQ_1"`` for the id ``nc::m2::REQ_1``, the whole id
+        for a plain id (:ref:`namespaced_ids`). **Experimental.**"""
+        return self._id_local
+
+    @property
     def source(self) -> NeedItemSourceProtocol:
         """Return the source of the need item."""
         return self._source
@@ -1086,6 +1180,20 @@ class NeedItem:
         if not isinstance(source, NeedItemSource) or source.placement is None:
             return
         self._source = source._with_placement_semantic(semantic)
+
+    @property
+    def nested_in(self) -> str | None:
+        """The id of the need this need is written in (its content holds the need's
+        directive), or ``None`` for a need written in no need: its parent is then the
+        one it states, if any (#2661). **Experimental.**"""
+        return self._nested_in
+
+    def _set_nested_in(self, need_id: str | None) -> None:
+        """Record the need this need is written in.
+
+        Internal: the doctree-read walk (``analyse_need_locations``) is its one caller.
+        """
+        self._nested_in = need_id
 
     @property
     def content(self) -> NeedsContent:
@@ -1134,8 +1242,37 @@ class NeedItem:
             constraint_results=self._constraint_results,
             dynamic_fields=self._dynamic_fields,
             derived=self._derived,
+            _id_split=(self._id_ns, self._id_local),
+            _nested_in=self._nested_in,
             _validate=False,
         )
+
+    def _working_copy(self) -> NeedItem:
+        """A copy that a build's post-processing writes into, this need left as it is.
+
+        :meth:`copy` gives the copy dictionaries and link lists of its own; here every
+        list or dictionary value of a core or extra field is copied too (a callback may
+        append to one in place), and each part, with back link lists of its own (the
+        back links are built into a part's lists in place). Every other value is
+        immutable or is replaced, never written into.
+        """
+        copied = self.copy()
+        # the values are written by key, whatever the field: as plain dictionaries
+        core: dict[str, Any] = copied._core  # ty: ignore[invalid-assignment]
+        extras: dict[str, Any] = copied._extras
+        for values in (core, extras):
+            for key, value in values.items():
+                if isinstance(value, list):
+                    values[key] = list(value)
+                elif isinstance(value, dict):
+                    values[key] = dict(value)
+        copied._parts = {
+            part_id: dataclasses.replace(
+                part, backlinks={k: list(v) for k, v in part.backlinks.items()}
+            )
+            for part_id, part in copied._parts.items()
+        }
+        return copied
 
     def __eq__(self, other: object) -> bool:
         """Check if two NeedItems are equal."""
@@ -1168,6 +1305,7 @@ class NeedItem:
             and self._modifications == other._modifications
             and self._constraint_results == other._constraint_results
             and self._dynamic_fields == other._dynamic_fields
+            and self._nested_in == other._nested_in
         )
 
     def __ne__(self, other: object) -> bool:
@@ -1281,9 +1419,9 @@ class NeedItem:
     def __getitem__(self, key: str) -> Any:
         """Get an item by key."""
         if key in self._computed:
-            return self._computed[key]  # ty: ignore[invalid-key]
+            return self._computed[key]  # ty: ignore[non-literal-typed-dict-key]
         if key in self._core:
-            return self._core[key]  # ty: ignore[invalid-key]
+            return self._core[key]  # ty: ignore[non-literal-typed-dict-key]
         elif key in self._extras:
             return self._extras[key]
         elif key in self._links:
@@ -1294,9 +1432,9 @@ class NeedItem:
                 for li in self._backlinks[self._backlinks_keymap[key]]
             ]
         elif key in self._source.dict_repr:
-            return self._source.dict_repr[key]  # ty: ignore[invalid-key]
+            return self._source.dict_repr[key]  # ty: ignore[non-literal-typed-dict-key]
         elif key in self._content.dict_repr:
-            return self._content.dict_repr[key]  # ty: ignore[invalid-key]
+            return self._content.dict_repr[key]  # ty: ignore[non-literal-typed-dict-key]
         raise KeyError(key)
 
     def get(self, key: str, default: Any = None) -> Any:
@@ -1390,7 +1528,7 @@ class NeedItem:
         elif key in self._content.dict_repr:
             raise KeyError(f"Cannot modify content key {key!r} in NeedItem.")
         elif key in self._core:
-            self._core[key] = value  # ty: ignore[invalid-key]
+            self._core[key] = value  # ty: ignore[non-literal-typed-dict-key]
         elif key in self._extras:
             self._extras[key] = value
         elif key in self._links:
@@ -1604,6 +1742,11 @@ class NeedItem:
             raise ValueError(f"Part must have a non-empty string ID: {part.id!r}")
         if not isinstance(part.content, str):
             raise ValueError(f"Part {part.id!r} must have content of string type")
+        if part.origin not in ("content", "stated"):
+            raise ValueError(
+                f"Part {part.id!r} must have the origin 'content' or 'stated', "
+                f"not {part.origin!r}"
+            )
         if not isinstance(part.backlinks, dict) or any(
             not isinstance(k, str)
             or not isinstance(v, list)
@@ -1767,6 +1910,9 @@ class NeedPartItem:
             "parent_need": None,
             "parts": {},  # parts cannot have parts
             "content": part.content,
+            # a part has no title of its own: its text is its title, as a needtable
+            # row, `:show_parts:` and `:need:` show it
+            "title": part.content,
             # parts cannot link to anything
             **{name: [] for name in need.iter_links_keys()},
             # backlinks should be what links to the part and not what links to the parent need
@@ -1782,6 +1928,24 @@ class NeedPartItem:
     def part_id(self) -> str:
         """Return the part ID."""
         return self._part.id
+
+    @property
+    def id_ns(self) -> str:
+        """The namespace of the part's need, as text (:attr:`NeedItem.id_ns`).
+        **Experimental.**"""
+        return self._need.id_ns
+
+    @property
+    def id_ns_segments(self) -> tuple[str, ...]:
+        """The namespace of the part's need, as its segments
+        (:attr:`NeedItem.id_ns_segments`). **Experimental.**"""
+        return self._need.id_ns_segments
+
+    @property
+    def id_local(self) -> str:
+        """The local id of the part's need (:attr:`NeedItem.id_local`); the part's own
+        id is ``id``. **Experimental.**"""
+        return self._need.id_local
 
     def __repr__(self) -> str:
         """Return a string representation of the NeedPartItem."""
@@ -1801,7 +1965,6 @@ class NeedPartItem:
         # but we don't want to start exposing mutability on the part just for this
         new_part = self.copy()
         new_part._overrides["id"] = new_part["id_complete"]
-        new_part._overrides["title"] = new_part["content"]
         return new_part
 
     def __eq__(self, other: object) -> bool:

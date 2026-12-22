@@ -403,10 +403,19 @@ def test_meta_false_emits_no_meta_section() -> None:
 
 @pytest.mark.parametrize(
     ("collapse", "expected_initial"),
-    [("honour", "initial=False"), ("closed", "initial=True")],
+    [
+        ("honour", "initial=False"),
+        ("open", "initial=False"),
+        ("closed", "initial=True"),
+    ],
 )
 def test_collapse_button_initial(collapse: str, expected_initial: str) -> None:
-    """``honour`` starts expanded, ``closed`` starts collapsed."""
+    """``honour`` and ``open`` start expanded, ``closed`` starts collapsed.
+
+    What tells ``open`` from ``honour`` is that it starts expanded whatever the need's
+    ``collapse`` says: its button says so with ``fixed=True``
+    (``test_an_open_and_a_honour_card_compile_apart``).
+    """
     compiled, messages = compile_spec({"collapse": collapse})
     assert messages == []
     assert compiled is not None
@@ -415,14 +424,46 @@ def test_collapse_button_initial(collapse: str, expected_initial: str) -> None:
     assert expected_initial in head
 
 
-def test_collapse_open_emits_no_button() -> None:
-    """``open`` pins the meta region open by leaving out the toggle entirely."""
+def test_collapse_open_emits_a_button() -> None:
+    """``open`` draws the toggle, as ``honour`` and ``closed`` do, and fixes its first
+    state."""
     compiled, messages = compile_spec({"collapse": "open"})
     assert messages == []
     assert compiled is not None
     assert compiled["layout"]["head"] == [
-        '<<meta("type_name")>>: **<<meta("title")>>** <<meta_id()>>'
+        CLEAN_HEAD.replace("initial=False)", "initial=False, fixed=True)")
     ]
+
+
+@pytest.mark.parametrize("collapse", ["honour", "closed"])
+def test_only_open_fixes_the_first_state(collapse: str) -> None:
+    """``honour`` and ``closed`` compile as they did: no ``fixed``."""
+    compiled, messages = compile_spec({"collapse": collapse})
+    assert messages == []
+    assert compiled is not None
+    assert "fixed" not in compiled["layout"]["head"][0]
+
+
+def test_an_open_and_a_honour_card_compile_apart() -> None:
+    """The compiled entry says what it draws: two cards that differ only in ``open``
+    and ``honour`` compile to two different entries, so anything reading the compiled
+    ``needs_layouts`` (a copy of an entry, another application) draws each as its
+    card says."""
+    opened, _ = compile_spec({"collapse": "open"})
+    honoured, _ = compile_spec({"collapse": "honour"})
+    assert opened is not None
+    assert honoured is not None
+    assert opened != honoured
+    assert opened["grid"] == honoured["grid"]
+    assert opened["layout"]["meta"] == honoured["layout"]["meta"]
+
+
+def test_a_headerless_card_keeps_its_meta_region() -> None:
+    """``header = false`` with the default meta region: the meta lines ``clean`` has,
+    no head and therefore no toggle, on the one grid drawing meta without a head."""
+    compiled, messages = compile_spec({"header": False})
+    assert messages == []
+    assert compiled == {"grid": "simple_headless", "layout": {"meta": CLEAN_META}}
 
 
 def test_collapse_button_requires_a_meta_region() -> None:
@@ -474,6 +515,27 @@ def test_at_most_one_collapse_button() -> None:
             "simple_side_right_partial",
             id="side-right-partial",
         ),
+        pytest.param(
+            {"side": {"elements": ["id"]}},
+            "simple_side_right",
+            id="side-without-position-is-right",
+        ),
+        pytest.param(
+            {"side": {"elements": ["id"], "span": "partial"}},
+            "simple_side_right_partial",
+            id="partial-side-without-position-is-right",
+        ),
+        pytest.param(
+            {"header": False, "meta": False, "side": {"elements": ["id"]}},
+            "content_side_right",
+            id="headerless-side-without-position-is-right",
+        ),
+        pytest.param(
+            {"extends": "clean_l", "side": {"elements": ["id"]}},
+            "simple_side_left",
+            id="side-without-position-keeps-the-base-position",
+        ),
+        pytest.param({"header": False}, "simple_headless", id="meta-without-header"),
         pytest.param({"header": False, "meta": False}, "content", id="content"),
         pytest.param(
             {"header": False, "meta": False, "footer": ["id"]},
@@ -940,9 +1002,16 @@ def test_dimension_grammar_accepts_its_edges(value: str) -> None:
             id="header-side-footer",
         ),
         pytest.param(
-            {"header": False},
-            "a card with a meta region but no header is not expressible",
-            id="meta-without-header",
+            {"header": False, "footer": ["id"]},
+            "a card with a meta region but no header, and a footer or a side region, "
+            "is not expressible",
+            id="meta-without-header-with-footer",
+        ),
+        pytest.param(
+            {"header": False, "side": {"elements": ["id"]}},
+            "a card with a meta region but no header, and a footer or a side region, "
+            "is not expressible",
+            id="meta-without-header-with-side",
         ),
         # --- object-form elements
         pytest.param(
@@ -1646,9 +1715,9 @@ Warnings
             id="impossible-grid",
         ),
         pytest.param(
-            {"header": False},
-            "a card with a meta region but no header",
-            id="meta-no-header",
+            {"header": False, "footer": ["id"]},
+            "a card with a meta region but no header, and a footer",
+            id="meta-no-header-footer",
         ),
         pytest.param(
             {"footer": ["field:no such field"]},

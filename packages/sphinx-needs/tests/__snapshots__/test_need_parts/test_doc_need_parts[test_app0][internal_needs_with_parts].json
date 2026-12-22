@@ -198,7 +198,7 @@
         "id": "awesome_id"
       },
       "multiline_id": {
-        "content": "\nhas multi-lines",
+        "content": "has multi-lines",
         "id": "multiline_id"
       }
     },
@@ -283,7 +283,7 @@
       "test2"
     ],
     "template": null,
-    "title": "Command line interface",
+    "title": "exit()",
     "type": "spec",
     "type_color": "#FEDCD2",
     "type_name": "Specification",
@@ -346,7 +346,7 @@
       "test2"
     ],
     "template": null,
-    "title": "Command line interface",
+    "title": "start()",
     "type": "spec",
     "type_color": "#FEDCD2",
     "type_name": "Specification",
@@ -409,7 +409,7 @@
       "test2"
     ],
     "template": null,
-    "title": "Command line interface",
+    "title": "unknown_id_1",
     "type": "spec",
     "type_color": "#FEDCD2",
     "type_name": "Specification",
@@ -472,7 +472,7 @@
       "test2"
     ],
     "template": null,
-    "title": "Command line interface",
+    "title": "unknown_id_2",
     "type": "spec",
     "type_color": "#FEDCD2",
     "type_name": "Specification",
@@ -535,7 +535,7 @@
       "test2"
     ],
     "template": null,
-    "title": "Command line interface",
+    "title": "blub()",
     "type": "spec",
     "type_color": "#FEDCD2",
     "type_name": "Specification",
@@ -550,7 +550,7 @@
     "constraints_error": null,
     "constraints_passed": true,
     "constraints_results": {},
-    "content": "\nhas multi-lines",
+    "content": "has multi-lines",
     "docname": "index",
     "doctype": ".rst",
     "duration": null,
@@ -598,7 +598,7 @@
       "test2"
     ],
     "template": null,
-    "title": "Command line interface",
+    "title": "has multi-lines",
     "type": "spec",
     "type_color": "#FEDCD2",
     "type_name": "Specification",
@@ -725,7 +725,7 @@
     "style": null,
     "tags": [],
     "template": null,
-    "title": "TEST_2",
+    "title": "something",
     "type": "spec",
     "type_color": "#FEDCD2",
     "type_name": "Specification",

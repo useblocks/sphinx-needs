@@ -14,6 +14,7 @@ from docutils.statemachine import StringList
 from sphinx.errors import SphinxError, SphinxWarning
 from sphinx.util.docutils import SphinxDirective
 
+from sphinx_needs._imported_content import generative_directive
 from sphinx_needs._need_source import (
     NeedSourceHop,
     document_tab_width,
@@ -88,6 +89,8 @@ class List2Need(nodes.General, nodes.Element):
     pass
 
 
+# generative: never run in an imported need's content, drawn or hidden (#1320, #2658)
+@generative_directive
 class List2NeedDirective(SphinxDirective):
     """Create need objects out ouf a given list,
     where each list entry is used to create a single need.
@@ -320,9 +323,12 @@ class List2NeedDirective(SphinxDirective):
                     node_list += need_nodes
                 for node in need_nodes:
                     if isinstance(node, Need):
-                        # a hidden need is taken out of the document once it has been
-                        # read, so a child placed inside one would be rendered nowhere
-                        # and referenced by an anchor that never reaches the page
+                        # a need that is not read (hidden, ``needs_hidden_needs``
+                        # unset) is a placeholder taken out of the document once it is
+                        # located, so a child placed inside one would be rendered
+                        # nowhere and referenced by an anchor that never reaches the
+                        # page. Under "collapsed" a hidden item is read and drawn, and
+                        # its children are its children (#2416).
                         if not node.get("hidden"):
                             open_needs.append((list_need["level"], node))
                         break

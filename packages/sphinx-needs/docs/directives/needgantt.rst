@@ -3,6 +3,11 @@
 needgantt
 =========
 
+.. page-summary::
+
+   How to draw a Gantt chart of needs with ``needgantt``: milestones, which link types set start and end
+   dependencies, the start date, timeline, and the fields read as duration and completion.
+
 .. versionadded:: 0.5.5
 
 ``needgantt`` adds a gantt-chart to your documentation.

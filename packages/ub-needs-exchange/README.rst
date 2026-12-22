@@ -16,6 +16,10 @@ so that it is read one way:
   merged under it, and the legacy ``description`` of a record with no ``content`` (as
   sphinx-needs wrote them before 4.0) read as its ``content``.
 
+It also holds **the grammar of a need id**, ``ub_needs_exchange.need_id``: how
+``nc::m2::REQ_1`` splits at its last ``::`` into the namespace ``nc::m2`` and the local id
+``REQ_1``, with a conformance corpus of its own (``tests/fixtures/need_id_conformance.toml``).
+
 Standard library only: no Sphinx, no docutils, no sibling distribution. A converter or a
 build action that runs without the documentation toolchain can use it.
 
@@ -43,9 +47,10 @@ Every refusal is an ``ExchangeError`` whose ``code`` names the rule that was bro
 finding is a ``Diagnostic`` with a ``code``, the ``path`` of what was found in the file,
 and a ``message``.
 
-A draft of the next format, ``"2a1"``, is read only on opt-in --
-``select_version(None, drafts=("2a1",))`` -- and is **experimental**: it may change or be
-removed in any release (``design/v2a1-draft.md``).
+A draft of the next format, ``"2a2"``, is read only on opt-in --
+``select_version(None, drafts=("2a2",))`` -- and is **experimental**: it may change or be
+removed in any release (``design/v2a2-draft.md``). It replaces the draft ``"2a1"``, whose
+files are refused.
 
 Consumers decide the policy
 ---------------------------

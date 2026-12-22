@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 
 import ub_needs_exchange as nx
-from ub_needs_exchange import reader
+from ub_needs_exchange import need_id, reader
 
 
 def envelope(
@@ -36,8 +36,9 @@ def record(need_id: str, **fields: Any) -> dict[str, Any]:
 
 
 def test_the_package_exports_the_reader():
-    assert set(nx.__all__) == {*reader.__all__, "__version__"}
+    assert set(nx.__all__) == {*reader.__all__, *need_id.__all__, "__version__"}
     assert all(getattr(nx, name) is getattr(reader, name) for name in reader.__all__)
+    assert all(getattr(nx, name) is getattr(need_id, name) for name in need_id.__all__)
 
 
 # ------------------------------------------------------------------------------------
@@ -292,6 +293,21 @@ def test_the_key_is_the_id(given, message):
     )
 
 
+@pytest.mark.parametrize(
+    "key", ["nc::REQ_1", "a::::b", "nc::", "std::vector<int>::size"]
+)
+def test_an_id_holding_the_separator_is_read_as_written(key):
+    """The reader splits no id (contract section 14.9): an id holding ``::`` -- one that
+    splits cleanly, and three that do not -- is the record's key and ``id`` as written,
+    with no finding. The reading corpus holds no such id."""
+    (rec,) = (
+        nx.parse(json.dumps(envelope({key: record(key)})))
+        .select_version(None)
+        .records()
+    )
+    assert (rec.key, rec.fields["id"], rec.diagnostics) == (key, key, ())
+
+
 def test_defaults_removed_without_a_schema():
     version = nx.parse(
         json.dumps(envelope({"A": record("A")}, needs_defaults_removed=True))
@@ -451,14 +467,14 @@ def test_a_default_is_one_object_in_every_record():
 
 
 # ------------------------------------------------------------------------------------
-# the draft "2a1", on opt-in (design/v2a1-draft.md; its corpus is
-# tests/fixtures/needs_json_2a1_draft_conformance.toml)
+# the draft "2a2", on opt-in (design/v2a2-draft.md; its corpus is
+# tests/fixtures/needs_json_2a2_draft_conformance.toml)
 
 
 def draft(needs: Any, **envelope_keys: Any) -> dict[str, Any]:
-    """A "2a1" document."""
+    """A "2a2" document."""
     return {
-        "format_version": "2a1",
+        "format_version": "2a2",
         "project": {"name": "up", "version": "1.0"},
         "creator": {"program": "sphinx_needs", "version": "9.3.0"},
         "needs": needs,
@@ -467,7 +483,7 @@ def draft(needs: Any, **envelope_keys: Any) -> dict[str, Any]:
 
 
 def read_draft(data: dict[str, Any], requested: str | None = None) -> nx.Version:
-    return nx.parse(json.dumps(data)).select_version(requested, drafts=("2a1",))
+    return nx.parse(json.dumps(data)).select_version(requested, drafts=("2a2",))
 
 
 def test_without_the_opt_in_a_draft_is_refused_exactly_as_before():
@@ -477,6 +493,29 @@ def test_without_the_opt_in_a_draft_is_refused_exactly_as_before():
         doc.select_version(None)
     assert (info.value.code, info.value.message) == (
         "format_version_unsupported",
+        'the file is of format version "2a2"; this reader reads format version 1 only',
+    )
+
+
+@pytest.mark.parametrize(
+    "drafts",
+    [
+        pytest.param((), id="without"),
+        pytest.param(("2a2",), id="on-opt-in"),
+        pytest.param(("2a1",), id="the-retired-name"),
+        pytest.param(("2a1", "2a2"), id="the-retired-name-beside-2a2"),
+    ],
+)
+def test_a_2a1_file_is_refused_exactly_as_without_the_opt_in(drafts):
+    """The draft "2a2" replaces "2a1": a "2a1" file is refused with the shared
+    contract's code and message, whether "2a2" is asked for or not -- and whether
+    the retired name "2a1" is passed or not, which is ignored (sphinx-needs 9.3.0
+    passes it): an ``ExchangeError``, never a ``ValueError``, and never read."""
+    data = {**draft([{"id": "A", "type": "req"}]), "format_version": "2a1"}
+    with pytest.raises(nx.ExchangeError) as info:
+        nx.parse(json.dumps(data)).select_version(None, drafts=drafts)
+    assert (info.value.code, info.value.message) == (
+        "format_version_unsupported",
         'the file is of format version "2a1"; this reader reads format version 1 only',
     )
 
@@ -484,9 +523,9 @@ def test_without_the_opt_in_a_draft_is_refused_exactly_as_before():
 @pytest.mark.parametrize(
     "drafts",
     [
-        pytest.param(("2a1",), id="tuple"),
-        pytest.param(["2a1"], id="list"),
-        pytest.param(frozenset({"2a1"}), id="frozenset"),
+        pytest.param(("2a2",), id="tuple"),
+        pytest.param(["2a2"], id="list"),
+        pytest.param(frozenset({"2a2"}), id="frozenset"),
     ],
 )
 def test_drafts_is_any_collection(drafts):
@@ -500,24 +539,68 @@ def test_an_unhashable_format_version_is_invalid_whatever_the_drafts(stated):
     ``format_version_invalid`` under a hashing ``drafts`` too, never a ``TypeError``."""
     data = {"format_version": stated, **envelope({"A": record("A")})}
     with pytest.raises(nx.ExchangeError) as info:
-        nx.parse(json.dumps(data)).select_version(None, drafts=frozenset({"2a1"}))
+        nx.parse(json.dumps(data)).select_version(None, drafts=frozenset({"2a2"}))
     assert info.value.code == "format_version_invalid"
+
+
+@pytest.mark.parametrize(
+    ("drafts", "named"),
+    [
+        pytest.param(("2b1",), "['2b1']", id="another-pre-release"),
+        pytest.param(("2a9",), "['2a9']", id="a-later-alpha"),
+        pytest.param(("2a2", "2"), "['2']", id="a-later-format"),
+        pytest.param(("2a1", "2a9"), "['2a9']", id="beside-the-retired-name"),
+        pytest.param("2a1", "['1', '2', 'a']", id="a-string-is-its-characters"),
+    ],
+)
+def test_an_unknown_draft_is_a_programming_error(drafts, named):
+    """Not a finding about a file: refused before the file is looked at, a format-1
+    file included. The message names only the unknown names: the retired "2a1" is
+    not among them."""
+    doc = nx.parse(json.dumps(envelope({"A": record("A")})))
+    with pytest.raises(ValueError, match="unknown drafts") as info:
+        doc.select_version(None, drafts=drafts)
+    assert str(info.value) == f"unknown drafts {named}: this reader knows ['2a2']"
 
 
 @pytest.mark.parametrize(
     "drafts",
     [
-        pytest.param(("2b1",), id="another-pre-release"),
-        pytest.param(("2a1", "2"), id="a-later-format"),
-        pytest.param("2a1", id="a-string-is-its-characters"),
+        pytest.param(("2a1",), id="alone"),
+        pytest.param(["2a1"], id="a-list"),
+        pytest.param(frozenset({"2a1"}), id="a-frozenset"),
+        pytest.param(("2a1", "2a2"), id="beside-2a2"),
     ],
 )
-def test_an_unknown_draft_is_a_programming_error(drafts):
-    """Not a finding about a file: refused before the file is looked at, a format-1
-    file included."""
-    doc = nx.parse(json.dumps(envelope({"A": record("A")})))
-    with pytest.raises(ValueError, match="unknown drafts"):
-        doc.select_version(None, drafts=drafts)
+def test_the_retired_draft_name_is_accepted_and_ignored_for_a_format_1_file(drafts):
+    """sphinx-needs 9.3.0 passes ``drafts=("2a1",)`` on every ``needimport`` and
+    ``needs_external_needs`` source: the retired name is accepted and ignored, so a
+    format-1 file is read exactly as without it (1.3.0 raised ``ValueError``)."""
+    data = envelope({"A": record("A")})
+    with_name = nx.parse(json.dumps(data)).select_version(None, drafts=drafts)
+    without = nx.parse(json.dumps(data)).select_version(None)
+    assert with_name == without
+    assert [r.key for r in with_name.records()] == ["A"]
+
+
+def test_the_retired_draft_name_beside_2a2_reads_a_2a2_file():
+    """The retired name changes nothing the draft it names beside it selects."""
+    doc = nx.parse(json.dumps(draft([{"id": "A", "type": "req"}])))
+    with_name = doc.select_version(None, drafts=("2a1", "2a2"))
+    assert with_name == doc.select_version(None, drafts=("2a2",))
+    assert [r.key for r in with_name.records()] == ["A"]
+
+
+def test_the_retired_draft_name_alone_does_not_read_a_2a2_file():
+    """Ignored means ignored: "2a1" is not an alias of "2a2", whose file is refused as
+    without the opt-in."""
+    doc = nx.parse(json.dumps(draft([{"id": "A", "type": "req"}])))
+    with pytest.raises(nx.ExchangeError) as info:
+        doc.select_version(None, drafts=("2a1",))
+    assert (info.value.code, info.value.message) == (
+        "format_version_unsupported",
+        'the file is of format version "2a2"; this reader reads format version 1 only',
+    )
 
 
 @pytest.mark.parametrize(
@@ -527,7 +610,7 @@ def test_an_unknown_draft_is_a_programming_error(drafts):
             draft([], versions={}),
             None,
             "draft_has_versions",
-            "the file is of format version \"2a1\", which has no 'versions'; a file "
+            "the file is of format version \"2a2\", which has no 'versions'; a file "
             "that has one is not read",
             id="versions",
         ),
@@ -535,7 +618,7 @@ def test_an_unknown_draft_is_a_programming_error(drafts):
             draft([], current_version="1.0"),
             None,
             "draft_has_versions",
-            "the file is of format version \"2a1\", which has no 'current_version'; a "
+            "the file is of format version \"2a2\", which has no 'current_version'; a "
             "file that has one is not read",
             id="current_version",
         ),
@@ -570,7 +653,7 @@ def test_a_draft_is_refused(data, requested, code, message):
 
 def test_a_draft_version_is_marked_as_one():
     version = read_draft(draft([]))
-    assert (version.name, version.format_version) == ("1.0", "2a1")
+    assert (version.name, version.format_version) == ("1.0", "2a2")
     assert version.data["project"] == {"name": "up", "version": "1.0"}
     plain = nx.parse(json.dumps(envelope({}))).select_version(None)
     assert plain.format_version == nx.FORMAT_VERSION == 1
@@ -579,7 +662,7 @@ def test_a_draft_version_is_marked_as_one():
 def test_a_format_1_record_has_no_source():
     (only,) = (
         nx.parse(json.dumps(envelope({"A": record("A")})))
-        .select_version(None, drafts=("2a1",))
+        .select_version(None, drafts=("2a2",))
         .records()
     )
     assert only.source == ()
@@ -608,7 +691,7 @@ def test_hops_are_the_document_s_own_objects():
     hops = [{"kind": "page", "document": "index"}, {"kind": 1}, {"kind": "file"}]
     data = draft([{"id": "A", "type": "req", "source": hops}])
     doc = nx.parse(json.dumps(data))
-    (only,) = doc.select_version(None, drafts=("2a1",)).records()
+    (only,) = doc.select_version(None, drafts=("2a2",)).records()
     own = doc.data["needs"][0]["source"]
     assert len(only.source) == 2
     assert only.source[0] is own[0]
@@ -617,14 +700,25 @@ def test_hops_are_the_document_s_own_objects():
 
 def test_a_draft_s_records_do_not_alter_the_document():
     data = draft(
-        [{"id": "A", "type": "req", "fields": {"title": "t"}, "links": {"l": ["B"]}}]
+        [
+            {
+                "id": "A",
+                "type": "req",
+                "fields": {"title": "t"},
+                "links": {"l": ["B"]},
+                "parts": [{"id": "p", "text": "t"}],
+            }
+        ]
     )
     doc = nx.parse(json.dumps(data))
-    (only,) = doc.select_version(None, drafts=("2a1",)).records()
+    (only,) = doc.select_version(None, drafts=("2a2",)).records()
     only.fields["title"] = "changed"
     only.fields["l"].append("C")
+    only.fields["parts"]["p"]["content"] = "changed"
+    only.fields["parts"]["q"] = {"id": "q", "content": "added"}
     assert doc.data["needs"][0]["fields"] == {"title": "t"}
     assert doc.data["needs"][0]["links"] == {"l": ["B"]}
+    assert doc.data["needs"][0]["parts"] == [{"id": "p", "text": "t"}]
 
 
 def test_the_draft_findings_messages():
@@ -650,6 +744,93 @@ def test_the_draft_findings_messages():
     ]
 
 
+def test_the_draft_parts_findings_messages():
+    data = draft(
+        [
+            {"id": "A", "type": "req", "parts": {"p": "t"}},
+            {
+                "id": "B",
+                "type": "req",
+                "parts": [
+                    {"id": "p", "text": "t"},
+                    {"id": "q", "text": 1},
+                    {"id": "p", "text": "u"},
+                ],
+            },
+        ]
+    )
+    first, second = read_draft(data).records()
+    assert [(d.code, d.message) for d in first.diagnostics] == [
+        ("parts_not_a_list", "'parts' is not an array; the need's parts are not read")
+    ]
+    assert [(d.code, d.message) for d in second.diagnostics] == [
+        (
+            "part_invalid",
+            "the part at index 1 is not an object of a string 'id' and a string "
+            "'text'; it is not read",
+        ),
+        (
+            "duplicate_part_id",
+            "the part at index 2 has the id 'p' of the part at index 0; the first is "
+            "read, this one skipped",
+        ),
+    ]
+
+
+def test_the_parts_are_projected_in_the_section_s_order():
+    """The projected ``parts`` keep the section's order, never sorted: pinned here as
+    well as by the corpus's ``part_order``, with no runner in between."""
+    data = draft(
+        [
+            {
+                "id": "A",
+                "type": "req",
+                "parts": [
+                    {"id": "zeta", "text": "last id first"},
+                    {"id": "alpha", "text": "first id second"},
+                    {"id": "mid", "text": "middle"},
+                ],
+            }
+        ]
+    )
+    (only,) = read_draft(data).records()
+    assert list(only.fields["parts"]) == ["zeta", "alpha", "mid"]
+
+
+def test_part_ids_are_compared_as_written():
+    """Two ids are one id only when they are the same string: no case folding, no
+    trimming at either end, so ``P``, ``p``, `` a``, ``a`` and ``a `` are five parts,
+    in the file's order, with no finding."""
+    data = draft(
+        [
+            {
+                "id": "A",
+                "type": "req",
+                "parts": [
+                    {"id": "P", "text": "upper"},
+                    {"id": "p", "text": "lower"},
+                    {"id": " a", "text": "spaced"},
+                    {"id": "a", "text": "plain"},
+                    {"id": "a ", "text": "trailing"},
+                ],
+            }
+        ]
+    )
+    (only,) = read_draft(data).records()
+    assert list(only.fields["parts"]) == ["P", "p", " a", "a", "a "]
+    assert only.diagnostics == ()
+
+
+def test_a_null_parts_is_not_an_array():
+    """``"parts": null`` is not an array, as any other value that is not one: one
+    ``parts_not_a_list`` finding, and no ``parts``."""
+    (only,) = read_draft(draft([{"id": "A", "type": "req", "parts": None}])).records()
+    assert [(d.code, d.path) for d in only.diagnostics] == [
+        ("parts_not_a_list", "needs.0.parts")
+    ]
+    assert "parts" not in only.fields
+
+
 LINKS = [
     {"id": "B"},
     {"id": "B", "part": "p1"},
@@ -661,6 +842,9 @@ LINKS = [
     {"id": "B", "part": "p", "condition": "status in ['open']"},
     {"id": "B", "condition": "[1] == y"},
     {"id": "B", "part": "p", "condition": "[x] == a[0]"},
+    # the empty part, which names no part a need can have: spelled ``B.``, a dead link
+    {"id": "B", "part": ""},
+    {"id": "B", "part": "", "condition": "c"},
 ]
 
 
@@ -679,7 +863,7 @@ def test_a_link_object_is_spelled_as_sphinx_needs_writes_it(link):
 def test_an_empty_condition_is_spelled_as_no_condition():
     """An empty condition is spelled ``B[]``, as sphinx-needs' writer spells it, which
     sphinx-needs reads as no condition: the one condition that does not read back as
-    itself, by design (``design/v2a1-draft.md`` §5.1)."""
+    itself, by design (``design/v2a2-draft.md`` §5.1)."""
     version = read_draft(
         draft(
             [{"id": "A", "type": "req", "links": {"l": [{"id": "B", "condition": ""}]}}]

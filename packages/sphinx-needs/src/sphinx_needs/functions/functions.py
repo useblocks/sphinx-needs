@@ -16,22 +16,27 @@ from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass
 from dataclasses import field as dataclass_field
 from functools import lru_cache
+from itertools import pairwise
 from typing import TYPE_CHECKING, Any, Final, Protocol, TypeAlias, TypeVar
 
 from docutils import nodes
 from sphinx.application import Sphinx
 from sphinx.environment import BuildEnvironment
-from sphinx.util.logging import suppress_logging
 
 from sphinx_needs import _read_watch
 from sphinx_needs._source_facets import explained, unavailable
+from sphinx_needs._styles import BLANKS
 from sphinx_needs._wording import joined
 from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import NeedsMutable, SphinxNeedsData
 from sphinx_needs.debug import measure_time_func
 from sphinx_needs.derive import DeriveCall, DeriveRule, fingerprint_names, is_union
 from sphinx_needs.exceptions import FunctionParsingException
-from sphinx_needs.filter_common import filter_needs_and_parts, filter_single_need
+from sphinx_needs.filter_common import (
+    filter_needs_and_parts,
+    filter_single_need,
+    quiet_filters,
+)
 from sphinx_needs.logging import get_logger, log_warning
 from sphinx_needs.need_item import NeedItem, NeedLink, NeedPartItem
 from sphinx_needs.needs_schema import (
@@ -644,10 +649,19 @@ class _Pass:
     """One ``resolve_functions`` pass: the values not computed yet, and why.
 
     :param project: The nodes of the pass.
+    :param appended_parts: Where each part appended to a node's items starts, for the
+        nodes whose parts are joined with ``", "`` (``extend_needs_data`` gives them).
     """
 
-    def __init__(self, project: Project) -> None:
+    def __init__(
+        self,
+        project: Project,
+        appended_parts: Mapping[Node, tuple[int, ...]] | None = None,
+    ) -> None:
         self.project = project
+        #: where each part appended to a node's items starts: the resolved texts of
+        #: the parts are joined with ``", "``, an empty one adding nothing
+        self.appended_parts: Mapping[Node, tuple[int, ...]] = appended_parts or {}
         self.stratum: Stratum | None = None
         #: what the derive rules compute once per pass (the components of a
         #: ``transitive`` rule's links), shared by the needs
@@ -1068,6 +1082,7 @@ def resolve_functions(
     app: Sphinx,
     needs: NeedsMutable,
     needs_config: NeedsSphinxConfig,
+    appended_parts: Mapping[Node, tuple[int, ...]] | None = None,
 ) -> None:
     """Resolve all dynamic/variant functions in all needs, in dependency order.
 
@@ -1078,8 +1093,17 @@ def resolve_functions(
     ``needs.derive_cycle``; a call that reads what its stratum cannot wait for is not
     run either, holds its placeholder and is reported as ``needs.derive_scope``.
     Warnings come in the order the values are computed.
+
+    ``appended_parts`` (what ``extend_needs_data`` returns) says where each part a
+    ``needextend`` appended to a ``style`` starts among its items: the parts' resolved
+    texts are joined with ``", "``, an empty one (or one of blanks alone) adding
+    nothing, where every other string value joins its items with a blank.
     """
     # imported here, as these modules import this one
+    from sphinx_needs._parent_needs import (
+        report_parent_cycles,
+        settle_computed_parents,
+    )
     from sphinx_needs.directives.need import build_backlinks
     from sphinx_needs.functions.common import _find_need_refs
     from sphinx_needs.functions.order import FAILED, Project
@@ -1089,7 +1113,7 @@ def resolve_functions(
     def copy_match(filter_string: str, current: NeedItem) -> str | object | None:
         # the lowest-id match of ``copy``'s filter, as the call computes it, quietly:
         # the call reports a filter's problems itself
-        with suppress_logging():
+        with quiet_filters():
             try:
                 found = filter_needs_and_parts(
                     needs.values(),
@@ -1106,7 +1130,7 @@ def resolve_functions(
         # ``calc_sum``'s candidates, in need-id order; a need its filter fails on is
         # summed, as the call sums it
         candidates = []
-        with suppress_logging():
+        with quiet_filters():
             for need_id in sorted(needs):
                 try:
                     keep = filter_single_need(
@@ -1140,12 +1164,16 @@ def resolve_functions(
         fingerprint_names=list(fingerprint_names(needs_schema)),
         declared=_declarations(needs_config),
     )
-    pass_ = _Pass(project)
+    pass_ = _Pass(project, appended_parts)
     # the one reset of the pass: a link field's function reads no back link of an
     # earlier build, and the barrier builds them into the empty lists
     for need in needs.values():
         need.reset_backlinks()
     _resolve_stratum(app, needs, pass_, 1, needs_schema, needs_config)
+    # a need has one parent (#2661): what a computed value left with more keeps its
+    # first, then each need that is its own ancestor is reported, before the back links
+    settle_computed_parents(needs)
+    report_parent_cycles(needs)
     build_backlinks(needs, needs_schema, reset=False)
     _resolve_stratum(app, needs, pass_, 2, needs_schema, needs_config)
     # the late step: the derive rules of the kind ``hash`` or ``fingerprint``, or with
@@ -1463,7 +1491,12 @@ def _resolve_field(
         called: set[Any] = set()
         calls: set[str] = set()
         items = reads_ctx.pass_.project.items((need.id, field))
+        # where each appended part starts among the items, and among the values
+        starts = reads_ctx.pass_.appended_parts.get((need.id, field), ())
+        cuts: list[int] = []
         for position, item in enumerate(items):
+            if position in starts:
+                cuts.append(len(resolved))
             if isinstance(item, DeriveCall):
                 with (
                     _reads_reported(item.describe(), field, need, reads_ctx) as reads,
@@ -1630,6 +1663,8 @@ def _resolve_field(
                 field,
                 None
                 if not values and field_schema.nullable
+                else _comma_joined_parts(resolved, cuts)
+                if cuts
                 else " ".join(str(el) for el in values),
             )
         elif field_schema.type in {"integer", "number", "boolean"}:
@@ -1664,6 +1699,24 @@ def _resolve_field(
         from sphinx_needs.functions.order import placeholder
 
         need._set_resolved(field, placeholder(need, field, type_schema))
+
+
+def _comma_joined_parts(resolved: Sequence[Any], cuts: Sequence[int]) -> str:
+    """The text of a string value appended to in parts (a ``style``), from its
+    resolved items and where each appended part starts among them.
+
+    Each part's text is its items joined with a blank, as any string value's are (an
+    item resolved to ``None`` adds nothing), and the parts' texts are joined with
+    ``", "``. A part whose text is empty or only :data:`~sphinx_needs._styles.BLANKS`
+    adds nothing, no separator either: it is the computed counterpart of an empty
+    ``:+style:``, as an option's value carries no blanks alone. Any other part is kept
+    as written, the blanks inside and at its ends included.
+    """
+    texts = (
+        " ".join(str(el) for el in resolved[start:end] if el is not None)
+        for start, end in pairwise((0, *cuts, len(resolved)))
+    )
+    return ", ".join(text for text in texts if text.strip(BLANKS))
 
 
 def _in_field_type(value: Any, field_schema: FieldShape) -> Any:
@@ -1908,7 +1961,7 @@ class DynamicFunctionParsed:
         """
         try:
             func = ast.parse(func_string.strip())
-            func_call = func.body[0].value  # ty: ignore[unresolved-attribute]
+            func_call = func.body[0].value  # ty: ignore[missing-attribute]
             assert isinstance(func_call, ast.Call)
             func_name = func_call.func.id
             assert isinstance(func_name, str)

@@ -28,6 +28,12 @@ Two changes since, deliberate:
   7 (``imp.rst``), not 12; ``SVC_A`` and ``SVC_B`` 10 (``frag/a.rst``, which
   ``inc_host.rst`` includes), not 26.
 
+One change since comes from upstream: myst-parser 5.2 reports the line of a directive in
+a MyST include where earlier releases reported it one late, so ``REQ_MDINCX`` records
+``lineno`` 1, its line in ``frag/c.md``. The snapshot holds that; under an older
+myst-parser (the ``sphinx-7`` cells lock 4.0.1) the test takes the one-late value back
+before comparing.
+
 The last test is the upgrade path: an environment the five classes pickled is not read
 back into the new class, whatever their names now resolve to.
 """
@@ -41,6 +47,7 @@ import pickle
 import re
 import shutil
 from collections.abc import Callable
+from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
@@ -70,6 +77,13 @@ def _all_keys(app: SphinxTestApp) -> dict[str, dict[str, Any]]:
     }
 
 
+def _myst_reports_include_lines_late() -> bool:
+    """Whether the installed myst-parser predates 5.2, which reports the line of a
+    directive in a MyST include one late."""
+    major, minor = (int(part) for part in version("myst-parser").split(".")[:2])
+    return (major, minor) < (5, 2)
+
+
 def _hops_project(tmp_path: Path) -> Path:
     """A copy of the source hops project; its source directory."""
     shutil.copytree(HOPS_PROJECT, tmp_path / "project")
@@ -85,7 +99,12 @@ def test_every_need_of_each_producer_keeps_its_legacy_keys(
     try:
         app.build()
         assert_no_warnings(app)
-        assert _all_keys(app) == snapshot
+        keys = _all_keys(app)
+        if _myst_reports_include_lines_late():
+            for part in keys["REQ_MDINCX"].values():
+                assert part["lineno"] == 2, "myst-parser < 5.2 reports it one late"
+                part["lineno"] = 1
+        assert keys == snapshot
     finally:
         app.cleanup()
 

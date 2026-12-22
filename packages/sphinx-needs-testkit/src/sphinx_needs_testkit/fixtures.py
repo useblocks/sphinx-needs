@@ -46,6 +46,7 @@ from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 
 import pytest
+from docutils.parsers.rst.states import RSTState
 from sphinx.testing.util import SphinxTestApp
 from syrupy.assertion import SnapshotAssertion
 
@@ -70,6 +71,39 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         default=None,
         help="Base directory for sphinx-needs builds",
     )
+
+
+@pytest.fixture(autouse=True)
+def _docutils_nested_state_machines_per_test() -> Iterator[None]:
+    """Empty docutils' cache of nested state machines before and after every test.
+
+    ``RSTState.nested_sm_cache`` is a CLASS attribute: one list per process, shared by
+    every parse of every application. ``nested_parse`` pops a machine from it and pushes
+    it back when done, so a machine outlives the application that used it -- and with it
+    anything that application did to the machine. Sphinx's ``include`` directive does
+    exactly that whenever a project connects ``include-read``: it replaces
+    ``insert_input`` on the INSTANCE with a closure over the directive, its environment
+    and so that project's handlers (``sphinx/directives/other.py``, 7.4 to 9.2). The next
+    test whose parse pops that machine then runs the earlier project's handlers on its
+    own inserted text; ``needreport``, which inserts its rendered template through
+    ``insert_input``, failed that way on sphinx 8.2 after
+    ``test_sliced_include_lines.py``'s ``[prepended]`` case on the same worker, and only
+    then (``pytest-xdist``'s ``--dist worksteal`` produced the order). docutils 0.21
+    parses every section body with a cached machine, so any ``include`` under a title is
+    enough; 0.22 no longer does for sections, but still does for a directive's content.
+
+    Autouse, and in the plugin rather than in ``test_app``, because the leak is not one
+    fixture's: the test that left the machine behind built with ``make_app``, and a test
+    that parses with docutils alone would do the same. Emptying the list costs docutils
+    one new machine per first nested parse, and clearing it again afterwards also lets the
+    finished application's document go. ``tests/test_testkit_isolation.py`` in
+    sphinx-needs fences the clearing at setup, which is the one isolation rests on; the
+    clearing at teardown is deliberately unfenced, since what it buys is memory, not
+    correctness.
+    """
+    RSTState.nested_sm_cache.clear()
+    yield
+    RSTState.nested_sm_cache.clear()
 
 
 @pytest.fixture(scope="session")

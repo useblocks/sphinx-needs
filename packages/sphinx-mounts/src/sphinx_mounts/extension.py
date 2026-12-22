@@ -32,22 +32,31 @@ from sphinx_mounts.config import (
     VariantRule,
     VariantRuleError,
     VariantSourcesConfig,
+    load_follow_links_from_toml,
     load_mounts_from_toml,
     load_variant_sources_from_toml,
     mount_gate_label,
     mount_label,
     normalise_condition,
     parse_mounts,
+    render_path,
 )
 from sphinx_mounts.logging import MOUNT_GATED_CODE, WarningTopics, log_warning
 from sphinx_mounts.mounter import (
+    BundleTargets,
     DocRoot,
-    _build_walker,
     _is_within_any,
     _join_mount,
     _match_suffix,
     _MountAwareProject,
+    allowed_folders,
+    allowed_keys,
     install_mount_aware_project,
+    is_allowed,
+    is_host_excluded,
+    logical_source_name,
+    use_logical_search_filenames,
+    walk_mount,
 )
 from sphinx_mounts.variants import (
     VariantConditionError,
@@ -58,9 +67,11 @@ from sphinx_mounts.variants import (
 from ub_project import (
     VARIANT_DATA_LOCATION,
     VARIANTS_UNKNOWN_KEY,
+    ProjectChain,
     ProjectConfigError,
+    ProjectFile,
     VariantsResult,
-    read_variants,
+    read_project_variants,
     resolve_variant_data,
 )
 
@@ -118,6 +129,29 @@ _VARIANT_ATTRIBUTION_KEY = "_sphinx_mounts_variant_attribution"
 #: comparison span two builds.
 _WIRING_SIGNATURE_ATTR = "sphinx_mounts_wiring_signature"
 
+#: Name of the :class:`~sphinx.environment.BuildEnvironment` attribute holding,
+#: per ``attach_to`` host doc, the entries its last read left unwired because
+#: ``toctree_index`` was out of range.
+#:
+#: The orphan mark those entries need lives in THEIR metadata, which Sphinx clears
+#: whenever an entry doc is re-read — on a build that does not re-read the host.
+#: So the host's verdict is kept here, maintained like any per-document env data
+#: (``env-purge-doc`` drops a host's record before it is re-read,
+#: ``env-merge-info`` carries it out of a parallel reader), and the marks are
+#: (re)applied from it at ``env-updated``, after every document is read and merged.
+_UNWIRED_ENTRIES_ATTR = "sphinx_mounts_unwired_entries"
+
+#: Name of the :class:`~sphinx.environment.BuildEnvironment` attribute holding
+#: the previous build's RESOLVED mount roots, per mount index.
+#:
+#: A mount records its paths lexically (``mapping-contract.md`` §3), so a
+#: symlink in them that is repointed — ``bazel-bin`` switched to another build
+#: configuration — changes no recorded path and no config value. Sphinx's own
+#: mtime check then rereads only files NEWER than the last read, and another
+#: configuration's outputs can be older. ``env-get-outdated`` compares the
+#: resolved roots against this value and rereads a mount whose roots moved.
+_ROOT_SIGNATURE_ATTR = "sphinx_mounts_root_signature"
+
 #: Default file name for the declarative TOML configuration. The file is
 #: resolved relative to Sphinx's ``confdir``. ``ubproject.toml`` is the
 #: convention shared with other useblocks tooling (sphinx-needs,
@@ -142,9 +176,13 @@ def _on_load_toml(app: Sphinx, config: Config) -> None:
     """
     toml_setting = _resolve_toml_setting(app, config)
     if not toml_setting:
+        _decide_follow_links(config, None, Path(app.confdir), mounts_declared=False)
         return
-    toml_path = (Path(app.confdir) / toml_setting).resolve()
-    raw = load_mounts_from_toml(toml_path)
+    toml_path = _named_toml_file(app, toml_setting)
+    raw = load_mounts_from_toml(toml_path, Path(app.confdir))
+    _decide_follow_links(
+        config, toml_path, Path(app.confdir), mounts_declared=raw is not None
+    )
     if raw is None:
         logger.debug(
             "sphinx-mounts: no mounts loaded from TOML (path=%s, exists=%s).",
@@ -158,6 +196,58 @@ def _on_load_toml(app: Sphinx, config: Config) -> None:
         len(raw),
         toml_path,
     )
+
+
+def _decide_follow_links(
+    config: Config, toml_path: Path | None, confdir: Path, *, mounts_declared: bool
+) -> None:
+    """Decide whether directory mounts follow directory symlinks, and fold the
+    answer into the ``mounts_follow_links`` config VALUE.
+
+    **The TOML governs when it describes the walk**: when it declares
+    ``[source] follow_links`` or the mounts array. Then its value is the
+    setting — absent means ``false``, ubCode's default, because ubCode reads
+    the same file and its mount walks inherit that key — and a
+    ``mounts_follow_links`` WRITTEN to a different value (in ``conf.py`` or
+    with ``-D``, :func:`_is_written`) is reported (``mounts.follow_links_conflict``)
+    and ignored: honouring it would build a document set the file does not
+    describe. One only another extension set is overridden too, silently, as
+    an extension-set ``sources_from_toml`` is never reported. Otherwise — no TOML read, or one
+    there only for other tools, with the mounts in ``conf.py`` — the confval is
+    the setting.
+
+    The value is written back so that a flip changes a ``rebuild="env"`` config
+    value and is a full re-read in both directions, as a gating flip is
+    (``mapping-contract.md`` §13.6).
+    """
+    confval = bool(getattr(config, "mounts_follow_links", False))
+    toml_value = None if toml_path is None else load_follow_links_from_toml(toml_path)
+    governs = toml_path is not None and (toml_value is not None or mounts_declared)
+    if not governs:
+        config["mounts_follow_links"] = confval
+        return
+    effective = bool(toml_value)
+    if confval != effective and not _is_written(config, "mounts_follow_links"):
+        logger.debug(
+            "[sphinx-mounts] `mounts_follow_links` = %r set by another extension "
+            "yields to the TOML's %r",
+            confval,
+            effective,
+        )
+    elif confval != effective:
+        spelled = (
+            f"`[source] follow_links = {str(effective).lower()}`"
+            if toml_value is not None
+            else "no `[source] follow_links` (false), while declaring the mounts"
+        )
+        msg = (
+            f"sphinx-mounts: `mounts_follow_links = {confval}` is ignored: "
+            f"{render_path(toml_path, confdir)} has {spelled}, and the file wins, because it is what "
+            f"every other reader of it walks by. Set `follow_links` under "
+            f"`[source]` in that file instead, and remove the confval."
+        )
+        log_warning(logger, msg, "follow_links_conflict")
+    config["mounts_follow_links"] = effective
 
 
 def _on_config_inited(app: Sphinx, config: Config) -> None:
@@ -277,11 +367,25 @@ def _on_builder_inited(app: Sphinx) -> None:
         return
 
     if not isinstance(app.project, _MountAwareProject):
-        app.project = install_mount_aware_project(app.project, parsed)
+        app.project = install_mount_aware_project(
+            app.project, parsed, Path(app.confdir)
+        )
         logger.info(
             "sphinx-mounts: installed mount-aware project with %d mount(s)",
             len(parsed),
         )
+    app.project._follow_links = bool(app.config.mounts_follow_links)
+    # Only the author's exclusions reach a mount — never `templates_path` or
+    # the builder's asset paths, which `discover()` receives beside them.
+    app.project._exclude_patterns = tuple(app.config.exclude_patterns)
+    state: _VariantState | None = getattr(app, _VARIANT_STATE_KEY, None)
+    app.project._variant_host_patterns = (
+        ()
+        if state is None
+        else tuple(
+            pattern for _, patterns in state.host_patterns for pattern in patterns
+        )
+    )
 
     if app.env is not None:
         app.env.project = app.project
@@ -318,17 +422,16 @@ def _on_doctree_read(app: Sphinx, doctree: nodes.document) -> None:
         if not entries:
             continue
         target = _select_or_create_toctree(
-            doctree, toctrees, docname, mount, index, entries[0]
+            doctree, toctrees, docname, mount, index, entries[0], Path(app.confdir)
         )
         if target is None:
             # toctree_index was out of range — the mount is left unwired.
-            # Mark its docs as orphans so the build emits exactly one
-            # warning (mounts.toctree_index) instead of additionally
-            # reporting each of them as not included in any toctree
-            # (toc.not_included) — the induced error must leave the host
-            # project untouched.
-            for entry in entries:
-                app.env.metadata[entry]["orphan"] = True
+            # Its docs are marked as orphans (by _on_env_updated, from this
+            # record) so the build emits exactly one warning
+            # (mounts.toctree_index) instead of additionally reporting each of
+            # them as not included in any toctree (toc.not_included) — the
+            # induced error must leave the host project untouched.
+            _unwired_entries(app.env).setdefault(docname, []).extend(entries)
             continue
         added: list[str] = []
         for entry in entries:
@@ -345,6 +448,47 @@ def _on_doctree_read(app: Sphinx, doctree: nodes.document) -> None:
             added or entries,
             docname,
         )
+
+
+def _unwired_entries(env: Any) -> dict[str, list[str]]:
+    """The env's record of entries each host doc left unwired, created on first use."""
+    record: dict[str, list[str]] | None = getattr(env, _UNWIRED_ENTRIES_ATTR, None)
+    if record is None:
+        record = {}
+        setattr(env, _UNWIRED_ENTRIES_ATTR, record)
+    return record
+
+
+def _on_env_purge_doc(_app: Sphinx, env: Any, docname: str) -> None:
+    """Forget what a host doc left unwired; re-reading it records it afresh."""
+    _unwired_entries(env).pop(docname, None)
+
+
+def _on_env_merge_info(_app: Sphinx, env: Any, docnames: set[str], other: Any) -> None:
+    """Carry a parallel reader's unwired-entry records into the main environment."""
+    theirs: dict[str, list[str]] = getattr(other, _UNWIRED_ENTRIES_ATTR, {})
+    ours = _unwired_entries(env)
+    for docname in docnames:
+        if docname in theirs:
+            ours[docname] = theirs[docname]
+
+
+def _on_env_updated(_app: Sphinx, env: Any) -> list[str]:
+    """Mark every entry a host left unwired as an orphan, after all reading.
+
+    Applied here rather than while the host is read because the mark is the
+    ENTRY's metadata: an incremental build that re-reads only the entry doc clears
+    it, and used to leave a ``toc.not_included`` warning against the bundle file
+    beside the ``mounts.toctree_index`` the build is documented to emit alone. It
+    also lands in the merged environment of a parallel read, whichever worker read
+    the entry. Runs before Sphinx's consistency check, which is what reads it.
+    """
+    found: frozenset[str] = frozenset(getattr(env, "found_docs", ()))
+    for entries in _unwired_entries(env).values():
+        for entry in entries:
+            if entry in found:
+                env.metadata[entry]["orphan"] = True
+    return []
 
 
 def _mount_toctree_entries(
@@ -474,20 +618,23 @@ def _on_env_get_outdated(
     mount_docnames: dict[int, list[str]] = getattr(
         getattr(env, "project", None), "_mount_entry_docnames", {}
     )
+    followed: dict[int, list[tuple[str, str]]] = getattr(
+        getattr(env, "project", None), "_followed_links", {}
+    )
+    moved = _moved_root_docnames(env, parsed, mount_docnames, followed)
     current = _wiring_signature(parsed, mount_docnames)
     previous = getattr(env, _WIRING_SIGNATURE_ATTR, None)
     setattr(env, _WIRING_SIGNATURE_ATTR, current)
-    if previous is None or previous == current:
-        return []
-    # Walking the signature, not ``parsed``: a mount without ``attach_to`` is
-    # not in it and so cannot reach this loop at all.
     outdated: list[str] = []
-    for index, entry in current.items():
-        if previous.get(index) == entry:
-            continue
-        attach_to = entry[0]
-        if attach_to not in outdated:
-            outdated.append(attach_to)
+    if previous is not None and previous != current:
+        # Walking the signature, not ``parsed``: a mount without ``attach_to``
+        # is not in it and so cannot reach this loop at all.
+        for index, entry in current.items():
+            if previous.get(index) == entry:
+                continue
+            attach_to = entry[0]
+            if attach_to not in outdated:
+                outdated.append(attach_to)
     # Sphinx intersects the returned names with ``env.found_docs`` anyway
     # (``sphinx/builders/__init__.py``: ``changed.update(set(docs) &
     # self.env.found_docs)``), so returning a name it will drop is harmless —
@@ -502,7 +649,88 @@ def _on_env_get_outdated(
             "sphinx-mounts: mount wiring changed — re-reading %r",
             actionable,
         )
-    return actionable
+    reread = [*actionable, *(docname for docname in moved if docname in found)]
+    if app.config.root_doc in reread:
+        _forget_cached_root_doctree(env)
+    return reread
+
+
+def _root_signature(
+    parsed: tuple[MountConfig, ...],
+    followed: dict[int, list[tuple[str, str]]] | None = None,
+) -> dict[int, tuple[str, ...]]:
+    """Every mount's RESOLVED paths, by index: its ``dir``, or each listed file.
+
+    The recorded paths are lexical, so this is where a repointed symlink shows
+    up; see :data:`_ROOT_SIGNATURE_ATTR`. Listed files are taken one by one
+    rather than through their parents, because a listed file can itself be the
+    link that moved.
+
+    A directory mount whose walk FOLLOWED directory symlinks adds each one,
+    with its resolved target, from ``followed`` (what ``discover()`` saw): a
+    followed link that is repointed moves the documents behind it exactly as a
+    repointed root does, and records nothing different. Nothing is added for a
+    mount that followed nothing, so the signature of a project that does not
+    follow links is what it was.
+    """
+    followed = followed or {}
+    signature: dict[int, tuple[str, ...]] = {}
+    for index, mount in enumerate(parsed):
+        paths = (mount.dir,) if mount.dir is not None else (mount.files or ())
+        signature[index] = tuple(str(path.resolve()) for path in paths) + tuple(
+            f"{link} -> {target}" for link, target in followed.get(index, ())
+        )
+    return signature
+
+
+def _moved_root_docnames(
+    env: Any,
+    parsed: tuple[MountConfig, ...],
+    mount_docnames: dict[int, list[str]],
+    followed: dict[int, list[tuple[str, str]]] | None = None,
+) -> list[str]:
+    """The docnames of every mount whose resolved roots moved since last build.
+
+    Records the current signature on the environment either way. No previous
+    signature means a fresh environment (or one written before the signature
+    existed, which ``env_version`` already invalidates), where every document is
+    read regardless.
+    """
+    current = _root_signature(parsed, followed)
+    previous = getattr(env, _ROOT_SIGNATURE_ATTR, None)
+    setattr(env, _ROOT_SIGNATURE_ATTR, current)
+    if previous is None or previous == current:
+        return []
+    moved: list[str] = []
+    for index, roots in current.items():
+        if previous.get(index) != roots:
+            moved.extend(mount_docnames.get(index, []))
+    if moved:
+        logger.info(
+            "sphinx-mounts: a mount's resolved root moved — re-reading its %d "
+            "document(s)",
+            len(moved),
+        )
+    return moved
+
+
+def _forget_cached_root_doctree(env: Any) -> None:
+    """Drop the root document's cached doctree, so the re-read one is used.
+
+    The global toctree a sidebar renders (``globaltoc.html``, alabaster 0.7's
+    ``navigation.html``, most third-party themes) is resolved from
+    ``env.master_doctree``: a ``functools.cached_property`` in
+    ``sphinx/environment/__init__.py`` (7.4 through 9.x) that nothing in Sphinx
+    invalidates. So when the wiring re-reads the root document, a second build of
+    the SAME application still drew its navigation from the doctree of the first
+    build — an unwired entry stayed in the sidebar and warned ``toctree contains
+    reference to non-existing document`` once per page, and a newly wired one was
+    missing (sphinx-needs#1856). A ``sphinx-build`` run builds once, so only a
+    reused application (a test harness, an editor or server driving Sphinx in
+    process) ever saw it. Removing the cached value makes the next access read the
+    doctree written by this build; it is harmless when nothing is cached.
+    """
+    vars(env).pop("master_doctree", None)
 
 
 def _select_or_create_toctree(
@@ -512,6 +740,7 @@ def _select_or_create_toctree(
     mount: MountConfig,
     index: int,
     seed_entry: str,
+    confdir: Path | None = None,
 ) -> addnodes.toctree | None:
     """Return the toctree in ``doctree`` that ``mount`` should extend.
 
@@ -532,7 +761,7 @@ def _select_or_create_toctree(
         return node
     if mount.toctree_index >= len(toctrees):
         msg = (
-            f"sphinx-mounts: {mount_label(mount, index)} requested "
+            f"sphinx-mounts: {mount_label(mount, index, confdir)} requested "
             f"toctree_index={mount.toctree_index} in host doc "
             f"{docname!r}, but only {len(toctrees)} toctree(s) exist — "
             f"the mount is not wired into any toctree."
@@ -561,8 +790,8 @@ def _on_check_consistency(app: Sphinx, env: Any) -> None:
             continue
         if mount.attach_to not in found:
             msg = (
-                f"sphinx-mounts: {mount_label(mount, index)} has "
-                f"attach_to={mount.attach_to!r}, but that docname does "
+                f"sphinx-mounts: {mount_label(mount, index, Path(app.confdir))} "
+                f"has attach_to={mount.attach_to!r}, but that docname does "
                 f"not exist in the project — nothing was extended."
             )
             log_warning(logger, msg, "attach_to_missing")
@@ -581,6 +810,10 @@ def _on_check_path_confinement(app: Sphinx, env: Any) -> None:
     outside file into the host build (and, for asset directives, copy it
     into the host's ``_images``/``_downloads`` output, risking collisions
     with host files). ``path_check`` selects the reaction per mount.
+
+    A dependency outside every root is still the bundle's own when it is the
+    resolved target of a file under a root: a staged bundle's files are
+    symlinks into another tree (see :class:`~sphinx_mounts.mounter.BundleTargets`).
     """
     doc_roots: dict[str, DocRoot] = getattr(
         getattr(env, "project", None), "_doc_roots", {}
@@ -588,6 +821,9 @@ def _on_check_path_confinement(app: Sphinx, env: Any) -> None:
     if not doc_roots:
         return
     srcdir = Path(env.srcdir)
+    targets = BundleTargets()
+    allowed: dict[tuple[Path, ...], frozenset[str]] = {}
+    folders: dict[tuple[Path, ...], tuple[Path, ...]] = {}
     for docname, doc_root in doc_roots.items():
         if doc_root.path_check == "off":
             continue
@@ -595,8 +831,36 @@ def _on_check_path_confinement(app: Sphinx, env: Any) -> None:
             abs_dep = (srcdir / dep).resolve()
             if _is_within_any(doc_root.roots, abs_dep):
                 continue
+            # A file the mount names in `path_check_allow` (sphinx-needs#1858).
+            keys = allowed.get(doc_root.allowed)
+            if keys is None:
+                keys = allowed[doc_root.allowed] = allowed_keys(doc_root.allowed)
+            if is_allowed(keys, abs_dep):
+                continue
+            # A file below a folder the mount names in `path_check_allow`, written
+            # with a trailing separator (sphinx-needs#2700).
+            below = folders.get(doc_root.allowed_folders)
+            if below is None:
+                below = folders[doc_root.allowed_folders] = allowed_folders(
+                    doc_root.allowed_folders
+                )
+            if _is_within_any(below, abs_dep):
+                continue
+            # The bundle's own file, staged as a symlink into another tree
+            # (sphinx-needs#1852), or one of an allowed folder's own staged files
+            # (sphinx-needs#2700). Only reached for a dependency outside every
+            # root and every allowed folder, so a bundle with none never walks.
+            if targets.contains(doc_root, abs_dep) or targets.in_allowed_folder(
+                below, abs_dep
+            ):
+                continue
             msg = _path_escape_message(
-                docname, dep, abs_dep, doc_root.roots, doc_root.label
+                docname,
+                srcdir / dep,
+                abs_dep,
+                doc_root.roots,
+                doc_root.label,
+                Path(app.confdir),
             )
             if doc_root.path_check == "error":
                 # Log the actionable line FIRST. On Sphinx >= 8.2 every
@@ -617,7 +881,12 @@ def _on_check_path_confinement(app: Sphinx, env: Any) -> None:
 
 
 def _path_escape_message(
-    docname: str, dep: Any, abs_dep: Path, roots: tuple[Path, ...], label: str
+    docname: str,
+    dep: Path,
+    abs_dep: Path,
+    roots: tuple[Path, ...],
+    label: str,
+    confdir: Path | None = None,
 ) -> str:
     """Compose the ``path_check`` message for one escaping dependency.
 
@@ -628,10 +897,12 @@ def _path_escape_message(
     * Sphinx records the dependency as ``srcdir / rel_fn`` with the ``..``
       segments still in it, so the resolved path alone hides which directive
       argument produced it.
-    * A symlink inside the bundle that points outside it is an escape even
-      though the path written in the directive is plainly bundle-relative.
-      Telling that author to avoid a leading ``/`` or ``..`` describes
-      something they never wrote.
+    * A directory symlink inside the bundle that points outside it is an
+      escape even though the path written in the directive is plainly
+      bundle-relative. Telling that author to avoid a leading ``/`` or ``..``
+      describes something they never wrote. (A FILE symlink is not an escape:
+      its target is one of the bundle's own files, which is what a staged
+      bundle is made of.)
 
     ``label`` names the *mount* whose ``path_check`` fired. "The bundle root"
     on its own is ambiguous in a project with several mounts, and it is the
@@ -640,22 +911,89 @@ def _path_escape_message(
     A file-list mount has one root per listed file's directory, so every one
     of them is printed: the author needs to see the whole set they could move
     the file into, not just one arbitrary member of it.
+
+    Every path is rendered relative to ``confdir``
+    (:func:`~sphinx_mounts.config.render_path`). ``dep`` is the recorded
+    dependency joined to ``srcdir`` — not normalised, so a ``..`` it climbs
+    with still shows in the rendered form — and where it renders the same as
+    the resolved path it is printed once.
     """
     if len(roots) == 1:
-        where = f"which is not under {roots[0]}"
+        where = f"which is not under {render_path(roots[0], confdir)}"
     else:
-        listed = ", ".join(str(root) for root in roots)
+        listed = ", ".join(render_path(root, confdir) for root in roots)
         where = f"which is not under any of this mount's roots ({listed})"
+    recorded = render_path(dep, confdir)
+    resolved = render_path(abs_dep, confdir)
+    what = (
+        f"the recorded dependency {recorded}"
+        if recorded == resolved
+        else f"the recorded dependency {recorded} resolves to {resolved}"
+    )
     return (
         f"sphinx-mounts: mounted doc {docname!r} references a file outside its "
-        f"bundle root, which belongs to {label}: the recorded dependency {dep} "
-        f"resolves to {abs_dep}, {where}. Mounted "
+        f"bundle root, which belongs to {label}: {what}, {where}. Mounted "
         f"bundles must be self-contained — use a path relative to the bundle "
         f"root (no leading '/', and no '..' climbing above the bundle). A "
-        f"symlink pointing out of the bundle counts as an escape too, even "
-        f"when the path written in the directive is plainly bundle-relative. "
-        f'Set path_check = "warn" or "off" on the mount to relax this check.'
+        f"file reached through a directory symlink pointing out of the bundle "
+        f"counts as an escape too, even when the path written in the directive "
+        f"is plainly bundle-relative. To allow this file, list it in the mount's "
+        f"path_check_allow, or list its folder with a trailing '/' to allow "
+        f"every file below it; "
+        f'set path_check = "warn" or "off" on the mount to relax the whole check.'
     )
+
+
+def _on_html_page_context(
+    app: Sphinx,
+    pagename: str,
+    _templatename: str,
+    context: dict[str, Any],
+    _doctree: Any,
+) -> None:
+    """Give a mounted page the source suffix and source name a host page has.
+
+    ``StandaloneHTMLBuilder.get_doc_context`` computes ``page_source_suffix`` as
+    ``doc2path(docname, base=False)[len(docname):]``. For a mounted page that
+    path is the absolute one the file is read from, so the slice returned the
+    tail of the build machine's path, and ``sourcename`` — built from it — put
+    the "show source" copy in a junk directory chain under ``_sources/``. A
+    theme that builds an edit URL from ``pagename + page_source_suffix`` (the
+    pydata theme's edit button) produced garbage. Both values are recomputed
+    here exactly as Sphinx computes them for a host page, from the LOGICAL name
+    ``docname + suffix`` (:func:`~sphinx_mounts.mounter.logical_source_name`),
+    honouring ``html_copy_source`` and ``html_sourcelink_suffix``.
+
+    Connected at priority **100**: themes that read the suffix eagerly do it in
+    their own handler at the default 500 (pydata, sphinx-book-theme), so this
+    has to run first; a template-time reader sees the value either way. The
+    builders copy ``_sources/`` from ``context["sourcename"]`` AFTER the event,
+    the serialising ones (``json``, ``pickle``) included. Only pages whose
+    context carries ``page_source_suffix`` — document pages — are touched.
+    """
+    if "page_source_suffix" not in context:
+        return
+    name = logical_source_name(app.env.project, pagename)
+    if name is None:
+        return
+    suffix = name[len(pagename) :]
+    context["page_source_suffix"] = suffix
+    if getattr(app.config, "html_copy_source", True):
+        link_suffix = getattr(app.config, "html_sourcelink_suffix", ".txt")
+        context["sourcename"] = name if suffix == link_suffix else name + link_suffix
+    else:
+        context["sourcename"] = ""
+
+
+def _on_html_collect_pages(app: Sphinx) -> list[tuple[str, dict[str, Any], str]]:
+    """Name mounted pages logically in the search index, before it is dumped.
+
+    ``html-collect-pages`` is emitted from the builder's ``finish`` — a serial
+    task list that dumps the search index after it — in the main process, after
+    every page was indexed. Contributes no page.
+    """
+    use_logical_search_filenames(app.builder, app.env.project)
+    return []
 
 
 def _build_toctree_node(parent: str, entry: str) -> addnodes.toctree:
@@ -705,6 +1043,17 @@ def _attach_to_first_section(
 # ---------------------------------------------------------------------------
 
 
+def _named_toml_file(app: Sphinx, setting: str) -> Path:
+    """The file ``sources_from_toml`` names, relative to ``confdir``, NOT resolved.
+
+    ``extend`` is followed from the file as named, a symlink kept where it is, as
+    ubCode follows it (ub-project's reading contract, section 11.1); the file's
+    own relative paths are still anchored at the directory of the file it resolves
+    to, as they always were (the readers' ``named_directory``).
+    """
+    return Path(app.confdir) / setting
+
+
 def _resolve_toml_setting(app: Sphinx, config: Config) -> str | None:
     """Decide which TOML file this extension reads, honouring both confvals.
 
@@ -726,8 +1075,13 @@ def _resolve_toml_setting(app: Sphinx, config: Config) -> str | None:
     reads from TOML — mounts and variant rules alike, so the coupling is named
     rather than discovered.
 
-    "Set" means WRITTEN, not "different from the default" — see
-    :func:`_is_explicit`. Inferring it from the value produced three wrong
+    "Set" means WRITTEN by the author, in ``conf.py`` or with ``-D`` — see
+    :func:`_is_written`. A value another extension set (an integration that
+    computes its own mounts and switches the TOML off, :func:`_is_programmatic`)
+    WINS, since ``config-inited`` runs after ``conf.py`` and ``-D``: over the
+    other key as over the same key it overwrote, the canonical key when it set
+    both. It never fires the deprecation warning and is never one side of the
+    hard error; an INFO line names what it overruled. Inferring it from the value ALONE produced three wrong
     answers, the worst of which read the wrong file: with
     ``sources_from_toml = "ubproject.toml"`` (the current spelling, named
     explicitly) beside ``mounts_from_toml = "other.toml"``, the deprecated key
@@ -747,9 +1101,42 @@ def _resolve_toml_setting(app: Sphinx, config: Config) -> str | None:
         return cached[0]
     new_value = getattr(config, "sources_from_toml", DEFAULT_TOML_FILENAME)
     old_value = getattr(config, "mounts_from_toml", DEFAULT_TOML_FILENAME)
-    new_explicit = _is_explicit(config, "sources_from_toml")
-    old_explicit = _is_explicit(config, "mounts_from_toml")
-    if new_explicit and old_explicit and new_value != old_value:
+    new_written = _is_written(config, "sources_from_toml")
+    old_written = _is_written(config, "mounts_from_toml")
+    new_set = _is_programmatic(config, "sources_from_toml")
+    old_set = _is_programmatic(config, "mounts_from_toml")
+    if new_set or old_set:
+        # Another extension wrote a key at config-inited, which always runs
+        # after conf.py and -D: the later write wins, as it does for the same
+        # key, whichever spelling it used — the canonical one when it set both.
+        # Never a warning (an integration's users build with -W and can act on
+        # neither) and never "Keep exactly one": an INFO line names what it
+        # overruled, so the swap is diagnosable.
+        if new_set:
+            setting = new_value
+            other = ("mounts_from_toml", old_value, old_set or old_written)
+        else:
+            setting = old_value
+            other = ("sources_from_toml", new_value, new_written)
+        name, value, competing = other
+        winner = "sources_from_toml" if new_set else "mounts_from_toml"
+        if competing and value != setting:
+            logger.info(
+                "sphinx-mounts: `%s` = %r, set by another extension at "
+                "config-inited (after conf.py and -D), decides the TOML file "
+                "read; it overrules `%s` = %r.",
+                winner,
+                setting,
+                name,
+                value,
+            )
+        else:
+            logger.debug(
+                "[sphinx-mounts] `%s` = %r was set by another extension; honoured",
+                winner,
+                setting,
+            )
+    elif new_written and old_written and new_value != old_value:
         msg = (
             f"sphinx-mounts: `sources_from_toml` is set to {new_value!r} and "
             f"the deprecated `mounts_from_toml` to {old_value!r}. Keep exactly "
@@ -758,8 +1145,9 @@ def _resolve_toml_setting(app: Sphinx, config: Config) -> str | None:
             f"`sources_from_toml` is the current spelling."
         )
         raise TomlConfigError(msg)
-    setting = old_value if old_explicit and not new_explicit else new_value
-    if old_explicit:
+    else:
+        setting = old_value if old_written and not new_written else new_value
+    if old_written:
         # Fires whenever the old key is WRITTEN, including when it is written
         # beside the new one or set to the default value — those are the two
         # states the migration actually passes through, and they are exactly
@@ -779,24 +1167,46 @@ def _resolve_toml_setting(app: Sphinx, config: Config) -> str | None:
     return setting
 
 
-def _is_explicit(config: Config, name: str) -> bool:
-    """Whether ``name`` was WRITTEN, in ``conf.py`` or on the command line.
+def _is_programmatic(config: Config, name: str) -> bool:
+    """Whether another extension set ``name`` after ``conf.py`` and ``-D``.
 
-    Sphinx carries both halves: ``config._raw_config`` is the namespace
-    ``conf.py`` produced, and ``config.overrides`` is what ``-D`` supplied.
-    Their union is the real question, and it is the only one that separates
-    "the author named the default" from "the author said nothing" — a
-    distinction the value cannot express and which decides which file is read.
+    Seen as a value that differs from what the author wrote — the ``-D``
+    string, else the ``conf.py`` value — or, where the author wrote nothing,
+    from the default. A ``config-inited`` write of the value already there is
+    indistinguishable from no write, and changes nothing either way.
+    """
+    value = getattr(config, name, DEFAULT_TOML_FILENAME)
+    overrides = getattr(config, "overrides", None) or {}
+    raw = getattr(config, "_raw_config", None) or {}
+    if name in overrides:
+        written = overrides[name]
+        # `-D` hands a string; Sphinx may have converted it.
+        return value != written and str(value) != str(written)
+    if name in raw:
+        return value != raw[name]
+    return value != DEFAULT_TOML_FILENAME
+
+
+def _is_written(config: Config, name: str) -> bool:
+    """Whether the AUTHOR wrote ``name`` — in ``conf.py`` or with ``-D``.
+
+    Sphinx carries both: ``config._raw_config`` is the namespace ``conf.py``
+    produced, and ``config.overrides`` is what ``-D`` supplied. Their union is
+    the only thing that separates "the author named the default" from "the
+    author said nothing" — a distinction the value cannot express and which
+    decides which file is read.
+
+    A value another extension set in a ``config-inited`` handler before the
+    TOML loader (priority 400) is not in either, and is deliberately not
+    "written" (:func:`_is_programmatic` finds it): :func:`_resolve_toml_setting`
+    lets it win and never warns about it.
 
     Both attributes exist across the supported range (verified on 7.4.7 and
-    9.1.0). If a future Sphinx drops either, the fallback is the old
-    value-based inference, which is wrong only in the corners named in
-    :func:`_resolve_toml_setting` and never crashes.
+    9.1.0). If a future Sphinx drops either, a key written there reads as an
+    extension's value, which still picks the file and never crashes.
     """
     raw = getattr(config, "_raw_config", None)
     overrides = getattr(config, "overrides", None)
-    if raw is None and overrides is None:  # pragma: no cover - not on 7.4-9.x
-        return getattr(config, name, DEFAULT_TOML_FILENAME) != DEFAULT_TOML_FILENAME
     return name in (raw or {}) or name in (overrides or {})
 
 
@@ -935,7 +1345,7 @@ def _on_load_variants(app: Sphinx, config: Config) -> None:
     spec = None
     toml_path = None
     if setting:
-        toml_path = (Path(app.confdir) / setting).resolve()
+        toml_path = _named_toml_file(app, setting)
         spec = load_variant_sources_from_toml(toml_path)
     if spec is None:
         # The mounts came from `conf.py` on both of these: a TOML-declared
@@ -951,7 +1361,8 @@ def _on_load_variants(app: Sphinx, config: Config) -> None:
                 "from the mount."
             )
         else:
-            reason = f"the TOML file this extension reads ({toml_path}) does not exist"
+            shown = render_path(_named_toml_file(app, setting), Path(app.confdir))
+            reason = f"the TOML file this extension reads ({shown}) does not exist"
             remedy = (
                 "Create that file (or point `sources_from_toml` at the one you "
                 "meant), or remove the `if` from the mount."
@@ -964,7 +1375,7 @@ def _on_load_variants(app: Sphinx, config: Config) -> None:
     if not rules and not gates:
         return
     if rules:
-        _refuse_glob_dialects(rules, spec.toml_path)
+        _refuse_glob_dialects(rules, spec.rules_path)
         _guard_layout(app, config, spec, rules)
 
     variant_data = _resolve_variant_map(app, config, spec, gates)
@@ -1316,16 +1727,31 @@ def _guard_layout(
     if spec.source_root in _raw_mount_dirs(app, config):
         return
     named = "\n".join(f"  {rule.label}" for rule in rules)
-    relative = _relative_hint(srcdir, spec.toml_path.parent)
+    # The hint is always for the project's OWN file, the named one: a `dir` set
+    # there is anchored at its directory (the one it resolves to), and it wins
+    # over any base's. Rules inherited from a base are never fixed by editing the
+    # base: it is shared, and every other project extending it would move too.
+    relative = _relative_hint(srcdir, spec.named_directory)
+    if spec.rules_path == spec.toml_path:
+        remedy = (
+            f"Two ways out. Either move `{spec.toml_path.name}` beside the source "
+            f"directory, or declare that directory as the source root in the "
+            f"file you already have, `{spec.toml_path}` — "
+        )
+    else:
+        remedy = (
+            f"The rules come from `{spec.rules_path}`, which `{spec.toml_path}` "
+            f"extends; do not edit that shared file, since every project "
+            f"extending it would change too. Declare this project's source "
+            f"directory as its source root in its own file, `{spec.toml_path}` — "
+        )
     msg = (
-        f"sphinx-mounts: `{spec.toml_path}` declares "
+        f"sphinx-mounts: `{spec.rules_path}` declares "
         f"`[[source.variant_sources]]`, but the source root its globs are "
         f"anchored at ({spec.source_root}) is not Sphinx's source directory "
         f"({srcdir}), so no rule glob can be expressed as an "
         f"`exclude_patterns` entry:\n{named}\n"
-        f"Two ways out. Either move `ubproject.toml` beside the source "
-        f"directory, or declare that directory as the source root in the file "
-        f"you already have — `[source] dir = {relative!r}` (a string, not an "
+        f"{remedy}`[source] dir = {relative!r}` (a string, not an "
         f"array). Note that `[source] dir` is also the DISCOVERY root for the "
         f"sibling tools reading this file, so choose a value that is right for "
         f"them too: widening it to the repository root would make them index "
@@ -1337,7 +1763,7 @@ def _guard_layout(
 
 
 def _relative_hint(srcdir: Path, toml_dir: Path) -> str:
-    """Render ``srcdir`` relative to the TOML's directory, for the fix advice."""
+    """Render ``srcdir`` relative to a TOML's directory, for the fix advice."""
     try:
         return srcdir.relative_to(toml_dir).as_posix()
     except ValueError:
@@ -1401,9 +1827,10 @@ def _resolve_variant_map(
     apart by the config alone — no import of sphinx-needs, no version gate:
 
     * **sphinx-needs absent** (its confvals are not registered — not
-      installed, or not in ``extensions``): ``ub_project.read_variants``
+      installed, or not in ``extensions``): ``ub_project.read_project_variants``
       reads ``[variants]``, or the legacy ``[needs] variant_data*``, from the
-      top level of the file this extension already reads, and its findings
+      top level of the file this extension already reads and of every file it
+      ``extend``\\ s, and its findings
       are reported here, since nothing else will. Its map is already merged.
     * **present, with a non-empty map**: ``needs_variant_data`` deep-merged
       over ``needs_variant_data_file``, exactly as before ``[variants]``
@@ -1425,8 +1852,9 @@ def _resolve_variant_map(
 
     **Two anchors, not one.** A relative data file declared in the TOML —
     ``[variants] data_file`` or ``[needs] variant_data_file`` — is joined to
-    the TOML's own directory by ``ub_project`` (sphinx-needs anchors its TOML
-    values there too); a ``needs_variant_data_file`` declared in ``conf.py``
+    the directory of the file of the ``extend`` chain that set it by
+    ``ub_project`` (sphinx-needs anchors its TOML values there too); a
+    ``needs_variant_data_file`` declared in ``conf.py``
     or with ``-D`` is absolutised against ``confdir``
     (:func:`_anchor_data_file`). Reading only one anchor means reading the
     wrong file for one of the two routes.
@@ -1462,14 +1890,9 @@ def _resolve_variant_map(
     if resolved:
         return resolved
     pointer = _needs_toml_pointer(app, config)
-    document = (
-        _without_overridden(spec.document, config)
-        if pointer == spec.toml_path
-        else spec.document
-    )
-    toml = _read_toml_variants(
-        spec, present=True, document=document, pointed=pointer == spec.toml_path
-    )
+    pointed = _points_here(pointer, spec)
+    chain = _without_overridden(spec.chain, config) if pointed else spec.chain
+    toml = _read_toml_variants(spec, present=True, chain=chain, pointed=pointed)
     _guard_mispointed_needs(app, config, spec, gates, toml=toml, pointer=pointer)
     return resolved
 
@@ -1479,10 +1902,8 @@ def _resolve_variant_map(
 _VARIANT_KEY_PAIRS = (("data", "variant_data"), ("data_file", "variant_data_file"))
 
 
-def _without_overridden(
-    document: Mapping[str, Any], config: Config
-) -> Mapping[str, Any]:
-    """*document* without the variant keys ``-D`` overrode, as sphinx-needs reads it.
+def _without_overridden(chain: ProjectChain, config: Config) -> ProjectChain:
+    """*chain* without the variant keys ``-D`` overrode, as sphinx-needs reads it.
 
     This mirrors sphinx-needs' own rule for the file it is pointed at
     (``_load_variants_from_toml``): a key named in ``config.overrides`` — as the
@@ -1491,22 +1912,40 @@ def _without_overridden(
     ``[needs]``, before the read, whether or not Sphinx applied the override.
     It is applied only to the file sphinx-needs is pointed at, because that is
     the file sphinx-needs removed it from; a file sphinx-needs is not reading
-    keeps every declaration. The document is copied along the path, never
-    modified.
+    keeps every declaration. It is removed from every file of the ``extend``
+    chain, which is what removing it from the merged document means. Each
+    document is copied along the path, never modified.
     """
     overrides = getattr(config, "overrides", None)
     overridden = (
         {str(key) for key in overrides} if isinstance(overrides, dict) else set()
     )
+    removed = [
+        (table, name)
+        for key, legacy_key in _VARIANT_KEY_PAIRS
+        if legacy_key in overridden or f"needs_{legacy_key}" in overridden
+        for table, name in (("variants", key), ("needs", legacy_key))
+    ]
+    if not removed:
+        return chain
+    return ProjectChain(
+        tuple(
+            ProjectFile(file.path, _without_keys(file.data, removed))
+            for file in chain.files
+        )
+    )
+
+
+def _without_keys(
+    document: dict[str, object], removed: list[tuple[str, str]]
+) -> dict[str, object]:
+    """*document* without each ``(table, key)`` of *removed*, copied along the path."""
     result = document
-    for key, legacy_key in _VARIANT_KEY_PAIRS:
-        if legacy_key not in overridden and f"needs_{legacy_key}" not in overridden:
-            continue
-        for table, name in (("variants", key), ("needs", legacy_key)):
-            current = result.get(table)
-            if isinstance(current, Mapping) and name in current:
-                stripped = {k: v for k, v in current.items() if k != name}
-                result = {**result, table: stripped}
+    for table, name in removed:
+        current = result.get(table)
+        if isinstance(current, Mapping) and name in current:
+            stripped = {k: v for k, v in current.items() if k != name}
+            result = {**result, table: stripped}
     return result
 
 
@@ -1514,15 +1953,18 @@ def _read_toml_variants(
     spec: VariantSourcesConfig,
     *,
     present: bool,
-    document: Mapping[str, Any] | None = None,
+    chain: ProjectChain | None = None,
     pointed: bool = False,
 ) -> VariantsResult:
     """Read the file's variant data through ``ub_project``, top-level tables.
 
-    No ``needs_from_toml_table`` prefix: that is sphinx-needs' option, and
+    Read across the file's ``extend`` chain (``read_project_variants``): the
+    location is chosen on the merged document, and a relative data file is
+    anchored at the directory of the file that set it. No
+    ``needs_from_toml_table`` prefix: that is sphinx-needs' option, and
     this extension reads the file whole. Findings are reported only when
     sphinx-needs is absent (*present* false); when it is present they are
-    its to report, for the file it reads. *document* replaces the parsed file
+    its to report, for the file it reads. *chain* replaces the files read
     (the ``-D``-stripped copy, :func:`_without_overridden`). *pointed* says
     whether sphinx-needs is pointed at this file; when it is present and not,
     the refusal also names the one-line fix the guard would have named.
@@ -1530,8 +1972,9 @@ def _read_toml_variants(
     :raises VariantRuleError: If ``ub_project`` refuses the variant data.
     """
     try:
-        result = read_variants(
-            spec.document if document is None else document, spec.toml_path
+        result = read_project_variants(
+            spec.chain if chain is None else chain,
+            named_directory=spec.named_directory,
         )
     except (ProjectConfigError, ValueError) as exc:
         # ValueError: what `ub_project` lets through unwrapped — a data file
@@ -1570,6 +2013,14 @@ def _read_toml_variants(
             else:
                 log_warning(logger, message, topic)
     return result
+
+
+def _points_here(pointer: Path | None, spec: VariantSourcesConfig) -> bool:
+    """Whether sphinx-needs' resolved pointer names the file this extension reads.
+
+    Compared resolved, so a symlink and the file it links to are one file.
+    """
+    return pointer is not None and pointer == spec.toml_path.resolve()
 
 
 def _needs_toml_pointer(app: Sphinx, config: Config) -> Path | None:
@@ -1709,7 +2160,7 @@ def _guard_mispointed_needs(
     """
     if toml.location is None:
         return
-    if pointer == spec.toml_path:
+    if _points_here(pointer, spec):
         if toml.location == "variants" and toml.data:
             raise VariantRuleError(_unread_variants_message(config, spec, gates))
         # Correctly wired, and the data is simply empty. Not this guard's
@@ -1722,8 +2173,9 @@ def _guard_mispointed_needs(
     )
     table = "`[variants]`" if toml.location == "variants" else "`[needs] variant_data`"
     declared, consequence = _declared_gating_keys(spec, gates)
+    named = _named_with_origin(spec, _variant_data_declared_in(spec, toml.location))
     msg = (
-        f"sphinx-mounts: `{spec.toml_path}` declares {table} "
+        f"sphinx-mounts: {named} declares {table} "
         f"and {declared}, but {where}, so it resolved an EMPTY variant map: "
         f"{consequence}, and the whole gated document set would silently "
         f"disappear.\n"
@@ -1741,6 +2193,7 @@ def _unread_variants_message(
 ) -> str:
     """The refusal of a ``[variants]`` table that sphinx-needs, pointed here, did not read."""
     declared, consequence = _declared_gating_keys(spec, gates)
+    declared_in = _variant_data_declared_in(spec, "variants")
     prefix = _needs_table_prefix(config)
     if prefix is not None:
         cause = (
@@ -1759,12 +2212,17 @@ def _unread_variants_message(
             "not when it could not load this file's `[needs]` table (its "
             "`needs.config` warning above says why)."
         )
+        if declared_in != spec.toml_path:
+            cause += (
+                f" The table is inherited from `{declared_in}` through `extend`, "
+                f"which a sphinx-needs that does not follow `extend` does not read."
+            )
         remedy = (
             "Upgrade sphinx-needs to 9.0.0 or later and fix any `[needs]` error "
             "it reports, or keep the two keys in `[needs]` until you can."
         )
     return (
-        f"sphinx-mounts: `{spec.toml_path}` declares variant data in "
+        f"sphinx-mounts: {_named_with_origin(spec, declared_in)} declares variant data in "
         f"`[variants]`, and sphinx-needs is pointed at this file, but it "
         f"resolved an EMPTY variant map where the file yields a non-empty "
         f"one. {cause} Because the file also declares {declared}, "
@@ -1772,6 +2230,31 @@ def _unread_variants_message(
         f"disappear.\n"
         f"{remedy} [mounts.variant_data_unreadable]"
     )
+
+
+def _variant_data_declared_in(spec: VariantSourcesConfig, location: str) -> Path:
+    """The nearest file of the chain that declares the variant data at *location*.
+
+    *location* is ``"variants"`` or ``"needs"`` (the legacy keys); the named
+    file when no file of the chain declares it.
+    """
+    table, keys = (
+        ("variants", ("data", "data_file"))
+        if location == "variants"
+        else ("needs", ("variant_data", "variant_data_file"))
+    )
+    found = {spec.chain.nearest((table, key)) for key in keys}
+    return next(
+        (file.path for file in spec.chain.files if file.path in found),
+        spec.toml_path,
+    )
+
+
+def _named_with_origin(spec: VariantSourcesConfig, declared_in: Path) -> str:
+    """The named file, and the file of its chain a value came from when it differs."""
+    if declared_in == spec.toml_path:
+        return f"`{spec.toml_path}`"
+    return f"`{spec.toml_path}` (through `extend`, in `{declared_in}`)"
 
 
 def _declared_gating_keys(
@@ -2231,7 +2714,7 @@ def _on_install_variant_filter(app: Sphinx, _env: Any, _docnames: list[str]) -> 
         walked = (
             _host_excluded_docnames(app, state, suffixes) if state.host_patterns else {}
         )
-        walked.update(_mount_excluded_docnames(state, suffixes))
+        walked.update(_mount_excluded_docnames(app, state, suffixes))
         setattr(app, _VARIANT_ATTRIBUTION_KEY, (state, walked))
     # Outside the cache, and on a copy. The two halves above are extra IO and
     # are pure functions of the fold's state, so reusing them across builds of
@@ -2404,22 +2887,37 @@ def _docname_providers(
 
 
 def _mount_excluded_docnames(
-    state: _VariantState, suffixes: tuple[str, ...]
+    app: Sphinx, state: _VariantState, suffixes: tuple[str, ...]
 ) -> dict[str, str]:
     """Docnames the mount arm removed, each mapped to the rule that removed it.
 
     Directory mounts only: a file-list mount is never narrowed by a rule (see
     :func:`_fold_into_mounts`), so it has nothing to attribute.
+
+    A file the host's own ``exclude_patterns`` drop is not attributed: it is
+    gone in every variant, so a toctree reference to it is a genuine
+    ``toc.excluded``, and attributing it to the rule would downgrade that. The
+    host arm gets the same answer by diffing two passes that BOTH carry the
+    base patterns (:func:`_host_excluded_docnames`); ``discover()`` has already
+    applied them to the mount, so they are read back from the project here.
     """
     excluded: dict[str, str] = {}
+    follow_links = bool(app.config.mounts_follow_links)
+    srcdir = Path(app.srcdir)
     for narrowed in state.narrowed_mounts:
         if narrowed.dir is None or not narrowed.dir.is_dir():
             continue
-        before = _walked_relatives(narrowed, narrowed.excludes_before)
-        after = _walked_relatives(narrowed, narrowed.excludes_after)
+        before = _walked_relatives(
+            narrowed, narrowed.excludes_before, follow_links, srcdir, app.project
+        )
+        after = _walked_relatives(
+            narrowed, narrowed.excludes_after, follow_links, srcdir, app.project
+        )
         for relative in sorted(before - after):
             docname = _docname_for(relative, suffixes)
             if docname is None:
+                continue
+            if is_host_excluded(app.project, relative):
                 continue
             label = next(
                 (
@@ -2433,20 +2931,30 @@ def _mount_excluded_docnames(
     return excluded
 
 
-def _walked_relatives(narrowed: _NarrowedMount, excludes: tuple[str, ...]) -> set[str]:
-    """Mount-relative POSIX paths one walk configuration produces."""
+def _walked_relatives(
+    narrowed: _NarrowedMount,
+    excludes: tuple[str, ...],
+    follow_links: bool,
+    srcdir: Path,
+    project: Any,
+) -> set[str]:
+    """Mount-relative POSIX paths one walk configuration produces.
+
+    Walked as ``discover()`` walks the mount (:func:`walk_mount`) — following
+    the links it follows, and not the ones it does not — and its problems are
+    dropped in silence: ``discover()`` has already reported them, once.
+    """
     assert narrowed.dir is not None
-    walker = _build_walker(
+    walk = walk_mount(
         narrowed.dir,
         include=narrowed.include,
         exclude=excludes,
         gitignore=narrowed.gitignore,
+        follow_links=follow_links,
+        srcdir=srcdir,
+        host_excluded=lambda relative: is_host_excluded(project, relative),
     )
-    return {
-        entry.path().relative_to(narrowed.dir).as_posix()
-        for entry in walker
-        if entry.path().is_file()
-    }
+    return {path.relative_to(narrowed.dir).as_posix() for path in walk.files}
 
 
 def _docname_for(relative: str, suffixes: tuple[str, ...]) -> str | None:
@@ -2485,6 +2993,13 @@ def setup(app: Sphinx) -> dict[str, Any]:
         rebuild="env",
         types=(str, type(None)),
     )
+    # Whether directory mounts follow directory symlinks, for mounts that come
+    # from `conf.py`. When the TOML describes the walk its `[source]
+    # follow_links` wins, and the decision is written back here; see
+    # `_decide_follow_links`.
+    app.add_config_value(
+        "mounts_follow_links", default=False, rebuild="env", types=(bool,)
+    )
     # Sphinx 7 only: read show_warning_types before the first handler that can warn
     app.connect("config-inited", mounts_logging.configure_warning_types, priority=0)
     # Priority is "lower = earlier"; the TOML loader must run before the
@@ -2519,8 +3034,20 @@ def setup(app: Sphinx) -> dict[str, Any]:
     # ``env.included`` — without that, Sphinx's ``toc.not_included``
     # consistency check would flag every mounted entry doc.
     app.connect("doctree-read", _on_doctree_read, priority=400)
+    # The orphan marks for entries an out-of-range ``toctree_index`` left
+    # unwired: recorded per host doc while it is read, kept like any per-doc env
+    # data, and applied once every document is read — before Sphinx's
+    # consistency check, which is what reads them.
+    app.connect("env-purge-doc", _on_env_purge_doc)
+    app.connect("env-merge-info", _on_env_merge_info)
+    app.connect("env-updated", _on_env_updated)
     app.connect("env-check-consistency", _on_check_consistency)
     app.connect("env-check-consistency", _on_check_path_confinement)
+    # Priority 100 (< 500): the eager theme handlers that read
+    # ``page_source_suffix`` run at the default priority and must see the
+    # logical value. See :func:`_on_html_page_context`.
+    app.connect("html-page-context", _on_html_page_context, priority=100)
+    app.connect("html-collect-pages", _on_html_collect_pages)
 
     return {
         "version": __version__,
@@ -2563,7 +3090,26 @@ def setup(app: Sphinx) -> dict[str, Any]:
         #   present on a gated table and stripped from a live one — but the
         #   coupling is one an environment written by a version that did not
         #   read the key cannot know about.
-        "env_version": 3,
+        #
+        # 3 -> 4, one bump for two changes that shipped together (nothing was
+        # released in between):
+        #
+        # * the env carries a new attribute, the per-host record of entries
+        #   an out-of-range `toctree_index` left unwired
+        #   (`_UNWIRED_ENTRIES_ATTR`). An environment written before it has no
+        #   record, so an incremental build re-reading only an unwired entry
+        #   doc would lose that entry's orphan mark until the host is re-read;
+        # * a mount RECORDS its paths lexically (`..` collapsed, symlinks
+        #   kept), so `_docname_to_path` / `_path_to_docname` hold different
+        #   keys for a mount reached through a symlink, and the environment
+        #   gains `sphinx_mounts_root_signature`, which an environment written
+        #   before cannot carry — without the bump it would be read as "fresh"
+        #   and a symlink repointed in between would go unnoticed.
+        #   `_MountAwareProject` also gained two fields (the host's own
+        #   exclusions, and the variant host-arm patterns kept out of them),
+        #   and two more for following directory symlinks (the setting, and
+        #   the links each walk followed, which join that root signature).
+        "env_version": 4,
         "parallel_read_safe": True,
         "parallel_write_safe": True,
     }

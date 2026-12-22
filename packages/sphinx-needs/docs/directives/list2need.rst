@@ -2,6 +2,12 @@
 
 list2need
 =========
+
+.. page-summary::
+
+   How to create many needs at once from a nested bullet list with ``list2need``: the list syntax,
+   need IDs given or generated, per-level types and links, and setting options inline.
+
 .. versionadded:: 1.2.0
 
 
@@ -256,6 +262,9 @@ links-down
 ``NEED-C`` will get a link from type ``tests`` to ``NEED-D``.
 
 So links get set from the upper level down to all need-objects on the direct lower level (top-down approach).
+
+``parent_needs`` is not set this way, nor by an item's ``((parent_needs="…"))``: a list2need item states no
+parent, and such a value is ignored (:ref:`need_parent_needs`).
 
 The amount of given link-types must be the amount of used levels minus 1.
 

@@ -1,0 +1,184 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 2,
+        "column": 8
+      },
+      "end": {
+        "row": 2,
+        "column": 42
+      }
+    },
+    "tagged_scope": "bool operator==(const iterator&, const iterator&) { return true; }",
+    "scope": {
+      "kind": "function_definition",
+      "start": 4,
+      "end": 4,
+      "language": "cpp",
+      "entity_kind": "operator",
+      "qualified_name": "ns::List::iterator::operator==",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "class",
+          "name": "List"
+        },
+        {
+          "kind": "class",
+          "name": "iterator"
+        },
+        {
+          "kind": "operator",
+          "name": "operator=="
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Before List's",
+      "id": "IMPL_R_FRK2_1",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 6,
+        "column": 18
+      },
+      "end": {
+        "row": 6,
+        "column": 31
+      }
+    },
+    "tagged_scope": "bool operator==(const iterator&, const iterator&) { return false; }",
+    "scope": {
+      "kind": "function_definition",
+      "start": 8,
+      "end": 8,
+      "language": "cpp",
+      "entity_kind": "operator",
+      "qualified_name": "ns::Map::iterator::operator==",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "class",
+          "name": "Map"
+        },
+        {
+          "kind": "class",
+          "name": "iterator"
+        },
+        {
+          "kind": "operator",
+          "name": "operator=="
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need_ids": [
+      "IMPL_R_FRK2_2"
+    ],
+    "marker": "@need-ids:",
+    "type": "need-id-refs",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 11,
+        "column": 8
+      },
+      "end": {
+        "row": 11,
+        "column": 42
+      }
+    },
+    "tagged_scope": "void link(A&, B&);",
+    "scope": {
+      "kind": "declaration",
+      "start": 13,
+      "end": 13,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "ns::link",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "function",
+          "name": "link"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Declared in A",
+      "id": "IMPL_R_FRK2_3",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 15,
+        "column": 8
+      },
+      "end": {
+        "row": 15,
+        "column": 42
+      }
+    },
+    "tagged_scope": "void link(A&, B&);",
+    "scope": {
+      "kind": "declaration",
+      "start": 17,
+      "end": 17,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "ns::link",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "function",
+          "name": "link"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Declared in B",
+      "id": "IMPL_R_FRK2_4",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  }
+]

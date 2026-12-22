@@ -5,15 +5,28 @@ from collections.abc import Callable, Iterable, Sequence
 from typing import Any, Final
 
 from docutils import nodes
+from docutils.transforms import Transform
 from sphinx.application import Sphinx
 from sphinx.environment import BuildEnvironment
 from sphinx.util.docutils import SphinxDirective
 
+from sphinx_needs._directive_name import need_type_of
+from sphinx_needs._hidden_needs import collapsed as hidden_needs_collapsed
+from sphinx_needs._hidden_needs import draw_collapsed
+from sphinx_needs._imported_content import (
+    ImportedContent,
+    refusing_in_imported_content,
+    report_need_not_created,
+)
+from sphinx_needs._namespaced_ids import LocalIdHints, reset_local_id_hints
 from sphinx_needs._need_source import (
+    IMPORTED_PARENT_NEEDS,
+    STATED_PARENT_NEEDS,
     enclosing_need,
     placement_semantic,
     project_legacy,
 )
+from sphinx_needs._parent_needs import settle_read_parent
 from sphinx_needs._wording import joined
 from sphinx_needs.api import InvalidNeedException, create_need
 from sphinx_needs.config import NeedsSphinxConfig
@@ -26,7 +39,7 @@ from sphinx_needs.functions.functions import (
     find_and_replace_node_content,
     resolve_functions,
 )
-from sphinx_needs.layout import build_need_repr
+from sphinx_needs.layout import build_need_repr, check_layout_names
 from sphinx_needs.logging import WarningSubTypes, get_logger, log_warning
 from sphinx_needs.need_constraints import process_constraints
 from sphinx_needs.need_item import NeedItem, NeedItemSource, NeedLink
@@ -41,6 +54,7 @@ from sphinx_needs.utils import (
     remove_node_from_tree,
     repeated_option_message,
 )
+from sphinx_needs.views import NeedsView
 
 LOGGER = get_logger(__name__)
 
@@ -82,6 +96,16 @@ def _need_option_names(type_schema: TypeFieldsSchema) -> frozenset[str]:
     )
 
 
+def _refused(directive: NeedDirective, context: ImportedContent) -> list[nodes.Node]:
+    """A need directive written in an imported need's content: the record is the need,
+    and the directive creates none and draws nothing (#1320); reported when its id is
+    no record of the file."""
+    report_need_not_created(directive, _written_id(directive.options), context)
+    return []
+
+
+# generative: never run in an imported need's content, drawn or hidden (#1320, #2658)
+@refusing_in_imported_content(_refused)
 class NeedDirective(SphinxDirective):
     """Collect the specification for a requirement, validate it and store it."""
 
@@ -107,8 +131,10 @@ class NeedDirective(SphinxDirective):
     @measure_time("need")
     def run(self) -> Sequence[nodes.Node]:
         needs_schema = SphinxNeedsData(self.env).get_schema()
-        # the options of a need of this type (the directive's name)
-        type_schema = needs_schema.for_type(self.name)
+        # the options of a need of this type (the directive's name, ``need:``-qualified
+        # or bare: the qualified one keeps its name, which locates a MyST fence)
+        need_type = need_type_of(self.name)
+        type_schema = needs_schema.for_type(need_type)
         link_keys = set(type_schema.iter_link_field_names())
         extra_keys = set(type_schema.iter_extra_field_names())
 
@@ -229,11 +255,11 @@ class NeedDirective(SphinxDirective):
         source = NeedItemSource.from_directive(self)
 
         try:
-            _, need_nodes = create_need(
+            need_item, need_nodes = create_need(
                 self.env.app,
                 self.state,
                 source,
-                self.name,
+                need_type,
                 title,
                 full_title=full_title,
                 id=id,
@@ -259,8 +285,22 @@ class NeedDirective(SphinxDirective):
                 f"Need could not be created: {err.message}", "create_need"
             )
             return []
+        if "parent_needs" in links:
+            # the parent it states is decided where its place is known
+            for node in need_nodes:
+                if isinstance(node, Need) and node["refid"] == need_item.id:
+                    node[STATED_PARENT_NEEDS] = True
         add_doc(self.env, self.env.docname)
         return need_nodes
+
+
+def _written_id(options: dict[str, str | None]) -> str | None:
+    """The ``:id:`` a need directive is written with, its name matched ignoring case
+    (as :func:`~sphinx_needs.utils.match_option_names` matches it), stripped."""
+    for name, value in options.items():
+        if name.lower() == "id" and value and value.strip():
+            return value.strip()
+    return None
 
 
 def _get_title(
@@ -300,6 +340,66 @@ def _get_title(
         return "", None
 
 
+class NeedLabels(Transform):
+    """A label written directly before a need is an anchor on the need (#2126).
+
+    docutils' ``PropagateTargets`` (priority 260) moves a label's ids and names onto the
+    element that follows it, and before a need that is the need's own target, which
+    points at the need's id (``refid``). Sphinx's ``std`` domain then reads the label as
+    an indirect target and looks the need's id up among the document's ids, where no
+    node of a need is registered, and the build ends. This moves what the label gave
+    the target on to the ``Need`` node, after the need's id (``format_need_nodes``
+    reads ``ids[0]`` as the need's id and writes the others as anchors on the card), so
+    the label is an anchor on the need, as a label before a note or a paragraph is.
+
+    Only a target that received a name and an id other than the need's is touched: an
+    anonymous target before a need (``.. __:``) gives it an id alone, and a label whose
+    id is the need's own gives it nothing new; both built before, and their references
+    keep linking to the need's own id.
+    """
+
+    default_priority = 261
+
+    def apply(self, **kwargs: Any) -> None:
+        for need in self.document.findall(Need):
+            parent = need.parent
+            if parent is None or not need["ids"]:
+                continue
+            index = parent.index(need)
+            if index == 0:
+                continue
+            need_id = need["ids"][0]
+            target = parent[index - 1]
+            if not (
+                isinstance(target, nodes.target)
+                and target.get("refid") == need_id
+                and target["names"]
+            ):
+                continue
+            moved = [i for i in target["ids"] if i != need_id]
+            if not moved:
+                # a label whose id is the need's own (an id pattern can admit
+                # docutils' ids): Sphinx resolves it to the target itself, which
+                # holds its name, and the need's anchor is the label's
+                continue
+            need["ids"].extend(i for i in moved if i not in need["ids"])
+            need["names"].extend(target["names"])
+            target["ids"] = [need_id]
+            target["names"] = []
+            for label_id in moved:
+                self.document.ids[label_id] = need
+            # such a label stacked with another: docutils registered the need's id
+            # at the target, which holds no name any more
+            if self.document.ids.get(need_id) is target:
+                self.document.ids[need_id] = need
+            # the names and what marks the label referenced move with its ids, to
+            # keep the doctree consistent: no output depends on them
+            for attr in ("expect_referenced_by_name", "expect_referenced_by_id"):
+                if expected := getattr(target, attr, None):
+                    setattr(need, attr, {**getattr(need, attr, {}), **expected})
+                    setattr(target, attr, {})
+
+
 def purge_needs(app: Sphinx, env: BuildEnvironment, docname: str) -> None:
     """
     Gets executed, if a doc file needs to be purged/ read in again.
@@ -315,9 +415,10 @@ def analyse_need_locations(app: Sphinx, doctree: nodes.document) -> None:
     This data is added to the need's data stored in the Sphinx environment,
     so that it can be used in tables and filters.
 
-    Once this data is determined, any hidden needs
-    (i.e. ones that should not be rendered in the output)
-    are removed from the doctree.
+    Once this data is determined, the placeholder node of every need that was not read
+    (one hidden when it was created, with ``needs_hidden_needs`` unset) is removed from
+    the doctree. Under ``"collapsed"`` a hidden need is read and keeps its node, which
+    ``format_need_nodes`` draws.
     """
     env = app.env
 
@@ -336,7 +437,17 @@ def analyse_need_locations(app: Sphinx, doctree: nodes.document) -> None:
         sections, signature = project_legacy(semantic)
         need_info["sections"] = sections
         need_info["signature"] = signature
-        need_info["parent_needs"] = enclosing_need(need_node)
+        # an imported need keeps the parent its record names when the same import created
+        # it (``needimport`` marks the node); every other need is the child of the need
+        # its node stands in, and a need in no need's content keeps the parent its
+        # directive states (#2661)
+        nesting = enclosing_need(need_node)
+        settle_read_parent(
+            need_info,
+            nested_in=nesting[0] if nesting else None,
+            stated=bool(need_node.get(STATED_PARENT_NEEDS)),
+            record=need_node.get(IMPORTED_PARENT_NEEDS),
+        )
 
         if need_node.get("hidden"):
             hidden_needs.append(need_node)
@@ -351,37 +462,67 @@ def analyse_need_locations(app: Sphinx, doctree: nodes.document) -> None:
 @profile("NEEDS_POST_PROCESS")
 @measure_time("need_post_process")
 def post_process_needs_data(app: Sphinx) -> None:
-    """In-place post-processing of needs data.
+    """Post-process this build's working copy of the needs, and make the view of it.
 
     This should be called after all needs (and extend) data has been collected.
 
-    This function is idempotent;
-    it will only be run on the first call, and will not be run again.
+    The stored needs are the needs as read, which Sphinx pickles: every need is
+    copied (:meth:`.NeedItem._working_copy`), and every step below writes into the
+    copy, so a step that is not idempotent (a ``needextend``'s ``+`` option, the
+    modification count, a failed constraint's style) is applied once per build, however
+    many times the application builds. Both ``needs-before-*`` events are given the
+    copy, and while this runs every read and write of the needs through
+    :class:`~sphinx_needs.data.SphinxNeedsData` (a callback's ``add_external_need``,
+    ``create_need`` or ``del_need``) reaches it too, until it ends, also by an
+    exception; a ``del_need`` removes the need's node from the environment itself
+    (:meth:`~sphinx_needs.data.SphinxNeedsData.remove_need`). A callback asking for
+    the view meanwhile post-processes once more inside this, and the writes after that
+    reach this copy again.
 
-    After this function has been run, one should assume that the needs data is finalised,
-    and so in principle should be treated as read-only.
+    It runs when the build has no view yet: once per build (``get_needs_view`` calls
+    it), and once more when, after the build, a need was created or removed or the
+    stored needs were handed out to write (``get_needs_mutable``).
+    After it, the needs data is finalised, and should be treated as read-only.
     """
     needs_data = SphinxNeedsData(app.env)
-    if not needs_data.needs_is_post_processed:
-        needs_config = NeedsSphinxConfig(app.config)
-        needs_schema = needs_data.get_schema()
-        needs = needs_data.get_needs_mutable()
+    state = needs_data._build_state()
+    if state.view is not None:
+        return
+    needs_config = NeedsSphinxConfig(app.config)
+    needs_schema = needs_data.get_schema()
+    needs = NeedsMutable(
+        {
+            need_id: need._working_copy()
+            for need_id, need in needs_data._stored_needs.items()
+        }
+    )
+    # a callback asking for the view meanwhile post-processes inside this one
+    previous = state.processing
+    state.processing = needs
+    try:
         order_needs_by_document(needs)
         app.emit("needs-before-post-processing", needs)
-        extend_needs_data(
+        appended_parts = extend_needs_data(
             needs,
             needs_data.get_or_create_extends(),
             needs_config,
             schema=needs_schema,
         )
         # the link fields, then the back links (build_backlinks), then the other fields
-        resolve_functions(app, needs, needs_config)
-        check_links(needs, needs_config, needs_schema)
+        resolve_functions(app, needs, needs_config, appended_parts)
+        check_links(
+            needs,
+            needs_config,
+            needs_schema,
+            hints=reset_local_id_hints(app, needs),
+        )
         # last, so the dynamic functions read the links in the order written
         for need in needs.values():
             need.sort_links()
         process_constraints(needs, needs_config)
         app.emit("needs-before-sealing", needs)
+        # once every value is final: each need's layout name is checked once
+        check_layout_names(app, needs)
         # run a last check to ensure all needs are of the correct type
         # this is done as a back-compatibility check,
         # in case users are using sphinx-needs in an unexpected way that may previously work.
@@ -391,7 +532,11 @@ def post_process_needs_data(app: Sphinx) -> None:
                     f"Found at least one need item that is not a NeedItem instance: {type(need)}\n"
                     "If you are adding needs manually, consider using the create_need API."
                 )
-        needs_data.needs_is_post_processed = True
+    finally:
+        # a write after this is to the stored needs again (or, after a post-processing
+        # inside another, to the outer one's copy), also after a failure
+        state.processing = previous
+    state.view = NeedsView._from_needs(needs)
 
 
 def order_needs_by_document(needs: NeedsMutable) -> None:
@@ -449,6 +594,8 @@ def format_need_nodes(
     """Replace need nodes in the document with node trees suitable for output"""
     env = app.env
     needs = SphinxNeedsData(env).get_needs_view()
+    collapsed = hidden_needs_collapsed(NeedsSphinxConfig(app.config))
+    html = app.builder.format == "html"
 
     # We try to avoid findall as much as possibles. so we reuse the already found need nodes in the current document.
     # for node_need in doctree.findall(Need):
@@ -456,24 +603,31 @@ def format_need_nodes(
         need_id = node_need.attributes["ids"][0]
         need_data = needs[need_id]
 
-        node_docname = node_need.get("docname")
-        if node_docname and node_docname != need_data["docname"]:
+        if (
+            "docname" in node_need.attributes
+            and node_need["docname"] != need_data["docname"]
+        ):
             # Under ``-j N``, documents read by different workers each created a need
-            # with this id; the merge kept the other document's need, and warned
+            # with this id; the merge kept the other one, and warned
             # ``needs.duplicate_id`` about this one, so this node is not the need's.
             # The tag alone decides: a need's own node carries that need's docname,
-            # so it always matches -- also when the kept need has none (``add_need``
-            # with ``docname=None``), which every other document's node then differs
-            # from. A node without the tag, from a doctree pickled before this
-            # change, is rendered as before.
+            # so it always matches. A tag of ``None`` is a tag too: it is the node of
+            # a need ``add_need`` created with ``docname=None``, which is the kept
+            # need's own node when the kept need has no docname either (or the node
+            # of another need created without a docname, which this rule cannot tell
+            # from it: both are rendered), and the node of a dropped duplicate when
+            # the kept need has one. Only a node without the tag, from a doctree
+            # pickled before nodes carried it, is rendered whatever the kept need's
+            # docname.
             LOGGER.debug(
-                f"Not rendering need {need_id!r} in {node_docname!r}: "
+                f"Not rendering need {need_id!r} in {node_need['docname']!r}: "
                 f"the need is recorded on {need_data['docname']!r}"
             )
             remove_node_from_tree(node_need)
             continue
 
-        if need_data["hide"]:
+        # the RESOLVED ``hide``: a needextend may have set it on a need read as visible
+        if need_data["hide"] and not collapsed:
             remove_node_from_tree(node_need)
             continue
 
@@ -484,6 +638,14 @@ def format_need_nodes(
             )
 
         rendered_node = build_need_repr(node_need, need_data, app, docname=fromdocname)
+        if need_data["hide"] and html:
+            # only where the output has a disclosure: every other builder draws the
+            # card as it draws a visible need's, so nothing Sphinx moved into or out
+            # of the body (a toctree's documents, a footnote, a citation) is lost
+            rendered_node = draw_collapsed(rendered_node, need_data)
+        # the ids of the labels written directly before the need (``NeedLabels``):
+        # anchors on the outermost node, so outside a collapsed need's disclosure
+        rendered_node["ids"].extend(node_need["ids"][1:])
         node_need.parent.replace(node_need, rendered_node)
 
 
@@ -601,7 +763,11 @@ def build_backlinks(
 
 
 def check_links(
-    needs: NeedsMutable, config: NeedsSphinxConfig, schema: FieldsSchema
+    needs: NeedsMutable,
+    config: NeedsSphinxConfig,
+    schema: FieldsSchema,
+    *,
+    hints: LocalIdHints | None = None,
 ) -> None:
     """Assess the target types and the link conditions, and report the links to
     unknown needs.
@@ -612,8 +778,11 @@ def check_links(
     conditions, then its dead links. The target types are checked whether or not the
     schema validation runs; a link failing both its target types and its condition is
     reported for each. A union's links are its members': it reports neither a condition
-    nor a dead link of its own.
+    nor a dead link of its own. A dead link to a bare id that exactly one need has as
+    its local id, in a namespace, says which (``hints``; made here when not given).
     """
+    if hints is None:
+        hints = LocalIdHints(needs)
     #: need type -> link type -> its target types, as the type declares them: read
     #: once per need type, not per link
     target_types: dict[str, dict[str, LinkTargetTypes]] = {}
@@ -641,6 +810,9 @@ def check_links(
                         linked_need,
                         config,
                         need_link.condition,
+                        # where the link is written, as its other findings are
+                        location=_link_location(need),
+                        append_warning=_link_origin(need),
                     ):
                         _emit_link_warning(
                             need,
@@ -661,7 +833,11 @@ def check_links(
 
         if need["has_forbidden_dead_links"] and config.report_dead_links:
             for link_type, need_link in _dead_links(need, needs, unions):
-                message = f"Need '{need.id}' has unknown outgoing link '{need_link.to_filter_string()}' in field '{link_type}'"
+                message = (
+                    f"Need '{need.id}' has unknown outgoing link "
+                    f"'{need_link.to_filter_string()}' in field '{link_type}'"
+                    f"{hints.hint(need_link.id, need_link.part)}"
+                )
                 _emit_link_warning(need, message, "link_outgoing")
 
 
@@ -724,6 +900,22 @@ _EXTERNAL_SUBTYPES: Final[dict[WarningSubTypes, WarningSubTypes]] = {
     "link_outgoing": "external_link_outgoing",
     "link_target_type": "external_link_target_type",
 }
+
+
+def _link_location(need: NeedItem) -> tuple[str, int | None] | None:
+    """Where a warning for a link of *need* is located: the need, or none for an
+    external need (whose warnings name its URL instead)."""
+    if need["is_external"] or (docname := need["docname"]) is None:
+        return None
+    return (docname, need["lineno"])
+
+
+def _link_origin(need: NeedItem) -> str:
+    """What a warning for a link of an external need names it by (it has no location
+    here); nothing for any other need."""
+    if need["is_external"]:
+        return f"(from the external need {need['id']!r}: {need['external_url']})"
+    return ""
 
 
 def _emit_link_warning(need: NeedItem, message: str, subtype: WarningSubTypes) -> None:

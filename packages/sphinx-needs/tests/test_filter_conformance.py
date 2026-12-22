@@ -60,8 +60,8 @@ CORPUS_PATH = Path(__file__).parent / "fixtures" / "filter_conformance.toml"
 #: carries. Raising one is the normal consequence of adding a case or an entry; lowering
 #: it needs a reason in the commit message, and ubCode's vendored copy has to follow
 #: either way.
-EXPECTED_CASE_COUNT = 26
-EXPECTED_FILTER_COUNT = 306
+EXPECTED_CASE_COUNT = 28
+EXPECTED_FILTER_COUNT = 336
 
 #: The configuration the runner gives every case besides its ``ubproject.toml``: its
 #: ``extensions`` are sphinx-needs, then the case's own, and each reads the case's
@@ -134,12 +134,26 @@ _UNKNOWN_INHERITS = re.compile(
     r"its inherits is ignored\. \[needs\.type_inherits\]"
 )
 
+#: The report of an id that holds ``::`` but does not split cleanly: the "namespaced ids"
+#: section's first case holds one such id, which earns exactly one report there (the id
+#: is a plain id, which its entries compare); no other case may earn one.
+_UNCLEAN_ID = "[needs.id_namespace]"
+_UNCLEAN_CASE = "namespaced-ids-split-at-the-last-separator"
+_UNCLEAN_ID_OF_CASE = "SUPPLIER::::REQ_004"
+
 #: The one code a reported filter carries, compared bare.
 _FILTER_CODE = "filter"
 
 #: The finding of a `c.is_a` literal naming no need type, which the header leaves
 #: uncompared: the filter selects nothing, which `expected` compares.
 _UNKNOWN_TYPE_CODE = "filter_type"
+
+#: The finding of a filter reading a namespace value while namespaced ids are off, which
+#: the corpus has no key for: admitted in a case whose project sets
+#: `namespaced_ids = false` alone (anywhere else it is a finding the entry does not say);
+#: the filter is answered as `expected` says, and `test_namespaced_ids_off_warning.py`
+#: pins the finding.
+_NAMESPACED_IDS_OFF_CODE = "namespaced_ids_off"
 _CODE = re.compile(r"\[needs\.([a-z_]+)\]$")
 
 
@@ -283,8 +297,14 @@ def _outcome(answer: Callable[[], bool]) -> bool | str:
         return f"error: {error}"
 
 
-def _check(app: Any, entry: dict[str, Any]) -> list[str]:
-    """The problems with one entry; an empty list when it holds."""
+def _check(
+    app: Any, entry: dict[str, Any], *, namespaced_ids_off: bool = False
+) -> list[str]:
+    """The problems with one entry; an empty list when it holds.
+
+    :param namespaced_ids_off: Whether the case's project sets ``namespaced_ids =
+        false``, where the finding of a namespace read is admitted.
+    """
     filter_string: str = entry["filter"]
     expected: list[str] = entry["expected"]
     origin = ORIGIN if entry.get("in_document", True) else None
@@ -311,7 +331,10 @@ def _check(app: Any, entry: dict[str, Any]) -> list[str]:
         problem(f"selects {selected}, expected {expected}")
     reported = build_warnings(stream.getvalue()[start:], srcdir=app.srcdir)
     codes = [m[1] if (m := _CODE.search(w)) else w for w in reported]
-    codes = [code for code in codes if code != _UNKNOWN_TYPE_CODE]
+    admitted = {_UNKNOWN_TYPE_CODE}
+    if namespaced_ids_off:
+        admitted.add(_NAMESPACED_IDS_OFF_CODE)
+    codes = [code for code in codes if code not in admitted]
     want = [_FILTER_CODE] if entry.get("error") else []
     if codes != want:
         problem(f"reports {reported}, expected codes {want}")
@@ -412,16 +435,28 @@ def test_case(test_app: Any, case: dict[str, Any]) -> None:
     # read as written tests something else (the warnings a case may earn are the
     # deprecation of `filter_data`, which the residue's own filters read, and the
     # finding of an `inherits` naming no need type, a configuration finding the header
-    # leaves uncompared)
+    # leaves uncompared; the one case holding an id that does not split cleanly earns
+    # exactly one report of it, for that id)
+    warnings = build_warnings(app)
+    unclean = [w for w in warnings if w.endswith(_UNCLEAN_ID)]
+    if case["name"] == _UNCLEAN_CASE:
+        assert len(unclean) == 1, unclean
+        assert f"Need id {_UNCLEAN_ID_OF_CASE!r} " in unclean[0], unclean
     assert [
         w
-        for w in build_warnings(app)
-        if not w.endswith(_DEPRECATED) and not _UNKNOWN_INHERITS.fullmatch(w)
+        for w in warnings
+        if not w.endswith(_DEPRECATED)
+        and not _UNKNOWN_INHERITS.fullmatch(w)
+        and (case["name"] != _UNCLEAN_CASE or w not in unclean)
     ] == [], case["name"]
+    switched_off = (
+        loads_toml(case["config"], case["name"]).get("needs", {}).get("namespaced_ids")
+        is False
+    )
     problems = [
         problem
         for entry in case["filters"]
         if not entry.get("ubcode_only")
-        for problem in _check(app, entry)
+        for problem in _check(app, entry, namespaced_ids_off=switched_off)
     ]
     assert problems == [], f"{case['name']}: {case['why']}"

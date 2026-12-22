@@ -7,6 +7,8 @@ from docutils import nodes
 from docutils.parsers.rst import directives
 from sphinx.util.docutils import SphinxDirective
 
+from sphinx_needs._parent_needs import PARENT_NEEDS, extend_parent
+from sphinx_needs._part_address import need_at
 from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import ExtendType, NeedsExtendType, NeedsMutable, SphinxNeedsData
 from sphinx_needs.derive import DeriveRule
@@ -15,8 +17,11 @@ from sphinx_needs.exceptions import (
     NeedsInvalidFilter,
     VariantParsingException,
 )
-from sphinx_needs.filter_common import filter_needs_mutable
-from sphinx_needs.functions.order import filter_names, placeholder, typed_empty
+from sphinx_needs.filter_common import (
+    _report_filter_text,
+    filter_needs_mutable,
+)
+from sphinx_needs.functions.order import Node, filter_names, placeholder, typed_empty
 from sphinx_needs.logging import WarningSubTypes, get_logger, log_warning
 from sphinx_needs.need_item import NeedItem, NeedModification
 from sphinx_needs.needs_schema import (
@@ -27,6 +32,7 @@ from sphinx_needs.needs_schema import (
     LinksFunctionArray,
     LinksLiteralValue,
     TypeFieldsSchema,
+    UnclosedCallback,
 )
 from sphinx_needs.utils import (
     DummyOptionSpec,
@@ -49,6 +55,17 @@ priority is 500 too.
 
 #: The options of a ``needextend`` that are no field: what it reads itself.
 NEEDEXTEND_OPTIONS: Final = frozenset({"strict", "extend_priority"})
+
+COMMA_APPENDED: Final = frozenset({"style"})
+"""The string fields an append joins with ``", "`` rather than one blank.
+
+A ``style`` is a comma-separated list of classes: a blank would merge the last class of
+the need and the first one appended into one token, which names no class. The value
+after the appends is its non-empty parts (the value the need had, then each appended
+text, in the order the appends apply) joined by ``", "``: an empty part adds nothing,
+and an appended text is taken as written. A computed part counts by the text it
+resolves to, one of blanks alone being empty.
+"""
 
 
 class Needextend(nodes.General, nodes.Element):
@@ -80,6 +97,15 @@ class NeedextendDirective(SphinxDirective):
             location=self.get_location(),
         )
 
+    def _unclosed_reporter(self, option: str) -> UnclosedCallback:
+        """Report, at the directive, that *option*'s value opens a function it does
+        not close; the option is applied, its value kept as text."""
+
+        def report(message: str) -> None:
+            self._log_warning(f"Option {option!r}: {message}", "unclosed_function")
+
+        return report
+
     def run(self) -> Sequence[nodes.Node]:
         needs_config = NeedsSphinxConfig(self.env.app.config)
         # the global view: a needextend may match needs of every type, and none is in
@@ -105,8 +131,7 @@ class NeedextendDirective(SphinxDirective):
         )
         for repeat in repeated:
             self._log_warning(repeated_option_message(repeat))
-        # throughout this function, we gradually pop values from options
-        # so that we can warn about unknown options at the end
+        # the directive's own options are popped first; every other one is a field's
 
         try:
             # override global needextend_strict if user set it in the directive
@@ -130,17 +155,9 @@ class NeedextendDirective(SphinxDirective):
             self._log_warning(f"Invalid value for 'extend_priority' option: {err}")
             return []
 
-        extend_filter = (self.arguments[0] if self.arguments else "").strip()
-        if extend_filter.startswith("<") and extend_filter.endswith(">"):
-            filter_is_id = True
-            extend_filter = extend_filter[1:-1]
-        elif extend_filter.startswith('"') and extend_filter.endswith('"'):
-            filter_is_id = False
-            extend_filter = extend_filter[1:-1]
-        elif len(extend_filter.split()) == 1:
-            filter_is_id = True
-        else:
-            filter_is_id = False
+        extend_filter, filter_is_id = _classify_extend_argument(
+            self.arguments[0] if self.arguments else ""
+        )
 
         if not extend_filter:
             self._log_warning("Empty ID/filter argument in needextend directive.")
@@ -153,9 +170,10 @@ class NeedextendDirective(SphinxDirective):
             tuple[str, ExtendType, LinksLiteralValue | LinksFunctionArray]
         ] = []
 
-        while options:
-            key, value = options.popitem()
-
+        # in the order written, which is the order they are stored and applied in, so
+        # ``:+tags: z`` then ``:-tags:`` leaves no tags (#2641): docutils and myst-parser
+        # both hand the options over in that order, and match_option_names keeps it
+        for key, value in options.items():
             if key.startswith("-"):
                 key = key[1:]
                 etype = ExtendType.DELETE
@@ -207,7 +225,8 @@ class NeedextendDirective(SphinxDirective):
                 if isinstance(field_schema, LinkSchema):
                     try:
                         converted_link_value = field_schema.convert_directive_option(
-                            value or ""
+                            value or "",
+                            on_unclosed=self._unclosed_reporter(f"{etype.value}{key}"),
                         )
                     except (
                         ValueError,
@@ -222,7 +241,8 @@ class NeedextendDirective(SphinxDirective):
                 else:
                     try:
                         converted_field_value = field_schema.convert_directive_option(
-                            value or ""
+                            value or "",
+                            on_unclosed=self._unclosed_reporter(f"{etype.value}{key}"),
                         )
                     except (
                         ValueError,
@@ -266,7 +286,7 @@ def extend_needs_data(
     needs_config: NeedsSphinxConfig,
     *,
     schema: FieldsSchema,
-) -> None:
+) -> dict[Node, tuple[int, ...]]:
     """Use data gathered from needextend directives to modify fields of existing needs.
 
     The extends are applied in ``(extend_priority, docname, lineno)`` order. Which
@@ -278,6 +298,11 @@ def extend_needs_data(
     A filter that names a field a ``[[…]]``, ``<<…>>`` or ``<{…}>`` computes, once
     every extend is applied, saw the value from before it is computed: each such
     extend is reported as ``needs.derive_scope``.
+
+    :return: Where each part appended to a computed value of a field of
+        :data:`COMMA_APPENDED` starts among its items, by ``(need id, field)``, for
+        :func:`~sphinx_needs.functions.functions.resolve_functions` to join the parts'
+        texts with ``", "``.
     """
 
     # Sort by priority, lower first, then by (docname, lineno) to ensure deterministic
@@ -298,7 +323,17 @@ def extend_needs_data(
         location = (needextend["docname"], needextend["lineno"])
         if needextend["filter_is_id"]:
             if need_filter not in all_needs:
-                error = f"Provided id {need_filter!r} for needextend does not exist."
+                if (need := need_at(all_needs, need_filter)) is not None:
+                    # a part has no fields: what an extend sets is the need's
+                    error = (
+                        f"Provided id {need_filter!r} for needextend names a part of "
+                        f"the need {need['id']!r}: a part has no fields and cannot be "
+                        "extended; extend the need."
+                    )
+                else:
+                    error = (
+                        f"Provided id {need_filter!r} for needextend does not exist."
+                    )
                 if needextend["strict"]:
                     raise NeedsInvalidFilter(error)
                 log_warning(logger, error, "needextend", location=location)
@@ -310,6 +345,10 @@ def extend_needs_data(
             as_written_by_filter[key] = _ids_matched_as_written(
                 all_needs, needs_config, needextend
             )
+        else:
+            # evaluated once for its document, but written here too: what is reported
+            # of its text is reported for each place it is written
+            _report_filter_text(need_filter, needs_config, location)
         matched = as_written_by_filter[key]
         if isinstance(matched, Exception):
             log_warning(
@@ -324,16 +363,15 @@ def extend_needs_data(
 
     #: (location, need type, option) -> the ids of the needs not extended by it
     refused: dict[tuple[tuple[str, int], str, str], list[str]] = {}
+    #: (need id, field) -> where each part appended to its computed value starts
+    parts: dict[Node, tuple[int, ...]] = {}
     current_needextend: NeedsExtendType
     for current_needextend, need_ids in targets:
         for need_id in need_ids:
             need = all_needs[need_id]
-            need.add_modification(
-                NeedModification(
-                    docname=current_needextend["docname"],
-                    lineno=current_needextend["lineno"],
-                )
-            )
+            # an extend is a modification of the need when it applies at least one
+            # option to it, whether or not the value changes (#2123)
+            applied = False
 
             location = (
                 current_needextend["docname"],
@@ -350,6 +388,13 @@ def extend_needs_data(
                     type_schema, need, option_name, etype, location, refused
                 ):
                     continue
+                if option_name == PARENT_NEEDS and not need["is_external"]:
+                    # a need has one parent: decided here, as the extends apply
+                    applied |= extend_parent(
+                        need, etype, link_value, f"{location[0]}:{location[1]}"
+                    )
+                    continue
+                applied = True
                 match (etype, link_value):
                     case (ExtendType.APPEND, LinksLiteralValue()):
                         if (df := _computed_links(need, option_name)) is not None:
@@ -404,6 +449,7 @@ def extend_needs_data(
                 match (etype, field_value):
                     case (ExtendType.APPEND, FieldLiteralValue()):
                         if (df := _computed_field(need, option_name)) is not None:
+                            _appended_part(parts, need, option_name, len(df.value))
                             need._dynamic_fields[option_name] = (
                                 FieldFunctionArray((*df.value, *field_value.value))
                                 if isinstance(field_value.value, list)
@@ -418,17 +464,25 @@ def extend_needs_data(
                                     *field_value.value,
                                 ]
                             elif isinstance(field_value.value, str):
-                                need[option_name] = (
-                                    need[option_name] + " " + field_value.value
-                                    if need[option_name]
-                                    else field_value.value
-                                )
+                                current = need[option_name]
+                                if not current:
+                                    # an unset or empty value: the text as written
+                                    need[option_name] = field_value.value
+                                elif option_name not in COMMA_APPENDED:
+                                    need[option_name] = (
+                                        current + " " + field_value.value
+                                    )
+                                elif field_value.value:
+                                    need[option_name] = (
+                                        f"{current}, {field_value.value}"
+                                    )
                             else:
                                 raise RuntimeError(
                                     f"Cannot append non-string/array value {field_value.value!r} to field '{option_name}'"
                                 )
                     case (ExtendType.APPEND, FieldFunctionArray()):
                         if (df := _computed_field(need, option_name)) is not None:
+                            _appended_part(parts, need, option_name, len(df.value))
                             need._dynamic_fields[option_name] = FieldFunctionArray(
                                 (*df.value, *field_value.value)
                             )
@@ -438,6 +492,7 @@ def extend_needs_data(
                                     (*need[option_name], *field_value.value)
                                 )
                             elif isinstance(need[option_name], str):
+                                _appended_part(parts, need, option_name, 1)
                                 need._dynamic_fields[option_name] = FieldFunctionArray(
                                     (
                                         need[option_name],
@@ -461,18 +516,30 @@ def extend_needs_data(
                             # build's schema does not have: nothing to delete
                             continue
                         need._dynamic_fields.pop(option_name, None)
+                        parts.pop((need.id, option_name), None)
                         need[option_name] = typed_empty(field)
                     case (ExtendType.REPLACE | ExtendType.DELETE, FieldLiteralValue()):
                         if (df := need._dynamic_fields.get(option_name)) is not None:
                             need._dynamic_fields.pop(option_name, None)
+                        parts.pop((need.id, option_name), None)
                         need[option_name] = field_value.value
                     case (ExtendType.REPLACE | ExtendType.DELETE, FieldFunctionArray()):
                         need._dynamic_fields[option_name] = field_value
+                        parts.pop((need.id, option_name), None)
                         _hold_placeholder(need, option_name, type_schema)
                     case other_field:
                         raise RuntimeError(
                             f"Unhandled case {other_field} for {option_name!r}"
                         )
+                applied = True
+
+            if applied:
+                need.add_modification(
+                    NeedModification(
+                        docname=current_needextend["docname"],
+                        lineno=current_needextend["lineno"],
+                    )
+                )
 
     for (location, need_type, option), ids in refused.items():
         log_warning(
@@ -484,6 +551,17 @@ def extend_needs_data(
             location=location,
         )
     _report_filters_on_computed_fields(all_needs, targets, needs_config, schema)
+    return parts
+
+
+def _appended_part(
+    parts: dict[Node, tuple[int, ...]], need: NeedItem, name: str, start: int
+) -> None:
+    """Record a part appended to the computed value of ``name``, starting at item
+    ``start``, where ``name`` is a field of :data:`COMMA_APPENDED`."""
+    if name in COMMA_APPENDED:
+        node = (need.id, name)
+        parts[node] = (*parts.get(node, ()), start)
 
 
 def _computed_links(need: NeedItem, name: str) -> LinksFunctionArray | None:
@@ -631,6 +709,32 @@ def _report_filters_on_computed_fields(
             "derive_scope",
             location=(needextend["docname"], needextend["lineno"]),
         )
+
+
+_FILTER_ONLY_CHARACTERS = frozenset("(='\"")
+"""A one-word needextend argument holding any of these is a filter, not an id."""
+
+
+def _classify_extend_argument(argument: str) -> tuple[str, bool]:
+    """Read a needextend argument as a need id or a filter.
+
+    On the stripped argument, in this order: ``<…>`` is an id; ``"…"`` is a filter;
+    one whitespace-separated word is a filter when it holds ``(``, ``=``, ``'`` or
+    ``"`` (``c.this_doc()``, ``status=="open"``), which no id is written with, and an
+    id otherwise; anything else is a filter. An id that does hold one of the four is
+    written ``<id>``.
+
+    :param argument: The argument as written.
+    :return: The id or filter, without its ``<…>`` or ``"…"``, and whether it is an id.
+    """
+    text = argument.strip()
+    if text.startswith("<") and text.endswith(">"):
+        return text[1:-1], True
+    if text.startswith('"') and text.endswith('"'):
+        return text[1:-1], False
+    if len(text.split()) == 1:
+        return text, not (_FILTER_ONLY_CHARACTERS & set(text))
+    return text, False
 
 
 def _ids_matched_as_written(

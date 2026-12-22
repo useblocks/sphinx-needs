@@ -1,0 +1,3066 @@
+# Conformance corpus for NEED PARTS: what a part is (an id, a text and the links that point
+# at it, of one need), how the `:need_part:` role makes one, which need it belongs to, how a
+# link names it, and what it answers -- the executable half of `design/parts-contract.md`.
+#
+# Repository of record: useblocks/sphinx-needs (public)
+# Canonical path:       packages/sphinx-needs/tests/fixtures/parts_conformance.toml
+#
+# THIS copy is CANONICAL. ubCode is to vendor it byte-for-byte, with a provenance block
+# (this path, and the commit it was taken from) prepended and nothing else changed, and to
+# run it against its own engine. The corpus travels public -> private, so vendoring with a
+# recorded source commit is the sync mechanism.
+#
+# Do not reformat this file. `.gitattributes` pins its line endings, and the taplo hook
+# excludes it: every `config`, `source` and `files` body, `'''...'''` or `"""..."""`, is
+# the INPUT of a case, and a part's text is compared character for character, so a
+# formatter touching one silently changes what the case tests. A change here is a change
+# to the contract, and owes ubCode a re-vendor. A character that cannot be seen (a tab, a
+# no-break space, a control character) or a combining mark is written as an escape, so a
+# body holding one is a `"""..."""` string.
+#
+# Rules for every runner:
+#   - a case is one project. `config` is its `ubproject.toml` (its `[needs]` table, and the
+#     `[codelinks]` and `[test_reports]` tables the rules below name); `source` is the body
+#     of its one reStructuredText document, `index.rst`, under a title the runner adds:
+#     `Case`, `====` and a blank line; `files` (optional) are other files of the project,
+#     relative to the case directory. A case writes only inside its own directory: a
+#     `files` key that would land outside it (`../x.json`) is a broken case, and the runner
+#     refuses it
+#   - a case with `extensions` loads those Sphinx extensions besides sphinx-needs:
+#     `myst_parser`, `sphinx_codelinks` or `sphinx_test_reports`. The Python runner adds
+#     them to `conf.py`, points the last two at the case's `ubproject.toml`, and SKIPS a
+#     case whose extension is not installed; ubCode's runner models each from its table of
+#     the same file; a runner that needs no extension for MyST reads the MyST documents of
+#     a case loading `myst_parser` with its own MyST reading. A case loading
+#     `sphinx_codelinks` is a git checkout: the RUNNER writes two files beside
+#     `ubproject.toml`. `.git/HEAD` is
+#     `0123456789abcdef0123456789abcdef01234567` and a newline; `.git/config` is
+#     `[remote "origin"]`, a newline, a tab, `url = https://github.com/example/case.git`
+#     and a newline
+#   - every need id satisfies the default id regex (`^[A-Z0-9_]{5,}`), matched at the start
+#     of the id; the need types are the default ones (`req`, `spec`, `impl`, `test`) and
+#     those the loaded extensions add
+#   - every character of a case is assigned in Unicode 14.0, the oldest version a supported
+#     reader has, so no answer depends on the reader's Unicode tables
+#   - `parts.<ID>` is the SET of the need's parts, each its id and its text, the text
+#     exactly as the tool stores it (an `(id)` part's text has no white space at its
+#     ends, a text a record states is as given); `{}` says the need has none. A need the
+#     case does not name there is not compared
+#   - "as given" above has one exception: a need whose content is read takes a stated
+#     part's text on one line, each run of white space holding a line break one space
+#     (`design/parts-contract.md` section 2); a hidden and an external need keep it as given
+#   - `order.<ID>` is the LIST of the need's part ids in the order the tool stores the
+#     need's parts, read from the stored need: a needs.json lists a need's parts sorted
+#     by id, so it cannot show the order. `[]` says the need has none. A need the case
+#     does not name there is not compared
+#   - `dead.<ID>` is the set of the need's links the tool reports as dead, each the address
+#     as written with its condition taken off
+#     (`REQ_1.nope` for `REQ_1.nope[status == "x"]`); `[]` says it reports none. No case
+#     sets `allow_dead_links`
+#   - `back.<ADDRESS>`, the address a need's id or `<ID>.<part>` (split at the first `.`),
+#     gives per link type the set of the ids of the needs whose links of that type are
+#     back links of that need or part; `[]` says there are none. It names only link types
+#     the case has (`links`, or one its `config` declares); a link type it does not name is
+#     not compared
+#   - `findings` are compared as a MULTISET of `class`, the name of a class of finding of
+#     the contract; a runner maps its tool's own codes to the classes, and messages,
+#     locations and severities are NOT compared. The classes, and sphinx-needs' codes --
+#         duplicate part id      needs.duplicate_part_id
+#         part outside a need    needs.part
+#         dead link              needs.link_outgoing
+#         link target type       needs.link_target_type
+#         link condition         needs.link_condition_failed
+#         unresolved reference   needs.link_ref
+#         unknown part key       needs.unknown_part_keys
+#     -- every other finding is each tool's own and not compared, unless the case says
+#     `clean = true`: then the project reports nothing at all but its `findings`
+#   - a report, for `clean = true` and for a filter that "reports nothing", is any warning
+#     or error the build emits. A case's `config` may configure a schema
+#     (`[[needs.schema_definitions.schemas]]`): a schema finding is a report like any other,
+#     so such a case checks the schema only through `clean`, and a tool with no schema
+#     validation passes it without having checked anything
+#   - each `[[case.filters]]` entry is one filter string in the portable filter language
+#     (the one `filter_conformance.toml` pins), evaluated after the build, when derived
+#     values are final, over the needs of the built project and their parts
+#     (`include_parts = true`, required) as a filter written in `index.rst` is. That means
+#     only that `c.this_doc()` compares with `index`: it says nothing about which
+#     candidates a directive on that page would have. `expected` lists the ids it selects,
+#     sorted by code point, a part as `<need>.<part>`, and the filter reports nothing. An
+#     entry pins only what a part ANSWERS; which of needs and parts a view's filter
+#     selects is pinned by the `view = true` entries below
+#   - an entry saying `view = true`, in place of `include_parts` (never both), is
+#     evaluated as the `:filter:` of a view written in `index.rst` (a needtable, a
+#     needlist) is, under the `views_include_parts` of the case's `[needs]` table, which
+#     every case with such an entry writes: `true` tests the filter on the needs and their
+#     parts, `false` on the needs alone. These entries, of the section `selection`, pin
+#     which of needs and parts a view's filter selects when the view does not ask for parts
+#   - `table` and `flow`, of the section `views`, are what a view lists and draws: data,
+#     never markup or an engine's syntax. A case of the section holds at most one
+#     needtable and at most one needflow in its `source`, and writes `views_include_parts`
+#     in its `[needs]` table, as a case with a `view = true` entry does
+#   - `table` is the case's needtable: its rows in the order it lists them, each `row`,
+#     the address the row lists (a need's id, or `<need>.<part>`), and `target`, the
+#     address its id cell links (absent: the id is no link). `cells` (optional) names the
+#     cells the case compares, each named by the field's name, or by the link type's name
+#     with `_back` added for its incoming links, in lower case: a field's text, or for a
+#     link column the LIST of what the cell lists, in order, each `to`, the
+#     address as shown, and `target`, the address it links (absent: shown as text, a dead
+#     link). A `target` is compared with the fragment of the link, the text after its `#`
+#     (`""` for a link with none): the address as the linked page anchors it, which for
+#     an external need is what its URL names, its id without its source's `id_prefix` for
+#     the default URL
+#   - `flow` is the case's needflow, as a graph: `nodes`, the ids of what it draws, sorted
+#     by code point, a part's node as its address `<need>.<part>`; `containers`
+#     (optional), for each need drawn with parts inside it, the ids of those parts in the
+#     order drawn (absent: no need is drawn with a part inside it); and `edges`, a
+#     MULTISET of the edges it draws between two of them, each `from` and `to` (the ids it
+#     joins, a part's node as its address), `type` (its link type) and `parts`, the ids of
+#     the parts its label names, in the label's order; `[]` says its label names no part,
+#     as for an edge of a whole link and an edge ending on a part's node. The cases whose
+#     needflow has `:show_parts:` draw each need it draws with every part it has inside
+#     it, whatever `views_include_parts` says, and a link to a part drawn then ends on
+#     the part; every other case with a `flow` writes `views_include_parts = false`, and
+#     a link to a part of a need the needflow draws is then an edge to that need
+#   - `expected` -- every key of `[case.expect]` and every filter's `expected` -- is what the
+#     CONTRACT says. A case carrying `divergent` is one a tool answers otherwise: each key
+#     names a tool (`sphinx-needs`, `ubcode`), its value what that tool answers instead. A
+#     marker for `sphinx-needs` ends with the issue that tracks it, `(#N)`, or with
+#     `(not filed yet)`; a marker for `ubcode` names no issue, as the filter corpus's
+#     markers name none. The runner of a named tool runs the case and requires it to
+#     FAIL, and fails it when it passes, so a fix removes the marker in the same change;
+#     every other runner runs it as any case. (The filter corpus's `divergent` names a tool
+#     the same way; there the named runner skips the entry.)
+#
+# `packages/sphinx-needs/tests/test_parts_conformance.py` runs every case with the `html`
+# builder (a role outside every need is reported where a page is written) AND asserts the
+# case COUNT, so a truncated copy is a red test rather than reduced coverage. The prose half
+# of the contract is `packages/sphinx-needs/design/parts-contract.md`; each case's `why`
+# restates the sentence of it the case holds the tools to.
+#
+# Sections, in this order: grammar, placement, duplicates, stated, addressing, links,
+# answers, selection, views, derived.
+# `selection`, what a view's filter selects, sits between `answers` and `derived`.
+#
+# Each `[[case]]` has:
+#   name         - unique, kebab-case
+#   section      - the section it belongs to (the list above)
+#   why          - one line saying what the case pins
+#   config       - the `ubproject.toml`
+#   source       - the body of `index.rst`
+#   files        - optional; other files, relative to the case directory, and their text
+#   extensions   - optional; the extensions the case loads besides sphinx-needs
+#   clean        - optional; true: the project reports nothing but its `findings`
+#   divergent    - optional; { sphinx-needs = "...", ubcode = "..." }, see the rules above
+#   [case.expect]
+#     findings         - `[]` for none, or one `{ class = "..." }` per finding
+#     parts.<ID>       - optional; { <part id> = "<text>" }, `{}` for none
+#     order.<ID>       - optional; [the need's part ids, in stored order], `[]` for none
+#     dead.<ID>        - optional; [the addresses of its dead links]
+#     back.<ADDRESS>   - optional; { <link type> = [the ids of its back links] }
+#     table            - optional; [the needtable's rows, in order] (the section `views`)
+#     flow             - optional; { nodes, containers, edges }, the needflow (`views`)
+#   [[case.filters]]
+#     filter         - the filter string
+#     expected       - the ids it selects, sorted by code point
+#     include_parts  - true
+#     view           - true, in place of `include_parts` (the section `selection`)
+#     why            - optional; one line saying what the entry pins
+
+# --- grammar ---------------------------------------------------------------------------
+
+[[case]]
+name = "grammar-id-and-text"
+section = "grammar"
+why = "(id) text gives the part id and, as its text, everything after the closing parenthesis without white space at its ends, none added; :need_part: is :np:"
+clean = true
+config = '''
+[needs]
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+
+   :np:`(p1) with a space` and :np:`(p2)without one` and :need_part:`(p3) by the long name`.
+'''
+[case.expect]
+findings = []
+[case.expect.parts]
+REQ_1 = { p1 = "with a space", p2 = "without one", p3 = "by the long name" }
+
+[[case]]
+name = "grammar-id-characters"
+section = "grammar"
+why = "an id is letters, digits, _ and -, in any position and any case, a digit first or digits alone included"
+config = '''
+[needs]
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+
+   :np:`(a-b) dash` :np:`(x_1) underscore` :np:`(42) digits` :np:`(-Ab_) mixed`
+'''
+[case.expect]
+findings = []
+[case.expect.parts]
+REQ_1 = { a-b = "dash", x_1 = "underscore", 42 = "digits", -Ab_ = "mixed" }
+
+[[case]]
+name = "grammar-a-unicode-id"
+section = "grammar"
+why = "an id character is any Unicode letter or digit, not only ASCII ones"
+config = '''
+[needs]
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+
+   :np:`(é1) unicode id`
+'''
+[case.expect]
+findings = []
+[case.expect.parts]
+REQ_1 = { "é1" = "unicode id" }
+
+[[case]]
+name = "grammar-a-number-of-any-kind-in-an-id"
+section = "grammar"
+why = "a number of any kind is an id character: a superscript two after a letter, an Arabic-Indic digit and a Roman numeral each give an id"
+config = '''
+[needs]
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+
+   :np:`(x²) superscript two` and :np:`(٣) arabic-indic digit` and :np:`(Ⅻ) roman numeral`
+'''
+[case.expect]
+findings = []
+[case.expect.parts]
+REQ_1 = { "x²" = "superscript two", "٣" = "arabic-indic digit", "Ⅻ" = "roman numeral" }
+
+[[case]]
+name = "grammar-a-combining-mark-is-no-id-character"
+section = "grammar"
+why = "a combining mark is no id character: parentheses holding a decomposed e or a letter with a vowel sign give no id, so the hash of the whole text is the id and the whole text the text"
+config = '''
+[needs]
+'''
+source = """
+.. req:: Parts
+   :id: REQ_1
+
+   :np:`(e\u0301) a decomposed e` and :np:`(क\u093F) a vowel sign`
+"""
+[case.expect]
+findings = []
+[case.expect.parts]
+REQ_1 = { 6FE = "(e\u0301) a decomposed e", 296 = "(क\u093F) a vowel sign" }
+
+[[case]]
+name = "grammar-no-id-given"
+section = "grammar"
+why = "a text not starting with (id) has as its id the first three hex digits, upper case, of the SHA-1 of the whole text encoded as UTF-8, which is its text; the text is the role's after backslash escapes are removed (back\\slash is backslash, hashed as such)"
+config = '''
+[needs]
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+
+   :np:`no id given` and :np:`é sans id` and :np:`back\slash`
+'''
+[case.expect]
+findings = []
+[case.expect.parts]
+REQ_1 = { 92C = "no id given", BB3 = "é sans id", 385 = "backslash" }
+
+[[case]]
+name = "grammar-a-character-before-the-parenthesis"
+section = "grammar"
+why = "the (id) must open the text: !(p4) is no id, so the hash of the whole text is the id and the whole text, ! included, the text"
+config = '''
+[needs]
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+
+   :np:`!(p4) a bang part`
+'''
+[case.expect]
+findings = []
+[case.expect.parts]
+REQ_1 = { 06B = "!(p4) a bang part" }
+
+[[case]]
+name = "grammar-a-character-outside-the-id-set"
+section = "grammar"
+why = "parentheses holding a character that is no id character (a dot, a space, a colon, a parenthesis) give no id: the hash of the whole text is the id"
+config = '''
+[needs]
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+
+   :np:`(a.b) dotted id` and :np:`(a b) spaced id` and :np:`(a:b) colon id` and :np:`((p1)) nested parenthesis`
+'''
+[case.expect]
+findings = []
+[case.expect.parts]
+REQ_1 = { 78D = "(a.b) dotted id", C24 = "(a b) spaced id", 81F = "(a:b) colon id", 7D2 = "((p1)) nested parenthesis" }
+
+[[case]]
+name = "grammar-the-text-is-never-a-reference"
+section = "grammar"
+why = "a text ending in <target> is kept whole: the role is not a reference, and no target is split off"
+config = '''
+[needs]
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+
+   :np:`(p3) see <somewhere>`
+'''
+[case.expect]
+findings = []
+[case.expect.parts]
+REQ_1 = { p3 = "see <somewhere>" }
+
+[[case]]
+name = "grammar-an-empty-text"
+section = "grammar"
+why = "(id) alone is a part with the empty text"
+config = '''
+[needs]
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+
+   :np:`(p5)`
+'''
+[case.expect]
+findings = []
+[case.expect.parts]
+REQ_1 = { p5 = "" }
+
+[[case]]
+name = "grammar-a-text-on-two-lines"
+section = "grammar"
+why = "a role's text may span lines: the text holds the line break, the continuation line's indentation removed"
+config = '''
+[needs]
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+
+   :np:`(m1) first line
+   second line`
+'''
+[case.expect]
+findings = []
+[case.expect.parts]
+REQ_1 = { m1 = "first line\nsecond line" }
+
+[[case]]
+name = "grammar-all-white-space-before-the-text"
+section = "grammar"
+why = "the white space before the text is removed whatever its kind and number: several spaces, a no-break space, and a tab (written in MyST: reStructuredText turns a tab into spaces before a role reads it)"
+extensions = ["myst_parser"]
+config = '''
+[needs]
+'''
+source = """
+.. toctree::
+
+   page
+
+.. req:: Parts
+   :id: REQ_1
+
+   :np:`(a1)   after spaces` and :np:`(a2)\u00A0after a no-break space`
+"""
+files = { "page.md" = """# Page
+
+```{req} A tab
+:id: REQ_MD
+
+A part {np}`(a3)\tafter a tab`.
+```
+""" }
+[case.expect]
+findings = []
+[case.expect.parts]
+REQ_1 = { a1 = "after spaces", a2 = "after a no-break space" }
+REQ_MD = { a3 = "after a tab" }
+
+[[case]]
+name = "grammar-a-control-character-is-no-white-space"
+section = "grammar"
+why = "only white space is removed: after (id) and a space, U+001F (a control character that is no white space) is kept, and the text begins with it"
+config = '''
+[needs]
+'''
+source = """
+.. req:: Parts
+   :id: REQ_1
+
+   :np:`(b1) \u001Fafter a unit separator`
+"""
+[case.expect]
+findings = []
+[case.expect.parts]
+REQ_1 = { b1 = "\u001Fafter a unit separator" }
+
+[[case]]
+name = "grammar-white-space-after-the-text"
+section = "grammar"
+why = "the white space at the end of the text is removed too: trailing spaces and a trailing no-break space, which a MyST role can hold, are gone"
+extensions = ["myst_parser"]
+config = '''
+[needs]
+'''
+source = '''
+.. toctree::
+
+   page
+'''
+files = { "page.md" = """# Page
+
+```{req} Trailing
+:id: REQ_MD
+
+A part {np}`(c1) before spaces   ` and {np}`(c2) before a no-break space\u00A0`.
+```
+""" }
+[case.expect]
+findings = []
+[case.expect.parts]
+REQ_MD = { c1 = "before spaces", c2 = "before a no-break space" }
+
+[[case]]
+name = "grammar-no-id-keeps-its-white-space"
+section = "grammar"
+why = "a text with no (id) keeps the white space at its ends, and its id is the hash of the whole text with them"
+extensions = ["myst_parser"]
+config = '''
+[needs]
+'''
+source = '''
+.. toctree::
+
+   page
+'''
+files = { "page.md" = """# Page
+
+```{req} Untrimmed
+:id: REQ_MD
+
+A part {np}`  no id, both ends kept\u00A0`.
+```
+""" }
+[case.expect]
+findings = []
+[case.expect.parts]
+REQ_MD = { 77E = "  no id, both ends kept\u00A0" }
+
+# --- placement -------------------------------------------------------------------------
+
+[[case]]
+name = "placement-a-nested-need"
+section = "placement"
+why = "a part belongs to the innermost need holding it: the nested need's part is not the outer need's, so the outer need's address of it is dead"
+config = '''
+[needs.links.tests]
+'''
+source = '''
+.. req:: Outer
+   :id: REQ_OUT
+
+   :np:`(o1) before`
+
+   .. spec:: Inner
+      :id: SPEC_IN
+
+      :np:`(n1) inside`
+
+   :np:`(o2) after`
+
+.. test:: Links
+   :id: TEST_1
+   :tests: SPEC_IN.n1, REQ_OUT.n1
+'''
+[case.expect]
+findings = [{ class = "dead link" }]
+[case.expect.parts]
+REQ_OUT = { o1 = "before", o2 = "after" }
+SPEC_IN = { n1 = "inside" }
+[case.expect.dead]
+TEST_1 = ["REQ_OUT.n1"]
+
+[[case]]
+name = "placement-an-included-file"
+section = "placement"
+why = "content a need's body includes is the need's content: its role is the need's part, and nothing is reported"
+clean = true
+config = '''
+[needs]
+'''
+source = '''
+.. req:: Included
+   :id: REQ_INC
+
+   .. include:: fragment.txt
+'''
+files = { "fragment.txt" = '''A fragment with :np:`(inc) an included part`.
+''' }
+[case.expect]
+findings = []
+[case.expect.parts]
+REQ_INC = { inc = "an included part" }
+
+[[case]]
+name = "placement-myst"
+section = "placement"
+why = "the role written in MyST, {np}, makes the part the reStructuredText role makes"
+clean = true
+extensions = ["myst_parser"]
+config = '''
+[needs]
+'''
+source = '''
+.. toctree::
+
+   page
+'''
+files = { "page.md" = '''# Page
+
+```{req} In Markdown
+:id: REQ_MD
+
+A part {np}`(m1) in markdown`.
+```
+''' }
+[case.expect]
+findings = []
+[case.expect.parts]
+REQ_MD = { m1 = "in markdown" }
+
+[[case]]
+name = "placement-a-list2need-item"
+section = "placement"
+why = "the content of a list2need item is its need's content: a role in it is that need's part"
+config = '''
+[needs]
+'''
+source = '''
+.. list2need::
+   :types: req
+
+   * (REQ_L2N) A listed need. With :np:`(l1) a listed part`.
+   * (REQ_L2M) Another listed need
+     with :np:`(l2) a part on the next line`.
+'''
+[case.expect]
+findings = []
+[case.expect.parts]
+REQ_L2N = { l1 = "a listed part" }
+REQ_L2M = { l2 = "a part on the next line" }
+
+[[case]]
+name = "placement-a-multi-line-need-in-code"
+section = "placement"
+why = "the body of a multi-line need in a source code comment is its content: a role in it is the need's part"
+extensions = ["sphinx_codelinks"]
+config = '''
+[needs]
+
+[codelinks.projects.eng.source_discover]
+src_dir = "src"
+comment_type = "python"
+
+[codelinks.projects.eng.analyse]
+get_multiline_needs = true
+'''
+source = '''
+.. src-trace::
+   :project: eng
+'''
+files = { "src/engine.py" = '''# @need[rst] impl: A block
+# :id: IMPL_BLK
+#
+# A body part :np:`(c1) in code`.
+# @endneed
+''' }
+[case.expect]
+findings = []
+[case.expect.parts]
+IMPL_BLK = { c1 = "in code" }
+
+[[case]]
+name = "placement-a-test-case-body"
+section = "placement"
+why = "the body of a test case is its content: a role in it is the test case's part, and nothing is reported"
+clean = true
+extensions = ["sphinx_test_reports"]
+config = '''
+[needs]
+'''
+source = '''
+.. test-case:: A test case
+   :id: TC_BODY
+   :file: report.xml
+   :suite: pytest
+   :classname: tests.test_engine
+   :case: test_start
+
+   A test body with :np:`(t1) a reported part`.
+'''
+files = { "report.xml" = '''<?xml version="1.0" encoding="utf-8"?>
+<testsuites>
+<testsuite name="pytest" tests="1" errors="0" failures="0" skipped="0" time="0.1">
+<testcase classname="tests.test_engine" name="test_start" time="0.1"/>
+</testsuite>
+</testsuites>
+''' }
+[case.expect]
+findings = []
+[case.expect.parts]
+TC_BODY = { t1 = "a reported part" }
+
+[[case]]
+name = "placement-a-hidden-need"
+section = "placement"
+why = "a hidden need has the parts its content marks, and a link to one is live: hiding changes how a need is shown, not what it is"
+divergent = { sphinx-needs = "a hidden need has no parts (its content is not read), so the link to its part is dead and reported (#1321)" }
+config = '''
+[needs.links.tests]
+'''
+source = '''
+.. req:: Hidden
+   :id: REQ_HID
+   :hide:
+
+   :np:`(h1) a hidden part`
+
+.. test:: Links
+   :id: TEST_1
+   :tests: REQ_HID.h1
+'''
+[case.expect]
+findings = []
+[case.expect.parts]
+REQ_HID = { h1 = "a hidden part" }
+[case.expect.dead]
+TEST_1 = []
+[case.expect.back]
+"REQ_HID.h1" = { tests = ["TEST_1"] }
+
+[[case]]
+name = "placement-a-test-file-and-a-test-suite-body"
+section = "placement"
+why = "the body of a test file or a test suite is its content: a role in it is that need's part, the needs its options expand have none, and a role after it is outside every need"
+clean = true
+extensions = ["sphinx_test_reports"]
+config = '''
+[needs]
+'''
+source = '''
+.. test-file:: A test file
+   :id: TF_BODY
+   :file: report.xml
+   :auto_suites:
+   :auto_cases:
+
+   A file body with :np:`(f1) a file part`.
+
+.. test-suite:: A test suite
+   :id: TS_BODY
+   :file: report.xml
+   :suite: pytest
+
+   A suite body with :np:`(s1) a suite part`.
+
+After them :np:`(x1) nowhere`.
+'''
+files = { "report.xml" = '''<?xml version="1.0" encoding="utf-8"?>
+<testsuites>
+<testsuite name="pytest" tests="1" errors="0" failures="0" skipped="0" time="0.1">
+<testcase classname="tests.test_engine" name="test_start" time="0.1"/>
+</testsuite>
+</testsuites>
+''' }
+[case.expect]
+findings = [{ class = "part outside a need" }]
+[case.expect.parts]
+TF_BODY = { f1 = "a file part" }
+TF_BODY_0EA = {}
+TF_BODY_0EA_A759D = {}
+TS_BODY = { s1 = "a suite part" }
+
+[[case]]
+name = "placement-a-test-report-body-in-myst"
+section = "placement"
+why = "a test file's, a test suite's and a test case's body written in MyST is its content too: the role in each is that need's part"
+clean = true
+extensions = ["myst_parser", "sphinx_test_reports"]
+config = '''
+[needs]
+'''
+source = '''
+.. toctree::
+
+   page
+'''
+files = { "page.md" = '''# Page
+
+```{test-file} A test file
+:id: TF_MD
+:file: report.xml
+
+A file body with {np}`(f1) a file part`.
+```
+
+```{test-suite} A test suite
+:id: TS_MD
+:file: report.xml
+:suite: pytest
+
+A suite body with {np}`(s1) a suite part`.
+```
+
+```{test-case} A test case
+:id: TC_MD
+:file: report.xml
+:suite: pytest
+:classname: tests.test_engine
+:case: test_start
+
+A test body with {np}`(t1) a case part`.
+```
+''', "report.xml" = '''<?xml version="1.0" encoding="utf-8"?>
+<testsuites>
+<testsuite name="pytest" tests="1" errors="0" failures="0" skipped="0" time="0.1">
+<testcase classname="tests.test_engine" name="test_start" time="0.1"/>
+</testsuite>
+</testsuites>
+''' }
+[case.expect]
+findings = []
+[case.expect.parts]
+TF_MD = { f1 = "a file part" }
+TS_MD = { s1 = "a suite part" }
+TC_MD = { t1 = "a case part" }
+
+[[case]]
+name = "placement-a-test-case-and-a-need-nested-in-each-other"
+section = "placement"
+why = "the innermost need holding a role counts a test-report need like any other, both ways: neither need has the other's parts, an id both mark is one part of each, and an outer need's address of an inner part is dead"
+clean = true
+extensions = ["sphinx_test_reports"]
+config = '''
+[needs.links.tests]
+'''
+source = '''
+.. req:: Outer
+   :id: REQ_OUT
+
+   :np:`(p1) the requirement's`
+
+   .. test-case:: A test case inside
+      :id: TC_IN
+      :file: report.xml
+      :suite: pytest
+      :classname: tests.test_engine
+      :case: test_start
+
+      :np:`(p1) the test case's` and :np:`(t1) inside`
+
+   :np:`(o2) after`
+
+.. test-case:: A test case outside
+   :id: TC_OUT
+   :file: report.xml
+   :suite: pytest
+   :classname: tests.test_engine
+   :case: test_start
+
+   :np:`(t1) before`
+
+   .. req:: Inner
+      :id: REQ_IN
+
+      :np:`(r1) inside`
+
+   :np:`(t2) after`
+
+.. test:: Links
+   :id: TEST_1
+   :tests: TC_IN.t1, REQ_OUT.t1, REQ_IN.r1, TC_OUT.r1
+'''
+files = { "report.xml" = '''<?xml version="1.0" encoding="utf-8"?>
+<testsuites>
+<testsuite name="pytest" tests="1" errors="0" failures="0" skipped="0" time="0.1">
+<testcase classname="tests.test_engine" name="test_start" time="0.1"/>
+</testsuite>
+</testsuites>
+''' }
+[case.expect]
+findings = [{ class = "dead link" }, { class = "dead link" }]
+[case.expect.parts]
+REQ_OUT = { p1 = "the requirement's", o2 = "after" }
+TC_IN = { p1 = "the test case's", t1 = "inside" }
+TC_OUT = { t1 = "before", t2 = "after" }
+REQ_IN = { r1 = "inside" }
+[case.expect.dead]
+TEST_1 = ["REQ_OUT.t1", "TC_OUT.r1"]
+
+# --- duplicates ------------------------------------------------------------------------
+
+[[case]]
+name = "duplicates-the-first-wins"
+section = "duplicates"
+why = "an id marked again in one need is the first's part, its text the first's, and each repetition is one finding"
+config = '''
+[needs]
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+
+   :np:`(p1) the first` then :np:`(p1) a second` then :np:`(p1) a third`, and :np:`(p2) another`.
+'''
+[case.expect]
+findings = [{ class = "duplicate part id" }, { class = "duplicate part id" }]
+[case.expect.parts]
+REQ_1 = { p1 = "the first", p2 = "another" }
+
+[[case]]
+name = "duplicates-a-repetition-after-other-parts"
+section = "duplicates"
+why = "an id marked again after other parts is still the first's part, with the first's text, and one finding"
+config = '''
+[needs]
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+
+   :np:`(p2) second` :np:`(p10) tenth` :np:`(p1) first` :np:`(p2) again`
+'''
+[case.expect]
+findings = [{ class = "duplicate part id" }]
+[case.expect.parts]
+REQ_1 = { p2 = "second", p10 = "tenth", p1 = "first" }
+
+[[case]]
+name = "duplicates-in-a-list2need-item"
+section = "duplicates"
+why = "the first wins in a list2need item's content too, with one finding"
+config = '''
+[needs]
+'''
+source = '''
+.. list2need::
+   :types: req
+
+   * (REQ_L2N) A listed need. With :np:`(l1) the first` and :np:`(l1) a second`.
+'''
+[case.expect]
+findings = [{ class = "duplicate part id" }]
+[case.expect.parts]
+REQ_L2N = { l1 = "the first" }
+
+[[case]]
+name = "duplicates-in-imported-content"
+section = "duplicates"
+why = "the first wins in the content of an imported need too, with one finding; the record states no parts, so nothing competes with the content"
+config = '''
+[needs]
+'''
+source = '''
+.. needimport:: imported.json
+'''
+files = { "imported.json" = '''{"current_version": "1.0", "versions": {"1.0": {"needs": {"IMP_1": {"id": "IMP_1", "type": "req", "title": "Imported", "content": "Marks :np:`(ip) the first` and :np:`(ip) a second`."}}}}}''' }
+[case.expect]
+findings = [{ class = "duplicate part id" }]
+[case.expect.parts]
+IMP_1 = { ip = "the first" }
+
+[[case]]
+name = "duplicates-in-a-multi-line-need-in-code"
+section = "duplicates"
+why = "the first wins in the body of a multi-line need in code too, with one finding"
+extensions = ["sphinx_codelinks"]
+config = '''
+[needs]
+
+[codelinks.projects.eng.source_discover]
+src_dir = "src"
+comment_type = "python"
+
+[codelinks.projects.eng.analyse]
+get_multiline_needs = true
+'''
+source = '''
+.. src-trace::
+   :project: eng
+'''
+files = { "src/engine.py" = '''# @need[rst] impl: A block
+# :id: IMPL_BLK
+#
+# Marks :np:`(c1) the first` and :np:`(c1) a second`.
+# @endneed
+''' }
+[case.expect]
+findings = [{ class = "duplicate part id" }]
+[case.expect.parts]
+IMPL_BLK = { c1 = "the first" }
+
+[[case]]
+name = "duplicates-a-role-outside-every-need"
+section = "duplicates"
+why = "a role outside every need makes no part, of the need before it or any other, and is one finding"
+config = '''
+[needs.links.tests]
+'''
+source = '''
+.. req:: Before
+   :id: REQ_1
+
+   :np:`(p1) inside`
+
+Outside :np:`(x1) nowhere`.
+
+.. test:: Links
+   :id: TEST_1
+   :tests: REQ_1.x1
+'''
+[case.expect]
+findings = [{ class = "part outside a need" }, { class = "dead link" }]
+[case.expect.parts]
+REQ_1 = { p1 = "inside" }
+TEST_1 = {}
+[case.expect.dead]
+TEST_1 = ["REQ_1.x1"]
+
+[[case]]
+name = "duplicates-in-a-test-case-body"
+section = "duplicates"
+why = "the first wins in the body of a test case too, with one finding"
+extensions = ["sphinx_test_reports"]
+config = '''
+[needs]
+'''
+source = '''
+.. test-case:: A test case
+   :id: TC_BODY
+   :file: report.xml
+   :suite: pytest
+   :classname: tests.test_engine
+   :case: test_start
+
+   Marks :np:`(t1) the first` and :np:`(t1) a second`.
+'''
+files = { "report.xml" = '''<?xml version="1.0" encoding="utf-8"?>
+<testsuites>
+<testsuite name="pytest" tests="1" errors="0" failures="0" skipped="0" time="0.1">
+<testcase classname="tests.test_engine" name="test_start" time="0.1"/>
+</testsuite>
+</testsuites>
+''' }
+[case.expect]
+findings = [{ class = "duplicate part id" }]
+[case.expect.parts]
+TC_BODY = { t1 = "the first" }
+
+# --- stated ----------------------------------------------------------------------------
+
+[[case]]
+name = "stated-an-external-need-has-its-record-parts"
+section = "stated"
+why = "an external need, whose content is not part of this project, has the parts its record states, each with the record's id and text"
+config = '''
+[needs]
+external_needs = [{ base_url = "http://example.org/", json_path = "external.json" }]
+'''
+source = '''
+.. req:: Local
+   :id: REQ_1
+'''
+files = { "external.json" = '''{"current_version": "1.0", "versions": {"1.0": {"needs": {"EXT_1": {"id": "EXT_1", "type": "req", "title": "External", "content": "No role here.", "parts": {"rp": {"id": "rp", "content": "a record part"}, "R2": {"id": "R2", "content": " spaced"}}}}}}}''' }
+[case.expect]
+findings = []
+[case.expect.parts]
+EXT_1 = { rp = "a record part", R2 = " spaced" }
+
+[[case]]
+name = "stated-a-record-part-id-holding-a-dot"
+section = "stated"
+why = "a record may state a part whose id holds a dot: EXT_1.a.b splits at the first dot and names it, live, while EXT_1.a names no part"
+config = '''
+[needs]
+external_needs = [{ base_url = "http://example.org/", json_path = "external.json" }]
+
+[needs.links.tests]
+'''
+source = '''
+.. test:: Links
+   :id: TEST_1
+   :tests: EXT_1.a.b, EXT_1.a
+'''
+files = { "external.json" = '''{"current_version": "1.0", "versions": {"1.0": {"needs": {"EXT_1": {"id": "EXT_1", "type": "req", "title": "External", "content": "", "parts": {"a.b": {"id": "a.b", "content": "dotted"}}}}}}}''' }
+[case.expect]
+findings = [{ class = "dead link" }]
+[case.expect.parts]
+EXT_1 = { "a.b" = "dotted" }
+[case.expect.dead]
+TEST_1 = ["EXT_1.a"]
+[case.expect.back]
+"EXT_1.a.b" = { tests = ["TEST_1"] }
+
+[[case]]
+name = "stated-an-import-keeps-its-record-parts"
+section = "stated"
+why = "an imported need has the parts its record states that its content does not mark, each with its key as its id and its text as given, and a link to one is live"
+config = '''
+[needs.links.tests]
+'''
+source = '''
+.. needimport:: imported.json
+
+.. test:: Links
+   :id: TEST_1
+   :tests: IMP_1.rp
+'''
+files = { "imported.json" = '''{"current_version": "1.0", "versions": {"1.0": {"needs": {"IMP_1": {"id": "IMP_1", "type": "req", "title": "Imported", "content": "No role here.", "parts": {"rp": {"id": "rp", "content": " a record part"}}}}}}}''' }
+[case.expect]
+findings = []
+[case.expect.parts]
+IMP_1 = { rp = " a record part" }
+[case.expect.dead]
+TEST_1 = []
+[case.expect.back]
+"IMP_1.rp" = { tests = ["TEST_1"] }
+
+[[case]]
+name = "stated-an-import-merges-its-record-and-content-parts"
+section = "stated"
+why = "an imported need whose record and content give different part ids has both: the parts its content marks and the parts its record states"
+config = '''
+[needs]
+'''
+source = '''
+.. needimport:: imported.json
+'''
+files = { "imported.json" = '''{"current_version": "1.0", "versions": {"1.0": {"needs": {"IMP_1": {"id": "IMP_1", "type": "req", "title": "Imported", "content": "Marks :np:`(c1) content one`.", "parts": {"r1": {"id": "r1", "content": "record one"}}}}}}}''' }
+[case.expect]
+findings = []
+[case.expect.parts]
+IMP_1 = { c1 = "content one", r1 = "record one" }
+
+[[case]]
+name = "stated-the-content-wins-a-clash"
+section = "stated"
+why = "where an imported need's record and content give one part id, the content's part is the part, with the content's text, in the content's place, and no finding; a part the record states alone is kept after it, also where the record states it first"
+clean = true
+config = '''
+[needs]
+'''
+source = '''
+.. needimport:: imported.json
+'''
+files = { "imported.json" = '''{"current_version": "1.0", "versions": {"1.0": {"needs": {"IMP_1": {"id": "IMP_1", "type": "req", "title": "Imported", "content": "Marks :np:`(p1) content text`.", "parts": {"r2": {"id": "r2", "content": "record two"}, "p1": {"id": "p1", "content": " record text"}}}}}}}''' }
+[case.expect]
+findings = []
+[case.expect.parts]
+IMP_1 = { p1 = "content text", r2 = "record two" }
+[case.expect.order]
+IMP_1 = ["p1", "r2"]
+
+[[case]]
+name = "stated-a-record-part-s-back-links-are-not-read"
+section = "stated"
+why = "a stated part's back links are this project's, computed from its links: the back links a record gives its part are not read"
+config = '''
+[needs.links.tests]
+'''
+source = '''
+.. needimport:: imported.json
+
+.. test:: Links
+   :id: TEST_1
+   :tests: IMP_1.rp
+'''
+files = { "imported.json" = '''{"current_version": "1.0", "versions": {"1.0": {"needs": {"IMP_1": {"id": "IMP_1", "type": "req", "title": "Imported", "content": "No role here.", "parts": {"rp": {"id": "rp", "content": "a record part", "tests_back": ["ELSEWHERE_1"]}}}}}}}''' }
+[case.expect]
+findings = []
+[case.expect.parts]
+IMP_1 = { rp = "a record part" }
+[case.expect.back]
+"IMP_1.rp" = { tests = ["TEST_1"] }
+
+[[case]]
+name = "stated-a-prefixed-import-keeps-its-record-parts"
+section = "stated"
+why = "a prefix given to imported ids prefixes the need's id and never a part's: the need keeps its stated parts, and X_IMP_1.rp is live"
+config = '''
+[needs.links.tests]
+'''
+source = '''
+.. needimport:: imported.json
+   :id_prefix: X_
+
+.. test:: Links
+   :id: TEST_1
+   :tests: X_IMP_1.rp
+'''
+files = { "imported.json" = '''{"current_version": "1.0", "versions": {"1.0": {"needs": {"IMP_1": {"id": "IMP_1", "type": "req", "title": "Imported", "content": "Marks :np:`(c1) content one`.", "parts": {"rp": {"id": "rp", "content": "a record part"}}}}}}}''' }
+[case.expect]
+findings = []
+[case.expect.parts]
+X_IMP_1 = { c1 = "content one", rp = "a record part" }
+[case.expect.dead]
+TEST_1 = []
+
+[[case]]
+name = "stated-a-namespaced-import-keeps-its-record-parts"
+section = "stated"
+why = "a namespace given to imported ids namespaces the need's id and never a part's: the need keeps its stated parts, and SUP01::IMP_1.rp is live"
+config = '''
+[needs]
+namespaced_ids = true
+
+[needs.links.tests]
+'''
+source = '''
+.. needimport:: imported.json
+   :namespace: SUP01
+
+.. test:: Links
+   :id: TEST_1
+   :tests: SUP01::IMP_1.rp
+'''
+files = { "imported.json" = '''{"current_version": "1.0", "versions": {"1.0": {"needs": {"IMP_1": {"id": "IMP_1", "type": "req", "title": "Imported", "content": "Marks :np:`(c1) content one`.", "parts": {"rp": {"id": "rp", "content": "a record part"}}}}}}}''' }
+[case.expect]
+findings = []
+[case.expect.parts]
+"SUP01::IMP_1" = { c1 = "content one", rp = "a record part" }
+[case.expect.dead]
+TEST_1 = []
+[case.expect.back]
+"SUP01::IMP_1.rp" = { tests = ["TEST_1"] }
+
+[[case]]
+name = "stated-an-import-with-no-content-keeps-its-record-parts"
+section = "stated"
+why = "an imported need whose content is the empty text has the parts its record states"
+config = '''
+[needs.links.tests]
+'''
+source = '''
+.. needimport:: imported.json
+
+.. test:: Links
+   :id: TEST_1
+   :tests: IMP_1.rp
+'''
+files = { "imported.json" = '''{"current_version": "1.0", "versions": {"1.0": {"needs": {"IMP_1": {"id": "IMP_1", "type": "req", "title": "Imported", "content": "", "parts": {"rp": {"id": "rp", "content": "a record part"}}}}}}}''' }
+[case.expect]
+findings = []
+[case.expect.parts]
+IMP_1 = { rp = "a record part" }
+[case.expect.dead]
+TEST_1 = []
+
+[[case]]
+name = "stated-the-key-is-the-part-s-id"
+section = "stated"
+why = "a stated part's id is its key in the record's parts: the key k1 is the part's id whatever id the part gives, so IMP_1.k1 is live and IMP_1.other dead"
+config = '''
+[needs.links.tests]
+'''
+source = '''
+.. needimport:: imported.json
+
+.. test:: Links
+   :id: TEST_1
+   :tests: IMP_1.k1, IMP_1.other
+'''
+files = { "imported.json" = '''{"current_version": "1.0", "versions": {"1.0": {"needs": {"IMP_1": {"id": "IMP_1", "type": "req", "title": "Imported", "content": "No role here.", "parts": {"k1": {"id": "other", "content": "keyed k1"}}}}}}}''' }
+[case.expect]
+findings = [{ class = "dead link" }]
+[case.expect.parts]
+IMP_1 = { k1 = "keyed k1" }
+[case.expect.dead]
+TEST_1 = ["IMP_1.other"]
+[case.expect.back]
+"IMP_1.k1" = { tests = ["TEST_1"] }
+
+[[case]]
+name = "stated-parts-follow-the-content-s-in-order"
+section = "stated"
+why = "a need's parts are in order: the parts its content marks as written, then the parts stated that its content does not mark, in the order given"
+config = '''
+[needs]
+'''
+source = '''
+.. needimport:: imported.json
+'''
+files = { "imported.json" = '''{"current_version": "1.0", "versions": {"1.0": {"needs": {"IMP_1": {"id": "IMP_1", "type": "req", "title": "Imported", "content": "Marks :np:`(c2) content two` and :np:`(c1) content one`.", "parts": {"r2": {"id": "r2", "content": "record two"}, "r1": {"id": "r1", "content": "record one"}}}}}}}''' }
+[case.expect]
+findings = []
+[case.expect.parts]
+IMP_1 = { c2 = "content two", c1 = "content one", r2 = "record two", r1 = "record one" }
+[case.expect.order]
+IMP_1 = ["c2", "c1", "r2", "r1"]
+
+[[case]]
+name = "stated-a-part-id-holding-white-space-is-not-taken"
+section = "stated"
+why = "a part id is one word: a part a record states whose id holds white space is not a part of the imported need, with no finding, and its other stated parts are kept, a link to one live"
+clean = true
+config = '''
+[needs.links.tests]
+'''
+source = '''
+.. needimport:: imported.json
+
+.. test:: Links
+   :id: TEST_1
+   :tests: IMP_1.ok
+'''
+files = { "imported.json" = '''{"current_version": "1.0", "versions": {"1.0": {"needs": {"IMP_1": {"id": "IMP_1", "type": "req", "title": "Imported", "content": "No role here.", "parts": {"a b": {"id": "a b", "content": "two words"}, "ok": {"id": "ok", "content": "one word"}}}}}}}''' }
+[case.expect]
+findings = []
+[case.expect.parts]
+IMP_1 = { ok = "one word" }
+[case.expect.dead]
+TEST_1 = []
+[case.expect.back]
+"IMP_1.ok" = { tests = ["TEST_1"] }
+
+[[case]]
+name = "stated-a-part-id-holding-any-white-space-or-a-control-character-is-not-taken"
+section = "stated"
+why = "a part id is one word: a part a record states whose id holds any character of Unicode's White_Space property or of the general category Cc (a tab, a no-break space, U+0001, a next line, a line separator) is not taken, with no finding; one holding a format character (U+200B) is one word and taken, and a link to a taken part is live"
+clean = true
+config = '''
+[needs.links.tests]
+'''
+source = '''
+.. needimport:: imported.json
+
+.. test:: Links
+   :id: TEST_1
+   :tests: IMP_1.ok
+'''
+files = { "imported.json" = '''{"current_version": "1.0", "versions": {"1.0": {"needs": {"IMP_1": {"id": "IMP_1", "type": "req", "title": "Imported", "content": "No role here.", "parts": {"a\u0009b": {"id": "a\u0009b", "content": "a tab"}, "a\u00a0b": {"id": "a\u00a0b", "content": "a no-break space"}, "a\u0001b": {"id": "a\u0001b", "content": "a control character"}, "a\u0085b": {"id": "a\u0085b", "content": "a next line"}, "a\u2028b": {"id": "a\u2028b", "content": "a line separator"}, "a\u200bb": {"id": "a\u200bb", "content": "a format character"}, "ok": {"id": "ok", "content": "one word"}}}}}}}''' }
+[case.expect]
+findings = []
+[case.expect.parts]
+IMP_1 = { "a\u200Bb" = "a format character", ok = "one word" }
+[case.expect.dead]
+TEST_1 = []
+[case.expect.back]
+"IMP_1.ok" = { tests = ["TEST_1"] }
+
+[[case]]
+name = "stated-a-text-holding-a-line-break-is-taken-on-one-line"
+section = "stated"
+why = "a need whose content is read takes a stated part's text on one line: each run of white space holding a line break (LF, CR, VT, FF, NEL, LS or PS, each alone here) is one space, an end that is such a run too, every other character is kept (U+001C is no line break), and a text holding no line break is taken as given"
+clean = true
+config = '''
+[needs]
+'''
+source = '''
+.. needimport:: imported.json
+'''
+files = { "imported.json" = '''{"current_version": "1.0", "versions": {"1.0": {"needs": {"IMP_1": {"id": "IMP_1", "type": "req", "title": "Imported", "content": "No role here.", "parts": {"r1": {"id": "r1", "content": "para1\n\npara2"}, "r2": {"id": "r2", "content": "a \n b"}, "r3": {"id": "r3", "content": "one  line\t"}, "cr": {"id": "cr", "content": "a\rb"}, "vt": {"id": "vt", "content": "a\u000bb"}, "ff": {"id": "ff", "content": "a\u000cb"}, "nel": {"id": "nel", "content": "a\u0085b"}, "ls": {"id": "ls", "content": "a\u2028b"}, "ps": {"id": "ps", "content": "a\u2029b"}, "mixed": {"id": "mixed", "content": "a  b\nc"}, "fs": {"id": "fs", "content": "a\u001cb"}, "start": {"id": "start", "content": "\nab"}}}}}}}''' }
+[case.expect]
+findings = []
+[case.expect.parts]
+IMP_1 = { r1 = "para1 para2", r2 = "a b", r3 = "one  line\t", cr = "a b", vt = "a b", ff = "a b", nel = "a b", ls = "a b", ps = "a b", mixed = "a  b c", fs = "a\u001cb", start = " ab" }
+
+[[case]]
+name = "stated-a-record-part-s-unknown-key"
+section = "stated"
+why = "a record part's key the format does not define is one finding for the need, however many of its parts hold one, and costs no part"
+config = '''
+[needs]
+'''
+source = '''
+.. needimport:: imported.json
+'''
+files = { "imported.json" = '''{"current_version": "1.0", "versions": {"1.0": {"needs": {"IMP_1": {"id": "IMP_1", "type": "req", "title": "Imported", "content": "No role here.", "parts": {"rp": {"id": "rp", "content": "a record part", "extra": 1}, "rq": {"id": "rq", "content": "another", "more": 2}}}}}}}''' }
+[case.expect]
+findings = [{ class = "unknown part key" }]
+[case.expect.parts]
+IMP_1 = { rp = "a record part", rq = "another" }
+
+[[case]]
+name = "stated-an-unknown-key-of-a-part-not-taken-is-reported"
+section = "stated"
+why = "the finding for a record part's unknown key is about the record: a stated part the need does not take (its id is not one word) has its unknown key reported like any other, and is still not taken"
+config = '''
+[needs]
+'''
+source = '''
+.. needimport:: imported.json
+'''
+files = { "imported.json" = '''{"current_version": "1.0", "versions": {"1.0": {"needs": {"IMP_1": {"id": "IMP_1", "type": "req", "title": "Imported", "content": "No role here.", "parts": {"a b": {"id": "a b", "content": "two words", "extra": 1}, "ok": {"id": "ok", "content": "one word"}}}}}}}''' }
+[case.expect]
+findings = [{ class = "unknown part key" }]
+[case.expect.parts]
+IMP_1 = { ok = "one word" }
+
+# --- addressing ------------------------------------------------------------------------
+
+[[case]]
+name = "addressing-split-at-the-first-dot"
+section = "addressing"
+why = "an address splits at its first dot: REQ_1.p1 is the part p1, live, and REQ_1.p1.x the part p1.x, which REQ_1 does not have"
+config = '''
+[needs.links.tests]
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+
+   :np:`(p1) the part`
+
+.. test:: Links
+   :id: TEST_1
+   :tests: REQ_1.p1, REQ_1.p1.x
+'''
+[case.expect]
+findings = [{ class = "dead link" }]
+[case.expect.dead]
+TEST_1 = ["REQ_1.p1.x"]
+[case.expect.back]
+"REQ_1.p1" = { tests = ["TEST_1"] }
+
+[[case]]
+name = "addressing-a-namespaced-need"
+section = "addressing"
+why = "with namespaced ids on, SUP01::REQ_1.p1 is the part p1 of SUP01::REQ_1: the part is split off before the namespace, and no segment holds a dot"
+clean = true
+config = '''
+[needs]
+namespaced_ids = true
+
+[needs.links.tests]
+'''
+source = '''
+.. req:: Namespaced
+   :id: SUP01::REQ_1
+
+   :np:`(p1) the part`
+
+.. test:: Links
+   :id: TEST_1
+   :tests: SUP01::REQ_1.p1
+'''
+[case.expect]
+findings = []
+[case.expect.parts]
+"SUP01::REQ_1" = { p1 = "the part" }
+[case.expect.dead]
+TEST_1 = []
+[case.expect.back]
+"SUP01::REQ_1.p1" = { tests = ["TEST_1"] }
+
+[[case]]
+name = "addressing-a-namespaced-need-with-the-switch-off"
+section = "addressing"
+why = "with namespaced ids off the address splits the same way: SUP01::REQ_1.p1 is the part p1 of the need SUP01::REQ_1"
+config = '''
+[needs]
+namespaced_ids = false
+
+[needs.links.tests]
+'''
+source = '''
+.. req:: Namespaced
+   :id: SUP01::REQ_1
+
+   :np:`(p1) the part`
+
+.. test:: Links
+   :id: TEST_1
+   :tests: SUP01::REQ_1.p1
+'''
+[case.expect]
+findings = []
+[case.expect.dead]
+TEST_1 = []
+[case.expect.back]
+"SUP01::REQ_1.p1" = { tests = ["TEST_1"] }
+
+[[case]]
+name = "addressing-a-condition-after-a-part"
+section = "addressing"
+why = "a condition after a part is taken off before the split: REQ_1.p1[status == 'open'] names the part p1, live, a back link of the part"
+clean = true
+config = '''
+[needs.links.tests]
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+   :status: open
+
+   :np:`(p1) the part`
+
+.. test:: Links
+   :id: TEST_1
+   :tests: REQ_1.p1[status == "open"]
+'''
+[case.expect]
+findings = []
+[case.expect.dead]
+TEST_1 = []
+[case.expect.back]
+"REQ_1.p1" = { tests = ["TEST_1"] }
+
+[[case]]
+name = "addressing-a-dot-in-a-condition"
+section = "addressing"
+why = "a dot inside a condition is never a separator: REQ_1.p1[version == '1.2'] is the part p1 and REQ_1[version == '1.2'] the need, both live"
+config = '''
+[needs.fields.version]
+schema = { type = "string" }
+
+[needs.links.tests]
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+   :version: 1.2
+
+   :np:`(p1) the part`
+
+.. test:: Links
+   :id: TEST_1
+   :tests: REQ_1.p1[version == "1.2"]
+
+.. test:: Links the need
+   :id: TEST_2
+   :tests: REQ_1[version == "1.2"]
+'''
+[case.expect]
+findings = []
+[case.expect.dead]
+TEST_1 = []
+TEST_2 = []
+[case.expect.back]
+"REQ_1" = { tests = ["TEST_1", "TEST_2"] }
+"REQ_1.p1" = { tests = ["TEST_1"] }
+
+[[case]]
+name = "addressing-an-empty-part"
+section = "addressing"
+why = "an address ending in a dot names the empty part, which no need has: REQ_1. is dead, and still counts for REQ_1"
+config = '''
+[needs.links.tests]
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+
+   :np:`(p1) the part`
+
+.. test:: Links
+   :id: TEST_1
+   :tests: REQ_1.
+'''
+[case.expect]
+findings = [{ class = "dead link" }]
+[case.expect.dead]
+TEST_1 = ["REQ_1."]
+[case.expect.back]
+"REQ_1" = { tests = ["TEST_1"] }
+"REQ_1.p1" = { tests = [] }
+
+[[case]]
+name = "addressing-a-reference-to-a-stated-part"
+section = "addressing"
+why = "a reference names a stated part as it names any other: :need: to a part an imported need's record states resolves, with no finding"
+clean = true
+config = '''
+[needs]
+'''
+source = '''
+.. needimport:: imported.json
+
+See :need:`IMP_1.rp`.
+'''
+files = { "imported.json" = '''{"current_version": "1.0", "versions": {"1.0": {"needs": {"IMP_1": {"id": "IMP_1", "type": "req", "title": "Imported", "content": "No role here.", "parts": {"rp": {"id": "rp", "content": "a record part"}}}}}}}''' }
+[case.expect]
+findings = []
+[case.expect.parts]
+IMP_1 = { rp = "a record part" }
+
+[[case]]
+name = "addressing-a-reference-to-a-part-its-need-does-not-have"
+section = "addressing"
+why = "a reference to a part its need does not have names nothing: it is one finding, unresolved reference"
+clean = true
+config = '''
+[needs]
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+
+   :np:`(p1) the part`
+
+See :need:`REQ_1.nope`.
+'''
+[case.expect]
+findings = [{ class = "unresolved reference" }]
+[case.expect.parts]
+REQ_1 = { p1 = "the part" }
+
+[[case]]
+name = "addressing-a-reference-to-a-need-that-does-not-exist"
+section = "addressing"
+why = "a reference to a part of a need that does not exist names nothing: it is one finding, unresolved reference"
+clean = true
+config = '''
+[needs]
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+
+   :np:`(p1) the part`
+
+See :need:`NOPE_1.p1`.
+'''
+[case.expect]
+findings = [{ class = "unresolved reference" }]
+[case.expect.parts]
+REQ_1 = { p1 = "the part" }
+
+# --- links -----------------------------------------------------------------------------
+
+[[case]]
+name = "links-a-live-part-link-and-its-back-links"
+section = "links"
+why = "a link to a part is live and one of the need's back links and the part's, per link type; a part's back links hold only links naming it, not a link to the need or to a sibling part"
+clean = true
+config = '''
+[needs.links.tests]
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+
+   :np:`(p1) one` and :np:`(p2) two` and :np:`(p3) three`
+
+.. test:: The need
+   :id: TEST_A
+   :tests: REQ_1
+
+.. test:: The first part
+   :id: TEST_B
+   :tests: REQ_1.p1
+
+.. test:: The second part
+   :id: TEST_C
+   :tests: REQ_1.p2
+
+.. spec:: The first part, another link type
+   :id: SPEC_1
+   :links: REQ_1.p1
+'''
+[case.expect]
+findings = []
+[case.expect.dead]
+TEST_A = []
+TEST_B = []
+TEST_C = []
+SPEC_1 = []
+[case.expect.back]
+"REQ_1" = { tests = ["TEST_A", "TEST_B", "TEST_C"], links = ["SPEC_1"] }
+"REQ_1.p1" = { tests = ["TEST_B"], links = ["SPEC_1"] }
+"REQ_1.p2" = { tests = ["TEST_C"], links = [] }
+"REQ_1.p3" = { tests = [], links = [] }
+
+[[case]]
+name = "links-a-missing-part"
+section = "links"
+why = "a link to a part the need does not have is dead, one finding, and still counts for the need: it is one of the need's back links"
+config = '''
+[needs.links.tests]
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+
+   :np:`(p1) the part`
+
+.. test:: Links
+   :id: TEST_1
+   :tests: REQ_1.nope
+'''
+[case.expect]
+findings = [{ class = "dead link" }]
+[case.expect.dead]
+TEST_1 = ["REQ_1.nope"]
+[case.expect.back]
+"REQ_1" = { tests = ["TEST_1"] }
+"REQ_1.p1" = { tests = [] }
+
+[[case]]
+name = "links-a-missing-need"
+section = "links"
+why = "a link to a part of a need that does not exist is dead, one finding, named by its address with its condition taken off"
+config = '''
+[needs.links.tests]
+'''
+source = '''
+.. test:: Links
+   :id: TEST_1
+   :tests: NOPE_1.p1[status == "open"]
+'''
+[case.expect]
+findings = [{ class = "dead link" }]
+[case.expect.dead]
+TEST_1 = ["NOPE_1.p1"]
+
+[[case]]
+name = "links-a-missing-namespaced-need"
+section = "links"
+why = "with namespaced ids on, a link to a part of a need that does not exist is dead, one finding, named by its address as written: SUP01::NOPE_1.p1"
+config = '''
+[needs]
+namespaced_ids = true
+
+[needs.links.tests]
+'''
+source = '''
+.. test:: Links
+   :id: TEST_1
+   :tests: SUP01::NOPE_1.p1
+'''
+[case.expect]
+findings = [{ class = "dead link" }]
+[case.expect.dead]
+TEST_1 = ["SUP01::NOPE_1.p1"]
+
+[[case]]
+name = "links-a-condition-is-read-on-the-need"
+section = "links"
+why = "a condition on a part link is read on the need, not the part: id == 'REQ_1' holds on the need, status == 'closed' holds on neither and is one finding; both links are live"
+config = '''
+[needs.links.tests]
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+
+   :np:`(p1) one` and :np:`(p2) two`
+
+.. test:: Links
+   :id: TEST_1
+   :tests: REQ_1.p1[id == "REQ_1"], REQ_1.p2[status == "closed"]
+'''
+[case.expect]
+findings = [{ class = "link condition" }]
+[case.expect.dead]
+TEST_1 = []
+
+[[case]]
+name = "links-target-types-by-the-owning-need"
+section = "links"
+why = "a part has no type of its own: a link to it is checked against the target types by its need's type, a part of a spec refused where only req is allowed"
+config = '''
+[needs.links.tests]
+target_types = ["req"]
+'''
+source = '''
+.. req:: A requirement
+   :id: REQ_1
+
+   :np:`(r1) a requirement's part`
+
+.. spec:: A specification
+   :id: SPEC_1
+
+   :np:`(s1) a specification's part`
+
+.. test:: Links
+   :id: TEST_1
+   :tests: REQ_1.r1, SPEC_1.s1
+'''
+[case.expect]
+findings = [{ class = "link target type" }]
+[case.expect.dead]
+TEST_1 = []
+
+[[case]]
+name = "links-an-id-prefix-keeps-the-part"
+section = "links"
+why = "a prefix given to imported ids prefixes the need's id of a part link and keeps its part: X_B_TST1's link is X_A_REQ1.ip, live"
+config = '''
+[needs.links.tests]
+'''
+source = '''
+.. needimport:: imported.json
+   :id_prefix: X_
+'''
+files = { "imported.json" = '''{"current_version": "1.0", "versions": {"1.0": {"needs": {"A_REQ1": {"id": "A_REQ1", "type": "req", "title": "Imported", "content": "Marks :np:`(ip) an imported part`."}, "B_TST1": {"id": "B_TST1", "type": "test", "title": "Imported linker", "content": "", "tests": ["A_REQ1.ip"]}}}}}''' }
+[case.expect]
+findings = []
+[case.expect.parts]
+X_A_REQ1 = { ip = "an imported part" }
+[case.expect.dead]
+X_B_TST1 = []
+[case.expect.back]
+"X_A_REQ1.ip" = { tests = ["X_B_TST1"] }
+
+[[case]]
+name = "links-a-network-rule-reads-the-need"
+section = "links"
+why = "a schema's network rule validates the need a link to a part names: a part of a spec satisfies a rule asking for a link to a spec, and nothing is reported"
+clean = true
+config = '''
+[needs]
+schema_definitions_from_json = "schemas.json"
+'''
+source = '''
+.. spec:: A specification
+   :id: SPEC_1
+
+   :np:`(s1) a specification's part`
+
+.. impl:: Links the part
+   :id: IMPL_1
+   :links: SPEC_1.s1
+'''
+files = { "schemas.json" = '''{"schemas": [{"select": {"properties": {"type": {"const": "impl"}}}, "validate": {"network": {"links": {"contains": {"local": {"properties": {"type": {"const": "spec"}}}}, "minContains": 1}}}}]}''' }
+[case.expect]
+findings = []
+[case.expect.dead]
+IMPL_1 = []
+[case.expect.back]
+"SPEC_1.s1" = { links = ["IMPL_1"] }
+
+# --- answers ---------------------------------------------------------------------------
+
+[[case]]
+name = "answers-its-own-identity"
+section = "answers"
+why = "a part answers its own id, the part id, which two needs may share, id_complete, its address, id_parent, its need's id, and is_need false"
+config = '''
+[needs]
+'''
+source = '''
+.. req:: One
+   :id: REQ_1
+
+   :np:`(p1) of one`
+
+.. req:: Two
+   :id: REQ_2
+
+   :np:`(p1) of two`
+'''
+[case.expect]
+findings = []
+
+[[case.filters]]
+filter = 'id == "p1"'
+expected = ["REQ_1.p1", "REQ_2.p1"]
+include_parts = true
+
+[[case.filters]]
+filter = 'id_complete == "REQ_2.p1"'
+expected = ["REQ_2.p1"]
+include_parts = true
+
+[[case.filters]]
+filter = 'id == "REQ_1"'
+expected = ["REQ_1"]
+include_parts = true
+why = "a part does not answer its need's id"
+
+[[case.filters]]
+filter = 'is_part and id_parent == "REQ_1"'
+expected = ["REQ_1.p1"]
+include_parts = true
+why = "a part answers its need's id as id_parent"
+
+[[case.filters]]
+filter = 'not is_need'
+expected = ["REQ_1.p1", "REQ_2.p1"]
+include_parts = true
+why = "a part answers is_need false"
+
+[[case]]
+name = "answers-its-text-as-content"
+section = "answers"
+why = "a part answers its text as content, not its need's content"
+config = '''
+[needs]
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+
+   The words of the need, and :np:`(p1) the words of the part`.
+'''
+[case.expect]
+findings = []
+
+[[case.filters]]
+filter = 'content == "the words of the part"'
+expected = ["REQ_1.p1"]
+include_parts = true
+
+[[case.filters]]
+filter = '"words of the need" in content'
+expected = ["REQ_1"]
+include_parts = true
+
+[[case]]
+name = "answers-no-links-out"
+section = "answers"
+why = "a part has no outgoing links: every link type of a part is empty, its need's links included"
+config = '''
+[needs.links.tests]
+'''
+source = '''
+.. req:: Target
+   :id: REQ_9
+
+.. spec:: Links out
+   :id: SPEC_1
+   :links: REQ_9
+   :tests: REQ_9
+
+   :np:`(s1) a part of a linking need`
+'''
+[case.expect]
+findings = []
+
+[[case.filters]]
+filter = '"REQ_9" in links'
+expected = ["SPEC_1"]
+include_parts = true
+
+[[case.filters]]
+filter = '"REQ_9" in tests'
+expected = ["SPEC_1"]
+include_parts = true
+
+[[case.filters]]
+filter = 'is_part and len(links) == 0 and len(tests) == 0'
+expected = ["SPEC_1.s1"]
+include_parts = true
+
+[[case]]
+name = "answers-its-own-back-links"
+section = "answers"
+why = "a part answers its own back links: a link to the part is one, a link to its need or to a sibling part is not"
+config = '''
+[needs.links.tests]
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+
+   :np:`(p1) one` and :np:`(p2) two`
+
+.. test:: The first part
+   :id: TEST_1
+   :tests: REQ_1.p1
+
+.. test:: The need
+   :id: TEST_2
+   :tests: REQ_1
+'''
+[case.expect]
+findings = []
+
+[[case.filters]]
+filter = '"TEST_1" in tests_back'
+expected = ["REQ_1", "REQ_1.p1"]
+include_parts = true
+
+[[case.filters]]
+filter = '"TEST_2" in tests_back'
+expected = ["REQ_1"]
+include_parts = true
+
+[[case.filters]]
+filter = 'is_part and len(tests_back) == 0'
+expected = ["REQ_1.p2"]
+include_parts = true
+
+[[case]]
+name = "answers-every-other-name-is-its-needs"
+section = "answers"
+why = "every other name a part answers is its need's: its type, its status, a field of the project, its document"
+config = '''
+[needs.fields.owner]
+schema = { type = "string" }
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+   :status: open
+   :owner: alice
+
+   :np:`(p1) one`
+
+.. spec:: Other
+   :id: SPEC_1
+   :status: closed
+   :owner: bob
+'''
+[case.expect]
+findings = []
+
+[[case.filters]]
+filter = 'owner == "alice"'
+expected = ["REQ_1", "REQ_1.p1"]
+include_parts = true
+
+[[case.filters]]
+filter = 'type == "req" and status == "open"'
+expected = ["REQ_1", "REQ_1.p1"]
+include_parts = true
+
+[[case.filters]]
+filter = 'docname == "index" and owner != "bob"'
+expected = ["REQ_1", "REQ_1.p1"]
+include_parts = true
+
+[[case]]
+name = "answers-its-text-as-title"
+section = "answers"
+why = "a part answers its text as title, not its need's title"
+config = '''
+[needs]
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+
+   :np:`(p1) one`
+'''
+[case.expect]
+findings = []
+
+[[case.filters]]
+filter = 'title == "one"'
+expected = ["REQ_1.p1"]
+include_parts = true
+
+[[case.filters]]
+filter = 'title == "Parts"'
+expected = ["REQ_1"]
+include_parts = true
+why = "a part does not answer its need's title"
+
+[[case]]
+name = "answers-its-text-as-title-empty-or-with-no-id"
+section = "answers"
+why = "a part's title is its text as stored, whatever that text: (id) alone answers the empty text, and a part with no (id) its whole text, the white space at its ends kept"
+extensions = ["myst_parser"]
+config = '''
+[needs]
+'''
+source = '''
+.. toctree::
+
+   page
+
+.. req:: Parts
+   :id: REQ_1
+
+   :np:`(e1)`
+'''
+files = { "page.md" = """# Page
+
+```{req} Untrimmed
+:id: REQ_MD
+
+A part {np}`  no id kept\u00A0`.
+```
+""" }
+[case.expect]
+findings = []
+
+[[case.filters]]
+filter = 'title == ""'
+expected = ["REQ_1.e1"]
+include_parts = true
+why = "a part with the empty text answers the empty title, not its need's"
+
+[[case.filters]]
+filter = "title == \"  no id kept\u00A0\""
+expected = ["REQ_MD.8CF"]
+include_parts = true
+why = "a part with no (id) answers its whole text, both ends kept"
+
+[[case.filters]]
+filter = 'title == "no id kept"'
+expected = []
+include_parts = true
+why = "the trimmed spelling is no part's title"
+
+# --- selection -------------------------------------------------------------------------
+
+[[case]]
+name = "selection-a-view-selects-needs"
+section = "selection"
+why = "with views_include_parts false a view's filter is tested on the needs alone: a part matching it is not selected, and is_part selects nothing"
+config = '''
+[needs]
+views_include_parts = false
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+   :status: open
+
+   :np:`(p1) one`
+'''
+[case.expect]
+findings = []
+
+[[case.filters]]
+filter = 'status == "open"'
+expected = ["REQ_1"]
+view = true
+
+[[case.filters]]
+filter = 'is_part'
+expected = []
+view = true
+
+[[case.filters]]
+filter = 'is_need'
+expected = ["REQ_1"]
+view = true
+
+[[case.filters]]
+filter = 'id == "p1"'
+expected = []
+view = true
+why = "no part is a candidate, so a part's own id selects nothing"
+
+[[case.filters]]
+filter = 'content == "one"'
+expected = []
+view = true
+why = "a part's text selects nothing, its need's content not being the text"
+
+[[case.filters]]
+filter = 'id_parent == "REQ_1"'
+expected = ["REQ_1"]
+view = true
+why = "a need answers its own id as id_parent, and its parts are no candidates"
+
+[[case]]
+name = "selection-a-view-selects-needs-and-parts"
+section = "selection"
+why = "with views_include_parts true a view's filter is tested on every need and every part: a part matching it is selected beside its need"
+divergent = { ubcode = "a view selects needs only whatever the key says" }
+config = '''
+[needs]
+views_include_parts = true
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+   :status: open
+
+   :np:`(p1) one`
+'''
+[case.expect]
+findings = []
+
+[[case.filters]]
+filter = 'status == "open"'
+expected = ["REQ_1", "REQ_1.p1"]
+view = true
+
+[[case.filters]]
+filter = 'is_part'
+expected = ["REQ_1.p1"]
+view = true
+
+[[case.filters]]
+filter = 'is_need'
+expected = ["REQ_1"]
+view = true
+
+[[case.filters]]
+filter = 'id == "p1"'
+expected = ["REQ_1.p1"]
+view = true
+
+[[case.filters]]
+filter = 'content == "one"'
+expected = ["REQ_1.p1"]
+view = true
+
+[[case.filters]]
+filter = 'id_parent == "REQ_1"'
+expected = ["REQ_1", "REQ_1.p1"]
+view = true
+
+# --- views -----------------------------------------------------------------------------
+
+[[case]]
+name = "views-table-parts-under-their-need-in-order"
+section = "views"
+why = "a needtable with :show_parts: lists each part of a need it lists once, under the need, in the need's stored order and not by id, its id linking the part's anchor"
+config = '''
+[needs]
+views_include_parts = false
+'''
+source = '''
+.. req:: Parts written out of id order
+   :id: REQ_1
+
+   First :np:`(zeta) the zeta text`, then :np:`(alpha) the alpha text`,
+   and :np:`(mid) a part nobody links`.
+
+.. needtable::
+   :show_parts:
+   :columns: ID;TITLE
+   :style: table
+'''
+[case.expect]
+findings = []
+
+[[case.expect.table]]
+row = "REQ_1"
+target = "REQ_1"
+
+[[case.expect.table]]
+row = "REQ_1.zeta"
+target = "REQ_1.zeta"
+
+[[case.expect.table]]
+row = "REQ_1.alpha"
+target = "REQ_1.alpha"
+
+[[case.expect.table]]
+row = "REQ_1.mid"
+target = "REQ_1.mid"
+
+[[case]]
+name = "views-table-a-stated-part-row-links-its-anchor"
+section = "views"
+why = "an imported need's part rows, the part its content marks and then the part its record states, each link the part's anchor"
+config = '''
+[needs]
+views_include_parts = true
+'''
+source = '''
+.. needimport:: imported.json
+
+.. needtable::
+   :show_parts:
+   :columns: ID;TITLE
+   :style: table
+'''
+files = { "imported.json" = '''{"current_version": "1.0", "versions": {"1.0": {"needs": {"IMP_1": {"id": "IMP_1", "type": "req", "title": "Imported", "content": "Marks :np:`(sc) content one`.", "parts": {"rp": {"id": "rp", "content": "a record part"}}}}}}}''' }
+[case.expect]
+findings = []
+
+[[case.expect.table]]
+row = "IMP_1"
+target = "IMP_1"
+
+[[case.expect.table]]
+row = "IMP_1.sc"
+target = "IMP_1.sc"
+
+[[case.expect.table]]
+row = "IMP_1.rp"
+target = "IMP_1.rp"
+
+[[case]]
+name = "views-table-an-external-part-links-its-anchor"
+section = "views"
+why = "an external need's part row, and a cell naming the part, link the part's anchor: the need's URL with the part's id after its own"
+config = '''
+[needs]
+views_include_parts = false
+external_needs = [{ base_url = "http://example.org", json_path = "external.json" }]
+'''
+source = '''
+.. test:: Links an external part
+   :id: TEST_1
+   :links: EXT_1.rp
+
+.. needtable::
+   :show_parts:
+   :columns: ID;LINKS
+   :style: table
+'''
+files = { "external.json" = '''{"current_version": "1.0", "versions": {"1.0": {"needs": {"EXT_1": {"id": "EXT_1", "type": "req", "title": "External", "docname": "ext", "content": "", "parts": {"rp": {"id": "rp", "content": "a record part"}}}}}}}''' }
+[case.expect]
+findings = []
+
+[[case.expect.table]]
+row = "EXT_1"
+target = "EXT_1"
+
+[[case.expect.table]]
+row = "EXT_1.rp"
+target = "EXT_1.rp"
+cells = { links = [] }
+
+[[case.expect.table]]
+row = "TEST_1"
+target = "TEST_1"
+cells = { links = [{ to = "EXT_1.rp", target = "EXT_1.rp" }] }
+
+[[case]]
+name = "views-table-a-part-row-holds-its-needs-values"
+section = "views"
+why = "a part row shows its need's fields, no outgoing link (a part has none, where its need's row lists the need's) and the part's own back links, not its need's"
+config = '''
+[needs]
+views_include_parts = false
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+   :status: open
+   :links: REQ_2
+
+   :np:`(zeta) the zeta text` and :np:`(alpha) the alpha text`
+
+.. req:: Linked whole
+   :id: REQ_2
+
+.. spec:: Links a part
+   :id: SPEC_1
+   :links: REQ_1.zeta
+
+.. spec:: Links the need
+   :id: SPEC_2
+   :links: REQ_1
+
+.. needtable::
+   :show_parts:
+   :filter: id == "REQ_1"
+   :columns: ID;STATUS;TYPE;LINKS;LINKS_BACK
+   :style: table
+'''
+[case.expect]
+findings = []
+
+[[case.expect.table]]
+row = "REQ_1"
+target = "REQ_1"
+cells = { status = "open", type = "req", links = [{ to = "REQ_2", target = "REQ_2" }], links_back = [{ to = "SPEC_1", target = "SPEC_1" }, { to = "SPEC_2", target = "SPEC_2" }] }
+
+[[case.expect.table]]
+row = "REQ_1.zeta"
+target = "REQ_1.zeta"
+cells = { status = "open", type = "req", links = [], links_back = [{ to = "SPEC_1", target = "SPEC_1" }] }
+
+[[case.expect.table]]
+row = "REQ_1.alpha"
+target = "REQ_1.alpha"
+cells = { status = "open", type = "req", links = [], links_back = [] }
+
+[[case]]
+name = "views-table-a-cell-links-each-part-it-names"
+section = "views"
+why = "a link cell lists a link to a part as its address, linking the part's anchor"
+config = '''
+[needs]
+views_include_parts = false
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+
+   :np:`(zeta) the zeta text` and :np:`(alpha) the alpha text`
+
+.. spec:: Two part links
+   :id: SPEC_2
+   :links: REQ_1.alpha, REQ_1.zeta
+
+.. needtable::
+   :filter: id == "SPEC_2"
+   :columns: ID;LINKS
+   :style: table
+'''
+[case.expect]
+findings = []
+
+[[case.expect.table]]
+row = "SPEC_2"
+target = "SPEC_2"
+cells = { links = [{ to = "REQ_1.alpha", target = "REQ_1.alpha" }, { to = "REQ_1.zeta", target = "REQ_1.zeta" }] }
+
+[[case]]
+name = "views-table-a-dead-part-link-is-text"
+section = "views"
+why = "a link cell lists a dead part link, to a part the need does not have or to a part of a need that does not exist, as its address and links nothing"
+config = '''
+[needs]
+views_include_parts = false
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+
+   :np:`(zeta) the zeta text`
+
+.. spec:: A part the need does not have
+   :id: SPEC_4
+   :links: REQ_1.nope
+
+.. spec:: A part of a need that does not exist
+   :id: SPEC_5
+   :links: MISSING.p1
+
+.. needtable::
+   :filter: id in ["SPEC_4", "SPEC_5"]
+   :columns: ID;LINKS
+   :style: table
+'''
+[case.expect]
+findings = [{ class = "dead link" }, { class = "dead link" }]
+
+[[case.expect.table]]
+row = "SPEC_4"
+target = "SPEC_4"
+cells = { links = [{ to = "REQ_1.nope" }] }
+
+[[case.expect.table]]
+row = "SPEC_5"
+target = "SPEC_5"
+cells = { links = [{ to = "MISSING.p1" }] }
+
+[[case]]
+name = "views-table-without-show-parts-lists-needs"
+section = "views"
+why = "with views_include_parts false a needtable without :show_parts: lists the needs its filter selects and none of their parts"
+config = '''
+[needs]
+views_include_parts = false
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+   :status: open
+
+   :np:`(zeta) the zeta text`
+
+.. needtable::
+   :filter: status == "open"
+   :columns: ID
+   :style: table
+'''
+[case.expect]
+findings = []
+
+[[case.expect.table]]
+row = "REQ_1"
+target = "REQ_1"
+
+[[case]]
+name = "views-flow-one-part-link"
+section = "views"
+why = "with views_include_parts false a needflow draws a link to a part of a need it draws as an edge to the need naming the part"
+config = '''
+[needs]
+views_include_parts = false
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+
+   :np:`(zeta) the zeta text` and :np:`(alpha) the alpha text`
+
+.. spec:: One part link
+   :id: SPEC_1
+   :links: REQ_1.zeta
+
+.. needflow::
+'''
+[case.expect]
+findings = []
+
+[case.expect.flow]
+nodes = ["REQ_1", "SPEC_1"]
+edges = [{ from = "SPEC_1", to = "REQ_1", type = "links", parts = ["zeta"] }]
+
+[[case]]
+name = "views-flow-two-part-links-are-one-edge"
+section = "views"
+why = "the links of one need, of one link type, naming parts of one need are one edge to that need, naming the parts in the need's stored order"
+config = '''
+[needs]
+views_include_parts = false
+'''
+source = '''
+.. req:: Parts written out of id order
+   :id: REQ_1
+
+   First :np:`(zeta) the zeta text`, then :np:`(alpha) the alpha text`.
+
+.. spec:: Two part links
+   :id: SPEC_2
+   :links: REQ_1.zeta, REQ_1.alpha
+
+.. needflow::
+'''
+[case.expect]
+findings = []
+
+[case.expect.flow]
+nodes = ["REQ_1", "SPEC_2"]
+edges = [{ from = "SPEC_2", to = "REQ_1", type = "links", parts = ["zeta", "alpha"] }]
+
+[[case]]
+name = "views-flow-the-parts-in-the-needs-order"
+section = "views"
+why = "an edge names its parts in the need's stored order, not in the order its links write them nor by id"
+config = '''
+[needs]
+views_include_parts = false
+'''
+source = '''
+.. req:: Parts written out of id order
+   :id: REQ_1
+
+   First :np:`(zeta) the zeta text`, then :np:`(alpha) the alpha text`.
+
+.. spec:: Two part links, written in the other order
+   :id: SPEC_7
+   :links: REQ_1.alpha, REQ_1.zeta
+
+.. needflow::
+'''
+[case.expect]
+findings = []
+
+[case.expect.flow]
+nodes = ["REQ_1", "SPEC_7"]
+edges = [{ from = "SPEC_7", to = "REQ_1", type = "links", parts = ["zeta", "alpha"] }]
+
+[[case]]
+name = "views-flow-a-whole-link-is-its-own-edge"
+section = "views"
+why = "a link naming the need whole stays its own edge, naming no part, beside the edge for the links naming its parts"
+config = '''
+[needs]
+views_include_parts = false
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+
+   :np:`(zeta) the zeta text` and :np:`(alpha) the alpha text`
+
+.. spec:: A whole link and a part link
+   :id: SPEC_3
+   :links: REQ_1, REQ_1.alpha
+
+.. needflow::
+'''
+[case.expect]
+findings = []
+
+[case.expect.flow]
+nodes = ["REQ_1", "SPEC_3"]
+edges = [
+  { from = "SPEC_3", to = "REQ_1", type = "links", parts = [] },
+  { from = "SPEC_3", to = "REQ_1", type = "links", parts = ["alpha"] },
+]
+
+[[case]]
+name = "views-flow-one-edge-per-link-type"
+section = "views"
+why = "each link type draws its own edge: two link types naming one part are two edges, each naming it"
+config = '''
+[needs]
+views_include_parts = false
+
+[needs.links.tests]
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+
+   :np:`(zeta) the zeta text`
+
+.. test:: Two link types to one part
+   :id: TEST_2
+   :links: REQ_1.zeta
+   :tests: REQ_1.zeta
+
+.. needflow::
+'''
+[case.expect]
+findings = []
+
+[case.expect.flow]
+nodes = ["REQ_1", "TEST_2"]
+edges = [
+  { from = "TEST_2", to = "REQ_1", type = "links", parts = ["zeta"] },
+  { from = "TEST_2", to = "REQ_1", type = "tests", parts = ["zeta"] },
+]
+
+[[case]]
+name = "views-flow-a-dead-part-link-draws-nothing"
+section = "views"
+why = "a dead part link, to a part the need does not have or to a part of a need that does not exist, draws no edge"
+config = '''
+[needs]
+views_include_parts = false
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+
+   :np:`(zeta) the zeta text`
+
+.. spec:: A part the need does not have
+   :id: SPEC_4
+   :links: REQ_1.nope
+
+.. spec:: A part of a need that does not exist
+   :id: SPEC_5
+   :links: MISSING.p1
+
+.. needflow::
+'''
+[case.expect]
+findings = [{ class = "dead link" }, { class = "dead link" }]
+
+[case.expect.flow]
+nodes = ["REQ_1", "SPEC_4", "SPEC_5"]
+edges = []
+
+[[case]]
+name = "views-flow-a-dead-part-is-named-by-no-edge"
+section = "views"
+why = "an edge names the live parts its links name: a link to a part the need does not have adds no part to it"
+config = '''
+[needs]
+views_include_parts = false
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+
+   :np:`(zeta) the zeta text`
+
+.. spec:: A live and two dead parts of one need
+   :id: SPEC_8
+   :links: REQ_1.nope, REQ_1.zeta, REQ_1.zz
+
+.. needflow::
+'''
+[case.expect]
+findings = [{ class = "dead link" }, { class = "dead link" }]
+
+[case.expect.flow]
+nodes = ["REQ_1", "SPEC_8"]
+edges = [{ from = "SPEC_8", to = "REQ_1", type = "links", parts = ["zeta"] }]
+
+[[case]]
+name = "views-flow-a-need-not-drawn-gets-no-edge"
+section = "views"
+why = "a link to a part of a need the needflow does not draw draws no edge"
+config = '''
+[needs]
+views_include_parts = false
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+
+   :np:`(zeta) the zeta text`
+
+.. spec:: One part link
+   :id: SPEC_1
+   :links: REQ_1.zeta
+
+.. needflow::
+   :filter: id == "SPEC_1"
+'''
+[case.expect]
+findings = []
+
+[case.expect.flow]
+nodes = ["SPEC_1"]
+edges = []
+
+[[case]]
+name = "views-flow-show-parts-draws-every-part-in-order"
+section = "views"
+why = "a needflow with :show_parts: draws each need with every part it has inside it, in the need's stored order and not by id, one nobody links among them, and a link to a part ends on the part's node"
+config = '''
+[needs]
+views_include_parts = false
+'''
+source = '''
+.. req:: Parts written out of id order
+   :id: REQ_1
+
+   First :np:`(zeta) the zeta text`, then :np:`(alpha) the alpha text`,
+   and :np:`(mid) a part nobody links`.
+
+.. spec:: One part link
+   :id: SPEC_1
+   :links: REQ_1.zeta
+
+.. needflow::
+   :show_parts:
+'''
+[case.expect]
+findings = []
+
+[case.expect.flow]
+nodes = ["REQ_1", "REQ_1.alpha", "REQ_1.mid", "REQ_1.zeta", "SPEC_1"]
+containers = { REQ_1 = ["zeta", "alpha", "mid"] }
+edges = [{ from = "SPEC_1", to = "REQ_1.zeta", type = "links", parts = [] }]
+
+[[case]]
+name = "views-flow-show-parts-does-not-follow-the-filter"
+section = "views"
+why = "with views_include_parts true a needflow with :show_parts: whose filter selects needs alone draws each need it draws with every part it has: the parts drawn are the need's, not the filter's"
+config = '''
+[needs]
+views_include_parts = true
+'''
+source = '''
+.. req:: Parts written out of id order
+   :id: REQ_1
+
+   First :np:`(zeta) the zeta text`, then :np:`(alpha) the alpha text`,
+   and :np:`(mid) a part nobody links`.
+
+.. spec:: One part link
+   :id: SPEC_1
+   :links: REQ_1.zeta
+
+.. needflow::
+   :show_parts:
+   :filter: id in ["REQ_1", "SPEC_1"]
+'''
+[case.expect]
+findings = []
+
+[case.expect.flow]
+nodes = ["REQ_1", "REQ_1.alpha", "REQ_1.mid", "REQ_1.zeta", "SPEC_1"]
+containers = { REQ_1 = ["zeta", "alpha", "mid"] }
+edges = [{ from = "SPEC_1", to = "REQ_1.zeta", type = "links", parts = [] }]
+
+[[case]]
+name = "views-flow-show-parts-draws-no-part-of-a-need-not-drawn"
+section = "views"
+why = "with views_include_parts true a needflow with :show_parts: whose filter selects parts and not their needs draws needs alone: no part's node and no edge to one"
+config = '''
+[needs]
+views_include_parts = true
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+
+   :np:`(zeta) the zeta text`
+
+.. spec:: One part link
+   :id: SPEC_1
+   :links: REQ_1.zeta
+
+.. needflow::
+   :show_parts:
+   :filter: type == "spec" or is_part
+'''
+[case.expect]
+findings = []
+
+[case.expect.flow]
+nodes = ["SPEC_1"]
+edges = []
+
+[[case]]
+name = "views-flow-show-parts-stated-and-external-parts"
+section = "views"
+why = "a needflow with :show_parts: draws an imported need with the part its content marks and then the part its record states, and an external need with its stated part, each a link's end"
+config = '''
+[needs]
+views_include_parts = false
+external_needs = [{ base_url = "http://example.org", json_path = "external.json" }]
+
+[needs.links.tests]
+'''
+source = '''
+.. needimport:: imported.json
+
+.. test:: Links the stated parts of an imported and an external need
+   :id: TEST_1
+   :tests: IMP_1.rp, EXT_1.rp
+
+.. needflow::
+   :show_parts:
+'''
+files = { "imported.json" = '''{"current_version": "1.0", "versions": {"1.0": {"needs": {"IMP_1": {"id": "IMP_1", "type": "req", "title": "Imported", "content": "Marks :np:`(sc) content one`.", "parts": {"rp": {"id": "rp", "content": "a record part"}}}}}}}''', "external.json" = '''{"current_version": "1.0", "versions": {"1.0": {"needs": {"EXT_1": {"id": "EXT_1", "type": "req", "title": "External", "docname": "ext", "content": "", "parts": {"rp": {"id": "rp", "content": "an external record part"}}}}}}}''' }
+[case.expect]
+findings = []
+
+[case.expect.flow]
+nodes = ["EXT_1", "EXT_1.rp", "IMP_1", "IMP_1.rp", "IMP_1.sc", "TEST_1"]
+containers = { IMP_1 = ["sc", "rp"], EXT_1 = ["rp"] }
+edges = [
+  { from = "TEST_1", to = "EXT_1.rp", type = "tests", parts = [] },
+  { from = "TEST_1", to = "IMP_1.rp", type = "tests", parts = [] },
+]
+
+[[case]]
+name = "views-flow-show-parts-a-whole-and-a-part-link"
+section = "views"
+why = "with :show_parts: a link naming the need whole is an edge to the need, and a link naming its part an edge to the part's node: two edges"
+config = '''
+[needs]
+views_include_parts = false
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+
+   :np:`(zeta) the zeta text` and :np:`(alpha) the alpha text`
+
+.. spec:: A whole link and a part link
+   :id: SPEC_3
+   :links: REQ_1, REQ_1.alpha
+
+.. needflow::
+   :show_parts:
+'''
+[case.expect]
+findings = []
+
+[case.expect.flow]
+nodes = ["REQ_1", "REQ_1.alpha", "REQ_1.zeta", "SPEC_3"]
+containers = { REQ_1 = ["zeta", "alpha"] }
+edges = [
+  { from = "SPEC_3", to = "REQ_1", type = "links", parts = [] },
+  { from = "SPEC_3", to = "REQ_1.alpha", type = "links", parts = [] },
+]
+
+[[case]]
+name = "views-flow-show-parts-no-edge-to-a-part-not-drawn"
+section = "views"
+why = "with :show_parts: a link to a part the need does not have, or to a part of a need the needflow does not draw, is no edge"
+config = '''
+[needs]
+views_include_parts = false
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+
+   :np:`(zeta) the zeta text`
+
+.. req:: A need the needflow does not draw
+   :id: REQ_2
+
+   :np:`(p) its part`
+
+.. spec:: A part the need does not have
+   :id: SPEC_4
+   :links: REQ_1.nope
+
+.. spec:: A part of a need not drawn
+   :id: SPEC_5
+   :links: REQ_2.p
+
+.. needflow::
+   :show_parts:
+   :filter: id in ["REQ_1", "SPEC_4", "SPEC_5"]
+'''
+[case.expect]
+findings = [{ class = "dead link" }]
+
+[case.expect.flow]
+nodes = ["REQ_1", "REQ_1.zeta", "SPEC_4", "SPEC_5"]
+containers = { REQ_1 = ["zeta"] }
+edges = []
+
+# --- derived ---------------------------------------------------------------------------
+
+[[case]]
+name = "derived-a-value-read-through-a-part-link"
+section = "derived"
+why = "a derived field following a link through a part reads the need's value: SPEC_1, linking REQ_1.p1, copies REQ_1's owner, which SPEC_1's part answers as its need's"
+config = '''
+[needs.fields.owner]
+schema = { type = "string" }
+
+[needs.fields.owner_of_link]
+schema = { type = "string" }
+derive = { kind = "copy", field = "owner", over = "links" }
+'''
+source = '''
+.. req:: Owned
+   :id: REQ_1
+   :owner: alice
+
+   :np:`(p1) the part`
+
+.. spec:: Reads through the part
+   :id: SPEC_1
+   :links: REQ_1.p1
+
+   :np:`(s1) a part of the reader`
+'''
+[case.expect]
+findings = []
+
+[[case.filters]]
+filter = 'owner_of_link == "alice"'
+expected = ["SPEC_1", "SPEC_1.s1"]
+include_parts = true
+
+[[case]]
+name = "derived-a-part-link-counts-for-the-need"
+section = "derived"
+why = "a count over back links counts a part link as a link to the need: REQ_1, linked through two of its parts and once whole, has three, which its parts answer as its need's"
+config = '''
+[needs.links.tests]
+
+[needs.fields.test_count]
+schema = { type = "integer" }
+nullable = false
+derive = { kind = "count", over = "tests_back" }
+'''
+source = '''
+.. req:: Counted
+   :id: REQ_1
+
+   :np:`(p1) one` and :np:`(p2) two`
+
+.. test:: First
+   :id: TEST_1
+   :tests: REQ_1.p1
+
+.. test:: Second
+   :id: TEST_2
+   :tests: REQ_1.p2
+
+.. test:: Whole
+   :id: TEST_3
+   :tests: REQ_1
+'''
+[case.expect]
+findings = []
+
+[[case.filters]]
+filter = 'test_count == 3'
+expected = ["REQ_1", "REQ_1.p1", "REQ_1.p2"]
+include_parts = true
+
+[[case]]
+name = "derived-copy-given-a-part-address"
+section = "derived"
+why = "copy given a part address as its need_id reads the need: SPEC_1, copying owner from REQ_1.p1, copies REQ_1's owner, as SPEC_2 copying from REQ_1 does"
+clean = true
+config = '''
+[needs.fields.owner]
+schema = { type = "string" }
+
+[needs.fields.owner_copy]
+schema = { type = "string" }
+'''
+source = '''
+.. req:: Owned
+   :id: REQ_1
+   :owner: alice
+
+   :np:`(p1) the part`
+
+.. spec:: Copies through the part
+   :id: SPEC_1
+   :owner_copy: [[copy("owner", need_id="REQ_1.p1")]]
+
+.. spec:: Copies from the need
+   :id: SPEC_2
+   :owner_copy: [[copy("owner", need_id="REQ_1")]]
+'''
+[case.expect]
+findings = []
+
+[[case.filters]]
+filter = 'owner_copy == "alice"'
+expected = ["SPEC_1", "SPEC_2"]
+include_parts = true
+
+[[case]]
+name = "derived-copy-given-a-missing-part"
+section = "derived"
+why = "copy given the address of a part its need does not have reads nothing, as given a need that does not exist: neither SPEC_1 (REQ_1.p9) nor SPEC_2 (NOPE_1.p1) copies a value"
+config = '''
+[needs.fields.owner]
+schema = { type = "string" }
+
+[needs.fields.owner_copy]
+schema = { type = "string" }
+'''
+source = '''
+.. req:: Owned
+   :id: REQ_1
+   :owner: alice
+
+   :np:`(p1) the part`
+
+.. spec:: Copies through a part the need does not have
+   :id: SPEC_1
+   :owner_copy: [[copy("owner", need_id="REQ_1.p9")]]
+
+.. spec:: Copies through a part of no need
+   :id: SPEC_2
+   :owner_copy: [[copy("owner", need_id="NOPE_1.p1")]]
+'''
+[case.expect]
+findings = []
+
+[[case.filters]]
+filter = 'owner_copy == "alice"'
+expected = []
+include_parts = true
+
+[[case]]
+name = "derived-copy-with-a-filter-falls-back-to-a-part-address"
+section = "derived"
+why = "copy whose filter matches nothing falls back to its need_id, and a part address given there reads the part's need: SPEC_1, filtering for no need and given REQ_1.p1, copies REQ_1's owner"
+clean = true
+config = '''
+[needs.fields.owner]
+schema = { type = "string" }
+
+[needs.fields.owner_copy]
+schema = { type = "string" }
+'''
+source = '''
+.. req:: Owned
+   :id: REQ_1
+   :owner: alice
+
+   :np:`(p1) the part`
+
+.. spec:: Copies through the part when its filter matches nothing
+   :id: SPEC_1
+   :owner_copy: [[copy("owner", need_id="REQ_1.p1", filter="id == 'ZZZZZ'")]]
+'''
+[case.expect]
+findings = []
+
+[[case.filters]]
+filter = 'owner_copy == "alice"'
+expected = ["SPEC_1"]
+include_parts = true
+
+[[case]]
+name = "derived-copy-of-a-back-link-field-through-a-part"
+section = "derived"
+why = "copy of a <link type>_back field given a part address copies the need's back links, not the part's: SPEC_1, copying tests_back from REQ_1.p1, gets TEST_8, which links the need, as well as TEST_9, which links the part"
+clean = true
+config = '''
+[needs.links.tests]
+
+[needs.fields.back_copy]
+schema = { type = "array", items = { type = "string" } }
+default = []
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+
+   :np:`(p1) the part`
+
+.. test:: Links the need
+   :id: TEST_8
+   :tests: REQ_1
+
+.. test:: Links the part
+   :id: TEST_9
+   :tests: REQ_1.p1
+
+.. spec:: Copies the back links through the part
+   :id: SPEC_1
+   :back_copy: [[copy("tests_back", need_id="REQ_1.p1")]]
+'''
+[case.expect]
+findings = []
+
+[[case.filters]]
+filter = '"TEST_8" in back_copy and "TEST_9" in back_copy'
+expected = ["SPEC_1"]
+include_parts = true
+
+[[case]]
+name = "derived-a-part-is-matched-by-its-text-as-title"
+section = "derived"
+why = "a part answers its text as title wherever it is a candidate, not in a filter alone: SPEC_1, whose ref is one, links REQ_1.p1 through a links rule's where and its join, links_from_filter and links_from_match, each asking for parts; SPEC_2, whose ref is Parts, its need's title, links REQ_1 and not its part"
+config = '''
+[needs.fields.ref]
+schema = { type = "string" }
+
+[needs.links.l_where]
+derive = { kind = "links", where = "title == 'one'", include_parts = true }
+
+[needs.links.l_join]
+derive = { kind = "links", join = { field = "title", equals = "ref" }, include_parts = true }
+
+[needs.links.lf_link]
+
+[needs.links.lm_link]
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+
+   :np:`(p1) one`
+
+.. spec:: Spec one
+   :id: SPEC_1
+   :ref: one
+   :lf_link: [[links_from_filter("title == 'one'", include_parts=True)]]
+   :lm_link: [[links_from_match("title", "ref", include_parts=True)]]
+
+.. spec:: Spec two
+   :id: SPEC_2
+   :ref: Parts
+   :lm_link: [[links_from_match("title", "ref", include_parts=True)]]
+'''
+[case.expect]
+findings = []
+
+[[case.filters]]
+filter = '"REQ_1.p1" in l_where and "REQ_1.p1" in l_join and "REQ_1.p1" in lf_link and "REQ_1.p1" in lm_link'
+expected = ["SPEC_1"]
+include_parts = true
+why = "the part is found by its text on each of the four routes"
+
+[[case.filters]]
+filter = '"REQ_1" in l_join and "REQ_1.p1" not in l_join and "REQ_1" in lm_link and "REQ_1.p1" not in lm_link'
+expected = ["SPEC_2"]
+include_parts = true
+why = "the need's title finds the need and not its part"

@@ -62,19 +62,41 @@ cases (corpus: `identity-note-rst`, `host-content-continues-in-the-last-section`
 
 ## 2. Reading the configuration
 
-1. **One file.** The tables are read from the project's `ubproject.toml`: the file
+1. **One project.** The tables are read from the project's `ubproject.toml`: the file
    sphinx-needs reads (`needs_from_toml`) when it is set, else the one
    `ub_project.find_project_config` finds from the Sphinx `confdir`. (A Sphinx build also
-   reads the same settings from `conf.py`, outside the parity promise: §2.5.) No `extend` chain is
-   resolved: ub-project does not resolve one, and neither does sphinx-needs, so the whole
-   Sphinx family reads one file today. ubCode resolves `extend` for itself; a project
-   that relies on it for these tables builds differently with Sphinx.
-   When the file has an `extend` key and any `[parse.directive_presets]`,
-   `[parse.directive_templates]` or `[parse.template_contexts]` table, the Sphinx half
-   warns once (`ub_directives.extend_unsupported`) — judged by the FILE's own tables, never
-   by tables `conf.py` adds. The corpora have no `extend` case.
-   Enforced by: test `test_config.py::test_an_extend_key_warns_once`,
-   `test_confpy.py::test_no_extend_warning_from_conf_py_tables`.
+   reads the same settings from `conf.py`, outside the parity promise: §2.5.) Its
+   top-level `extend` chain is followed as ubCode follows it, through ub-project
+   (`load_project`, then `ProjectChain.merge` with ubCode's rules: its reading contract
+   §11): `[parse]` is merged key by key, each key taken WHOLE from the nearest file that
+   sets it -- `directive_presets`, `directive_templates`, `template_contexts` and
+   `ub_template_enabled` included, so a child's `[parse.directive_presets]` replaces the
+   base's table rather than adding to it -- while `parsers` and `extensions` merge by
+   entry, each entry whole. The file is handed to ub-project as named, never resolved, so
+   a symlinked file's `extend` is followed from the link's own directory, as ubCode
+   follows it. Every file of the chain is held to the types of the keys this half reads on
+   its own (`ProjectChain.check_types`: `[parse]` a table, the three tables tables,
+   `ub_template_enabled` a boolean), as ubCode reads each file before it merges any, so a
+   value of the wrong type in a base is refused even where a nearer file replaces it, and
+   the refusal names that file. Where each key came from is the file that set it (its
+   origin) -- a base as the chain reached it, the named file as it was named, a `..`
+   kept -- which is where a configuration finding about it is reported; paths in the
+   tables stay anchored at the source root whichever file sets them (§2.4). A chain that
+   cannot be followed (a cycle, a missing or invalid base) is a configuration error, as an
+   unreadable file is. Without sphinx-needs, `var` is ub-project's `read_project_variants`
+   over the same chain (§4.6). The corpora have no `extend` case: ub-project's corpus
+   holds the chain and its merge.
+   Enforced by: test `test_config.py::test_a_preset_declared_in_a_base_registers`,
+   `…::test_a_child_s_presets_replace_the_base_s_whole`,
+   `…::test_each_source_names_the_file_that_set_it`,
+   `…::test_a_base_s_template_paths_stay_relative_to_the_source_directory`,
+   `…::test_a_base_s_variant_data_file_is_anchored_at_the_base`,
+   `…::test_a_chain_that_cannot_be_read_is_a_config_error`,
+   `…::test_templates_and_contexts_from_a_base_name_the_base`,
+   `…::test_a_named_path_with_a_parent_segment_is_shown_as_given`,
+   `…::test_a_symlinked_file_follows_extend_from_the_link_s_directory`,
+   `…::test_a_symlink_then_a_parent_segment_reads_the_file_the_system_reads`,
+   `test_confpy.py::test_a_key_a_base_sets_replaces_the_conf_py_value`.
 2. **When.** The tables are read at `config-inited` into the confval
    `ub_directives_resolved` (registered `rebuild="env"`), so a change to them re-reads
    every document. Presets, then declared templates, are registered after every
@@ -126,8 +148,8 @@ cases (corpus: `identity-note-rst`, `host-content-continues-in-the-last-section`
    | `[parse.template_contexts.<name>]` | `ub_template_contexts` (dict) |
    | `[parse] ub_template_enabled` | `ub_template_enabled` (bool) |
 
-   - **Precedence, per key.** A key the file's `[parse]` table SETS — an empty table
-     included — replaces the `conf.py` value of that key WHOLE: no entry merge (sphinx-needs'
+   - **Precedence, per key.** A key the project's `[parse]` table SETS — in any file of its
+     `extend` chain (§2.1), an empty table included — replaces the `conf.py` value of that key WHOLE: no entry merge (sphinx-needs'
      per-key rule). A key the file does not set stays with `conf.py`, so a project may keep
      presets in the file and contexts in `conf.py`. On the command line, `-D` can switch
      `ub_template_enabled` (it keeps its value over the file's); the three tables cannot be
@@ -139,6 +161,7 @@ cases (corpus: `identity-note-rst`, `host-content-continues-in-the-last-section`
      `…::test_a_key_the_toml_does_not_set_stays_with_conf_py`,
      `…::test_an_empty_toml_table_still_wins`, `…::test_a_dash_d_override_beats_the_toml`,
      `…::test_a_dotted_dash_d_cannot_give_a_table_entry`,
+     `…::test_a_key_a_base_sets_replaces_the_conf_py_value`,
      and the three `…_in_conf_py_alone` tests.
    - **Values.** A `conf.py` value must be one TOML could have written: a dict with `str`
      keys (its insertion order is the file order), a list or a tuple (read as a list), a
@@ -160,14 +183,15 @@ cases (corpus: `identity-note-rst`, `host-content-continues-in-the-last-section`
      `…::test_a_conf_py_subclass_renders_as_its_toml_twin`,
      `…::test_a_subclass_value_comes_back_as_its_exact_base_type`,
      `…::test_an_int_subclass_past_the_bound_is_refused_promptly`.
-   - **Locations.** A load-time finding is located at its table's source: the file, or
-     `conf.py`, at the LAST line that assigns the confval (plain, annotated, augmented, a
+   - **Locations.** A load-time finding is located at its table's source: the file of the
+     chain that set it (§2.1), or `conf.py`, at the LAST line that assigns the confval (plain, annotated, augmented, a
      method call or an item; never a longer name it prefixes). Template and context paths
      stay anchored at the SOURCE ROOT (§2.4), whatever the source.
      Enforced by: test `test_confpy.py::test_a_bad_preset_is_located_at_its_source`,
      `…::test_a_conf_py_finding_is_at_the_assigning_line`,
      `…::test_a_reserved_var_context_in_conf_py_is_located_there`,
-     `…::test_a_replaced_self_preset_from_conf_py_is_located_there`.
+     `…::test_a_replaced_self_preset_from_conf_py_is_located_there`,
+     `test_config.py::test_each_source_names_the_file_that_set_it`.
    - **Rebuild.** A change to a confval re-reads every document.
      Enforced by: test `test_confpy.py::test_the_confvals_re_read_every_document`,
      `…::test_editing_a_confval_re_reads_the_page`.
@@ -216,17 +240,33 @@ force_options = { collapse = true }  # a use cannot change these
 2. A missing or blank `base` is `directive_preset_unknown_base` at the entry.
    Enforced by: corpus `refused-missing-base`, `refused-blank-base`.
 3. A **self-preset** is an entry whose name equals its base (case-insensitively): it gives
-   that directive project-wide defaults.
-   Enforced by: corpus `self-preset-gives-project-defaults`, `self-preset-of-a-need-type`.
+   that directive project-wide defaults. It is of the directive its name resolves to:
+   a domain's (`py:function`, `need:req`), and, for a need type's BARE name, the need
+   only where the bare name is the need's (and then it has the need type as its base, with
+   every need-type check of 3.3) -- where the type's `directive_name` leaves it to another
+   directive (`yield`), or a `std` or primary-domain directive has it (any value), it is
+   that directive's, and where no directive has it (`qualified`) it is
+   `directive_preset_unknown_base` at `….base`. A self-preset of one spelling of a need
+   type is not one of the other (`req` and `need:req`).
+   Enforced by: corpus `self-preset-gives-project-defaults`, `self-preset-of-a-need-type`,
+   `refused-identity-option-in-a-self-preset-of-a-need-type`,
+   `self-preset-of-a-qualified-need-type`, `self-preset-of-a-bare-name-another-directive-has`,
+   `refused-self-preset-of-a-bare-name-no-directive-has`;
+   tests `test_presets.py::test_a_self_preset_of_a_need_type_s_bare_name`,
+   `…::test_a_self_preset_of_a_domain_directive_applies`.
 4. A base naming another (accepted, non-self) preset is `directive_preset_base_is_preset`:
    presets do not chain. Enforced by: corpus `refused-base-is-preset`.
 5. **The base** is the need type of that name (case-insensitively; need types are lower
-   case, see 3.2.6), else the directive registered under that name (docutils, Sphinx, any
+   case, see 3.2.6), written bare or qualified (`need:<type>`, sphinx-needs' `need` domain),
+   whatever the type's `directive_name` makes of its bare directive (a self-preset
+   excepted, 3.2.3), else the directive registered under that name (docutils, Sphinx, any
    domain, any loaded extension). Nothing found is `directive_preset_unknown_base` at
    `….base`, and so is a TEMPLATE directive (`ub-template`, or a declared one), which is no
    preset base. Enforced by: corpus `refused-unknown-base`, `base-is-case-insensitive`,
    `identity-confval-rst`, `px-preset-of-ub-template`, `px-preset-of-ub-template-generates-a-need`,
-   `px-preset-of-ub-template-switched-off`, `px-preset-of-a-declared-template`.
+   `px-preset-of-ub-template-switched-off`, `px-preset-of-a-declared-template`,
+   `qualified-need-type-base`, `nonself-bare-base-of-a-yielding-need-type`,
+   `nonself-bare-base-of-a-yielding-need-type-step`, `nonself-bare-base-of-a-qualified-need-type`.
 6. **A need type spelled with upper-case letters is refused as a base**
    (`directive_preset_unknown_base`, saying why): a Sphinx build registers such a type
    verbatim but looks every directive up in lower case, so the type is unusable there, and
@@ -236,9 +276,33 @@ force_options = { collapse = true }  # a use cannot change these
    public `resolve_need_option`): `directive_preset_unknown_base`, saying "need-type
    presets need sphinx-needs 9.2 or later"; every other preset and template works.
    Enforced by: test `test_presets.py::test_need_type_presets_need_resolve_need_option`.
-7. A new (non-self) name that is already a directive — built in, a need type, any loaded
-   extension's — is `directive_preset_name_taken` at the entry.
-   Enforced by: corpus `refused-name-taken`, `refused-name-taken-by-a-need-type`.
+7. A new (non-self) name that is already a directive — built in, a need type (bare or
+   `need:`-qualified), any loaded extension's — is `directive_preset_name_taken` at the entry.
+   **A new name starting with `need:`** (compared ignoring case, as names are; the colon
+   included, so `needle` is free) that is not already a directive is
+   `directive_preset_name_taken` too, whatever follows the prefix: whether or not a need
+   type of that name exists, and (Sphinx half) whether or not sphinx-needs is loaded.
+   `need:<type>` is always the need type's qualified directive, so a preset `need:x` would
+   be silently replaced the day a need type `x` is added; the prefix is kept for need
+   types (and declared templates are held to the same, 5.1). A self-preset `need:<type>`
+   (3.2.3) is not new and is unaffected, and so is a preset of another name whose base is
+   `need:<type>` (3.2.5).
+   **Order.** These are the LAST checks of 3.2, the "already a directive" one first, then
+   the prefix: a `need:<type>` whose type exists is refused as already a directive (with
+   the self-preset hint), and only a `need:` name no directive has is refused for its
+   prefix (`'need:draft' starts with 'need:', which is kept for need types (need:<type>);
+   a preset cannot take that name`). An entry already refused by 3.2.1-3.2.6 (a base
+   naming nothing, say) is that one finding only. A refused `need:` name is no preset, so a
+   base naming it is no chain (3.2.4): it is resolved as any base is (3.2.5), the need type
+   where one of that name exists, else `directive_preset_unknown_base`.
+   Enforced by: corpus `refused-name-taken`, `refused-name-taken-by-a-need-type`,
+   `refused-name-taken-by-a-qualified-need-type`, `refused-name-need-prefix-no-such-type`,
+   `refused-name-need-prefix-cased`, `refused-name-need-prefix-after-the-base`,
+   `refused-base-names-a-reserved-preset-name`, `allowed-name-need-without-colon`,
+   `self-preset-of-a-qualified-need-type`, `self-preset-of-a-qualified-need-type-cased`;
+   tests `test_presets.py::test_a_qualified_name_is_taken`,
+   `…::test_a_need_name_is_taken_before_it_is_reserved`,
+   `…::test_a_need_prefixed_name_is_reserved_without_sphinx_needs`.
 
 ### 3.3 Option checks (every problem reported; the preset is left out if any)
 
@@ -251,7 +315,7 @@ sorted; the path is `….<name>.<table>.<key>`.
    `px-need-option-keys-equal-ignoring-case-conflict`.
 2. An identity option — the base's `name`, or a need's `id` — is
    `directive_preset_identity_option`. Enforced by: corpus `refused-identity-option-name`,
-   `refused-identity-option-id`.
+   `refused-identity-option-id`, `refused-identity-option-in-a-self-preset-of-a-need-type`.
 3. A key the base does not take is `directive_preset_unknown_option`.
    - **A need-type base** takes exactly the options its need type's directive MATCHES: the
      directive's own options and every field and link of the project -- global ones, the
@@ -349,7 +413,11 @@ sorted; the path is `….<name>.<table>.<key>`.
   by: test `test_presets.py::test_a_need_type_option_is_never_read_from_an_earlier_schema`.
 - Each accepted preset is a subclass of the base's class, registered with
   `app.add_directive(name, cls, override=<self-preset>)`, every base class snapshotted
-  before the first registration (3.4.5).
+  before the first registration (3.4.5). A self-preset of a domain's directive is
+  registered with `app.add_directive_to_domain(domain, local name, cls, override=True)`
+  AND given to the build's instance of the domain (its `directives`, its cache of what it
+  served for the name dropped): the instance was made from the registry before the
+  presets are registered, so the registry alone never reached a use.
 - With a default argument, `required_arguments = 0` and `optional_arguments =
   max(1, required + optional)` of the base: docutils (and MyST) check the argument count
   BEFORE `run()`.
@@ -428,7 +496,11 @@ sorted; the path is `….<name>.<table>.<key>`.
    `.. if::` evaluates against — reading contract §8), read-only, by attribute or by key.
    A key it does not define is undefined, and undefined is an error (`is defined` tests
    it). On the Sphinx side it is `app.config.needs_variant_data` when sphinx-needs is
-   loaded, else `ub_project.read_variants(...).data`; the data file is a dependency.
+   loaded, else `ub_project.read_project_variants(...).data` over the project's `extend`
+   chain (§2.1), a relative `data_file` the named file sets anchored beside it as named,
+   a base's beside the base; variant data ub-project refuses is then a configuration
+   error, as sphinx-needs refuses it when loaded, never an empty `var`. The data file is a
+   dependency.
    `var` iterates in SORTED key order, recursively (the carve-out from §4.4: ubCode's
    variant map is sorted, and is part of every project's configuration hash).
    `var` is validated by ub-project's own shape rule, not by §4.2's bounds: variant data
@@ -438,7 +510,10 @@ sorted; the path is `….<name>.<table>.<key>`.
    `vx-var-from-a-data-file-iterates-in-sorted-order`, `vx-var-prints-as-a-map`,
    `vx-var-data-file-and-inline-merge-is-sorted`.
    Enforced by: corpus `var-is-the-variant-data`, `var-merges-the-data-file`,
-   `var-missing-key-is-undefined`, `var-is-defined-test`, `ub-template-sees-var`.
+   `var-missing-key-is-undefined`, `var-is-defined-test`, `ub-template-sees-var`;
+   test `test_config.py::test_variant_data_ub_project_refuses_is_a_config_error`,
+   `…::test_a_symlinked_file_without_extend_anchors_its_data_file_as_before`,
+   `…::test_with_sphinx_needs_the_variant_data_is_not_this_reader_s`.
 7. **`var` is reserved.** A context NAMED `var` is `template_context_reserved` at
    `parse.template_contexts.var` and is not read; for `ub-template`, whose context keys
    are top-level variables, a named context or `:ctx:` with a top-level `var` key is
@@ -471,9 +546,11 @@ draft = { flag = true }
 ```
 
 1. A declaration is refused at load (`directive_template_invalid` at its entry) and ignored
-   when its name, in any case, is already a directive (built in, a need type, a preset,
-   `ub-template`) — and a preset named like a declaration is refused the same way
-   (`directive_preset_name_taken`); when an option NAME has upper-case letters (a page
+   when its name, in any case, is already a directive (built in, a need type, bare or
+   `need:`-qualified, a preset, `ub-template`) — and a preset named like a declaration is
+   refused the same way (`directive_preset_name_taken`); when its name starts with `need:`
+   (in any case; the prefix is kept for need types, as for a preset, 3.2.7, and checked
+   just after "already a directive"); when an option NAME has upper-case letters (a page
    writes option names in lower case: docutils lower-cases them); when a flag is
    `required = true`; when it
    differs only in case from another declaration (the later in sorted (code point) order
@@ -488,6 +565,8 @@ draft = { flag = true }
    `directive_template_unknown_key` at that key, and the declaration is KEPT.
    Enforced by: corpus `declaration-refused-builtin-name`,
    `declaration-refused-builtin-name-in-capitals`, `declaration-refused-need-type-name`,
+   `declaration-refused-qualified-need-type-name`, `declaration-refused-need-prefix-no-such-type`,
+   `declaration-refused-need-prefix-cased`, `declared-name-need-without-colon`,
    `declaration-refused-case-duplicate`, `declaration-refused-template-and-body`,
    `declaration-refused-neither`, `declaration-refused-bad-markup`,
    `declaration-refused-markup-contradicts-the-file`,
@@ -559,10 +638,13 @@ that pin this rule, nor any option twice.) Enforced by: corpus
    `ub-template-file-from-the-source-root`, `ub-template-file-missing`,
    `ub-template-file-outside-the-root`, `ub-template-file-and-body`,
    `ub-template-file-of-the-other-markup`.
-4. `:raw: <format>` emits the output as raw content of that format, unparsed (an empty
-   `:raw:` is `template_option_invalid`); `:debug:` also shows the rendered text as a
-   literal block after the output. Enforced by: corpus `ub-template-raw`,
-   `ub-template-raw-needs-a-format`, `ub-template-debug`.
+4. `:raw: <format>` emits the output as raw content of that format, unparsed. The format
+   is read as docutils' `raw` directive reads its argument, lower-cased with its whitespace
+   collapsed (`:raw: HTML` is `html`), before the template renders; an empty `:raw:` is
+   `template_option_invalid`. `:debug:` also shows the rendered text as a literal block
+   after the output. Enforced by: corpus `ub-template-raw`,
+   `ub-template-raw-needs-a-format`, `ub-template-raw-format-is-normalised`,
+   `ub-template-debug`.
 
 ## 7. Rendering, and joining the page (both template forms)
 
@@ -779,8 +861,7 @@ half reports each as the warning type `ub_directives` with the code as its subty
 The rule behind the template rows: a ubCode code `template.<sub>` is the corpus code
 `<sub>` when `<sub>` already starts with `template_`, else `template_<sub>`. The codes
 never in a corpus: ubCode's `template.value_limit`, `template.compute_limit`,
-`template.cancelled` (§7.5), and the Sphinx half's `extend_unsupported` (§2.1),
-`template_reads_dependency` (§7.10), `preset_base_replaced` (§3.4.7) and
+`template.cancelled` (§7.5), and the Sphinx half's `template_reads_dependency` (§7.10), `preset_base_replaced` (§3.4.7) and
 `template_markup_unsupported` (a Markdown template in a project that does not load
 myst-parser).
 

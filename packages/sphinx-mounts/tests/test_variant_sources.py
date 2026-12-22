@@ -26,6 +26,7 @@ import json
 import logging as stdlib_logging
 import os
 import shutil
+import sys
 import textwrap
 import unicodedata
 from io import StringIO
@@ -33,8 +34,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import sphinx.locale
+from docutils.parsers.rst import directives, roles
 from sphinx.application import Sphinx
 from sphinx.config import Config as SphinxConfig
+from sphinx.util.docutils import additional_nodes, docutils_namespace
 
 from sphinx_mounts import warnings as mount_warnings
 
@@ -248,19 +252,32 @@ def _build_split(confdir: Path, srcdir: Path, builddir: Path):
     ``SphinxTestApp`` always sets ``confdir = srcdir``, so the layout guard —
     whose whole subject is the two directories disagreeing — has to go through
     ``Sphinx`` itself.
+
+    So it also undoes, as ``SphinxTestApp.cleanup`` does, what an application leaves
+    in the process: the docutils directives, roles and node classes it registered,
+    ``sys.path`` and the cached translators -- whether the build succeeds or is
+    refused. Left behind, the node classes made every later application in the same
+    worker warn ``node class 'toctree' is already registered``, and a later test
+    asserting a clean build failed for this one having run first.
     """
     status, warning = StringIO(), StringIO()
-    app = Sphinx(
-        srcdir=str(srcdir),
-        confdir=str(confdir),
-        outdir=str(builddir / "html"),
-        doctreedir=str(builddir / "doctrees"),
-        buildername="html",
-        status=status,
-        warning=warning,
-        freshenv=True,
-    )
-    app.build()
+    saved_path = sys.path.copy()
+    with docutils_namespace():
+        try:
+            app = Sphinx(
+                srcdir=str(srcdir),
+                confdir=str(confdir),
+                outdir=str(builddir / "html"),
+                doctreedir=str(builddir / "doctrees"),
+                buildername="html",
+                status=status,
+                warning=warning,
+                freshenv=True,
+            )
+            app.build()
+        finally:
+            sys.path[:] = saved_path
+            sphinx.locale.translators.clear()
     return app
 
 
@@ -1277,6 +1294,42 @@ def test_a_declared_source_dir_makes_a_split_layout_identity(tmp_path):
     app = _build_split(confdir, confdir / "source", tmp_path / "build")
     assert "hostgated.html" not in _pages(app)
     assert "hostkeep.html" in _pages(app)
+
+
+@pytest.mark.parametrize(
+    ("source_dir", "refused"),
+    [pytest.param("", True, id="refused"), pytest.param("source", False, id="built")],
+)
+def test_a_split_build_leaves_no_registration_behind(tmp_path, source_dir, refused):
+    """A split build, refused or not, leaves no docutils node class, directive or role
+    registered in the process, as a ``SphinxTestApp`` leaves none.
+
+    Every later application in the worker would otherwise warn that ``toctree`` and the
+    rest are already registered, failing whichever test after it asserts a clean build.
+    """
+    toml = f"""
+    [source]
+    dir = "{source_dir}"
+
+    [[source.variant_sources]]
+    if = "var.edition == 'pro'"
+    files = ["hostgated.rst"]
+
+    [needs.variant_data]
+    edition = "basic"
+    """
+    confdir, _ = make_project(tmp_path, toml=toml, srcdir_name="source")
+    nodes_before = set(additional_nodes)
+    directives_before = set(directives._directives)
+    roles_before = set(roles._roles)
+    if refused:
+        with pytest.raises(Exception, match="source directory"):
+            _build_split(confdir, confdir / "source", tmp_path / "build")
+    else:
+        _build_split(confdir, confdir / "source", tmp_path / "build")
+    assert set(additional_nodes) == nodes_before
+    assert set(directives._directives) == directives_before
+    assert set(roles._roles) == roles_before
 
 
 def test_an_array_source_dir_is_refused_by_name(make_app, tmp_path):

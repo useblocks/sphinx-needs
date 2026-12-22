@@ -3,6 +3,11 @@
 Performance & Profiling script
 ==============================
 
+.. page-summary::
+
+   How to measure Sphinx-Needs' build time with the ``performance_test.py`` script: test series,
+   parallel execution, profiling and analysing a profile.
+
 .. note::
 
    The performance script got its own Sphinx extension:

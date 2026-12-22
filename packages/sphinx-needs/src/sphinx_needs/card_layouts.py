@@ -159,7 +159,7 @@ Every other RST-active character is excluded by the label charset itself.
 _HEAD_LINE: Final = '<<meta("type_name")>>: **<<meta("title")>>** <<meta_id()>>'
 _COLLAPSE_BUTTON: Final = (
     '<<collapse_button("meta", collapsed="icon:arrow-down-circle", '
-    'visible="icon:arrow-right-circle", initial={initial})>>'
+    'visible="icon:arrow-right-circle", initial={initial}{fixed})>>'
 )
 _ELEMENT_TEMPLATES: Final[dict[str, str]] = {
     "id": "<<meta_id()>>",
@@ -183,6 +183,7 @@ _GRID_SECTIONS: Final[dict[str, frozenset[str]]] = {
     "simple_side_right": frozenset({"head", "meta", "side"}),
     "simple_side_left_partial": frozenset({"head", "meta", "side"}),
     "simple_side_right_partial": frozenset({"head", "meta", "side"}),
+    "simple_headless": frozenset({"meta"}),
     "content": frozenset(),
     "content_footer": frozenset({"footer"}),
     "content_side_left": frozenset({"side"}),
@@ -230,7 +231,7 @@ class SideSpec:
     """The validated ``side`` region of a card specification."""
 
     elements: tuple[ElementSpec, ...] = ()
-    position: SidePosition = "left"
+    position: SidePosition = "right"
     span: SideSpan = "full"
 
 
@@ -408,7 +409,7 @@ def _parse_side(
     parsed_elements = _parse_elements(elements, "side", warn)
     if parsed_elements is None:
         return None
-    position = value.get("position", "left")
+    position = value.get("position", "right")
     if position not in _SIDE_POSITIONS:
         warn(
             f"'side.position' must be one of "
@@ -718,11 +719,13 @@ def _select_grid(
         return "simple", spec
 
     if spec.meta is not None:
-        warn(
-            "a card with a meta region but no header is not expressible by the "
-            "needs_layouts grids, skipping."
-        )
-        return None
+        if spec.side is not None or has_footer:
+            warn(
+                "a card with a meta region but no header, and a footer or a side "
+                "region, is not expressible by the needs_layouts grids, skipping."
+            )
+            return None
+        return "simple_headless", spec
     if (side := spec.side) is None:
         return ("content_footer" if has_footer else "content"), spec
     if side.span == "partial":
@@ -809,9 +812,11 @@ def _build_layout(spec: CardSpec) -> dict[str, list[str]]:
         head = _HEAD_LINE
         # a collapse button is only ever emitted when its target row exists,
         # and never more than once
-        if spec.meta is not None and spec.collapse != "open":
+        if spec.meta is not None:
+            # ``open`` starts expanded whatever the need's ``collapse`` says: ``fixed``
             initial = "True" if spec.collapse == "closed" else "False"
-            head += " " + _COLLAPSE_BUTTON.format(initial=initial) + " "
+            fixed = ", fixed=True" if spec.collapse == "open" else ""
+            head += " " + _COLLAPSE_BUTTON.format(initial=initial, fixed=fixed) + " "
         layout["head"] = [head]
     if spec.meta is not None:
         layout["meta"] = _build_meta_lines(spec.meta)

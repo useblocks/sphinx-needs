@@ -84,3 +84,11 @@ severity = "warning"
 description = "The tests verifying the specification"
 schema = { minItems = 1 }
 # [/incoming]
+
+# [typed]
+[needs.types.safety_req.back_links.verifies.from.test]
+schema = { minItems = 1 }
+
+[needs.types.test.links.verifies.to.req]
+schema = { minItems = 1 }
+# [/typed]

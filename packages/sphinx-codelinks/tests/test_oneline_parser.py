@@ -1,12 +1,19 @@
 # @Test suite for one-line comment parser functionality, TEST_OLP_1, test, [IMPL_OLP_1]
+import re
+from pathlib import Path
+
 import pytest
 
 from sphinx_codelinks.analyse.oneline_parser import (
+    DOXYGEN_COMMANDS,
     OnelineParserInvalidWarning,
     WarningSubTypeEnum,
     docstring_tag,
+    doxygen_tag,
     jsdoc_tag,
     oneline_parser,
+    opens_powershell_literal,
+    swift_attribute,
 )
 from sphinx_codelinks.config import ESCAPE, UNIX_NEWLINE, OneLineCommentStyle
 
@@ -762,3 +769,111 @@ def test_jsdoc_tag(line: str, expected: str | None) -> None:
     start sequence ends at a space, a tab, a ``{``, a ``}`` or the end of the line. The
     same table as ubCode's."""
     assert jsdoc_tag(line, "@") == expected
+
+
+@pytest.mark.parametrize(
+    ("line", "start_sequence", "expected"),
+    [
+        ("# @{ Keys = 'k' }, b, impl", "@", True),
+        ("# @(1, 2) | Measure-Object", "@", True),
+        ("    @{ Name = 'a' } | Should-BeHashtable", "@", True),
+        ("# `@(9, 9, 1) -eq 1` returns 1", "@", True),
+        ("# @Title, ID_1, impl", "@", False),
+        # the start sequence's FIRST occurrence decides, as the one-line parser takes it
+        ("# @Title, ID_1, impl @{ a }", "@", False),
+        ("# @ {spaced}, ID_1, impl", "@", False),
+        # any start sequence: ``${`` and ``$(`` are PowerShell code too
+        ("# ${env:PATH}, ID_1, impl", "$", True),
+        ("# no start sequence here", "@", False),
+        ("# @{", "", False),
+    ],
+)
+def test_opens_powershell_literal(
+    line: str, start_sequence: str, expected: bool
+) -> None:
+    """A PowerShell line opens a hashtable or array literal, not a marker, when its
+    first start sequence is directly followed by ``{`` or ``(``."""
+    assert opens_powershell_literal(line, start_sequence) is expected
+
+
+@pytest.mark.parametrize(
+    ("line", "expected"),
+    [
+        pytest.param("--! @param clk Clock input, rising edge", "param", id="param"),
+        pytest.param("--! @param[in] rst Reset, active high", "param", id="bracket"),
+        pytest.param("--! @code{.vhd} x, y", "code", id="brace"),
+        pytest.param("--! @brief", "brief", id="bare_command"),
+        pytest.param("--! @brief\n", "brief", id="bare_command_terminated"),
+        pytest.param("--!\t@note\tOne, two", "note", id="tab"),
+        pytest.param("--! @Param check, IMPL_1, impl", None, id="case_sensitive"),
+        pytest.param("--! @parameters Check, IMPL_1, impl", None, id="longer_word"),
+        pytest.param("--! @param1 text", None, id="digit_glued_to_command"),
+        pytest.param("--! @param: text", None, id="colon_glued_to_command"),
+        pytest.param("--! see @param a text", None, id="text_before_start"),
+        pytest.param("--! @Real Need, IMPL_1, impl", None, id="not_a_command"),
+        pytest.param("--! @satisfies REQ_1, REQ_2", "satisfies", id="satisfies"),
+        pytest.param("--! @verifies REQ_3, REQ_4", "verifies", id="verifies"),
+        pytest.param("--! @requirement R Login, x", "requirement", id="requirement"),
+        pytest.param("--! @mermaid{flow.mmd} a, b", "mermaid", id="mermaid"),
+    ],
+)
+def test_doxygen_tag(line: str, expected: str | None) -> None:
+    """A Doxygen comment line is a ``doxygen_tag`` only when a listed command right after
+    the start sequence ends at a space, a tab, a ``[``, a ``{`` or the end of the line."""
+    assert doxygen_tag(line, "@") == expected
+
+
+@pytest.mark.parametrize(
+    ("line", "start_sequence", "expected"),
+    [
+        pytest.param("// @available(iOS 15, *)", "@", "available", id="attribute"),
+        pytest.param(
+            "/// @Available(Swift, introduced: 6.3)", "@", "Available", id="docc"
+        ),
+        pytest.param("/// @Flag(name: [.short, .long])", "@", "Flag", id="example"),
+        pytest.param("//@available(SwiftStdlib 5.0, *)", "@", "available", id="glued"),
+        pytest.param(" * @objc(name:)", "@", "objc", id="block_leader"),
+        pytest.param("// @_spi(Testing)", "@", "_spi", id="underscore"),
+        pytest.param("// @attr2(x, y)", "@", "attr2", id="digit_inside"),
+        pytest.param("// @available (iOS 15, *)", "@", None, id="space_before_paren"),
+        pytest.param("// @MainActor", "@", None, id="no_paren"),
+        pytest.param("// @2x(a, b)", "@", None, id="digit_first"),
+        pytest.param("// @größe(a, b)", "@", None, id="non_ascii_inside"),
+        pytest.param("// @éclair(a, b)", "@", None, id="non_ascii_first"),
+        pytest.param("// @(Draft), ID_1, impl", "@", None, id="no_identifier"),
+        pytest.param("// see @available(iOS 15, *)", "@", None, id="text_before_start"),
+        pytest.param("// @Real Need, IMPL_1, impl", "@", None, id="a_marker"),
+        pytest.param(
+            "// @Title(x), IMPL_1, impl", "@", "Title", id="title_opens_paren"
+        ),
+        pytest.param(
+            "// [[available(iOS 15, *)]]", "[[", "available", id="other_start"
+        ),
+        pytest.param("// @available(iOS 15, *)", "", None, id="empty_start"),
+    ],
+)
+def test_swift_attribute(line: str, start_sequence: str, expected: str | None) -> None:
+    """A Swift comment line starts with an attribute's shape when, past decoration and
+    whitespace, the start sequence is directly followed by an ASCII identifier and
+    ``(``, with no whitespace between."""
+    assert swift_attribute(line, start_sequence) == expected
+
+
+def test_doxygen_commands_are_the_corpus_list() -> None:
+    """``DOXYGEN_COMMANDS`` is the list the shared corpus file ``doxygen.yaml`` writes in
+    its header, command for command, and the count the header gives."""
+    header = (Path(__file__).parent / "data" / "extraction" / "doxygen.yaml").read_text(
+        encoding="utf-8"
+    )
+    match = re.search(
+        r"^# The commands \((\d+)\)(?:.*\n)*?#\n((?:#   .*\n)+)", header, re.M
+    )
+    assert match is not None
+    listed = {
+        word.strip()
+        for line in match.group(2).splitlines()
+        for word in line.removeprefix("#").split(",")
+        if word.strip()
+    }
+    assert listed == DOXYGEN_COMMANDS
+    assert int(match.group(1)) == len(listed)

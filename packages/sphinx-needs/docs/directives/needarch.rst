@@ -5,6 +5,11 @@
 needarch
 ========
 
+.. page-summary::
+
+   How to draw a PlantUML diagram inside a need with ``needarch``, and the Jinja functions it adds to
+   ``needuml``'s for reaching that need and importing the needs it links to.
+
 ``needarch`` behaves exactly like :ref:`needuml`, but only works inside a need. It provides also additional exclusive
 jinja functions :ref:`needarch_jinja_need` and :ref:`needarch_jinja_import`.
 

@@ -8,7 +8,9 @@ and its :func:`fingerprint`: the discovered files with their modification time a
 size. Sphinx's ``note_dependency`` already re-reads the document when a KNOWN file is
 edited or removed; a file ADDED to the scope is a dependency of nothing (#2040). So at
 ``env-get-outdated`` :func:`find_outdated_scopes` walks every recorded scope again (one
-directory walk per scope, no parsing) and returns the documents whose scope changed.
+directory walk per scope, no parsing) and returns the documents whose scope changed, or
+whose analysis' C/C++ parses missed a file that is there now (``ScopeRecord.pending``,
+#2584: a file an ``#include`` did not find is a dependency of nothing either).
 The store is also how "a project owns a directive" is known, and where a directive
 records the one-line needs it skipped because another document already defined them
 (``ScopeRecord.deferred``): that document changing or going re-reads the skipping one,
@@ -48,14 +50,28 @@ from collections import defaultdict
 from collections.abc import Iterable, MutableMapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePath
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from sphinx.application import Sphinx
 from sphinx.environment import CONFIG_OK, BuildEnvironment
 from sphinx.util import logging
 
-from sphinx_codelinks.analyse.analyse import SourceAnalyse
-from sphinx_codelinks.analyse.references import NeedIdRef
+from sphinx_codelinks.analyse.analyse import (
+    AnalyseWarning,
+    BuiltinHeaderWarnings,
+    GitStateKey,
+    SourceAnalyse,
+)
+from sphinx_codelinks.analyse.models import MarkedContentType, WarningSubTypeEnum
+from sphinx_codelinks.analyse.pending import NOTHING, Pending
+
+if TYPE_CHECKING:
+    from sphinx_codelinks.analyse.preproc.specs import SpecRead
+    from sphinx_codelinks.analyse.preproc.toolchain import SpecRecord, Toolchain
+
+    SpecMemo = dict[tuple[Toolchain, str], SpecRead | None]
+from sphinx_codelinks.analyse.references import NeedIdRef, _relative_posix
+from sphinx_codelinks.analyse.utils import GitState
 from sphinx_codelinks.config import (
     CodeLinksConfig,
     CodeLinksProjectConfigType,
@@ -97,6 +113,10 @@ CONFIG_ONLY_ATTRIBUTE = "codelinks_config_only_refs"
 SOURCE_PAGES_ATTRIBUTE = "codelinks_source_pages"
 """The environment attribute holding the directives' source pages, keyed by host
 document."""
+
+HEADER_UNITS_ATTRIBUTE = "codelinks_header_units"
+"""The environment attribute holding what each compilation-database entry contributes
+to the headers it includes, keyed by entry (``SourceAnalyse.unit_memo``)."""
 
 
 # -- discovery and the fingerprint ---------------------------------------------------
@@ -230,6 +250,20 @@ def fingerprint(
     return files_fingerprint(found, root)
 
 
+def dependencies_fingerprint(paths: Iterable[Path]) -> Fingerprint:
+    """The fingerprint of files outside any scan, by absolute POSIX path; a file that
+    cannot be ``stat``-ed (gone) is ``-1, -1``."""
+    entries = []
+    for path in paths:
+        try:
+            stat = path.stat()
+        except OSError:
+            entries.append((path.as_posix(), -1, -1))
+        else:
+            entries.append((path.as_posix(), stat.st_mtime_ns, stat.st_size))
+    return tuple(sorted(entries))
+
+
 def file_fingerprint(src_dir: Path, file: str) -> Fingerprint:
     """The fingerprint of a ``:file:`` scope: that one file, or ``()`` if it is missing
     or lies outside ``src_dir`` (an empty scope, as :func:`discover_scope` has it)."""
@@ -273,6 +307,20 @@ class ScopeRecord:
     """``(need id, owning document)`` of each one-line need the directive did not create
     because another document defines it (``""``: an external need). A default, so that
     a record pickled before the field existed loads and defers nothing."""
+    pending: Pending = NOTHING
+    """Where the files the analysis' C/C++ parses did not find would have been found
+    (``SourceAnalyse.pending``, #2584): one that appears there re-reads the document,
+    though no file of the scope changed. A default, as for ``deferred``."""
+    toolchains: tuple[tuple[str, str | None], ...] = ()
+    """Each compiler path the analysis' C/C++ parses derived a sysroot for, or tried to,
+    with what it derived (``None``: nothing; ``SourceAnalyse.toolchain_record``): a
+    toolchain installed, removed or moved there since re-reads the document, though no
+    file of the scope and no argument of the database changed. A default, as for
+    ``deferred``."""
+    spec_files: SpecRecord = ()
+    """Each ``(toolchain, NAME)`` the analysis read a ``--specs`` file for, with what
+    it gave (``SourceAnalyse.spec_record``): a spec file edited, added or removed there
+    since re-reads the document. A default, as for ``deferred``."""
 
 
 def scope_store(env: BuildEnvironment) -> dict[str, list[ScopeRecord]]:
@@ -313,6 +361,59 @@ _UNREAD: weakref.WeakKeyDictionary[BuildEnvironment, set[str]] = (
 def note_documents_to_read(env: BuildEnvironment, docnames: Iterable[str]) -> None:
     """Keep the documents this build reads (``env-before-read-docs``)."""
     _UNREAD[env] = set(docnames)
+
+
+#: what this build warned about clang's builtin headers, shared by every analysis it
+#: makes (the directives' and the config-only scan's), so each warning is made once per
+#: build -- once per reading chunk under ``-j N``: Sphinx forks a process per chunk of
+#: documents, each starting from the main process' copy. Reset at
+#: ``env-before-read-docs``; in memory only
+_BUILTIN_HEADER_WARNINGS: weakref.WeakKeyDictionary[
+    BuildEnvironment, BuiltinHeaderWarnings
+] = weakref.WeakKeyDictionary()
+
+
+def reset_builtin_header_warnings(env: BuildEnvironment) -> None:
+    """Start this build's builtin-header warnings afresh (``env-before-read-docs``)."""
+    _BUILTIN_HEADER_WARNINGS[env] = BuiltinHeaderWarnings()
+
+
+def builtin_header_warnings(env: BuildEnvironment) -> BuiltinHeaderWarnings:
+    """What this build has warned about clang's builtin headers so far."""
+    return _BUILTIN_HEADER_WARNINGS.setdefault(env, BuiltinHeaderWarnings())
+
+
+#: what each project's repository said in this build (``SourceAnalyse``'s
+#: ``git_states``), shared by every analysis it makes, so a project's repository is read
+#: and its git warning made once per build -- once per reading chunk under ``-j N``, as
+#: :data:`_BUILTIN_HEADER_WARNINGS` (#2708). Reset at ``env-before-read-docs``; in memory
+#: only
+_GIT_STATES: weakref.WeakKeyDictionary[
+    BuildEnvironment, dict[GitStateKey, GitState]
+] = weakref.WeakKeyDictionary()
+
+
+def reset_git_states(env: BuildEnvironment) -> None:
+    """Start this build's git readings afresh (``env-before-read-docs``)."""
+    _GIT_STATES[env] = {}
+
+
+def git_states(env: BuildEnvironment) -> dict[GitStateKey, GitState]:
+    """What each project's repository said in this build so far."""
+    return _GIT_STATES.setdefault(env, {})
+
+
+def header_units_store(env: BuildEnvironment) -> dict[Any, Any]:
+    """What each compilation-database entry contributes to the headers it includes,
+    kept in ``env`` (``SourceAnalyse.unit_memo``, useblocks/ubcode#4866): an entry
+    whose files did not change is not parsed again in the next build. Keyed by entry,
+    never by document, so never purged; each analysis drops the entries its databases
+    no longer have, and a ``-j N`` worker's are merged."""
+    store: dict[Any, Any] | None = getattr(env, HEADER_UNITS_ATTRIBUTE, None)
+    if store is None:
+        store = {}
+        setattr(env, HEADER_UNITS_ATTRIBUTE, store)
+    return store
 
 
 #: the documents this build purged -- every one it reads (added or changed, before the
@@ -371,6 +472,9 @@ def merge_info(
         for docname in docnames:
             if docname in theirs:
                 mine[docname] = theirs[docname]
+    # what the worker's analyses found each entry contributes: a record is the same
+    # whichever process made it, so the worker's are as good as the main process'
+    header_units_store(env).update(header_units_store(other))
 
 
 # -- the config-only store -----------------------------------------------------------
@@ -387,6 +491,23 @@ class ConfigOnlyScan:
     """The pages of the files the records' local URLs name. A plain default, so that the
     class attribute exists and a scan pickled before the field existed loads and pages
     nothing (a ``default_factory`` leaves no class attribute)."""
+    dependencies: Fingerprint = ()
+    """The files besides the discovered ones the analysis read
+    (``SourceAnalyse.dependencies``), by absolute POSIX path, with their modification
+    times and sizes (:func:`dependencies_fingerprint`); a change to one analyses the
+    project again. A plain default, as for ``pages``."""
+    pending: Pending = NOTHING
+    """Where the files the analysis' C/C++ parses did not find would have been found
+    (``SourceAnalyse.pending``, #2584): one that appears there analyses the project
+    again. A plain default, as for ``pages``."""
+    toolchains: tuple[tuple[str, str | None], ...] = ()
+    """What each compiler path the analysis derived a sysroot for gave
+    (``SourceAnalyse.toolchain_record``): a different derivation analyses the project
+    again. A plain default, as for ``pages``."""
+    spec_files: SpecRecord = ()
+    """What each ``--specs`` file the analysis read gave (``SourceAnalyse.spec_record``):
+    a different answer analyses the project again. A plain default, as for
+    ``pages``."""
 
 
 def config_only_refs_store(env: BuildEnvironment) -> dict[str, ConfigOnlyScan]:
@@ -487,7 +608,9 @@ def scan_config_only_project(
     previous: ConfigOnlyScan | None,
 ) -> ConfigOnlyScan:
     """The records of a project's whole source directory, analysed again only when
-    its fingerprint differs from ``previous``'s.
+    its fingerprint, or one of the other files the analysis read
+    (``ConfigOnlyScan.dependencies``), differs from ``previous``'s, or a file one of
+    its parses did not find appeared (``ConfigOnlyScan.pending``).
 
     The analysis is the directive's, through the same preparation and record builder;
     its one-line needs are counted and never created.
@@ -506,7 +629,14 @@ def scan_config_only_project(
         exclude=build_output_dirs(app, parents=not discover_config.gitignore),
     )
     found = files_fingerprint(files, src_dir)
-    if previous is not None and previous.fingerprint == found:
+    if (
+        previous is not None
+        and previous.fingerprint == found
+        and dependencies_fingerprint(Path(path) for path, *_ in previous.dependencies)
+        == previous.dependencies
+        and previous.pending.holds()
+        and not toolchains_changed(previous.toolchains, {}, previous.spec_files)
+    ):
         return previous
     if not files:
         # nothing to parse, so no git lookup and no line either (as ubCode)
@@ -519,8 +649,23 @@ def scan_config_only_project(
         src_dir=src_dir,
         src_files=files,
     )
-    src_analyse = SourceAnalyse(analyse_config, name=project)
+    src_analyse = SourceAnalyse(
+        analyse_config,
+        name=project,
+        builtin_header_warnings=builtin_header_warnings(app.env),
+        unit_memo=header_units_store(app.env),
+        git_states=git_states(app.env),
+        # the build forms its links from remote_url_pattern (url_context), never
+        # from the remote URL: deriving one per marker would only warn (#2653)
+        derive_remote_url=False,
+    )
     src_analyse.run(log_summary=False)
+    # of the analysis' warnings only the references' migration aid: no need is created
+    for warning in src_analyse.warnings:
+        if warning.sub_type == WarningSubTypeEnum.id_list_changed:
+            report_analyse_warning(
+                warning, src_analyse.git_root or src_analyse.analyse_config.src_dir
+            )
     context = url_context(
         codelinks_config, project_config, src_analyse, src_dir, Path(app.outdir)
     )
@@ -541,7 +686,47 @@ def scan_config_only_project(
             "(no src-trace directive)"
         )
     logger.info(line)
-    return ConfigOnlyScan(found, records, tuple(pages))
+    return ConfigOnlyScan(
+        found,
+        records,
+        tuple(pages),
+        dependencies_fingerprint(src_analyse.dependencies),
+        src_analyse.pending,
+        src_analyse.toolchain_record(),
+        src_analyse.spec_record(),
+    )
+
+
+def report_analyse_warning(warning: AnalyseWarning, root: Path) -> None:
+    """Report one of the analysis' warnings at its source line.
+
+    One type per kind of marker, so one ``suppress_warnings`` entry silences each:
+    ``codelinks.oneline`` for malformed one-line markers, ``codelinks.multiline_need``
+    for multi-line needs (as for every other warning about them in the build); the
+    kind leads the message. A marker attached to no entity because it stands directly
+    above a preprocessor conditional is ``codelinks.marker_above_conditional``,
+    whatever kind of marker it is, and a reference whose ids the ID-list grammar reads
+    differently than before it is ``codelinks.id_list_changed``.
+
+    :param warning: A warning of an analysis that has run.
+    :param root: The root the location is relative to, as for the other warnings at a
+        source line.
+    """
+    if warning.sub_type in (
+        WarningSubTypeEnum.marker_above_conditional,
+        WarningSubTypeEnum.id_list_changed,
+    ):
+        subtype = warning.sub_type
+    elif warning.type == MarkedContentType.multiline_need:
+        subtype = "multiline_need"
+    else:
+        subtype = "oneline"
+    logger.warning(
+        f"{warning.sub_type}: {warning.msg}",
+        type="codelinks",
+        subtype=subtype,
+        location=f"{_relative_posix(Path(warning.file_path), root)}:{warning.lineno}",
+    )
 
 
 def update_config_only_refs(
@@ -587,6 +772,27 @@ def update_config_only_refs(
     return analysed
 
 
+def toolchains_changed(
+    record: tuple[tuple[str, str | None], ...],
+    memo: dict[str, str | None],
+    spec_files: SpecRecord = (),
+    spec_memo: SpecMemo | None = None,
+) -> bool:
+    """Whether a sysroot derived from a compiler's path (``ScopeRecord.toolchains``)
+    would be derived differently now (:func:`.preproc.toolchain.changed`), or a
+    ``--specs`` file read for one (``ScopeRecord.spec_files``) gives another answer
+    (:func:`.preproc.toolchain.specs_changed`); ``memo`` and ``spec_memo`` keep each
+    answer for one check of every record. Empty records ask nothing (and need no
+    libclang)."""
+    if not record and not spec_files:
+        return False
+    from sphinx_codelinks.analyse.preproc import toolchain
+
+    return toolchain.changed(record, memo) or toolchain.specs_changed(
+        spec_files, {} if spec_memo is None else spec_memo
+    )
+
+
 # -- the handlers --------------------------------------------------------------------
 
 #: each build's references before its read, from ``env-get-outdated`` to
@@ -601,10 +807,23 @@ def _scope_changed(
     codelinks_config: CodeLinksConfig,
     scope: ScopeRecord,
     memo: dict[tuple[str, ScopeKind, str], Fingerprint | None],
+    toolchain_memo: dict[str, str | None],
+    spec_memo: SpecMemo | None = None,
 ) -> bool:
-    """Whether ``scope``'s files differ from when it was recorded; a project no longer
-    configured, or a scope that cannot be walked, counts as changed (the re-read lets
-    the directive report it)."""
+    """Whether ``scope``'s files differ from when it was recorded, or a file one of
+    its analysis' parses did not find is there now (``ScopeRecord.pending``), or a
+    sysroot derived from a compiler's path would be derived differently now
+    (``ScopeRecord.toolchains``: ``toolchain_memo`` keeps each compiler's answer), or
+    a ``--specs`` file read for one gives another answer (``ScopeRecord.spec_files``:
+    ``spec_memo`` keeps each answer); a
+    project no longer configured, or a scope that cannot be walked, counts as changed
+    (the re-read lets the directive report it)."""
+    if not scope.pending.holds():
+        return True
+    if toolchains_changed(
+        scope.toolchains, toolchain_memo, scope.spec_files, spec_memo
+    ):
+        return True
     projects = codelinks_config.projects
     project_config = projects.get(scope.project) if isinstance(projects, dict) else None
     if not isinstance(project_config, dict):
@@ -650,6 +869,8 @@ def find_outdated_scopes(
     _PURGED_TARGETS[env] = set()
     skip = added | changed | removed
     memo: dict[tuple[str, ScopeKind, str], Fingerprint | None] = {}
+    toolchain_memo: dict[str, str | None] = {}
+    spec_memo: SpecMemo = {}
     candidates = [
         (docname, scopes)
         for docname, scopes in sorted(scope_store(env).items())
@@ -658,7 +879,12 @@ def find_outdated_scopes(
     rescoped = {
         docname
         for docname, scopes in candidates
-        if any(_scope_changed(app, codelinks_config, scope, memo) for scope in scopes)
+        if any(
+            _scope_changed(
+                app, codelinks_config, scope, memo, toolchain_memo, spec_memo
+            )
+            for scope in scopes
+        )
     }
     # an owner read again may no longer define the need (its scope narrowed, or the
     # file left it), and a removed one defines nothing: the skipping document must

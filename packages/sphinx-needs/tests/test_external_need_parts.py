@@ -53,10 +53,9 @@ def test_external_need_part_reference(test_app: Sphinx):
             f'<a class="external_link reference external" href="{url}/index.html#UP_001.p2">'
             '<em class="xref need">Custom text (UP_001.p2)</em></a>'
         ),
-        # unresolved, as a reference to a missing local part is
+        # unresolved, as a reference to a missing local part is: its text, no link
         "Missing part": (
-            '<a class="reference internal" href="#Unknown need" title="UP_001.nope?">'
-            '<em class="xref need">UP_001.nope</em></a>'
+            '<span class="needs_dead_link"><em class="xref need">UP_001.nope</em></span>'
         ),
         "Prefixed need": (
             f'<a class="external_link reference external" href="{url}/index.html#UP_001">'

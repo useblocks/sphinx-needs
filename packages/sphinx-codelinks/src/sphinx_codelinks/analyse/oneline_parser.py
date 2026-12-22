@@ -4,6 +4,24 @@ from dataclasses import dataclass
 from sphinx_codelinks.analyse.models import WarningSubTypeEnum
 from sphinx_codelinks.config import ESCAPE, UNIX_NEWLINE, OneLineCommentStyle
 
+
+def _is_alphanumeric(char: str) -> bool:
+    """Whether ``char`` is a letter or number by Unicode general category (L* or N*).
+
+    The one notion of alphanumeric of every marker rule: what may not precede a
+    one-line start sequence whose end sequence is the newline, nor the start sequence
+    of a docstring, JSDoc, Doxygen or Swift-attribute tag line, nor a reference
+    marker on a reference line; and, with ``_``, a reference marker's word boundary.
+    It is shared with another implementation of these rules. ``str.isalnum`` is
+    exactly that test (no other character passes it): characters Unicode calls
+    Alphabetic without being letters -- a circled letter (So), a combining mark (Mn,
+    Mc) -- are not alphanumeric here. The classification follows each tool's own
+    Unicode tables (here the running Python's, ``unicodedata.unidata_version``), so a
+    character newer than the older of two tables can be classed differently.
+    """
+    return char.isalnum()
+
+
 # Tags of Python docstring conventions (Epydoc, Doxygen, Sphinx field names)
 # that a one-line start sequence such as ``@`` also matches: ``@param a: the
 # first, thing`` would otherwise become a need with the id ``thing``.
@@ -75,7 +93,7 @@ def docstring_tag(line: str, start_sequence: str) -> str | None:
     if not start_sequence:
         return None
     idx = line.find(start_sequence)
-    if idx == -1 or any(char.isalnum() for char in line[:idx]):
+    if idx == -1 or any(_is_alphanumeric(char) for char in line[:idx]):
         return None
     rest = line[idx + len(start_sequence) :]
     word_end = 0
@@ -224,7 +242,7 @@ def jsdoc_tag(line: str, start_sequence: str) -> str | None:
     if not start_sequence:
         return None
     idx = line.find(start_sequence)
-    if idx == -1 or any(char.isalnum() for char in line[:idx]):
+    if idx == -1 or any(_is_alphanumeric(char) for char in line[:idx]):
         return None
     rest = line[idx + len(start_sequence) :]
     word_end = 0
@@ -234,6 +252,299 @@ def jsdoc_tag(line: str, start_sequence: str) -> str | None:
     if tag not in JSDOC_TAGS or not _JSDOC_TAG_END.match(rest, word_end):
         return None
     return tag
+
+
+#: What follows PowerShell's ``@`` sigil in a hashtable (``@{ }``) or an array
+#: subexpression (``@( )``) literal.
+POWERSHELL_LITERAL_OPENERS = ("{", "(")
+
+
+# @PowerShell hashtable and array literals are no markers, IMPL_PS_10, impl, [FE_POWERSHELL]
+def opens_powershell_literal(line: str, start_sequence: str) -> bool:
+    """Whether the first ``start_sequence`` of ``line`` is directly followed by ``{``
+    or ``(``, as the ``@`` of PowerShell's hashtable and array literals is: such a
+    line is commented-out code or ``.EXAMPLE`` help, never a marker.
+    """
+    if not start_sequence:
+        return False
+    idx = line.find(start_sequence)
+    if idx == -1:
+        return False
+    return line[idx + len(start_sequence) : idx + len(start_sequence) + 1] in (
+        POWERSHELL_LITERAL_OPENERS
+    )
+
+
+# Doxygen's special commands, by name, as the Doxygen 1.19.0 manual lists them: a line
+# of a Doxygen comment that a one-line start sequence such as ``@`` also matches (``@param
+# clk Clock input, rising edge``) would otherwise become a need with the id ``rising
+# edge``. The list the shared corpus file ``doxygen.yaml`` writes in its header, which
+# ``test_doxygen_commands_are_the_corpus_list`` holds equal.
+DOXYGEN_COMMANDS = frozenset(
+    {
+        "a",
+        "addindex",
+        "addtogroup",
+        "anchor",
+        "arg",
+        "attention",
+        "author",
+        "authors",
+        "b",
+        "brief",
+        "bug",
+        "c",
+        "callergraph",
+        "callgraph",
+        "category",
+        "cite",
+        "class",
+        "code",
+        "collaborationgraph",
+        "concept",
+        "cond",
+        "copybrief",
+        "copydetails",
+        "copydoc",
+        "copyright",
+        "date",
+        "def",
+        "defgroup",
+        "deprecated",
+        "details",
+        "diafile",
+        "dir",
+        "directorygraph",
+        "docbookinclude",
+        "docbookonly",
+        "dontinclude",
+        "dot",
+        "dotfile",
+        "doxyconfig",
+        "e",
+        "else",
+        "elseif",
+        "em",
+        "emoji",
+        "endcode",
+        "endcond",
+        "enddocbookonly",
+        "enddot",
+        "endhtmlonly",
+        "endif",
+        "endinternal",
+        "endlatexonly",
+        "endlink",
+        "endmanonly",
+        "endmermaid",
+        "endmsc",
+        "endparblock",
+        "endrtfonly",
+        "endsecreflist",
+        "enduml",
+        "endverbatim",
+        "endxmlonly",
+        "enum",
+        "example",
+        "exception",
+        "extends",
+        "file",
+        "fileinfo",
+        "fn",
+        "groupgraph",
+        "headerfile",
+        "hidecallergraph",
+        "hidecallgraph",
+        "hidecollaborationgraph",
+        "hidedirectorygraph",
+        "hideenumvalues",
+        "hidegroupgraph",
+        "hideincludedbygraph",
+        "hideincludegraph",
+        "hideinheritancegraph",
+        "hideinitializer",
+        "hideinlinesource",
+        "hiderefby",
+        "hiderefs",
+        "htmlinclude",
+        "htmlonly",
+        "idlexcept",
+        "if",
+        "ifnot",
+        "image",
+        "implements",
+        "important",
+        "include",
+        "includedbygraph",
+        "includedoc",
+        "includegraph",
+        "includelineno",
+        "ingroup",
+        "inheritancegraph",
+        "interface",
+        "internal",
+        "invariant",
+        "latexinclude",
+        "latexonly",
+        "li",
+        "line",
+        "lineinfo",
+        "link",
+        "mainpage",
+        "maninclude",
+        "manonly",
+        "memberof",
+        "mermaid",
+        "mermaidfile",
+        "module",
+        "msc",
+        "mscfile",
+        "n",
+        "name",
+        "namespace",
+        "noop",
+        "nosubgrouping",
+        "note",
+        "overload",
+        "p",
+        "package",
+        "page",
+        "par",
+        "paragraph",
+        "param",
+        "parblock",
+        "plantumlfile",
+        "post",
+        "pre",
+        "private",
+        "privatesection",
+        "property",
+        "protected",
+        "protectedsection",
+        "protocol",
+        "public",
+        "publicsection",
+        "pure",
+        "qualifier",
+        "raisewarning",
+        "ref",
+        "refitem",
+        "related",
+        "relatedalso",
+        "relates",
+        "relatesalso",
+        "remark",
+        "remarks",
+        "requirement",
+        "result",
+        "return",
+        "returns",
+        "retval",
+        "rtfinclude",
+        "rtfonly",
+        "sa",
+        "satisfies",
+        "secreflist",
+        "section",
+        "see",
+        "short",
+        "showdate",
+        "showenumvalues",
+        "showinitializer",
+        "showinlinesource",
+        "showrefby",
+        "showrefs",
+        "since",
+        "skip",
+        "skipline",
+        "snippet",
+        "snippetdoc",
+        "snippetlineno",
+        "startuml",
+        "static",
+        "struct",
+        "subpage",
+        "subparagraph",
+        "subsection",
+        "subsubparagraph",
+        "subsubsection",
+        "tableofcontents",
+        "test",
+        "throw",
+        "throws",
+        "todo",
+        "tparam",
+        "typedef",
+        "union",
+        "until",
+        "var",
+        "verbatim",
+        "verbinclude",
+        "verifies",
+        "version",
+        "vhdlflow",
+        "warning",
+        "weakgroup",
+        "xmlinclude",
+        "xmlonly",
+        "xrefitem",
+    }
+)
+
+
+#: What ends a Doxygen command: a space, a tab, a ``[`` as in ``@param[in]``, a ``{`` as
+#: in ``@code{.vhd}``, or the end of the line. Locale-free.
+_DOXYGEN_COMMAND_END = re.compile(r"[ \t\n\[{]|$")
+
+
+def doxygen_tag(line: str, start_sequence: str) -> str | None:
+    """The Doxygen command a line of a Doxygen comment starts with, if any.
+
+    The line starts with one when, after comment decoration and whitespace (no
+    alphanumeric character), it holds ``start_sequence`` directly followed by a command of
+    :data:`DOXYGEN_COMMANDS` that ends there: at a space, a tab, a ``[``, a ``{`` or the end
+    of the line (``@param clk text``, ``@param[in] clk``, ``@code{.vhd}``, ``@brief``).
+    """
+    if not start_sequence:
+        return None
+    idx = line.find(start_sequence)
+    if idx == -1 or any(_is_alphanumeric(char) for char in line[:idx]):
+        return None
+    rest = line[idx + len(start_sequence) :]
+    word_end = 0
+    while word_end < len(rest) and rest[word_end].isalpha():
+        word_end += 1
+    tag = rest[:word_end]
+    if tag not in DOXYGEN_COMMANDS or not _DOXYGEN_COMMAND_END.match(rest, word_end):
+        return None
+    return tag
+
+
+#: What a Swift attribute's shape is after the start sequence: an identifier (an ASCII
+#: letter or ``_``, then ASCII letters, digits and ``_``) directly followed by ``(``, as
+#: the ``available`` attribute is. Locale-free: ubCode spells the same.
+_SWIFT_ATTRIBUTE = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)\(")
+
+
+# @A Swift attribute in a comment is no marker, IMPL_SWIFT_12, impl, [FE_SWIFT]
+def swift_attribute(line: str, start_sequence: str) -> str | None:
+    """The Swift attribute a line of a Swift comment starts with, if any: its name.
+
+    The line starts with one when, after comment decoration and whitespace (no
+    alphanumeric character), it holds ``start_sequence`` directly followed by an
+    identifier and ``(``, with no whitespace between: a Swift attribute such as
+    ``available`` or ``objc``, a DocC directive such as ``Available``, or an
+    attribute-shaped example such as argument-parser's ``Flag``. Such a line is
+    commented-out code or documentation, which the default style would otherwise split
+    at its commas into a need (the analysis docs show the lines).
+    """
+    if not start_sequence:
+        return None
+    idx = line.find(start_sequence)
+    if idx == -1 or any(_is_alphanumeric(char) for char in line[:idx]):
+        return None
+    match = _SWIFT_ATTRIBUTE.match(line, idx + len(start_sequence))
+    return match.group(1) if match is not None else None
 
 
 @dataclass
@@ -284,7 +595,7 @@ def oneline_parser(  # handel warnings
     # (issue #88). Explicitly-bounded markers (e.g. `[[ ... ]]`) are
     # self-delimiting and may appear anywhere, so they are exempt.
     if oneline_config.end_sequence == UNIX_NEWLINE and any(
-        char.isalnum() for char in oneline[:start_idx]
+        _is_alphanumeric(char) for char in oneline[:start_idx]
     ):
         return None
 

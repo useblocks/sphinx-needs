@@ -1,6 +1,65 @@
 Changelog
 =========
 
+Unreleased
+----------
+
+Fixed
+.....
+
+- 🐛 ``test-file``, ``test-suite``, ``test-case`` and ``test-report`` written in the content
+  of a need that Sphinx-Needs' ``needimport`` creates are not run, and draw nothing: they
+  create needs, and Sphinx-Needs runs no such directive in an imported need's content, where
+  the needs.json's records are the needs. Sphinx-Needs reports each once
+  (``needs.import_nested``), whether the imported need is drawn or hidden, so a ``-W``
+  build that imports such a file fails where it passed; add ``"needs.import_nested"`` to
+  ``suppress_warnings`` to silence it. It takes the Sphinx-Needs release that adds
+  ``generative_directive``; with an earlier one the directives run there as before
+  (`#1320 <https://github.com/useblocks/sphinx-needs/issues/1320>`__,
+  `#2658 <https://github.com/useblocks/sphinx-needs/issues/2658>`__).
+
+- 🐛 Each Sphinx application accepts exactly its own :ref:`tr_extra_options` on
+  ``test-file``, ``test-suite`` and ``test-case``. They were written into the directive
+  classes, which every later application in the same Python process shared, so a second
+  build in one process -- a test suite, a tool running several builds -- accepted an
+  option an earlier build had configured and its own did not, where it reports
+  ``unknown option``. Each application now registers directives of its own
+  (`#2643 <https://github.com/useblocks/sphinx-needs/issues/2643>`__).
+
+.. _`release:4.1.0`:
+
+4.1.0
+-----
+
+:Released: 07.12.2026
+
+``tr_link`` can link a test to a need part: with ``include_parts=True`` every need's parts are compared too, and a
+part that matches is linked by its address. A ``ubproject.toml`` that ``extend``\ s a base file is read with it, so
+a ``[test_reports]`` kept in a shared base applies. Nothing changes without either. This release requires
+Sphinx-Needs 9.4.0 (``>=9.4.0,<10``) and ub-test-reports 2.1.0 (``>=2.1.0,<3``).
+
+New and Improved
+................
+
+- ✨ ``tr_link`` takes ``include_parts``: with
+  ``[[tr_link('case_name', 'id_complete', include_parts=True)]]``, the need parts of every
+  need are compared too, a part's option read as the part answers a filter (its own ``id`` and
+  ``id_complete``, its text as ``content`` and ``title``, no ``parent_need``, its need's
+  value of every other option), and a part that
+  matches is linked by its address, ``<need id>.<part id>``
+  (`#1955 <https://github.com/useblocks/sphinx-needs/issues/1955>`__). It is given by name: a
+  third positional argument is ignored, as it always was. Without it, nothing changes. The
+  :doc:`functions` page now says which argument is read where -- the first on the need the
+  call is in, the second on every need, that need included
+  (`#2567 <https://github.com/useblocks/sphinx-needs/pull/2567>`__).
+
+- ✨ A ``ubproject.toml`` that ``extend``\ s a base file is read with it (through
+  ub-test-reports), so the build applies a ``[test_reports]`` kept in a shared base, where
+  it was silently missed, and resolves a relative ``rootdir`` or ``report_template`` set
+  there at the base's directory
+  (`#2469 <https://github.com/useblocks/sphinx-needs/issues/2469>`__); the ``Applied ...
+  from`` line names the file each key came from. See :ref:`tr_declarative`.
+
 .. _`release:4.0.0`:
 
 4.0.0

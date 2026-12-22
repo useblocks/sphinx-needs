@@ -1,13 +1,11 @@
+import re
+import string
 from collections import deque
 from collections.abc import Collection
 from dataclasses import MISSING, dataclass, field, fields, replace
 from enum import Enum
 from pathlib import Path
-from typing import Any, Literal, TypedDict, cast
-
-from jsonschema import ValidationError, validate
-from sphinx.application import Sphinx
-from sphinx.config import Config as _SphinxConfig
+from typing import TYPE_CHECKING, Any, Literal, TypedDict, cast
 
 from sphinx_codelinks.source_discover.config import (
     CommentType,
@@ -15,7 +13,17 @@ from sphinx_codelinks.source_discover.config import (
     SourceDiscoverSectionConfigType,
 )
 from sphinx_codelinks.source_discover.source_discover import SourceDiscover
-from ub_project import anchor, load_toml, select_table
+from ub_project import ProjectConfigError, anchor, load_project, select_table
+
+# jsonschema is imported in each `check_schema`, where a configuration is checked, and not
+# here: it is a third of what importing the analysis layer costs, and a process that only
+# analyses (the libclang audit's children, `codelinks --help`) checks nothing
+
+if TYPE_CHECKING:
+    # annotations only: importing Sphinx here would load it in every process that reads
+    # a configuration, the CLI and the libclang engine's included
+    from sphinx.application import Sphinx
+    from sphinx.config import Config as _SphinxConfig
 
 UNIX_NEWLINE = "\n"
 
@@ -34,6 +42,15 @@ ESCAPE = "\\"
 # Default C/C++ standard for the standalone/defines parse path when no
 # compile_commands.json entry supplies one.
 DEFAULT_CPP_STD = "c++17"
+
+# The standard a file outside every compilation-database entry is read with when it is
+# read as C beside a C++ ``std`` (``c_std``).
+DEFAULT_C_STD = "c17"
+
+#: The values of ``header_language``: the language of a file outside every
+#: compilation-database entry whose suffix names none (a ``.h`` header).
+HEADER_LANGUAGES: tuple[str, ...] = ("c", "c++")
+DEFAULT_HEADER_LANGUAGE = "c++"
 
 
 class CommentCategory(str, Enum):  # noqa: UP042  # StrEnum changes str(member), which reaches CLI warnings and error messages
@@ -146,6 +163,8 @@ class NeedIdRefsConfig:
         return None
 
     def check_schema(self) -> list[str]:
+        from jsonschema import ValidationError, validate
+
         errors = []
         for _field_name in self.field_names():
             schema = self.get_schema(_field_name)
@@ -217,6 +236,8 @@ class MultilineNeedsConfig:
         return None
 
     def check_schema(self) -> list[str]:
+        from jsonschema import ValidationError, validate
+
         errors = []
         for _field_name in self.field_names():
             schema = self.get_schema(_field_name)
@@ -272,14 +293,82 @@ class PreprocessorConfig:
         default=DEFAULT_CPP_STD,
         metadata={"schema": {"type": "string"}},
     )
-    """C/C++ standard for the standalone/defines parse path (e.g. ``c++17``,
-    ``c++20``, ``c11``); libclang pins ``-x`` to match it. Files resolved from a
-    ``compile_commands.json`` entry use that entry's own ``-std`` instead."""
+    """C/C++ standard for a file outside every compilation-database entry (e.g.
+    ``c++17``, ``c++20``, ``c11``). A C++ standard (``c++…``, ``gnu++…``) is the one a
+    file read as C++ is read with, and such a file is read in the language its suffix
+    names (``c_std``, ``header_language``); a C standard reads every such file as C with
+    it. Files resolved from a ``compile_commands.json`` entry use that entry's own
+    ``-x`` and ``-std`` instead."""
+
+    c_std: str = field(
+        default=DEFAULT_C_STD,
+        metadata={"schema": {"type": "string"}},
+    )
+    """The C standard (``c17``, ``c11``, ``gnu99``) a file outside every
+    compilation-database entry is read with when it is read as C beside a C++ ``std``:
+    a ``.c`` file, and a header when ``header_language`` is ``c``. With a C ``std``, that
+    ``std`` is used and this changes nothing."""
+
+    header_language: str = field(
+        default=DEFAULT_HEADER_LANGUAGE,
+        metadata={"schema": {"type": "string", "enum": list(HEADER_LANGUAGES)}},
+    )
+    """The language, ``c`` or ``c++``, of a file outside every compilation-database
+    entry whose suffix names none, beside a C++ ``std``: a ``.h`` header, and a ``.ci``
+    or ``.ihl`` file. ``c`` reads it with ``c_std``, ``c++`` with ``std``. A ``.hpp``,
+    ``.hh``, ``.hxx`` or ``.H`` header is read as C++ whatever it says. With a C ``std``
+    every such file is read as C and this changes nothing."""
+
+    resource_dir: Path | None = field(
+        default=None, metadata={"schema": {"type": ["string", "null"]}}
+    )
+    """A clang resource directory (``clang -print-resource-dir``), passed to every parse
+    as ``-resource-dir``. If None, the builtin headers that ship with the package are
+    passed, unless a compile command chooses its own (``-resource-dir``, ``-nostdinc``,
+    ``-nobuiltininc``)."""
+
+    target: str | None = field(
+        default=None, metadata={"schema": {"type": ["string", "null"]}}
+    )
+    """The target triple to read C/C++ files for when their build names none
+    (``thumbv7em-none-eabihf``). A compilation-database entry that names its own
+    ``--target``, or whose compiler's name carries one (``arm-none-eabi-gcc``), is read
+    for that target, never for this one; a header, and a file no entry applies to,
+    reads this one. If None, those files are read for the machine the analysis runs on.
+    A triple the loaded libclang does not model is not used: a file that would take it is
+    read as written, every ``#if`` branch kept. Spaces around it are not part of it, and
+    ``""`` is None."""
+
+    sysroot: Path | None = field(
+        default=None, metadata={"schema": {"type": ["string", "null"]}}
+    )
+    """The system root of the cross toolchain the build uses, where its C library's
+    headers are (``arm-none-eabi-gcc -print-sysroot``; on Debian and Ubuntu that prints
+    an empty line, and the directory is ``/usr/lib/arm-none-eabi``): passed as
+    ``--sysroot`` to every parse read for a target other than the machine the analysis
+    runs on (an entry's compiler's name or ``--target``, or the ``target`` setting for a
+    file no entry applies to), unless its compilation-database entry names its own
+    system headers (``--sysroot``, ``-nostdinc``, ``--no-standard-includes``,
+    ``-nostdlibinc``, and ``-isysroot`` unless libclang reads the setting's sysroot
+    beside it for the target, which it does for ``arm-none-eabi``,
+    ``aarch64-none-elf``, ``riscv64-unknown-elf``, GNU and musl Linux, MinGW and
+    FreeBSD, and does
+    not for macOS, iOS, Cygwin or generic ELF, nor for a target it cannot answer for);
+    an entry's ``-isystem`` directories are still searched first, and its
+    ``-isysroot`` still places its ``=``-prefixed directories. If None, an entry of a
+    bare-metal GNU toolchain (``<triple>-gcc``, named with a directory) can be given the
+    C library beside its compiler instead (``<bin>/../<triple>`` or
+    ``<bin>/../lib/<triple>``, the first holding ``include/stdio.h``), by the rules the
+    documentation's "A sysroot derived from the compiler's path" states in full
+    (:mod:`.analyse.preproc.toolchain`); any other such parse finds no C library for a
+    bare-metal target (``arm-none-eabi``), and on a Linux machine the machine's own
+    ``/usr/include`` for a Linux one (``aarch64-linux-gnu``), the wrong C library, of
+    which a header can then be missing too. ``""`` is None."""
 
 
 def anchor_preproc_paths(preproc: PreprocessorConfig, base: Path) -> PreprocessorConfig:
-    """Resolve a preprocessor config's ``compile_commands`` and ``includes``
-    against ``base`` (the config file's directory), so a relative path resolves
+    """Resolve a preprocessor config's ``compile_commands``, ``includes``,
+    ``resource_dir`` and ``sysroot`` against ``base`` (the config file's directory), so a relative path resolves
     against the TOML file rather than the process CWD — matching ``src_dir`` /
     ``git_root``. An absolute path is not anchored, but it is resolved too
     (symlinks followed, ``..`` folded), like every other path here.
@@ -292,6 +381,16 @@ def anchor_preproc_paths(preproc: PreprocessorConfig, base: Path) -> Preprocesso
             else None
         ),
         includes=[anchor(inc, base).resolve() for inc in preproc.includes],
+        resource_dir=(
+            anchor(preproc.resource_dir, base).resolve()
+            if preproc.resource_dir is not None
+            else None
+        ),
+        sysroot=(
+            anchor(preproc.sysroot, base).resolve()
+            if preproc.sysroot is not None
+            else None
+        ),
     )
 
 
@@ -415,6 +514,8 @@ class OneLineCommentStyle:
         return None
 
     def check_schema(self) -> list[str]:
+        from jsonschema import ValidationError, validate
+
         errors = []
         for _field_name in self.field_names():
             schema = self.get_schema(_field_name)
@@ -608,6 +709,8 @@ class SourceAnalyseConfig:
         return None
 
     def check_schema(self) -> list[str]:
+        from jsonschema import ValidationError, validate
+
         errors = []
         for _field_name in self.field_names():
             schema = self.get_schema(_field_name)
@@ -704,21 +807,119 @@ the field of its own references."""
 CODELINKS_TABLE: str = "codelinks"
 
 
-def load_codelinks_table(path: Path) -> dict[str, object] | None:
-    """Parse *path* and return its ``[codelinks]`` table, through ub-project.
+#: The type of each ``[codelinks]`` key, which every file of an ``extend`` chain is held
+#: to on its own (ub-project's ``ProjectChain.check_types``), as ubCode's typed reading
+#: holds every file before it merges any: the keys of ubCode's ``CodelinksConfig``, and
+#: ``config_from_toml``. Exactly the keys whose type the configuration check
+#: (``check_configuration``) already refused in a single file, so a project without
+#: ``extend`` is refused for no value it was not refused for before; ``debug_measurement``
+#: and ``debug_filters``, which nothing ever type-checked, are left out. Whether a value
+#: is VALID is the merged table's question (``check_configuration``).
+CODELINKS_KEY_TYPES: dict[str, type | tuple[type, ...]] = {
+    "config_from_toml": str,
+    "set_local_url": bool,
+    "local_url_field": str,
+    "set_remote_url": bool,
+    "remote_url_field": str,
+    "outdir": str,
+    "projects": dict,
+}
 
-    The values are returned RAW: relative paths are anchored where they are used
-    (the Sphinx extension anchors at ``confdir / Path(config_from_toml).parent``,
-    unresolved), never here.
 
-    :param path: The TOML file.
-    :return: The table, or ``None`` when the file has no ``codelinks`` key.
-    :raises ub_project.ProjectConfigError: If the file cannot be read, is not UTF-8
-        or not valid TOML, or if ``codelinks`` is not a table.
-    :raises RecursionError: For a pathologically nested file, which ``load_toml``
-        does not wrap -- why both callers also catch ``Exception``.
+class CodeLinksKeyTypeError(ProjectConfigError):
+    """A ``[codelinks]`` key of the wrong type in a file of the ``extend`` chain, the
+    file named. Not the route of a file that cannot be read: in a single file such a
+    key always stopped the Sphinx build (at the configuration check), so the Sphinx
+    extension lets it propagate, for a base's key too; ``codelinks analyse`` reports it
+    as a usage error, as any :class:`~ub_project.ProjectConfigError`."""
+
+
+@dataclass(frozen=True, slots=True)
+class CodeLinksTable:
+    """What :func:`load_codelinks_table` read: the files of the ``extend`` chain, and
+    the ``[codelinks]`` table with the file it came from, when one of them has it."""
+
+    files: tuple[Path, ...]
+    """The files read, the named one first, as ub-project normalised them (lexically:
+    a symlink keeps its name)."""
+    data: dict[str, object] | None
+    """The table, its values RAW (see :func:`load_codelinks_table`); ``None`` when no
+    file of the chain has one."""
+    origin: Path | None
+    """The file that set the table: :attr:`named`, or a file it extends."""
+    directory: Path | None
+    """The directory the table's relative paths are anchored at: the origin's, or the
+    ``named_directory`` given for a table the named file sets."""
+
+    @property
+    def named(self) -> Path:
+        """The named file: the first of the chain."""
+        return self.files[0]
+
+    @property
+    def inherited(self) -> bool:
+        """Whether the table came from a file :attr:`named` extends."""
+        return self.origin is not None and self.origin != self.named
+
+    def files_extended(self) -> str:
+        """For a message about the whole chain: ``""`` for one file, else the files the
+        named one extends, as `` (nor do the files it extends: <a>, <b>)``."""
+        if len(self.files) == 1:
+            return ""
+        return f" (nor do the files it extends: {', '.join(map(str, self.files[1:]))})"
+
+
+def load_codelinks_table(
+    path: Path, *, named_directory: Path | None = None
+) -> CodeLinksTable:
+    """Read *path* and every file it ``extend``\\ s, and return the ``[codelinks]``
+    table, through ub-project.
+
+    ubCode's rule for the table: it is taken WHOLE from the nearest file of the chain
+    that has one (ub-project's ``MERGE_RULES``), so a key only a farther file sets is
+    not inherited. Every file of the chain is held, on its own, to ``codelinks`` being a
+    table and to :data:`CODELINKS_KEY_TYPES`, as ubCode reads every file before it
+    merges any: a wrong-typed value a nearer file replaces is still refused.
+
+    ``extend`` is followed from *path* as given, a symlink kept where it is (ub-project
+    normalises lexically, as ubCode does). The values are returned RAW: relative paths
+    are anchored where they are used, at :attr:`~CodeLinksTable.directory`, never here.
+
+    :param path: The TOML file, not resolved.
+    :param named_directory: The directory a table the NAMED file sets is anchored at,
+        for a caller that anchors it somewhere of its own; a base's table is anchored at
+        the base's directory either way (ub-project's ``MergedProject.directory``).
+    :raises CodeLinksKeyTypeError: If a ``[codelinks]`` key has the wrong type in a
+        file of the chain (the message names that file).
+    :raises ub_project.ProjectConfigError: If a file of the chain cannot be read, is
+        not UTF-8 or not valid TOML, if ``codelinks`` is not a table in one of them (the
+        message names that file), or if the chain cannot be followed (a cycle, a
+        missing base, a bad ``extend``).
+    :raises RecursionError: For a pathologically nested file, which ub-project does
+        not wrap -- why both callers also catch ``Exception``.
     """
-    return select_table(load_toml(path), CODELINKS_TABLE, source=path)
+    chain = load_project(path)
+    # two routes: ``codelinks`` that is no table is a file the readers cannot use (a
+    # warning in the Sphinx build, as it always was), a key of the wrong type is a
+    # configuration error (fatal there, as it always was) -- so the tables are checked
+    # first, and ``check_types`` then only ever refuses a key
+    for file in chain.files:
+        select_table(file.data, CODELINKS_TABLE, source=file.path)
+    try:
+        chain.check_types(CODELINKS_TABLE, CODELINKS_KEY_TYPES)
+    except ProjectConfigError as error:
+        raise CodeLinksKeyTypeError(str(error)) from error
+    merged = chain.merge()
+    files = tuple(file.path for file in chain.files)
+    table = select_table(merged.data, CODELINKS_TABLE)
+    if table is None:
+        return CodeLinksTable(files=files, data=None, origin=None, directory=None)
+    return CodeLinksTable(
+        files=files,
+        data=table,
+        origin=merged.origin(CODELINKS_TABLE),
+        directory=merged.directory(CODELINKS_TABLE, named_directory=named_directory),
+    )
 
 
 class CodeLinksProjectConfigType(TypedDict, total=False):
@@ -757,7 +958,7 @@ class CodeLinksConfigType(TypedDict):
 @dataclass
 class CodeLinksConfig:
     @classmethod
-    def from_sphinx(cls, sphinx_config: _SphinxConfig) -> "CodeLinksConfig":
+    def from_sphinx(cls, sphinx_config: "_SphinxConfig") -> "CodeLinksConfig":
         obj = cls()
         src_trace_projects = getattr(sphinx_config, "src_trace_projects", None)
         if isinstance(src_trace_projects, dict):
@@ -807,7 +1008,7 @@ class CodeLinksConfig:
         return object.__setattr__(self, name, value)
 
     @classmethod
-    def add_config_values(cls, app: Sphinx) -> None:
+    def add_config_values(cls, app: "Sphinx") -> None:
         """Add all config values to Sphinx application"""
         for item in fields(cls):
             if item.default_factory is not MISSING:
@@ -856,6 +1057,11 @@ class CodeLinksConfig:
     Any other value, ``./ubproject.toml`` included, is an explicit file and warns
     in both cases. A file that exists but cannot be read or parsed warns
     (``codelinks.config``) either way, as any configured file did at 1.4.0.
+
+    The file's ``extend`` is followed, and ``[codelinks]`` is taken whole from the
+    nearest file of the chain that has one; when that is a file the named one extends,
+    this value becomes that file's absolute path, the directory relative paths are
+    anchored at.
     """
 
     set_local_url: bool = field(
@@ -946,6 +1152,8 @@ class CodeLinksConfig:
 
 def check_schema(config: CodeLinksConfig) -> list[str]:
     """Check only first layer's of schema, so that the nested dict is not validated here."""
+    from jsonschema import ValidationError, validate
+
     errors = []
     for _field_name in CodeLinksConfig.field_names():
         schema = CodeLinksConfig.get_schema(_field_name)
@@ -1049,7 +1257,9 @@ def config_base_dir(confdir: str | Path, config: CodeLinksConfig) -> Path:
 
     The configuration file's directory when ``src_trace_config_from_toml`` names one
     (itself anchored at ``confdir``), else ``confdir``: ``src_dir``, ``git_root`` and
-    the preprocessor paths all resolve against it.
+    the preprocessor paths all resolve against it. For a ``[codelinks]`` table inherited
+    through ``extend``, the TOML loader has set ``config_from_toml`` to the file the
+    table came from (``load_config_from_toml`` in ``sphinx_extension/source_tracing``).
     """
     base = Path(confdir)
     if config.config_from_toml:
@@ -1121,6 +1331,130 @@ def remote_url_pattern_warnings(config: CodeLinksConfig) -> list[str]:
     return warnings
 
 
+def effective_local_url_field(config: CodeLinksConfig) -> str | None:
+    """The field the local URL is written to, or ``None`` when none is written.
+
+    ``None`` when local URLs are off, and when remote URLs are on under the same field
+    name: the remote URL is written to the shared name and the local one is not, the
+    rule every writer of the local URL takes from here (#2709);
+    :func:`url_fields_warning` says so.
+    """
+    if not config.set_local_url:
+        return None
+    if config.set_remote_url and config.remote_url_field == config.local_url_field:
+        return None
+    return config.local_url_field
+
+
+def url_fields_warning(config: CodeLinksConfig) -> str | None:
+    """The warning for a local URL field that is not written because it shares its
+    name with the remote one, both kinds being on (:func:`effective_local_url_field`),
+    or ``None`` (``codelinks.config``)."""
+    if not (
+        config.set_local_url
+        and config.set_remote_url
+        and config.remote_url_field == config.local_url_field
+    ):
+        return None
+    return (
+        f'remote_url_field and local_url_field are both "{config.remote_url_field}"; '
+        "the remote URL is written to it and the local URL is not. Give "
+        "local_url_field another name to keep both"
+    )
+
+
+#: the placeholders a ``remote_url_pattern`` is filled with
+REMOTE_URL_PLACEHOLDERS = ("commit", "path", "line")
+
+#: what ``str.format`` raises for a pattern it cannot fill with the three placeholders
+_FILL_ERRORS = (KeyError, IndexError, ValueError, AttributeError, TypeError)
+
+
+def remote_url_pattern_problems(project: str, pattern: str) -> list[str]:
+    """Why a project's ``remote_url_pattern`` cannot be filled, one message per
+    problem, or ``[]`` (``codelinks.remote_url_pattern``; #2707).
+
+    The pattern is filled by ``str.format`` with ``commit``, ``path`` and ``line``
+    (:func:`~sphinx_codelinks.analyse.utils.fill_remote_url`), so three things stop
+    it: a pattern ``str.format`` cannot parse (an unbalanced brace); a placeholder
+    whose name, the text before its first ``.`` or ``[``, is none of the three (one
+    message per distinct one, as written); and, when neither, a fill with the values
+    the build passes -- a sha, a POSIX path, and the line as a number (a reference,
+    ``codelinks analyse``) and as the text a created need gets (``"1"``, ``"1-L2"``
+    for a marker spanning lines) -- that raises (``{commit:d}``, ``{commit.x}``), or
+    that gives the line as a number and as text differently (``{line:03}``), since a
+    created need's link and a reference's would then disagree. Everything else fills
+    as it always did, format specs and doubled braces included. A project whose
+    pattern has a problem gets no remote links (:func:`remote_url_pattern_fills`).
+    """
+    left_out = "and the project's remote links are left out"
+    try:
+        fields = [
+            (name, conversion, spec)
+            for _text, name, spec, conversion in string.Formatter().parse(pattern)
+            if name is not None
+        ]
+    except ValueError as error:
+        return [
+            f"project {project!r}: remote_url_pattern '{pattern}' is not a valid "
+            f"pattern ({error}), {left_out}"
+        ]
+    unknown: dict[str, None] = {}
+    for name, conversion, spec in fields:
+        if re.split(r"[.\[]", name, maxsplit=1)[0] not in REMOTE_URL_PLACEHOLDERS:
+            written = name + (f"!{conversion}" if conversion else "")
+            unknown.setdefault("{" + written + (f":{spec}" if spec else "") + "}")
+    if unknown:
+        return [
+            f"project {project!r}: remote_url_pattern uses the unknown placeholder "
+            f"{placeholder}; the known ones are {{commit}}, {{path}} and {{line}}, "
+            f"{left_out}"
+            for placeholder in unknown
+        ]
+    filled: dict[int | str, str] = {}
+    for line in (1, "1", "1-L2"):
+        try:
+            filled[line] = pattern.format(commit="0" * 40, path="a/b.c", line=line)
+        except _FILL_ERRORS as error:
+            return [
+                f"project {project!r}: remote_url_pattern '{pattern}' cannot be "
+                f"filled ({error}), {left_out}"
+            ]
+    if filled[1] != filled["1"]:
+        # the same line written by its type: a created need's link and a reference's
+        # would disagree (``{line:03}`` is ``001`` for one, ``100`` for the other)
+        return [
+            f"project {project!r}: remote_url_pattern '{pattern}' cannot be filled "
+            "alike for every link ({line} is text in a created need's link and a "
+            "number in a reference's, and this pattern formats the two differently), "
+            f"{left_out}"
+        ]
+    return []
+
+
+def remote_url_pattern_fills(pattern: str) -> bool:
+    """Whether ``pattern`` can be filled: the one rule the two places a pattern is
+    taken for filling apply (``project_analysis.url_context``, the build's, and
+    ``AnalyseProjects.run``, ``codelinks analyse``'s), which leave out the remote links
+    of a project whose pattern cannot be (:func:`remote_url_pattern_problems`)."""
+    return not remote_url_pattern_problems("", pattern)
+
+
+def remote_url_placeholder_warnings(config: CodeLinksConfig) -> list[str]:
+    """:func:`remote_url_pattern_problems` of every project that sets a pattern,
+    whether or not remote URLs are on."""
+    if not isinstance(config.projects, dict):
+        return []
+    warnings = []
+    for name, project_config in config.projects.items():
+        if not isinstance(project_config, dict):
+            continue
+        pattern = project_config.get("remote_url_pattern")
+        if isinstance(pattern, str) and pattern:
+            warnings.extend(remote_url_pattern_problems(name, pattern))
+    return warnings
+
+
 def _url_fields(config: CodeLinksConfig) -> set[str]:
     """The names of the URL fields the extension registers (when switched on)."""
     names: set[str] = set()
@@ -1135,7 +1469,7 @@ CORE_LINK_TYPES: frozenset[str] = frozenset({"links", "parent_needs"})
 """The link types every Sphinx-Needs project has."""
 
 
-def declared_link_types(sphinx_config: _SphinxConfig) -> frozenset[str]:
+def declared_link_types(sphinx_config: "_SphinxConfig") -> frozenset[str]:
     """The need link types a Sphinx configuration declares.
 
     The core ones, ``needs_links``' keys and ``needs_extra_links``' ``option`` names:
@@ -1275,7 +1609,9 @@ def _validate_preprocessor_dict(preproc: dict[str, object]) -> None:
     becomes ``["c", "p", "p", "1", "7"]`` → five bogus ``-D`` flags. Fail loud.
 
     :param preproc: the raw ``[preprocessor]`` mapping from TOML.
-    :raises TypeError: if a key has the wrong type.
+    :raises TypeError: if a key has the wrong type, or ``header_language`` is neither
+        ``"c"`` nor ``"c++"`` (through the channel every other error of the section
+        takes).
     """
     for key in ("defines", "includes"):
         value = preproc.get(key)
@@ -1286,13 +1622,27 @@ def _validate_preprocessor_dict(preproc: dict[str, object]) -> None:
                 f"[preprocessor] {key} must be a list of strings, "
                 f"got {type(value).__name__}: {value!r}"
             )
-    for key in ("compile_commands", "std"):
+    for key in (
+        "compile_commands",
+        "std",
+        "c_std",
+        "header_language",
+        "resource_dir",
+        "target",
+        "sysroot",
+    ):
         value = preproc.get(key)
         if value is not None and not isinstance(value, str):
             raise TypeError(
                 f"[preprocessor] {key} must be a string, "
                 f"got {type(value).__name__}: {value!r}"
             )
+    header_language = preproc.get("header_language")
+    if header_language is not None and header_language not in HEADER_LANGUAGES:
+        raise TypeError(
+            f'[preprocessor] header_language must be "c" or "c++", '
+            f"got {header_language!r}"
+        )
 
 
 REMOVED_ANALYSE_KEYS: dict[str, str] = {
@@ -1387,7 +1737,7 @@ def convert_analyse_config(
                     analyse_config_dict[k] = Path(v)
                 else:
                     # dynamical assignment
-                    analyse_config_dict[k] = v  # ty: ignore[invalid-key]
+                    analyse_config_dict[k] = v  # ty: ignore[non-literal-typed-dict-key]
 
         # Get oneline_comment_style configuration
         oneline_comment_style_dict: OneLineCommentStyleType | None = config_dict.get(
@@ -1430,6 +1780,21 @@ def convert_analyse_config(
                 defines=list(preprocessor_dict.get("defines", [])),  # ty: ignore[invalid-argument-type]
                 includes=[Path(str(p)) for p in preprocessor_dict.get("includes", [])],  # ty: ignore[not-iterable]
                 std=str(preprocessor_dict.get("std", DEFAULT_CPP_STD)),
+                c_std=str(preprocessor_dict.get("c_std", DEFAULT_C_STD)),
+                header_language=str(
+                    preprocessor_dict.get("header_language", DEFAULT_HEADER_LANGUAGE)
+                ),
+                resource_dir=(
+                    Path(str(preprocessor_dict["resource_dir"]))
+                    if preprocessor_dict.get("resource_dir")
+                    else None
+                ),
+                target=str(preprocessor_dict.get("target") or "").strip() or None,
+                sysroot=(
+                    Path(str(preprocessor_dict["sysroot"]))
+                    if preprocessor_dict.get("sysroot")
+                    else None
+                ),
             )
 
     if src_discover:

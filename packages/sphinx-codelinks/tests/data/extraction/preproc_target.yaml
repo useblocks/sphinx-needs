@@ -1,0 +1,1622 @@
+# The target a file is read for by the libclang engine (#4865).
+#
+# libclang reads no target from a compile command's compiler: it parses with its own
+# `clang`, for the triple it was built for (the machine running the extraction), unless
+# the arguments carry `--target`. The engine reads the target the build declares: the
+# entry's own `--target`, else the target its compiler's name carries by clang's own
+# rule (`<triple>-gcc`, `-g++`, `-cc`, `-clang`, behind a launcher, with a version or a
+# directory), when its first part is an architecture libclang models, else the `target`
+# setting (key `target` here, the `[preprocessor] target` setting), else the machine
+# running it. A file with no entry of its own that no entry includes (such a header)
+# reads the setting alone; a header an entry includes, that entry's target. A
+# file whose declared target the pinned libclang cannot read (an entry's own
+# `--target=xtensa-esp32-elf`, a setting naming one, a declared target clang refuses
+# with the entry's flags) is read as written: no arm of any `#if` is left out; so is a
+# file whose every parse clang refuses for a target it reads (a native entry's
+# `-mfpmath=vfp`), and a source such an entry includes. Every case below gives the
+# same markers on every machine: none of them is read for the machine running it, or
+# each reads an arm no machine that runs the extraction takes (`__XTENSA__`), or it is
+# read as written.
+#
+# The `sysroot` cases (useblocks/ubcode#4870, key `sysroot` here: the
+# `[preprocessor] sysroot` setting, a path relative to the case's directory, as the
+# setting resolves against the configuration file's) give a cross target the C
+# library its toolchain finds itself: inserted as `--sysroot` into a parse read for a
+# target that is not the machine running it, unless the entry names its own system
+# headers (`--sysroot`, `-nostdinc`, `--no-standard-includes`, `-nostdlibinc`, and
+# `-isysroot`, unless libclang reads the setting's sysroot beside it for the parse's
+# target, asked of libclang: it does for arm-none-eabi, Linux, MinGW and others, and
+# not for macOS, iOS, Cygwin, generic ELF and others, nor for a target it cannot answer
+# for; not `-isystem`). The fake C library is written with `files`, and is no
+# machine's: a parse that does not take the setting finds no `__NEWLIB__` wherever it
+# runs. clang's bare-metal driver reads `<sysroot>/include`
+# for arm-none-eabi.
+
+cross_gcc_entry_takes_its_target_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  compile_commands:
+    - file: case.c
+      arguments: ["arm-none-eabi-gcc", "-mcpu=cortex-m3", "-mthumb", "-c", "case.c"]
+  source: |
+    // @Always, IMPL_T1_ALWAYS, impl, [REQ]
+    #if defined(__x86_64__)
+    // @x86, IMPL_T1_X86, impl, [REQ]
+    #elif defined(__ARM_ARCH_7M__) && defined(__thumb2__)
+    // @cortex-m3, IMPL_T1_CM3, impl, [REQ]
+    #elif defined(__arm__)
+    // @arm, IMPL_T1_ARM, impl, [REQ]
+    #else
+    // @other, IMPL_T1_OTHER, impl, [REQ]
+    #endif
+  # The compiler's name carries the target arm-none-eabi, and the entry's own
+  # -mcpu=cortex-m3 -mthumb refine it to ARMv7-M Thumb-2, as the compiler reads them:
+  # IMPL_T1_ALWAYS, IMPL_T1_CM3. Read for the machine running it, an x86-64 one would
+  # give IMPL_T1_X86 and an Arm64 one IMPL_T1_OTHER.
+
+triple_clang_name_takes_its_target_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  compile_commands:
+    - file: case.c
+      arguments: ["thumbv7em-none-eabihf-clang", "-c", "case.c"]
+  source: |
+    // @Always, IMPL_T2_ALWAYS, impl, [REQ]
+    #if defined(__x86_64__)
+    // @x86, IMPL_T2_X86, impl, [REQ]
+    #elif defined(__ARM_ARCH_7M__) && defined(__thumb2__)
+    // @cortex-m3, IMPL_T2_CM3, impl, [REQ]
+    #elif defined(__arm__)
+    // @arm, IMPL_T2_ARM, impl, [REQ]
+    #else
+    // @other, IMPL_T2_OTHER, impl, [REQ]
+    #endif
+  # A clang named for its target carries it too: thumbv7em-none-eabihf, ARMv7E-M,
+  # which is not ARMv7-M: IMPL_T2_ALWAYS, IMPL_T2_ARM.
+
+launcher_versioned_cross_name_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  compile_commands:
+    - file: case.c
+      arguments: ["ccache", "/opt/sdk/bin/arm-zephyr-eabi-gcc-12.2.0", "-mcpu=cortex-m3", "-mthumb", "-c", "case.c"]
+  source: |
+    // @Always, IMPL_T3_ALWAYS, impl, [REQ]
+    #if defined(__x86_64__)
+    // @x86, IMPL_T3_X86, impl, [REQ]
+    #elif defined(__ARM_ARCH_7M__) && defined(__thumb2__)
+    // @cortex-m3, IMPL_T3_CM3, impl, [REQ]
+    #elif defined(__arm__)
+    // @arm, IMPL_T3_ARM, impl, [REQ]
+    #else
+    // @other, IMPL_T3_OTHER, impl, [REQ]
+    #endif
+  # The compiler is the last leading word, behind the launcher, and its name is read
+  # without its directory and its version: arm-zephyr-eabi, refined to ARMv7-M:
+  # IMPL_T3_ALWAYS, IMPL_T3_CM3.
+
+explicit_target_beats_compiler_name_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  compile_commands:
+    - file: case.c
+      arguments: ["aarch64-linux-gnu-clang", "--target=arm-none-eabi", "-c", "case.c"]
+  source: |
+    // @Always, IMPL_T4_ALWAYS, impl, [REQ]
+    #if defined(__x86_64__)
+    // @x86, IMPL_T4_X86, impl, [REQ]
+    #elif defined(__ARM_ARCH_7M__) && defined(__thumb2__)
+    // @cortex-m3, IMPL_T4_CM3, impl, [REQ]
+    #elif defined(__arm__)
+    // @arm, IMPL_T4_ARM, impl, [REQ]
+    #else
+    // @other, IMPL_T4_OTHER, impl, [REQ]
+    #endif
+  # The entry's own --target wins over its compiler's name, as in clang:
+  # arm-none-eabi, not aarch64 (which defines no __arm__): IMPL_T4_ALWAYS, IMPL_T4_ARM.
+
+input_file_is_not_the_compiler_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  compile_commands:
+    - file: case.c
+      arguments: ["arm-none-eabi-gcc", "case.c", "-mcpu=cortex-m3", "-mthumb", "-c"]
+  source: |
+    // @Always, IMPL_T5_ALWAYS, impl, [REQ]
+    #if defined(__x86_64__)
+    // @x86, IMPL_T5_X86, impl, [REQ]
+    #elif defined(__ARM_ARCH_7M__) && defined(__thumb2__)
+    // @cortex-m3, IMPL_T5_CM3, impl, [REQ]
+    #elif defined(__arm__)
+    // @arm, IMPL_T5_ARM, impl, [REQ]
+    #else
+    // @other, IMPL_T5_OTHER, impl, [REQ]
+    #endif
+  # The input written before the options is a leading word too, and not the
+  # compiler: the compiler is the last leading word that is not the entry's file:
+  # IMPL_T5_ALWAYS, IMPL_T5_CM3.
+
+setting_states_the_target_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  std: c11
+  extract: [oneline]
+  target: thumbv7em-none-eabihf
+  source: |
+    // @Always, IMPL_T6_ALWAYS, impl, [REQ]
+    #if defined(__x86_64__)
+    // @x86, IMPL_T6_X86, impl, [REQ]
+    #elif defined(__ARM_ARCH_7M__) && defined(__thumb2__)
+    // @cortex-m3, IMPL_T6_CM3, impl, [REQ]
+    #elif defined(__arm__)
+    // @arm, IMPL_T6_ARM, impl, [REQ]
+    #else
+    // @other, IMPL_T6_OTHER, impl, [REQ]
+    #endif
+  # No compilation database applies: the file is read with the defines, for the
+  # target the setting states: IMPL_T6_ALWAYS, IMPL_T6_ARM.
+
+setting_does_not_override_the_entry_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  target: x86_64-unknown-linux-gnu
+  compile_commands:
+    - file: case.c
+      arguments: ["arm-none-eabi-gcc", "-mcpu=cortex-m3", "-mthumb", "-c", "case.c"]
+  source: |
+    // @Always, IMPL_T7_ALWAYS, impl, [REQ]
+    #if defined(__x86_64__)
+    // @x86, IMPL_T7_X86, impl, [REQ]
+    #elif defined(__ARM_ARCH_7M__) && defined(__thumb2__)
+    // @cortex-m3, IMPL_T7_CM3, impl, [REQ]
+    #elif defined(__arm__)
+    // @arm, IMPL_T7_ARM, impl, [REQ]
+    #else
+    // @other, IMPL_T7_OTHER, impl, [REQ]
+    #endif
+  # The setting fills what the build does not say and never overrides what it says:
+  # the compiler's name carries arm-none-eabi: IMPL_T7_ALWAYS, IMPL_T7_CM3.
+
+setting_fills_an_entry_that_names_none_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  target: thumbv7em-none-eabihf
+  compile_commands:
+    - file: case.c
+      arguments: ["gcc", "-c", "case.c"]
+  source: |
+    // @Always, IMPL_T8_ALWAYS, impl, [REQ]
+    #if defined(__x86_64__)
+    // @x86, IMPL_T8_X86, impl, [REQ]
+    #elif defined(__ARM_ARCH_7M__) && defined(__thumb2__)
+    // @cortex-m3, IMPL_T8_CM3, impl, [REQ]
+    #elif defined(__arm__)
+    // @arm, IMPL_T8_ARM, impl, [REQ]
+    #else
+    // @other, IMPL_T8_OTHER, impl, [REQ]
+    #endif
+  # A native compiler's name carries no target, and the entry has no --target: the
+  # setting's target is read: IMPL_T8_ALWAYS, IMPL_T8_ARM.
+
+header_takes_the_setting_libclang:
+  lang: cpp_header
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  target: thumbv7em-none-eabihf
+  compile_commands:
+    - file: one.c
+      arguments: ["arm-none-eabi-gcc", "-mcpu=cortex-m4", "-mthumb", "-mfloat-abi=hard", "-c", "one.c"]
+  source: |
+    #pragma once
+    // @Always, IMPL_T9_ALWAYS, impl, [REQ]
+    #if defined(__x86_64__)
+    // @x86, IMPL_T9_X86, impl, [REQ]
+    #elif defined(__arm__)
+    // @arm, IMPL_T9_ARM, impl, [REQ]
+    #else
+    // @other, IMPL_T9_OTHER, impl, [REQ]
+    #endif
+  # A header has no entry of its own, and no entry includes it (one.c is not on disk):
+  # it is read with the defines, for the target the setting states, never for the
+  # target of the entries alone (their target without their flags, -mfloat-abi=hard
+  # among them, would blank arms their build compiles): IMPL_T9_ALWAYS, IMPL_T9_ARM.
+
+unmodelled_compiler_target_reads_every_file_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  compile_commands:
+    - file: case.c
+      arguments: ["xtensa-esp32-elf-gcc", "-c", "case.c"]
+  source: |
+    // @Always, IMPL_T10_ALWAYS, impl, [REQ]
+    #if defined(__XTENSA__)
+    // @xtensa, IMPL_T10_XTENSA, impl, [REQ]
+    #else
+    // @not xtensa, IMPL_T10_NOT_XTENSA, impl, [REQ]
+    #endif
+  # The compiler's name carries xtensa-esp32-elf, whose architecture the pinned
+  # libclang does not model: as clang's driver, the engine takes a name's prefix only
+  # when its architecture is one libclang has (passed to it, this one would fail the
+  # parse and lose every marker of the file). As libclang reads the rest of the prefix
+  # as a system (`elf`), it is the build's target, one the engine cannot read: the file
+  # is read as written, every arm kept, and a warning says so
+  # (`codelinks.preprocessor_target_unknown`, not part of this case's warnings):
+  # IMPL_T10_ALWAYS, IMPL_T10_XTENSA, IMPL_T10_NOT_XTENSA.
+
+unmodelled_entry_target_reads_every_file_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  compile_commands:
+    - file: case.c
+      arguments: ["clang", "--target=xtensa-esp32-elf", "-c", "case.c"]
+  source: |
+    // @Always, IMPL_T11_ALWAYS, impl, [REQ]
+    #if defined(__XTENSA__)
+    // @xtensa, IMPL_T11_XTENSA, impl, [REQ]
+    #else
+    // @not xtensa, IMPL_T11_NOT_XTENSA, impl, [REQ]
+    #endif
+  # The entry's own --target is one the pinned libclang does not model: passed on,
+  # the parse fails and the file is dropped with every marker. Nothing else names
+  # the build's target, so no arm can be left out soundly: the file is read as
+  # written, every arm kept, and a warning says so
+  # (`codelinks.preprocessor_target_unknown`, not part of this case's warnings, as
+  # `codelinks.builtin_header` is not): IMPL_T11_ALWAYS, IMPL_T11_XTENSA,
+  # IMPL_T11_NOT_XTENSA.
+
+unknown_target_keeps_every_arm_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  compile_commands:
+    - file: case.c
+      arguments: ["clang", "--target=xtensa-esp32-elf", "-c", "case.c"]
+  source: |
+    // @Always, IMPL_T12_ALWAYS, impl, [REQ]
+    #ifdef __XTENSA__
+    // @xtensa, IMPL_T12_XTENSA, impl, [REQ]
+    #endif
+    #if defined(__arm__)
+    // @arm, IMPL_T12_ARM, impl, [REQ]
+    #elif defined(__x86_64__) || defined(_WIN32)
+    // @x86 or windows, IMPL_T12_X86_WIN, impl, [REQ]
+    #else
+    // @other, IMPL_T12_OTHER, impl, [REQ]
+    #endif
+  # An Xtensa entry is read as written on every machine: the arm only Xtensa takes,
+  # the Arm one, the x86-64 or Windows one and the `#else` are all kept, whatever the
+  # machine running the extraction defines: IMPL_T12_ALWAYS, IMPL_T12_XTENSA,
+  # IMPL_T12_ARM, IMPL_T12_X86_WIN, IMPL_T12_OTHER.
+
+unknown_setting_keeps_every_arm_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  std: c11
+  extract: [oneline]
+  target: tricore-elf
+  source: |
+    // @Always, IMPL_T13_ALWAYS, impl, [REQ]
+    #if defined(__x86_64__)
+    // @x86, IMPL_T13_X86, impl, [REQ]
+    #elif defined(__aarch64__)
+    // @arm64, IMPL_T13_ARM64, impl, [REQ]
+    #else
+    // @other, IMPL_T13_OTHER, impl, [REQ]
+    #endif
+  # No compilation database applies, and the setting names a target the pinned
+  # libclang does not model: the file is read as written: IMPL_T13_ALWAYS,
+  # IMPL_T13_X86, IMPL_T13_ARM64, IMPL_T13_OTHER.
+
+refused_entry_target_keeps_every_arm_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  compile_commands:
+    - file: case.c
+      arguments: ["clang", "--target=arm-none-eabi", "-mcmse", "-c", "case.c"]
+  source: |
+    // @Always, IMPL_T16_ALWAYS, impl, [REQ]
+    #ifdef __ARM_FEATURE_CMSE
+    // @cmse, IMPL_T16_CMSE, impl, [REQ]
+    #endif
+    #if defined(__arm__)
+    // @arm, IMPL_T16_ARM, impl, [REQ]
+    #else
+    // @not arm, IMPL_T16_NOT_ARM, impl, [REQ]
+    #endif
+  # The entry's own target, with its own -mcmse, which asks for ARMv8-M security
+  # extensions arm-none-eabi without -mcpu does not have: clang refuses it, and no CPU
+  # flag is left to leave out. No other target is the build's, so the file is read as
+  # written, every arm kept: IMPL_T16_ALWAYS, IMPL_T16_CMSE, IMPL_T16_ARM,
+  # IMPL_T16_NOT_ARM.
+
+unknown_target_refused_everywhere_keeps_every_arm_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  compile_commands:
+    - file: case.c
+      arguments: ["clang", "--target=xtensa-esp32-elf", "-mfpmath=vfp", "-c", "case.c"]
+  source: |
+    // @Always, IMPL_T17_ALWAYS, impl, [REQ]
+    int always;
+    #ifdef __XTENSA__
+    // @xtensa, IMPL_T17_XTENSA, impl, [REQ]
+    int xtensa;
+    #endif
+    #if defined(__arm__)
+    // @arm, IMPL_T17_ARM, impl, [REQ]
+    int arm;
+    #else
+    // @not arm, IMPL_T17_NOT_ARM, impl, [REQ]
+    int not_arm;
+    #endif
+  # An Xtensa entry whose -mfpmath=vfp clang refuses for every machine that runs the
+  # extraction (x86-64 and Arm64): even the parse for its comments is refused. Its
+  # target is unknown, so no parse decides an arm, and it is read as written without
+  # libclang, by the tree-sitter engine (each marker on the declaration below it):
+  # IMPL_T17_ALWAYS, IMPL_T17_XTENSA, IMPL_T17_ARM, IMPL_T17_NOT_ARM.
+
+unknown_entry_target_is_not_the_settings_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  target: thumbv7em-none-eabihf
+  compile_commands:
+    - file: case.c
+      arguments: ["clang", "-target", "xtensa-esp32-elf", "-c", "case.c"]
+  source: |
+    // @Always, IMPL_T14_ALWAYS, impl, [REQ]
+    #if defined(__arm__)
+    // @arm, IMPL_T14_ARM, impl, [REQ]
+    #else
+    // @not arm, IMPL_T14_NOT_ARM, impl, [REQ]
+    #endif
+  # The setting fills what the build does not say, and this entry says Xtensa: its
+  # target is unknown, not the setting's, so the file is read as written, not for
+  # thumbv7em-none-eabihf: IMPL_T14_ALWAYS, IMPL_T14_ARM, IMPL_T14_NOT_ARM.
+
+unknown_compiler_target_is_not_the_settings_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  target: thumbv7em-none-eabihf
+  compile_commands:
+    - file: case.c
+      arguments: ["/opt/esp/tools/bin/xtensa-esp32-elf-gcc", "-mlongcalls", "-c", "case.c"]
+  source: |
+    // @Always, IMPL_T15_ALWAYS, impl, [REQ]
+    #ifdef __XTENSA__
+    // @xtensa, IMPL_T15_XTENSA, impl, [REQ]
+    #endif
+    #if defined(__arm__)
+    // @arm, IMPL_T15_ARM, impl, [REQ]
+    #else
+    // @not arm, IMPL_T15_NOT_ARM, impl, [REQ]
+    #endif
+  # The compiler's name carries xtensa-esp32-elf, the build's target, which the pinned
+  # libclang does not model; the setting fills only what the build does not say, so
+  # the file is read as written, not for thumbv7em-none-eabihf: IMPL_T15_ALWAYS,
+  # IMPL_T15_XTENSA, IMPL_T15_ARM, IMPL_T15_NOT_ARM.
+
+known_target_refused_everywhere_keeps_every_arm_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  compile_commands:
+    - file: case.c
+      arguments: ["gcc", "-mfpmath=vfp", "-c", "case.c"]
+  source: |
+    // @Always, IMPL_T18_ALWAYS, impl, [REQ]
+    int always;
+    #ifdef __XTENSA__
+    // @xtensa, IMPL_T18_XTENSA, impl, [REQ]
+    int xtensa;
+    #endif
+    #if defined(__arm__)
+    // @arm, IMPL_T18_ARM, impl, [REQ]
+    int arm;
+    #else
+    // @not arm, IMPL_T18_NOT_ARM, impl, [REQ]
+    int not_arm;
+    #endif
+  # A native entry names no target, so it is read for the machine running the
+  # extraction, a target libclang reads; but its -mfpmath=vfp is refused for every
+  # machine that runs it (x86-64 and Arm64), so every parse is refused. No parse
+  # decides an arm, so it is read as written without libclang, by the tree-sitter
+  # engine (each marker on the declaration below it), and a warning says so
+  # (`codelinks.preprocessor_parse_refused`, not part of this case's warnings):
+  # IMPL_T18_ALWAYS, IMPL_T18_XTENSA, IMPL_T18_ARM, IMPL_T18_NOT_ARM.
+
+refused_includer_confirms_by_its_include_lines_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    unity.c: |
+      #ifdef __XTENSA__
+      #include "case.c"
+      #endif
+  compile_commands:
+    - file: unity.c
+      arguments: ["gcc", "-mfpmath=vfp", "-c", "unity.c"]
+  source: |
+    // @Always, IMPL_T19_ALWAYS, impl, [REQ]
+    int always;
+    #if defined(__arm__)
+    // @arm, IMPL_T19_ARM, impl, [REQ]
+    int arm;
+    #else
+    // @not arm, IMPL_T19_NOT_ARM, impl, [REQ]
+    int not_arm;
+    #endif
+  # case.c has no entry; the entry unity.c includes it, in an arm only Xtensa takes,
+  # and every parse of unity.c is refused (-mfpmath=vfp, on every machine). No parse
+  # decides which of its #include lines it compiles, so its #include line confirms
+  # case.c, which is read as written through it, every marker kept, never skipped as
+  # not in the compilation database: IMPL_T19_ALWAYS, IMPL_T19_ARM, IMPL_T19_NOT_ARM.
+
+cross_entry_takes_the_sysroot_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  sysroot: newlib
+  files:
+    newlib/include/stdio.h: "#pragma once\n#define __NEWLIB__ 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["arm-none-eabi-gcc", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_S1_ALWAYS, impl, [REQ]
+    #ifdef __NEWLIB__
+    // @newlib, IMPL_S1_NEWLIB, impl, [REQ]
+    #else
+    // @other, IMPL_S1_OTHER, impl, [REQ]
+    #endif
+  # The compiler's name carries arm-none-eabi, not the machine running it, and the entry
+  # names no system headers of its own: the setting is given as --sysroot, newlib's
+  # stdio.h is found: IMPL_S1_ALWAYS, IMPL_S1_NEWLIB. Without the setting, stdio.h is
+  # not found and the #else arm is read.
+
+cross_entry_without_the_sysroot_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    newlib/include/stdio.h: "#pragma once\n#define __NEWLIB__ 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["arm-none-eabi-gcc", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_S2_ALWAYS, impl, [REQ]
+    #ifdef __NEWLIB__
+    // @newlib, IMPL_S2_NEWLIB, impl, [REQ]
+    #else
+    // @other, IMPL_S2_OTHER, impl, [REQ]
+    #endif
+  # No setting: the reading before it existed. stdio.h is not found (the parse goes
+  # on past it), __NEWLIB__ is undefined: IMPL_S2_ALWAYS, IMPL_S2_OTHER.
+
+entry_vendor_isystem_takes_the_sysroot_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  sysroot: newlib
+  files:
+    newlib/include/stdio.h: "#pragma once\n#define __NEWLIB__ 1\n"
+    vendor/cmsis.h: "#pragma once\n#define __CMSIS_GENERIC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["arm-none-eabi-gcc", "-isystem", "vendor", "-c", "case.c"]
+  source: |
+    #include <cmsis.h>
+    #include <stdio.h>
+    // @Always, IMPL_S3_ALWAYS, impl, [REQ]
+    #ifdef __CMSIS_GENERIC
+    // @cmsis, IMPL_S3_CMSIS, impl, [REQ]
+    #endif
+    #ifdef __NEWLIB__
+    // @newlib, IMPL_S3_NEWLIB, impl, [REQ]
+    #else
+    // @other, IMPL_S3_OTHER, impl, [REQ]
+    #endif
+  # An entry's -isystem (CMake's SYSTEM include directories: CMSIS, a vendor SDK) adds a
+  # directory before the implicit ones and removes none: GCC searches it, then its own
+  # C library. The setting is given beside it, so the parse does the same: the vendor
+  # directory's cmsis.h and newlib's stdio.h are both found: IMPL_S3_ALWAYS,
+  # IMPL_S3_CMSIS, IMPL_S3_NEWLIB. (A stdio.h in the -isystem directory would still win.)
+
+entry_own_sysroot_is_not_overridden_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  sysroot: newlib
+  files:
+    newlib/include/stdio.h: "#pragma once\n#define __NEWLIB__ 1\n"
+    own/include/stdio.h: "#pragma once\n#define __OWN_LIBC__ 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["arm-none-eabi-gcc", "--sysroot=own", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_S6_ALWAYS, impl, [REQ]
+    #ifdef __NEWLIB__
+    // @newlib, IMPL_S6_NEWLIB, impl, [REQ]
+    #elif defined(__OWN_LIBC__)
+    // @own, IMPL_S6_OWN, impl, [REQ]
+    #else
+    // @other, IMPL_S6_OTHER, impl, [REQ]
+    #endif
+  # The entry replaces its system directories itself (--sysroot; so do -nostdinc,
+  # -nostdlibinc, and -isysroot where the setting would not be read beside it): the
+  # setting is not given, and the entry's own sysroot, relative to its directory (the
+  # case's), is read: IMPL_S6_ALWAYS, IMPL_S6_OWN.
+
+host_entry_ignores_the_sysroot_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  sysroot: newlib
+  files:
+    newlib/include/stdio.h: "#pragma once\n#define __NEWLIB__ 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["gcc", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_S4_ALWAYS, impl, [REQ]
+    #ifdef __NEWLIB__
+    // @newlib, IMPL_S4_NEWLIB, impl, [REQ]
+    #else
+    // @other, IMPL_S4_OTHER, impl, [REQ]
+    #endif
+  # A native compiler names no target: the file is read for the machine running it,
+  # which never takes the setting; its own stdio.h (or none) defines no __NEWLIB__:
+  # IMPL_S4_ALWAYS, IMPL_S4_OTHER.
+
+header_no_entry_includes_takes_the_sysroot_with_a_cross_target_libclang:
+  lang: cpp_header
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  target: arm-none-eabi
+  sysroot: newlib
+  files:
+    newlib/include/newlib.h: "#pragma once\n"
+  compile_commands:
+    - file: one.c
+      arguments: ["arm-none-eabi-gcc", "-c", "one.c"]
+  source: |
+    #pragma once
+    // @Always, IMPL_S5_ALWAYS, impl, [REQ]
+    #if __has_include(<newlib.h>)
+    // @has, IMPL_S5_HAS, impl, [REQ]
+    #else
+    // @not, IMPL_S5_NOT, impl, [REQ]
+    #endif
+  # No entry includes the header (one.c is not on disk): it is read with the
+  # [preprocessor] table for the target setting, a cross one, so it takes the sysroot;
+  # __has_include is a condition that reading decides: IMPL_S5_ALWAYS, IMPL_S5_HAS.
+
+isysroot_does_not_block_the_sysroot_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  sysroot: newlib
+  files:
+    newlib/include/stdio.h: "#pragma once\n#define __NEWLIB__ 1\n"
+    own/include/stdio.h: "#pragma once\n#define OWN_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["arm-none-eabi-gcc", "-isysroot", "own", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_S7_ALWAYS, impl, [REQ]
+    #ifdef __NEWLIB__
+    // @newlib, IMPL_S7_NEWLIB, impl, [REQ]
+    #elif defined(OWN_LIBC)
+    // @own, IMPL_S7_OWN, impl, [REQ]
+    #else
+    // @other, IMPL_S7_OTHER, impl, [REQ]
+    #endif
+  # An entry's -isysroot, for a target for which libclang reads the setting's sysroot
+  # beside it (arm-none-eabi), does not name its system headers: GCC keeps reading its
+  # own C library, and libclang finds none in the -isysroot directory. The setting is
+  # given beside it, as for an entry that names none: newlib's stdio.h is read, own's
+  # is not: IMPL_S7_ALWAYS, IMPL_S7_NEWLIB.
+
+isysroot_keeps_the_equals_prefix_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  sysroot: newlib
+  files:
+    newlib/include/stdio.h: "#pragma once\n#define __NEWLIB__ 1\n"
+    newlib/eq/eq.h: "#pragma once\n#define EQ_SETTING 1\n"
+    own/include/stdio.h: "#pragma once\n#define OWN_LIBC 1\n"
+    own/eq/eq.h: "#pragma once\n#define EQ_OWN 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["arm-none-eabi-gcc", "-isysroot", "own", "-I=/eq", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    #include <eq.h>
+    // @Always, IMPL_S8_ALWAYS, impl, [REQ]
+    #ifdef __NEWLIB__
+    // @newlib, IMPL_S8_NEWLIB, impl, [REQ]
+    #elif defined(OWN_LIBC)
+    // @own, IMPL_S8_OWN, impl, [REQ]
+    #endif
+    #ifdef EQ_OWN
+    // @eq own, IMPL_S8_EQ_OWN, impl, [REQ]
+    #elif defined(EQ_SETTING)
+    // @eq setting, IMPL_S8_EQ_SETTING, impl, [REQ]
+    #endif
+  # The setting is given as --sysroot beside the entry's -isysroot, which still moves
+  # an =-prefixed directory: -I=/eq is own/eq, not newlib/eq, as GCC reads it, while
+  # stdio.h is newlib's: IMPL_S8_ALWAYS, IMPL_S8_NEWLIB, IMPL_S8_EQ_OWN.
+
+isysroot_without_the_setting_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    newlib/include/stdio.h: "#pragma once\n#define __NEWLIB__ 1\n"
+    own/include/stdio.h: "#pragma once\n#define OWN_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["arm-none-eabi-gcc", "-isysroot", "own", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_S9_ALWAYS, impl, [REQ]
+    #ifdef __NEWLIB__
+    // @newlib, IMPL_S9_NEWLIB, impl, [REQ]
+    #elif defined(OWN_LIBC)
+    // @own, IMPL_S9_OWN, impl, [REQ]
+    #else
+    // @other, IMPL_S9_OTHER, impl, [REQ]
+    #endif
+  # No setting: the reading before it existed. The -isysroot directory is not searched
+  # for arm-none-eabi, so stdio.h is not found: IMPL_S9_ALWAYS,
+  # IMPL_S9_OTHER.
+
+own_sysroot_and_isysroot_are_not_overridden_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  sysroot: newlib
+  files:
+    newlib/include/stdio.h: "#pragma once\n#define __NEWLIB__ 1\n"
+    own/include/stdio.h: "#pragma once\n#define OWN_LIBC 1\n"
+    own2/include/stdio.h: "#pragma once\n#define OWN2_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["arm-none-eabi-gcc", "--sysroot=own2", "-isysroot", "own", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_S10_ALWAYS, impl, [REQ]
+    #ifdef __NEWLIB__
+    // @newlib, IMPL_S10_NEWLIB, impl, [REQ]
+    #elif defined(OWN2_LIBC)
+    // @own2, IMPL_S10_OWN2, impl, [REQ]
+    #elif defined(OWN_LIBC)
+    // @own, IMPL_S10_OWN, impl, [REQ]
+    #else
+    // @other, IMPL_S10_OTHER, impl, [REQ]
+    #endif
+  # The entry's own --sysroot names its system headers, whatever -isysroot beside it
+  # says: the setting is not given, and own2's stdio.h is read: IMPL_S10_ALWAYS,
+  # IMPL_S10_OWN2.
+
+apple_target_isysroot_is_the_entrys_own_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  sysroot: newlib
+  files:
+    newlib/include/stdio.h: "#pragma once\n#define __NEWLIB__ 1\n"
+    sdk/usr/include/stdio.h: "#pragma once\n#define SDK_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["clang", "--target=arm64-apple-macos14", "-isysroot", "sdk", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_S11_ALWAYS, impl, [REQ]
+    #ifdef __NEWLIB__
+    // @newlib, IMPL_S11_NEWLIB, impl, [REQ]
+    #elif defined(SDK_LIBC)
+    // @sdk, IMPL_S11_SDK, impl, [REQ]
+    #else
+    // @other, IMPL_S11_OTHER, impl, [REQ]
+    #endif
+  # For macOS -isysroot is the SDK, which libclang reads the system headers from even
+  # with a --sysroot beside it (<sdk>/usr/include): it is the entry's own, and the
+  # setting is not given. On an arm64 macOS machine the target is the machine's own,
+  # read the same way: the same reading everywhere: IMPL_S11_ALWAYS, IMPL_S11_SDK.
+
+# The `derived_` cases (a sysroot derived from the compiler's path): an entry of a
+# bare-metal GNU toolchain whose compiler is named with a directory, and no `sysroot`
+# setting, is given the C library beside the compiler, as GCC finds it: the first of
+# `<bin>/../<triple>` (the Arm GNU toolchain) and `<bin>/../lib/<triple>` (Debian,
+# Ubuntu) that holds `include/stdio.h`. Only for a target decided from the compiler's
+# name whose last component starts with `eabi` or `elf` and for which libclang reads a
+# bare-metal sysroot (`include`, not `usr/include`); never for a bare name (no `PATH`
+# lookup), an entry with `--specs` or `-B`, a header no entry includes; the setting and
+# the entry's own `--sysroot` win. The fake toolchain is written with `files`, its
+# compiler an empty file named RELATIVE to the entry's directory (the case's), and
+# defines a macro no machine's C library defines.
+
+derived_from_the_tarball_layout_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D1_ALWAYS, impl, [REQ]
+    #ifdef TOOLCHAIN_LIBC
+    // @toolchain, IMPL_D1_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D1_OTHER, impl, [REQ]
+    #endif
+  # The Arm GNU toolchain's layout, <bin>/../arm-none-eabi: its stdio.h is read with no
+  # setting: IMPL_D1_ALWAYS, IMPL_D1_TOOLCHAIN.
+
+derived_from_the_debian_layout_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/lib/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D2_ALWAYS, impl, [REQ]
+    #ifdef TOOLCHAIN_LIBC
+    // @toolchain, IMPL_D2_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D2_OTHER, impl, [REQ]
+    #endif
+  # Debian's and Ubuntu's layout, <bin>/../lib/arm-none-eabi: IMPL_D2_ALWAYS,
+  # IMPL_D2_TOOLCHAIN.
+
+derived_from_the_first_layout_that_holds_stdio_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TARBALL_LIBC 1\n"
+    toolchain/lib/arm-none-eabi/include/stdio.h: "#pragma once\n#define DEBIAN_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D3_ALWAYS, impl, [REQ]
+    #ifdef TARBALL_LIBC
+    // @tarball, IMPL_D3_TARBALL, impl, [REQ]
+    #elif defined(DEBIAN_LIBC)
+    // @debian, IMPL_D3_DEBIAN, impl, [REQ]
+    #else
+    // @other, IMPL_D3_OTHER, impl, [REQ]
+    #endif
+  # Both layouts hold a stdio.h: the first, <bin>/../arm-none-eabi, is the sysroot:
+  # IMPL_D3_ALWAYS, IMPL_D3_TARBALL.
+
+derived_not_without_stdio_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/newlib.h: "#pragma once\n#define DEFAULT_NEWLIB 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "-c", "case.c"]
+  source: |
+    // @Always, IMPL_D4_ALWAYS, impl, [REQ]
+    #if __has_include(<newlib.h>)
+    // @has, IMPL_D4_HAS, impl, [REQ]
+    #else
+    // @not, IMPL_D4_NOT, impl, [REQ]
+    #endif
+  # The candidate holds an include directory but no include/stdio.h: it is not a C
+  # library's, nothing is derived, and its newlib.h is not on the search path:
+  # IMPL_D4_ALWAYS, IMPL_D4_NOT.
+
+derived_not_for_a_bare_compiler_name_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["arm-none-eabi-gcc", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D5_ALWAYS, impl, [REQ]
+    #ifdef TOOLCHAIN_LIBC
+    // @toolchain, IMPL_D5_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D5_OTHER, impl, [REQ]
+    #endif
+  # The compiler is named without a directory: PATH is never read, nothing is derived,
+  # stdio.h is not found: IMPL_D5_ALWAYS, IMPL_D5_OTHER.
+
+derived_not_with_specs_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "--specs=nano.specs", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D6_ALWAYS, impl, [REQ]
+    #ifdef TOOLCHAIN_LIBC
+    // @toolchain, IMPL_D6_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D6_OTHER, impl, [REQ]
+    #endif
+  # --specs=nano.specs has GCC read other headers first (newlib-nano's), and the
+  # toolchain holds no nano.specs to read: the spec file must ship with the toolchain,
+  # so nothing is derived: IMPL_D6_ALWAYS, IMPL_D6_OTHER.
+
+derived_not_with_b_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "-Bprefix/", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D7_ALWAYS, impl, [REQ]
+    #ifdef TOOLCHAIN_LIBC
+    // @toolchain, IMPL_D7_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D7_OTHER, impl, [REQ]
+    #endif
+  # -B<prefix> has GCC search <prefix>/include before its own C library: nothing is
+  # derived: IMPL_D7_ALWAYS, IMPL_D7_OTHER.
+
+derived_not_over_the_setting_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  sysroot: newlib
+  files:
+    newlib/include/stdio.h: "#pragma once\n#define SETTING_LIBC 1\n"
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D8_ALWAYS, impl, [REQ]
+    #ifdef SETTING_LIBC
+    // @setting, IMPL_D8_SETTING, impl, [REQ]
+    #elif defined(TOOLCHAIN_LIBC)
+    // @toolchain, IMPL_D8_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D8_OTHER, impl, [REQ]
+    #endif
+  # The setting, when set, always wins: IMPL_D8_ALWAYS, IMPL_D8_SETTING.
+
+derived_not_over_the_entrys_own_sysroot_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    own/include/stdio.h: "#pragma once\n#define OWN_LIBC 1\n"
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "--sysroot=own", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D9_ALWAYS, impl, [REQ]
+    #ifdef OWN_LIBC
+    // @own, IMPL_D9_OWN, impl, [REQ]
+    #elif defined(TOOLCHAIN_LIBC)
+    // @toolchain, IMPL_D9_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D9_OTHER, impl, [REQ]
+    #endif
+  # The entry's own --sysroot names its system headers: IMPL_D9_ALWAYS, IMPL_D9_OWN.
+
+derived_not_for_a_linux_named_compiler_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/aarch64-linux-gnu-gcc: ""
+    toolchain/aarch64-linux-gnu/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+    toolchain/lib/aarch64-linux-gnu/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/aarch64-linux-gnu-gcc", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D10_ALWAYS, impl, [REQ]
+    #ifdef TOOLCHAIN_LIBC
+    // @toolchain, IMPL_D10_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D10_OTHER, impl, [REQ]
+    #endif
+  # A Linux cross compiler, with a tree at both places that would match: Linux is not a
+  # bare-metal target, nothing is derived (whatever stdio.h the machine has, it defines
+  # no TOOLCHAIN_LIBC): IMPL_D10_ALWAYS, IMPL_D10_OTHER.
+
+derived_not_for_a_mingw_named_compiler_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/x86_64-w64-mingw32-gcc: ""
+    toolchain/x86_64-w64-mingw32/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+    toolchain/lib/x86_64-w64-mingw32/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/x86_64-w64-mingw32-gcc", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D11_ALWAYS, impl, [REQ]
+    #ifdef TOOLCHAIN_LIBC
+    // @toolchain, IMPL_D11_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D11_OTHER, impl, [REQ]
+    #endif
+  # MinGW reads a sysroot's include, as a bare-metal target does, but its name is no
+  # bare-metal one: nothing is derived (a MinGW found on the machine's PATH by libclang
+  # itself defines no TOOLCHAIN_LIBC): IMPL_D11_ALWAYS, IMPL_D11_OTHER.
+
+derived_through_a_launcher_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["ccache", "toolchain/bin/arm-none-eabi-gcc", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D12_ALWAYS, impl, [REQ]
+    #ifdef TOOLCHAIN_LIBC
+    // @toolchain, IMPL_D12_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D12_OTHER, impl, [REQ]
+    #endif
+  # A launcher word before the compiler: the compiler is the word after it, and its
+  # toolchain is read: IMPL_D12_ALWAYS, IMPL_D12_TOOLCHAIN.
+
+derived_for_a_header_through_its_includer_libclang:
+  lang: cpp_header
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    one.c: |
+      #include "case.h"
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+  compile_commands:
+    - file: one.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "-c", "one.c"]
+  source: |
+    #pragma once
+    #include <stdio.h>
+    // @Always, IMPL_D13_ALWAYS, impl, [REQ]
+    #ifdef TOOLCHAIN_LIBC
+    // @toolchain, IMPL_D13_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D13_OTHER, impl, [REQ]
+    #endif
+  # The header is read through one.c's entry, whose parse takes the sysroot derived
+  # from its compiler: IMPL_D13_ALWAYS, IMPL_D13_TOOLCHAIN.
+
+derived_not_for_a_header_no_entry_includes_libclang:
+  lang: cpp_header
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  target: arm-none-eabi
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+  compile_commands:
+    - file: one.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "-c", "one.c"]
+  source: |
+    #pragma once
+    // @Always, IMPL_D14_ALWAYS, impl, [REQ]
+    #if __has_include(<stdio.h>)
+    // @has, IMPL_D14_HAS, impl, [REQ]
+    #else
+    // @not, IMPL_D14_NOT, impl, [REQ]
+    #endif
+  # No entry includes the header (one.c is not on disk): it is read with the
+  # [preprocessor] table for the target setting, which names no compiler: nothing is
+  # derived, though an entry's compiler would give one: IMPL_D14_ALWAYS, IMPL_D14_NOT.
+
+derived_not_with_a_response_file_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    nano.rsp: "--specs=nano.specs\n"
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "@nano.rsp", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D15_ALWAYS, impl, [REQ]
+    #ifdef TOOLCHAIN_LIBC
+    // @toolchain, IMPL_D15_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D15_OTHER, impl, [REQ]
+    #endif
+  # GCC reads a response file's words (here --specs=nano.specs: newlib-nano's headers
+  # first); the engine leaves the @file word out and cannot see into it, so an entry
+  # with one derives nothing: IMPL_D15_ALWAYS, IMPL_D15_OTHER.
+
+derived_not_with_iwithprefix_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+    pfx/inc/stdio.h: "#pragma once\n#define PREFIX_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "-iprefix", "pfx/", "-iwithprefix", "inc", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D16_ALWAYS, impl, [REQ]
+    #ifdef PREFIX_LIBC
+    // @prefix, IMPL_D16_PREFIX, impl, [REQ]
+    #elif defined(TOOLCHAIN_LIBC)
+    // @toolchain, IMPL_D16_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D16_OTHER, impl, [REQ]
+    #endif
+  # GCC searches -iwithprefix's directory ahead of its C library, clang after a
+  # sysroot's: nothing is derived, and pfx/inc's stdio.h is read, as GCC reads it:
+  # IMPL_D16_ALWAYS, IMPL_D16_PREFIX.
+
+derived_not_for_a_clang_named_compiler_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-clang: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-clang", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D17_ALWAYS, impl, [REQ]
+    #ifdef TOOLCHAIN_LIBC
+    // @toolchain, IMPL_D17_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D17_OTHER, impl, [REQ]
+    #endif
+  # A clang driver named for the target reads <bin>/../lib/clang-runtimes/<triple>,
+  # never <bin>/../<triple>: only a GNU driver's name (gcc, g++, c++, cpp) derives:
+  # IMPL_D17_ALWAYS, IMPL_D17_OTHER.
+
+derived_not_with_include_with_prefix_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+    pfx/inc/stdio.h: "#pragma once\n#define PREFIX_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "-iprefix", "pfx/", "--include-with-prefix", "inc", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D18_ALWAYS, impl, [REQ]
+    #ifdef PREFIX_LIBC
+    // @prefix, IMPL_D18_PREFIX, impl, [REQ]
+    #elif defined(TOOLCHAIN_LIBC)
+    // @toolchain, IMPL_D18_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D18_OTHER, impl, [REQ]
+    #endif
+  # --include-with-prefix is GCC's long alias of -iwithprefix: a long option outside the
+  # short allow-list (--, --std, --param, --coverage, --pedantic, --pedantic-errors,
+  # --sysroot, --target) derives nothing, and pfx/inc's stdio.h is read, as GCC reads it:
+  # IMPL_D18_ALWAYS, IMPL_D18_PREFIX.
+
+derived_not_with_an_abbreviated_specs_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "--spec", "nano.specs", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D19_ALWAYS, impl, [REQ]
+    #ifdef TOOLCHAIN_LIBC
+    // @toolchain, IMPL_D19_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D19_OTHER, impl, [REQ]
+    #endif
+  # GCC reads "--spec nano.specs" as --specs=nano.specs (a unique abbreviation of a long
+  # option, its value separate) and reads newlib-nano's headers: --spec is not on the
+  # allow-list, so nothing is derived: IMPL_D19_ALWAYS, IMPL_D19_OTHER.
+
+derived_not_with_iwithprefix_in_wp_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+    pfx/inc/stdio.h: "#pragma once\n#define PREFIX_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "-iprefix", "pfx/", "-Wp,-iwithprefix,inc", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D20_ALWAYS, impl, [REQ]
+    #ifdef PREFIX_LIBC
+    // @prefix, IMPL_D20_PREFIX, impl, [REQ]
+    #elif defined(TOOLCHAIN_LIBC)
+    // @toolchain, IMPL_D20_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D20_OTHER, impl, [REQ]
+    #endif
+  # Each item of a -Wp, list is read as a word of its own: -iwithprefix there refuses as
+  # it does written alone: nothing is derived, and pfx/inc's stdio.h is read, as GCC
+  # reads it: IMPL_D20_ALWAYS, IMPL_D20_PREFIX.
+
+derived_not_after_an_env_launcher_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+    inc/stdio.h: "#pragma once\n#define CPATH_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["env", "CPATH=inc", "toolchain/bin/arm-none-eabi-gcc", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D21_ALWAYS, impl, [REQ]
+    #ifdef CPATH_LIBC
+    // @cpath, IMPL_D21_CPATH, impl, [REQ]
+    #elif defined(TOOLCHAIN_LIBC)
+    // @toolchain, IMPL_D21_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D21_OTHER, impl, [REQ]
+    #endif
+  # Only ccache, sccache and distcc may stand before the compiler: GCC reads inc/stdio.h
+  # through CPATH here, which the engine does not model, so nothing is derived and the
+  # toolchain's stdio.h is not read: IMPL_D21_ALWAYS, IMPL_D21_OTHER (read as before).
+
+derived_not_with_a_refused_word_as_a_value_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "-isystem", "-Bnowhere/", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    // @Always, IMPL_D22_ALWAYS, impl, [REQ]
+    #ifdef TOOLCHAIN_LIBC
+    // @toolchain, IMPL_D22_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D22_OTHER, impl, [REQ]
+    #endif
+  # Every word after the compiler is judged on its own, also as another option's
+  # separate value: "-Bnowhere/" refuses though it is -isystem's directory (libclang
+  # reads it as one, which does not exist), so nothing is derived: IMPL_D22_ALWAYS,
+  # IMPL_D22_OTHER.
+
+# The `derived_specs_` cases: an entry's `--specs=NAME` (or `-specs=NAME`) word is read
+# where a sysroot is derived, for an Arm EABI toolchain only. Its file must ship with
+# the toolchain, in the places GCC 13 searches for it (`<sysroot>/lib`,
+# `<top>/lib/gcc/<triple>/<version>`, ...; `<top>/lib/gcc/<triple>` holding exactly one
+# version directory), every copy byte-identical, may only rename and define
+# the link-time specs, and may add a directory searched first only in nano.specs' one
+# form (`-isystem =/include/newlib-nano`, `=` being the sysroot of the Arm GNU layout);
+# then the sysroot is derived as for an entry without it. A file that adds a directory
+# counts only after a word that cannot take the next word as its value. Each case's
+# newlib.h of newlib-nano defines a macro only it defines, which decides the need.
+
+derived_specs_nosys_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/lib/gcc/arm-none-eabi/13.2.1/README: "GCC's one version directory\n"
+    toolchain/libexec/gcc/arm-none-eabi/13.2.1/README: "where its cc1 lives\n"
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+    toolchain/arm-none-eabi/include/newlib.h: "#pragma once\n#define DEFAULT_NEWLIB 1\n"
+    toolchain/arm-none-eabi/lib/nosys.specs: "%rename link_gcc_c_sequence                nosys_link_gcc_c_sequence\n\n*nosys_libgloss:\n-lnosys\n\n*nosys_libc:\n%{!specs=nano.specs:-lc} %{specs=nano.specs:-lc_nano}\n\n*link_gcc_c_sequence:\n%(nosys_link_gcc_c_sequence) --start-group %G %(nosys_libc) %(nosys_libgloss) --end-group\n\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "--specs=nosys.specs", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    #include <newlib.h>
+    // @Always, IMPL_D23_ALWAYS, impl, [REQ]
+    #if defined(NANO_LIBC)
+    // @nano, IMPL_D23_NANO, impl, [REQ]
+    #elif defined(TOOLCHAIN_LIBC)
+    // @toolchain, IMPL_D23_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D23_OTHER, impl, [REQ]
+    #endif
+  # nosys.specs only renames and defines link-time specs: the sysroot is derived as
+  # without it: IMPL_D23_ALWAYS, IMPL_D23_TOOLCHAIN.
+
+derived_specs_nano_reads_newlib_nano_first_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/lib/gcc/arm-none-eabi/13.2.1/README: "GCC's one version directory\n"
+    toolchain/libexec/gcc/arm-none-eabi/13.2.1/README: "where its cc1 lives\n"
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+    toolchain/arm-none-eabi/include/newlib.h: "#pragma once\n#define DEFAULT_NEWLIB 1\n"
+    toolchain/arm-none-eabi/include/newlib-nano/newlib.h: "#pragma once\n#define NANO_LIBC 1\n"
+    toolchain/arm-none-eabi/lib/nano.specs: "%rename link nano_link\n%rename cpp_unique_options nano_cpp_unique_options\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(nano_cpp_unique_options)\n\n*nano_libc:\n-lc_nano\n\n*link:\n%(nano_link) %(nano_libc)\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "-mthumb", "--specs=nano.specs", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    #include <newlib.h>
+    // @Always, IMPL_D24_ALWAYS, impl, [REQ]
+    #if defined(NANO_LIBC)
+    // @nano, IMPL_D24_NANO, impl, [REQ]
+    #elif defined(TOOLCHAIN_LIBC)
+    // @toolchain, IMPL_D24_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D24_OTHER, impl, [REQ]
+    #endif
+  # nano.specs' form: the sysroot is derived and <sysroot>/include/newlib-nano is
+  # searched first, as GCC does, so its newlib.h is read: IMPL_D24_ALWAYS, IMPL_D24_NANO.
+
+derived_specs_refused_file_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/lib/gcc/arm-none-eabi/13.2.1/README: "GCC's one version directory\n"
+    toolchain/libexec/gcc/arm-none-eabi/13.2.1/README: "where its cc1 lives\n"
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+    toolchain/arm-none-eabi/include/newlib.h: "#pragma once\n#define DEFAULT_NEWLIB 1\n"
+    toolchain/arm-none-eabi/include/newlib-nano/newlib.h: "#pragma once\n#define NANO_LIBC 1\n"
+    toolchain/arm-none-eabi/lib/pico.specs: "*cpp:\n-isystem =/include/newlib-nano %(cpp)\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "--specs=pico.specs", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    #include <newlib.h>
+    // @Always, IMPL_D25_ALWAYS, impl, [REQ]
+    #if defined(NANO_LIBC)
+    // @nano, IMPL_D25_NANO, impl, [REQ]
+    #elif defined(TOOLCHAIN_LIBC)
+    // @toolchain, IMPL_D25_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D25_OTHER, impl, [REQ]
+    #endif
+  # The file redefines `cpp`, a compile-time spec: not accepted, nothing is derived,
+  # stdio.h is not found: IMPL_D25_ALWAYS, IMPL_D25_OTHER.
+
+derived_specs_missing_from_the_toolchain_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/lib/gcc/arm-none-eabi/13.2.1/README: "GCC's one version directory\n"
+    toolchain/libexec/gcc/arm-none-eabi/13.2.1/README: "where its cc1 lives\n"
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+    toolchain/arm-none-eabi/include/newlib.h: "#pragma once\n#define DEFAULT_NEWLIB 1\n"
+    nosys.specs: "%rename link_gcc_c_sequence                nosys_link_gcc_c_sequence\n\n*nosys_libgloss:\n-lnosys\n\n*nosys_libc:\n%{!specs=nano.specs:-lc} %{specs=nano.specs:-lc_nano}\n\n*link_gcc_c_sequence:\n%(nosys_link_gcc_c_sequence) --start-group %G %(nosys_libc) %(nosys_libgloss) --end-group\n\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "--specs=nosys.specs", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    #include <newlib.h>
+    // @Always, IMPL_D26_ALWAYS, impl, [REQ]
+    #if defined(NANO_LIBC)
+    // @nano, IMPL_D26_NANO, impl, [REQ]
+    #elif defined(TOOLCHAIN_LIBC)
+    // @toolchain, IMPL_D26_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D26_OTHER, impl, [REQ]
+    #endif
+  # nosys.specs is only in the entry's directory (GCC's working-directory fallback),
+  # not in the toolchain: nothing is derived: IMPL_D26_ALWAYS, IMPL_D26_OTHER.
+
+derived_specs_equals_form_in_the_debian_layout_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/lib/gcc/arm-none-eabi/13.2.1/README: "GCC's one version directory\n"
+    toolchain/lib/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+    toolchain/lib/arm-none-eabi/include/newlib.h: "#pragma once\n#define DEFAULT_NEWLIB 1\n"
+    toolchain/lib/arm-none-eabi/include/newlib-nano/newlib.h: "#pragma once\n#define NANO_LIBC 1\n"
+    toolchain/lib/arm-none-eabi/lib/nano.specs: "%rename link nano_link\n%rename cpp_unique_options nano_cpp_unique_options\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(nano_cpp_unique_options)\n\n*nano_libc:\n-lc_nano\n\n*link:\n%(nano_link) %(nano_libc)\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "--specs=nano.specs", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    #include <newlib.h>
+    // @Always, IMPL_D27_ALWAYS, impl, [REQ]
+    #if defined(NANO_LIBC)
+    // @nano, IMPL_D27_NANO, impl, [REQ]
+    #elif defined(TOOLCHAIN_LIBC)
+    // @toolchain, IMPL_D27_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D27_OTHER, impl, [REQ]
+    #endif
+  # The Debian layout's GCC has no sysroot of its own and keeps `=/...` as written,
+  # so an `=` directory there is not accepted: nothing is derived: IMPL_D27_ALWAYS,
+  # IMPL_D27_OTHER.
+
+derived_specs_nano_after_xlinker_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/lib/gcc/arm-none-eabi/13.2.1/README: "GCC's one version directory\n"
+    toolchain/libexec/gcc/arm-none-eabi/13.2.1/README: "where its cc1 lives\n"
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+    toolchain/arm-none-eabi/include/newlib.h: "#pragma once\n#define DEFAULT_NEWLIB 1\n"
+    toolchain/arm-none-eabi/include/newlib-nano/newlib.h: "#pragma once\n#define NANO_LIBC 1\n"
+    toolchain/arm-none-eabi/lib/nano.specs: "%rename link nano_link\n%rename cpp_unique_options nano_cpp_unique_options\n\n*cpp_unique_options:\n-isystem =/include/newlib-nano %(nano_cpp_unique_options)\n\n*nano_libc:\n-lc_nano\n\n*link:\n%(nano_link) %(nano_libc)\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "-Xlinker", "--specs=nano.specs", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    #include <newlib.h>
+    // @Always, IMPL_D28_ALWAYS, impl, [REQ]
+    #if defined(NANO_LIBC)
+    // @nano, IMPL_D28_NANO, impl, [REQ]
+    #elif defined(TOOLCHAIN_LIBC)
+    // @toolchain, IMPL_D28_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D28_OTHER, impl, [REQ]
+    #endif
+  # After -Xlinker, GCC hands the spec word to the linker and reads no spec file: a
+  # file that adds a directory is not accepted there, nothing is derived:
+  # IMPL_D28_ALWAYS, IMPL_D28_OTHER.
+
+derived_specs_not_for_another_target_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/riscv64-unknown-elf-gcc: ""
+    toolchain/lib/gcc/riscv64-unknown-elf/13.2.1/README: "GCC's one version directory\n"
+    toolchain/riscv64-unknown-elf/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+    toolchain/riscv64-unknown-elf/include/newlib.h: "#pragma once\n#define DEFAULT_NEWLIB 1\n"
+    toolchain/riscv64-unknown-elf/lib/nosys.specs: "%rename link_gcc_c_sequence                nosys_link_gcc_c_sequence\n\n*nosys_libgloss:\n-lnosys\n\n*nosys_libc:\n%{!specs=nano.specs:-lc} %{specs=nano.specs:-lc_nano}\n\n*link_gcc_c_sequence:\n%(nosys_link_gcc_c_sequence) --start-group %G %(nosys_libc) %(nosys_libgloss) --end-group\n\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/riscv64-unknown-elf-gcc", "--specs=nosys.specs", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    #include <newlib.h>
+    // @Always, IMPL_D29_ALWAYS, impl, [REQ]
+    #if defined(NANO_LIBC)
+    // @nano, IMPL_D29_NANO, impl, [REQ]
+    #elif defined(TOOLCHAIN_LIBC)
+    // @toolchain, IMPL_D29_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D29_OTHER, impl, [REQ]
+    #endif
+  # GCC's own spec names were measured for arm-none-eabi only: a riscv toolchain's
+  # spec word derives nothing, as before spec files were read, though the file is the
+  # Arm GNU nosys.specs: IMPL_D29_ALWAYS, IMPL_D29_OTHER.
+
+derived_specs_not_with_two_version_directories_libclang:
+  lang: c
+  engine: libclang
+  config: default
+  defines: []
+  extract: [oneline]
+  files:
+    toolchain/bin/arm-none-eabi-gcc: ""
+    toolchain/lib/gcc/arm-none-eabi/13.2.1/README: "one version directory\n"
+    toolchain/libexec/gcc/arm-none-eabi/13.2.1/README: "where its cc1 lives\n"
+    toolchain/lib/gcc/arm-none-eabi/14.1.0/README: "and another\n"
+    toolchain/arm-none-eabi/include/stdio.h: "#pragma once\n#define TOOLCHAIN_LIBC 1\n"
+    toolchain/arm-none-eabi/include/newlib.h: "#pragma once\n#define DEFAULT_NEWLIB 1\n"
+    toolchain/arm-none-eabi/lib/nosys.specs: "%rename link_gcc_c_sequence                nosys_link_gcc_c_sequence\n\n*nosys_libgloss:\n-lnosys\n\n*nosys_libc:\n%{!specs=nano.specs:-lc} %{specs=nano.specs:-lc_nano}\n\n*link_gcc_c_sequence:\n%(nosys_link_gcc_c_sequence) --start-group %G %(nosys_libc) %(nosys_libgloss) --end-group\n\n"
+  compile_commands:
+    - file: case.c
+      arguments: ["toolchain/bin/arm-none-eabi-gcc", "--specs=nosys.specs", "-c", "case.c"]
+  source: |
+    #include <stdio.h>
+    #include <newlib.h>
+    // @Always, IMPL_D30_ALWAYS, impl, [REQ]
+    #if defined(NANO_LIBC)
+    // @nano, IMPL_D30_NANO, impl, [REQ]
+    #elif defined(TOOLCHAIN_LIBC)
+    // @toolchain, IMPL_D30_TOOLCHAIN, impl, [REQ]
+    #else
+    // @other, IMPL_D30_OTHER, impl, [REQ]
+    #endif
+  # Two version directories under lib/gcc/arm-none-eabi: which one the compiler
+  # searches is not known without running it, so the spec file is not accepted and
+  # nothing is derived: IMPL_D30_ALWAYS, IMPL_D30_OTHER.

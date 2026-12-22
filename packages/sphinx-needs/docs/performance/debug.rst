@@ -3,6 +3,11 @@
 Runtime debugging
 =================
 
+.. page-summary::
+
+   How to find what makes a Sphinx-Needs build slow with ``needs_debug_measurement``, and the command
+   line, JSON and HTML reports it writes.
+
 .. versionadded:: 1.3.0
 
 The build time of Sphinx is based on a lot of indicators, especially when Sphinx-Needs is used and self-written

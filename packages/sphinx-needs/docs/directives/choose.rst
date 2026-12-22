@@ -3,6 +3,11 @@
 choose
 ======
 
+.. page-summary::
+
+   How to include exactly one of several branches of content chosen by the project's variant data, with
+   ``choose``, ``when`` and ``otherwise``, in reStructuredText and MyST.
+
 .. versionadded:: 9.0.0
 
 The ``choose`` directive includes one of several branches of content,

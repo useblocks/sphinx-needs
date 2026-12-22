@@ -65,6 +65,13 @@ _TOML_ESCAPES = {
 _TOML_DECODE_ERROR: type[Exception] = _toml.TOMLDecodeError
 
 
+def shown(path: str | os.PathLike[str]) -> str:
+    """*path* as a message shows it: as written, unless it holds a character that does not
+    print (a NUL, which a TOML escape can put in a path), then as a Python literal."""
+    text = os.fspath(path)
+    return text if text.isprintable() else repr(text)
+
+
 class ProjectConfigError(Exception):
     """The one exception this package raises, for every hard failure.
 
@@ -150,22 +157,39 @@ def load_toml(path: Path) -> dict[str, object]:
     A missing file is a failure here too: whether an absent file is fine is the
     consumer's decision, taken before it calls this.
 
-    :raises ProjectConfigError: If the file cannot be read, is not UTF-8, or is not valid TOML.
+    :raises ProjectConfigError: If the file cannot be read (its path included), is not
+        UTF-8, or is not valid TOML -- nested too deeply for the parser included.
     """
+    where = shown(path)
     try:
-        with path.open("rb") as handle:
+        handle = path.open("rb")
+    except (OSError, ValueError) as error:
+        # ValueError: a path the system refuses outright, such as one holding a NUL
+        msg = f"{where}: cannot be read: {error}"
+        raise ProjectConfigError(msg) from error
+    try:
+        with handle:
             # the parser is typed ``-> dict[str, Any]``; everything downstream is ``object``
             data = cast("dict[str, object]", _toml.load(handle))
     except _TOML_DECODE_ERROR as error:
-        msg = f"{path}: invalid TOML: {error}"
+        msg = f"{where}: invalid TOML: {error}"
         raise ProjectConfigError(msg) from error
     except UnicodeDecodeError as error:
         # the parser decodes the bytes itself, and a file saved in another encoding raises
         # neither of the two errors around it
-        msg = f"{path}: not valid UTF-8 TOML: {error}"
+        msg = f"{where}: not valid UTF-8 TOML: {error}"
+        raise ProjectConfigError(msg) from error
+    except ValueError as error:
+        # a value the parser reads but Python cannot hold: an integer past the
+        # conversion limit
+        msg = f"{where}: invalid TOML: {error}"
+        raise ProjectConfigError(msg) from error
+    except RecursionError as error:
+        # nesting deeper than the parser can follow (§1.4: out of contract, but refused)
+        msg = f"{where}: invalid TOML: nested too deeply ({error})"
         raise ProjectConfigError(msg) from error
     except OSError as error:
-        msg = f"{path}: cannot be read: {error}"
+        msg = f"{where}: cannot be read: {error}"
         raise ProjectConfigError(msg) from error
     return data
 
@@ -182,7 +206,14 @@ def loads_toml(text: str, source: str | os.PathLike[str]) -> dict[str, object]:
         # the parser is typed ``-> dict[str, Any]``; everything downstream is ``object``
         return cast("dict[str, object]", _toml.loads(text))
     except _TOML_DECODE_ERROR as error:
-        msg = f"{os.fspath(source)}: invalid TOML: {error}"
+        msg = f"{shown(source)}: invalid TOML: {error}"
+        raise ProjectConfigError(msg) from error
+    except ValueError as error:
+        # an integer past Python's conversion limit, as in `load_toml`
+        msg = f"{shown(source)}: invalid TOML: {error}"
+        raise ProjectConfigError(msg) from error
+    except RecursionError as error:
+        msg = f"{shown(source)}: invalid TOML: nested too deeply ({error})"
         raise ProjectConfigError(msg) from error
 
 

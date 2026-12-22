@@ -2,6 +2,13 @@
 
 needimport
 ==========
+
+.. page-summary::
+
+   How to import the needs of a ``needs.json`` file, local or remote, with ``needimport``: path forms,
+   ID prefixes and namespaces, version and filter selection, and overriding tags, layout and templates
+   on import.
+
 .. versionadded:: 0.1.33
 
 ``needimport`` allows the import of needs from a JSON file.
@@ -75,6 +82,51 @@ file's own ``needs_schema``, the default of the field in the project that wrote 
 from this project's declarations: a need type's default here does not fill it. This
 project's defaults fill only a field to which the file's schema gives no default.
 
+An imported need has the :ref:`parts <need_part>` its content marks, in the order written,
+then the parts its record states (its ``parts``) whose id its content does not mark, in the
+record's order, each with its key in ``parts`` as its id and its text on one line: each run
+of white space that holds a line break (LF, VT, FF, CR, NEL U+0085, LS U+2028 or PS U+2029)
+is one space, and every other character is kept. Where both give an id, the content's part
+is the part, with its text, and nothing is reported. A part whose id is not one word (it
+holds white space or a control character) is not taken; a ``:hide:`` import whose content
+is not read keeps it (see below). The back links a record gives a part are not read: this project computes its own.
+A part's key other than ``id``, ``content`` and the back links of a link type this project
+has is reported once for the need, naming each such part and its keys, as
+``needs.unknown_part_keys``: for every part the record states, also one that is not taken
+and one whose id the content marks. Such a key costs no part.
+The parts the record states alone are shown in a block after the need's content (see
+:ref:`stated parts <need_stated_parts>`), so a link or a ``:need:`` reference to one is live
+and lands there.
+They are parts like any other, so a view whose filter the need passes lists them too while
+:ref:`needs_views_include_parts` is unset or ``True``, and while it is unset reports
+``needs.views_include_parts``: set it to ``False`` to select needs alone, or to ``True`` to
+keep the parts without the report.
+
+A ``needs.json`` that Sphinx-Needs wrote states each need's parts: those its content marked,
+and those it was given there (its stated parts). So where this project reads each content as
+the writing project did, a need that had no stated part there has none here, and its page is
+unchanged. Two cases do not: a content holding an ``.. include::`` this project cannot
+resolve, or may not read (:ref:`needs_import_restrict_content`), whose parts the record
+carries without their text, and a content in another markup than this project reads it in,
+such as a MyST need read as reStructuredText, whose ``{np}`` role is no role there; their
+parts are stated parts, and in the second the part's text is on the page twice.
+:ref:`parse_by_doctype <needimport_parse_by_doctype>` reads each content in the markup its
+record names, where this project has a parser for it, which removes the second. A need that
+had stated parts there (imported, or given by ``create_need``) has them here, with the same
+texts, in the file's order, which is by id, so its block can list them in another order than
+the writing project's.
+``:id_prefix:`` and ``:namespace:`` change the need's id and never a part's, and
+:ref:`needs_import_restrict_content` does not change the parts a record states. A need
+imported with ``:hide:``, whose content is not read (:ref:`needs_hidden_needs` unset), has
+its record's parts alone, as the record gives them: a part whose id is not one word, and a
+text holding a line break, included. Under ``needs_hidden_needs = "collapsed"`` its content
+is read, and it has its parts as a need imported without ``:hide:`` has them.
+
+.. versionchanged:: 9.4.0
+
+   A part the record states that the content does not mark is kept; it was dropped, and a
+   link to it was dead.
+
 .. note::
 
    If you are rebuilding documentation incrementally (for example, when using ``sphinx-autobuild``), Sphinx  automatically detects changes to the *local* JSON files. However, with remote URLs or a ``file://`` URL, you must run a Sphinx build with the ``-E`` flag to rebuild the environment from scratch when the remote file changes.
@@ -103,7 +155,56 @@ This may be useful to avoid duplicated ids.
 
     The content is opaque markup: every occurrence of a file id as a whole word is
     rewritten, inside code blocks and file names too; an id inside a longer word is left
-    as it is.
+    as it is, and so is one that is one end of a longer ``::``-joined id (``REQ_1`` in
+    ``other::REQ_1`` or ``REQ_1::x``). A single ``:`` beside an id does not join it, nor
+    does a ``::`` followed (or preceded) by anything but a letter, a digit, ``_`` or
+    ``-``: white space, punctuation, a third ``:`` or the end of the text (``see
+    REQ_1::`` is rewritten). Each id of the file is tested on its own, so a shorter file
+    id inside a longer one that is left as it is may be rewritten: with the file ids
+    ``REQ_1.SUB_2`` and ``SUB_2``, ``x::REQ_1.SUB_2`` becomes ``x::REQ_1.imp_SUB_2``
+    with the prefix ``imp_``.
+
+.. _needimport_namespace:
+
+namespace
+~~~~~~~~~
+
+.. versionadded:: 9.4.0
+
+Puts the imported needs into a :ref:`namespace <namespaced_ids>`, so that a supplier's
+ids cannot clash with this project's: with ``:namespace: SUP``, the file's ``REQ_1`` is
+imported as ``SUP::REQ_1`` and its ``nc::REQ_2`` as ``SUP::nc::REQ_2``, and every
+reference inside the file to one of its own needs (a link, a link default of the file's
+schema, an id written in the content) gets the same ``SUP::`` in front, as described for
+``id_prefix`` above. A namespace may have several levels: ``:namespace: sup::m2`` gives
+``sup::m2::REQ_1``.
+
+.. code-block:: rst
+
+   .. needimport:: supplier/needs.json
+      :namespace: SUP
+
+``:namespace: SUP`` is ``:id_prefix: SUP::``, with the namespace checked: it is one or more
+segments joined by ``::``, each segment one or more ASCII letters, ASCII digits, ``_`` or
+``-``. A value that is not a namespace (``SUP::``, ``a b``), and ``:namespace:`` given
+together with ``:id_prefix:``, are each one ``needs.needimport`` warning at the directive,
+saying what to write instead, and the directive imports nothing.
+
+The ids are read as a namespace only with :ref:`needs_namespaced_ids` on. With it off (the
+default in 9.x) the prefix is added all the same, every id is a plain id, and the directive
+gives one ``needs.namespaced_ids_off`` warning saying so.
+
+With it on, a need of the file whose id cannot be joined to a namespace -- an id that
+starts with ``:``, or that holds ``::`` but is not a namespaced id, such as ``a::::b`` -- is
+imported all the same, as ``SUP::a::::b``: a plain id, outside the namespace, which the
+links of the file still reach. The directive then gives one ``needs.import_namespace``
+warning, saying how many of the needs it imports are outside the namespace and naming the
+first five. Add ``"needs.import_namespace"`` to ``suppress_warnings`` to silence that
+warning alone; ``"needs.namespaced_ids_off"`` silences the other, and with it the warning
+of a filter that reads a namespace while namespaced ids are off, which has the same type.
+
+A sphinx-needs older than 9.4.0 does not know the option: it reports ``unknown option:
+"namespace"`` (a docutils error) and imports nothing from the directive.
 
 version
 ~~~~~~~
@@ -147,7 +248,10 @@ hide
 ~~~~
 
 You can use the ``:hide:`` option to set the **hide** tag for all imported needs.
-So they are not rendered on the page.
+With :ref:`needs_hidden_needs` unset they are neither read nor rendered on the page;
+under ``"collapsed"`` they are read, and each is drawn as a hidden need is
+(:ref:`need_hide`). Either way, a need written in their content that the file does not
+hold is reported as it is without ``:hide:`` (:ref:`hidden imported needs <needimport_nested_hidden>`).
 
 collapse
 ~~~~~~~~
@@ -222,11 +326,137 @@ If this project cannot parse a ``doctype`` -- ``.md`` without myst-parser, or a 
 that is not in ``source_suffix`` -- the content of those needs is parsed in the page's
 markup and they are imported as before, and one ``needs.import_doctype`` warning per
 directive names that ``doctype`` (none if none of those needs has content, or all of them
-are hidden by their record or by ``:hide:``). Register the suffix, set
+are hidden by their record or by ``:hide:`` and their content is not read, with
+:ref:`needs_hidden_needs` unset). Register the suffix, set
 ``:parse_by_doctype: false``, or add ``"needs.import_doctype"`` to ``suppress_warnings``.
 
-The imported content is not restricted: what :ref:`api_content_markup` says content from
-another markup should not contain holds here too.
+What :ref:`api_content_markup` says content from another markup should not contain holds
+here too; :ref:`needimport_restrict_content` says what the project can switch off.
+
+.. _needimport_restrict_content:
+
+Imported content
+----------------
+
+An imported need's content is parsed as if it had been written on the importing page:
+every directive and role in it runs in the importing build, but for the generative
+directives, which never run there (:ref:`needimport_nested`). An ``include`` in a record of
+the ``needs.json`` reads a file of the machine that builds the importing project, and a
+``raw`` block writes its markup into the output. A ``needs.json`` is trusted input,
+whatever :ref:`needs_import_restrict_content` says: import only files you trust.
+
+.. versionadded:: 9.3.0
+
+   Set :ref:`needs_import_restrict_content` to parse the content of every imported need
+   with docutils' file insertion and raw markup switched off. It is off by default in
+   9.x; its entry lists what it stops, and what it does not.
+
+.. _needimport_nested:
+
+Needs written inside needs
+--------------------------
+
+A need may be written inside another need. The parent's ``content`` in a ``needs.json``
+then holds the child's whole directive text, and the child is a record of the file of its
+own, whose ``parent_needs`` names the parent. Importing such a file, each need the
+directive selects is made from its record, whatever the order of the records in the file:
+the child keeps its own fields, and is drawn once.
+
+So a **generative directive** written in the content of a need made by ``needimport`` (or
+in the text its ``template``, ``pre_template`` or ``post_template`` renders) is never run,
+whatever :ref:`needs_import_restrict_content` says and in whichever markup the content is
+read, and nothing is drawn where it stands. A file of this project that the content
+includes (``include``, with :ref:`needs_import_restrict_content` off) is part of that
+content, so a generative directive there is refused the same way. The generative directives are every need type's
+directive (its bare name, its ``need:<type>`` spelling, and a directive preset of either);
+``list2need``; ``needimport``; ``needreport``; ``src-trace``, when sphinx-codelinks is
+loaded; and ``test-file``, ``test-suite``, ``test-case`` and ``test-report``, when
+sphinx-test-reports is. ``needreport`` creates no need, but generates a document of its
+own. The parent's stored ``content`` is unchanged: it still holds the child's directive
+text (with each id of the file prefixed under ``:id_prefix:`` or ``:namespace:``). A need
+an extension makes through the API (``add_need``, ``ingest_need_record``) is not made by
+``needimport``, and runs its content as written, unless the directive making it is itself
+written in an imported need's content.
+
+An imported need keeps the ``parent_needs`` its record names when the same ``needimport``
+creates that parent (its id prefixed as the directive prefixes it). Otherwise -- a parent
+``:ids:`` or ``:filter:`` leaves out, one refused as a duplicate, or a parent that names a
+need part (``REQ_1.p1``) -- the need's parent is
+the need the ``needimport`` is written in, or none, as for every other imported need. So
+with a ``needimport`` written inside a need, the file's roots get that need as their
+parent, and the file's children keep the parents the file gives them.
+
+A need has at most one parent (:ref:`need_parent_needs`): of a record whose
+``parent_needs`` names two or more needs the same ``needimport`` creates, the first, as the
+record lists them, is kept, and the need is one ``needs.parent_needs`` warning. A parent
+the import does not keep (one it does not create, or a part) is no parent and no warning.
+
+What is reported, at the line the ``needimport`` is written on, as its other warnings are:
+
+- a need directive whose ``:id:`` is a record of the file, selected by ``:ids:`` and
+  ``:filter:`` or not: nothing, since the record is the need;
+- a need directive whose ``:id:`` is no record of the file (a file edited by hand, say):
+  one ``needs.import_nested`` warning naming the need, its directive and its parent, since
+  the need it wrote exists nowhere else;
+- a need directive written without ``:id:``: nothing, since its id would be made from
+  this project's configuration, which need not be the one of the project that wrote it;
+- ``list2need``, ``needreport``, ``src-trace`` and the test directives: one
+  ``needs.import_nested`` warning each;
+- a ``needimport``: one ``needs.needimport`` warning, and it reads no file.
+
+A directive is judged only where it stands directly in a record's content: one written
+inside the body of another refused directive (a grandchild inside a child's directive) is
+never read, is lost with it, and gets no warning of its own.
+
+.. _needimport_nested_hidden:
+
+The same is reported for a **hidden** imported need -- one imported with ``:hide:``, or
+whose record's own ``hide`` is true -- whose content is not read (:ref:`needs_hidden_needs`
+unset), and for the text its ``pre_template`` and ``post_template`` render, which is not
+read even under ``"collapsed"``. Each text a drawn need would read is looked through for
+the generative directives: it is parsed apart from the page, with the parser a drawn need
+would use, and only a generative directive's ``run`` up to its refusal runs there (its
+refusal first; a directive preset sets its options and name, then its base refuses).
+No other directive or role runs, nothing the text holds (a label, an equation, a glossary term, a target)
+is recorded in the build, and nothing else in the text is reported (its markup is not
+checked), so nothing the build stores changes. Only a directive standing directly in the
+text is judged there: one inside the body of another directive that parses its body
+(``note``, ``only``), or in a file the text includes, is reported by a visible import,
+which runs that directive, and not by a hidden one, which runs none. (One inside a
+``code-block`` or ``raw`` is reported by neither.) MyST's ``{eval-rst}`` is read where it
+stands, so a directive in its body is judged hidden too.
+
+A subclass of a generative directive is generative too: the ``run`` it has when it is
+made (its own, or a mixin's) is refused first, in a drawn or a hidden need's content,
+unless it is marked with :func:`~sphinx_needs.api.calls_generative_run` as calling its
+base's ``run``, whose refusal then decides (a directive preset's is). A ``run`` set on
+the class after it is made is not supported: the class is then not generative to a
+hidden import, which runs nothing of it and reports nothing. See
+:func:`~sphinx_needs.api.generative_directive`.
+
+So a subclass of the need directive needs no
+:func:`~sphinx_needs.api.generative_directive`: it is already generative,
+and refused as a need directive is, as the list above says
+(a nested need whose ``:id:`` is a record of the file, or which has no ``:id:``, is silent;
+one whose ``:id:`` is no record is reported by its id).
+Decorating it puts the generic refusal in front of the need directive's own,
+so every nested need written with it is reported,
+a record of the file and one without ``:id:`` too,
+each by the directive's name, not the nested need's.
+
+Under ``-W`` a file holding a reported directive fails a build that passed before; a file
+whose nested needs are all records of the file reports nothing and still passes. Add
+``"needs.import_nested"`` to ``suppress_warnings`` to silence it.
+
+.. versionchanged:: 9.5.0
+
+   A generative directive in imported content was run before: a child written inside its
+   parent was made again from the parent's text, and its own record was refused as a
+   duplicate (or, its record sorting before the parent's, the text was refused), and
+   every imported need's ``parent_needs`` was the need the ``needimport`` is written in.
+
+   A need lost in the content of a hidden imported need, or in the text its
+   ``pre_template`` and ``post_template`` render, was not reported.
 
 Customization
 -------------

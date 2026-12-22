@@ -12,7 +12,9 @@ from typing import (
     Literal,
     NoReturn,
     SupportsIndex,
+    TypeAlias,
     TypedDict,
+    get_args,
 )
 
 from sphinx.application import Sphinx
@@ -143,6 +145,17 @@ class _BuildData:
     string, where it is written (None where no caller says) and the origin its caller
     appends to its warnings (``(from warning filter 'x')``): once per build, emptied
     where the types are set."""
+    namespaced_ids_off_reported: set[tuple[str, object, str]] = field(
+        default_factory=set
+    )
+    """The filters reported for reading a namespace value while ``needs_namespaced_ids``
+    is off, keyed as :attr:`is_a_reported` is: once per build, emptied with it."""
+    views_include_parts_reported: set[tuple[str, object]] = field(default_factory=set)
+    """The places reported while ``needs_views_include_parts`` is unset (a result
+    holding a need part, a needflow that will draw links to parts to the parts' needs),
+    each as what it is (the view, or the chart line or ``:need_count:`` with its filter)
+    and where it is written: once per build, emptied with :attr:`is_a_reported`. Goes
+    at 10.0, with the report."""
 
 
 class _Config:
@@ -565,7 +578,12 @@ class ExternalSource(TypedDict, total=False):
     which is used as it is"""
 
     id_prefix: str
-    """Prefix all IDs from the external source with this string (optional, uppercased)"""
+    """Prefix all IDs from the external source with this string, as written (optional)"""
+
+    namespace: str
+    """Put the needs of the external source into this namespace (optional; not with
+    `id_prefix`): ``SUP`` gives the source's ``REQ_1`` the id ``SUP::REQ_1``, as an
+    `id_prefix` of ``SUP::`` does, with the namespace checked"""
 
     css_class: str
     """Added as the `external_css` field for each need item (optional)"""
@@ -588,6 +606,16 @@ Values can be:
 """
 
 
+LinkPointsTo: TypeAlias = Literal["upstream", "downstream", "peer"]
+"""Where the linked need stands against the need a link is written on, as a link
+type's ``points_to`` names it: it comes first (``"upstream"``), it comes after
+(``"downstream"``), or neither comes first (``"peer"``)."""
+
+#: The values of a link type's ``points_to``: the names of :data:`LinkPointsTo`, the
+#: one place they are written.
+LINK_POINTS_TO_VALUES: Final[tuple[LinkPointsTo, ...]] = get_args(LinkPointsTo)
+
+
 class NeedLinksConfig(TypedDict, total=False):
     """Defines a link type for needs (used in needs_links dict)"""
 
@@ -604,15 +632,25 @@ class NeedLinksConfig(TypedDict, total=False):
     ``links`` and this link type instead, and read it where the copies were read.
     """
     color: str
-    """Used for needflow. Default: #000000"""
+    """The colour a needflow draws the link type's edges to needs in: ``#`` and three or
+    six hex digits. Unset by default: the engine's own colour."""
     style: str
-    """Used for needflow. Default: solid"""
+    """Used for needflow, as PlantUML syntax; read as ``line`` and ``color`` where they
+    are not set. Default: empty"""
     style_part: str
     """Used for needflow. Default: '[dotted]'"""
     style_start: str
     """Used for needflow. Default: '-'"""
     style_end: str
     """Used for needflow. Default: '->'"""
+    line: str
+    """The line a needflow draws the link type's edges to needs with: ``solid``,
+    ``dashed``, ``dotted`` or ``thick``. Unset by default: what ``style``, ``style_start``
+    and ``style_end`` say, else the engine's own line."""
+    arrow: str
+    """The heads a needflow draws on the link type's edges, to needs and to need parts:
+    ``normal``, ``none``, ``both``, ``circle`` or ``diamond``. Unset by default: what
+    ``style_start`` and ``style_end`` say."""
     allow_dead_links: bool
     """If True, add a 'forbidden' class to dead links"""
     summary: NotRequired[bool]
@@ -625,6 +663,26 @@ class NeedLinksConfig(TypedDict, total=False):
     ``link_types``). A link type a ``copy`` or ``collect`` rule computes is one. Default:
     False. On a link type declared on need types alone, the first root declaration's
     ``summary`` sets it (the others may repeat it).
+    """
+    points_to: NotRequired[LinkPointsTo]
+    """Where the linked need stands against the need the link is written on.
+    ``"upstream"``: the linked need comes first, and the need the link is written on
+    is derived from it, refines it, verifies it or depends on it (a specification's
+    ``satisfies`` a requirement, a task's ``depends_on`` another task);
+    ``"downstream"``: the linked need comes after, derived from the need the link is
+    written on or depending on it (a requirement's ``satisfied_by`` a component);
+    ``"peer"``: neither comes first (a specification's ``related`` another).
+    Default: ``"upstream"``.
+
+    sphinx-needs checks it and keeps it (:attr:`.LinkSchema.points_to`), and does not
+    act on it; impact analysis reads it. A value that is none of the names is a
+    ``needs.config`` finding, and ignored. It is the link type's own value: a need
+    type's entry of the link type may give its own, for the links written on its
+    needs and on those of the types inheriting from it that give none
+    (:meth:`.FieldsSchema.points_to` answers for a need type). On a summary link type
+    (``summary = true``, or one a ``copy`` or ``collect`` computes) or a ``union`` it is
+    kept and means nothing: impact analysis does not follow such a link type, and
+    follows the link types a computed one is computed from.
     """
     target_types: NotRequired[list[str]]
     """
@@ -685,6 +743,9 @@ class NeedType(TypedDict):
 
     directive: str
     """The directive name."""
+    directive_name: NotRequired[str]
+    """Whether the bare directive name is the need's: ``"claim"``, ``"yield"`` or
+    ``"qualified"``, over ``needs_directive_name``. ``need:<directive>`` always is."""
     title: str
     """A human readable title."""
     prefix: str
@@ -768,12 +829,33 @@ class NeedTypeFieldDeclaration(TypedDict, total=False):
     severity: Literal["violation", "warning", "info"]
 
 
+class NeedTypeTypedCountDeclaration(TypedDict, total=False):
+    """A typed count: how many links of a link type have a need of one need type, or
+    of a type inheriting from it, at the other end -- the value of a key of the
+    ``from`` of a need type's ``back_links`` entry (the links pointing to a need of the
+    type, by their source's type) or of the ``to`` of its ``links`` entry (the links a
+    need of the type holds, by their target's type). Narrowed per key by the types
+    inheriting from the type.
+
+    .. versionadded:: 9.5.0
+    """
+
+    description: str
+    schema: dict[str, int]
+    """``minItems`` and ``maxItems`` alone."""
+    severity: Literal["violation", "warning", "info"]
+
+
 class NeedTypeLinkDeclaration(TypedDict, total=False):
     """A need type's declaration of a link type: a narrowing of its declaration.
 
-    The display, ``copy`` and ``allow_dead_links`` keys are a link type's on every need
-    type: a declaration gives them only of a link type declared on need types alone,
-    whose first root declaration sets them, as a ``needs_links`` entry would.
+    The display, ``copy``, ``allow_dead_links`` and ``summary`` keys are a link type's
+    on every need type: a declaration gives them only of a link type declared on need
+    types alone, whose first root declaration sets them, as a ``needs_links`` entry
+    would. ``points_to`` is no narrowing: a declaration may give any value, for the
+    links written on the type's needs (:meth:`.FieldsSchema.points_to`). ``to`` holds
+    the typed counts of the links a need of the type holds, by their target's type
+    (need type name to its count).
     """
 
     description: str
@@ -787,22 +869,34 @@ class NeedTypeLinkDeclaration(TypedDict, total=False):
     outgoing: str
     copy: bool
     allow_dead_links: bool
+    summary: bool
+    points_to: LinkPointsTo
     color: str
     style: str
     style_part: str
     style_start: str
     style_end: str
+    line: str
+    arrow: str
+    to: dict[str, NeedTypeTypedCountDeclaration]
 
 
-class NeedTypeBackLinksDeclaration(TypedDict, total=False):
-    """A need type's declaration of how many links of a link type point to each of its
-    needs: a count of the link type's back links, narrowed by the types inheriting
-    from the type. Any other key refuses the declaration."""
-
-    description: str
-    schema: dict[str, int]
-    """``minItems`` and ``maxItems`` alone."""
-    severity: Literal["violation", "warning", "info"]
+#: A need type's declaration of how many links of a link type point to each of its
+#: needs: a count of the link type's back links (``description``, ``schema`` of
+#: ``minItems`` and ``maxItems`` alone, ``severity``), and the typed counts of those
+#: links by their source's type (``from``: need type name to its count), narrowed by
+#: the types inheriting from the type. Any other key refuses the declaration. Spelled
+#: in the functional form, since ``from`` is a Python keyword.
+NeedTypeBackLinksDeclaration = TypedDict(
+    "NeedTypeBackLinksDeclaration",
+    {
+        "description": str,
+        "schema": dict[str, int],
+        "severity": Literal["violation", "warning", "info"],
+        "from": dict[str, NeedTypeTypedCountDeclaration],
+    },
+    total=False,
+)
 
 
 class NeedFields(TypedDict):
@@ -1015,6 +1109,30 @@ _OWN_ATTRIBUTES = (
 )
 
 
+class _OverrideAsText:
+    """The default a configuration value is registered with when its field's metadata
+    says ``"override_as_text": True``: Sphinx calls it for the value of an unset
+    option, and gets the field's default back.
+
+    Sphinx's ``Config.convert_overrides`` passes a ``-D`` value through as the text it
+    is for a callable default (Sphinx 7.4 to 9), as for a text or ``None`` one; a
+    callable is the one kind that does so while the unset value stays what the field
+    says, such as the integer ``1``. For an integer default Sphinx tries
+    ``int(value)`` and drops anything else with a warning.
+    """
+
+    __slots__ = ("value",)
+
+    def __init__(self, value: Any) -> None:
+        self.value = value
+
+    def __call__(self, _config: _SphinxConfig) -> Any:
+        return self.value
+
+    def __repr__(self) -> str:
+        return f"{type(self).__name__}({self.value!r})"
+
+
 @dataclass
 class NeedsSphinxConfig:
     """A wrapper around the Sphinx configuration,
@@ -1083,7 +1201,14 @@ class NeedsSphinxConfig:
 
     @classmethod
     def add_config_values(cls, app: Sphinx) -> None:
-        """Add all config values to the Sphinx application."""
+        """Add all config values to the Sphinx application.
+
+        A field whose metadata says ``"override_as_text": True`` is registered with a
+        callable default (:class:`_OverrideAsText`) rather than its default itself, so
+        that Sphinx passes a ``-D`` value for it through as the text it is rather than
+        converting it by the default's type; the value it reads unset is the field's
+        default all the same.
+        """
         for item in fields(cls):
             if item.default_factory is not MISSING:
                 default = item.default_factory()
@@ -1093,6 +1218,8 @@ class NeedsSphinxConfig:
                 raise Exception(
                     f"Config item {item.name} has no default value or factory."
                 )
+            if item.metadata.get("override_as_text", False):
+                default = _OverrideAsText(default)
             name = item.name
             if name.startswith("_"):
                 name = name[1:]
@@ -1110,23 +1237,19 @@ class NeedsSphinxConfig:
         return {name[1:] if name.startswith("_") else name for name in names}
 
     @classmethod
-    def _get_field(cls, name: str, prefix: str = "") -> Field[Any]:
+    def _get_field(cls, name: str) -> Field[Any]:
         """Get a config field by its name (without ``needs_`` prefix)."""
         try:
             return next(
-                field
-                for field in fields(cls)
-                if field.name in (f"{prefix}{name}", f"_{prefix}{name}")
+                field for field in fields(cls) if field.name in (name, f"_{name}")
             )
         except StopIteration:
             raise ValueError(f"Unknown config field: {name!r}")
 
     @classmethod
-    def convert_field_value(
-        cls, name: str, value: Any, base_path: Path, prefix: str = ""
-    ) -> Any:
+    def convert_field_value(cls, name: str, value: Any, base_path: Path) -> Any:
         """Convert a config field value from toml, if a converter is defined."""
-        converter = cls._get_field(name, prefix).metadata.get("toml_convert")
+        converter = cls._get_field(name).metadata.get("toml_convert")
         if converter:
             return converter(value, base_path)
         return value
@@ -1170,7 +1293,7 @@ class NeedsSphinxConfig:
     )
     """Enable schema validation for needs."""
     schema_definitions: SchemasFileRootType = field(
-        default_factory=dict,
+        default_factory=SchemasFileRootType,
         metadata={"rebuild": "env", "types": (dict,)},
     )
     """Schema definitions to write complex validations based on selectors."""
@@ -1262,6 +1385,14 @@ class NeedsSphinxConfig:
     def types(self, _value: object) -> None:
         _read_only(TYPES_READ_ONLY)
 
+    directive_name: str | None = field(
+        default=None, metadata={"rebuild": "env", "types": (str, type(None))}
+    )
+    """Whether a need type's bare directive name is the need's when another directive
+    has it too: ``"claim"`` (it is the need's), ``"yield"`` (it is the other one's) or
+    ``"qualified"`` (never the need's); ``need:<directive>`` always is. Unset behaves
+    as ``"claim"`` and reports the clash. A type's ``directive_name`` wins."""
+
     include_needs: bool = field(
         default=True, metadata={"rebuild": "html", "types": (bool,)}
     )
@@ -1279,6 +1410,12 @@ class NeedsSphinxConfig:
         default="^[A-Z0-9_]{5,}", metadata={"rebuild": "html", "types": ()}
     )
     """Regex to validate need IDs."""
+    namespaced_ids: bool = field(
+        default=False, metadata={"rebuild": "env", "types": (bool,)}
+    )
+    """Read a namespace out of every need id that holds ``::``: ``nc::m2::REQ_1`` is
+    the local id ``REQ_1`` in the namespace ``nc::m2``. False reads every id as a plain
+    id. Off by default in the 9.x series; on by default from 10.0."""
     show_link_type: bool = field(
         default=False, metadata={"rebuild": "html", "types": (bool,)}
     )
@@ -1476,6 +1613,26 @@ class NeedsSphinxConfig:
         default=0, metadata={"rebuild": "html", "types": (int,)}
     )
     """Maximum number of items shown by a view directive (0, the default, means no limit)."""
+    hidden_needs: str | None = field(
+        default=None, metadata={"rebuild": "env", "types": (str, type(None))}
+    )
+    """How a need with ``hide`` set is read and drawn. Unset, a need hidden when it is
+    created is not read (its content is not parsed: none of the parts its content
+    marks, no needs written inside it, no anchor) and is drawn nowhere. ``"collapsed"``
+    reads it as a visible need is read and, from its resolved ``hide``, draws its card
+    in a closed disclosure in an HTML-format builder, and as a visible need's card in
+    every other builder. Any other value is reported (``needs.config``) and read as
+    unset."""
+    views_include_parts: bool | None = field(
+        default=None, metadata={"rebuild": "html", "types": (bool, type(None))}
+    )
+    """Whether a view's filter is tested on the need parts beside the needs: the filter of
+    a needtable, needlist, needflow, needgantt, needpie or needbar (a chart's lines or
+    cells, and its scope) and of ``:need_count:``. ``True`` tests every need and every
+    need part, ``False`` the needs alone, a needtable listing parts where it asks
+    (``:show_parts:``). Unset is ``True`` in the 9.x series, reporting each view whose
+    result holds a part and each needflow that will draw links to parts to the parts'
+    needs (``needs.views_include_parts``), and ``False`` from 10.0."""
     uml_process_max_time: int | float | None = field(
         default=None, metadata={"rebuild": "html", "types": (type(None), int, float)}
     )
@@ -1508,6 +1665,14 @@ class NeedsSphinxConfig:
     """Named legend configurations that the needflow ``:show_legend:`` option selects.
 
     .. versionadded:: 8.4.0
+    """
+    styles: dict[str, dict[str, Any]] = field(
+        default_factory=dict, metadata={"rebuild": "html", "types": ()}
+    )
+    """What a style class means, by class name: its ``node`` look in a diagram
+    (``fill``, ``text``, ``border``, ``shape``), read by :mod:`sphinx_needs._styles`.
+
+    .. versionadded:: 9.4.0
     """
     flow_show_legend: str = field(
         default="", metadata={"rebuild": "html", "types": (str,)}
@@ -1606,6 +1771,11 @@ class NeedsSphinxConfig:
         default=False, metadata={"rebuild": "env", "types": (bool,)}
     )
     """If True, needimport parses each imported need's content in the markup its doctype names."""
+    import_restrict_content: bool = field(
+        default=False, metadata={"rebuild": "env", "types": (bool,)}
+    )
+    """If True, the content of a need needimport creates, and the text its templates
+    render, is parsed with docutils' file insertion and raw markup switched off."""
     external_needs: list[ExternalSource] = field(
         default_factory=list,
         metadata={
@@ -1660,10 +1830,28 @@ class NeedsSphinxConfig:
     Backlink fields are unaffected as they never carry conditions.
     """
     json_format_version: int | str = field(
-        default=1, metadata={"rebuild": "html", "types": (int, str)}
+        default=1,
+        # "env": a build whose value differs from the environment's reads the project
+        # again, so that it writes the file at all -- Sphinx 7.4 writes none for a build
+        # that reads nothing, which a value set for one build with ``-D`` would hit
+        metadata={"rebuild": "env", "types": (int, str), "override_as_text": True},
     )
     """The format version of the ``needs.json`` the needs builders write: ``1`` (the
-    default), or ``"2a1"``, the experimental draft of version 2."""
+    default; the text ``"1"`` too, which is what ``-D`` gives), or ``"2a2"``, the
+    experimental draft of version 2."""
+    json_origin: dict[str, Any] = field(
+        default_factory=dict,
+        # "": read when a file is written, so it moves no cache: "env" would read every
+        # document again on each commit told, "html" would rewrite every page
+        metadata={"rebuild": "", "types": (dict,)},
+    )
+    """What the writer's own entry of the UNRELEASED draft ``"2a3"`` is told about the
+    work tree of the source directory (``git``, ``commit``, ``branch``, ``remote``,
+    ``repo_path``, ``dirty``, ``shallow``), each told value winning over the one read;
+    the work tree is read only where ``git`` is told ``true``. Read by that draft's
+    writer only, and checked there. A dotted ``-D
+    needs_json_origin.<key>=<value>`` wins over the same key of ``ubproject.toml``'s
+    ``[needs.json_origin]``. Not documented until the draft is released."""
     build_needumls: str = field(
         default="", metadata={"rebuild": "html", "types": (str,)}
     )

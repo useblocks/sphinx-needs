@@ -1,6 +1,11 @@
 Directives
 ==========
 
+.. page-summary::
+
+   The directives Sphinx-Needs adds, grouped into those that create or change needs, those for
+   conditional content, and those that visualise and analyse needs.
+
 Directives for creating and modifying needs:
 
 .. toctree::

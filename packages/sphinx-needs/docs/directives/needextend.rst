@@ -2,6 +2,13 @@
 
 needextend
 ==========
+
+.. page-summary::
+
+   How to change existing needs in bulk with ``needextend``: selecting them by ID or filter, replacing,
+   appending to or deleting an option, the order the directives are applied in, and how a modified need
+   is marked.
+
 .. versionadded:: 0.7.0
 
 ``needextend`` allows to modify existing needs. It doesn't provide any output, as the modifications
@@ -24,18 +31,51 @@ The argument of ``needextend`` will be taken as, by order of priority:
 
 - a single need ID, if it is enclosed by ``<>``,
 - a :ref:`filter_string` if it is enclosed by ``""``,
-- a single need ID, if it is a single word (no spaces),
+- a :ref:`filter_string`, if it is a single word (no spaces) holding any of the four characters ``(``, ``=``,
+  ``'`` and ``"``, such as ``c.this_doc()`` or ``status=="open"``,
+- a single need ID, if it is any other single word, such as ``REQ_001`` or ``nc::REQ_001``,
 - a :ref:`filter_string` otherwise.
+
+The rule reads the argument alone, not the needs. A one-word argument naming an existing need whose ID holds ``(``,
+``=``, ``'`` or ``"`` (such as ``REQ_001(A)``, which the default :ref:`needs_id_regex` accepts) is a filter: write it
+``<REQ_001(A)>``. And a filter that is a single word holding none of the four, such as ``is_external``, or a
+comparison without ``=``, such as ``priority>3``, is read as an ID: write it ``"is_external"`` or ``"priority>3"``.
+A need part's address (``ID.part``) as the ID is refused, as an ID naming no need is: a part has no fields, so extend
+its need.
 
 ``needextend`` can modify the ``status``, ``tags``, ``style``, ``layout``, ``hide`` and ``collapse`` options,
 and every :ref:`extra field <needs_fields>` and :ref:`link option <needs_links>`, whatever its type;
 ``+option`` works on string and list options only.
+A string option takes the appended text after a blank, but ``style``, a comma-separated list of classes, takes it
+after a comma and a blank (``:style: red`` and ``:+style: green_bar`` give ``red, green_bar``), and an empty
+``:+style:``, or a computed part that resolves to nothing or to blanks alone, adds no comma.
 Also, you can add links or delete tags.
 
 The ``needextend`` directives are applied in :ref:`extend-priority <needextend_extend_priority>` order (lower first),
 then in document-name and line order,
 and a filter sees the needs as written, not the changes of the other ones
 (see :ref:`below <needextend_as_written>` and :ref:`needs_processing_order`).
+
+The options of one ``needextend`` are applied in the order they are written:
+``:+tags: z`` followed by ``:-tags:`` leaves no tags, and ``:-tags:`` followed by ``:+tags: z`` leaves ``z``.
+
+.. versionchanged:: 9.5.0
+
+   The options of one ``needextend`` used to be applied last written first.
+
+A need has at most one parent (:ref:`need_parent_needs`), and ``needextend`` keeps it so.
+On a need written inside another, ``:parent_needs:``, ``:+parent_needs:`` and ``:-parent_needs:`` cannot change
+its parent, the need it is written in: each that would is ignored, and is one ``needs.parent_needs`` warning.
+On a need written in no need, ``:parent_needs:`` replaces its parent with the first id it gives,
+``:+parent_needs:`` sets one only where the need has none (else it is ignored, with the warning,
+unless it names the parent the need has; onto a computed parent it is decided once that is computed),
+and ``:-parent_needs:`` deletes it; an id beyond the first is ignored, with the warning.
+A need of :ref:`needs_external_needs` is extended as any other field of it is, with no warning.
+
+.. versionchanged:: 9.5.0
+
+   A ``needextend`` used to replace, append to or delete the parent of a nested need,
+   and to give a need several parents.
 
 .. syntax-example::
 
@@ -255,10 +295,12 @@ Options containing links get handled in two steps:
 
    .. Same as above, so it should not do anything.
    
-   .. But it raises the modified-counter by one.
+   .. But it applies its option, so it raises the modified-counter by one.
 
    .. needextend:: extend_test_006
       :+links: extend_test_004
+
+.. _needextend_modifications:
 
 Monitoring modifications
 ------------------------
@@ -267,9 +309,21 @@ All needs have this two internal parameters:
 * ``is_modified``: A boolean value. Defaults to ``False``
 * ``modifications``: A number. Defaults to ``0``.
 
-If a need gets changed by a ``needextend`` directive, ``is_modified`` is changed to ``True``.
-Also, the ``modifications`` number is increased by one.
-+1 for each executed ``needextend`` on this need.
+A ``needextend`` counts as a modification of a need when it applies at least one of its options to that need;
+whether the value changes is not considered.
+Then ``is_modified`` is ``True``, and ``modifications`` is increased by one: +1 for each such ``needextend``.
+So an extend setting the value the need already has counts, as does the second ``:+links: extend_test_004`` above.
+An extend that applies nothing to a need does not count:
+one written with no options,
+one whose every option is skipped with a warning
+(for example a value that cannot be converted, a function that cannot be parsed, or an unknown option),
+or one whose every option is refused on the need, with a warning
+(a field its need type does not allow to extend, a parent the need cannot take).
+
+.. versionchanged:: 9.5.0
+
+   Every ``needextend`` matching a need counted as a modification of it,
+   even one that applied none of its options to it.
 
 To see these values, use ``:layout: debug`` on the need or by :ref:`own_layouts`.
 

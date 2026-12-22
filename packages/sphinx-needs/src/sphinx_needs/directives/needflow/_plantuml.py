@@ -6,6 +6,12 @@ from docutils import nodes
 from sphinx.application import Sphinx
 
 from sphinx_needs._jinja import render_template_string
+from sphinx_needs._link_look import (
+    displaced_style,
+    ends_line,
+    style_line,
+    style_tokens,
+)
 from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import NeedsFlowType, SphinxNeedsData
 from sphinx_needs.debug import measure_time
@@ -17,6 +23,7 @@ from sphinx_needs.diagrams_common import (
 from sphinx_needs.directives.needflow._directive import NeedflowPlantuml
 from sphinx_needs.directives.utils import no_needs_found_paragraph, report_max_items
 from sphinx_needs.logging import get_logger, log_warning
+from sphinx_needs.need_item import NeedItem, NeedPartItem
 from sphinx_needs.utils import remove_node_from_tree
 
 from ._model import (
@@ -114,28 +121,91 @@ def get_need_node_rep_for_plantuml(
 
     node_link = calculate_link(app, need_info, fromdocname)
 
-    node_colors = []
-    if presentation.type_color:
-        # We set # later, as the user may not have given a color and the node must get highlighted
-        node_colors.append(presentation.type_color.replace("#", ""))
-
+    look = presentation.look
+    # the border, lowest first: the classes', the view's border color, its highlight
     if presentation.highlight:
-        node_colors.append("line:FF0000")
-    elif presentation.border_color:
-        # the whole color list is prefixed with a single "#" below
-        node_colors.append(f"line:{presentation.border_color}")
+        line: str | None = "FF0000"
+    else:
+        line = presentation.border_color or look.border
+    color_suffix = plantuml_colours(presentation.fill, line, look.text)
+
+    style = presentation.type_style
+    if look.shape is not None:
+        style = plantuml_shape_keyword(look.shape, container=_opens_block(need_info))
 
     # node representation for plantuml
-    color_suffix = f" #{';'.join(node_colors)}" if node_colors else ""
     # an empty `[[]]` is a PlantUML syntax error, so a need with no link has none
     need_node_code = '{style} "{node_text}" as {id}{link}{color_suffix}'.format(
         id=get_entity_name(entity_names, need_info["id_complete"]),
         node_text=node_text,
         link=f" [[{node_link}]]" if node_link else "",
         color_suffix=color_suffix,
-        style=presentation.type_style,
+        style=style,
     )
     return need_node_code
+
+
+def plantuml_colours(fill: str | None, line: str | None, text: str | None) -> str:
+    """The colour list of a PlantUML node, `` #<fill>;line:<line>;text:<text>``, each
+    part there when its colour is given, or ``""`` for none.
+
+    Every colour is written as its hex digits alone, the fill first: on the committed jar
+    a fill after ``line:``, or a ``#`` inside ``line:`` or ``text:``, loses the whole
+    diagram. The needflow nodes and ``flow()`` both write their colours here.
+    """
+    colours = []
+    if fill:
+        colours.append(fill.replace("#", ""))
+    if line:
+        colours.append(f"line:{line.lstrip('#')}")
+    if text:
+        colours.append(f"text:{text.lstrip('#')}")
+    return f" #{';'.join(colours)}" if colours else ""
+
+
+#: Each shape name of a stylesheet, the PlantUML keyword drawing it, and whether that
+#: keyword holds a ``{ ... }`` block (measured on the committed jar: ``usecase`` refuses
+#: one, and the whole diagram is lost). ``circle`` is drawn as an ellipse, ``rounded`` as
+#: a ``card`` (corners no rounder than a rectangle's), ``document`` as a ``file`` (a page
+#: with a folded corner): PlantUML has no nearer keyword that holds a label. ``diamond``
+#: has none at all (the keyword loses the diagram).
+_PLANTUML_SHAPES: dict[str, tuple[str, bool]] = {
+    "rectangle": ("rectangle", True),
+    "rounded": ("card", True),
+    "circle": ("usecase", False),
+    "ellipse": ("usecase", False),
+    "diamond": ("rectangle", True),
+    "hexagon": ("hexagon", True),
+    "cylinder": ("database", True),
+    "document": ("file", True),
+    "folder": ("folder", True),
+    "box3d": ("node", True),
+}
+
+
+def plantuml_shape_keyword(shape: str, /, *, container: bool) -> str:
+    """The PlantUML keyword drawing the stylesheet shape *shape*.
+
+    :param container: Whether the need may be drawn with a ``{ ... }`` block (a needflow
+        need with parts or child needs; every ``flow()``, whose template may write one);
+        a keyword that cannot hold one is drawn as ``rectangle`` instead, silently.
+    """
+    keyword, holds_block = _PLANTUML_SHAPES[shape]
+    if shape == "diamond":
+        log_warning(
+            logger,
+            "the shape 'diamond' of a style class is drawn as a rectangle by "
+            "PlantUML, which has no diamond node",
+            "needflow",
+            location=None,
+            once=True,
+        )
+    return keyword if holds_block or not container else "rectangle"
+
+
+def _opens_block(need: NeedItem | NeedPartItem) -> bool:
+    """Whether :func:`walk_curr_need_tree` draws a ``{ ... }`` block for *need*."""
+    return bool(need["is_need"] and (need["parts"] or need["parent_needs_back"]))
 
 
 def walk_curr_need_tree(
@@ -306,9 +376,12 @@ def process_needflow_plantuml(
                 puml_node["uml"] += f"\n' Direction\n\n{direction}\n"
 
             # the entity names must be assigned for the whole diagram at once,
-            # so that ids sanitising to the same name stay distinct nodes
+            # so that ids sanitising to the same name stay distinct nodes; with
+            # `:show_parts:` from what is drawn, the parts drawn being the needs' own
             entity_names = make_entity_names(
-                need["id_complete"] for need in found_needs
+                graph.nodes
+                if current_needflow["show_parts"]
+                else (need["id_complete"] for need in found_needs)
             )
 
             puml_node["uml"] += "\n' Nodes definition \n\n"
@@ -432,16 +505,123 @@ def render_connections(graph: NeedflowGraph, entity_names: Mapping[str, str]) ->
         else:
             comment = ""
 
-        # If source or target of link is a need_part, a specific style is needed
-        link_style = f"[{edge.style}]" if (edge.is_part or edge.style) else ""
+        # a part edge has a style of its own (`style_part`), written as it is but for
+        # what the link type's line and color take the place of (an edge to a need
+        # alone), `solid`, and a blank around a token or an empty piece, which PlantUML
+        # each refuses with the whole diagram; then the line and the colour lowered. An
+        # empty style is no brackets at all, `-[]->` being a syntax error
+        look = edge.look
+        display = edge.link_type.display
+        tokens = [
+            _as_written(
+                _without_refused_blanks(
+                    displaced_style(
+                        edge.style, look, part=edge.is_part, drop_solid=True
+                    )
+                )
+            )
+        ]
+        # the line the brackets set: on an edge to a need the key's, else the last
+        # line word of `style` (as the look reads it); on an edge to a part, the last
+        # line word of `style_part`
+        if edge.is_part:
+            line = style_line(edge.style)
+        else:
+            line = look.line if look.line_from in ("key", "style") else None
+            if look.line_from == "key":
+                tokens.append(_PLANTUML_LINES[str(look.line)])
+        # a `.` of the ends draws the line dashed, unless the brackets set a line
+        drawn = ends_line(display.style_start, display.style_end)
+        # a start or end that is no string is read as empty, as the look reads it
+        start, end = (
+            value if isinstance(value, str) else ""
+            for value in (display.style_start, display.style_end)
+        )
+        if look.arrow_from == "key":
+            # the link type's arrow takes the place of `style_start` and `style_end`,
+            # whatever they say (a direction, a length), and the line they drew stays:
+            # first in the brackets, as PlantUML resets a `thickness=N` that a later
+            # line word follows (it is added where they hold no line word)
+            start, end = _PLANTUML_ARROWS[str(look.arrow)]
+            if drawn is not None and line is None:
+                tokens.insert(0, _PLANTUML_LINES[drawn])
+        elif line == "solid":
+            # nothing in the brackets makes a dotted arrow solid
+            start, end = start.replace(".", "-"), end.replace(".", "-")
+        if not edge.is_part and look.color_from == "key":
+            tokens.append(str(look.color))
+        style = ",".join(token for token in tokens if token)
+        link_style = f"[{style}]" if style else ""
+        if link_style and "[" in start + end:
+            # ends holding a bracket group of their own (`-[hidden]->`, `-[norank]->`,
+            # `-[#0000FF]->`): PlantUML keeps only the first of two groups, so brackets
+            # moved in front of theirs would draw a hidden link, lose the layout or the
+            # colour. Written as before: an empty start takes the end's first line
+            # character (`-[dotted][hidden]->`), anything else is left where it is
+            if start == "" and end[:1] in ("-", "."):
+                start, end = end[:1], end[1:]
+        elif link_style and not any(c in _LINE_CHARACTERS for c in start):
+            # PlantUML loses the whole diagram where the brackets come before an
+            # arrow's first line character -- right after the source name, a blank or
+            # a head (`S [dotted]-> T`, `S <[dotted]-> T`) -- among other places. So
+            # where `style_start` holds no line character, they go right after the
+            # first one of the whole arrow (`-[dotted]>`, `<-[dotted]>`, ` -[dotted]>`,
+            # `=[dotted]>`). A start that holds one is written as it was, its brackets
+            # after it: measured on the jar, moving them there instead rewrites arrows
+            # it draws (`-up[dotted]->`) and draws others otherwise
+            # (`-[hidden][dotted]->`). An arrow with no line character at all is
+            # written as it was
+            whole = start + end
+            first = next(
+                (i for i, c in enumerate(whole) if c in _LINE_CHARACTERS), None
+            )
+            if first is not None:
+                start, end = whole[: first + 1], whole[first + 1 :]
 
         source = get_entity_name(entity_names, edge.source_id)
         target = get_entity_name(entity_names, edge.target_id)
-        arrow = (
-            edge.link_type.display.style_start
-            + link_style
-            + edge.link_type.display.style_end
-        )
-        # TODO also use link_type.display.color?
+        arrow = start + link_style + end
         puml_connections += f"{source} {arrow} {target}{comment}\n"
     return puml_connections
+
+
+#: The characters of a PlantUML arrow's line: ``-``, ``.`` (drawn dashed), ``=`` (bold) and
+#: ``~`` (dotted), measured on the jar.
+_LINE_CHARACTERS = "-.=~"
+
+
+def _without_refused_blanks(style: object) -> object:
+    """A ``style`` value as PlantUML takes it in the brackets: where a token has a
+    blank at either end, or a piece is empty (each refused, with the whole diagram),
+    its tokens trimmed of the blanks the look reads (:func:`style_tokens`) and the
+    empty ones left out; any other value as it is, a value that is no string included.
+    """
+    if not isinstance(style, str):
+        return style
+    tokens = style_tokens(style)
+    if tokens == style.split(",") and all(tokens):
+        return style
+    return ",".join(token for token in tokens if token)
+
+
+def _as_written(style: object) -> str:
+    """A ``style`` value as the brackets take it: a value that is no string as it was
+    always written, its ``str()``, or nothing where it is falsy."""
+    if isinstance(style, str):
+        return style
+    return str(style) if style else ""
+
+
+#: Each line of a link type, as PlantUML writes it in the arrow's brackets (its own line
+#: is solid, and ``solid`` there loses the diagram).
+_PLANTUML_LINES = {"solid": "", "dashed": "dashed", "dotted": "dotted", "thick": "bold"}
+
+#: Each arrow of a link type, as the start and end of a PlantUML arrow: ``-0`` is a
+#: hollow circle, ``-o`` a hollow diamond (measured on the jar).
+_PLANTUML_ARROWS = {
+    "normal": ("-", "->"),
+    "none": ("-", "-"),
+    "both": ("<-", "->"),
+    "circle": ("-", "-0"),
+    "diamond": ("-", "-o"),
+}

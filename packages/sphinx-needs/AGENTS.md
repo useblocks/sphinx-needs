@@ -257,6 +257,11 @@ from it, read through `for_type(t).back_links()`, and validated beside the type'
 A type's `id_regex` (with its ancestors', root first) is registered by `_resolve_id_patterns` through
 `FieldsSchema.set_id_patterns`, and `generate_need` matches `id_patterns(type)` where it matches
 `needs_id_regex` (`re.match`, never on an imported or external need).
+Both patterns accept an id whose local id matches, or which matches as a whole, through one seam,
+`_namespaced_ids.id_matched_by_patterns`: a need's namespace and local id are read once, in the creation funnel
+`_generate_need` (`needs_namespaced_ids`, off by default until 10.0), stored in two `NeedItem` slots that are no mapping key, and read by the
+`c.id.*` / `c.in_namespace()` filter names; only `ub_needs_exchange.need_id` spells `::` (a test fences it), and
+`design/namespaced-ids.md` is the record.
 The normaliser at `config-inited` checks only the shape of those keys, and the resolver checks it
 again, with the normaliser's helpers, for an entry added after it. The schema has two tiers.
 The union, `FieldsSchema` itself, answers a field's shape (`FieldShape`, `LinkShape`: its name,
@@ -392,9 +397,14 @@ type an extension adds under its directive, which `merged_types` applies on ever
 the extension adds it does not matter), and `create_schema` reports one no extension claimed. A
 configured entry naming an added type narrows it the same way (#2371).
 
-**Variant data in the TOML comes through `ub-project`** (`read_variants`, a runtime
-dependency): it decides which location is read — `[<prefix>.variants]`, or the legacy
-`[<prefix>.needs] variant_data*` — and validates it. What stays in `load_config_from_toml` is
+**The TOML file is read through `ub-project`** (a runtime dependency): without
+`needs_from_toml_table`, `load_project` follows its `extend` chain and `merge()` folds it
+with ubCode's rule per table, and each path-valued key is converted at the directory of its
+ORIGIN (`_origin_directory`), not the named file's; under a prefix the chain is not followed
+and an `extend` key is a `needs.config` warning. **Variant data in the TOML comes through it
+too** (`read_project_variants`, `read_variants` across the chain): it decides which location
+is read — `[<prefix>.variants]`, or the legacy `[<prefix>.needs] variant_data*` — and
+validates it. What stays in `load_config_from_toml` is
 sphinx-needs' policy: `-D needs_variant_data_file` is passed as ub-project's data-file override
 (`data_file_override`, its contract §6.8: it swaps the file, never the table, so the location,
 refusals and findings stay the document's; an empty one is `NO_DATA_FILE`),
@@ -477,6 +487,20 @@ The `ensure_post_process_needs_data` function calls `post_process_needs_data`, w
 4. `process_constraints` - Process constraints for each need
 
 After this, needs are "sealed" (made immutable) via the `needs-before-sealing` event.
+
+**Post-processing writes a working copy, never the stored needs.** `env._needs_all_needs` holds the needs as read,
+which Sphinx pickles; `post_process_needs_data` copies each need (`NeedItem._working_copy`: its dicts, its list and
+dict values, its parts' back-link lists), runs every step and both `needs-before-*` events on the copy,
+and makes the view over it. The copy, the view, the lock and the `needs_warnings` mark are build state, in
+`data._BUILD_STATES` (keyed by the env, never in it, so never pickled), replaced at `env-get-outdated` (priority 0, the
+first event of every build); while post-processing runs, `SphinxNeedsData._env_needs` answers with the copy, so a
+callback's API write is the build's (a post-processing inside it, a callback asking for the view, hands the copy back
+when it ends). Only the needs are routed: a callback's `del_need` removes the need's node from `env._needs_all_nodes`
+in memory, so the next build of the same application without that callback has the need without its content until its
+page is read again; the environment the removing build pickled still holds the node when it post-processed after the
+pickle (in the write phase, as by default), so a new process over it has the content.
+A new step writes only into containers the copy renews: the stored-needs fence in
+`tests/conftest.py` fails every build of the suite whose post-processing writes the store.
 Once a need is created, a derived field is written by the resolver alone, through `NeedItem._set_resolved`: `need[name] = value` refuses every name of `FieldsSchema.derived_names`, which `generate_need` hands to each need.
 
 #### Finalization (`build-finished`)

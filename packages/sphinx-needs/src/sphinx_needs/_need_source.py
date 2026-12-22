@@ -9,7 +9,7 @@ than a hop kind; an external need has none). The legacy location keys of a need 
 ``lineno_content``, ``is_import``, ``is_external``, ``external_url`` -- are computed from
 the hops plus a few stored legacy facts, and are unchanged. The hop types are
 re-exported from :mod:`sphinx_needs.api`. Until the final ``needs.json`` format version
-2 carries them (the draft ``"2a1"`` writes them, and does not end that), a 9.x
+2 carries them (the drafts of it write them, and do not end that), a 9.x
 minor release only adds to them (an optional field, a hop kind); a rename, a removal or
 a change of an existing field's meaning or type waits for 10.0, because published
 sibling extensions construct them (see :ref:`api_public`).
@@ -36,6 +36,7 @@ import bisect
 import dataclasses
 import functools
 import itertools
+import json
 import os
 import re
 import sys
@@ -74,7 +75,7 @@ class NeedSourcePhysical:
     """Where a hop's text physically is: a file under a named root, or a URL.
 
     **Provisional** until the final ``needs.json`` format version 2 carries it (the
-    draft ``"2a1"`` does not end that): additions only through 9.x (new optional fields;
+    drafts of it do not end that): additions only through 9.x (new optional fields;
     a rename, a removal or a change of an existing field's meaning or type waits for
     10.0), because published sibling extensions construct it. See :ref:`api_public`.
     """
@@ -100,7 +101,7 @@ class NeedSourceSemantic:
     """One entry of a hop's semantic location: a section, a domain object, a service.
 
     **Provisional** until the final ``needs.json`` format version 2 carries it (the
-    draft ``"2a1"`` does not end that): additions only through 9.x (new optional fields;
+    drafts of it do not end that): additions only through 9.x (new optional fields;
     a rename, a removal or a change of an existing field's meaning or type waits for
     10.0), because published sibling extensions construct it. See :ref:`api_public`.
     """
@@ -150,7 +151,7 @@ class NeedSourceHop:
     (docutils 0.21 logs it).
 
     **Provisional** until the final ``needs.json`` format version 2 carries it (the
-    draft ``"2a1"`` does not end that): additions only through 9.x (new optional fields;
+    drafts of it do not end that): additions only through 9.x (new optional fields;
     a rename, a removal or a change of an existing field's meaning or type waits for
     10.0), because published sibling extensions construct it. See :ref:`api_public`.
     """
@@ -161,8 +162,8 @@ class NeedSourceHop:
     open: a minor release may add a kind."""
     origin: str | None = None
     """The project the hop belongs to: ``None`` for a hop of this build; on a hop read
-    from a ``needs.json`` of the experimental format 2a1 (a need's ``upstream``), the name
-    of the project that wrote it, as the file gives it -- or, where the file names no
+    from a ``needs.json`` of the experimental draft of format 2 (a need's
+    ``upstream``), the name of the project that wrote it, as the file gives it -- or, where the file names no
     project, the file as the reader names it (its path relative to the source
     directory, a needimport's file or an external source's ``json_path`` alike, or its
     URL as written). A key into a registry of origins (a repository, a test run)
@@ -199,7 +200,7 @@ class NeedSourceHop:
 def upstream_hops(
     hops: Iterable[Mapping[str, Any]], *, origin: str
 ) -> tuple[NeedSourceHop, ...]:
-    """The hops of a record of a ``needs.json`` of the draft format 2a1 (its ``source``,
+    """The hops of a record of a ``needs.json`` of the draft of format 2 (its ``source``,
     as ub-needs-exchange hands it on: plain objects, their shape validated), as the
     need's ``upstream``, innermost first.
 
@@ -243,8 +244,57 @@ def _upstream_hop(hop: Mapping[str, Any], origin: str) -> NeedSourceHop:
     )
 
 
+class UpstreamOrigins:
+    """What the hops of each record of ONE upstream file hold, as
+    :attr:`~sphinx_needs.need_item.NeedItemSource.upstream_origins` takes it, shared.
+
+    Each entry a hop holds becomes ONE text (its JSON, keys in the file's order: never
+    sorted), and each distinct tuple of them ONE tuple, so that every need of one import
+    whose hops hold the same entries holds the same object -- the common case, since the
+    needs of one file share their hop pattern -- and the environment pickles each once.
+
+    :param held: The entries a record's hops hold, innermost first (the draft
+        ``"2a3"``'s rule 13, ``ub_needs_exchange._origins.hold`` with the file's table
+        and project bound), or ``None`` for a file of any other format, whose hops hold
+        nothing. Reading ``"2a3"`` is the caller's branch: this class imports nothing
+        private.
+    """
+
+    def __init__(
+        self,
+        held: Callable[
+            [Sequence[Mapping[str, Any]]], Sequence[Mapping[str, Any] | None]
+        ]
+        | None,
+    ) -> None:
+        self._held = held
+        # by the entry's identity (the document's own object, alive while the file is
+        # read): the entry, kept so that the identity is not reused, and its one text
+        self._texts: dict[int, tuple[Mapping[str, Any], str]] = {}
+        self._tuples: dict[tuple[str | None, ...], tuple[str | None, ...]] = {}
+
+    def __call__(self, hops: Sequence[Mapping[str, Any]]) -> tuple[str | None, ...]:
+        """The tuple of the record whose hops (as the file has them, before any fill)
+        are ``hops``."""
+        if self._held is None:
+            held: Sequence[Mapping[str, Any] | None] = (None,) * len(hops)
+        else:
+            held = self._held(hops)
+        texts = tuple(None if entry is None else self._text(entry) for entry in held)
+        return self._tuples.setdefault(texts, texts)
+
+    def _text(self, entry: Mapping[str, Any]) -> str:
+        known = self._texts.get(id(entry))
+        if known is None:
+            known = self._texts[id(entry)] = (
+                entry,
+                json.dumps(entry, ensure_ascii=False),
+            )
+        return known[1]
+
+
 def writing_project(document: Mapping[str, Any]) -> str | None:
-    """The name of the project that wrote a ``needs.json`` of the draft format 2a1, from
+    """The name of the project that wrote a ``needs.json`` of the draft of format 2, from
     its envelope (``project.name``), or ``None`` where it names none."""
     project = document.get("project")
     name = project.get("name") if isinstance(project, Mapping) else None
@@ -1340,6 +1390,18 @@ def project_legacy(
             signature = value
             break
     return sections, signature
+
+
+#: The attribute of a need node ``needimport`` created whose record names a parent the same
+#: ``needimport`` created: those parents, which ``parent_needs`` keeps (#1320). The node is
+#: replaced before any writer sees it, so the attribute reaches no output.
+IMPORTED_PARENT_NEEDS: Final = "imported_parent_needs"
+
+#: The attribute of a need node whose directive writes ``:parent_needs:``: the parent it
+#: states, which ``analyse_need_locations`` decides once it knows where the node stands
+#: (#2661). A configured default and an API value carry no such mark. The node is
+#: replaced before any writer sees it, so the attribute reaches no output.
+STATED_PARENT_NEEDS: Final = "stated_parent_needs"
 
 
 def enclosing_need(need_node: nodes.Node) -> list[str]:

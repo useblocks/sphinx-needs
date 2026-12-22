@@ -6,6 +6,127 @@ Changelog
 Unreleased
 ----------
 
+- 🧪 **The draft needs.json "2a3", first slice (unreleased, private).** The origins table
+  of the next draft is specified (``design/v2a3-draft.md``) and pinned by a corpus of its
+  own, ``tests/fixtures/needs_json_2a3_draft_conformance.toml`` (the reader, the remote
+  read from a git ``config`` file, the writer's own entry, the copy of upstream entries).
+  Nothing public changes: no ``drafts`` name a caller may pass reads ``"2a3"``, the table is
+  read through the private ``Version._origins``, and the rules live in the private module
+  ``ub_needs_exchange._origins``, which nothing in the package imports. ubCode owes a
+  re-vendor of the corpus.
+- 🧪 **The draft "2a3": the git-file reader's one rule (unreleased, private).** The contract's
+  rule 15 replaces its list of corner cases by one rule for a reader of a work tree's files:
+  every test of a path is one of three calls, and a failure that is not "not there" gives no
+  repository; rule 18 lists the measured cases where the reader still answers otherwise than git.
+  It reads a ``.git`` file and ``commondir`` as git does (``gitdir:`` and one space; every trailing
+  LF and CR dropped, nothing else), a linked work tree's configuration as git does under
+  ``extensions.worktreeConfig``, a branch from the common directory only, and ``packed-refs`` by an exact line
+  grammar. Rule 16 reads the url on into ``config.worktree``,
+  leaves the remote out where the configuration includes a file or an ``insteadOf`` matches
+  the url, and gives the facts of the work-tree configuration from one parse; the corpus's
+  ``git-config`` and ``entry`` layers grow by those cases. ubCode owes a re-vendor.
+- 🧪 **The draft "2a3": git facts on request, no local link, three reader gaps closed
+  (unreleased, private).** Rule 17: only a valid told ``git = true`` reads the work tree,
+  decided by one pure function, ``_origins.reads_the_work_tree``, which ``own_entry`` asks
+  too; a new corpus layer, ``decision``, pins it, and the ``entry`` cases that use what was
+  read now tell ``git = true``. Rule 16.9: an include is handed as the cause whether or not
+  a url is read (the included file may hold it); ``include-is-not-applied`` and the renamed
+  ``an-include-with-no-url-is-still-the-cause`` now expect it. Rule 15: a start whose text
+  holds a ``..`` segment, a branch name with an empty, ``.`` or ``..`` segment or a ``\``,
+  ``:`` or NUL, and a ``packed-refs`` naming the branch twice give no repository. Rule 26: a
+  ``"2a3"`` file leaves out sphinx-codelinks' local-link field. ubCode owes a re-vendor.
+
+.. _`release:1.3.1`:
+
+1.3.1
+-----
+
+:Released: 2026-12-07
+
+Sphinx-Needs 9.3.0 reads needs.json again: the retired draft name ``"2a1"`` is accepted
+in ``drafts`` and ignored.
+
+- 🐛 **A retired draft name no longer stops Sphinx-Needs 9.3.0.** Sphinx-Needs 9.3.0
+  with ub-needs-exchange 1.3.0 failed on every ``needimport`` and
+  ``needs_external_needs`` source (``ValueError: unknown drafts ['2a1']``), because it
+  passes ``drafts=("2a1",)``. 1.3.1 accepts the retired name and ignores it, so a
+  format-1 file is read as without it. A ``"2a1"`` file is still refused
+  (``format_version_unsupported``), and any other unknown name still raises
+  ``ValueError``.
+
+.. _`release:1.3.0`:
+
+1.3.0
+-----
+
+:Released: 2026-12-07
+
+The draft needs.json "2a2" replaces "2a1" (experimental): a need's parts are a section of
+its record, read whether or not the record has a content, and a link to the empty part
+reads back as ``B.``. A "2a1" file is now refused as every later format is, and nothing is
+aliased. ``namespace_prefix`` gives the text that joins an id to a namespace, checked as
+``join_id`` checks it. Sphinx-Needs 9.4.0 requires this release.
+
+- **The needs.json draft "2a2" replaces "2a1" (experimental).**
+  ``select_version(..., drafts=("2a2",))`` reads the draft ``"2a2"``, which is ``"2a1"``
+  with two changes. A need's parts are a section of the record beside its content,
+  ``"parts": [{"id": "zeta", "text": "…"}, {"id": "alpha", "text": "…"}]``, projected to
+  format 1's ``parts`` in the section's order and read whether the record has a content
+  or not; ``content.parts`` is no longer read. An entry that is not an object of a string
+  ``id`` and a string ``text`` is dropped (``part_invalid``, path
+  ``needs.<i>.parts.<j>``), a later entry of an id read is skipped
+  (``duplicate_part_id``, path ``needs.<i>.parts.<j>.id``), a ``parts`` that is not an
+  array is not read (``parts_not_a_list``, path ``needs.<i>.parts``), each a finding of
+  the record, which is read; an entry whose id is empty is handed on, for the reading
+  project to refuse the need; an unknown key of an entry (``anchor`` among them) is
+  ignored. And a link to the empty part, ``{"id": "B", "part": ""}``, is spelled ``B.``,
+  as format 1 writes it, where it was spelled ``B``, a link to the need (changed output).
+  A ``"2a1"`` file is refused as every later format is (``format_version_unsupported``),
+  and ``drafts=("2a1",)`` names a draft this reader does not know (``ValueError``): the
+  draft's API is experimental, and nothing is aliased. Three constants are new and
+  re-exported, ``PARTS_NOT_A_LIST``, ``PART_INVALID`` and ``DUPLICATE_PART_ID``; no public
+  name carried ``2a1``. The contract is ``design/v2a2-draft.md`` (was ``v2a1-draft.md``)
+  and the corpus ``tests/fixtures/needs_json_2a2_draft_conformance.toml`` (was
+  ``needs_json_2a1_draft_conformance.toml``), 92 cases (was 78); the shared reading corpus
+  is unchanged.
+
+- **``namespace_prefix``: the text that joins an id to a namespace.**
+  ``namespace_prefix(["SUP"])`` is ``"SUP::"`` (and ``""`` for the empty namespace), so a
+  caller that puts a namespace in front of ids -- every id of a file, say -- never spells
+  the separator itself, and gets the namespace checked: a segment that is not a segment
+  is refused as ``join_id`` refuses it. Put before an id that can be joined, the prefix
+  gives exactly what ``join_id`` gives (``SUP::nc::REQ_1``, in the namespace
+  ``SUP::nc``); put before one that cannot (``a::::b``, ``:X``), it gives a plain id
+  outside the namespace, and what that costs is the caller's to decide.
+  ``design/exchange-contract.md`` §14 rule 10 states the two laws, and
+  ``tests/fixtures/need_id_conformance.toml`` has a fourth table, ``[[prefix]]``.
+
+.. _`release:1.2.0`:
+
+1.2.0
+-----
+
+:Released: 2026-11-19
+
+The grammar of a need id is new: ``ub_needs_exchange.need_id`` splits an id that holds
+``::`` into a namespace and a local id, and names the problem of one that does not split
+cleanly, held to a conformance corpus of its own. A draft needs.json, format "2a1", is
+read on opt-in (experimental). Two fixes change what a file reads as: a record's legacy
+``description`` is its content only when the record has no ``content``, and a 2a1 link
+whose condition starts with ``[`` and ends with ``]`` is spelled so that it reads back as
+written. Sphinx-Needs 9.3.0 requires this release.
+
+- **The grammar of a need id: ``ub_needs_exchange.need_id``.** An id that holds ``::``
+  splits at its last ``::`` into a namespace -- one or more segments, each of ASCII
+  letters, ASCII digits, ``_`` and ``-`` -- and a local id:
+  ``split_id("nc::m2::REQ_1")`` is ``(("nc", "m2"), "REQ_1")``. An id that does not split
+  cleanly (``nc::``, ``a::::b``, ``std::vector<int>::size``) is a plain id, and
+  ``id_problem`` names its class (``empty_local``, ``empty_segment``,
+  ``segment_character``); splitting never raises. ``join_id``, ``parse_namespace``,
+  ``format_namespace`` and ``is_segment`` complete it, all re-exported from the package.
+  The package splits no record's id on its own: the reader is unchanged.
+  ``design/exchange-contract.md`` §14 states the grammar, and
+  ``tests/fixtures/need_id_conformance.toml`` is its corpus, which ubCode vendors.
 - **A draft "2a1" link object whose condition starts with ``[`` and ends with ``]`` is
   spelled with one space after its opening brackets** (``{"id": "B", "condition": "[x]
   == a[0]"}`` is ``B[[ [x] == a[0]]]``, was ``B[[[x] == a[0]]]``), as sphinx-needs'

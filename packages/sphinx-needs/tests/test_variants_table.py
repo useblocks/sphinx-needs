@@ -150,11 +150,6 @@ def test_even_an_empty_variants_table_without_needs_is_silent(build, toml):
             "Data must be a dict",
             id="needs-not-a-table",
         ),
-        pytest.param(
-            "[needs]\nid_required = true\nschema = 1\n[variants.data]\nedition = 'pro'\n",
-            "'schema' table must be a dict",
-            id="schema-not-a-table",
-        ),
     ],
 )
 def test_only_a_missing_needs_table_goes_on_to_variants(build, toml, message):
@@ -166,6 +161,24 @@ def test_only_a_missing_needs_table_goes_on_to_variants(build, toml, message):
     ]
     assert app.config.needs_variant_data == {}
     assert app.config.needs_id_required is False
+
+
+def test_a_schema_key_that_is_not_a_table_is_ignored(build):
+    """A ``[needs] schema`` that is not a table is no broken ``[needs]``: ``schema`` is
+    no option, so it is ignored, as ubCode ignores it, and the ``[needs]`` keys and the
+    ``[variants]`` table are both read. (It used to end the read with a warning.)"""
+    app = build(
+        {
+            "conf.py": TOML_CONF,
+            "ubproject.toml": (
+                "[needs]\nid_required = true\nschema = 1\n"
+                "[variants.data]\nedition = 'pro'\n"
+            ),
+        }
+    )
+    assert_no_warnings(app)
+    assert app.config.needs_variant_data == {"edition": "pro"}
+    assert app.config.needs_id_required is True
 
 
 @pytest.mark.parametrize(
@@ -183,15 +196,17 @@ def test_only_a_missing_needs_table_goes_on_to_variants(build, toml, message):
         # the one the other case raises
         pytest.param(
             f"x = {'1' * 5000}\n",
-            "Exceeds the limit (4300 digits) for integer string conversion",
+            "<srcdir>/ubproject.toml: invalid TOML: Exceeds the limit (4300 digits) "
+            "for integer string conversion",
             id="integer-limit",
         ),
     ],
 )
 def test_an_unparseable_toml_only_warns_whatever_the_error(build, toml, message):
-    """The TOML reader can fail with a ``RecursionError`` (deep nesting) or a ``ValueError``
-    (Python's integer-conversion limit), neither of which ``load_toml`` wraps; each is a
-    warning, like every other TOML that cannot be parsed."""
+    """The TOML reader can fail with a ``RecursionError`` (deep nesting), which
+    ``load_toml`` does not wrap, or a ``ValueError`` (Python's integer-conversion limit),
+    which it reports as invalid TOML naming the file; each is a warning, like every other
+    TOML that cannot be parsed."""
     app = build({"conf.py": TOML_CONF, "ubproject.toml": toml})
     (warning,) = build_warnings(app)
     assert warning.startswith(
@@ -487,7 +502,7 @@ def test_an_unknown_variants_key_is_silenced_by_its_own_subtype(build):
 def test_a_finding_this_version_does_not_know_is_a_v_line(build, monkeypatch):
     """A newer ub-project may return a code this version cannot know; it must not fail
     a ``-W`` build, so it is reported with ``-v`` only, whatever its severity."""
-    read_variants = sphinx_needs.needs.read_variants
+    read_variants = sphinx_needs.needs.read_project_variants
 
     def with_a_new_code(*args, **kwargs):
         result = read_variants(*args, **kwargs)
@@ -504,7 +519,7 @@ def test_a_finding_this_version_does_not_know_is_a_v_line(build, monkeypatch):
             diagnostics=(*result.diagnostics, new),
         )
 
-    monkeypatch.setattr(sphinx_needs.needs, "read_variants", with_a_new_code)
+    monkeypatch.setattr(sphinx_needs.needs, "read_project_variants", with_a_new_code)
     app = build(
         {"conf.py": TOML_CONF, "ubproject.toml": '[variants.data]\nedition = "pro"\n'},
         verbosity=1,
@@ -551,6 +566,16 @@ def test_a_finding_this_version_does_not_know_is_a_v_line(build, monkeypatch):
             id="needs-data-not-a-table",
         ),
         pytest.param(
+            "[variants.data]\na = 1\n[needs]\nvariant_data_file = 3\n",
+            "[needs] variant_data_file must be one non-empty path string, got int",
+            id="ignored-needs-data-file-int",
+        ),
+        pytest.param(
+            '[variants.data]\na = 1\n[needs]\nvariant_data = "x"\n',
+            "[needs] variant_data must be a table, got str",
+            id="ignored-needs-data-not-a-table",
+        ),
+        pytest.param(
             '[needs.variant_data]\nx = [1, "a"]\n',
             "[needs]: var.x[1]: an array must hold one type, expected int but got str",
             id="needs-data-mixed-array",
@@ -564,7 +589,9 @@ def test_refused_variant_configuration_fails_the_build(
 
     ``variants = "x"`` used to be ignored; ``variant_data_file = ""`` or a list crashed in
     the resolver with an ``ExtensionError`` naming neither the file nor the key; invalid
-    inline data was refused later, by the resolver, in sphinx-needs' own words.
+    inline data was refused later, by the resolver, in sphinx-needs' own words; a
+    wrong-typed key in the ``[needs]`` location that ``[variants]`` makes ignored was a
+    ``variant_data_location`` warning, where ubCode refuses it.
     """
     srcdir = _write(tmp_path / "src", {"conf.py": TOML_CONF, "ubproject.toml": toml})
     with pytest.raises(NeedsConfigException) as excinfo:

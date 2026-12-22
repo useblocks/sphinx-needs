@@ -12,12 +12,22 @@ import requests
 from docutils import nodes
 from docutils.parsers.rst import directives
 from requests_file import FileAdapter
+from sphinx.environment import BuildEnvironment
 from sphinx.util.docutils import SphinxDirective
 
 import ub_needs_exchange as exchange
+from sphinx_needs._hidden_needs import collapsed as hidden_needs_collapsed
+from sphinx_needs._imported_content import (
+    ImportedContent,
+    import_records,
+    refusing_in_imported_content,
+)
+from sphinx_needs._namespaced_ids import import_prefix, report_import_namespace
 from sphinx_needs._need_source import (
+    IMPORTED_PARENT_NEEDS,
     NeedSourceHop,
     NeedSourcePhysical,
+    UpstreamOrigins,
     directive_hops,
     directive_line,
     physical_for,
@@ -25,8 +35,10 @@ from sphinx_needs._need_source import (
     writing_project,
 )
 from sphinx_needs._need_templates import template_path
-from sphinx_needs._needsfile_v2a1 import READ_DRAFTS
+from sphinx_needs._needsfile_draft import UNRELEASED_DRAFT, read_drafts
+from sphinx_needs._parent_needs import keep_first_record_parent
 from sphinx_needs.api import InvalidNeedException, ingest_need_record
+from sphinx_needs.api.need import _in_restricted_parse
 from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import SphinxNeedsData
 from sphinx_needs.debug import measure_time
@@ -34,6 +46,7 @@ from sphinx_needs.filter_common import filter_import_item
 from sphinx_needs.logging import log_warning
 from sphinx_needs.need_content import resolve_content_parser
 from sphinx_needs.need_item import NeedItemSource
+from sphinx_needs.nodes import Need
 from sphinx_needs.utils import (
     add_doc,
     coerce_to_boolean,
@@ -46,6 +59,24 @@ class Needimport(nodes.General, nodes.Element):
     pass
 
 
+def _refused(
+    directive: NeedimportDirective, context: ImportedContent
+) -> list[nodes.Node]:
+    """A ``needimport`` met in the content of a need a needimport creates, whatever
+    needs_import_restrict_content says: a generative directive is never run there
+    (#1320), so it reads, notes and looks for no file; reported where the importing
+    needimport is written, as its own findings are."""
+    needs_config = NeedsSphinxConfig(directive.config)
+    path = needs_config.import_keys.get(directive.arguments[0], directive.arguments[0])
+    return directive._refuse(
+        f"Could not load needs import file {path}: it is written "
+        f"in the content of imported need {context.parent!r}",
+        context.scope.location,
+    )
+
+
+# generative: never run in an imported need's content, drawn or hidden (#1320, #2658)
+@refusing_in_imported_content(_refused)
 class NeedimportDirective(SphinxDirective):
     has_content = False
 
@@ -59,6 +90,7 @@ class NeedimportDirective(SphinxDirective):
         "ids": directives.unchanged_required,
         "filter": directives.unchanged_required,
         "id_prefix": directives.unchanged_required,
+        "namespace": directives.unchanged_required,
         "tags": directives.unchanged_required,
         "style": directives.unchanged_required,
         "layout": directives.unchanged_required,
@@ -91,6 +123,34 @@ class NeedimportDirective(SphinxDirective):
         # imports records (#1349), and where its own warnings are located (#2463)
         written_source, resolved = directive_line(self)
         location = self._written_location(written_source, resolved)
+        settings = self.state.document.settings
+        if _in_restricted_parse(settings):
+            # met in the content of another imported need (one an extension made)
+            # under ``needs_import_restrict_content``: it reads a file into the page, so
+            # it reads, notes and looks for none there. Not docutils' own switch: a
+            # project can turn that off for its pages, and their own imports still read
+            return self._refuse(
+                f"Could not load needs import file {need_import_path}: "
+                "needs_import_restrict_content is on",
+                location,
+            )
+
+        # a namespace is its prefix: resolved here, once, and the import then does what
+        # an ``id_prefix`` of that text does
+        namespace: str | None = self.options.get("namespace")
+        if namespace is not None:
+            if "id_prefix" in self.options:
+                example = namespace if _names_a_namespace(namespace) else "SUP"
+                return self._refuse(
+                    "needimport: :namespace: and :id_prefix: cannot both be given: "
+                    f"':namespace: {example}' is "
+                    f"':id_prefix: {import_prefix(example)}'; give one of them",
+                    location,
+                )
+            try:
+                id_prefix = import_prefix(namespace)
+            except ValueError as err:
+                return self._refuse(f"needimport: :namespace: {err}", location)
 
         # check if given argument is downloadable needs.json path
         url = urlparse(need_import_path)
@@ -148,9 +208,9 @@ class NeedimportDirective(SphinxDirective):
             read = partial(exchange.load, correct_need_import_path)
 
         try:
-            # a draft 2a1 file is read too: reading it is harmless, only writing one is
+            # a draft file is read too: reading it is harmless, only writing one is
             # behind needs_json_format_version
-            selected = read().select_version(version, drafts=READ_DRAFTS)
+            selected = read().select_version(version, drafts=read_drafts())
         except exchange.ExchangeError as err:
             return self._refuse(
                 f"Could not load needs import file {source_name}: {err.message}",
@@ -171,10 +231,17 @@ class NeedimportDirective(SphinxDirective):
 
         # note this is not exactly NeedsInfoType, because the export removes/adds some keys
         all_needs: dict[str, dict[str, Any]] = {r.key: r.fields for r in records}
-        # a 2a1 record's hops, the need's upstream: a hop with no origin is the writing
+        # a draft record's hops, the need's upstream: a hop with no origin is the writing
         # project's, else the file's as this directive names it
         origin = writing_project(selected.data) or source_label
         upstream = {r.key: r.source for r in records}
+        held = None
+        if selected.format_version == UNRELEASED_DRAFT:
+            # the unreleased draft only: the entries of its origins table each hop holds
+            from ub_needs_exchange._origins import hold
+
+            held = partial(hold, selected._origins, writing_project(selected.data))
+        upstream_origins = UpstreamOrigins(held)
         needs_list = all_needs
 
         if ids := self.options.get("ids"):
@@ -226,6 +293,16 @@ class NeedimportDirective(SphinxDirective):
                     need["tags"] = (
                         f"{need_tags},{','.join(tags)}" if need_tags else tags
                     )
+
+        if namespace is not None:
+            report_import_namespace(
+                f"Needs import file {source_name}",
+                namespace,
+                id_prefix,
+                needs_list,
+                namespaced=needs_config.namespaced_ids,
+                location=location,
+            )
 
         # a link is prefixed when its target is a need of the file, imported here or not
         import_prefix_link_edit(
@@ -281,89 +358,103 @@ class NeedimportDirective(SphinxDirective):
         # then the file and page the directive is written on
         hops = directive_hops(self, first=(imported,))
         need_nodes = []
-        for key, need_params in needs_list.items():
-            record = dict(need_params)
-            # ``ingest_need_record`` drops the keys the project does not know AFTER
-            # these are written; every override option (and ``hide``) is a field the
-            # project knows and imports, so they survive the drop, as they did when
-            # it happened before them here
-            if "template" not in self.options:
-                record.pop("template", None)
-            record.pop("jinja_content", None)
-            for decoration in ("pre_template", "post_template"):
-                if decoration in self.options or not (name := record.get(decoration)):
-                    continue
-                if not isinstance(name, str):
-                    continue
-                # not ``key``: that names the record in the loop around this one
-                decorated = (decoration, name)
-                if decorated not in record_decorations:
-                    record_decorations[decorated] = self._importer_has_template(
-                        needs_config, name, template_root
+        # every record of the file, selected or not, as its needs are named and as their
+        # content names them: a need directive in a record's content whose id is one of
+        # them is not reported (it is a record, created here or deliberately not)
+        records = frozenset(id_prefix + key for key in all_needs)
+        with import_records(self.state.document.settings, records, location):
+            for key, need_params in needs_list.items():
+                record = dict(need_params)
+                # ``ingest_need_record`` drops the keys the project does not know AFTER
+                # these are written; every override option (and ``hide``) is a field the
+                # project knows and imports, so they survive the drop, as they did when
+                # it happened before them here
+                if "template" not in self.options:
+                    record.pop("template", None)
+                record.pop("jinja_content", None)
+                for decoration in ("pre_template", "post_template"):
+                    if decoration in self.options or not (
+                        name := record.get(decoration)
+                    ):
+                        continue
+                    if not isinstance(name, str):
+                        continue
+                    # not ``key``: that names the record in the loop around this one
+                    decorated = (decoration, name)
+                    if decorated not in record_decorations:
+                        record_decorations[decorated] = self._importer_has_template(
+                            needs_config, name, template_root
+                        )
+                    if record_decorations[decorated]:
+                        deprecated_decorations.add(decorated)
+                    else:
+                        del record[decoration]
+                for override_option in override_options:
+                    if override_option in self.options:
+                        record[override_option] = self.options[override_option]
+                if "hide" in self.options:
+                    record["hide"] = True
+
+                # Replace id, to get unique ids; an empty key is no id, whatever the prefix
+                # (the record path refuses it only before the prefix is added)
+                key_is_empty = not record["id"]
+                need_id = record["id"] = id_prefix + record["id"]
+                if key_is_empty:
+                    log_warning(
+                        logger,
+                        f"Need {need_id!r} could not be imported: id is empty",
+                        "import_need",
+                        location=location,
                     )
-                if record_decorations[decorated]:
-                    deprecated_decorations.add(decorated)
+                    continue
+
+                # its line is the one the directive is written on, as a need directive's
+                # (#1349); the parser's line anchors the text parsed for the need
+                need_source = NeedItemSource(
+                    hops,
+                    lineno=resolved or self.lineno,
+                    parser_lineno=self.lineno,
+                    is_import=True,
+                    upstream=upstream_hops(upstream[key], origin=origin),
+                    upstream_origins=upstream_origins(upstream[key]),
+                )
+
+                # a template is a file of the importing project, written in the page's
+                # markup: a need rendered through one (the directive's ``:template:``, or
+                # one the project gives) is parsed as the page's, as its pre and post
+                # templates always are; a record's own ``template`` is not applied, so
+                # its content is parsed by its doctype like any other
+                content_markup = None
+                if (
+                    parse_by_doctype
+                    and not record.get("template")
+                    and not project_template
+                ):
+                    content_markup = self._content_markup(record, refusals, fallbacks)
+
+                try:
+                    need_node, _ = ingest_need_record(
+                        self.env.app,
+                        self.state,
+                        record,
+                        need_source=need_source,
+                        content_markup=content_markup,
+                        content_source=content_source if content_markup else None,
+                        allow_type_coercion=allow_type_coercion,
+                        # a need that cannot be created still reports its unknown keys
+                        unknown_keys=unknown_keys,
+                    )
+                except InvalidNeedException as err:
+                    log_warning(
+                        logger,
+                        f"Need {need_id!r} could not be imported: {err.message}",
+                        "import_need",
+                        location=location,
+                    )
                 else:
-                    del record[decoration]
-            for override_option in override_options:
-                if override_option in self.options:
-                    record[override_option] = self.options[override_option]
-            if "hide" in self.options:
-                record["hide"] = True
+                    need_nodes.extend(need_node)
 
-            # Replace id, to get unique ids; an empty key is no id, whatever the prefix
-            # (the record path refuses it only before the prefix is added)
-            key_is_empty = not record["id"]
-            need_id = record["id"] = id_prefix + record["id"]
-            if key_is_empty:
-                log_warning(
-                    logger,
-                    f"Need {need_id!r} could not be imported: id is empty",
-                    "import_need",
-                    location=location,
-                )
-                continue
-
-            # its line is the one the directive is written on, as a need directive's
-            # (#1349); the parser's line anchors the text parsed for the need
-            need_source = NeedItemSource(
-                hops,
-                lineno=resolved or self.lineno,
-                parser_lineno=self.lineno,
-                is_import=True,
-                upstream=upstream_hops(upstream[key], origin=origin),
-            )
-
-            # a template is a file of the importing project, written in the page's
-            # markup: a need rendered through one (the directive's ``:template:``, or
-            # one the project gives) is parsed as the page's, as its pre and post
-            # templates always are; a record's own ``template`` is not applied, so
-            # its content is parsed by its doctype like any other
-            content_markup = None
-            if parse_by_doctype and not record.get("template") and not project_template:
-                content_markup = self._content_markup(record, refusals, fallbacks)
-
-            try:
-                need_node, _ = ingest_need_record(
-                    self.env.app,
-                    self.state,
-                    record,
-                    need_source=need_source,
-                    content_markup=content_markup,
-                    content_source=content_source if content_markup else None,
-                    allow_type_coercion=allow_type_coercion,
-                    # a need that cannot be created still reports its unknown keys
-                    unknown_keys=unknown_keys,
-                )
-            except InvalidNeedException as err:
-                log_warning(
-                    logger,
-                    f"Need {need_id!r} could not be imported: {err.message}",
-                    "import_need",
-                    location=location,
-                )
-            else:
-                need_nodes.extend(need_node)
+        _keep_record_parents(self.env, need_nodes)
 
         for decoration, name in sorted(deprecated_decorations):
             log_warning(
@@ -469,7 +560,8 @@ class NeedimportDirective(SphinxDirective):
         A ``doctype`` that is empty, missing or not a ``str`` says nothing, and is the
         page's markup silently. One that the project does not parse is noted in
         ``fallbacks``, with the reason, for a record whose content is not blank and is
-        rendered: a hidden need's content is never parsed.
+        parsed: a hidden need's content is parsed only under ``needs_hidden_needs =
+        "collapsed"``.
         """
         doctype = record.get("doctype")
         if not isinstance(doctype, str) or not doctype:
@@ -489,13 +581,52 @@ class NeedimportDirective(SphinxDirective):
             return doctype
         content = record.get("content") or ""
         blank = isinstance(content, str) and not content.strip()
-        if not blank and not record.get("hide"):
+        parsed = not record.get("hide") or hidden_needs_collapsed(
+            NeedsSphinxConfig(self.env.config)
+        )
+        if not blank and parsed:
             fallbacks.setdefault(doctype, reason)
         return None
 
     @property
     def docname(self) -> str:
         return self.env.docname
+
+
+def _keep_record_parents(env: BuildEnvironment, need_nodes: list[nodes.Node]) -> None:
+    """Mark each need a ``needimport`` created whose record names a parent it created
+    too, so that the need keeps that parent (#1320): ``analyse_need_locations`` sets
+    every other need's ``parent_needs`` to the need its node stands in.
+
+    Decided once every record is created, so the order of the records does not matter.
+    The record's ``parent_needs`` is prefixed as the import names its needs; of a record
+    with several, the parents this import created are kept, and of those the first, as
+    the record lists them: a need has one parent (#2661), and more than one kept is
+    reported. A parent the import did not create (one ``:ids:`` or ``:filter:`` left
+    out, or refused as a duplicate) is not kept, and the need is located as before: the
+    need the ``needimport`` is written in, or none.
+    """
+    created = {node["refid"]: node for node in need_nodes if isinstance(node, Need)}
+    needs = SphinxNeedsData(env).get_needs_mutable()
+    for need_id, node in created.items():
+        parents = [
+            link.id
+            for link in needs[need_id].get_links("parent_needs", as_str=False)
+            if link.part is None and link.id in created
+        ]
+        if parents:
+            node[IMPORTED_PARENT_NEEDS] = keep_first_record_parent(
+                needs[need_id], parents
+            )
+
+
+def _names_a_namespace(text: str) -> bool:
+    """Whether *text* is a namespace an import can be given."""
+    try:
+        import_prefix(text)
+    except ValueError:
+        return False
+    return True
 
 
 def _split_tags(tags: str) -> list[str]:

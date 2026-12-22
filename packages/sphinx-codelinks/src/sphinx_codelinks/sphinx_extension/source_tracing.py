@@ -13,19 +13,24 @@ from sphinx.environment import BuildEnvironment
 from sphinx.util import logging
 from sphinx.util.fileutil import copy_asset
 
+from sphinx_codelinks.analyse.analyse import forget_reported_sysroots
 from sphinx_codelinks.config import (
     DEFAULT_CONFIG_TOML,
     CodeLinksConfig,
     CodeLinksConfigType,
+    CodeLinksKeyTypeError,
     CodeLinksProjectConfigType,
     check_configuration,
     declared_link_types,
+    effective_local_url_field,
     generate_project_configs,
     get_rst_ignored_warning,
     is_back_link_name,
     load_codelinks_table,
     need_id_refs_field_names,
     remote_url_pattern_warnings,
+    remote_url_placeholder_warnings,
+    url_fields_warning,
 )
 from sphinx_codelinks.logger import configure_sphinx
 from sphinx_codelinks.sphinx_extension import debug
@@ -50,6 +55,8 @@ from sphinx_codelinks.sphinx_extension.rediscovery import (
     purge_doc,
     purged_documents,
     purged_targets,
+    reset_builtin_header_warnings,
+    reset_git_states,
     scope_store,
     source_pages_store,
 )
@@ -79,6 +86,23 @@ def _register_sn_field(name: str, description: str) -> None:
     schema on needs that never set it.
     """
     add_field(name, description, schema={"type": "string"})
+
+
+def _name_local_link_field(app: Sphinx, name: str) -> None:
+    """Name the local-link field to sphinx-needs, whose unreleased needs.json draft
+    leaves it out of every record (its value is a path into this build's own output).
+
+    A private call of sphinx-needs, looked up rather than assumed: a sphinx-needs
+    without it (the published 9.4.0) is left alone. sphinx-needs reads no setting of
+    this extension.
+    """
+    try:
+        from sphinx_needs import _needsfile_draft
+    except ImportError:
+        return
+    name_it = getattr(_needsfile_draft, "_name_local_link_field", None)
+    if callable(name_it):
+        name_it(app, name)
 
 
 def _check_sphinx_needs_dependency(app: Sphinx) -> bool:
@@ -151,8 +175,82 @@ def setup(app: Sphinx) -> dict[str, Any]:
         # carries its qualified name; 4: a reference marker's ids end at the next marker
         # on the line, and a marker matches a whole word (the references an environment
         # at 3 holds were extracted by the old rule), and the marker settings carry their
-        # fields (an older pickled configuration has none)
-        "env_version": 4,
+        # fields (an older pickled configuration has none); 5: the libclang engine applies
+        # a compilation database as the build does -- each entry's directory is the
+        # working directory, and a source with no entry is read through an entry that
+        # includes it -- so the records an environment at 4 holds for such sources were
+        # extracted without them; 6: the libclang engine passes clang's builtin headers,
+        # so an #if on what they define (UINT32_MAX, __has_include(<stdatomic.h>)) takes
+        # another arm than in the records an environment at 5 holds; 7: the libclang
+        # engine leaves a compilation database entry's `--` out, so the records an
+        # environment at 6 holds for an entry with one were extracted from every arm
+        # (an options-ending `--`) or not at all (`-Xlinker --`); 8: the libclang engine
+        # reads the target an entry declares (its `--target`, its compiler's name) and the
+        # `[preprocessor] target` setting, so the records an environment at 7 holds for a
+        # cross build were extracted for the machine that read them; 9: a file whose
+        # target the engine cannot read (an entry's own `--target` or the setting naming
+        # a triple libclang does not model, a compiler named for a GCC triple whose
+        # architecture it does not model, a target refused even without the CPU flags)
+        # is read as written, every arm kept, where an environment at 8 holds the records
+        # of another target's arms; 10: a header no compilation-database entry lists is
+        # read through every entry that includes it (useblocks/ubcode#4866), so the
+        # records an environment at 9 holds for such headers were extracted with the
+        # `[preprocessor]` defines alone, and the environment holds what each entry
+        # contributes to the headers it includes; 11: a header no entry includes leaves
+        # out only the arms its `[preprocessor]` table decides (useblocks/ubcode#4866,
+        # slice 2), so the records an environment at 10 holds for an unchanged such
+        # header lack the arms read now; 12: the target decision of each unit a header is
+        # read through carries the system headers its parse was given (the
+        # `[preprocessor] sysroot` setting, inserted for a cross target, or the entry's
+        # own), a field the unit records an environment at 11 holds lack; 13: a file
+        # outside every compilation-database entry is read in the language its suffix
+        # names (a `.c` file as C, with the `[preprocessor] c_std` setting, and a header
+        # in `header_language`, useblocks/ubcode#4863), where an environment at 12 holds
+        # the records of a `.c` file read as C++; 14: a scope record, a config-only scan
+        # and a header unit record keep where the files their parses did not find would
+        # have been found (#2584), which the records an environment at 13 holds lack, so
+        # a file that appears would not be read; 15: the compile-command filter keeps
+        # behind -Xclang, -Xpreprocessor and -Wp, only what changes what is read, reads
+        # a --config file in its place through the same rules, and leaves out
+        # -include-pch, the driver's queries and the modules family, so an entry
+        # refused at 14 (a carried precompiled header or plugin) is parsed, one with
+        # -mcpu=help reads its own file rather than standard input, and a modular entry
+        # is read without its modules; 16: a header unit read as written (its target
+        # unknown, or every parse of it refused) keeps where the files would be found
+        # that its lexical closure did not find (but those its parse found) and that
+        # its parse did not find (#2654), where the unit records an environment at 15
+        # holds keep nothing and so would hold for ever; 17: which parses take the
+        # `sysroot` setting changed (a Linux triple with no environment is read as
+        # `gnu` by the host check, so `x86_64-redhat-linux-gcc` on an x86-64 Linux
+        # machine no longer takes it; an entry's `-isysroot` no longer keeps it out
+        # where libclang reads it beside), and nothing re-reads a document whose
+        # parses' arguments alone changed; 18: a bare-metal entry whose compiler is named
+        # with a directory and that has no `sysroot` setting reads the C library beside
+        # its compiler (`sysroot_source` `compiler`), which an environment at 17 read
+        # without, and its scope records keep what each compiler derived
+        # (`ScopeRecord.toolchains`), which records at 17 lack; 19: a Doxygen command
+        # line in a C, C++, C# or Go `/**`, `/*!`, `///` or `//!` comment is a
+        # `doxygen_tag` warning, where an environment at 18 holds the need it made;
+        # 20: a bare-metal entry with `--specs` words whose files ship with the
+        # toolchain and change no header but nano.specs' way derives too (reading
+        # newlib-nano first), which an environment at 19 read without, and its scope
+        # records keep what each spec file gave (`ScopeRecord.spec_files`), which
+        # records at 19 lack;
+        # 21: a reference marker's ids are read by the ID-list grammar
+        # (`analyse/id_list.py`: brackets separate, a `( … )` or `{ … }` span is no id,
+        # braces right after the marker hold the ids), where an environment at 20 holds
+        # the records of the commas-and-whitespace reading (`[REQ_1` for `[REQ_1, REQ_2]`);
+        # 22: the git root of a `src_dir` that is itself the root of a work tree inside
+        # another repository's (a submodule, a nested repository, a linked worktree
+        # inside the checkout) is that work tree, where an older environment holds
+        # records, commits and paths read against the enclosing repository (#2706);
+        # 23: a marker before a C++ `friend` function with a plain name is attached
+        # to that function, named in its namespace, where an environment at 22 holds
+        # the class around it;
+        # 24: a `*` then a tab is a block comment's line leader, so a multi-line need
+        # written behind such leaders is a need, where an environment at 23 holds a
+        # `multiline_need_header` refusal
+        "env_version": 24,
         "parallel_read_safe": True,
         "parallel_write_safe": True,
     }
@@ -303,6 +401,15 @@ def load_config_from_toml(app: Sphinx, config: _SphinxConfig) -> None:
     cases. A file that exists but cannot be read or parsed warns either way, as
     any configured file did at 1.4.0: it is broken for every tool that reads it.
 
+    The file's top-level ``extend`` is followed through ub-project, from the file as
+    named (a symlink's own directory, as ubCode follows it), and ``[codelinks]`` is
+    taken whole from the nearest file of the chain that has one (ubCode's rule). A
+    table inherited from a base replaces ``src_trace_config_from_toml`` with that
+    base's path, so the table's relative paths are anchored at the base's directory.
+    A chain that cannot be followed warns, as a file that cannot be parsed does; a
+    ``[codelinks]`` key of the wrong type in any file of it stops the build, naming
+    that file, as such a key in the named file always did.
+
     Every warning here is ``codelinks.config``, so ``suppress_warnings`` can
     silence them.
     """
@@ -312,9 +419,11 @@ def load_config_from_toml(app: Sphinx, config: _SphinxConfig) -> None:
 
     default_file = src_trc_sphinx_config.config_from_toml == DEFAULT_CONFIG_TOML
 
-    # resolve relative to confdir
-    toml_file = Path(app.confdir, src_trc_sphinx_config.config_from_toml).resolve()
-    # toml_path = src_trc_sphinx_config.from_toml_table
+    # relative to confdir. `extend` is followed from the file as named, a symlink kept
+    # where it is, as ubCode follows it; a table the named file sets is anchored where
+    # it always was (``config_base_dir``: the directory of the name, the link's)
+    named_file = Path(app.confdir, src_trc_sphinx_config.config_from_toml)
+    toml_file = named_file.resolve()
 
     if not toml_file.exists():
         if not default_file:
@@ -325,9 +434,15 @@ def load_config_from_toml(app: Sphinx, config: _SphinxConfig) -> None:
             )
         return
     try:
-        toml_data = load_codelinks_table(toml_file)
+        table = load_codelinks_table(named_file)
+    except CodeLinksKeyTypeError:
+        # a key of the wrong type stops the build, naming the file that sets it -- a
+        # base the project's own table replaces included -- as such a key in a single
+        # file always did (``check_sphinx_configuration``): not the warning below
+        raise
     except ProjectConfigError as error:
-        # ub-project's message names the file itself
+        # ub-project's message names the file itself -- for an `extend` chain it cannot
+        # follow, the base and the file that named it
         logger.warning(
             f"Failed to load source tracing configuration: {error}",
             type="codelinks",
@@ -344,17 +459,25 @@ def load_config_from_toml(app: Sphinx, config: _SphinxConfig) -> None:
             subtype="config",
         )
         return
-    if toml_data is None:
+    if table.data is None:
         if not default_file:
             logger.warning(
-                f"Source tracing configuration file {toml_file} has no [codelinks] table. Using configuration from conf.py.",
+                f"Source tracing configuration file {toml_file} has no [codelinks] table"
+                f"{table.files_extended()}. Using configuration from conf.py.",
                 type="codelinks",
                 subtype="config",
             )
         return
 
+    if table.inherited and table.origin is not None:
+        # the table came from a file the named one extends: its relative paths are
+        # anchored at THAT file's directory, which ``config_base_dir`` reads from this
+        # confval -- and, the confval being ``rebuild="env"``, a table that moves to
+        # another file of the chain re-reads the environment. Set before the table's own
+        # keys, so a ``config_from_toml`` inside the table still wins, as it does today.
+        config["src_trace_config_from_toml"] = str(table.origin)
     set_config_to_sphinx(
-        src_trace_config=cast(CodeLinksConfigType, toml_data), config=config
+        src_trace_config=cast(CodeLinksConfigType, table.data), config=config
     )
 
 
@@ -383,13 +506,17 @@ def set_config_to_sphinx(
         config[f"src_trace_{key}"] = value
 
 
-def update_sn_extra_options(_app: Sphinx, config: _SphinxConfig) -> None:
+def update_sn_extra_options(app: Sphinx, config: _SphinxConfig) -> None:
     src_trace_sphinx_config = CodeLinksConfig.from_sphinx(config)
     _register_sn_field("project", "Source-tracing project")
     _register_sn_field("file", "Source file")
     _register_sn_field("directory", "Source directory")
-    if src_trace_sphinx_config.set_local_url:
-        _register_sn_field(src_trace_sphinx_config.local_url_field, "Local source URL")
+    # not registered when it shares the remote field's name: the remote URL is written
+    # there (``check_sphinx_configuration`` warns)
+    local_url_field = effective_local_url_field(src_trace_sphinx_config)
+    if local_url_field is not None:
+        _register_sn_field(local_url_field, "Local source URL")
+        _name_local_link_field(app, local_url_field)
     if src_trace_sphinx_config.set_remote_url:
         _register_sn_field(
             src_trace_sphinx_config.remote_url_field, "Remote source URL"
@@ -458,6 +585,12 @@ def prepare_env(
     config_only_refs_store(env)
     # a need of a document still to be read is stale: the directives may replace it
     note_documents_to_read(env, docnames)
+    # each builtin-header warning once per build, across every analysis it makes
+    reset_builtin_header_warnings(env)
+    # and each project's repository read, and its git warning made, once per build
+    reset_git_states(env)
+    # and each sysroot derived from a compiler's path logged once per build
+    forget_reported_sysroots()
 
     # Set time measurement flag
     if src_trace_sphinx_config.debug_measurement:
@@ -471,10 +604,16 @@ def prepare_env(
 
 def check_sphinx_configuration(app: Sphinx, _config: _SphinxConfig) -> None:
     config = CodeLinksConfig.from_sphinx(app.config)
+    # before the errors, which stop the build: a ``ref_url_field`` naming the shared
+    # URL field is one of them, and the warning names the settings behind it
+    if (equal_fields := url_fields_warning(config)) is not None:
+        logger.warning(equal_fields, type="codelinks", subtype="config")
     errors = check_configuration(config, declared_link_types(app.config))
     if errors:
         raise Exception("\n".join(errors))
     for warning in remote_url_pattern_warnings(config):
+        logger.warning(warning, type="codelinks", subtype="remote_url_pattern")
+    for warning in remote_url_placeholder_warnings(config):
         logger.warning(warning, type="codelinks", subtype="remote_url_pattern")
     if isinstance(config.projects, dict):
         for name, project_config in config.projects.items():

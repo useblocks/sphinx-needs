@@ -15,6 +15,12 @@ packages/sphinx-needs/tests/conformance/needflow/** text eol=lf
 # canonical on Windows regardless.
 packages/sphinx-mounts/tests/fixtures/variant_condition_conformance.toml text eol=lf
 
+# The mount-mapping conformance corpus sits beside it, and this repository is ITS repository of
+# RECORD: ubCode is to vendor it byte-for-byte. Its `toml = '...'` bodies and its `tree` files
+# are case inputs and a docname is compared character for character, so a CRLF checkout would
+# change what the cases test.
+packages/sphinx-mounts/tests/fixtures/mount_mapping_conformance.toml text eol=lf
+
 # The `ubproject.toml` reading conformance corpus is the third, and the one this repository is the
 # repository of RECORD for: ubCode is to vendor it byte-for-byte, so its bytes must be the
 # same on every platform. Its `toml = '...'` bodies are case inputs, so a CRLF checkout would change
@@ -47,6 +53,30 @@ packages/sphinx-needs/tests/fixtures/filter_conformance.toml text eol=lf
 # what the cases test.
 packages/sphinx-needs/tests/fixtures/need_templates_conformance.toml text eol=lf
 
+# The need-parts conformance corpus follows it, and this repository is its repository of RECORD
+# too: ubCode is to vendor it byte-for-byte. Its `config = '...'`, `source = '...'` and `files`
+# bodies are case inputs, and a part's text is compared character for character, so a CRLF
+# checkout would change what the cases test.
+packages/sphinx-needs/tests/fixtures/parts_conformance.toml text eol=lf
+
+# The stylesheet conformance corpus (what a style class means for a diagram node) follows it, and
+# this repository is its repository of RECORD too: ubCode is to vendor it byte-for-byte. Its
+# `config = '...'` and `source = '...'` bodies are case inputs, and a colour is compared character
+# for character, so a CRLF checkout would change what the cases test.
+packages/sphinx-needs/tests/fixtures/stylesheet_conformance.toml text eol=lf
+
+# The link-look conformance corpus (how a diagram draws the edges of a link type) follows it, and
+# this repository is its repository of RECORD too: ubCode is to vendor it byte-for-byte. Its
+# `config = '...'` bodies are case inputs, and a value is compared character for character, so a
+# CRLF checkout would change what the cases test.
+packages/sphinx-needs/tests/fixtures/link_look_conformance.toml text eol=lf
+
+# The resolved-model conformance corpus (what a project's configuration resolves to, per need type)
+# follows it, and this repository is its repository of RECORD too: ubCode is to vendor it
+# byte-for-byte. Its `config = '...'` bodies are case inputs and its `model = '...'` bodies are
+# compared value for value, so a CRLF checkout would change what the cases test.
+packages/sphinx-needs/tests/fixtures/resolved_model_conformance.toml text eol=lf
+
 # sphinx-codelinks' extraction corpus is shared byte-for-byte with ubCode, which copies its
 # YAML cases and takes the snapshots as the expected output of its parity test, so their
 # bytes must be the same on every platform. The tests do not depend on it: YAML normalises
@@ -59,9 +89,16 @@ packages/sphinx-codelinks/tests/__snapshots__/** text eol=lf
 # repository of RECORD: ubCode is to vendor it byte-for-byte. Its `json = '...'` bodies are case
 # inputs, so a CRLF checkout would change what the cases test.
 packages/ub-needs-exchange/tests/fixtures/needs_json_reading_conformance.toml text eol=lf
-# Its draft "2a1" corpus is the package's own (experimental, not yet vendored), and protected the
+# Its draft corpus is the package's own (experimental; ubCode vendors a copy), and protected the
 # same way: its `json = '...'` bodies are case inputs too.
-packages/ub-needs-exchange/tests/fixtures/needs_json_2a1_draft_conformance.toml text eol=lf
+packages/ub-needs-exchange/tests/fixtures/needs_json_2a2_draft_conformance.toml text eol=lf
+# The draft "2a3"'s corpus (unreleased) is protected the same way: its `json`, `document`,
+# `config` and `entry` bodies are case inputs and expected values.
+packages/ub-needs-exchange/tests/fixtures/needs_json_2a3_draft_conformance.toml text eol=lf
+# Its need-id grammar corpus (splitting an id at `::`, parsing and joining a namespace) is shared:
+# this repository is its repository of RECORD, and ubCode is to vendor it byte-for-byte. Its
+# strings are case inputs and expected outputs, so its bytes must be the same on every platform.
+packages/ub-needs-exchange/tests/fixtures/need_id_conformance.toml text eol=lf
 
 # sphinx-ub-directives' two corpora (directive presets, template directives) are the next TOML
 # corpora, and this repository is their repository of RECORD: ubCode is to vendor them
@@ -73,3 +110,10 @@ packages/sphinx-ub-directives/tests/fixtures/template_directives_conformance.tom
 # The committed PlantUML jar. `text=auto` at the top would otherwise ask git to classify a
 # 30 MB zip on every checkout; git's own detection gets it right, and this states it.
 vendor/plantuml/*.jar binary
+
+# clang's builtin headers that sphinx-codelinks ships are pinned by sha256 in the manifest
+# beside them (tools/src/sn_tools/clang_headers.py), so their bytes must never be converted:
+# no end-of-line normalisation on any platform.
+packages/sphinx-codelinks/src/sphinx_codelinks/analyse/preproc/clang_resource/include/** -text
+packages/sphinx-codelinks/src/sphinx_codelinks/analyse/preproc/clang_resource/LICENSE.TXT -text
+packages/sphinx-codelinks/src/sphinx_codelinks/analyse/preproc/clang_resource/names.txt -text

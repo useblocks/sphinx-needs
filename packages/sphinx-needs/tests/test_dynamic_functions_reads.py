@@ -507,12 +507,12 @@ def test_reads_declares_the_function_it_is_applied_to():
     declaration = reads(own="option", every="more")
     assert declaration == Reads(("option",), ("more",))
     assert declaration(mine) is mine
-    assert mine.needs_reads is declaration  # ty: ignore[unresolved-attribute]
+    assert mine.needs_reads is declaration  # ty: ignore[missing-attribute]
     assert reads(own=("option", "flag")) == Reads(("option", "flag"), ())
     assert reads() == Reads()
     # a wrapper copies the function's attributes, the declaration among them
     wrapper = functools.wraps(mine)(lambda *a: None)
-    assert wrapper.needs_reads is declaration  # ty: ignore[unresolved-attribute]
+    assert wrapper.needs_reads is declaration  # ty: ignore[missing-attribute]
 
 
 def test_reads_refuses_what_it_cannot_declare():

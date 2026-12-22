@@ -12,11 +12,17 @@ from sphinx.application import Sphinx
 from sphinx.util.docutils import SphinxDirective
 
 from sphinx_needs._jinja import render_template_string
+from sphinx_needs._part_address import need_at
+from sphinx_needs._styles import resolve_node_look
 from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import SphinxNeedsData
 from sphinx_needs.debug import measure_time
 from sphinx_needs.diagrams_common import calculate_link, set_plantuml_paths
-from sphinx_needs.directives.needflow._plantuml import make_entity_name
+from sphinx_needs.directives.needflow._plantuml import (
+    make_entity_name,
+    plantuml_colours,
+    plantuml_shape_keyword,
+)
 from sphinx_needs.filter_common import filter_needs_view
 from sphinx_needs.logging import log_warning
 from sphinx_needs.need_item import NeedItem, NeedPartItem
@@ -403,10 +409,12 @@ class JinjaFunctions:
         return self.processed_need_ids
 
     def uml_from_need(self, need_id: str, key: str = "diagram", **kwargs: Any) -> str:
-        if need_id not in self.needs:
+        # a part address reads as its need, which is drawn as if named by its id
+        if (need := need_at(self.needs, need_id)) is None:
             raise NeedumlException(
                 f"Jinja function uml() is called with undefined need_id: '{need_id}'."
             )
+        need_id = need["id"]
 
         if self.data_in_processed_data(
             need_id=need_id, art="uml", key=key, kwargs=kwargs
@@ -454,10 +462,12 @@ class JinjaFunctions:
         return uml
 
     def flow(self, need_id: str) -> str:
-        if need_id not in self.needs:
+        # a part address reads as its need, which is drawn as if named by its id
+        if (need := need_at(self.needs, need_id)) is None:
             raise NeedumlException(
                 f"Jinja function flow is called with undefined need_id: '{need_id}'."
             )
+        need_id = need["id"]
 
         if self.data_in_processed_data(need_id=need_id, art="flow", key="", kwargs={}):
             return ""
@@ -483,18 +493,23 @@ class JinjaFunctions:
             new_env=True,
         )
 
-        color_suffix = (
-            f" #{need_info['type_color'].replace('#', '')}"
-            if need_info["type_color"]
-            else ""
+        # the need's classes over its type: fill, border, text, shape (no view here)
+        look = resolve_node_look(need_info["style"], self.needs_config.styles)
+        color_suffix = plantuml_colours(
+            look.fill or need_info["type_color"], look.border, look.text
         )
+        style = need_info["type_style"]
+        if look.shape is not None:
+            # the template may write a block after flow(), which cannot know: a class
+            # shape is drawn as for a need that holds one
+            style = plantuml_shape_keyword(look.shape, container=True)
         # an empty `[[]]` is a PlantUML syntax error, so a need with no link has none
         need_uml = '{style} "{node_text}" as {id}{link}{color_suffix}'.format(
             id=make_entity_name(need_id),
             node_text=node_text,
             link=f" [[{link}]]" if link else "",
             color_suffix=color_suffix,
-            style=need_info["type_style"],
+            style=style,
         )
 
         return need_uml

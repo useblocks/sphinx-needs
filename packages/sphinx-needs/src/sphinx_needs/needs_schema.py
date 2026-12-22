@@ -22,7 +22,7 @@ from typing import (
 import jsonschema_rs
 
 from sphinx_needs._wording import joined
-from sphinx_needs.config import NeedFields
+from sphinx_needs.config import LINK_POINTS_TO_VALUES, LinkPointsTo, NeedFields
 from sphinx_needs.derive import (
     Derive,
     DeriveInvalid,
@@ -58,6 +58,17 @@ def _check_severity(severity: object) -> None:
     """:raises ValueError: if ``severity`` is neither ``None`` nor a severity."""
     if severity is not None and severity not in SEVERITIES:
         raise ValueError("severity must be one of 'violation', 'warning' or 'info'.")
+
+
+def _is_integer(value: object) -> bool:
+    """Whether ``value`` is an ``integer``: a boolean is not, though ``bool`` is an
+    ``int`` in Python (it is not in JSON or TOML)."""
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _is_number(value: object) -> bool:
+    """Whether ``value`` is a ``number``: an integer or a float, never a boolean."""
+    return isinstance(value, int | float) and not isinstance(value, bool)
 
 
 @dataclass(frozen=True, kw_only=True, slots=True)
@@ -256,12 +267,19 @@ class FieldSchema:
             return self.schema["items"]["type"]
         return None
 
-    def _set_default(self, value: Any, *, allow_coercion: bool) -> None:
+    def _set_default(
+        self,
+        value: Any,
+        *,
+        allow_coercion: bool,
+        on_unclosed: UnclosedCallback | None = None,
+    ) -> None:
         """Set the default value for this field.
 
         :param value: The default value to set.
         :param allow_coercion: Whether to allow coercion of string values to the correct type.
             This will also allow dynamic and variant functions if the field allows them.
+        :param on_unclosed: Told that the value opens a function it does not close.
 
         :raises ValueError: if defaults are not allowed or value is of the wrong type
         """
@@ -271,7 +289,9 @@ class FieldSchema:
         from sphinx_needs.exceptions import FunctionParsingException
 
         try:
-            default = self.convert_or_type_check(value, allow_coercion=allow_coercion)
+            default = self.convert_or_type_check(
+                value, allow_coercion=allow_coercion, on_unclosed=on_unclosed
+            )
         except ValueError:
             raise
         except FunctionParsingException as exc:
@@ -291,12 +311,15 @@ class FieldSchema:
         ],
         *,
         allow_coercion: bool,
+        on_unclosed: UnclosedCallback | None = None,
     ) -> None:
         """Set the predicate defaults for this field.
 
         :param defaults: The list of (need filter, value) pairs to set.
         :param allow_coercion: Whether to allow coercion of string values to the correct type.
             This will also allow dynamic and variant functions if the field allows them.
+        :param on_unclosed: Told, for each value, that it opens a function it does not
+            close.
 
         :raises ValueError: if defaults are not allowed or any value is of the wrong type
         """
@@ -315,7 +338,7 @@ class FieldSchema:
 
             try:
                 converted_value = self.convert_or_type_check(
-                    value, allow_coercion=allow_coercion
+                    value, allow_coercion=allow_coercion, on_unclosed=on_unclosed
                 )
             except ValueError:
                 raise
@@ -353,9 +376,9 @@ class FieldSchema:
             case "boolean":
                 return isinstance(value, bool)
             case "integer":
-                return isinstance(value, int)
+                return _is_integer(value)
             case "number":
-                return isinstance(value, int | float)
+                return _is_number(value)
             case "array":
                 if not isinstance(value, list):
                     return False
@@ -367,9 +390,9 @@ class FieldSchema:
                     case "boolean":
                         return all(isinstance(item, bool) for item in value)
                     case "integer":
-                        return all(isinstance(item, int) for item in value)
+                        return all(_is_integer(item) for item in value)
                     case "number":
-                        return all(isinstance(item, int | float) for item in value)
+                        return all(_is_number(item) for item in value)
                     case other:
                         raise RuntimeError(f"Unknown item type '{other}'.")
             case other:
@@ -389,17 +412,24 @@ class FieldSchema:
             case "boolean":
                 return isinstance(value, bool)
             case "integer":
-                return isinstance(value, int)
+                return _is_integer(value)
             case "number":
-                return isinstance(value, int | float)
+                return _is_number(value)
             case other:
                 raise RuntimeError(f"Unknown item type '{other}'.")
 
     def convert_directive_option(
-        self, value: str
+        self, value: str, *, on_unclosed: UnclosedCallback | None = None
     ) -> FieldLiteralValue | FieldFunctionArray:
         """Convert a string to the correct type for this field.
 
+        In a string or array field, an opener (``[[``, ``<<``, ``<{``) with no closer
+        after it is text, not a function: the value is kept as written, and
+        *on_unclosed* is called once with a message saying so (after the conversion
+        succeeded). A boolean, integer or number value is a function only if it
+        starts with an opener and ends with its closer.
+
+        :param on_unclosed: Told that the value opens a function it does not close.
         :raises TypeError: if value is not a string
         :raises ValueError: if value cannot be converted to the correct type
         :raises FunctionParsingException: if a dynamic function is malformed
@@ -447,11 +477,18 @@ class FieldSchema:
                 else:
                     return FieldLiteralValue(_from_string_item(value, self.type))
             case "string":
+                unclosed: list[str] = []
                 parsed_items = _split_string(
-                    value, self.parse_dynamic_functions, self.parse_variants
+                    value,
+                    self.parse_dynamic_functions,
+                    self.parse_variants,
+                    on_unclosed=unclosed.append,
                 )
-                if len(parsed_items) == 1 and parsed_items[0][1] == ListItemType.STD:
-                    return FieldLiteralValue(parsed_items[0][0])
+                if all(item_type is ListItemType.STD for _, item_type in parsed_items):
+                    # no function: the text as written
+                    if unclosed and on_unclosed is not None:
+                        on_unclosed(unclosed_message(unclosed, value))
+                    return FieldLiteralValue(value.strip())
                 result: list[
                     DynamicFunctionParsed
                     | VariantFunctionParsed
@@ -462,17 +499,16 @@ class FieldSchema:
                     match item_type:
                         case ListItemType.STD:
                             result.append(item)
-                        case ListItemType.DF | ListItemType.DF_U:
-                            # TODO warn on unclosed dynamic function
+                        case ListItemType.DF:
                             result.append(
                                 DynamicFunctionParsed.from_string(item, allow_need=True)
                             )
-                        case ListItemType.VF | ListItemType.VF_U:
-                            # TODO warn on unclosed variant function
+                        case ListItemType.VF:
                             result.append(VariantFunctionParsed.from_string(item))
-                        case ListItemType.VD | ListItemType.VD_U:
-                            # TODO warn on unclosed variant data
+                        case ListItemType.VD:
                             result.append(VariantDataParsed.from_string(item))
+                if unclosed and on_unclosed is not None:
+                    on_unclosed(unclosed_message(unclosed, value))
                 return FieldFunctionArray(tuple(result))
             case "array":
                 if self.item_type is None:
@@ -488,8 +524,12 @@ class FieldSchema:
                     | VariantFunctionParsed
                     | VariantDataParsed
                 ] = []
+                unclosed = []
                 for parsed in _split_list(
-                    value, self.parse_dynamic_functions, self.parse_variants
+                    value,
+                    self.parse_dynamic_functions,
+                    self.parse_variants,
+                    on_unclosed=unclosed.append,
                 ):
                     if len(parsed) != 1:
                         raise ValueError(
@@ -499,14 +539,12 @@ class FieldSchema:
                     match item_type:
                         case ListItemType.STD:
                             array.append(_from_string_item(item, self.item_type))
-                        case ListItemType.DF | ListItemType.DF_U:
-                            # TODO warn on unclosed dynamic function
+                        case ListItemType.DF:
                             has_df_or_vf = True
                             array.append(
                                 DynamicFunctionParsed.from_string(item, allow_need=True)
                             )
-                        case ListItemType.VF | ListItemType.VF_U:
-                            # TODO warn on unclosed variant function
+                        case ListItemType.VF:
                             has_df_or_vf = True
                             array.append(
                                 VariantFunctionParsed.from_string(
@@ -516,11 +554,12 @@ class FieldSchema:
                                     ),
                                 )
                             )
-                        case ListItemType.VD | ListItemType.VD_U:
-                            # TODO warn on unclosed variant data
+                        case ListItemType.VD:
                             has_df_or_vf = True
                             array.append(VariantDataParsed.from_string(item))
 
+                if unclosed and on_unclosed is not None:
+                    on_unclosed(unclosed_message(unclosed, value))
                 if has_df_or_vf:
                     return FieldFunctionArray(tuple(array))
                 else:
@@ -529,13 +568,20 @@ class FieldSchema:
                 raise RuntimeError(f"Unknown field type '{other}'.")
 
     def convert_or_type_check(
-        self, value: Any, *, allow_coercion: bool
+        self,
+        value: Any,
+        *,
+        allow_coercion: bool,
+        on_unclosed: UnclosedCallback | None = None,
     ) -> FieldLiteralValue | FieldFunctionArray | None:
         """Convert a value to the correct type for this field, or check if it is of the correct type.
 
         :param value: The value to convert or check.
         :param allow_coercion: Whether to allow coercion of string values to the correct type.
             This will also allow dynamic and variant functions if the field allows them.
+        :param on_unclosed: Given to :meth:`convert_directive_option` for a string
+            value; a list's items are data, a function only when closed, and never
+            reported.
 
         :returns: True if the value is of the correct type, False otherwise.
 
@@ -544,7 +590,7 @@ class FieldSchema:
         :raises VariantParsingException: if a variant function is malformed
         """
         if allow_coercion and isinstance(value, str):
-            return self.convert_directive_option(value)
+            return self.convert_directive_option(value, on_unclosed=on_unclosed)
         else:
             if not self.type_check(value):
                 raise ValueError(f"Invalid value for field {self.name!r}: {value!r}")
@@ -762,8 +808,8 @@ class LinkDisplayConfig:
     """Title for incoming links (e.g., 'links incoming')."""
     outgoing: str
     """Title for outgoing links (e.g., 'links outgoing')."""
-    color: str = "#000000"
-    """Color used for needflow diagrams."""
+    color: str = ""
+    """Color used for needflow diagrams, as written; empty is unset."""
     style: str = ""
     """Line style used for needflow diagrams."""
     style_part: str = "dotted"
@@ -772,6 +818,10 @@ class LinkDisplayConfig:
     """Arrow start style for needflow diagrams."""
     style_end: str = "->"
     """Arrow end style for needflow diagrams."""
+    line: str = ""
+    """The line of needflow edges to needs, as written; empty is unset."""
+    arrow: str = ""
+    """The heads of needflow edges, as written; empty is unset."""
 
 
 @dataclass(frozen=True, kw_only=True, slots=True)
@@ -843,6 +893,20 @@ class LinkSchema:
     ``collect`` rule computes it): its links materialise a path, not an edge, so it is
     read where it is named, and left out of every view reading all link types (a
     needflow without ``link_types``). Like ``display``, the same on every need type."""
+    points_to: LinkPointsTo = "upstream"
+    """Where the linked need stands against the need the link is written on
+    (``points_to``): ``"upstream"``, it comes first; ``"downstream"``, it comes after;
+    ``"peer"``, neither comes first.
+
+    On the global declaration it is the LINK TYPE's own value, as its ``needs_links``
+    entry gives it (``"upstream"`` unless given; a link type declared on need types
+    alone has none). Unlike ``display`` it is no part of the link type's shape: a need
+    type's declaration carries the value its entry, or an ancestor's, gives, so a need
+    type's value is read with :meth:`FieldsSchema.points_to`, never from the global
+    declaration. sphinx-needs does not act on it: it is kept as given for the tools
+    that do (impact analysis). On a summary link type or a ``union`` it is kept and
+    means nothing: impact analysis does not follow such a link type, and follows the
+    link types a computed one is computed from."""
     target_types: LinkTargetTypes | None = None
     """The need types the links may point to (``target_types``); ``None``: any.
 
@@ -909,6 +973,13 @@ class LinkSchema:
             raise ValueError("directive_option must be a boolean.")
         if not isinstance(self.summary, bool):
             raise ValueError("summary must be a boolean.")
+        if not (
+            isinstance(self.points_to, str) and self.points_to in LINK_POINTS_TO_VALUES
+        ):
+            raise ValueError(
+                "points_to must be one of "
+                f"{joined([repr(v) for v in LINK_POINTS_TO_VALUES])}."
+            )
         if not isinstance(self.predicate_defaults, tuple) or not all(
             isinstance(pair, tuple) and len(pair) == 2
             for pair in self.predicate_defaults
@@ -1015,12 +1086,19 @@ class LinkSchema:
     def nullable(self) -> Literal[False]:
         return False
 
-    def _set_default(self, value: Any, *, allow_coercion: bool) -> None:
+    def _set_default(
+        self,
+        value: Any,
+        *,
+        allow_coercion: bool,
+        on_unclosed: UnclosedCallback | None = None,
+    ) -> None:
         """Set the default value for this field.
 
         :param value: The default value to set.
         :param allow_coercion: Whether to allow coercion of string values to the correct type.
             This will also allow dynamic and variant functions if the field allows them.
+        :param on_unclosed: Told that the value opens a function it does not close.
 
         :raises ValueError: if defaults are not allowed or value is of the wrong type
         """
@@ -1029,7 +1107,9 @@ class LinkSchema:
         from sphinx_needs.exceptions import FunctionParsingException
 
         try:
-            default = self.convert_or_type_check(value, allow_coercion=allow_coercion)
+            default = self.convert_or_type_check(
+                value, allow_coercion=allow_coercion, on_unclosed=on_unclosed
+            )
         except ValueError:
             raise
         except (FunctionParsingException, VariantParsingException) as exc:
@@ -1042,12 +1122,15 @@ class LinkSchema:
         defaults: list[tuple[str, str | list[str]]],
         *,
         allow_coercion: bool,
+        on_unclosed: UnclosedCallback | None = None,
     ) -> None:
         """Set the predicate defaults for this field.
 
         :param defaults: The list of (need filter, value) pairs to set.
         :param allow_coercion: Whether to allow coercion of string values to the correct type.
             This will also allow dynamic and variant functions if the field allows them.
+        :param on_unclosed: Told, for each value, that it opens a function it does not
+            close.
 
         :raises ValueError: if defaults are not allowed or any value is of the wrong type
         """
@@ -1067,7 +1150,7 @@ class LinkSchema:
 
             try:
                 converted_value = self.convert_or_type_check(
-                    value, allow_coercion=allow_coercion
+                    value, allow_coercion=allow_coercion, on_unclosed=on_unclosed
                 )
             except ValueError:
                 raise
@@ -1105,9 +1188,16 @@ class LinkSchema:
         return isinstance(value, str | NeedLink)
 
     def convert_directive_option(
-        self, value: str
+        self, value: str, *, on_unclosed: UnclosedCallback | None = None
     ) -> LinksLiteralValue | LinksFunctionArray:
         """Convert a string to the correct type for this field.
+
+        An opener (``[[``, ``<<``, ``<{``) at the start of an item with no closer
+        after it is text, not a function: the item is a link written as it reads, and
+        *on_unclosed* is called once with a message saying so (after the conversion
+        succeeded).
+
+        :param on_unclosed: Told that the value opens a function it does not close.
 
         :raises TypeError: if value is not a string
         :raises ValueError: if value cannot be converted to the correct type
@@ -1122,11 +1212,13 @@ class LinkSchema:
         array: list[
             NeedLink | DynamicFunctionParsed | VariantFunctionParsed | VariantDataParsed
         ] = []
+        unclosed: list[str] = []
         for item in _split_link_list(
             value,
             self.parse_dynamic_functions,
             self.parse_variants,
             parse_conditions=self.parse_conditions,
+            on_unclosed=unclosed.append,
         ):
             if isinstance(item, LinkSplitWarning):
                 # TODO bubble up as warning?
@@ -1137,19 +1229,28 @@ class LinkSchema:
                 has_df_or_vf = True
                 array.append(item)
 
+        if unclosed and on_unclosed is not None:
+            on_unclosed(unclosed_message(unclosed, value))
         if has_df_or_vf:
             return LinksFunctionArray(tuple(array))
         else:
             return LinksLiteralValue(array)  # ty: ignore[invalid-argument-type]
 
     def convert_or_type_check(
-        self, value: Any, *, allow_coercion: bool
+        self,
+        value: Any,
+        *,
+        allow_coercion: bool,
+        on_unclosed: UnclosedCallback | None = None,
     ) -> LinksLiteralValue | LinksFunctionArray:
         """Convert a value to the correct type for this field, or check if it is of the correct type.
 
         :param value: The value to convert or check.
         :param allow_coercion: Whether to allow coercion of string values to the correct type.
             This will also allow dynamic and variant functions if the field allows them.
+        :param on_unclosed: Given to :meth:`convert_directive_option` for a string
+            value; a list's items are data, a function only when closed, and never
+            reported.
 
         :returns: True if the value is of the correct type, False otherwise.
 
@@ -1158,7 +1259,7 @@ class LinkSchema:
         :raises VariantParsingException: if a variant function is malformed
         """
         if allow_coercion and isinstance(value, str):
-            return self.convert_directive_option(value)
+            return self.convert_directive_option(value, on_unclosed=on_unclosed)
         else:
             if not self.type_check(value):
                 raise ValueError(f"Invalid value for field {self.name!r}: {value!r}")
@@ -1289,6 +1390,97 @@ class BackLinksSchema:
         return {"type": "array", "items": {"type": "string"}, **self.schema}
 
 
+#: Which end of a link a typed count reads the need type of: ``from``, the source of a
+#: back link (a ``back_links`` entry's), ``to``, the target of a link (a ``links``
+#: entry's).
+TypedCountDirection: TypeAlias = Literal["from", "to"]
+
+
+@dataclass(frozen=True, kw_only=True, slots=True)
+class TypedCountSchema:
+    """A need type's typed count: how many of the links of a link type, counted on a
+    need of the type, have a need of one need type, or of a type inheriting from it, at
+    the other end (a key of the ``from`` of a ``[needs.types.<t>.back_links.<l>]``
+    entry, or of the ``to`` of a ``[needs.types.<t>.links.<l>]`` entry).
+
+    A ``from`` count counts the need's back links ``<l>_back`` -- every link of the link
+    type to it, as :class:`BackLinksSchema` counts them -- whose SOURCE is of one of
+    :attr:`types`; a ``to`` count counts the need's links ``<l>``, as they are stored
+    (de-duplicated), whose TARGET is an existing need of one of :attr:`types`: a link to
+    a part of such a need counts, a part it lacks too, and a link to no need counts in
+    none. Nothing is stored on a need: the counted list is computed where the count is
+    checked, by the schema validation, once every link is final, on the needs of the
+    declaring type and of the types inheriting from it, but those from
+    ``needs_external_needs``. A need that fails it is a ``link_fail`` of the field
+    :attr:`field` at the :attr:`severity` the declaration gives (``violation`` when it
+    gives none), naming :attr:`need_type`.
+
+    .. versionadded:: 9.5.0
+    """
+
+    link_type: str
+    """The link type whose links are counted."""
+    direction: TypedCountDirection
+    """``from``: the back links, by their source's type; ``to``: the links, by their
+    target's type."""
+    need_type: str
+    """The need type the count is keyed by, at the other end of the links."""
+    types: frozenset[str]
+    """The need types a link's other end may be of to count: :attr:`need_type` and
+    every type inheriting from it, read from the configuration once."""
+    description: str = ""
+    schema: Mapping[str, int]
+    """The ``minItems`` and ``maxItems`` given, each a non-negative integer."""
+    severity: Severity | None = None
+    """The severity a need failing the count is reported at; ``None``: violation."""
+
+    def __post_init__(self) -> None:
+        if self.direction not in ("from", "to"):
+            raise ValueError("direction must be 'from' or 'to'.")
+        for name in ("link_type", "need_type"):
+            if not isinstance(value := getattr(self, name), str) or not value:
+                raise ValueError(f"{name} must be a non-empty string.")
+        if not isinstance(self.types, frozenset) or self.need_type not in self.types:
+            raise ValueError(
+                "types must be a frozenset of need type names holding need_type."
+            )
+        if not isinstance(self.description, str):
+            raise ValueError("description must be a string.")
+        if not isinstance(self.schema, Mapping) or any(
+            key not in BACK_LINKS_KEYWORDS
+            or isinstance(value, bool)
+            or not isinstance(value, int)
+            or value < 0
+            for key, value in self.schema.items()
+        ):
+            raise ValueError(
+                "schema must give only 'minItems' and 'maxItems', each a "
+                "non-negative integer."
+            )
+        _check_severity(self.severity)
+
+    @property
+    def field(self) -> str:
+        """The field a need failing the count is reported on: the back links
+        ``<l>_back`` for a ``from`` count, the link type ``<l>`` for a ``to`` count."""
+        return f"{self.link_type}_back" if self.direction == "from" else self.link_type
+
+    @property
+    def key(self) -> tuple[TypedCountDirection, str, str]:
+        """What names the count on a need type: its direction, its link type and its
+        need type; a type inheriting it narrows the count of the same key."""
+        return (self.direction, self.link_type, self.need_type)
+
+    @property
+    def failure_severity(self) -> Severity:
+        """The severity a need failing the count is reported at."""
+        return self.severity or "violation"
+
+    def json_schema(self) -> dict[str, Any]:
+        """The schema the counted links of a need of the type are validated against."""
+        return {"type": "array", "items": {"type": "string"}, **self.schema}
+
+
 class FieldShape(Protocol):
     """The shape of a field: what is the same on every need type.
 
@@ -1388,6 +1580,7 @@ class FieldsSchema:
         "_project_fields",
         "_type_overlays",
         "_type_views",
+        "_typed_counts",
         "_view_of",
     )
 
@@ -1401,6 +1594,10 @@ class FieldsSchema:
         self._type_overlays: dict[str, dict[str, FieldSchema | LinkSchema]] = {}
         #: need type -> back links name -> the type's declaration of those back links
         self._back_links: dict[str, dict[str, BackLinksSchema]] = {}
+        #: need type -> (direction, link type, need type) -> the type's typed count
+        self._typed_counts: dict[
+            str, dict[tuple[TypedCountDirection, str, str], TypedCountSchema]
+        ] = {}
         #: need type -> the (declaring need type, ``id_regex``) its needs' ids match
         self._id_patterns: dict[str, tuple[tuple[str, str], ...]] = {}
         #: field name -> its declaration on a need type that does not declare it, one
@@ -1485,7 +1682,12 @@ class FieldsSchema:
             return
         self._frozen = True
         self._derived_names = self._collect_derived_names()
-        for need_type in (*self._type_overlays, *self._back_links, *self._lacking()):
+        for need_type in (
+            *self._type_overlays,
+            *self._back_links,
+            *self._typed_counts,
+            *self._lacking(),
+        ):
             self._resolved(need_type)
         self._resolved(None)
 
@@ -1577,7 +1779,11 @@ class FieldsSchema:
         if self._need_types is not None:
             raise ValueError("The need types of the fields schema are already set.")
         need_types = frozenset(names)
-        for need_type in (*self._type_overlays, *self._back_links):
+        for need_type in (
+            *self._type_overlays,
+            *self._back_links,
+            *self._typed_counts,
+        ):
             if need_type not in need_types:
                 raise ValueError(
                     f"Need type {need_type!r} declares fields anew, but {need_type!r} "
@@ -1651,6 +1857,41 @@ class FieldsSchema:
             )
         self._back_links.setdefault(need_type, {})[back_links.name] = back_links
 
+    def add_typed_count(self, need_type: str, count: TypedCountSchema) -> None:
+        """Declare a typed count of one need type (:class:`TypedCountSchema`): how many
+        links of a link type, counted on its needs, have a need of
+        :attr:`~TypedCountSchema.need_type` (or of a type inheriting from it) at the
+        other end.
+
+        It is read by :meth:`typed_counts` of the schema of that need type
+        (:meth:`for_type`); a second count of the same key for the same need type
+        replaces the first. Registered for each type it reaches -- the declaring type
+        and every type inheriting from it -- as an overlay is.
+
+        :raises ValueError: if the need type, or a type the count counts, is not
+            configured, or the schema has no link type whose links it counts
+        :raises TypeError: if the schema is frozen, or the schema of one need type
+        """
+        self._mutating()
+        if not isinstance(need_type, str) or not need_type:
+            raise ValueError("need_type must be a non-empty string.")
+        where = (
+            f"Cannot declare the count {count.direction}[{count.need_type!r}] of "
+            f"{count.link_type!r} for need type {need_type!r}"
+        )
+        if self._need_types is not None and (
+            unknown := sorted(
+                t for t in {need_type, *count.types} if t not in self._need_types
+            )
+        ):
+            raise ValueError(
+                f"{where}: {joined([repr(t) for t in unknown])} "
+                f"{'is not a configured need type' if len(unknown) == 1 else 'are not configured need types'}."
+            )
+        if count.link_type not in self._link_fields:
+            raise ValueError(f"{where}: there is no link type {count.link_type!r}.")
+        self._typed_counts.setdefault(need_type, {})[count.key] = count
+
     def set_id_patterns(
         self, need_type: str, patterns: Iterable[tuple[str, str]]
     ) -> None:
@@ -1685,6 +1926,15 @@ class FieldsSchema:
         base, need_type = self._view_of
         return MappingProxyType(dict(base._back_links.get(need_type, {})))
 
+    def typed_counts(self) -> tuple[TypedCountSchema, ...]:
+        """The typed counts of the need type this is the schema of (:meth:`for_type`),
+        in the order they were declared (a type's inherited ones first): empty for the
+        global view, and for the schema itself, which is the schema of no need type."""
+        if self._view_of is None or self._view_of[1] is None:
+            return ()
+        base, need_type = self._view_of
+        return tuple(base._typed_counts.get(need_type, {}).values())
+
     def for_type(self, need_type: str | None) -> TypeFieldsSchema:
         """The schema of the needs of ``need_type``, every field in full.
 
@@ -1705,6 +1955,33 @@ class FieldsSchema:
             self.freeze()
         return self._resolved(need_type)
 
+    def points_to(self, need_type: str | None, link_type: str) -> LinkPointsTo | None:
+        """Where the linked need stands for the links of ``link_type`` written on a need
+        of ``need_type``: ``"upstream"``, ``"downstream"`` or ``"peer"``.
+
+        The value is, in this order: the one the need type's own entry of the link type
+        gives (``needs_types``); else the one the nearest ancestor's entry gives, along
+        ``inherits``; else the link type's own (its ``needs_links`` or
+        ``needs_extra_links`` entry; a link type declared on need types alone has
+        none); else ``"upstream"``. An entry that cannot be used (refused as a whole,
+        ``needs.type_conflict`` or ``needs.type_widening``) and a value that is none of
+        the three names count as not written. With no need type it is the link type's
+        own value. A need type the schema does not know reads as a need type with no
+        entry: the link type's own value, else ``"upstream"``, as :meth:`for_type` reads
+        the global view for it. A need type that does not declare a link type declared
+        on need types alone reads ``"upstream"``, which means nothing there: its needs
+        hold no such links. ``None`` if there is no link type ``link_type``.
+
+        sphinx-needs keeps the value and does not act on it. Like :meth:`for_type`, the
+        first call freezes a schema not frozen yet. The schema of one need type answers
+        as the schema it is resolved from.
+
+        :param need_type: The need type the links are written on, or ``None``.
+        :param link_type: The name of the link type.
+        """
+        link = self.for_type(need_type).get_link_field(link_type)
+        return None if link is None else link.points_to
+
     def _resolved(self, need_type: str | None) -> TypeFieldsSchema:
         """The schema of the needs of ``need_type``, resolved once (by :meth:`freeze`,
         for every need type with overlays, every need type that does not declare a
@@ -1712,6 +1989,7 @@ class FieldsSchema:
         if need_type is not None and (
             need_type in self._type_overlays
             or need_type in self._back_links
+            or need_type in self._typed_counts
             or self._lacks_local(need_type)
         ):
             if (view := self._type_views.get(need_type)) is None:
@@ -2082,11 +2360,58 @@ class TypeFieldsSchema(FieldsSchema):
 class ListItemType(enum.Enum):
     STD = "std"
     DF = "df"
-    DF_U = "df_unclosed"
     VF = "vf"
-    VF_U = "vf_unclosed"
     VD = "vd"
-    VD_U = "vd_unclosed"
+
+
+UnclosedCallback: TypeAlias = Callable[[str], None]
+"""Told, once per value, that the value opens a function it does not close.
+
+It is given a message naming the value and each opener left open; the value is
+kept as text all the same (the converter does not raise for it).
+"""
+
+#: each opener, what it opens, and the closer it needs
+_OPENERS: Final = {
+    "[[": ("a dynamic function", "]]"),
+    "<<": ("a variant function", ">>"),
+    "<{": ("a variant data reference", "}>"),
+}
+
+
+def unclosed_message(openers: Sequence[str], value: str) -> str:
+    """The message for *value*, which opens each of *openers* without closing it."""
+    opened = [
+        f"{_OPENERS[opener][0]} with {opener!r} that is not closed by "
+        f"{_OPENERS[opener][1]!r}"
+        for opener in dict.fromkeys(openers)
+    ]
+    return f"the value {value!r} opens {' and '.join(opened)}; it is kept as text"
+
+
+def _opener_at(
+    text: str, parse_dynamic_functions: bool, parse_variants: bool
+) -> tuple[str, str, ListItemType] | None:
+    """The opener *text* starts with, its closer and its kind, if parsing it is on."""
+    if parse_dynamic_functions and text.startswith("[["):
+        return "[[", "]]", ListItemType.DF
+    if parse_variants and text.startswith("<{"):
+        return "<{", "}>", ListItemType.VD
+    if parse_variants and text.startswith("<<"):
+        return "<<", ">>", ListItemType.VF
+    return None
+
+
+def _closed_content(text: str, end: int, kind: ListItemType) -> str:
+    """The content of the function *text* opens, whose closer starts at *end*.
+
+    A variant data reference keeps the brace before its closer out of its content
+    (``<{ var.x }}>`` reads ``var.x``), as it always has.
+    """
+    content = text[2:end]
+    if kind is ListItemType.VD and content.endswith("}"):
+        content = content[:-1]
+    return content
 
 
 def _split_list(
@@ -2094,10 +2419,16 @@ def _split_list(
     parse_dynamic_functions: bool,
     parse_variants: bool,
     allow_delimiters: bool = True,
+    on_unclosed: Callable[[str], None] | None = None,
 ) -> Iterator[list[tuple[str, ListItemType]]]:
     """Split a ``;|,`` delimited string that may contain ``[[...]]`` dynamic functions, ``<<...>>`` variant functions, or ``<{...}>`` variant data.
 
+    An opener (``[[``, ``<<``, ``<{``) with no closer (``]]``, ``>>``, ``}>``) anywhere
+    after it opens nothing: it is two characters of text, and the scan goes on after
+    it, so a delimiter after it still ends the item.
+
     :param text: The string to split.
+    :param on_unclosed: Called with each opener that is kept as text.
 
     :yields: A list of tuples.
         Each tuple contains the string (unparsed), an enum of the type.
@@ -2108,65 +2439,20 @@ def _split_list(
     _current_element = ""
     _current_elements: list[tuple[str, ListItemType]] = []
     while text:
-        if parse_dynamic_functions and text.startswith("[["):
+        opener = _opener_at(text, parse_dynamic_functions, parse_variants)
+        if opener is not None and (end := text.find(opener[1], 2)) != -1:
             if not _current_elements:
                 _current_element = _current_element.lstrip()
             if _current_element:
                 _current_elements.append((_current_element, ListItemType.STD))
+            _current_elements.append((_closed_content(text, end, opener[2]), opener[2]))
             _current_element = ""
-            text = text[2:]
-            while text and not text.startswith("]]"):
-                _current_element += text[0]
-                text = text[1:]
-            if _current_element.endswith("]"):
-                _current_element = _current_element[:-1]
-            _current_elements.append(
-                (
-                    _current_element,
-                    ListItemType.DF if text.startswith("]]") else ListItemType.DF_U,
-                )
-            )
-            _current_element = ""
-            text = text[2:]
-        elif parse_variants and text.startswith("<{"):
-            if not _current_elements:
-                _current_element = _current_element.lstrip()
-            if _current_element:
-                _current_elements.append((_current_element, ListItemType.STD))
-            _current_element = ""
-            text = text[2:]
-            while text and not text.startswith("}>"):
-                _current_element += text[0]
-                text = text[1:]
-            if _current_element.endswith("}"):
-                _current_element = _current_element[:-1]
-            _current_elements.append(
-                (
-                    _current_element,
-                    ListItemType.VD if text.startswith("}>") else ListItemType.VD_U,
-                )
-            )
-            _current_element = ""
-            text = text[2:]
-        elif parse_variants and text.startswith("<<"):
-            if not _current_elements:
-                _current_element = _current_element.lstrip()
-            if _current_element:
-                _current_elements.append((_current_element, ListItemType.STD))
-            _current_element = ""
-            text = text[2:]
-            while text and not text.startswith(">>"):
-                _current_element += text[0]
-                text = text[1:]
-            if _current_element.endswith(">"):
-                _current_element = _current_element[:-1]
-            _current_elements.append(
-                (
-                    _current_element,
-                    ListItemType.VF if text.startswith(">>") else ListItemType.VF_U,
-                )
-            )
-            _current_element = ""
+            text = text[end + 2 :]
+        elif opener is not None:
+            # not closed: not a function, but two characters of text
+            if on_unclosed is not None:
+                on_unclosed(opener[0])
+            _current_element += opener[0]
             text = text[2:]
         elif allow_delimiters and text[0] in ";|,":
             if not _current_elements:
@@ -2203,6 +2489,7 @@ def _split_link_list(
     parse_variants: bool,
     *,
     parse_conditions: bool = True,
+    on_unclosed: Callable[[str], None] | None = None,
 ) -> Iterator[
     NeedLink
     | DynamicFunctionParsed
@@ -2223,6 +2510,10 @@ def _split_link_list(
     4. ``;|,`` → flush accumulated text as a ``NeedLink``
     5. Otherwise → accumulate character
 
+    The first three only at the start of an item, and only when the closer comes
+    somewhere after the opener: an opener with no closer after it is two characters of
+    the link's text (the scan goes on after it).
+
     Plain link items support the format ``ID``, ``ID.part``,
     ``ID[condition]``, or ``ID.part[condition]``, read by
     :meth:`NeedLink.from_string_with_warnings`: the condition runs to as many closing
@@ -2234,6 +2525,7 @@ def _split_link_list(
     :param parse_dynamic_functions: Whether to parse ``[[...]]`` dynamic functions.
     :param parse_variants: Whether to parse ``<<...>>`` variant functions and ``<{...}>`` variant data.
     :param parse_conditions: Whether to parse ``[condition]`` brackets.
+    :param on_unclosed: Called with each opener that is kept as text.
     :yields: Parsed link items, or ``LinkSplitWarning`` for non-fatal issues
         (e.g. text adjacent to a dynamic/variant function, unclosed brackets).
     """
@@ -2257,51 +2549,31 @@ def _split_link_list(
         return link
 
     while text:
-        if parse_dynamic_functions and text.startswith("[[") and not _current.strip():
-            # [[ at start of slot (no preceding non-whitespace text) → dynamic function
+        opener = (
+            None
+            if _current.strip()
+            else _opener_at(text, parse_dynamic_functions, parse_variants)
+        )
+        if opener is not None and (end := text.find(opener[1], 2)) != -1:
+            # an opener at the start of a slot (no preceding non-whitespace text),
+            # closed after it: a dynamic function, a variant function or variant data
             _current = ""  # discard any leading whitespace
             _has_special = True
-            # Consume until closing ]]
+            content = _closed_content(text, end, opener[2])
+            text = text[end + 2 :]
+            match opener[2]:
+                case ListItemType.DF:
+                    yield DynamicFunctionParsed.from_string(content, allow_need=True)
+                case ListItemType.VF:
+                    yield VariantFunctionParsed.from_string(content)
+                case _:
+                    yield VariantDataParsed.from_string(content)
+        elif opener is not None:
+            # not closed: not a function, but two characters of the link's text
+            if on_unclosed is not None:
+                on_unclosed(opener[0])
+            _current += opener[0]
             text = text[2:]
-            content = ""
-            while text and not text.startswith("]]"):
-                content += text[0]
-                text = text[1:]
-            if content.endswith("]"):
-                content = content[:-1]
-            yield DynamicFunctionParsed.from_string(content, allow_need=True)
-            if text.startswith("]]"):
-                text = text[2:]
-        elif parse_variants and text.startswith("<<") and not _current.strip():
-            # << at start of slot (no preceding non-whitespace text) → variant function
-            _current = ""  # discard any leading whitespace
-            _has_special = True
-            # Consume until closing >>
-            text = text[2:]
-            content = ""
-            while text and not text.startswith(">>"):
-                content += text[0]
-                text = text[1:]
-            if content.endswith(">"):
-                content = content[:-1]
-            yield VariantFunctionParsed.from_string(content)
-            if text.startswith(">>"):
-                text = text[2:]
-        elif parse_variants and text.startswith("<{") and not _current.strip():
-            # <{ at start of slot (no preceding non-whitespace text) → variant data
-            _current = ""  # discard any leading whitespace
-            _has_special = True
-            # Consume until closing }>
-            text = text[2:]
-            content = ""
-            while text and not text.startswith("}>"):
-                content += text[0]
-                text = text[1:]
-            if content.endswith("}"):
-                content = content[:-1]
-            yield VariantDataParsed.from_string(content)
-            if text.startswith("}>"):
-                text = text[2:]
         elif text[0] in ";|,":
             # Delimiter: flush current item
             if not _has_special:
@@ -2332,11 +2604,17 @@ def _split_link_list(
 
 
 def _split_string(
-    text: str, parse_dynamic_functions: bool, parse_variants: bool
+    text: str,
+    parse_dynamic_functions: bool,
+    parse_variants: bool,
+    on_unclosed: Callable[[str], None] | None = None,
 ) -> list[tuple[str, ListItemType]]:
     """Split a string that may contain ``[[...]]`` dynamic functions or ``<<...>>`` variant functions.
 
+    An opener with no closer after it is text, as in :func:`_split_list`.
+
     :param text: The string to split.
+    :param on_unclosed: Called with each opener that is kept as text.
 
     :returns: A list of tuples.
         Each tuple contains the string (unparsed), an enum of the type.
@@ -2353,6 +2631,7 @@ def _split_string(
                 parse_dynamic_functions,
                 parse_variants,
                 allow_delimiters=False,
+                on_unclosed=on_unclosed,
             )
         )
     )
@@ -2513,7 +2792,7 @@ def narrowing_problems(
         one enforces too. Where ``base`` gives none it is free, an overlay giving none
         under a base giving one drops it (defensive, as for ``target_types``).
 
-    The ``description`` is free. A reason of the rules 1 to 3 reads on from the name
+    The ``description`` and ``points_to`` are free. A reason of the rules 1 to 3 reads on from the name
     of the field ("Cannot declare field 'x' for need type 't' ..."), the others are
     sentences. Pure: it changes neither field, and does not raise.
 

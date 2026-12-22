@@ -11,6 +11,8 @@ from sphinx.application import Sphinx
 from sphinx.environment import BuildEnvironment
 from sphinx.util.fileutil import copy_asset, copy_asset_file
 
+from sphinx_needs._hidden_needs import STYLESHEET as HIDDEN_NEEDS_STYLESHEET
+from sphinx_needs._hidden_needs import collapsed as hidden_needs_collapsed
 from sphinx_needs._jinja import render_template_string
 from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.directives.needtable import HAS_INTERACTIVE_TABLE
@@ -94,6 +96,18 @@ def install_styles_static_files(app: Sphinx, env: BuildEnvironment) -> None:
     )
     for common_path in common_css_files:
         _add_css_file(app, common_path.relative_to(statics_dir))
+
+    # the drawing of a collapsed hidden need, only where the setting asks for it: a
+    # project leaving it unset gets the pages it got before it existed
+    if hidden_needs_collapsed(config):
+        copy_asset_file(
+            str(css_root.joinpath(HIDDEN_NEEDS_STYLESHEET)),
+            str(dest_dir),
+            **_overwrite(),
+        )
+        _add_css_file(
+            app, dest_dir.joinpath(HIDDEN_NEEDS_STYLESHEET).relative_to(statics_dir)
+        )
 
     # Add theme css file
     if config.css in [f.name for f in css_root.joinpath("themes").glob("*.css")]:

@@ -3,6 +3,11 @@
 sphinx-mounts
 =============
 
+.. page-summary::
+
+   What sphinx-mounts is -- a Sphinx extension that reads external source trees into a
+   build in place, under a docname prefix -- and where to start reading.
+
 .. grid::
    :class-row: sd-w-100
 

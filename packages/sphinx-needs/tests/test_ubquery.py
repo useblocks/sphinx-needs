@@ -546,7 +546,7 @@ def test_portable_form_compiles_and_answers(
         pytest.param("bool(arch)", "call:bool", id="other-function"),
         pytest.param("any(tags)", "call:any", id="any"),
         pytest.param("c.this_doc() == True", "call:c.this_doc", id="this-doc-compared"),
-        pytest.param('c.in_namespace("x")', "call:c.in_namespace", id="c-other"),
+        pytest.param('c.in_scope("x")', "call:c.in_scope", id="c-other"),
         pytest.param('id.ns == "x"', "attribute:id", id="facet-root"),
         pytest.param("needs", "name:needs", id="needs"),
         pytest.param("x[0] == 1", "subscript", id="subscript"),
@@ -798,11 +798,20 @@ _IS_A_TYPES = {
 def _is_a_config(
     filter_data: dict[str, object] | None = None, *, types: object = _IS_A_TYPES
 ) -> Mock:
-    config = Mock(spec=["filter_data", "variant_data_proxy", "is_a_types", "types"])
+    config = Mock(
+        spec=[
+            "filter_data",
+            "variant_data_proxy",
+            "is_a_types",
+            "types",
+            "namespaced_ids",
+        ]
+    )
     config.filter_data = filter_data or {}
     config.variant_data_proxy = None
     config.is_a_types = types
     config.types = []  # read for a did-you-mean, where a name is no need type
+    config.namespaced_ids = False  # read before any filter's text, for its warning
     return config
 
 

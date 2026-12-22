@@ -23,7 +23,7 @@ Each `*.yaml` file in this directory is a map of `case_name → case`:
 
 ```yaml
 default_oneliner_cpp:
-  lang: cpp                 # cpp | c | cpp_header | python | csharp | rust | yaml | go | jsonc | bash | typescript | tsx | js
+  lang: cpp                 # cpp | c | cpp_header | python | csharp | rust | yaml | go | jsonc | bash | powershell | typescript | tsx | js | vhdl | swift
   config: default          # "default", or an inline config block (see below)
   source: |
     // @My Title, IMPL_1, impl, [REQ_1]
@@ -63,6 +63,21 @@ custom_brackets_c:
   must produce the same output.
 - `defines` (optional, libclang only): preprocessor defines, e.g.
   `["VARIANT_A=1", "PROTOCOL_VERSION=3"]`.
+- `std` (optional, libclang only): the `[preprocessor] std` setting, default `c++17`.
+  A C++ standard (`c++…`, `gnu++…`) reads a file outside every compilation-database entry
+  in the language its suffix names; a C standard reads every such file as C
+  (`preproc_std.yaml`).
+- `c_std` (optional, libclang only): the `[preprocessor] c_std` setting, default `c17`,
+  the standard a file outside every entry is read with when it is read as C beside a C++
+  `std` (`preproc_std.yaml`).
+- `header_language` (optional, libclang only): the `[preprocessor] header_language`
+  setting, `c` or `c++` (default), the language of a file outside every entry whose
+  suffix names none (a `.h` header) beside a C++ `std` (`preproc_std.yaml`).
+- `target` (optional, libclang only): the `[preprocessor] target` setting, the triple a
+  file is read for when its build names none (`preproc_target.yaml`).
+- `sysroot` (optional, libclang only): the `[preprocessor] sysroot` setting, a path
+  relative to the case's directory (as the setting resolves against the configuration
+  file's), given as `--sysroot` to a parse read for a cross target (`preproc_target.yaml`).
 - `truth` (optional): for each marker id, the entity the marker belongs to by
   compiler ground truth or by an attachment rule — `{id, outcome, node_kind?,
   entity_kind, qualified_name, start, mechanism?, compiler}`. The extraction harness ignores it;
@@ -153,7 +168,8 @@ The fields of a marked-content entry, as `Metadata.to_dict()` writes them:
   alone names any other suffix: `c` for a `.c` file, `cpp` for any other C or C++
   file, a `.h` and a `.C` included; `csharp`; `javascript` for `.js`, `.jsx`, `.mjs`
   and `.cjs` in any case, `typescript` for the rest of the `ts` comment type, `.tsx`
-  included; else the comment type — `python`, `rust`, `go`, `yaml`, `jsonc`, `bash`;
+  included; else the comment type — `python`, `rust`, `go`, `yaml`, `jsonc`, `bash`,
+  `powershell`, `vhdl`, `swift`;
   so `lang: csharp` records `csharp`, `typescript` and `tsx` record `typescript`, and
   `js` records `javascript`), `entity_kind` (`function`, `method`, `class`,
   `namespace`, …, `key` or `item` in a data file; `null` if it cannot be named),

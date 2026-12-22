@@ -1,0 +1,408 @@
+# Doxygen comments.
+#
+# A Doxygen comment is a documentation comment that Doxygen reads its special commands
+# from. In this corpus it is, in C, C++, C# and Go (``comment_type`` ``cpp``, ``cs`` and
+# ``go``), a block comment opened by ``/**`` or ``/*!`` or a line comment opened by
+# ``///`` or ``//!``, Doxygen's comment blocks for C-like languages; one opened by
+# ``/***``, the empty ``/**/`` and one opened by ``////`` are plain comments, and so are
+# ``//`` and ``/* */`` comments. In VHDL (``comment_type = "vhdl"``) it is a line comment
+# opened by ``--!``, Doxygen's VHDL comment; one opened by ``--!!`` is a plain comment, as
+# ``////`` is beside ``///``, and so is a ``--`` comment. The rule below is the rule for a
+# Doxygen comment of any language that has one.
+#
+# A line of a Doxygen comment is a ``doxygen_tag`` warning, and never a need, when ALL
+# hold: the one-line start sequence is ``@`` (Doxygen's own sigil -- with any other
+# start sequence the check does not run, so ``[[param a, b]]`` is the marker its author
+# wrote); nothing alphanumeric precedes the ``@`` on the line; a command of the list
+# below directly follows it and ends at a space, a tab, ``[``, ``{`` or the line end
+# (``@param clk text``, ``@param[in] clk``, ``@code{.vhd}``, ``@brief``); and the one-line
+# parser would otherwise have read the line as a marker or warned about it. A command
+# line the one-line parser would have ignored (``@brief Counter``) stays silent.
+# Commands are case-sensitive. Every other line goes to the one-line parser.
+# Alphanumeric is a letter or a number of any script by Unicode general category (L* or
+# N*), as in every marker rule (``oneline.yaml`` says more).
+#
+# A start sequence that Doxygen also uses cannot tell a need from documentation; the
+# warning says to choose another one.
+#
+# The commands (206), Doxygen's special commands by name, as the Doxygen 1.19.0
+# manual's "Special Commands" page lists them:
+#
+#   a, addindex, addtogroup, anchor, arg, attention, author, authors, b, brief, bug,
+#   c, callergraph, callgraph, category, cite, class, code, collaborationgraph,
+#   concept, cond, copybrief, copydetails, copydoc, copyright, date, def, defgroup,
+#   deprecated, details, diafile, dir, directorygraph, docbookinclude, docbookonly,
+#   dontinclude, dot, dotfile, doxyconfig, e, else, elseif, em, emoji, endcode,
+#   endcond, enddocbookonly, enddot, endhtmlonly, endif, endinternal, endlatexonly,
+#   endlink, endmanonly, endmermaid, endmsc, endparblock, endrtfonly, endsecreflist,
+#   enduml, endverbatim, endxmlonly, enum, example, exception, extends, file,
+#   fileinfo, fn, groupgraph, headerfile, hidecallergraph, hidecallgraph,
+#   hidecollaborationgraph, hidedirectorygraph, hideenumvalues, hidegroupgraph,
+#   hideincludedbygraph, hideincludegraph, hideinheritancegraph, hideinitializer,
+#   hideinlinesource, hiderefby, hiderefs, htmlinclude, htmlonly, idlexcept, if,
+#   ifnot, image, implements, important, include, includedbygraph, includedoc,
+#   includegraph, includelineno, ingroup, inheritancegraph, interface, internal,
+#   invariant, latexinclude, latexonly, li, line, lineinfo, link, mainpage,
+#   maninclude, manonly, memberof, mermaid, mermaidfile, module, msc, mscfile, n,
+#   name, namespace, noop, nosubgrouping, note, overload, p, package, page, par,
+#   paragraph, param, parblock, plantumlfile, post, pre, private, privatesection,
+#   property, protected, protectedsection, protocol, public, publicsection, pure,
+#   qualifier, raisewarning, ref, refitem, related, relatedalso, relates, relatesalso,
+#   remark, remarks, requirement, result, return, returns, retval, rtfinclude,
+#   rtfonly, sa, satisfies, secreflist, section, see, short, showdate, showenumvalues,
+#   showinitializer, showinlinesource, showrefby, showrefs, since, skip, skipline,
+#   snippet, snippetdoc, snippetlineno, startuml, static, struct, subpage,
+#   subparagraph, subsection, subsubparagraph, subsubsection, tableofcontents, test,
+#   throw, throws, todo, tparam, typedef, union, until, var, verbatim, verbinclude,
+#   verifies, version, vhdlflow, warning, weakgroup, xmlinclude, xmlonly, xrefitem
+
+doxygen_tags:
+  # A command line warns where the one-line parser would read it (the three lines holding
+  # a comma); "@brief Counter" would be ignored, so it stays silent. The marker that is
+  # no command is a need.
+  lang: vhdl
+  config: default
+  source: |
+    --! @brief Counter with enable, reset and load
+    --! @param clk Clock input, rising edge active
+    --! @param[in] rst Reset, active high
+    --! @brief Counter
+    --! @Real Need, IMPL_DOXY, impl, [REQ_VHDL]
+    entity counter is
+    end entity counter;
+
+doxygen_command_end:
+  # A command ends at a space, a ``[``, a ``{`` or the end of the line; ``@parameters`` is
+  # no command. The bare ``@brief`` holds nothing the one-line parser would read, so it
+  # stays silent.
+  lang: vhdl
+  config: default
+  source: |
+    --! @code{.vhd} x, y
+    --! @brief
+    --! @parameters Check, IMPL_PARAMETERS, impl
+    entity e is
+    end entity e;
+
+doxygen_command_is_case_sensitive:
+  lang: vhdl
+  config: default
+  source: |
+    --! @Param check, IMPL_CASE, impl
+    entity e is
+    end entity e;
+
+not_a_doxygen_comment:
+  # A ``--`` comment is no Doxygen comment: its command lines are left to the one-line
+  # parser, so this @see line is a need.
+  lang: vhdl
+  config: default
+  source: |
+    -- @see Retry policy, IMPL_RETRY, impl
+    entity e is
+    end entity e;
+
+doxygen_need_ids:
+  # A ``@need-ids:`` line in a ``--!`` comment: both ids are references, and the line is
+  # neither a need nor a ``doxygen_tag`` warning.
+  lang: vhdl
+  config: default
+  source: |
+    --! @need-ids: REQ_1, REQ_2
+    entity e is
+    end entity e;
+
+doxygen_with_other_start_sequence:
+  # With a start sequence other than ``@`` the check does not run: the ``@param`` line is
+  # plain text, and ``[[param a, b]]`` is the need its author wrote.
+  lang: vhdl
+  config:
+    start_sequence: "[["
+    end_sequence: "]]"
+    field_split_char: ","
+    needs_fields:
+      - {name: title}
+      - {name: id}
+      - {name: type, default: impl}
+      - {name: links, type: "list[str]", default: []}
+  source: |
+    --! @param a First, second
+    --! [[param a, b]]
+    entity e is
+    end entity e;
+
+doxygen_refreshed_commands:
+  # Doxygen 1.19.0's newer commands are commands too: its requirements traceability
+  # (``@requirement``, ``@satisfies``, ``@verifies``), ``@important``, the Mermaid
+  # commands and the enum-value switches. Each line holds a comma, so the one-line
+  # parser would have read it.
+  lang: vhdl
+  config: default
+  source: |
+    --! @requirement REQ_LOGIN Login, rate limited
+    --! @satisfies REQ_1, REQ_2
+    --! @verifies REQ_3, REQ_4
+    --! @important Reset first, then load
+    --! @mermaid{flow.mmd} a, b
+    --! @endmermaid a, b
+    --! @mermaidfile flow.mmd a, b
+    --! @showenumvalues a, b
+    --! @hideenumvalues a, b
+    entity counter is
+    end entity counter;
+
+double_bang_is_no_doxygen_comment:
+  # A ``--!!`` comment is a plain comment (commented-out code, as ``////`` is beside
+  # ``///``): its command lines are left to the one-line parser, so this @param line is
+  # a need, and no ``doxygen_tag`` warning.
+  lang: vhdl
+  config: default
+  source: |
+    --!! @param Clock input, IMPL_DOUBLE_BANG, impl
+    entity e is
+    end entity e;
+
+doxygen_command_letter_or_number_before_start:
+  # What may not precede the ``@`` is a letter or a number by Unicode general category
+  # (``oneline.yaml`` says more): after a combining mark or a circled or squared letter
+  # the command line warns, as with nothing before it; after a letter number or a
+  # superscript digit the line is prose, and silent.
+  lang: vhdl
+  config: default
+  source: "--! \u0345@param clk the clock, thing\
+    \n--! \u093E@param clk the clock, thing\
+    \n--! \u24B6@param clk the clock, thing\
+    \n--! \U0001F130@param clk the clock, thing\
+    \n--! \u2160@param clk the clock, thing\
+    \n--! \u00B2@param clk the clock, thing\
+    \nentity e is\
+    \nend entity e;\n"
+
+doxygen_tags_cpp:
+  # The C++ forms of a Doxygen comment: ``/** */``, ``/*! */``, ``///`` and ``//!``. In each
+  # the command line holding a comma warns where the one-line parser would read it, and
+  # "@brief Adds two numbers" would be ignored, so it stays silent. The marker that is no
+  # command is a need, and so is one whose first word only begins like a command
+  # (``add``, beside ``addindex`` and ``addtogroup``).
+  lang: cpp
+  config: default
+  source: |
+    /**
+     * @brief Adds two numbers
+     * @param a First operand, the augend
+     * @Real Need, IMPL_CPP_JAVADOC, impl
+     */
+    int add(int a, int b);
+
+    /*!
+     * @param a First operand, the augend
+     * @Real Need, IMPL_CPP_QT, impl
+     */
+    int sub(int a, int b);
+
+    /// @param a First operand, the augend
+    /// @add the operands, IMPL_CPP_ADD, impl
+    int mul(int a, int b);
+
+    //! @param a First operand, the augend
+    //! @Real Need, IMPL_CPP_BANG, impl
+    int quo(int a, int b);
+
+doxygen_tags_c:
+  # The C forms, as in C++.
+  lang: c
+  config: default
+  source: |
+    /**
+     * @param a First operand, the augend
+     * @Real Need, IMPL_C_JAVADOC, impl
+     */
+    int add(int a, int b);
+
+    /*!
+     * @param a First operand, the augend
+     * @Real Need, IMPL_C_QT, impl
+     */
+    int sub(int a, int b);
+
+    /// @param a First operand, the augend
+    /// @Real Need, IMPL_C_TRIPLE, impl
+    int mul(int a, int b);
+
+    //! @param a First operand, the augend
+    //! @Real Need, IMPL_C_BANG, impl
+    int quo(int a, int b);
+
+doxygen_tags_csharp:
+  # The C# forms, as in C++: Doxygen reads all four in C#.
+  lang: csharp
+  config: default
+  source: |
+    class Calc
+    {
+        /**
+         * @param a First operand, the augend
+         * @Real Need, IMPL_CS_JAVADOC, impl
+         */
+        int Add(int a, int b) { return a + b; }
+
+        /*!
+         * @param a First operand, the augend
+         * @Real Need, IMPL_CS_QT, impl
+         */
+        int Sub(int a, int b) { return a - b; }
+
+        /// @param a First operand, the augend
+        /// @Real Need, IMPL_CS_TRIPLE, impl
+        int Mul(int a, int b) { return a * b; }
+
+        //! @param a First operand, the augend
+        //! @Real Need, IMPL_CS_BANG, impl
+        int Quo(int a, int b) { return a / b; }
+    }
+
+doxygen_tags_go:
+  # The Go forms, as in C++.
+  lang: go
+  config: default
+  source: |
+    package calc
+
+    /**
+     * @param a First operand, the augend
+     * @Real Need, IMPL_GO_JAVADOC, impl
+     */
+    func Add(a, b int) int { return a + b }
+
+    /*!
+     * @param a First operand, the augend
+     * @Real Need, IMPL_GO_QT, impl
+     */
+    func Sub(a, b int) int { return a - b }
+
+    /// @param a First operand, the augend
+    /// @Real Need, IMPL_GO_TRIPLE, impl
+    func Mul(a, b int) int { return a * b }
+
+    //! @param a First operand, the augend
+    //! @Real Need, IMPL_GO_BANG, impl
+    func Quo(a, b int) int { return a / b }
+
+doxygen_c_family_command_end:
+  # In a C-family Doxygen comment as in a ``--!`` one: a command ends at a space, a
+  # ``[``, a ``{`` or the end of the line, ``@parameters`` is no command, and the bare
+  # ``@brief`` holds nothing the one-line parser would read, so it stays silent.
+  lang: cpp
+  config: default
+  source: |
+    /**
+     * @param[in] a First, second
+     * @code{.cpp} x, y
+     * @brief
+     * @parameters Check, IMPL_C_PARAMETERS, impl
+     */
+    void f(int a);
+
+doxygen_c_family_command_is_case_sensitive:
+  lang: cpp
+  config: default
+  source: |
+    /// @Param check, IMPL_C_CASE, impl
+    void f(int a);
+
+doxygen_c_family_plain_comments:
+  # A ``//``, a ``/* */``, a ``////`` and a ``/***`` comment are no Doxygen comments: their
+  # command lines are left to the one-line parser, so each of these @param lines is a
+  # need, and no ``doxygen_tag`` warning.
+  lang: cpp
+  config: default
+  source: |
+    // @param First operand, IMPL_PLAIN_LINE, impl
+    void f(int a);
+
+    /* @param Second operand, IMPL_PLAIN_BLOCK, impl */
+    void g(int b);
+
+    //// @param Third operand, IMPL_PLAIN_QUAD, impl
+    void h(int c);
+
+    /***
+     * @param Fourth operand, IMPL_PLAIN_STARS, impl
+     */
+    void k(int d);
+
+doxygen_go_plain_comment:
+  # Go's own documentation comment is a ``//`` comment, which is no Doxygen comment: its
+  # command lines are left to the one-line parser.
+  lang: go
+  config: default
+  source: |
+    package calc
+
+    // @param First operand, IMPL_GO_PLAIN, impl
+    func Add(a, b int) int { return a + b }
+
+doxygen_c_family_with_other_start_sequence:
+  # With a start sequence other than ``@`` the check does not run: the ``@param`` line is
+  # plain text, and ``[[param a, b]]`` is the need its author wrote.
+  lang: cpp
+  config:
+    start_sequence: "[["
+    end_sequence: "]]"
+    field_split_char: ","
+    needs_fields:
+      - {name: title}
+      - {name: id}
+      - {name: type, default: impl}
+      - {name: links, type: "list[str]", default: []}
+  source: |
+    /**
+     * @param a First, second
+     * [[param a, b]]
+     */
+    void f(int a);
+
+doxygen_c_family_crlf:
+  # CRLF line ends change nothing: the command line warns, the marker is a need.
+  lang: cpp
+  config: default
+  line_endings: crlf
+  source: |
+    /**
+     * @brief Adds two numbers
+     * @param a First operand, the augend
+     * @Real Need, IMPL_CRLF, impl
+     */
+    int add(int a, int b);
+
+doxygen_c_family_one_line_block:
+  # A ``/** */`` comment on one line is a Doxygen comment too: its command line warns,
+  # with or without a space after the opener.
+  lang: cpp
+  config: default
+  source: |
+    /** @param a First operand, the augend */
+    int add(int a, int b);
+
+    /**@param a First operand, the augend */
+    int sub(int a, int b);
+
+doxygen_c_family_leaders:
+  # A command line warns behind any leader that holds nothing alphanumeric: `` * ``,
+  # ``*`` with no space, none at all, and the opener itself (``/**@param``, ``/*!@param``).
+  lang: c
+  config: default
+  source: |
+    /**
+     * @param a First, the augend
+     *@param b Second, the addend
+       @param c Third, the rest
+     */
+    int add3(int a, int b, int c);
+
+    /**@param a First, the augend
+     */
+    int neg(int a);
+
+    /*!@param a First, the augend */
+    int abs(int a);

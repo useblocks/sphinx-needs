@@ -1,5 +1,5 @@
 # Conformance corpus for READING `ubproject.toml`: the `[variants]` table, its `[needs]`
-# fallback, path anchoring, and the variant-data merge and validation.
+# fallback, path anchoring, the variant-data merge and validation, and following `extend`.
 #
 # Repository of record: useblocks/sphinx-needs (public)
 # Canonical path:       packages/ub-project/tests/fixtures/ubproject_reading_conformance.toml
@@ -40,6 +40,13 @@
 #     would name, lifted out of the document before the location is chosen. The empty
 #     string is the override that names NO file (Python: `ub_project.NO_DATA_FILE`;
 #     ubCode: a `-c` of `variants.data_file = ""`), never a path
+#   - every case is read with its `extend` chain followed (contract section 11): the
+#     file at `toml_path` and every file its top-level `extend` names, each `extend`
+#     joined onto the directory of the file that declares it. ubCode's runner reads
+#     through its project loader, which follows it; the Python runner through
+#     `ub_project.load_project` and `read_project_variants`. A base that sits above the
+#     child is modelled by writing the child below it (`toml_path`), since a `files` key
+#     never leaves the case directory
 #
 # `packages/ub-project/tests/test_conformance.py` runs every `[[case]]` against the Python
 # reader AND asserts the case COUNT, so a truncated copy is a red test rather than reduced
@@ -47,7 +54,9 @@
 #
 # Scope: what the shared reader owns -- which location is read, what each key may hold,
 # where a relative path is anchored, how the file and the inline table merge, which shapes
-# are valid, which findings are reported. NOT discovery (walking up versus reading a
+# are valid, which findings are reported, and how an `extend` chain is followed and
+# folded as far as the variant data shows it (the merge rules of the other tables are
+# pinned by the unit tests). NOT discovery (walking up versus reading a
 # `confdir` is each consumer's decision) and NOT the variant-condition grammar (that is
 # `variant_condition_conformance.toml`, a separate corpus).
 #
@@ -1097,3 +1106,448 @@ diagnostics = [
   { code = "variant_data_legacy_location", path = "needs.variant_data" },
   { code = "variant_data_legacy_location", path = "needs.variant_data_file" },
 ]
+
+# --- extend: a project file and the files it inherits from (section 11) --------------
+
+[[case]]
+name = "extend-inherits-variants"
+why = "a child that declares no variant data reads the [variants] table of the file it extends"
+toml = '''
+extend = "shared/base.toml"
+[project]
+name = "child"
+'''
+[case.files]
+"shared/base.toml" = '''
+[variants.data]
+edition = "pro"
+'''
+[case.expect]
+variant_data = { edition = "pro" }
+diagnostics = []
+
+[[case]]
+name = "extend-inline-deep-merges"
+why = "[variants.data] deep-merges across extend: the child wins per leaf, a table both hold merges key by key"
+toml = '''
+extend = "shared/base.toml"
+[variants.data]
+edition = "basic"
+build = { debug = true }
+'''
+[case.files]
+"shared/base.toml" = '''
+[variants.data]
+edition = "pro"
+cpu = "arm"
+build = { opt = 2, debug = false }
+'''
+[case.expect]
+variant_data = { edition = "basic", cpu = "arm", build = { opt = 2, debug = true } }
+diagnostics = []
+
+[[case]]
+name = "extend-legacy-inline-deep-merges"
+why = "[needs.variant_data] deep-merges across extend exactly as [variants.data] does"
+toml = '''
+extend = "shared/base.toml"
+[needs.variant_data]
+edition = "basic"
+build = { debug = true }
+'''
+[case.files]
+"shared/base.toml" = '''
+[needs.variant_data]
+edition = "pro"
+cpu = "arm"
+build = { opt = 2, debug = false }
+'''
+[case.expect]
+variant_data = { edition = "basic", cpu = "arm", build = { opt = 2, debug = true } }
+diagnostics = [
+  { code = "variant_data_legacy_location", path = "needs.variant_data" },
+]
+
+[[case]]
+name = "extend-base-data-file-anchors-at-the-base-directory"
+why = "a data_file set in a base is anchored at the BASE's directory, not the child's (a decoy sits beside the child)"
+toml = '''
+extend = "shared/base.toml"
+'''
+[case.files]
+"shared/base.toml" = '''
+[variants]
+data_file = "vd.json"
+'''
+"shared/vd.json" = '{"edition": "shared"}'
+"vd.json" = '{"edition": "decoy"}'
+[case.expect]
+variant_data = { edition = "shared" }
+variant_data_file = "shared/vd.json"
+diagnostics = []
+
+[[case]]
+name = "extend-base-data-file-parent-segment-is-joined"
+why = "a base's relative data_file is joined onto the base's directory, its .. kept, as every anchored path is"
+toml = '''
+extend = "shared/base.toml"
+'''
+[case.files]
+"shared/base.toml" = '''
+[variants]
+data_file = "../vd.json"
+'''
+"vd.json" = '{"edition": "root"}'
+[case.expect]
+variant_data = { edition = "root" }
+variant_data_file = "shared/../vd.json"
+diagnostics = []
+
+[[case]]
+name = "extend-is-relative-to-the-declaring-file"
+why = "extend is joined onto the directory of the file that declares it, here a parent directory"
+toml_path = "project/ubproject.toml"
+toml = '''
+extend = "../ubproject.toml"
+'''
+[case.files]
+"ubproject.toml" = '''
+[variants]
+data_file = "vd.json"
+'''
+"vd.json" = '{"edition": "root"}'
+"project/vd.json" = '{"edition": "decoy"}'
+[case.expect]
+variant_data = { edition = "root" }
+variant_data_file = "vd.json"
+diagnostics = []
+
+[[case]]
+name = "extend-path-is-normalised-lexically"
+why = "the extended path is normalised lexically, its .. folded, before the base's own paths are anchored at its directory"
+toml_path = "project/ubproject.toml"
+toml = '''
+extend = "../shared/../shared/base.toml"
+'''
+[case.files]
+"shared/base.toml" = '''
+[variants]
+data_file = "vd.json"
+'''
+"shared/vd.json" = '{"edition": "shared"}'
+[case.expect]
+variant_data = { edition = "shared" }
+variant_data_file = "shared/vd.json"
+diagnostics = []
+
+[[case]]
+name = "extend-absolute-path"
+why = "an absolute extend is followed as written"
+toml = '''
+extend = '{case_dir}/shared/base.toml'
+'''
+[case.files]
+"shared/base.toml" = '''
+[variants]
+data_file = "vd.json"
+'''
+"shared/vd.json" = '{"edition": "shared"}'
+[case.expect]
+variant_data = { edition = "shared" }
+variant_data_file = "shared/vd.json"
+diagnostics = []
+
+[[case]]
+name = "extend-three-hop-chain"
+why = "a chain of three files merges every hop's inline table, and the outermost data_file is anchored at its own directory"
+toml = '''
+extend = "a/a.toml"
+[variants.data]
+x = "child"
+'''
+[case.files]
+"a/a.toml" = '''
+extend = "../b/b.toml"
+[variants.data]
+x = "a"
+y = "a"
+'''
+"b/b.toml" = '''
+[variants]
+data_file = "vd.json"
+[variants.data]
+x = "b"
+y = "b"
+z = "b"
+'''
+"b/vd.json" = '{"w": "file", "x": "file"}'
+"a/vd.json" = '{"w": "decoy"}'
+"vd.json" = '{"w": "decoy"}'
+[case.expect]
+variant_data = { w = "file", x = "child", y = "a", z = "b" }
+variant_data_file = "b/vd.json"
+diagnostics = []
+
+[[case]]
+name = "extend-child-data-file-replaces-the-base-data-file"
+why = "the nearest data_file wins whole: the base's, which does not exist, is never opened"
+toml = '''
+extend = "shared/base.toml"
+[variants]
+data_file = "vd.json"
+'''
+[case.files]
+"shared/base.toml" = '''
+[variants]
+data_file = "does-not-exist.json"
+'''
+"vd.json" = '{"edition": "child"}'
+[case.expect]
+variant_data = { edition = "child" }
+variant_data_file = "vd.json"
+diagnostics = []
+
+[[case]]
+name = "extend-base-declares-variants-child-legacy"
+why = "a [variants] key in a base is a declaration of the document: the child's [needs] key is ignored and named"
+toml = '''
+extend = "shared/base.toml"
+[needs.variant_data]
+edition = "child"
+'''
+[case.files]
+"shared/base.toml" = '''
+[variants]
+data_file = "vd.json"
+'''
+"shared/vd.json" = '{"edition": "shared"}'
+[case.expect]
+variant_data = { edition = "shared" }
+variant_data_file = "shared/vd.json"
+diagnostics = [
+  { code = "variant_data_location", path = "needs.variant_data" },
+]
+
+[[case]]
+name = "extend-variants-child-over-a-legacy-base"
+why = "a child's [variants] is read whole over a base's [needs] keys, which are named and never opened"
+toml = '''
+extend = "shared/base.toml"
+[variants.data]
+edition = "child"
+'''
+[case.files]
+"shared/base.toml" = '''
+[needs]
+variant_data_file = "does-not-exist.json"
+[needs.variant_data]
+edition = "base"
+'''
+[case.expect]
+variant_data = { edition = "child" }
+diagnostics = [
+  { code = "variant_data_location", path = "needs.variant_data" },
+  { code = "variant_data_location", path = "needs.variant_data_file" },
+]
+
+[[case]]
+name = "extend-unknown-keys-union"
+why = "unknown [variants] keys are the union over the chain, each reported once"
+toml = '''
+extend = "shared/base.toml"
+[variants]
+from_child = 1
+both = 2
+data = {}
+'''
+[case.files]
+"shared/base.toml" = '''
+[variants]
+from_base = 1
+both = 1
+'''
+[case.expect]
+variant_data = {}
+diagnostics = [
+  { code = "variants_unknown_key", path = "variants.both" },
+  { code = "variants_unknown_key", path = "variants.from_base" },
+  { code = "variants_unknown_key", path = "variants.from_child" },
+]
+
+[[case]]
+name = "extend-data-file-override-with-a-base"
+why = "an override replaces the data file a base declares, which is never opened, and the child's inline table still applies"
+toml = '''
+extend = "shared/base.toml"
+[variants.data]
+edition = "child"
+'''
+data_file_override = "override.json"
+[case.files]
+"shared/base.toml" = '''
+[variants]
+data_file = "does-not-exist.json"
+'''
+"override.json" = '{"edition": "override", "cpu": "arm"}'
+[case.expect]
+variant_data = { edition = "child", cpu = "arm" }
+variant_data_file = "override.json"
+diagnostics = []
+
+[[case]]
+name = "extend-base-inline-beats-child-file"
+why = "the chain is folded before the file and the inline table are resolved, so a base's inline value beats a child's data-file value"
+toml = '''
+extend = "shared/base.toml"
+[variants]
+data_file = "vd.json"
+'''
+[case.files]
+"shared/base.toml" = '''
+[variants.data]
+x = "base"
+'''
+"vd.json" = '{"x": "file", "y": "file"}'
+[case.expect]
+variant_data = { x = "base", y = "file" }
+variant_data_file = "vd.json"
+diagnostics = []
+
+[[case]]
+name = "extend-tilde-is-not-expanded"
+why = "a ~ in extend is a directory name like any other, never the home directory"
+toml = '''
+extend = "~/base.toml"
+'''
+[case.files]
+"~/base.toml" = '''
+[variants.data]
+edition = "tilde"
+'''
+[case.expect]
+variant_data = { edition = "tilde" }
+diagnostics = []
+
+[[case]]
+name = "extend-base-key-of-the-wrong-type"
+why = "every file of the chain is held to the types of its keys, even a value the child replaces"
+toml = '''
+extend = "shared/base.toml"
+[variants]
+data_file = "vd.json"
+'''
+[case.files]
+"shared/base.toml" = '''
+[variants]
+data_file = 3
+'''
+"vd.json" = '{"edition": "child"}'
+[case.expect]
+error = true
+
+[[case]]
+name = "extend-missing-base"
+why = "an extend naming a file that does not exist is refused"
+toml = '''
+extend = "does-not-exist.toml"
+'''
+[case.expect]
+error = true
+
+[[case]]
+name = "extend-cycle"
+why = "two files extending each other are a cycle, refused"
+toml = '''
+extend = "other.toml"
+'''
+[case.files]
+"other.toml" = '''
+extend = "ubproject.toml"
+'''
+[case.expect]
+error = true
+
+[[case]]
+name = "extend-self"
+why = "a file extending itself is the one-file cycle, refused"
+toml = '''
+extend = "ubproject.toml"
+'''
+[case.expect]
+error = true
+
+[[case]]
+name = "extend-not-a-string"
+why = "extend is one path string; a list of bases is refused, not read as its first entry"
+toml = '''
+extend = ["shared/base.toml"]
+'''
+[case.files]
+"shared/base.toml" = '''
+[variants.data]
+edition = "pro"
+'''
+[case.expect]
+error = true
+
+[[case]]
+name = "extend-names-a-directory"
+why = "extend names a file; a directory is refused, not searched for a ubproject.toml"
+toml = '''
+extend = "shared"
+'''
+[case.files]
+"shared/ubproject.toml" = '''
+[variants.data]
+edition = "pro"
+'''
+[case.expect]
+error = true
+
+[[case]]
+name = "extend-empty-string"
+why = "an empty extend names the declaring directory, not a file, and is refused"
+toml = '''
+extend = ""
+'''
+[case.expect]
+error = true
+
+[[case]]
+name = "extend-base-invalid-toml"
+why = "a base that is not valid TOML is refused"
+toml = '''
+extend = "shared/base.toml"
+'''
+[case.files]
+"shared/base.toml" = '''
+[variants
+'''
+[case.expect]
+error = true
+
+# --- the location not read is still held to its types (section 6.4) -----------------
+
+[[case]]
+name = "ignored-legacy-data-file-of-the-wrong-type"
+why = "a [needs] variant_data_file that is not a string is refused even when [variants] is read, as a typed reader refuses it"
+toml = '''
+[variants.data]
+a = 1
+[needs]
+variant_data_file = 3
+'''
+[case.expect]
+error = true
+
+[[case]]
+name = "ignored-legacy-data-of-the-wrong-type"
+why = "a [needs] variant_data that is not a table is refused even when [variants] is read, as a typed reader refuses it"
+toml = '''
+[variants.data]
+a = 1
+[needs]
+variant_data = "x"
+'''
+[case.expect]
+error = true

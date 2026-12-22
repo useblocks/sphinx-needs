@@ -17,14 +17,18 @@ from sphinx_needs.diagrams_common import (
     create_legend,
     get_debug_container,
     get_filter_para,
+    linked_needs,
     no_plantuml,
     set_plantuml_paths,
 )
-from sphinx_needs.directives.utils import (
-    SphinxNeedsLinkTypeException,
-    no_needs_found_paragraph,
+from sphinx_needs.directives.utils import no_needs_found_paragraph
+from sphinx_needs.filter_common import (
+    FilterBase,
+    _need_by_need,
+    _report_filter_text,
+    _report_parts_in_view,
+    process_filters,
 )
-from sphinx_needs.filter_common import FilterBase, filter_single_need, process_filters
 from sphinx_needs.logging import get_logger, log_warning
 from sphinx_needs.utils import add_doc, remove_node_from_tree
 
@@ -32,6 +36,10 @@ if TYPE_CHECKING:
     from typing_extensions import Unpack
 
 logger = get_logger(__name__)
+
+#: A bracket closes or opens a gantt element's ``[<label>]``; written as a decimal
+#: character reference, PlantUML draws the bracket itself.
+_LABEL_BRACKETS = str.maketrans({"[": "&#91;", "]": "&#93;"})
 
 
 class Needgantt(nodes.General, nodes.Element):
@@ -44,7 +52,7 @@ class Needgantt(nodes.General, nodes.Element):
             **kwargs: Unpack[NeedsGanttType],
         ) -> None: ...
 
-        attributes: NeedsGanttType  # ty: ignore[invalid-attribute-override]
+        attributes: NeedsGanttType  # ty: ignore[incompatible-attribute-override]
 
 
 class NeedganttDirective(FilterBase, DiagramBase):
@@ -170,9 +178,15 @@ class NeedganttDirective(FilterBase, DiagramBase):
             if link_type is None or link_type == "":
                 continue
             if link_type not in conf_link_types_name:
-                raise SphinxNeedsLinkTypeException(
-                    link_type + " does not exist in configuration option needs_links"
+                # reported and left out, as needsequence and needflow leave out a
+                # name that is no link type
+                log_warning(
+                    logger,
+                    link_type + " does not exist in configuration option needs_links",
+                    "needgantt",
+                    location=self.get_location(),
                 )
+                continue
 
             final_link_types.append(link_type)
         return final_link_types
@@ -228,6 +242,20 @@ def process_needgantt(
             origin="needgantt",
             location=node,
         )
+        _report_parts_in_view(needs_config, found_needs, "needgantt", node)
+
+        is_milestone_of = None
+        if milestone_filter := current_needgantt["milestone_filter"]:
+            # read need by need below: what its text shows is reported here as well, so
+            # that a filter no need is tested on is reported too
+            _report_filter_text(milestone_filter, needs_config, node)
+            # one test for both loops below, so that a failing filter is reported once
+            is_milestone_of = _need_by_need(
+                milestone_filter,
+                needs_config,
+                location=node,
+                origin_docname=current_needgantt["docname"],
+            )
 
         # Scale/timeline handling
         if current_needgantt["timeline"]:
@@ -259,20 +287,17 @@ def process_needgantt(
         for need in found_needs:
             complete = None
 
-            if current_needgantt["milestone_filter"]:
-                is_milestone = filter_single_need(
-                    need,
-                    needs_config,
-                    current_needgantt["milestone_filter"],
-                    origin_docname=current_needgantt["docname"],
-                )
-            else:
-                is_milestone = False
+            is_milestone = is_milestone_of is not None and bool(is_milestone_of(need))
 
+            # PlantUML refuses the whole chart for a label that spans lines, is empty or
+            # holds a bracket, and a part's title (its text) may do each: the label is
+            # the title on one line, the id when that is empty, and a bracket as the
+            # character reference the chart draws as the bracket itself
+            label = (" ".join(need["title"].split()) or need["id"]).translate(
+                _LABEL_BRACKETS
+            )
             if current_needgantt["milestone_filter"] and is_milestone:
-                gantt_element = "[{}] as [{}] lasts 0 days\n".format(
-                    need["title"], need["id"]
-                )
+                gantt_element = "[{}] as [{}] lasts 0 days\n".format(label, need["id"])
             else:  # Normal gantt element handling
                 duration_option = current_needgantt["duration_option"]
                 duration = need[duration_option]
@@ -297,11 +322,11 @@ def process_needgantt(
                         # float durations not supported by plantuml
                         duration = round(duration)
                 gantt_element = "[{}] as [{}] lasts {} days\n".format(
-                    need["title"], need["id"], duration
+                    label, need["id"], duration
                 )
 
-            # tasks are declared as "[<title>] as [<id>]", which binds every later
-            # "[...]" reference to the id; a reference to the title would not raise,
+            # tasks are declared as "[<label>] as [<id>]", which binds every later
+            # "[...]" reference to the id; a reference to the label would not raise,
             # it would silently declare a second, zero length task of that name
             if complete:
                 if isinstance(complete, float):
@@ -341,15 +366,7 @@ def process_needgantt(
         puml_node["uml"] += "\n' Constraints definition \n\n"
         puml_node["uml"] += "\n' Constraints definition \n\n"
         for need in found_needs:
-            if current_needgantt["milestone_filter"]:
-                is_milestone = filter_single_need(
-                    need,
-                    needs_config,
-                    current_needgantt["milestone_filter"],
-                    origin_docname=current_needgantt["docname"],
-                )
-            else:
-                is_milestone = False
+            is_milestone = is_milestone_of is not None and bool(is_milestone_of(need))
             for con_type in (
                 "starts_with_links",
                 "starts_after_links",
@@ -368,9 +385,7 @@ def process_needgantt(
                     start_end_sync = "start"
 
                 for link_type in current_needgantt[con_type]:
-                    start_with_links = need[link_type]
-                    for start_with_link in start_with_links:
-                        start_need = all_needs_dict[start_with_link]
+                    for start_need in linked_needs(need, link_type, all_needs_dict):
                         gantt_constraint = "[{}] {} at [{}]'s {}\n".format(
                             need["id"], keyword, start_need["id"], start_end_sync
                         )

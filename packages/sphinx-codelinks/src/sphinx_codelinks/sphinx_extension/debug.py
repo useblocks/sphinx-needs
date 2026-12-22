@@ -158,7 +158,7 @@ def measure_time(
             runtime_dict["avg"] = runtime_dict["overall"] / runtime_dict["amount"]
             return result
 
-        return wrapper  # ty: ignore[invalid-return-type]
+        return wrapper  # ty: ignore[invalid-explicit-return]
 
     return inner
 

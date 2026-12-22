@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -11,6 +12,9 @@ from sphinx_needs.exceptions import VariantParsingException
 from sphinx_needs.logging import get_logger, log_warning
 
 LOGGER = get_logger(__name__)
+
+_LONE_COLON = re.compile(r"(?<!:):(?!:)")
+"""A ``:`` with no ``:`` before it nor after it (the ends of the text are not ``:``)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,6 +35,9 @@ class VariantFunctionParsed:
         allow_semicolon: bool = False,
     ) -> VariantFunctionParsed:
         """Parse a variant function string into expressions and final value.
+
+        An unbracketed condition is stripped of surrounding whitespace
+        (``<<v1 :a>>`` names ``v1``); a bracketed one is kept as written.
 
         :param text: The text to parse
         :param coerce_value: A function to coerce the value string into a
@@ -59,11 +66,16 @@ class VariantFunctionParsed:
                 reminaing = reminaing[end_expr + 2 :].lstrip()
             else:
                 end_expr = reminaing.find(":")
-                if end_expr == -1:
+                if end_expr == -1 or not _LONE_COLON.search(reminaing):
+                    # with no lone colon left, the rest is the final value, which
+                    # may hold ``::`` (``<<[False]:X, SUPPLIER::REQ_2>>``); while one
+                    # is left, the expression still ends at the first colon
                     final_value = coerce_value(reminaing.strip())
                     break
                 bracketed = False
-                expr = reminaing[:end_expr]
+                # the blanks before the colon are not part of the name or expression
+                # (``<<v1 :a>>`` names ``v1``); a bracketed one is taken as written
+                expr = reminaing[:end_expr].rstrip()
                 reminaing = reminaing[end_expr + 1 :].lstrip()
 
             # the value is until the next `,` or `;` or end of string

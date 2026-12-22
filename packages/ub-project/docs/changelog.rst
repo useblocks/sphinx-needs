@@ -3,8 +3,80 @@
 Changelog
 =========
 
-Unreleased
-----------
+.. _`release:1.4.0`:
+
+1.4.0
+-----
+
+:Released: 2026-12-07
+
+A project file that ``extend``\ s another is read with the file it inherits from, as
+ubCode reads it (`sphinx-needs#2469 <https://github.com/useblocks/sphinx-needs/issues/2469>`__):
+``load_project`` follows the chain, ``ProjectChain.merge()`` folds it, table by table, and
+``read_project_variants`` reads the variant data across it. Without ``extend``, a
+wrong-typed ``[needs] variant_data`` or ``variant_data_file`` beside a ``[variants]`` table
+that is read is now a ``ProjectConfigError``, where it was a finding, and so are three
+failures that escaped as other exceptions.
+Sphinx-Needs 9.4.0, sphinx-mounts 0.5.0, sphinx-codelinks 2.3.0, sphinx-ub-directives 0.3.0
+and ub-test-reports 2.1.0 require this release.
+
+- **load_project follows extend.** ``load_project(path)`` reads the file and every file its
+  top-level ``extend`` names, each joined onto the directory of the file that declares it
+  and normalised lexically; a cycle, a missing or invalid base, and an ``extend`` that is
+  not one path naming a file are each a ``ProjectConfigError``.
+- **One merge, ubCode's.** ``ProjectChain.merge()`` folds the chain into one document with
+  ubCode's rule for each table the sphinx-needs family reads (``MERGE_RULES``: ``[needs]``
+  key by key with every key whole, ``variant_data`` and ``[variants] data`` deep,
+  ``[source] extend_exclude`` and ``extend_include`` chained, ``[codelinks]`` whole,
+  ``[test_reports]`` entries folded key by key, and so on), and records the file each value
+  came from, so that a relative path is anchored at the directory of the file that set it
+  (``MergedProject.origin``, ``MergedProject.anchor``).
+- **Variant data across the chain.** ``read_project_variants(chain)`` is ``read_variants``
+  over the merged document: the location is chosen once, a base's data file is anchored at
+  the base's directory, and every file is held to the types of the variant keys.
+  ``read_variants`` keeps its signature; what it refuses changes as the next bullet says.
+- **Behaviour change: the location not read is held to its types.** A ``[needs]
+  variant_data`` that is not a table, or a ``[needs] variant_data_file`` that is not a
+  string, beside a ``[variants]`` table that is read is now a ``ProjectConfigError`` from
+  ``read_variants`` and ``read_project_variants`` alike, as ubCode refuses it; it used to
+  be ignored with a ``variant_data_location`` finding (reading contract section 6.4).
+- **Per-file types for every consumer.** ``ProjectChain.check_types(table, types)`` holds
+  every file of a chain, on its own, to the top-level types of the keys a consumer reads,
+  as ubCode's typed reading does before it merges: a base's wrong-typed value is refused
+  even where a nearer file replaces it, naming the base. ``read_project_variants`` uses it
+  for the four variant keys.
+- **A consumer's own directory for the named file.** ``MergedProject.directory`` and
+  ``.anchor``, and ``read_project_variants``, take ``named_directory``: the named file's
+  values are anchored there, a base's at the base's directory. A consumer passes the named
+  file unresolved, so that ``extend`` is followed from a symlink's own directory as in
+  ubCode, and keeps anchoring the named file's paths where it always did.
+- **Every refusal is a ProjectConfigError.** ``load_toml``, ``loads_toml`` and
+  ``load_project`` also wrap a path the system refuses (a NUL in it, shown escaped), an
+  integer past Python's conversion limit, which escaped as ``ValueError``, and nesting
+  deeper than the parser can follow, which escaped as ``RecursionError``.
+- **The named file is the one the system reads.** ``load_project`` names the file it is
+  given lexically, as ubCode does, unless a ``..`` after a symlink makes that another
+  file (``conf/link/../ubproject.toml``): then it keeps the file the system reads, so a
+  project without ``extend`` reads exactly what it always read.
+- **check_types reads an integer as a float**, as ubCode's typed parse does.
+- **The contract and the corpus.** The reading contract gains section 11; the conformance
+  corpus gains 24 ``extend-*`` cases in its existing vocabulary and two refusals of a
+  wrong-typed ``[needs]`` key beside ``[variants]``; every case is now read with its
+  ``extend`` chain followed, and every case without one by ``read_variants`` too. ubCode
+  vendors the corpus with these cases.
+
+.. _`release:1.3.0`:
+
+1.3.0
+-----
+
+:Released: 2026-11-19
+
+``ubproject.toml`` is read as TOML 1.1, and ``loads_toml`` parses TOML text that does not
+come from a file of its own exactly as ``load_toml`` parses a file. Below Python 3.15 the
+package now depends on ``tomli`` 2.4 or later, its first dependency. Sphinx-Needs 9.3.0,
+sphinx-mounts 0.4.0, sphinx-codelinks 2.2.0 and sphinx-ub-directives 0.2.0 require this
+release.
 
 - **TOML 1.1.** ``load_toml`` reads ``ubproject.toml`` as TOML 1.1, so the file may break an
   inline table over several lines or end it with a trailing comma, use the ``\e`` and
@@ -14,7 +86,8 @@ Unreleased
   package now depends on there and only there (``tomllib`` reads TOML 1.1 from 3.15, so the
   dependency goes when 3.14 is dropped). The reading contract says TOML 1.1 (section 3.1)
   and no longer names one reader's nesting limit (section 2.4); the conformance corpus is
-  unchanged.
+  unchanged
+  (`sphinx-needs#2476 <https://github.com/useblocks/sphinx-needs/pull/2476>`__).
 - **The text twin of load_toml.** ``loads_toml(text, source)`` parses TOML that does not come
   from a file of its own -- text read through a consumer's own source tree, say -- exactly as
   ``load_toml`` parses a file: invalid TOML is a ``ProjectConfigError`` naming *source*, with

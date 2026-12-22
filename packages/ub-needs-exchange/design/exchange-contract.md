@@ -4,6 +4,44 @@ This document is the **normative** specification of the needs exchange file,
 `needs.json`, as it is read: the envelope, the selection of a version, the records a
 version holds, the schema defaults merged under them, and the findings reported on the way.
 
+## In plain words
+
+**The problem.** A needs.json is how one project hands its needs to another tool or to
+another project: sphinx-needs' `needs` builder writes one, and its `needimport` directive
+and `needs_external_needs` option read one into another project; ubCode writes and reads
+the same file. When several programs read one file, a rule written down in only one of
+them is a rule the others drift from, and the same file can give different needs in
+different tools.
+
+**The idea.** This document is the one record of how the file is READ. It says which of
+its versions is read, what each need's record holds, which of the file's own defaults fill
+it, and what refuses the file or is only reported; and, in its last section, how a need id
+splits into a namespace and a local id. A file holds a project's needs by version, each
+need a record under its id:
+
+```json
+{
+  "format_version": 1,
+  "project": "demo",
+  "created": "2026-01-01T00:00:00",
+  "current_version": "1.0",
+  "versions": {"1.0": {"needs": {"REQ_1": {"id": "REQ_1", "type": "req", "title": "…"}}}}
+}
+```
+
+With no version asked for, a reader reads the records of `current_version`, here `1.0`.
+The rules come with a conformance corpus: a file of cases, each a needs.json and what a
+reader must make of it. The tests of this package, `ub-needs-exchange`, run every case, and
+ubCode runs a copy of the corpus.
+
+**What it does not do.** It does not specify how a file is written: sphinx-needs' writer
+(`NeedsList`) is not part of this package yet, and only what a reader, or another feature,
+depends on in a writer's output is written down here. Nor does it decide what a project
+makes of a record: which keys it keeps, how a value becomes the project's field, a prefix
+added to ids, whether a finding is worth a warning. Those are each reader's own, as §11
+lists them. The draft of the next format, `"2a2"`, has a document of its own,
+[`v2a2-draft.md`](v2a2-draft.md).
+
 It exists because the file is written by two writers (sphinx-needs' `needs` builder and
 ubCode) and read for its records by six readers in two languages (sphinx-needs' `needimport`
 and `needs_external_needs`, which read through this package; ubCode's import, external,
@@ -16,8 +54,9 @@ which this repository holds canonically and ubCode is to vendor.
 
 Audience: implementers of a second reader, and anyone changing this package.
 
-Status: describes the implementation as it is (version 1.1.0). When behaviour changes, this
-document, the corpus and the tests change in the same commit. Every rule names what
+Status: describes the implementation as it is (version 1.2.0, and the changes its changelog
+lists as unreleased). When behaviour changes, this document, the corpus and the tests
+change in the same commit. Every rule names what
 enforces it: "corpus: `name`" is the conformance case of that name, run by
 `tests/test_conformance.py::test_case` (and, from a file, `::test_case_read_from_a_file`);
 `test_reader.py::…` is a unit test, for what the corpus cannot state (messages, bytes,
@@ -101,10 +140,11 @@ object identity). A rule marked **(not pinned)** has neither.
    or a negative number; any number written with a fraction or an exponent, even `1.0` or
    `1e0`; `true`; `null`. It is checked before anything else in the envelope, so a file of
    a later format that has no `versions` is refused for its format, not for the envelope
-   it lacks. No writer writes the key yet. (On opt-in only, the reader also reads the
-   draft `"2a1"`, an experimental format with a contract and a corpus of its own:
-   [`v2a1-draft.md`](v2a1-draft.md). Without the opt-in, which this contract's corpus
-   never asks for, `"2a1"` is refused as above.)
+   it lacks. No format-1 writer writes the key yet. (On opt-in only, the reader also reads
+   the draft `"2a2"`, an experimental format with a contract and a corpus of its own:
+   [`v2a2-draft.md`](v2a2-draft.md). Without the opt-in, which this contract's corpus
+   never asks for, `"2a2"` is refused as above; `"2a1"`, the draft it replaces, is
+   refused with or without it.)
    Enforced by: corpus: `format-version-1`, `format-version-absent-is-1`,
    `format-version-above-1-is-refused`, `format-version-a-pre-release-is-refused`,
    `format-version-a-release-candidate-is-refused`,
@@ -384,8 +424,9 @@ As `ub-project`'s contract says of discovery, each of these stays with each cons
   adds a prefix therefore rewrites every reference to one of the file's ids, and no other
   (a link given as a string holding a dynamic function or a variant is left for the
   reader to resolve first), and the reading project references those needs by their
-  prefixed ids. `content` is opaque markup: every whole-word occurrence of a file id in it
-  is such a reference, inside code blocks and file names too **(not pinned here: the
+  prefixed ids. `content` is opaque markup: every whole-word occurrence of a file id in it,
+  but for one that is an end of a longer `::`-joined id, is such a reference, inside code
+  blocks and file names too **(not pinned here: the
   ingest layer, pinned by sphinx-needs' `tests/test_exchange_readers.py`)**;
 - **`:ids:`, `:filter:`, `:tags:`**, duplicates across sources, and where a need is
   recorded (`docname`, `lineno`);
@@ -415,8 +456,8 @@ transit:
 ## 12. Divergences from ubCode
 
 ubCode is to be held to this contract through the corpus. A behaviour ubCode diverges from
-deliberately is a row of its `design/divergence-register.md`, and a corpus case it
-diverges on carries `divergent = { ubcode = "design/divergence-register.md#…" }`. **No
+deliberately is a row of its `design/divergence-register.md`, and a reading-corpus case
+it diverges on carries `divergent = { ubcode = "design/divergence-register.md#…" }`. **No
 document-layer case does**: none of the register's needs.json rows is a document-layer
 behaviour. The rows about the file, by subject (as of ubCode `51eb4f4784`):
 
@@ -440,3 +481,124 @@ refusal as one warning that refuses that source (`needs.needimport`,
 it then does with each record is its own (§11). `sphinx_needs.exchange`, where 9.0.0
 shipped this reader, is a deprecated alias of this package until sphinx-needs 10.0.
 The `needs` builder's `needs_file` (`NeedsList.load_json`) and `check_needs_file` still read the file with `json.load`; they move with the writer, a later slice.
+
+## 14. The grammar of a need id — `need_id`
+
+An id may name a **namespace** before a **local id**, separated by `::`: `nc::m2::REQ_1`
+is the local id `REQ_1` in the namespace `nc::m2`. This section is the one statement of
+how an id splits; the module `ub_needs_exchange.need_id` is its Python half and the only
+module of the package that knows the separator, and the corpus
+[`tests/fixtures/need_id_conformance.toml`](../tests/fixtures/need_id_conformance.toml) —
+held canonically here, which ubCode is to vendor like the reading corpus — is its
+executable half, run by `tests/test_need_id_conformance.py` (`::test_split`,
+`::test_namespace`, `::test_join`, `::test_prefix`, and the laws below). Corpus names in
+this section are cases of that file.
+
+1. **The separator** is the two ASCII characters `::`. Nothing else separates: not a
+   single `:`, not a `.`, not a fullwidth colon.
+   Enforced by: corpus: `split-a-single-colon`, `split-a-dot-is-not-a-separator`,
+   `split-a-fullwidth-colon-pair-is-not-a-separator`;
+   `tests/test_need_id_fence.py::test_no_other_module_spells_the_separator`.
+2. **A segment** is one or more characters, each an ASCII letter (`A`–`Z`, `a`–`z`), an
+   ASCII digit (`0`–`9`), `_` or `-`, in any position — a digit first, or `_` or `-` alone,
+   included. Segments are case-sensitive: `NC` and `nc` are different namespaces. Nothing
+   else is a segment: not a non-ASCII letter or digit, not a space, not a `.`, not a
+   control character. (`is_segment`.)
+   Enforced by: corpus: `split-a-digit-first-segment`, `split-an-underscore-only-segment`,
+   `split-a-hyphen-only-segment`, `split-an-upper-case-namespace`,
+   `split-a-lower-case-namespace`, `split-a-segment-of-a-non-ascii-letter`,
+   `split-a-segment-of-a-non-ascii-digit`, `split-a-segment-of-the-kelvin-sign`,
+   `split-a-segment-ending-in-a-line-feed`, `split-a-segment-holding-a-nul`,
+   `split-a-segment-holding-a-caret`, `split-a-segment-holding-a-slash`,
+   `namespace-a-backtick`.
+3. **A namespace** is a sequence of zero or more segments; as text, the segments joined by
+   `::`, and the empty namespace is the empty text. Its text is parsed by cutting it at
+   every `::`; every piece must be a segment, and the empty text is the empty namespace
+   (`parse_namespace`, `format_namespace`).
+   Enforced by: corpus: every `namespace-` case.
+4. **Splitting an id** (`split_id`). Find the LAST occurrence of `::` in the id. None: the
+   id is plain — the empty namespace, and the id is its own local id. Otherwise let
+   `head` be the text before that occurrence and `local` the text after it. The id is
+   **namespaced** if and only if `local` is not empty and `head`, cut at every `::` from
+   the left, gives only segments; its namespace is those segments, its local id `local`.
+   The local id is otherwise unrestricted: it may hold `.`, `[`, a space, a single `:`,
+   any character — though, being what follows the LAST `::`, it never holds `::` and
+   never starts with `:`. A run of colons is read by the same rule: `a:::b` has its last
+   `::` at offset 2, so `head` is `a:` and the id does not split cleanly.
+   Enforced by: corpus: `split-one-segment`, `split-two-segments`,
+   `split-eight-segments`, `split-a-local-id-holding-a-dot`,
+   `split-a-local-id-holding-a-single-colon`, `split-a-2000-character-id`,
+   `split-three-colons-between-segments`; the cut from the left:
+   `split-five-colons-between-segments`, `split-three-colons-then-a-namespace`.
+5. **An id that does not split cleanly** — it holds `::` and is not namespaced — is a
+   plain id: the empty namespace, and the whole id as its local id. It has a **problem**
+   (`id_problem`), exactly one of these classes, the first that applies in this order:
+
+   | class | when |
+   |---|---|
+   | `empty_local` | nothing follows the last `::` |
+   | `empty_segment` | `head` is empty, or has an empty piece |
+   | `segment_character` | a piece of `head` holds a character that is not in a segment |
+
+   The order is by class, not by piece: `a.b::::c` (a bad first piece, an empty second
+   one) is `empty_segment`.
+   Enforced by: corpus: every `split-` case with a `problem`, among them
+   `split-empty-local-wins-over-segment-character`,
+   `split-empty-segment-wins-over-an-earlier-bad-character`.
+6. **Splitting never fails**, whatever the text: the empty text is a plain id, and no
+   text raises. An id is never refused for not splitting cleanly; what that costs, if
+   anything, is the consumer's (9.).
+   Enforced by: corpus: `split-the-empty-text`;
+   `test_need_id_conformance.py::test_join_undoes_split` (every text of the corpus),
+   `test_need_id.py::test_splitting_never_raises`.
+7. **Joining** (`join_id`) is the inverse of splitting. The empty namespace gives the local
+   id unchanged, whatever it holds. A non-empty namespace needs every segment to be a
+   segment, and a local id that is not empty, holds no `::` and does not start with `:`;
+   otherwise it is refused (`ValueError`). Two laws hold: `join_id(*split_id(x)) == x` for
+   every text `x`; and `split_id(join_id(ns, local)) == (ns, local)` wherever `join_id`
+   accepts a non-empty `ns`, and for the empty namespace wherever `local` itself splits to
+   the empty namespace (`join_id((), "nc::X")` is `nc::X`, which splits to `nc` and `X`).
+   Enforced by: corpus: every `join-` case;
+   `test_need_id_conformance.py::test_join_undoes_split`, `…::test_split_undoes_join`,
+   `…::test_join_refuses_what_would_not_split_back`.
+8. **An id, not a link target.** A link target is not an id. A consumer first strips the
+   target's `[condition]`, then splits the rest at its FIRST `.` into an id and a part,
+   and only then splits that id's namespace at its LAST `::`, as above **(not pinned
+   here: this package parses no link)**.
+9. **The package splits nothing on its own.** A reader hands out a record's `id` as
+   written — its key (§6.2), `::` and all — and no record, finding or path of §1–§13
+   depends on this section. Whether and how a project reads a namespace out of an id is
+   the consumer's.
+   Enforced by: `test_reader.py::test_an_id_holding_the_separator_is_read_as_written`
+   (`nc::REQ_1`, which splits cleanly, and three ids that do not).
+10. **The prefix of a namespace** (`namespace_prefix`) is the text that, put before an id,
+    joins the id to the namespace: the namespace's text followed by `::` (`SUP::`,
+    `sup::m2::`), and the empty text for the empty namespace. Every segment must be a
+    segment, as for joining (7.); otherwise it is refused (`ValueError`). It never looks
+    at an id. Two laws hold, for every namespace `ns` it accepts and every text `x`, with
+    `(xns, xlocal) = split_id(x)`: where `join_id(ns + xns, xlocal)` is accepted, it
+    equals `namespace_prefix(ns) + x` — `SUP::` before `nc::REQ_1` is `SUP::nc::REQ_1`, in
+    the namespace `SUP::nc`; and where it is refused (only under a non-empty namespace,
+    and then exactly when `x` is empty, starts with `:`, or holds `::` and does not split
+    cleanly), `namespace_prefix(ns) + x` is a plain id (5.), outside the namespace —
+    `SUP::a::::b`, `SUP:::X`, `SUP::`. The package decides nothing about an id left
+    outside: whether it is accepted, warned about or refused is the consumer's (9.).
+    Enforced by: corpus: every `prefix-` case, among them `prefix-a-namespaced-id`,
+    `prefix-an-id-with-an-empty-segment`, `prefix-an-id-starting-with-a-colon`,
+    `prefix-the-empty-id`; `test_need_id_conformance.py::test_prefix`,
+    `…::test_the_prefix_joins_what_join_accepts` (both laws, every text and namespace of
+    the corpus), `…::test_the_prefix_refuses_exactly_what_join_refuses`;
+    `test_need_id.py::test_the_prefix_laws_over_every_short_text` (both laws, and when
+    joining is refused, over every text of five characters up to a length of eight).
+
+| id | namespace | local id | problem |
+|---|---|---|---|
+| `REQ_1` | — | `REQ_1` | — |
+| `nc::REQ_1` | `nc` | `REQ_1` | — |
+| `nc::m2::REQ_1` | `nc`, `m2` | `REQ_1` | — |
+| `2024::REQ_5` | `2024` | `REQ_5` | — |
+| `nc::` | — | `nc::` | `empty_local` |
+| `::X` | — | `::X` | `empty_segment` |
+| `a::::b` | — | `a::::b` | `empty_segment` |
+| `a:::b` | — | `a:::b` | `segment_character` |
+| `std::vector<int>::size` | — | `std::vector<int>::size` | `segment_character` |

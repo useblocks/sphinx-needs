@@ -1,0 +1,212 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 5,
+        "column": 8
+      },
+      "end": {
+        "row": 5,
+        "column": 48
+      }
+    },
+    "tagged_scope": "struct W {\n    // @A defaulted equality, IMPL_R_FRG_1, impl\n    friend bool operator==(const W&, const W&) = default;\n    // @A deleted comparison, IMPL_R_FRG_2, impl\n    friend bool operator<(const W&, const W&) = delete;\n    // @A specialisation, IMPL_R_FRG_3, impl\n    friend void tf<>(W);\n    // @A function pointer's return, IMPL_R_FRG_4, impl\n    friend void (*fp(W&))(int);\n}",
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 5,
+      "end": 14,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "ns::W",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "struct",
+          "name": "W"
+        }
+      ],
+      "mechanism": "enclosing"
+    },
+    "need": {
+      "title": "A defaulted equality",
+      "id": "IMPL_R_FRG_1",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "struct_specifier"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 7,
+        "column": 8
+      },
+      "end": {
+        "row": 7,
+        "column": 48
+      }
+    },
+    "tagged_scope": "struct W {\n    // @A defaulted equality, IMPL_R_FRG_1, impl\n    friend bool operator==(const W&, const W&) = default;\n    // @A deleted comparison, IMPL_R_FRG_2, impl\n    friend bool operator<(const W&, const W&) = delete;\n    // @A specialisation, IMPL_R_FRG_3, impl\n    friend void tf<>(W);\n    // @A function pointer's return, IMPL_R_FRG_4, impl\n    friend void (*fp(W&))(int);\n}",
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 5,
+      "end": 14,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "ns::W",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "struct",
+          "name": "W"
+        }
+      ],
+      "mechanism": "enclosing"
+    },
+    "need": {
+      "title": "A deleted comparison",
+      "id": "IMPL_R_FRG_2",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "struct_specifier"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 9,
+        "column": 8
+      },
+      "end": {
+        "row": 9,
+        "column": 44
+      }
+    },
+    "tagged_scope": "struct W {\n    // @A defaulted equality, IMPL_R_FRG_1, impl\n    friend bool operator==(const W&, const W&) = default;\n    // @A deleted comparison, IMPL_R_FRG_2, impl\n    friend bool operator<(const W&, const W&) = delete;\n    // @A specialisation, IMPL_R_FRG_3, impl\n    friend void tf<>(W);\n    // @A function pointer's return, IMPL_R_FRG_4, impl\n    friend void (*fp(W&))(int);\n}",
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 5,
+      "end": 14,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "ns::W",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "struct",
+          "name": "W"
+        }
+      ],
+      "mechanism": "enclosing"
+    },
+    "need": {
+      "title": "A specialisation",
+      "id": "IMPL_R_FRG_3",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "struct_specifier"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 11,
+        "column": 8
+      },
+      "end": {
+        "row": 11,
+        "column": 55
+      }
+    },
+    "tagged_scope": "struct W {\n    // @A defaulted equality, IMPL_R_FRG_1, impl\n    friend bool operator==(const W&, const W&) = default;\n    // @A deleted comparison, IMPL_R_FRG_2, impl\n    friend bool operator<(const W&, const W&) = delete;\n    // @A specialisation, IMPL_R_FRG_3, impl\n    friend void tf<>(W);\n    // @A function pointer's return, IMPL_R_FRG_4, impl\n    friend void (*fp(W&))(int);\n}",
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 5,
+      "end": 14,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "ns::W",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "struct",
+          "name": "W"
+        }
+      ],
+      "mechanism": "enclosing"
+    },
+    "need": {
+      "title": "A function pointer's return",
+      "id": "IMPL_R_FRG_4",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "struct_specifier"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 15,
+        "column": 8
+      },
+      "end": {
+        "row": 15,
+        "column": 64
+      }
+    },
+    "tagged_scope": "struct K {\n    // @A specialisation in a class template, IMPL_R_FRG_5, impl\n    friend bool operator== <>(const K&, const K&);\n}",
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 15,
+      "end": 18,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "ns::K",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "struct",
+          "name": "K"
+        }
+      ],
+      "mechanism": "enclosing"
+    },
+    "need": {
+      "title": "A specialisation in a class template",
+      "id": "IMPL_R_FRG_5",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "struct_specifier"
+  }
+]

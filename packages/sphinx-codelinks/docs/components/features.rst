@@ -51,6 +51,9 @@ Features
    * Support for standard C comment conventions
    * Attachment to the adjacent function, prototype, struct, union or enum, never across code
      (see :ref:`attachment`)
+   * A Doxygen command line in a ``/**``, ``/*!``, ``///`` or ``//!`` comment
+     (``* @param a First operand, the augend``) under the start sequence ``@`` is a ``doxygen_tag``
+     warning, never a need
 
    .. fault:: Traceability objects are not detected in C language
       :id: FAULT_C_1
@@ -77,6 +80,9 @@ Features
    * Template and method declaration handling
    * Accurate association with member functions and constructors
    * Support for modern C++ features (C++11/14/17/20)
+   * A Doxygen command line in a ``/**``, ``/*!``, ``///`` or ``//!`` comment
+     (``* @param a First operand, the augend``) under the start sequence ``@`` is a ``doxygen_tag``
+     warning, never a need
 
    .. fault:: Traceability objects are not detected in C++ language
       :id: FAULT_CPP_1
@@ -102,6 +108,9 @@ Features
      interfaces, records, enums and namespaces
    * Support for standard C# comment conventions
    * Qualified names such as ``Acme.Gfx.Widget.Draw`` (see :ref:`attachment`)
+   * A Doxygen command line in a ``/**``, ``/*!``, ``///`` or ``//!`` comment
+     (``/// @param a First operand, the augend``) under the start sequence ``@`` is a ``doxygen_tag``
+     warning, never a need
 
    .. fault:: Traceability objects are not detected in C# language
       :id: FAULT_CSHARP_1
@@ -205,6 +214,10 @@ Features
    * Association of comments with functions, methods, types and interface methods
    * Support for standard Go comment conventions
    * Qualified names such as ``Widget.Area`` (see :ref:`attachment`)
+   * A Doxygen command line in a ``/**``, ``/*!``, ``///`` or ``//!`` comment
+     (``* @param a First operand, the augend``) under the start sequence ``@`` is a ``doxygen_tag``
+     warning, never a need; a ``//`` comment, Go's own
+     documentation comment, is no Doxygen comment
    * File extension ``.go`` auto-discovered when ``comment_type = "go"``
 
    .. fault:: Traceability objects are not detected in Go language
@@ -272,6 +285,77 @@ Features
    .. fault:: Sphinx-codelinks hallucinates traceability objects in Bash
       :id: FAULT_BASH_2
 
+.. feature:: PowerShell Language Support
+   :id: FE_POWERSHELL
+
+   Support for defining traceability objects in PowerShell scripts, script modules
+   and module manifests.
+
+   The PowerShell language parser leverages tree-sitter to identify and extract
+   comments from PowerShell source, associating each marker with the function,
+   filter, workflow, class, method, constructor, property, enum or Pester block it
+   annotates.
+
+   ``.ps1``, ``.psm1`` and ``.psd1`` files are auto-discovered when
+   ``comment_type = "powershell"``.
+
+   Key capabilities:
+
+   * Hash-style comment (``#``) detection
+   * Block comments (``<# #>``), comment-based help included, with their
+     delimiters stripped for one-line markers, need-id references and
+     multi-line needs
+   * Association of comments with functions, filters and workflows (each a
+     ``function``, named without a ``global:``, ``script:``, ``private:`` or
+     ``local:`` scope modifier), classes, methods, constructors, properties and
+     enums; a DSC ``Configuration`` is a command, and no entity
+   * Comment-based help first in a function's body documents that function: a
+     marker in it is attached to the function, even when a nested function
+     follows
+   * Association of comments with Pester's ``Describe``, ``Context`` and ``It``
+     blocks, in any letter case and with or without the ``Pester\`` module
+     qualifier, a marker trailing a block's line included; other commands are no
+     scope. The blocks are known by their command name alone, so a function or an
+     alias of the script's own named ``Describe``, ``Context`` or ``It`` is taken
+     for Pester's
+   * Shebang lines (``#!/usr/bin/env pwsh``) never produce spurious markers
+   * A hashtable or array literal at the start of a comment line (``# @{ … }``,
+     ``@( … )`` in ``.EXAMPLE`` help) is never a marker: the start sequence
+     directly followed by ``{`` or ``(`` opens none, so a title cannot start
+     with ``(`` or ``{`` (``# @(Draft) Login, ID_1, impl`` is dropped without a
+     warning)
+   * A ``#`` line inside a here-string, and a ``#`` that follows an interpolation
+     (``$x``, ``$( … )``) in a double-quoted string, is string content, never a
+     marker, even where the grammar parses it as a comment; a comment inside a
+     subexpression ``$( … )`` of a string is code, and a marker in it counts
+   * A UTF-8 byte order mark, as Windows PowerShell 5.1 writes it, does not
+     disturb a one-line marker on the first line
+
+   Only UTF-8 files are read: a file saved as UTF-16, as Windows PowerShell 5.1's
+   ``Out-File`` and ``New-ModuleManifest`` write it by default, is not UTF-8 and is
+   skipped with a ``codelinks.not_text`` warning, as in every language.
+   Save such a file as UTF-8 to trace it.
+
+   .. note::
+
+      In a double-quoted string that interpolates (``$x``, ``$( … )``), a ``#``
+      that follows an interpolation past whitespace alone, on the line that holds
+      the string's closing quote, confuses the ``tree-sitter-powershell`` grammar:
+      it reads the rest of that line, the quote included, as a comment, and every
+      marker after it in the file is lost (``"one $x`` on one line, ``# two"`` on
+      the next). Use a here-string or a single-quoted string for such text.
+
+      The grammar cannot read an attribute before a class or an enum either
+      (``[DscResource()]``, ``[Flags()]``): a marker above the attribute binds no
+      entity. With the attribute on a line of its own, a marker trailing the
+      ``class`` or ``enum`` line binds the class or the enum.
+
+   .. fault:: Traceability objects are not detected in PowerShell
+      :id: FAULT_POWERSHELL_1
+
+   .. fault:: Sphinx-codelinks hallucinates traceability objects in PowerShell
+      :id: FAULT_POWERSHELL_2
+
 .. feature:: TypeScript Language Support
    :id: FE_TS
 
@@ -314,6 +398,118 @@ Features
    .. fault:: Sphinx-codelinks hallucinates traceability objects in TypeScript
       :id: FAULT_TS_2
 
+.. feature:: VHDL Language Support
+   :id: FE_VHDL
+
+   Support for defining traceability objects in VHDL source files.
+
+   The VHDL language parser leverages tree-sitter to identify and extract single-line
+   (``--``) and VHDL-2008 multi-line (``/* */``) comments, associating each marker with
+   the design element it documents.
+
+   Key capabilities:
+
+   * Detection of line and block comments, a comment after code included
+   * Association of a marker with the design element next to it: an entity,
+     architecture, package, configuration or context; a function or procedure; a type,
+     subtype, component, constant, signal, variable, file or alias declaration; a
+     generic, port or parameter; a process, block or generate statement, a component
+     instantiation, a concurrent signal assignment, assertion or procedure call. A
+     trailing marker documents the element ending on its row (the subprogram, not its
+     last parameter, after a subprogram declaration), a leading one the element
+     that follows it, never one further down; a marker among sequential statements
+     documents its process or subprogram
+   * The attachment rules every language follows: a marker in the licence banner
+     before the first design unit, a blank line after it, is the file's, and so is one
+     in a run of ``--!`` lines there that holds ``@file``; a marker after a header's ``is``
+     (``function f return t is -- @...``) is trailing on what the header opens
+   * Each element named as VHDL's expanded names are written (``counter.rtl.p_main``,
+     an architecture under its entity), with the existing kinds where one fits (an
+     entity is a ``module``, an architecture an ``impl``, a package a ``namespace``, a
+     component an ``interface``, a subprogram a ``function``, a type an ``enum``,
+     ``record``, ``class`` or ``type``); a process, a statement or a data element such
+     as a port or a signal has no kind, and is named all the same
+   * Multi-line needs over runs of ``--``, ``---`` and ``--!`` comments
+   * A Doxygen command line (``--! @param clk Clock input, rising edge``) under the start
+     sequence ``@`` is a ``doxygen_tag`` warning, never a need; a ``--!!``
+     comment is a plain comment
+   * File extensions ``.vhd`` and ``.vhdl`` auto-discovered when ``comment_type = "vhdl"``
+
+   .. fault:: Traceability objects are not detected in VHDL
+      :id: FAULT_VHDL_1
+
+   .. fault:: Sphinx-codelinks hallucinates traceability objects in VHDL
+      :id: FAULT_VHDL_2
+
+.. feature:: Swift Language Support
+   :id: FE_SWIFT
+
+   Support for defining traceability objects in Swift source files.
+
+   The Swift language parser leverages tree-sitter to identify and extract line
+   (``//``, ``///``) and block (``/* */``, ``/** */``) comments, associating each marker
+   with the declaration it documents.
+
+   Key capabilities:
+
+   * Detection of line and block comments, a nested block comment read as one comment, as
+     Swift reads it; a ``/*`` inside a string literal is string content, never a marker,
+     where a comment inside a string's interpolation (``\( … )``), in its expression or
+     beside it, is code, and counts
+   * Association of a marker with the declaration next to it: a class, struct, enum,
+     actor, extension or protocol; a function (free, local or member), an operator
+     function, a protocol requirement, an initializer, ``deinit`` or a subscript; a
+     property of a type, stored or computed; a ``typealias``, an ``associatedtype`` or a
+     macro. A marker in the accessor of a type's property documents that property;
+     variables (a top-level computed ``var`` included), enum cases and closures are no
+     entities
+   * The attachment rules every language follows, with Swift's shapes: a declaration's
+     attributes and modifiers (``@MainActor public final``) are its head, a shebang line
+     is no item before a file header, a comment before a body's first statement leads a
+     local function, and a marker directly above an ``#if`` line among declarations is
+     attached to no entity, with a ``marker_above_conditional`` warning, as swiftc reads
+     a documentation comment there
+   * ``///`` and ``/** */`` documentation comments (``////``, ``/***`` and ``/**/`` are
+     plain ones)
+   * Each declaration named by Swift's full name: a callable's base name and argument
+     labels (``Widget.greet(name:_:)``, ``init(x:)``, ``subscript(_:)``, ``==(_:_:)``), so
+     that overloads that differ by label only are different entities, with the existing
+     kinds (an actor is a ``class``, an extension an ``impl`` of the type it extends, a
+     protocol an ``interface``, a subscript an ``indexer``)
+   * Multi-line needs over runs of ``//`` and ``///`` comments and in block comments
+   * A comment line holding an attribute's shape (``// @available(iOS 15, *)``,
+     ``/// @Available(Swift, introduced: 6.3)``) under the start sequence ``@`` is a
+     ``swift_attribute`` warning, never a need
+   * File extension ``.swift`` auto-discovered when ``comment_type = "swift"``
+
+   .. note::
+
+      The ``tree-sitter-swift`` grammar reads three shapes as a syntax error: a block
+      comment followed by code on its line at statement level
+      (``/* @Title, ID_1, impl */ func f() {}`` at file level or in a function's body), a
+      bare regular expression literal with an escaped slash at the end of a line
+      (``/a\/b/``), and experimental syntax. Markers in such a file are still extracted,
+      but they and the ones around the error may be attached to the wrong entity, or to
+      none. Put a block comment on a line of its own, and write such a regular
+      expression as ``#/a/b/#``.
+
+      A fourth shape can be silent: a string whose text opens ``/*``
+      (``let open = "/*"``) is read as one comment inside the string up to the next
+      ``*/``. When that ``*/`` is in another string, there is no syntax error and the code
+      between, its markers included, is lost. When it is anywhere else (a ``//``
+      comment, say), the string is left open, a syntax error, and the code after the
+      ``*/`` is lost too. Write such a string as ``"/" + "*"``, or close the ``/*`` in
+      the same string.
+
+   .. fault:: Traceability objects are not detected in Swift
+      :id: FAULT_SWIFT_1
+
+   .. fault:: Sphinx-codelinks hallucinates traceability objects in Swift
+      :id: FAULT_SWIFT_2
+
+   .. fault:: A Swift marker is attached to the wrong declaration
+      :id: FAULT_SWIFT_3
+
 .. feature:: Preprocessor-Aware C/C++ Extraction
    :id: FE_PREPROC
 
@@ -331,7 +527,12 @@ Features
    Key capabilities:
 
    * Evaluation of ``#if`` / ``#ifdef`` / ``#else`` regions to determine active branches
-   * Per-file compiler flag resolution from a ``compile_commands.json`` compilation database
+   * Per-file compiler flag resolution from a ``compile_commands.json`` compilation database,
+     each entry parsed in its ``directory``
+   * Sources a unity build compiles by ``#include``, read through the entry that includes them
+   * Each file read for the target its build declares (an entry's ``--target``, its
+     compiler's name such as ``arm-none-eabi-gcc``, or the ``target`` setting), not for the
+     machine the analysis runs on
    * Walk-up discovery of the compilation database from the source file
    * Standalone parsing of headers, which a compilation database never lists, using
      configured ``defines``, ``includes`` and ``std``
@@ -414,7 +615,7 @@ Features
 
    * One grammar for every language, the header parsed by the analyser and the body kept
      as written
-   * Blocks over runs of line comments (``//``, ``///``, ``//!``, ``#``) as well as block
+   * Blocks over runs of line comments (``//``, ``///``, ``//!``, ``--``, ``---``, ``--!``, ``#``) as well as block
      comments and Python docstrings
    * Comment prefixes stripped by the comment's kind, the doxygen ``*`` leader only when
      every line carries one, so ``*emphasis*`` in a body is kept

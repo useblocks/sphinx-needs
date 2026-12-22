@@ -5,6 +5,11 @@
 Sphinx-Needs Docker Image
 =========================
 
+.. page-summary::
+
+   How to pull or build the Sphinx-Needs Docker images and use them to build HTML or PDF documentation
+   on Linux and Windows.
+
 Status
 ------
 

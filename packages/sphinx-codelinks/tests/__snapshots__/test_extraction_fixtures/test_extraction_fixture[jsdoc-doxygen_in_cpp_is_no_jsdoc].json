@@ -9,7 +9,7 @@
       },
       "end": {
         "row": 1,
-        "column": 38
+        "column": 42
       }
     },
     "tagged_scope": "void retry() {}",
@@ -29,7 +29,7 @@
       "mechanism": "doc_comment"
     },
     "need": {
-      "title": "see Retry policy",
+      "title": "summary Retry policy",
       "id": "IMPL_RETRY",
       "type": "impl",
       "links": []

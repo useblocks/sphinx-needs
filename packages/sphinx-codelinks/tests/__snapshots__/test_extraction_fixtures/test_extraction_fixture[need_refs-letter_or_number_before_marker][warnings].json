@@ -1,0 +1,23 @@
+[
+  {
+    "file_path": "case.cpp",
+    "lineno": 1,
+    "msg": "reference ids now read as REQ_1, A, title, IMPL_1 (before: REQ_1, [[A, title, IMPL_1]]; see how the ids are read in the codelinks documentation)",
+    "type": "need-id-refs",
+    "sub_type": "id_list_changed"
+  },
+  {
+    "file_path": "case.cpp",
+    "lineno": 2,
+    "msg": "reference ids now read as REQ_2, B, title, IMPL_2 (before: REQ_2, [[B, title, IMPL_2]]; see how the ids are read in the codelinks documentation)",
+    "type": "need-id-refs",
+    "sub_type": "id_list_changed"
+  },
+  {
+    "file_path": "case.cpp",
+    "lineno": 3,
+    "msg": "reference ids now read as REQ_3, C, title, IMPL_3 (before: REQ_3, [[C, title, IMPL_3]]; see how the ids are read in the codelinks documentation)",
+    "type": "need-id-refs",
+    "sub_type": "id_list_changed"
+  }
+]

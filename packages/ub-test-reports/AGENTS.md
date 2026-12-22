@@ -35,12 +35,15 @@ uv run poe build-ub-test-reports          # sdist + wheel into dist/ub-test-repo
   that drags Sphinx in, an import spelled dynamically — on the lines a test reaches, and for
   the plugin's subprocess runs: it installs the built wheel where the toolchain is absent and
   runs the whole suite there.
-- **`ub-project` is its `ubproject.toml` reader.** Finding, loading and anchoring the file
-  come from there (`packages/ub-project/design/reading-contract.md` is the specification);
-  what stays here is the `[test_reports]` policy -- keys, types, normalisation, unknown keys
-  warned rather than fatal -- and **`TomlConfigError`, the only exception either consumer
-  catches**: `load_project_config` re-raises ub-project's `ProjectConfigError` as it, with
-  the same message, and it must never be made a subclass of it.
+- **`ub-project` is its `ubproject.toml` reader.** Finding, loading (with the files its
+  `extend` names), merging (ub-project's `MERGE_RULES` row for `[test_reports]`) and
+  anchoring (at each key's origin) the file come from there
+  (`packages/ub-project/design/reading-contract.md` is the specification); what stays
+  here is the `[test_reports]` policy -- keys, types, normalisation, unknown keys warned
+  rather than fatal, applied to the merged section -- and **`TomlConfigError`, the only
+  exception either consumer catches**: `load_project_config` re-raises ub-project's
+  `ProjectConfigError` as it, with the same message, and it must never be made a subclass
+  of it.
 - **The `[test_reports]` model is a parity surface**: ubCode reads the same table and is
   held to the same behaviour. A behaviour change in it — keys, types, normalisation,
   defaults — says so in the changelog, so ubCode can follow.

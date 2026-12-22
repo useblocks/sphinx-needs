@@ -40,7 +40,7 @@
 #   block comment ("/*", "/**", "/*!" openers) first loses a first row holding only
 #   its opener (with any number of stars) and a last row holding only its closer (any
 #   number of stars then "*/"), then its delimiters, then a "*" leader ("*" plus one
-#   space, or a lone "*") from every line, only when every non-blank line between the
+#   space or one tab, or a lone "*") from every line, only when every non-blank line between the
 #   opener's row and the closer's has one; a line of stars only counts as having one
 #   and becomes a blank line. When the leader is not stripped, a line whose open word
 #   sits behind stars is multiline_need_header at that line, consumed with the lines
@@ -279,6 +279,129 @@ bash_hash_run:
     deploy() {
       echo deploy
     }
+
+powershell_hash_run:
+  # A run of PowerShell # comments forms one block, as in Bash.
+  lang: powershell
+  config: default
+  source: |
+    # @need impl: Deploy script
+    # :id: IMPL_PS_RUN
+    #
+    # Runs the deployment.
+    # @endneed
+    function Start-Deploy { }
+
+powershell_block_comment:
+  # A <# #> comment is a run of its own; the rows holding only <# and #> are dropped.
+  lang: powershell
+  config: default
+  source: |
+    <#
+    @need impl: Deploy script
+    :id: IMPL_PS_BLOCK
+
+    Runs the deployment.
+    @endneed
+    #>
+    function Start-Deploy { }
+
+powershell_block_comment_inline_delimiters:
+  # <# and #> share their rows with the open line and the close word: the delimiters
+  # are stripped, so the open line starts with its open word.
+  lang: powershell
+  config: default
+  source: |
+    <# @need impl: Deploy script
+    :id: IMPL_PS_INLINE
+    @endneed #>
+    function Start-Deploy { }
+
+powershell_help_first_in_a_body:
+  # A multi-line need in comment-based help first in a function's body documents that
+  # function, even when a nested function follows.
+  lang: powershell
+  config: default
+  source: |
+    function Start-Px {
+        <#
+        .SYNOPSIS
+            Starts the proxy.
+        @need impl: Proxy start
+        :id: IMPL_PS_HELP_MULTI
+        @endneed
+        #>
+        function Get-Inner { }
+    }
+
+vhdl_dash_run:
+  # A run of VHDL ``--`` comments forms one block.
+  lang: vhdl
+  config: default
+  source: |
+    -- @need impl: Counter
+    -- :id: IMPL_VHDL_RUN
+    --
+    -- Counts the clock edges.
+    -- @endneed
+    entity counter is
+    end entity counter;
+
+vhdl_doxygen_run:
+  # A run of Doxygen ``--!`` comments forms one block too.
+  lang: vhdl
+  config: default
+  source: |
+    --! @need impl: Documented counter
+    --! :id: IMPL_VHDL_BANG
+    --! @endneed
+    entity counter is
+    end entity counter;
+
+vhdl_triple_dash_run:
+  # A run of ``---`` comments, a common VHDL style, forms one block: ``---`` is stripped
+  # as ``--`` is, the delimiter and one space. A licence banner of dashes next to a
+  # block is a run of its own, and a run that mixes ``--`` and ``---`` lines breaks,
+  # as one that mixes ``//`` and ``///`` does.
+  lang: vhdl
+  config: default
+  source: |
+    --- @need impl: Three dashes
+    --- :id: IMPL_VHDL_THREE
+    ---
+    --- Counts the clock edges.
+    --- @endneed
+    entity counter is
+    end entity counter;
+    ------------------------------------------------------------
+    -- @need impl: Banner boxed
+    -- :id: IMPL_VHDL_BANNER
+    -- @endneed
+    ------------------------------------------------------------
+    entity other is
+    end entity other;
+
+vhdl_unclosed_block_comment:
+  # A VHDL-2008 ``/*`` with no ``*/`` is a block comment to the end of the file, as the
+  # grammar reads it, and its text is read like a closed block's: a one-line need, a
+  # one-line need on a ``--`` line inside it, a need reference and a multi-line need,
+  # all at file level. (A C++ ``/*`` with no ``*/`` is no comment: the parser recovers
+  # from the error, so what it reads there is not pinned.)
+  lang: vhdl
+  config: default
+  source: |
+    entity e is
+    end entity e;
+
+    /* unclosed block
+    @Bare in block, IMPL_VHDL_UNCLOSED_BARE, impl
+    -- @Dash in block, IMPL_VHDL_UNCLOSED_DASH, impl
+    @need-ids: REQ_VHDL_UNCLOSED_REF
+    @need impl: Multi-line in block
+    :id: IMPL_VHDL_UNCLOSED_ML
+
+    Body.
+    @endneed
 
 cpp_bang_block_opener:
   # The "/*!" opener (Qt style) is a block comment opener like "/*" and "/**": on a row
@@ -965,3 +1088,166 @@ libclang_trailing_comment_not_in_run:
     // Body.
     // @endneed
     void trailing() {}
+
+swift_doc_line_run:
+  # A run of Swift ``///`` comments forms one block.
+  lang: swift
+  config: default
+  source: |
+    /// @need impl: Start the engine
+    /// :id: IMPL_SWIFT_RUN
+    ///
+    /// Starts the engine.
+    /// @endneed
+    func start() {}
+
+swift_doc_block_comment:
+  # A Swift ``/** */`` comment with ``*`` leaders: the opener's and the closer's rows
+  # are dropped, and so are the leaders.
+  lang: swift
+  config: default
+  source: |
+    /**
+     * @need impl: Stop the engine
+     * :id: IMPL_SWIFT_BLOCK
+     *
+     * Stops the engine.
+     * @endneed
+     */
+    func stop() {}
+
+cpp_tab_leader:
+  # A doxygen /** */ block whose lines carry a "*" then a TAB: a tab after the star is a
+  # leader as one space is, so it is stripped from every line and the need is produced.
+  # The one-line need and the reference outside the block are found as in any comment.
+  lang: cpp
+  config: default
+  source: |
+    /**
+     *	@need impl: Tab leader
+     *	:id: IMPL_TAB_LEADER
+     *	:links: REQ_TAB
+     *
+     *	Lines whose leader is a star then a tab.
+     *	@endneed
+     *	@Tab one-liner, IMPL_TAB_ONELINE, impl
+     *	@need-ids: REQ_TAB_REF
+     */
+    void tab_leader() {}
+
+cpp_tab_and_space_leaders:
+  # Leaders mixing "* " and "*<TAB>" line by line: every line carries a leader, so each
+  # loses its star and its one space or one tab, and the need is produced.
+  lang: cpp
+  config: default
+  source: |
+    /**
+     * @need impl: Mixed leaders
+     *	:id: IMPL_MIXED_LEADERS
+     *
+     * A line behind a space leader.
+     *	A line behind a tab leader.
+     *	@endneed
+     */
+    void mixed_leaders() {}
+
+cpp_tab_leader_two_tabs:
+  # "*" then two TABs: the leader takes the star and ONE tab; the second tab is the
+  # line's indentation. The body's common indentation (one tab) is removed, and a line
+  # indented one tab deeper keeps that tab.
+  lang: cpp
+  config: default
+  source: |
+    /**
+     *		@need impl: Two tabs
+     *		:id: IMPL_TWO_TABS
+     *
+     *		First body line.
+     *			Indented body line.
+     *		@endneed
+     */
+    void two_tabs() {}
+
+cpp_star_glued_to_text_is_no_leader:
+  # A "*" followed directly by text, with no space or tab, is no leader: the block's
+  # lines do not all carry one, nothing is stripped, and the open word behind the star
+  # is multiline_need_header, consumed up to its close line.
+  lang: cpp
+  config: default
+  source: |
+    /**
+     *@need impl: Glued
+     *:id: IMPL_GLUED
+     *@endneed
+     */
+    void glued() {}
+
+cpp_tab_leader_line_without_leader:
+  # Tab leaders on every line but one: the every-line rule holds for a tab leader as for
+  # a space one, so nothing is stripped and the open word behind the star is
+  # multiline_need_header.
+  lang: cpp
+  config: default
+  source: |
+    /**
+     *	@need impl: Partial
+     *	:id: IMPL_PARTIAL
+       a line without the leader
+     *	@endneed
+     */
+    void partial() {}
+
+cpp_tab_leader_unterminated_names_the_leader:
+  # A block of tab leaders but one line, with no close line: a tab leader makes the block
+  # MIXED, so the multiline_need_unterminated message names the missing leader.
+  lang: cpp
+  config: default
+  source: |
+    /**
+     *	@need impl: Open
+       a line without the leader
+     */
+    void open_block() {}
+
+cpp_star_then_no_break_space_is_no_leader:
+  # Only a space (U+0020) or a TAB after the "*" makes a leader, not any other
+  # whitespace: behind a no-break space (U+00A0) the lines do not all carry one, nothing
+  # is stripped, and the open word behind the star is multiline_need_header.
+  lang: cpp
+  config: default
+  source: |
+    /**
+     * @need impl: No-break space
+     * :id: IMPL_NBSP
+     * @endneed
+     */
+    void no_break_space() {}
+
+cpp_tab_indented_tab_leader:
+  # Tab-indented C: each line of a comment inside a struct starts with a TAB, then " *"
+  # and a TAB, or "*" and a TAB with no space; the leader is the star and its one tab,
+  # the TAB before it is whitespace.
+  lang: cpp
+  config: default
+  source: |
+    struct s {
+    	/**
+    	 *	@need impl: Indented
+    	 *	:id: IMPL_TAB_INDENTED
+    	 *
+    	 *	Behind a tab-indented tab leader.
+    	*	And one with no space before its star.
+    	 *	@endneed
+    	 */
+    	int x;
+    };
+
+cpp_star_then_form_feed_or_vertical_tab_is_no_leader:
+  # Only a space or a TAB after the "*" makes a leader: behind a form feed (U+000C), in
+  # the first comment, or a vertical tab (U+000B), in the second, the lines do not all
+  # carry one, nothing is stripped, and each open word behind a star is
+  # multiline_need_header. A double-quoted scalar, since a block scalar cannot carry
+  # either character.
+  lang: cpp
+  config: default
+  source: "/**\n *\f@need impl: Form feed\n *\f:id: IMPL_FF\n *\f@endneed\n */\nvoid ff() {}\n/**\n *\v@need impl: Vertical tab\n *\v:id: IMPL_VT\n *\v@endneed\n */\nvoid vt() {}\n"

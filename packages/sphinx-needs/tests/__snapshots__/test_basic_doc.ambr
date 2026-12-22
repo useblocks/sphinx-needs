@@ -256,7 +256,7 @@
             }),
             'is_modified': dict({
               'default': False,
-              'description': 'Whether the need was modified by needextend.',
+              'description': 'Whether a needextend applied at least one option to the need.',
               'field_type': 'core',
               'type': 'boolean',
             }),
@@ -306,7 +306,7 @@
             }),
             'modifications': dict({
               'default': 0,
-              'description': 'Number of modifications by needextend.',
+              'description': 'Number of needextend directives that applied at least one option to the need.',
               'field_type': 'core',
               'type': 'integer',
             }),
@@ -614,8 +614,10 @@
       description='Link field',
       directive_option=True,
       display=LinkDisplayConfig(
-        color='#000000',
+        arrow='',
+        color='',
         incoming='links incoming',
+        line='',
         outgoing='links outgoing',
         style='',
         style_end='->',
@@ -626,6 +628,7 @@
       parse_conditions=True,
       parse_dynamic_functions=True,
       parse_variants=False,
+      points_to='upstream',
       predicate_defaults=tuple(
       ),
       schema=dict({
@@ -652,8 +655,10 @@
       description='Link field',
       directive_option=True,
       display=LinkDisplayConfig(
-        color='#333333',
+        arrow='',
+        color='',
         incoming='child needs',
+        line='',
         outgoing='parent needs',
         style='',
         style_end='->',
@@ -664,6 +669,7 @@
       parse_conditions=True,
       parse_dynamic_functions=True,
       parse_variants=False,
+      points_to='upstream',
       predicate_defaults=tuple(
       ),
       schema=dict({

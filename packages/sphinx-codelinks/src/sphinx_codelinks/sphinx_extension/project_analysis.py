@@ -14,34 +14,26 @@ from __future__ import annotations
 
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass, replace
-from pathlib import Path, PurePath
+from pathlib import Path
 
 from sphinx_codelinks.analyse.analyse import SourceAnalyse
 from sphinx_codelinks.analyse.references import NeedIdRef, need_id_ref_records
+
+# the formatter lives with the analysis, which `codelinks analyse` runs without Sphinx
+from sphinx_codelinks.analyse.utils import fill_remote_url as fill_remote_url
 from sphinx_codelinks.config import (
     CodeLinksConfig,
     CodeLinksProjectConfigType,
     SourceAnalyseConfig,
     anchor_preproc_paths,
     config_base_dir,
+    effective_local_url_field,
     git_root_problem,
     git_root_warning,
     locate_src_dir,
+    remote_url_pattern_fills,
 )
 from ub_project import anchor
-
-
-def fill_remote_url(
-    remote_url_pattern: str, commit: str | None, remote_path: PurePath, line: int | str
-) -> str:
-    """A project's ``remote_url_pattern`` filled in for one file and line.
-
-    ``{path}`` is POSIX on every platform, as a URL path is. The one place both a
-    created need's ``remote-url`` and a reference's remote URL are formed.
-    """
-    return remote_url_pattern.format(
-        commit=commit, path=remote_path.as_posix(), line=line
-    )
 
 
 def _checked_git_root(
@@ -140,11 +132,13 @@ class UrlContext:
     """``src_dir``, ``out_dir``, ``target_dir`` (the copies), and ``remote_src_dir``
     (the source directory below the git root) when remote URLs are on."""
     local_url_field: str | None
-    """The local URL field, when local URLs are on."""
+    """The local URL field, when local URLs are on and it is not the remote one's
+    name (:func:`~sphinx_codelinks.config.effective_local_url_field`)."""
     remote_url_field: str | None
     """The remote URL field, when remote URLs are on and the project has a pattern."""
     remote_url_pattern: str | None
-    """The pattern, or ``None`` when no remote URL can be formed (#2045)."""
+    """The pattern, or ``None`` when no remote URL can be formed: no commit (#2045),
+    or a pattern that cannot be filled (#2707)."""
 
 
 def url_context(
@@ -160,11 +154,10 @@ def url_context(
         "out_dir": out_dir,
         "target_dir": out_dir / src_dir.name,
     }
-    local_url_field = None
+    # none when it shares the remote field's name (the remote URL is written there)
+    local_url_field = effective_local_url_field(codelinks_config)
     remote_url_field = None
     remote_url_pattern = None
-    if codelinks_config.set_local_url:
-        local_url_field = codelinks_config.local_url_field
     if codelinks_config.set_remote_url and project_config["remote_url_pattern"]:
         remote_url_field = codelinks_config.remote_url_field
         remote_url_pattern = project_config["remote_url_pattern"]
@@ -178,6 +171,10 @@ def url_context(
             # -- the pattern would be filled with commit None (and, without a git
             # root, the build machine's absolute path). ubCode writes none either;
             # the analysis has already warned (codelinks.git_root / git_ref).
+            remote_url_pattern = None
+        elif not remote_url_pattern_fills(remote_url_pattern):
+            # a pattern that cannot be filled: the project's remote links are left
+            # out, as without a commit (#2707); config-inited has warned
             remote_url_pattern = None
     return UrlContext(dirs, local_url_field, remote_url_field, remote_url_pattern)
 

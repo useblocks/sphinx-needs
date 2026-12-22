@@ -10,6 +10,1114 @@ Unreleased
 Improvements
 ............
 
+- ✨ **A need states its parent, and has at most one**: a need written in no need may now state its parent with
+  ``:parent_needs:`` on its directive. A written id was ignored before; now the need gains that parent, the parent
+  lists it in ``parent_needs_back``, and a :ref:`needflow` draws the need inside its parent. The parent is checked as
+  every link is, so a stated parent that does not exist, is of a type the ``target_types`` of ``parent_needs``
+  refuse, or fails its condition is now reported (``needs.link_outgoing``, ``needs.link_target_type``,
+  ``needs.link_condition_failed``), which fails a build under ``-W``; those are silenced by their own names. A need
+  written inside another keeps that need as its parent: a ``needextend`` can no longer replace, append to or delete
+  it (``:-parent_needs:`` removed it before). A need given a parent beside the need it is written in, more than one
+  parent (two ids in its option or in a ``needextend``, a ``needextend`` appending to the parent it has, a
+  ``needs.json`` record a :ref:`needimport` reads, a computed ``[[…]]`` value computing two), or that is its own
+  ancestor (a cycle of ``parent_needs``) now warns, ``needs.parent_needs``, which fails a build under ``-W``: the
+  need it is written in, or the first parent as written, is kept, and a cycle stays as stated. Add
+  ``"needs.parent_needs"`` to ``suppress_warnings`` to silence it. A need of :ref:`needs_external_needs` keeps every
+  parent its record states, with no warning; a :ref:`list2need` item states no parent, as before. See
+  :ref:`need_parent_needs`. ``ENV_DATA_VERSION`` is 42: the first build after upgrading reads every document again.
+  (:issue:`2661`) **(changed output)**
+
+- ✨ **Print the rules a configuration resolves to**: a project, or an extension, can now print what its
+  configuration means once Sphinx-Needs has resolved it, per need type -- the parent it inherits, every field and link
+  type it has with its schema, default, predicates and ``derive`` rule, its typed counts and ``id_regex`` patterns, the
+  value an absent field reads as, and how its needs and links are drawn -- with the new
+  :func:`~sphinx_needs.api.get_resolved_model`, which returns it as one JSON-ready value. It is experimental until
+  format 2 of ``needs.json`` is final. A new shared conformance corpus pins the model of a set of projects, so that
+  another tool reading the same configuration can be held to the same answer. Nothing a need stores, and nothing the
+  ``needs.json`` writes, changes. See :ref:`api_resolved_model`. (:pr:`2651`)
+
+- ✨ **Counts by the type at the other end**: a need type can now say "every requirement is satisfied by at least one
+  specification", which a ``back_links`` count could not, as it took a link from a need of any type. A
+  ``back_links`` entry takes a table ``from``, keyed by need type (``[needs.types.req.back_links.satisfies.from.spec]``
+  with ``schema = { minItems = 1 }``), and a type's ``links`` entry the outgoing mirror ``to``
+  (``[needs.types.spec.links.satisfies.to.req]``: "every specification satisfies at least one requirement", which a
+  link to a test or to no need no longer meets). Each count takes the need type named and the types inheriting from
+  it, is inherited and narrowed per key as a ``back_links`` count is, and is checked by the schema validation apart
+  from the total: a need failing one is a ``link_fail`` naming the type, in its message and as ``source_type`` or
+  ``target_type`` in ``schema_violations.json``. A ``from`` count counts source needs, a ``to`` count links as the
+  ``needs.json`` writes them; neither is checked on a need from :ref:`needs_external_needs`. A count that cannot be
+  used is one ``needs.type_conflict`` or ``needs.type_widening`` warning and is ignored alone, the rest of the entry
+  standing. Nothing a need stores, and nothing the ``needs.json`` writes, changes. Sphinx-Needs 9.4 ignores a
+  ``back_links`` entry holding ``from`` whole, its total included, and only the ``to`` of a ``links`` entry, so a
+  project that uses typed counts requires this release. See
+  :ref:`need_types_typed_counts` and :ref:`needs_types_fields`. ``ENV_DATA_VERSION`` is 39: the first build after
+  upgrading reads every document again. (:pr:`2644`)
+
+- 👌 **A need lost in the content of a hidden imported need is reported**: a :ref:`needimport` with ``:hide:``, or
+  a record whose own ``hide`` is true, never read its needs' content, so a need directive there whose ``:id:`` is no
+  record of the file was lost with no warning, where the same import without ``:hide:`` reports it; the text a hidden
+  need's ``pre_template`` and ``post_template`` render was not read even under ``needs_hidden_needs = "collapsed"``.
+  Now each text a drawn need would read is looked through for the generative directives, and gives the same
+  ``needs.import_nested`` and ``needs.needimport`` warnings as a visible import, at the ``needimport``: it is parsed
+  apart from the page, where no other directive or role runs and nothing it holds (a label, an equation, a glossary
+  term) is recorded in the build. So a record hidden itself gives the warning also on an import without ``:hide:``.
+  Only a directive standing directly in that text is judged: one inside the body of another directive that parses its
+  body (``note``, ``only``), or in a file the text includes, is reported by a visible import and not by a hidden one.
+  Nothing the build stores changes. A ``-W`` build that hides such a file now fails where it passed; add
+  ``"needs.import_nested"`` to ``suppress_warnings`` to silence it. A subclass of a generative directive is
+  generative: the ``run`` it has when it is made (its own, or a mixin's) is refused first, unless
+  :func:`~sphinx_needs.api.calls_generative_run` marks it as calling the base's (as a directive preset's does); a
+  ``run`` set on the class later is not supported. See :ref:`needimport_nested`. (:issue:`2658`)
+  **(changed output)**
+
+- 👌 **A needextend that applied nothing is no modification**: a :ref:`needextend` now counts as a modification of
+  a need -- ``is_modified`` true, ``modifications`` one more, in ``needs.json`` and to every filter, ``need_count``
+  and table that reads them -- only when it applied at least one of its options to that need; whether the value
+  changed is not considered, so an extend setting the value a need already has, or appending a link it already has,
+  still counts. Every extend that matched a need counted before, so a need whose extend applied nothing read as
+  modified: one whose every option was skipped with a warning (for example a value that cannot be converted, a
+  ``[[…]]`` or ``<<…>>`` that cannot be parsed, or an unknown option), or refused on the need with a warning (a field
+  its need type does not allow to extend, a parent the need cannot take), and one written with no options at all,
+  the one such input that builds with no warning and now reads as unmodified. A value that reads the counts (a
+  ``[[copy("modifications", …)]]``) moves with them. The two fields' descriptions in the ``needs.json`` schema state
+  the new rule. No warning is added. See :ref:`needextend_modifications`. ``ENV_DATA_VERSION`` is 45: the first build after upgrading reads
+  every document again. (:issue:`2123`, :pr:`2727`)
+  **(changed output)**
+
+- 👌 **An undefined name or an unresolved field in a need template is reported**: a need template (``:template:``,
+  ``:pre_template:``, ``:post_template:``, ``:jinja_content:``) naming what nothing defines -- a typo, a field another
+  need type declares -- rendered empty with no word of it. It still renders empty, and is now one
+  ``needs.template_undefined`` warning at the need, naming the template and the expression: each template is rendered
+  strictly first and, when that fails, leniently again, as before. A render-context function returning a plain value
+  is called once per call, as with one render; any other call runs again in the second render. A template naming a
+  field that holds a dynamic function, a variant or a derived value is one ``needs.template_unresolved`` warning
+  naming the field: such a value is resolved only after every document is read, so it renders as its unset value, as
+  before. A ``-W`` build that has such a template now fails where it passed, typically on a template shared across
+  need types that reads one type's own field. Guard the name in the template (``{{ x | default('') }}``,
+  ``{% if x is defined %}``: neither is reported), take the unresolved field out of the template, or add
+  ``"needs.template_undefined"`` or ``"needs.template_unresolved"`` to ``suppress_warnings``. See
+  :ref:`need_templates_portability`. (:pr:`2474`)
+
+- 👌 **A hidden need's pre and post templates are not rendered**: no output of them was ever shown, and the need's
+  ``pre_content`` and ``post_content`` in ``needs.json`` are now null. Its content template is still rendered.
+  (:pr:`2474`) **(changed output)**
+
+Deprecations
+............
+
+- ⚠️ **A needimport applying a record's own pre or post template**: where a ``needs.json`` record names a
+  ``pre_template`` or ``post_template`` and the importing project has a template of that name, :ref:`needimport` still
+  applies it, now with one ``needs.deprecated`` warning at the directive for each such template, and stops in 10.0.
+  This fails a build under ``-W``: name the template on the directive (``:pre_template:``, ``:post_template:``) or as a
+  default of :ref:`needs_fields` to keep the output and end the warning, or add ``"needs.deprecated"`` to
+  ``suppress_warnings``. Where the importing project has no such template, the name is no longer applied, and no
+  longer loses the need (below). See :ref:`needimport_templates`. (:pr:`2474`)
+
+Bug fixes
+.........
+
+- 🐛 **A label written directly before a need no longer crashes the build**: a reStructuredText ``.. _label:`` or a
+  MyST ``(label)=`` written directly before a need -- also one in another need's content, collapsed, hidden under
+  ``needs_hidden_needs = "collapsed"``, or before a :ref:`needimport` or a :ref:`list2need` -- ended the build in
+  Sphinx's ``std`` domain (``KeyError`` on Sphinx 9, ``TypeError`` on Sphinx 7 and 8). Now the label is an anchor on
+  the need's card, as a label before a note or a paragraph is an anchor on it: ``:ref:`text <label>``` and ``label_``
+  link to it, and a bare ``:ref:`label``` gets Sphinx's own "title or caption not found" warning, as it does for a
+  label before a note; :ref:`role_need` is the reference that shows the need's title. An input that built before
+  renders as it did, except where an id pattern lets a label's id equal the need's id and another label or an
+  anonymous target is stacked with it: the card now carries each label's own anchor, and references that led to an
+  anchor the page did not have, or to the need's, now lead to it. (:issue:`2126`, :pr:`2722`)
+
+- 🐛 **Under -j N, a need created without a document that loses its id is reported and not rendered**: a need an
+  extension creates with no document (``add_need(..., docname=None)``) whose id a need read by another worker also
+  has was, when the merge of a parallel build kept the other need, neither reported nor dropped: the build showed two
+  cards, one of them the kept need's title over the dropped need's content, where a serial build refuses the second
+  need. Now the merge warns ``needs.duplicate_id`` about it, without a location (the need has no document), and its
+  card is not rendered, as for any other duplicate: one need, one card, one warning. A build that showed two cards
+  shows one, and now fails under ``-W``: give the need a document or an id of its own, or add
+  ``"needs.duplicate_id"`` to ``suppress_warnings``. Two needs created without a document under one id, in two
+  workers, are reported the same way, unless they are equal in every field (then neither is reported), but both
+  cards are still rendered. (:issue:`2121`, :pr:`2724`) **(changed output)**
+
+- 🐛 **A warning located at a need in an included file names that file**: the node of a need written in a file an
+  ``.. include::`` (or MyST's ``{include}``) reads, also through a nested include, an include's slice
+  (``:start-line:``), a :ref:`needimport`, a :ref:`list2need` or another need's content there, named the including
+  page as its source with the included file's line, so a warning located at the need's node, such as a layout's
+  missing icon (``needs.layout``), named a line of the wrong file. Now the node names the included file, with the
+  need's line in it; so does a need in any other text docutils attributes to a source of its own, such as a docstring
+  autodoc reads, which is named as Sphinx names its own warnings there (``mymod.py:docstring of mymod.func``). A
+  need's ``docname`` and ``lineno`` (and ``needs.json``) are unchanged: they pair the including document with the line
+  in the included file, by design. ``ENV_DATA_VERSION`` is 46: the first build after upgrading reads every document
+  again. (:issue:`2122`, :pr:`2723`)
+
+- 🐛 **An unclosed dynamic function or variant is text, not a call**: a value that opens ``[[``, ``<<`` or ``<{``
+  and does not close it -- ``:status: [[copy("id")`` in a need or a :ref:`needextend`, a field's ``default`` or
+  ``predicates``, a string in a ``needs.json`` record that :ref:`needimport` or :ref:`needs_external_needs` reads,
+  an argument of the API -- was applied as if it were closed whenever its inside parsed, silently, and a lone ``<<``
+  in a field with ``parse_variants`` ate the text after it (``a << b`` gave ``a  b``). In a string or array field,
+  and in a link field where it starts an item, such an opener is now two characters of text: the value is kept as
+  written, and a ``,`` after it still ends an item (``a, <<va:x, y`` is three items). Closed calls and values
+  without an opener are unchanged, and so are boolean, integer and number fields, where an unclosed value is refused
+  as before, with no new warning; in a link field, an opener after the start of an item was and is the link's text
+  (``see [[note`` is refused there as before). Each such value warns once where it is written,
+  ``needs.unclosed_function``, which fails a build under ``-W``; a ``default`` or ``predicates`` value warns once
+  for its declaration, not for every need. To silence it, close the call (``]]``, ``>>``, ``}>``) if a call was
+  meant; for literal text there is no escape syntax, so turn the field's parsing off (``parse_dynamic_functions:
+  False`` or no ``parse_variants`` in its declaration), or add ``"needs.unclosed_function"`` to
+  ``suppress_warnings``. Values with such an opener that were refused before are now set to their text, with this
+  warning: in a need, ``see [[note``, a lone ``[[`` or ``[[copy("id"), b`` dropped the need
+  (``needs.create_need``), and in a ``needextend`` skipped the option (``needs.needextend``); a ``default`` or
+  ``predicates`` whose call did not parse was dropped (``needs.config``), a need type's entry holding one was
+  ignored (``needs.type_conflict``), and a ``default`` beside ``derive_by_type`` was refused
+  (``needs.derive_invalid``). ``[[copy(need.id)``, which was parsed as a call and resolved to nothing
+  (``needs.dynamic_function``), is now its text too. A list value (a list in a record, a Python list given to a
+  ``default`` or the API) is data and is not reported. The other way round, some values accepted before are now
+  refused or read differently: in a field with ``parse_variants``, an unclosed ``<<`` or ``<{`` took the rest of the
+  value as its variant, a ``[[…]]`` in it included, and that ``[[…]]`` is now read on its own. In a need,
+  ``:status: a << b [[x]]`` gave ``a  b [[x]]`` and ``:tags: a, << b [[x]]`` gave ``a`` and ``b [[x]]``; both now
+  drop the need (``needs.create_need``), and in a ``needextend`` the first skips the option (``needs.needextend``),
+  with no ``needs.unclosed_function`` since the refusal comes first. ``a <{ b [[x]]``, empty before with
+  ``needs.dynamic_function``, now drops the need too, and ``a << b [[copy("id")]]`` now runs the call (with
+  ``needs.unclosed_function``). To keep the value it gave before, close the variant (``a << b [[x]]>>``); to keep
+  the text as written, turn the field's ``parse_dynamic_functions`` off (it then warns ``needs.unclosed_function``).
+  ``ENV_DATA_VERSION`` is 47: the first build after upgrading reads every document again. See
+  :ref:`dynamic_functions`. (:issue:`2120`, :pr:`2725`) **(changed output)**
+
+- 🐛 **An application built again gives what a first build gives**: when one Sphinx application was built more than
+  once in a process (an editor integration, an auto-rebuilding server, a test calling ``app.build()`` twice), the
+  second build filtered with the first build's needs view, so a need added since was missing from ``needs.json``,
+  and a need added or changed since from every view a filter narrows by type, status or tag (a :ref:`needtable` with
+  ``:types:``, ``:status:`` or ``:tags:``, a filter such as ``status == 'closed'``, ``filter_has_tag``). It also
+  post-processed again the needs of the documents it did not read again: a :ref:`needextend`'s ``+`` option was
+  applied twice (``:+tags: added`` gave ``['added', 'added']``), and so were the modification count and a failed
+  constraint's style, while a ``:+constraints:`` failed the build. The environment Sphinx pickled during such a build
+  carried the stale view and the extended needs, so every later build over the same doctree directory, in a new
+  process too, showed the same until a fresh environment (``-E``). And a build that failed left the next one broken: a
+  ``build-finished`` handler that raised left the needs locked ("Needs have already been post-processed and frozen."),
+  and after a build failing before it read, the next ``get_needs_view()`` applied every ``needextend`` again. Now
+  every build post-processes its own copy of the needs as read, the needs Sphinx pickles are always the needs as read,
+  and each build starts afresh, whatever the previous one left. A second build of one application also re-writes fewer
+  pages: after an edit of any page holding needs, only the edited page (with the page whose toctree lists it, as
+  Sphinx does) and the pages showing a need that changed are written again, where every page showing or linking to
+  one of that page's needs was. The ``needs-before-post-processing`` and ``needs-before-sealing`` callbacks are given
+  that copy, so what a callback writes counts for its build and is written again by the next one, where it was kept
+  in the stored needs and compounded (:ref:`api_events`). After the build, ``SphinxNeedsData.get_needs_mutable()``
+  returns the needs as read, where it returned them as the build post-processed them: read resolved values through
+  :func:`.get_needs_view`. Any call of it after the build, a lookup included, makes the next ``get_needs_view()``
+  post-process again, emit both events again and log the post-processing warnings again, where it returned the
+  build's view. And ``get_needs_view()`` before an application's first build, over the environment an earlier build
+  pickled, no longer locks the needs, where a later ``create_need`` was refused and the build failed ("frozen").
+  ``ENV_DATA_VERSION`` is 43: the first build after upgrading reads every document again.
+  (:issue:`2693`, :issue:`2694`, :issue:`2695`)
+
+- 🐛 **A needextend applies its options in the order they are written**: a :ref:`needextend` applied its options
+  last written first, in reStructuredText and in MyST, so ``:+tags: z`` followed by ``:-tags:`` kept ``z`` and
+  ``:-tags:`` followed by ``:+tags: z`` left no tags. Now they are applied top to bottom. This changes the result of a
+  ``needextend`` that resets a field and also appends to or replaces it (``:-x:`` with ``:+x:`` or ``:x:``), and of
+  one that both appends to and replaces it (``:x:`` with ``:+x:``); a ``needextend`` that writes each field once
+  gives what it gave. The warnings of one ``needextend``'s options come in the order written too. See
+  :ref:`needextend`. ``ENV_DATA_VERSION`` is 41: the first build after upgrading reads every document again.
+  (:issue:`2641`) **(changed output)**
+
+- 🐛 **An imported nested need keeps the data of its record**: a need written inside another need is, in a
+  ``needs.json``, both directive text in its parent's ``content`` and a record of its own. :ref:`needimport` ran that
+  text, so the child was made again from its parent's content, and its record -- its own status, tags, links and
+  every field a ``needextend`` gave it -- was refused as a duplicate (or, its record sorting before its parent's, the
+  text was refused); under ``:id_prefix:`` a child written without ``:id:`` was even created twice. Now a
+  generative directive in the content of a need made by ``needimport`` is never run, whatever
+  :ref:`needs_import_restrict_content` says and in every markup: every need type's directive (bare, ``need:<type>``,
+  or a directive preset of either), ``list2need``, ``needimport``, ``needreport``, and, with the sibling releases,
+  ``src-trace`` and ``test-file``, ``test-suite``, ``test-case`` and ``test-report`` (``needreport`` creates no need, but
+  generates a document). Each need the directive selects is made once, from its record, whatever the order of the
+  records, and keeps the ``parent_needs`` its record names when the same ``needimport`` creates that parent (prefixed
+  as the import prefixes it); otherwise its parent is, as before, the need the ``needimport`` is written in, or none.
+  The parent's stored ``content`` is unchanged. A need directive whose ``:id:`` is a record of the file is silent,
+  whether or not ``:ids:`` or ``:filter:`` select it, and so is one without ``:id:``; one whose ``:id:`` is no record of
+  the file is one new ``needs.import_nested`` warning, as is each other generative directive there, and a nested
+  ``needimport`` is its ``needs.needimport`` warning also with the option off, each located at the ``needimport``. So a
+  ``-W`` build that imports a file with a reported directive fails where it passed (a file whose nested needs are all
+  records of the file reports nothing); add ``"needs.import_nested"`` to ``suppress_warnings`` to silence it
+  (:ref:`needimport_nested`). Extensions mark a generative directive of their own with
+  :func:`~sphinx_needs.api.generative_directive`. ``ENV_DATA_VERSION`` is 40: the first build after upgrading reads
+  every document again.
+  (:issue:`1320`) **(changed output)**
+
+- 🐛 **Graphviz reads a link style with a no-break space as the link look does**: the Graphviz ``needflow`` trimmed each
+  token of a link type's ``style`` (and ``style_part``) of every Unicode blank, so ``"\u00a0dashed"`` (a no-break
+  space, U+00A0, before the word) drew the edge dashed, while the link look, which trims the six ASCII blanks alone,
+  read it as no line word. Now Graphviz trims the same six blanks, so a word token holding a no-break space is an
+  unknown token, as it already was to the link look and to PlantUML: Graphviz warns ``Unknown link style ... for
+  graphviz engine`` (``needs.needflow``), naming the token trimmed of the ASCII blanks, and draws the edge solid. The
+  same holds for the other characters ``str.strip()`` used to trim and the link look does not, such as U+2009, U+3000,
+  U+001C and U+0085: a word token holding one is unknown on Graphviz too. A token starting with ``#`` is still passed to
+  dot as a colour, now as written: ``"#AA0000\u00a0"`` was trimmed to ``#AA0000`` and is now passed with its no-break
+  space, which dot draws red all the same, with no warning (the link look reads no colour from it); a token whose ``#``
+  follows a no-break space is a word token, and unknown. Nothing a need stores changes. (:issue:`2657`)
+  **(changed output)**
+
+- 🐛 **A need role that does not resolve is text, not a link, and a condition in its target is named as one**: a
+  ``:need:``, ``:need_outgoing:`` or ``:need_incoming:`` whose target names no need, or a part its need does not
+  have, was drawn as a link to the anchor ``#Unknown need``, which no page has; it is now its text, not a link, with
+  the CSS class ``needs_dead_link`` that a dead link in a link field has (and LaTeX no longer writes a
+  ``\hyperref`` to a missing label). The ``needs.link_ref`` warning stays. And a target that is
+  an id followed by ``[…]``, such as ``:need:`REQ_1[status == "open"]```, was reported as ``linked need … not
+  found`` even where ``REQ_1`` exists, while the same text in a link option is a link with a condition: it is now
+  reported as ``:need:`REQ_1[status == "open"]` is not resolved: need roles take no condition``, under the same
+  ``needs.link_ref``. The role stays unresolved, so a build that warned does not start resolving it; a need
+  whose id holds the brackets is still found, and keeps its report where a part of it is missing, as does an id a
+  namespace hint is offered for
+  (:ref:`a target that does not resolve <role_need_unresolved>`). (:issue:`2649`, :issue:`2650`) **(changed output)**
+
+- 🐛 **A need role naming a need on a page the builder leaves out is its text**: a ``:need:`` naming a need on a
+  page the ``latex`` or ``texinfo`` builder does not write, such as an ``:orphan:`` page, was drawn as a link to the
+  anchor ``Unknown need``, which no page has, with the role's text as written (the id, the text given, or an inline
+  ``[[…]]`` template unrendered). ``:need_outgoing:`` and ``:need_incoming:`` left such a need out of their list:
+  ``:need_outgoing:`` kept the separator after it, so a list of two such needs read ``,``, and ``:need_incoming:`` the
+  one before it, while a list of one such need, or a ``:need_incoming:`` of only such needs, read ``None``. The same
+  went for each need's own link lines in its layout (``links outgoing:``, ``links incoming:`` and one line per further
+  link type), which are these roles: ``verifies: None`` where the need verifies one such need. Each is now the text
+  the ``html`` builder links (for ``:need:``, the text its template renders), with no link, no dead-link class and
+  no warning, and every entry of a list is kept. A need whose page is written is linked as before, a role that does
+  not resolve is drawn and reported as before, and the ``html`` output does not change
+  (:ref:`a need on a page the builder leaves out <role_need_left_out_page>`). (:issue:`2672`) **(changed output)**
+
+- 🐛 **A needflow over a cycle of parents is drawn**: a :ref:`needflow` showing needs whose ``parent_needs`` form a
+  cycle -- a need naming itself, or two needs naming each other, as a ``needs.json`` read by :ref:`needimport` or
+  :ref:`needs_external_needs` can, or as a :ref:`needextend` can set -- recursed until Python's recursion limit and
+  failed the build, when a need of the cycle was also nested in a need outside it, and drew none of the cycle's
+  needs when none was (and PlantUML reports a diagram left empty as an error). Now each need of the cycle is drawn
+  once, nested as its parents say, and a nesting that would close the cycle, or reach one of its needs again
+  through another parent, is left out: the first need of the cycle the diagram reaches holds the others, and a cycle
+  no need outside it holds is headed by its need that comes first in the diagram's result (its filter's order, or
+  ``:sort_by:``). A diagram without such a cycle is drawn as before, and nothing a need stores changes.
+  (:issue:`2656`)
+
+- 🐛 **The needs view asked for after the build is the one the build finished with**: :func:`.get_needs_view`
+  called once the build had finished -- in a ``build-finished`` handler of a priority above 9999, or after
+  ``app.build()`` returned -- post-processed the needs a second time, with any builder: every warning of the
+  post-processing was logged again, and a :ref:`needextend`'s ``+`` option was applied again (``:+tags: added`` gave
+  ``['added', 'added']``); the same application could then not be built again ("Needs have already been
+  post-processed and frozen."). Now, after a build that post-processed the needs, such a call returns the view the
+  build finished with and post-processes nothing, and the next build in the same process, of a new application or of
+  the same one, post-processes once, over every need of the environment. After a build that post-processed nothing
+  (it failed before, or, with Sphinx 7, no document was out of date, so nothing was written), the first such call
+  post-processes once, as before, and the same application can now be built again after it. A handler of the
+  default priority saw the finished view already, and still does. A need created after the build
+  (:func:`.create_need`) drops that view: the next ``get_needs_view()`` post-processes once more, the new need with
+  the others, so a need it links to lists its back link. (:issue:`2683`)
+
+- 🐛 **The schema report counts findings, as the build log does**: ``validation_summary`` in ``schema_violations.json``
+  counted the needs having a finding, while the build log's summary line counts the findings, so a need with two
+  findings read "2 warning(s)" in the log and "1 warning(s)" in the report. Now both count the findings.
+  ``validated_needs_count`` still counts the needs validated, and ``validation_warnings`` still files the findings by
+  need. See :ref:`schema_violation_json`. (:issue:`2671`) **(changed output)**
+
+- 🐛 **A need whose template cannot be rendered is created**: a template file (or template folder) that does not
+  exist, a template that does not parse and one that fails while rendering dropped the need, and made every link to
+  it a dead link; through :ref:`needimport`, every imported need naming a template the importer lacked was dropped.
+  Now the need is created with that template's output empty, and one ``needs.template_missing``,
+  ``needs.template_syntax`` or ``needs.template_render`` warning is reported at it, where ``needs.create_need`` or
+  ``needs.import_need`` reported the lost need. A build that adds one of those two to ``suppress_warnings`` for such a
+  template can now fail under ``-W``: correct the template or its name, or add the new code. ``create_need`` and
+  ``add_need`` no longer raise ``InvalidNeedException`` for a template that cannot be rendered. See
+  :ref:`need_templates_portability`. (:pr:`2474`) **(changed output)**
+
+- 🐛 **A needimport never applies a record's template or jinja_content again**: a record's ``content`` is already its
+  templates' output. :ref:`needimport` wrapped it a second time where the importer had a template of the same name,
+  rendered a ``jinja_content`` record's content as Jinja a second time (changing it in transit), and with
+  ``:parse_by_doctype:`` parsed a templated record in the page's markup. Now the content is imported as written and
+  parsed by its ``doctype`` like any other record's, and the imported need names no template; the directive's own
+  template options and the project's defaults still decorate it. ``needs.json`` ``content`` with ``doctype`` is the
+  final description of a need's body. See :ref:`needimport_templates`. (:pr:`2474`) **(changed output)**
+
+- 🐛 **A changed need template re-reads the documents that render it**: editing, creating or deleting a ``.need`` file,
+  or changing :ref:`needs_template_folder` or a value of :ref:`needs_render_context`, left the pages stale until a full
+  build. Now a template file is a dependency of the documents rendering it, and a change of the two options re-reads
+  the documents with a templated need. A render-context value is compared when it survives a pickle unchanged (data, a
+  module-level function); a ``lambda``, a closure or an object without equality is left out, and forces no re-read. A
+  document whose template is missing is read again on every build until the file exists; a record's pre or post
+  template a :ref:`needimport` does not find re-reads its page once it is created (or the template folder changes),
+  and not before. (:pr:`2474`)
+
+- 🐛 **A heading in a pre or post template's output on a MyST page opens its section in place**: it is where the output
+  is, before or after the need, as on a reStructuredText page, where it landed after the need. (:pr:`2474`)
+  **(changed output)**
+
+- 🐛 **A need written in reStructuredText on a MyST page has the doctype .rst**: a need inside ``{eval-rst}``, or in the
+  reStructuredText output of a sphinx-ub-directives template, has the ``doctype`` ``.rst``, the markup its content is
+  written in, where it had the page's ``.md``. The changes above and this one are made when a document is read, and
+  the templates a document was read with are stored, so ``ENV_DATA_VERSION`` is 48: the first build after upgrading
+  reads every document again. (:pr:`2474`) **(changed output)**
+
+Internal changes
+................
+
+- 🧪 The next draft of the ``needs.json`` format, ``"2a3"``, is being built in slices, and no release writes or reads
+  it until the last one: no value of :ref:`needs_json_format_version` reaches it, and nothing a build writes
+  changes but the environment version. Its first slice records where each need's project comes from (an
+  ``origins`` table of each project's repository, commit and source directory, copied along a chain of imports).
+  An imported need gains a place for what its upstream file says about its origin, for each step of its source
+  another project recorded; it stays empty until the draft is released. So ``ENV_DATA_VERSION`` is 44: the first
+  build after upgrading reads every document again. (:pr:`2703`)
+
+- 🧪 The ``"2a3"`` draft's reader of a source directory's git files follows one rule: a path it cannot examine, a
+  file that is not a regular one, a ``HEAD`` that names neither a branch nor a commit, or a work tree that its
+  configuration places elsewhere gives no repository, where the reader used to read on and could name another one.
+  A ``.git`` file and ``commondir`` are read as git reads them, a blank at either end of the path included, so a git
+  directory whose name ends in a blank is read rather than another one beside it; the inputs measured where it
+  still answers otherwise than git are listed in the draft's contract. Where the work tree is read, which is only
+  where the project asks for it (``git = true``, :pr:`2717`), an include or a rewritten url in the configuration
+  leaves out only the remote, with one warning per build saying how to tell it. Nothing a build writes changes: the
+  draft is unreachable. (:pr:`2711`)
+
+- 🧪 The ``"2a3"`` draft writes git facts only on request: the source directory's repository is read only where
+  ``needs_json_origin`` tells ``git = true``, never by default, and told facts imply nothing (a told ``commit`` alone
+  reads no branch or remote). An include in the git configuration is warned of where no origin url can be read too,
+  since the included file may hold it. The reader gives no repository for a start whose path holds ``..``, for a
+  branch name that could leave the ref directory (an empty, ``.`` or ``..`` segment, or a ``\``, ``:`` or NUL in
+  it: such a name could read another repository's commit), and for a ``packed-refs`` that names the branch twice.
+  A ``"2a3"`` writer leaves out one field, the project's own local-link field, which sphinx-codelinks names to
+  Sphinx-Needs by a private call (its value is a path into the project's own output); a field of any other name is
+  written as before, so a local link copied from a format 1 or ``"2a2"`` file into any field of the project that is
+  not its own local-link field (one it declares, or one an extension registers) is still written. Format 1 and
+  ``"2a2"`` still write the local-link field. Nothing a build writes changes: the draft is unreachable. (:pr:`2717`)
+
+Documentation
+.............
+
+- 📚 The typed counts under :ref:`needs_types_fields` now say that a count takes its own ``severity``, never its
+  entry's: beside a total at ``warning``, a count that gives none reports at ``violation``. The behaviour is
+  unchanged. (:issue:`2655`)
+
+- 📚 :func:`~sphinx_needs.api.generative_directive` and :ref:`needimport_nested` now say that a subclass of the need
+  directive needs no decorator: it is already generative, and refused as a need directive is. Decorating it puts the
+  generic refusal in front, so a nested need whose ``:id:`` is a record of the file, or which has no ``:id:``, is
+  reported too. The behaviour is unchanged. (:issue:`2680`)
+
+.. _`release:9.4.0`:
+
+9.4.0
+-----
+
+:Released: 07.12.2026
+:Full Changelog: `sphinx-needs-v9.3.0...sphinx-needs-v9.4.0 <https://github.com/useblocks/sphinx-needs/compare/sphinx-needs-v9.3.0...sphinx-needs-v9.4.0>`__
+
+Need parts lead this release: a part is read wherever a need is. Its address ``ID.part`` stands for its need
+wherever a need id is expected, a derived value and a join read through it, an imported need keeps the parts its
+record states (and :func:`~sphinx_needs.api.need.create_need` takes ``parts``), and with :ref:`needflow_show_parts`
+a needflow draws each need with its parts inside it. :ref:`needs_views_include_parts` says whether a view's filter
+selects need parts beside needs: unset, it is ``True`` in 9.x and ``False`` from 10.0. How needs and links are drawn
+is configurable: a style class can carry a diagram-node look (:ref:`needs_styles`), and a link type its ``line``,
+``arrow`` and ``color`` (:ref:`links_look`). With :ref:`needs_hidden_needs` set to ``"collapsed"`` a hidden need is
+read in full and drawn closed in HTML. :ref:`needimport_namespace` imports a supplier's needs under a namespace, a
+link type may say where the linked need stands (``points_to``), a :ref:`needs_from_toml` file follows ``extend``,
+through ub-project, and the draft ``needs.json`` "2a2" replaces "2a1" (experimental). Several changes alter output,
+and some stop a build or fail a ``-W`` build that passed. The widest-reaching: while
+:ref:`needs_views_include_parts` is unset, every view whose result holds a need part, an imported need's parts
+included, reports ``needs.views_include_parts``, so a ``-W`` build of a project with need parts in its views fails;
+set the value either way (``True`` keeps the parts, ``False`` selects needs alone). The report is made while the
+view's page is written, so a build that writes no such page (a no-op incremental build) does not make it again:
+build with ``-E`` to see each one. Also: a wrong-typed variant key beside ``[variants]`` is now a configuration
+error, where it was a warning (the ‼️ entry); a card's ``side`` region with no ``position`` is drawn on the right;
+``LinkDisplayConfig.color`` is empty by default, and a link type's ``color`` that is no hex colour is a warning; a
+field or link type whose name ends in ``_`` is a ``needs.option_name_underscore`` warning; the warning for unknown
+keys of a need's given parts is now ``needs.unknown_part_keys``, so a project that suppressed it as ``needs.part``
+sees it again; and a need naming a layout that is not defined is a ``needs.layout_unknown`` warning, also where no
+build drew it. ``ENV_DATA_VERSION`` is 38, was 28: the first build after upgrading reads every document again. This
+release requires ub-needs-exchange 1.3.0 and ub-project 1.4.0.
+
+Improvements
+............
+
+- ✨ **needs_from_toml follows extend**: a :ref:`needs_from_toml` file whose top-level ``extend`` names a base file is read
+  with the base, and with every file the base extends in turn, merged as ubCode merges them: each ``[needs]`` key is taken whole
+  from the nearest file that sets it, the variant data is merged across the chain, and a relative path is resolved at the
+  directory of the file that sets it (:ref:`a file that extends another <needs_from_toml_extend>`). So need types, link types and fields kept in a shared
+  base file are known to the Sphinx build too, where every directive of such a type used to be an "Unknown directive type"
+  error. A chain that cannot be followed (a cycle, a missing or invalid base) is one ``needs.config`` warning, as an unreadable
+  file is; under :ref:`needs_from_toml_table <needs_from_toml>` ``extend`` is not followed, and is reported as a
+  ``needs.config`` warning. It requires ub-project 1.4.0. (:issue:`2469`)
+- ‼️ **A wrong-typed variant key in the ignored location fails the build**: a ``[needs] variant_data`` that is not a
+  table, or a ``[needs] variant_data_file`` that is not a string, beside a ``[variants]`` table that is read is now a
+  configuration error naming the file and the key, as ubCode refuses it, where it was a ``needs.variant_data_location``
+  warning (:ref:`needs_from_toml_variants`). (:issue:`2469`)
+- ✨ **A style class can carry a diagram look**: :ref:`needs_styles` (``[needs.styles.<class>]`` in
+  ``ubproject.toml``) gives a class a ``node`` look, ``{ fill, text, border, shape }``, and a need whose
+  :ref:`style <need_style>` names the class is drawn with it by :ref:`needflow`, on PlantUML and Graphviz, and by
+  ``flow()`` in :ref:`needuml` and :ref:`needarch`. So one need type can draw its databases as cylinders
+  (``[needs.styles.database] node = { shape = "cylinder" }`` and ``:style: database``), and a predicate of the
+  ``style`` field can give the open requirements an outline in a needflow and in ``flow()`` (a needflow's own
+  ``:border_color:`` and ``:highlight:`` are drawn above it). A colour is ``#`` and three or six hex digits; a
+  shape is one of ten names (``rectangle``, ``rounded``, ``circle``, ``ellipse``, ``diamond``, ``hexagon``,
+  ``cylinder``, ``document``, ``folder``, ``box3d``), drawn on PlantUML and Graphviz as the table of
+  :ref:`needs_styles` says. Property by property the last class of the need's list wins; a class's fill is above
+  the need type's ``color``, its shape above the type's ``style``, its border below a needflow's
+  ``:border_color:`` and ``:highlight:`` (:ref:`needflow_styles`). A problem of an entry is one
+  ``needs.config`` warning, the entry's usable properties kept. The built-in styles carry no node look, so a
+  project that writes no entry draws what it drew. Not in this release: a class's look on a need's page, a
+  table row or an edge, in a legend, in :ref:`needsequence` or :ref:`needgantt`, the colour of
+  ``:highlight:``, and a border's width or line style. (:pr:`2599`)
+- ✨ **A link type says how its edges are drawn**: a link type (:ref:`needs_links`, ``[needs.links.<name>]``)
+  gains ``line`` (``solid``, ``dashed``, ``dotted``, ``thick``) and ``arrow`` (``normal``, ``none``, ``both``,
+  ``circle``, ``diamond``), and its ``color`` is drawn at last: :ref:`needflow` draws the three on PlantUML and on
+  Graphviz alike, ``arrow`` on the edges to need parts too, whose line and colour stay as they were drawn
+  (:ref:`links_look`). So ``[needs.links.verifies] line = "dashed"``, ``arrow = "diamond"``, ``color = "#00AA00"``
+  draws every verification as a dashed green line with a hollow diamond, on either engine. ``style``,
+  ``style_start`` and ``style_end`` are written as they were, and read as these values where a link type does not
+  set them, as the engines draw them (the last of two line words or colours, a ``.`` of the ends as ``dashed``); a
+  key that is set changes its own value alone (``line`` the line words of ``style``, ``color`` its colours), but for
+  ``arrow``, which takes the place of ``style_start`` and ``style_end`` whole but for the line they drew, so a
+  direction, a length or a colour written in them goes with them (on PlantUML a ``line`` or ``color`` is written in
+  the arrow's brackets, and PlantUML loses the whole diagram where they come before the arrow's first line
+  character, among other places: :ref:`needflow_style_start`). A colour is ``#`` and three or six hex digits; a
+  value of the three keys that is not usable is one ``needs.config`` warning and unset, and an empty one unset. A link
+  type's ``color`` was accepted whatever it held, so one that is no hex colour now fails a ``-W`` build: correct it,
+  or add ``needs.config`` to ``suppress_warnings``, which silences every warning about the configuration. The
+  built-in ``links`` and ``parent_needs`` lose their colours (``#000000``, ``#333333``), which no engine drew, so a
+  project naming no colour draws what it drew, and ``LinkDisplayConfig.color`` is empty by default. Fixed with it:
+  ``solid`` in a ``style`` or ``style_part`` (``"solid"``, ``"solid,#777777"``) lost the whole PlantUML diagram; it
+  is no longer written for PlantUML, nor, where it is the last line word, any line word, so the line is drawn solid, as
+  Graphviz draws a lower-case ``solid``; a ``style`` beside an empty ``style_start`` lost the diagram too, its
+  brackets written right after the source name: the first ``-`` or ``.`` of ``style_end`` is now written before
+  them; and the
+  documentation no longer teaches ``red`` and ``#red`` as colours (PlantUML refuses the first, Graphviz draws the
+  second black). The first build after upgrading reads every document again.
+  (:pr:`2605`)
+- ✨ **A hidden need, read in full**: :ref:`needs_hidden_needs` (``[needs] hidden_needs``) set to ``"collapsed"``
+  reads a need with :ref:`hide <need_hide>` set as a visible need is read, however ``hide`` was set (the option, a
+  field default or predicate, :ref:`needimport`'s ``:hide:``, a record's ``hide``, a :ref:`list2need` item, a need
+  another extension creates): it has the parts its content marks and its anchor, the needs written inside it exist
+  with it as their parent, a ``content_links`` rule and :ref:`links_from_content <links_content>` read its
+  references (no ``no stored node`` warning), :ref:`needlist` links it, :ref:`needextract` draws it, and the
+  children of a hidden ``list2need`` item are that item's children. It is drawn, from its ``hide`` once every
+  :ref:`needextend` is applied, as its card in a closed disclosure in a builder writing HTML, its anchor outside the
+  disclosure and its header as the summary, and in every other builder, which has no disclosure, as a visible
+  need's card is drawn, so that builder writes what it writes with the ``hide`` taken off, but for a hidden
+  need's templates, which stay unrendered, and for what reads ``hide`` itself (and a ``gettext`` catalog holds
+  the hidden text). A project that sets it can newly see needs that did not exist, a nested need
+  refused for an id another need has, a markup error or a ``:need:`` reference to a missing need in hidden content
+  reported for the first time, ``needs.views_include_parts`` and ``needs.needextract`` notices about what a hidden
+  need now has, and a ``text`` or ``man`` build that ends where a hidden need holds a need nested in it, as it ends
+  for a visible need (:ref:`need_hide` has the list). Unset, nothing changes: a hidden need is read and drawn as
+  before. The new configuration value makes every project's first build after upgrading re-read every document,
+  once.
+  (:pr:`2597`)
+
+- ✨ A join can link :ref:`need parts <need_part>`: :ref:`links_from_match` takes ``include_parts``, and so does a
+  derived ``links`` rule with :ref:`join <needs_derive_join>`, where it was refused (``needs.derive_invalid``). With
+  it, the parts of every need are candidates too, each read as a part answers a filter: its own ``id`` and
+  ``id_complete``, its text as ``content`` and ``title``, no ``parent_need``, its need's value of every other field.
+  So ``[[links_from_match("id_complete", "case", include_parts=True)]]`` links the parts whose address the need's
+  ``case`` names. A part that matches is linked as ``<need>.<part>``, after its need, in part-id order, and the
+  need's own parts are left out with it unless ``include_self``. Without it, nothing changes. (:pr:`2567`)
+
+- ✨ **An import under a namespace**: ``:namespace: SUP`` on :ref:`needimport` (:ref:`needimport_namespace`), or
+  ``namespace = "SUP"`` on a :ref:`needs_external_needs` source, puts the file's needs into the namespace ``SUP``,
+  so that a supplier's ids cannot clash with the project's: the file's ``REQ_1`` becomes ``SUP::REQ_1``, its
+  ``nc::REQ_2`` becomes ``SUP::nc::REQ_2``, and every reference inside the file to one of its own needs follows.
+  It is ``id_prefix`` with the text ``SUP::``, with the namespace checked; several levels are allowed
+  (``sup::m2``). A value that is not a namespace, or one given beside an ``id_prefix``, is refused: at a
+  ``needimport`` with one ``needs.needimport`` warning, and the directive imports nothing; for a source, as a
+  missing ``base_url`` is, stopping the build. With :ref:`needs_namespaced_ids` off (the default in 9.x) the ids
+  get the prefix all the same and are read as plain ids, and each such import gives one
+  ``needs.namespaced_ids_off`` warning. With it on, a need whose id cannot be joined to a namespace (``a::::b``,
+  or an id starting with ``:``) is imported as ``SUP::a::::b``, a plain id outside the namespace, and each import
+  holding such ids gives one warning of a new type, ``needs.import_namespace``, naming how many and the first
+  five. A sphinx-needs older than this one ignores the ``namespace`` key of a source without a word (the needs
+  arrive with the file's own ids), and reports the ``needimport`` option as unknown. (:pr:`2568`)
+
+- ✨ **What a view's filter selects**: :ref:`needs_views_include_parts` (``[needs] views_include_parts``) says
+  whether the filter of a :ref:`needtable`, :ref:`needlist`, :ref:`needflow` or :ref:`needgantt`, of a
+  :ref:`needpie` line or a :ref:`needbar` cell (and of either chart's scope) and of :ref:`need_count` is tested on
+  the :ref:`need parts <need_part>` beside the needs. ``True`` tests every need and every part, as every release so
+  far has; ``False`` tests the needs alone, so a view shows a need's parts only where it asks (a needtable's or a
+  needflow's ``:show_parts:``), a filter that tests each need on its own selects the needs it selects under ``True`` in the
+  same order, ``is_part`` selects nothing, a needflow draws a link to a part of a need it shows as an edge to
+  that need, in the link type's ``style_part`` (dotted by default), and filter code and a filter function are
+  handed needs alone (a part they build themselves is dropped, unless :ref:`needs_allow_unsafe_filters`). Unset, it
+  is ``True`` in 9.x and ``False`` from 10.0. While it is unset, each view, chart line or cell and ``:need_count:``
+  whose result holds a need part reports ``needs.views_include_parts``, once, at the place it is written, while that
+  page is written (an incremental build that writes no such page does not report it again), saying how many
+  need parts its filter selects (a count: how many it counts), before any ``:max_items:`` cap; so does a needflow
+  that from 10.0 draws links to parts of its needs as edges to the parts' needs, saying how many: those of the needs
+  its ``max_items`` window keeps once it holds needs alone. Set the value either way (``True`` keeps the views as
+  they are, ``False`` selects needs alone now) or suppress the warning type to silence it; until then a ``-W``
+  build of such a project that writes such a page fails on this release. A needtable with ``:show_parts:`` reports the parts whose need it
+  does not list, and is not reported where its matched parts are each listed under their need; :ref:`needextract`
+  is not reported.
+  The report is decided from each place's result: it cannot see a view whose filter string, filter code or filter
+  function reads ``needs`` itself (a needflow among them can be reported with a number of links it does not then
+  draw), nor a chart's ``:filter-func:``, and it can name a place whose output stays the same (filter code that
+  builds parts itself, with unsafe filters allowed; a ``:need_count:`` ratio whose two halves both hold parts; a
+  needflow drawn by graphviz whose filter selects parts of a need it does not show, which graphviz does not draw).
+  Functions and rules that take ``include_parts``, needextend, warning checks, constraints, the builder's filter
+  and ``needs.json`` do not read the value; changing it re-reads no document.
+  From 10.0 a view lists needs, not need parts, unless it asks: set ``needs_views_include_parts`` either way to
+  keep a project's views through that release. (:pr:`2571`)
+
+- ✨ **A needflow's edge to a need names the parts it links**: with :ref:`needs_views_include_parts` ``False``
+  (the default from 10.0) a :ref:`needflow` draws the links of one need, of one link type, to parts of one need it
+  draws as ONE edge to that need, in the link type's ``style_part``, labelled with the part ids in the need's order
+  of its parts, each once: ``SPEC_2``, linking ``REQ_1.zeta`` and ``REQ_1.alpha``, is one dotted edge to ``REQ_1``
+  labelled ``zeta, alpha``, where it was two unlabelled edges. A link to the need itself stays an edge of its own,
+  unlabelled; each link type draws its own edge; with :ref:`needflow_show_link_names` the label is the link type's
+  name and the part ids, on two lines (:ref:`needflow_need_parts`). An external need's part now links the part's
+  anchor, as ``:need:`` links it, where it linked the need's URL: its :ref:`needtable` row, a needtable cell naming
+  it, its node in a needflow and needuml's ``ref()`` of it. Under ``True`` and unset a needflow draws what it drew
+  but for two kinds of line: an external part's node, which links the part's anchor, and graphviz's edge from a
+  need to its own part, which no longer names the need's cluster as its tail (``dot`` warned on it, and the build
+  did not show the warning). Separately, a link type whose ``style_part`` is empty draws a plain line in a PlantUML
+  needflow, where it wrote ``-[]->``, a syntax error. The ``needs.views_include_parts`` report still counts a
+  needflow's links, not its edges. (:pr:`2588`)
+
+- ✨ **A needflow draws each need's parts inside it**: with :ref:`needflow_show_parts` a :ref:`needflow` draws each
+  need it draws with every :ref:`need part <need_part>` it has, inside it, in the need's order of its parts, whether
+  a link names the part or not, and a link to a part as an edge to the part's node, in the link type's
+  ``style_part``. Its result then holds needs alone: a part its filter selects is drawn only inside its need,
+  ``:max_items:`` counts needs, and a filter that selects parts alone draws nothing. What it draws is the same
+  whatever :ref:`needs_views_include_parts` says, but for a filter that reads ``needs`` itself (a filter string,
+  filter code or a filter function), which is handed needs and parts under ``True`` and needs alone under
+  ``False``, as in every view; it makes no ``needs.views_include_parts`` report, and the report of a needflow
+  without the option now names it. An upgraded project re-reads every document once, as the
+  needflow's stored options gain a key. (:pr:`2589`)
+
+- ✨ **An imported need keeps the parts its record states**: a :ref:`needimport` record's ``parts`` that its
+  content does not mark with a :ref:`need_part` role were dropped, and every link and ``:need:`` reference to one
+  was dead (``needs.link_outgoing``, ``needs.link_ref``). The need now has them, after the parts its content
+  marks, in the record's order, each with its key as its id and its text on one line: each run of white space
+  that holds a line break (LF, VT, FF, CR, NEL U+0085, LS U+2028 or PS U+2029) is one space, in the stored part
+  and so in ``needs.json``, filters and every place the text is written, and every other character is kept;
+  where both give an id, the content's part is the part, with its text, and nothing is reported. A part id is
+  one word: a record part whose id holds white space or a control character is not taken, and is dropped as
+  before. On the page the stated parts are shown in a block after the need's content (the class
+  ``needs-stated-parts``), one line per part with its text, its id and its anchor ``NEED.part``, styled as a part
+  in the content with the class ``need-part-stated`` beside ``need-part``. html, singlehtml, epub, LaTeX and texinfo
+  anchor each line; text and man print each line's text and id after the need's content, text in the need's
+  cell with every paragraph of it on one line, man with no blank line before the first. Links and references to
+  a stated part are live and land on its line, their warnings go, and the importing project's ``needs.json``,
+  tables, flows and filters have it (see :ref:`stated parts <need_stated_parts>`). A need's parts are stored in
+  that order, its content's as written then the stated ones, and a needtable's ``:show_parts:`` rows, needlist,
+  needflow, needextract and the block list them in it; a needtable whose filter selects parts sorts them as it
+  sorts its rows, and :ref:`links_from_match` and a derived join take them in part-id order, as before.
+
+  **A view now lists the stated parts**: a stated part is a part like any other, so a view's filter tests it
+  while :ref:`needs_views_include_parts` is unset or ``True``. With the value unset (the 9.x default), every
+  view whose filter an imported need passes now also lists that need's stated parts and reports
+  ``needs.views_include_parts`` once where it is written, so a ``-W`` build that passed fails. Set the value to
+  ``False`` to select needs alone, or to ``True`` to keep the parts without the report. One more warning can
+  appear: a PlantUML :ref:`needflow` that draws a stated part whose one-word id holds a double quote, a
+  backslash, ``@`` or a square bracket fails to draw it and reports ``[plantuml]`` (graphviz draws it).
+
+  Importing a ``needs.json`` that Sphinx-Needs wrote changes nothing on the page for a need that had no stated
+  part there, where this project reads each need's content as the writing project did: its record states only
+  the parts its content marks. A need that had stated parts there (imported, or given by ``create_need``) is
+  written with them in the file's order, which is by id, and this project takes them in that order, with the
+  same texts, so its block can list them in another order than the writing project's. In two cases a
+  record's parts are now stated parts, where they were dropped: a content holding an ``.. include::`` this
+  project cannot resolve, or may not read (:ref:`needs_import_restrict_content`), whose parts the record carries
+  without their text; and a content in another markup than this project reads it in, such as a MyST need read
+  as reStructuredText, whose ``{np}`` role is no role there, so that its part's text is on the page twice, in
+  the content and in the block (:ref:`needs_import_parse_by_doctype` reads each content in the markup its record
+  names, where this project has a parser for it, and removes that case). A hidden imported need and an external
+  need keep their record's parts alone, as the record gives them, as before.
+
+  Through the API, :func:`~sphinx_needs.api.need.create_need` takes ``parts``, a mapping of part id to text,
+  merged by the same rule; it refuses a part id that is not one word. The deprecated ``add_need`` keeps the
+  ``parts`` it is given for a need on a page, where it dropped them with one ``needs.part`` warning per need.
+  ``NeedPartData`` records whether a part comes from its need's content or is stated (``origin``), which
+  needs.json and filters do not read. Every project re-reads its sources once after upgrading. (:pr:`2581`)
+
+- 👌 The warning for the keys of a need's given parts that the format does not define (any but ``id``,
+  ``content`` and the ``<link>_back`` of a link type the project has) now has its own code,
+  ``needs.unknown_part_keys``, and comes once per need, naming each such part in the order given with its keys,
+  where it came once per part under ``needs.part``, the code of a part outside a need. Only a project that
+  imports or loads records whose parts carry such keys is affected: a :ref:`needimport` or a
+  :ref:`needs_external_needs` source, or ``parts`` given to ``add_need``, ``add_external_need``,
+  ``generate_need`` or ``ingest_need_record``. A project that lists ``needs.part`` in ``suppress_warnings`` to
+  silence it sees it again, and a ``-W`` build then fails: list ``needs.unknown_part_keys``. Which parts a need
+  keeps is unchanged. (:pr:`2586`)
+
+- ✨ **needs.json draft "2a2" (experimental), replacing "2a1"**: with :ref:`needs_json_format_version`
+  ``= "2a2"``, a need's :ref:`parts <need_part>` are a section of its record, ``"parts": [{"id": "zeta",
+  "text": "last id first"}, {"id": "alpha", "text": "first id second"}]``, beside its ``content`` and in the
+  order the need holds them -- the parts its content marks in the order written, then the parts it states (its
+  record's, or those it was given) in the order given --
+  where "2a1" wrote them as ``content.parts``, which a file written without its content lost. Leaving out the
+  ``content`` (:ref:`needs_json_exclude_fields`) keeps the parts, with their texts; naming ``parts`` leaves out the
+  section alone; a need without parts has no ``parts``. A link to the empty part, ``REQ_1.``, stays the dead link it
+  is through a draft file: written ``{"id": "REQ_1", "part": ""}``, read back as ``REQ_1.`` and reported again,
+  where a 2a1 file turned it into a live link to ``REQ_1``. :ref:`needimport` and :ref:`needs_external_needs` read
+  "2a2" and refuse a "2a1" file, with the warning they give every format they do not read; a part entry of a wrong
+  shape, or a second entry of one id, is one warning, and the need is read without it. The value ``"2a1"`` is an
+  unknown value now: a project that sets it gets one ``needs.config`` warning, which names ``"2a2"``, and a
+  ``needs.json`` of format 1, until it sets ``"2a2"``. ``ENV_DATA_VERSION`` is 35, was 34, so that a page whose
+  ``needimport`` read a "2a1" file reads it again: the first build after upgrading reads every document again.
+  See :ref:`needs_builder_format_draft`. (:pr:`2594`)
+
+- ✨ A link type may say where the linked need stands: ``points_to = "upstream"`` (the linked need comes first, the
+  default), ``"downstream"`` (it comes after) or ``"peer"`` (neither) (:ref:`needs_links`), and a need type's entry
+  may give its own value for the links written on its needs, read through ``inherits`` (:ref:`needs_types_fields`);
+  ``FieldsSchema.points_to(need_type, link_type)`` answers it. It is checked and kept, and sphinx-needs does not
+  act on it, so a configuration shared with a tool that reads it builds under ``-W``: before, the key was reported
+  as unknown. A value that is none of the three names is a ``needs.config`` warning, and ignored. It is not in the
+  ``needs.json``. ``ENV_DATA_VERSION`` is 37: the first build after upgrading reads every document again.
+  (:pr:`2554`)
+
+- ⬆️ ``jsonschema-rs`` is allowed up to 0.66 (``>=0.37.1,<0.67``; it was capped below 0.59)
+  **(changed output)** (:pr:`2596`, :pr:`2626`, :pr:`2674`)
+
+  A link schema's ``minContains`` or ``maxContains`` violation now says how many links matched: where it said
+  ``None of ["SPEC_1"] are valid under the given schema``, which was untrue whenever some links matched, it says
+  ``["SPEC_1"] has less than 2 items valid under the given schema`` (or ``has more than 1 item``).
+  0.64 changes no message; it fixes ``multipleOf`` for numbers past ``f64`` precision, and rejects a
+  ``contentEncoding: base16`` string holding a character whose uppercase form is a hex digit.
+  0.65 compiles a schema ``pattern`` or ``patternProperties`` that uses the escape ``\0`` (NUL) or ``[\b]``
+  (backspace, inside a class) and checks it, where it was reported as ``"…" is not a "regex"`` and checked nothing;
+  ``\0`` followed by a digit is still refused. No other message changes; 0.65 and 0.66 otherwise fix memory, stack
+  and run-time blow-ups of ``$ref`` under ``unevaluatedProperties`` or ``unevaluatedItems``, and make ``required``,
+  ``enum``, ``const`` and ``uniqueItems`` faster.
+
+- ⚡️ A need that does not set a link type takes the link type's default (or a predicate's) as a new list of the
+  same links, rather than a deep copy of each link: a project of 1452 needs and 484 link types builds about 15 %
+  faster (24.0 s to 20.4 s on Python 3.13, 27.5 s to 23.3 s on Python 3.12, measured locally). A default holding a
+  dynamic function is still copied deeply. No output changes. (:pr:`2616`)
+
+Bug fixes
+.........
+
+- 🐛 **An appended style keeps every class's look**: a :ref:`needextend`'s ``:+style:`` adds
+  its classes after a comma and a blank, so ``:style: red`` and ``:+style: green_bar`` give ``red, green_bar``, and
+  the need's card and its node in a :ref:`needflow` or ``flow()`` draw both classes. The append joined with a blank,
+  which merged the need's last class and the first appended one into one token, ``red green_bar``: the card drew
+  ``red`` and a bare ``green_bar`` class that no style rule names, and a diagram neither class's
+  :ref:`needs_styles` look, with no warning. Only the parts that are not empty are joined, a computed part
+  (``[[copy("status")]]``) by the text it resolves to, blanks alone being empty, so an empty ``:+style:`` leaves no
+  trailing blank, and an append onto an unset style sets it as written. An appended text is taken as written:
+  ``:+style: , green_bar`` on ``red`` gives ``red, , green_bar``, whose empty token is no class.
+  Every other string option still joins an append with a blank.
+  ``ENV_DATA_VERSION`` is 38: the first build after upgrading reads every document again.
+  **(changed output)** (:pr:`2623`)
+
+- 🐛 **A blank between a variant's name and its** ``:`` **is ignored**: ``<<v1 :a, b>>`` kept the blank in its
+  condition, ``"v1 "``, which names no :ref:`needs_variants` key, so the condition was evaluated as an expression and
+  the field failed with ``name 'v1' is not defined`` -- or, where the need has a field named like the variant, read
+  that field instead of the variant. The blanks between a condition written without brackets and its ``:`` are now
+  dropped, as those before the condition and after the ``:`` already were, so ``<<v1 :a, b>>`` names the variant
+  ``v1`` as ``<<v1:a, b>>`` does, in a field and in a needflow's ``:border_color:`` alike. A condition in brackets
+  is taken as written: ``<<[ v1 ]:a, b>>`` reads as it did (:ref:`needs_variant_support`).
+  **Changed output**: where a need has a field named like the variant, ``<<safety :a, b>>`` resolved silently from
+  that field; the variant now decides, as it does without the blank. (:pr:`2621`)
+
+- 🐛 **A** ``schema`` **key of** ``[needs]`` **in** :ref:`needs_from_toml` **is ignored, as ubCode ignores it**: a
+  ``[needs.schema]`` sub-table holding a ``schema_``-prefixed key (``schema_debug_path``) stopped the build with a
+  ``KeyError``, and a ``schema`` that is not a table was an ``Error loading 'needs_from_toml' file`` warning and nothing
+  of the file was read. The sub-table never set anything (its keys without the prefix were skipped), and ubCode does not
+  read it. The ``schema_*`` options are keys of ``[needs]`` itself (``schema_definitions_from_json = "schemas.json"``),
+  as they always were; a ``schema`` key is now ignored, as any other unknown key of ``[needs]`` is. (:pr:`2619`)
+
+- 🐛 **A word ending in** ``_`` **in a need card's label no longer ends the HTML build** (:issue:`2613`): the need
+  card parses its labels as inline reStructuredText -- a link type's ``outgoing`` and ``incoming`` labels (by
+  default its name and ``<name> incoming``), the field names
+  :func:`meta_all <sphinx_needs.layout.LayoutHandler.meta_all>` shows, the lines of a layout and the ``prefix``
+  of its ``meta``, ``image`` and ``link`` -- and a reference no card can resolve ended the build with
+  ``AssertionError: References must have "refuri" or "refid" attribute`` (or a ``KeyError`` or
+  ``NotImplementedError``): a word ending in ``_`` such as ``see_``, a field or link type named ``a_`` (set through
+  ``:a\_:``, MyST or :ref:`needimport`), and a footnote, citation or substitution reference (``[1]_``, ``[CIT]_``,
+  ``|sub|``). Each is now shown as written, ``see_``, and the build goes on; ``**strong**``, roles and a
+  reference with an embedded URI are drawn as before. (:pr:`2614`)
+
+- 🐛 **A field or link type whose name ends in** ``_`` **is one warning** (:issue:`2610`): docutils reads a
+  reStructuredText option's name as inline markup and may read a name ending in ``_`` as a hyperlink reference, so
+  ``:a_:`` reaches the directive as the option ``a``, and a field or link type named ``a_`` is not set by it
+  (``Unknown option 'a'``, or, where ``a`` is declared too, ``a`` set instead). Each such name, from ``needs_fields``,
+  ``needs_extra_options``, ``needs_links``, ``needs_extra_links``, a need type's ``fields`` or ``links``, or their
+  :file:`ubproject.toml` tables, is now one ``needs.option_name_underscore`` warning naming its declaration; the name
+  is declared and works as before. **A** ``-W`` **build of a project declaring such a name now fails on it**: rename
+  the field or link type, or add ``"needs.option_name_underscore"`` to ``suppress_warnings``
+  (:ref:`option names and case <needs_option_name_case>`). (:pr:`2612`)
+
+- 🐛 **A link type's older keys no longer end the build, and lose a PlantUML needflow in fewer places**
+  (:issue:`2607`): PlantUML loses the whole diagram where an arrow's brackets come before its first line character
+  (``-``, ``.``, ``=``, ``~``), and a ``style``, ``style_part``, ``line`` or ``color`` was written there:
+  beside an empty ``style_start`` and a ``style_end`` starting with ``<``, a head (``o->``), a blank, ``=`` or ``~``,
+  and beside a ``style_start`` of blanks alone or ending in a head (``<``, ``o``, ``*``).
+  Where ``style_start`` holds no line character, the brackets are now written right after the first line character
+  of the arrow (``<-[dotted]>``, ``o-[dotted]>``, ``=[dotted]>``),
+  drawn with the heads, the direction and the length the arrow has without them,
+  but for a ``style_end`` with a second line character before a direction word,
+  or before a ``0`` with more of the arrow after it
+  (``<`` and ``--up->`` are ``<-[dotted]-up->``), which is still lost;
+  a ``style_start`` that holds one, and ends holding brackets of their own (``-[norank]->``),
+  which PlantUML would draw otherwise, are written as before (:ref:`needflow_style_start`).
+  A ``style`` or ``style_part`` with a blank around a token or an empty piece (``dotted, #AA0000``, ``dotted,``)
+  lost the PlantUML diagram too; it is given to PlantUML trimmed of blanks, its empty pieces left out
+  (:ref:`links_style`).
+  And a ``style``, ``style_part``, ``style_start`` or ``style_end`` that is no string (a number, ``None``, a list)
+  in ``needs_links`` or ``needs_extra_links`` ended the build with a Python exception on Graphviz,
+  and a ``style_start`` or ``style_end`` on PlantUML too:
+  it is drawn as the link type's look reads it, a ``style`` with no line and no colour
+  and a ``style_start`` or ``style_end`` as empty,
+  but for a ``style`` or ``style_part`` that is truthy on PlantUML, written in the brackets as before;
+  on Graphviz, a ``style_start`` and a ``style_end`` that are both empty or no string
+  get the existing ``Unknown link start/end style ''`` warning, where the build ended.
+  Such a value is now also said, once per link type and key, as a new ``needs.config`` warning,
+  in ``needs_links``, ``needs_extra_links`` and their ``ubproject.toml`` tables
+  (a need type's ``links`` already reported it, and ignores the key):
+  a ``-W`` build of such a project now fails on it;
+  write the value as a string, or add ``needs.config`` to ``suppress_warnings``.
+  Every arrow whose text changed lost its diagram, or the build, before. (:pr:`2609`)
+
+- 🐛 **A need naming a layout that is not defined no longer ends the build** (:issue:`2324`): written on the need
+  (:ref:`need_layout`), carried by a record :ref:`needimport` reads, given by a :ref:`needextract`'s ``:layout:``, or
+  naming a card of :ref:`needs_card_layouts` that was skipped when it was compiled (an ``extends`` naming no
+  specification, regions no grid can draw), the name is reported as a warning of a new type, ``needs.layout_unknown``,
+  naming the need, the layout and the layout used instead: :ref:`needs_default_layout`, or ``clean`` when that one is
+  not defined either. The name a need carries is checked on the need, as a dead link is, and on the same builds (every
+  build that reads or writes a page, and from Sphinx 8 one that does neither too): every need of the project that is not
+  hidden and not external, once, at the need where it has a location, however often it is drawn, also one no builder
+  writes (none under ``needs_include_needs = False``). A hidden or an external need is reported only where it is
+  drawn (by a view, or a hidden need drawn collapsed under :ref:`needs_hidden_needs`), while that page is written; a needextract's ``:layout:`` is reported while its page is written, at the need it
+  draws. A report made while a page is written is made again only by a build that writes that page. Where the need was
+  drawn, the name ended the build with ``SphinxNeedLayoutException``: such a project did not build before, and a
+  ``-W`` build of it now fails on the warning, as on any other. Newly warned is a project in which such a need was
+  never drawn: one built only with the ``needs`` builder, which draws no need, or one that defines a layout in
+  :file:`conf.py` only under a tag and uses it in needs under ``.. only::`` of that tag. It built without a word, and
+  now gets one warning per such need, which fails a ``-W`` build. Define the layout, or add
+  ``"needs.layout_unknown"`` to ``suppress_warnings``, which silences every such name, also of a need that is drawn.
+  An error inside a layout's own lines (an unknown layout function or grid, an argument a function refuses) still ends
+  the build. (:pr:`2598`)
+
+- 🐛 **An unresolvable** :ref:`needs_default_layout` -- empty, or naming no layout (a skipped card of
+  :ref:`needs_card_layouts` among them) -- is one ``needs.config`` warning, on the builds that check the needs' layout
+  names, and ``clean`` is used in its place; it ended the build at the first need drawn with it. It is checked with
+  those names, when the needs are post-processed, so a layout an extension adds before the documents are read
+  resolves; one that ``add_need_layout`` adds after that step (from a ``doctree-resolved`` handler, say) is drawn, but
+  reported as not defined. A project whose every need names a layout of its own built with such a value without a
+  word, and now gets the warning. (:pr:`2598`)
+
+- 🐛 A card of :ref:`needs_card_layouts` with ``collapse = "open"`` draws the meta region's toggle, starting
+  open whatever the need's ``:collapse:`` says, as ``"closed"`` draws it starting closed; it drew no toggle, so a
+  reader could not close the meta region. The compiled layout says so with a new optional keyword of the
+  ``collapse_button`` layout function, ``fixed=True`` (the button starts as ``initial`` says, whatever the need's
+  ``:collapse:`` says), which a :ref:`needs_layouts` entry can use too. ``"honour"`` and ``"closed"`` compile and
+  draw as they did. (:pr:`2598`)
+
+- 🐛 A card of :ref:`needs_card_layouts` with ``header = false`` and a meta region (and neither a footer nor a side
+  region) is drawn, the meta region above the content, on a new grid, :ref:`grid_simple_headless`; it was skipped
+  as not expressible, and a need naming it ended the build. With a footer or a side region it is still skipped,
+  and a need naming it is now a ``needs.layout_unknown`` warning. No other grid changes. (:pr:`2598`)
+
+- 🐛 **Changed default**: a card of :ref:`needs_card_layouts` whose ``side`` region names no ``position`` draws it on
+  the right; it drew it on the left. A project with such a card sees its side column move: write
+  ``position = "left"`` to keep it where it was. A card extending one that names a position (``clean_l``, say) keeps
+  that position, and the built-in layouts (``clean_l``, ``clean_r``, ``focus_l``, ``focus_r``, ...) do not move.
+  (:pr:`2598`)
+
+- 🐛 In the places below that take a need id, a :ref:`need part <need_part>`'s address ``ID.part`` reads as its need,
+  as a link to a part already did.
+
+  The places: the targets of :ref:`role_need_outgoing` and :ref:`role_need_incoming`, the :ref:`needuml_jinja_uml`
+  and :ref:`needuml_jinja_flow` functions and the links ``import()`` follows, the ``:start:`` of :ref:`needsequence`,
+  the ``need_id`` of ``copy`` and of ``links_from_content``, and the ``from`` of a :ref:`derived field
+  <needs_derive>`'s ``copy`` and ``content_links`` rules; ``links_from_content`` and ``content_links`` read the
+  need's whole content. ``:need_incoming:`` given a part address lists the links that point at the part,
+  its own back links. The roles, the needuml functions and needsequence ended the build on a part
+  address, and ``copy``, ``links_from_content`` and a rule's ``from`` reported an error and gave no value. An
+  address naming a part its need does not have is
+  treated as an id naming no need, except that the two roles report it as ``:need:`` reports a missing part.
+  **Changed output**: a ``:need_outgoing:`` or ``:need_incoming:`` naming no need, which ended the build too, is now
+  reported as ``:need:`` reports one (a ``needs.link_ref`` warning) and rendered as an unresolved reference. The need
+  card's outgoing row and the list ``:need_outgoing:`` renders show a link to a part of an external need as they show
+  one to a local part, linked to the part's anchor as ``:need:`` links it, where they showed the need's id and linked
+  the need. (:pr:`2551`, :pr:`2553`, :pr:`2567`)
+
+- 🐛 Seven more places read a :ref:`need part <need_part>`'s address ``ID.part``, or a link to a part, as a link to a
+  part is read: the address is split once at its first ``.``, and names the need when the need has the part.
+
+  - :ref:`needextract` given ``REQ_1.p1`` extracts ``REQ_1``, where it read the address as it read any argument naming
+    no need (as a filter, reported as invalid, or, under an id pattern accepting it whole, as an id naming no need).
+    An argument that is the address of a part an existing need has always names that need, also when it could be read
+    as a filter: given a need ``var`` with a part ``flag``, ``var.flag`` extracts ``var``. Any other argument is read
+    as before, an address of a part the need does not have included.
+  - :ref:`needextend` given a part address still refuses it, with the same warning and strictness, now saying that
+    the address names a part of the need and to extend the need.
+  - :ref:`needflow`'s ``:root_id:`` naming a part starts the walk at the part's need, where it drew nothing, and the
+    walk follows a link to a part to the part's need. The walk's first incoming step follows only the links that
+    point at the part, its first outgoing step follows the need's links, and every later step follows the links of
+    the need it reaches.
+  - A schema's network rule validates the need a link to a part names, where it reported a broken link
+    (:issue:`2337`).
+  - A link to the empty part, ``REQ_1.``, which no need has, keeps its ``.`` where the link is stored, written to
+    needs.json and reported, where the ``.`` was dropped.
+
+  Given to needextend or ``:root_id:``, an address naming a part its need does not have is treated as an id naming no
+  need, and a link to one stays a dead link.
+
+  **Changed output**:
+
+  - A ``:root_id:`` diagram whose needs link to parts now holds the needs those links lead to.
+  - A :ref:`needtable` link cell splits a link at its first ``.``, where it took the second dot-separated segment as
+    the part, and writes a link to a part its need does not have as text, as it writes a link to a need that does not
+    exist, where it linked ``#ID.part`` (:issue:`2488`). A link naming a need whole, whose id holds a ``.``, is
+    written as before.
+  - A needflow edge is drawn as a part edge when its link names a part, so a link from a need whose id holds a ``.``
+    is drawn as a link between needs, where it was drawn as a part edge (:issue:`2488`).
+  - A link written ``REQ_1.`` is ``REQ_1.`` in needs.json, in its dead-link warning and in a filter
+    (``"REQ_1." in links``), where it was ``REQ_1``. So a needtable link cell writes it as text, a needflow draws no
+    edge for it and its walk does not follow it from the need that holds it (it still counts in ``REQ_1``'s back
+    links, so a walk into ``REQ_1`` reaches the need holding it), and a schema's network rule reports it as a broken
+    link, where each read it as a link to ``REQ_1``.
+
+  The first build after upgrading reads every document again. (:pr:`2552`, :pr:`2553`)
+
+- 🐛 The text of a :ref:`need part <need_part>` written ``(id) text`` no longer keeps the white space after its
+  ``(id)`` (:issue:`1437`): ``(p1) first`` has the text ``first``, where it had ``" first"``, and a text written on the
+  line after its ``(id)`` no longer starts with a line break. White space at the end, which a MyST role can hold, is
+  removed too; white space and line breaks inside the text are kept. White space is Unicode's ``White_Space``. No
+  part id changes, and a part with no ``(id)`` keeps its whole text as written. A part a record states keeps its
+  text as given wherever that part is kept, as the ``parts`` of an external need are, but for its line breaks
+  where a need whose content is read takes it (see the entry on the parts a record states, above).
+
+  **Changed output**: a part's text wherever it is shown or read: in needs.json ``parts`` (and ``content.parts`` of
+  the draft format 2a1); as ``content`` in a filter; in the text of ``:need:`` and of a need card's link to a part,
+  whose 30-character cut (:ref:`needs_role_need_max_title_length` for ``:need:``) now counts from the first word; in
+  :ref:`needtable` ``:show_parts:`` rows and :ref:`needflow` labels, so a needflow image is written again under a new
+  name; and on the page where a part directly follows a character other than white space, such as punctuation:
+  ``(\ :np:`(p1) first`)`` renders ``(first p1)`` where it rendered ``( first p1)``. A filter comparing
+  ``content == " first"`` must drop the space. The first build after upgrading reads every document again. (:pr:`2555`)
+
+- 🐛 A :ref:`need part <need_part>` in a need's content no longer stops a builder from writing its page. ``text``,
+  ``man`` and ``epub`` ended the build on a page with a part (``departing unknown node type: NeedPart``), and
+  ``texinfo`` warned ``unknown node type``: only ``html`` and ``latex`` knew the node. A writer, another extension's
+  included, now gets such a part as the inline text it is, with its id and its link. **Changed output**: ``xml`` and
+  ``pseudoxml`` no longer write a ``NeedPart`` element around a part; the part's ``inline`` (class ``need-part``, the
+  part's id) inside it is written as before. ``html`` and ``latex`` output does not change. (:issue:`2556`, :pr:`2558`)
+
+- 🐛 A :ref:`needflow` drawn with the graphviz engine renders when it draws a :ref:`need part <need_part>` with no
+  text, or a need with no title: ``dot`` refused the empty ``<b></b>`` that took the text's place, and the whole
+  diagram was not rendered. Such a node is now labelled by its type and id. The PlantUML engine was not affected.
+  (:issue:`2557`, :pr:`2558`)
+
+- 🐛 A :ref:`needflow` drawn with the graphviz engine renders when it draws a need whose type has an empty title in
+  :ref:`needs_types`: ``dot`` refused the empty ``<font point-size="12"></font>`` that took the type's place, and the
+  whole diagram was not rendered. A node whose type title is empty, or white space only, now has no type line and
+  is labelled by the rest (its title, where it has one, and its id); a :ref:`need part <need_part>` keeps its
+  ``(part)`` line. Every other node's label does not change. (:pr:`2561`)
+
+- 🐛 A page with a :ref:`needflow` drawn with the graphviz engine builds with the ``epub`` builder, which ended the
+  build on it (``departing unknown node type: NeedflowGraphiz``): ``epub`` writes with the html writer but looks the
+  visitors of a node up under its own name, and another extension sphinx-needs loads registers one there, so a node
+  registered for ``html`` alone was unknown to it. Every node sphinx-needs registers for ``html`` is now registered
+  for ``epub`` with the same visitors. So a ``:need:`` role in the title of a page that a toctree lists, and a
+  :ref:`need part <need_part>` in a section title, no longer end an ``epub`` build either. **Changed output**: a
+  :ref:`needtable` in an epub carries the attributes it carries in html (``data-needstable-*`` on the table,
+  ``data-*`` and ``scope`` on its rows and header cells). ``html``, ``latex`` and every other builder's output does
+  not change. (:pr:`2561`)
+
+- 🐛 A :ref:`needlist`, :ref:`needtable` or :ref:`needextract` that lists a need on a page the ``latex`` or ``texinfo``
+  builder leaves out, such as an ``:orphan:`` page or one only another of the ``latex_documents`` reaches, no longer
+  ends the build (``sphinx.errors.NoUri``). The need is listed, its text with no link, as Sphinx writes a
+  cross-reference whose target the builder leaves out. Where the need's page is written, nothing changes, and the
+  output of every other Sphinx builder does not change. (:issue:`166`, :issue:`347`, :issue:`902`, :issue:`1288`,
+  :pr:`2564`)
+
+- 🐛 An incremental build no longer keeps needs of :ref:`needs_external_needs` that an earlier build loaded and the
+  sources no longer give. Such needs stayed in the environment beside the current ones, and kept warning, when a
+  source's ``id_prefix``, ``json_path``, ``json_url`` or ``version`` changed, when a source was removed, or when a need
+  was removed from a source's file, until a build started from a fresh environment (``-E``). The needs the previous
+  build loaded are now removed before the sources are loaded again. That step removes nothing else: a need of the
+  project that has taken one of their ids, and an external need an extension added through ``add_external_need``, are
+  left as they are. A fresh build does not change. The first build after upgrading reads every document again.
+  (:issue:`2523`, :pr:`2565`)
+
+- 🐛 An incremental build re-writes the page of a need showing a value copied from another need, a derived ``copy``
+  rule's ``from`` or the ``need_id`` of ``copy`` naming it, in two cases where the page kept the old value until a
+  full build: the need named has a ``.`` in its id and changed, and a need whose id is a part's address ``ID.part``
+  was added or removed in another document, so the copy reads that need, or the part's need again. The page of the
+  need a :ref:`needextend` names by an id holding a ``.`` is re-written when the extend changes, likewise. (:pr:`2567`)
+
+- 🐛 A :ref:`need part <need_part>`'s ``title`` is its text, wherever a part is read, as a :ref:`needtable` row and
+  ``:need:`` already showed it; :ref:`filter_string` said a part keeps its own, and the code read the title of the
+  part's need (:issue:`2356`). A need's own ``title`` does not change, and a :ref:`needflow` with its default labels
+  shows a part's text as before.
+
+  **Changed output**: a filter that meets a part reads its ``title`` as its text, whether or not it asks for parts.
+  The filter of a :ref:`needtable`, :ref:`needlist`, :ref:`needflow`, :ref:`needgantt`, :ref:`needpie` or
+  :ref:`needbar`, or of :ref:`need_count`, that tests ``title``, a needflow's :ref:`highlight <needflow_highlight>`
+  or :ref:`border_color <needflow_border_color>`, a needgantt's :ref:`milestone_filter <needgantt_milestone_filter>`
+  and a :ref:`sort_by <option_sort_by>` ``title`` now match or order a need part by its text, where the view's
+  filter tests need parts (:ref:`needs_views_include_parts`), so such a view lists, counts or marks a need's parts
+  only where their text matches, where it matched them by their need's title:
+  ``:filter: title == 'Alpha'`` listed the need titled *Alpha* and each of its parts, and now lists the need alone.
+  A needlist line of a part shows the part's text (``p1: brake fast``), where it showed its need's title
+  (``p1: Alpha``); a needgantt element of a part is labelled by its text; a needtable sorted by ``title`` sorts the
+  rows of parts by their text. A filter or join that asks for parts (``include_parts``) and tests ``title`` --
+  :ref:`links_from_filter`, a derived ``links`` rule's ``where``, and the joins of :ref:`links_from_match` and of a
+  ``links`` rule with ``join`` -- matches a part by its text, and no longer matches the parts of a need by the need's
+  title, so the links it derives can change. In Python, ``NeedPartItem["title"]``
+  (:py:class:`~sphinx_needs.need_item.NeedPartItem`, what an extension, filter code, a
+  :ref:`filter-func <filter_func>` or a dynamic function reads of a part) is the part's text, and a custom
+  :ref:`needs_diagram_template` that reads ``{{title}}`` gets the part's text. The need's title is the title of the
+  need a part's ``id_parent`` names: a filter meant for the parts of a need names that need, such as
+  ``is_part and id_parent == "REQ_1"``. needs.json does not change, except through such a derived link and the back
+  links it gives. (:pr:`2570`)
+
+- 🐛 A :ref:`needtable` with :ref:`show_parts <needtable_show_parts>` lists a :ref:`need part <need_part>` once,
+  under its need, where a filter matching the need and the part listed the part twice: as a row of its own, and
+  again under its need (:issue:`336`). A part the filter matches whose need is not a row keeps its row of its own.
+  This is decided before the sort and the ``:max_items:`` cap.
+
+  **Changed output**: such a table has fewer rows, and its ``:max_items:`` cap counts a need with its parts as one
+  entry, so it can keep more needs than before, and its notice and ``needs.max_items`` warning give the smaller
+  total. A part the filter matched is listed once, under its need, without the row style its own row had:
+  ``:style_row:`` is not applied to a ``:show_parts:`` row. This fix changes no table without ``:show_parts:``; such
+  a table whose filter or sort reads ``title`` changes through the fix above. (:pr:`2570`)
+
+- 🐛 A :ref:`needgantt` draws an element whose title holds a line break or brackets, or is empty, where PlantUML
+  refused the whole chart. A need part's title is its text, where each of these is ordinary, and a need's title could
+  hold them too. The element's label is now its title on one line, each run of white space one space, the
+  element's id when the title is empty, and each bracket written so that the chart draws it as a bracket.
+
+  **Changed output**: a double space, a tab or a no-break space inside a title is drawn as one space. A title
+  with single spaces and no bracket is drawn as before. (:pr:`2570`)
+
+- 🐛 The text of a :ref:`need part <need_part>` role is on the page where the role makes no part. A second role
+  with a part id its need already has, such as ``(p1) the second`` after ``(p1) the first``, and a role outside
+  every need rendered nothing, in every builder: ``Marks the first p1 and the second here.`` read ``Marks the first
+  p1 and  here.``. Such a role is now its text, as plain text: no id, no anchor, no link and no ``need-part``
+  class. The first role of an id is still the part, and the ``needs.duplicate_part_id`` warning, still one per
+  repetition, now says so (``Need 'REQ_1' already has a part 'p1': the first role of an id marks the part, this
+  one is shown as plain text.``), where it said the part "may get overridden", which has not been so since 6.0.0.
+  A role in a section title is not changed and still shows no text.
+
+  A part's address ``ID.part`` is now an anchor in ``latex`` and ``texinfo`` output. LaTeX wrote no label for it,
+  so every link and :ref:`need <role_need>` reference to a part was an undefined reference in the PDF, and texinfo
+  wrote the anchor at the end of the output file, so a link to a part landed there. Both now anchor it at the start
+  of the part's text, once per page: where a page shows the part twice, as a ``needextract`` of a need on the
+  need's own page does, at the first, as a browser does with an id a page holds twice. A part is not anchored at
+  its text in a caption (of a figure, a code block or a ``literalinclude``), where a LaTeX anchor stops
+  ``pdflatex``, so there it is left as it was in both, nor, in texinfo, in text that writer writes as plain text
+  (an admonition's title, a hyperlink's text, a ``centered`` line), so its anchor stays where it was.
+
+  **Changed output**: the repeated and the outer roles' text, in every builder; in ``latex``, a label at the start
+  of each part, once per page: ``\phantomsection\label`` in running text, a bare ``\label`` in a title, none in a
+  caption; in ``texinfo``, its ``@anchor`` there instead of at the end of the file. A part in ``html``,
+  ``dirhtml``, ``singlehtml`` and ``epub`` is written byte for byte as before, its id on the ``need-part`` span,
+  and so is a part in ``xml`` and ``pseudoxml``. Stored parts, ``needs.json``, filters and links do not change.
+  (:pr:`2577`)
+
+Documentation
+.............
+
+- 📚 Three corrections: the example under :ref:`needs_default_style` set ``needs_default_layout`` to
+  ``'border_yellow'``, which is neither the option nor a style; it sets ``needs_default_style = 'yellow_border'``.
+  The class list under :ref:`layouts_styles` printed the style class as ``needs_style_needs_blue``; it is
+  ``needs_style_blue``, and the list now shows the line a build writes, ``needs_type_<type>`` included.
+  :ref:`needs_flow_link_types` and :ref:`needflow_link_types` taught the setting as choosing the link types a
+  needflow draws; it changes no diagram on either engine (a needflow without ``:link_types:`` draws every link
+  type but the summary ones), and the two pages now say so. The setting is not deprecated. (:pr:`2598`)
+
+Internal changes
+................
+
+- 🧪 A contract for :ref:`need parts <need_part>` and a conformance corpus that pins it,
+  ``tests/fixtures/parts_conformance.toml``: a part is an id, a text and the links that point at it, of one need,
+  with no fields, no type and no outgoing links. Its cases, one project each, pin the role's grammar, which need a
+  part belongs to, a repeated id, the address ``ID.part[condition]``, links to a part and their back links, and what
+  a part answers in a filter that asks for parts; ``design/parts-contract.md`` states the rules and names what is
+  not on the page yet. This repository is the corpus's repository of record, and ubCode vendors it. One case is
+  marked as an expected failure of sphinx-needs: a hidden need has no parts (:issue:`1321`). No behaviour changes.
+  (:pr:`2550`)
+
+.. _`release:9.3.0`:
+
+9.3.0
+-----
+
+:Released: 19.11.2026
+:Full Changelog: `sphinx-needs-v9.2.0...sphinx-needs-v9.3.0 <https://github.com/useblocks/sphinx-needs/compare/sphinx-needs-v9.2.0...sphinx-needs-v9.3.0>`__
+
+Qualified need directives lead this release: every need type is also written ``.. need:<type>::`` (a
+``{need:<type>}`` fence in MyST), and :ref:`needs_directive_name` says whether the bare ``.. <type>::`` is the need
+where another directive has that name too, so a project keeps both sphinx-design's ``step`` and a need type
+``step``. A need id may name a namespace: with :ref:`needs_namespaced_ids` on, ``nc::m2::REQ_1`` is the need
+``REQ_1`` in the namespace ``nc::m2``, and ``c.in_namespace()``, ``c.id.ns`` and ``c.id.local`` select by it. The
+switch is off by default in 9.x and on by default from 10.0: set it either way to keep a project's reading through
+that release. Two further additions are opt-in: the draft ``needs.json`` format 2a1 (experimental), whose records
+carry each need's source from project to project, and :ref:`needs_import_restrict_content`, which parses imported
+content with file insertion and raw markup switched off. Templates render with minijinja 3.1, where 9.2.0 used 2.x,
+and a value a template builds itself may print differently. Several fixes change output; two to read before
+upgrading: a boolean is no longer accepted as an ``integer`` or ``number`` value (:pr:`2540`), and a filter that
+fails where it is tested need by need, or a needsequence or needgantt over a part link, a dead link or an unknown
+link type, no longer ends the build (:pr:`2541`). ``ENV_DATA_VERSION`` is 28, was 25: the first build after
+upgrading reads every document again. This release requires ub-needs-exchange 1.2.0 and ub-project 1.3.0.
+
+Improvements
+............
+
+- ✨ **Namespaced ids**, opt-in: with :ref:`needs_namespaced_ids` on, a need id holding ``::`` names a namespace,
+  ``nc::m2::REQ_1`` being the need ``REQ_1`` in the namespace ``nc::m2``, and a filter selects a namespace and
+  everything below it with ``c.in_namespace("nc")`` (:ref:`namespaced_ids`, :pr:`2517`)
+
+  Turn it on with ``needs_namespaced_ids = True`` (``[needs] namespaced_ids = true``). It is off by default in the
+  9.x series and **on by default from 10.0**: set it either way to keep a project's reading through that release.
+  With it on, an id is split at its last ``::``, each segment before it made of ASCII letters, digits, ``_`` and
+  ``-``; the id itself is unchanged, the need's key, anchor and ``needs.json`` id, and a link names it whole. In a
+  filter, ``c.id.ns`` is the namespace as text (``""`` for none), ``c.id.local`` the local id, and
+  ``c.in_namespace()`` compares by segments, so ``nc`` does not select ``ncx::REQ_1`` (:ref:`filter_namespace`); in
+  Python a need has ``id_ns``, ``id_ns_segments`` and ``id_local``. The three filter names are defined in every
+  project; off, every need is in no namespace. The filter names and the attributes are experimental; the switch is
+  not.
+
+  A project that does not set the switch sees no change but one full re-read of its sources after upgrading (every
+  need now stores its namespace). A project that turns it on sees, besides the new names:
+
+  - :ref:`needs_id_regex` and a need type's ``id_regex`` accept an id whose local id matches, or which matches as a
+    whole: with the default pattern ``nc::REQ_00001`` is accepted, and every id accepted before still is. As the
+    local id is tried first, a pattern cannot refuse a namespace (``^(?!.*::)…`` accepts ``nc::REQ_1``);
+  - an id the project writes or generates that holds ``::`` but does not split cleanly (``A::::B``,
+    ``std::vector<int>::size``) is kept as a plain id and reported as ``needs.id_namespace``, which fails a ``-W``
+    build until the id is corrected, the switch is turned off again, or the warning type is suppressed
+    (``suppress_warnings = ["needs.id_namespace"]``); imported and external needs are not reported;
+  - a dead link or a ``:need:`` role naming a bare id that no need has, and exactly one need has as its local id in a
+    namespace, ends ``(did you mean 'nc::REQ_2'?)``;
+  - an ``id_prefix`` ending in ``::`` on :ref:`needimport` or :ref:`needs_external_needs` puts the imported needs
+    into that namespace.
+
+- ✨ A filter that reads ``c.id.ns``, ``c.id.local`` or ``c.in_namespace()`` while :ref:`needs_namespaced_ids` is
+  off is reported as ``needs.namespaced_ids_off``, naming the filter, once per place it is written (once per build
+  where the place gives no location, such as a constraint): every id is plain then, so ``c.in_namespace("nc")``
+  selects no need and ``not c.in_namespace("nc")`` every need. The answer is unchanged; turn the switch on, or
+  suppress the warning type (``suppress_warnings = ["needs.namespaced_ids_off"]``). With it, a ``c.is_a`` naming
+  no need type (``needs.filter_type``) is no longer lost in a ``calc_sum`` filter over a computed field, nor at a
+  place with no location (a constraint, say) that shares its filter string with a ``copy`` filter (:pr:`2518`)
+
+- ✨ :ref:`needs_import_restrict_content`, opt-in: the content of a need :ref:`needimport` creates, and the text its
+  templates render, is parsed with docutils' file insertion and raw markup switched off: an ``include``,
+  ``literalinclude``, ``csv-table :file:`` or ``raw`` in it does not run, a ``needimport`` in it reads no file, and
+  MyST's raw HTML in it is removed (``needs.import_restrict``). Turn it on with
+  ``needs_import_restrict_content = True`` (``[needs] import_restrict_content = true``); it is off by default in 9.x
+  and planned to be on by default in a later release. It narrows what imported content can do and is no substitute
+  for trusting the file: its entry lists what it does not cover, filter strings, which are evaluated as Python, among
+  them (:issue:`2259`, :pr:`2542`)
+
+- ✨ **Qualified need directives and** :ref:`needs_directive_name`: every need type is also written
+  ``.. need:<type>::`` (a ``{need:<type>}`` fence in MyST), and a project chooses whether the bare ``.. <type>::`` is
+  the need where another directive has the name too (:pr:`2507`)
+
+  ``need`` is a Sphinx domain of sphinx-needs' own that serves each need type's directive under its qualified name,
+  whatever else the project loads (:ref:`need_qualified`). :ref:`needs_directive_name`, and a ``directive_name`` in a
+  :ref:`needs_types` entry for one type, say what the bare name is: ``"claim"``, the need, over the other directive (what
+  a need type has always done); ``"yield"``, the other directive, so a project keeps both sphinx-design's ``step`` and a
+  need type ``step``, written ``.. need:step::``; or ``"qualified"``, never the need. Both keys are read from
+  ``ubproject.toml`` too (``[needs] directive_name``), where ubCode reads them.
+
+  While neither is given, a need type taking another directive's name is one ``needs.directive_name_clash`` warning
+  that names the fix, in place of Sphinx's ``directive 'step' is already registered and will not be overridden
+  [app.add_directive]``, which said the opposite of what happened. It is silent where ``app.add_directive`` is
+  suppressed, as Sphinx's was. A need type named as a ``std`` or primary-domain directive (``glossary``, ``data``),
+  which a bare directive never reached, is now reported the same way, where nothing was said. A need type's
+  ``directive`` with a ``:`` is a ``needs.config`` warning and its entry is ignored, and ``add_need_type`` refuses it.
+
 - ✨ **needs.json format 2a1 (experimental draft)**: write it with :ref:`needs_json_format_version` ``= "2a1"``,
   off by default (:pr:`2484`)
 
@@ -23,7 +1131,7 @@ Improvements
   builder obey the option; :ref:`needs_json_exclude_fields`, :ref:`needs_builder_filter`,
   :ref:`needs_reproducible_json` and :ref:`needs_json_include_link_conditions` apply, while
   :ref:`needs_json_remove_defaults` and :ref:`needs_file` are ignored, each with a warning. The format is
-  :ref:`needs_builder_format_2a1`.
+  :ref:`needs_builder_format_draft`.
 
   :ref:`needimport` and :ref:`needs_external_needs` read a 2a1 file, and an imported or external need keeps the
   source its record carries before the hops of this build, so re-exporting it writes them all: the source travels
@@ -90,36 +1198,103 @@ Improvements
   ``4 % 0``, and a slice with a negative step works (``[1, 2, 3][5:0:-1]`` is ``[3, 2]``). The full list is
   minijinja's own `changelog <https://github.com/mitsuhiko/minijinja/blob/main/CHANGELOG.md>`__.
 
-- 👌 A need template's undefined names and unresolved fields are reported; the output is unchanged
-  (:ref:`need_templates_portability`, :pr:`2474`)
-
-  A name a template uses that nothing defines (a typo, a field another need type declares) still renders empty,
-  and is now one ``needs.template_undefined`` warning at the need, naming the template and the expression: each
-  template is rendered strictly first and, when that fails, leniently again, as before. A name tested with
-  ``{% if x is defined %}`` or given a ``default`` is not reported. A render-context function returning a plain
-  value is called once per call, as with one render; any other call runs again in the second render. A template
-  naming a field that holds a dynamic function, a variant or a derived value -- resolved only after every document
-  is read, so it renders as its unset value -- is one ``needs.template_unresolved`` warning naming the field. A
-  build run with ``-W`` that has such a template now fails: typically a template shared across need types that
-  reads one type's own field. Guard the name in the template (``{{ x | default('') }}``,
-  ``{% if x is defined %}``), or silence the warning with ``suppress_warnings = ["needs.template_undefined"]``.
-
-- 👌 A hidden need's ``pre_template`` and ``post_template`` are not rendered: no output of them was ever shown,
-  and its ``pre_content`` and ``post_content`` in ``needs.json`` are now null. Its content template is still
-  rendered (:pr:`2474`)
-
-Deprecations
-............
-
-- ⚠️ ``needimport`` applying a record's ``pre_template`` or ``post_template`` is deprecated, and stops in 10.0
-  (:ref:`needimport_templates`, :pr:`2474`)
-
-  Where the importing project has a template of that name it is still applied, with one ``needs.deprecated``
-  warning per directive and template naming the directive's own ``:pre_template:`` / ``:post_template:``; where it
-  has none, the name is no longer applied (and no longer loses the need, below).
+- 👌 :ref:`needs_from_toml` is read as `TOML 1.1 <https://toml.io/en/v1.1.0>`__, through ub-project 1.3.0, which
+  this release requires: an inline table may span lines or end with a trailing comma, a string may use the ``\e``
+  and ``\xHH`` escapes, and a time or a datetime may leave out its seconds; valid TOML 1.0 reads as before
+  (:pr:`2476`)
 
 Bug fixes
 .........
+
+- 🐛 :ref:`needs_json_format_version` can be set on the command line: ``-D needs_json_format_version=2a1`` writes a
+  2a1 file
+
+  Sphinx converted a ``-D`` value by the type of the option's default, the integer ``1``, so ``2a1`` was dropped as
+  an invalid number and the file was written in format 1. The value is now passed through as the text it is, and the
+  text ``"1"`` is format 1 wherever it is set (``-D needs_json_format_version=1``, ``conf.py``, ``ubproject.toml``);
+  from ``conf.py`` and ``ubproject.toml`` it was reported as an unknown value. Unset, the option still reads the
+  integer ``1``. A build whose value differs from the previous build's reads the project again, so that it writes the
+  file in the format asked for on every supported Sphinx (on Sphinx 7.4 a build that read nothing wrote no file);
+  ``-D needs_json_format_version=1`` after a build that left the option unset, or the reverse, is such a build: the
+  text and the integer are both format 1 and differ as values (:issue:`2530`, :pr:`2539`)
+
+- 🐛 A :ref:`needsequence` over need ids holding ``::`` (or another character PlantUML refuses in a name, such as
+  ``-``) renders, and shows each participant by its title or its id (:pr:`2515`)
+
+  It wrote each need id as it is as a PlantUML participant name. For a participant that sends a message, which is
+  declared with its title, an id such as ``SUPPLIER::USER_A`` (which the default :ref:`needs_id_regex` accepts) or
+  ``USER-A`` made the diagram a PlantUML syntax error, and so did a receiver that sends none, but for one whose id
+  holds ``:``, which was drawn wrongly instead (``SUPPLIER::B`` as a participant ``SUPPLIER`` with the message
+  ``:B: …``). A participant is now named as :ref:`needflow` names a need in a PlantUML diagram, over the
+  participants of the one diagram: each character PlantUML refuses in a name becomes ``_``, and two ids that become
+  the same name are told apart by a numeric suffix. What the reader sees keeps its text: a participant that sends a
+  message shows its title, and a receiver that sends none shows its id, as before; in a diagram where such a
+  receiver's name is not its id, every such receiver is declared, in the order the arrows reach them. The message
+  labels are unchanged, and a diagram whose ids hold none of those characters is written as before. The first build
+  after upgrading reads every document again.
+
+- 🐛 The default item of a :ref:`variant <needs_variant_support>` may hold ``::``, as a need id such as
+  ``SUPPLIER::REQ_2`` does (:pr:`2515`)
+
+  ``<<[False]:X, SUPPLIER::REQ_2>>`` read its last item as the variant name ``SUPPLIER`` with the value ``:REQ_2``,
+  so the field or link was left empty with a ``needs.dynamic_function`` warning that ``name 'SUPPLIER' is not
+  defined``. What remains of a variant is now its default value when it holds no single ``:`` (one with no ``:``
+  beside it), so the value is ``SUPPLIER::REQ_2``. While a single ``:`` remains, an item's name ends at its first
+  ``:``, as before: a variant reads differently only where the colons left in it all stand in runs of two or more
+  (``<<x:nc::A, nc::B>>``, ``<<a:::b>>``), and ``<<debug::need:`X`>>`` still names ``debug``. The first build
+  after upgrading reads every document again.
+
+- 🐛 :ref:`needs_build_json_per_id` and the :ref:`needs_id builder <needs_id_builder>` encode the characters of a need
+  id that a file name cannot hold on every system, such as ``:``, in the name of the need's file **(changed output)**
+  (:pr:`2515`)
+
+  Each file was named ``<id>.json`` with the id as it is, so ``SUPPLIER::REQ_1``, which the default
+  :ref:`needs_id_regex` accepts, gave ``SUPPLIER::REQ_1.json``, a name Windows refuses, and an id holding ``/`` could
+  not be written (an error). ``<`` ``>`` ``:`` ``"`` ``/`` ``\`` ``|`` ``?`` ``*``, the control characters U+0000 to
+  U+001F and ``%`` are now each written as ``%`` and two upper-case hex digits (``SUPPLIER%3A%3AREQ_1.json``), in both
+  needs.json formats. The file of an id holding none of them keeps its name, and every file's content is unchanged;
+  files an earlier release wrote under the old name are not removed. Not handled: an id too long for a file name,
+  Windows' reserved device names (``NUL``, ``CON``, …), and names differing only by case.
+
+- 🐛 An ``id_prefix`` of :ref:`needimport` or :ref:`needs_external_needs` leaves a longer ``::``-joined id in a
+  need's content as it is **(changed output)** (:pr:`2515`)
+
+  The prefix rewrites each id of the file written in a need's content, and it took ``:`` as a word boundary, so with
+  the file id ``PLAIN_1`` and the prefix ``SUP::`` the text ``other::PLAIN_1`` became ``other::SUP::PLAIN_1`` and
+  ``PLAIN_1::x`` became ``SUP::PLAIN_1::x``, although neither names the file's ``PLAIN_1``. A file id directly after a
+  ``::`` that follows a letter, digit, ``_`` or ``-``, or directly before a ``::`` that one of those follows, is now
+  left as it is, whatever the prefix; any other character beside the ``::`` (white space, punctuation, a third ``:``,
+  the end of the text) joins nothing. So an id of the file that itself holds ``::`` (``nc::REQ_1``) is still rewritten
+  as a whole, and so are an id beside a single ``:`` (``:need:`PLAIN_1```, ``PLAIN_1: text``) and one before a ``::``
+  that ends the text or is followed by white space (``see PLAIN_1::`` before a literal block). Each id of the file is
+  tested on its own, so where a longer file id is now left as it is, a shorter file id inside it may be rewritten:
+  with the file ids ``REQ_1.SUB_2`` and ``SUB_2``, ``x::REQ_1.SUB_2`` becomes ``x::REQ_1.SUP::SUB_2``, where it was
+  ``x::SUP::REQ_1.SUB_2``. The first build after upgrading reads every document again.
+
+- 🐛 A one-word :ref:`needextend` argument holding ``(``, ``=``, ``'`` or ``"`` is a filter **(changed output)**
+  (:pr:`2515`)
+
+  ``needextend`` read every one-word argument as a need id, so ``c.this_doc()``, ``c.is_a('req')`` and
+  ``status=="open"``, written without a space, were reported as ids that do not exist (and ended the build under
+  :ref:`needs_needextend_strict`). A one-word argument holding any of ``(``, ``=``, ``'`` or ``"`` is now a filter;
+  every other one-word argument is an id, as before, so a comparison without ``=`` such as ``priority>3`` is still
+  read as an id (write it ``"priority>3"``). A one-word argument naming an existing need whose id holds ``(``,
+  ``=``, ``'`` or ``"`` is now a filter too; write it ``<id>`` (``<REQ_001(A)>``), as ``<…>`` still forces an id.
+  The first build after upgrading reads every document again.
+
+- 🐛 A filter that is not a Python expression no longer aborts the build where a view's ``:filter:``, the
+  ``needextract`` argument, a ``needpie`` or ``needbar`` ``:filter:`` or line, ``need_count``, needuml's ``filter()``,
+  :ref:`needs_warnings` or :ref:`needs_builder_filter` takes it (:pr:`2515`)
+
+  ``needextract:: nc::missing`` (an id the :ref:`needs_id_regex` refuses is read as a filter), or the same string as
+  the ``:filter:`` of a ``needtable``, ``needlist``, ``needflow``, ``needgantt``, ``needextract``, ``needpie`` or
+  ``needbar``, a line of a ``needpie`` or ``needbar``, a ``need_count``, needuml's ``filter()``, a
+  :ref:`needs_warnings` entry or the :ref:`needs_builder_filter`, ended the build with ``invalid syntax``. It is now
+  one ``needs.filter`` warning naming the string and the error, at the directive, where there is one, and it
+  matches no need. ``needextend``'s filter form and ``copy(filter=...)``, which reported such a string already, keep
+  their messages. needflow's ``:highlight:``, needgantt's ``:milestone_filter:``, :ref:`needs_constraints` and
+  needsequence's ``:filter:`` report it too, as any filter that fails there (:issue:`2252`). Not changed: a filter too
+  deep for Python's parser still ends the build, as before.
 
 - 🐛 Every link condition reads back as it was written, one that ends in ``]`` or starts with ``[`` included, so a
   ``needs.json`` written with link conditions keeps them through :ref:`needimport` and :ref:`needs_external_needs`
@@ -193,7 +1368,7 @@ Bug fixes
 
   sphinx-needs before 4.0 wrote a need's content as ``description``; that legacy ``description`` is now read as the
   content only when the record has no ``content`` key, after its schema defaults are merged -- the rule of
-  ub-needs-exchange, whose next release carries it. A need without content, which sphinx-needs writes as
+  ub-needs-exchange 1.2.0, which this release requires. A need without content, which sphinx-needs writes as
   ``"content": ""`` (or, with ``needs_json_remove_defaults``, as the schema's ``content`` default), lost its
   ``description`` field into the content, and a need with neither content nor a ``description`` (a nullable field
   written as ``null``) was refused. A link type of that name was refused on ``needimport`` and external needs and lost
@@ -209,46 +1384,79 @@ Bug fixes
   ``content``. One whose ``content`` is not a string (``null``, ``0``, ``false``, ``[]``, ``{}``) beside a
   ``description`` is refused, as such a ``content`` already is without one.
 
-- 🐛 A need whose template cannot be rendered is created, with a warning, where it was not created at all
-  **(changed output)** (:pr:`2474`)
+- 🐛 A filter string with leading spaces or tabs selects what it selects without them in :ref:`needs_warnings`,
+  :ref:`needs_builder_filter`, a ``needpie`` line, needuml's ``filter()``, the filter of the dynamic functions ``copy``,
+  ``links_from_filter`` and ``links_from_match``, and a quoted :ref:`needextend` argument **(changed output)**
+  (:issue:`2521`, :pr:`2537`)
 
-  A template file (or template folder) that does not exist, a template that does not parse and one that fails
-  while rendering raised an error that dropped the need -- and made every link to it a dead link; through
-  :ref:`needimport`, every imported need naming a template the importer lacked was dropped. The need is now
-  created with that template's output empty, and one ``needs.template_missing``, ``needs.template_syntax`` or
-  ``needs.template_render`` warning is reported at it. ``create_need`` and ``add_need`` therefore no longer raise
-  ``InvalidNeedException`` for a template that cannot be rendered.
+  ``" status == 'open'"`` was refused there as ``not valid`` (``unexpected indent``) and matched no need: a
+  ``needs_builder_filter`` written so exported none, a ``needextend`` extended none and the dynamic function failed,
+  while a constraint or a link condition read the same string past its padding, as Python's ``eval`` does. These places
+  now read past exactly what ``eval`` reads past, spaces and tabs (a newline or a form feed followed by a space is
+  still refused, as ``eval`` refuses it); a ``c.is_a`` in such a string naming no need type is reported
+  (``needs.filter_type``) as in the unpadded one; and a warning quoting the filter quotes it as written. A
+  :ref:`derived field's <needs_derive>` ``where`` and ``test`` are the exception: a declared rule, which must parse as
+  written, so a padded one is still refused (``needs.derive_invalid``). A directive option such as ``:filter:`` was
+  never affected: docutils strips it.
 
-- 🐛 :ref:`needimport` never applies a record's ``template`` or ``jinja_content`` again **(changed output)**
-  (:pr:`2474`)
+- 🐛 A ``c.is_a`` naming no need type is reported once at each place it is written, with the place's file and line
+  (an external need's link condition names the need), where a filter is tested need by need -- a :ref:`needflow`
+  ``:highlight:``, a :ref:`needgantt` ``:milestone_filter:``, a :ref:`needsequence` ``:filter:``, a link condition --
+  and at each of two :ref:`needextend`\ s of one document with the same quoted filter **(changed output)**
+  (:issue:`2528`, :pr:`2537`)
 
-  A record's ``content`` is already its templates' output. It was wrapped a second time where the importer had a
-  template of the same name, a ``jinja_content`` record's content was rendered as Jinja a second time (changing
-  it in transit), and with ``:parse_by_doctype:`` a templated record was parsed in the page's markup. Now the
-  content is imported as written and parsed by its ``doctype`` like any other record, and the imported need names
-  no template; the directive's own template options and the project's defaults still decorate it. ``needs.json``
-  ``content`` with ``doctype`` is the final description of a need's body: see :ref:`need_templates_portability`.
+  There, ``needs.filter_type`` was reported once per build for the string with no location, however many places wrote
+  it, and a place with no location sharing the string (a constraint) took their report; a highlight, milestone filter
+  or sequence filter that no need was tested on, and the second of two such ``needextend``\ s, were not reported. It is
+  now reported together with ``needs.namespaced_ids_off``, at the same places and as often; a constraint, which has no
+  location, is still reported once per build for its string.
 
-- 🐛 Need templates are dependencies of their documents: editing, creating or deleting a ``.need`` file re-reads
-  the documents rendering it, and changing :ref:`needs_template_folder`, or a comparable value of
-  :ref:`needs_render_context`, re-reads the documents with a templated need, where all of them stayed stale until a
-  full build (:pr:`2474`). A render-context value is compared when it survives a pickle unchanged (data, a
-  module-level function); a ``lambda``, a closure or an object without equality is left out, and forces no
-  re-read. A document whose template is missing is re-read on every build until the file exists; a record's pre or
-  post template a ``needimport`` does not find re-reads its page once it is created (or the template folder
-  changes), and not before.
+- 🐛 A boolean is no longer accepted as an ``integer`` or a ``number``: ``true`` or ``false`` in such a field, or as
+  an item of an array of either, is refused as any other value of the wrong type is **(changed output)**
+  (:issue:`2533`, :pr:`2540`)
 
-- 🐛 A heading in a need's ``pre_template`` or ``post_template`` output on a MyST page opens its section where the
-  output is, as on a reStructuredText page, where it landed after the need **(changed output)** (:pr:`2474`)
+  Python counts a ``bool`` as an ``int``, so the type check let a boolean through: the need was created holding it,
+  the schema validation then reported it (``sn_schema_violation.field_fail``), and a filter such as ``effort > 0``
+  was true for it. A :ref:`needimport`, :ref:`external <needs_external_needs>` or ``needservice`` record holding such
+  a value is now refused with that route's own warning (``needs.import_need``, ``needs.load_external_need``,
+  ``needs.load_service_need``), and so is a record that takes a boolean default from the file's own
+  ``needs_schema``. A project's own code calling the creation API (``create_need``, ``add_need``,
+  ``add_external_need``, ``ingest_need_record``, ``generate_need``) with such a value gets the
+  ``InvalidNeedException`` it gets for any other value of the wrong type, where the need was created before
+  (silently, with ``needs_schema_validation_enabled = False``). A boolean ``default`` or ``predicates`` value of
+  such a field is reported as ``needs.config`` and not used, and on a need type as ``needs.type_conflict`` (it was
+  refused as ``needs.type_widening`` before). A dynamic function or variant data returning a boolean for such a
+  field is reported as ``needs.dynamic_function``, and the value is dropped. An integer is still a ``number``.
 
-- 🐛 A need written in reStructuredText on a MyST page -- inside ``{eval-rst}``, or in the reStructuredText output
-  of a sphinx-ub-directives template -- has the ``doctype`` ``.rst``, the markup its content is written in, where it
-  had the page's ``.md`` **(changed output)** (:pr:`2474`)
+- 🐛 A filter that fails where it is tested need by need -- a :ref:`needflow` ``:highlight:``, a :ref:`needgantt`
+  ``:milestone_filter:``, a :ref:`needsequence` ``:filter:``, a :ref:`needs_constraints` check -- no longer aborts the
+  build (:issue:`2252`, :pr:`2541`)
 
-- 🔧 ``ENV_DATA_VERSION`` is 27: the first build after upgrading re-reads every document, which records each need
-  source's upstream hops (a need read from a format-2a1 needs.json), what the documents' need templates were read
-  with and the record templates a ``needimport`` did not find, and creates the needs the need-template fixes above
-  change (:pr:`2474`)
+  A filter there that is not Python (``nc::MISSING``), names what a need does not have (``ab == 1``), raises while it
+  is evaluated (``int('x') == 1``) or is a constant ended the build with a traceback (``NeedsInvalidFilter``). It is
+  now reported as a view's ``:filter:`` reports it: one ``needs.filter`` warning naming the string and the error, at
+  the directive, however many needs it fails on. It matches no need it fails on and answers every other need, so a
+  filter that fails on every need highlights no need, makes no task a milestone and draws no message. A constraint
+  check, which has no directive, is reported once, ending ``(from constraint 'c1', check 'check_0', first on need
+  'REQ_1')``, and is not evaluated on a need it fails on: it neither passes nor fails there, runs no ``on_fail``
+  action, and the need's ``constraints_results`` and ``constraints_passed`` are what they would be had the check not
+  been declared. A filter that works selects what it selected.
+
+- 🐛 A :ref:`needsequence` or :ref:`needgantt` over a link to a need part, or to a need that does not exist, or with
+  a link type that does not exist, no longer aborts the build (:issue:`2336`, :pr:`2541`)
+
+  Both looked a link up as a whole need id, so a link such as ``USER_B.p1``, and a dead link, ended the build with a
+  ``KeyError``. A link to a part the need has is now a link to the need owning the part (a needsequence message to
+  ``USER_B``, a needgantt constraint at ``[USER_B]``). A link to a part the need does not have (``USER_B.nopart``),
+  like a link to a need that does not exist, is a dead link: it is left out of the diagram, as needflow draws no edge
+  for it, and the dead-link check reports it, as it did (``needs.link_outgoing``). In a needsequence's
+  ``:link_types:``, a link type written in another case (``LINKS``), which the directive accepts, ended the build; it
+  is now walked as the link type it names (``links``). A back-link name (``links_back``) gets the directive's
+  "Unknown link type" warning (``needs.needsequence``) and is walked, as before. A name that is neither a link type
+  nor a back-link name ended the build right after that warning; it is now left out after it. A name in a
+  needgantt's ``:starts_with_links:``, ``:starts_after_links:`` or ``:ends_with_links:`` that is no link type (a
+  back-link type such as ``links_back`` included) ended the build (``SphinxNeedsLinkTypeException``); it is now one
+  ``needs.needgantt`` warning with the same text, at the directive, and is left out.
 
 .. _`release:9.2.0`:
 
@@ -1192,7 +2400,9 @@ Breaking changes
     :ref:`needimport`, a ``github`` layout); without it each is refused
     (``needs.import_need`` / ``needs.load_external_need``), and a :ref:`needimport`'ed need
     of a declared type with the layout ``github`` stops the build, as any unknown layout
-    does (:ref:`needs_external_needs` drops the layout).
+    does (:ref:`needs_external_needs` drops the layout). Since 9.4.0 an unknown layout is
+    a ``needs.layout_unknown`` warning instead, and the default layout is used in its
+    place (:issue:`2324`).
   - A built-in named in :ref:`needs_services` only by an extension's ``config-inited``
     handler above priority 12 (or at 12, connected after sphinx-needs) is no longer
     registered: the built-in services are decided by sphinx-needs' own handler at priority

@@ -3,6 +3,12 @@
 Configuration
 =============
 
+.. page-summary::
+
+   Every ``needs_*`` option of ``conf.py`` or a ``ubproject.toml`` file -- need types, fields and link
+   types, IDs, variants, diagrams, tables, layouts, imports, ``needs.json`` export, constraints and
+   schema validation -- plus the warnings a build can emit and how to keep incremental builds working.
+
 All root configurations take place in your project's :external+sphinx:ref:`conf.py file <build-config>`.
 
 Activation
@@ -95,7 +101,7 @@ needs_from_toml
 .. versionadded:: 4.1.0
 
 This configuration takes the (relative) path to a `toml file <https://toml.io>`__ which contains some or all of the needs configuration (configuration in the toml will override that in the :file:`conf.py`).
-The file is read as `TOML 1.1 <https://toml.io/en/v1.1.0>`__ when ub-project 1.3 or later is installed; sphinx-mounts reads it so from its release after 0.3.1.
+The file is read as `TOML 1.1 <https://toml.io/en/v1.1.0>`__ (ub-project 1.3.0, which Sphinx-Needs 9.3.0 requires); sphinx-mounts reads it so from 0.4.0.
 Taplo-based editor tooling may still flag the syntax TOML 1.1 adds.
 
 .. code-block:: python
@@ -130,6 +136,35 @@ A relative path given in the toml file for an option that names a file or folder
 :ref:`needs_file`, :ref:`needs_css`, :ref:`needs_template_folder`, :ref:`needs_variant_data_file`,
 the ``json_path`` of :ref:`needs_external_needs`, :ref:`needs_schema_definitions_from_json` and :ref:`needs_schema_debug_path` —
 is resolved relative to the directory containing the toml file, not the one containing the :file:`conf.py` file.
+
+.. _`needs_from_toml_extend`:
+
+**A file that extends another.** A top-level ``extend`` key names one base file, relative to the file that declares it,
+and the base may extend a further file, as in `ubCode <https://ubcode.useblocks.com/>`__:
+
+.. code-block:: toml
+
+   # ubproject.toml
+   extend = "../shared/base.toml"   # the need types, links and fields live there
+
+   [needs]
+   build_json = true
+
+Sphinx-Needs reads the whole chain, through `ub-project <https://pypi.org/project/ub-project/>`__, and merges it as ubCode does:
+each ``[needs]`` key is taken whole from the nearest file that sets it, so a project's ``types`` replace its base's ``types``
+rather than adding to them, and a key the project does not set is the base's;
+``variant_data`` and ``[variants] data`` are merged key by key at every level, and the nearest ``data_file`` wins.
+A relative path is resolved at the directory of the file that sets it, the base's own directory for a path the base sets.
+For a :file:`ubproject.toml` that is a symlink, ``extend`` is followed from the directory of the link, as ubCode follows it,
+while a relative path the file itself sets is resolved, as before, at the directory of the file the link points to.
+Each file's keys are held to their types once merged, not file by file:
+a base's value of the wrong type that the project replaces is not reported, where ubCode refuses it
+(the ``variant_data`` and ``variant_data_file`` keys and the ``[variants]`` table excepted, which are checked in every file).
+A cycle, a missing or invalid base, and an ``extend`` that is not one path naming a file are each reported
+as an ``Error loading 'needs_from_toml' file`` warning (``needs.config``), and nothing of the file is read, as for an unreadable file.
+With :ref:`needs_from_toml_table <needs_from_toml>` set, ``extend`` is **not** followed,
+since ubCode's ``extend`` is a top-level key of a ``ubproject.toml``;
+a top-level ``extend``, or one in the prefixed table, is then reported once as a ``needs.config`` warning.
 
 .. _`needs_from_toml_variants`:
 
@@ -207,6 +242,8 @@ A top-level ``[variants]`` is then someone else's table, and is not read.
 A ``variants`` key that is not a table, an inline table that is not valid variant data,
 a ``data_file`` that is not one non-empty path, or a data file that is missing
 or does not hold valid variant data fails the build, naming the toml file and the table.
+So does a ``variant_data`` that is not a table, or a ``variant_data_file`` that is not a string,
+in the ``[needs]`` table that ``[variants]`` makes ignored, as ubCode refuses it.
 Both warnings above can be suppressed on their own, see :ref:`config-warnings`.
 
 .. note::
@@ -228,6 +265,81 @@ Default: **True**
 .. code-block:: python
 
    needs_include_needs = False
+
+.. _`needs_directive_name`:
+
+needs_directive_name
+~~~~~~~~~~~~~~~~~~~~
+
+.. versionadded:: 9.3.0
+
+Whether a need type's bare directive, ``.. <directive>::``, is its need when another directive has the same name,
+from another extension (such as sphinx-design's ``step``) or a Sphinx domain (such as ``py:data``, which a bare
+``.. data::`` runs).
+Every need type is also written ``.. need:<directive>::``, which is always its need (:ref:`need_qualified`).
+
+.. list-table::
+   :header-rows: 1
+   :widths: 15 55 30
+
+   * - Value
+     - bare ``.. step::``
+     - ``.. need:step::``
+   * - unset (default)
+     - as ``"claim"``, and the clash is one ``needs.directive_name_clash`` warning
+     - the need
+   * - ``"claim"``
+     - the need, over the other directive (not over a ``std`` or primary-domain directive, see below)
+     - the need
+   * - ``"yield"``
+     - the other directive (docutils' own included, such as ``image``); the need where no other directive has the name
+     - the need
+   * - ``"qualified"``
+     - never the need
+     - the need
+
+Unset behaves as ``"claim"``, which is what a need type has always done.
+A need type's own ``directive_name`` (its :ref:`needs_types` entry) wins over this option for that type.
+Any other value is a ``needs.config`` warning, and is ignored.
+
+.. code-block:: toml
+
+   [needs]
+   directive_name = "yield"
+
+   # sphinx-design's step stays sphinx-design's; the need type is written `.. need:step::`
+   [needs.types.step]
+   title = "Step"
+   prefix = "ST_"
+
+**The clash warning.** While neither this option nor the type's ``directive_name`` is given,
+a need type that takes the name of another directive is one warning when its directive is registered::
+
+   WARNING: need type 'step': the directive name 'step' is also the directive sphinx_design.steps.StepDirective; a bare '.. step::' is the need. Set needs_directive_name (or the type's directive_name) to 'claim' to keep it so, or to 'yield' to leave the bare name to the other directive and write '.. need:step::' for the need [needs.directive_name_clash]
+
+It replaces Sphinx's own ``directive 'step' is already registered and will not be overridden [app.add_directive]``,
+which said the opposite of what happens: the need does take the name.
+A project that suppresses ``app.add_directive`` (or ``app``) gets neither,
+and ``needs.directive_name_clash`` in ``suppress_warnings`` silences this one alone.
+A need type named as a directive of the ``std`` domain or of the ``primary_domain`` (``glossary``, ``data``)
+was never usable bare, as Sphinx looks a domain up first, and nothing said so; it is now reported the same way
+(``a bare '.. data::' runs it``). Giving the option, any value, says the clash is meant, and it is not reported.
+
+**When "another directive has the name" is decided.** When the need type's directive is registered:
+at ``config-inited`` (priority 500) for a configured type,
+and at the :func:`~sphinx_needs.api.configuration.add_need_type` call for a type an extension adds
+(at its documented time, a ``config-inited`` handler).
+By then every extension's ``setup()`` has run, so a directive registered in ``setup()``,
+such as sphinx-design's ``step``, is seen whatever the order of ``extensions``.
+A directive registered after that is not seen, and replaces the bare need whatever the value, as it did before:
+one a ``config-inited`` handler registers after sphinx-needs' has run
+(a priority above 500, or 500 in an extension listed after ``sphinx_needs`` in ``extensions``,
+as sphinx-design's ``sd_custom_directives`` are),
+or one registered at ``builder-inited`` or later.
+Sphinx warns about it (``app.add_directive``) only when it is registered without ``override=True``.
+A directive of docutils that Sphinx does not register itself (``image``, ``role``, ``raw``, ``table``, ...) is the
+other directive under ``"yield"``, but is not reported while the option is unset: Sphinx's warning never saw it,
+and a need type of that name takes it silently, as before.
 
 .. _`needs_id_length`:
 
@@ -270,9 +382,15 @@ By default it is set to:
 * **style**: A plantuml node type, like node, artifact, frame, storage or database. See `plantuml documentation <http://plantuml.com/deployment-diagram>`__ for more.
 * **inherits**, **fields**, **links** (optional): the fields and link types the type declares anew for its needs, see :ref:`needs_types_fields`.
 * **id_regex** (optional): a regular expression the id of every need of the type matches, beside :ref:`needs_id_regex` (below).
+* **directive_name** (optional): ``"claim"``, ``"yield"`` or ``"qualified"``, whether a bare ``.. <directive>::`` is the
+  type's need where another directive has the name too; it wins over :ref:`needs_directive_name` for this type.
 
-A type's ``id_regex`` is matched as :ref:`needs_id_regex` is, where it is: against the need's local id
-(the whole id while ids carry no namespace), with Python's ``re.match``,
+Every need type is also written ``.. need:<directive>::`` (:ref:`need_qualified`), so a ``directive`` cannot have a ``:``:
+such an entry is a ``needs.config`` warning, and is ignored.
+
+A type's ``id_regex`` is matched as :ref:`needs_id_regex` is, where it is: it accepts an id whose local id
+matches, or which matches as a whole, where :ref:`needs_namespaced_ids` is on (:ref:`namespaced_ids`; so it
+cannot refuse a namespace then), with Python's ``re.match``,
 so it is anchored at the start of the id and open at its end (``"REQ_"`` accepts ``REQ_001`` and refuses ``XREQ_001``;
 end it with ``$`` to anchor the end too), on an id given in the need or generated from the type's ``prefix``,
 and never on a need :ref:`needimport` imports or :ref:`needs_external_needs` loads.
@@ -468,7 +586,7 @@ A need type may declare fields and link types anew for its needs, in its entry:
 * ``links``: a dictionary from the name of a link type -- one of :ref:`needs_links`, or ``links``,
   or a name nothing else declares, a link type of this type's needs alone -- to the type's declaration of it;
 * ``back_links``: a dictionary from the name of a link type ``l`` to how many links of ``l`` point to a need of the type,
-  its back links ``<l>_back`` (below);
+  its back links ``<l>_back``, and how many of them come from needs of a given type (its ``from``, below);
 * ``inherits``: the directive name of one other need type, whose declarations this type starts from;
   a filter's ``c.is_a`` follows it (:ref:`filter_is_a`).
 
@@ -520,6 +638,8 @@ and a declaration in ``links`` these, as :ref:`needs_links` takes them:
      - need types the links of the type's needs may point to (a listed type or one inheriting from it): within those it inherits (the subtypes of a listed type included), never others (below)
    * - ``severity``
      - severity a need whose links fail the ``schema`` is reported at: ``"violation"`` (the default), ``"warning"`` or ``"info"`` (below)
+   * - ``points_to``
+     - where the linked need stands for the links written on the type's needs, ``"upstream"``, ``"downstream"`` or ``"peer"`` (:ref:`needs_links`): any value, whatever the declaration before it gives (below)
    * - ``incoming``, ``outgoing``
      - the labels of the links, on every need type: set by the root declaration of a link type declared on need types alone (below)
    * - ``copy``
@@ -528,10 +648,13 @@ and a declaration in ``links`` these, as :ref:`needs_links` takes them:
      - whether a link to no need is allowed: likewise
    * - ``summary``
      - whether the link type is a summary (:ref:`needs_derive_summary`): likewise
-   * - ``color``, ``style``, ``style_part``, ``style_start``, ``style_end``
-     - the links' color, and their line styles in a :ref:`needflow` (see :ref:`links_style`): likewise
+   * - ``color``, ``line``, ``arrow``, ``style``, ``style_part``, ``style_start``, ``style_end``
+     - how a :ref:`needflow` draws the links (see :ref:`links_look` and :ref:`links_style`): likewise
+   * - ``to``
+     - how many of the links of the type's needs point to needs of a given type: a typed count per need type
+       (see **Typed counts** below; new in 9.5.0)
 
-A link type's ``incoming``, ``outgoing``, ``copy``, ``allow_dead_links``, ``summary``, ``color`` and ``style*`` are the same on every need type:
+A link type's ``incoming``, ``outgoing``, ``copy``, ``allow_dead_links``, ``summary``, ``color``, ``line``, ``arrow`` and ``style*`` are the same on every need type:
 the first declaration of a link type declared on need types alone without a declaring ancestor sets them,
 and its other declarations may repeat them (below).
 On any other link type a declaration giving them, even with the link type's own value, is one ``needs.config`` warning,
@@ -610,6 +733,9 @@ A ``severity`` may be raised, never lowered below one a declaration before it gi
 (``info`` is below ``warning``, below ``violation``);
 where none gives one, a declaration is free to give any
 (``Child 'severity' 'info' is lower than parent 'severity' 'warning'.``).
+A ``points_to`` is not narrowed: a declaration may give any value, and the type's needs, and those of the types inheriting from it that give none, read it;
+a type that gives none, and none of whose ancestors gives one, reads the link type's own (:ref:`needs_links`), else ``"upstream"``.
+It is one value per need type and link type, so a need type whose links of one link type point up to one need type and down to another cannot be described.
 A declaration that widens is ignored as a whole, its other keys included, and the type keeps the declaration before it;
 each reason is one ``needs.type_widening`` warning, such as::
 
@@ -625,6 +751,9 @@ each is one ``needs.type_inherits`` warning, every type on a cycle reported::
 
    Need type 'a' inherits 'b' on a cycle (a -> b -> a); its inherits is ignored.
    Need type 'e' inherits 'nope', which is not a need type; its inherits is ignored.
+
+The parent each type resolves to, and every declaration it reads in the end, can be printed with
+:func:`~sphinx_needs.api.get_resolved_model` (:ref:`api_resolved_model`).
 
 **Fields declared on need types alone.**
 A ``fields`` entry naming a field that nothing else declares -- no :ref:`needs_fields` entry, no core field, no link type,
@@ -709,7 +838,7 @@ is refused on every entry, one ``needs.type_conflict`` warning each, and does no
    needs_types['spec'].links['x'] declares 'x', whose back links would be 'x_back', which is a field; the entry is ignored
 
 Every type that declares it agrees on its shape: whether it is derived, and the keys a :ref:`needs_links` entry gives a link type
-for every need type -- ``incoming``, ``outgoing``, ``copy``, ``allow_dead_links``, ``summary``, ``color``, ``style``, ``style_part``, ``style_start`` and ``style_end``.
+for every need type -- ``incoming``, ``outgoing``, ``copy``, ``allow_dead_links``, ``summary``, ``color``, ``line``, ``arrow``, ``style``, ``style_part``, ``style_start`` and ``style_end``.
 The first declaration of a type none of whose ancestors declares it, in the order the types are resolved (as for a field), sets them,
 an empty one too: the keys it gives, the defaults of a ``needs_links`` entry for the others
 (``incoming`` is ``"<name> incoming"``, ``outgoing`` the name, ``copy`` and ``allow_dead_links`` are ``false``,
@@ -718,6 +847,12 @@ a derived one, in the ``derive`` of a declaration not refused for another key),
 and derived if it gives a ``derive``.
 Beside such a ``copy`` or ``collect``, ``summary = false`` is refused in any declaration, the first included
 (``needs.derive_invalid``): the key is ignored and the declaration used, as on a :ref:`needs_links` entry.
+A value is compared as written (``DASHED`` is another value than ``dashed``), an empty one too
+(a later need type writing ``line = ""`` beside a first ``dashed`` is refused), with one exception:
+a ``color`` of ``#000000``, the colour every link type had before a :ref:`needflow` drew it,
+with blanks around it or none, agrees with a first declaration that gives no colour or an empty one,
+and leaves the colour unset (before 9.4.0 such a ``#000000`` was refused where it had blanks around it,
+or the first declaration's ``color`` was empty).
 Every other declaration may repeat a value, and no more: one that gives another value -- of a key the first declaration leaves out too --
 or is derived where the link type is not (or the other way round), is one ``needs.type_conflict`` warning::
 
@@ -742,6 +877,8 @@ and a :ref:`needextend` is refused on the needs of the type, one ``needs.needext
 Its back links, ``<name>_back``, are on every need, as for any link type.
 ``target_types`` is not part of its shape: each root declaration (one of a type without a declaring ancestor) gives its own
 (a ``test`` may verify a ``req`` while a ``review`` verifies a ``spec``), and the types inheriting from it narrow that one.
+Nor is ``points_to``: each declaration gives its own, a child that gives none reads its parent's,
+and a root that gives none is ``"upstream"`` -- not the first declaration's value: the link type has none of its own.
 With ``copy`` the links of the declaring needs are copied into ``links``, and a need of another type copies none;
 ``copy`` beside a ``derive`` is reported as on a ``needs_links`` entry (``needs.derive_invalid``), and nothing is copied.
 ``copy = true`` is deprecated here as on a ``needs_links`` entry, one ``needs.deprecated`` warning per declaration writing it
@@ -779,17 +916,18 @@ point to a need of the type, its back links ``<l>_back``: ``schema = { minItems 
 ``l`` is any link type, one ``<t>`` declares or not (the links come from needs of other types);
 an entry naming no link type is one ``needs.type_conflict`` warning, and is ignored,
 naming the link type it is close to, if any (``needs_types['req'].back_links['implemnts'] counts the back links of 'implemnts', which is not a link type; the entry is ignored; did you mean 'implements'?``).
-It takes a ``description``, a ``schema`` of ``minItems`` and ``maxItems`` alone (each a non-negative integer) and a ``severity``;
+It takes a ``description``, a ``schema`` of ``minItems`` and ``maxItems`` alone (each a non-negative integer), a ``severity``,
+and the typed counts of ``from`` (below);
 any other key, or another schema keyword, is one ``needs.type_conflict`` warning, and the entry is ignored as a whole::
 
-   needs_types['req'].back_links['satisfies'] sets 'default', but a need type declares only the description, schema (minItems, maxItems) and severity of a link type's back links ('satisfies_back'); the entry is ignored
+   needs_types['req'].back_links['satisfies'] sets 'default', but a need type declares only the description, schema (minItems, maxItems), severity and typed counts ('from') of a link type's back links ('satisfies_back'); the entry is ignored
    needs_types['req'].back_links['satisfies'] gives the schema 'uniqueItems', but the schema of a link type's back links ('satisfies_back') takes only 'minItems' and 'maxItems'; the entry is ignored
 
 The count is the length of the need's ``<l>_back``: every link of ``l`` to it, whatever the type of the need it comes from,
 a link that need's ``target_types`` refuses included -- as ``minItems`` counts the outgoing links.
-"At least one ``test``" among sources of several types takes a schema rule (:ref:`network_back_validation`).
+"At least one ``test``" among sources of several types is a typed count (below).
 It holds for the declaring type and every type inheriting from it, which may narrow it as any declaration
-(a ``minItems`` not lower, a ``maxItems`` not higher, a ``severity`` not lower; ``needs.type_widening`` otherwise).
+(a ``minItems`` not lower, a ``maxItems`` not higher, a ``severity`` not lower than one an ancestor gives; ``needs.type_widening`` otherwise).
 It is checked by the :ref:`schema validation <schema_validation>` once every link is final,
 and a need failing it is a ``link_fail`` of the field ``<l>_back`` at that need, at the entry's ``severity`` (``violation`` by default):
 
@@ -808,6 +946,92 @@ so its count would be partial; a need :ref:`needimport` imports is this project'
 A link to a part of the need (``<id>.<part>``) counts for the need, and so does a link to a part the need lacks:
 that link is a dead link where it is written (``needs.link_outgoing``), and still one of the need's back links.
 The :ref:`needs.json <needs_builder_format>` writes nothing new: the back links are in it as before.
+
+**Typed counts.**
+
+.. versionadded:: 9.5.0
+
+A count can take only the links whose need at the other end is of a given type.
+A ``back_links`` entry may hold a table ``from``, and a ``links`` entry a table ``to``:
+each key is a need type ``s``, and each value a count, which takes a ``description``,
+a ``schema`` of ``minItems`` and ``maxItems`` alone (each a non-negative integer) and a ``severity``, as a ``back_links`` entry does:
+
+.. code-block:: toml
+
+   # every requirement is satisfied by at least one specification
+   [needs.types.req.back_links.satisfies.from.spec]
+   schema = { minItems = 1 }
+
+   # every architecture element is verified by a unit test, and (at warning) by an integration test
+   [needs.types.arch.back_links.verifies.from.unit_test]
+   schema = { minItems = 1 }
+
+   [needs.types.arch.back_links.verifies.from.integration_test]
+   schema = { minItems = 1 }
+   severity = "warning"
+
+   # the outgoing mirror: every specification satisfies at least one requirement
+   [needs.types.spec.links.satisfies.to.req]
+   schema = { minItems = 1 }
+
+``from.<s>`` counts the back links of ``l``, as the total above counts them, whose *source* is a need of type ``s``
+or of a type inheriting from ``s``: it counts source needs, and one source counts once, whatever it writes.
+``to.<s>`` counts the links of ``l`` the need holds whose *target* is an existing need of type ``s`` or of a type inheriting from ``s``:
+it counts links, as the :ref:`needs.json <needs_builder_format>` writes them, de-duplicated,
+so ``R_1, R_1`` is one link, while ``R_1`` and ``R_1.p`` are two links to one requirement, which ``to.req`` with ``maxItems = 1`` reports.
+A link to a part of such a need counts, and so does a link to a part it lacks; a link to no need (a dead link) counts in no ``to``,
+and neither does a link to a need of another type (which ``target_types`` may refuse apart).
+A ``to`` on a derived link type, or on one a ``copy`` or ``collect`` computes, counts the computed links, as its total does.
+The type at the other end is read with this project's ``inherits``, so a count keyed by a subtype counts no need of its parent type.
+An entry may hold typed counts and no total.
+A ``links`` entry holding only ``to`` is still an entry of its link type: for a link type declared on need types alone,
+it declares that link type on its need type, as any entry does.
+
+Each count is checked on its own, apart from the total, on the needs of the type and of the types inheriting from it,
+by the :ref:`schema validation <schema_validation>` once every link is final.
+A need failing it is a ``link_fail`` of the field ``<l>_back`` (a ``from`` count) or ``<l>`` (a ``to`` count), at the count's ``severity``
+(``violation`` by default), one per count and keyword, whose message lists the links counted and names the type:
+
+.. code-block:: text
+
+   ERROR: Need 'REQ_1' has schema violations:
+     Severity:       violation
+     Field:          satisfies_back
+     Need path:      REQ_1
+     Schema path:    links > schema > properties > satisfies_back > from > spec > minItems
+     Schema message: [] has less than 1 item from need type 'spec' (or a type inheriting from it) [sn_schema_violation.link_fail]
+
+A count takes its own ``severity``, never its entry's: beside a total at ``warning``, a count that gives none reports at ``violation``.
+``schema_violations.json`` names the type in the finding's ``details``: ``source_type`` for a ``from`` count, ``target_type`` for a ``to`` count.
+A typed count is never checked on a need from :ref:`needs_external_needs`, ``from`` and ``to`` alike --
+unlike the outgoing total, which is -- as such a need's links mostly point into its own project, which is not loaded here.
+So "every requirement of project A is satisfied in project B" is no typed count while A's requirements are external needs in B;
+a need :ref:`needimport` imports is this project's, and is checked.
+Nothing a need stores changes, nor anything the :ref:`needs.json <needs_builder_format>` writes: the links counted are computed where the count is checked.
+
+A type inherits every typed count of the types it inherits from, and may narrow one per key
+(a ``minItems`` not lower, a ``maxItems`` not higher, a ``severity`` not lower than one an ancestor gives):
+a count widening the one it inherits is one ``needs.type_widening`` warning, that count's declaration is ignored and the inherited one holds.
+An entry may add counts, and none removes one; an entry ignored as a whole (above, a widening of its total included) declares none.
+Inside ``from`` or ``to`` a count stands or falls alone: a key that is no need type, a count that is not a table,
+a key other than ``description``, ``schema`` and ``severity``, another schema keyword, or a value not of its shape
+is one ``needs.type_conflict`` warning, and that count is ignored, the entry's total and its other counts standing::
+
+   needs_types['req'].back_links['satisfies'].from['specs'] counts the links from need type 'specs', which is not a need type; the count is ignored; did you mean 'spec'?
+   needs_types['req'].back_links['satisfies'].from['test'] sets 'severty', but a typed count takes only a description, a schema (minItems, maxItems) and a severity; the count is ignored
+
+A ``from`` or ``to`` that is not a table is one ``needs.config`` warning, the key ignored and the rest of the entry used.
+So a ``severity`` that is none of the three costs the total its key (the entry stands, at ``violation``) and a count the whole count.
+A count whose ``minItems`` is above its ``maxItems`` is kept, as the total is: no need can meet it, and no warning says so.
+
+Two things a typed count does not say.
+A count that depends on a field's value ("verified by a passed test") stays a schema rule (:ref:`network_back_validation`).
+"A ``spec`` or a ``review``", two types neither of which inherits from the other, has no spelling: a parent type both inherit from says it
+(``from.<parent>``).
+
+Sphinx-Needs 9.4 reads a ``back_links`` entry holding ``from`` as one with an unknown key: it ignores the whole entry, its total included,
+with one ``needs.type_conflict`` warning. It ignores only the ``to`` of a ``links`` entry, with one ``needs.config`` warning,
+and still checks that entry's total. Either way it checks no typed count, so a project that uses them requires Sphinx-Needs 9.5.0.
 
 A name belongs to one declaration, and the back links of a link type ``l`` claim ``l_back``.
 Where two declarations claim one name, the back links of ``links`` and ``parent_needs`` win over any other declaration,
@@ -871,7 +1095,7 @@ once the schema is built it is complete, and nothing declares a field later.
 The executable half of this section is a conformance corpus,
 ``packages/sphinx-needs/tests/fixtures/field_declaration_conformance.toml`` in the sphinx-needs repository:
 one project per rule, with the values its needs hold and the warnings it gives,
-which sphinx-needs' test suite runs and ubCode is to vendor, and to be held to.
+which sphinx-needs' test suite runs and ubCode vendors and is held to.
 
 .. _`needs_fields`:
 
@@ -969,6 +1193,14 @@ two fields (``Owner`` and ``owner``), a field and a core field (``Status``), a f
 two link types, a link type or field and a link type's back links (``Tests_Back`` beside the link type ``tests``),
 or one of these and an option a directive reads itself (``Strict`` and needextend's ``strict``).
 Names spelt alike keep what they always did: an entry of a core field's own name specialises it.
+
+docutils also reads a reStructuredText option's name as inline markup, and may read a name ending in ``_`` as a hyperlink reference:
+``:a_:`` reaches a directive as the option ``a``, so a field or link type named ``a_`` is not set by it
+(``a___`` or ``a._`` are read as written).
+Each field or link type whose name ends in ``_`` is therefore one ``needs.option_name_underscore`` warning, naming its declaration;
+the name is declared all the same, the escaped option ``:a\_:`` and MyST's ``:a_:`` set it,
+and a need card shows it as written.
+Rename it, or add ``"needs.option_name_underscore"`` to ``suppress_warnings`` to silence these warnings alone.
 
 For example:
 
@@ -1240,6 +1472,61 @@ Each configured link can define:
   a rule (``derive``, ``derive_by_type``) does not give it, where it is no role (``needs.derive_invalid``).
   A value that is not a boolean is a ``needs.config`` warning, and ignored.
   *New in version 9.2.0.*
+- ``points_to`` (optional): Where the linked need stands against the need the link is written on: first, after it, or neither.
+  ``"upstream"`` (the default): the linked need comes first, and the need the link is written on is derived from it,
+  refines it, verifies it or depends on it.
+  A specification written ``:satisfies: REQ_1`` points upstream to the requirement ``REQ_1``,
+  and a task written ``:depends_on: TASK_1`` points upstream to the task ``TASK_1``.
+  ``"downstream"``: the linked need comes after: it is derived from the need the link is written on, or depends on it.
+  A requirement written ``:satisfied_by: COMP_1`` points downstream to the component ``COMP_1``.
+  ``"peer"``: neither comes first. A specification written ``:related: SPEC_2`` names the specification ``SPEC_2`` as a peer.
+  Usually the need that comes first is the one of the higher level, a requirement above its specification,
+  but which comes first is what counts: ``depends_on`` between two tasks is ``"upstream"``.
+
+  .. code-block:: toml
+
+     [needs.links.satisfied_by]
+     outgoing = "is satisfied by"
+     points_to = "downstream"
+
+  A need type's entry may give its own value, for the links written on its needs (:ref:`needs_types_fields`):
+  the need type's own, else the nearest one along ``inherits``, else the link type's, else ``"upstream"``.
+  So one link type can point upstream from a specification and downstream from a requirement:
+
+  .. code-block:: toml
+
+     [needs.types.spec.links.links]
+     target_types = ["req"]
+     points_to = "upstream"      # a specification's links point up to the requirements it refines
+
+     [needs.types.req.links.links]
+     target_types = ["spec"]
+     points_to = "downstream"    # a requirement's links point down to its specifications
+
+  It does not say that only one end is affected by a change: a change at either end can call for a review of the other.
+  It has nothing to do with dead links, or with the order in which needs are written.
+  sphinx-needs checks and keeps it and does not act on it: it is there for impact analysis.
+  No link, check, view or exported file changes with it: it is not in the :ref:`needs.json <needs_builder_format>`.
+  A program reads a need type's value with ``FieldsSchema.points_to(need_type, link_type)``
+  (:class:`~sphinx_needs.needs_schema.FieldsSchema`).
+  A core link type (``links``, ``parent_needs``) is ``"upstream"`` unless its entry here, or a need type's, gives it:
+  a requirement written ``:parent_needs: REQ_1`` (or written inside ``REQ_1``) points upstream to its parent,
+  the requirement ``REQ_1`` (:ref:`need_parent_needs`).
+  It is accepted beside any rule (``derive``, ``derive_by_type``); a rule itself does not give it, where it is no role (``needs.derive_invalid``).
+  On a summary link type (``summary = true``, or one a ``copy`` or ``collect`` computes) or a :ref:`union <needs_derive_union>`,
+  here or on a need type's entry, it is kept and means nothing: impact analysis does not follow such a link type,
+  and follows the link types a computed one is computed from.
+  A value that is none of the three names is a ``needs.config`` warning, and ignored
+  (on a need type's entry the type then reads as if it were not written)::
+
+     needs_links['satisfied_by'] has a 'points_to' that is not one of 'upstream', 'downstream' and 'peer' (got 'up'); the key is ignored
+
+  What it cannot say: it is one value per need type and link type,
+  so a need type whose links of one link type point up to one need type and down to another cannot be described,
+  nor can one link type written both ways between needs of the same type (a requirement refining another requirement).
+  Such a project gives each direction a link type of its own.
+
+  *New in version 9.4.0.*
 - ``target_types`` (optional): The need types the links may point to, a list of directive names, such as ``["req"]``.
   A link to a need of a listed type, or of a type inheriting from one (``inherits``, transitively), is accepted;
   each other link is reported, and kept, one ``needs.link_target_type`` warning at the need it is set in::
@@ -1286,8 +1573,15 @@ Each configured link can define:
   A :ref:`derived <needs_derive>` link type takes none in this release: beside ``derive`` or ``derive_by_type`` it is reported (``needs.derive_invalid``) and ignored.
   A need type may narrow it for its needs, see :ref:`needs_types_fields`.
   *New in version 9.1.0.*
+- ``color`` (optional): The colour a :ref:`needflow` draws the link type's edges to needs in: ``#`` and three or six
+  hex digits, such as ``"#00AA00"``. Unset by default: the engine's own colour. See :ref:`links_look`.
+- ``line`` (optional): The line a :ref:`needflow` draws the link type's edges to needs with: ``solid``, ``dashed``,
+  ``dotted`` or ``thick``. See :ref:`links_look`.
+- ``arrow`` (optional): The heads a :ref:`needflow` draws on the link type's edges: ``normal``, ``none``, ``both``,
+  ``circle`` or ``diamond``. See :ref:`links_look`.
 - ``style`` (optional): A plantuml style description, e.g. "#FFCC00". Used for :ref:`needflow`. See :ref:`links_style`.
-- ``style_part`` (optional): Same as ``style``, but get used if link is connected to a :ref:`need_part`.
+- ``style_part`` (optional): Same as ``style``, for a link to a :ref:`need part <need_part>`: the edge to the part's
+  node, or the edge to the part's need in a needflow that draws needs alone (:ref:`needflow_need_parts`).
   See :ref:`links_style`.
 - ``style_start`` (optional): See :ref:`needflow_style_start`.
 - ``style_end`` (optional): See :ref:`needflow_style_start`.
@@ -1297,7 +1591,7 @@ Any other key in an entry, such as a misspelt ``target_types``, and a keyword th
 :ref:`needs_fields` entry, one ``needs.config`` warning per key
 (an ``option``, left from a :ref:`needs_extra_links` entry, is accepted where it repeats the entry's name, and reported where it gives another)::
 
-   needs_links['verifies'] has an unknown key 'target_type'; known keys are allow_dead_links, color, copy, default, derive, derive_by_type, description, incoming, outgoing, parse_conditions, parse_dynamic_functions, parse_variants, predicates, schema, style, style_end, style_part, style_start, target_types; the key is ignored
+   needs_links['verifies'] has an unknown key 'target_type'; known keys are allow_dead_links, arrow, color, copy, default, derive, derive_by_type, description, incoming, line, outgoing, parse_conditions, parse_dynamic_functions, parse_variants, points_to, predicates, schema, style, style_end, style_part, style_start, summary, target_types; the key is ignored
    needs_links['verifies'].schema has an unknown keyword 'uniqueItems'; known keywords of a link type's schema are contains, items, maxContains, maxItems, minContains, minItems, type; the keyword is ignored
 
 A need type may declare a link type anew for its needs, narrowing it: see :ref:`needs_types_fields`.
@@ -1409,6 +1703,154 @@ with ``allow_dead_links`` not set or set to ``False``.
 
 By default not allowed dead links will be shown in red , allowed ones in gray (see above example).
 
+.. _`links_look`:
+
+line / arrow / color
+++++++++++++++++++++
+
+.. versionadded:: 9.4.0
+
+How a :ref:`needflow` draws the edges of a link type, on PlantUML and on Graphviz alike:
+
+.. code-block:: toml
+
+   [needs.links.verifies]
+   line = "dashed"
+   arrow = "diamond"
+   color = "#00AA00"
+
+.. list-table::
+   :header-rows: 1
+   :widths: 10 40 50
+
+   - * key
+     * values
+     * unset
+   - * ``line``
+     * ``solid``, ``dashed``, ``dotted``, ``thick``
+     * what ``style``, ``style_start`` and ``style_end`` say (below), else the engine's own line
+   - * ``arrow``
+     * ``normal``, ``none``, ``both``, ``circle``, ``diamond``
+     * what ``style_start`` and ``style_end`` say: by default a ``normal`` head at the target
+   - * ``color``
+     * ``#`` and three or six hex digits, in either case, such as ``#0A0`` or ``#00aa00``
+     * what ``style`` says, else the engine's own colour
+
+A word is read whatever its case, and a value with blanks (spaces, tabs, line breaks) around it as without them.
+An empty value, or one of blanks alone, is unset, with no warning.
+``line`` and ``color`` draw the edges to needs; ``arrow`` draws the heads of every edge of the link type,
+an edge to a :ref:`need part <need_part>` included, whose line and colour stay what ``style_part`` and the ends draw.
+The built-in link types ``links`` and ``parent_needs`` have no colour of their own,
+so a link type that sets no colour, in ``color`` or in ``style``, is drawn in the engine's own colour,
+and ``#000000`` is a colour like any other: black.
+The same values hold for a link type declared in ``[needs.links.<name>]``, in :ref:`needs_extra_links`,
+or on need types alone (:ref:`needs_types_fields`), where they are the same on every need type.
+
+What each engine is given:
+
+.. list-table::
+   :header-rows: 1
+
+   - * value
+     * PlantUML
+     * Graphviz
+   - * ``line = "solid"``
+     * ``-->``
+     * ``style="solid"``
+   - * ``line = "dashed"``
+     * ``-[dashed]->``
+     * ``style="dashed"``
+   - * ``line = "dotted"``
+     * ``-[dotted]->``
+     * ``style="dotted"``
+   - * ``line = "thick"``
+     * ``-[bold]->``
+     * ``style="bold"``
+   - * ``arrow = "normal"``
+     * ``-->``: a head at the target
+     * ``arrowhead=vee``
+   - * ``arrow = "none"``
+     * ``--``: no head
+     * ``arrowhead=none``
+   - * ``arrow = "both"``
+     * ``<-->``: a head at each end
+     * ``dir=both, arrowtail=vee, arrowhead=vee``
+   - * ``arrow = "circle"``
+     * ``--0``: a hollow circle at the target
+     * ``arrowhead=odot``
+   - * ``arrow = "diamond"``
+     * ``--o``: a hollow diamond at the target
+     * ``arrowhead=odiamond``
+   - * ``color = "#00AA00"``
+     * ``-[#00AA00]->``: the line and its heads
+     * ``color="#00AA00"``
+
+Together, ``line = "dashed"``, ``arrow = "circle"`` and ``color = "#AA0000"`` are ``-[dashed,#AA0000]-0`` on PlantUML.
+
+**The keys that hold PlantUML syntax.**
+A link type's :ref:`style <links_style>`, :ref:`style_start and style_end <needflow_style_start>` are written as they
+are for PlantUML and translated for Graphviz, as before. They are also read as the three values above,
+where the link type does not set them:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 50 50
+
+   - * written
+     * read as
+   - * the last of ``solid``, ``dashed``, ``dotted`` and ``bold`` among the comma-separated words of ``style``
+     * that ``line``, ``bold`` as ``thick``
+   - * no such word, and a ``.`` in ``style_start`` or ``style_end``
+     * ``line = "dashed"``: PlantUML draws a ``.`` of an arrow in the dash pattern of ``dashed``
+   - * the last word of ``style`` that is ``#`` and three or six hex digits
+     * that ``color``
+   - * ``style_start`` followed by ``style_end``, ending in ``>``, ``-`` or ``.``, ``o``, ``0`` (zero)
+     * ``arrow`` ``normal``, ``none``, ``diamond``, ``circle``; when it starts with ``<``, ``normal`` is ``both``
+       and any other head is read as nothing
+   - * ``style_part``
+     * nothing: it draws the edges to need parts, as before
+
+So the default ``-`` and ``->`` read as ``arrow = "normal"``, ``style_end = "-o"`` as ``arrow = "diamond"``,
+and ``style = "dashed,#00AA00"`` as ``line = "dashed"`` and ``color = "#00AA00"``.
+Of two line words or two colours, the last is read, as PlantUML and Graphviz draw the last:
+``style = "dashed,dotted"`` is dotted.
+A colour token the reading does not accept (``#00AA00FF``, ``#red``) written after a usable one
+is what both engines draw; it is not read.
+This reading is pinned, engine-free, by the conformance corpus ``tests/fixtures/link_look_conformance.toml``,
+which other tools reading a Sphinx-Needs configuration share.
+
+A key that is set changes its own property, on either engine, and nothing else an engine drew:
+``line`` takes the place of the line words of ``style``, ``color`` of its colours (the words starting with ``#``),
+``arrow`` of the heads of ``style_start`` and ``style_end``.
+There is one exception: ``arrow`` takes the place of ``style_start`` and ``style_end`` whole, but for the line they drew,
+so a direction, a length or a colour written in them goes with them.
+And on PlantUML a ``line`` or a ``color`` is written in the arrow's brackets,
+and PlantUML loses the whole diagram where they come before the arrow's first line character, and in some other places
+(:ref:`needflow_style_start`).
+So ``line = "dashed"`` beside ``style = "dotted,#AA0000"`` is drawn ``-[#AA0000,dashed]->`` on PlantUML,
+and ``arrow = "none"`` beside ``style_start = "<-"`` and ``style_end = "down-->"`` is ``--``.
+``line`` names the whole stroke: beside a ``thickness=N`` of ``style``, PlantUML draws a ``dashed``, ``dotted`` or
+``thick`` line at that word's own width (``solid`` writes no word, so the width stays).
+The line ``style_start`` and ``style_end`` draw stays: a ``.`` there is a dashed line on PlantUML,
+so ``arrow = "diamond"`` beside ``style_start = "<."`` and ``style_end = ".>"`` is ``-[dashed]-o``
+where nothing else sets the line, on an edge to a need and on an edge to a part alike,
+the ``dashed`` written first, before a ``thickness=N`` it would otherwise reset
+(Graphviz never drew that ``.``: it draws the line ``style`` gives, with ``arrow`` or without);
+and where an edge's line is ``solid`` (``line = "solid"``, or ``solid`` the last line word of its ``style``),
+PlantUML is given a ``.`` there as ``-``, as nothing in the brackets could make that arrow solid.
+Where nothing takes their place, they are written exactly as they were,
+but for a ``solid`` and a blank or an empty piece in ``style`` (:ref:`links_style`),
+and some brackets written where PlantUML takes none (:ref:`needflow_style_start`).
+
+A ``line``, ``arrow`` or ``color`` that is none of the values above, and not empty (``wavy``, ``bold``, ``red``,
+``#00AA00FF``, a number), is one ``needs.config`` warning, with no location, and is unset, as if it were not written::
+
+   the value 'wavy' of key 'line' of link type 'verifies' in 'needs_links' is not usable (accepted: one of solid, dashed, dotted, thick); the key is unset
+
+The ``color`` of a link type was accepted whatever it held before 9.4.0, and drawn by no engine;
+a build with ``-W`` whose ``color`` is not a hex colour now fails on that warning.
+Correct the value, or add ``needs.config`` to ``suppress_warnings``, which silences every warning about the configuration.
+
 .. _`links_style`:
 
 style / style_part
@@ -1416,16 +1858,36 @@ style / style_part
 
 The style string can contain the following comma separated information:
 
-* **color**: #ffcc00 or red
-* **line style**: dotted, dashed, bold
+* **color**: ``#`` and three or six hex digits, such as ``#ffcc00``.
+  A colour name is not one: PlantUML refuses ``red`` there, and the whole diagram is lost;
+  ``#red`` is drawn red by PlantUML and black by Graphviz.
+* **line style**: dotted, dashed, bold. A ``solid`` is drawn as the default line:
+  PlantUML refuses the word, so it is not written for PlantUML,
+  and where it is the last line word no line word is, so that the line drawn is the last word's.
+
+Of two line words or two colours, PlantUML and Graphviz draw the last.
+PlantUML refuses a blank around a token or an empty piece inside its brackets, and loses the whole diagram,
+so such a value is given to PlantUML trimmed, its empty pieces left out:
+``dotted, #AA0000`` is written ``-[dotted,#AA0000]->``, and ``dotted,`` is written ``-[dotted]->``.
+A no-break space is not a blank there: a value with one around a token keeps it, and still loses the diagram.
 
 Valid configuration examples are:
 
 * ``#ffcc00``
 * ``dashed``
-* ``dotted,#red``
+* ``dotted,#ff0000``
 
 An empty string uses the default plantuml settings.
+A value that is not a string (a number, ``None``, a list) in :ref:`needs_links` or ``needs_extra_links``
+(or their ``ubproject.toml`` tables) is a ``needs.config`` warning, and gives no line and no colour:
+Graphviz draws the default line;
+PlantUML is given nothing for ``0``, ``False``, ``None`` and an empty list or mapping, as for an empty string,
+and the text of any other in the brackets, as before (``-[3]->``, ``-[True]->``, ``-[['dashed']]->``),
+each of which loses the diagram.
+A need type's declaration of the link type (the ``links`` of a ``needs_types`` entry) ignores such a key instead,
+with its own ``needs.config`` warning, and the key's default stands.
+The line and colour of ``style`` are read as the link type's ``line`` and ``color``, which take their place where set
+(:ref:`links_look`).
 
 .. _`needflow_style_start`:
 
@@ -1456,6 +1918,41 @@ Here are some examples:
    - * Deeper level / longer line
      * ``--``
      * ``->``
+
+PlantUML loses the whole diagram where an arrow's brackets come before its first line character
+(``-``, ``.``, ``=`` or ``~``): right after the source name, a blank or a head (``[dotted]->``, ``<[dotted]->``);
+and it loses it in some other places too, named below.
+So where ``style_start`` holds no line character
+and a ``style`` (or a :ref:`line or color <links_look>`) is written in brackets,
+they are written right after the first line character of ``style_start`` followed by ``style_end``:
+``style_start = ""`` and ``style_end = "->"`` beside ``style = "dotted"`` are ``-[dotted]>``,
+``style_start = "<"`` and ``style_end = "->"`` are ``<-[dotted]>``,
+and so are ``style_start = ""`` and ``style_end = "<->"``,
+each drawn with the heads, the direction and the length it has without the brackets.
+But where ``style_start`` or ``style_end`` holds brackets of its own (``-[hidden]->``, ``-[norank]->``, ``-[#0000FF]->``),
+they are written as before, as PlantUML keeps only the first of two groups and the moved brackets would draw the hidden
+link, or lose the layout or the colour: ``style_start = "<"`` and ``style_end = "-[norank]->"`` are
+``<[dotted]-[norank]->``, which loses the diagram, and ``style_start = ""`` and ``style_end = "-[hidden]->"`` are
+``-[dotted][hidden]->``, drawn with the link visible.
+Where ``style_start`` holds a line character, the brackets are written right after it, as before,
+so the diagram is still lost for ``style_start = "-0"`` and ``style_end = "->"`` (``-0[dotted]->``),
+for ``"-left-"`` and ``">"`` (``-left-[dotted]>``),
+and for the default ``"-"`` with ``"-up->"``, ``"-0->"`` or ``"-left->"``
+(``-[dotted]-up->``, ``-[dotted]-0->``, ``-[dotted]-left->``).
+Write the direction word or the ``0`` at the very start of ``style_end``, with no line character before it:
+``"-"`` and ``"left->"`` are ``-[dotted]left->``, drawn as ``-left->`` is,
+and ``"-"`` and ``"0->"`` are ``-[dotted]0->``, drawn as ``-0->`` is.
+Where ``style_start`` holds no line character, the diagram is still lost
+for a ``style_end`` with a second line character before a direction word,
+or before a ``0`` with more of the arrow after it:
+``style_start = "<"`` and ``style_end = "--up->"`` are ``<-[dotted]-up->``.
+Write the direction word in ``style_start`` instead:
+``"<--up"`` and ``"->"`` are ``<--up[dotted]->``, drawn as ``<--up->`` is;
+a ``0`` has no such way out (``"<--0"`` and ``"->"`` are ``<--0[dotted]->``, which is lost).
+A pair with no line character at all (``>``, ``<``) loses the diagram with brackets and without them.
+A ``style_start`` or ``style_end`` that is not a string, in :ref:`needs_links` or ``needs_extra_links``
+(or their ``ubproject.toml`` tables), is a ``needs.config`` warning, and is read as an empty string;
+a need type's declaration of the link type ignores it, with its own warning, and the default stands.
 
 Use ``style_start`` and ``style_end`` like this:
 
@@ -1656,7 +2153,8 @@ needs_views_max_items
 
 The maximum number of items a view directive shows, when it does not set its own ``max_items`` option.
 
-It applies to :ref:`needlist`, :ref:`needtable` and :ref:`needflow`, which count needs (and need parts),
+It applies to :ref:`needlist`, :ref:`needtable` and :ref:`needflow`, which count needs (and the need parts their
+filter selects, :ref:`needs_views_include_parts`),
 and to :ref:`needsequence`, which counts messages.
 The limit is applied after filtering and sorting, so a view keeps the first items it would otherwise have shown,
 and reports how many it is hiding.
@@ -1673,6 +2171,127 @@ A single view can opt out of a project-wide limit again with ``:max_items: 0``.
    needs_views_max_items = 50
 
 Default: :need_config_default:`views_max_items`
+
+.. _`needs_views_include_parts`:
+
+needs_views_include_parts
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. versionadded:: 9.4.0
+
+Whether a view's filter is tested on the :ref:`need parts <need_part>` beside the needs.
+The views are :ref:`needtable`, :ref:`needlist`, :ref:`needflow`, :ref:`needgantt`,
+a content line of :ref:`needpie` and a cell of :ref:`needbar` (with the scope of either chart,
+:ref:`needpie_scope`), and :ref:`need_count`; their filter is the ``:filter:`` option, ``:status:``, ``:tags:`` and
+``:types:``, :ref:`filter_code` and a :ref:`filter function <filter_func>`.
+
+* ``True``: the filter is tested on every need and every need part, and a part that passes is an item of the view
+  of its own: a row, a line, a node inside its need, a gantt element, a count of one.
+* ``False``: the filter is tested on the needs alone, so ``is_part`` selects nothing, and a view shows a need's parts
+  only where it asks: a needtable with :ref:`show_parts <needtable_show_parts>` lists the parts of each need it
+  lists, under it, and a needflow with :ref:`show_parts <needflow_show_parts>` draws each need it draws with its
+  parts inside it, under every value, though what a filter that reads ``needs`` itself selects can still differ by
+  value (:ref:`needflow_show_parts`).
+  A filter that tests each need on its own selects the needs it selects under ``True``, in the same
+  order. A :ref:`needflow` draws a link to a part of a need it shows as an edge to that need, in the link
+  type's ``style_part`` (dotted by default), labelled with the part's id: the links of one need, of one link type,
+  to parts of one need are one edge, naming the parts in the need's order (:ref:`needflow_need_parts`).
+  Filter code and a filter function are handed needs alone, and their
+  result is matched to them, so a part the code builds itself is dropped (kept with
+  :ref:`needs_allow_unsafe_filters`).
+
+**Unset (the default), it is** ``True`` **in 9.x, and** ``False`` **from 10.0**: from 10.0 a view lists needs, not
+need parts, unless it asks (a needtable and a needflow can, each with ``:show_parts:``). Set it either way to keep a project's views
+through that release:
+
+.. code-block:: python
+
+   needs_views_include_parts = True
+
+or in ``ubproject.toml``:
+
+.. code-block:: toml
+
+   [needs]
+   views_include_parts = true
+
+While it is unset, a place reports ``needs.views_include_parts``, once, where it is written, as its result
+decides:
+
+* each view, chart line or cell and :ref:`need_count` whose result holds a need part, saying how many need parts its
+  filter selects (a chart line, a cell or a count: how many it counts). The number is taken before any ``max_items``
+  cap, as the filter selects it: a capped view whose parts fall beyond the cap changes too, as its needs move up
+  into the window or the total its notice gives shrinks. A needtable with ``:show_parts:`` counts the parts it lists
+  on rows of their own, those whose need is not a row; one whose matched parts are each listed under their need is
+  not reported.
+* each :ref:`needflow` that from 10.0 draws links to parts of its needs as edges to the parts' needs, where today it
+  draws no edge for them or an edge to the part, saying how many: the links of the needs its ``max_items`` window
+  keeps once it holds needs alone (with the parts its filter selects, in one report, where it selects any). A
+  needflow with :ref:`show_parts <needflow_show_parts>` is not reported: it draws the same whatever the value, but
+  where its filter reads ``needs`` itself, which the report sees in no view (below).
+
+Setting the value either way silences it (``True`` keeps the views as they are, ``False`` selects needs alone now),
+as does ``suppress_warnings = ["needs.views_include_parts"]``. :ref:`needextract`, which never shows a part, is not
+reported.
+
+The report sees what a place's result holds, and no more. It cannot see a view whose filter string, filter code or
+filter function reads ``needs`` itself (how many needs there are, say, or which parts some need has), nor a chart's
+``:filter-func:``: such a place can change at 10.0 without a report, and a needflow among them can be reported with
+a number of links it does not then draw. And it can report a place whose output does not change: filter code or a
+filter function that builds parts itself, with :ref:`needs_allow_unsafe_filters`; a ``:need_count:`` ratio whose
+two halves both hold parts and give the same percentage without them; or a needflow drawn by the graphviz engine
+whose filter selects parts of a need it does not show, as graphviz draws no part without its need, nor a link to
+one (the plantuml engine draws those links, so there it changes).
+
+It does not reach a filter that is not a view's: :ref:`links_from_filter`, :ref:`links_from_match` and a derived
+``links`` rule (:ref:`needs_derive`), which test parts where they are given ``include_parts``, and every other
+dynamic function, :ref:`needextend`, :ref:`needs_warnings`, :ref:`needs_constraints`, :ref:`needs_builder_filter`,
+the ``filter()`` of :ref:`needuml <needuml_jinja_filter>`, predicates and variants, which test needs alone. So the
+``needs.json`` a build writes is the same whatever the value says. Changing it re-reads no document.
+
+.. _`needs_hidden_needs`:
+
+needs_hidden_needs
+~~~~~~~~~~~~~~~~~~
+
+.. versionadded:: 9.4.0
+
+How a need with :ref:`hide <need_hide>` set is read and drawn.
+
+* Unset (the default): a need hidden when it is created is not read, and is drawn nowhere. Its content is not
+  parsed, so it has none of the parts its content marks, no need written inside it exists, and it has no anchor
+  (:ref:`need_hide` lists what it loses). The content of a hidden need :ref:`needimport` creates is still looked
+  through for a need written in it that the file does not hold, which is reported
+  (:ref:`hidden imported needs <needimport_nested_hidden>`).
+* ``"collapsed"``: a hidden need is read as a visible need is read, however ``hide`` was set (the ``:hide:``
+  option, a field default or predicate, :ref:`needimport`'s ``:hide:``, a record's ``hide``, a :ref:`list2need`
+  item, a need another extension creates). What is drawn is decided when a page is written, from the need's
+  ``hide`` once every :ref:`needextend` is applied:
+
+  * in a builder writing HTML (``html``, ``dirhtml``, ``singlehtml``, ``epub``): its card, inside a closed
+    disclosure whose summary is the card's header (type, title and id). The need's own anchor is outside the
+    disclosure, so a link to the need lands on it closed; a link to something inside it (a part, a need nested
+    in it, a label) opens it, in a browser that opens a ``<details>`` holding the target of a link;
+  * in every other builder (``latex``, ``text``, ``man``, ``texinfo``, ``gettext``, and any other), which has no
+    disclosure: its card, written as a visible need's card is. What such a builder writes for the project is
+    what it writes for the same project with the ``hide`` taken off, but for a hidden need's templates, which
+    are not rendered, and for whatever reads ``hide`` itself (:ref:`need_hide`).
+
+Any other value is reported as ``needs.config`` (a value that is not a string gets Sphinx's own type warning
+too), and read as unset.
+
+.. code-block:: python
+
+   needs_hidden_needs = "collapsed"
+
+or in ``ubproject.toml``:
+
+.. code-block:: toml
+
+   [needs]
+   hidden_needs = "collapsed"
+
+Setting the value, or changing it, re-reads every document.
 
 .. _`needs_uml_process_max_time`:
 
@@ -1849,16 +2468,18 @@ needs_flow_link_types
 
 .. versionadded:: 0.3.11
 
-Defines the link_types to show in a :ref:`needflow` diagram:
-
 .. code-block:: python
 
    needs_flow_link_types = ['links', 'blocks', 'tests']
 
-You can define this setting on each specific ``needflow`` by using the :ref:`needflow` directive option :ref:`needflow_link_types`.
-See also :ref:`needflow_link_types` for more details.
-
 Default value: ``['links']``
+
+This setting does not change what a :ref:`needflow` draws, with either engine. A needflow
+without :ref:`needflow_link_types` draws every link type but the summary ones
+(``summary = true`` in :ref:`needs_links`), whatever this setting lists; the setting is read
+only when that set is empty -- when every link type is a summary -- and then leaves the
+summaries out as well, so the needflow draws no link. To choose the link types a needflow
+draws, give it :ref:`needflow_link_types`.
 
 .. _`needs_flow_configs`:
 
@@ -1966,6 +2587,150 @@ For example ``my_config1,my_config2`` would be the same as ``my_config3``:
            }
        }
    }
+
+.. _`needs_styles`:
+
+needs_styles
+~~~~~~~~~~~~
+
+.. versionadded:: 9.4.0
+
+What a style class means in a diagram.
+A need's :ref:`style <need_style>` names classes, separated by commas;
+an entry of ``needs_styles`` gives a class a ``node`` look,
+which :ref:`needflow` draws on both engines,
+and ``flow()`` draws in :ref:`needuml` and :ref:`needarch` (:ref:`needuml_jinja_flow`).
+
+.. code-block:: toml
+
+   # ubproject.toml
+   [needs.styles.database]
+   node = { shape = "cylinder" }
+
+   [needs.styles.open_req]
+   node = { fill = "#ffdddd", border = "#cc0000", text = "#660000" }
+
+.. code-block:: python
+
+   # conf.py
+   needs_styles = {
+       "database": {"node": {"shape": "cylinder"}},
+       "open_req": {"node": {"fill": "#ffdddd", "border": "#cc0000", "text": "#660000"}},
+   }
+
+Default value: ``{}``.
+
+A need with ``:style: database`` is then drawn as a cylinder, and one with ``:style: open_req, database`` as a
+cylinder filled light red, outlined and lettered dark red.
+The need's ``style`` counts wherever its value came from, for example: the option, a field default or a need
+type's default, a predicate, a dynamic function, the ``:style:`` of a :ref:`needextend`, a variant where ``style``
+is a variant option (:ref:`needs_variant_options`), an imported record's own ``style`` or the ``:style:`` of the
+:ref:`needimport` that brings it in.
+A failed constraint's style is part of the need's ``style`` too (:ref:`needs_constraint_failed_options`):
+appended last, or replacing it under ``force_style``, so its class is read like any other and, appended, wins
+unless the list names it earlier.
+The classes of a ``style`` are its comma-separated names, each trimmed of blanks; a name written twice counts where
+it first stands, and a token that is no class name (``a b``, ``9x``) is ignored.
+A blank is one of six characters: space, tab, line feed, carriage return, form feed, vertical tab.
+Nothing else is trimmed: a no-break space beside a class name inside the list (``a,`` then a no-break space and
+``b``) makes that token no class name, ignored as ``a b`` is.
+The two ends of a ``:style:`` option or a field default are trimmed before the list is read, a no-break space
+included.
+Property by property, the **last** class of the list that sets a property wins: ``:style: a, b`` takes ``b``'s fill
+where both set one, and ``a``'s text where only ``a`` sets it.
+A class with no entry gives nothing, so a class used only by your CSS changes no diagram.
+The :ref:`built-in styles <styles>` (``red``, ``green_bar``, ...) carry no node look:
+a need with ``:style: red`` is drawn as it was, unless ``needs_styles`` has an entry ``red``,
+which then applies as any other.
+How each property is weighed against the need type's ``color`` and ``style`` and against a needflow's
+``:border_color:`` and ``:highlight:`` is in :ref:`needflow_styles`.
+
+The ``node`` look takes four properties, each optional:
+
+``fill``, ``text``, ``border``
+   The fill, the text colour and the border colour, each a **colour**: ``#`` and three or six hex digits, in either
+   case (``#f00``, ``#FF0000``), blanks around it trimmed (a no-break space beside it makes it no colour).
+   Nothing else is a colour here: not a hex without its ``#``, which Graphviz draws black;
+   not four or eight digits (an alpha), and on four PlantUML draws no diagram at all;
+   not a colour name, and not a colour function.
+``shape``
+   One of ten names, matched ignoring case and blanks around it:
+
+   .. list-table::
+      :header-rows: 1
+
+      - * shape
+        * PlantUML
+        * Graphviz
+        * PlantUML, a need that has parts or child needs, and ``flow()``
+      - * ``rectangle``
+        * ``rectangle``
+        * ``rectangle``
+        * ``rectangle``
+      - * ``rounded``
+        * ``card``: a rectangle, its corners no rounder than a ``rectangle``'s
+        * ``box``, rounded
+        * ``card``: a rectangle, a rule under its label when something is drawn inside
+      - * ``circle``
+        * ``usecase`` (an ellipse)
+        * ``circle``
+        * ``rectangle``
+      - * ``ellipse``
+        * ``usecase``
+        * ``ellipse``
+        * ``rectangle``
+      - * ``diamond``
+        * ``rectangle``, with one ``needs.needflow`` warning for the project
+        * ``diamond``
+        * ``rectangle``
+      - * ``hexagon``
+        * ``hexagon``
+        * ``hexagon``
+        * ``hexagon``
+      - * ``cylinder``
+        * ``database``
+        * ``cylinder``
+        * ``database``
+      - * ``document``
+        * ``file``: a page with a folded corner
+        * ``note``: a page with a folded corner
+        * ``file``
+      - * ``folder``
+        * ``folder``
+        * ``folder``
+        * ``folder``
+      - * ``box3d``
+        * ``node``
+        * ``box3d``
+        * ``node``
+
+   PlantUML has no diamond, and loses the whole diagram when a ``usecase`` holds a block.
+   Hence the last column: PlantUML opens a block for a need that has parts or child needs, even when none of them
+   is drawn, and a ``circle``, ``ellipse`` or ``diamond`` is a rectangle there.
+   ``flow()`` cannot know whether its template writes a block after it, so it draws a shape as that column says.
+   Graphviz draws a need as a cluster only when something is drawn inside it: a rectangle with the need's fill,
+   text and border but not its shape; otherwise the need is drawn with its shape.
+   A :ref:`need part <need_part>` drawn inside its need takes the need's fill, text and border, and is a rectangle
+   on both engines.
+   The keywords of a need type's ``style`` (``database``, ``node``, ...) are not shape names.
+
+The entries are read once, as the configuration is: each problem is one ``needs.config`` warning naming the
+class, the target, the property and the value, and saying what is accepted.
+A property whose value cannot be used is unset, and the entry's other properties are kept;
+so is an unknown property (``border_width``).
+A target other than ``node`` (``card``, ``row``, ``edge``) is reported and ignored: this version draws node
+looks alone.
+An entry whose name is no class name (a letter or ``_``, then letters, digits, ``_`` or ``-``), or that is no
+mapping, is reported and ignored, and a ``needs_styles`` that is no mapping is reported and read as empty.
+A project that writes no entry is told nothing and draws what it drew.
+
+Not drawn by this version: the look of a need on its page, of a :ref:`needtable` row, of an edge;
+a class in a legend; :ref:`needsequence` participants and :ref:`needgantt` bars; the colour of a needflow's
+:ref:`needflow_highlight`, which stays red; and a border's width or line style.
+
+A :ref:`needextend`'s ``:+style:`` adds its classes after a comma and a blank, so the need's classes and the
+appended ones each keep their look (``before`` and ``plus`` give ``before, plus``); an empty ``:+style:`` adds no
+class and no comma.
 
 .. _`needs_report_template`:
 
@@ -2684,11 +3449,22 @@ without a given ID.
 
 Default value: ``^[A-Z0-9_]{5,}``
 
-By default, an ID is allowed to contain upper characters, numbers and underscore only.
-The ID length must be at least 3 characters.
+The pattern is matched with Python's ``re.match``, so it is anchored at the start of the id only:
+the default accepts an id whose first five characters are upper-case ASCII letters, digits or underscores,
+whatever follows them (``REQ_001``, ``REQ_001_draft``), and refuses ``R_1`` and ``req_001``.
+End a pattern with ``$`` to anchor its end too.
 
-The regular expression is matched against the need's local id
-(the whole id while ids carry no namespace), as is a need type's ``id_regex``.
+An id should not hold a ``.``. The first ``.`` of a link, and of a :ref:`role_need` reference, separates a
+:ref:`need part <need_part>` from its need, so a need whose id holds one (``REQ_001.1``, which the default
+pattern accepts) cannot be linked or referenced.
+
+With :ref:`needs_namespaced_ids` on (it is off by default until 10.0), it accepts an id whose local id
+matches, or which matches as a whole (:ref:`namespaced_ids`), as does a need type's ``id_regex``: with the
+default pattern, ``nc::REQ_00001`` is accepted through its local id ``REQ_00001``, ``REQ_1::A`` as a whole (its
+local id ``A`` does not match), and ``nc::req`` is refused. For an id that is not namespaced the two are one test.
+Because the local id is tried first, a pattern cannot refuse a namespace: ``^(?!.*::)[A-Z_]+``, written to
+refuse every id holding ``::``, accepts ``nc::REQ_1`` through its local id ``REQ_1``. With the switch off the
+pattern sees the whole id and refuses ``nc::REQ_1``.
 It applies to the needs defined in this project's sources. It is not
 applied to imported needs (:ref:`needimport`) or to external needs
 (:ref:`needs_external_needs`): their ids are the data of the project that wrote them, and an
@@ -2704,6 +3480,45 @@ the id of a need of that type matches both, and the ``id_regex`` of every type i
 
    If you change the regular expression, you should also set :ref:`needs_id_required`
    so that authors are forced to set an valid ID.
+
+.. _`needs_namespaced_ids`:
+
+needs_namespaced_ids
+~~~~~~~~~~~~~~~~~~~~
+
+.. versionadded:: 9.3.0
+
+Read a namespace out of every need id that holds ``::``: ``nc::m2::REQ_1`` is the local id ``REQ_1`` in the
+namespace ``nc::m2`` (:ref:`namespaced_ids`). It applies to every need of the build, whichever way it was
+created: written in a document, generated, imported with :ref:`needimport` or loaded with
+:ref:`needs_external_needs`. The id itself is unchanged: it is the need's key, its anchor and its
+``needs.json`` id, and a link names it whole.
+
+Default value: ``False``. **The default becomes** ``True`` **in 10.0**: set it either way to keep a project's
+reading through that release.
+
+Turn it on to read namespaces:
+
+.. code-block:: python
+
+   needs_namespaced_ids = True
+
+or in ``ubproject.toml``:
+
+.. code-block:: toml
+
+   [needs]
+   namespaced_ids = true
+
+With it on, the id patterns accept an id whose local id matches (:ref:`needs_id_regex`), an id the project writes
+or generates that holds ``::`` but does not split cleanly is reported as ``needs.id_namespace``, and a dead link
+naming a bare id can be hinted with its namespaced id. Keep it off (``False``) in a project whose ids hold ``::``
+for another reason (a C++ name, say). Off, every need is in no namespace, ``c.id.ns`` is ``""`` and ``c.id.local``
+the whole id (:ref:`filter_namespace`), the id patterns read the whole id, and no id is warned or hinted. Off, a
+filter string reading ``c.id.ns``, ``c.id.local`` or ``c.in_namespace()`` is reported as
+``needs.namespaced_ids_off``, once per place it is written (once per build where the place gives no location),
+as what it reads means nothing then.
+Changing it re-reads every document. The value is not experimental; the filter names and attributes it feeds are.
 
 .. _`needs_functions`:
 
@@ -2921,6 +3736,16 @@ Default value of ``needs_default_layout`` is ``clean``.
 
    needs_default_layout = 'my_own_layout'
 
+An empty value, or a name no layout defines (a card of :ref:`needs_card_layouts` that was
+skipped among them), is reported as one ``needs.config`` warning, on the builds that check
+the needs' layout names (see :ref:`need_layout`), and ``clean`` is used in its place. This
+default is used in place of a layout a need names that is not defined.
+
+.. versionchanged:: 9.4.0
+
+   Such a value ended the build at the first need drawn with it, and went unreported in a
+   project whose every need names a layout of its own.
+
 .. _`needs_default_style`:
 
 needs_default_style
@@ -2935,7 +3760,7 @@ See :ref:`styles` for a list of default style names.
 
 .. code-block:: python
 
-   needs_default_layout = 'border_yellow'
+   needs_default_style = 'yellow_border'
 
 A combination of multiple styles is possible:
 
@@ -3092,6 +3917,75 @@ before. To keep a ``-W`` build green while you register the suffix, add
 
    needs_import_parse_by_doctype = True
 
+.. _`needs_import_restrict_content`:
+
+needs_import_restrict_content
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. versionadded:: 9.3.0
+
+If ``True``, the content of every need :ref:`needimport` creates is parsed with docutils'
+file insertion and raw markup switched off (its ``file_insertion_enabled`` and
+``raw_enabled`` settings), in whichever markup it is parsed. Default: ``False``.
+
+Without it, an imported need's content is parsed as if it had been written on the
+importing page: an ``include`` in a record of the ``needs.json`` reads a file of the machine
+that builds the importing project, and a ``raw`` block writes its markup into the output.
+
+With it, in that content and in the text a ``template``, ``pre_template`` or
+``post_template`` renders for the need:
+
+- ``include``, ``literalinclude``, ``csv-table`` with ``:file:`` or ``:url:``, and the ``raw``
+  directive and role (with content, ``:file:`` or ``:url:``) do not run, and each is
+  reported by docutils' own warning on the importing page, such as
+  ``"include" directive disabled.``; in MyST content, the same holds for ``{include}``,
+  ``{literalinclude}``, ``{raw}``, ``{csv-table}`` and an ``{eval-rst}`` block holding any
+  of them;
+- MyST's HTML blocks and inline HTML, which myst-parser does not switch off, are removed,
+  with one ``needs.import_restrict`` warning per imported need. A raw node whose text is exactly what myst-parser writes for a
+  hard line break or a task-list checkbox is kept, and so are ``<s>`` and ``</s>`` as a
+  matched pair within one paragraph (strikethrough); any other raw markup is removed.
+
+The same holds for the project's own template files when they render for an imported need:
+an ``include`` or a ``raw`` in a ``template``, ``pre_template`` or ``post_template`` file
+does not run for it (it still runs for a need written in the project). The needs written
+in the project are untouched, and so is the ``needs.json`` the directive reads. A
+``needimport``, a need directive or any other generative directive in that content does not
+run with the option off either (:ref:`needimport_nested`). External
+needs (:ref:`needs_external_needs`) render no content.
+
+It narrows what imported content can do. It does not make a ``needs.json`` from a source
+you do not trust harmless to import: import only files you trust. With it on, a record can
+still:
+
+- have Python evaluated: every filter string is a Python expression, so a ``:filter:``
+  option of a directive in the content, a ``filter()`` call in a ``needuml``, and the filter
+  of a dynamic function, in the content or in a field value, are evaluated as any filter
+  is; so is the expression of ``ifconfig`` (``sphinx.ext.ifconfig``); and, where the
+  project enables MyST's ``substitution`` extension, ``{{ … }}`` in MyST content is
+  evaluated by Jinja;
+- name a file to a directive that reads it without consulting docutils' switch, such as
+  ``graphviz``, ``uml`` (sphinxcontrib-plantuml), ``mermaid`` (sphinxcontrib-mermaid) and
+  ``data-viewer`` (sphinx-data-viewer), or write a diagram whose PlantUML text
+  ``!include``\ s a file, which PlantUML reads when it draws the diagram;
+- have a file copied into the output: images and figures (MyST's ``![](…)`` too) and the
+  ``download`` role name a file that is copied when the output is written;
+- write a link with a ``javascript:`` target, or a ``meta`` directive, into the page;
+- run a directive that reads the importing project, such as :ref:`needtable`.
+
+It is off by default in 9.x, and is planned to be on by default in a later release.
+
+.. code-block:: python
+
+   needs_import_restrict_content = True
+
+or, in ``ubproject.toml``:
+
+.. code-block:: toml
+
+   [needs]
+   import_restrict_content = true
+
 .. _`needs_external_needs`:
 
 needs_external_needs
@@ -3165,7 +4059,7 @@ keys:
   ``//``, such as ``req:REQ_1``, is appended as before.
   If no ``target_url`` is given, the external need url uses the default calculated ``base_url``.
   A ``:need:`` reference to a part of an external need links the part's anchor, ``#<id>.<part>``, on the default url,
-  where ``<id>`` is the id in the ``needs.json``, without the ``id_prefix``; a ``target_url`` url is linked as it is,
+  where ``<id>`` is the id in the ``needs.json``, without the ``id_prefix`` (or the ``namespace``); a ``target_url`` url is linked as it is,
   unless its fragment is that id (``…#{{need['id']}}``).
   |br| The ``target_url`` supports Jinja context ``{{need[]}}``, ``need option`` used as key, e.g ``{{need['id']}}`` or ``{{need['type']}}``.
 :json_url: An url, which can be used to download the ``needs.json`` (or similar) file.
@@ -3180,7 +4074,27 @@ keys:
   function or a variant is left as written); a reference to an id the file does **not** contain is
   left as it is, and may resolve to a need of this project. This project references the external needs by their
   prefixed ids. The content is opaque markup, so every whole-word occurrence of a file id in it is rewritten, inside
-  code blocks and file names too.
+  code blocks and file names too, but for one that is one end of a longer ``::``-joined id (``REQ_1`` in
+  ``other::REQ_1`` or ``REQ_1::x``; a ``::`` followed (or preceded) by anything but a letter, a digit, ``_`` or ``-``
+  joins nothing). Each id of the file is tested on its own, so a shorter file id inside a longer one that is left as
+  it is may be rewritten (``x::REQ_1.SUB_2`` becomes ``x::REQ_1.EXT_SUB_2`` with the file ids ``REQ_1.SUB_2`` and
+  ``SUB_2`` and the prefix ``EXT_``).
+:namespace: Puts the needs of the source into a :ref:`namespace <namespaced_ids>` (*optional*; since ``9.4.0``):
+  ``"SUP"`` gives the file's ``REQ_1`` the id ``SUP::REQ_1`` and its ``nc::REQ_2`` the id ``SUP::nc::REQ_2``, and
+  ``"sup::m2"`` gives ``sup::m2::REQ_1``. It is ``id_prefix`` with the text ``SUP::``, with the namespace checked,
+  and everything said of ``id_prefix`` above applies. The source's configuration is refused, and the build stops, as
+  for a missing ``base_url``, when it gives both ``namespace`` and ``id_prefix`` (an empty ``id_prefix`` too), an empty ``namespace``, or one that
+  is not a namespace (one or more segments joined by ``::``, each one or more ASCII letters, ASCII digits, ``_`` or
+  ``-``: not ``SUP::``, not ``a b``); the message names the source by its index and says what to write.
+  |br| The ids are read as a namespace only with :ref:`needs_namespaced_ids` on; with it off (the default in 9.x) the
+  prefix is added all the same, and the source gives one ``needs.namespaced_ids_off`` warning saying the ids are
+  plain. With it on, a need whose id cannot be joined to a namespace (one starting with ``:``, or holding ``::`` but
+  not a namespaced id, such as ``a::::b``) is added as ``SUP::a::::b``, a plain id outside the namespace that the
+  file's links still reach, and the source gives one ``needs.import_namespace`` warning naming how many there are and
+  the first five.
+  |br| **A sphinx-needs older than 9.4.0 ignores the key without a word**: the needs arrive with the ids of the file,
+  not in the namespace the key names, and the links between them still resolve. In ``conf.py``,
+  ``needs_extensions = {"sphinx_needs": "9.4"}`` makes such a version stop the build instead.
 :css_class: A class name as string, which gets set in link representations like :ref:`needtable`.
   The related CSS class definition must be done by the user, e.g. by :ref:`own_css`.
   (*optional*) (*default*: ``external_link``)
@@ -3445,52 +4359,63 @@ needs_json_format_version
 
 .. versionadded:: 9.3.0
 
+.. versionchanged:: 9.4.0
+
+   ``"2a2"`` replaces ``"2a1"``: a need's parts are a section of its record, in the need's order, and a link to
+   the empty part stays the dead link it is. ``"2a1"`` is an unknown value now.
+
 The format the ``needs.json`` files are written in: by the :ref:`needs builder <needs_builder>`, by
 :ref:`needs_build_json`, and by the :ref:`needs_id builder <needs_id_builder>` and :ref:`needs_build_json_per_id`.
 
 - ``1`` (the default): the format described in :ref:`needs_builder_format`, unchanged.
-- ``"2a1"``: the first draft of format version 2, :ref:`needs_builder_format_2a1`. Each need carries
+- ``"2a2"``: the second draft of format version 2, :ref:`needs_builder_format_draft`. Each need carries
   the places its text came through -- the file and the lines of its directive, the files it was
   included through, the needs.json it was imported from, the docstring it was written in -- and
-  keeps them when another project imports it.
+  keeps them when another project imports it; and its parts, in the order the need holds them.
 
-Any other value is reported as a ``needs.config`` warning, and the file is written in format 1.
-Set it in ``conf.py`` or in ``ubproject.toml``: ``-D needs_json_format_version=2a1`` cannot set it, because
-Sphinx converts a ``-D`` value to the type of the default, an integer.
+Set it in ``conf.py``, in ``ubproject.toml``, or on the command line, where
+``sphinx-build -D needs_json_format_version=2a2`` writes a ``"2a2"`` file for one build; a build whose value differs
+from the previous build's reads the project again. The text ``"1"``, which is what
+``-D needs_json_format_version=1`` gives, is format 1 too (as a value it differs from the unset integer, so a
+build that sets it after one that left the option unset reads the project again); any other value is reported as a
+``needs.config`` warning, and the file is written in format 1. That includes ``"2a1"``, the first draft, which
+``"2a2"`` replaces: its warning names ``"2a2"``, and the file is written in format 1 until the project sets
+``"2a2"``.
 
 .. attention:: **Experimental.**
 
-   A ``"2a1"`` file is readable only by the release of Sphinx-Needs that wrote it: the draft may
+   A ``"2a2"`` file is readable only by the release of Sphinx-Needs that wrote it: the draft may
    change, or be replaced by the next one, in any release. Each build that writes such a file says
    so in one ``needs.beta`` warning (silence it with ``suppress_warnings = ["needs.beta"]``); a build
-   that writes no ``needs.json`` is not warned. Sphinx-Needs 9.0.0 to 9.2.0 refuse such a file with
-   a warning, as ubCode does, and Sphinx-Needs 8.5.0 aborts the build on it (see
-   :ref:`needs_builder_format_2a1`). Use it to try the format, not for a file another project
-   relies on.
+   that writes no ``needs.json`` is not warned. Sphinx-Needs 9.0.0 to 9.3.0 refuse such a file with
+   a warning, as ubCode 0.40.0 does, and Sphinx-Needs 8.5.0 aborts the build on it (see
+   :ref:`needs_builder_format_draft`); ubCode 0.41.0 reads it, as Sphinx-Needs 9.4.0 does.
+   Use it to try the format, not for a file another project relies on.
 
-Of the other ``needs.json`` options, under ``"2a1"``:
+Of the other ``needs.json`` options, under ``"2a2"``:
 
 - :ref:`needs_json_exclude_fields` leaves out a field or a link type it names, the ``content``
-  (``doctype`` and ``parts`` its keys), and ``source``, the need's source; a key of format 1 that
-  the source carries in ``"2a1"`` -- ``docname``, ``lineno``, ``sections``, ``section_name``,
+  (``doctype`` its key), ``parts``, the need's parts (which leaving out the ``content`` keeps), and
+  ``source``, the need's source; a key of format 1 that
+  the source carries in ``"2a2"`` -- ``docname``, ``lineno``, ``sections``, ``section_name``,
   ``signature``, ``external_url``, ``is_import``, ``is_external`` -- is reported, once, as having
   no key of its own (exclude ``source`` instead);
 - :ref:`needs_builder_filter`, :ref:`needs_reproducible_json` and
   :ref:`needs_json_include_link_conditions` work as in format 1;
 - :ref:`needs_json_remove_defaults` and :ref:`needs_file` are ignored, each with one warning: a
-  ``"2a1"`` file writes every default (and leaves out a ``null``) and carries no schema, and has no
+  ``"2a2"`` file writes every default (and leaves out a ``null``) and carries no schema, and has no
   versions to accumulate.
 
 Default: :need_config_default:`json_format_version`
 
 .. code-block:: python
 
-   needs_json_format_version = "2a1"
+   needs_json_format_version = "2a2"
 
 .. code-block:: toml
 
    [needs]
-   json_format_version = "2a1"
+   json_format_version = "2a2"
 
 .. _`needs_reproducible_json`:
 
@@ -3556,8 +4481,13 @@ needs_build_json_per_id
 
 .. versionadded:: 2.0.0
 
-Builds list json files for each need. The name of each file is the ``id`` of need.
+Builds list json files for each need. The name of each file is the ``id`` of the need, encoded as below.
 This option works like :ref:`needs_build_json`.
+
+An id is written into its file name as it is, but for the characters a file name cannot hold on every system:
+``<`` ``>`` ``:`` ``"`` ``/`` ``\`` ``|`` ``?`` ``*`` and the control characters U+0000 to U+001F are each written as
+``%`` and the two upper-case hex digits of the character's code point, and so is ``%`` itself, so two ids never share
+a name. The need ``SUPPLIER::REQ_1`` is written to ``SUPPLIER%3A%3AREQ_1.json``, ``REQ_1`` to ``REQ_1.json``.
 
 Default: False
 
@@ -3689,6 +4619,13 @@ Each need now contains additional attributes named "constraints_passed" and "con
 constraints_passed is a bool showing if ALL constraints of a corresponding need were passed.
 
 constraints_results is a dictionary similar in structure to needs_constraints above. Instead of executable python statements, inner values contain a bool describing if check_0, check_1 ... passed successfully.
+
+A check whose filter fails on a need -- it is not Python, names what the need does not have, raises while it is
+evaluated, or is a constant -- is reported once for the check, as a ``needs.filter`` warning naming the constraint,
+the check and the first need it fails on (``… (from constraint 'critical', check 'check_0', first on need
+'REQ_1')``). It is not evaluated on a need it fails on: it neither passes nor fails there, runs no ``on_fail``
+action, and is left out of that need's constraints_results. So a need none of whose checks could be evaluated reads
+``constraints_passed: True``: treat the warning as an error to fix, not as a passed check.
 
 .. versionadded:: 2.0.0
 
@@ -4522,8 +5459,11 @@ Each configured link should define:
 - ``allow_dead_links`` (optional): True/False. If True, dead links are allowed and do not throw a warning.
   See :ref:`allow_dead_links` for details. Default: False.
 - ``target_types`` (optional): The need types the links may point to, as for :ref:`needs_links`.
+- ``color``, ``line``, ``arrow`` (optional): How a :ref:`needflow` draws the link type's edges, as for
+  :ref:`needs_links`. See :ref:`links_look`.
 - ``style`` (optional): A plantuml style description, e.g. "#FFCC00". Used for :ref:`needflow`. See :ref:`links_style`.
-- ``style_part`` (optional): Same as ``style``, but get used if link is connected to a :ref:`need_part`.
+- ``style_part`` (optional): Same as ``style``, for a link to a :ref:`need part <need_part>`: the edge to the part's
+  node, or the edge to the part's need in a needflow that draws needs alone (:ref:`needflow_need_parts`).
   See :ref:`links_style`.
 
 The back links of a link type are named ``<option>_back``, and one whose back links would have the name of a field

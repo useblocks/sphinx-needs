@@ -1,6 +1,12 @@
 Contributing
 ============
 
+.. page-summary::
+
+   How to contribute to Sphinx-Needs: reporting bugs and opening pull requests, installing the
+   development dependencies, building the docs, running the tests, browser tests and benchmarks, and
+   publishing a release.
+
 This page provides a guide for developers wishing to contribute to **Sphinx-Needs**.
 
 Bugs, Features and PRs

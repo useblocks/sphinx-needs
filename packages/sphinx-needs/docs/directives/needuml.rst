@@ -5,6 +5,12 @@
 needuml
 =======
 
+.. page-summary::
+
+   How to draw PlantUML diagrams from need data with ``needuml``: its options, saving a diagram to a
+   need field, and the Jinja context (``needs``, ``flow``, ``filter``, ``ref``, ``uml``) for combining
+   and reusing needs' diagrams.
+
 ``needuml`` behaves exactly like the ``uml`` directive from the Sphinx extension
 `Sphinxcontrib-PlantUML <https://github.com/sphinx-contrib/plantuml/>`_.
 So it allows to define PlantUML diagrams.
@@ -186,8 +192,30 @@ flow(id)
 ~~~~~~~~
 Loads a Sphinx-Need object as PlantUML object.
 We use the same layout used for :ref:`needflow`.
+A need part's address (``ID.part``) as ``id`` reads as the part's need.
 
 This functions represents each Need the same way.
+
+.. versionchanged:: 9.4.0
+   ``flow()`` draws the node look of the need's :ref:`style classes <needs_styles>`:
+   their ``fill`` above the need type's ``color``, their ``text`` and ``border``, and their ``shape`` above the
+   need type's ``style``, the last class of the need's list winning each property.
+   With no view around it, no ``:border_color:`` or ``:highlight:`` applies.
+   ``flow()`` cannot know whether its template writes a ``{ ... }`` block after it, so it draws a class's shape
+   as for a need that holds one (the last column of the table in :ref:`needs_styles`): a ``circle`` or ``ellipse``
+   is a rectangle there, and so is a ``diamond``, with one ``needs.needflow`` warning for the project.
+   So one need type can draw a database as a cylinder and a service as a box:
+
+   .. syntax-example::
+
+      .. needuml::
+
+         {{flow("STYLE_EX_STORE")}}
+         {{flow("STYLE_EX_SERVICE")}}
+         STYLE_EX_SERVICE --> STYLE_EX_STORE
+
+   ``STYLE_EX_STORE`` (``:style: datastore``) and ``STYLE_EX_SERVICE`` are the two needs of the example in
+   :ref:`needflow_styles`.
 
 .. versionchanged:: 1.0.3
    In the past the returned plantuml representation string ends with a
@@ -245,6 +273,7 @@ Sphinx-Need picks the text of the field specified by ``option``), or by the free
 uml(id)
 ~~~~~~~
 Loads a Sphinx-Need object as PlantUML object or reuses the stored PlantUML code inside the Sphinx-Need object.
+A need part's address (``ID.part``) as ``id`` reads as the part's need.
 
 If diagram code is available in the need data under ``arch``, the stored PlantUML diagram gets imported.
 

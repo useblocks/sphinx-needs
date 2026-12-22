@@ -1,7 +1,11 @@
 import configparser
+import os
 import re
+from dataclasses import dataclass
 from enum import Enum
-from pathlib import Path
+from pathlib import Path, PurePath
+from typing import Literal
+from urllib.parse import urlsplit
 from urllib.request import pathname2url
 
 from giturlparse import parse
@@ -15,6 +19,8 @@ from sphinx_codelinks.analyse import cpp_macros
 from sphinx_codelinks.analyse.entity import (
     COMMENT_TYPES,
     ENTITY_HEAD_TYPES,
+    FIRST_ENTITY_WRAPPER_TYPES,
+    FIRST_ITEM_WRAPPER_TYPES,
     Association,
     CppNames,
     Mechanism,
@@ -47,9 +53,11 @@ from sphinx_codelinks.source_discover.config import CommentType
 logger = get_logger(__name__)
 
 GIT_HOST_URL_TEMPLATE = {
-    "github": "https://github.com/{owner}/{repo}/blob/{rev}/{path}#L{lineno}",
-    "gitlab": "https://gitlab.com/{owner}/{repo}/-/blob/{rev}/{path}#L{lineno}",
+    "github": "https://{host}/{project}/blob/{rev}/{path}#L{lineno}",
+    "gitlab": "https://{host}/{project}/-/blob/{rev}/{path}#L{lineno}",
 }
+"""The blob-URL template of each host :func:`git_host` recognises. ``{host}`` is the
+remote's own host, never a hard-coded one (#2653)."""
 
 PYTHON_QUERY = """
                 ; Match comments
@@ -72,6 +80,43 @@ TYPE_SCRIPT_QUERY = """
 RUST_QUERY = """
     (line_comment) @comment
     (block_comment) @comment
+"""
+# @PowerShell comment nodes open with # or <#, IMPL_PS_16, impl, [FE_POWERSHELL]
+# PowerShell's grammar reads some ``#`` text inside an expandable (double-quoted)
+# string as a comment node within the string: a ``#`` line of a here-string, unless
+# it is the string's first line, and, in an ordinary ``"…"`` string, a ``#`` that
+# follows an interpolation past whitespace alone. It is string content. The strings
+# are captured as ``string`` and the subexpressions ``$( … )`` as ``string_code``, so
+# that :func:`captured_comments` leaves out a comment inside a string unless it is in
+# a subexpression of it, which is code. Where such a comment takes the string's
+# closing quote in, it lands in an ``ERROR`` node and in no string: it starts with the
+# whitespace before its ``#``, so only a node that starts with ``#`` or ``<#``, as
+# every PowerShell comment does, is captured.
+POWERSHELL_QUERY = """
+    ((comment) @comment (#match? @comment "^<?#"))
+    (expandable_string_literal) @string
+    (expandable_here_string_literal) @string
+    (sub_expression) @string_code
+"""
+
+# @Swift comment nodes outside string content, IMPL_SWIFT_4, impl, [FE_SWIFT]
+# Swift names its ``//`` comments ``comment`` and its ``/* */`` comments, which nest,
+# ``multiline_comment``: one pattern, so the captures come in source order. The grammar
+# reads a ``/*`` that opens a string literal's text, or follows whitespace or an
+# interpolation in it (``"/* x */"``, ``"\(a) /* x */"``, a ``"""`` line), as a
+# ``multiline_comment`` inside the string: it is string content. The string literals
+# are captured as ``string`` and the interpolations as ``string_code``, so that
+# :func:`captured_comments` leaves out a comment inside a string unless it is in an
+# interpolation, which is code: inside its expression (``interpolated_expression``),
+# inside a raw string's ``\#( … )`` (``raw_str_interpolation``), or at the level of a
+# line or multi-line string's ``\( … )``, which has no node of its own -- the grammar
+# places a comment there in the string, after the interpolation's ``\(`` token
+# (:func:`_in_open_interpolation`). No comment node is ever placed inside a regex
+# literal.
+SWIFT_QUERY = """
+    [(comment) (multiline_comment)] @comment
+    [(line_string_literal) (multi_line_string_literal) (raw_string_literal)] @string
+    [(interpolated_expression) (raw_str_interpolation)] @string_code
 """
 
 # JSON value node types that can be associated with a comment.
@@ -108,22 +153,64 @@ def ts_grammar_key(src_path: Path) -> str:
     )
 
 
-def is_text_file(filepath: Path, sample_size: int = 2048) -> bool:
-    """Return True if file is likely text, False if binary."""
+#: How many of a source file's first bytes are searched for a NUL byte, the sign of a
+#: binary file.
+BINARY_SAMPLE_SIZE = 2048
+
+
+@dataclass(frozen=True)
+class NotText:
+    """Why a source file's bytes are not read as text: the first byte that stops them."""
+
+    position: int
+    """The byte's offset in the file, from 0."""
+    line: int
+    """The byte's line, from 1."""
+    reason: str
+    """What is wrong, worded for the warning that skips the file."""
+
+
+def _line_of(data: bytes, position: int) -> int:
+    """The line, from 1, of byte ``position`` of ``data``: LF, CRLF and a lone CR each
+    end a line, as the analysis reads them."""
+    before = data[:position]
+    return before.count(b"\n") + before.count(b"\r") - before.count(b"\r\n") + 1
+
+
+def decode_source(data: bytes) -> str | NotText:
+    """The text of a source file's bytes, ``data``, decoded as UTF-8, or why it is not
+    read.
+
+    The whole file is decoded, strictly: a sample would cut a multi-byte character
+    at its end in two, and miss an invalid byte after it. A NUL byte within the first
+    :data:`BINARY_SAMPLE_SIZE` bytes makes it a binary file, valid UTF-8 or not. When
+    both stop it, the earlier byte is named.
+    """
+    nul = data.find(b"\x00", 0, BINARY_SAMPLE_SIZE)
     try:
-        with filepath.open("rb") as f:
-            chunk = f.read(sample_size)
-        # Quick binary heuristic: null byte present
-        if b"\x00" in chunk:
-            return False
-        # Try UTF-8 decode on the sample
-        chunk.decode("utf-8")
-        return True
-    except UnicodeDecodeError:
-        return False
+        text = data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        if nul == -1 or exc.start < nul:
+            line = _line_of(data, exc.start)
+            return NotText(
+                exc.start,
+                line,
+                f"not UTF-8 ({exc.reason}): byte 0x{data[exc.start]:02x} at position "
+                f"{exc.start}, line {line}; save the file as UTF-8 to trace it",
+            )
+    else:
+        if nul == -1:
+            return text
+    line = _line_of(data, nul)
+    return NotText(
+        nul,
+        line,
+        f"taken for a binary file: a NUL byte at position {nul}, line {line}, "
+        f"within its first {BINARY_SAMPLE_SIZE} bytes",
+    )
 
 
-# @Tree-sitter parser initialization for multiple languages, IMPL_LANG_1, impl, [FE_C_SUPPORT, FE_CPP, FE_PY, FE_YAML, FE_RUST, FE_GO, FE_JSONC, FE_BASH, FE_TS]
+# @Tree-sitter parser initialization for multiple languages, IMPL_LANG_1, impl, [FE_C_SUPPORT, FE_CPP, FE_PY, FE_YAML, FE_RUST, FE_GO, FE_JSONC, FE_BASH, FE_TS, FE_POWERSHELL, FE_VHDL, FE_SWIFT]
 def init_tree_sitter(
     comment_type: CommentType, src_path: Path | None = None
 ) -> tuple[Parser, Query]:
@@ -195,6 +282,28 @@ def init_tree_sitter(
 
         parsed_language = Language(tree_sitter_bash.language())
         query = Query(parsed_language, SIMPLE_COMMENT_QUERY)
+    elif comment_type == CommentType.powershell:
+        # @PowerShell comment query for tree-sitter, IMPL_PS_3, impl, [FE_POWERSHELL]
+        # ``#`` and ``<# #>`` comments are both ``comment`` nodes in this grammar.
+        import tree_sitter_powershell
+
+        parsed_language = Language(tree_sitter_powershell.language())
+        query = Query(parsed_language, POWERSHELL_QUERY)
+    elif comment_type == CommentType.vhdl:
+        # @VHDL comment query for tree-sitter, IMPL_VHDL_3, impl, [FE_VHDL]
+        import tree_sitter_vhdl
+
+        parsed_language = Language(tree_sitter_vhdl.language())
+        # VHDL names its ``--`` and ``/* */`` comments as Rust does
+        query = Query(parsed_language, RUST_QUERY)
+    elif comment_type == CommentType.swift:
+        # @Swift comment query for tree-sitter, IMPL_SWIFT_3, impl, [FE_SWIFT]
+        import tree_sitter_swift
+
+        # the wheel's stub types the binding's result as an ``int``, the form
+        # tree-sitter deprecated; at run time it is the language capsule
+        parsed_language = Language(tree_sitter_swift.language())  # ty: ignore[deprecated]
+        query = Query(parsed_language, SWIFT_QUERY)
     else:
         raise ValueError(f"Unsupported comment style: {comment_type}")
     parser = Parser(parsed_language)
@@ -229,10 +338,64 @@ def parse_source(
 
 
 def captured_comments(tree: Tree, query: Query) -> list[TreeSitterNode] | None:
-    """The comment nodes ``query`` captures in ``tree``."""
+    """The comment nodes ``query`` captures in ``tree``.
+
+    A query may also capture ``string`` nodes, in which a grammar places comment
+    nodes that are string content (PowerShell's double-quoted strings), and
+    ``string_code`` nodes, the code such a string holds (PowerShell's ``$( … )``). A
+    comment is left out when, of those, the nearest one around it is a ``string``.
+    """
     query_cursor = QueryCursor(query)
     captures: dict[str, list[TreeSitterNode]] = query_cursor.captures(tree.root_node)
-    return captures.get("comment")
+    comments = captures.get("comment")
+    strings = {node.id for node in captures.get("string", ())}
+    if comments and strings:
+        code = {node.id for node in captures.get("string_code", ())}
+        comments = [
+            comment for comment in comments if not _in_string(comment, strings, code)
+        ]
+    return comments
+
+
+# @PowerShell comments inside strings are string content, IMPL_PS_7, impl, [FE_POWERSHELL]
+def _in_string(node: TreeSitterNode, strings: set[int], code: set[int]) -> bool:
+    """Whether the nearest of ``strings`` and ``code`` (node ids) around ``node`` is a
+    string -- and, when that string is ``node``'s parent, whether ``node`` stands
+    outside every interpolation the string opened before it (Swift's, see
+    :func:`_in_open_interpolation`)."""
+    ancestor = node.parent
+    direct = True
+    while ancestor is not None:
+        if ancestor.id in code:
+            return False
+        if ancestor.id in strings:
+            return not (direct and _in_open_interpolation(node))
+        ancestor = ancestor.parent
+        direct = False
+    return False
+
+
+# @A comment at a Swift interpolation's own level is code, IMPL_SWIFT_13, impl, [FE_SWIFT]
+def _in_open_interpolation(node: TreeSitterNode) -> bool:
+    """Whether the comment ``node``, a child of a string literal, stands inside an
+    interpolation the string opened before it: more ``\\(`` tokens than ``)`` tokens
+    among its previous siblings.
+
+    Swift's grammar gives a line or multi-line string's interpolation no node of its
+    own: its ``\\(`` and ``)`` are tokens of the string, beside the
+    ``interpolated_expression``, so a comment before or after the expression
+    (``"\\(x /* c */)"``), or on a line of its own in a multi-line string, is the
+    string's child. It is code all the same.
+    """
+    depth = 0
+    sibling = node.prev_sibling
+    while sibling is not None:
+        if sibling.type == "\\(":
+            depth += 1
+        elif sibling.type == ")":
+            depth -= 1
+        sibling = sibling.prev_sibling
+    return depth > 0
 
 
 # @Comment extraction from source code using tree-sitter, IMPL_EXTR_1, impl, [FE_DEF]
@@ -251,17 +414,62 @@ def find_enclosing_scope(
     node: TreeSitterNode, comment_type: CommentType = CommentType.cpp
 ) -> TreeSitterNode | None:
     """The nearest entity ``node`` is inside of, if any. A wrapper ``node`` is inside of
-    (a decorated definition, a template) counts as the entity it wraps."""
+    (a decorated definition, a template) counts as the entity it wraps; a PowerShell
+    pipeline only when ``node`` is inside that entity, not in another of its commands."""
     current = node.parent
     while current is not None:
         if is_entity(current, comment_type):
             return current
         if is_wrapper(current, comment_type):
             wrapped = unwrap_entity(current, comment_type)
-            if wrapped is not None:
+            if wrapped is not None and (
+                current.type not in FIRST_ENTITY_WRAPPER_TYPES.get(comment_type, ())
+                or _contains(wrapped, node)
+            ):
                 return wrapped
         current = current.parent
     return None
+
+
+def _contains(outer: TreeSitterNode, node: TreeSitterNode) -> bool:
+    """Whether ``node`` lies within ``outer``: a pipeline's entity is not around a
+    comment in another command of the pipeline (``Describe 'x' { } | ForEach-Object {
+    # c }``)."""
+    return outer.start_byte <= node.start_byte and node.end_byte <= outer.end_byte
+
+
+# The nodes a PowerShell script or script block holds its statements in. A comment
+# before the first statement of a body, or after the last one on its row, is their
+# sibling, not the statements'.
+POWERSHELL_BODY_TYPES = frozenset(
+    {"statement_list", "script_block", "script_block_body"}
+)
+
+
+def _first_named_inside(
+    node: TreeSitterNode, wrappers: frozenset[str]
+) -> TreeSitterNode:
+    """``node``'s first named child, followed while the node is one of ``wrappers``, or
+    ``node`` itself when it is none of them or wraps nothing."""
+    while node.type in wrappers and node.named_children:
+        node = node.named_children[0]
+    return node
+
+
+def _last_named_inside(
+    node: TreeSitterNode, wrappers: frozenset[str]
+) -> TreeSitterNode:
+    """``node``'s last named child, followed while the node is one of ``wrappers``, or
+    ``node`` itself when it is none of them or wraps nothing.
+
+    No comment is skipped: where the trailing path looks into a body, a comment on the
+    marker's row after the body's last statement is the marker itself, or beside the
+    body with it, never last in the body (no input in a corpus of 610 files or in
+    generated shapes reached one).
+    """
+    while node.type in wrappers and node.named_children:
+        node = node.named_children[-1]
+    return node
 
 
 def find_next_scope(
@@ -275,6 +483,11 @@ def find_next_scope(
     body is followed by the body's first statement; in every other grammar a block
     after a comment is the body of the entity the comment is inside. The entity found
     is looked through its wrappers (``@decorator``, ``template <…>``, ``export``).
+
+    PowerShell's grammar places a comment before a body's first statement beside the
+    body (its statement list, or the script block holding it), so such a comment is
+    followed by that first statement too. So do Swift's, beside the body's statements,
+    and VHDL's (see :data:`FIRST_ITEM_WRAPPER_TYPES`).
     """
     sibling = node.next_named_sibling
     while sibling is not None and is_trivia(sibling, comment_type):
@@ -288,7 +501,32 @@ def find_next_scope(
             (c for c in sibling.named_children if not is_trivia(c, comment_type)),
             None,
         )
+    # @PowerShell next entity across statement bodies, IMPL_PS_6, impl, [FE_POWERSHELL]
+    if comment_type == CommentType.powershell and sibling is not None:
+        sibling = _first_named_inside(sibling, POWERSHELL_BODY_TYPES)
+    if sibling is not None:
+        sibling = _first_item(sibling, comment_type)
     return unwrap_entity(sibling, comment_type)
+
+
+# @VHDL next entity through a wrapper's first item, IMPL_VHDL_4, impl, [FE_VHDL]
+def _first_item(
+    node: TreeSitterNode, comment_type: CommentType
+) -> TreeSitterNode | None:
+    """The first item of ``node`` when it is one of the language's first-item wrappers
+    (:data:`FIRST_ITEM_WRAPPER_TYPES`), past comments and the child kinds the wrapper
+    passes over (a VHDL design unit's context clauses); else ``node`` itself."""
+    passed = FIRST_ITEM_WRAPPER_TYPES.get(comment_type, {}).get(node.type)
+    if passed is None:
+        return node
+    return next(
+        (
+            child
+            for child in node.named_children
+            if not is_trivia(child, comment_type) and child.type not in passed
+        ),
+        None,
+    )
 
 
 def _code_before_on_row(node: TreeSitterNode) -> bool:
@@ -318,23 +556,76 @@ def _code_before_on_row(node: TreeSitterNode) -> bool:
 def _entity_on_row(
     node: TreeSitterNode, comment_type: CommentType
 ) -> TreeSitterNode | None:
-    """The entity that ends on the trailing comment ``node``'s row, before it."""
+    """The entity that ends on the trailing comment ``node``'s row, before it.
+
+    PowerShell's grammar places a comment after a body's last statement beside the
+    body, so the entity is looked for at the end of that body.
+    """
     previous = node.prev_named_sibling
     while previous is not None and previous.type in COMMENT_TYPES:
         previous = previous.prev_named_sibling
     if previous is not None and previous.end_point.row == node.start_point.row:
+        # @PowerShell entity on a trailing marker's row, IMPL_PS_9, impl, [FE_POWERSHELL]
+        if comment_type == CommentType.powershell:
+            previous = _last_named_inside(previous, POWERSHELL_BODY_TYPES)
+        if comment_type == CommentType.vhdl:
+            return _innermost_on_row(previous, node.start_point.row, comment_type)
         return unwrap_entity(previous, comment_type)
     return None
 
 
+# @VHDL entity on a trailing marker's row, IMPL_VHDL_6, impl, [FE_VHDL]
+def _innermost_on_row(
+    node: TreeSitterNode, row: int, comment_type: CommentType
+) -> TreeSitterNode | None:
+    """The innermost entity of ``node``'s subtree, ``node`` included, that ends on
+    ``row``, following the last child that is no comment and ends there.
+
+    VHDL's grammar places a comment after a declaration beside the declarative part
+    that holds it (an architecture's ``signal s : bit; -- c`` is beside the
+    architecture's head), and a comment after a port beside the port, so the entity
+    a trailing comment follows is looked for down the subtree that ends on its row.
+
+    The search does not enter a subprogram's parameter list: after
+    ``procedure inc(variable v : inout integer); -- c`` the list ends on the row too,
+    and the comment follows the subprogram, not its last parameter. A comment inside a
+    list written over several rows starts its search at the parameter before it.
+    """
+    found = None
+    current: TreeSitterNode | None = node
+    while current is not None and current.type not in _ROW_SEARCH_STOP_TYPES:
+        if is_entity(current, comment_type):
+            found = current
+        current = next(
+            (
+                child
+                for child in reversed(current.named_children)
+                if child.type not in COMMENT_TYPES and child.end_point.row == row
+            ),
+            None,
+        )
+    return found
+
+
+# The nodes :func:`_innermost_on_row` does not enter: a VHDL subprogram's parameter list.
+_ROW_SEARCH_STOP_TYPES = frozenset({"parameter_list_specification"})
+
+
 def _is_file_header(node: TreeSitterNode) -> bool:
     """Whether the comment ``node`` is one of the comments before the file's first item,
-    and a blank line separates the last of them from that item."""
+    and a blank line separates the last of them from that item.
+
+    A Swift shebang line (``#!/usr/bin/env swift``) is no item: Swift's grammar reads it
+    as a node of its own, not as a comment, as every other grammar here does.
+    """
     parent = node.parent
     if parent is None or parent.parent is not None:
         return False
     siblings = parent.children
     index = 0
+    # @A Swift shebang line comes before the file header, IMPL_SWIFT_10, impl, [FE_SWIFT]
+    if siblings and siblings[0].type == "shebang_line":
+        index = 1
     in_block = False
     last_comment: TreeSitterNode | None = None
     while index < len(siblings) and siblings[index].type in COMMENT_TYPES:
@@ -363,13 +654,23 @@ _CONDITIONAL_DIRECTIVES = frozenset(
 )
 
 
-def _directly_above_a_conditional(node: TreeSitterNode) -> bool:
+# The token that opens the line of a Swift conditional compilation block that rule 7
+# reads: the block's ``#if`` alone.
+_SWIFT_CONDITIONAL_DIRECTIVES = frozenset({"#if"})
+
+
+def _directly_above_a_conditional(
+    node: TreeSitterNode, directives: frozenset[str] = _CONDITIONAL_DIRECTIVES
+) -> bool:
     """Whether the line of a preprocessor conditional (``#if`` ... ``#endif``) comes
     right after the comment ``node``: past other comments only, and with no blank line
     between.
 
     When ``node`` ends a conditional's arm, what comes next is the arm's parent's: the
     next ``#elif`` or ``#else``, or the ``#endif``.
+
+    :param directives: The tokens that open such a line: every C and C++ conditional
+        directive by default, :data:`_SWIFT_CONDITIONAL_DIRECTIVES` for Swift.
     """
     last_row = _last_row(node)
     current = node
@@ -387,7 +688,34 @@ def _directly_above_a_conditional(node: TreeSitterNode) -> bool:
         current = following
     while following.child_count:
         following = following.children[0]
-    return following.type in _CONDITIONAL_DIRECTIVES
+    return following.type in directives
+
+
+# The Swift nodes that hold declarations only: a comment whose every ancestor is one of
+# them is outside any body of code, where rule 7 holds.
+_SWIFT_DECLARATION_CONTEXTS = frozenset(
+    {
+        "source_file",
+        "class_declaration",
+        "class_body",
+        "enum_class_body",
+        "protocol_declaration",
+        "protocol_body",
+    }
+)
+
+
+def _swift_among_declarations(node: TreeSitterNode) -> bool:
+    """Whether the Swift comment ``node`` sits among declarations: at file level, or in
+    the body of a type, an extension or a protocol (a type's inside a function's body
+    excluded), not in any body of code (a function's, a closure's, an accessor's, an
+    ``if``'s) or in a declaration's head."""
+    ancestor = node.parent
+    while ancestor is not None:
+        if ancestor.type not in _SWIFT_DECLARATION_CONTEXTS:
+            return False
+        ancestor = ancestor.parent
+    return True
 
 
 class Unattached(Enum):
@@ -396,7 +724,8 @@ class Unattached(Enum):
 
     above_conditional = "above_conditional"
     """Rule 7: a C or C++ comment directly above a preprocessor conditional's line,
-    outside a function's body."""
+    outside a function's body; a Swift comment directly above an ``#if`` line, among
+    declarations."""
 
 
 # A Doxygen or JSDoc tag saying a documentation comment documents the file, not the
@@ -417,6 +746,49 @@ def documents_file(text: str) -> bool:
     longer word such as ``@filename`` does not count.
     """
     return _FILE_DOC_TAG.search(text) is not None
+
+
+# @A VHDL doc comment is its run of --! lines, IMPL_VHDL_7, impl, [FE_VHDL]
+def _doc_block_text(
+    node: TreeSitterNode, comment_type: CommentType, written: bytes
+) -> str:
+    """The text of the documentation block the doc comment ``node`` is part of, which
+    rule 5 reads for a file tag.
+
+    A block comment is its own block. VHDL has no block doc comment: Doxygen reads a
+    run of ``--!`` lines on consecutive rows as one block, so a ``--! @file`` line
+    makes the whole run document the file, the lines after it included.
+    """
+    if comment_type != CommentType.vhdl:
+        return written.decode("utf-8", "replace")
+    lines = [written]
+    current = node
+    while (previous := current.prev_sibling) is not None and _continues_doc_run(
+        previous, current, comment_type
+    ):
+        lines.insert(0, previous.text or b"")
+        current = previous
+    current = node
+    while (following := current.next_sibling) is not None and _continues_doc_run(
+        current, following, comment_type
+    ):
+        lines.append(following.text or b"")
+        current = following
+    return b"\n".join(lines).decode("utf-8", "replace")
+
+
+def _continues_doc_run(
+    upper: TreeSitterNode, lower: TreeSitterNode, comment_type: CommentType
+) -> bool:
+    """Whether the comment ``lower`` continues the doc comment run ``upper`` is in: both
+    documentation line comments, ``lower`` on the row after ``upper``'s last."""
+    return (
+        upper.type in COMMENT_TYPES
+        and lower.type in COMMENT_TYPES
+        and lower.start_point.row == _last_row(upper) + 1
+        and is_doc_comment(upper, comment_type)
+        and is_doc_comment(lower, comment_type)
+    )
 
 
 def _in_head_of(
@@ -449,6 +821,78 @@ def _is_inner_doc(text: bytes, comment_type: CommentType) -> bool:
     if comment_type != CommentType.rust:
         return False
     return text.startswith((b"//!", b"/*!"))
+
+
+# PowerShell's comment-based-help keyword lines: a line of a comment that holds a
+# help keyword alone, or a keyword that takes an argument and that one argument, with
+# whitespace around, in any letter case, makes the comment help.
+_POWERSHELL_HELP_KEYWORD = re.compile(
+    r"^[ \t]*\.(?:"
+    r"(?:SYNOPSIS|DESCRIPTION|EXAMPLE|INPUTS|OUTPUTS|NOTES|LINK|COMPONENT|ROLE"
+    r"|FUNCTIONALITY)"
+    r"|(?:PARAMETER|FORWARDHELPTARGETNAME|FORWARDHELPCATEGORY|REMOTEHELPRUNSPACE"
+    r"|EXTERNALHELP)(?:[ \t]+[^ \t\r\n]+)?"
+    r")[ \t\r]*$",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+def _powershell_hash_run(node: TreeSitterNode) -> list[TreeSitterNode]:
+    """The ``#`` comments on consecutive rows that the ``#`` comment ``node`` is one
+    of, in order."""
+    run = [node]
+    previous = node.prev_named_sibling
+    while (
+        previous is not None
+        and previous.type in COMMENT_TYPES
+        and not (previous.text or b"").startswith(b"<#")
+        and previous.end_point.row == run[0].start_point.row - 1
+    ):
+        run.insert(0, previous)
+        previous = previous.prev_named_sibling
+    following = node.next_named_sibling
+    while (
+        following is not None
+        and following.type in COMMENT_TYPES
+        and not (following.text or b"").startswith(b"<#")
+        and following.start_point.row == run[-1].end_point.row + 1
+    ):
+        run.append(following)
+        following = following.next_named_sibling
+    return run
+
+
+# @PowerShell comment-based help documents its function, IMPL_PS_14, impl, [FE_POWERSHELL]
+def powershell_help_function(
+    node: TreeSitterNode, text: bytes | None = None
+) -> TreeSitterNode | None:
+    """The function whose comment-based help the comment ``node`` is, first in its body.
+
+    Help is a ``<# #>`` comment, or a run of ``#`` comments on consecutive rows,
+    holding a comment-based-help keyword line: a line that holds a keyword
+    (``.SYNOPSIS``, ``.DESCRIPTION``, ``.EXAMPLE``, ...) alone, or one that takes an
+    argument with that argument (``.PARAMETER Path``), in any letter case. First in
+    the body is before every statement of the function's body (its ``param`` block
+    included), where the grammar places it as the function's child.
+
+    :param text: The comment's text as the file writes it; ``node.text`` when not given.
+    """
+    parent = node.parent
+    if parent is None or parent.type != "function_statement":
+        return None
+    body = next((c for c in parent.named_children if c.type == "script_block"), None)
+    if body is not None and node.start_byte > body.start_byte:
+        return None
+    written = (node.text or b"") if text is None else text
+    if written.startswith(b"<#"):
+        help_text = written[2:-2] if written.endswith(b"#>") else written[2:]
+    else:
+        help_text = b"\n".join(
+            (comment.text or b"")[1:] for comment in _powershell_hash_run(node)
+        )
+    if _POWERSHELL_HELP_KEYWORD.search(help_text.decode("utf-8", "replace")) is None:
+        return None
+    return parent
 
 
 def _find_yaml_structure_in_block_node(
@@ -592,14 +1036,17 @@ def associate(
     1. YAML and JSONC: the data structure on the comment's row, else the next one,
        else the enclosing one.
     2. A Python docstring documents the definition it is in.
-    3. A Rust inner doc comment (``//!``) documents what it is inside.
+    3. A Rust inner doc comment (``//!``) documents what it is inside, and PowerShell
+       comment-based help first in a function's body documents that function (see
+       :func:`powershell_help_function`).
     4. A trailing comment (code before it on its row) belongs to the entity on its
        row, else to the enclosing one; an attribute, a decorator or a template header
        before it is no code.
     5. The comments before the file's first item, when a blank line separates the last
        of them from it, belong to the file: no entity. A documentation comment is
        exempt: it documents the next item, blank lines or not (rustc, Doxygen) --
-       unless it says it documents the file (``@file``, ``@fileoverview``).
+       unless it says it documents the file (``@file``, ``@fileoverview``). A Swift
+       shebang line before them is no item.
     6. A leading comment belongs to the entity right after it, when only trivia
        stands between (comments, blank lines, attributes, decorators), through its
        wrappers; never across other code.
@@ -611,7 +1058,11 @@ def associate(
        body, or in an ``extern "C"`` block): clang attaches a comment to no
        declaration across a ``#`` line. With a blank line between, or in a
        function's body (a lambda's, or a class defined in one, included), rule 8
-       holds.
+       holds. So does a Swift comment directly above an ``#if`` line among
+       declarations (at file level, or in a type, extension or protocol body, not
+       inside any body of code): swiftc attaches a documentation comment there to the
+       conditional block, not to a declaration inside it. Swift's other directive
+       lines (``#elseif``, ``#else``, ``#endif``) are not read.
     8. Otherwise, the enclosing entity, if any.
 
     A documentation comment attached by rule 4 or 6 is a ``doc_comment``. By rule 8, a
@@ -640,6 +1091,10 @@ def associate(
     if node.type == CommentCategory.docstring or _is_inner_doc(written, comment_type):
         scope = find_enclosing_scope(node, comment_type)
         return Association(scope, declared) if scope is not None else None
+    if comment_type == CommentType.powershell:
+        documented = powershell_help_function(node, written)
+        if documented is not None:
+            return Association(documented, declared)
     is_doc = is_doc_comment(node, comment_type, text=written)
 
     def enclosing(trailing: bool = False) -> Association | None:
@@ -658,7 +1113,7 @@ def associate(
             return enclosing(trailing=True)
         return Association(entity, declared if is_doc else "trailing")
     if _is_file_header(node) and (
-        not is_doc or documents_file(written.decode("utf-8", "replace"))
+        not is_doc or documents_file(_doc_block_text(node, comment_type, written))
     ):
         return None
     entity = find_next_scope(node, comment_type)
@@ -667,6 +1122,13 @@ def associate(
             comment_type == CommentType.cpp
             and not in_function_body(node)
             and _directly_above_a_conditional(node)
+        ):
+            return Unattached.above_conditional
+        # @Swift rule 7: a marker above an #if among declarations, IMPL_SWIFT_11, impl, [FE_SWIFT]
+        if (
+            comment_type == CommentType.swift
+            and _swift_among_declarations(node)
+            and _directly_above_a_conditional(node, _SWIFT_CONDITIONAL_DIRECTIVES)
         ):
             return Unattached.above_conditional
         return enclosing()
@@ -681,6 +1143,55 @@ def find_associated_scope(
     return association.node if isinstance(association, Association) else None
 
 
+class GitUnreadable(Exception):
+    """A git file or directory that is there but cannot be read (#2708): one this
+    user may not read, a directory where a file belongs, a directory that cannot be
+    searched. Raised by the readers below, caught once per analysis by
+    :func:`read_git_state`, which warns and writes no remote links."""
+
+    def __init__(self, path: Path, error: OSError, subtype: str) -> None:
+        super().__init__(f"{path} cannot be read ({error})")
+        self.path = path
+        """What could not be read."""
+        self.error = error
+        """Why."""
+        self.subtype = subtype
+        """The warning's subtype: ``git_head`` when the commit cannot be found at all
+        (the git directory, a gitfile, ``commondir``, ``HEAD``), ``git_ref`` for the
+        ref ``HEAD`` names (a loose ref, ``packed-refs``)."""
+
+
+def _read_git_text(path: Path, errors: str = "surrogateescape") -> str:
+    """The text of a git file -- a gitfile, ``commondir``, ``HEAD``, a ref, ``packed-refs``,
+    ``config`` -- the one read every git file goes through; raises ``OSError``.
+
+    git writes a ref name as the bytes it was given -- UTF-8 in practice, whatever the
+    locale's encoding. By default an undecodable byte is kept as a surrogate rather
+    than replaced, so two names that differ only there stay two names, and a path
+    built from one re-encodes to the original bytes (POSIX file names are bytes; on
+    Windows git writes the names in UTF-8, so no such name occurs).
+    """
+    return path.read_text(encoding="utf-8", errors=errors)
+
+
+def _absent(error: OSError) -> bool:
+    """Whether a failed read means the file is not there, rather than unreadable."""
+    return isinstance(error, FileNotFoundError | NotADirectoryError)
+
+
+def _read_present(
+    path: Path, subtype: str, errors: str = "surrogateescape"
+) -> str | None:
+    """:func:`_read_git_text`, or ``None`` when ``path`` is not there; a file that is
+    there and cannot be read raises :class:`GitUnreadable`."""
+    try:
+        return _read_git_text(path, errors)
+    except OSError as error:
+        if _absent(error):
+            return None
+        raise GitUnreadable(path, error, subtype) from error
+
+
 def _git_dir(path: Path) -> Path | None:
     """The git directory for a checkout rooted at ``path``, or None if it is not one.
 
@@ -689,19 +1200,37 @@ def _git_dir(path: Path) -> Path | None:
     directory is elsewhere, under the main repository's ``.git/worktrees/<name>``.
     Treating the file as "not a repository" is what made every worktree of this
     repository look unversioned (useblocks/sphinx-codelinks#106).
+
+    The kind of ``.git`` and of the directory a gitfile names is asked of ``os.path``,
+    which answers ``False`` where ``stat`` fails, the same on every Python (pathlib's
+    re-raise ``EACCES`` below 3.14); a gitfile that cannot be read, or that names a
+    directory whose ``stat`` fails other than by its absence, raises
+    :class:`GitUnreadable` (#2708). A gitfile naming nothing is no git directory.
     """
     dot_git = path / ".git"
-    if dot_git.is_dir():
+    if os.path.isdir(dot_git):
         return dot_git
-    if dot_git.is_file():
-        content = dot_git.read_text(encoding="utf-8", errors="replace").strip()
-        if content.startswith("gitdir:"):
-            target = Path(content.split(":", 1)[1].strip())
+    if os.path.isfile(dot_git):
+        content = _read_present(dot_git, "git_head", errors="replace")
+        if content is not None and content.strip().startswith("gitdir:"):
+            target = Path(content.strip().split(":", 1)[1].strip())
             if not target.is_absolute():
                 target = (path / target).resolve()
-            if target.is_dir():
+            if os.path.isdir(target):
                 return target
+            _raise_if_unreadable(target)
     return None
+
+
+def _raise_if_unreadable(path: Path) -> None:
+    """Raise :class:`GitUnreadable` when ``path``'s ``stat`` fails other than by its
+    absence (a directory above it that cannot be searched)."""
+    try:
+        os.stat(path)
+    except (FileNotFoundError, NotADirectoryError, ValueError):
+        return
+    except OSError as error:
+        raise GitUnreadable(path, error, "git_head") from error
 
 
 def _git_common_dir(git_dir: Path) -> Path:
@@ -710,12 +1239,14 @@ def _git_common_dir(git_dir: Path) -> Path:
     A linked worktree's git directory carries a ``commondir`` file naming the main
     repository's, and that is where ``config`` and every shared ref live -- only
     per-worktree state (``HEAD``, ``refs/bisect``, ``refs/worktree``) is local. A plain
-    checkout has no ``commondir`` and the two are the same directory.
+    checkout has no ``commondir`` and the two are the same directory. A ``commondir``
+    that is there and cannot be read raises :class:`GitUnreadable`.
     """
     commondir = git_dir / "commondir"
-    if not commondir.is_file():
+    text = _read_present(commondir, "git_head", errors="strict")
+    if text is None:
         return git_dir
-    target = Path(commondir.read_text(encoding="utf-8").strip())
+    target = Path(text.strip())
     if not target.is_absolute():
         target = (git_dir / target).resolve()
     return target
@@ -724,16 +1255,28 @@ def _git_common_dir(git_dir: Path) -> Path:
 def find_git_root(src_dir: Path) -> Path | None:
     """The git root :func:`locate_git_root` finds, without its warning when none."""
     current = src_dir.resolve()
-    parents = list(current.parents)
-    parents.append(current)
-    for parent in parents:
-        if _git_dir(parent) is not None:
-            return parent
+    # nearest first, ``src_dir`` itself included: a submodule's root, a nested
+    # repository's or a linked worktree's inside the checkout is its own work tree,
+    # never the enclosing repository's (#2706)
+    for candidate in (current, *current.parents):
+        try:
+            if _git_dir(candidate) is not None:
+                return candidate
+        except GitUnreadable:
+            # a work tree whose git directory cannot be read is still the nearest
+            # one: the reading warns (``read_git_state``), never an outer repository
+            return candidate
     return None
 
 
 def locate_git_root(src_dir: Path) -> Path | None:
-    """Traverse upwards to find git root."""
+    """The nearest directory at or above ``src_dir`` holding a git directory (a ``.git``
+    directory, or a gitfile naming one), warned about when there is none.
+
+    ``src_dir`` itself is tested first, so a ``src_dir`` that is the root of a work tree
+    inside another repository's -- a submodule, a nested repository, a linked worktree
+    placed inside the main checkout -- gets its own commit and paths relative to it.
+    """
     found = find_git_root(src_dir)
     if found is not None:
         return found
@@ -746,22 +1289,42 @@ def locate_git_root(src_dir: Path) -> Path | None:
 
 
 def get_remote_url(git_root: Path, remote_name: str = "origin") -> str | None:
-    """Get remote url from the git directory's config."""
+    """Get remote url from the git directory's config.
+
+    A git directory, gitfile or ``commondir`` that cannot be read raises
+    :class:`GitUnreadable`; a ``config`` that cannot be read is warned about here.
+    """
     git_dir = _git_dir(git_root)
     # a worktree's remotes are the main repository's, so `config` is in the common dir
     config_path = (
         _git_common_dir(git_dir) if git_dir is not None else git_root / ".git"
     ) / "config"
-    if not config_path.exists():
+    # read as git writes the file: a value as given, so no interpolation (a `%20` in
+    # a URL is not a reference, and `%%` stays two characters), and UTF-8 whatever
+    # the locale's encoding (a cp1252 read of a UTF-8 `Ł` fails) -- either one raised
+    # here and stopped the whole analysis (useblocks/sphinx-needs#2617)
+    try:
+        text = _read_git_text(config_path, errors="replace")
+    except OSError as error:
+        if _absent(error):
+            logger.warning(
+                f"{config_path} does not exist",
+                subtype="git_config",
+                location=str(config_path),
+            )
+            return None
+        # a directory, or a file this user may not read: warned, as a missing one
+        # is, and the commit, which is all the links need, is kept
         logger.warning(
-            f"{config_path} does not exist",
+            f"{config_path} cannot be read: {error}",
             subtype="git_config",
             location=str(config_path),
         )
         return None
-
-    config = configparser.ConfigParser(allow_no_value=True, strict=False)
-    config.read(config_path)
+    config = configparser.ConfigParser(
+        allow_no_value=True, strict=False, interpolation=None
+    )
+    config.read_string(text, source=str(config_path))
     section = f'remote "{remote_name}"'
     if section in config and "url" in config[section]:
         url: str = config[section]["url"]
@@ -774,6 +1337,27 @@ def get_remote_url(git_root: Path, remote_name: str = "origin") -> str | None:
     return None
 
 
+def _ref_file_name(ref: str) -> str:
+    """The file name of the loose ref ``ref`` (as :func:`_read_git_text` decodes it).
+
+    The file is named by the ref's own bytes, so they are what the path must give
+    back: through the file-system encoding, which is not UTF-8 everywhere (a
+    Latin-1 locale), the decoded name would name other bytes. Where the encoding is
+    UTF-8 this is ``ref``; where the bytes do not decode (Windows, which takes no
+    such names), ``ref`` is kept.
+    """
+    try:
+        return os.fsdecode(ref.encode("utf-8", "surrogateescape"))
+    except UnicodeDecodeError:
+        return ref
+
+
+def _display(path: Path) -> str:
+    """``path`` for a message, an undecodable byte shown as U+FFFD (a surrogate does
+    not encode, and a message is written out)."""
+    return str(path).encode("utf-8", "surrogateescape").decode("utf-8", "replace")
+
+
 def _packed_ref(common_dir: Path, ref: str) -> str | None:
     """The sha ``packed-refs`` records for ``ref``, or None.
 
@@ -784,9 +1368,10 @@ def _packed_ref(common_dir: Path, ref: str) -> str | None:
     is the leading ``#`` header.
     """
     packed = common_dir / "packed-refs"
-    if not packed.is_file():
+    text = _read_present(packed, "git_ref")
+    if text is None:
         return None
-    for line in packed.read_text(encoding="utf-8", errors="replace").splitlines():
+    for line in text.splitlines():
         if not line or line.startswith(("#", "^")):
             continue
         sha, _, name = line.partition(" ")
@@ -796,18 +1381,23 @@ def _packed_ref(common_dir: Path, ref: str) -> str | None:
 
 
 def get_current_rev(git_root: Path) -> str | None:
-    """Get current commit rev from the git directory's HEAD."""
+    """Get current commit rev from the git directory's HEAD.
+
+    A git file that is there and cannot be read raises :class:`GitUnreadable`, for
+    :func:`read_git_state` to warn about once.
+    """
     # HEAD is per-worktree, so it is read from the worktree's OWN git directory
     git_dir = _git_dir(git_root) or git_root / ".git"
     head_path = git_dir / "HEAD"
-    if not head_path.exists():
+    head_text = _read_present(head_path, "git_head")
+    if head_text is None:
         logger.warning(
             f"{head_path} does not exist",
             subtype="git_head",
             location=str(head_path),
         )
         return None
-    head_content = head_path.read_text().strip()
+    head_content = head_text.strip()
     if not head_content.startswith("ref: "):
         # Detached HEAD (e.g. CI checkouts): .git/HEAD holds the commit SHA
         # directly, which is exactly the rev we want.
@@ -815,40 +1405,376 @@ def get_current_rev(git_root: Path) -> str | None:
 
     ref = head_content.split(":", 1)[1].strip()
     common_dir = _git_common_dir(git_dir)
-    ref_path = git_dir / ref
-    if not ref_path.exists():
-        # every branch is a SHARED ref, so in a worktree it lives in the common
-        # directory; only refs/bisect and refs/worktree are per-worktree
-        ref_path = common_dir / ref
-    if ref_path.exists():
-        return ref_path.read_text().strip()
+    ref_file = _ref_file_name(ref)
+    # every branch is a SHARED ref, so in a worktree it lives in the common
+    # directory; only refs/bisect and refs/worktree are per-worktree
+    for ref_path in (git_dir / ref_file, common_dir / ref_file):
+        # an ASCII sha; decoded as HEAD and packed-refs are, for one rule
+        sha = _read_present(ref_path, "git_ref")
+        if sha is not None:
+            return sha.strip()
     packed = _packed_ref(common_dir, ref)
     if packed is not None:
         return packed
+    # named as decoded, not by its file-system spelling (`Ã\x81` for a UTF-8 `Á`
+    # under a Latin-1 locale)
+    shown = _display(common_dir / ref)
     logger.warning(
-        f"{ref_path} does not exist",
+        f"{shown} does not exist",
         subtype="git_ref",
-        location=str(ref_path),
+        location=shown,
     )
     return None
+
+
+@dataclass(frozen=True)
+class GitState:
+    """What a project's analysis reads from its repository."""
+
+    root: Path | None
+    """The git root: the configured one, else the nearest above ``src_dir``."""
+    remote_url: str | None
+    """The ``origin`` remote's URL."""
+    commit: str | None
+    """The commit ``HEAD`` resolves to; ``None`` gives no remote links."""
+
+
+def read_git_state(project: str, src_dir: Path, git_root: Path | None) -> GitState:
+    """What a project's repository says: its root, remote URL and commit.
+
+    ``git_root`` is the configured one (already checked), else the root is the nearest
+    work tree at or above ``src_dir`` (:func:`locate_git_root`). The commit is read
+    first: a git file that is there and cannot be read (:class:`GitUnreadable`) is
+    ONE warning naming it and the error, and no remote URL and no commit, so the
+    project gets no remote links (#2708); a missing file keeps its own warning. An
+    unreadable ``config`` alone is warned about by :func:`get_remote_url` and the
+    commit kept, as the links need only the commit.
+    """
+    root = git_root.resolve() if git_root is not None else locate_git_root(src_dir)
+    if root is None:
+        return GitState(None, None, None)
+    try:
+        commit = get_current_rev(root)
+        remote_url = get_remote_url(root)
+    except GitUnreadable as unreadable:
+        logger.warning(
+            f"project {project!r}: {_display(unreadable.path)} cannot be read "
+            f"({unreadable.error}); no remote links are written for it",
+            subtype=unreadable.subtype,
+        )
+        return GitState(root, None, None)
+    return GitState(root, remote_url, commit)
+
+
+def _is_azure_devops(host: str, git_url: str) -> bool:
+    """Whether a remote is Azure DevOps (cloud or Server): giturlparse reads one as
+    ``gitlab``, and its links have another shape (``?path=...&version=GC<commit>``).
+
+    Asked only of hosts other than github.com and gitlab.com, where a group or
+    repository may be named ``_git``."""
+    return (
+        host in ("dev.azure.com", "ssh.dev.azure.com")
+        or host.endswith(".visualstudio.com")
+        or "/_git/" in git_url
+    )
+
+
+#: why :func:`git_host` derives no link: the host is not one it derives links for, the
+#: remote URL names no host, or the host is one but the URL's form is not one it reads
+GitHostRefusal = Literal["host", "no-host", "form"]
+
+
+@dataclass(frozen=True)
+class GitHost:
+    """Where a remote URL is hosted, as far as a blob link can be derived from it."""
+
+    host: str
+    """The host, lower-cased, with no user information and no port: what a warning
+    names (``""`` when the remote URL names no host, a local path for one)."""
+    template: str | None
+    """The blob-URL template with ``{rev}``, ``{path}`` and ``{lineno}`` left to fill,
+    or ``None`` when no link is derived."""
+    refusal: GitHostRefusal | None = None
+    """Why no link is derived, when none is. A host is named (``host`` is not ``""``)
+    only for a remote read cleanly: never for one whose text after the authority holds
+    an ``@``, whose host is no DNS name or IP address, or that giturlparse cannot read,
+    where what looks like a host may be a credential."""
+
+
+def _host_kind(host: str) -> Literal["github", "gitlab"] | None:
+    """Which link template a (lower-cased) host takes, if any."""
+    if host == "github.com":
+        return "github"
+    if host == "gitlab.com" or host.split(".", 1)[0] == "gitlab":
+        return "gitlab"
+    return None
+
+
+@dataclass(frozen=True)
+class _RemoteText:
+    """A remote URL as its text spells it: scheme, host and port read off the text,
+    never off giturlparse, so the letter case or user information of a URL cannot
+    change what is decided about it."""
+
+    scheme: str
+    """Lower-cased; ``ssh`` for an scp-style ``[user@]host:path`` remote."""
+    host: str
+    """Lower-cased, without user information or port; ``""`` when the URL names none."""
+    port: int | None
+    """The port the URL names (``-1`` for one that is not a number), or ``None``."""
+    scp: bool
+    """Whether the remote is scp-style (no ``://``)."""
+    canonical: str
+    """The URL with its scheme and host lower-cased (``git+ssh`` and ``ssh+git`` written
+    ``ssh``), an ``https`` URL's default port ``443`` left out, and its user information
+    replaced by a fixed ``git`` -- never the real one: what giturlparse is given.
+    giturlparse splits the authority at its FIRST ``@``, so a user name holding one
+    (``user@corp.example:<token>@host``) would put the token into the path it reads."""
+    unreadable: bool = False
+    """Whether the text has a ``://`` but no host that can be read (a bracketed name)."""
+    userinfo: str = ""
+    """The user information as written (everything before the authority's LAST ``@``):
+    what no derived link may carry (:func:`_without_userinfo`)."""
+    path: str = ""
+    """The text after the authority, which is all a derived link's path comes from."""
+
+
+#: one owner, group or repository name as GitHub and GitLab spell them (letters, digits,
+#: ``.``, ``_``, ``-``, and the ``~`` of an ssh home path); a path giturlparse splits into
+#: anything else (a ``:``, an ``@``, a space) is not one a link is formed from
+_NAME = re.compile(r"[A-Za-z0-9._~-]+")
+
+#: a host name a warning may print: a DNS name or an IP address (lower-cased)
+_HOSTNAME = re.compile(r"[a-z0-9._-]+|[0-9a-f:.]+")
+
+#: the schemes git accepts as spellings of ``ssh``
+_SSH_ALIASES = ("git+ssh", "ssh+git")
+
+
+def _remote_text(git_url: str) -> _RemoteText:
+    """Read the scheme, host and port of ``git_url`` off its text."""
+    if "://" in git_url:
+        scheme, rest = git_url.split("://", 1)
+        scheme = scheme.lower()
+        if scheme in _SSH_ALIASES:
+            # git's own spellings of ssh, read as ssh as giturlparse reads them
+            scheme = "ssh"
+        netloc, slash, path = rest.partition("/")
+        userinfo, at, hostport = netloc.rpartition("@")
+        try:
+            split = urlsplit(f"{scheme}://{netloc}")
+            host = (split.hostname or "").lower()
+        except ValueError:
+            # a bracketed host that is no IP address, an unclosed bracket: unreadable
+            return _RemoteText(scheme, "", None, False, git_url, unreadable=True)
+        try:
+            port = split.port
+        except ValueError:
+            # not a number, or out of range (``:abc``, ``:-1``, ``:443443``)
+            port = -1
+        if port is None or (scheme == "https" and port == 443):
+            hostport = host
+        else:
+            hostport = hostport.lower()
+        user = "git@" if at else ""
+        canonical = f"{scheme}://{user}{hostport}{slash}{path}"
+        return _RemoteText(
+            scheme, host, port, False, canonical, userinfo=userinfo, path=path
+        )
+    head, colon, path = git_url.partition(":")
+    userinfo, at, host = head.rpartition("@")
+    if not colon or "/" in head or "\\" in head or len(head) == 1:
+        # a local path (``/srv/repo.git``, ``C:\\repo``), not ``[user@]host:path``
+        return _RemoteText("", "", None, False, git_url)
+    host = host.lower()
+    user = "git@" if at else ""
+    return _RemoteText(
+        "ssh", host, None, True, f"{user}{host}:{path}", userinfo=userinfo, path=path
+    )
+
+
+def git_host(git_url: str) -> GitHost:
+    """The host of ``git_url`` and the blob-URL template a link to it is formed from.
+
+    Total: no remote URL makes it raise. One it cannot read at all is a form no link is
+    derived from (``GitHost("", None, "form")``).
+
+    See :func:`_git_host` for which remotes get a template.
+    """
+    try:
+        return _git_host(git_url)
+    except Exception:
+        # whatever giturlparse or urllib raise on a string no one anticipated: the
+        # analysis must go on, and a missing link beats a crash
+        return GitHost("", None, "form")
+
+
+def _git_host(git_url: str) -> GitHost:
+    """The decision behind :func:`git_host`.
+
+    A template only where the host and the path are certain, because a missing link
+    beats a wrong one:
+
+    - ``github.com``;
+    - ``gitlab.com``, and a self-hosted GitLab whose host's first label is ``gitlab``
+      (``gitlab.example.com``), each with its OWN host -- and, for an ``https`` remote,
+      its port, unless it is the default ``443``. giturlparse reports ``gitlab`` for
+      every host it does not know (``git.example.com``, a Gitea, an Azure DevOps server),
+      so its platform alone cannot tell a self-hosted GitLab from anything else: any
+      other host gets none;
+    - never Azure DevOps (``dev.azure.com``, ``*.visualstudio.com``, a ``/_git/`` path
+      on any host but github.com and gitlab.com), nor Bitbucket, whose links have other
+      shapes.
+
+    The scheme, host and port are read off the URL's text (:func:`_remote_text`), in any
+    letter case and with or without user information, so the spelling never changes
+    the answer. For one of those hosts, a remote URL whose form is not one a link is
+    derived from gets none either (``refusal="form"``): a scheme other than ``https``,
+    ``ssh`` and ``git`` (``http://``, even with user information, which giturlparse
+    reads as ``ssh``); a github.com URL that names a port other than an ``https``
+    ``443``; a port that is not a number; an scp-style remote for which giturlparse
+    reports a port -- it reads a numeric first path segment as one; a URL giturlparse
+    does not split into owner and repository; and a github.com path deeper than owner
+    and repository.
+
+    A GitLab subgroup stays in the link's path (``group/sub/repo``).
+    """
+    remote = _remote_text(git_url)
+    host = remote.host
+    if remote.unreadable:
+        return GitHost("", None, "form")
+    if not host:
+        return GitHost("", None, "no-host")
+    if "@" in remote.path or not _HOSTNAME.fullmatch(host):
+        # what was read as the host may not be one: user information cut short by a raw
+        # `/` (``https://TOK/EN@host``), a credential where scp reads the host
+        # (``TOKEN:x-oauth-basic@host:path``) -- a warning must not print it
+        return GitHost("", None, "form")
+    kind = _host_kind(host)
+    if kind is None:
+        if not parse(remote.canonical).valid:
+            # not a remote giturlparse reads at all: nothing certain to name
+            return GitHost("", None, "form")
+        return GitHost(host, None, "host")
+    if host not in ("github.com", "gitlab.com") and _is_azure_devops(host, git_url):
+        return GitHost(host, None, "host")
+    port = remote.port
+    if (
+        remote.scheme not in ("https", "ssh", "git")
+        or port == -1
+        or (kind == "github" and port is not None and port != 443)
+    ):
+        return GitHost(host, None, "form")
+    parsed = parse(remote.canonical)
+    if (
+        not parsed.valid
+        or parsed.platform not in ("github", "gitlab")
+        or not parsed.owner
+        or not parsed.repo
+        or (remote.scp and parsed.port)
+        or (kind == "github" and parsed.groups)
+        or not all(
+            _NAME.fullmatch(name)
+            for name in (parsed.owner, *parsed.groups, parsed.repo)
+        )
+    ):
+        return GitHost(host, None, "form")
+    if kind == "github":
+        project = f"{parsed.owner}/{parsed.repo}"
+        return _without_userinfo(
+            remote,
+            GitHost(host, _fill_host(GIT_HOST_URL_TEMPLATE["github"], host, project)),
+            host,
+        )
+    netloc = host
+    if port is not None and port != 443 and remote.scheme == "https":
+        # an ssh or git port is not the web server's; an https one is, unless the default
+        netloc = f"{host}:{port}"
+    project = "/".join([parsed.owner, *parsed.groups, parsed.repo])
+    return _without_userinfo(
+        remote,
+        GitHost(host, _fill_host(GIT_HOST_URL_TEMPLATE["gitlab"], netloc, project)),
+        netloc,
+    )
+
+
+def _without_userinfo(remote: _RemoteText, found: GitHost, netloc: str) -> GitHost:
+    """``found``, unless its link carries the remote's credential: the last line of
+    defence, behind the canonical URL that never gives giturlparse the user information.
+
+    The credential is the user information's password (after its first ``:``), or the
+    whole of it when it has none (``https://<token>@host``), from 3 characters on. A
+    link's host is the validated host and its path comes from the text after the
+    authority, so the credential can only be in the link by leaking when it is in the
+    link's path but not in the remote's own path (``git@github.com:o/my_git_repo`` keeps
+    its link: ``git`` is in that path, written there).
+    """
+    if found.template is None or not remote.userinfo:
+        return found
+    _user, colon, password = remote.userinfo.partition(":")
+    secret = password if colon else remote.userinfo
+    link_path = found.template.removeprefix(f"https://{netloc}")
+    if len(secret) >= 3 and secret in link_path and secret not in remote.path:
+        return GitHost(found.host, None, "form")
+    return found
+
+
+def _fill_host(template: str, host: str, project: str) -> str:
+    """``template`` with its host and project filled in, the rest left to fill."""
+    return template.replace("{host}", host).replace("{project}", project)
+
+
+_GIT_HOST_CURE = (
+    "no remote_url is derived for this analysis' markers. To link them, set the "
+    "project's remote_url_pattern, with set_remote_url = true"
+)
+
+
+def unsupported_git_host_message(host: GitHost) -> str:
+    """The ``codelinks.git_host`` warning for a remote no link is derived for."""
+    if host.refusal == "form":
+        named = f" (host {host.host})" if host.host else ""
+        return (
+            f"The remote URL's form is not one a link is derived from{named}; "
+            f"{_GIT_HOST_CURE}"
+        )
+    if host.refusal == "no-host" or not host.host:
+        return f"The remote URL names no host; {_GIT_HOST_CURE}"
+    return f"Unsupported Git host: {host.host}; {_GIT_HOST_CURE}"
 
 
 def form_https_url(
     git_url: str, rev: str, project_path: Path, filepath: Path, lineno: int
 ) -> str | None:
-    parsed_url = parse(git_url)
-    template = GIT_HOST_URL_TEMPLATE.get(parsed_url.platform)
-    if not template:
-        logger.warning(
-            f"Unsupported Git host: {parsed_url.platform}",
-            subtype="git_host",
-        )
-        return git_url
-    https_url = template.format(
-        owner=parsed_url.owner,
-        repo=parsed_url.repo,
+    """Build the blob URL for one traced source line, from the remote URL.
+
+    :param git_url: The remote URL, in any form giturlparse accepts.
+    :param rev: The commit the link should point at.
+    :param project_path: The root ``filepath`` is made relative to.
+    :param filepath: The traced file, under ``project_path``.
+    :param lineno: The line to anchor on.
+    :return: The URL, or ``None`` if :func:`git_host` derives no link for the host
+        (the caller warns, once per analysis).
+    """
+    template = git_host(git_url).template
+    if template is None:
+        return None
+    return template.format(
         rev=rev,
         path=pathname2url(str(filepath.absolute().relative_to(project_path))),
         lineno=str(lineno),
     )
-    return https_url
+
+
+def fill_remote_url(
+    remote_url_pattern: str, commit: str | None, remote_path: PurePath, line: int | str
+) -> str:
+    """A project's ``remote_url_pattern`` filled in for one file and line.
+
+    ``{path}`` is POSIX on every platform, as a URL path is. The one place a created
+    need's ``remote-url``, a reference's remote URL and ``codelinks analyse``'s
+    ``remote_url`` are formed from the pattern.
+    """
+    return remote_url_pattern.format(
+        commit=commit, path=remote_path.as_posix(), line=line
+    )

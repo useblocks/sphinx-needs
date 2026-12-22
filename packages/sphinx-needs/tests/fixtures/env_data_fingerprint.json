@@ -1,5 +1,5 @@
 {
-  "ENV_DATA_VERSION": 27,
+  "ENV_DATA_VERSION": 48,
   "env": {
     "_need_all_needextend": "dict[str, NeedsExtendType]",
     "_needs_all_docs": "dict[str, list[str]]",
@@ -7,7 +7,7 @@
     "_needs_all_needumls": "dict[str, NeedsUmlType]",
     "_needs_all_nodes": "dict[str, Need]",
     "_needs_builtin_services_read_with": "tuple[str, ...] | None",
-    "_needs_is_post_processed": "bool",
+    "_needs_external_needs_loaded": "list[str]",
     "_needs_resolved_schemas": "list[SchemasRootType]",
     "_needs_role_refs": "dict[str, set[str]]",
     "_needs_schema": "FieldsSchema",
@@ -186,7 +186,8 @@
         "direction: Literal['down', 'up', 'right', 'left'] | None",
         "config_direction: Literal['down', 'up', 'right', 'left'] | None",
         "show_link_names_value: Literal['none', 'outgoing', 'incoming', 'type'] | None",
-        "show_legend_key: str"
+        "show_legend_key: str",
+        "show_parts: bool"
       ]
     },
     "sphinx_needs.data.NeedsGanttType": {
@@ -532,8 +533,11 @@
         "_derived: frozenset[str]",
         "_dynamic_fields: dict[str, FieldFunctionArray | LinksFunctionArray]",
         "_extras: dict[str, AllowedTypes | None]",
+        "_id_local: str",
+        "_id_ns: tuple[str, ...]",
         "_links: dict[str, list[NeedLink]]",
         "_modifications: tuple[NeedModification, ...]",
+        "_nested_in: str | None",
         "_parts: dict[str, NeedPartData]",
         "_source: NeedItemSourceProtocol"
       ]
@@ -548,6 +552,7 @@
         "parser_lineno: int | None",
         "is_import: bool",
         "upstream: tuple[NeedSourceHop, ...]",
+        "upstream_origins: tuple[str | None, ...]",
         "dict_repr: NeedsSourceInfoType"
       ]
     },
@@ -575,7 +580,8 @@
       "fields": [
         "id: str",
         "content: str",
-        "backlinks: dict[str, list[NeedLink]]"
+        "backlinks: dict[str, list[NeedLink]]",
+        "origin: Literal['content', 'stated']"
       ]
     },
     "sphinx_needs.need_item.NeedsContent": {
@@ -655,6 +661,7 @@
         "_project_fields: set[str]",
         "_type_overlays: dict[str, dict[str, FieldSchema | LinkSchema]]",
         "_type_views: dict[str, TypeFieldsSchema]",
+        "_typed_counts: dict[str, dict[tuple[TypedCountDirection, str, str], TypedCountSchema]]",
         "_view_of: tuple[FieldsSchema, str | None] | None"
       ]
     },
@@ -668,7 +675,9 @@
         "style: str",
         "style_part: str",
         "style_start: str",
-        "style_end: str"
+        "style_end: str",
+        "line: str",
+        "arrow: str"
       ]
     },
     "sphinx_needs.needs_schema.LinkSchema": {
@@ -690,6 +699,7 @@
         "copy: bool",
         "allow_dead_links: bool",
         "summary: bool",
+        "points_to: LinkPointsTo",
         "target_types: LinkTargetTypes | None",
         "derive: Derive | None",
         "derive_by_type: Mapping[str, Derive] | None",
@@ -736,8 +746,22 @@
         "_project_fields: set[str]",
         "_type_overlays: dict[str, dict[str, FieldSchema | LinkSchema]]",
         "_type_views: dict[str, TypeFieldsSchema]",
+        "_typed_counts: dict[str, dict[tuple[TypedCountDirection, str, str], TypedCountSchema]]",
         "_view_of: tuple[FieldsSchema, str | None] | None",
         "_undeclared: frozenset[str]"
+      ]
+    },
+    "sphinx_needs.needs_schema.TypedCountSchema": {
+      "kind": "dataclass",
+      "slots": true,
+      "fields": [
+        "link_type: str",
+        "direction: TypedCountDirection",
+        "need_type: str",
+        "types: frozenset[str]",
+        "description: str",
+        "schema: Mapping[str, int]",
+        "severity: Severity | None"
       ]
     },
     "sphinx_needs.nodes.Need": {

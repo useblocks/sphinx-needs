@@ -50,6 +50,7 @@ EntityKind = Literal[
     "event",
     "indexer",
     "delegate",
+    "test",
     "key",
     "item",
 ]
@@ -59,7 +60,9 @@ Mechanism = Literal["doc_comment", "leading", "trailing", "enclosing"]
 """How a marker came to be attached to its entity.
 
 ``doc_comment`` is *declared*: a documentation comment (``///``, ``//!``, ``/**``,
-``/*!``, a C# ``///``, a JSDoc ``/**``, a Python docstring) attached by its own rule.
+``/*!``, a C# ``///``, a JSDoc ``/**``, a Python docstring, PowerShell comment-based
+help first in a function's body, a VHDL ``--!``, a Swift ``///`` or ``/**``) attached by
+its own rule.
 The other three are *inferred* from where a plain comment sits: on the lines before the
 entity (``leading``), after code on the entity's own line (``trailing``), or inside its
 body (``enclosing``).
@@ -71,8 +74,9 @@ class SemanticElement(TypedDict):
 
     kind: str
     """What it is: an :data:`EntityKind`, or ``scope`` for a C++ qualifier the syntax
-    cannot classify (the ``ns`` of ``void ns::W::f() {}``). A Rust impl is an
-    ``impl``, a Go receiver's type a ``type``."""
+    cannot classify (the ``ns`` of ``void ns::W::f() {}``) and for a VHDL design
+    element no kind fits (a process, a signal). A Rust impl is an ``impl``, a Go
+    receiver's type a ``type``."""
     name: str
     """Its name, as the qualified name spells it: ``Box<bool>`` keeps the arguments of
     an explicit specialisation, an expression name (``module.exports.f``) is whole,
@@ -85,8 +89,9 @@ class SemanticElement(TypedDict):
 class EntityName:
     """A definition node, named."""
 
-    kind: EntityKind
-    """What the node defines."""
+    kind: EntityKind | None
+    """What the node defines; ``None`` for a VHDL design element no kind fits (a
+    process, a signal, a port), which is named all the same."""
     qualified_name: str | None
     """The name within its file, qualified by the containers the file shows
     (``ns::Widget::draw``, ``Shape.area``, ``<Widget as Shape>::area``); ``None`` when
@@ -121,7 +126,8 @@ class CodeScope(TypedDict):
     language: str
     """The file's language (:func:`scope_language`): the rule ``semantic`` renders by."""
     entity_kind: str | None
-    """The entity's kind (:data:`EntityKind`), ``None`` if it could not be named."""
+    """The entity's kind (:data:`EntityKind`), ``None`` if it could not be named, or,
+    for a VHDL design element no kind fits, if it has none."""
     qualified_name: str | None
     """The entity's in-file qualified name, ``None`` if it has none."""
     semantic: list[SemanticElement] | None
@@ -147,6 +153,11 @@ class CodeScope(TypedDict):
 # (a lambda bound to a name included), Rust ``const``/``static``, Go ``var``/``const``,
 # TypeScript plain consts, and macro invocations. A marker above one of them is
 # attached to the enclosing entity, or to the file.
+#
+# VHDL is the deliberate exception: its signals, constants, variables, files and
+# aliases, and the generics, ports and parameters of its interface lists, ARE entities,
+# because a hardware design traces its ports and signals. They have no entity kind
+# (see _VHDL_KINDS), and are named where they declare one name.
 ENTITY_NODE_TYPES: dict[CommentType, set[str]] = {
     # @Python Scope Node Types, IMPL_PY_2, impl, [FE_PY]
     CommentType.python: {"function_definition", "class_definition"},
@@ -228,6 +239,85 @@ ENTITY_NODE_TYPES: dict[CommentType, set[str]] = {
     },
     # @Bash Scope Node Types, IMPL_BASH_2, impl, [FE_BASH]
     CommentType.bash: {"function_definition"},
+    # @PowerShell Scope Node Types, IMPL_PS_2, impl, [FE_POWERSHELL]
+    # A command is an entity only when it is a Pester block: see ENTITY_PREDICATES.
+    CommentType.powershell: {
+        "function_statement",
+        "class_statement",
+        "class_method_definition",
+        "class_property_definition",
+        "enum_statement",
+        "command",
+    },
+    # @VHDL Scope Node Types, IMPL_VHDL_2, impl, [FE_VHDL]
+    # VHDL's design elements, data elements included (see above). Sequential
+    # statements are not among them: a marker among those documents its process or
+    # subprogram.
+    CommentType.vhdl: {
+        # design units
+        "entity_declaration",
+        "architecture_definition",
+        "package_declaration",
+        "package_definition",
+        "package_instantiation_declaration",
+        "configuration_declaration",
+        "context_declaration",
+        # subprograms
+        "subprogram_declaration",
+        "subprogram_definition",
+        "subprogram_instantiation_declaration",
+        # declarations
+        "type_declaration",
+        "subtype_declaration",
+        "component_declaration",
+        "constant_declaration",
+        "signal_declaration",
+        "variable_declaration",
+        "file_declaration",
+        "alias_declaration",
+        # generics, ports and parameters
+        "interface_declaration",
+        "interface_constant_declaration",
+        "interface_signal_declaration",
+        "interface_variable_declaration",
+        "interface_file_declaration",
+        "interface_type_declaration",
+        "interface_subprogram_declaration",
+        "interface_package_declaration",
+        # concurrent statements
+        "process_statement",
+        "block_statement",
+        "for_generate_statement",
+        "if_generate_statement",
+        "case_generate_statement",
+        "component_instantiation_statement",
+        "concurrent_simple_signal_assignment",
+        "concurrent_conditional_signal_assignment",
+        "concurrent_selected_signal_assignment",
+        "concurrent_assertion_statement",
+        "concurrent_procedure_call_statement",
+    },
+    # @Swift Scope Node Types, IMPL_SWIFT_2, impl, [FE_SWIFT]
+    # A class, a struct, an enum, an actor and an extension are all a
+    # ``class_declaration``, told apart by its ``declaration_kind``. A property is an
+    # entity only as a member of a type: see ENTITY_PREDICATES. Not entities: variables
+    # (top-level or local), enum cases, imports, operator and precedence-group
+    # declarations, closures, accessors (a marker in one documents its property) and
+    # macro expansions such as ``#Preview``.
+    CommentType.swift: {
+        "class_declaration",
+        "protocol_declaration",
+        "function_declaration",
+        "protocol_function_declaration",
+        "init_declaration",
+        "deinit_declaration",
+        "subscript_declaration",
+        "property_declaration",
+        "protocol_property_declaration",
+        "typealias_declaration",
+        "associatedtype_declaration",
+        "macro_declaration",
+    },
 }
 SCOPE_NODE_TYPES = ENTITY_NODE_TYPES
 """The name this table had before entities were named; kept for importers."""
@@ -335,6 +425,54 @@ def _cpp_declares_function(node: TreeSitterNode) -> bool:
     return False
 
 
+# The names a friend's function declarator may have for the attachment to look through
+# the ``friend`` to it: a plain identifier or an operator's name. A qualified name
+# (``friend void ns2::q(int);``, ``::gl``, ``X::operator()``) names a function its
+# qualifier looks up, which the syntax cannot resolve, and a specialisation's
+# (``friend void tf<>(W);``) is a template function's.
+_CPP_FRIEND_NAME_TYPES = frozenset({"identifier", "operator_name"})
+
+
+def _cpp_friend_wraps(inner: TreeSitterNode) -> bool:
+    """Whether a marker before the ``friend`` declaration or definition whose
+    declaration is ``inner`` documents that declaration's function: its function
+    declarator (seen through the pointer, reference and attributed declarators around
+    it) is named by a plain identifier or operator name, its head -- all of it but a
+    definition's body -- holds no parse error (the grammar misreads
+    ``friend X::~X();``, ``friend X::X();`` and a macro before the return type; an
+    error in a hidden friend's body, such as a macro statement without ``;``, misreads
+    nothing of the function), and its type is not a qualified name ending in
+    ``operator`` (the grammar reads ``friend X::operator int() const;`` as the type
+    ``X::operator``; a qualified return type such as ``std::ostream&`` is looked
+    through). Any other friend wraps nothing, and a marker before it stays with the
+    class around it."""
+    body = inner.child_by_field_name("body")
+    if any(
+        child.has_error
+        for child in inner.children
+        if body is None or child.id != body.id
+    ):
+        return False
+    kind = inner.child_by_field_name("type")
+    if kind is not None and kind.type == "qualified_identifier":
+        last = kind.child_by_field_name("name")
+        if last is not None and last.text == b"operator":
+            return False
+    declarator = inner.child_by_field_name("declarator")
+    for _ in range(8):
+        if declarator is None:
+            return False
+        if declarator.type == "function_declarator":
+            name = declarator.child_by_field_name("declarator")
+            return name is not None and name.type in _CPP_FRIEND_NAME_TYPES
+        if declarator.type not in _CPP_DECLARATOR_WRAPPERS:
+            return False
+        declarator = declarator.child_by_field_name("declarator") or (
+            declarator.named_children[-1] if declarator.named_children else None
+        )
+    return False
+
+
 def in_function_body(node: TreeSitterNode) -> bool:
     """Whether the C or C++ ``node`` is inside a function's body (a compound statement,
     a lambda's included)."""
@@ -358,6 +496,43 @@ def _cpp_has_body(node: TreeSitterNode) -> bool:
 
 
 # Entity node types that are an entity only when their predicate holds, per language.
+# Pester's blocks, lower-cased: PowerShell resolves command names in any case.
+PESTER_BLOCKS = frozenset({"describe", "context", "it"})
+PESTER_MODULE = "pester"
+
+
+def _pester_block(node: TreeSitterNode) -> str | None:
+    """The Pester block a command is (``describe``, ``context`` or ``it``, lower-cased),
+    called bare or through Pester's module qualifier (``Pester\\It``); ``None`` for a
+    command a script merely runs."""
+    name = next(
+        (child for child in node.named_children if child.type == "command_name"), None
+    )
+    if name is None or name.text is None:
+        return None
+    module, _, command = name.text.decode("utf-8").lower().rpartition("\\")
+    return (
+        command if command in PESTER_BLOCKS and module in ("", PESTER_MODULE) else None
+    )
+
+
+# The bodies of a Swift type, an extension and a protocol: what a member is declared in.
+SWIFT_TYPE_BODIES = frozenset({"class_body", "enum_class_body", "protocol_body"})
+
+
+def _swift_member(node: TreeSitterNode) -> bool:
+    """A Swift declaration in the body of a type, an extension or a protocol: a
+    property there is a member, where a top-level or local ``var`` is a variable."""
+    return node.parent is not None and node.parent.type in SWIFT_TYPE_BODIES
+
+
+def _is_pester_block(node: TreeSitterNode) -> bool:
+    """A command that is a Pester block (``Describe``, ``Context``, ``It``), called
+    bare or through Pester's module qualifier (``Pester\\It``): a test, or a group of
+    tests, rather than a command a script merely runs."""
+    return _pester_block(node) is not None
+
+
 ENTITY_PREDICATES: dict[CommentType, dict[str, Callable[[TreeSitterNode], bool]]] = {
     CommentType.cpp: {
         "declaration": _cpp_prototype,
@@ -376,12 +551,19 @@ ENTITY_PREDICATES: dict[CommentType, dict[str, Callable[[TreeSitterNode], bool]]
         "assignment_expression": _assigns_function,
         "export_statement": _value_is_function,
     },
+    # @Pester blocks are PowerShell entities, IMPL_PS_5, impl, [FE_POWERSHELL]
+    CommentType.powershell: {"command": _is_pester_block},
+    CommentType.swift: {"property_declaration": _swift_member},
 }
 SCOPE_PREDICATES = ENTITY_PREDICATES
 """The name this table had before entities were named; kept for importers."""
 
-COMMENT_TYPES = frozenset({"comment", "line_comment", "block_comment", "html_comment"})
-"""The node kinds of a comment, in every grammar."""
+# @Swift block comments are comments, IMPL_SWIFT_5, impl, [FE_SWIFT]
+COMMENT_TYPES = frozenset(
+    {"comment", "line_comment", "block_comment", "html_comment", "multiline_comment"}
+)
+"""The node kinds of a comment, in every grammar (``multiline_comment`` is Swift's
+``/* */``, a kind no other grammar has)."""
 
 # What may stand between a leading marker and its entity, besides comments; a blank
 # line has no node, so it is trivia in every language.
@@ -395,6 +577,10 @@ TRIVIA_TYPES: dict[CommentType, frozenset[str]] = {
 # decorator, a template header -- so a comment after one on its row is not trailing
 # code: the item they belong to follows. An inner attribute (``#![...]``) applies to
 # what it is inside, so it heads nothing.
+# @Swift attributes and modifiers head their declaration, IMPL_SWIFT_6, impl, [FE_SWIFT]
+# Swift's grammar holds a declaration's attributes and modifiers (``@MainActor public
+# final``) in one ``modifiers`` node inside the declaration, a kind no other grammar
+# has; its ``attribute`` kind is not listed, as six other grammars have one.
 ENTITY_HEAD_TYPES = frozenset(
     {
         "decorator",
@@ -402,15 +588,25 @@ ENTITY_HEAD_TYPES = frozenset(
         "attribute_list",
         "attribute_declaration",
         "attribute_item",
+        "modifiers",
     }
 )
 
 # The node kinds an entity can be wrapped in, and where the wrapped node is: a field
 # name, or ``None`` for the last named child that is no comment. The entity is the
 # wrapped node, so a decorated or templated definition's lines exclude its decorators
-# or its template header.
+# or its template header. A C++ ``friend`` declaration or definition wraps the function
+# it declares or defines, which is named in its namespace (``_cpp_is_friend``), when that
+# function's name is a plain identifier or operator name (``_cpp_friend_wraps``): a
+# marker before it documents that function, as Doxygen documents a friend. A friend
+# class, and a friend with a qualified name, wrap no entity, so a marker before one
+# stays with the class around it.
 WRAPPER_TYPES: dict[CommentType, dict[str, str | None]] = {
-    CommentType.cpp: {"template_declaration": None, "linkage_specification": "body"},
+    CommentType.cpp: {
+        "template_declaration": None,
+        "friend_declaration": None,
+        "linkage_specification": "body",
+    },
     CommentType.python: {"decorated_definition": "definition"},
     # an ``export_statement`` is an entity itself when it exports a function or class
     # value (``export default () => {}``)
@@ -419,6 +615,44 @@ WRAPPER_TYPES: dict[CommentType, dict[str, str | None]] = {
         "ambient_declaration": None,
         "expression_statement": None,
     },
+    # @PowerShell commands sit in a pipeline, IMPL_PS_8, impl, [FE_POWERSHELL]
+    # every PowerShell command, a Pester block among them, sits in a pipeline (and a
+    # pipeline chain), whatever path reaches it; see FIRST_ENTITY_WRAPPER_TYPES
+    CommentType.powershell: {"pipeline": None, "pipeline_chain": None},
+}
+
+# The wrappers that hold several items and are the first of them, in source order,
+# that is an entity, rather than the item a field or their last child names: a
+# PowerShell pipeline (``Describe 'x' { } | Out-Null`` is the Describe,
+# ``Get-Thing | It 'y' { }`` the It) and a chain of pipelines (``&&``, ``||``).
+FIRST_ENTITY_WRAPPER_TYPES: dict[CommentType, frozenset[str]] = {
+    CommentType.powershell: frozenset({"pipeline", "pipeline_chain"}),
+}
+
+# @VHDL wrappers a leading comment documents the first item of, IMPL_VHDL_5, impl, [FE_VHDL]
+# The nodes whose FIRST item a comment before them documents, each with the child kinds
+# passed over to reach it: VHDL's grammar places a comment before a design unit's
+# context clauses beside the unit, a comment before the first declaration of a process,
+# a block or a generate beside their head or body, and a comment before the first
+# generic or port beside the interface list. Unlike a wrapper of WRAPPER_TYPES, such a
+# node is no entity's stand-in: a comment inside one is not inside its first item, so
+# only the next-entity search reads this table, and the first item must be an entity
+# itself -- the search never walks past it to a later one.
+FIRST_ITEM_WRAPPER_TYPES: dict[CommentType, dict[str, frozenset[str]]] = {
+    CommentType.vhdl: {
+        # a design unit's context clauses belong to the unit
+        "design_unit": frozenset({"library_clause", "use_clause", "context_reference"}),
+        "process_head": frozenset(),
+        "block_head": frozenset(),
+        "generate_head": frozenset(),
+        "generate_block": frozenset(),
+        "interface_list": frozenset(),
+    },
+    # @Swift a comment before a body's first statement leads it, IMPL_SWIFT_7, impl, [FE_SWIFT]
+    # Swift's grammar places a comment before the first statement of a body (a
+    # function's, a closure's, an accessor's) beside the body's statements, so a
+    # comment before a local function documents that function.
+    CommentType.swift: {"statements": frozenset()},
 }
 
 
@@ -443,7 +677,8 @@ def is_wrapper(node: TreeSitterNode, comment_type: CommentType) -> bool:
 def unwrap_entity(
     node: TreeSitterNode | None, comment_type: CommentType
 ) -> TreeSitterNode | None:
-    """The entity ``node`` is, or wraps (``@decorator``, ``template <…>``, ``export``)."""
+    """The entity ``node`` is, or wraps (``@decorator``, ``template <…>``, ``export``,
+    a PowerShell pipeline: see :data:`FIRST_ENTITY_WRAPPER_TYPES`)."""
     wrappers = WRAPPER_TYPES.get(comment_type, {})
     for _ in range(4):
         if node is None:
@@ -452,11 +687,28 @@ def unwrap_entity(
             return node
         if node.type not in wrappers:
             return None
+        # @A PowerShell pipeline is its first entity, IMPL_PS_17, impl, [FE_POWERSHELL]
+        if node.type in FIRST_ENTITY_WRAPPER_TYPES.get(comment_type, ()):
+            return next(
+                (
+                    entity
+                    for child in node.named_children
+                    if child.type not in COMMENT_TYPES
+                    and (entity := unwrap_entity(child, comment_type)) is not None
+                ),
+                None,
+            )
         field = wrappers[node.type]
         inner = node.child_by_field_name(field) if field is not None else None
         if inner is None:
             named = [c for c in node.named_children if c.type not in COMMENT_TYPES]
             inner = named[-1] if named else None
+        if (
+            node.type == "friend_declaration"
+            and inner is not None
+            and not _cpp_friend_wraps(inner)
+        ):
+            return None
         node = inner
     return None
 
@@ -466,18 +718,22 @@ def unwrap_entity(
 # ---------------------------------------------------------------------------
 
 # The openings of a documentation comment, per language. A line opening followed by
-# one more ``/`` (``////``) and a block opening followed by ``*`` or ``/`` (``/***``,
-# ``/**/``) are plain comments.
+# one more ``/`` (``////``) or ``!`` (VHDL's ``--!!``, commented-out code) and a block
+# opening followed by ``*`` or ``/`` (``/***``, ``/**/``) are plain comments.
 _DOC_LINE_OPENINGS: dict[CommentType, tuple[str, ...]] = {
     CommentType.cpp: ("///", "//!"),
     CommentType.cs: ("///",),
     CommentType.rust: ("///", "//!"),
+    # Doxygen's VHDL comment
+    CommentType.vhdl: ("--!",),
+    CommentType.swift: ("///",),
 }
 _DOC_BLOCK_OPENINGS: dict[CommentType, tuple[str, ...]] = {
     CommentType.cpp: ("/**", "/*!"),
     CommentType.cs: ("/**",),
     CommentType.rust: ("/**", "/*!"),
     CommentType.ts: ("/**",),
+    CommentType.swift: ("/**",),
 }
 
 
@@ -493,10 +749,61 @@ def is_doc_comment(
         ``node.text`` when not given.
     """
     written = ((node.text or b"") if text is None else text).decode("utf-8", "replace")
-    for opening in _DOC_LINE_OPENINGS.get(comment_type, ()):
+    return _opens_with(
+        written,
+        _DOC_LINE_OPENINGS.get(comment_type, ()),
+        _DOC_BLOCK_OPENINGS.get(comment_type, ()),
+    )
+
+
+# The openings of a Doxygen comment, per language: Doxygen's comment blocks for the
+# C-like languages (``/**``, ``/*!``, ``///``, ``//!``) in C, C++, C# and Go, and its VHDL
+# comment (``--!``), with the plain-comment exceptions of ``_DOC_LINE_OPENINGS``. Apart
+# from ``is_doc_comment``'s table: that one also decides how a marker is attached, and
+# Doxygen's forms are not all a C# or Go documentation comment.
+_DOXYGEN_C_LINE_OPENINGS = ("///", "//!")
+_DOXYGEN_C_BLOCK_OPENINGS = ("/**", "/*!")
+_DOXYGEN_LINE_OPENINGS: dict[CommentType, tuple[str, ...]] = {
+    CommentType.cpp: _DOXYGEN_C_LINE_OPENINGS,
+    CommentType.cs: _DOXYGEN_C_LINE_OPENINGS,
+    CommentType.go: _DOXYGEN_C_LINE_OPENINGS,
+    CommentType.vhdl: ("--!",),
+}
+_DOXYGEN_BLOCK_OPENINGS: dict[CommentType, tuple[str, ...]] = {
+    CommentType.cpp: _DOXYGEN_C_BLOCK_OPENINGS,
+    CommentType.cs: _DOXYGEN_C_BLOCK_OPENINGS,
+    CommentType.go: _DOXYGEN_C_BLOCK_OPENINGS,
+}
+
+
+def is_doxygen_comment(text: bytes, comment_type: CommentType) -> bool:
+    """Whether a comment, written as ``text``, is a Doxygen comment: one whose lines the
+    ``doxygen_tag`` rule reads.
+
+    A C, C++, C# or Go comment opened by ``/**``, ``/*!``, ``///`` or ``//!``, or a VHDL
+    comment opened by ``--!``; ``////``, ``--!!``, ``/***`` and the empty ``/**/`` are
+    plain comments, as for :func:`is_doc_comment`.
+    """
+    return _opens_with(
+        text.decode("utf-8", "replace"),
+        _DOXYGEN_LINE_OPENINGS.get(comment_type, ()),
+        _DOXYGEN_BLOCK_OPENINGS.get(comment_type, ()),
+    )
+
+
+def _opens_with(
+    written: str, line_openings: tuple[str, ...], block_openings: tuple[str, ...]
+) -> bool:
+    """Whether ``written`` opens with one of ``line_openings`` or ``block_openings``,
+    not counting the plain comments a longer opening makes (``////``, ``--!!``,
+    ``/***``, ``/**/``)."""
+    for opening in line_openings:
         if written.startswith(opening):
-            return not (opening == "///" and written.startswith("////"))
-    for opening in _DOC_BLOCK_OPENINGS.get(comment_type, ()):
+            return not (
+                (opening == "///" and written.startswith("////"))
+                or (opening == "--!" and written.startswith("--!!"))
+            )
+    for opening in block_openings:
         if written.startswith(opening):
             return opening == "/*!" or not written[len(opening) :].startswith(
                 ("*", "/")
@@ -575,7 +882,7 @@ def _element(kind: str, name: str) -> SemanticElement:
 
 
 def _named(
-    kind: EntityKind,
+    kind: EntityKind | None,
     qualified_name: str | None,
     semantic: Iterable[SemanticElement],
     name_end: int | None = None,
@@ -2885,7 +3192,7 @@ def _ts_describe(node: TreeSitterNode) -> EntityName | None:
     )
 
 
-# --- Bash, YAML and JSON -----------------------------------------------------
+# --- Bash, PowerShell, YAML and JSON -----------------------------------------
 
 
 def _bash_describe(node: TreeSitterNode) -> EntityName | None:
@@ -2893,6 +3200,515 @@ def _bash_describe(node: TreeSitterNode) -> EntityName | None:
         return None
     own = _text(node.child_by_field_name("name")) or None
     return _named("function", own, [_element("function", own or "")])
+
+
+# @Pester block kinds, IMPL_PS_15, impl, [FE_POWERSHELL]
+# The entity kind of each Pester block: an ``It`` is a test, a ``Describe`` or a
+# ``Context`` the group the tests are named in. The one place they are chosen, for the
+# block and for the blocks its name is joined from.
+PESTER_BLOCK_KINDS: dict[str, EntityKind] = {
+    "describe": "namespace",
+    "context": "namespace",
+    "it": "test",
+}
+
+_POWERSHELL_KINDS: dict[str, EntityKind] = {
+    "function_statement": "function",
+    "class_statement": "class",
+    "class_method_definition": "method",
+    "class_property_definition": "property",
+    "enum_statement": "enum",
+}
+
+
+def _powershell_child(node: TreeSitterNode, kind: str) -> TreeSitterNode | None:
+    return next((child for child in node.named_children if child.type == kind), None)
+
+
+# Pester's ``Describe``, ``Context`` and ``It`` parameters, lower-cased, as Pester's
+# own parameter blocks declare them (``Pending``: Pester 4's ``It``): the switches,
+# and those that take a value (aliases included: ``Tags``, ``TestCases``). ``-Name``
+# names the block; any other parameter is undeclared, and may take a value.
+PESTER_SWITCHES = frozenset({"skip", "allownulloremptyforeach", "pending"})
+PESTER_VALUE_PARAMETERS = frozenset(
+    {"tag", "tags", "fixture", "test", "foreach", "testcases"}
+)
+PESTER_NAME_PARAMETER = "name"
+
+
+def _attached_value(parameter: TreeSitterNode) -> bool:
+    """Whether a value is written onto the command parameter, ``-Skip:$false``."""
+    following = parameter.next_named_sibling
+    return (
+        following is not None
+        and following.type == "command_argument_sep"
+        and _text(following) == ":"
+    )
+
+
+# @Pester block names, IMPL_PS_11, impl, [FE_POWERSHELL]
+def _pester_name(command: TreeSitterNode) -> str | None:
+    """A Pester block's name: its ``-Name`` argument, else its first positional
+    argument past the switches and the parameters with their values that Pester
+    declares; a string without its delimiters or a bare word, as written. ``None``
+    when the block is named another way: by an expression, or past a parameter Pester
+    does not declare."""
+    elements = _powershell_child(command, "command_elements")
+    arguments = [
+        child
+        for child in (elements.named_children if elements is not None else [])
+        if child.type != "command_argument_sep"
+    ]
+    index = 0
+    while index < len(arguments):
+        argument = arguments[index]
+        if argument.type != "command_parameter":
+            return _pester_literal(argument)
+        parameter = _text(argument).lstrip("-").lower()
+        attached = _attached_value(argument)
+        if parameter == PESTER_NAME_PARAMETER:
+            return (
+                _pester_literal(arguments[index + 1])
+                if index + 1 < len(arguments)
+                else None
+            )
+        if parameter in PESTER_SWITCHES:
+            index += 2 if attached else 1
+        elif parameter in PESTER_VALUE_PARAMETERS:
+            index += 2
+            # the grammar splits a bare list (``-Tag a,b``) into ``a`` and ``,b``
+            while index < len(arguments) and _text(arguments[index]).startswith(","):
+                index += 1
+        else:
+            return None
+    return None
+
+
+# The expression nodes a command argument is wrapped in, each with one child.
+_POWERSHELL_ARGUMENT_WRAPPERS = frozenset(
+    {"array_literal_expression", "unary_expression"}
+)
+
+
+def _pester_literal(argument: TreeSitterNode) -> str | None:
+    """The text of a command argument that is a string literal, without its
+    delimiters, or a bare word; ``None`` for any other argument."""
+    while (
+        argument.type in _POWERSHELL_ARGUMENT_WRAPPERS
+        and argument.named_child_count == 1
+    ):
+        argument = argument.named_children[0]
+    text = _text(argument)
+    if argument.type == "generic_token":
+        return text
+    if argument.type != "string_literal":
+        return None
+    if text[:2] in ('@"', "@'") and text[-2:] in ('"@', "'@") and len(text) >= 4:
+        # a here-string: its content lies between the line breaks after its opening
+        # and before its closing delimiter
+        inner = text[2:-2]
+        inner = inner[2:] if inner.startswith("\r\n") else inner.removeprefix("\n")
+        inner = inner[:-2] if inner.endswith("\r\n") else inner.removesuffix("\n")
+        return inner
+    return text[1:-1] if len(text) >= 2 else text
+
+
+# The scope modifiers a function's name can carry, lower-cased: the function is called
+# without it (``function global:Get-Foo`` defines ``Get-Foo``).
+POWERSHELL_SCOPE_MODIFIERS = ("global:", "script:", "private:", "local:")
+
+
+def _powershell_own_name(node: TreeSitterNode) -> str | None:
+    if node.type == "command":
+        return _pester_name(node)
+    if node.type == "function_statement":
+        # @PowerShell function names without their scope modifier, IMPL_PS_12, impl, [FE_POWERSHELL]
+        name = _text(_powershell_child(node, "function_name"))
+        if name.lower().startswith(POWERSHELL_SCOPE_MODIFIERS):
+            name = name.split(":", 1)[1]
+        return name or None
+    if node.type == "class_property_definition":
+        return _text(_powershell_child(node, "variable")).lstrip("$") or None
+    return _text(_powershell_child(node, "simple_name")) or None
+
+
+def _powershell_describe(node: TreeSitterNode) -> EntityName | None:
+    """A PowerShell function or filter, class, method, property, enum or Pester block.
+
+    A method or a property is qualified by its class (``Shape.Area``), a Pester block
+    by the blocks around it, joined with ``.`` as Pester joins a test's path
+    (``px.starts``), each named as its source writes it, never expanded; a function, a
+    class and an enum are named alone. A Pester block in an unnamed one has no name.
+    """
+    if node.type == "command":
+        block = _pester_block(node)
+        if block is None:
+            return None
+        kind: EntityKind = PESTER_BLOCK_KINDS[block]
+    elif node.type in _POWERSHELL_KINDS:
+        kind = _POWERSHELL_KINDS[node.type]
+    else:
+        return None
+    own = _powershell_own_name(node)
+    parent = node.parent
+    class_name = (
+        _powershell_own_name(parent)
+        if parent is not None and parent.type == "class_statement"
+        else None
+    )
+    # @PowerShell constructors are named after their class, IMPL_PS_13, impl, [FE_POWERSHELL]
+    # and have no return type: ``[void] Proxy()`` is a method
+    if (
+        kind == "method"
+        and own is not None
+        and class_name is not None
+        and own.lower() == class_name.lower()
+        and _powershell_child(node, "type_literal") is None
+    ):
+        kind = "constructor"
+    if own is None:
+        return EntityName(kind, None, None)
+    outer: list[SemanticElement] = []
+    if kind in ("method", "constructor", "property"):
+        if parent is not None and parent.type == "class_statement":
+            if class_name is None:
+                return EntityName(kind, None, None)
+            outer.append(_element("class", class_name))
+    elif node.type == "command":
+        ancestor = node.parent
+        while ancestor is not None:
+            block = _pester_block(ancestor) if ancestor.type == "command" else None
+            if block is not None:
+                name = _pester_name(ancestor)
+                if name is None:
+                    return EntityName(kind, None, None)
+                outer.insert(0, _element(PESTER_BLOCK_KINDS[block], name))
+            ancestor = ancestor.parent
+    return _named(
+        kind,
+        ".".join([*(element["name"] for element in outer), own]),
+        [*outer, _element(kind, own)],
+    )
+
+
+# --- VHDL --------------------------------------------------------------------
+
+# @VHDL entity kinds, IMPL_VHDL_8, impl, [FE_VHDL]
+# The entity kind of each VHDL design element the existing kinds fit: an entity is a
+# ``module``, its architecture an ``impl`` of it, a package (declaration, body or
+# instance) a ``namespace``, a component the ``interface`` of the entity it stands for,
+# a function or a procedure (declared, defined or instantiated) a ``function``. A type
+# is read by its definition (:data:`_VHDL_TYPE_KINDS`). Every other design element --
+# a configuration, a context, a process, a block, a generate, an instance, a concurrent
+# statement, and the data elements (signals, constants, variables, files, aliases,
+# generics, ports, parameters) -- has no kind: it is named, where it declares one name,
+# and its name's last component is a ``scope``.
+_VHDL_KINDS: dict[str, EntityKind] = {
+    "entity_declaration": "module",
+    "architecture_definition": "impl",
+    "package_declaration": "namespace",
+    "package_definition": "namespace",
+    "package_instantiation_declaration": "namespace",
+    "component_declaration": "interface",
+    "subprogram_declaration": "function",
+    "subprogram_definition": "function",
+    "subprogram_instantiation_declaration": "function",
+    "subtype_declaration": "type",
+}
+
+# A type declaration's kind, by the definition it holds; any other definition (an
+# integer, a physical, an array, an access, a file type) is a ``type``.
+_VHDL_TYPE_KINDS: dict[str, EntityKind] = {
+    "enumeration_type_definition": "enum",
+    "record_type_definition": "record",
+    "protected_type_declaration": "class",
+    "protected_type_body": "class",
+}
+
+# The field that names each design element; the rest are named otherwise (see
+# _vhdl_own_name).
+_VHDL_NAME_FIELDS: dict[str, str] = {
+    "entity_declaration": "entity",
+    "architecture_definition": "architecture",
+    "package_declaration": "package",
+    "package_definition": "package",
+    "package_instantiation_declaration": "package",
+    "interface_package_declaration": "package",
+    "configuration_declaration": "configuration",
+    "component_declaration": "component",
+    "type_declaration": "type",
+    "subtype_declaration": "type",
+    "interface_type_declaration": "type",
+}
+
+# The nodes a subprogram's name is in, and its field there.
+_VHDL_SUBPROGRAM_SPECIFICATIONS: dict[str, str] = {
+    "function_specification": "function",
+    "procedure_specification": "procedure",
+    "interface_function_specification": "function",
+    "interface_procedure_specification": "procedure",
+}
+
+
+def _vhdl_kind(node: TreeSitterNode) -> EntityKind | None:
+    if node.type == "type_declaration":
+        return next(
+            (
+                _VHDL_TYPE_KINDS[child.type]
+                for child in node.named_children
+                if child.type in _VHDL_TYPE_KINDS
+            ),
+            "type",
+        )
+    return _VHDL_KINDS.get(node.type)
+
+
+# @VHDL design element names, IMPL_VHDL_9, impl, [FE_VHDL]
+def _vhdl_own_name(node: TreeSitterNode) -> str | None:
+    """A design element's own name, as the source writes it (VHDL is case-insensitive,
+    and an extended identifier keeps its backslashes, ``\\a b\\``): its declared name,
+    the label of a statement, or the one name of a declaration of data; ``None`` for
+    an unlabelled statement and for a declaration of several names (``signal a, b``)."""
+    field = _VHDL_NAME_FIELDS.get(node.type)
+    if field is not None:
+        return _text(node.child_by_field_name(field)) or None
+    for child in node.named_children:
+        spec_field = _VHDL_SUBPROGRAM_SPECIFICATIONS.get(child.type)
+        if spec_field is not None:
+            return _text(child.child_by_field_name(spec_field)) or None
+        if child.type == "label_declaration":
+            return _text(_powershell_child(child, "label")) or None
+        if child.type == "identifier_list":
+            names = child.named_children
+            if len(names) != 1:
+                return None
+            return _text(names[0]) or None
+    if node.type == "subprogram_instantiation_declaration":
+        designator = node.child_by_field_name("function") or node.child_by_field_name(
+            "procedure"
+        )
+        return _text(designator) or None
+    if node.type in ("alias_declaration", "context_declaration"):
+        # the designator, the first child
+        children = node.named_children
+        return (_text(children[0]) or None) if children else None
+    return None
+
+
+def _vhdl_components(node: TreeSitterNode) -> list[SemanticElement] | None:
+    """The components ``node`` stands for: an architecture is an ``impl`` of the
+    ``module`` its ``of`` clause names (``counter.rtl``); ``None`` without a name."""
+    own = _vhdl_own_name(node)
+    if own is None:
+        return None
+    element = _element(_vhdl_kind(node) or "scope", own)
+    if node.type == "architecture_definition":
+        entity = _text(node.child_by_field_name("entity"))
+        if not entity:
+            return None
+        return [_element("module", entity), element]
+    return [element]
+
+
+def _vhdl_describe(node: TreeSitterNode) -> EntityName | None:
+    """A VHDL design element, named by the design elements around it, joined with
+    ``.`` as VHDL's expanded names are (``pkg.add``, ``counter.rtl.p_main``).
+
+    An architecture is named under the entity it implements (``counter.rtl``), and so
+    is what it holds. A design element inside an unnamed one (an unlabelled process,
+    a declaration of several names) has no name. See :data:`_VHDL_KINDS` for the
+    kinds.
+    """
+    if not is_entity(node, CommentType.vhdl):
+        return None
+    kind = _vhdl_kind(node)
+    own = _vhdl_components(node)
+    if own is None:
+        return EntityName(kind, None, None)
+    outer: list[SemanticElement] = []
+    ancestor = node.parent
+    while ancestor is not None:
+        if is_entity(ancestor, CommentType.vhdl):
+            components = _vhdl_components(ancestor)
+            if components is None:
+                return EntityName(kind, None, None)
+            outer[:0] = components
+        ancestor = ancestor.parent
+    semantic = [*outer, *own]
+    return _named(kind, ".".join(element["name"] for element in semantic), semantic)
+
+
+# --- Swift -------------------------------------------------------------------
+
+# @Swift entity kinds, IMPL_SWIFT_8, impl, [FE_SWIFT]
+# The kind of each Swift declaration, in the existing vocabulary: a class, a struct and
+# an enum are themselves, an actor is a ``class``, an extension an ``impl`` (named after
+# the type it extends, as a Rust impl is), a protocol an ``interface``; a function is a
+# ``method`` in the body of a type, an extension or a protocol and a ``function``
+# anywhere else (a local function included), an operator function an ``operator``; an
+# initializer is a ``constructor``, ``deinit`` a ``destructor``, a subscript an
+# ``indexer``; a member property and a protocol's property requirement a ``property``; a
+# type alias and an associated type a ``type``; a macro a ``macro``.
+_SWIFT_DECLARATION_KINDS: dict[str, EntityKind] = {
+    "class": "class",
+    "struct": "struct",
+    "enum": "enum",
+    "actor": "class",
+    "extension": "impl",
+}
+_SWIFT_KINDS: dict[str, EntityKind] = {
+    "protocol_declaration": "interface",
+    "init_declaration": "constructor",
+    "deinit_declaration": "destructor",
+    "subscript_declaration": "indexer",
+    "property_declaration": "property",
+    "protocol_property_declaration": "property",
+    "typealias_declaration": "type",
+    "associatedtype_declaration": "type",
+    "macro_declaration": "macro",
+}
+_SWIFT_FUNCTIONS = frozenset({"function_declaration", "protocol_function_declaration"})
+
+
+def _swift_operator(node: TreeSitterNode) -> bool:
+    """A Swift function named by an operator (``==``, ``<=>``), not an identifier."""
+    name = node.child_by_field_name("name")
+    return name is not None and name.type != "simple_identifier"
+
+
+def _swift_kind(node: TreeSitterNode) -> EntityKind | None:
+    if node.type == "class_declaration":
+        keyword = _text(node.child_by_field_name("declaration_kind"))
+        return _SWIFT_DECLARATION_KINDS.get(keyword)
+    if node.type in _SWIFT_FUNCTIONS:
+        if _swift_operator(node):
+            return "operator"
+        return "method" if _swift_member(node) else "function"
+    return _SWIFT_KINDS.get(node.type)
+
+
+# @Swift full names with argument labels, IMPL_SWIFT_9, impl, [FE_SWIFT]
+def _swift_labels(node: TreeSitterNode, *, labelled: bool) -> str:
+    """The argument labels of the callable ``node`` as Swift writes them in a full
+    name, in parentheses, each followed by ``:`` (``(name:_:)``; ``()`` for none).
+
+    A parameter's label is its external name when it declares one (``for`` in
+    ``for x: Int``, ``_`` in ``_ y: Int``), else, where parameters are ``labelled``
+    (a function's, an initializer's), its name (``x`` in ``x: Int``); a subscript's and
+    an operator's parameter has no label unless it declares one, so it is ``_``.
+    Neither a parameter's type, its default value, ``inout`` nor ``...`` shows.
+    """
+    labels: list[str] = []
+    for child in node.named_children:
+        if child.type != "parameter":
+            continue
+        external = child.child_by_field_name("external_name")
+        if external is not None:
+            label = _text(external)
+        elif labelled:
+            # the first ``name`` is the parameter's; a later one is its type
+            label = _text(child.child_by_field_name("name"))
+        else:
+            label = "_"
+        labels.append(f"{label}:")
+    return f"({''.join(labels)})"
+
+
+def _swift_own_name(node: TreeSitterNode) -> str | None:
+    """A Swift declaration's own name: a callable's full name (``greet(name:_:)``,
+    ``init(x:)``, ``subscript(_:)``, ``==(_:_:)``, ``f()``; ``deinit``), a type's, a
+    property's or a macro's name as written; ``None`` for a property declaring several
+    names (``var a = 1, b = 2``) or a pattern (``var (a, b) = t``)."""
+    if node.type in _SWIFT_FUNCTIONS:
+        name = _text(node.child_by_field_name("name"))
+        if not name:
+            return None
+        return name + _swift_labels(node, labelled=not _swift_operator(node))
+    if node.type == "init_declaration":
+        # a failable ``init?`` or ``init!`` is ``init`` too
+        return "init" + _swift_labels(node, labelled=True)
+    if node.type == "deinit_declaration":
+        return "deinit"
+    if node.type == "subscript_declaration":
+        # its ``name`` field is its result type
+        return "subscript" + _swift_labels(node, labelled=False)
+    if node.type in ("property_declaration", "protocol_property_declaration"):
+        patterns = node.children_by_field_name("name")
+        if len(patterns) != 1:
+            return None
+        return _text(patterns[0].child_by_field_name("bound_identifier")) or None
+    if node.type == "macro_declaration":
+        # the one declaration whose name has no field
+        name = next(
+            (c for c in node.named_children if c.type == "simple_identifier"), None
+        )
+        return _text(name) or None
+    return _text(node.child_by_field_name("name")) or None
+
+
+def _swift_components(node: TreeSitterNode) -> list[SemanticElement] | None:
+    """The components the Swift entity ``node`` stands for; ``None`` without a name.
+
+    An extension is an ``impl`` of the type it extends, without its generic arguments
+    (``extension Array<Int>`` is ``Array``), and a dotted path is split, the types
+    before the last a ``scope`` each (``extension Outer.Inner`` is ``scope Outer``,
+    ``impl Inner``).
+    """
+    kind = _swift_kind(node)
+    if kind is None:
+        return None
+    if kind == "impl":
+        extended = node.child_by_field_name("name")
+        if extended is None:
+            return None
+        if extended.type == "user_type":
+            path = [
+                _text(part)
+                for part in extended.named_children
+                if part.type == "type_identifier"
+            ]
+        else:
+            # a sugared type (``extension [Int]``), whole
+            path = [_squeeze(_text(extended))]
+        if not path or not all(path):
+            return None
+        return [
+            *(_element("scope", part) for part in path[:-1]),
+            _element("impl", path[-1]),
+        ]
+    own = _swift_own_name(node)
+    if own is None:
+        return None
+    return [_element(kind, own)]
+
+
+def _swift_describe(node: TreeSitterNode) -> EntityName | None:
+    """A Swift declaration, named by the declarations around it, joined with ``.``
+    (``Widget.greet(name:_:)``, ``Outer.Inner.f()``, ``C.outer().local()``).
+
+    A callable is named by its full name, its base name and argument labels, so that
+    overloads that differ by label only (``init(x:)``, ``init(y:)``) have different
+    names. A declaration inside one with no name (a property declaring several
+    names) has no name. See :data:`_SWIFT_DECLARATION_KINDS` and :data:`_SWIFT_KINDS`
+    for the kinds.
+    """
+    if not is_entity(node, CommentType.swift):
+        return None
+    kind = _swift_kind(node)
+    own = _swift_components(node)
+    if own is None:
+        return EntityName(kind, None, None)
+    outer: list[SemanticElement] = []
+    ancestor = node.parent
+    while ancestor is not None:
+        if is_entity(ancestor, CommentType.swift):
+            components = _swift_components(ancestor)
+            if components is None:
+                return EntityName(kind, None, None)
+            outer[:0] = components
+        ancestor = ancestor.parent
+    semantic = [*outer, *own]
+    return _named(kind, ".".join(element["name"] for element in semantic), semantic)
 
 
 def _data_describe(node: TreeSitterNode) -> EntityName:
@@ -2909,6 +3725,9 @@ _DESCRIBERS: dict[CommentType, Callable[[TreeSitterNode], EntityName | None]] = 
     CommentType.go: _go_describe,
     CommentType.ts: _ts_describe,
     CommentType.bash: _bash_describe,
+    CommentType.powershell: _powershell_describe,
+    CommentType.vhdl: _vhdl_describe,
+    CommentType.swift: _swift_describe,
     CommentType.yaml: _data_describe,
     CommentType.jsonc: _data_describe,
 }
@@ -3039,7 +3858,7 @@ def render_semantic(
     no path, and folds the modules before an impl into a self type written bare
     (``m::G``). Python joins them with ``.``, with ``<locals>`` after a function or a
     method another component follows (CPython's ``__qualname__``). C#, Go,
-    TypeScript, JavaScript and Bash join them with ``.``.
+    TypeScript, JavaScript, Bash, PowerShell, VHDL and Swift join them with ``.``.
 
     :param semantic: An entity's components, as :func:`describe_entity` gives them.
     :param language: The language of the entity's file, as ``scope.language``
@@ -3124,8 +3943,8 @@ def scope_language(comment_type: CommentType, path: PurePath) -> str:
     ``csharp``; ``javascript`` for a ``.js``, ``.jsx``, ``.mjs`` or ``.cjs`` file, in
     any case, and ``typescript`` for every other file of the ``ts`` comment type,
     ``.tsx`` included; otherwise the comment type (``python``, ``rust``, ``go``,
-    ``yaml``, ``jsonc``, ``bash``). A ``.c`` file is parsed with the C++ grammar too,
-    and its components render as C++'s.
+    ``yaml``, ``jsonc``, ``bash``, ``powershell``, ``vhdl``, ``swift``). A ``.c`` file is
+    parsed with the C++ grammar too, and its components render as C++'s.
 
     :param comment_type: The project's comment type.
     :param path: The file's path; only its suffix is read, case included for C (discovery

@@ -3,8 +3,80 @@
 Changelog
 =========
 
-Unreleased
-----------
+.. _`release:0.3.0`:
+
+0.3.0
+-----
+
+:Released: 2026-12-07
+
+A ``ubproject.toml`` that ``extend``\ s another is read with the files it inherits from,
+as ubCode reads it, so presets, template directives and contexts kept in a shared base are
+registered in a Sphinx build too, and the ``ub_directives.extend_unsupported`` warning is
+gone. Where it reads the variant data itself (sphinx-needs not loaded), variant data that
+ub-project refuses now stops the build, where templates saw an empty ``var`` (the ‼️
+entry). It requires ub-project 1.4.0 (``>=1.4.0,<2``), and its ``needs`` extra
+Sphinx-Needs 9.4.0 (``>=9.4.0,<10``).
+
+- ✨ The project file's ``extend`` chain is followed, through ub-project, and merged as ubCode
+  merges it: each ``[parse]`` key (``directive_presets``, ``directive_templates``,
+  ``template_contexts``, ``ub_template_enabled``) is taken whole from the nearest file that
+  sets it, so presets, template directives and contexts kept in a shared base file are
+  registered in a Sphinx build too, and a project's own ``[parse.directive_presets]``
+  replaces the base's rather than adding to it. A finding about an inherited table is
+  reported in the file that sets it; paths in the tables stay relative to the source
+  directory. A cycle or a missing or invalid base is a configuration error, as an unreadable
+  file is, and ``ub_directives.extend_unsupported``, which said the chain was not followed,
+  is no longer emitted. A symlinked ``ubproject.toml`` follows ``extend`` from the link's own
+  directory, as ubCode does, and every file of the chain is held to the types of these keys
+  on its own, so a base's value of the wrong type is refused even where the project replaces it
+  (`#2469 <https://github.com/useblocks/sphinx-needs/issues/2469>`__)
+
+- ‼️ When this extension reads the variant data itself (sphinx-needs is not loaded), variant
+  data that ub-project refuses stops the build with a configuration error naming the file and
+  the key, as sphinx-needs refuses it when loaded, where the templates silently saw an empty
+  ``var``. Newly refused, also without ``extend``: a missing or invalid ``data_file``, and a
+  ``[needs] variant_data`` or ``variant_data_file`` of the wrong type beside a ``[variants]``
+  table, as in ubCode. It follows ub-project, which now holds the location it does not read
+  to its types
+  (`#2469 <https://github.com/useblocks/sphinx-needs/issues/2469>`__)
+
+.. _`release:0.2.0`:
+
+0.2.0
+-----
+
+:Released: 2026-11-19
+
+A preset may be based on a need type written as Sphinx-Needs 9.3.0 writes it, qualified
+(``need:req``), and a new preset or template name starting with ``need:`` is refused, as
+such names are kept for need types. Templates render with minijinja 3.1, so a value a
+template builds itself may print differently, a ``.toml`` template context file is read as
+TOML 1.1, a self-preset of a domain's directive applies, and ``ub-template :raw: HTML``
+emits its output. It installs beside Sphinx-Needs 9.3.0 or later only (both render with
+minijinja 3.1), which the ``needs`` extra now installs, and it requires ub-project 1.3.0
+(``>=1.3.0,<2``).
+
+- 🐛 A new preset or declared template directive whose name starts with ``need:`` (in any case) is now refused
+  (``directive_preset_name_taken``, ``directive_template_invalid``), whether or not a need type of that name exists
+  and whether or not sphinx-needs is loaded: ``need:<type>`` is always the need type's qualified directive, so a
+  preset ``need:draft`` would be silently replaced the day a need type ``draft`` is added. Such a name was accepted
+  before, and is now refused; name it without the prefix (``needle`` and other names without the colon are free).
+  A self-preset ``need:<type>`` (named as its base, giving the need type defaults) and a preset whose ``base`` is
+  ``need:<type>`` are unchanged
+  (`#2538 <https://github.com/useblocks/sphinx-needs/pull/2538>`__)
+
+- ✨ A preset's ``base`` may name a need type qualified, ``need:<type>``, as sphinx-needs now writes every need type
+  (``.. need:req::``), and a new preset name ``need:<type>`` is taken by that need type as its bare name is. A bare
+  ``base`` naming a need type whose bare directive is not the need (sphinx-needs' ``directive_name = "yield"`` or
+  ``"qualified"``) is still that need type; a self-preset of that bare name is of the directive the name is
+  (the other extension's under ``"yield"``; none under ``"qualified"``, so it is refused; and the domain's, under
+  any value, where a ``std`` or primary-domain directive has the name, such as ``data``)
+  (`#2507 <https://github.com/useblocks/sphinx-needs/pull/2507>`__)
+
+- 🐛 A self-preset of a domain's directive (``base = "py:function"`` named ``py:function``, or ``need:req``) now applies
+  its defaults in a Sphinx build; before, it was accepted and silently had no effect
+  (`#2507 <https://github.com/useblocks/sphinx-needs/pull/2507>`__)
 
 - ⬆️ Templates render with minijinja 3 (``minijinja>=3.0.5,<4``, which was ``~=2.15``), the series ubCode renders
   with; the template corpus both tools are held to is recorded against 3.0.5 **(changed output)**
@@ -36,15 +108,19 @@ Unreleased
   ``dialect-undefined-length-is-an-error`` (546 cases). The second render is temporary: it goes once a minijinja-py
   release fixes `minijinja#1028 <https://github.com/mitsuhiko/minijinja/issues/1028>`__.
 
-- A template context file ending in ``.toml`` (``[parse.template_contexts.<name>] file``) is
+- ✨ A template context file ending in ``.toml`` (``[parse.template_contexts.<name>] file``) is
   read as TOML 1.1, through ub-project's ``loads_toml``, as ``ubproject.toml`` itself is: an
   inline table may span lines or end with a trailing comma, and a string may use the ``\e``
   and ``\xHH`` escapes. A file that does not parse is still ``template_context_invalid``,
   with the same wording around the parser's message. In the template corpus the four
   ``dx-toml-1-1-*`` cases, which expected TOML 1.0's refusal, now expect their renders
-  (``1``, ``1``, ``4`` and ``A``) and no finding, and contract section 4.3 names TOML 1.1; a
-  vendored copy of that corpus is due a refresh
+  (``1``, ``1``, ``4`` and ``A``) and no finding, and contract section 4.3 names TOML 1.1
   (`#2476 <https://github.com/useblocks/sphinx-needs/pull/2476>`__).
+
+- 🐛 ``ub-template``'s ``:raw:`` format is read as the ``raw`` directive reads its argument, lower-cased with its
+  whitespace collapsed, so ``:raw: HTML`` emits HTML where it rendered nothing; the template corpus pins it in a new
+  case, ``ub-template-raw-format-is-normalised`` (547 cases)
+  (`#2504 <https://github.com/useblocks/sphinx-needs/pull/2504>`__)
 
 .. _`release:0.1.0`:
 

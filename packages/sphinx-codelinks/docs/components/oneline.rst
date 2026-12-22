@@ -23,6 +23,20 @@ To have a better understanding of the syntax of a one-line comment, we will brea
 
 The text between **start_sequence** and **end_sequence** contains the fields of a ``need item``.
 
+When **end_sequence** is the end of the line (``\n``, the default), the marker runs to the end of the
+line, so nothing alphanumeric may precede its **start_sequence** on the line: comment decoration
+(``//``, ``#``, ``*``, ...), whitespace, punctuation and marks may. Otherwise the start sequence is part
+of prose (``// see @author, ...``) and the line is no marker. A marker with an explicit
+**end_sequence** (``[[ ... ]]``) delimits itself and may stand anywhere on the line.
+
+.. _oneline_alphanumeric:
+
+*Alphanumeric*, here and in every rule of this page, is a letter or a number of any script: a character
+whose Unicode general category is L* or N*, which is what Python's ``str.isalnum`` tests. A combining
+mark (U+093E, say) or a circled letter (``Ⓐ``) is neither, so it may precede the start sequence. The
+classification follows the Unicode tables of the Python that runs the build, so a character those tables
+do not yet assign is not alphanumeric.
+
 field_split_char
 ----------------
 
@@ -259,18 +273,15 @@ reported as one of these kinds, the kind leading the message:
 - ``newline_in_field`` -- a field holding a newline (not produced from a source file,
   which is parsed one line at a time);
 - ``docstring_tag`` -- a line of a Python docstring (any bare string statement directly in
-  a module, class or function body; never a ``#`` comment) with nothing alphanumeric before
-  its start sequence, which is directly followed by a docstring tag such as ``param``,
+  a module, class or function body; never a ``#`` comment) with nothing
+  :ref:`alphanumeric <oneline_alphanumeric>` before its start sequence, which is
+  directly followed by a docstring tag such as ``param``,
   ``return`` or ``raises`` in the Epydoc field shape ``:|[ \t]+[^ \t:]+:`` -- ``:``
   directly, or spaces or tabs, one word without space, tab or ``:``, and ``:``
   (``@return: text``, ``@param a: text``):
   ``'@param' is a docstring tag, not a one-line need; use a start sequence that docstrings
   do not contain``. A start sequence the docstrings also use cannot tell a need from
-  documentation, so choose another one, ``[[`` for example. Whether anything alphanumeric
-  precedes the start sequence is Python's own notion of alphanumeric (``str.isalnum``):
-  characters outside ASCII before the start sequence -- combining marks, circled letters,
-  and letters newer than the interpreter's Unicode tables -- are where ubCode's notion of
-  alphanumeric differs: a documented non-goal.
+  documentation, so choose another one, ``[[`` for example.
 - ``jsdoc_tag`` -- a line of a JSDoc comment (a block comment opened by exactly ``/**``,
   under ``comment_type = "ts"``) is a ``jsdoc_tag`` warning, and never a need, when all
   hold: the one-line start sequence is ``@`` (JSDoc's own sigil -- with any other start
@@ -288,13 +299,49 @@ reported as one of these kinds, the kind leading the message:
   a JSDoc line is then read as any other line, a marker only where it holds that start
   sequence. Under ``[[``, ECMAScript's internal-slot notation in a JSDoc line is read as a
   marker: ``[[Prototype]]`` alone is a ``too_few_fields`` warning, and
-  ``[[Prototype]], [[Extensible]]`` a need. Whether anything alphanumeric precedes the
-  ``@`` is Python's own notion of alphanumeric (``str.isalnum``): characters outside ASCII
-  before the start sequence -- combining marks, circled letters, and letters newer than
-  the interpreter's Unicode tables -- are where ubCode's notion of alphanumeric differs: a
-  documented non-goal.
+  ``[[Prototype]], [[Extensible]]`` a need.
+- ``doxygen_tag`` -- a line of a Doxygen comment (in C, C++, C# and Go, under
+  ``comment_type`` ``cpp``, ``cs`` and ``go``, a block comment opened by ``/**`` or ``/*!``
+  or a line comment opened by ``///`` or ``//!``; in VHDL, under
+  ``comment_type = "vhdl"``, a line comment opened by ``--!``) is a ``doxygen_tag``
+  warning, and never a need, under the
+  same rule as ``jsdoc_tag``, with Doxygen's special commands as the Doxygen 1.19.0 manual
+  lists them (``param``, ``brief``, ``return``, ``see``, the requirements commands
+  ``requirement``, ``satisfies`` and ``verifies``, ...) as the list and a command that ends
+  at a space, a tab, ``[``, ``{`` or the line end (``@param[in] clk``, ``@code{.vhd}``):
+  ``'@param' is a Doxygen tag, not a one-line need; use a start sequence that Doxygen
+  comments do not contain``. So in ``/** @param a First operand, the augend */`` the
+  ``@param`` line is that warning rather than a need with the id ``the augend``, while
+  ``/// @Real Need, IMPL_1, impl`` (``Real`` is no command) is a need. A ``//`` or
+  ``/* */`` comment is no Doxygen comment (Go's own documentation comment, ``//``,
+  included), and neither is a ``////``, a ``/***`` or an empty ``/**/`` comment; in VHDL a
+  ``--`` comment is none, and neither is a ``--!!`` comment (commented-out code, as
+  ``////`` is beside ``///``).
+- ``swift_attribute`` -- a line of any Swift comment (``//``, ``///``, ``/* */``, ``/** */``,
+  under ``comment_type = "swift"``) is a ``swift_attribute`` warning, and never a need, when
+  all hold: the one-line start sequence is ``@`` (the sigil of Swift's attributes); nothing
+  alphanumeric precedes the ``@`` on the line; an identifier (an ASCII letter or ``_``, then
+  ASCII letters, digits and ``_``) directly follows it, and ``(`` directly follows that, with
+  no space between; and the one-line parser would otherwise have read the line as a marker
+  or warned about it. That is the shape of a commented-out attribute
+  (``// @available(iOS 15, macOS 12, *)``), of a DocC directive
+  (``/// @Available(Swift, introduced: 6.3)``) and of an attribute-shaped example in
+  documentation (``/// @Flag(name: [.short, .long])``), which the default style would
+  otherwise split at their commas into needs: ``'@available' is a Swift attribute, not a
+  one-line need; use a start sequence that Swift attributes do not contain``. A line the
+  one-line parser would have ignored (``// @objc(handle:)``, which holds no comma) stays
+  silent, and ``// @MainActor`` has no parenthesis. The rule reads the shape alone, so
+  under ``@`` a Swift marker whose title opens with a name and ``(`` is withheld too
+  (``// @Title(draft), IMPL_1, impl``); write a space before the parenthesis, or choose
+  another start sequence, under which the check never runs.
 
-A line with nothing between the start and end sequences is not a marker. A marker that
+A line with nothing between the start and end sequences is not a marker. Under
+``comment_type = "powershell"``, neither is a line whose first start sequence is directly
+followed by ``{`` or ``(``, and it is no warning either: with the default ``@`` that is
+PowerShell's hashtable or array literal (``@{ Name = 'a' }``, ``@(1, 2)``), which
+commented-out code and ``.EXAMPLE`` help hold at the start of a line. So in a PowerShell
+file a title cannot start with ``(`` or ``{``: ``# @(Draft) Login, ID_1, impl`` is dropped
+without a warning. A marker that
 fits the style but whose need Sphinx-Needs refuses -- an id that does not match
 ``needs_id_regex``, say -- is reported too, with the Sphinx-Needs reason leading the
 message: ``invalid_id: one-line need could not be created: Given ID 'b' does not match
@@ -329,10 +376,11 @@ no need and no warning. That is what keeps documentation tags quiet on the defau
     * @return nothing
     */
 
-``@param x the value`` and ``@return nothing`` are not markers; ``@brief Does a, IMPL_1``
-has the separator, so it is the need ``IMPL_1`` titled ``brief Does a``, as it always was.
-A tag line that does contain a comma is read as a marker, and warns if it does not fit the
-style, or if it fits but Sphinx-Needs refuses the need -- an id that does not match
-``needs_id_regex``, say.
+``@param x the value`` and ``@return nothing`` are not markers. ``@brief Does a, IMPL_1``
+has the separator: in this ``/**`` comment, a Doxygen comment, it is a ``doxygen_tag``
+warning (see above); in a ``/* */`` comment it is the need ``IMPL_1`` titled
+``brief Does a``. A tag line that does contain a comma, and that no tag rule above covers,
+is read as a marker, and warns if it does not fit the style, or if it fits but
+Sphinx-Needs refuses the need -- an id that does not match ``needs_id_regex``, say.
 A multi-character start sequence such as ``[[`` is specific enough to be a marker on its
 own, so ``[[ only-title ]]`` on a style requiring two fields warns ``too_few_fields``.

@@ -8,10 +8,12 @@ not repeat it.
 ## What it is
 
 The shared reader for `ubproject.toml`: finding and loading the file, selecting a table,
-anchoring relative paths, the `[variants]` table with its `[needs] variant_data*`
-fallback, and the one copy of the variant-data merge. Its consumers will be the four Sphinx
-extensions in this repository, one pull request each after its first release, and —
-through the conformance corpus, which it is to vendor — ubCode.
+anchoring relative paths, following `extend` (the chain of files a project inherits from,
+merged with ubCode's rule per table, each value's origin recorded), the `[variants]` table
+with its `[needs] variant_data*` fallback, and the one copy of the variant-data merge. Its
+consumers will be the four Sphinx extensions in this repository, one pull request each
+after its first release, and — through the conformance corpus, which it is to vendor —
+ubCode.
 [`design/reading-contract.md`](design/reading-contract.md) is the normative specification;
 read it before changing behaviour.
 
@@ -24,7 +26,8 @@ src/ub_project/
 ├── __init__.py           # the public API, re-exported; `__version__`
 ├── _toml.py              # the one TOML import: `tomllib` from 3.15, `tomli` below
 ├── project.py            # find / load / select / anchor, and `ProjectConfigError`
-├── variants.py           # `read_variants`, `Diagnostic`, `VariantsResult`, the codes
+├── extend.py             # `load_project`: the `extend` chain, `MERGE_RULES`, origins
+├── variants.py           # `read_variants` / `read_project_variants`, `Diagnostic`, the codes
 ├── variant_data.py       # validate / load / deep_merge / resolve
 └── py.typed
 tests/
@@ -66,6 +69,10 @@ uv run poe build-ub-project             # sdist + wheel into dist/ub-project
 - **Tests build paths with `Path`**, never `"a/b"` literals, and read and write text with
   an explicit `encoding`, so that it holds on Windows too — its consumers' suites run
   there, and ubCode's users are on every platform.
+- **The merge rules mirror ubCode's code, not its documentation.** `MERGE_RULES` in
+  `extend.py` is one declarative table, each row citing the ubCode `ExtendConfig` impl it
+  mirrors; section 11.3 of the contract is its prose. Change a row only after reading
+  the Rust, and only together with its test in `tests/test_extend.py::TestMergeRules`.
 - **A release re-floors every consumer.** Once the extensions depend on this package, each
   release of it rewrites their `ub-project>=` floor (`propagate_floors.py`) and shows them
   as pending in `poe release-plan`. Batch changes accordingly.

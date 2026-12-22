@@ -45,6 +45,35 @@ When using a TOML configuration file:
 
 .. caution:: Relative paths specified in the TOML file are resolved relative to the directory containing the TOML file, not the Sphinx project root.
 
+.. _`src_trace_config_extend`:
+
+**A file that extends another.** A top-level ``extend`` key names one base file, relative to the file that declares it,
+and the base may extend a further file, as in `ubCode <https://ubcode.useblocks.com/>`__:
+
+.. code-block:: toml
+
+   # ubproject.toml
+   extend = "../shared/ubproject.toml"   # the [codelinks] table lives there
+
+   [needs]
+   build_json = true
+
+**Sphinx-CodeLinks** and ``codelinks analyse`` read the whole chain, through `ub-project <https://pypi.org/project/ub-project/>`__,
+and take the ``[codelinks]`` table as ubCode does: **whole**, from the nearest file of the chain that has one.
+``extend`` is joined onto the directory the file is named in: for a symlinked ``ubproject.toml``, the link's directory, not its target's.
+A file's ``[codelinks]`` therefore replaces its base's entirely -- a key or a project only the base sets is not inherited.
+The table's relative paths (``src_dir``, ``git_root`` and the preprocessor paths) are resolved at the directory of the file
+the table came from, the base's own directory for a table only the base has;
+for such a table :ref:`src_trace_config_from_toml` is set to that base's path.
+``outdir`` is unchanged: it is relative to the working directory of ``codelinks analyse``, wherever the table is.
+Every file of the chain is held, on its own, to the type of each ``[codelinks]`` key (``set_local_url`` a boolean,
+``outdir`` a string, ``projects`` a table, ...), as ubCode reads every file before it merges them:
+a key of the wrong type stops the build, naming the file that sets it, as it does in a project without ``extend`` --
+a base's value included, even where the project's own table replaces it (``codelinks analyse``: a usage error).
+A cycle, a missing or invalid base, and an ``extend`` that is not one path naming a file
+are reported as a file that cannot be read is: a ``codelinks.config`` warning (the default file included) and nothing of the file is read,
+or a usage error of ``codelinks analyse``.
+
 .. _`set_local_url`:
 
 Global Options
@@ -79,12 +108,19 @@ Specifies the custom field name used for local source code links.
    [codelinks]
    local_url_field = "local-url"
 
+With both :ref:`set_local_url` and :ref:`set_remote_url` on, it names another field than ``remote_url_field``. When the
+two names are the same, the remote URL is written to that field and the local URL is not (created needs and references
+alike), with one ``codelinks.config`` warning naming both settings: at configuration time in a Sphinx build, once in
+``codelinks analyse``. With only one of the two kinds on, the names may be the same.
+
 .. _`set_remote_url`:
 
 set_remote_url
 ~~~~~~~~~~~~~~
 
 Enables the generation of remote repository links to source code locations. When enabled, Sphinx Directive **src-trace** will add a custom field, which contains the URL to the remote repository (e.g., GitHub, GitLab) where the source file is hosted, to needs.
+
+The links are always the project's :ref:`remote_url_pattern <remote_url_pattern>` filled in: the Sphinx build never derives one from the git remote's URL, whatever its host. ``codelinks analyse`` fills the pattern too while this is on; see :ref:`remote_url_in_analyse` for what it writes while it is off.
 
 **Type:** ``bool``
 **Default:** ``False``
@@ -107,6 +143,9 @@ Specifies the custom field name used for remote source code links.
 
    [codelinks]
    remote_url_field = "remote-url"
+
+With :ref:`set_local_url` on too, the same name as ``local_url_field`` keeps the remote URL only: see
+``local_url_field``.
 
 outdir
 ~~~~~~
@@ -142,10 +181,12 @@ Defines configuration for individual source code projects. Each project is ident
    [codelinks.projects.another_project]
    # Configuration for "another_project"
 
+.. _`remote_url_pattern`:
+
 remote_url_pattern
 ~~~~~~~~~~~~~~~~~~
 
-Defines the URL pattern for Sphinx Directive ``src-trace`` to generate links to remote source code repositories (e.g., GitHub, GitLab). This pattern uses placeholders that are dynamically replaced with actual values.
+Defines the URL pattern of a project's links to its source code in a remote repository: Sphinx Directive ``src-trace`` and the references attached during the build form theirs from it, and so does ``codelinks analyse`` while :ref:`set_remote_url` is on (see :ref:`remote_url_in_analyse`). This pattern uses placeholders that are dynamically replaced with actual values.
 
 **Type:** ``str``
 **Default:** Not set
@@ -155,7 +196,21 @@ Defines the URL pattern for Sphinx Directive ``src-trace`` to generate links to 
 
 - ``{commit}`` - Git commit hash
 - ``{path}`` - Relative path to the source file
-- ``{line}`` - Line number in the source file
+- ``{line}`` - Line number in the source file: text in a created need's link (``3``, or ``3-L5`` for a marker
+  spanning lines 3 to 5), a number in a reference's link and in ``codelinks analyse``
+
+The pattern is filled by Python's ``str.format``, so a format specification applies (``{commit:.7}`` is the commit's
+first seven characters) and ``{{`` and ``}}`` are literal braces. A pattern that cannot be filled -- one with any other
+placeholder (``{rev}``, ``{end_line}``, ``{}``), an unbalanced brace, or a specification the values do not take
+(``{commit:d}``; ``{line:d}``, since a created need's line is text), or one that formats the line as a number and as
+text differently (``{line:03}``, which a need's link and a reference's would disagree on) -- is warned about when the
+configuration is
+read, for every project that sets one, whether or not :ref:`set_remote_url` is on: one ``codelinks.remote_url_pattern``
+warning per unknown placeholder, naming the project and the placeholder, or one naming the pattern and the error.
+Such a project's remote links are left out: its needs get no remote URL, and its references fall back to the local
+URL when :ref:`set_local_url` is on, as without a commit (but not when ``local_url_field`` shares the remote field's
+name: see ``local_url_field``). ``codelinks analyse`` warns the same way and writes the
+project's records with ``remote_url`` ``null``.
 
 .. code-block:: toml
 
@@ -173,6 +228,50 @@ A pattern containing ``,`` or ``;`` -- gitweb's ``?p=repo.git;a=blob;f={path};hb
 Each need a ``src-trace`` directive creates holds, in :ref:`remote_url_field <set_remote_url>`, its own project's pattern filled in for its marker -- a full URL, which is also the value in ``needs.json``.
 
 .. note:: This option integrates with :external+needs:ref:`need_string_links<needs_string_links>` to automatically generate clickable links in the documentation: the field's link points at the URL, and is named by the part after the commit (``src/main.cpp#L3``), or by the whole URL when the pattern has no commit in its path.
+
+.. _`remote_url_in_analyse`:
+
+The ``remote_url`` of ``codelinks analyse``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Each record ``codelinks analyse`` writes to ``marked_content.json`` has a ``remote_url``:
+
+- With :ref:`set_remote_url` on and a ``remote_url_pattern`` for the project, it is that pattern filled in for the
+  record's line, exactly as the Sphinx build fills it, for any host; ``null`` outside a git repository, in one
+  without a commit or whose commit cannot be read (see :ref:`git_root`), and for a pattern that cannot be filled (see
+  :ref:`remote_url_pattern <remote_url_pattern>`), which derives no link from the remote either.
+- Otherwise it is derived from the URL of the repository's ``origin`` remote -- unless the project's
+  ``remote_url_pattern`` cannot be filled, which leaves its links out (``null``) with remote URLs off too --, for these
+  hosts only (in any letter case), each link pointing at the remote's own host:
+
+  - **GitHub:** ``github.com`` -- ``https://github.com/<owner>/<repo>/blob/<commit>/<path>#L<line>``;
+  - **GitLab:** ``gitlab.com``, and a self-hosted GitLab whose host name's first label is ``gitlab``
+    (``gitlab.example.com``; the port of an ``https`` remote is kept unless it is ``443``, an ``ssh`` or ``git``
+    one's is not) -- ``https://<host>/<group>/<subgroups>/<repo>/-/blob/<commit>/<path>#L<line>``.
+
+  The remote URL has to be an ``https``, ``ssh`` (``ssh://``, ``git+ssh://``, ``ssh+git://`` or ``user@host:path``) or
+  ``git://`` URL whose path is the owner (or group) and the repository; its scheme, host and port are read in any
+  letter case. No link is derived from a remote with any other scheme -- ``http://``, with or without user information
+  in it, among them --, a github.com remote that names a port (other than an ``https`` remote's ``443``), a port that
+  is not a number from 0 to 65535, a ``host:path`` remote that names no user, a path whose owner, group or repository
+  name holds a character other than letters, digits, ``.``, ``_``, ``-`` and ``~``, a ``user@host:path`` remote whose
+  path starts with digits the URL parser takes for a port (``git@gitlab.com:12345/r.git``), or a URL whose host cannot
+  be read at all (``https://[gitlab.example.com]/...``): for those, ``remote_url`` is ``null`` and the analysis warns
+  once per project (``codelinks.git_host``) that the remote URL's form is not one a link is derived from, naming the
+  host where it can. No part of the remote URL's user information -- a user name or a token,
+  ``https://oauth2:<token>@host/...`` -- is ever written into ``remote_url`` or a warning: a link is formed from the
+  host and the path alone.
+
+  For any other host -- Bitbucket, Azure DevOps (``dev.azure.com``, ``*.visualstudio.com``, or a ``/_git/`` path on
+  any host but github.com and gitlab.com), a GitLab whose host name's first label is not ``gitlab``, any other
+  server -- no link is derived either: ``remote_url`` is ``null``, and the analysis warns once per project
+  (``codelinks.git_host``), naming the host.
+
+  Without a commit, or outside a git repository, ``remote_url`` is ``null``.
+
+To link any of those, turn :ref:`set_remote_url` on and write the project a ``remote_url_pattern`` for its host: the
+web address of one line of one file at one commit, with ``{commit}``, ``{path}`` (the file's path from the repository
+root, POSIX) and ``{line}`` where the commit, the path and the line number go.
 
 .. _`ref_url_field`:
 
@@ -242,6 +341,13 @@ Specifies the root directory for source file discovery. This path is resolved re
 - ``"../src"`` - Parent directory's src folder
 - ``"./my_project/source"`` - Subdirectory within current directory
 
+Discovery never descends into a ``.git`` directory -- the repository's own, when ``src_dir`` is at or above its root,
+or a nested repository's --, whatever ``gitignore``, ``include`` and ``exclude`` say: git never counts one as part of
+its work tree. So a file git keeps there is not traced, and one this user may not read stops nothing (the git reading
+warns about it once, see :ref:`git_root`). One case still stops discovery: a ``.git`` file that cannot be read (a
+linked worktree's or a submodule's) above ``src_dir``, that is for a ``src_dir`` below that work tree's root, while
+``gitignore`` is on (the ignore rules are looked up through it).
+
 exclude
 ^^^^^^^
 
@@ -272,7 +378,8 @@ Defines a list of glob patterns for files and directories to exclude from discov
    When ``exclude`` is not set, its default is derived from this project's own :ref:`comment_type <discover_config>`, not applied globally:
 
    - ``comment_type = "ts"`` (the TypeScript/JavaScript family, which also discovers ``.js``/``.jsx``/``.mjs``/``.cjs`` files) defaults ``exclude`` to ``["**/node_modules/**", "**/dist/**", "**/build/**", "**/out/**", "**/coverage/**"]``. Without this, checked-in bundler/``tsc`` output would be scanned as source alongside the ``.ts`` it was generated from, producing duplicate need ids for the same marker.
-   - Every other ``comment_type`` (``cpp``, ``python``, ``rust``, ``go``, ``yaml``, ``jsonc``, ``bash``, ``cs``, ...) defaults ``exclude`` to ``[]`` — no default exclusion at all.
+   - Every other ``comment_type`` (``cpp``, ``python``, ``rust``, ``go``, ``yaml``, ``jsonc``, ``bash``, ``powershell``, ``vhdl``, ``swift``, ``cs``, ...) defaults ``exclude`` to ``[]`` — no default exclusion at all.
+     A Swift project's build output (SwiftPM's ``.build/``, Xcode's ``DerivedData/``) and vendored dependencies (``Pods/``, ``Carthage/``) are usually gitignored, which :ref:`gitignore <discover_config>` honours; where they are not, add them to ``exclude``.
 
    ``**/lib/**`` is deliberately **not** in the ``ts`` default: it is ambiguous even within the JS/TS ecosystem, since many packages use ``lib/`` for hand-written source rather than as a ``tsc`` ``outDir`` — and it is common hand-written C/C++ library source outside that ecosystem entirely. If your ``ts`` project's ``outDir`` is ``lib``, add ``"**/lib/**"`` to your own ``exclude`` explicitly.
 
@@ -317,7 +424,7 @@ Specifies the comment syntax style used in the source code files. This determine
 
 **Type:** ``str``
 **Default:** ``"cpp"``
-**Supported values:** ``"cpp"``, ``"python"``, ``"cs"``, ``"ts"``, ``"yaml"``, ``"rust"``, ``"go"``, ``"jsonc"``, ``"bash"``
+**Supported values:** ``"cpp"``, ``"python"``, ``"cs"``, ``"ts"``, ``"yaml"``, ``"rust"``, ``"go"``, ``"jsonc"``, ``"bash"``, ``"powershell"``, ``"vhdl"``, ``"swift"``
 
 .. code-block:: toml
 
@@ -383,6 +490,22 @@ Specifies the comment syntax style used in the source code files. This determine
      - ``"bash"``
      - ``#`` (single-line)
      - ``.sh``, ``.bash``, ``.zsh``, ``.ksh``
+   * - PowerShell
+     - ``"powershell"``
+     - ``#`` (single-line),
+       ``<# #>`` (multi-line)
+     - ``.ps1``, ``.psm1``, ``.psd1``
+   * - VHDL
+     - ``"vhdl"``
+     - ``--`` and ``---`` (single-line), ``--!`` (Doxygen; ``--!!`` is a plain comment),
+       ``/* */`` (multi-line, VHDL-2008)
+     - ``.vhd``, ``.vhdl``
+   * - Swift
+     - ``"swift"``
+     - ``//`` (single-line),
+       ``/* */`` (multi-line, nestable),
+       ``///`` and ``/** */`` (doc comments)
+     - ``.swift``
 
 .. note:: Future versions may support additional programming languages.
 
@@ -414,7 +537,8 @@ When set to ``true`` (recommended), the following ignore sources are respected:
 - Global gitignore (e.g. ``~/.config/git/ignore``)
 - Parent directory ignore files
 
-When set to ``false``, all ignore files are disregarded and every matching file is processed.
+When set to ``false``, all ignore files are disregarded and every matching file is processed (a ``.git`` directory
+is still never walked, see ``src_dir``).
 
 follow_links
 ^^^^^^^^^^^^
@@ -550,7 +674,22 @@ Specifies an explicit path to the Git repository root directory. This option is 
 - **Deeply nested configurations**: Where ``conf.py`` is located in a deep subdirectory far from the repository root
 - **Custom build systems**: Where the working directory is different from the source repository
 
-When not set, **Sphinx-CodeLinks** will automatically traverse parent directories to locate the ``.git`` folder.
+When not set, **Sphinx-CodeLinks** takes the nearest directory holding a ``.git`` directory, or a ``.git`` file naming
+one, starting at ``src_dir`` itself and going up. A ``src_dir`` that is the root of a work tree inside another
+repository's -- a submodule, a nested repository, a linked worktree placed inside the main checkout -- so links with
+that work tree's own commit and paths relative to it, not the enclosing repository's.
+
+The commit is read from the files of the git directory -- ``HEAD``, the ref it names or ``packed-refs``, and a
+worktree's ``commondir`` -- never by running ``git``. A file that is there and cannot be read (one the user running the
+build may not read, a directory where a file belongs, a directory that cannot be searched) is one warning for the
+project, naming the file and the error: ``codelinks.git_head`` for the git directory, a ``.git`` file, ``commondir``
+and ``HEAD``, ``codelinks.git_ref`` for the ref. The project then gets no remote links, and its references fall back
+to the local URL when :ref:`set_local_url` is on (unless ``local_url_field`` shares the remote field's name: see
+``local_url_field``). That warning, and ``git root is not found`` when no repository is
+above ``src_dir``, is made once per project in a Sphinx build, however many ``src-trace`` directives trace it (under
+``-j N``, once per reading process that analyses it), and once per project by ``codelinks analyse``. An unreadable
+``config`` alone is warned about (``codelinks.git_config``) and the links are still written, since they need only the
+commit.
 
 It must be ``src_dir`` or a directory above it, since every source path is relative to it;
 otherwise it is ignored with a ``codelinks.git_root`` warning and the repository root is
@@ -722,9 +861,98 @@ limitations.
   database. Relative paths resolve against the TOML config file. If omitted,
   **Sphinx-CodeLinks** walks up from each source file to find one, stopping at a
   directory containing ``.git``, ``ubproject.toml``, or ``pyproject.toml``, or at the
-  filesystem root.
+  filesystem root. Each entry is parsed in its ``directory``, and a compiled source with
+  no entry is read through an entry that includes it, or skipped with a warning; see
+  :ref:`preprocessor_compile_db`.
 - ``defines`` (``list[str]``) - ``-D`` macros used when a file has **no** entry in the
-  database. This is the fallback applied to every header file (headers never appear in a
-  database) and to all files when no database is found.
+  database and no entry includes it. This is the fallback applied to a header no entry of
+  the database includes (headers never appear in a database: one an entry includes is read
+  through every entry that includes it, see :ref:`preprocessor_headers`) and to all files
+  when no database is found. Of a header no entry includes, only the branches these
+  defines (and ``target``) decide are left out, every other one read as written; see
+  :ref:`preprocessor_no_includer`.
 - ``includes`` (``list[str]``) - ``-I`` include directories used together with
   ``defines`` on the fallback path.
+- ``std`` (``str``) - The standard of a file read on the fallback path (``c++17``,
+  ``c++20``, ``gnu++17``, ``c11``). **Default:** ``"c++17"``. A C++ standard (``c++…``,
+  ``gnu++…``) is the one a file read as C++ is read with, and each file is read in the
+  language its suffix names: a ``.c`` file as C with ``c_std``, a ``.h`` header in
+  ``header_language``. A C standard (any other value: ``c17``, ``gnu11``) reads every file
+  on the fallback path as C with it, a ``.cpp`` file included, and ``c_std`` and
+  ``header_language`` then change nothing. A file a ``compile_commands.json`` entry lists,
+  and a header an entry includes, is read with the entry's own ``-x`` and ``-std``
+  instead; see :ref:`preprocessor_language`.
+- ``c_std`` (``str``) - The C standard (``c17``, ``c11``, ``gnu99``) a file on the
+  fallback path is read with when it is read as C beside a C++ ``std``: a ``.c`` file,
+  and a header when ``header_language`` is ``"c"``. **Default:** ``"c17"``. Like ``std``,
+  it is passed as ``-std=`` as written (``""`` is not unset).
+- ``header_language`` (``str``) - ``"c"`` or ``"c++"``: the language of a file on the
+  fallback path whose suffix names none, beside a C++ ``std`` -- a ``.h`` header, and a
+  ``.ci`` or ``.ihl`` file. ``"c"`` reads it with ``c_std``, ``"c++"`` with ``std``.
+  **Default:** ``"c++"``. A ``.hpp``, ``.hh``, ``.hxx`` or ``.H`` header is read as C++
+  whatever it says; any other value is a configuration error.
+- ``resource_dir`` (``str``) - A clang resource directory, passed to every parse as
+  ``-resource-dir``: the directory whose ``include/`` holds clang's builtin headers
+  (``stddef.h``, ``stdint.h``, ``limits.h``, ``stdatomic.h`` …). Relative paths resolve
+  against the TOML config file. If omitted or empty (``""``), the builtin headers that ship with
+  **Sphinx-CodeLinks** are passed, unless a ``compile_commands.json`` entry chooses its
+  own (``-resource-dir``, ``-nostdinc``, ``-nobuiltininc``). Set it to the output of
+  ``clang -print-resource-dir`` when your code includes compiler intrinsics
+  (``immintrin.h``, ``arm_neon.h``), which are not shipped; see
+  :ref:`preprocessor_builtin_headers`.
+- ``target`` (``str``) - The target to read C/C++ files for when their build names none,
+  as a clang target triple (``thumbv7em-none-eabihf``, ``aarch64-unknown-linux-gnu``,
+  ``x86_64-pc-windows-msvc``). The target decides which ``#if`` branches on the
+  architecture, the operating system and the data model are read (``__arm__``,
+  ``_WIN32``, ``__SIZEOF_LONG__``). An entry of the applicable ``compile_commands.json``
+  (the explicit one, or the one found upward) that names its own ``--target``, or whose
+  compiler's name carries one (``arm-none-eabi-gcc``), is read for that target, never for
+  this setting; the setting also applies to headers no entry includes and to files no
+  entry applies to (a header an entry includes is read for that entry's target). Of a
+  header no entry includes, it decides only the target's identity (architecture,
+  operating system, byte order, and whether a data-model macro is defined), and only when
+  set; name the build's effective triple. Spaces around it are ignored. If omitted or empty (``""``), those files are read for
+  the machine the analysis runs on; a triple the loaded libclang does not model is not
+  used, and a file that would take it is read as written, every ``#if`` branch kept; see
+  :ref:`preprocessor_target`.
+- ``sysroot`` (``str``) - The system root of the cross toolchain the build uses, where
+  its C library's headers are (the output of ``arm-none-eabi-gcc -print-sysroot``; on
+  Debian and Ubuntu that prints an empty line, and the directory is
+  ``/usr/lib/arm-none-eabi``).
+  Relative paths resolve against the TOML config file. It is passed as ``--sysroot`` to
+  every parse read for a target other than the machine the analysis runs on (an entry's
+  ``--target`` or compiler's name, or ``target`` for a file no entry applies to and a
+  header no entry includes), unless the file's ``compile_commands.json`` entry names its
+  own system headers (``--sysroot``, ``-nostdinc``, ``--no-standard-includes``,
+  ``-nostdlibinc``, and ``-isysroot`` unless libclang reads the setting's sysroot beside
+  it for the target, which it does for ``arm-none-eabi``, ``aarch64-none-elf``,
+  ``riscv64-unknown-elf``, GNU and musl Linux, MinGW and FreeBSD, and does not for macOS, iOS,
+  Cygwin or generic ELF, nor for a target it cannot answer for); an entry's ``-isystem``
+  directories are still searched first, and its ``-isysroot`` still places its
+  ``=``-prefixed directories. One sysroot serves every cross target of a project. It gives the
+  C library's headers; for a bare-metal target, a GNU toolchain's C++ standard headers
+  (``<vector>``, ``<cstdint>``) are still not found (not in full when the entry passes
+  ``-stdlib=libstdc++``), and an ``#if`` on what they define is read as without them. A directory that does not exist is passed all the same, with no
+  warning. If omitted or empty (``""``), an entry of a bare-metal GNU toolchain
+  (``arm-none-eabi-gcc``, ``-g++``, ``-c++`` or ``-cpp``; not a ``clang`` driver) whose
+  compiler is named with a directory, never through ``PATH``, with nothing but
+  ``ccache``, ``sccache`` or ``distcc`` before it, and no word after it, each judged on
+  its own, also as another option's value, selecting other headers (no word starting
+  with ``-specs``, ``-B``, ``-iwithprefix`` or ``-no-canonical-prefixes``, no response
+  file, ``@file``, and no long option outside ``--std``, ``--param``, ``--coverage``,
+  ``--pedantic``, ``--pedantic-errors``, ``--sysroot`` and ``--target``; a
+  ``--specs=NAME`` or ``-specs=NAME`` word counts only for an Arm EABI toolchain and when
+  its spec file ships with the toolchain and changes no header but in ``nano.specs``'
+  way), whose target comes from the compiler's name (not
+  from the entry's own ``--target``), is one the loaded libclang reads as bare metal
+  (``arm-none-eabi``, ``riscv64-unknown-elf``; not ``x86_64-elf`` or ``msp430-elf``) and
+  is not the machine itself, and that names no system headers of its own (``--sysroot``,
+  ``-nostdinc``), is given
+  the C library beside its compiler: ``<bin>/../<triple>`` (Arm's GNU toolchain) or
+  ``<bin>/../lib/<triple>`` (Debian, Ubuntu), the first that holds ``include/stdio.h``;
+  run with ``-v`` to see each one derived, and set ``sysroot`` to override it; see
+  :ref:`preprocessor_sysroot_derived`. Any other such parse finds no C library for a
+  bare-metal target and, on a Linux machine, the machine's own ``/usr/include``
+  for a Linux one (``aarch64-linux-gnu``), the wrong C library, of which a header can
+  then be missing too (``<bits/libc-header-start.h>`` on an x86-64 Ubuntu machine); a
+  Linux cross or MinGW toolchain is not derived for; see :ref:`preprocessor_sysroot`.

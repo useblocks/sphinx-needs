@@ -12,6 +12,7 @@ by nothing.
 import codecs
 import json
 import os
+import pickle
 import re
 import shutil
 import subprocess
@@ -59,6 +60,7 @@ def _project(
     files: dict[str, str] | None = None,
     append: dict[str, str] | None = None,
     git: bool = True,
+    remote: str = "https://github.com/example/demo.git",
 ) -> str:
     """Copy the fixture into ``root``, change it, commit it; return the commit (or
     ``""`` with ``git=False``: no repository at all)."""
@@ -79,7 +81,7 @@ def _project(
     if not git:
         return ""
     _git(root, "init", "--quiet")
-    _git(root, "remote", "add", "origin", "https://github.com/example/demo.git")
+    _git(root, "remote", "add", "origin", remote)
     _git(root, "add", "-A")
     _git(root, "commit", "--quiet", "-m", "init")
     return _git(root, "rev-parse", "HEAD")
@@ -382,6 +384,35 @@ def test_local_urls_when_remote_urls_are_off(
     ]
     page = Path(app.outdir, "src", "refs.html").read_text(encoding="utf-8")
     assert 'id="L-7"' in page
+
+
+@pytest.mark.parametrize("remote_urls", [True, False], ids=["remote-on", "remote-off"])
+def test_a_percent_in_the_git_remote_url(
+    tmp_path: Path, make_app: _MakeApp, remote_urls: bool
+) -> None:
+    """A remote URL with a percent-escape does not stop the build
+    (useblocks/sphinx-needs#2617).
+
+    Git stores ``Department%20Name`` verbatim, and the analysis reads the remote URL
+    whenever there is a git root, remote URLs on or off; the read raised
+    ``InterpolationSyntaxError``. The references are attached as for any remote: the
+    project's ``remote_url_pattern`` with remote URLs on, the local links with them off.
+    """
+    commit = _project(
+        tmp_path,
+        remote="https://example.local/Org/Department%20Name/_git/repo",
+        toml_replace=None
+        if remote_urls
+        else ("set_remote_url = true", "set_remote_url = false"),
+    )
+    app = _build(tmp_path, make_app)
+
+    assert build_warnings(app) == [DANGLING]
+    refs = _refs(app)
+    if remote_urls:
+        assert refs["REQ_001"] == [_url(commit, 1), _url(commit, 3)]
+    else:
+        assert refs["REQ_001"] == ["src/refs.cpp#L1", "src/refs.cpp#L3"]
 
 
 @pytest.mark.parametrize("local", [True, False], ids=["local-on", "local-off"])
@@ -742,3 +773,79 @@ def test_a_non_html_build_writes_no_source_copies(
     # a second application in one process also re-registers Sphinx' own nodes
     assert [w for w in build_warnings(app) if "@need-ids" in w] == [DANGLING]
     assert Path(app.outdir, "index.html").exists()
+
+
+@pytest.mark.parametrize("config_only", [False, True], ids=["src-trace", "config-only"])
+@pytest.mark.parametrize("remote_urls", [False, True], ids=["remote-off", "remote-on"])
+def test_an_unsupported_remote_host_does_not_warn_in_the_build(
+    tmp_path: Path, remote_urls: bool, config_only: bool
+) -> None:
+    """A repository whose ``origin`` is on Bitbucket, a host no link is derived for,
+    builds under ``-W`` (#2653): the build forms its links from ``remote_url_pattern``
+    alone, so it never derives one from the remote URL -- with remote URLs off, and on
+    (where the pattern's links are attached, whatever the remote's host); in a
+    ``src-trace`` directive's analysis, and in the configuration-only scan of a project
+    no directive traces."""
+    refs = (FIXTURE / "src" / "refs.cpp").read_text(encoding="utf-8")
+    files = {"src/refs.cpp": refs.replace("// @need-ids: NOSUCH_ID\n", "")}
+    if config_only:
+        index = (FIXTURE / "docs" / "index.rst").read_text(encoding="utf-8")
+        directive = ".. src-trace::\n   :project: src\n"
+        assert directive in index
+        files["docs/index.rst"] = index.replace(directive, "")
+    commit = _project(
+        tmp_path,
+        toml_replace=None
+        if remote_urls
+        else ("set_remote_url = true", "set_remote_url = false"),
+        # three references, none dangling: a -W build has nothing else to fail on
+        files=files,
+        remote="https://bitbucket.org/example/demo.git",
+    )
+    out = tmp_path / "out"
+    result = subprocess.run(
+        sphinx_build_command("-b", "html", "-E", "-q", "-W", tmp_path / "docs", out),
+        capture_output=True,
+        check=False,
+    )
+
+    stderr = result.stderr.decode("utf-8", "replace")
+    assert result.returncode == 0, stderr
+    assert "git_host" not in stderr
+    needs = json.loads((out / "needs.json").read_text(encoding="utf-8"))
+    code_urls = needs["versions"][needs["current_version"]]["needs"]["REQ_001"][
+        "code_url"
+    ]
+    if remote_urls:
+        assert code_urls == [_url(commit, 1), _url(commit, 3)]
+    else:
+        assert code_urls == ["src/refs.cpp#L1", "src/refs.cpp#L3"]
+
+
+def test_an_environment_pickled_at_env_version_22_is_read_again(
+    tmp_path: Path, make_app: _MakeApp
+) -> None:
+    """An environment of ``env_version`` 22 holds the record of a marker before a C++
+    ``friend`` function as one of the class around it: ``env_version`` 23 attaches it
+    to the function the ``friend`` declares, named in its namespace. Nothing in the
+    sources or the configuration changed: the new version is what has the build
+    discard the old environment and read every document again."""
+    friend = (
+        "namespace ns {\nstruct Widget {\n  // @need-ids: REQ_001\n"
+        "  friend void swap(Widget&, Widget&);\n};\n}\n"
+    )
+    _project(tmp_path, files={"src/refs.cpp": friend})
+    app = _build(tmp_path, make_app)
+    pickled = Path(app.doctreedir, "environment.pickle")
+    env = pickle.loads(pickled.read_bytes())
+    assert env.version["sphinx_codelinks"] >= 23
+    env.version["sphinx_codelinks"] = 22
+    pickled.write_bytes(pickle.dumps(env, pickle.HIGHEST_PROTOCOL))
+
+    app = _build(tmp_path, make_app, freshenv=False)
+
+    status = strip_colors(app._status.getvalue())
+    assert (
+        "loading pickled environment... failed: build environment version not current"
+        in status
+    )

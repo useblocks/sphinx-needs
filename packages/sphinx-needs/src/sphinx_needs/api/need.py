@@ -2,10 +2,9 @@ from __future__ import annotations
 
 import hashlib
 import os
-import re
 import warnings
 from collections.abc import Callable, Generator, Iterable, Mapping, Sequence
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from copy import copy, deepcopy
 from functools import partial
 from pathlib import Path
@@ -18,6 +17,15 @@ from docutils.statemachine import StringList
 from sphinx.application import Sphinx
 from sphinx.environment import BuildEnvironment
 
+from sphinx_needs._hidden_content import look_through
+from sphinx_needs._hidden_needs import collapsed as hidden_needs_collapsed
+from sphinx_needs._imported_content import imported_content
+from sphinx_needs._namespaced_ids import (
+    id_matched_by_patterns,
+    nor_local,
+    read_id,
+    unclean_id_message,
+)
 from sphinx_needs._need_source import (
     NeedSourceHop,
     NeedSourcePhysical,
@@ -42,6 +50,7 @@ from sphinx_needs.filter_common import (
 from sphinx_needs.functions.functions import DynamicFunctionParsed
 from sphinx_needs.logging import get_logger, log_warning
 from sphinx_needs.need_content import (
+    ContentRoute,
     MarkupContent,
     content_route,
     parse_need_content,
@@ -65,9 +74,14 @@ from sphinx_needs.needs_schema import (
     LinksFunctionArray,
     LinksLiteralValue,
     TypeFieldsSchema,
+    UnclosedCallback,
 )
 from sphinx_needs.nodes import Need
-from sphinx_needs.roles.need_part import find_parts, update_need_with_parts
+from sphinx_needs.roles.need_part import (
+    find_parts,
+    part_id_is_one_word,
+    update_need_with_parts,
+)
 from sphinx_needs.services.config.github import GITHUB_FIELDS
 from sphinx_needs.variant_data import VariantDataParsed
 from sphinx_needs.variants import VariantFunctionParsed
@@ -83,19 +97,6 @@ _deprecated_kwargs = {
     "hide_status",
     "delete",
 }
-
-
-def _id_matched_by_patterns(need_id: str, /) -> str:
-    """The id :ref:`needs_id_regex` and a need type's ``id_regex`` are matched against:
-    the need's local id, as it is written in the need or generated, before any
-    namespace. While a need's id carries no namespace, that is the whole id.
-
-    The one place both patterns read the id from, so that they keep matching the local
-    id should an id ever carry more.
-
-    :param need_id: The id of the need being created.
-    """
-    return need_id
 
 
 def _warn_protocol_source(need_source: object, function: str) -> None:
@@ -383,28 +384,30 @@ def _generate_need(
         if id is None
         else id
     )
+    # the need's namespace and local id, read here alone, for every route
+    id_namespace, id_local, _id_problem = read_id(need_id, needs_config.namespaced_ids)
     # a need from outside the project's sources (imported, external) is the source's
     # data: its id is not checked against ``needs_id_regex`` (a prefix may break any
     # pattern), and it keeps the values of its derived fields
     from_outside = bool(
         source.dict_repr["is_import"] or source.dict_repr["is_external"]
     )
-    #: what the patterns test: the need's local id
-    matched_id = _id_matched_by_patterns(need_id)
+    # the patterns accept the need's local id, or its whole id
     if (
         needs_config.id_regex
         and not from_outside
-        and not re.match(needs_config.id_regex, matched_id)
+        and not id_matched_by_patterns(needs_config.id_regex, need_id, id_local)
     ):
         raise InvalidNeedException(
             "invalid_id",
-            f"Given ID {need_id!r} does not match configured regex {needs_config.id_regex!r}",
+            f"Given ID {need_id!r} does not match configured regex "
+            f"{needs_config.id_regex!r}{nor_local(need_id, id_local)}",
         )
     # and the id_regex of its need type, and of each type that one inherits from
     for declared_by, pattern in (
         () if from_outside else needs_schema.id_patterns(need_type)
     ):
-        if not re.match(pattern, matched_id):
+        if not id_matched_by_patterns(pattern, need_id, id_local):
             inherited = (
                 ""
                 if declared_by == need_type
@@ -413,7 +416,7 @@ def _generate_need(
             raise InvalidNeedException(
                 "invalid_id",
                 f"Given ID {need_id!r} does not match the id_regex {pattern!r} of need "
-                f"type {declared_by!r}{inherited}",
+                f"type {declared_by!r}{inherited}{nor_local(need_id, id_local)}",
             )
 
     # Convert all schema-enabled core fields
@@ -429,7 +432,11 @@ def _generate_need(
             core_converted[_name] = (
                 None
                 if _raw is None
-                else _fs.convert_or_type_check(_raw, allow_coercion=allow_type_coercion)
+                else _fs.convert_or_type_check(
+                    _raw,
+                    allow_coercion=allow_type_coercion,
+                    on_unclosed=_unclosed_reporter("Field", _name, need_id, location),
+                )
             )
         except Exception as err:
             raise InvalidNeedException(
@@ -489,7 +496,11 @@ def _generate_need(
                     None
                     if values[extra_field.name] is None
                     else extra_field.convert_or_type_check(
-                        values[extra_field.name], allow_coercion=allow_type_coercion
+                        values[extra_field.name],
+                        allow_coercion=allow_type_coercion,
+                        on_unclosed=_unclosed_reporter(
+                            "Field", extra_field.name, need_id, location
+                        ),
                     )
                 )
             except Exception as err:
@@ -529,7 +540,11 @@ def _generate_need(
                     None
                     if values[link_field.name] is None
                     else link_field.convert_or_type_check(
-                        values[link_field.name], allow_coercion=allow_type_coercion
+                        values[link_field.name],
+                        allow_coercion=allow_type_coercion,
+                        on_unclosed=_unclosed_reporter(
+                            "Link type", link_field.name, need_id, location
+                        ),
                     )
                 )
             except Exception as err:
@@ -640,18 +655,25 @@ def _generate_need(
     )
 
     parts_objects = []
+    known_part_keys = {"id", "content"} | {k + "_back" for k in links}
+    # each given part's keys the format does not define, in the order given: one
+    # report for the need
+    unknown_part_keys: list[str] = []
     for part_id, part_data in (parts or {}).items():
-        if unknown_part_keys := set(part_data) - (
-            {"id", "content"} | {k + "_back" for k in links}
-        ):
-            log_warning(
-                logger,
-                f"Unused keys {sorted(unknown_part_keys)} in part {part_id!r} of need {need_id!r}.",
-                "part",
-                location,
-            )
+        if unknown := set(part_data) - known_part_keys:
+            unknown_part_keys.append(f"{sorted(unknown)} in part {part_id!r}")
         parts_objects.append(
-            NeedPartData(id=part_id, content=str(part_data.get("content", "")))
+            NeedPartData(
+                id=part_id, content=str(part_data.get("content", "")), origin="stated"
+            )
+        )
+    if unknown_part_keys:
+        log_warning(
+            logger,
+            f"Unknown keys in the parts of need {need_id!r}: "
+            + ", ".join(unknown_part_keys),
+            "unknown_part_keys",
+            location,
         )
 
     extras_pre: dict[str, AllowedTypes | None] = {}
@@ -696,6 +718,7 @@ def _generate_need(
             dynamic_fields=dynamic_fields,
             # one set for every need type, the schema's own (derived_names)
             derived=schema.derived_names,
+            _id_split=(id_namespace, id_local),
             _validate=False,
         )
     except ValueError as err:
@@ -719,6 +742,16 @@ def _generate_need(
             )
         )
 
+    if _id_problem is not None and not from_outside:
+        # the project's own id (authored or generated) holds the separator but does not
+        # split cleanly: the need is kept, as a plain id. An imported or external one is
+        # the source's data, as for the id patterns
+        log_warning(
+            logger,
+            unclean_id_message(need_id, _id_problem),
+            "id_namespace",
+            location,
+        )
     return needs_info
 
 
@@ -736,6 +769,26 @@ def _unresolved_fields(
         if field is not None and field.rule_for(need_type) is not None:
             derived.add(name)
     return frozenset(dynamic_fields).union(derived)
+
+
+def _unclosed_reporter(
+    what: str,
+    name: str,
+    need_id: str,
+    location: tuple[str | None, int | None] | None,
+) -> UnclosedCallback:
+    """Report, where the need is written, that its value of the field (or link type)
+    *name* opens a function it does not close, and is kept as text."""
+
+    def report(message: str) -> None:
+        log_warning(
+            logger,
+            f"{what} {name!r} of need {need_id!r}: {message}",
+            "unclosed_function",
+            location,
+        )
+
+    return report
 
 
 def _refuse_authored(
@@ -949,11 +1002,19 @@ def add_need(
     :param status: Status as string.
     :param tags: A list of tags, or a comma separated string.
     :param constraints: Constraints as single, comma separated, string.
-    :param parts: The need's parts, keyed by part id. Kept as given only for an external
-        or a hidden need: a need on a page takes its parts from its content (its
-        :ref:`need_part` roles), a given part whose id the content marks takes the
-        content's text, and the given part ids the content does not mark are dropped,
-        with one ``needs.part`` warning per need naming them.
+    :param parts: The need's parts, keyed by part id, each ``{"id": ..., "content":
+        <its text>}`` (the key is the part's id). They are merged as ``create_need``'s
+        ``parts`` are: a need on a page has the parts its content marks (its
+        :ref:`need_part` roles), then the given parts whose id its content does not
+        mark, in the order given, shown after its content, each text taken on one line
+        (each run of white space holding a line break, LF, VT, FF, CR, NEL, LS or PS,
+        as one space), except a part whose id is not one word (it holds white space or
+        a control character), which it does not take; an external need, or a hidden
+        need whose content is not read (``needs_hidden_needs`` unset), has the given
+        parts, as given.
+
+        .. versionchanged:: 9.4.0 A need on a page keeps the given parts its content
+           does not mark, where they were dropped with one ``needs.part`` warning.
     :param constraints_passed: Contains bool describing if all constraints have passed
     :param hide: If True then the need is not rendered.
         ``None`` means that the value can be overriden by global defaults, else it is set to False.
@@ -984,7 +1045,7 @@ def add_need(
         )
         kwargs = {k: v for k, v in kwargs.items() if k not in _deprecated_kwargs}
 
-    need, need_nodes = _create_need(
+    _, need_nodes = _create_need(
         app,
         state,
         _legacy_source(
@@ -1023,16 +1084,6 @@ def add_need(
         sections=sections,
         external_css=external_css,
     )
-    # a need on a page takes its parts from its content, which replaces the given ones;
-    # an external or a hidden need keeps them, so it drops none
-    if parts and (dropped := sorted(parts.keys() - need["parts"].keys())):
-        log_warning(
-            logger,
-            f"Need {need['id']!r}: the parts {dropped} given to add_need are dropped: "
-            "a need on a page takes its parts from its content",
-            "part",
-            location=(need["docname"], need["lineno"]) if need["docname"] else None,
-        )
     return need_nodes
 
 
@@ -1051,6 +1102,7 @@ def create_need(
     jinja_content: bool | None = None,
     full_title: str | None = None,
     allow_type_coercion: bool = True,
+    parts: Mapping[str, str] | None = None,
 ) -> tuple[NeedItem, list[nodes.Node]]:
     """Create a need, record it in the project, and return it with its nodes.
 
@@ -1121,6 +1173,19 @@ def create_need(
         derived from it. A string; any other value is refused.
     :param allow_type_coercion: If true, values are coerced to the type of their field
         where possible.
+    :param parts: Parts the need is given, a mapping of part id to text, besides the
+        parts its content marks (:ref:`need_part`). A need whose content is read has
+        the parts its content marks, in the order written, then the given parts whose
+        id its content does not mark, in the order given, each with its text on one
+        line: each run of white space holding a line break (LF, VT, FF, CR, NEL, LS or
+        PS) is one space, every other character as given; where both give an id, the
+        content's part is the part. A part id is one word: one holding white space or a
+        control character is refused. The given parts a need on a page has are shown
+        after its content, each with its anchor ``NEED.part``. An external need, or a
+        hidden need whose content is not read (``needs_hidden_needs`` unset), has the
+        given parts, as given.
+
+        .. versionadded:: 9.4.0
     :return: The need, as it is recorded in the project (the object, not a copy), and
         the nodes to insert into the document (none for an external need). The need is
         the one created in this read of the document: in a parallel build (``-j``) the
@@ -1136,7 +1201,8 @@ def create_need(
         ``invalid_kwargs``) for a name in ``fields`` or ``links`` the project does not
         declare, or one given in the wrong place: a link type in ``fields``, a field in
         ``links``, or one of this function's own arguments (``title``, ``content``, ...)
-        in either.
+        in either; (type ``parts``) for ``parts`` that are not a mapping, a part id that
+        is not a non-empty string or not one word, or a text that is not a string.
     :raises TypeError: If ``source`` is not a ``NeedItemSource``, before anything is
         recorded.
     :raises ValueError: If ``state`` is ``None`` for a source that is not external.
@@ -1198,7 +1264,41 @@ def create_need(
         jinja_content=jinja_content,
         full_title=full_title,
         allow_type_coercion=allow_type_coercion,
+        parts=None if parts is None else _given_parts(parts),
     )
+
+
+def _given_parts(parts: Mapping[str, str]) -> dict[str, NeedsPartType]:
+    """``create_need``'s ``parts``, id to text, as the parts a record gives.
+
+    :raises InvalidNeedException: (type ``parts``) If ``parts`` is not a mapping, a part
+        id not a non-empty string or not one word (:func:`part_id_is_one_word`), or a
+        text not a string.
+    """
+    if not isinstance(parts, Mapping):
+        raise InvalidNeedException(
+            "parts", f"parts must be a mapping, not {type(parts).__name__}"
+        )
+    given: dict[str, NeedsPartType] = {}
+    for part_id, text in parts.items():
+        if not isinstance(part_id, str) or not part_id:
+            raise InvalidNeedException(
+                "parts", f"a part id must be a non-empty string, not {part_id!r}"
+            )
+        if not part_id_is_one_word(part_id):
+            raise InvalidNeedException(
+                "parts",
+                "a part id is one word, with no white space and no control "
+                f"character, not {part_id!r}",
+            )
+        if not isinstance(text, str):
+            raise InvalidNeedException(
+                "parts",
+                f"the text of part {part_id!r} must be a string, not "
+                f"{type(text).__name__}",
+            )
+        given[part_id] = {"id": part_id, "content": text}
+    return given
 
 
 def _split_values(
@@ -1218,7 +1318,7 @@ def _split_values(
 
 
 _NEED_VALUE_ARGUMENTS = frozenset(
-    ("title", "id", "content", "doctype", "jinja_content", "full_title")
+    ("title", "id", "content", "doctype", "jinja_content", "full_title", "parts")
 )
 """The arguments of :func:`create_need` that are values of the need, which a name in its
 ``fields`` or ``links`` is refused as, naming the argument, unless the project declares
@@ -1305,7 +1405,10 @@ def _create_need(
     )
 
     data = SphinxNeedsData(app.env)
-    if (existing := data.get_needs_mutable().get(needs_info["id"])) is not None:
+    if data.needs_is_post_processed:
+        # refused as frozen before any lookup, whether the id exists or not
+        raise RuntimeError("Needs have already been post-processed and frozen.")
+    if (existing := data.find_need(needs_info["id"])) is not None:
         if existing["is_external"] and not needs_info["is_external"]:
             # a need of this project (on a page, or imported) replaces an external need
             # of its id: what is authored here wins over what lives elsewhere
@@ -1731,6 +1834,113 @@ def _template_titles(state: RSTState, node: nodes.Element) -> Generator[None]:
         renderer._level_to_section = levels
 
 
+# set on the document's settings for the duration of a restricted parse: a
+# ``needimport`` met there refuses to read (docutils' own switch can be off for a whole
+# project)
+_RESTRICTED_MARKER = "_sphinx_needs_import_restricted"
+
+
+@contextmanager
+def _restricted_parse(settings: Any) -> Generator[None]:
+    """docutils' ``file_insertion_enabled`` and ``raw_enabled`` off for the duration of
+    one parse, with this module's marker set, and all three put back as they were after
+    it, whatever happens inside."""
+    previous = (
+        getattr(settings, "file_insertion_enabled", True),
+        getattr(settings, "raw_enabled", True),
+    )
+    outer = getattr(settings, _RESTRICTED_MARKER, None)
+    settings.file_insertion_enabled = settings.raw_enabled = False
+    setattr(settings, _RESTRICTED_MARKER, True)
+    try:
+        yield
+    finally:
+        settings.file_insertion_enabled, settings.raw_enabled = previous
+        if outer is None:
+            delattr(settings, _RESTRICTED_MARKER)
+        else:
+            setattr(settings, _RESTRICTED_MARKER, outer)
+
+
+def _in_restricted_parse(settings: Any) -> bool:
+    """Whether an imported need's content is being parsed restricted."""
+    return bool(getattr(settings, _RESTRICTED_MARKER, False))
+
+
+# the raw nodes myst-parser itself makes for ordinary Markdown, as ``(format, text)``:
+# a hard line break and a task-list checkbox (disabled, or enabled by
+# ``myst_enable_checkboxes``, whose text differs between myst-parser 4 and 5); measured
+# with myst-parser 4.0.1 and 5.1.0. A restricted parse keeps them, matched exactly
+_CHECKBOX = '<input class="task-list-item-checkbox"{} type="checkbox">'
+_MYST_OWN_RAW = frozenset(
+    {
+        ("html", "<br />\n"),
+        ("latex", "\\\\\n"),
+        *(
+            ("html", _CHECKBOX.format(checked + enabled))
+            for checked in ("", ' checked="checked"')
+            for enabled in (' disabled="disabled"', "", " ")
+        ),
+    }
+)
+# strikethrough, which a restricted parse keeps only as a pair: an ``<s>`` with a later
+# ``</s>`` among the same parent's children, as myst-parser writes ``~~x~~``
+_S_OPEN, _S_CLOSE = ("html", "<s>"), ("html", "</s>")
+
+
+def _remove_raw(node: nodes.Element) -> int:
+    """Remove the raw nodes a restricted parse still made, but for myst-parser's own
+    output for ordinary Markdown: its HTML blocks and inline HTML never consult
+    ``raw_enabled``.
+
+    :return: How many were removed.
+    """
+    parents = {
+        id(r.parent): r.parent for r in node.findall(nodes.raw) if r.parent is not None
+    }
+    raws: list[nodes.raw] = []
+    for parent in parents.values():
+        opened: list[nodes.raw] = []
+        for raw in [c for c in parent.children if isinstance(c, nodes.raw)]:
+            key = (raw.get("format"), raw.astext())
+            if key == _S_OPEN:
+                opened.append(raw)
+            elif key == _S_CLOSE and opened:
+                opened.pop()
+            elif key not in _MYST_OWN_RAW:
+                raws.append(raw)
+        raws.extend(opened)
+    for raw in raws:
+        raw.parent.remove(raw)
+    return len(raws)
+
+
+def _written_in(state: RSTState, data: NeedItem) -> str | None:
+    """The file docutils gives for the line of the need's directive, made absolute.
+
+    That is the file the need is written in, an included one included, or the source
+    docutils gives other text (a docstring autodoc reads), where ``data["lineno"]`` is
+    the line: the pair locates the need's node, and what is located at it (#2122).
+    ``None`` where the need has no directive line in the parser's count (``add_need``
+    at a line of its caller's own counting, which names no file), or the line is
+    outside the input the state machine is parsing.
+    """
+    source = data.source
+    line = source.parser_lineno if isinstance(source, NeedItemSource) else None
+    if not line:
+        return None
+    machine = state.state_machine
+    # as in ``_host_content_anchor``: a nested machine covers only part of the page,
+    # and a line outside its input would map to another line of it
+    if isinstance(state, RSTState) and not (
+        0 <= line - 1 - machine.input_offset < len(machine.input_lines or ())
+    ):
+        return None
+    path, _ = machine.get_source_and_line(line)
+    # docutils names an included file relative to the working directory (#2028)
+    return os.path.abspath(path) if path else None
+
+
 def _host_content_anchor(
     state: RSTState, input_offset: int, host_source: str, need_line: int | None
 ) -> tuple[str, int]:
@@ -1766,6 +1976,27 @@ def _host_content_anchor(
     )
 
 
+def _declared_lines(content: str | StringList) -> list[str]:
+    """The lines of content given in a declared markup: a file's lines are what ``\n``
+    separates, not ``str.splitlines``, which also breaks on a form feed and the like;
+    and a ``\r`` ending a line (CRLF text, or lines split from it on ``\n``) is not
+    part of it."""
+    return [
+        line.removesuffix("\r")
+        for line in (
+            content if isinstance(content, StringList) else content.split("\n")
+        )
+    ]
+
+
+def _page_lines(text: str | StringList | None) -> list[str]:
+    """The lines the page's own parser reads a text in, as ``nested_parse`` is given
+    them here: a ``StringList`` as it is, a string split by ``str.splitlines``."""
+    if text is None:
+        return []
+    return list(text) if isinstance(text, StringList) else text.splitlines()
+
+
 def _parse_declared_content(
     data: NeedItem,
     state: RSTState,
@@ -1778,15 +2009,7 @@ def _parse_declared_content(
     host_source: str,
 ) -> None:
     """Parse a need's content in the markup of the ``MarkupContent`` it was given as."""
-    # a file's lines are what ``\n`` separates: not ``str.splitlines``, which also
-    # breaks on a form feed and the like; and a ``\r`` ending a line (CRLF text, or
-    # lines split from it on ``\n``) is not part of it
-    lines = [
-        line.removesuffix("\r")
-        for line in (
-            content if isinstance(content, StringList) else content.split("\n")
-        )
-    ]
+    lines = _declared_lines(content)
     if data["jinja_content"] or data["template"]:
         # rendered text exists in no file: anchor it at the need's own line, as the
         # pre/post template content is
@@ -1841,7 +2064,10 @@ def _create_need_node(
         style_classes.append(data["style"])
 
     node_need = Need("", classes=style_classes, ids=[data["id"]], refid=data["id"])
-    node_need.source, node_need.line = source, data["lineno"]
+    # the file the need is written in, with its line in that file (#2122); ``source``
+    # stays the page, for the text parsed below
+    node_need.source = _written_in(state, data) or source
+    node_need.line = data["lineno"]
     # the document whose need this node renders: under ``-j N`` two documents read by
     # different workers can each create a need with the same id, and the merge keeps
     # only one of them, so ``format_need_nodes`` renders a node only if its need is
@@ -1851,26 +2077,102 @@ def _create_need_node(
     # replaced before any writer sees it, so the attribute reaches no output.
     node_need["docname"] = data["docname"]
 
-    if data["hide"]:
-        # still add node to doctree, so we can later compute its relative location in the document
-        # (see analyse_need_locations function)
-        # TODO this is problematic because it will not populate ``parts`` or ``arch`` of the need,
-        # nor will it find/add any child needs
+    # a hidden need's templates are not rendered, whichever way it is read
+    hidden = bool(data["hide"])
+    page_route: ContentRoute = "rst" if isinstance(state, RSTState) else "myst"
+
+    def look_through_hidden(
+        lines: list[str],
+        route: ContentRoute,
+        *,
+        on_page: bool,
+        match_titles: bool,
+    ) -> None:
+        # a text of a hidden need ``needimport`` creates that a drawn one would parse
+        # is looked through for the generative directives, and nothing else of it runs
+        # (#2658): what is lost there is reported as a drawn need's content reports it
+        if hidden and data["is_import"]:
+            look_through(
+                state,
+                data["id"],
+                lines,
+                route,
+                on_page=on_page,
+                match_titles=match_titles,
+            )
+
+    if hidden and not hidden_needs_collapsed(NeedsSphinxConfig(env.config)):
+        # ``needs_hidden_needs`` unset: the need is not read. Its node is still added to
+        # the doctree, as a placeholder that is removed once the need is located (see
+        # analyse_need_locations), so it has no ``parts`` from its content, no ``arch``,
+        # no stored node and no anchor, and no need written inside it is created.
+        # "collapsed" reads it in full, below, and draws it at write time.
+        look_through_hidden(
+            _page_lines(data.get("pre_content")),
+            page_route,
+            on_page=True,
+            match_titles=True,
+        )
+        look_through_hidden(
+            _page_lines(content)
+            if content_parser is None
+            else _declared_lines(content),
+            page_route
+            if content_parser is None
+            else content_route(content_parser) or page_route,
+            on_page=content_parser is None,
+            match_titles=False,
+        )
+        look_through_hidden(
+            _page_lines(data.get("post_content")),
+            page_route,
+            on_page=True,
+            match_titles=True,
+        )
         node_need["hidden"] = True
         return [node_need]
 
     return_nodes: list[nodes.Node] = []
 
-    if pre_content := data.get("pre_content"):
+    # an imported need's content, and the text its templates render (the record names
+    # the template, and a template renders the record's fields), are the source's data:
+    # parsed with docutils' file insertion and raw markup off when the project asks
+    restricted = (
+        data["is_import"] and NeedsSphinxConfig(env.config).import_restrict_content
+    )
+    removed = 0
+
+    # the content of a need ``needimport`` creates, and the text its templates render,
+    # run no generative directive, whatever the option (#1320): the need written inside
+    # it is a record of the file, or nowhere
+    def imported() -> AbstractContextManager[None]:
+        if not data["is_import"]:
+            return nullcontext()
+        return imported_content(state.document.settings, data["id"])
+
+    if not hidden and (pre_content := data.get("pre_content")):
         node = nodes.Element()
-        with _template_titles(state, node):
+        with (
+            _template_titles(state, node),
+            _restricted_parse(state.document.settings) if restricted else nullcontext(),
+            imported(),
+        ):
             state.nested_parse(
                 StringList(pre_content.splitlines(), source=source),
                 _template_parse_offset(data),
                 node,
                 match_titles=True,
             )
+        if restricted:
+            removed += _remove_raw(node)
         return_nodes.extend(node.children)
+    else:
+        look_through_hidden(
+            _page_lines(data.get("pre_content")),
+            page_route,
+            on_page=True,
+            match_titles=True,
+        )
 
     # Calculate target id, to be able to set a link back
     return_nodes.append(
@@ -1881,26 +2183,32 @@ def _create_need_node(
         content_offset = data["lineno_content"] - 1
     else:
         content_offset = _template_parse_offset(data)
-    if content_parser is not None:
-        _parse_declared_content(
-            data,
-            state,
-            content,
-            content_offset,
-            node_need,
-            parser=content_parser,
-            content_source=content_source,
-            host_source=str(source) if source else "",
-        )
-    elif isinstance(content, StringList):
-        state.nested_parse(content, content_offset, node_need, match_titles=False)
-    else:
-        state.nested_parse(
-            StringList(content.splitlines(), source=source),
-            content_offset,
-            node_need,
-            match_titles=False,
-        )
+    with (
+        _restricted_parse(state.document.settings) if restricted else nullcontext(),
+        imported(),
+    ):
+        if content_parser is not None:
+            _parse_declared_content(
+                data,
+                state,
+                content,
+                content_offset,
+                node_need,
+                parser=content_parser,
+                content_source=content_source,
+                host_source=str(source) if source else "",
+            )
+        elif isinstance(content, StringList):
+            state.nested_parse(content, content_offset, node_need, match_titles=False)
+        else:
+            state.nested_parse(
+                StringList(content.splitlines(), source=source),
+                content_offset,
+                node_need,
+                match_titles=False,
+            )
+    if restricted:
+        removed += _remove_raw(node_need)
 
     # Extract plantuml diagrams and store needumls with keys in arch, e.g. need_info['arch']['diagram']
     arch = {}
@@ -1933,22 +2241,48 @@ def _create_need_node(
     data["arch"] = arch
 
     need_parts = find_parts(node_need)
-    update_need_with_parts(env, data, need_parts)
+    # the parts the need is given that its content does not mark are shown after it
+    if (stated_parts := update_need_with_parts(env, data, need_parts)) is not None:
+        node_need.append(stated_parts)
 
     SphinxNeedsData(env).set_need_node(data["id"], node_need)
 
     return_nodes.append(node_need)
 
-    if post_content := data.get("post_content"):
+    if not hidden and (post_content := data.get("post_content")):
         node = nodes.Element()
-        with _template_titles(state, node):
+        with (
+            _template_titles(state, node),
+            _restricted_parse(state.document.settings) if restricted else nullcontext(),
+            imported(),
+        ):
             state.nested_parse(
                 StringList(post_content.splitlines(), source=source),
                 _template_parse_offset(data),
                 node,
                 match_titles=True,
             )
+        if restricted:
+            removed += _remove_raw(node)
         return_nodes.extend(node.children)
+    else:
+        look_through_hidden(
+            _page_lines(data.get("post_content")),
+            page_route,
+            on_page=True,
+            match_titles=True,
+        )
+
+    if removed:
+        # one warning per imported need, a need written inside its content counted in
+        log_warning(
+            logger,
+            "Raw markup (an HTML block or inline HTML) removed from "
+            f"imported need {data['id']!r} ({removed} node(s)): "
+            "needs_import_restrict_content is on",
+            "import_restrict",
+            location=(data["docname"], data["lineno"]),
+        )
 
     return return_nodes
 
@@ -1992,7 +2326,10 @@ def add_external_need(
     :param app: Sphinx application object.
     :param need_type: Name of the need type to create.
     :param title: String as title.
-    :param id: ID as string. If not given, a id will get generated.
+    :param id: ID as string. If not given, a id will get generated. A namespaced id is
+        built with ``ub_needs_exchange.join_id``: ``id=join_id(["SUP"], "REQ_1")`` is
+        ``SUP::REQ_1``, the need ``REQ_1`` in the namespace ``SUP`` (with
+        ``needs_namespaced_ids`` on); this function takes no namespace of its own.
     :param external_url: URL as string, which shall be used as link to the original need source
     :param content: Content as single string.
     :param status: Status as string.
@@ -2318,7 +2655,6 @@ def _get_links_default(
 ) -> LinksLiteralValue | LinksFunctionArray | None:
     if scheme is None:
         return None  # TODO except (and catch upstream)
-    # TODO if we stored default lists as tuples we could avoid the deepcopy here
     if (
         value := _match_predicate_default(
             scheme.predicate_defaults,
@@ -2331,10 +2667,28 @@ def _get_links_default(
             location,
         )
     ) is not None:
-        return deepcopy(value)
+        return _own_links(value)
     if scheme.default is not None:
-        return deepcopy(scheme.default)
+        return _own_links(scheme.default)
     return None
+
+
+def _own_links(
+    value: LinksLiteralValue | LinksFunctionArray,
+) -> LinksLiteralValue | LinksFunctionArray:
+    """A link type's stored default, as one need's own value.
+
+    A literal's list is the one thing a need changes (:func:`_copy_links` extends
+    ``links`` in place), so each need takes a new list of the same links: a
+    :class:`.NeedLink` is frozen and holds strings, and is shared as it is. Copying each
+    one deeply, for every link type of every need, was most of the time a project with
+    hundreds of link types spent creating its needs. A function array is still copied
+    deeply: it is frozen, but a dynamic function's list argument is handed to the
+    function as it is, and the function may change it.
+    """
+    if isinstance(value, LinksLiteralValue):
+        return LinksLiteralValue(list(value.value))
+    return deepcopy(value)
 
 
 def get_needs_view(app: Sphinx) -> NeedsView:
@@ -2344,6 +2698,28 @@ def get_needs_view(app: Sphinx) -> NeedsView:
         after the needs have been fully collected.
         If not already done, this will ensure all needs are resolved
         (e.g. back links have been computed etc),
-        and then lock the data to prevent further modification.
+        and, during a build, lock the data against further modification until the
+        build has finished.
+
+    Each build post-processes a copy of the needs as read, once, and this returns the
+    view of that copy: on every later call of the build, in a ``build-finished``
+    handler of any priority, and once ``app.build()`` has returned. A need created or
+    removed after the build (:func:`create_need`, :func:`del_need`) drops that view, as
+    does a call of ``SphinxNeedsData.get_needs_mutable()`` then (a lookup included): the
+    next call post-processes once more, a new need with the others, so a need it links
+    to lists its back link (and the warnings of the post-processing are logged again).
+    After a build that post-processed nothing (it failed before, or Sphinx 7 wrote
+    nothing because no document was out of date), the first such call post-processes
+    the needs once, and the application can still be built again. The next build of
+    the application, in the same process or in a new one over the environment it
+    pickled, post-processes once more, from the needs as read, never over what an
+    earlier build made of them.
+
+    .. versionchanged:: 9.5.0
+
+        A call after the build had finished post-processed the needs a second time,
+        logging their warnings again and applying a ``needextend``'s ``+`` options
+        again. A second build of the same application filtered with the view of its
+        first build, and post-processed the needs that build had left post-processed.
     """
     return SphinxNeedsData(app.env).get_needs_view()

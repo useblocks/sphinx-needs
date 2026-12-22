@@ -3,6 +3,12 @@
 need items
 ==========
 
+.. page-summary::
+
+   How to write a need with its type's directive or the qualified ``need:<type>`` spelling, and every
+   option a need takes -- id, status, tags, links and conditional links, hide, collapse, layout, style,
+   templates, duration, completion -- plus a need's own PlantUML diagram.
+
 Creates a **need** object with a specified type.
 You can define the type using the correct directive, like ``.. req::`` or ``.. test::``.
 
@@ -24,7 +30,37 @@ but you must set a title as an argument (i.e. if you do not specify :ref:`needs_
 .. note::
 
     By default, the above example works also with ``.. spec::``, ``.. impl::``, ``.. test::`` and all other need types,
-    which are configured via :ref:`needs_types`.
+    which are configured via :ref:`needs_types`. Each is also written ``.. need:<type>::`` (:ref:`need_qualified`).
+
+.. _need_qualified:
+
+The qualified spelling: ``need:<type>``
+---------------------------------------
+
+.. versionadded:: 9.3.0
+
+Every need type is also written with its directive qualified by ``need:``,
+``.. need:req::`` in reStructuredText and a ``{need:req}`` fence in MyST.
+It takes the same arguments, options and content, and makes the same need, of type ``req``:
+
+.. code-block:: rst
+
+   .. need:req:: User needs to login
+      :id: ID123
+
+.. code-block:: md
+
+   ```{need:req} User needs to login
+   :id: ID123
+   ```
+
+The qualified spelling is always the need, whatever else the project loads,
+and it is how a need type is written when another directive has its name:
+with :ref:`needs_directive_name` (or the type's ``directive_name``) set to ``"yield"``,
+a bare ``.. step::`` is sphinx-design's step, and ``.. need:step::`` the need type ``step``;
+with ``"qualified"``, a need type is written only qualified.
+``need`` is a Sphinx domain of its own, which holds no objects and adds nothing to ``objects.inv``.
+A ``need:<name>`` naming no need type is an unknown directive, as any other.
 
 .. _need_diagram:
 
@@ -88,9 +124,17 @@ id
 The given ID must match the regular expression (regex) value for the :ref:`needs_id_regex` parameter in **conf.py**.
 The Sphinx build stops if the ID does not match the regex value.
 
+With :ref:`needs_namespaced_ids` on (off by default until 10.0), an id holding ``::`` names a namespace:
+``nc::REQ_1`` is the need ``REQ_1`` in the namespace ``nc``
+(:ref:`namespaced_ids`).
+
 If you do not specify the id option, we calculate a short hash value based on the title. The calculated value can 
 also include title if :ref:`needs_id_from_title` is set to **True**.
 If you don’t change the title, the id will work for all upcoming documentation generations.
+
+The id is the reference to a need that shows its title (:ref:`role_need`).
+A label written directly before a need (``.. _my-label:``) is an anchor on the need, as a label before a note or a paragraph is:
+a ``:ref:`` to it needs its own text (``:ref:`see the need <my-label>```); a bare ``:ref:`` warns, as it does for a note.
 
 .. _need_status:
 
@@ -229,6 +273,68 @@ By using :ref:`needs_links <needs_links>`, you can use the configured link-types
 
       Perform some tests
 
+.. _need_parent_needs:
+
+parent_needs
+~~~~~~~~~~~~
+
+.. versionadded:: 9.5.0
+
+   A need may state its parent, and a need has at most one parent.
+
+A need has at most one parent, which its ``parent_needs`` holds and its ``parent_need`` names;
+the parent lists the need in its ``parent_needs_back``.
+
+A need written inside the content of another need is that need's child: the need it is written in is its parent.
+A need written in no need may state its parent with ``:parent_needs:``, whose value is one need id:
+
+.. syntax-example::
+
+   .. req:: A parent
+      :id: PARENT_EX_1
+
+   .. req:: A child, stating its parent
+      :id: PARENT_EX_2
+      :parent_needs: PARENT_EX_1
+
+A :ref:`needextend` may state it too, and a :ref:`needimport` keeps the parent a record names
+when the same import creates that parent (:ref:`needimport_nested`).
+A :ref:`needflow` draws a need inside its parent, stated or nested.
+
+Each of these is reported as one ``needs.parent_needs`` warning, at the need it names, and decided as follows:
+
+- a parent stated for a need written inside another (by its option or a ``needextend``, which replaces, appends to
+  or deletes it) that is not the need it is written in: the need it is written in stays its parent;
+  a stated parent equal to it (a part or a condition of it included) is silent and changes nothing.
+  A computed (``[[…]]``) parent stated on such a need is reported whatever it computes:
+  the parent is decided where the need is read, before any computed value is;
+- more than one parent stated for a need written in no need (two ids in its option, in a ``needextend``,
+  or in the record a ``needimport`` reads, of those the import keeps): the first, as written, is its parent;
+  a part or a condition of a need stated beside it is the same parent.
+  A computed (``[[…]]``) parent that computes more than one keeps the first it computes;
+- a parent a ``needextend`` appends to a need written in no need that has one: the need keeps the parent it has
+  (an append onto a computed parent keeps the first parent it computes, else the first appended);
+- a need that is its own ancestor (a cycle of ``parent_needs``): one warning for each need on the cycle,
+  whose parents stay as stated.
+
+A ``needextend`` replacing the stated parent of a need written in no need is no finding: the need has one parent,
+the new one; one deleting it leaves the need with none.
+A need of :ref:`needs_external_needs` keeps every parent its record states, with no warning:
+it belongs to another project.
+A stated parent that does not exist is reported as every link to an unknown need is (``needs.link_outgoing``),
+and the ``target_types`` of ``parent_needs`` (:ref:`needs_links`) check a stated parent as they check a nested one.
+Neither a ``parent_needs`` default (:ref:`needs_links`), nor the ``parent_needs`` of a :ref:`list2need` item
+(written inline or given by ``:links-down:``), nor a value an extension passes through the API for a need written
+in a document, is a stated parent: each is ignored, as before.
+
+Under ``-W`` a project that gives a need two parents, or a parent beside the need it is written in,
+or a cycle, fails a build that passed before.
+Add ``"needs.parent_needs"`` to ``suppress_warnings`` to silence the warning; the parent is decided all the same.
+A stated parent that now takes effect is also checked as every link is, and fails ``-W`` the same way:
+one that does not exist is ``needs.link_outgoing``, one of a type the ``target_types`` refuse is
+``needs.link_target_type``, and one whose condition fails is ``needs.link_condition_failed``.
+Those are silenced by their own names, not by ``needs.parent_needs``.
+
 .. _need_delete:
 
 delete
@@ -276,8 +382,11 @@ Default: False
 
 hide
 ~~~~
-There is a **:hide:** option. If this is set to **True**, the need will not be printed in the documentation.
-But you can use it with **need filters**.
+There is a **:hide:** option. If this is set to **True**, the need is hidden: with :ref:`needs_hidden_needs`
+unset it is not shown where it is written, and under ``"collapsed"`` it is drawn there, closed in a builder
+writing HTML (see below).
+It is still a need of the project: every filter and view selects it, and it is in ``needs.json``.
+How a hidden need is read and drawn is :ref:`needs_hidden_needs`.
 
 Allowed values (case-insensitive):
 
@@ -285,6 +394,63 @@ Allowed values (case-insensitive):
 :False: ``false`` or ``no``
 
 Default: False
+
+**With** :ref:`needs_hidden_needs` **unset** (the default), a need hidden when it is created (by this option
+set to true, a field default or predicate, :ref:`needimport`'s ``:hide:``, a record's ``hide``) is not read, and
+is drawn nowhere. So it loses:
+
+* the parts its content marks (:ref:`need_part`): a reference to one is reported as not found
+  (``needs.link_ref``); it keeps the parts it is given;
+* every need written inside it, and every need a directive inside it (a :ref:`needimport`, say) would create:
+  they do not exist (in a need :ref:`needimport` creates, one the file does not hold is reported, as it is in a
+  drawn one's: :ref:`hidden imported needs <needimport_nested_hidden>`);
+* its anchor, and the labels in its content: a link to the need (a :ref:`role_need`, a needtable's id cell, a
+  needflow node) leads to a place the page does not have, without a warning, and a ``:ref:`` to a label in it is
+  an ``undefined label``;
+* the findings in its content: a markup error in it is not reported, and the references in it are not read (a
+  ``content_links`` rule of :ref:`needs_derive` and :ref:`links_from_content <links_content>` find none, and warn
+  ``no stored node``).
+
+A :ref:`needlist` writes it as plain text, and :ref:`needextract` cannot draw it (``needs.needextract``). A need
+whose ``hide`` is decided after it is created (by a :ref:`needextend`, or by a :ref:`dynamic function
+<dynamic_functions>` or a :ref:`variant <needs_variants>` in this option's value) is read as a visible need is, and
+only its card is left out.
+
+**With** ``needs_hidden_needs = "collapsed"``, a hidden need is read as a visible need is, however ``hide`` was set,
+and is drawn from its ``hide`` once every :ref:`needextend` is applied:
+
+* in a builder writing HTML (``html``, ``dirhtml``, ``singlehtml``, ``epub``), its card inside a closed disclosure.
+  The summary is the card's header (type, title and id). The need's own anchor is outside the disclosure, so a
+  link to the need lands on the closed card, and a link to a part, a nested need or a label inside it opens it, in a
+  browser that opens a ``<details>`` holding the target of a link;
+* in every other builder, which has no disclosure, its card as a visible need's card is written: what such a
+  builder writes for the project is what it writes for the same project with the ``hide`` taken off (but for
+  the need's templates and for what reads ``hide`` itself, below), so a toctree, a footnote, a citation or a need
+  inside the hidden need is written where it would be, and a ``gettext`` catalog holds the hidden need's text.
+
+A :ref:`needlist` links it, :ref:`needextract` draws its card whole where it extracts it, the children of a hidden
+:ref:`list2need` item are that item's children, and a need imported under :ref:`needimport`'s ``:hide:`` has the
+parts its content marks, before the parts its record gives.
+
+A project that sets the value can newly see:
+
+* needs that did not exist: every need written inside a hidden need, or created by a directive inside one, with
+  the hidden need as its parent;
+* a need refused for its id: a need nested in a hidden need, whose id another need already has, was never created,
+  and is now refused (``needs.create_need``);
+* findings reported for the first time: a markup error in a hidden need's content, and a ``:need:`` reference in it
+  to a need that does not exist, as the content of needs imported under ``:hide:`` may hold (``needs.link_ref``);
+* notices about what a hidden need now has: a ``needs.views_include_parts`` notice from a view whose filter selects
+  the parts of a hidden need, and a :ref:`needextract` of a hidden need whose content holds a footnote reference,
+  which it cannot resolve (``needs.needextract``);
+* a ``text`` or ``man`` build that ends where a hidden need holds a need nested in it, or where a
+  :ref:`needextract` draws such a need, as it ends for a visible need with a need nested in it (those writers draw
+  no table inside a table); and a ``latex`` build that ends where a :ref:`needextract` draws a hidden need holding
+  a ``toctree``, as it ends for a visible one.
+
+Left as they are, whatever the value: a hidden need's ``pre_template`` and ``post_template`` are not rendered;
+``hide`` stays the need's data, so a filter or a table column that reads it finds it set; and
+:ref:`delete <need_delete>` still makes a need not exist at all.
 
 .. _need_collapse:
 
@@ -436,6 +602,27 @@ layout
       Some **content** of LAYOUT_3
 
 Please take a look into :ref:`layouts` for more information.
+
+A name that no layout defines -- a typo, a layout of another project that an imported need
+carries, or a card of :ref:`needs_card_layouts` that was skipped -- is reported as a
+``needs.layout_unknown`` warning at the need (where it has a location), and
+:ref:`needs_default_layout` (or ``clean``, when that one is not defined either) is used in
+its place. The name is checked on the need,
+as a dead link is, and on the same builds: every need of the project that is not hidden and
+not external is reported once, however often it is drawn, also one no builder writes (inside
+an ``only`` whose expression is false, or on a page a builder leaves out). None is checked
+under :ref:`needs_include_needs` ``= False``, which draws no need. A hidden or an external
+need is reported only where it is drawn, while that page is written: by a view (a :ref:`needextract`), or,
+for a hidden need under :ref:`needs_hidden_needs` ``= "collapsed"``, where it is written.
+
+.. versionchanged:: 9.4.0
+
+   Such a name ended the build where the need was drawn. A need naming a layout that is not
+   defined and never drawn went unreported, and now gets one warning, which fails a ``-W``
+   build: in a project built only with the ``needs`` builder, which draws no need, or where a
+   layout is defined in :file:`conf.py` only under a tag and used by needs under
+   ``.. only::`` of that tag. Define the layout, or add ``"needs.layout_unknown"`` to
+   ``suppress_warnings``, which silences every such name, also of a need that is drawn.
 
 
 .. _need_style:

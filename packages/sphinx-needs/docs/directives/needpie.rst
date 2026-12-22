@@ -3,6 +3,11 @@
 needpie
 ========
 
+.. page-summary::
+
+   How to draw a pie chart of need counts or static values with ``needpie``: its data lines or filter
+   function, labels, legend, exploded slices, colours, and the filter options that scope what it counts.
+
 .. versionadded:: 0.5.0
 
 ``needpie`` adds a pie-chart to your documentation.
@@ -265,7 +270,8 @@ see :ref:`needbar_scope`.
 
 Parts follow their need: ``:status:``, ``:tags:`` and ``:types:`` select needs,
 and the parts of a selected need are in the scope with it, while ``:filter:``
-is evaluated over needs and parts alike.
+is evaluated over needs and parts alike. Where :ref:`needs_views_include_parts`
+is false, the scope and every filter line hold needs alone, and no part is counted.
 This is what the same four options do on :ref:`needlist`, so a scope and a
 ``needlist`` written with the same options select the same needs.
 

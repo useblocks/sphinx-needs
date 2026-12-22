@@ -51,6 +51,7 @@ compat-requirements.txt # released deps the suite needs, for release.yaml's comp
 
 src/sphinx_mounts/
 ├── __init__.py         # package init with the Sphinx setup() entry point
+├── api.py              # the public Python API: which mount provided which docname
 ├── extension.py        # Sphinx event handlers, including the TOML loader
 ├── config.py           # MountConfig dataclass, hand-rolled validation
 ├── dialect.py          # the variant-condition dialect
@@ -64,7 +65,7 @@ tests/
 ├── test_*.py           # one module per area; `test_bazel.py` and part of
 │                       #   `test_example.py` carry the `bazel` marker
 ├── example/            # the checked-in end-to-end Bazel example (see below)
-└── fixtures/           # checked-in static bundles, plus the vendored conformance corpus
+└── fixtures/           # checked-in static bundles, plus the two conformance corpora
 
 docs/                   # conf.py BESIDE its sources -- see "Documentation" below
 design/                 # mapping-contract.md, and the import commit map
@@ -139,6 +140,13 @@ changes this site too. CI builds these docs on every pull request (`Docs mounts`
     still honoured ahead of everything, which is how CI, `release.yaml` and the Bazel lane
     supply theirs.
 
+  A test opts in by writing the resolved command into its `conf.py`
+  (`_plantuml_extra_conf` in `tests/test_path_directives.py`). The suite's `make_app`
+  (`tests/conftest.py`) makes PlantUML inert in every app whose `plantuml` is still
+  sphinxcontrib's bare default, with the kit's `make_plantuml_inert`, and the uml tests
+  assert a diagram was drawn — so a build that bypasses the resolution fails rather than
+  rendering with whatever `plantuml` the machine has on `PATH`.
+
   Mermaid uses `raw` output, so no `mmdc` binary is needed.
 - **The three sphinx-needs integration tests assert rather than skip too.** They are the
   only coverage of that integration, and they exist for the release workflow's compat cell,
@@ -160,6 +168,18 @@ changes this site too. CI builds these docs on every pull request (`Docs mounts`
   needflow conformance corpus under `packages/sphinx-needs` is protected.
   `test_variant_conditions.py` asserts the case COUNT, so a trimmed vendor is a red test
   rather than reduced coverage.
+- **The mount mapping conformance corpus.** `tests/fixtures/mount_mapping_conformance.toml`
+  is the other way round: THIS repository is its repository of record and ubCode is to
+  vendor it byte-for-byte. It is the executable form of `design/mapping-contract.md` —
+  each case a `ubproject.toml` and a file tree (real symlinks, decomposed names), and the
+  docnames, recorded paths and diagnostic classes the contract says they produce — and a
+  case exercising a row of the contract's §11 table carries a `ubcode` marker citing that
+  row word for word. `test_mount_mapping_conformance.py` builds every case for real (the
+  `dummy` builder), asserts the case COUNT and fails if a marker cites a row §11 no longer
+  has, so renaming a row, or changing what a case expects, owes ubCode a re-vendor. Protected
+  like the variant corpus (`.gitattributes`, the taplo and yamlfmt excludes); do not
+  reformat it. A case that fails against this reader is a finding: fix the reader, or mark
+  the case `sphinx-mounts` with its issue — never edit the expectation to match the code.
 - Fixture bundles in `tests/fixtures/` are checked-in static trees; they are not generated.
 - Two mount modes, two code paths: `_attach_mount_dir` and `_attach_mount_files` differ in
   docname derivation, in dotfile handling, and in how the bundle root is computed. A

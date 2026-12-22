@@ -3,6 +3,12 @@
 Filtering needs
 ===============
 
+.. page-summary::
+
+   How to select needs in directives and roles: the status, tags, types and filter options, the Python
+   filter-string syntax and the names it can use, filter code and filter functions, and keeping filters
+   fast.
+
 The filtering of needs and need parts is supported consistently across numerous directives and roles,
 either by using filter options or by using a filter string.
 
@@ -139,29 +145,31 @@ The filter string must be a valid Python expression:
 
    :need_count:`type=='spec' and status != 'open'`
 
-A filter string gets evaluated on needs and need_parts!
-A need_part inherits all options from its parent need, if the need_part has no own content for this option.
-E.g. the need_part *content* is kept, but the *status* attribute is taken from its parent need.
+The filter of a :ref:`needtable`, :ref:`needlist`, :ref:`needflow`, :ref:`needgantt`, :ref:`needpie` or :ref:`needbar`,
+and of :ref:`need_count`, is evaluated on every need and, where :ref:`needs_views_include_parts` is true, on every
+:ref:`need part <need_part>`, so a part the filter matches is listed, drawn or counted as an item of its own (a needflow
+draws a part only with its need). A needtable with :ref:`show_parts <needtable_show_parts>` lists it once: under its
+need when its need is a row, and on a row of its own when its need is not. Unset, the value is true in 9.x and false
+from 10.0: from 10.0 a view's filter selects needs alone, and only a needtable and a needflow show parts, each with
+``:show_parts:`` (a needtable those of the needs it lists, a needflow every part of each need it draws).
+:ref:`links_from_filter`, :ref:`links_from_match` and a :ref:`derived <needs_derive>` ``links``
+rule test the parts too where they are given ``include_parts``, whatever the value says.
 
-.. note::
+A need part answers its own ``id`` (the part's id), ``id_complete`` (``NEED.part``), ``id_parent`` (its need's id),
+``is_part`` (true) and ``is_need`` (false), its text as both ``content`` and ``title``, no outgoing links (every link
+type is empty), its own back links (``<link type>_back``, the links that name the part), and no ``parent_need`` and
+no ``parts``. Every other name is its need's: its type, status, tags and fields. So a filter can select parts by
+their need's values; one meant for the parts of particular needs names them by ``id_parent``, such as
+``is_part and id_parent == "REQ_1"``.
 
-   The following attributes are kept inside a need_part: id, title, links_back
-
-This allows to perform searches for need_parts, where search options are based on parent attributes.
-
-The following filter will find all need_parts, which are part of a need, which has a tag called *important*.
+The following filter counts the need parts of the needs tagged *car*, where :ref:`needs_views_include_parts` is
+true, as in this documentation:
 
 .. syntax-example::
 
    :need_count:`is_part and 'car' in tags`
 
-Inside a filter string all the fields of :py:class:`.NeedsInfoType` can be used, including.
-
-Additional variables for :ref:`need_part`:
-
-* **id_parent** as Python string, which contains the id of the parent need. (compare like ``id_parent == "ABC_01"``)
-* **id_complete** as Python string. Contains the concatenated ids of parent need and need_part.
-  (compare like ``id_complete != 'ABC_01.03'``)
+Inside a filter string all the fields of :py:class:`.NeedsInfoType` can be used.
 
 .. note:: If extra fields were specified using :ref:`needs_fields` then
           those will be available for use in filter expressions as well.
@@ -169,12 +177,17 @@ Additional variables for :ref:`need_part`:
 Finally, the following are available:
 
 * :ref:`re_search`, as Python function for performing searches with a regular expression
-* **needs** as :class:`.NeedsAndPartsListView` object, which contains all needs and need_parts.
+* **needs** as :class:`.NeedsAndPartsListView` object, which contains what the filter is tested on: all needs, and
+  their need parts where the filter tests them.
 
 A filter is read for its truth: if your expression is valid and its value is true by Python's rules, whatever its type,
 the related need is added to the filter result list -- an empty string, an empty list, ``0`` and ``None`` are false,
 so ``tags`` selects the needs that have tags.
 If it is invalid or its value is false, the related need is not taken into account for the current filter.
+Leading spaces and tabs are read past, as Python's ``eval`` reads them past, wherever the string is written:
+``" status == 'open'"`` in :ref:`needs_warnings` or :ref:`needs_builder_filter` selects what ``"status == 'open'"`` does.
+A :ref:`derived field's <needs_derive>` ``where`` and ``test`` are the exception: a declared rule, which must parse as
+written, so a padded one is refused (``needs.derive_invalid``).
 
 A filter that is a constant alone says nothing about a need, as its value is the same on every need:
 a literal (a string, bytes, a number with one sign or none, ``None`` or ``...``),
@@ -336,7 +349,10 @@ selects the ``req`` needs, and those of every other type inheriting from ``req``
 - A name that is no need type is false on every need: ``c.is_a('rq')`` selects nothing, as ``type == 'rq'`` does.
   A type is named by its directive name, never its title. A string literal naming no need type is reported with a
   ``needs.filter_type`` warning naming the type it is the title of or is close to, once per filter and place it is
-  written; a filter with no place (a derived field's ``where``, a link condition, a constraint) once per filter string,
+  written, at the places and as often as ``needs.namespaced_ids_off`` (:ref:`filter_namespace`) is reported for a
+  filter -- a :ref:`needflow` ``:highlight:`` that no drawn need is tested on, and each of two :ref:`needextend`\ s of
+  one document with the same filter, included; a filter with no place of its own, such as a constraint, a derived
+  field's ``where`` or the filter of a dynamic function like ``calc_sum``, once per filter string,
   and a :ref:`needs_warnings` filter once per entry, naming it:
   ``Filter "c.is_a('rq')" names 'rq', which is not a need type (did you mean 'req'?); c.is_a('rq') selects no need``.
   A filter naming a type on purpose, such as one shared by projects that do not all declare it, is silenced with
@@ -357,7 +373,7 @@ the records of the imported file, nor in the ``predicates`` of a :ref:`needs_fie
 using it there fails with ``name 'c' is not defined``.
 
 Beside ``c.this_doc()`` and ``c.is_a()``, ``c.source`` holds the facets of where the need comes from
-(see :ref:`filter_source`).
+(see :ref:`filter_source`), and ``c.id`` and ``c.in_namespace()`` read the need's namespace (see :ref:`filter_namespace`).
 
 .. _filter_source:
 
@@ -485,8 +501,81 @@ need is created, in a :ref:`needimport` ``:filter:``, which reads the imported r
 build, nor in a variant condition: none has a check context, and a facet read there fails with
 ``name 'c' is not defined; the c.source facets are not available in a field predicate`` (or the place it is).
 The ``:columns:`` of a :ref:`needtable` and the ``:sort:`` and ``:sort_by:`` of the views do not read a facet yet.
-A filter on the facets is in the :ref:`portable filter language <filter_string_performance>`;
-`ubCode <https://ubcode.useblocks.com>`__ does not read them yet.
+A filter on the facets is in the :ref:`portable filter language <filter_string_performance>`,
+so it works in `ubCode <https://ubcode.useblocks.com>`__ too.
+
+.. _filter_namespace:
+
+Filtering by namespace (``c.id``, ``c.in_namespace``)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. versionadded:: 9.3.0
+
+With :ref:`needs_namespaced_ids` on, a need id holding ``::`` names a namespace: ``nc::m2::REQ_1`` is the local id ``REQ_1`` in the namespace ``nc::m2``
+(:ref:`namespaced_ids`). Three names read it:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 28 72
+
+   * - name
+     - what it reads
+   * - ``c.id.ns``
+     - The need's namespace, as text: ``"nc::m2"``; ``""`` for a need in no namespace.
+   * - ``c.id.local``
+     - The need's local id: ``"REQ_1"``; the whole id for a need in no namespace.
+   * - ``c.in_namespace("nc")``
+     - Whether the need's namespace is ``nc`` or below it, compared by segments: true of ``nc::REQ_1`` and
+       ``nc::m2::REQ_1``, false of ``ncx::REQ_1`` and ``REQ_1``.
+
+.. code-block:: rst
+
+   .. needtable::
+      :filter: c.in_namespace("nc") and type == "req"
+
+   .. needlist::
+      :filter: c.id.ns == ""
+
+- ``id`` stays the full id, ``nc::m2::REQ_1``. ``id.startswith("nc::")`` keeps working, but it is a text test:
+  ``c.in_namespace("nc")`` is the namespace test.
+- A need part reads its need's namespace and local id; its ``id`` is its own part id.
+- ``c.in_namespace("")``, and an argument that is no namespace (``"nc::"``, ``"a b"``), is an error of the filter
+  (``needs.filter``), never "every need": a need in no namespace is ``c.id.ns == ""``. In a derived field's
+  ``where`` such a literal makes the rule invalid (``needs.derive_invalid``); in a :ref:`needs_constraints` check
+  it is reported once and the check is not evaluated, as for any constraint filter that fails. A namespace no need
+  is in selects nothing.
+- ``c.id`` holds the facets of the id, not the id: ``c.id == "nc::REQ_1"`` (or ``!=``, or ``c.id in [...]``) is an
+  error of the filter; compare ``id``, ``c.id.local`` or ``c.id.ns``. ``c.id`` is not the id's text: comparing
+  it, testing membership with it, or using it as a set member or a key (``c.id in {"nc::REQ_1"}``) is an error,
+  and text made from it (``str(c.id)``) is not the id: write ``id``. ``c.in_namespace`` takes one argument,
+  positionally.
+- The three are defined in every project: with :ref:`needs_namespaced_ids` off (the default until 10.0) every need
+  is in no namespace, so ``c.id.ns`` is ``""``, ``c.id.local`` is the whole id, and ``c.in_namespace`` selects
+  nothing. Such a filter string is answered as written and reported, by its text, as ``needs.namespaced_ids_off``:
+  once per place it is written, and once per build where the place gives no location (a constraint, a derived
+  field's ``where``, a ``calc_sum`` filter). A filter whose text shows it refused (``c.in_namespace("")`` alone,
+  say) keeps that refusal alone, unless evaluation happens not to raise it (``c.id in [] or c.id.ns == ""`` compares
+  nothing), which then gets neither; one whose refusal the text cannot settle (behind an ``and``, say) may get both.
+  A namespace value reached dynamically (``getattr(c.id, "ns")``) is not seen, nor is a filter function or filter
+  code, which is Python rather than a filter string. A build with nothing changed reports a page's filters only when
+  it writes the page again, while :ref:`needextend` filters, link conditions, constraints, dynamic-function and
+  derived-field filters, :ref:`needs_warnings` and :ref:`needs_builder_filter` are reported on every build.
+- ``c.in_namespace`` with a string literal is in the :ref:`portable filter language <filter_string_performance>`,
+  as are the two facets; any other argument (``c.in_namespace(group)``) is evaluated by ``eval``, which gives the
+  same answer. A name after ``c.id.`` that is no facet is an error naming the closest one (``c.id.nss``).
+- ``c`` is the check context: a field named ``ns``, ``local_id``, ``id_ns`` or ``id_local`` is read as any other
+  field, and leaves these as they are.
+
+They are available where ``c.is_a()`` is: the need-listing and diagram directives, :ref:`needextend`,
+:ref:`needs_warnings`, :ref:`needs_constraints`, :ref:`needs_builder_filter`,
+a :ref:`link condition <need_conditional_links>`, ``copy(filter=...)`` and a derived field's ``where``
+(``c.in_namespace`` with a string literal there). They are not available in the ``predicates`` of a
+:ref:`needs_fields` entry, in a :ref:`needimport` ``:filter:`` nor in a variant condition, which have no check
+context: ``name 'c' is not defined; the c.id facets are not available in a field predicate``
+(or ``c.in_namespace() is not available in ...``).
+
+The names are **experimental** in this release: they may change before they are declared stable
+(:ref:`api_public`).
 
 .. _re_search:
 
@@ -555,7 +644,8 @@ so writing filters the first two take is recommended:
 
    - **operands**: a field (any field of the need, a :ref:`needs_filter_data` key,
      a :ref:`variant data <filter_variant_data>` key such as ``var.build.debug``,
-     a facet of the need's source such as ``c.source.path``, see :ref:`filter_source`),
+     a facet of the need's source such as ``c.source.path``, see :ref:`filter_source`,
+     a facet of its id, ``c.id.ns`` or ``c.id.local``, see :ref:`filter_namespace`),
      ``len(field)``, ``field.lower()`` and ``field.upper()``;
    - **literals**: a string in single or double quotes, an integer or a float (``-1``, ``2.5``, ``1e-3``),
      ``True``, ``False``, ``None``, and a list of those after ``in``;
@@ -568,15 +658,16 @@ so writing filters the first two take is recommended:
    - ``x is None`` / ``x is not None``;
    - ``x.startswith('...')`` / ``x.endswith('...')`` after an operand: ``id.lower().startswith('req')``;
    - ``search('pattern', x)`` (see :ref:`re_search`), with a plain string literal as the pattern;
-   - ``c.this_doc()`` (see :ref:`filter_current_page`), and ``c.is_a('...')`` with a string literal
-     (see :ref:`filter_is_a`);
+   - ``c.this_doc()`` (see :ref:`filter_current_page`), ``c.is_a('...')`` with a string literal
+     (see :ref:`filter_is_a`), and ``c.in_namespace('...')`` with a string literal (see :ref:`filter_namespace`);
    - ``and``, ``or``, ``not``, parentheses, and an operand alone, which is read by its truthiness.
 
    Not in it, and so evaluated by ``eval``: a field ``in`` a field (``sphinx_tag in tags``),
    a list beside ``==`` or ``!=`` (``tags == ['a']``; write ``len(tags) == 1 and 'a' in tags``),
    arithmetic, subscripts (``sections[0]``), comprehensions, any other call or method (``any(...)``, ``bool(x)``, ``x.strip()``),
    ``is`` with anything but ``None``, a chain of comparisons (``1 < x < 5``), a dotted name not under ``var.``,
-   nor a ``c.source.`` facet, a name after ``c.source.`` that is no facet (``c.source.pth``, reported with the closest facet),
+   nor a ``c.source.`` or ``c.id.`` facet, a name after ``c.source.`` or ``c.id.`` that is no facet (``c.source.pth``,
+   reported with the closest facet),
    and the names ``needs`` and ``current_need``.
 
 3. **Python's** ``eval``, for every other string: it is evaluated need by need against a context holding every field of the need,
@@ -665,7 +756,10 @@ with the help of Python.
 
 The used code must define a variable ``results``, which must be a list and contains the filtered needs.
 
-The code also has access to a variable called ``needs``, which is a :class:`.NeedsAndPartsListView` instance.
+The code also has access to a variable called ``needs``, which is a :class:`.NeedsAndPartsListView` instance: every
+need, and every need part where :ref:`needs_views_include_parts` is true. Its ``results`` are matched to what it was
+handed, so with the value false a part the code builds itself (``need.iter_part_items()``) is dropped, unless
+:ref:`needs_allow_unsafe_filters` is set.
 
 .. syntax-example::
 

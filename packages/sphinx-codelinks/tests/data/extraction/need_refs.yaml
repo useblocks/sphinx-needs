@@ -4,10 +4,10 @@
 # wires it into NeedIdRefsConfig); the default marker is ``@need-ids:``. These
 # cases set ``extract: [need_refs]`` so only reference extraction runs (the
 # default one-line start is also ``@``, so running the one-line parser here would
-# add unrelated noise). A marker with no id after it is no reference. The whitespace
-# that separates ids is each tool's own (Python's ``str.split``, Rust's
-# ``char::is_whitespace``), which differ on U+001C to U+001F: a documented non-goal,
-# with no shared case.
+# add unrelated noise). A marker with no id after it is no reference. The ids are read
+# by the ID-list grammar, whose cases close this file. The whitespace that separates
+# ids is each tool's own (Python's ``str.split``, Rust's ``char::is_whitespace``),
+# which differ on U+001C to U+001F: a documented non-goal, with no shared case.
 
 default_marker:
   # Default ``@need-ids:`` marker -> three need_refs (REQ_1, REQ_2, REQ_3).
@@ -82,6 +82,31 @@ empty_marker_is_no_reference:
   source: |
     /* @need-ids: */
     void f() {}
+
+powershell_block_comment:
+  # A reference in a one-line PowerShell <# #> comment: its closing #> is not an id.
+  lang: powershell
+  config: default
+  extract: [need_refs]
+  source: |
+    <# @need-ids: REQ_1, REQ_2 #>
+    function f { }
+
+powershell_help_first_in_a_body:
+  # A reference in comment-based help first in a function's body documents that
+  # function, even when a nested function follows.
+  lang: powershell
+  config: default
+  extract: [need_refs]
+  source: |
+    function Start-Px {
+        <#
+        .SYNOPSIS
+            Starts the proxy.
+        @need-ids: REQ_1, REQ_2
+        #>
+        function Get-Inner { }
+    }
 
 line_comment_ending_in_closer:
   # A line comment that ends in */: the */ is not an id either.
@@ -204,4 +229,147 @@ digit_after_marker:
     // \verifies2 REQ_1
     // \verifies REQ_2 [[A title, IMPL_1]]
     // 1 \verifies REQ_3 [[B title, IMPL_2]]
+    void f() {}
+
+letter_or_number_before_marker:
+  # What may not precede a reference line's first marker is a letter or a number by
+  # Unicode general category, as before a one-line start sequence: after a combining mark
+  # or a circled letter the line is a reference line, which withholds its one-line need;
+  # after a letter number its references are still read, but it withholds nothing, and the
+  # one-line need after the reference is created.
+  lang: cpp
+  config:
+    need_id_markers: ["@need-ids:"]
+    start_sequence: "[["
+    end_sequence: "]]"
+  extract: [oneline, need_refs]
+  source: "// \u093E @need-ids: REQ_1 [[A title, IMPL_1]]\
+    \n// \u24B6 @need-ids: REQ_2 [[B title, IMPL_2]]\
+    \n// \u2160 @need-ids: REQ_3 [[C title, IMPL_3]]\
+    \nvoid f() {}\n"
+
+vhdl_marker:
+  # A reference in a VHDL ``--`` comment, and one in a VHDL-2008 block comment.
+  lang: vhdl
+  config: default
+  extract: [need_refs]
+  source: |
+    -- @need-ids: REQ_1, REQ_2
+    entity top is
+    end entity top;
+    /* @need-ids: REQ_3 */
+
+swift_marker:
+  # References in a Swift line comment, a documentation comment and a block comment.
+  lang: swift
+  config: default
+  extract: [need_refs]
+  source: |
+    // @need-ids: REQ_1, REQ_2
+    func start() {}
+    /// @need-ids: REQ_3
+    func stop() {}
+    /* @need-ids: REQ_4 */
+    func reset() {}
+
+# A marker's ids are read by the ID-list grammar (``analyse/id_list.py``, ubCode's
+# ``markers::id_list``): brackets separate the ids, a ``(short description)`` and braces
+# after a space are dropped, and braces right after the marker hold an alias's arguments.
+# A record still spans the whole text after its marker, whatever ids it holds.
+
+brackets:
+  # A list in brackets: the brackets separate the ids, as commas and whitespace do.
+  lang: cpp
+  config:
+    need_id_markers: ["\\satisfies"]
+  extract: [need_refs]
+  source: |
+    /// \satisfies [REQ_1, REQ_2]
+    void f() {}
+
+brackets_two_markers:
+  # Two markers on one line, each with a list in brackets: each list ends at the next
+  # marker, and each record spans its own list.
+  lang: cpp
+  config:
+    need_id_markers: ["\\satisfies", "\\verifies"]
+  extract: [need_refs]
+  source: |
+    /// \satisfies [REQ_1, REQ_2] \verifies [REQ_3]
+    void f() {}
+
+description_parens:
+  # Doxygen's optional (short description) after an id is no id.
+  lang: cpp
+  config:
+    need_id_markers: ["\\satisfies"]
+  extract: [need_refs]
+  source: |
+    /// \satisfies REQ_1 (stops the motor), REQ_2 (logs it)
+    void f() {}
+
+brace_alias:
+  # Braces right after the marker hold an alias's arguments (``@implements{A,B}``);
+  # nothing after the closing brace is read.
+  lang: cpp
+  config:
+    need_id_markers: ["@implements"]
+  extract: [need_refs]
+  source: |
+    /// @implements{REQ_1,REQ_2} REQ_3
+    void f() {}
+
+brace_after_space_is_text:
+  # Braces after a space are dropped as a description is (a JSDoc type), and the ids
+  # after them are read.
+  lang: cpp
+  config:
+    need_id_markers: ["@implements"]
+  extract: [need_refs]
+  source: |
+    /// @implements {REQ_1} REQ_2
+    void f() {}
+
+brace_alias_keeps_parentheses:
+  # Between an alias's braces a ``(`` opens no description: the parentheses belong to the
+  # id, which is how an id that holds them can be referenced.
+  lang: cpp
+  config:
+    need_id_markers: ["@implements"]
+  extract: [need_refs]
+  source: |
+    /// @implements{REQ(1)}
+    void f() {}
+
+brace_alias_first_close_ends:
+  # An alias's arguments end at the first ``}``: braces do not nest, and a ``{`` between
+  # them belongs to the id.
+  lang: cpp
+  config:
+    need_id_markers: ["@implements"]
+  extract: [need_refs]
+  source: |
+    /// @implements{REQ_{1}}
+    void f() {}
+
+unclosed_paren:
+  # A description that is not closed runs to the end of the text: nothing after its
+  # ``(`` is read.
+  lang: cpp
+  config:
+    need_id_markers: ["\\satisfies"]
+  extract: [need_refs]
+  source: |
+    /// \satisfies REQ_1 (stops REQ_2
+    void f() {}
+
+block_closer_after_ids:
+  # A one-line block comment's closing ``*/`` leaves the text before the list is read,
+  # so it is no id of an alias left open.
+  lang: cpp
+  config:
+    need_id_markers: ["\\satisfies"]
+  extract: [need_refs]
+  source: |
+    /* \satisfies{REQ_1, REQ_2 */
     void f() {}

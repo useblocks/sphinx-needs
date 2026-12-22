@@ -1,7 +1,7 @@
 import os
 from collections.abc import Callable, Collection, Mapping
 from pathlib import Path, PurePath, PurePosixPath
-from typing import Any, ClassVar, Literal
+from typing import Any, ClassVar, Literal, TypeVar
 
 from docutils import nodes
 from docutils.parsers.rst import directives
@@ -12,10 +12,8 @@ from sphinx.util.docutils import SphinxDirective
 from sphinx_codelinks.analyse.analyse import SourceAnalyse
 from sphinx_codelinks.analyse.entity import scope_language
 from sphinx_codelinks.analyse.models import (
-    MarkedContentType,
     MultilineNeed,
     OneLineNeed,
-    WarningSubTypeEnum,
 )
 from sphinx_codelinks.analyse.references import _relative_posix
 from sphinx_codelinks.config import (
@@ -38,10 +36,14 @@ from sphinx_codelinks.sphinx_extension.rediscovery import (
     ScopeKind,
     ScopeRecord,
     build_output_dirs,
+    builtin_header_warnings,
     discover_scope,
     file_fingerprint,
     files_fingerprint,
+    git_states,
+    header_units_store,
     is_unread,
+    report_analyse_warning,
     scope_store,
     source_pages_store,
 )
@@ -58,6 +60,18 @@ from sphinx_needs.api import (
 from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import SphinxNeedsData
 from sphinx_needs.utils import add_doc, coerce_to_boolean
+
+_Class = TypeVar("_Class")
+
+try:
+    from sphinx_needs.api import generative_directive
+except ImportError:  # sphinx-needs before 9.5.0: src-trace runs in imported content
+
+    def generative_directive(cls: _Class) -> _Class:
+        """The class as it is: this sphinx-needs does not say whether a directive is in
+        imported content."""
+        return cls
+
 
 logger = logging.getLogger(__name__)
 
@@ -112,6 +126,60 @@ def _code_physical(
         start_line=start_line,
         end_line=end_line,
     )
+
+
+def missing_scope(
+    project: str,
+    src_dir: Path,
+    written: tuple[str, str],
+    kind: ScopeKind,
+    target: str,
+) -> tuple[str, str] | None:
+    """Why a ``src-trace`` scope names no existing path: the warning's subtype and
+    text, or ``None`` when it names one.
+
+    The project's ``src_dir`` comes first (``codelinks.src_dir``): when it is no
+    directory, every scope below it is missing, and the one message names the
+    directory that is (a typo, or a folder moved or deleted), as it is written in
+    the configuration. Otherwise a ``:directory:`` (or the whole project, ``"./"``)
+    must name a directory below it (``codelinks.missing_directory``, naming the
+    option's value as written) and a ``:file:`` a file (``codelinks.missing_file``,
+    #2069). Probed with :mod:`os.path`, which never raises.
+
+    :param project: The directive's ``:project:``.
+    :param src_dir: The project's source directory, anchored and resolved.
+    :param written: The ``src_dir`` value as written, and the configuration it is
+        written in (:func:`_configuration_file`).
+    :param kind: The scope's kind (:meth:`SourceTracingDirective.scope`).
+    :param target: The scope's path, relative to ``src_dir``, as written.
+    :return: The subtype and the text after ``src-trace:``, or ``None``.
+    """
+    if not os.path.isdir(src_dir):
+        problem = "is not a directory" if os.path.exists(src_dir) else "does not exist"
+        value, where = written
+        return (
+            "src_dir",
+            f"project {project!r}: src_dir {value!r} (in {where}) {problem}",
+        )
+    path = (src_dir / target).resolve()
+    if kind == "file" and not os.path.isfile(path):
+        return "missing_file", f"{target} is not a file below {src_dir.as_posix()}"
+    if kind == "directory" and not os.path.isdir(path):
+        problem = "is not a directory" if os.path.exists(path) else "does not exist"
+        return (
+            "missing_directory",
+            f":directory: {target!r} {problem} below the src_dir of project {project!r}",
+        )
+    return None
+
+
+def _configuration_file(confdir: str | Path, config: CodeLinksConfig) -> str:
+    """Where a project's ``src_dir`` is written, for a message: the TOML file
+    ``src_trace_config_from_toml`` names (as given, or the file an inherited
+    ``[codelinks]`` table came from) when it exists, else :file:`conf.py`."""
+    if config.config_from_toml and Path(confdir, config.config_from_toml).is_file():
+        return Path(config.config_from_toml).as_posix()
+    return "conf.py"
 
 
 def code_hop(
@@ -371,33 +439,26 @@ def multiline_record(
 
 
 def report_oneline_warnings(src_analyse: SourceAnalyse, root: Path) -> None:
-    """Report the analysis' warnings, each at its source line.
-
-    One type per kind of marker, so one ``suppress_warnings`` entry silences each:
-    ``codelinks.oneline`` for malformed one-line markers, ``codelinks.multiline_need``
-    for multi-line needs (as for every other warning about them in the build); the
-    kind leads the message. A marker attached to no entity because it stands directly
-    above a preprocessor conditional is ``codelinks.marker_above_conditional``,
-    whatever kind of marker it is.
+    """Report the analysis' warnings, each at its source line, of the type
+    :func:`.rediscovery.report_analyse_warning` gives it.
 
     :param src_analyse: An analysis that has run.
     :param root: The root the locations are relative to, as for the other warnings at a
         source line.
     """
     for warning in src_analyse.warnings:
-        if warning.sub_type == WarningSubTypeEnum.marker_above_conditional:
-            subtype = WarningSubTypeEnum.marker_above_conditional.value
-        elif warning.type == MarkedContentType.multiline_need:
-            subtype = "multiline_need"
-        else:
-            subtype = "oneline"
-        logger.warning(
-            f"{warning.sub_type}: {warning.msg}",
-            type="codelinks",
-            subtype=subtype,
-            location=f"{_relative_posix(Path(warning.file_path), root)}:"
-            f"{warning.lineno}",
-        )
+        report_analyse_warning(warning, root)
+
+
+def _configuration_read(confdir: str | Path, config: CodeLinksConfig) -> str:
+    """What the projects were read from, for a message: :file:`conf.py`, and the TOML
+    file ``src_trace_config_from_toml`` names when it exists -- for a ``[codelinks]``
+    table inherited through ``extend``, the file the table came from."""
+    if config.config_from_toml:
+        toml_file = Path(confdir, config.config_from_toml)
+        if toml_file.is_file():
+            return f"conf.py or the [codelinks] table of {toml_file}"
+    return "conf.py"
 
 
 def validate_option(options: dict[str, str]) -> None:
@@ -411,6 +472,9 @@ class SourceTracing(nodes.General, nodes.Element):
     pass
 
 
+# generative: never run in the content of an imported need, drawn or hidden, where
+# sphinx-needs reports it once (sphinx-needs#1320, #2658)
+@generative_directive
 class SourceTracingDirective(SphinxDirective):
     required_arguments = 0
     optional_arguments = 0
@@ -446,6 +510,18 @@ class SourceTracingDirective(SphinxDirective):
         src_trace_sphinx_config = CodeLinksConfig.from_sphinx(self.env.config)
 
         # load config
+        if project not in src_trace_sphinx_config.projects:
+            # a typo, or a project only a file the TOML `extend`s declared while the
+            # TOML has a [codelinks] table of its own, which replaces the base's whole
+            logger.warning(
+                f"src-trace: project {project!r} is not configured: no project of "
+                "that name in "
+                f"{_configuration_read(self.env.app.confdir, src_trace_sphinx_config)}",
+                location=self.get_location(),
+                type="codelinks",
+                subtype="config",
+            )
+            return []
         src_trace_conf: CodeLinksProjectConfigType = src_trace_sphinx_config.projects[
             project
         ]
@@ -465,15 +541,26 @@ class SourceTracingDirective(SphinxDirective):
                 self.env.app, parents=not src_discover_config.gitignore
             ),
         )
-        if kind == "file" and not (src_dir / target).resolve().is_file():
-            # a target that is no file (missing, or a directory) traces nothing and
-            # the build goes on (#2069); the
-            # scope is still recorded, so the file re-created reads this document
+        missing = missing_scope(
+            project,
+            src_dir,
+            (
+                Path(src_discover_config.src_dir).as_posix(),
+                _configuration_file(self.env.app.confdir, src_trace_sphinx_config),
+            ),
+            kind,
+            target,
+        )
+        if missing is not None:
+            # a scope that names no existing path traces nothing and the build goes
+            # on (#2069); the scope is still recorded, so the path created reads this
+            # document again
+            subtype, text = missing
             logger.warning(
-                f"src-trace: {target} is not a file below {src_dir.as_posix()}",
+                f"src-trace: {text}",
                 location=self.get_location(),
                 type="codelinks",
-                subtype="missing_file",
+                subtype=subtype,
             )
 
         # add source files into the dependency (discovery's paths are canonical
@@ -503,8 +590,23 @@ class SourceTracingDirective(SphinxDirective):
             # (Auto-discovered databases are located per-file inside the analysis
             # and are not tracked here.)
             self.env.note_dependency(str(preprocessor.compile_commands))
-        src_analyse = SourceAnalyse(analyse_config, name=project)
+        src_analyse = SourceAnalyse(
+            analyse_config,
+            name=project,
+            builtin_header_warnings=builtin_header_warnings(self.env),
+            unit_memo=header_units_store(self.env),
+            git_states=git_states(self.env),
+            # the build forms its links from remote_url_pattern (url_context), never
+            # from the remote URL: deriving one per marker would only warn (#2653)
+            derive_remote_url=False,
+        )
         src_analyse.run(log_summary=False)
+        # and the files the extraction read besides the discovered ones: a source
+        # read through the compilation-database entry that includes it depends on
+        # that entry's main file and the headers it includes (a unity file usually
+        # lives in the build directory, outside every scope)
+        for dependency in sorted(src_analyse.dependencies):
+            self.env.note_dependency(str(dependency))
         report_oneline_warnings(
             src_analyse, src_analyse.git_root or src_analyse.analyse_config.src_dir
         )
@@ -558,6 +660,9 @@ class SourceTracingDirective(SphinxDirective):
                 target=target,
                 fingerprint=found,
                 deferred=deferred,
+                pending=src_analyse.pending,
+                toolchains=src_analyse.toolchain_record(),
+                spec_files=src_analyse.spec_record(),
             )
         )
 

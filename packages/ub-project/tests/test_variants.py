@@ -21,7 +21,9 @@ from ub_project import (
     Diagnostic,
     NoDataFile,
     ProjectConfigError,
+    load_project,
     load_toml,
+    read_project_variants,
     read_variants,
 )
 
@@ -668,3 +670,199 @@ class TestRefusals:
         with pytest.raises(ProjectConfigError, match=match) as info:
             _read(tmp_path, toml)
         assert str(tmp_path / "ubproject.toml") in str(info.value)
+
+
+def _read_chain(tmp_path: Path, files: dict[str, str], **options: object):
+    """Write *files* (``/``-separated names, TOML or JSON text) and read the chain of
+    ``ubproject.toml``."""
+    for name, text in files.items():
+        path = tmp_path.joinpath(*name.split("/"))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    return read_project_variants(load_project(tmp_path / "ubproject.toml"), **options)
+
+
+class TestProjectVariants:
+    """``read_project_variants``: the rules of ``read_variants`` over an ``extend`` chain.
+
+    The corpus pins the outcomes; these pin what it does not compare -- the location,
+    which file a message names, and the per-file type check.
+    """
+
+    def test_a_chain_of_one_reads_as_read_variants(self, tmp_path: Path) -> None:
+        toml = (
+            '[variants]\ndata_file = "vd.json"\nbogus = 1\n[needs]\nvariant_data = {}\n'
+        )
+        files = {"ubproject.toml": toml, "vd.json": '{"a": 1}'}
+        chained = _read_chain(tmp_path, files)
+        single = read_variants(
+            load_toml(tmp_path / "ubproject.toml"), tmp_path / "ubproject.toml"
+        )
+        assert chained == single
+
+    def test_the_location_is_chosen_on_the_merged_document(
+        self, tmp_path: Path
+    ) -> None:
+        result = _read_chain(
+            tmp_path,
+            {
+                "ubproject.toml": 'extend = "base.toml"\n[needs.variant_data]\na = 1\n',
+                "base.toml": "[variants.data]\nb = 2\n",
+            },
+        )
+        assert result.location == "variants"
+        assert result.data == {"b": 2}
+
+    def test_a_finding_names_the_file_that_set_the_key(self, tmp_path: Path) -> None:
+        result = _read_chain(
+            tmp_path,
+            {
+                "ubproject.toml": 'extend = "shared/base.toml"\n[variants.data]\na = 1\n',
+                "shared/base.toml": "[variants]\nbogus = 1\n[needs.variant_data]\nb = 2\n",
+            },
+        )
+        base = str(tmp_path / "shared" / "base.toml")
+        assert [d.message.startswith(base) for d in result.diagnostics] == [True, True]
+        assert _codes(result.diagnostics) == [
+            (VARIANTS_UNKNOWN_KEY, "variants.bogus"),
+            (VARIANT_DATA_LOCATION, "needs.variant_data"),
+        ]
+
+    def test_a_missing_base_data_file_names_the_base(self, tmp_path: Path) -> None:
+        with pytest.raises(ProjectConfigError) as caught:
+            _read_chain(
+                tmp_path,
+                {
+                    "ubproject.toml": 'extend = "shared/base.toml"\n',
+                    "shared/base.toml": '[variants]\ndata_file = "missing.json"\n',
+                },
+            )
+        message = str(caught.value)
+        assert message.startswith(str(tmp_path / "shared" / "base.toml"))
+        assert str(tmp_path / "shared" / "missing.json") in message
+
+    @pytest.mark.parametrize(
+        "base",
+        [
+            "[variants]\ndata_file = 3\n",
+            "[variants]\ndata = 3\n",
+            '[needs]\nvariant_data_file = ["a.json"]\n',
+            '[needs]\nvariant_data = "x"\n',
+            "variants = 3\n",
+        ],
+        ids=["data-file", "data", "legacy-data-file", "legacy-data", "table"],
+    )
+    def test_a_replaced_value_of_the_wrong_type_is_still_refused(
+        self, tmp_path: Path, base: str
+    ) -> None:
+        """ubCode reads every file of the chain before it merges any."""
+        with pytest.raises(ProjectConfigError) as caught:
+            _read_chain(
+                tmp_path,
+                {
+                    "ubproject.toml": 'extend = "base.toml"\n'
+                    '[variants]\ndata = {}\ndata_file = "vd.json"\n'
+                    '[needs]\nvariant_data = {}\nvariant_data_file = "vd.json"\n',
+                    "base.toml": base,
+                    "vd.json": "{}",
+                },
+            )
+        assert str(caught.value).startswith(str(tmp_path / "base.toml"))
+
+    def test_an_empty_base_data_file_a_child_replaces_is_not_refused(
+        self, tmp_path: Path
+    ) -> None:
+        """Only the types are held per file: emptiness is the merged value's question."""
+        result = _read_chain(
+            tmp_path,
+            {
+                "ubproject.toml": 'extend = "base.toml"\n[variants]\ndata_file = "vd.json"\n',
+                "base.toml": '[variants]\ndata_file = ""\n',
+                "vd.json": '{"a": 1}',
+            },
+        )
+        assert result.data == {"a": 1}
+
+    def test_the_prefix_reads_the_merged_document(self, tmp_path: Path) -> None:
+        """A prefix is one table of the document, merged one level like any other."""
+        result = _read_chain(
+            tmp_path,
+            {
+                "ubproject.toml": 'extend = "base.toml"\n[tool.acme.variants.data]\na = 1\n',
+                "base.toml": "[tool.other]\nx = 1\n",
+            },
+            needs_table="tool.acme.needs",
+            variants_table="tool.acme.variants",
+        )
+        assert result.data == {"a": 1}
+
+
+@pytest.mark.parametrize(
+    ("needs", "rule"),
+    [
+        ("variant_data_file = 3", "must be one non-empty path string, got int"),
+        ('variant_data = "x"', "must be a table, got str"),
+        (
+            'variant_data_file = ["a.json"]',
+            "must be one non-empty path string, got list",
+        ),
+    ],
+    ids=["data-file-int", "data-str", "data-file-list"],
+)
+@pytest.mark.parametrize("reader", ["read_variants", "read_project_variants"])
+def test_the_location_not_read_is_held_to_its_types(
+    tmp_path: Path, needs: str, rule: str, reader: str
+) -> None:
+    """ubCode reads the file against its typed schema, so a wrong-typed [needs] key is
+    refused even when [variants] is read; both readers hold it alike (section 6.4)."""
+    toml_path = tmp_path / "ubproject.toml"
+    toml_path.write_text(
+        f"[variants.data]\na = 1\n[needs]\n{needs}\n", encoding="utf-8"
+    )
+    with pytest.raises(ProjectConfigError, match=rule) as info:
+        if reader == "read_variants":
+            read_variants(load_toml(toml_path), toml_path)
+        else:
+            read_project_variants(load_project(toml_path))
+    assert str(info.value).startswith(f"{toml_path}: [needs] ")
+
+
+def test_an_empty_ignored_data_file_is_not_refused(tmp_path: Path) -> None:
+    """Only the type: whether a data file names one is the location read's question."""
+    toml_path = tmp_path / "ubproject.toml"
+    toml_path.write_text(
+        '[variants.data]\na = 1\n[needs]\nvariant_data_file = ""\n', encoding="utf-8"
+    )
+    result = read_variants(load_toml(toml_path), toml_path)
+    assert result.data == {"a": 1}
+    assert _codes(result.diagnostics) == [
+        (VARIANT_DATA_LOCATION, "needs.variant_data_file")
+    ]
+
+
+def test_the_named_file_s_data_file_may_anchor_elsewhere(tmp_path: Path) -> None:
+    """``named_directory`` moves the named file's data file only; a base's stays put."""
+    (tmp_path / "shared").mkdir()
+    (tmp_path / "other").mkdir()
+    (tmp_path / "other" / "vd.json").write_text('{"a": "other"}', encoding="utf-8")
+    (tmp_path / "shared" / "vd.json").write_text('{"a": "shared"}', encoding="utf-8")
+    toml_path = tmp_path / "ubproject.toml"
+    toml_path.write_text(
+        'extend = "shared/base.toml"\n[variants]\ndata_file = "vd.json"\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "shared" / "base.toml").write_text(
+        '[needs]\nvariant_data_file = "vd.json"\n', encoding="utf-8"
+    )
+    chain = load_project(toml_path)
+    result = read_project_variants(chain, named_directory=tmp_path / "other")
+    assert result.data_file == tmp_path / "other" / "vd.json"
+    assert result.data == {"a": "other"}
+    toml_path.write_text('extend = "shared/base.toml"\n', encoding="utf-8")
+    (tmp_path / "shared" / "base.toml").write_text(
+        '[variants]\ndata_file = "vd.json"\n', encoding="utf-8"
+    )
+    result = read_project_variants(
+        load_project(toml_path), named_directory=tmp_path / "other"
+    )
+    assert result.data_file == tmp_path / "shared" / "vd.json"

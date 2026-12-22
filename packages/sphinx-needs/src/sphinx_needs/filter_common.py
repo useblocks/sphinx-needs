@@ -10,7 +10,8 @@ import difflib
 import json
 import math
 import re
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Generator, Iterable, Mapping
+from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
 from timeit import default_timer as timer
@@ -23,9 +24,11 @@ from docutils.statemachine import StringList
 from docutils.utils import get_source_line
 from sphinx.application import Sphinx
 from sphinx.util.docutils import SphinxDirective
+from sphinx.util.logging import suppress_logging
 
 from sphinx_needs import _read_watch
-from sphinx_needs._source_facets import SourceFacets, explained
+from sphinx_needs._id_facets import IdFacets, in_namespace, namespace_argument
+from sphinx_needs._source_facets import SourceFacets, explained, namespace_reads
 from sphinx_needs._wording import title_hint
 from sphinx_needs.config import _NEEDS_CONFIG, NeedsSphinxConfig
 from sphinx_needs.data import NeedsFilteredBaseType, NeedsMutable
@@ -147,6 +150,177 @@ def sort_key(value: object, /, *, ignore_case: bool) -> tuple[Any, ...]:
     return (3, text.lower() if ignore_case else text)
 
 
+#: What an unset ``needs_views_include_parts`` means: ``True`` through the 9.x series,
+#: each place whose result holds a need part (but needextract, a needtable with
+#: ``:show_parts:`` whose matched parts are each listed under their need, and a
+#: needflow with ``:show_parts:``), and each needflow that will draw links to parts of
+#: its needs as edges to the parts' needs (but one with ``:show_parts:``), reporting it
+#: (:func:`_report_parts_in_view`).
+#: From 10.0 unset means ``False``: this constant changes, and the report goes.
+_VIEWS_INCLUDE_PARTS_UNSET = True
+
+
+def _views_include_parts(config: NeedsSphinxConfig) -> bool:
+    """Whether a view's filter is tested on the need parts beside the needs, as
+    ``needs_views_include_parts`` says, and :data:`_VIEWS_INCLUDE_PARTS_UNSET` where it
+    is unset. A value of another type is read by its truth, as Sphinx reads the other
+    boolean settings once it has reported the type.
+    """
+    value = config.views_include_parts
+    return _VIEWS_INCLUDE_PARTS_UNSET if value is None else bool(value)
+
+
+def _view_candidates(
+    needs_view: NeedsView, config: NeedsSphinxConfig, /
+) -> NeedsAndPartsListView:
+    """What a view's filter is tested on: the needs of *needs_view* and their parts, or
+    the needs alone (``needs_views_include_parts``).
+
+    Every place that feeds a view, a chart or ``:need_count:`` takes its candidates
+    here, and nothing else gives a view its candidates (needflow reads the value
+    besides, through :func:`_views_include_parts`, to re-point a link to a part): a
+    function or a rule that asks for parts (``include_parts``) reads them itself, and
+    :meth:`NeedsView.to_list_with_parts` keeps its meaning. Under the needs alone,
+    every filter method answers as it does over the needs and parts, with the parts
+    left out and in the same order (:meth:`NeedsView._to_list_of_needs`), and filter
+    code and a ``:filter-func:`` are handed needs only.
+    """
+    if _views_include_parts(config):
+        return needs_view.to_list_with_parts()
+    return needs_view._to_list_of_needs()
+
+
+def _report_parts_in_view(
+    config: NeedsSphinxConfig,
+    found: Iterable[NeedItem | NeedPartItem],
+    view: str,
+    location: nodes.Node,
+    /,
+    *,
+    counts: bool = False,
+    part_links: Callable[[], int] | None = None,
+    show_parts: bool = False,
+) -> None:
+    """Report, while ``needs_views_include_parts`` is unset, a place whose result holds
+    a need part (from 10.0 its filter selects needs alone), and a needflow that from
+    10.0 draws links to parts of its needs as edges to the parts' needs (those of the
+    needs its ``max_items`` window keeps once it holds needs alone).
+
+    Decided from the result, never by testing the filter again, so it sees what the
+    result holds and no more: not a place whose filter string, filter code or
+    ``:filter-func:`` reads ``needs`` itself, nor a chart's ``:filter-func:``, whose
+    output may change all the same; and it can report a place whose output does not
+    change (filter code that builds parts itself keeps them with unsafe filters allowed;
+    a ``:need_count:`` ratio whose two halves both hold parts can give the same
+    percentage without them; the graphviz engine draws no part of a need a needflow
+    does not show, nor a link to one). Once
+    per build for a place, keyed by what it is (*view*: the directive, or a chart's line
+    or cell, or ``:need_count:``, with its filter) and where it is written; never with
+    the value set either way. needextract, which drops the parts it matches, does not
+    call it, nor does a needflow with ``:show_parts:``, which draws the same whatever the
+    value but where its filter reads ``needs`` itself (which this report sees in no
+    view, as above). This is the whole report of the 9.x series: at 10.0 it goes, with its calls,
+    its warning type and needflow's
+    :func:`~sphinx_needs.directives.needflow._model.count_part_links_to_needs`.
+
+    :param found: The place's result, before any ``max_items`` cap: what its filter
+        selects, whose parts are counted (a capped view whose parts fall beyond the cap
+        still changes, its needs moving up into its window or its total shrinking).
+    :param view: What the place is, as the message names it.
+    :param location: Where the place is written.
+    :param counts: Whether the place counts (a chart, ``:need_count:``) or lists.
+    :param part_links: For a needflow, how many links it draws to the parts' needs
+        where its result holds needs alone: those of the needs its ``max_items`` window
+        keeps of the result's needs, as
+        :func:`~sphinx_needs.directives.needflow._model.count_part_links_to_needs`
+        counts them; called only while the value is unset.
+    :param show_parts: Whether the place is a needtable with ``:show_parts:``, whose
+        *found* keeps only the parts whose need it does not list, as its message says.
+    """
+    if config.views_include_parts is not None:
+        return
+    parts = {item["id_complete"] for item in found if item["is_part"]}
+    links = part_links() if part_links is not None else 0
+    if not parts and not links:
+        return
+    reported = _NEEDS_CONFIG.build.views_include_parts_reported
+    if (key := (view, get_source_line(location))) in reported:
+        return
+    reported.add(key)
+    log_warning(
+        log,
+        _views_include_parts_text(
+            view, len(parts), links, counts=counts, show_parts=show_parts
+        ),
+        "views_include_parts",
+        location=location,
+    )
+
+
+def _views_include_parts_text(
+    view: str, parts: int, links: int, /, *, counts: bool, show_parts: bool = False
+) -> str:
+    """The text of :func:`_report_parts_in_view`: what the place's filter selects, what
+    changes at 10.0 for its kind of view, and what to set; for a needflow, in both its
+    forms, also the option that keeps its parts whatever the value."""
+    selects = f"{parts} need part{'' if parts == 1 else 's'}"
+    keep = "Set needs_views_include_parts = True to keep"
+    if links:
+        drawn = (
+            "1 link to a need part as an edge to the part's need"
+            if links == 1
+            else f"{links} links to need parts as edges to the parts' needs"
+        )
+        head = (
+            f"This {view}'s filter selects {selects}, and from Sphinx-Needs 10.0 it "
+            f"draws {drawn}"
+            if parts
+            else f"From Sphinx-Needs 10.0 this {view} draws {drawn}, which it draws no "
+            "edge for now"
+        )
+        text = (
+            f"{head}: a view's filter then selects needs only, and a needflow draws a "
+            "link to a part of a need it shows as an edge to that need. "
+            f"{keep} the needflow as it is, or False to draw "
+            f"{'needs only' if parts else 'those edges'} now"
+        )
+    else:
+        keeping, now = (
+            ("counting", "count")
+            if counts
+            else ("drawing", "draw")
+            if view in ("needflow", "needgantt")
+            else ("listing", "list")
+        )
+        # a needtable's own clause: it asks for parts with :show_parts: (a needflow,
+        # which can ask too, gains its own clause on the option below, in both forms)
+        asks = (
+            ", and a needtable lists a need's parts under it only with :show_parts:"
+            if view == "needtable"
+            else ""
+        )
+        head = (
+            f"This {view} counts {selects}"
+            if counts
+            else f"This {view}'s filter selects {selects}"
+            # a needtable with :show_parts: lists a part under its need when its need
+            # is a row: what it reports are the others
+            + (" whose need it does not list" if show_parts else "")
+        )
+        text = (
+            f"{head}: from Sphinx-Needs 10.0 a view's filter selects needs only{asks}. "
+            f"{keep} {keeping} them, or False to {now} needs only now"
+        )
+    if view == "needflow":
+        # the lasting way: true of a needflow that draws links to parts and of one whose
+        # filter selects parts alone (each need it draws, if any, opens with its parts)
+        text += (
+            "; or add :show_parts: to draw each need the needflow draws with its parts "
+            "inside it, whatever the value"
+        )
+    return f"{text}; or suppress needs.views_include_parts."
+
+
 def process_filters(
     app: Sphinx,
     needs_view: NeedsView,
@@ -221,7 +395,7 @@ def process_filters(
 
         # Get need by filter string
         found_needs = filter_needs_parts(
-            filtered_needs.to_list_with_parts(),
+            _view_candidates(filtered_needs, needs_config),
             needs_config,
             filter_data["filter"],
             location=location,
@@ -235,13 +409,15 @@ def process_filters(
     else:
         # The filter results may be dirty, as it may continue manipulated needs.
         found_dirty_needs: list[NeedItem | NeedPartItem] = []
+        # what the code is handed, and what its result is mapped back over
+        candidates = _view_candidates(needs_view, needs_config)
 
         if filter_code:  # code from content
             full_filter.append(filter_code)
             # the namespace the filter code runs in: it is the user's code that
             # leaves the matches under `results`, so its values are not ours to type
             context: dict[str, Any] = {
-                "needs": needs_view.to_list_with_parts(),
+                "needs": candidates,
                 "results": [],
             }
             exec(filter_code, context)
@@ -259,7 +435,7 @@ def process_filters(
                 ff_result.func, category="filter_func", source="user"
             )
             filter_func(
-                needs=needs_view.to_list_with_parts(),
+                needs=candidates,
                 results=found_dirty_needs,
                 **args_context,
             )
@@ -274,9 +450,11 @@ def process_filters(
         if needs_config.allow_unsafe_filters:
             found_needs = found_dirty_needs
         else:
-            # Just take the ids from search result and use the related, but original need
+            # Just take the ids from search result and use the related, but original need:
+            # one of the candidates, so a part the code built itself is dropped where the
+            # candidates are needs alone
             found_need_ids = [x["id_complete"] for x in found_dirty_needs]
-            for need in needs_view.to_list_with_parts():
+            for need in candidates:
                 if need["id_complete"] in found_need_ids:
                     found_needs.append(need)
 
@@ -474,9 +652,10 @@ def filter_scope_ids(
     need-listing directive such as ``needlist``: each option narrows the view in
     turn, exactly as ``process_filters`` narrows it there, each one matching
     any-of its own values; ``:types:`` matches the directive name or the
-    human-readable type title; and ``:filter:`` is evaluated last, over needs
-    *and* parts. Parts follow their need for ``:status:``, ``:tags:`` and
-    ``:types:``, exactly as they do there -- including that the ``id`` fast path
+    human-readable type title; and ``:filter:`` is evaluated last, over what a
+    view's filter is tested on (needs and parts, or needs alone, as
+    ``needs_views_include_parts`` says). Parts follow their need for ``:status:``,
+    ``:tags:`` and ``:types:``, exactly as they do there -- including that the ``id`` fast path
     admits sibling parts once the view has been narrowed, which is inherited
     behaviour rather than a property of the scope.
 
@@ -511,17 +690,17 @@ def filter_scope_ids(
     if types:
         filtered_needs = filtered_needs.filter_types(types, or_type_names=True)
 
-    parts = filtered_needs.to_list_with_parts()
+    candidates = _view_candidates(filtered_needs, config)
     members: Iterable[NeedItem | NeedPartItem] = (
         filter_needs_parts(
-            parts,
+            candidates,
             config,
             filter,
             location=location,
             origin_docname=origin_docname,
         )
         if filter
-        else parts
+        else candidates
     )
 
     return frozenset(need["id_complete"] for need in members)
@@ -727,7 +906,7 @@ def filter_needs_view(
     try:
         body = ast.parse(filter_string).body
     except Exception:
-        pass  # warning already emitted in filter_needs
+        pass  # one that is no Python expression is reported below
     else:
         if len(body) == 1 and isinstance((expr := body[0]), ast.Expr):
             needs, requires_eval = _analyze_and_apply_expr(needs, expr.value)
@@ -740,15 +919,21 @@ def filter_needs_view(
             f"Strict eval mode, but no simple filter found: {filter_string!r}"
         )
 
-    return filter_needs(
-        needs.values(),
-        config,
-        filter_string,
-        current_need,
-        location=location,
-        append_warning=append_warning,
-        origin_docname=origin_docname,
-    )
+    try:
+        return filter_needs(
+            needs.values(),
+            config,
+            filter_string,
+            current_need,
+            location=location,
+            append_warning=append_warning,
+            origin_docname=origin_docname,
+        )
+    except (SyntaxError, ValueError):
+        if (error := _python_expression_error(filter_string)) is None:
+            raise
+        _report_not_python(filter_string, error, location, append_warning)
+        return []
 
 
 def filter_needs_parts(
@@ -771,7 +956,7 @@ def filter_needs_parts(
     try:
         body = ast.parse(filter_string).body
     except Exception:
-        pass  # warning already emitted in filter_needs
+        pass  # one that is no Python expression is reported below
     else:
         if len(body) == 1 and isinstance((expr := body[0]), ast.Expr):
             needs, requires_eval = _analyze_and_apply_expr(needs, expr.value)
@@ -784,14 +969,55 @@ def filter_needs_parts(
             f"Strict eval mode, but no simple filter found: {filter_string!r}"
         )
 
-    return filter_needs_and_parts(
-        needs,
-        config,
-        filter_string,
-        current_need,
+    try:
+        return filter_needs_and_parts(
+            needs,
+            config,
+            filter_string,
+            current_need,
+            location=location,
+            append_warning=append_warning,
+            origin_docname=origin_docname,
+        )
+    except (SyntaxError, ValueError):
+        if (error := _python_expression_error(filter_string)) is None:
+            raise
+        _report_not_python(filter_string, error, location, append_warning)
+        return []
+
+
+def _python_expression_error(filter_string: str) -> SyntaxError | ValueError | None:
+    """Why *filter_string* is no Python expression, or ``None`` if it is one."""
+    try:
+        # the very compile the delegate runs, past the leading spaces and tabs ``eval``
+        # reads past
+        compile(filter_string.lstrip(" \t"), "<string>", "eval")
+    except (SyntaxError, ValueError) as error:
+        return error
+    return None
+
+
+def _report_not_python(
+    filter_string: str,
+    error: SyntaxError | ValueError,
+    location: tuple[str, int | None] | nodes.Node | None,
+    append_warning: str,
+) -> None:
+    """Report a filter string that is no Python expression, as one ``needs.filter``
+    warning: :func:`filter_needs_and_parts` compiles the string unguarded, and the
+    callers of :func:`filter_needs_view` and :func:`filter_needs_parts` -- the views,
+    ``need_count``, ``needuml``'s ``filter()``, ``needs_warnings``,
+    ``needs_builder_filter`` -- have no report of their own for it. The callers of
+    :func:`filter_needs_and_parts` and :func:`filter_needs` that do (``needextend``'s
+    filter form, ``copy(filter=...)``) still receive the error.
+    """
+    if append_warning:
+        append_warning = f" {append_warning}"
+    log_warning(
+        log,
+        f"Filter {filter_string!r} not valid. Error: {error}.{append_warning}",
+        "filter",
         location=location,
-        append_warning=append_warning,
-        origin_docname=origin_docname,
     )
 
 
@@ -863,7 +1089,7 @@ def filter_needs_and_parts(
         finally:
             watch.active = False
     # before either tier, and before the loop: reported even where no need is given
-    _report_unknown_types(filter_string, config, location, append_warning)
+    _report_filter_text(filter_string, config, location, append_warning)
 
     # === Fast path: try compiled predicate to avoid eval() entirely ===
     compiled = compile_portable(filter_string)
@@ -903,7 +1129,9 @@ def filter_needs_and_parts(
     found_needs_slow: list[_NeedOrPartT] = []
 
     # https://docs.python.org/3/library/functions.html?highlight=compile#compile
-    filter_compiled = compile(filter_string, "<string>", "eval")
+    # past the leading spaces and tabs, which ``eval`` reads past and ``compile`` does not
+    # (``unexpected indent``): the string selects here what it selects need by need
+    filter_compiled = compile(filter_string.lstrip(" \t"), "<string>", "eval")
     error_reported = False
     for filter_need in needs:
         try:
@@ -931,6 +1159,25 @@ def filter_needs_and_parts(
                 error_reported = True
 
     return found_needs_slow
+
+
+def _report_filter_text(
+    filter_string: str,
+    config: NeedsSphinxConfig,
+    location: tuple[str, int | None] | nodes.Node | None = None,
+    append_warning: str = "",
+) -> None:
+    """Report what the text of a filter string shows, both reports together: a
+    ``c.is_a`` literal naming no need type (:func:`_report_unknown_types`) and a
+    namespace value read while ``needs_namespaced_ids`` is off
+    (:func:`_report_namespaced_ids_off`). Each is given once per build for the string,
+    where it is written (*location*) and the origin its caller appends
+    (*append_warning*). Every place that reports either calls this: the two filter
+    entries, and a place testing its filter need by need before it does, so that the
+    place is reported where no need is tested too.
+    """
+    _report_unknown_types(filter_string, config, location, append_warning)
+    _report_namespaced_ids_off(filter_string, config, location, append_warning)
 
 
 def _report_unknown_types(
@@ -976,6 +1223,71 @@ def _report_unknown_types(
             "filter_type",
             location=location,
         )
+
+
+#: what each namespace value is with ``needs_namespaced_ids`` off, by its name
+_NAMESPACED_IDS_OFF: dict[str, str] = {
+    "c.id.ns": "c.id.ns is empty for every need",
+    "c.id.local": "c.id.local is the whole id",
+    "c.in_namespace()": "c.in_namespace() is false for every need",
+}
+
+
+def _report_namespaced_ids_off(
+    filter_string: str,
+    config: NeedsSphinxConfig,
+    location: tuple[str, int | None] | nodes.Node | None = None,
+    append_warning: str = "",
+) -> None:
+    """Report a filter that reads a namespace value (``c.id.ns``, ``c.id.local``,
+    ``c.in_namespace()``) while ``needs_namespaced_ids`` is off: every id is plain then,
+    so the filter is answered, and what it reads means nothing.
+
+    Decided from the string's text (:func:`~sphinx_needs._source_facets.namespace_reads`),
+    before either tier and whether or not a need is tested; a string the text shows
+    refused is not reported here. Once per build for the string, where it is written and
+    the origin its caller appends, as :func:`_report_unknown_types` reports. The answer
+    is not touched. The switch is read first: with it on, the text is not read at all.
+    """
+    if config.namespaced_ids:
+        return
+    if not (names := namespace_reads(filter_string)):
+        return
+    where = get_source_line(location) if isinstance(location, nodes.Node) else location
+    reported = _NEEDS_CONFIG.build.namespaced_ids_off_reported
+    if (key := (filter_string, where, append_warning)) in reported:
+        return
+    reported.add(key)
+    said = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+    log_warning(
+        log,
+        f"The filter {filter_string!r} reads {said}, but namespaced ids are off for "
+        "this project: "
+        f"{'; '.join(_NAMESPACED_IDS_OFF[name] for name in names)}. Set "
+        "needs_namespaced_ids = True to read '::' in an id as a namespace separator, "
+        "or suppress needs.namespaced_ids_off."
+        + (f" {append_warning}" if append_warning else ""),
+        "namespaced_ids_off",
+        location=location,
+    )
+
+
+@contextmanager
+def quiet_filters() -> Generator[None]:
+    """Evaluate filters quietly: nothing is logged, and what is reported once per build
+    of a filter's text (a ``c.is_a`` literal naming no need type, a namespace value read
+    while ``needs_namespaced_ids`` is off) is left to the evaluation that reports it, so
+    a pre-pass (one ordering the dynamic functions) does not use the report up."""
+    build = _NEEDS_CONFIG.build
+    reported = (build.is_a_reported, build.namespaced_ids_off_reported)
+    kept = [set(keys) for keys in reported]
+    try:
+        with suppress_logging():
+            yield
+    finally:
+        for keys, before in zip(reported, kept, strict=True):
+            keys.clear()
+            keys.update(before)
 
 
 def _fast_path_context(
@@ -1106,11 +1418,15 @@ def filter_single_need(
     filter_compiled: CodeType | None = None,
     *,
     origin_docname: str | None = None,
+    location: tuple[str, int | None] | nodes.Node | None = None,
+    append_warning: str = "",
 ) -> bool:
     """Checks if a single need/need_part passes a filter_string.
 
-    A ``c.is_a`` literal naming no need type is reported once per build for the
-    string, which has no location or origin here.
+    A ``c.is_a`` literal naming no need type, and a namespace value read while
+    ``needs_namespaced_ids`` is off, are each reported once per build for the string
+    where it is written (*location*) and the origin its caller appends
+    (*append_warning*): once per string for a caller with neither (a constraint).
 
     :param need: the data for a single need
     :param config: NeedsSphinxConfig object
@@ -1119,6 +1435,8 @@ def filter_single_need(
     :param current_need: set the current_need in the filter context as this, otherwise the need itself
     :param filter_compiled: An already compiled filter_string to save time
     :param origin_docname: The origin docname that the filter was called from, if any
+    :param location: Where the filter is written, for what is reported of its text
+    :param append_warning: The origin a caller appends to what is reported of its text
 
     :return: True, if need passes the filter_string, else False
     :raises NeedsInvalidFilter: if the filter fails on the need, or is a constant
@@ -1126,7 +1444,7 @@ def filter_single_need(
     if _is_constant_filter(filter_string):
         raise NeedsInvalidFilter(_constant_filter_message(filter_string))
     # before either tier
-    _report_unknown_types(filter_string, config)
+    _report_filter_text(filter_string, config, location, append_warning)
     return _filter_single_need(
         need,
         config,
@@ -1136,6 +1454,62 @@ def filter_single_need(
         filter_compiled,
         origin_docname=origin_docname,
     )
+
+
+def _need_by_need(
+    filter_string: str,
+    config: NeedsSphinxConfig,
+    *,
+    location: tuple[str, int | None] | nodes.Node | None = None,
+    needs: Iterable[NeedItem | NeedPartItem] | None = None,
+    origin_docname: str | None = None,
+    append_warning: str | Callable[[NeedItem | NeedPartItem], str] = "",
+) -> Callable[[NeedItem | NeedPartItem], bool | None]:
+    """Test one filter, written at one place, need by need: :func:`filter_single_need`,
+    with a failing filter handled as a view's ``:filter:`` handles one.
+
+    The function returned answers whether a need passes the filter, or ``None`` where
+    the filter fails on it (it is no Python, it names what the need does not have, it
+    raises, or it is a constant), which reads as no match. The first failure is
+    reported as one ``needs.filter`` warning, at *location* and with *append_warning*
+    appended, as :func:`filter_needs_and_parts` reports it; a later one is not, so a
+    place reports its filter once however many needs it fails on, and the build goes
+    on. What the filter's text shows is reported at *location* (without
+    *append_warning*), as :func:`filter_single_need` reports it.
+
+    :param needs: All needs, for a filter that reads ``needs``.
+    :param origin_docname: The document the filter is written in, for ``c.this_doc()``.
+    :param append_warning: Appended to the report; a function is given the need the
+        filter failed on first, for a place with no location to name it.
+    """
+    reported = False
+
+    def test(need: NeedItem | NeedPartItem) -> bool | None:
+        nonlocal reported
+        try:
+            return filter_single_need(
+                need,
+                config,
+                filter_string,
+                needs,
+                origin_docname=origin_docname,
+                location=location,
+            )
+        except NeedsInvalidFilter as error:
+            if not reported:
+                reported = True
+                append = (
+                    append_warning(need) if callable(append_warning) else append_warning
+                )
+                log_warning(
+                    log,
+                    f"{error}" + (f" {append}" if append else ""),
+                    "filter",
+                    location=location,
+                )
+            return None
+
+    return test
 
 
 @measure_time("filtering", name="filter_single_need")
@@ -1261,6 +1635,22 @@ class NeedCheckContext:
         need's), each computed when it is read (:mod:`sphinx_needs._source_facets`)."""
         need = self._need
         return SourceFacets(need._need if isinstance(need, NeedPartItem) else need)
+
+    @property
+    def id(self) -> IdFacets:
+        """The facets of the need's id, ``c.id.ns`` and ``c.id.local`` (a part's are its
+        need's), as the need stored them when it was created
+        (:mod:`sphinx_needs._id_facets`)."""
+        need = self._need
+        return IdFacets(need._need if isinstance(need, NeedPartItem) else need)
+
+    def in_namespace(self, namespace: str, /) -> bool:
+        """Whether the need's namespace is *namespace* or below it, compared by
+        segments (a part's is its need's).
+
+        :raises ValueError: For an empty text, or one that is no namespace.
+        """
+        return in_namespace(self._need.id_ns_segments, namespace_argument(namespace))
 
     def is_a(self, name: str) -> bool:
         """Whether the need's type is *name*, or a type inheriting from it, transitively,

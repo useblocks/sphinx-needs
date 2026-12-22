@@ -45,6 +45,8 @@ WarningTopics = Literal[
     "deprecated_location",
     "docname_conflict",
     "empty_docname",
+    "follow_links_conflict",
+    "host_excluded",
     "ignored_option",
     "missing_path",
     "mount_at_occupied",
@@ -56,6 +58,7 @@ WarningTopics = Literal[
     "variant_data_location",
     "variant_rule_dropped",
     "variant_rule_unevaluable",
+    "walk_error",
 ]
 
 #: Codes that name a *hard* failure or an *informational* record rather than a
@@ -130,8 +133,9 @@ def log_warning(
     topic: WarningTopics,
     *,
     location: str | None = None,
+    error: bool = False,
 ) -> None:
-    """Emit a typed sphinx-mounts warning.
+    """Emit a typed sphinx-mounts warning (or, with ``error``, error).
 
     The warning type is ``mounts.<topic>`` — for ``topic``
     ``"docname_conflict"`` that is ``mounts.docname_conflict``. Sphinx < 8
@@ -145,7 +149,10 @@ def log_warning(
     :param topic: One of the registered :data:`WarningTopics`.
     :param location: Optional docname (or ``docname:lineno``) the warning
         belongs to.
+    :param error: Log at ERROR level: for a problem the build should not be
+        quiet about even without ``-W``. Still typed, and still suppressible.
     """
     if not _sphinx_renders_types:
         message = f"{message} [{WARNING_TYPE}.{topic}]"
-    logger.warning(message, type=WARNING_TYPE, subtype=topic, location=location)
+    emit = logger.error if error else logger.warning
+    emit(message, type=WARNING_TYPE, subtype=topic, location=location)

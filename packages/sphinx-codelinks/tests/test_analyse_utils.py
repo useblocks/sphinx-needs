@@ -1,6 +1,9 @@
 # @Test suite for tree-sitter parsing utilities and language support, TEST_LANG_1, test, [IMPL_LANG_1, IMPL_EXTR_1]
+import io
+import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -8,6 +11,8 @@ from tree_sitter import Node as TreeSitterNode
 from tree_sitter import Parser, Query
 
 from sphinx_codelinks.analyse import utils
+from sphinx_codelinks.analyse.analyse import SourceAnalyse
+from sphinx_codelinks.config import SourceAnalyseConfig
 from sphinx_codelinks.source_discover.config import COMMENT_FILETYPE, CommentType
 
 
@@ -56,6 +61,410 @@ def init_jsonc_tree_sitter() -> tuple[Parser, Query]:
 @pytest.fixture(scope="session")
 def init_bash_tree_sitter() -> tuple[Parser, Query]:
     return utils.init_tree_sitter(CommentType.bash)
+
+
+@pytest.fixture(scope="session")
+def init_powershell_tree_sitter() -> tuple[Parser, Query]:
+    return utils.init_tree_sitter(CommentType.powershell)
+
+
+def test_init_tree_sitter_powershell(init_powershell_tree_sitter):
+    """Both PowerShell comment forms, ``#`` and ``<# #>``, are comment nodes."""
+    parser, query = init_powershell_tree_sitter
+    comments = utils.extract_comments(b"# a\n<# b #>\nfunction f { }\n", parser, query)
+    assert comments
+    assert [comment.text for comment in comments] == [b"# a", b"<# b #>"]
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        # a here-string whose ``#`` line is not its first line
+        b'$stub = @"\nfunction Test-It {\n# @Generated, IMPL_GEN, impl\n}\n"@\n',
+        # an interpolating here-string
+        b'$name = "px"\n$t = @"\nHello $name\n# @Interp, IMPL_INTERP, impl\n"@\n',
+    ],
+)
+def test_a_hash_line_in_a_powershell_here_string_is_no_comment(
+    code, init_powershell_tree_sitter
+):
+    """The grammar reads a ``#`` line inside an expandable here-string as a comment
+    node; it is string content, so extraction leaves it out."""
+    parser, query = init_powershell_tree_sitter
+    comments = utils.extract_comments(code + b"# real\nfunction f { }\n", parser, query)
+    assert comments
+    assert [comment.text for comment in comments] == [b"# real"]
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        # an ordinary double-quoted string that interpolates before its ``#`` line
+        # and on it
+        b'$c = "one $x\n# @Fake, ID_FAKE, impl $y\nthree"\n',
+        # the interpolation first in the string
+        b'$c = "$x\n# @Fake, ID_FAKE, impl $y\nthree"\n',
+        # a subexpression is an interpolation too
+        b'$c = "one $($x)\n# @Fake, ID_FAKE, impl $($y)\nthree"\n',
+        # a string passed to a command, the ``#`` indented
+        b'Write-Host "one $x\n    # @Fake $y, ID_FAKE, impl\nthree"\n',
+        # the ``#`` on the interpolation's own line
+        b'$c = "one $x # @Fake, ID_FAKE, impl $y\nthree"\n',
+        # right after the interpolation: the comment node starts with its ``#``
+        b'$c = "$x# @Fake, ID_FAKE, impl $y\nthree"\n',
+    ],
+)
+def test_a_hash_line_in_an_interpolating_powershell_string_is_no_comment(
+    code, init_powershell_tree_sitter
+):
+    """After an interpolation in a double-quoted string, the grammar may read a ``#``
+    that follows it past whitespace alone as a comment node inside the string, as it
+    does in a here-string: it is string content, never a marker."""
+    parser, query = init_powershell_tree_sitter
+    comments = utils.extract_comments(code + b"# real\nfunction f { }\n", parser, query)
+    assert comments
+    assert [comment.text for comment in comments] == [b"# real"]
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        # the string's closing quote on the ``#`` line: the grammar's comment takes the
+        # quote in and lands under an ERROR node, in no string
+        b'$s = "one $x\n# @Fake, ID_F, impl"\n',
+        b'$s = "one $x # @Fake, ID_F, impl"\n',
+        b'Write-Host "$x\n    # @Fake, ID_F, impl"\n',
+    ],
+)
+def test_a_powershell_comment_token_that_is_no_comment_is_left_out(
+    code, init_powershell_tree_sitter
+):
+    """A PowerShell comment opens with ``#`` or ``<#``; the comment node the grammar
+    makes of a ``#`` after an interpolation starts with the whitespace before it, and
+    where it is in no string node (the string's quote is lost to it), it is still no
+    comment of the file."""
+    parser, query = init_powershell_tree_sitter
+    comments = utils.extract_comments(code, parser, query) or []
+    assert [c.text for c in comments if not (c.text or b"").startswith(b"#")] == []
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        # a subexpression in a here-string is code
+        b'$s = @"\n$( # in code\n 1 )\n"@\n',
+        # and in an ordinary double-quoted string
+        b'$s = "a $( # in code\n 1 ) b"\n',
+    ],
+)
+def test_a_comment_in_a_powershell_subexpression_is_a_comment(
+    code, init_powershell_tree_sitter
+):
+    """A comment inside ``$( … )`` is a comment of the code the string interpolates,
+    not string content: it is kept, string or not around it."""
+    parser, query = init_powershell_tree_sitter
+    comments = utils.extract_comments(code, parser, query)
+    assert comments
+    assert [comment.text for comment in comments] == [b"# in code"]
+
+
+@pytest.fixture(scope="session")
+def init_swift_tree_sitter() -> tuple[Parser, Query]:
+    return utils.init_tree_sitter(CommentType.swift)
+
+
+def _in_source_order(comments: list[TreeSitterNode] | None) -> list[bytes]:
+    """The comments' texts in source order: a query's captures come in no set order."""
+    return [c.text or b"" for c in sorted(comments or [], key=lambda c: c.start_byte)]
+
+
+def test_init_tree_sitter_swift(init_swift_tree_sitter):
+    """Swift's line comments (``//``, ``///``) are ``comment`` nodes and its block
+    comments (``/* */``, ``/** */``) ``multiline_comment`` nodes; a nested block
+    comment is one comment, as Swift reads it."""
+    parser, query = init_swift_tree_sitter
+    code = b"// a\n/// b\n/* c */\n/** d */\n/* e /* f */ g */\nfunc f() {}\n"
+    comments = utils.extract_comments(code, parser, query)
+    assert _in_source_order(comments) == [
+        b"// a",
+        b"/// b",
+        b"/* c */",
+        b"/** d */",
+        b"/* e /* f */ g */",
+    ]
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        # the grammar reads a ``/*`` that opens a string's text as a comment node
+        # inside the string
+        b'let s = "/* @Fake, ID_FAKE, impl */"\n',
+        b'let s = " /* @Fake, ID_FAKE, impl */"\n',
+        b'f("/* @Fake, ID_FAKE, impl */")\n',
+        # after an interpolation, the ``/*`` is in the string, not in the code
+        b'let s = "\\(x) /* @Fake, ID_FAKE, impl */"\n',
+        b'let s = #"\\#(x) /* @Fake, ID_FAKE, impl */"#\n',
+        # a line of a multi-line string
+        b'let s = """\n/* @Fake, ID_FAKE, impl */\n"""\n',
+        # no comment node at all
+        b'let s = "x /* @Fake, ID_FAKE, impl */"\n',
+        b'let s = "// @Fake, ID_FAKE, impl"\n',
+        b'let s = """\n// @Fake, ID_FAKE, impl\n"""\n',
+        b'let s = #"// @Fake, ID_FAKE, impl"#\n',
+        b'let s = "\\(x) // @Fake, ID_FAKE, impl"\n',
+        b"let r = #/ab // @Fake, ID_FAKE, impl/#\n",
+    ],
+)
+def test_a_comment_inside_a_swift_literal_is_no_comment(code, init_swift_tree_sitter):
+    """``//`` and ``/* */`` inside a string or a regex literal are content, never a
+    marker, even where the grammar parses a ``/* */`` there as a comment node."""
+    parser, query = init_swift_tree_sitter
+    comments = utils.extract_comments(code + b"// real\n", parser, query)
+    assert _in_source_order(comments) == [b"// real"]
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        b'let s = "\\(f(/* in code */ 1)) /* text */"\n',
+        b'let s = #"\\#(f(/* in code */ 1)) /* text */"#\n',
+        b'let s = """\n\\(f(/* in code */ 1))\n/* text */\n"""\n',
+        # at the interpolation's own level, beside its expression: still code
+        b'let s = "\\(x /* in code */) /* text */"\n',
+        b'let s = "/* text */ \\(/* in code */ x)"\n',
+        b'let s = "\\(a) \\(x /* in code */)"\n',
+        b'let s = """\n\\(\n/* in code */\nx\n)\n/* text */\n"""\n',
+        b'let s = #"\\#(x /* in code */) /* text */"#\n',
+    ],
+)
+def test_a_comment_in_a_swift_interpolation_is_a_comment(code, init_swift_tree_sitter):
+    """A comment inside a string's interpolation, ``\\( … )`` or a raw string's
+    ``\\#( … )``, is in code, and kept; the string's own text is not."""
+    parser, query = init_swift_tree_sitter
+    comments = utils.extract_comments(code, parser, query)
+    assert _in_source_order(comments) == [b"/* in code */"]
+
+
+def _swift_attached_to(
+    source: str, parser: Parser, query: Query
+) -> tuple[str, str, str] | utils.Unattached | None:
+    """What the comment holding ``marker`` in the Swift ``source`` is attached to: the
+    entity's node kind, its first line (stripped) and the mechanism;
+    :attr:`~utils.Unattached.above_conditional` for nothing by rule 7, ``None`` for nothing by any other
+    rule."""
+    comments = utils.extract_comments(source.encode(), parser, query) or []
+    marker = next(c for c in comments if b"marker" in (c.text or b""))
+    association = utils.associate(marker, CommentType.swift)
+    if association is None or isinstance(association, utils.Unattached):
+        return association
+    first_line = (association.node.text or b"").decode().splitlines()[0].strip()
+    return association.node.type, first_line, association.mechanism
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        # a block comment is a comment: trivia between a marker and its entity, ...
+        pytest.param(
+            "// marker\n/* note */\nfunc f() {}\n",
+            ("function_declaration", "func f() {}", "leading"),
+            id="block-comment-is-trivia",
+        ),
+        # ... part of the file header, ...
+        pytest.param(
+            "/* marker */\n\nfunc f() {}\n", None, id="block-comment-file-header"
+        ),
+        # ... and no code before a trailing marker
+        pytest.param(
+            "func f() {} /* note */ // marker\n",
+            ("function_declaration", "func f() {}", "trailing"),
+            id="block-comment-before-a-trailing-marker",
+        ),
+        # a shebang line is no item: the comments after it are the file header
+        pytest.param(
+            "#!/usr/bin/env swift\n// marker\n\nfunc main() {}\n",
+            None,
+            id="shebang-then-file-header",
+        ),
+        pytest.param(
+            "#!/usr/bin/env swift\n// marker\nfunc main() {}\n",
+            ("function_declaration", "func main() {}", "leading"),
+            id="shebang-then-leading",
+        ),
+        # attributes and modifiers head their declaration
+        pytest.param(
+            "@MainActor // marker\npublic final class A {}\n",
+            ("class_declaration", "@MainActor // marker", "leading"),
+            id="marker-after-an-attribute-on-its-row",
+        ),
+        pytest.param(
+            "class C {\n    @Published\n    // marker\n    var x = 1\n}\n",
+            ("property_declaration", "@Published", "leading"),
+            id="marker-between-an-attribute-and-its-property",
+        ),
+        pytest.param(
+            "@available(iOS 15, *)\n/// marker\nfunc f() {}\n",
+            ("function_declaration", "@available(iOS 15, *)", "doc_comment"),
+            id="doc-comment-between-an-attribute-and-its-function",
+        ),
+        # a comment before a body's first statement leads it
+        pytest.param(
+            "func f() {\n    // marker\n    func local() {}\n}\n",
+            ("function_declaration", "func local() {}", "leading"),
+            id="marker-first-in-a-body-before-a-local-function",
+        ),
+        pytest.param(
+            "func f() {\n    // marker\n    print(1)\n}\n",
+            ("function_declaration", "func f() {", "enclosing"),
+            id="marker-first-in-a-body-before-a-statement",
+        ),
+        # rule 7: directly above an ``#if`` among declarations
+        pytest.param(
+            "// marker\n#if DEBUG\nfunc f() {}\n#endif\n",
+            utils.Unattached.above_conditional,
+            id="above-if-at-file-level",
+        ),
+        pytest.param(
+            "class C {\n    // marker\n    #if os(iOS)\n    func f() {}\n    #endif\n}\n",
+            utils.Unattached.above_conditional,
+            id="above-if-in-a-class-body",
+        ),
+        pytest.param(
+            "/// marker\n// note\n#if DEBUG\nfunc f() {}\n#endif\n",
+            utils.Unattached.above_conditional,
+            id="above-if-past-another-comment",
+        ),
+        pytest.param(
+            "// marker\n\n#if DEBUG\nfunc f() {}\n#endif\n",
+            None,
+            id="blank-line-before-if",
+        ),
+        pytest.param(
+            "#if DEBUG\nfunc f() {}\n// marker\n#else\nfunc g() {}\n#endif\n",
+            None,
+            id="above-else-is-not-read",
+        ),
+        pytest.param(
+            "func f() {\n    // marker\n    #if DEBUG\n    print(1)\n    #endif\n}\n",
+            ("function_declaration", "func f() {", "enclosing"),
+            id="above-if-in-a-function-body",
+        ),
+        pytest.param(
+            "func f() {\n    class L {\n        // marker\n        #if DEBUG\n"
+            "        func g() {}\n        #endif\n    }\n}\n",
+            ("class_declaration", "class L {", "enclosing"),
+            id="above-if-in-a-class-in-a-function-body",
+        ),
+        pytest.param(
+            "#if DEBUG\n// marker\nfunc f() {}\n#endif\n",
+            ("function_declaration", "func f() {}", "leading"),
+            id="inside-if",
+        ),
+        # documentation comments
+        pytest.param(
+            "/// marker\n\nfunc f() {}\n",
+            ("function_declaration", "func f() {}", "doc_comment"),
+            id="doc-line-comment-exempt-from-the-file-header",
+        ),
+        pytest.param(
+            "/** marker */\nfunc f() {}\n",
+            ("function_declaration", "func f() {}", "doc_comment"),
+            id="doc-block-comment",
+        ),
+        pytest.param(
+            "//// marker\nfunc f() {}\n",
+            ("function_declaration", "func f() {}", "leading"),
+            id="four-slashes-is-no-doc-comment",
+        ),
+        pytest.param(
+            "/*** marker */\nfunc f() {}\n",
+            ("function_declaration", "func f() {}", "leading"),
+            id="three-stars-is-no-doc-comment",
+        ),
+        # a marker in an accessor documents its property
+        pytest.param(
+            "struct S {\n    var p: Int {\n        get { 1 }\n        // marker\n"
+            "        set {}\n    }\n}\n",
+            ("property_declaration", "var p: Int {", "enclosing"),
+            id="marker-between-accessors",
+        ),
+        # variables are no entities
+        pytest.param("let x = 1 // marker\n", None, id="top-level-variable"),
+    ],
+)
+def test_associate_swift(source, expected, init_swift_tree_sitter):
+    """Swift's attachment: block comments are comments, attributes and modifiers head
+    their declaration, a shebang line is no item, a comment before a body's first
+    statement leads it, and rule 7 holds above an ``#if`` among declarations."""
+    assert _swift_attached_to(source, *init_swift_tree_sitter) == expected
+
+
+@pytest.mark.parametrize(
+    ("code", "top_level"),
+    [
+        # after a declaration or an import, an ERROR takes in the statements before it
+        (
+            b"func a() {}\n/* @Block, ID_B, impl */ func b() {}\n",
+            ["ERROR", "multiline_comment", "function_declaration"],
+        ),
+        (
+            b"import A\n/** doc */ import B\n",
+            ["ERROR", "multiline_comment", "import_declaration"],
+        ),
+        # after a statement ending in an expression, the comment and the code after it
+        # on its row are read into that expression: a declaration there is lost
+        (b"let x = 1\n/* c */ let y = 2\n", ["property_declaration"]),
+        (b"var x = 1\n/* c */ func g() {}\n", ["property_declaration"]),
+    ],
+)
+def test_a_swift_block_comment_before_code_on_its_row_is_a_grammar_error(
+    code, top_level, init_swift_tree_sitter
+):
+    """A known tree-sitter-swift limitation (documented in ``analyse.rst``): at
+    statement level, a block comment followed by code on its row is a syntax error,
+    recovered in one of two ways. After a declaration or an import, an ``ERROR`` takes
+    in the statements before it. After a statement that ends in an expression, the
+    tree-sitter core (since 0.26) reads the comment and the code after it on its row
+    into that expression, so the first statement spans both rows and a declaration
+    after the comment is no entity. The comment is still captured either way, so its
+    marker is extracted; what is lost is the attachment of the markers around it.
+    When the grammar or the core changes this, this test fails: update the
+    documentation."""
+    parser, query = init_swift_tree_sitter
+    tree = parser.parse(code)
+    assert tree.root_node.has_error
+    assert [child.type for child in tree.root_node.children] == top_level
+    comments = utils.captured_comments(tree, query)
+    assert [c.type for c in comments or []] == ["multiline_comment"]
+
+
+def test_a_swift_string_opening_a_block_comment_hides_code_to_a_later_close(
+    init_swift_tree_sitter,
+):
+    """A known tree-sitter-swift limitation (documented in ``analyse.rst``): a string
+    whose text opens ``/*`` with a later ``*/`` in another string is parsed as one
+    comment inside the string up to that ``*/``, with no syntax error: the code
+    between, and its markers, are silently hidden. (A ``*/`` anywhere else leaves the
+    string open, a syntax error that loses the code after it too.) When the grammar
+    fixes this, this test fails: update the documentation."""
+    parser, query = init_swift_tree_sitter
+    code = b'let s = "/*"\n// @Hidden, ID_H, impl\nfunc f() {}\nlet t = "*/"\n'
+    tree = parser.parse(code)
+    assert not tree.root_node.has_error
+    assert [child.type for child in tree.root_node.named_children] == [
+        "property_declaration"
+    ]
+    assert utils.captured_comments(tree, query) == []
+
+
+def test_a_swift_block_comment_in_a_type_body_is_no_grammar_error(
+    init_swift_tree_sitter,
+):
+    """In a type's body, the same shape parses: the limitation is statement level."""
+    parser, _ = init_swift_tree_sitter
+    tree = parser.parse(b"class C {\n    func a() {}\n    /* c */ func b() {}\n}\n")
+    assert not tree.root_node.has_error
 
 
 def test_every_comment_type_is_wired():
@@ -727,6 +1136,380 @@ def test_find_associated_scope_bash(code, result, init_bash_tree_sitter):
     assert node.text
     func_def = node.text.decode("utf-8")
     assert func_def.startswith(result)
+
+
+@pytest.mark.parametrize(
+    ("code", "result"),
+    [
+        # comment above a function
+        (
+            b"""# @req-id: need_001
+function Start-Px {
+    param([string] $Config)
+}
+""",
+            "function Start-Px",
+        ),
+        # comment above a filter, PowerShell's pipeline function
+        (b"# @req-id: need_002\nfilter Get-Odd { $_ }\n", "filter Get-Odd"),
+        # comment after a function body's last statement falls back to the function
+        (
+            b"""function Start-Px {
+    Write-Host 'start'
+    # @req-id: need_003
+}
+""",
+            "function Start-Px",
+        ),
+        # comment above a class
+        (b"# @req-id: need_004\nclass Proxy { }\n", "class Proxy"),
+        # comment above a method inside a class
+        (
+            b"""class Proxy {
+    # @req-id: need_005
+    [string] Start([string] $c) { return $c }
+}
+""",
+            "[string] Start",
+        ),
+        # comment above a Pester It inside a Describe
+        (
+            b"""Describe 'px' {
+    # @req-id: need_006
+    It 'starts' {
+        1 | Should -Be 1
+    }
+}
+""",
+            "It 'starts'",
+        ),
+        # PowerShell is case-insensitive, and so are Pester's block names
+        (
+            b"""describe 'px' {
+    # @req-id: need_007
+    it 'lower' { }
+}
+""",
+            "it 'lower'",
+        ),
+        # comment above a Describe
+        (b"# @req-id: need_008\nDescribe 'px' { }\n", "Describe 'px'"),
+        # comment inside an It body falls back to the It
+        (
+            b"""Describe 'px' {
+    It 'starts' {
+        1 | Should -Be 1
+        # @req-id: need_009
+    }
+}
+""",
+            "It 'starts'",
+        ),
+        # a plain command after the comment is code: it belongs to the Describe it is
+        # in, not to the It past the command, as in every other language
+        (
+            b"""Describe 'px' {
+    # @req-id: need_012
+    BeforeAll { $x = 1 }
+    It 'a' { }
+}
+""",
+            "Describe 'px'",
+        ),
+        # a Context is a scope like an It
+        (
+            b"""Describe 'px' {
+    # @req-id: need_013
+    Context 'ctx' { }
+}
+""",
+            "Context 'ctx'",
+        ),
+        # a block called through Pester's module qualifier is a Pester block too
+        (
+            b"""Describe 'px' {
+    # @req-id: need_014
+    Pester\\It 'qualified' { }
+}
+""",
+            "Pester\\It 'qualified'",
+        ),
+        # comment above a property inside a class
+        (
+            b"""class Proxy {
+    # @req-id: need_015
+    [string] $Name
+    [void] Start() { }
+}
+""",
+            "[string] $Name",
+        ),
+        # comment above an enum
+        (b"# @req-id: need_016\nenum Mode { Direct }\n", "enum Mode"),
+    ],
+)
+def test_find_associated_scope_powershell(code, result, init_powershell_tree_sitter):
+    parser, query = init_powershell_tree_sitter
+    comments = utils.extract_comments(code, parser, query)
+    assert comments
+    node: TreeSitterNode | None = utils.find_associated_scope(
+        comments[0], CommentType.powershell
+    )
+    assert node
+    assert node.text
+    assert node.text.decode("utf-8").startswith(result)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        b"Write-Host 'x'",
+        # an It of another module is not Pester's
+        b"Other\\It 'x' { }",
+        # a plain command is code: the function past it is not the marker's
+        b"Set-StrictMode -Version Latest\nfunction Start-Px { }",
+    ],
+)
+def test_a_non_pester_command_is_no_scope(command, init_powershell_tree_sitter):
+    """Only Pester's blocks are scopes among commands: a marker above any other
+    command, at file level, binds to nothing, and not to an entity after it."""
+    parser, query = init_powershell_tree_sitter
+    comments = utils.extract_comments(
+        b"# @req-id: need_010\n" + command + b"\n", parser, query
+    )
+    assert comments
+    assert utils.find_associated_scope(comments[0], CommentType.powershell) is None
+
+
+def _powershell_attached(
+    source: str, parser: Parser, query: Query
+) -> tuple[str, str] | None:
+    """The first line of the entity the comment holding ``marker`` in the PowerShell
+    ``source`` is attached to, and the mechanism; ``None`` for nothing."""
+    comments = utils.extract_comments(source.encode(), parser, query) or []
+    marker = next(c for c in comments if b"marker" in (c.text or b""))
+    association = utils.associate(marker, CommentType.powershell)
+    if association is None or isinstance(association, utils.Unattached):
+        return None
+    first_line = (association.node.text or b"").decode().splitlines()[0]
+    return first_line.strip(), association.mechanism
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        pytest.param(
+            "function Outer {\n    <#\n    .SYNOPSIS\n    marker\n    #>\n"
+            "    function Inner { }\n}\n",
+            ("function Outer {", "doc_comment"),
+            id="help-block-before-a-nested-function",
+        ),
+        pytest.param(
+            "function Outer {\n    <# marker\n    .synopsis #>\n    [CmdletBinding()]\n"
+            "    param()\n    Get-X\n}\n",
+            ("function Outer {", "doc_comment"),
+            id="help-block-before-param-lower-case-keyword",
+        ),
+        pytest.param(
+            "filter Outer {\n    <# .DESCRIPTION\n    marker #>\n    Get-X\n}\n",
+            ("filter Outer {", "doc_comment"),
+            id="help-block-in-a-filter",
+        ),
+        pytest.param(
+            "function Outer { <# marker\n    .SYNOPSIS #> Get-X }\n",
+            ("function Outer { <# marker", "doc_comment"),
+            id="help-block-on-the-function-row",
+        ),
+        pytest.param(
+            "function Outer {\n    # .SYNOPSIS\n    #   Does it.\n    # marker\n"
+            "    function Inner { }\n}\n",
+            ("function Outer {", "doc_comment"),
+            id="help-hash-run-keyword-above-the-marker",
+        ),
+        pytest.param(
+            "function Outer {\n    # marker\n    # .EXAMPLE\n    function Inner { }\n}\n",
+            ("function Outer {", "doc_comment"),
+            id="help-hash-run-keyword-below-the-marker",
+        ),
+        # a plain comment first in a body keeps the rule of every language
+        pytest.param(
+            "function Outer {\n    # marker\n    function Inner { }\n}\n",
+            ("function Inner { }", "leading"),
+            id="plain-comment-before-a-nested-function",
+        ),
+        pytest.param(
+            "function Outer {\n    <# marker #>\n    function Inner { }\n}\n",
+            ("function Inner { }", "leading"),
+            id="plain-block-before-a-nested-function",
+        ),
+        # a keyword that does not open a line is no help keyword
+        pytest.param(
+            "function Outer {\n    <# see .SYNOPSIS marker #>\n    function Inner { }\n}\n",
+            ("function Inner { }", "leading"),
+            id="keyword-inside-a-line",
+        ),
+        # a blank line ends a run of # comments: the help is another run
+        pytest.param(
+            "function Outer {\n    # .SYNOPSIS\n\n    # marker\n    function Inner { }\n}\n",
+            ("function Inner { }", "leading"),
+            id="hash-run-broken-by-a-blank-line",
+        ),
+        # help after a statement is not first in the body
+        pytest.param(
+            "function Outer {\n    $x = 1\n    <# .SYNOPSIS\n    marker #>\n"
+            "    function Inner { }\n}\n",
+            ("function Inner { }", "leading"),
+            id="help-after-a-statement",
+        ),
+        # only a function's body: a script block's help is a plain comment
+        pytest.param(
+            "Describe 'd' {\n    <# .SYNOPSIS\n    marker #>\n    It 'a' { }\n}\n",
+            ("It 'a' { }", "leading"),
+            id="help-in-a-pester-block",
+        ),
+        # help before the function binds it as any comment does
+        pytest.param(
+            "<#\n.SYNOPSIS\nmarker\n#>\nfunction Outer { }\n",
+            ("function Outer { }", "leading"),
+            id="help-before-the-function",
+        ),
+        # help at the end of a body is inside it
+        pytest.param(
+            "function Outer {\n    Get-X\n    <# .SYNOPSIS\n    marker #>\n}\n",
+            ("function Outer {", "enclosing"),
+            id="help-at-the-end-of-the-body",
+        ),
+        # a keyword line holds the keyword alone, or with its one argument
+        pytest.param(
+            "function Outer {\n    # .NOTES: a detail, not help\n    # marker\n"
+            "    function Inner { }\n}\n",
+            ("function Inner { }", "leading"),
+            id="keyword-followed-by-a-colon",
+        ),
+        pytest.param(
+            "function Outer {\n    #   .Description = $x.Description\n    # marker\n"
+            "    function Inner { }\n}\n",
+            ("function Inner { }", "leading"),
+            id="commented-out-assignment",
+        ),
+        pytest.param(
+            "function Outer {\n    <# .SYNOPSIS Starts it.\n    marker #>\n"
+            "    function Inner { }\n}\n",
+            ("function Inner { }", "leading"),
+            id="argument-to-a-keyword-that-takes-none",
+        ),
+        pytest.param(
+            "function Outer {\n    <# .PARAMETER Path Extra\n    marker #>\n"
+            "    function Inner { }\n}\n",
+            ("function Inner { }", "leading"),
+            id="two-arguments",
+        ),
+        pytest.param(
+            "function Outer {\n    <#\n      .Parameter Path  \n    marker #>\n"
+            "    function Inner { }\n}\n",
+            ("function Outer {", "doc_comment"),
+            id="parameter-with-its-argument",
+        ),
+    ],
+)
+def test_powershell_help_first_in_a_body_documents_the_function(
+    source, expected, init_powershell_tree_sitter
+):
+    """Comment-based help (a ``<# #>`` block, or a run of ``#`` lines, holding a help
+    keyword line such as ``.SYNOPSIS``) first in a function's body documents that
+    function: a marker in it is the function's
+    documentation comment, even when a nested function follows. A plain comment there
+    keeps the rule of every language, and binds the next statement's entity."""
+    parser, query = init_powershell_tree_sitter
+    assert _powershell_attached(source, parser, query) == expected
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        pytest.param(
+            "# marker\n[DscResource()]\nclass K { }\n",
+            None,
+            id="above-attribute-at-file-start",
+        ),
+        pytest.param(
+            "function a { }\n# marker\n[DscResource()]\nclass K { }\n",
+            None,
+            id="above-attribute-after-code",
+        ),
+        pytest.param(
+            'function a { }\n# marker\n[SuppressMessage("A", "")]\nclass K { }\n',
+            None,
+            id="above-attribute-with-arguments",
+        ),
+        pytest.param(
+            "function a { }\n[Flags()]\nenum E { # marker\n    A = 1\n}\n",
+            ("enum E { # marker", "trailing"),
+            id="trailing-the-enum-line",
+        ),
+        pytest.param(
+            "function a { }\n[DscResource()]\nclass K { # marker\n}\n",
+            ("class K { # marker", "trailing"),
+            id="trailing-the-class-line",
+        ),
+    ],
+)
+def test_a_marker_above_a_powershell_attribute_binds_nothing(
+    source, expected, init_powershell_tree_sitter
+):
+    """The grammar cannot read an attribute before a class or an enum: what it makes of
+    one depends on the code around it (an ``ERROR`` node, a type literal statement
+    holding one, a cast that takes the class in), so a marker above the attribute binds
+    nothing, as the documentation says. A marker trailing the class's or the enum's
+    line, with the attribute on a line of its own, binds it. A grammar that learns
+    attributes fails this test: then the documented limitation goes."""
+    parser, query = init_powershell_tree_sitter
+    assert _powershell_attached(source, parser, query) == expected
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        pytest.param(
+            "function f { } # marker\n",
+            ("function f { }", "trailing"),
+            id="function",
+        ),
+        pytest.param(
+            "Describe 'd' {\n    It 'x' { } # marker\n}\n",
+            ("It 'x' { }", "trailing"),
+            id="it-in-describe",
+        ),
+        pytest.param(
+            "Describe 'top' { } # marker\nfunction f { }\n",
+            ("Describe 'top' { }", "trailing"),
+            id="describe-at-file-level",
+        ),
+        pytest.param(
+            "Describe 'd' {\n    Context 'c' {\n    } # marker\n}\n",
+            ("Context 'c' {", "trailing"),
+            id="context-closing-on-the-row",
+        ),
+        pytest.param(
+            "Set-StrictMode -Version 3 # marker\nfunction f { }\n",
+            None,
+            id="plain-command",
+        ),
+        pytest.param(
+            "Describe 'd' {\n    Write-Host 'x' # marker\n}\n",
+            ("Describe 'd' {", "enclosing"),
+            id="plain-command-in-describe",
+        ),
+    ],
+)
+def test_a_trailing_powershell_marker_binds_the_entity_on_its_row(
+    source, expected, init_powershell_tree_sitter
+):
+    """A trailing comment belongs to the entity that ends on its row, a Pester block
+    included, which the grammar wraps in a pipeline; on a plain command's row it falls
+    back to the enclosing entity, as in every other language."""
+    parser, query = init_powershell_tree_sitter
+    assert _powershell_attached(source, parser, query) == expected
 
 
 @pytest.mark.parametrize(
@@ -1726,6 +2509,50 @@ def test_locate_git_root_worktree(git_worktree: tuple[Path, str, str]) -> None:
     assert utils.locate_git_root(worktree_path / "src") == worktree_path
 
 
+def _git(cwd: Path, *args: str) -> str:
+    """Run git in ``cwd`` with an identity, and file-protocol submodules allowed."""
+    command = [get_git_path(), "-c", "user.name=t", "-c", "user.email=t@t"]
+    command += ["-c", "commit.gpgsign=false", "-c", "protocol.file.allow=always"]
+    result = subprocess.run(
+        [*command, *args], cwd=cwd, check=True, capture_output=True, text=True
+    )
+    return result.stdout.strip()
+
+
+@pytest.mark.parametrize(
+    "shape", ["nested_repository", "submodule", "worktree_inside_the_checkout"]
+)
+def test_find_git_root_of_a_nested_work_tree_root(tmp_path: Path, shape: str) -> None:
+    """A ``src_dir`` that is the root of a work tree inside another repository's work
+    tree has that work tree as its git root: the nearest one wins (#2706).
+
+    The walk used to test the start directory LAST, after all its parents, so the
+    outer repository won: its commit and an outer-relative path went into every
+    remote link of a submodule traced at its root. A ``src_dir`` below the nested root
+    already got the nearest root, and still does.
+    """
+    remote_url = "https://github.com/test-user/test-repo.git"
+    outer = init_git_repo(tmp_path / "outer", remote_url)
+    if shape == "nested_repository":
+        nested = init_git_repo(outer / "nested", remote_url)
+    elif shape == "submodule":
+        library = init_git_repo(tmp_path / "library", remote_url)
+        _git(outer, "submodule", "add", "-q", str(library), "ext")
+        nested = outer / "ext"
+        assert (nested / ".git").is_file(), "a submodule's .git is a gitfile"
+    else:
+        nested = outer / ".worktrees" / "feat"
+        _git(outer, "worktree", "add", "-q", "-b", "feat", str(nested))
+    # its own commit: the outer one (same tree, same second) can have the same hash
+    _git(nested, "commit", "-q", "--allow-empty", "-m", "the nested work tree's")
+    assert get_current_commit_hash(nested) != get_current_commit_hash(outer)
+
+    assert utils.find_git_root(nested) == nested
+    assert utils.locate_git_root(nested) == nested
+    assert utils.find_git_root(nested / "src") == nested
+    assert utils.get_current_rev(nested) == get_current_commit_hash(nested)
+
+
 def test_get_remote_url_worktree(git_worktree: tuple[Path, str, str]) -> None:
     worktree_path, remote_url, _ = git_worktree
     assert utils.get_remote_url(worktree_path) == remote_url
@@ -1772,6 +2599,296 @@ def test_get_current_rev_detached_head(tmp_path: Path) -> None:
     (git_root / ".git" / "HEAD").write_text(f"{sha}\n")
 
     assert utils.get_current_rev(git_root) == sha
+
+
+@pytest.mark.parametrize(
+    "remote_url",
+    [
+        "https://example.local/Org/Department%20Name/_git/repo",
+        "https://example.local/Org/100%%25/_git/repo",
+    ],
+    ids=["percent-escape", "double-percent"],
+)
+def test_get_remote_url_with_percent(tmp_path: Path, remote_url: str) -> None:
+    """A `%` in the remote URL is read as git wrote it (useblocks/sphinx-needs#2617).
+
+    Git stores the value verbatim -- a percent-escaped path segment (as Azure DevOps
+    URLs carry for a name with a space) or a literal `%%` -- and `configparser`'s
+    default interpolation either refused the first (`InterpolationSyntaxError`, which
+    stopped every analysis of the repository) or read the second as a single `%`.
+    """
+    repo_path = init_git_repo(tmp_path, remote_url)
+    git_value = subprocess.run(
+        [get_git_path(), "config", "--get", "remote.origin.url"],
+        cwd=repo_path,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    assert git_value == remote_url, "git round-trips the URL unchanged"
+
+    assert utils.get_remote_url(repo_path) == remote_url
+
+
+def _locale_is_cp1252(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make every read that names no encoding decode as cp1252, as on Windows.
+
+    A read without an explicit encoding takes the locale's (`io.text_encoding`), and
+    on Windows outside UTF-8 mode that is the ANSI code page -- cp1252 for a Western
+    locale -- while git writes its files in UTF-8. Patching `io.text_encoding`
+    reproduces that on every platform, in process; an explicit encoding is unaffected.
+    """
+
+    def text_encoding(encoding: str | None, stacklevel: int = 2) -> str:
+        return "cp1252" if encoding is None else encoding
+
+    monkeypatch.setattr(io, "text_encoding", text_encoding)
+
+
+def test_get_remote_url_non_ascii_config_under_a_legacy_locale(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A non-ASCII value anywhere in `.git/config` does not stop the read.
+
+    `Ł` is `C5 81` in UTF-8 and `0x81` has no cp1252 character, so a config read in
+    the locale encoding raised `UnicodeDecodeError` on Windows (useblocks/sphinx-needs#2617).
+    """
+    remote_url = "https://github.com/test-user/test-repo.git"
+    repo_path = init_git_repo(tmp_path, remote_url)
+    git_path = get_git_path()
+    subprocess.run(
+        [git_path, "config", "user.name", "Łukasz"], cwd=repo_path, check=True
+    )
+    subprocess.run(
+        [git_path, "config", "branch.Ámbito.remote", "origin"],
+        cwd=repo_path,
+        check=True,
+    )
+    _locale_is_cp1252(monkeypatch)
+    with pytest.raises(UnicodeDecodeError):
+        # the simulation holds: a read in the locale encoding fails on this file
+        (repo_path / ".git" / "config").read_text()
+
+    assert utils.get_remote_url(repo_path) == remote_url
+
+
+def test_get_current_rev_non_ascii_branch_under_a_legacy_locale(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A branch whose name is not ASCII is followed from `HEAD` in any locale.
+
+    `HEAD` holds `ref: refs/heads/Ámbito`; `Á` is `C3 81` in UTF-8, which a read in
+    cp1252 refused (useblocks/sphinx-needs#2617).
+    """
+    repo_path = init_git_repo(tmp_path, "https://github.com/test-user/test-repo.git")
+    subprocess.run(
+        [get_git_path(), "checkout", "-b", "Ámbito"],
+        cwd=repo_path,
+        check=True,
+        capture_output=True,
+    )
+    rev = get_current_commit_hash(repo_path)
+    _locale_is_cp1252(monkeypatch)
+    with pytest.raises(UnicodeDecodeError):
+        (repo_path / ".git" / "HEAD").read_text()
+
+    assert utils.get_current_rev(repo_path) == rev
+
+
+class _Warnings:
+    """Stands in for the analysis' logger and keeps each warning's message and subtype."""
+
+    def __init__(self) -> None:
+        self.seen: list[tuple[str, str]] = []
+
+    def warning(
+        self, msg: str, *, subtype: str = "", location: str | None = None
+    ) -> None:
+        self.seen.append((msg, subtype))
+
+
+def test_get_remote_url_config_cannot_be_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A `config` that cannot be read is warned about and gives no URL, as a missing one.
+
+    A directory stands in for every unreadable file (one this user may not read, too):
+    the read raises `OSError` on every platform, and it must not stop the analysis.
+    """
+    repo_path = init_git_repo(tmp_path, "https://github.com/test-user/test-repo.git")
+    config = repo_path / ".git" / "config"
+    config.unlink()
+    config.mkdir()
+    warnings = _Warnings()
+    monkeypatch.setattr(utils, "logger", warnings)
+
+    assert utils.get_remote_url(repo_path) is None
+    assert len(warnings.seen) == 1, warnings.seen
+    message, subtype = warnings.seen[0]
+    assert subtype == "git_config"
+    assert message.startswith(f"{config} cannot be read: ")
+
+
+_RAW_BYTE_NAMES = pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="git for Windows writes ref names in UTF-8, so a name holding a byte that "
+    "is not UTF-8 cannot occur there",
+)
+
+
+def _git_bytes(repo_path: Path, *args: str | bytes) -> str:
+    """Run git with arguments that may be raw bytes (a ref name that is not UTF-8)."""
+    command = [os.fsencode(get_git_path()), b"-C", os.fsencode(repo_path)]
+    command += [arg if isinstance(arg, bytes) else arg.encode() for arg in args]
+    result = subprocess.run(command, check=True, capture_output=True)
+    return result.stdout.decode().strip()
+
+
+def _two_commits_two_branches(repo_path: Path) -> tuple[str, str]:
+    r"""Check out `\xc1mbito` at the second commit, with `\xc0mbito` at the first.
+
+    The two names differ only in a byte that is not UTF-8; a decode that replaces
+    such bytes reads both as `\ufffdmbito`. Returns (HEAD's commit, the other's).
+    """
+    _git_bytes(repo_path, "commit", "-q", "--allow-empty", "-m", "two")
+    two = _git_bytes(repo_path, "rev-parse", "HEAD")
+    one = _git_bytes(repo_path, "rev-parse", "HEAD~1")
+    _git_bytes(repo_path, "update-ref", b"refs/heads/\xc0mbito", one)
+    _git_bytes(repo_path, "update-ref", b"refs/heads/\xc1mbito", two)
+    _git_bytes(repo_path, "symbolic-ref", "HEAD", b"refs/heads/\xc1mbito")
+    assert _git_bytes(repo_path, "rev-parse", "HEAD") == two
+    return two, one
+
+
+@_RAW_BYTE_NAMES
+def test_get_current_rev_raw_byte_branch_packed(tmp_path: Path) -> None:
+    """In `packed-refs`, HEAD's branch is told from one differing in a non-UTF-8 byte.
+
+    Read with replacement both names were the same string, and the first line of
+    `packed-refs` -- the OTHER branch -- gave its commit, silently.
+    """
+    repo_path = init_git_repo(tmp_path, "https://github.com/test-user/test-repo.git")
+    head, _other = _two_commits_two_branches(repo_path)
+    _git_bytes(repo_path, "pack-refs", "--all")
+    assert not list((repo_path / ".git" / "refs" / "heads").iterdir())
+
+    assert utils.get_current_rev(repo_path) == head
+
+
+@_RAW_BYTE_NAMES
+def test_get_current_rev_raw_byte_branch_loose(tmp_path: Path) -> None:
+    """A loose ref whose name holds a non-UTF-8 byte is found by that name."""
+    repo_path = init_git_repo(tmp_path, "https://github.com/test-user/test-repo.git")
+    head, _other = _two_commits_two_branches(repo_path)
+
+    assert utils.get_current_rev(repo_path) == head
+
+
+@_RAW_BYTE_NAMES
+def test_get_current_rev_raw_byte_branch_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A HEAD naming a missing non-UTF-8 branch is warned about, in text that encodes.
+
+    The name is kept as a surrogate to find its file, and a surrogate cannot be
+    written out: the message shows the byte as U+FFFD instead.
+    """
+    repo_path = init_git_repo(tmp_path, "https://github.com/test-user/test-repo.git")
+    _git_bytes(repo_path, "symbolic-ref", "HEAD", b"refs/heads/\xc1mbito")
+    warnings = _Warnings()
+    monkeypatch.setattr(utils, "logger", warnings)
+
+    assert utils.get_current_rev(repo_path) is None
+    assert len(warnings.seen) == 1, warnings.seen
+    message, subtype = warnings.seen[0]
+    assert subtype == "git_ref"
+    assert "\ufffdmbito does not exist" in message
+    message.encode("utf-8")
+
+
+@pytest.fixture(scope="module")
+def latin1_locale(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
+    """The environment of a Python whose file-system encoding is Latin-1, not UTF-8.
+
+    Compiled into a scratch `LOCPATH`, so the machine needs `localedef` and glibc's
+    locale sources but no installed locale; skipped where they are missing, and off
+    Linux (macOS and Windows file names are UTF-8 in any locale).
+    """
+    if sys.platform != "linux":
+        pytest.skip("only a POSIX file-system encoding follows the locale (Linux)")
+    localedef = shutil.which("localedef")
+    if localedef is None:
+        pytest.skip("no localedef to compile a Latin-1 locale")
+    locpath = tmp_path_factory.mktemp("locale")
+    subprocess.run(
+        [
+            localedef,
+            "-i",
+            "en_US",
+            "-f",
+            "ISO-8859-1",
+            str(locpath / "en_US.ISO-8859-1"),
+        ],
+        capture_output=True,
+        check=False,
+    )
+    env = {
+        **os.environ,
+        "LOCPATH": str(locpath),
+        "LC_ALL": "en_US.ISO-8859-1",
+        "PYTHONUTF8": "0",
+        "PYTHONCOERCECLOCALE": "0",
+    }
+    encoding = subprocess.run(
+        [sys.executable, "-c", "import sys; print(sys.getfilesystemencoding())"],
+        env=env,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    if encoding != "iso8859-1":
+        pytest.skip(f"the Latin-1 locale could not be compiled (got {encoding!r})")
+    return env
+
+
+@_RAW_BYTE_NAMES
+@pytest.mark.parametrize("packed", [False, True], ids=["loose", "packed"])
+@pytest.mark.parametrize(
+    "name",
+    ["refs/heads/Ámbito".encode(), b"refs/heads/\xc1mbito"],
+    ids=["utf-8-name", "raw-byte-name"],
+)
+def test_get_current_rev_under_a_latin1_file_system_encoding(
+    tmp_path: Path, latin1_locale: dict[str, str], name: bytes, packed: bool
+) -> None:
+    """HEAD's branch is found where file names are not encoded in UTF-8.
+
+    The ref name is decoded from HEAD as UTF-8, but its loose ref is the file named by
+    the name's own bytes: built through a Latin-1 file-system encoding, the decoded
+    `Ámbito` named the bytes `C1 6D ...` rather than `C3 81 6D ...`, and the branch
+    was not found where a locale-encoding read of HEAD had found it.
+    """
+    repo_path = init_git_repo(tmp_path, "https://github.com/test-user/test-repo.git")
+    rev = _git_bytes(repo_path, "rev-parse", "HEAD")
+    _git_bytes(repo_path, "update-ref", name, rev)
+    _git_bytes(repo_path, "symbolic-ref", "HEAD", name)
+    if packed:
+        _git_bytes(repo_path, "pack-refs", "--all")
+    script = (
+        "import sys\n"
+        "from pathlib import Path\n"
+        "from sphinx_codelinks.analyse import utils\n"
+        "print(utils.get_current_rev(Path(sys.argv[1])))\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script, str(repo_path)],
+        env=latin1_locale,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.stdout.strip() == rev, result.stderr
 
 
 # ========== YAML-specific tests ==========
@@ -2265,3 +3382,228 @@ def test_documents_file(text: str, expected: bool) -> None:
     ``!``, and only as a whole ASCII word: an address or a longer word never counts,
     and a non-ASCII mark ends the word rather than extending it."""
     assert utils.documents_file(text) is expected
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        ".COMPONENT",
+        ".ROLE",
+        ".FUNCTIONALITY",
+        ".FORWARDHELPTARGETNAME Get-Item",
+        ".FORWARDHELPCATEGORY Cmdlet",
+        ".REMOTEHELPRUNSPACE $session",
+        ".EXTERNALHELP Px-help.xml",
+        ".forwardhelptargetname",
+    ],
+)
+def test_every_powershell_help_keyword_makes_help(line, init_powershell_tree_sitter):
+    """Each of PowerShell's comment-based-help keywords, the rarer ones included, makes
+    a comment first in a function's body that function's help."""
+    parser, query = init_powershell_tree_sitter
+    source = f"function Outer {{\n    <#\n    {line}\n    marker\n    #>\n    function Inner {{ }}\n}}\n"
+    assert _powershell_attached(source, parser, query) == (
+        "function Outer {",
+        "doc_comment",
+    )
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        pytest.param(
+            "Describe 'outer' {\n    # marker\n    Describe 'x' { } | Out-Null\n}\n",
+            ("Describe 'x' { }", "leading"),
+            id="leading-entity-first",
+        ),
+        pytest.param(
+            "Describe 'outer' {\n    It 'tx' { } | Out-Null # marker\n}\n",
+            ("It 'tx' { }", "trailing"),
+            id="trailing-entity-first",
+        ),
+        pytest.param(
+            "Describe 'outer' {\n    # marker\n    Get-Thing | It 'y' { }\n}\n",
+            ("It 'y' { }", "leading"),
+            id="leading-entity-after-a-command",
+        ),
+        pytest.param(
+            "Describe 'outer' {\n    # marker\n    It 'a' { } && It 'b' { }\n}\n",
+            ("It 'a' { }", "leading"),
+            id="leading-chain-of-two-entities",
+        ),
+        # the comment is in ForEach-Object's block, not in the Describe before it
+        pytest.param(
+            "Describe 'outer' {\n    Describe 'x' { } | ForEach-Object {\n"
+            "        # marker\n        $_\n    }\n}\n",
+            ("Describe 'outer' {", "enclosing"),
+            id="enclosing-past-a-pipeline-entity-it-is-not-in",
+        ),
+        pytest.param(
+            "Describe 'outer' {\n    # marker\n    Get-Thing | Out-Null\n}\n",
+            ("Describe 'outer' {", "enclosing"),
+            id="pipeline-of-no-entity",
+        ),
+    ],
+)
+def test_a_powershell_pipeline_is_its_first_entity(
+    source, expected, init_powershell_tree_sitter
+):
+    """A pipeline (or a chain of them) is the first of its commands, in source order,
+    that is an entity, on the leading and the trailing path alike; without one it is no
+    entity. A comment inside a command of a pipeline is in that command, never in the
+    pipeline's entity when it is another command."""
+    parser, query = init_powershell_tree_sitter
+    assert _powershell_attached(source, parser, query) == expected
+
+
+def _branch(repo_path: Path) -> str:
+    """The branch ``HEAD`` names (``main`` or ``master``, as git was set up)."""
+    return _git(repo_path, "symbolic-ref", "--short", "HEAD")
+
+
+def _analyse_git(src_dir: Path, monkeypatch: pytest.MonkeyPatch) -> tuple:
+    """What a project's analysis reads from its repository, and what it warned."""
+    warnings = _Warnings()
+    monkeypatch.setattr(utils, "logger", warnings)
+    analyse = SourceAnalyse(
+        SourceAnalyseConfig(src_files=[], src_dir=src_dir), name="p"
+    )
+    return (
+        analyse.git_root,
+        analyse.git_remote_url,
+        analyse.git_commit_rev,
+        warnings.seen,
+    )
+
+
+def _cannot_be_read(path: Path, subtype: str, seen: list[tuple[str, str]]) -> None:
+    """``seen`` is the one warning for ``path``, which cannot be read (#2708)."""
+    assert len(seen) == 1, seen
+    message, found = seen[0]
+    assert found == subtype
+    assert message.startswith(f"project 'p': {path} cannot be read ("), message
+    assert message.endswith("); no remote links are written for it"), message
+
+
+def _repository_shapes(tmp_path: Path, shape: str) -> tuple[Path, Path, Path, str]:
+    """A repository (or a branch worktree of one) and its git file of ``shape``:
+    ``(work tree, the file, the main repository, the warning's subtype)``."""
+    main = init_git_repo(
+        tmp_path / "main", "https://github.com/test-user/test-repo.git"
+    )
+    git_dir = main / ".git"
+    if shape == "head":
+        return main, git_dir / "HEAD", main, "git_head"
+    if shape == "loose_ref":
+        return main, git_dir / "refs" / "heads" / _branch(main), main, "git_ref"
+    if shape == "packed_refs":
+        _git(main, "pack-refs", "--all")
+        assert not list((git_dir / "refs" / "heads").iterdir())
+        return main, git_dir / "packed-refs", main, "git_ref"
+    worktree = tmp_path / "worktree"
+    _git(main, "worktree", "add", "-q", "-b", "a-worktree-branch", str(worktree))
+    return worktree, git_dir / "worktrees" / "worktree" / "commondir", main, "git_head"
+
+
+@pytest.mark.parametrize("shape", ["head", "loose_ref", "packed_refs", "commondir"])
+def test_a_git_file_that_cannot_be_read_is_warned_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, shape: str
+) -> None:
+    """A git file that is there and cannot be read -- ``HEAD``, a loose ref,
+    ``packed-refs``, a worktree's ``commondir`` -- is one warning naming it and the
+    error, and no commit, so no remote links, instead of an exception that stopped the
+    build (#2708).
+
+    A directory stands in for every unreadable file (one this user may not read, too):
+    the read raises ``OSError`` on every platform and as root, where a mode does not
+    bind. The mode-000 twins below are the same cases for a user they bind.
+    """
+    work_tree, unreadable, _main, subtype = _repository_shapes(tmp_path, shape)
+    unreadable.unlink()
+    unreadable.mkdir()
+
+    root, remote_url, commit, seen = _analyse_git(work_tree / "src", monkeypatch)
+
+    assert (root, remote_url, commit) == (work_tree, None, None)
+    _cannot_be_read(unreadable, subtype, seen)
+
+
+def test_a_git_file_that_cannot_be_read_through_the_read_seam(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every git file is read through one function, so a read that fails as a mode
+    would make it fail (``PermissionError``) is the same one warning, on every
+    platform and as root."""
+    work_tree, head, _main, _subtype = _repository_shapes(tmp_path, "head")
+    real = utils._read_git_text
+
+    def refuse_head(path: Path, errors: str = "surrogateescape") -> str:
+        if path == head:
+            raise PermissionError(13, "Permission denied", str(path))
+        return real(path, errors)
+
+    monkeypatch.setattr(utils, "_read_git_text", refuse_head)
+
+    root, remote_url, commit, seen = _analyse_git(work_tree / "src", monkeypatch)
+
+    assert (root, remote_url, commit) == (work_tree, None, None)
+    _cannot_be_read(head, "git_head", seen)
+    assert "[Errno 13] Permission denied" in seen[0][0]
+
+
+_MODES_BIND = pytest.mark.skipif(
+    sys.platform == "win32" or (hasattr(os, "geteuid") and os.geteuid() == 0),
+    reason="needs POSIX permissions that bind the running user",
+)
+
+
+@_MODES_BIND
+@pytest.mark.parametrize(
+    ("shape", "locked", "named"),
+    [
+        pytest.param("head", ".git", ".git/HEAD", id="git-directory"),
+        pytest.param("head", ".git/HEAD", ".git/HEAD", id="head"),
+        pytest.param("loose_ref", "<file>", "<file>", id="loose-ref"),
+        pytest.param("loose_ref", ".git/refs/heads", "<file>", id="refs-heads"),
+        pytest.param("packed_refs", "<file>", "<file>", id="packed-refs"),
+        pytest.param("commondir", "<file>", "<file>", id="worktree-commondir"),
+        pytest.param(
+            "commondir",
+            ".git/worktrees/worktree",
+            ".git/worktrees/worktree/HEAD",
+            id="worktree-git-directory",
+        ),
+        pytest.param(
+            "commondir",
+            ".git/worktrees",
+            ".git/worktrees/worktree",
+            id="worktrees-not-searchable",
+        ),
+    ],
+)
+def test_a_git_file_this_user_may_not_read_is_warned_once(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    shape: str,
+    locked: str,
+    named: str,
+) -> None:
+    """The cases of :func:`test_a_git_file_that_cannot_be_read_is_warned_once` made by
+    a mode (000), as the issue found them, and the directories above: each one
+    warning naming the first file that could not be read (#2708). A probe for a
+    file's kind answers ``False`` where ``stat`` fails (``os.path``), the same on every
+    Python: pathlib's re-raise ``EACCES`` below 3.14."""
+    work_tree, file, main, subtype = _repository_shapes(tmp_path, shape)
+    locked_path = file if locked == "<file>" else main / locked
+    named_path = file if named == "<file>" else main / named
+    if named_path.parent.name == "worktree" or named_path.name == "worktree":
+        subtype = "git_head"
+    locked_path.chmod(0)
+    try:
+        root, remote_url, commit, seen = _analyse_git(work_tree / "src", monkeypatch)
+    finally:
+        locked_path.chmod(0o755)
+
+    assert (root, remote_url, commit) == (work_tree, None, None)
+    _cannot_be_read(named_path, subtype, seen)
+    assert "Permission denied" in seen[0][0]

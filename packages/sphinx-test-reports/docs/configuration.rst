@@ -519,6 +519,8 @@ An example of a JSON file, which supports the below configuration, can be seen i
       }
    }
 
+.. _tr_declarative:
+
 Declarative configuration (ubproject.toml)
 ------------------------------------------
 .. versionadded:: 2.0.0
@@ -601,9 +603,39 @@ paths in the directives are resolved against -- with ``rootdir = "docs"``,
 an input location, not an output directory: nothing is written there.
 ``report_template`` (:ref:`tr_report_template`) names a custom template file.
 Relative values of both are resolved against the directory containing the TOML
-file (not against ``conf.py`` or the working directory), so both consumers
-resolve them identically and the file stays self-describing when moved as a
-unit.
+file that sets them (not against ``conf.py`` or the working directory) -- for a
+value inherited through ``extend``, the directory of the file it is inherited
+from -- so both consumers resolve them identically and each file stays
+self-describing when moved as a unit.
+
+**Inheriting from a base file.** A file whose top-level ``extend`` names another
+file -- relative to the file that names it -- is read together with that base, and
+with every file the base extends in turn, as ubCode reads it. A ``[test_reports]``
+key the file does not set is inherited from the nearest file that does, and one it
+sets wins. ``file``, ``suite`` and ``case`` written as tables are folded key by
+key -- a nearer ``color = "#123456"`` changes only the colour of a base's ``case`` --
+while the positional list spelling is one value, kept whole;
+``[test_reports.build.needs]`` is folded key by key too, and a nearer
+``report_template = ""`` does not replace a base's template. The merged section
+is validated as one, and each file is held to the type of every key on its own,
+as ubCode holds it: a value of the wrong type in a base is an error even where a
+nearer file replaces it. A message about a key names the file the key came from,
+and so does the build's ``Applied ... from`` line. A base
+that is missing or not valid TOML, and an ``extend`` that leads back to a file
+already read, are errors, like a malformed key.
+
+.. code-block:: toml
+
+   # docs/ubproject.toml
+   extend = "../shared/ubproject.toml"
+
+   [test_reports]
+   case_id_length = 9         # wins over the base's
+
+   # shared/ubproject.toml
+   [test_reports]
+   rootdir = "reports"        # inherited: shared/reports, beside the base
+   case_id_length = 4
 
 **Deterministic IDs.** A build that imports a ``needs.json`` carrying
 deterministic case IDs, next to locally created test-case needs, must set

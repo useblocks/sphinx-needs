@@ -19,9 +19,10 @@ from sphinx_needs._jinja import render_template_string
 from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import SphinxNeedsData
 from sphinx_needs.defaults import NEEDS_PROFILING
+from sphinx_needs.errors import NoUri
 from sphinx_needs.exceptions import NeedsInvalidFilter
 from sphinx_needs.logging import get_logger, log_warning
-from sphinx_needs.need_item import NeedItem, NeedPartItem
+from sphinx_needs.need_item import NeedItem, NeedLink, NeedPartItem
 from sphinx_needs.string_links import (
     CompiledStringLink,
     compiled_string_links,
@@ -33,6 +34,7 @@ from sphinx_needs.views import NeedsAndPartsListView, NeedsView
 if TYPE_CHECKING:
     import matplotlib
     from matplotlib.figure import FigureBase
+    from sphinx.builders import Builder
 
 
 logger = get_logger(__name__)
@@ -172,6 +174,22 @@ def counted_ids(ids: Collection[str], noun: str = "", /) -> str:
     return f"{counted} ({named})"
 
 
+def relative_uri(builder: Builder, fromdocname: str, todocname: str) -> str | None:
+    """The URI of ``todocname`` relative to ``fromdocname``, or ``None`` when the
+    builder leaves ``todocname`` out of its output.
+
+    ``latex`` and ``texinfo`` write only the documents they include (a start document,
+    what its toctree reaches, and its appendices), and raise
+    :class:`~sphinx.errors.NoUri` for any other, such as an ``:orphan:`` page. A caller
+    given ``None`` writes the text it would have linked, as Sphinx writes a
+    cross-reference whose target the builder leaves out.
+    """
+    try:
+        return builder.get_relative_uri(fromdocname, todocname)
+    except NoUri:
+        return None
+
+
 def row_col_maker(
     app: Sphinx,
     fromdocname: str,
@@ -216,9 +234,6 @@ def row_col_maker(
             data = [value]
 
         for index, datum in enumerate(data):
-            link_id = datum
-            link_part = None
-
             needs_schema = SphinxNeedsData(env).get_schema()
             link_list = []
             for link_field in needs_schema.iter_link_fields():
@@ -231,9 +246,13 @@ def row_col_maker(
                 if need_key in link_conf.options and len(datum) != 0
             ]
 
-            if need_key in link_list and "." in datum:
-                link_id = datum.split(".")[0]
-                link_part = datum.split(".")[1]
+            # a link is read as a link is read everywhere: its address split once,
+            # at the first `.` (a value of a column holding no links names a need)
+            link = (
+                NeedLink.parse_address(datum)
+                if need_key in link_list
+                else NeedLink(id=datum)
+            )
 
             datum_text = prefix + str(datum)
             text_col = nodes.Text(datum_text)
@@ -249,37 +268,53 @@ def row_col_maker(
 
                     if make_ref:
                         if need_info["is_external"]:
-                            assert need_info["external_url"] is not None, (
-                                "external_url must be set for external needs"
-                            )
+                            # a part's row links the part's anchor
                             ref_col["refuri"] = check_and_calc_base_url_rel_path(
-                                need_info["external_url"], fromdocname
+                                external_item_url(need_info, needs_config), fromdocname
                             )
                             ref_col["classes"].append(need_info["external_css"])
                             row_col["classes"].append(need_info["external_css"])
-                        elif _docname := need_info["docname"]:
-                            ref_col["refuri"] = builder.get_relative_uri(
-                                fromdocname, _docname
-                            )
-                            ref_col["refuri"] += "#" + datum
+                        elif (_docname := need_info["docname"]) and (
+                            uri := relative_uri(builder, fromdocname, _docname)
+                        ) is not None:
+                            ref_col["refuri"] = uri + "#" + datum
                     elif ref_lookup:
-                        temp_need = all_needs[link_id]
+                        # a link to a need that does not exist is written as text
+                        # (the KeyError below), and so is a link to a part its need
+                        # does not have: both are dead links. An address naming a
+                        # need whole (an id holding a `.`) is that need, and is
+                        # rendered as it was: what such a link means is not settled
+                        temp_need = all_needs[link.id]
+                        if (
+                            link.part is not None
+                            and datum not in all_needs
+                            and temp_need.get_part(link.part) is None
+                        ):
+                            raise KeyError(datum)
                         if temp_need["is_external"]:
                             assert temp_need["external_url"] is not None, (
                                 "external_url must be set for external needs"
                             )
+                            external_url = temp_need["external_url"]
+                            if link.part is not None and datum not in all_needs:
+                                # a link to a part links the part's anchor
+                                external_url = external_part_url(
+                                    external_url,
+                                    temp_need["id"],
+                                    link.part,
+                                    id_prefixes=_external_source_prefixes(needs_config),
+                                )
                             ref_col["refuri"] = check_and_calc_base_url_rel_path(
-                                temp_need["external_url"], fromdocname
+                                external_url, fromdocname
                             )
                             ref_col["classes"].append(temp_need["external_css"])
                             row_col["classes"].append(temp_need["external_css"])
-                        elif _docname := temp_need["docname"]:
-                            ref_col["refuri"] = builder.get_relative_uri(
-                                fromdocname, _docname
-                            )
-                            ref_col["refuri"] += "#" + temp_need["id"]
-                            if link_part:
-                                ref_col["refuri"] += "." + link_part
+                        elif (_docname := temp_need["docname"]) and (
+                            uri := relative_uri(builder, fromdocname, _docname)
+                        ) is not None:
+                            ref_col["refuri"] = uri + "#" + temp_need["id"]
+                            if link.part is not None:
+                                ref_col["refuri"] += "." + link.part
 
                 except KeyError:
                     para_col += text_col
@@ -290,7 +325,8 @@ def row_col_maker(
                     else:
                         # a need in no document and not external (``add_need(docname=None)``)
                         # has nothing to link to, and a reference with no target would
-                        # end the HTML build; the text alone (#2244)
+                        # end the HTML build; the text alone (#2244). So has a need on a
+                        # page the builder leaves out (`relative_uri` gave ``None``)
                         para_col += text_col
             elif matching_link_confs:
                 para_col += match_string_link(
@@ -375,11 +411,23 @@ def import_prefix_link_edit(
                 )
 
 
+_WHOLE_ID_BEFORE = r"(?<!\w)(?<![\w-]::)"
+"""Before a whole id: no word character, and no ``::`` that follows one or a ``-``."""
+_WHOLE_ID_AFTER = r"(?!\w)(?!::[\w-])"
+"""After a whole id: no word character, and no ``::`` that a word character or ``-``
+follows."""
+
+
 def _whole_ids_pattern(ids: Iterable[str]) -> re.Pattern[str] | None:
-    """A pattern matching any of ``ids`` where it stands as a whole word.
+    """A pattern matching any of ``ids`` where it stands as a whole id.
 
     An id is matched where no word character (a letter of any script, a digit, ``_``)
-    adjoins it, so an id inside a longer word is not one; of two ids where one begins
+    adjoins it, so an id inside a longer word is not one. Nor is an id that is one end
+    of a longer ``::``-joined id: one directly after a ``::`` that itself follows a word
+    character or a ``-`` (``other::REQ_1``), or directly before a ``::`` that a word
+    character or a ``-`` follows (``REQ_1::x``). A single ``:`` beside an id is still a
+    boundary (``:need:`REQ_1```), and so is a ``::`` that ends the text or is followed
+    by white space (``see REQ_1::`` before a literal block). Of two ids where one begins
     the other, the longer is tried first, so an id holding another (``REQ_X-REQ_Y``) is
     matched whole. The ids are merged into a trie -- a common beginning is matched once
     -- so a text is scanned in time that hardly grows with the number of ids (one
@@ -393,11 +441,15 @@ def _whole_ids_pattern(ids: Iterable[str]) -> re.Pattern[str] | None:
     if not ids:
         return None
     try:
-        return re.compile(r"(?<!\w)" + _trie_pattern(ids) + r"(?!\w)")
+        return re.compile(_WHOLE_ID_BEFORE + _trie_pattern(ids) + _WHOLE_ID_AFTER)
     except RecursionError:
         longest = sorted(ids, key=len, reverse=True)
         return re.compile(
-            r"(?<!\w)(?:" + "|".join(re.escape(i) for i in longest) + r")(?!\w)"
+            _WHOLE_ID_BEFORE
+            + "(?:"
+            + "|".join(re.escape(i) for i in longest)
+            + ")"
+            + _WHOLE_ID_AFTER
         )
 
 
@@ -526,6 +578,42 @@ def external_part_url(
         if not prefix or prefix in id_prefixes:
             return f"{base}#{fragment}.{part_id}"
     return external_url
+
+
+def external_item_url(
+    need: NeedItem | NeedPartItem, config: NeedsSphinxConfig, /
+) -> str:
+    """The URL an external need, or a part of one, links to.
+
+    A need's is its ``external_url``; a part's is the part's anchor where that URL
+    names one (:func:`external_part_url`), as ``:need:`` and a card's outgoing links
+    write it, and the need's URL otherwise.
+
+    :param need: An external need, or a part of one.
+    :param config: The project's configuration, for its external sources' prefixes.
+    :return: The URL to link the need or part to.
+    """
+    url = need["external_url"]
+    assert url is not None, "external_url must be set for external needs"
+    if not need["is_part"]:
+        return url
+    need_id = need["id_parent"]
+    return external_part_url(
+        url,
+        need_id,
+        # `id_complete` is `<need id>.<part id>` (a needtable's copy rewrites `id`)
+        need["id_complete"][len(need_id) + 1 :],
+        id_prefixes=_external_source_prefixes(config),
+    )
+
+
+def _external_source_prefixes(config: NeedsSphinxConfig, /) -> set[str]:
+    """The prefix of each external source of the project, as a part's URL is computed
+    from them (:func:`external_part_url`)."""
+    # imported here: the loader's module imports the API, which imports this one
+    from sphinx_needs.external_needs import external_source_prefixes
+
+    return external_source_prefixes(config)
 
 
 class FilterFunc(Protocol):

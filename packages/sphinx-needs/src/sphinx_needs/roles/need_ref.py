@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import contextlib
 import re
 from collections.abc import Iterable
 from typing import Any
@@ -15,6 +14,7 @@ from sphinx_needs.data import SphinxNeedsData
 from sphinx_needs.errors import NoUri
 from sphinx_needs.logging import get_logger, log_warning
 from sphinx_needs.need_item import NeedItem, NeedLink
+from sphinx_needs.roles._unresolved import report_unresolved, unresolved_node
 from sphinx_needs.utils import check_and_calc_base_url_rel_path, external_part_url
 
 log = get_logger(__name__)
@@ -133,23 +133,15 @@ def process_need_ref(
                 location=None,
             )
 
-    # the prefix each external source puts before the ids of its file (external_needs.py)
-    external_id_prefixes = {
-        source.get("id_prefix", "") for source in needs_config.external_needs
-    }
+    # the prefix each external source puts before the ids of its file, its namespace's
+    # or its id_prefix (imported here: the loader's module imports the API, which
+    # imports this one)
+    from sphinx_needs.external_needs import external_source_prefixes
+
+    external_id_prefixes = external_source_prefixes(needs_config)
 
     # for node_need_ref in doctree.findall(NeedRef):
     for node_need_ref in found_nodes:
-        # Let's create a dummy node, for the case we will not be able to create a real reference
-        new_node_ref = make_refnode(
-            builder,
-            fromdocname,
-            fromdocname,
-            "Unknown need",
-            node_need_ref[0].deepcopy(),
-            node_need_ref["reftarget"] + "?",
-        )
-
         # It is possible to change the prefix / postfix easily here.
         prefix = "[["
         postfix = "]]"
@@ -160,23 +152,12 @@ def process_need_ref(
         need_id_part = need_link.part
         need_id_complete = need_link.to_link_string()
 
-        if need_id_main not in all_needs:
-            log_warning(
-                log,
-                f"linked need {node_need_ref['reftarget']} not found",
-                "link_ref",
-                location=node_need_ref,
-            )
-        elif (
+        if need_id_main not in all_needs or (
             need_id_part is not None
             and need_id_part not in all_needs[need_id_main]["parts"]
         ):
-            log_warning(
-                log,
-                f"linked need part {node_need_ref['reftarget']} not found",
-                "link_ref",
-                location=node_need_ref,
-            )
+            report_unresolved(app, all_needs, node_need_ref)
+            new_node_ref = unresolved_node(node_need_ref)
         else:
             target_need = all_needs[need_id_main]
 
@@ -273,10 +254,8 @@ def process_need_ref(
 
             node_need_ref[0].children[0] = nodes.Text(link_text)  # ty: ignore[invalid-assignment]
 
-            with contextlib.suppress(NoUri):
-                if not target_need["is_external"] and (
-                    _docname := target_need["docname"]
-                ):
+            if not target_need["is_external"] and (_docname := target_need["docname"]):
+                try:
                     new_node_ref = make_refnode(
                         builder,
                         fromdocname,
@@ -285,35 +264,37 @@ def process_need_ref(
                         node_need_ref[0].deepcopy(),
                         node_need_ref["reftarget"],
                     )
-                elif target_need["is_external"]:
-                    assert target_need["external_url"] is not None, (
-                        "external_url must be set for external needs"
-                    )
-                    external_url = target_need["external_url"]
-                    if need_id_part is None:
-                        # a whole external need: its id, as documented (roles.rst)
-                        new_node_ref = nodes.reference(
-                            target_need["id"], target_need["id"]
-                        )
-                    else:
-                        # a part: the text computed above, in the role's inner node,
-                        # as the internal branch writes it, linked to the part's anchor
-                        new_node_ref = nodes.reference(
-                            "", "", node_need_ref[0].deepcopy()
-                        )
-                        external_url = external_part_url(
-                            external_url,
-                            target_need["id"],
-                            need_id_part,
-                            id_prefixes=external_id_prefixes,
-                        )
-                    new_node_ref["refuri"] = check_and_calc_base_url_rel_path(
-                        external_url, fromdocname
-                    )
-                    new_node_ref["classes"].append(target_need["external_css"])
-                else:
-                    # in no document and not external (``add_need(docname=None)``):
-                    # nothing to link to, so the text alone (#2244)
+                except NoUri:
+                    # the builder leaves the need's page out (a latex or texinfo
+                    # document that does not include it): the text alone, as Sphinx
+                    # writes a cross-reference whose target the builder leaves out
+                    # (#2672)
                     new_node_ref = node_need_ref[0].deepcopy()
+            elif target_need["is_external"]:
+                assert target_need["external_url"] is not None, (
+                    "external_url must be set for external needs"
+                )
+                external_url = target_need["external_url"]
+                if need_id_part is None:
+                    # a whole external need: its id, as documented (roles.rst)
+                    new_node_ref = nodes.reference(target_need["id"], target_need["id"])
+                else:
+                    # a part: the text computed above, in the role's inner node,
+                    # as the internal branch writes it, linked to the part's anchor
+                    new_node_ref = nodes.reference("", "", node_need_ref[0].deepcopy())
+                    external_url = external_part_url(
+                        external_url,
+                        target_need["id"],
+                        need_id_part,
+                        id_prefixes=external_id_prefixes,
+                    )
+                new_node_ref["refuri"] = check_and_calc_base_url_rel_path(
+                    external_url, fromdocname
+                )
+                new_node_ref["classes"].append(target_need["external_css"])
+            else:
+                # in no document and not external (``add_need(docname=None)``):
+                # nothing to link to, so the text alone (#2244)
+                new_node_ref = node_need_ref[0].deepcopy()
 
         node_need_ref.replace_self(new_node_ref)

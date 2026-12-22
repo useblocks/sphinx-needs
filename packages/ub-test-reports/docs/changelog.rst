@@ -3,6 +3,39 @@
 Changelog
 =========
 
+.. _`release:2.1.0`:
+
+2.1.0
+-----
+
+:Released: 2026-12-07
+
+A ``ubproject.toml`` whose ``extend`` names a base file is read with it, through
+ub-project, as ubCode reads it: a ``[test_reports]`` kept in a shared base is no longer
+missed, and a relative ``rootdir`` or ``report_template`` set there resolves at the base's
+directory. ``read_project_section`` reads the section with the file each key came from. A
+project without ``extend`` is read exactly as before. It requires ub-project 1.4.0
+(``>=1.4.0,<2``); sphinx-test-reports 4.1.0 requires this release.
+
+New and Improved
+................
+
+- ✨ A ``ubproject.toml`` whose top-level ``extend`` names a base file is read with that
+  base and every file it extends, through ub-project, as ubCode reads it: a
+  ``[test_reports]`` kept in a shared base is read, where it was silently missed
+  (`#2469 <https://github.com/useblocks/sphinx-needs/issues/2469>`__). A key is taken from
+  the nearest file that sets it; ``file``, ``suite`` and ``case`` tables, ``build`` and
+  ``build.needs`` are folded key by key, and a nearer ``report_template = ""`` does not
+  replace a base's. A relative ``rootdir`` or ``report_template`` is anchored at the
+  directory of the file that set it, the merged section is validated as one, every file of
+  the chain is held to the type of each key on its own (ubCode's per-file reading: a
+  wrong-typed value in a base is refused even where a nearer file replaces it), a message
+  about a key names that key's file, and a cycle or a missing or invalid base is a
+  ``TomlConfigError``. ``read_project_section`` is ``load_project_config`` with the file
+  each key came from and the files it extends, and the converter's ``reading [test_reports]
+  from`` line names those files too. A project without ``extend`` is read, anchored and refused exactly as
+  before. A change to the ``[test_reports]`` model, matching ubCode's.
+
 .. _`release:2.0.0`:
 
 2.0.0

@@ -3,7 +3,9 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Required, TypedDict, cast
 
-from jsonschema import ValidationError, validate
+# jsonschema is imported in each `check_schema`, where a configuration is checked, and not
+# here: it is a third of what importing the analysis layer costs, and a process that only
+# analyses (the libclang audit's children, `codelinks --help`) checks nothing
 
 COMMENT_FILETYPE = {
     "cpp": ["c", "ci", "cpp", "cc", "cxx", "h", "hpp", "hxx", "hh", "ihl"],
@@ -27,6 +29,11 @@ COMMENT_FILETYPE = {
     # PyPI, so it cannot be wired in here. Track fish separately if a PyPI
     # grammar becomes available.
     "bash": ["sh", "bash", "zsh", "ksh"],
+    # Scripts, script modules and module manifests: all three are PowerShell
+    # source with `#` and `<# #>` comments.
+    "powershell": ["ps1", "psm1", "psd1"],
+    "vhdl": ["vhd", "vhdl"],
+    "swift": ["swift"],
 }
 
 
@@ -83,6 +90,12 @@ class CommentType(str, Enum):  # noqa: UP042  # StrEnum changes str(member), whi
     jsonc = "jsonc"
     # @Support Bash style comments, IMPL_BASH_1, impl, [FE_BASH]
     bash = "bash"
+    # @Support PowerShell style comments, IMPL_PS_1, impl, [FE_POWERSHELL]
+    powershell = "powershell"
+    # @Support VHDL style comments, IMPL_VHDL_1, impl, [FE_VHDL]
+    vhdl = "vhdl"
+    # @Support Swift style comments, IMPL_SWIFT_1, impl, [FE_SWIFT]
+    swift = "swift"
 
 
 def default_exclude_for_comment_type(comment_type: str) -> list[str]:
@@ -183,6 +196,8 @@ class SourceDiscoverConfig:
         return None
 
     def check_schema(self) -> list[str]:
+        from jsonschema import ValidationError, validate
+
         errors = []
         for _field_name in self.field_names():
             schema = self.get_schema(_field_name)

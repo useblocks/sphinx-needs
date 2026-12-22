@@ -7,7 +7,11 @@ from typing import Any
 from docutils import nodes
 from docutils.parsers.rst import directives
 
-from sphinx_test_reports.directives.test_common import TestCommonDirective, error_node
+from sphinx_test_reports.directives.test_common import (
+    TestCommonDirective,
+    error_node,
+    generative_directive,
+)
 from sphinx_test_reports.exceptions import InvalidConfigurationError
 
 # fmt: on
@@ -35,6 +39,9 @@ def _indented_body(lines: Iterable[str], template: str) -> str:
     return "\n".join([first, *(indent + line if line.strip() else "" for line in rest)])
 
 
+# generative: never run in an imported need's content, drawn or hidden
+# (sphinx-needs#1320, #2658), where sphinx-needs reports it once
+@generative_directive
 class TestReportDirective(TestCommonDirective):
     """
     Directive for showing test suites.

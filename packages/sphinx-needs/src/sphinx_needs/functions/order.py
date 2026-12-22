@@ -51,6 +51,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any, Final, TypeVar
 
+from sphinx_needs._part_address import need_at
 from sphinx_needs.derive import DeriveCall, is_union
 from sphinx_needs.functions.common import (
     calc_sum,
@@ -152,7 +153,9 @@ _SELECTORS: Final[Mapping[str, frozenset[str]]] = {
     "calc_sum": frozenset({"option", "filter", "links_only"}),
     "links_from_content": frozenset({"need_id", "filter"}),
     "links_from_filter": frozenset({"filter", "include_self", "include_parts"}),
-    "links_from_match": frozenset({"field", "equals", "filter", "include_self"}),
+    "links_from_match": frozenset(
+        {"field", "equals", "filter", "include_self", "include_parts"}
+    ),
 }
 #: the selectors that hold a flag, not a name or a filter
 _FLAGS: Final = frozenset({"links_only", "include_self", "include_parts"})
@@ -291,8 +294,8 @@ def filter_names(
     nor are the names the filter context supplies over the need's fields (``search``,
     ``c``, ``var``, and ``not_fields``, the keys of ``needs_filter_data``). A builtin's
     name is kept: a field of that name shadows it, and no other is computed.
-    ``c.this_doc()`` reads ``docname`` and ``c.is_a(...)`` ``type``, which nothing
-    computes. A filter that does not parse reads nothing here; evaluating it reports
+    ``c.this_doc()`` reads ``docname``, ``c.is_a(...)`` ``type``, and ``c.id.<facet>``
+    and ``c.in_namespace(...)`` ``id``, which nothing computes. A filter that does not parse reads nothing here; evaluating it reports
     the error.
 
     :param filter_string: The filter.
@@ -332,6 +335,12 @@ def filter_names(
         for node in ast.walk(tree)
         if isinstance(node, ast.Attribute) and node.attr == "is_a"
     }
+    #: the `c` of each `c.id` and `c.in_namespace`, which read the id
+    id_checks = {
+        id(node.value)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Attribute) and node.attr in ("id", "in_namespace")
+    }
     names: set[str] = set()
     opaque = False
     for node in ast.walk(tree):
@@ -346,9 +355,15 @@ def filter_names(
         elif node.id not in _FILTER_GLOBALS and node.id not in not_fields:
             names.add(node.id)
         elif node.id == "c":
-            # `c` itself is no field: `c.is_a(...)` reads the type, any other use of it
-            # (`c.this_doc()`, a bare `c`) the document
-            names.add("type" if id(node) in is_a_checks else "docname")
+            # `c` itself is no field: `c.is_a(...)` reads the type, `c.id.<facet>` and
+            # `c.in_namespace(...)` the id (which never changes after creation), any
+            # other use of it (`c.this_doc()`, a bare `c`) the document
+            if id(node) in is_a_checks:
+                names.add("type")
+            elif id(node) in id_checks:
+                names.add("id")
+            else:
+                names.add("docname")
     return FilterNames(frozenset(names), frozenset(current), opaque)
 
 
@@ -839,9 +854,12 @@ class _CallReads:
         option = args.get("option")
         need_id = args.get("need_id")
         filter_string = args.get("filter")
-        if need_id and need_id not in self.project.needs:
-            return  # the call fails: no such need
-        source = need_id or self.need.id
+        source = self.need.id
+        if need_id:
+            # a part address reads as its need
+            if (named := need_at(self.project.needs, need_id)) is None:
+                return  # the call fails: no such need
+            source = named.id
         if not filter_string:
             self._read(source, option)
             return
@@ -929,7 +947,12 @@ class _CallReads:
         names = self._filter(filter_string)
         if names is None:
             return
-        source = args.get("need_id") or self.need.id
+        source = self.need.id
+        if need_id := args.get("need_id"):
+            # a part address reads as its need
+            if (named := need_at(self.project.needs, need_id)) is None:
+                return  # the call fails: no such need
+            source = named.id
         for target in self.project.content_refs(source):
             for read in sorted(names.names | names.current):
                 self._read(target, read)
@@ -1098,7 +1121,7 @@ class _RuleReads(_CallReads):
             for name in sorted(where):
                 self._column(name, None, rule.where)
         elif rule.kind == "content_links":
-            source = rule.from_need or self.need.id
+            source = self._from_need(rule.from_need)
             for target in self.project.content_refs(source):
                 for name in sorted(where):
                     self._read(target, name)
@@ -1111,7 +1134,7 @@ class _RuleReads(_CallReads):
                 if name not in rule.exclude:
                     self._read(self.need.id, name)
         elif rule.kind == "copy" and rule.over is None:
-            self._read(rule.from_need or self.need.id, rule.field)
+            self._read(self._from_need(rule.from_need), rule.field)
         elif rule.path:
             self._path(rule.over, rule.field, where)
         else:
@@ -1129,6 +1152,15 @@ class _RuleReads(_CallReads):
             self.reads.scope = _appended(
                 self.reads.scope, OutOfScope(self.what, tuple(self.scope))
             )
+
+    def _from_need(self, from_need: str | None) -> str:
+        """The id of the need a rule reads: its own, or the one ``from`` names, a part
+        address reading as its need; an address naming no need is returned as written,
+        which names no need here either, so the rule reads nothing."""
+        if from_need is None:
+            return self.need.id
+        named = need_at(self.project.needs, from_need)
+        return from_need if named is None else named.id
 
     def _path(self, over: str | None, field: str | None, where: frozenset[str]) -> None:
         """The reads of a ``copy`` or ``collect`` on a link type, computed with the

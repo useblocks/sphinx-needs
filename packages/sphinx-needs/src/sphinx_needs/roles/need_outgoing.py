@@ -6,13 +6,23 @@ from docutils import nodes
 from sphinx.application import Sphinx
 from sphinx.util.nodes import make_refnode
 
+from sphinx_needs._part_address import NeedAndPart, need_and_part_at
 from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import SphinxNeedsData
 from sphinx_needs.errors import NoUri
 from sphinx_needs.logging import get_logger
 from sphinx_needs.need_item import NeedItem
 from sphinx_needs.needs_schema import FieldsSchema
-from sphinx_needs.utils import check_and_calc_base_url_rel_path, split_need_id
+from sphinx_needs.roles._unresolved import (
+    DEAD_LINK_CLASS,
+    report_unresolved,
+    unresolved_node,
+)
+from sphinx_needs.utils import (
+    check_and_calc_base_url_rel_path,
+    external_part_url,
+    split_need_id,
+)
 from sphinx_needs.views import NeedsView
 
 log = get_logger(__name__)
@@ -20,6 +30,27 @@ log = get_logger(__name__)
 
 class NeedOutgoing(nodes.Inline, nodes.Element):
     pass
+
+
+def role_target_need(
+    app: Sphinx,
+    needs: NeedsView,
+    node: nodes.Element,
+    fromdocname: str,
+) -> NeedAndPart | None:
+    """The need the target of the role *node* names, and the part when it names one
+    (:func:`~sphinx_needs._part_address.need_and_part_at`).
+
+    A target that does not resolve is reported and drawn as ``:need:`` reports and
+    draws one (:mod:`~sphinx_needs.roles._unresolved`): a ``link_ref`` warning naming the
+    target as written, and the role replaced by its text in the dead-link class;
+    ``None`` is returned. It ended the build.
+    """
+    if (found := need_and_part_at(needs, node["reftarget"])) is not None:
+        return found
+    report_unresolved(app, needs, node)
+    node.replace_self(unresolved_node(node))
+    return None
 
 
 def process_need_outgoing(
@@ -33,11 +64,21 @@ def process_need_outgoing(
     needs_config = NeedsSphinxConfig(app.config)
     needs_schema = SphinxNeedsData(env).get_schema()
 
+    # the external sources' prefixes, as `:need:` reads them for a part's anchor
+    # (imported here: the loader's module imports the API, which imports this one)
+    from sphinx_needs.external_needs import external_source_prefixes
+
+    external_id_prefixes = external_source_prefixes(needs_config)
+
     # for node_need_ref in doctree.findall(NeedOutgoing):
     for node_need_ref in found_nodes:
         node_link_container = nodes.inline()
         needs_all_needs = SphinxNeedsData(env).get_needs_view()
-        ref_need = needs_all_needs[node_need_ref["reftarget"]]
+        target = role_target_need(app, needs_all_needs, node_need_ref, fromdocname)
+        if target is None:
+            continue
+        # a part has no links of its own: a part address lists its need's
+        ref_need = target.need
 
         # Let's check if NeedIncoming shall follow a specific link type
         if "link_type" in node_need_ref.attributes:
@@ -59,65 +100,80 @@ def process_need_outgoing(
                 and need_id_main in needs_all_needs
                 and need_id_part in needs_all_needs[need_id_main]["parts"]
             ):
-                try:
-                    target_need = needs_all_needs[need_id_main]
-                    if need_id_part and need_id_part in target_need["parts"]:
-                        part_content = target_need["parts"][need_id_part]["content"]
-                        target_title = (
-                            part_content
-                            if len(part_content) < 30
-                            else part_content[:27] + "..."
-                        )
-                        target_id = ".".join([need_id_main, need_id_part])
-                    else:
-                        target_title = target_need["title"]
-                        target_id = target_need["id"]
+                target_need = needs_all_needs[need_id_main]
+                if need_id_part and need_id_part in target_need["parts"]:
+                    part_content = target_need["parts"][need_id_part]["content"]
+                    target_title = (
+                        part_content
+                        if len(part_content) < 30
+                        else part_content[:27] + "..."
+                    )
+                    target_id = ".".join([need_id_main, need_id_part])
+                else:
+                    target_title = target_need["title"]
+                    target_id = target_need["id"]
 
-                    if needs_config.show_link_title:
-                        link_text = f"{target_title}"
+                if needs_config.show_link_title:
+                    link_text = f"{target_title}"
 
-                        if needs_config.show_link_id:
-                            link_text += f" ({target_id})"
-                    else:
-                        link_text = target_id
+                    if needs_config.show_link_id:
+                        link_text += f" ({target_id})"
+                else:
+                    link_text = target_id
 
-                    if needs_config.show_link_type:
-                        link_text += " [{type}]".format(type=target_need["type_name"])
+                if needs_config.show_link_type:
+                    link_text += " [{type}]".format(type=target_need["type_name"])
 
-                    node_need_ref[0] = nodes.Text(link_text)
+                node_need_ref[0] = nodes.Text(link_text)
 
-                    if not target_need["is_external"] and (
-                        _docname := target_need["docname"]
-                    ):
+                if not target_need["is_external"] and (
+                    _docname := target_need["docname"]
+                ):
+                    try:
                         new_node_ref = make_refnode(
                             builder,
                             fromdocname,
                             _docname,
                             target_id,
                             node_need_ref[0].deepcopy(),
-                            node_need_ref["reftarget"],
+                            ref_need["id"],
                         )
-                    elif target_need["is_external"]:
-                        assert target_need["external_url"] is not None, (
-                            "External URL must be set"
+                    except NoUri:
+                        # the builder leaves the need's page out (a latex or texinfo
+                        # document that does not include it): the text alone, as
+                        # `:need:` writes it (#2672)
+                        new_node_ref = node_need_ref[0].deepcopy()
+                elif target_need["is_external"]:
+                    assert target_need["external_url"] is not None, (
+                        "External URL must be set"
+                    )
+                    external_url = target_need["external_url"]
+                    if need_id_part:
+                        # a part: the text the row gives a part, linked to the
+                        # part's anchor, as `:need:` links it
+                        new_node_ref = nodes.reference(
+                            "", "", node_need_ref[0].deepcopy()
                         )
+                        external_url = external_part_url(
+                            external_url,
+                            target_need["id"],
+                            need_id_part,
+                            id_prefixes=external_id_prefixes,
+                        )
+                    else:
                         new_node_ref = nodes.reference(
                             target_need["id"], target_need["id"]
                         )
-                        new_node_ref["refuri"] = check_and_calc_base_url_rel_path(
-                            target_need["external_url"], fromdocname
-                        )
-                        new_node_ref["classes"].append(target_need["external_css"])
-                    else:
-                        # in no document and not external (``add_need(docname=None)``):
-                        # nothing to link to, so the text alone (#2244)
-                        new_node_ref = node_need_ref[0].deepcopy()
+                    new_node_ref["refuri"] = check_and_calc_base_url_rel_path(
+                        external_url, fromdocname
+                    )
+                    new_node_ref["classes"].append(target_need["external_css"])
+                else:
+                    # in no document and not external (``add_need(docname=None)``):
+                    # nothing to link to, so the text alone (#2244)
+                    new_node_ref = node_need_ref[0].deepcopy()
 
-                    node_link_container += new_node_ref
-
-                except NoUri:
-                    # If the given need id can not be found, we must pass here....
-                    pass
+                node_link_container += new_node_ref
 
             else:
                 # Let's add a normal text here instead of a link.
@@ -126,7 +182,7 @@ def process_need_outgoing(
                 if need_id_part:
                     link_text += f".{need_id_part}"
                 dead_link_text = nodes.Text(link_text)
-                dead_link_para = nodes.inline(classes=["needs_dead_link"])
+                dead_link_para = nodes.inline(classes=[DEAD_LINK_CLASS])
                 dead_link_para.append(dead_link_text)
                 node_link_container += dead_link_para
 

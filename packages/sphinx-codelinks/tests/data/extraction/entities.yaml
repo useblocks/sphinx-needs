@@ -14,7 +14,9 @@
 #   entity_kind     the expected ``scope.entity_kind`` (``null``: ``scope`` is ``null``,
 #                   unless ``node_kind`` is given)
 #   node_kind       (optional) the expected ``scope.kind``, for an entity bound but not
-#                   named (``entity_kind`` and ``qualified_name`` both ``null``)
+#                   named (``entity_kind`` and ``qualified_name`` both ``null``), or a
+#                   VHDL design element no kind fits (``entity_kind`` ``null``, its
+#                   name's last component a ``scope``)
 #   qualified_name  the expected in-file name: the compiler's name without the module,
 #                   crate or package prefix, which the file's path decides
 #   start           the expected ``scope.start``: the first line of the definition as
@@ -36,6 +38,9 @@
 #   Go      go 1.24 build, go tool nm; go doc for the types
 #   TS      the TypeScript checker's getFullyQualifiedName on each declaration
 #   C#      no compiler: syntax-only
+#   VHDL    no compiler: syntax-only, by VHDL's expanded names (``pkg.add``)
+#   Swift   no compiler: syntax-only, by Swift's full names: a callable's base name and
+#           argument labels (``Widget.greet(name:_:)``, ``init(x:)``, ``subscript(_:)``)
 #
 # Rust names follow the compiler's v0 form for trait impls (``<Widget as Shape>::area``)
 # and the path form for inherent methods (``Widget::new``); a generic function or impl
@@ -1510,6 +1515,47 @@ rule_doc_comment_file_block_is_file_level_ts:
   truth:
     - {id: REQ_R_FILE_TS, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "JSDoc: @fileoverview documents the file"}
 
+rule_doc_line_file_tag_on_another_line_cpp:
+  # A ``///`` line is a comment of its own: a marker on the line after a ``/// @file``
+  # line documents the next item, a blank line after the two or not. Only VHDL reads a
+  # run of doc lines (``--!``) as one comment for ``@file``.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    /// @file widget.h
+    /// @Widget, IMPL_R_DOC_RUN_FILE_CPP, impl
+
+    int f();
+  truth:
+    - {id: IMPL_R_DOC_RUN_FILE_CPP, outcome: exact, entity_kind: "function", qualified_name: "f", start: 4, mechanism: doc_comment, compiler: "syntax-only: rule case"}
+
+rule_doc_line_file_tag_on_another_line_rust:
+  # As in C++: a Rust ``///`` line after a ``/// \file`` line documents the next item.
+  lang: rust
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    /// \file widget.rs
+    /// @Widget, IMPL_R_DOC_RUN_FILE_RS, impl
+
+    fn f() {}
+  truth:
+    - {id: IMPL_R_DOC_RUN_FILE_RS, outcome: exact, entity_kind: "function", qualified_name: "f", start: 4, mechanism: doc_comment, compiler: "rustc: an outer doc comment is a #[doc] attribute of the next item"}
+
+rule_doc_line_file_tag_on_another_line_csharp:
+  # As in C++: a C# ``///`` line after a ``/// @file`` line documents the next item.
+  lang: csharp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    /// @file Widget.cs
+    /// @Widget, IMPL_R_DOC_RUN_FILE_CS, impl
+
+    class Widget {}
+  truth:
+    - {id: IMPL_R_DOC_RUN_FILE_CS, outcome: exact, entity_kind: "class", qualified_name: "Widget", start: 4, mechanism: doc_comment, compiler: "syntax-only: rule case"}
+
 rule_inner_attribute_is_no_entity_head:
   # An inner attribute (``#![...]``) applies to what it is inside, so it heads no item:
   # a marker after one on its row is trailing, and belongs to the module, or the file.
@@ -2285,6 +2331,327 @@ rule_cpp_friend_of_a_kept_class:
     - {id: IMPL_R_FRK_1, outcome: exact, entity_kind: "function", qualified_name: "lib::swap", start: 3, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: void lib::swap(Widget &, Widget &)"}
     - {id: IMPL_R_FRK_2, outcome: exact, entity_kind: "method", qualified_name: "lib::v1::Widget::draw", start: 6, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: void lib::v1::Widget::draw() (kept: lib::Widget would name two classes)"}
 
+rule_cpp_marker_before_a_friend_documents_its_function:
+  # A ``friend`` declaration or definition wraps the function it declares or defines, as
+  # a template header wraps its entity: a marker before it (or after it on its line) is
+  # attached to that function, named as clang names it, in its namespace (the class
+  # around it adds nothing), as Doxygen documents a friend. Every marker kind, a friend
+  # declared and one defined inline, an operator and a friend template. Before, each was
+  # attached to the class around it. A friend member of another class has a qualified
+  # name, which the analysis does not resolve: a marker before it stays with the class
+  # around it (rule_cpp_marker_before_a_qualified_friend_keeps_its_class).
+  lang: cpp
+  config: default
+  source: |
+    namespace ns {
+    struct Log;
+    struct Other { void g(); };
+    class Widget {
+    public:
+        // @Swaps two widgets, IMPL_R_FRD_1, impl
+        friend void swap(Widget&, Widget&);
+        // @need-ids: IMPL_R_FRD_2
+        friend void touch(Widget&) {}
+        // @need impl: A hidden friend's equality
+        // :id: IMPL_R_FRD_3
+        // @endneed
+        friend bool operator==(const Widget&, const Widget&) { return true; }
+        /** @Streams a widget, IMPL_R_FRD_4, impl */
+        friend Log& operator<<(Log&, const Widget&);
+        // @Visits a widget, IMPL_R_FRD_5, impl
+        template <typename V> friend void visit(Widget&, V);
+        // @Compares with any value, IMPL_R_FRD_6, impl
+        template <typename T>
+        friend bool operator<(const Widget&, const T&) { return false; }
+        friend void trail(Widget&); // @After a friend on its line, IMPL_R_FRD_7, impl
+        // @A friend member of another class, IMPL_R_FRD_8, impl
+        friend void Other::g();
+    };
+    }
+  truth:
+    - {id: IMPL_R_FRD_1, outcome: exact, entity_kind: "function", qualified_name: "ns::swap", start: 7, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: void ns::swap(Widget &, Widget &), a FRIEND_DECL's FUNCTION_DECL whose semantic parent is the namespace ns"}
+    - {id: IMPL_R_FRD_2, outcome: exact, entity_kind: "function", qualified_name: "ns::touch", start: 9, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: void ns::touch(Widget &)"}
+    - {id: IMPL_R_FRD_3, outcome: exact, entity_kind: "operator", qualified_name: "ns::operator==", start: 13, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: bool ns::operator==(const Widget &, const Widget &)"}
+    - {id: IMPL_R_FRD_4, outcome: exact, entity_kind: "operator", qualified_name: "ns::operator<<", start: 15, mechanism: doc_comment, compiler: "clang.cindex 18.1.1, fully qualified: Log &ns::operator<<(Log &, const Widget &)"}
+    - {id: IMPL_R_FRD_5, outcome: exact, entity_kind: "function", qualified_name: "ns::visit", start: 17, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: template <typename V> void ns::visit(Widget &, V)"}
+    - {id: IMPL_R_FRD_6, outcome: exact, entity_kind: "operator", qualified_name: "ns::operator<", start: 20, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: template <typename T> bool ns::operator<(const Widget &, const T &)"}
+    - {id: IMPL_R_FRD_7, outcome: exact, entity_kind: "function", qualified_name: "ns::trail", start: 21, mechanism: trailing, compiler: "clang.cindex 18.1.1, fully qualified: void ns::trail(Widget &)"}
+    - {id: IMPL_R_FRD_8, outcome: fallback, entity_kind: "class", qualified_name: "ns::Widget", start: 4, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: void ns::Other::g(), a FRIEND_DECL's CXX_METHOD whose semantic parent is Other -- a qualified friend is not resolved, so the class around it"}
+
+rule_cpp_marker_before_a_friend_class_keeps_its_class:
+  # A friend class is no entity (clang's FRIEND_DECL holds a reference to the class, or
+  # a CLASS_TEMPLATE for a friend class template, which declares no member of the class
+  # around it): a marker before one, of any kind, stays attached to the class around it.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    namespace ns {
+    struct Other;
+    template <typename T> struct Box;
+    class Widget {
+        // @Befriends a class, IMPL_R_FRCL_1, impl
+        friend class Other;
+        // @need-ids: IMPL_R_FRCL_2
+        friend struct Helper;
+        // @Befriends a type without its keyword, IMPL_R_FRCL_3, impl
+        friend Other;
+        // @Befriends a class template, IMPL_R_FRCL_4, impl
+        template <typename T> friend class Box;
+    };
+    }
+  truth:
+    - {id: IMPL_R_FRCL_1, outcome: fallback, entity_kind: "class", qualified_name: "ns::Widget", start: 4, mechanism: enclosing, compiler: "clang.cindex 18.1.1: FRIEND_DECL holds a TYPE_REF to ns::Other, no declaration -- the class around it"}
+    - {id: IMPL_R_FRCL_2, outcome: fallback, entity_kind: "class", qualified_name: "ns::Widget", start: 4, mechanism: enclosing, compiler: "clang.cindex 18.1.1: FRIEND_DECL holds a TYPE_REF to ns::Helper, no declaration -- the class around it"}
+    - {id: IMPL_R_FRCL_3, outcome: fallback, entity_kind: "class", qualified_name: "ns::Widget", start: 4, mechanism: enclosing, compiler: "clang.cindex 18.1.1: FRIEND_DECL holds a TYPE_REF to ns::Other, no declaration -- the class around it"}
+    - {id: IMPL_R_FRCL_4, outcome: fallback, entity_kind: "class", qualified_name: "ns::Widget", start: 4, mechanism: enclosing, compiler: "clang.cindex 18.1.1: FRIEND_DECL holds CLASS_TEMPLATE template <typename T> class Box, a friend class -- the class around it"}
+
+rule_cpp_marker_before_a_nested_friend:
+  # A friend in a nested class is named in its innermost enclosing namespace, however
+  # many classes are around it; outside every namespace, by its own name alone.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    namespace a { namespace b {
+    struct Outer {
+        struct Inner {
+            // @A nested class's friend, IMPL_R_FRN_1, impl
+            friend void reset(Inner&);
+        };
+    };
+    } }
+    struct Global {
+        // @need-ids: IMPL_R_FRN_2
+        friend int size(const Global&) { return 0; }
+    };
+  truth:
+    - {id: IMPL_R_FRN_1, outcome: exact, entity_kind: "function", qualified_name: "a::b::reset", start: 5, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: void a::b::reset(Inner &)"}
+    - {id: IMPL_R_FRN_2, outcome: exact, entity_kind: "function", qualified_name: "size", start: 11, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: int size(const Global &)"}
+
+rule_cpp_marker_inside_a_friend_head:
+  # A comment between ``friend`` and the function it declares is on that function's
+  # line, so a marker there is trailing to it; one between a template header and
+  # ``friend`` leads the friend template. Before, both were attached to the class.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    namespace ns {
+    struct W {
+        friend /* @Between friend and its function, IMPL_R_FRH_1, impl */ void f(W&);
+        template <typename T> /* @After a template header, IMPL_R_FRH_2, impl */ friend void h(T);
+    };
+    }
+  truth:
+    - {id: IMPL_R_FRH_1, outcome: exact, entity_kind: "function", qualified_name: "ns::f", start: 3, mechanism: trailing, compiler: "clang.cindex 18.1.1, fully qualified: void ns::f(W &)"}
+    - {id: IMPL_R_FRH_2, outcome: exact, entity_kind: "function", qualified_name: "ns::h", start: 4, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: template <typename T> void ns::h(T)"}
+
+rule_cpp_marker_before_a_qualified_friend_keeps_its_class:
+  # A friend whose name is qualified names a function declared elsewhere, which its
+  # qualifier looks up: the analysis does not resolve that lookup, so a marker before
+  # such a friend stays with the class around it, as before. So does one before a friend
+  # member that the grammar misreads (a conversion operator, a constructor or a
+  # destructor of another class).
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    void gl(int);
+    namespace ns2 { void q(int); struct M { void m(); }; }
+    namespace ns {
+    struct W;
+    void self(W&);
+    namespace detail { void help(W&); }
+    struct X { operator int() const; X(); ~X(); };
+    struct W {
+        // @Its own namespace written out, IMPL_R_FRQ_1, impl
+        friend void ns::self(W&);
+        // @need-ids: IMPL_R_FRQ_2
+        friend void ns2::q(int);
+        // @The global namespace, IMPL_R_FRQ_3, impl
+        friend void ::gl(int);
+        // @A member of a class of another namespace, IMPL_R_FRQ_4, impl
+        friend void ns2::M::m();
+        // @A nested namespace, IMPL_R_FRQ_5, impl
+        friend void detail::help(W&);
+        // @A conversion operator of another class, IMPL_R_FRQ_6, impl
+        friend X::operator int() const;
+        // @A destructor of another class, IMPL_R_FRQ_7, impl
+        friend X::~X();
+        // @A constructor of another class, IMPL_R_FRQ_8, impl
+        friend X::X();
+    };
+    }
+  truth:
+    - {id: IMPL_R_FRQ_1, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 8, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: void ns::self(W &) -- a qualified friend is not resolved, so the class around it"}
+    - {id: IMPL_R_FRQ_2, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 8, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: void ns2::q(int) -- a qualified friend is not resolved, so the class around it"}
+    - {id: IMPL_R_FRQ_3, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 8, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: void gl(int) -- a qualified friend is not resolved, so the class around it"}
+    - {id: IMPL_R_FRQ_4, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 8, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: void ns2::M::m() -- a qualified friend is not resolved, so the class around it"}
+    - {id: IMPL_R_FRQ_5, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 8, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: void ns::detail::help(W &) -- a qualified friend is not resolved, so the class around it"}
+    - {id: IMPL_R_FRQ_6, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 8, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: ns::X::operator int() const -- the grammar reads X::operator as a type, so the class around it"}
+    - {id: IMPL_R_FRQ_7, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 8, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: ns::X::~X() -- the grammar misreads it (a missing node), so the class around it"}
+    - {id: IMPL_R_FRQ_8, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 8, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: ns::X::X() -- the grammar misreads it, so the class around it"}
+
+rule_cpp_marker_before_a_friend_the_grammar_misses:
+  # The friend functions a marker before still leaves with the class around them: a
+  # defaulted comparison (the grammar reads ``= default`` as an initializer, as it does
+  # ``= delete``, at namespace scope too), a specialisation of a function template (``<>``,
+  # which in a class template the grammar does not read at all) and a function returning
+  # a function pointer.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    namespace ns {
+    template <class T> void tf(T);
+    template <class T> struct K;
+    template <class T> bool operator==(const K<T>&, const K<T>&);
+    struct W {
+        // @A defaulted equality, IMPL_R_FRG_1, impl
+        friend bool operator==(const W&, const W&) = default;
+        // @A deleted comparison, IMPL_R_FRG_2, impl
+        friend bool operator<(const W&, const W&) = delete;
+        // @A specialisation, IMPL_R_FRG_3, impl
+        friend void tf<>(W);
+        // @A function pointer's return, IMPL_R_FRG_4, impl
+        friend void (*fp(W&))(int);
+    };
+    template <class T> struct K {
+        // @A specialisation in a class template, IMPL_R_FRG_5, impl
+        friend bool operator== <>(const K&, const K&);
+    };
+    }
+  truth:
+    - {id: IMPL_R_FRG_1, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 5, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: bool ns::operator==(const W &, const W &) = default -- read as an initialised declaration, so the class around it"}
+    - {id: IMPL_R_FRG_2, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 5, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: bool ns::operator<(const W &, const W &) = delete -- read as an initialised declaration, so the class around it"}
+    - {id: IMPL_R_FRG_3, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 5, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: template<> void ns::tf<>(W) -- a specialisation is not named, so the class around it"}
+    - {id: IMPL_R_FRG_4, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 5, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: void (*ns::fp(W &))(int) -- a function pointer's return is no function declarator here, so the class around it"}
+    - {id: IMPL_R_FRG_5, outcome: fallback, entity_kind: "struct", qualified_name: "ns::K", start: 15, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: template<> bool ns::operator==<>(const K<T> &, const K<T> &) -- the grammar does not read it, so the class around it"}
+
+rule_cpp_marker_before_colliding_hidden_friends:
+  # A marker before one of two classes' hidden friends of one name and parameters keeps
+  # its classes, as a marker inside one does (rule_cpp_friends_keep_their_class_where_names_collide);
+  # a friend declared in two classes is one function, named in the namespace.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    namespace ns {
+    class List { public: class iterator {
+        // @Before List's, IMPL_R_FRK2_1, impl
+        friend bool operator==(const iterator&, const iterator&) { return true; }
+    }; };
+    class Map { public: class iterator {
+        // @need-ids: IMPL_R_FRK2_2
+        friend bool operator==(const iterator&, const iterator&) { return false; }
+    }; };
+    struct A; struct B;
+    struct A {
+        // @Declared in A, IMPL_R_FRK2_3, impl
+        friend void link(A&, B&);
+    };
+    struct B {
+        // @Declared in B, IMPL_R_FRK2_4, impl
+        friend void link(A&, B&);
+    };
+    }
+  truth:
+    - {id: IMPL_R_FRK2_1, outcome: fallback, entity_kind: "operator", qualified_name: "ns::List::iterator::operator==", start: 4, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: bool ns::operator==(const iterator &, const iterator &) for both hidden friends -- one name for two definitions, so each keeps its classes"}
+    - {id: IMPL_R_FRK2_2, outcome: fallback, entity_kind: "operator", qualified_name: "ns::Map::iterator::operator==", start: 8, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: bool ns::operator==(const iterator &, const iterator &) for both hidden friends -- one name for two definitions, so each keeps its classes"}
+    - {id: IMPL_R_FRK2_3, outcome: exact, entity_kind: "function", qualified_name: "ns::link", start: 13, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: void ns::link(A &, B &), one function declared a friend in A and in B"}
+    - {id: IMPL_R_FRK2_4, outcome: exact, entity_kind: "function", qualified_name: "ns::link", start: 17, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: void ns::link(A &, B &), one function declared a friend in A and in B"}
+
+rule_cpp_marker_before_a_friend_with_a_trailing_return_type:
+  # A friend declared with a placeholder type and a trailing return type is looked
+  # through as any other friend with a plain name.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    namespace ns {
+    struct W {
+        // @A trailing return type, IMPL_R_FRA_2, impl
+        friend auto tr(W&) -> int;
+    };
+    }
+  truth:
+    - {id: IMPL_R_FRA_2, outcome: exact, entity_kind: "function", qualified_name: "ns::tr", start: 4, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: auto ns::tr(W &) -> int"}
+
+rule_cpp_marker_before_a_friend_with_a_qualified_type_or_a_misread_head:
+  # A friend whose return type is a qualified name (``io::Stream&``, ``::io::Text``) is
+  # looked through as any other: only a qualified type whose last name is ``operator``
+  # is not, the grammar's reading of a friend conversion operator of another class
+  # (rule_cpp_marker_before_a_qualified_friend_keeps_its_class). A friend whose
+  # declaration the grammar misreads (a macro before the return type) is not looked
+  # through either, a declaration or a definition, and nor is one with an attribute on
+  # its declarator (which clang refuses): a marker before it stays with the class around
+  # it.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    #define EXPORT
+    namespace io { struct Stream; struct Text; }
+    namespace ns {
+    struct W {
+        // @A qualified return type, IMPL_R_FRT_1, impl
+        friend io::Stream& operator<<(io::Stream&, const W&);
+        // @A macro before the return type, IMPL_R_FRT_2, impl
+        friend EXPORT void ex(W&);
+        // @A qualified return type by value, IMPL_R_FRT_3, impl
+        friend io::Text to_text(const W&);
+        // @need-ids: IMPL_R_FRT_4
+        friend ::io::Text from_global(W&);
+        // @An attribute on the declarator, IMPL_R_FRT_5, impl
+        friend void fa [[maybe_unused]] (W&);
+        // @A macro before a definition's return type, IMPL_R_FRT_6, impl
+        friend EXPORT void ex2(W&) {}
+    };
+    }
+  truth:
+    - {id: IMPL_R_FRT_1, outcome: exact, entity_kind: "operator", qualified_name: "ns::operator<<", start: 6, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: io::Stream &ns::operator<<(io::Stream &, const W &)"}
+    - {id: IMPL_R_FRT_2, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 4, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: void ns::ex(W &) -- the grammar misreads the macro (an error node), so the class around it"}
+    - {id: IMPL_R_FRT_3, outcome: exact, entity_kind: "function", qualified_name: "ns::to_text", start: 10, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: io::Text ns::to_text(const W &)"}
+    - {id: IMPL_R_FRT_4, outcome: exact, entity_kind: "function", qualified_name: "ns::from_global", start: 12, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: ::io::Text ns::from_global(W &)"}
+    - {id: IMPL_R_FRT_5, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 4, mechanism: enclosing, compiler: "clang.cindex 18.1.1 refuses it: an attribute list cannot appear here -- an attribute on the declarator is no plain name, so the class around it"}
+    - {id: IMPL_R_FRT_6, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 4, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: void ns::ex2(W &) -- the grammar misreads the macro in the definition's head (an error node), so the class around it"}
+
+rule_cpp_marker_before_a_hidden_friend_whose_body_the_grammar_misreads:
+  # Only a friend's head decides whether it is looked through: a parse error in a hidden
+  # friend's body (a macro statement without ``;``, Qt's ``foreach``, a bare macro line)
+  # is no misread of the function, so a marker before it documents that function.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    #define Q_UNUSED(x) (void)x;
+    #define foreach(decl, range) for (decl : range)
+    #define LOG_ENTER ;
+    namespace ns {
+    struct W {
+        int items[2];
+        // @A macro statement without its semicolon, IMPL_R_FRB_1, impl
+        friend void e1(W& w) {
+            Q_UNUSED(w)
+            int x = 0;
+        }
+        // @need-ids: IMPL_R_FRB_2
+        friend void e2(W& w) {
+            foreach (int v, w.items) { (void)v; }
+        }
+        // @A bare macro line, IMPL_R_FRB_3, impl
+        friend int e3(W&) {
+            LOG_ENTER
+            return 0;
+        }
+    };
+    }
+  truth:
+    - {id: IMPL_R_FRB_1, outcome: exact, entity_kind: "function", qualified_name: "ns::e1", start: 8, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: void ns::e1(W &w)"}
+    - {id: IMPL_R_FRB_2, outcome: exact, entity_kind: "function", qualified_name: "ns::e2", start: 13, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: void ns::e2(W &w)"}
+    - {id: IMPL_R_FRB_3, outcome: exact, entity_kind: "function", qualified_name: "ns::e3", start: 17, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: int ns::e3(W &)"}
+
 rule_cpp_reopened_inline_namespace:
   # A namespace that reopens one of the file's inline namespaces without inline is
   # inline too: what it holds, and a definition written through it, leave it out.
@@ -2302,3 +2669,765 @@ rule_cpp_reopened_inline_namespace:
   truth:
     - {id: IMPL_R_REOP_1, outcome: exact, entity_kind: "function", qualified_name: "lib::g", start: 4, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: void lib::g() (warning: inline namespace reopened as a non-inline namespace)"}
     - {id: IMPL_R_REOP_2, outcome: exact, entity_kind: "method", qualified_name: "lib::g", start: 7, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: void lib::g() (the syntax reads the namespace qualifier as a class: method)"}
+
+# The VHDL rule cases: the generic attachment rules hold for VHDL. A marker in the
+# leading licence banner is file level, a ``--!`` doc comment is exempt unless it holds
+# ``@file``, and a marker after a header's ``is`` is trailing on the element the header
+# opens.
+
+rule_vhdl_file_header_banner:
+  # A marker in the comment block before the first design unit, a blank line after the
+  # block, is file level; the unit's context clauses do not change that.
+  lang: vhdl
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    -- Copyright (c) 2026 ACME
+    -- @File level requirement, IMPL_R_VHDL_HEADER, impl
+
+    library ieee;
+    use ieee.std_logic_1164.all;
+
+    entity counter is
+    end entity counter;
+  truth:
+    - {id: IMPL_R_VHDL_HEADER, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: rule case"}
+
+rule_vhdl_file_header_no_blank_line:
+  # Without the blank line, the block documents the design unit after its context
+  # clauses.
+  lang: vhdl
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    -- Copyright (c) 2026 ACME
+    -- @Counter, IMPL_R_VHDL_HEADER_ADJ, impl
+    library ieee;
+    entity counter is
+    end entity counter;
+  truth:
+    - {id: IMPL_R_VHDL_HEADER_ADJ, outcome: exact, entity_kind: "module", qualified_name: "counter", start: 4, mechanism: leading, compiler: "syntax-only: rule case"}
+
+rule_vhdl_doc_comment_before_first_item:
+  # A ``--!`` doc comment is exempt from the file-header rule: it documents the next
+  # design unit, blank line or not.
+  lang: vhdl
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    --! @Counter, IMPL_R_VHDL_DOC_HEADER, impl
+
+    entity counter is
+    end entity counter;
+  truth:
+    - {id: IMPL_R_VHDL_DOC_HEADER, outcome: exact, entity_kind: "module", qualified_name: "counter", start: 3, mechanism: doc_comment, compiler: "syntax-only: rule case"}
+
+rule_vhdl_file_tag:
+  # A ``--!`` doc comment that holds ``@file`` documents the file, not the next unit.
+  lang: vhdl
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    --! @file counter.vhd
+    --! @Counter file, IMPL_R_VHDL_FILE_TAG, impl
+
+    entity counter is
+    end entity counter;
+  truth:
+    - {id: IMPL_R_VHDL_FILE_TAG, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: rule case"}
+
+rule_vhdl_file_tag_needs_the_blank_line:
+  # A ``--! @file`` run documents the file only as a file header: with no blank line
+  # after it, it documents the design unit it stands above.
+  lang: vhdl
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    --! @file counter.vhd
+    --! @Counter, IMPL_R_VHDL_FILE_TAG_ADJ, impl
+    entity counter is
+    end entity counter;
+  truth:
+    - {id: IMPL_R_VHDL_FILE_TAG_ADJ, outcome: exact, entity_kind: "module", qualified_name: "counter", start: 3, mechanism: doc_comment, compiler: "syntax-only: rule case"}
+
+rule_vhdl_file_tag_run_ends_at_a_blank_line:
+  # A run of ``--!`` lines is on consecutive lines: after a blank line a ``--!`` line
+  # starts a run of its own, which documents the next design unit without the
+  # ``@file`` of the run before.
+  lang: vhdl
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    --! @file counter.vhd
+
+    --! @Counter, IMPL_R_VHDL_FILE_TAG_GAP, impl
+
+    entity counter is
+    end entity counter;
+  truth:
+    - {id: IMPL_R_VHDL_FILE_TAG_GAP, outcome: exact, entity_kind: "module", qualified_name: "counter", start: 5, mechanism: doc_comment, compiler: "syntax-only: rule case"}
+
+rule_vhdl_file_tag_run_ends_at_a_plain_comment:
+  # A run of ``--!`` lines holds ``--!`` lines only: a plain ``--`` line ends it, and
+  # the ``--!`` line after it documents the next design unit.
+  lang: vhdl
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    --! @file counter.vhd
+    -- A plain comment.
+    --! @Counter, IMPL_R_VHDL_FILE_TAG_PLAIN, impl
+
+    entity counter is
+    end entity counter;
+  truth:
+    - {id: IMPL_R_VHDL_FILE_TAG_PLAIN, outcome: exact, entity_kind: "module", qualified_name: "counter", start: 5, mechanism: doc_comment, compiler: "syntax-only: rule case"}
+
+rule_vhdl_file_tag_after_a_design_unit:
+  # A ``--! @file`` run after the first design unit is no file header: it documents the
+  # next design unit, a blank line after it or not.
+  lang: vhdl
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    entity first is
+    end entity first;
+
+    --! @file counter.vhd
+    --! @Counter, IMPL_R_VHDL_FILE_TAG_LATE, impl
+
+    entity counter is
+    end entity counter;
+  truth:
+    - {id: IMPL_R_VHDL_FILE_TAG_LATE, outcome: exact, entity_kind: "module", qualified_name: "counter", start: 7, mechanism: doc_comment, compiler: "syntax-only: rule case"}
+
+rule_vhdl_trailing_on_a_header:
+  # A marker after a header's ``is`` -- a function's, a procedure's, a process's -- is
+  # trailing on the element the header opens, as a marker after ``int g() {`` is.
+  lang: vhdl
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    architecture rtl of counter is
+      impure function next_count(c : natural) return natural is -- @Next count, IMPL_R_VHDL_FN_HEAD, impl
+      begin
+        return c + 1;
+      end function next_count;
+      procedure reset_all is -- @Reset all, IMPL_R_VHDL_PROC_HEAD, impl
+      begin
+      end procedure reset_all;
+    begin
+      tick : process (clk) is -- @Tick, IMPL_R_VHDL_PROCESS_HEAD, impl
+      begin
+      end process tick;
+    end architecture rtl;
+  truth:
+    - {id: IMPL_R_VHDL_FN_HEAD, outcome: exact, entity_kind: "function", qualified_name: "counter.rtl.next_count", start: 2, mechanism: trailing, compiler: "syntax-only: rule case"}
+    - {id: IMPL_R_VHDL_PROC_HEAD, outcome: exact, entity_kind: "function", qualified_name: "counter.rtl.reset_all", start: 6, mechanism: trailing, compiler: "syntax-only: rule case"}
+    - {id: IMPL_R_VHDL_PROCESS_HEAD, outcome: exact, entity_kind: null, node_kind: process_statement, qualified_name: "counter.rtl.tick", start: 10, mechanism: trailing, compiler: "syntax-only: rule case"}
+
+rule_vhdl_names:
+  # VHDL names: a design element is named by the design elements around it, joined
+  # with ``.`` as VHDL's expanded names are, an architecture under the entity its
+  # ``of`` clause names. The existing kinds where one fits (entity ``module``,
+  # architecture ``impl``, package and package body ``namespace``, component
+  # ``interface``, function and procedure ``function``, enum, record and protected type
+  # ``enum``, ``record``, ``class``, any other type or subtype ``type``); every other
+  # element has no kind, its last component a ``scope``. An element inside an unnamed
+  # one (an unlabelled process) has no name.
+  lang: vhdl
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    library ieee;
+    use ieee.std_logic_1164.all;
+
+    -- @Counter entity, IMPL_N_ENTITY, impl
+    entity counter is
+      generic (
+        WIDTH : natural := 8 -- @Width generic, IMPL_N_GENERIC, impl
+      );
+      port (
+        clk : in std_logic; -- @Clock port, IMPL_N_PORT, impl
+        q : out natural
+      );
+    end entity counter;
+
+    -- @RTL architecture, IMPL_N_ARCH, impl
+    architecture rtl of counter is
+      -- @State type, IMPL_N_ENUM, impl
+      type state_t is (IDLE, RUN);
+      -- @Pair record, IMPL_N_RECORD, impl
+      type pair_t is record
+        a, b : natural;
+      end record;
+      -- @Byte subtype, IMPL_N_SUBTYPE, impl
+      subtype byte_t is natural range 0 to 255;
+      -- @Count signal, IMPL_N_SIGNAL, impl
+      signal count : natural := 0;
+      -- @Max constant, IMPL_N_CONSTANT, impl
+      constant MAX : natural := 10;
+      -- @Fifo component, IMPL_N_COMPONENT, impl
+      component fifo is
+        port (d : in std_logic); -- @Fifo port, IMPL_N_COMPONENT_PORT, impl
+      end component fifo;
+      -- @Next count, IMPL_N_FUNCTION, impl
+      function next_count(c : natural) return natural is
+      begin
+        return c + 1;
+      end function next_count;
+    begin
+      -- @Tick process, IMPL_N_PROCESS, impl
+      tick : process (clk)
+        -- @Step variable, IMPL_N_VARIABLE, impl
+        variable step : natural;
+      begin
+        count <= next_count(count);
+      end process tick;
+      -- @Fifo instance, IMPL_N_INSTANCE, impl
+      u_fifo : fifo port map (d => clk);
+      -- @Lanes, IMPL_N_GENERATE, impl
+      lanes : for i in 0 to 3 generate
+        -- @Lane process, IMPL_N_GEN_PROCESS, impl
+        lane : process (clk) begin end process lane;
+      end generate lanes;
+      -- @Output, IMPL_N_ASSIGN, impl
+      drive : q <= count;
+      -- @Unlabelled process, IMPL_N_UNLABELLED, impl
+      process (clk) begin end process;
+    end architecture rtl;
+
+    -- @Math package, IMPL_N_PACKAGE, impl
+    package math_pkg is
+      -- @Add declaration, IMPL_N_PROCEDURE_DECL, impl
+      procedure add(signal a : inout natural; b : natural);
+      -- @Shared counter, IMPL_N_PROTECTED, impl
+      type shared_counter is protected
+        -- @Increment, IMPL_N_METHOD, impl
+        procedure increment;
+      end protected shared_counter;
+    end package math_pkg;
+
+    -- @Math package body, IMPL_N_PACKAGE_BODY, impl
+    package body math_pkg is
+      -- @Add body, IMPL_N_PROCEDURE_BODY, impl
+      procedure add(signal a : inout natural; b : natural) is
+      begin
+        a <= a + b;
+      end procedure add;
+      -- @Shared counter body, IMPL_N_PROTECTED_BODY, impl
+      type shared_counter is protected body
+        variable n : natural := 0;
+        procedure increment is begin n := n + 1; end procedure;
+      end protected body shared_counter;
+    end package body math_pkg;
+  truth:
+    - {id: IMPL_N_ENTITY, outcome: exact, entity_kind: "module", qualified_name: "counter", start: 5, mechanism: leading, compiler: "syntax-only: VHDL expanded names"}
+    - {id: IMPL_N_GENERIC, outcome: exact, entity_kind: null, node_kind: interface_declaration, qualified_name: "counter.WIDTH", start: 7, mechanism: trailing, compiler: "syntax-only: VHDL expanded names"}
+    - {id: IMPL_N_PORT, outcome: exact, entity_kind: null, node_kind: interface_declaration, qualified_name: "counter.clk", start: 10, mechanism: trailing, compiler: "syntax-only: VHDL expanded names"}
+    - {id: IMPL_N_ARCH, outcome: exact, entity_kind: "impl", qualified_name: "counter.rtl", start: 16, mechanism: leading, compiler: "syntax-only: VHDL expanded names"}
+    - {id: IMPL_N_ENUM, outcome: exact, entity_kind: "enum", qualified_name: "counter.rtl.state_t", start: 18, mechanism: leading, compiler: "syntax-only: VHDL expanded names"}
+    - {id: IMPL_N_RECORD, outcome: exact, entity_kind: "record", qualified_name: "counter.rtl.pair_t", start: 20, mechanism: leading, compiler: "syntax-only: VHDL expanded names"}
+    - {id: IMPL_N_SUBTYPE, outcome: exact, entity_kind: "type", qualified_name: "counter.rtl.byte_t", start: 24, mechanism: leading, compiler: "syntax-only: VHDL expanded names"}
+    - {id: IMPL_N_SIGNAL, outcome: exact, entity_kind: null, node_kind: signal_declaration, qualified_name: "counter.rtl.count", start: 26, mechanism: leading, compiler: "syntax-only: VHDL expanded names"}
+    - {id: IMPL_N_CONSTANT, outcome: exact, entity_kind: null, node_kind: constant_declaration, qualified_name: "counter.rtl.MAX", start: 28, mechanism: leading, compiler: "syntax-only: VHDL expanded names"}
+    - {id: IMPL_N_COMPONENT, outcome: exact, entity_kind: "interface", qualified_name: "counter.rtl.fifo", start: 30, mechanism: leading, compiler: "syntax-only: VHDL expanded names"}
+    - {id: IMPL_N_COMPONENT_PORT, outcome: exact, entity_kind: null, node_kind: interface_declaration, qualified_name: "counter.rtl.fifo.d", start: 31, mechanism: trailing, compiler: "syntax-only: VHDL expanded names"}
+    - {id: IMPL_N_FUNCTION, outcome: exact, entity_kind: "function", qualified_name: "counter.rtl.next_count", start: 34, mechanism: leading, compiler: "syntax-only: VHDL expanded names"}
+    - {id: IMPL_N_PROCESS, outcome: exact, entity_kind: null, node_kind: process_statement, qualified_name: "counter.rtl.tick", start: 40, mechanism: leading, compiler: "syntax-only: VHDL expanded names"}
+    - {id: IMPL_N_VARIABLE, outcome: exact, entity_kind: null, node_kind: variable_declaration, qualified_name: "counter.rtl.tick.step", start: 42, mechanism: leading, compiler: "syntax-only: VHDL expanded names"}
+    - {id: IMPL_N_INSTANCE, outcome: exact, entity_kind: null, node_kind: component_instantiation_statement, qualified_name: "counter.rtl.u_fifo", start: 47, mechanism: leading, compiler: "syntax-only: VHDL expanded names"}
+    - {id: IMPL_N_GENERATE, outcome: exact, entity_kind: null, node_kind: for_generate_statement, qualified_name: "counter.rtl.lanes", start: 49, mechanism: leading, compiler: "syntax-only: VHDL expanded names"}
+    - {id: IMPL_N_GEN_PROCESS, outcome: exact, entity_kind: null, node_kind: process_statement, qualified_name: "counter.rtl.lanes.lane", start: 51, mechanism: leading, compiler: "syntax-only: VHDL expanded names"}
+    - {id: IMPL_N_ASSIGN, outcome: exact, entity_kind: null, node_kind: concurrent_simple_signal_assignment, qualified_name: "counter.rtl.drive", start: 54, mechanism: leading, compiler: "syntax-only: VHDL expanded names"}
+    - {id: IMPL_N_UNLABELLED, outcome: exact, entity_kind: null, node_kind: process_statement, qualified_name: null, start: 56, mechanism: leading, compiler: "syntax-only: VHDL expanded names"}
+    - {id: IMPL_N_PACKAGE, outcome: exact, entity_kind: "namespace", qualified_name: "math_pkg", start: 60, mechanism: leading, compiler: "syntax-only: VHDL expanded names"}
+    - {id: IMPL_N_PROCEDURE_DECL, outcome: exact, entity_kind: "function", qualified_name: "math_pkg.add", start: 62, mechanism: leading, compiler: "syntax-only: VHDL expanded names"}
+    - {id: IMPL_N_PROTECTED, outcome: exact, entity_kind: "class", qualified_name: "math_pkg.shared_counter", start: 64, mechanism: leading, compiler: "syntax-only: VHDL expanded names"}
+    - {id: IMPL_N_METHOD, outcome: exact, entity_kind: "function", qualified_name: "math_pkg.shared_counter.increment", start: 66, mechanism: leading, compiler: "syntax-only: VHDL expanded names"}
+    - {id: IMPL_N_PACKAGE_BODY, outcome: exact, entity_kind: "namespace", qualified_name: "math_pkg", start: 71, mechanism: leading, compiler: "syntax-only: VHDL expanded names"}
+    - {id: IMPL_N_PROCEDURE_BODY, outcome: exact, entity_kind: "function", qualified_name: "math_pkg.add", start: 73, mechanism: leading, compiler: "syntax-only: VHDL expanded names"}
+    - {id: IMPL_N_PROTECTED_BODY, outcome: exact, entity_kind: "class", qualified_name: "math_pkg.shared_counter", start: 78, mechanism: leading, compiler: "syntax-only: VHDL expanded names"}
+
+rule_vhdl_names_as_written:
+  # A VHDL name is spelled as the source writes it: VHDL is case-insensitive, and the
+  # architecture is named under its ``of`` clause as written (``counter.RTL`` for an
+  # entity declared ``Counter``); an extended identifier keeps its backslashes, and an
+  # operator function its quotes. A declaration of several names has none.
+  lang: vhdl
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    entity Counter is
+    end entity Counter;
+    architecture RTL of counter is
+      signal \weird name\ : bit; -- @Extended identifier, IMPL_N_EXTENDED, impl
+      signal a, b : bit; -- @Two signals, IMPL_N_TWO_NAMES, impl
+      -- @Plus, IMPL_N_OPERATOR, impl
+      function "+"(l, r : bit) return bit is begin return l xor r; end function;
+    begin
+    end architecture RTL;
+  truth:
+    - {id: IMPL_N_EXTENDED, outcome: exact, entity_kind: null, node_kind: signal_declaration, qualified_name: "counter.RTL.\\weird name\\", start: 4, mechanism: trailing, compiler: "syntax-only: VHDL expanded names"}
+    - {id: IMPL_N_TWO_NAMES, outcome: exact, entity_kind: null, node_kind: signal_declaration, qualified_name: null, start: 5, mechanism: trailing, compiler: "syntax-only: VHDL expanded names"}
+    - {id: IMPL_N_OPERATOR, outcome: exact, entity_kind: "function", qualified_name: "counter.RTL.\"+\"", start: 7, mechanism: leading, compiler: "syntax-only: VHDL expanded names"}
+
+rule_vhdl_names_inside_an_unnamed_element:
+  # An element inside an unnamed one (an unlabelled process) has no name, even where
+  # the elements around the unnamed one are named: its name would not say where it is.
+  lang: vhdl
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    architecture rtl of counter is
+    begin
+      process (clk)
+        -- @Step variable, IMPL_N_UNNAMED_VARIABLE, impl
+        variable step : natural;
+      begin
+      end process;
+      g : for i in 0 to 1 generate
+        process (clk)
+          -- @Lane variable, IMPL_N_UNNAMED_LANE_VARIABLE, impl
+          variable v : bit;
+        begin
+        end process;
+      end generate g;
+    end architecture rtl;
+  truth:
+    - {id: IMPL_N_UNNAMED_VARIABLE, outcome: exact, entity_kind: null, node_kind: variable_declaration, qualified_name: null, start: 5, mechanism: leading, compiler: "syntax-only: VHDL expanded names"}
+    - {id: IMPL_N_UNNAMED_LANE_VARIABLE, outcome: exact, entity_kind: null, node_kind: variable_declaration, qualified_name: null, start: 11, mechanism: leading, compiler: "syntax-only: VHDL expanded names"}
+
+rule_vhdl_names_other_types:
+  # A type that is no enumeration, record or protected type -- an array, integer,
+  # access, physical, file or incomplete type -- is a ``type``.
+  lang: vhdl
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    package types_pkg is
+      -- @Word array, IMPL_N_ARRAY_TYPE, impl
+      type word_t is array (0 to 3) of bit;
+      -- @Count integer, IMPL_N_INTEGER_TYPE, impl
+      type count_t is range 0 to 15;
+      -- @Node access, IMPL_N_ACCESS_TYPE, impl
+      type node_ptr is access integer;
+      -- @Distance physical, IMPL_N_PHYSICAL_TYPE, impl
+      type dist_t is range 0 to 1000 units mm; cm = 10 mm; end units;
+      -- @Log file, IMPL_N_FILE_TYPE, impl
+      type log_t is file of character;
+      -- @Incomplete, IMPL_N_INCOMPLETE_TYPE, impl
+      type cell_t;
+    end package types_pkg;
+  truth:
+    - {id: IMPL_N_ARRAY_TYPE, outcome: exact, entity_kind: "type", qualified_name: "types_pkg.word_t", start: 3, mechanism: leading, compiler: "syntax-only: VHDL expanded names"}
+    - {id: IMPL_N_INTEGER_TYPE, outcome: exact, entity_kind: "type", qualified_name: "types_pkg.count_t", start: 5, mechanism: leading, compiler: "syntax-only: VHDL expanded names"}
+    - {id: IMPL_N_ACCESS_TYPE, outcome: exact, entity_kind: "type", qualified_name: "types_pkg.node_ptr", start: 7, mechanism: leading, compiler: "syntax-only: VHDL expanded names"}
+    - {id: IMPL_N_PHYSICAL_TYPE, outcome: exact, entity_kind: "type", qualified_name: "types_pkg.dist_t", start: 9, mechanism: leading, compiler: "syntax-only: VHDL expanded names"}
+    - {id: IMPL_N_FILE_TYPE, outcome: exact, entity_kind: "type", qualified_name: "types_pkg.log_t", start: 11, mechanism: leading, compiler: "syntax-only: VHDL expanded names"}
+    - {id: IMPL_N_INCOMPLETE_TYPE, outcome: exact, entity_kind: "type", qualified_name: "types_pkg.cell_t", start: 13, mechanism: leading, compiler: "syntax-only: VHDL expanded names"}
+
+rule_vhdl_double_bang_is_no_doc_comment:
+  # A ``--!!`` comment is a plain comment, as ``////`` is beside ``///``: a marker in one
+  # is ``leading``, where one in a ``--!`` comment is a ``doc_comment``.
+  lang: vhdl
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    --!! @Commented out, IMPL_R_VHDL_DOUBLE_BANG, impl
+    entity counter is
+    end entity counter;
+    --! @Documented, IMPL_R_VHDL_SINGLE_BANG, impl
+    entity other is
+    end entity other;
+  truth:
+    - {id: IMPL_R_VHDL_DOUBLE_BANG, outcome: exact, entity_kind: "module", qualified_name: "counter", start: 2, mechanism: leading, compiler: "syntax-only: rule case"}
+    - {id: IMPL_R_VHDL_SINGLE_BANG, outcome: exact, entity_kind: "module", qualified_name: "other", start: 5, mechanism: doc_comment, compiler: "syntax-only: rule case"}
+
+corpus_swift:
+  # A Swift file with markers in the positions that matter for attachment: 26 markers.
+  # Unlike the other ``corpus_*`` cases it is constructed, not a sample file unchanged,
+  # and syntax-only: it parses without an error, but would not type-check (``Widget``
+  # does not witness ``Shape`` in full, and ``Widget.Style`` is declared nowhere), which
+  # no name here depends on.
+  # An accessor (SW_12) and an enum case (SW_20) are no entities: their markers fall
+  # back to the property and the enum.
+  lang: swift
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    import Foundation
+
+    /// @Shape protocol, SW_01, impl
+    public protocol Shape {
+        // @Area requirement, SW_02, impl
+        func area() -> Double
+        /// @Name requirement, SW_03, impl
+        var name: String { get }
+        // @Element type, SW_04, impl
+        associatedtype Element
+    }
+
+    // @Widget struct, SW_05, impl
+    @MainActor
+    public struct Widget: Shape {
+        // @Width property, SW_06, impl
+        var width: Double
+        var height: Double = 1 // @Height property, SW_07, impl
+
+        // @Init width, SW_08, impl
+        init(width: Double) {
+            self.width = width
+        }
+
+        // @Init side, SW_09, impl
+        init(side: Double) {
+            self.width = side
+            self.height = side
+        }
+
+        /// @Area, SW_10, impl
+        func area() -> Double {
+            // @Area body, SW_11, impl
+            return width * height
+        }
+
+        var name: String {
+            get { "widget" } // @Getter, SW_12, impl
+        }
+
+        // @Greet, SW_13, impl
+        func greet(name: String, _ times: Int) -> String {
+            // @Local helper, SW_14, impl
+            func repeated(_ s: String) -> String { s }
+            return repeated(name)
+        }
+
+        // @Index, SW_15, impl
+        subscript(index: Int) -> Double { width }
+
+        // @Equals, SW_16, impl
+        static func == (lhs: Widget, rhs: Widget) -> Bool { lhs.width == rhs.width }
+    }
+
+    // @Cache actor, SW_17, impl
+    actor Cache {
+        deinit {} // @Deinit, SW_18, impl
+    }
+
+    // @Kind enum, SW_19, impl
+    enum Kind {
+        case small, large // @Cases, SW_20, impl
+    }
+
+    // @Array extension, SW_21, impl
+    extension Array where Element: Shape {
+        // @Total area, SW_22, impl
+        func totalArea() -> Double { 0 }
+    }
+
+    // @Nested extension, SW_23, impl
+    extension Widget.Style {
+        func apply() {} // @Apply, SW_24, impl
+    }
+
+    // @Free function, SW_25, impl
+    func makeWidget(width w: Double) -> Widget { Widget(width: w) }
+
+    // @need-ids: SWREF_26
+    typealias Area = Double
+  truth:
+    - {id: SW_01, outcome: exact, entity_kind: "interface", qualified_name: "Shape", start: 4, compiler: "syntax-only: no Swift compiler in the measuring environment"}
+    - {id: SW_02, outcome: exact, entity_kind: "method", qualified_name: "Shape.area()", start: 6, compiler: "syntax-only: no Swift compiler in the measuring environment"}
+    - {id: SW_03, outcome: exact, entity_kind: "property", qualified_name: "Shape.name", start: 8, compiler: "syntax-only: no Swift compiler in the measuring environment"}
+    - {id: SW_04, outcome: exact, entity_kind: "type", qualified_name: "Shape.Element", start: 10, compiler: "syntax-only: no Swift compiler in the measuring environment"}
+    - {id: SW_05, outcome: exact, entity_kind: "struct", qualified_name: "Widget", start: 14, compiler: "syntax-only: no Swift compiler in the measuring environment"}
+    - {id: SW_06, outcome: exact, entity_kind: "property", qualified_name: "Widget.width", start: 17, compiler: "syntax-only: no Swift compiler in the measuring environment"}
+    - {id: SW_07, outcome: exact, entity_kind: "property", qualified_name: "Widget.height", start: 18, compiler: "syntax-only: no Swift compiler in the measuring environment"}
+    - {id: SW_08, outcome: exact, entity_kind: "constructor", qualified_name: "Widget.init(width:)", start: 21, compiler: "syntax-only: no Swift compiler in the measuring environment"}
+    - {id: SW_09, outcome: exact, entity_kind: "constructor", qualified_name: "Widget.init(side:)", start: 26, compiler: "syntax-only: no Swift compiler in the measuring environment"}
+    - {id: SW_10, outcome: exact, entity_kind: "method", qualified_name: "Widget.area()", start: 32, compiler: "syntax-only: no Swift compiler in the measuring environment"}
+    - {id: SW_11, outcome: exact, entity_kind: "method", qualified_name: "Widget.area()", start: 32, compiler: "syntax-only: no Swift compiler in the measuring environment"}
+    - {id: SW_12, outcome: fallback, entity_kind: "property", qualified_name: "Widget.name", start: 37, compiler: "syntax-only: no Swift compiler in the measuring environment"}
+    - {id: SW_13, outcome: exact, entity_kind: "method", qualified_name: "Widget.greet(name:_:)", start: 42, compiler: "syntax-only: no Swift compiler in the measuring environment"}
+    - {id: SW_14, outcome: exact, entity_kind: "function", qualified_name: "Widget.greet(name:_:).repeated(_:)", start: 44, compiler: "syntax-only: no Swift compiler in the measuring environment"}
+    - {id: SW_15, outcome: exact, entity_kind: "indexer", qualified_name: "Widget.subscript(_:)", start: 49, compiler: "syntax-only: no Swift compiler in the measuring environment"}
+    - {id: SW_16, outcome: exact, entity_kind: "operator", qualified_name: "Widget.==(_:_:)", start: 52, compiler: "syntax-only: no Swift compiler in the measuring environment"}
+    - {id: SW_17, outcome: exact, entity_kind: "class", qualified_name: "Cache", start: 56, compiler: "syntax-only: no Swift compiler in the measuring environment"}
+    - {id: SW_18, outcome: exact, entity_kind: "destructor", qualified_name: "Cache.deinit", start: 57, compiler: "syntax-only: no Swift compiler in the measuring environment"}
+    - {id: SW_19, outcome: exact, entity_kind: "enum", qualified_name: "Kind", start: 61, compiler: "syntax-only: no Swift compiler in the measuring environment"}
+    - {id: SW_20, outcome: fallback, entity_kind: "enum", qualified_name: "Kind", start: 61, compiler: "syntax-only: no Swift compiler in the measuring environment"}
+    - {id: SW_21, outcome: exact, entity_kind: "impl", qualified_name: "Array", start: 66, compiler: "syntax-only: no Swift compiler in the measuring environment"}
+    - {id: SW_22, outcome: exact, entity_kind: "method", qualified_name: "Array.totalArea()", start: 68, compiler: "syntax-only: no Swift compiler in the measuring environment"}
+    - {id: SW_23, outcome: exact, entity_kind: "impl", qualified_name: "Widget.Style", start: 72, compiler: "syntax-only: no Swift compiler in the measuring environment"}
+    - {id: SW_24, outcome: exact, entity_kind: "method", qualified_name: "Widget.Style.apply()", start: 73, compiler: "syntax-only: no Swift compiler in the measuring environment"}
+    - {id: SW_25, outcome: exact, entity_kind: "function", qualified_name: "makeWidget(width:)", start: 77, compiler: "syntax-only: no Swift compiler in the measuring environment"}
+    - {id: SWREF_26, outcome: exact, entity_kind: "type", qualified_name: "Area", start: 80, compiler: "syntax-only: no Swift compiler in the measuring environment"}
+
+rule_swift_file_header_after_a_shebang:
+  # Swift's grammar reads a shebang line as a node of its own, not as a comment: it is
+  # no item, so the comments after it, a blank line after them, are the file's.
+  lang: swift
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    #!/usr/bin/env swift
+    // Copyright (c) 2026 ACME
+    // @File level requirement, IMPL_R_SWIFT_SHEBANG_HEADER, impl
+
+    func main() {}
+  truth:
+    - {id: IMPL_R_SWIFT_SHEBANG_HEADER, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: rule case"}
+
+rule_swift_shebang_then_leading:
+  # Without the blank line, the comments after a shebang lead the first item.
+  lang: swift
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    #!/usr/bin/env swift
+    // @Main, IMPL_R_SWIFT_SHEBANG_LEADING, impl
+    func main() {}
+  truth:
+    - {id: IMPL_R_SWIFT_SHEBANG_LEADING, outcome: exact, entity_kind: "function", qualified_name: "main()", start: 3, mechanism: leading, compiler: "syntax-only: rule case"}
+
+rule_swift_block_comment_is_a_comment:
+  # Swift's ``/* */`` is a ``multiline_comment`` node: a file header, and trivia
+  # between a leading marker and its entity.
+  lang: swift
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    /* Copyright (c) 2026 ACME
+       @Block header, IMPL_R_SWIFT_BLOCK_HEADER, impl */
+
+    import Foundation
+    // @Past a block comment, IMPL_R_SWIFT_BLOCK_TRIVIA, impl
+    /* a note */
+    func run() {}
+  truth:
+    - {id: IMPL_R_SWIFT_BLOCK_HEADER, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: rule case"}
+    - {id: IMPL_R_SWIFT_BLOCK_TRIVIA, outcome: exact, entity_kind: "function", qualified_name: "run()", start: 7, mechanism: leading, compiler: "syntax-only: rule case"}
+
+rule_swift_attributes_head_their_declaration:
+  # Attributes and modifiers are inside a Swift declaration (its ``modifiers``): a
+  # marker after one, on its row or on the next, leads the declaration.
+  lang: swift
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    @MainActor // @On the attribute row, IMPL_R_SWIFT_ATTR_ROW, impl
+    public final class Model {
+        @Published
+        // @Between attribute and property, IMPL_R_SWIFT_ATTR_NEXT, impl
+        var count = 0
+        @available(iOS 15, *)
+        /// @Doc after an attribute, IMPL_R_SWIFT_ATTR_DOC, impl
+        func refresh() {}
+    }
+  truth:
+    - {id: IMPL_R_SWIFT_ATTR_ROW, outcome: exact, entity_kind: "class", qualified_name: "Model", start: 1, mechanism: leading, compiler: "syntax-only: rule case"}
+    - {id: IMPL_R_SWIFT_ATTR_NEXT, outcome: exact, entity_kind: "property", qualified_name: "Model.count", start: 3, mechanism: leading, compiler: "syntax-only: rule case"}
+    - {id: IMPL_R_SWIFT_ATTR_DOC, outcome: exact, entity_kind: "method", qualified_name: "Model.refresh()", start: 6, mechanism: doc_comment, compiler: "syntax-only: rule case"}
+
+rule_swift_first_in_a_body:
+  # Swift's grammar places a comment before a body's first statement beside the body's
+  # statements: it leads that statement when it is an entity (a local function), and
+  # falls to the enclosing entity when it is not.
+  lang: swift
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    func outer() {
+        // @Local function, IMPL_R_SWIFT_BODY_LOCAL, impl
+        func helper() {}
+        helper()
+    }
+    func plain() {
+        // @A statement, IMPL_R_SWIFT_BODY_STATEMENT, impl
+        print(1)
+    }
+  truth:
+    - {id: IMPL_R_SWIFT_BODY_LOCAL, outcome: exact, entity_kind: "function", qualified_name: "outer().helper()", start: 3, mechanism: leading, compiler: "syntax-only: rule case"}
+    - {id: IMPL_R_SWIFT_BODY_STATEMENT, outcome: exact, entity_kind: "function", qualified_name: "plain()", start: 6, mechanism: enclosing, compiler: "syntax-only: rule case"}
+
+rule_swift_above_a_conditional:
+  # Rule 7: a marker directly above an ``#if`` line among declarations documents the
+  # conditional block, which swiftc attaches a doc comment to, so it is on no entity
+  # (and warned about); inside the block it leads the declaration, and in a body of
+  # code rule 8 holds.
+  lang: swift
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    // @Above the block, IMPL_R_SWIFT_ABOVE_IF, impl
+    #if DEBUG
+    // @Inside the block, IMPL_R_SWIFT_INSIDE_IF, impl
+    func debugDump() {}
+    #endif
+    final class Screen {
+        /// @Above in a class, IMPL_R_SWIFT_ABOVE_IF_CLASS, impl
+        #if os(iOS)
+        func layout() {}
+        #endif
+        func draw() {
+            // @Above in a body, IMPL_R_SWIFT_ABOVE_IF_BODY, impl
+            #if DEBUG
+            print(1)
+            #endif
+        }
+    }
+  truth:
+    - {id: IMPL_R_SWIFT_ABOVE_IF, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: rule case"}
+    - {id: IMPL_R_SWIFT_INSIDE_IF, outcome: exact, entity_kind: "function", qualified_name: "debugDump()", start: 4, mechanism: leading, compiler: "syntax-only: rule case"}
+    - {id: IMPL_R_SWIFT_ABOVE_IF_CLASS, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: rule case"}
+    - {id: IMPL_R_SWIFT_ABOVE_IF_BODY, outcome: exact, entity_kind: "method", qualified_name: "Screen.draw()", start: 11, mechanism: enclosing, compiler: "syntax-only: rule case"}
+
+rule_swift_doc_comments:
+  # ``///`` and ``/**`` are Swift's documentation comments; ``////``, ``/***`` and
+  # ``/**/`` are plain ones.
+  lang: swift
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    /// @Line doc, IMPL_R_SWIFT_DOC_LINE, impl
+    func a() {}
+    /** @Block doc, IMPL_R_SWIFT_DOC_BLOCK, impl */
+    func b() {}
+    //// @Four slashes, IMPL_R_SWIFT_PLAIN_LINE, impl
+    func c() {}
+    /*** @Three stars, IMPL_R_SWIFT_PLAIN_BLOCK, impl */
+    func d() {}
+  truth:
+    - {id: IMPL_R_SWIFT_DOC_LINE, outcome: exact, entity_kind: "function", qualified_name: "a()", start: 2, mechanism: doc_comment, compiler: "syntax-only: rule case"}
+    - {id: IMPL_R_SWIFT_DOC_BLOCK, outcome: exact, entity_kind: "function", qualified_name: "b()", start: 4, mechanism: doc_comment, compiler: "syntax-only: rule case"}
+    - {id: IMPL_R_SWIFT_PLAIN_LINE, outcome: exact, entity_kind: "function", qualified_name: "c()", start: 6, mechanism: leading, compiler: "syntax-only: rule case"}
+    - {id: IMPL_R_SWIFT_PLAIN_BLOCK, outcome: exact, entity_kind: "function", qualified_name: "d()", start: 8, mechanism: leading, compiler: "syntax-only: rule case"}
+
+rule_swift_names:
+  # Swift's full names: overloads that differ by argument label only are different
+  # entities; a subscript's and an operator's parameters have no label unless they
+  # declare one; a failable initializer is ``init``; an extension is named after the
+  # type it extends, its generic arguments left out and a dotted path split.
+  lang: swift
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    struct Point {
+        // @By x, IMPL_N_SWIFT_INIT_X, impl
+        init(x: Int) {}
+        // @By y, IMPL_N_SWIFT_INIT_Y, impl
+        init?(y: Int) {}
+        // @Move by, IMPL_N_SWIFT_MOVE_BY, impl
+        func move(by delta: Int) {}
+        // @Move to, IMPL_N_SWIFT_MOVE_TO, impl
+        func move(to target: Int, _ animated: Bool = false) {}
+        // @Unlabelled subscript, IMPL_N_SWIFT_SUBSCRIPT, impl
+        subscript(index: Int) -> Int { 0 }
+        // @Labelled subscript, IMPL_N_SWIFT_SUBSCRIPT_ROW, impl
+        subscript(row r: Int, column c: Int) -> Int { 0 }
+        // @Prefix operator, IMPL_N_SWIFT_PREFIX_OP, impl
+        static prefix func - (p: Point) -> Point { p }
+        // @Two names, IMPL_N_SWIFT_TWO_NAMES, impl
+        var a = 0, b = 0
+        // @Variadic, IMPL_N_SWIFT_VARIADIC, impl
+        mutating func add(_ values: Int..., into total: inout Int) {}
+    }
+    extension Outer.Inner {
+        // @In a dotted extension, IMPL_N_SWIFT_DOTTED, impl
+        func run() {}
+    }
+    extension Dictionary<String, [Int]> {
+        // @In a generic extension, IMPL_N_SWIFT_GENERIC, impl
+        var keyCount: Int { count }
+    }
+  truth:
+    - {id: IMPL_N_SWIFT_INIT_X, outcome: exact, entity_kind: "constructor", qualified_name: "Point.init(x:)", start: 3, mechanism: leading, compiler: "syntax-only: rule case"}
+    - {id: IMPL_N_SWIFT_INIT_Y, outcome: exact, entity_kind: "constructor", qualified_name: "Point.init(y:)", start: 5, mechanism: leading, compiler: "syntax-only: rule case"}
+    - {id: IMPL_N_SWIFT_MOVE_BY, outcome: exact, entity_kind: "method", qualified_name: "Point.move(by:)", start: 7, mechanism: leading, compiler: "syntax-only: rule case"}
+    - {id: IMPL_N_SWIFT_MOVE_TO, outcome: exact, entity_kind: "method", qualified_name: "Point.move(to:_:)", start: 9, mechanism: leading, compiler: "syntax-only: rule case"}
+    - {id: IMPL_N_SWIFT_SUBSCRIPT, outcome: exact, entity_kind: "indexer", qualified_name: "Point.subscript(_:)", start: 11, mechanism: leading, compiler: "syntax-only: rule case"}
+    - {id: IMPL_N_SWIFT_SUBSCRIPT_ROW, outcome: exact, entity_kind: "indexer", qualified_name: "Point.subscript(row:column:)", start: 13, mechanism: leading, compiler: "syntax-only: rule case"}
+    - {id: IMPL_N_SWIFT_PREFIX_OP, outcome: exact, entity_kind: "operator", qualified_name: "Point.-(_:)", start: 15, mechanism: leading, compiler: "syntax-only: rule case"}
+    - {id: IMPL_N_SWIFT_TWO_NAMES, outcome: exact, entity_kind: "property", qualified_name: null, start: 17, mechanism: leading, compiler: "syntax-only: rule case"}
+    - {id: IMPL_N_SWIFT_VARIADIC, outcome: exact, entity_kind: "method", qualified_name: "Point.add(_:into:)", start: 19, mechanism: leading, compiler: "syntax-only: rule case"}
+    - {id: IMPL_N_SWIFT_DOTTED, outcome: exact, entity_kind: "method", qualified_name: "Outer.Inner.run()", start: 23, mechanism: leading, compiler: "syntax-only: rule case"}
+    - {id: IMPL_N_SWIFT_GENERIC, outcome: exact, entity_kind: "property", qualified_name: "Dictionary.keyCount", start: 27, mechanism: leading, compiler: "syntax-only: rule case"}
+
+rule_swift_conditional_other_lines:
+  # Rule 7 reads ``#if`` lines alone: a marker directly above ``#elseif``, ``#else`` or
+  # ``#endif`` among declarations falls to rule 8, the entity around it, with no warning.
+  lang: swift
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    final class Screen {
+        #if DEBUG
+        func a() {}
+        // @Above elseif, IMPL_R_SWIFT_ABOVE_ELSEIF, impl
+        #elseif os(iOS)
+        func c() {}
+        // @Above else, IMPL_R_SWIFT_ABOVE_ELSE, impl
+        #else
+        func b() {}
+        // @Above endif, IMPL_R_SWIFT_ABOVE_ENDIF, impl
+        #endif
+    }
+  truth:
+    - {id: IMPL_R_SWIFT_ABOVE_ELSEIF, outcome: fallback, entity_kind: "class", qualified_name: "Screen", start: 1, mechanism: enclosing, compiler: "syntax-only: rule case"}
+    - {id: IMPL_R_SWIFT_ABOVE_ELSE, outcome: fallback, entity_kind: "class", qualified_name: "Screen", start: 1, mechanism: enclosing, compiler: "syntax-only: rule case"}
+    - {id: IMPL_R_SWIFT_ABOVE_ENDIF, outcome: fallback, entity_kind: "class", qualified_name: "Screen", start: 1, mechanism: enclosing, compiler: "syntax-only: rule case"}
+
+rule_swift_names_inside_an_unnamed_property:
+  # A property declaring several names has no name, and neither has anything inside it:
+  # a local function in the closure that initialises one of them.
+  lang: swift
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    final class Counter {
+        var a = 1, b: Int = {
+            // @In an unnamed property, IMPL_N_SWIFT_NAMELESS, impl
+            func f() -> Int { 1 }
+            return f()
+        }()
+    }
+  truth:
+    - {id: IMPL_N_SWIFT_NAMELESS, outcome: exact, entity_kind: "function", qualified_name: null, start: 4, mechanism: leading, compiler: "syntax-only: rule case"}
+
+rule_cpp_marker_before_a_friend_of_another_shape:
+  # A friend returning a pointer to a pointer is looked through. A marker before these
+  # friends stays with the class around them: one returning a pointer to a member
+  # function and one whose name is parenthesised (neither name is a plain one), and a
+  # hidden friend whose body is only macro statements without ``;``, which the grammar
+  # reads as a declaration with a braced initializer rather than a definition. That
+  # declaration runs on to the next ``;``, so a marker after such a friend, before the
+  # next member, stays with the class around too.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    #define M(x) (void)x;
+    namespace ns {
+    struct W {
+        // @A pointer to a pointer, IMPL_R_FRS_1, impl
+        friend const W* const* pp(W&);
+        // @A member function pointer's return, IMPL_R_FRS_2, impl
+        friend void (W::*mp(W&))();
+        // @A parenthesised name, IMPL_R_FRS_3, impl
+        friend void (pn)(W&);
+        // @A body of one macro statement, IMPL_R_FRS_4, impl
+        friend void m1(W& w) { M(w) }
+        // @need-ids: IMPL_R_FRS_5
+        friend void m2(W& w) { M(w) M(w) }
+        // @After a body of macro statements, IMPL_R_FRS_6, impl
+        friend void after(W&);
+    };
+    }
+  truth:
+    - {id: IMPL_R_FRS_1, outcome: exact, entity_kind: "function", qualified_name: "ns::pp", start: 5, mechanism: leading, compiler: "clang.cindex 18.1.1, fully qualified: const W *const *ns::pp(W &)"}
+    - {id: IMPL_R_FRS_2, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 3, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: void (ns::W::*ns::mp(W &))() -- a member function pointer's return is no plain name, so the class around it"}
+    - {id: IMPL_R_FRS_3, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 3, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: void (ns::pn)(W &) -- a parenthesised name is no plain name, so the class around it"}
+    - {id: IMPL_R_FRS_4, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 3, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: void ns::m1(W &w) -- read as a declaration with a braced initializer, so the class around it"}
+    - {id: IMPL_R_FRS_5, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 3, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: void ns::m2(W &w) -- read as a declaration with a braced initializer (measured alone too), and the marker sits inside the misread declaration of m1 before it, so the class around it"}
+    - {id: IMPL_R_FRS_6, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 3, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: void ns::after(W &) -- the marker sits inside the misread declaration before it, so the class around it"}

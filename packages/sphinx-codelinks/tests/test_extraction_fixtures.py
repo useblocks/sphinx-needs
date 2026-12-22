@@ -18,6 +18,7 @@ import pytest
 import yaml
 
 from sphinx_codelinks.analyse.analyse import SourceAnalyse
+from sphinx_codelinks.analyse.utils import init_tree_sitter
 from sphinx_codelinks.config import (
     MultilineNeedsConfig,
     NeedIdRefsConfig,
@@ -34,7 +35,8 @@ LANG_MAP: dict[str, tuple[CommentType, str]] = {
     "cpp": (CommentType.cpp, "cpp"),
     "c": (CommentType.cpp, "c"),
     # A C/C++ header (.h): libclang infers C from the extension, so the engine
-    # must pin the language to the -std or -std=c++17 yields a NULL TU.
+    # pins the language with -x (C++ unless `header_language` is "c"), or
+    # -std=c++17 yields a NULL TU.
     "cpp_header": (CommentType.cpp, "h"),
     "python": (CommentType.python, "py"),
     "csharp": (CommentType.cs, "cs"),
@@ -43,11 +45,14 @@ LANG_MAP: dict[str, tuple[CommentType, str]] = {
     "go": (CommentType.go, "go"),
     "jsonc": (CommentType.jsonc, "jsonc"),
     "bash": (CommentType.bash, "sh"),
+    "powershell": (CommentType.powershell, "ps1"),
     # The suffix picks the grammar (utils.ts_grammar_key): TypeScript for .ts, TSX
     # for .tsx and the JavaScript family, so each key pins the grammar it runs.
     "typescript": (CommentType.ts, "ts"),
     "tsx": (CommentType.ts, "tsx"),
     "js": (CommentType.ts, "js"),
+    "vhdl": (CommentType.vhdl, "vhd"),
+    "swift": (CommentType.swift, "swift"),
 }
 
 
@@ -170,20 +175,38 @@ def _build_warnings(analyse: SourceAnalyse, tmp_path: Path) -> list[dict]:
 def _build_preprocessor(case: dict, tmp_path: Path) -> PreprocessorConfig:
     """Build the libclang ``PreprocessorConfig`` for a case.
 
-    ``compile_commands`` (a list of ``{file, arguments}`` entries) is materialized
-    into a real ``compile_commands.json`` under ``tmp_path`` so the engine resolves
-    per-file flags from it. ``compile_commands_raw`` instead writes a verbatim
+    ``compile_commands`` (a list of ``{file, arguments}`` entries, each with an
+    optional ``directory`` relative to ``tmp_path``, ``tmp_path`` itself by default)
+    is materialized into a real ``compile_commands.json`` under ``tmp_path``, with
+    each ``directory`` created (a build's directory exists) and written absolute, so
+    the engine resolves per-file flags from it. ``compile_commands_raw`` instead writes a verbatim
     string as the DB (to exercise a present-but-malformed DB).
     ``compile_commands_path`` instead points at an explicit path (which may be
     intentionally absent, to exercise the fallback). Otherwise only the global
-    ``defines`` apply.
+    ``defines`` apply. ``target`` is the ``[preprocessor] target`` setting, which
+    the engine reads where the build names no target (see ``analyse/preproc/target.py``).
+    ``sysroot`` is the ``[preprocessor] sysroot`` setting, a path relative to
+    ``tmp_path`` (the case's directory, as the setting resolves against the
+    configuration file's), given to a cross target's parse (see
+    ``analyse/preproc/sysroot.py``). ``std``, ``c_std`` and ``header_language`` are
+    the ``[preprocessor]`` settings of those names, which decide the language and the
+    standard a file outside every compilation-database entry is read in (see
+    ``compile_db.standalone_language``); an absent one keeps its default.
     """
     defines = case.get("defines", [])
     compile_commands: Path | None = None
     if "compile_commands" in case:
         db = tmp_path / "compile_commands.json"
+        for e in case["compile_commands"]:
+            (tmp_path / e.get("directory", ".")).mkdir(parents=True, exist_ok=True)
         entries = [
-            {"directory": str(tmp_path), "file": e["file"], "arguments": e["arguments"]}
+            {
+                "directory": str(tmp_path / e["directory"])
+                if "directory" in e
+                else str(tmp_path),
+                "file": e["file"],
+                "arguments": e["arguments"],
+            }
             for e in case["compile_commands"]
         ]
         _write_exact(db, json.dumps(entries))
@@ -198,6 +221,9 @@ def _build_preprocessor(case: dict, tmp_path: Path) -> PreprocessorConfig:
         defines=defines,
         compile_commands=compile_commands,
         std=case.get("std", "c++17"),
+        target=case.get("target"),
+        sysroot=(tmp_path / case["sysroot"]).resolve() if "sysroot" in case else None,
+        **{key: case[key] for key in ("c_std", "header_language") if key in case},
     )
 
 
@@ -237,6 +263,12 @@ def _extract(case: dict, root: Path, source: str) -> tuple[list[dict], list[dict
 
     src_path = root / f"case.{ext}"
     _write_exact(src_path, source)
+    # Further files the case needs on disk (a database entry's main file that
+    # includes the source, a header), written as exact bytes; never analysed.
+    for relative, text in case.get("files", {}).items():
+        path = root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        _write_exact(path, text)
 
     cfg = SourceAnalyseConfig(
         src_files=[src_path],
@@ -274,3 +306,41 @@ def test_extraction_fixture(case: dict, tmp_path: Path, snapshot_extraction) -> 
     # separately named one.
     assert snapshot_extraction == content
     assert snapshot_extraction(name="warnings") == warnings
+
+
+def _swift_cases() -> list:
+    return [param for param in _load_cases() if param.values[0]["lang"] == "swift"]
+
+
+@pytest.mark.parametrize("case", _swift_cases())
+def test_a_swift_case_parses_without_an_error(case: dict) -> None:
+    """Every Swift case is valid Swift as tree-sitter-swift reads it: no ``ERROR`` or
+    ``MISSING`` node. tree-sitter cores recover from a syntax error differently (0.25 and
+    0.27 do, for Swift's block comments), so a case that needed recovery would pin one
+    core's recovery rather than the extraction."""
+    parser, _ = init_tree_sitter(CommentType.swift)
+    tree = parser.parse(case["source"].encode("utf-8"))
+    assert not tree.root_node.has_error
+
+
+#: How many Swift cases each shared file holds: the guard above runs over every one of
+#: them, and a case added or moved updates this table.
+SWIFT_CASES_PER_FILE = {
+    "entities": 11,
+    "extra_languages": 1,
+    "line_endings": 1,
+    "multiline_needs": 2,
+    "need_refs": 1,
+    "oneline": 15,
+    "positions": 2,
+    "scope": 7,
+}
+
+
+def test_the_swift_cases_are_the_ones_listed() -> None:
+    """The guard above runs over exactly the Swift cases of each file."""
+    counts: dict[str, int] = {}
+    for param in _swift_cases():
+        stem = str(param.id).split("-", 1)[0]
+        counts[stem] = counts.get(stem, 0) + 1
+    assert counts == SWIFT_CASES_PER_FILE
