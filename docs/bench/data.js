@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797684004151,
+  "lastUpdate": 1797954947094,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -34608,6 +34608,48 @@ window.BENCHMARK_DATA = {
             "value": 203.876844,
             "unit": "MB",
             "extra": "Commit: f9797badab55e37f243205a8a9897d7d5da9f330\nBranch: master\nTime: 2026-12-19T12:38:31Z\nCPU: Intel(R) Xeon(R) 6975P-C"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7f881ba1513c048a3c9aad5a62ae1f6b685a8f4b",
+          "message": "✨ sphinx-codelinks: C/C++ markers attach to variables, macros, typedefs (#2736)",
+          "timestamp": "2026-12-22T15:54:20Z",
+          "tree_id": "c84ee99f0d1949f9422f1dbbd361a799ca43f8ed",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/7f881ba1513c048a3c9aad5a62ae1f6b685a8f4b"
+        },
+        "date": 1797954945831,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.043293208999998,
+            "unit": "s",
+            "extra": "Commit: 7f881ba1513c048a3c9aad5a62ae1f6b685a8f4b\nBranch: master\nTime: 2026-12-22T15:54:20Z\nCPU: AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 11.144470842999993,
+            "unit": "s",
+            "extra": "Commit: 7f881ba1513c048a3c9aad5a62ae1f6b685a8f4b\nBranch: master\nTime: 2026-12-22T15:54:20Z\nCPU: AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 206.192198,
+            "unit": "MB",
+            "extra": "Commit: 7f881ba1513c048a3c9aad5a62ae1f6b685a8f4b\nBranch: master\nTime: 2026-12-22T15:54:20Z\nCPU: AMD EPYC 9V45 96-Core Processor"
           }
         ]
       }
