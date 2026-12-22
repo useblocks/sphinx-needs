@@ -3870,3 +3870,20 @@ rule_cpp_data_qualified_and_referenced_declarators:
     - {id: IMPL_R_DATA_CPP_RET_QUALIFIED, outcome: fallback, entity_kind: null, qualified_name: null, start: null, compiler: "clang.cindex 18.1.1: FUNCTION_DECL n::get_n -- a function the syntax does not take for one, so no entity, as before"}
     - {id: IMPL_R_DATA_CPP_PTR_NS_MEMBER, outcome: exact, entity_kind: "variable", qualified_name: "pm", start: 6, mechanism: leading, compiler: "clang.cindex 18.1.1: VAR_DECL pm"}
     - {id: IMPL_R_DATA_CPP_RET_FN_REF, outcome: fallback, entity_kind: null, qualified_name: null, start: null, compiler: "clang.cindex 18.1.1: FUNCTION_DECL get_rf -- a function the syntax does not take for one, so no entity, as before"}
+
+rule_c_data_deep_return_type_around_the_name:
+  # The refusal's walk reaches the function's declarator through several declarators:
+  # a function returning a pointer to a function returning a pointer, and one returning
+  # a pointer to a two-dimensional array, are no data entities (no entity, as before).
+  lang: c
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    void a(void);
+    // @Returns a pointer to a function returning a pointer, IMPL_R_DATA_C_RET_DEEP_FN, impl
+    const char *(*get(void))(int);
+    // @Returns a pointer to a two-dimensional array, IMPL_R_DATA_C_RET_DEEP_ARRAY, impl
+    int (*get_arr2(int))[4][5];
+  truth:
+    - {id: IMPL_R_DATA_C_RET_DEEP_FN, outcome: fallback, entity_kind: null, qualified_name: null, start: null, compiler: "clang.cindex 18.1.1: FUNCTION_DECL get -- a function the syntax does not take for one, so no entity, as before"}
+    - {id: IMPL_R_DATA_C_RET_DEEP_ARRAY, outcome: fallback, entity_kind: null, qualified_name: null, start: null, compiler: "clang.cindex 18.1.1: FUNCTION_DECL get_arr2 -- a function the syntax does not take for one, so no entity, as before"}
