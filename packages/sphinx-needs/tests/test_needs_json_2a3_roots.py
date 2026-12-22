@@ -45,6 +45,7 @@ from tests.test_git_files import (
     _case_insensitive,
     _CaseFolding,
     _git_runner,
+    _reftable,
     _symlink,
 )
 from tests.test_needs_json_2a3 import _build, _conf, _document, _warnings, _write
@@ -169,10 +170,10 @@ def _make_places(git: Git, base: Path) -> Path:
     """The project of :data:`PLACES` under ``base``; its repository, ``fw``."""
     core = _repo(git, base / "up" / "core", {"c/c.inc": _need("P_DEEP")}, None)
     deep = _repo(git, base / "up" / "deep", {"d.txt": "x\n"}, None)
-    git(deep, "submodule", "add", "-q", str(core), "core")
+    git(deep, "submodule", "add", "-q", core.as_posix(), "core")
     git(deep, "commit", "-q", "-m", "core")
     lib = _repo(git, base / "up" / "lib", {"docs/l.inc": _need("P_SUB")}, None)
-    git(lib, "submodule", "add", "-q", str(deep), "deep")
+    git(lib, "submodule", "add", "-q", deep.as_posix(), "deep")
     git(lib, "commit", "-q", "-m", "deep")
     guide = _repo(git, base / "up" / "guide", {"guide.rst": _page("P_SUBPAGE")}, None)
     no_remote = _repo(git, base / "up" / "nr", {"r.inc": _need("P_NOREMOTE")}, None)
@@ -198,7 +199,7 @@ def _make_places(git: Git, base: Path) -> Path:
         (no_remote, "vendor/nr"),
         (guide, "docs/guide"),
     ):
-        git(fw, "submodule", "add", "-q", str(source), path)
+        git(fw, "submodule", "add", "-q", source.as_posix(), path)
     git(fw, "submodule", "update", "-q", "--init", "--recursive")
     git(fw, "commit", "-q", "-m", "submodules")
     _set_remote(git, fw / "vendor/lib", LIB)
@@ -206,7 +207,7 @@ def _make_places(git: Git, base: Path) -> Path:
     _set_remote(git, fw / "vendor/lib/deep/core", CORE)
     _set_remote(git, fw / "docs/guide", GUIDE)
     git(fw / "vendor/nr", "remote", "remove", "origin")
-    git(fw, "clone", "-q", str(nested), "third_party/nested")
+    git(fw, "clone", "-q", nested.as_posix(), "third_party/nested")
     _set_remote(git, fw / "third_party/nested", NESTED)
     (fw / "vendor/odd").mkdir()
     # no space after the colon: git refuses the file, rule 15.2 gives no repository
@@ -216,16 +217,17 @@ def _make_places(git: Git, base: Path) -> Path:
     _repo(git, base / "other", {"src/o.inc": _need("P_OTHER")}, TOOLS)
     git(main, "worktree", "add", "-q", "-b", "feat", str(base / "linked"))
     pair = _repo(git, base / "pair-a", {"a.inc": _need("P_PAIR_A")}, PAIR)
-    git(base, "clone", "-q", str(pair), "pair-b")
+    git(base, "clone", "-q", pair.as_posix(), "pair-b")
     (base / "pair-b/b.inc").write_text(_need("P_PAIR_B"), encoding="utf-8")
     git(base / "pair-b", "add", ".")
     git(base / "pair-b", "commit", "-q", "-m", "two")
     _set_remote(git, base / "pair-b", PAIR)
     same = {"m.inc": _need("P_SAME_A"), "m2.inc": _need("P_SAME_B")}
-    git(base, "clone", "-q", str(_repo(git, base / "same-a", same, SAME)), "same-b")
+    same_a = _repo(git, base / "same-a", same, SAME)
+    git(base, "clone", "-q", same_a.as_posix(), "same-b")
     git(base / "same-b", "checkout", "-q", "--detach")
     _set_remote(git, base / "same-b", SAME)
-    git(base, "clone", "-q", str(fw), "fw2")
+    git(base, "clone", "-q", fw.as_posix(), "fw2")
     (base / "fw2/src/again.inc").write_text(_need("P_AGAIN"), encoding="utf-8")
     git(base / "fw2", "add", ".")
     git(base / "fw2", "commit", "-q", "-m", "two")
@@ -494,7 +496,7 @@ def test_the_sibling_extensions_steps_are_rooted_too(
         },
         FW,
     )
-    git(fw, "submodule", "add", "-q", str(lib), "vendor/lib")
+    git(fw, "submodule", "add", "-q", lib.as_posix(), "vendor/lib")
     git(fw, "commit", "-q", "-m", "lib")
     _set_remote(git, fw / "vendor/lib", LIB)
     app = _build(make_app, fw / "docs")
@@ -666,13 +668,75 @@ def test_told_facts_with_no_git(make_app: Any, git: Git, tmp_path: Path) -> None
     }
 
 
+def test_told_facts_where_the_source_directory_s_work_tree_gives_no_repository(
+    make_app: Any, git: Git, tmp_path: Path
+) -> None:
+    """Rule 29's first arm asks for the two ROOTS, not for a repository: in a work tree
+    with no commit yet, whose facts are all told, a file beside the source directory is
+    in its work tree and keeps ``srcdir``."""
+    fw = _staged(git, tmp_path, {"git": True, "commit": "a" * 40}).parent
+    git(fw, "init", "-q")
+    app = _build(make_app, fw / "docs")
+    document = _document(app)
+    assert _warnings(app) == []
+    assert _steps(document) == {
+        "P_BELOW": [("srcdir", "sub/below.inc"), INDEX_HOP],
+        "P_BESIDE": [("srcdir", "../beside.inc"), INDEX_HOP],
+        "P_OTHER": [(f"git:{TOOLS}", "o.inc"), INDEX_HOP],
+        "P_PAGE": [INDEX_HOP],
+    }
+    assert document["origins"]["fw"]["roots"]["srcdir"] == {"repo": "srcdir"}
+
+
+def test_a_finding_of_another_work_tree_is_no_warning(
+    make_app: Any, git: Git, tmp_path: Path
+) -> None:
+    """Rule 15: what is reported of the source directory's work tree -- a remote rule
+    16.9 leaves out, refs in the reftable format -- is reported of no other: its steps
+    are ``local``, though the url left out would reduce, and there is no warning."""
+    fw = _repo(
+        git,
+        tmp_path / "fw",
+        {
+            "docs/conf.py": _conf("fw", origin=GIT),
+            "docs/index.rst": "P\n=\n\n.. include:: ../../inc/i.inc\n\n"
+            ".. include:: ../../instead/s.inc\n\n.. include:: ../../reft/docs/r.inc\n",
+        },
+        FW,
+    )
+    for name, file, need_id, lines in (
+        ("inc", "i.inc", "P_INCLUDE", "[include]\n\tpath = more.conf\n"),
+        (
+            "instead",
+            "s.inc",
+            "P_INSTEAD",
+            '[url "https://mirror.example.org/"]\n\tinsteadOf = https://gitlab\n',
+        ),
+    ):
+        _repo(git, tmp_path / name, {file: _need(need_id)}, TOOLS)
+        with (tmp_path / name / ".git/config").open("a", encoding="utf-8") as config:
+            config.write(lines)
+    (_reftable(tmp_path / "reft") / "r.inc").write_text(
+        _need("P_REFTABLE"), encoding="utf-8"
+    )
+    app = _build(make_app, fw / "docs")
+    document = _document(app)
+    assert _warnings(app) == []
+    assert _steps(document) == {
+        "P_INCLUDE": [("local", "../../inc/i.inc"), INDEX_HOP],
+        "P_INSTEAD": [("local", "../../instead/s.inc"), INDEX_HOP],
+        "P_REFTABLE": [("local", "../../reft/docs/r.inc"), INDEX_HOP],
+    }
+    assert set(document["origins"]["fw"]["roots"]) == {"local", "srcdir"}
+
+
 def test_an_ambiguous_name_where_the_source_directory_has_no_repository(
     make_app: Any, git: Git, tmp_path: Path
 ) -> None:
     """Rules 30.3 and 31: the steps in two checkouts at two commits keep ``srcdir`` where
     that root names no repository, and the warning says so."""
     pair = _repo(git, tmp_path / "a", {"a.inc": _need("P_ONE")}, PAIR)
-    git(tmp_path, "clone", "-q", str(pair), "b")
+    git(tmp_path, "clone", "-q", pair.as_posix(), "b")
     (tmp_path / "b/b.inc").write_text(_need("P_TWO"), encoding="utf-8")
     git(tmp_path / "b", "add", ".")
     git(tmp_path / "b", "commit", "-q", "-m", "two")

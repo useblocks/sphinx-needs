@@ -756,8 +756,8 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     `test_an_unusual_git_is_the_file_s_root_and_gives_no_repository`,
     `test_what_the_walk_stops_at_is_no_work_tree`, `test_a_file_spelled_in_another_case`,
     `test_a_file_below_a_source_directory_in_no_work_tree`,
-    `test_a_file_is_not_the_source_directory_s_where_one_walk_finds_a_root`, `test_told_facts_with_no_git`; and what it
-    costs, `test_a_tree_is_read_once_and_a_directory_listed_once`, `test_a_source_tree_file_reads_no_facts`,
+    `test_a_file_is_not_the_source_directory_s_where_one_walk_finds_a_root`, `test_told_facts_with_no_git`,
+    `test_told_facts_where_the_source_directory_s_work_tree_gives_no_repository`; and what it costs, `test_a_tree_is_read_once_and_a_directory_listed_once`, `test_a_source_tree_file_reads_no_facts`,
     `test_a_writer_remembers_and_the_next_one_reads_again`.
 30. **The root a hop is written with**, the first that applies:
     1. the file is in the source directory's work tree: `srcdir`, the path unchanged;
@@ -777,7 +777,8 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     `two-ambiguous-trees-where-srcdir-names-no-repository`, and
     `packages/sphinx-needs/tests/test_needs_json_2a3_roots.py::test_every_step_that_composes_names_its_file_s_repository`,
     `test_a_file_whose_path_cannot_be_spelled`, `test_a_file_spelled_in_another_case`,
-    `test_a_source_directory_in_no_repository`, `test_a_project_in_one_work_tree_is_written_as_before`.
+    `test_a_source_directory_in_no_repository`, `test_a_project_in_one_work_tree_is_written_as_before`; and that another
+    work tree's findings are given nowhere (rule 15), `test_a_finding_of_another_work_tree_is_no_warning`.
 31. **The entry, and ambiguous names.** Taken over ONE written file, and there over every work tree, other than the
     source directory's, that a hop's file is in and that meets the first two conditions of 30.2 (it gives a
     repository, and its remote, 16.9 included, reduces), whether or not that file's path can be spelled:
