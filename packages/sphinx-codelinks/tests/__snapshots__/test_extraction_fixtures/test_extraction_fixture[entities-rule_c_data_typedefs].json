@@ -1,0 +1,116 @@
+[
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 4
+      },
+      "end": {
+        "row": 1,
+        "column": 42
+      }
+    },
+    "tagged_scope": "typedef unsigned int u32;",
+    "scope": {
+      "kind": "type_definition",
+      "start": 3,
+      "end": 3,
+      "language": "c",
+      "entity_kind": "typedef",
+      "qualified_name": "u32",
+      "semantic": [
+        {
+          "kind": "typedef",
+          "name": "u32"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A typedef",
+      "id": "IMPL_R_DATA_C_TYPEDEF",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "type_definition"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 3,
+        "column": 4
+      },
+      "end": {
+        "row": 3,
+        "column": 70
+      }
+    },
+    "tagged_scope": "typedef struct { int x; } point_t;",
+    "scope": {
+      "kind": "type_definition",
+      "start": 5,
+      "end": 5,
+      "language": "c",
+      "entity_kind": "struct",
+      "qualified_name": "point_t",
+      "semantic": [
+        {
+          "kind": "struct",
+          "name": "point_t"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A typedef of an unnamed struct",
+      "id": "IMPL_R_DATA_C_TYPEDEF_STRUCT",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "type_definition"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 5,
+        "column": 4
+      },
+      "end": {
+        "row": 5,
+        "column": 70
+      }
+    },
+    "tagged_scope": "typedef void (*handler_t)(int);",
+    "scope": {
+      "kind": "type_definition",
+      "start": 7,
+      "end": 7,
+      "language": "c",
+      "entity_kind": "typedef",
+      "qualified_name": "handler_t",
+      "semantic": [
+        {
+          "kind": "typedef",
+          "name": "handler_t"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A typedef of a function pointer",
+      "id": "IMPL_R_DATA_C_TYPEDEF_FNPTR",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "type_definition"
+  }
+]

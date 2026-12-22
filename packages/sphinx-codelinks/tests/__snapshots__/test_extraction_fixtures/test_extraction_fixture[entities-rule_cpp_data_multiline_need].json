@@ -1,0 +1,64 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 3
+      },
+      "end": {
+        "row": 3,
+        "column": 11
+      }
+    },
+    "tagged_scope": "const float gains[] = {1.0f, 2.0f};",
+    "need": {
+      "type": "impl",
+      "title": "Gain table",
+      "id": "IMPL_R_DATA_ML_GAINS",
+      "content": "",
+      "doctype": ".rst"
+    },
+    "markup": "rst",
+    "source": {
+      "project": "",
+      "path": "case.cpp",
+      "root": "src_dir",
+      "commit": null,
+      "start": {
+        "line": 2,
+        "col": 3
+      },
+      "end": {
+        "line": 4,
+        "col": 11
+      },
+      "content_start": null,
+      "option_lines": {
+        "id": 3
+      },
+      "scope": {
+        "kind": "declaration",
+        "start": 5,
+        "end": 5,
+        "language": "cpp",
+        "entity_kind": "variable",
+        "qualified_name": "ns::gains",
+        "semantic": [
+          {
+            "kind": "namespace",
+            "name": "ns"
+          },
+          {
+            "kind": "variable",
+            "name": "gains"
+          }
+        ],
+        "mechanism": "leading"
+      }
+    },
+    "type": "multiline-need",
+    "tagged_scope_type": "declaration"
+  }
+]

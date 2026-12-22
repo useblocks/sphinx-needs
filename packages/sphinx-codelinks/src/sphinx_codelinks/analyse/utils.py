@@ -24,6 +24,7 @@ from sphinx_codelinks.analyse.entity import (
     Association,
     CppNames,
     Mechanism,
+    cpp_data_target,
     in_function_body,
     is_doc_comment,
     is_entity,
@@ -1064,8 +1065,14 @@ def associate(
        conditional block, not to a declaration inside it. Swift's other directive
        lines (``#elseif``, ``#else``, ``#endif``) are not read.
     8. Otherwise, the enclosing entity, if any.
+    9. In C and C++, where rule 4 or 8 leaves the comment on no entity, or on the
+       entity around it (``enclosing``), the data entity it documents, if any
+       (:func:`~sphinx_codelinks.analyse.entity.cpp_data_target`): a macro, a
+       ``typedef`` or ``using`` alias, a variable outside every function body, or a
+       type nested in a class. A member (a data member, a member alias or typedef, an
+       enumerator) is no entity: the comment stays where rule 4 or 8 left it.
 
-    A documentation comment attached by rule 4 or 6 is a ``doc_comment``. By rule 8, a
+    A documentation comment attached by rule 4, 6 or 9 is a ``doc_comment``. By rule 8, a
     comment in the entity's head (after an attribute, a decorator or a template header
     the entity owns) leads it, and a trailing comment whose entity starts on its row
     (``def f():  # c``) is ``trailing``; any other is ``enclosing``.
@@ -1107,10 +1114,23 @@ def associate(
             return Association(scope, declared if is_doc else "trailing")
         return Association(scope, "enclosing")
 
+    def or_data(association: Association | None, trailing: bool) -> Association | None:
+        # rule 9: a C or C++ data entity, where the placement found no entity, or only
+        # the one around the comment
+        if comment_type != CommentType.cpp or (
+            association is not None and association.mechanism != "enclosing"
+        ):
+            return association
+        target = cpp_data_target(node, trailing=trailing)
+        if target is None or target.member:
+            return association
+        mechanism: Mechanism = "trailing" if trailing else "leading"
+        return Association(target.node, declared if is_doc else mechanism, target)
+
     if _code_before_on_row(node):
         entity = _entity_on_row(node, comment_type)
         if entity is None:
-            return enclosing(trailing=True)
+            return or_data(enclosing(trailing=True), trailing=True)
         return Association(entity, declared if is_doc else "trailing")
     if _is_file_header(node) and (
         not is_doc or documents_file(_doc_block_text(node, comment_type, written))
@@ -1131,7 +1151,7 @@ def associate(
             and _directly_above_a_conditional(node, _SWIFT_CONDITIONAL_DIRECTIVES)
         ):
             return Unattached.above_conditional
-        return enclosing()
+        return or_data(enclosing(), trailing=False)
     return Association(entity, declared if is_doc else "leading")
 
 

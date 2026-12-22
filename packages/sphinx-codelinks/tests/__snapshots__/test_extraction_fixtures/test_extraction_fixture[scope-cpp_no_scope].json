@@ -12,8 +12,22 @@
         "column": 49
       }
     },
-    "tagged_scope": null,
-    "scope": null,
+    "tagged_scope": "int global_var = 1;",
+    "scope": {
+      "kind": "declaration",
+      "start": 2,
+      "end": 2,
+      "language": "cpp",
+      "entity_kind": "variable",
+      "qualified_name": "global_var",
+      "semantic": [
+        {
+          "kind": "variable",
+          "name": "global_var"
+        }
+      ],
+      "mechanism": "leading"
+    },
     "need": {
       "title": "No Scope",
       "id": "IMPL_CPP_NONE",
@@ -23,6 +37,6 @@
       ]
     },
     "type": "need",
-    "tagged_scope_type": null
+    "tagged_scope_type": "declaration"
   }
 ]

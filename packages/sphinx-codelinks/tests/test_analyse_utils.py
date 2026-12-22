@@ -728,7 +728,7 @@ def test_marker_directly_above_a_conditional_is_on_nothing_in_any_body(
         ),
         pytest.param(
             "namespace lib {\n// marker\n#define FAST 1\nvoid active() {}\n}\n",
-            ("namespace_definition", "namespace lib {", "enclosing"),
+            ("preproc_def", "#define FAST 1", "leading"),
             id="above-define",
         ),
         pytest.param(
@@ -786,9 +786,9 @@ def test_marker_near_a_conditional_keeps_its_attachment(
     has: at file level it is on nothing anyway, by rule 7 when directly above the
     conditional and by another rule (a file header, nothing after it) otherwise; in a function's body it is the
     function's; a trailing marker is its row's entity's; a blank line between makes it
-    a comment on the namespace or class as a whole; any other directive (``#define``,
-    ``#include``, ``#pragma``) breaks the attachment to the next entity as any code
-    does; and inside the arm, the marker leads the definition, which is the remedy.
+    a comment on the namespace or class as a whole; any other directive (``#include``,
+    ``#pragma``) breaks the attachment to the next entity as any code does, and a
+    ``#define`` is a data entity itself, which the marker documents; and inside the arm, the marker leads the definition, which is the remedy.
 
     A lambda's body and a class defined in a function are a function's body too. And
     the directive is read as the grammar reads it: a digraph (``%:if``) is no
