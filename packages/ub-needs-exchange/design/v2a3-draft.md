@@ -502,9 +502,10 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     configuration includes another file; for an `insteadOf`, that it rewrites the origin url. The contract fixes
     that content, not one string: each tool keeps its own prefix and order. The source directory's
     repository is still written, keyed by its root (rule 5). A told value is about the source directory's repository
-    alone, never read into another work tree; a second checkout of that repository at its commit, told or read, is
-    written under that repository's entry as it stands (rule 31). In Sphinx-Needs each finding is a `needs.config`
-    warning, given once per build however many files the build writes, so a build run with `-W` fails on it.
+    alone, never read into another work tree; another work tree whose own name is the key of that repository (rule 31),
+    at its commit, told or read, is written under that repository's entry as it stands. In Sphinx-Needs each finding is
+    a `needs.config` warning, given once per build however many files the build writes, so a build run with `-W` fails
+    on it.
 
     Enforced by: the corpus's `decision` layer (nothing told, `true`, `"true"`, `false`, `"false"`, `"True"`,
     `"TRUE"`, `" true"`, `"true "`, `1`, `""`, a told `commit` alone, `git = true` beside other keys), its `entry`
@@ -627,9 +628,13 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     - With `git = true`, a commit told and no work tree found for the source directory, only files below it keep
       `srcdir`: a project built from a copy of its whole repository without `.git` that tells all its facts leaves
       `git` out. One built from a copy of its docs alone keeps it: a file of the checkout the docs were copied from is
-      then named, where that checkout is at the told commit (rule 31).
-    - A file in a second checkout of the source directory's repository, at its commit, is written under an entry whose
-      `branch`, `dirty` and `shallow` are the source directory's (rule 31), not that checkout's.
+      then named, where that checkout is at the told commit and its own remote is read and is the one told (rule 31).
+      16.9 leaves the remote out of a checkout that `actions/checkout` v6 or v7 made with its default credentials;
+      `persist-credentials: false` keeps it.
+    - A file in another work tree whose name is the key of the source directory's repository (rule 31), at its commit, is
+      written under an entry whose `branch`, `dirty` and `shallow` are the source directory's, not that work tree's.
+      Where the source directory's own remote is left out or absent, its key is `srcdir`, and a second checkout with a
+      remote is a repository of its own in the entry.
     - The choice is made per written file (rule 31): a need can be `local` in `needs.json` and have a `git:` root in its
       per-id file, and the own entries of one build's files can differ, so a reader of several of them can hold
       several.
@@ -803,7 +808,8 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
       source directory's own repository, that repository's `commit` as its entry holds it, read or told. A name is
       **ambiguous** when its commits are not all one. No hop is written with an ambiguous name (30.3 applies to it).
       The writer gives one configuration warning per name and build, `json_origin_root_ambiguous`, naming the root,
-      the reason (that repository is found at more than one commit) and what to do: check it out at one commit.
+      the reason (that repository is found at more than one commit, a told one counted) and what to do: check it out at
+      one commit.
     - Every other name a hop is written with has `roots[name]` = `{"repo": "<host>/<path>", "repo_path": "."}`.
       Where `<host>/<path>` is the key of the source directory's own repository (a second checkout of it, at its
       commit), `repositories["<host>/<path>"]` is the block that repository has, unchanged: its `branch`, `dirty` and
@@ -823,6 +829,7 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     `a-second-checkout-of-the-source-repository-at-its-commit`,
     `a-second-checkout-of-the-source-repository-on-another-branch-and-shallow`,
     `a-second-checkout-of-the-source-repository-at-its-commit-not-spelled`,
+    `a-second-checkout-of-the-source-repository-at-another-commit-not-spelled`,
     `a-second-checkout-of-the-source-repository-at-its-commit-beside-an-ambiguous-name`,
     `two-further-checkouts-of-the-source-repository-one-at-another-commit`,
     `two-further-checkouts-of-the-source-repository-at-its-commit`,

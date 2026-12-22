@@ -4730,6 +4730,22 @@ entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"githu
 findings = []
 
 [[case]]
+name = "a-second-checkout-of-the-source-repository-at-another-commit-not-spelled"
+why = "31: the source directory's commit counts whether or not a file of the name can be spelled: `local`, with the finding"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../../fw2/s.c", found = { tree = "fw2", commit = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", branch = "main", origin_url = "https://github.com/example-org/example-firmware.git", shallow = false } },
+]
+[case.expect]
+hops = [
+  { root = "local", path = "../../fw2/s.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"local": {}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = [["json_origin_root_ambiguous", "git:github.com/example-org/example-firmware"]]
+
+[[case]]
 name = "a-second-checkout-of-the-source-repository-at-its-commit-beside-an-ambiguous-name"
 why = "31: each name is judged by its own commits: another repository's two commits leave the source directory's name as it is"
 layer = "root"

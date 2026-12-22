@@ -116,8 +116,9 @@ _ORIGIN_FINDINGS: Final = {
     ),
     "json_origin_root_ambiguous": (
         "needs_json_origin: the root {key!r} is not written: that repository is found "
-        "at more than one commit (json_origin_root_ambiguous); the steps there are "
-        "written as {root!r}; to have the root written, check it out at one commit"
+        "at more than one commit, a told one counted (json_origin_root_ambiguous); the "
+        "steps that would have it are written as {root!r}; to have the root written, "
+        "check it out at one commit"
     ),
 }
 """``"2a3"``: the warning of each finding of the told table (``v2a3-draft.md`` rule 17),

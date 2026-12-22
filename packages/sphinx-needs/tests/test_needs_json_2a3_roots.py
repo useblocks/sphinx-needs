@@ -34,7 +34,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from sphinx.cmd.build import main as sphinx_build
+from sphinx.cmd.build import build_main
 
 from sphinx_needs import _git
 from sphinx_needs._need_source import NeedSourceHop, NeedSourcePhysical
@@ -162,9 +162,9 @@ INDEX_HOP = ("srcdir", "index.rst")
 
 AMBIGUOUS = (
     "WARNING: needs_json_origin: the root 'git:{0}' is not written: that repository is "
-    "found at more than one commit (json_origin_root_ambiguous); the steps there are "
-    "written as {1!r}; to have the root written, check it out at one commit "
-    "[needs.config]"
+    "found at more than one commit, a told one counted (json_origin_root_ambiguous); "
+    "the steps that would have it are written as {1!r}; to have the root written, check "
+    "it out at one commit [needs.config]"
 )
 
 
@@ -587,7 +587,7 @@ def _exit_code(srcdir: Path) -> int:
     """What ``sphinx-build -W`` exits with (the beta notice of a draft aside)."""
     out = srcdir.parent / "strict"
     beta = "suppress_warnings=needs.beta"
-    return sphinx_build(
+    return build_main(
         ["-q", "-E", "-W", "-b", "needs", "-D", beta, str(srcdir), str(out)]
     )
 
@@ -886,14 +886,18 @@ def test_an_ambiguous_name_where_the_source_directory_has_no_repository(
     make_app: Any, git: Git, tmp_path: Path
 ) -> None:
     """Rules 30.3 and 31: the steps in two checkouts at two commits keep ``srcdir`` where
-    that root names no repository, and the warning says so."""
+    that root names no repository, and the warning says so, though the entry names another
+    repository."""
+    _repo(git, tmp_path / "other", {"o.inc": _need("P_OTHER")}, TOOLS)
     pair = _repo(git, tmp_path / "a", {"a.inc": _need("P_ONE")}, PAIR)
     git(tmp_path, "clone", "-q", pair.as_posix(), "b")
     (tmp_path / "b/b.inc").write_text(_need("P_TWO"), encoding="utf-8")
     git(tmp_path / "b", "add", ".")
     git(tmp_path / "b", "commit", "-q", "-m", "two")
     _set_remote(git, tmp_path / "b", PAIR)
-    index = "P\n=\n\n.. include:: ../a/a.inc\n\n.. include:: ../b/b.inc\n"
+    index = "P\n=\n\n" + "".join(
+        f".. include:: ../{path}\n\n" for path in ("a/a.inc", "b/b.inc", "other/o.inc")
+    )
     src = _write(
         tmp_path / "docs", {"conf.py": _conf("fw", origin=GIT), "index.rst": index}
     )
@@ -902,8 +906,12 @@ def test_an_ambiguous_name_where_the_source_directory_has_no_repository(
     assert _steps(document) == {
         "P_ONE": [("srcdir", "../a/a.inc"), INDEX_HOP],
         "P_TWO": [("srcdir", "../b/b.inc"), INDEX_HOP],
+        "P_OTHER": [(f"git:{TOOLS}", "o.inc"), INDEX_HOP],
     }
-    assert document["origins"]["fw"]["roots"] == {"srcdir": {}}
+    assert document["origins"]["fw"]["roots"] == {
+        f"git:{TOOLS}": {"repo": TOOLS, "repo_path": "."},
+        "srcdir": {},
+    }
     assert _warnings(app) == [AMBIGUOUS.format(PAIR, "srcdir")]
 
 

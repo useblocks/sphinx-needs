@@ -321,10 +321,11 @@ Internal changes
   under a root that names its repository, and one whose file is in no repository that can be named under ``local``, or
   as before where the source directory's own root names no repository. A second checkout of the project's own
   repository (a linked work tree, or the checkout a staged docs directory was copied from) is that repository where it
-  is at the same commit. A repository found at more than one commit is named by no step, with one ``needs.config``
-  warning per repository and build, which says what to do. The choice is made when the file is written: nothing the
-  build holds, and no filter, changes. A project whose name is empty (``project = ""``) names no project in the draft.
-  Nothing a build writes changes: the draft is unreachable. (:pr:`2737`)
+  is at the same commit and its own remote says so. No step is written under the root of a repository found at more
+  than one commit, with one ``needs.config`` warning per repository and build, which says what to do. The choice is
+  made when the file is written: nothing the build holds, and no filter, changes. A project whose name is empty
+  (``project = ""``) names no project in the draft. Nothing a build writes changes: the draft is unreachable.
+  (:pr:`2737`)
 
 Documentation
 .............

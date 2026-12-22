@@ -54,7 +54,7 @@ EXPECTED_LAYER_COUNTS = {
     "entry": 41,
     "decision": 13,
     "copy": 43,
-    "root": 55,
+    "root": 56,
 }
 
 CASE_KEYS = {

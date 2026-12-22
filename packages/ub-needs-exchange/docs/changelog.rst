@@ -44,7 +44,7 @@ Unreleased
   its keys in code point order, and a name that would stand for two commits, the source
   directory's own among them, is written by no step and reported, one warning per repository
   and build (``json_origin_root_ambiguous``); a second checkout of the source directory's
-  repository at its commit is that repository. The choice, from what was found for each
+  repository at its commit, whose own remote names it, is that repository. The choice, from what was found for each
   file, is one pure function, ``_origins.root_hops``, pinned by a sixth corpus layer,
   ``root``; the ``copy`` layer gains an entry with several repositories and roots. ubCode
   owes a re-vendor.
