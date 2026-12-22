@@ -159,7 +159,8 @@ INDEX_HOP = ("srcdir", "index.rst")
 SEVERAL = (
     "WARNING: needs_json_origin: the root 'git:{0}' is not written: several checkouts of "
     "that repository hold files of the needs, at different commits "
-    "(json_origin_root_ambiguous); the steps there are written as {1!r} [needs.config]"
+    "(json_origin_root_ambiguous); the steps there are written as {1!r}; to have the root "
+    "written, check them out at one commit [needs.config]"
 )
 SECOND = (
     "WARNING: needs_json_origin: the root 'git:{0}' is not written: files of the needs are "
