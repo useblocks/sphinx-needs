@@ -143,3 +143,81 @@ Index
         ("4", "needs.unclosed_function]"),
         ("9", "needs.template_unresolved]"),
     ], warnings
+
+
+def test_a_derived_value_from_outside_is_final_and_a_function_is_not(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path
+) -> None:
+    """No derive rule runs on an imported or an external need, which keeps the value its
+    record gives: a template naming the field is not reported, given or not. A dynamic
+    function or a variant in a record's text is evaluated later, as in a need written
+    here, in a derived field too, so it is reported."""
+    text = 'schema = { type = "string" }\n'
+    toml = (
+        '[needs]\nvariants = { yes = "True" }\n'
+        'external_needs = [{ base_url = "https://x.example", json_path = "ext.json" }]\n'
+        f"[needs.fields.note]\n{text}parse_variants = true\n"
+        f"[needs.fields.copied]\n{text}"
+        'derive = { kind = "copy", field = "title" }\n'
+        '[needs.fields.post_template]\ndefault = "show"\n'
+    )
+    fields: dict[str, dict[str, str]] = {
+        "GIVEN": {"copied": "Upstream"},
+        "ABSENT": {},
+        "FUNCTION": {"note": '[[copy("id")]]'},
+        "VARIANT": {"note": "<<yes:on, off>>"},
+        "DERIVED_FUNCTION": {"copied": '[[copy("id")]]'},
+    }
+
+    def records(prefix: str, names: list[str]) -> str:
+        needs = {
+            prefix + name: {
+                "id": prefix + name,
+                "type": "req",
+                "title": name,
+                "content": "",
+                **fields[name],
+            }
+            for name in names
+        }
+        return json.dumps({"current_version": "1", "versions": {"1": {"needs": needs}}})
+
+    srcdir = _write(
+        tmp_path / "src",
+        {
+            "conf.py": (
+                'extensions = ["sphinx_needs"]\nneeds_build_json = True\n'
+                'needs_from_toml = "ub.toml"\n'
+            ),
+            "ub.toml": toml,
+            "index.rst": "Index\n=====\n\n.. needimport:: imp.json\n",
+            "imp.json": records("IMP_", list(fields)),
+            "ext.json": records("EXT_", ["GIVEN", "ABSENT"]),
+            "needs_templates/show.need": "{{ copied }} {{ note }}\n",
+        },
+    )
+    _, needs, warnings = _build(make_app, srcdir, fresh=True)
+    assert _posts(needs) == {
+        "IMP_GIVEN": "Upstream None",
+        "IMP_ABSENT": "None None",
+        "IMP_FUNCTION": "None None",
+        "IMP_VARIANT": "None None",
+        "IMP_DERIVED_FUNCTION": "None None",
+    }
+    # what each holds once every document is read
+    assert needs["IMP_GIVEN"]["copied"] == "Upstream"
+    assert needs["IMP_ABSENT"]["copied"] is None
+    assert needs["IMP_FUNCTION"]["note"] == "IMP_FUNCTION"
+    assert needs["IMP_VARIANT"]["note"] == "on"
+    assert needs["IMP_DERIVED_FUNCTION"]["copied"] == "IMP_DERIVED_FUNCTION"
+    reported = sorted(
+        (w.split(" of need '")[1].split("'")[0], w.split(" reads field '")[1][:6])
+        for w in warnings
+        if w.endswith("[needs.template_unresolved]")
+    )
+    assert len(reported) == len(warnings), warnings
+    assert reported == [
+        ("IMP_DERIVED_FUNCTION", "copied"),
+        ("IMP_FUNCTION", "note',"),
+        ("IMP_VARIANT", "note',"),
+    ]

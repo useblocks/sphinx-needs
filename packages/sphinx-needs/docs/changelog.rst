@@ -92,11 +92,12 @@ Improvements
   is in ``needs.json`` alone, are reported too. A render-context function returning a plain value is called once per
   call, as with one render; any other call runs again in the second render. A template naming a field that holds a
   dynamic function, a variant or a derived value is one ``needs.template_unresolved`` warning naming the field: such a
-  value is resolved only after every document is read, so it renders as its unset value, as before. A ``-W`` build that
-  has such a template now fails where it passed, typically on a template shared across need types that reads one type's
-  own field. Guard the name in the template (``{{ x | default('') }}``, ``{% if x is defined %}``: neither is
-  reported), take the unresolved field out of the template, or add ``"needs.template_undefined"`` or
-  ``"needs.template_unresolved"`` to ``suppress_warnings``. See :ref:`need_templates_portability`. (:pr:`2474`)
+  value is resolved only after every document is read, so it renders as its unset value, as before (a derived value an
+  imported need's record gives is final, and is shown). A ``-W`` build that has such a template now fails where it
+  passed, typically on a template shared across need types that reads one type's own field. Guard the name in the
+  template (``{{ x | default('') }}``, ``{% if x is defined %}``: neither is reported), take the unresolved field out
+  of the template, or add ``"needs.template_undefined"`` or ``"needs.template_unresolved"`` to ``suppress_warnings``.
+  See :ref:`need_templates_portability`. (:pr:`2474`)
 
 Deprecations
 ............

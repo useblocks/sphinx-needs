@@ -55,7 +55,7 @@
 #   10. a scalar displays as Python does (`None`, `True`, `1.0`, `3`, a string); how a
 #       list, a map or a tuple displays is NOT part of the contract, and no case prints one
 #   11. a field holding a dynamic function, a variant or a derived value (where the need's
-#       type has a rule for it) is unresolved when the template is rendered: it displays
+#       type has a rule for it, which runs on no imported need) is unresolved when the template is rendered: it displays
 #       as its unset value (`None`, or `[]` for a link type), and a template that NAMES it
 #       -- a top-level name the template reads, as minijinja's `undeclared_variables` (not
 #       nested) gives it -- is reported once per field (`template_unresolved`, at the
@@ -1072,6 +1072,38 @@ content = "copy=None"
 title_copy = "Derived here"
 [case.expect.needs.REQ_1]
 content = "copy=None"
+
+[[case]]
+name = "derived-field-of-an-imported-need-is-its-records"
+why = "no derive rule runs on an imported need: the value its record gives is final, so the importer's own template shows it and nothing is reported; nor is it for a record that gives none, which keeps the empty value"
+rules = [11, 17]
+config = '''
+[needs.fields.title_copy]
+schema = { type = "string" }
+derive_by_type = { spec = { kind = "copy", field = "title" } }
+'''
+source = '''
+.. needimport:: a_needs.json
+   :template: show
+'''
+files."needs_templates/show.need" = '''
+copy={{ title_copy }}
+'''
+files."a_needs.json" = '''
+{"current_version": "1.0", "versions": {"1.0": {"needs": {
+"SPEC_GIVEN": {"id": "SPEC_GIVEN", "type": "spec", "title": "Given", "content": "", "doctype": ".rst", "title_copy": "Upstream value"},
+"SPEC_ABSENT": {"id": "SPEC_ABSENT", "type": "spec", "title": "Absent", "content": "", "doctype": ".rst"}
+}}}}
+'''
+[case.expect]
+findings = []
+[case.expect.needs.SPEC_GIVEN]
+content = "copy=Upstream value"
+title_copy = "Upstream value"
+[case.expect.needs.SPEC_ABSENT]
+content = "copy=None"
+[case.expect.nulls]
+SPEC_ABSENT = ["title_copy"]
 
 [[case]]
 name = "unresolved-field-not-named-is-not-reported"

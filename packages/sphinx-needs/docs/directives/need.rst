@@ -793,6 +793,7 @@ It does not see what is resolved only once every document is read: back links (`
 :ref:`stated parent <need_parent_needs>` alone), the value a :ref:`needextend` sets (the template shows the value before
 it), and the value of a field holding a :ref:`dynamic function <dynamic_functions>`, a variant or a
 :ref:`derived value <needs_derive>`, which renders as its unset value (``None``, or ``[]`` for a link type).
+(No derive rule runs on an imported or external need: the value its record gives is final, and is seen.)
 A template naming such a field is reported (``needs.template_unresolved``, naming the field). To show resolved data,
 write constructs that are resolved later into the output: a ``:need:`` role, :ref:`needtable` or :ref:`needflow` filters (``'{{id}}' in
 links_back``), an ``:ndf:`` dynamic function -- or use a :ref:`layout <layouts>`.

@@ -742,7 +742,9 @@ def _generate_need(
                 template_root=template_root,
                 location=template_location or location,
                 on_read=on_template_read,
-                unresolved=_unresolved_fields(schema, need_type, dynamic_fields),
+                unresolved=_unresolved_fields(
+                    schema, need_type, dynamic_fields, from_outside=from_outside
+                ),
             )
         )
 
@@ -763,10 +765,19 @@ def _unresolved_fields(
     schema: TypeFieldsSchema,
     need_type: str,
     dynamic_fields: Mapping[str, Any],
+    *,
+    from_outside: bool,
 ) -> frozenset[str]:
     """The fields of a need just created whose value is resolved only once every
     document is read: those holding a dynamic function or a variant, and those a derive
-    rule computes on the need's type (a type without a rule holds its fixed value)."""
+    rule computes on the need's type (a type without a rule holds its fixed value).
+
+    :param from_outside: Whether the need is imported or external: no derive rule runs
+        on it (``materialise_derive_rules``), so what its record gives a derived field,
+        or its empty value, is final.
+    """
+    if from_outside:
+        return frozenset(dynamic_fields)
     derived = set()
     for name in schema.derived_names:
         field = schema.get_extra_field(name) or schema.get_link_field(name)
