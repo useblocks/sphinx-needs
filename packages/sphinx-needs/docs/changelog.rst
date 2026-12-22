@@ -312,9 +312,12 @@ Bug fixes
   exist, a template that does not parse and one that fails while rendering dropped the need, and made every link to
   it a dead link; through :ref:`needimport`, every imported need naming a template the importer lacked was dropped.
   Now the need is created with that template's output empty, and one ``needs.template_missing``,
-  ``needs.template_syntax`` or ``needs.template_render`` warning is reported at it, where ``needs.create_need`` or
-  ``needs.import_need`` reported the lost need. A build that adds one of those two to ``suppress_warnings`` for such a
-  template can now fail under ``-W``: correct the template or its name, or add the new code. ``create_need`` and
+  ``needs.template_syntax`` or ``needs.template_render`` warning is reported at it, where the lost need was reported as
+  ``needs.create_need`` (a need directive, :ref:`list2need`), ``needs.import_need`` (:ref:`needimport`),
+  ``needs.load_external_need`` (:ref:`needs_external_needs`), ``needs.load_service_need`` (:ref:`needservice`),
+  sphinx-codelinks' ``codelinks.oneline`` or ``codelinks.multiline_need`` (a marker in source code, still at its file
+  and line) or sphinx-test-reports' ``test_reports.need``. A build that adds one of those to ``suppress_warnings`` for
+  such a template can now fail under ``-W``: correct the template or its name, or add the new code. ``create_need`` and
   ``add_need`` no longer raise ``InvalidNeedException`` for a template that cannot be rendered. See
   :ref:`need_templates_portability`. (:pr:`2474`) **(changed output)**
 

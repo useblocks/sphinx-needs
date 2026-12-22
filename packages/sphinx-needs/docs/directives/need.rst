@@ -834,7 +834,9 @@ created, whatever :ref:`needs_hidden_needs` says; its content is read and drawn 
 **A template that cannot be rendered** -- a file the template folder does not hold, a syntax error, an error
 while rendering -- never costs the need: it is created with that template's output empty, and one warning is
 reported at it (``needs.template_missing``, ``needs.template_syntax`` or ``needs.template_render``). Every such
-warning names the file and line the need is written in, an included file its own.
+warning names the file and line the need is written in: an included file its own, and the source file for a need
+sphinx-codelinks' ``src-trace`` creates from a marker. A need a :ref:`needimport` or a :ref:`needservice` creates is
+reported at that directive; one of :ref:`needs_external_needs` has no location, and is named by its id.
 
 **Incremental builds.** Each template file a need reads, or tries to read, is a dependency of its document:
 editing, creating or deleting it re-reads the document. Until a missing template exists, its document is re-read

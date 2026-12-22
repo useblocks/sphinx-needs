@@ -27,6 +27,7 @@ from sphinx_needs._namespaced_ids import (
     unclean_id_message,
 )
 from sphinx_needs._need_source import (
+    SRCDIR_ROOT,
     NeedSourceHop,
     NeedSourcePhysical,
     with_external_sections,
@@ -1414,7 +1415,7 @@ def _create_need(
         jinja_content=jinja_content,
         template_root=Path(str(app.srcdir)),
         on_template_read=partial(_note_template_dependency, app.env),
-        template_location=_written_location(state, source),
+        template_location=_written_location(app, state, source),
         external_css=external_css,
         full_title=full_title,
         allow_type_coercion=allow_type_coercion,
@@ -1484,10 +1485,26 @@ def _page_doctype(app: Sphinx, state: RSTState | None, suffix: str) -> str:
 
 
 def _written_location(
-    state: RSTState | None, source: NeedItemSourceProtocol
+    app: Sphinx, state: RSTState | None, source: NeedItemSourceProtocol
 ) -> str | None:
-    """The file and line a need is written in, as a warning located at its node names
-    them (:func:`_written_in`, #2122); ``None`` where no file is known."""
+    """The file and line a need is written in; ``None`` where no file is known.
+
+    That is the first place its source records, where that names a line of a file of
+    this project (an included file, or the source file of a need sphinx-codelinks'
+    ``src-trace`` creates); else, as an import's file, a service or a docstring names no
+    line, the directive creating it, as a warning located at the need's node names it
+    (:func:`_written_in`, #2122). An external need's source is a page of another site.
+    """
+    if (
+        isinstance(source, NeedItemSource)
+        and source.hops
+        and (physical := source.hops[0].physical) is not None
+        and physical.root == SRCDIR_ROOT
+        and physical.path is not None
+        and physical.start_line is not None
+    ):
+        path = os.path.normpath(os.path.join(app.srcdir, physical.path))
+        return f"{path}:{physical.start_line}"
     if state is None or (path := _written_in(state, source)) is None:
         return None
     return f"{path}:{source.dict_repr['lineno']}"

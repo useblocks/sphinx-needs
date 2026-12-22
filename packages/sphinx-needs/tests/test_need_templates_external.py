@@ -68,3 +68,30 @@ def test_an_external_need_takes_the_projects_default_pre_template(
     assert needs["EXT_X_1"]["pre_template"] == "pre"
     assert needs["EXT_X_1"]["pre_content"] == "PRE EXT_X_1"
     assert needs["REQ_LOCAL"]["pre_content"] == "PRE REQ_LOCAL"
+
+
+@pytest.mark.parametrize(
+    "test_app",
+    [
+        {
+            "buildername": "html",
+            "files": [
+                (Path("conf.py"), CONF),
+                (Path("index.rst"), "Index\n=====\n"),
+                (Path("ext.json"), RECORDS),
+                (Path("needs_templates", "pre.need"), "{{ typo }}\n"),
+            ],
+        }
+    ],
+    indirect=True,
+)
+def test_a_warning_about_an_external_need_has_no_location(test_app: Any) -> None:
+    """An external need's source is a page of another site, which records no file of this
+    project: its template's warning has no location, and names the need."""
+    app = test_app
+    app.build()
+    (warning,) = build_warnings(app)
+    assert warning.startswith(
+        "WARNING: The pre_template 'pre' of need 'EXT_X_1' uses an undefined value"
+    )
+    assert warning.endswith("[needs.template_undefined]")
