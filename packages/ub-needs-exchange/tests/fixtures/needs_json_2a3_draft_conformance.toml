@@ -4747,19 +4747,21 @@ findings = []
 
 [[case]]
 name = "an-unnamed-project-writes-no-other-root"
-why = "28: a writer that writes no own entry (14) writes its hops as held: a root would name an entry the file does not have; no finding"
+why = "28: a writer that writes no own entry (14) writes its hops as held, one in a work tree that no other hop's makes ambiguous too: a root would name an entry the file does not have; no finding"
 layer = "root"
 reads = true
 hops = [
   { root = "srcdir", path = "../a/x.c", found = { tree = "a", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "x.c" } },
   { root = "srcdir", path = "../b/x.c", found = { tree = "b", commit = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "x.c" } },
   { root = "srcdir", path = "../../plain/p.c" },
+  { root = "srcdir", path = "../t/t.c", found = { tree = "tools", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "https://gitlab.example.com/example-group/example-tools.git", shallow = false, path = "t.c" } },
 ]
 [case.expect]
 hops = [
   { root = "srcdir", path = "../a/x.c" },
   { root = "srcdir", path = "../b/x.c" },
   { root = "srcdir", path = "../../plain/p.c" },
+  { root = "srcdir", path = "../t/t.c" },
 ]
 findings = []
 

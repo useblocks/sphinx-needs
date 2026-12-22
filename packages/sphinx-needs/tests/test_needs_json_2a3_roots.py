@@ -1226,6 +1226,26 @@ def test_a_file_spelled_in_another_case(
     assert one.identity == two.identity
 
 
+def test_two_roots_of_one_file_number_on_two_devices_are_two_work_trees(
+    beside: tuple[Path, Path],
+) -> None:
+    """Rule 29 takes 15.8's identity, the device AND the file number: two file systems
+    number their files alike."""
+    docs, other = beside
+    number = docs.parent.stat().st_ino
+
+    class Numbered(StandIn):
+        def stat(self, path: str) -> os.stat_result:
+            fields = list(tuple(super().stat(path))[:10])
+            if path == str(other):
+                fields[1:3] = [number, fields[2] + 1]
+            return os.stat_result(fields)
+
+    trees = _git.FileTrees(str(docs), Numbered())
+    assert _found(trees, docs.parent / "src/s.c") == "source"
+    assert _found(trees, other / "Src/a.c") == (True, "Src/a.c")
+
+
 @pytest.mark.parametrize("how", ["stand-in", "real"])
 def test_a_file_below_a_source_directory_in_no_work_tree(
     tmp_path: Path, how: str
@@ -1325,8 +1345,12 @@ def test_a_file_whose_path_cannot_be_spelled(
     os.link(file, other / "Src/hard.c")
     os.link(file, other / "Src/hard2.c")
     unlisted = StandIn().fail("listdir", other / "Src", errno.EACCES)
+    # rule 15 is asked from the root, where nothing is listed; asked from `Src`, it would
+    # list the root and give no repository
+    unlisted_root = StandIn().fail("listdir", other, errno.EACCES)
     for files, path in (
         (unlisted, None),
+        (unlisted_root, None),
         (Listing(["b.c"]), None),
         (Listing(["b.c", "hard.c", "hard2.c"]), None),
         # one entry that is the same file

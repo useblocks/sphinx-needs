@@ -755,6 +755,7 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     `test_a_path_that_cannot_be_examined_is_in_no_work_tree`,
     `test_an_unusual_git_is_the_file_s_root_and_gives_no_repository`,
     `test_what_the_walk_stops_at_is_no_work_tree`, `test_a_file_spelled_in_another_case`,
+    `test_two_roots_of_one_file_number_on_two_devices_are_two_work_trees`,
     `test_a_file_below_a_source_directory_in_no_work_tree`,
     `test_a_file_is_not_the_source_directory_s_where_one_walk_finds_a_root`, `test_told_facts_with_no_git`,
     `test_told_facts_where_the_source_directory_s_work_tree_gives_no_repository`; and what it costs, `test_a_tree_is_read_once_and_a_directory_listed_once`, `test_a_source_tree_file_reads_no_facts`,
