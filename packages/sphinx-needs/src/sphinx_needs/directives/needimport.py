@@ -373,7 +373,8 @@ class NeedimportDirective(SphinxDirective):
                 if "template" not in self.options:
                     record.pop("template", None)
                 record.pop("jinja_content", None)
-                applied: set[tuple[str, str]] = set()
+                # the options whose template the record alone names, applied until 10.0
+                applied: dict[str, str] = {}
                 for decoration in ("pre_template", "post_template"):
                     if decoration in self.options or not (
                         name := record.get(decoration)
@@ -388,7 +389,7 @@ class NeedimportDirective(SphinxDirective):
                             needs_config, name, template_root
                         )
                     if record_decorations[decorated]:
-                        applied.add(decorated)
+                        applied[decoration] = name
                     else:
                         del record[decoration]
                 for override_option in override_options:
@@ -434,7 +435,7 @@ class NeedimportDirective(SphinxDirective):
                 ):
                     content_markup = self._content_markup(record, refusals, fallbacks)
 
-                given_as_default: set[str] = set()
+                not_by_default = set(applied)
                 try:
                     need_node, _ = _ingest_need_record(
                         self.env.app,
@@ -446,7 +447,7 @@ class NeedimportDirective(SphinxDirective):
                         allow_type_coercion=allow_type_coercion,
                         # a need that cannot be created still reports its unknown keys
                         unknown_keys=unknown_keys,
-                        given_as_default=given_as_default,
+                        not_by_default=not_by_default,
                     )
                 except InvalidNeedException as err:
                     log_warning(
@@ -458,9 +459,7 @@ class NeedimportDirective(SphinxDirective):
                 else:
                     need_nodes.extend(need_node)
                     deprecated_decorations.update(
-                        decorated
-                        for decorated in applied
-                        if decorated[0] not in given_as_default
+                        (option, applied[option]) for option in not_by_default
                     )
 
         _keep_record_parents(self.env, need_nodes)

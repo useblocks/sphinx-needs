@@ -403,6 +403,18 @@ def test_a_draft_file_carries_the_rendered_content_and_no_template_name(
     }
 
 
+def _fails_under_w(make_app: Callable[..., SphinxTestApp], srcdir: Path) -> bool:
+    """Whether a build of the project with warnings as errors fails."""
+    app = make_app("needs", srcdir=srcdir, freshenv=True, warningiserror=True)
+    try:
+        app.build()
+        return bool(app.statuscode)
+    except SphinxWarning:  # Sphinx 7 raises on the first warning
+        return True
+    finally:
+        app.cleanup()
+
+
 HDR_RECORDS = _needs_json(
     _record("H_1", pre_template="hdr", tags=["a"]),
     _record("H_2", pre_template="hdr", tags=["b"]),
@@ -472,12 +484,120 @@ def test_a_decoration_10_0_keeps_is_not_deprecated(
     assert len(warnings) == int(deprecated), warnings
     assert all("[needs.deprecated]" in w for w in warnings)
 
-    app = make_app("needs", srcdir=srcdir, freshenv=True, warningiserror=True)
-    try:
-        app.build()
-        failed = bool(app.statuscode)
-    except SphinxWarning:  # Sphinx 7 raises on the first warning
-        failed = True
-    finally:
-        app.cleanup()
-    assert failed == deprecated
+    assert _fails_under_w(make_app, srcdir) == deprecated
+
+
+#: A predicate that fails on a need without a status, as an imported one can be.
+NO_STATUS = "[(\"status.startswith('x')\", 'hdr')]"
+
+
+@pytest.mark.parametrize(
+    ("fields", "record", "options", "codes"),
+    [
+        pytest.param(
+            ("pre_template", "post_template"),
+            {"pre_template": "hdr", "post_template": "hdr"},
+            ("pre_template", "post_template"),
+            [],
+            id="directive-names-both",
+        ),
+        # the record's pre template is applied; the directive names the post template
+        pytest.param(
+            ("post_template",),
+            {"pre_template": "hdr", "post_template": "hdr"},
+            ("post_template",),
+            ["deprecated"],
+            id="directive-names-the-other",
+        ),
+        pytest.param(
+            ("pre_template",),
+            {},
+            ("pre_template",),
+            [],
+            id="record-names-none",
+        ),
+        # the record's own name: what the default gives says whether 10.0 changes it
+        pytest.param(
+            ("pre_template",),
+            {"pre_template": "hdr"},
+            (),
+            ["config", "deprecated"],
+            id="record-names-it",
+        ),
+    ],
+)
+def test_a_default_is_read_only_for_a_name_the_record_alone_gives(
+    make_app: Callable[..., SphinxTestApp],
+    tmp_path: Path,
+    fields: tuple[str, ...],
+    record: dict[str, str],
+    options: tuple[str, ...],
+    codes: list[str],
+) -> None:
+    """The predicates of an option the directive names were never evaluated, and are not
+    to compare them: one that fails on an imported need would report, and fail a ``-W``
+    build, for an output it has no part in."""
+    needs_fields = ", ".join(f"'{f}': {{'predicates': {NO_STATUS}}}" for f in fields)
+    srcdir = _write(
+        tmp_path / "src",
+        {
+            "conf.py": CONF + f"needs_fields = {{{needs_fields}}}\n",
+            "index.rst": "Index\n=====\n\n.. needimport:: a.json\n"
+            + "".join(f"   :{option}: hdr\n" for option in options),
+            "a.json": _needs_json(_record("S_1", **record)),
+            "needs_templates/hdr.need": "HDR {{ id }}\n",
+        },
+    )
+    _, needs, warnings = _build(make_app, srcdir, fresh=True)
+    for option in {*record, *options}:
+        assert needs["S_1"][option] == "hdr"
+    found = sorted(w.rsplit("[needs.", 1)[1].rstrip("]") for w in warnings)
+    assert found == codes, warnings
+    assert _fails_under_w(make_app, srcdir) == bool(codes)
+
+
+def test_a_default_for_one_option_does_not_speak_for_the_other(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path
+) -> None:
+    """The project's default pre template is the record's: 10.0 keeps that output, and
+    drops the record's post template, which alone is deprecated."""
+    srcdir = _write(
+        tmp_path / "src",
+        {
+            "conf.py": CONF + DEFAULT % "hdr",
+            "index.rst": "Index\n=====\n\n.. needimport:: a.json\n",
+            "a.json": _needs_json(
+                _record("O_1", pre_template="hdr", post_template="hdr")
+            ),
+            "needs_templates/hdr.need": "HDR {{ id }}\n",
+        },
+    )
+    _, needs, warnings = _build(make_app, srcdir, fresh=True)
+    assert needs["O_1"]["pre_content"] == needs["O_1"]["post_content"] == "HDR O_1"
+    (warning,) = warnings
+    assert "the post_template 'hdr'" in warning
+    assert warning.endswith("[needs.deprecated]")
+
+
+def test_a_refused_duplicate_is_not_deprecated(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path
+) -> None:
+    """A record refused because the page holds a need of its id has no output, so 10.0
+    changes nothing: the refusal is the one warning."""
+    srcdir = _write(
+        tmp_path / "src",
+        {
+            "conf.py": CONF,
+            "index.rst": (
+                "Index\n=====\n\n.. spec:: Mine\n   :id: DUP_1\n\n"
+                ".. needimport:: a.json\n"
+            ),
+            "a.json": _needs_json(_record("DUP_1", pre_template="hdr")),
+            "needs_templates/hdr.need": "HDR {{ id }}\n",
+        },
+    )
+    _, needs, warnings = _build(make_app, srcdir, fresh=True)
+    assert needs["DUP_1"]["title"] == "Mine"
+    (warning,) = warnings
+    assert "'DUP_1' could not be imported" in warning
+    assert warning.endswith("[needs.import_need]")

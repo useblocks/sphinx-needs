@@ -330,7 +330,7 @@ def _generate_need(
     template_root: Path | None = None,
     on_template_read: Callable[[Path], None] | None = None,
     template_location: str | None = None,
-    given_as_default: set[str] | None = None,
+    not_by_default: set[str] | None = None,
     external_css: str | None = "external_link",
     full_title: str | None = None,
     allow_type_coercion: bool = True,
@@ -344,9 +344,10 @@ def _generate_need(
     :param template_location: Where a template's warnings are reported: the file and
         line the need is written in, where they are known; else the source's page and
         line.
-    :param given_as_default: If given, each of ``pre_template`` and ``post_template``
-        that ``values`` gives with the value the project's own default (or predicate)
-        has for this need is added to it.
+    :param not_by_default: Core fields ``values`` gives, to compare with what the
+        project's own default (or predicate) has for this need: each whose default has
+        the value given is removed, so what is left is given by ``values`` alone. No
+        other field's default is read.
     :raises InvalidNeedException: If the data fails any validation issue; (type
         ``invalid_kwargs``) if ``values`` names no field or link type of the need's
         type; (type ``invalid_value``) for a ``full_title`` that is not a string,
@@ -597,13 +598,14 @@ def _generate_need(
         "location": location,
     }
 
-    if given_as_default is not None:
-        given_as_default.update(
-            name
-            for name in ("pre_template", "post_template")
-            if core_converted[name] is not None
-            and core_converted[name]
-            == _get_field_default(schema.get_core_field(name), **context)
+    if not_by_default:
+        not_by_default.difference_update(
+            [
+                name
+                for name in not_by_default
+                if core_converted[name]
+                == _get_field_default(schema.get_core_field(name), **context)
+            ]
         )
 
     # Apply defaults to core fields (title excluded - always required)
@@ -1374,7 +1376,7 @@ def _create_need(
     signature: str | None = None,
     sections: Sequence[str] | None = None,
     external_css: str | None = "external_link",
-    given_as_default: set[str] | None = None,
+    not_by_default: set[str] | None = None,
 ) -> tuple[NeedItem, list[nodes.Node]]:
     """The one creation path: generate the need, record it, render its nodes.
 
@@ -1430,7 +1432,7 @@ def _create_need(
         template_root=Path(str(app.srcdir)),
         on_template_read=partial(_note_template_dependency, app.env),
         template_location=_written_location(app, state, source),
-        given_as_default=given_as_default,
+        not_by_default=not_by_default,
         external_css=external_css,
         full_title=full_title,
         allow_type_coercion=allow_type_coercion,
@@ -1785,11 +1787,11 @@ def _ingest_need_record(
     content_source: tuple[str, int] | None = None,
     allow_type_coercion: bool = True,
     unknown_keys: set[str] | None = None,
-    given_as_default: set[str] | None = None,
+    not_by_default: set[str] | None = None,
 ) -> tuple[list[nodes.Node], set[str]]:
     """:func:`ingest_need_record`, for :ref:`needimport <needimport>`.
 
-    :param given_as_default: As for :func:`_generate_need`.
+    :param not_by_default: As for :func:`_generate_need`.
     """
     params, unknown = _record_params(
         record,
@@ -1812,7 +1814,7 @@ def _ingest_need_record(
         params,
         source=need_source,
         allow_type_coercion=allow_type_coercion,
-        given_as_default=given_as_default,
+        not_by_default=not_by_default,
     )
     return need_nodes, unknown
 
@@ -1824,7 +1826,7 @@ def _create_from_record(
     *,
     source: NeedItemSourceProtocol,
     allow_type_coercion: bool = True,
-    given_as_default: set[str] | None = None,
+    not_by_default: set[str] | None = None,
 ) -> tuple[NeedItem, list[nodes.Node]]:
     """Create a need from a record's parameters (:func:`_record_params`), as both
     needs.json readers do.
@@ -1850,7 +1852,7 @@ def _create_from_record(
         # ``None``: the default css class (``_generate_need`` holds it)
         external_css=params.pop("external_css", None),
         allow_type_coercion=allow_type_coercion,
-        given_as_default=given_as_default,
+        not_by_default=not_by_default,
         values=params,
     )
 
