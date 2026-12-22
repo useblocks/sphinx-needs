@@ -1161,6 +1161,89 @@ template = "wrap"
 pre_template = "pre"
 post_template = "missing"
 
+# --- diagrams in the output (rules 1, 6, 16) -------------------------------------------
+
+[[case]]
+name = "template-output-draws-the-needs-diagrams"
+why = "a diagram in a template's output keeps the Jinja the template guards, or builds from its own values, for the page to render: needs.json holds it as the template wrote it, and `arch` holds the content output's diagrams (one without a `key` as `diagram`) and none of the post output's, which is outside the need"
+rules = [1, 6, 16]
+config = '''
+[needs]
+'''
+source = '''
+.. req:: Interface
+   :id: REQ_R
+   :template: drst
+   :post_template: prst
+'''
+source_md = '''
+```{req} Interface
+:id: REQ_M
+:template: dmd
+:post_template: pmd
+```
+'''
+files."needs_templates/drst.need" = '''
+.. needarch::
+
+   {% raw %}note "{{ need().title }} {{ needs[need().id].status }}" as N{% endraw %}
+   {{ '{{' }} flow("{{ id }}") {{ '}}' }}
+
+.. needuml::
+   :key: linked
+
+   {% raw %}{% for e in filter("'{% endraw %}{{ id }}{% raw %}' in links") %}{{ flow(e.id) }}{% endfor %}{% endraw %}
+'''
+files."needs_templates/prst.need" = '''
+.. needuml::
+
+   {{ '{{' }} flow("{{ id }}") {{ '}}' }}
+'''
+files."needs_templates/dmd.need" = '''
+```{needarch}
+{% raw %}note "{{ need().title }} {{ needs[need().id].status }}" as N{% endraw %}
+{{ '{{' }} flow("{{ id }}") {{ '}}' }}
+```
+
+```{needuml}
+:key: linked
+
+{% raw %}{% for e in filter("'{% endraw %}{{ id }}{% raw %}' in links") %}{{ flow(e.id) }}{% endfor %}{% endraw %}
+```
+'''
+files."needs_templates/pmd.need" = '''
+```{needuml}
+{{ '{{' }} flow("{{ id }}") {{ '}}' }}
+```
+'''
+[case.expect]
+findings = []
+[case.expect.needs.REQ_R]
+content = '''.. needarch::
+
+   note "{{ need().title }} {{ needs[need().id].status }}" as N
+   {{ flow("REQ_R") }}
+
+.. needuml::
+   :key: linked
+
+   {% for e in filter("'REQ_R' in links") %}{{ flow(e.id) }}{% endfor %}'''
+post_content = '''.. needuml::
+
+   {{ flow("REQ_R") }}'''
+[case.expect.needs.REQ_R.arch]
+diagram = '''note "{{ need().title }} {{ needs[need().id].status }}" as N
+{{ flow("REQ_R") }}'''
+linked = '''{% for e in filter("'REQ_R' in links") %}{{ flow(e.id) }}{% endfor %}'''
+[case.expect.needs.REQ_M]
+post_content = '''```{needuml}
+{{ flow("REQ_M") }}
+```'''
+[case.expect.needs.REQ_M.arch]
+diagram = '''note "{{ need().title }} {{ needs[need().id].status }}" as N
+{{ flow("REQ_M") }}'''
+linked = '''{% for e in filter("'REQ_M' in links") %}{{ flow(e.id) }}{% endfor %}'''
+
 # --- headings in pre/post output (rule 7) --------------------------------------------
 
 [[case]]
