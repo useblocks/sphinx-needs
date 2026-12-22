@@ -116,6 +116,10 @@ def test_the_configuration_objects_are_equal() -> None:
     assert SourceDiscoverConfig(comment_type="csharp") == SourceDiscoverConfig(
         comment_type="cs"
     )
+    # an explicit ``exclude`` skips the default's derivation, not the alias
+    assert SourceDiscoverConfig(
+        comment_type="csharp", exclude=["x"]
+    ) == SourceDiscoverConfig(comment_type="cs", exclude=["x"])
     assert SourceDiscoverConfig(comment_type="csharp").check_schema() == []
     assert (
         SourceAnalyseConfig(comment_type="csharp").comment_type  # ty: ignore[invalid-argument-type]
@@ -161,19 +165,35 @@ def test_another_spelling_is_refused(spelling: str) -> None:
     assert "'cs', 'csharp', 'go'" in error
 
 
-def _analysed(root: Path, spelling: str) -> tuple[list[object], list[object]]:
-    """The records and warnings of ``Widget.cs``, analysed directly."""
-    analyse = SourceAnalyse(
-        SourceAnalyseConfig(
-            src_files=[root / "src" / "Widget.cs"],
-            src_dir=root / "src",
-            comment_type=spelling,  # ty: ignore[invalid-argument-type]
-            get_oneline_needs=True,
-            get_need_id_refs=True,
-            get_multiline_needs=True,
-            need_id_refs_config=NeedIdRefsConfig(),
-        )
+def test_discovery_reads_an_alias_assigned_after_construction(tmp_path: Path) -> None:
+    """The schema accepts ``csharp``, so discovery and the conversion of its
+    configuration must too, whenever the value was set."""
+    _write(tmp_path, SOURCES)
+    config = SourceDiscoverConfig(tmp_path, gitignore=False)
+    config.comment_type = "csharp"
+    assert config.check_schema() == []
+    discover = SourceDiscover(config)
+    assert [path.name for path in discover.source_paths] == ["Widget.cs"]
+    assert convert_analyse_config(None, discover).comment_type == CommentType.cs
+
+
+def _analysed(
+    root: Path, spelling: str, *, assigned: bool = False
+) -> tuple[list[object], list[object]]:
+    """The records and warnings of ``Widget.cs``, analysed directly; with ``assigned``,
+    the comment type is set on the made configuration."""
+    config = SourceAnalyseConfig(
+        src_files=[root / "src" / "Widget.cs"],
+        src_dir=root / "src",
+        comment_type="cpp" if assigned else spelling,  # ty: ignore[invalid-argument-type]
+        get_oneline_needs=True,
+        get_need_id_refs=True,
+        get_multiline_needs=True,
+        need_id_refs_config=NeedIdRefsConfig(),
     )
+    if assigned:
+        config.comment_type = spelling  # ty: ignore[invalid-assignment]
+    analyse = SourceAnalyse(config)
     analyse.git_remote_url = None
     analyse.git_commit_rev = None
     analyse.run()
@@ -190,6 +210,7 @@ def test_the_analysis_api_reads_the_alias(tmp_path: Path) -> None:
     assert len(records) == 3
     assert warnings
     assert _analysed(tmp_path, "csharp") == (records, warnings)
+    assert _analysed(tmp_path, "csharp", assigned=True) == (records, warnings)
 
 
 def test_analyse_writes_the_same_file(tmp_path: Path) -> None:
@@ -219,12 +240,14 @@ def test_analyse_writes_the_same_file(tmp_path: Path) -> None:
     assert "too_many_fields" in written["csharp"][1]
 
 
-def test_discover_lists_the_same_files(tmp_path: Path) -> None:
+@pytest.mark.parametrize("excludes", [[], ["-e", "**/nothing/**"]])
+def test_discover_lists_the_same_files(tmp_path: Path, excludes: list[str]) -> None:
     _write(tmp_path, SOURCES)
     listed = {}
     for spelling in SPELLINGS:
         result = CliRunner().invoke(
-            app, ["discover", str(tmp_path), "-c", spelling, "--no-gitignore"]
+            app,
+            ["discover", str(tmp_path), "-c", spelling, "--no-gitignore", *excludes],
         )
         assert result.exit_code == 0, result.output
         listed[spelling] = result.output

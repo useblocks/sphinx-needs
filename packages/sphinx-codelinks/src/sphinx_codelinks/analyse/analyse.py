@@ -45,7 +45,7 @@ from sphinx_codelinks.config import (
     SourceAnalyseConfig,
 )
 from sphinx_codelinks.logger import get_logger
-from sphinx_codelinks.source_discover.config import CommentType
+from sphinx_codelinks.source_discover.config import CommentType, resolve_comment_type
 
 if TYPE_CHECKING:
     from sphinx_codelinks.analyse.preproc.headers import (
@@ -396,6 +396,8 @@ class SourceAnalyse:
         """
         self.name = name
         self.analyse_config = analyse_config
+        # an alias assigned after construction: every table below is keyed without one
+        analyse_config.comment_type = resolve_comment_type(analyse_config.comment_type)
         self.src_files: list[SourceFile] = []
         self.src_comments: list[SourceComment] = []
         self.need_id_refs: list[NeedIdRefs] = []

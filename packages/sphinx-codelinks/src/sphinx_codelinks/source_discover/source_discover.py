@@ -9,6 +9,7 @@ from sphinx_codelinks.source_discover.config import (
     COMMENT_FILETYPE,
     CommentType,
     SourceDiscoverConfig,
+    resolve_comment_type,
 )
 
 logger = get_logger(__name__)
@@ -89,7 +90,10 @@ class SourceDiscover:
         self.warn = warn
         # normalize the file types to lower case with leading dot
         self.file_types = {
-            f".{ext}" for ext in COMMENT_FILETYPE[src_discover_config.comment_type]
+            f".{ext}"
+            for ext in COMMENT_FILETYPE[
+                resolve_comment_type(src_discover_config.comment_type)
+            ]
         }
 
         self.source_paths = self._discover()

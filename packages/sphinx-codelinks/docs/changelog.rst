@@ -83,7 +83,7 @@ New and Improved
   Under ``-W`` it fails the build until then. It is to be removed in a later release, with the old reading.
 
 - 👌 ``comment_type = "csharp"`` is accepted for C#, as ubCode writes it, and is the same as ``"cs"``
-  (:ref:`discover_config`): one ``ubproject.toml`` serves both tools, where it stopped the build and
+  (:ref:`discover_config`): one ``ubproject.toml`` with a C# project serves both tools, where it stopped the build and
   ``codelinks analyse``. ``codelinks discover --comment-type csharp`` is accepted too. Any other spelling is still
   refused, by a message whose list of accepted values now holds ``csharp``.
 
