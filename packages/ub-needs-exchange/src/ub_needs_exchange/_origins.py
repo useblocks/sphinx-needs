@@ -793,14 +793,15 @@ def root_hops(
                 key = _repository_key(facts["remote"])
                 trees.setdefault(key, {})[found["tree"]] = facts
         keys.append(key)
-    ambiguous = {
-        key
-        for key, named in trees.items()
-        if len({facts["commit"] for facts in named.values()}) > 1
-    }
-    # a condition of its own: a second checkout of the source directory's repository is
-    # never written under its name, whatever its commit
-    ambiguous |= {key for key in trees if key == source}
+    ambiguous = set()
+    for key, named in trees.items():
+        commits = {facts["commit"] for facts in named.values()}
+        if key == source:
+            # the name stands for the source directory's own repository too, at the
+            # commit its entry holds, read or told
+            commits.add(entry["repositories"][source]["git"]["commit"])
+        if len(commits) > 1:
+            ambiguous.add(key)
 
     written: list[tuple[str | None, str | None]] = []
     named_keys: set[str] = set()
@@ -825,7 +826,9 @@ def root_hops(
     repositories = dict(entry.get("repositories", {}))
     roots = dict(entry["roots"])
     for key in named_keys:
-        repositories[key] = {"git": _git_block(_agreed(list(trees[key].values())))}
+        # the source directory's own repository keeps the block it has
+        if key != source:
+            repositories[key] = {"git": _git_block(_agreed(list(trees[key].values())))}
         roots[_GIT + key] = {"repo": key, "repo_path": "."}
     if local:
         roots[_LOCAL] = {}

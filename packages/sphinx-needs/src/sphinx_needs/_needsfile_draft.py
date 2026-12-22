@@ -115,16 +115,16 @@ _ORIGIN_FINDINGS: Final = {
         "(ubproject.toml)"
     ),
     "json_origin_root_ambiguous": (
-        "needs_json_origin: the root {key!r} is not written: {cause} "
-        "(json_origin_root_ambiguous); the steps there are written as {root!r}{way_out}"
+        "needs_json_origin: the root {key!r} is not written: that repository is found "
+        "at more than one commit (json_origin_root_ambiguous); the steps there are "
+        "written as {root!r}; to have the root written, check it out at one commit"
     ),
 }
 """``"2a3"``: the warning of each finding of the told table (``v2a3-draft.md`` rule 17),
 naming the key and never the told value; ``json_origin_remote_unsure`` names its cause
 (:data:`_REMOTE_UNSURE_CAUSES`) instead, and the way out in both spellings of the table;
-``json_origin_root_ambiguous`` (rule 31) names the root, the reason
-(:data:`_ROOT_AMBIGUOUS_CAUSES`), the root its steps keep and, for one reason, what to do
-(:data:`_ROOT_AMBIGUOUS_WAYS_OUT`), and no path.
+``json_origin_root_ambiguous`` (rule 31) names the root, the root its steps are written
+with and the way out, and no path.
 Each is given ONCE per build (Sphinx's ``once``), however many files the build writes."""
 
 _REMOTE_UNSURE_CAUSES: Final = {
@@ -140,24 +140,6 @@ _REMOTE_UNSURE_INCLUDE_NO_URL: Final = (
 )
 """``"2a3"``: what ``json_origin_remote_unsure`` says of an include where rule 16 gives
 no url (none, or one that is not UTF-8): the included file may hold the remote."""
-
-
-_ROOT_AMBIGUOUS_CAUSES: Final = {
-    "several": (
-        "several checkouts of that repository hold files of the needs, at different "
-        "commits"
-    ),
-    "source": (
-        "files of the needs are in another checkout of the source directory's repository"
-    ),
-}
-"""``"2a3"``: what ``json_origin_root_ambiguous`` says of each reason of rule 31."""
-
-_ROOT_AMBIGUOUS_WAYS_OUT: Final = {
-    "several": "; to have the root written, check them out at one commit",
-    "source": "",
-}
-"""``"2a3"``: what ``json_origin_root_ambiguous`` ends with, for each reason: what to do."""
 
 
 def read_drafts() -> tuple[str, ...]:
@@ -609,17 +591,11 @@ class NeedsFileDraft:
                 hops += [self._placed(hop) for hop in source.hops]
                 counts.append((need["id"], len(source.hops)))
         chosen, entry, findings = _origins.root_hops(own, reads, hops)
-        repository = own["roots"]["srcdir"].get("repo")
+        written_as = "local" if "repo" in own["roots"]["srcdir"] else "srcdir"
         for code, key in findings:
-            cause = "source" if key == f"git:{repository}" else "several"
             log_warning(
                 LOGGER,
-                _ORIGIN_FINDINGS[code].format(
-                    key=key,
-                    cause=_ROOT_AMBIGUOUS_CAUSES[cause],
-                    root="srcdir" if repository is None else "local",
-                    way_out=_ROOT_AMBIGUOUS_WAYS_OUT[cause],
-                ),
+                _ORIGIN_FINDINGS[code].format(key=key, root=written_as),
                 "config",
                 None,
                 once=True,
