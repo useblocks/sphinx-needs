@@ -205,8 +205,9 @@ def _render(
     ``needs.template_undefined`` warning; if it fails too, the template cannot be
     rendered (``needs.template_syntax`` / ``needs.template_render``). A strict render
     that succeeds is the lenient one's output, since it used no undefined value. A
-    render-context function is called once per call the template makes, as before: the
-    lenient render replays what the strict one recorded (:class:`_Calls`).
+    render-context function returning a plain value is called once per call the template
+    makes, as before: the lenient render replays what the strict one recorded
+    (:class:`_Calls`).
 
     Each field of *unresolved* the source NAMES (a top-level name it reads,
     :func:`~sphinx_needs._jinja.undeclared_names`) is reported once
@@ -272,11 +273,12 @@ class _Calls:
     strict render and replayed during the lenient one.
 
     Both renders evaluate the template identically up to the expression the strict one
-    fails at, so the lenient one makes the same calls in the same order: each is
-    answered with what the strict render's call returned (or raised), until a call
-    differs, from which on the functions are called through. A function with side
-    effects (a counter) or a cost (a graph walk) therefore runs once per call the
-    template makes, as with a single render.
+    fails at, so the lenient one makes the same calls in the same order: each call that
+    returned a plain value, or raised, is answered from the record, until a call
+    differs, from which on the functions are called through. Such a function, one with
+    side effects (a counter returning a number) or a cost (a graph walk returning a
+    string), therefore runs once per call the template makes, as with a single render.
+    Every other call runs again in the lenient render, side effects included.
 
     Only the context's own top-level functions are wrapped (a function, a builtin, a
     bound method, a ``functools.partial``), and the strict render always gets what a
