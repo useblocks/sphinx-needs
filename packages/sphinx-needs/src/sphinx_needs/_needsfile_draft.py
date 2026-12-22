@@ -442,11 +442,17 @@ class NeedsFileDraft:
         from sphinx_needs import __version__
 
         # a project left unnamed writes no name: Sphinx's placeholder would name every
-        # such project alike, where a reader names the file instead
+        # such project alike, where a reader names the file instead; for "2a3", whose
+        # table is keyed by the name, an empty one is no name either
         name = self._config.project
+        unnamed = (
+            not isinstance(name, str)
+            or name == _project_name_placeholder()
+            or (name == "" and self._format == UNRELEASED_DRAFT)
+        )
         project = (
             {"version": self._config.version}
-            if not isinstance(name, str) or name == _project_name_placeholder()
+            if unnamed
             else {"name": name, "version": self._config.version}
         )
         document: dict[str, Any] = {
