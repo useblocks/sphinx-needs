@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 from sphinx.testing.util import SphinxTestApp
 
+from sphinx_needs.data import SphinxNeedsData
 from sphinx_needs_testkit import build_warnings
 
 CONF = """\
@@ -112,6 +113,16 @@ def test_a_template_warning_names_the_included_file(
         (warning.split(" WARNING: ")[0], warning.rsplit("[needs.", 1)[1].rstrip("]"))
         for warning in build_warnings(app)
     )
+    # the line is the need's recorded one: for MyST that number differs between
+    # myst-parser releases, which is not this test's concern
+    needs = SphinxNeedsData(app.env).get_needs_view()
+    ids = [*(f"REQ_{number}" for number in range(len(NEEDS))), "IMP_1"]
+    lines = {
+        code: needs[need_id]["lineno"] for code, need_id in zip(at, ids, strict=True)
+    }
+    if suffix == ".rst":
+        assert lines == at
+    at = lines
     expected = [(f"<srcdir>/frag{suffix}:{line}:", code) for code, line in at.items()]
     # the need the needimport creates, whose own post template holds the typo
     expected.append(
